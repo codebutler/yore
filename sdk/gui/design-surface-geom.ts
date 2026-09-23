@@ -1,6 +1,6 @@
 // Pure DesignSurface values. All coordinates and grid steps are surface CSS pixels.
-// Array arguments are the selection, in selection order. Unselectable/locked
-// items never participate in edits; resizable:false additionally skips sizing.
+// Array arguments are the selection, in selection order. Unselectable/locked/
+// hidden items never participate in edits; resizable:false additionally skips sizing.
 // Unchanged items retain identity (including extra caller-owned fields).
 import { snapToCell } from "./drag-math.ts";
 
@@ -21,6 +21,9 @@ export interface DesignItem extends DesignRect {
   resizable?: boolean;
   selectable?: boolean;
   locked?: boolean;
+  /** Not drawn, not hit and never edited on the surface, yet it may stay
+   *  in the selection: another view (an outline) can still select it. */
+  hidden?: boolean;
 }
 
 export type DesignTool =
@@ -52,8 +55,13 @@ export function snap(value: number, grid: number): number {
   return snapped === 0 ? 0 : snapped;
 }
 
+/** Whether a pointer can reach the item on the surface. */
+export function onSurface(item: DesignItem): boolean {
+  return item.selectable !== false && item.hidden !== true;
+}
+
 function editable(item: DesignItem): boolean {
-  return item.selectable !== false && item.locked !== true;
+  return onSurface(item) && item.locked !== true;
 }
 
 function sizeable(item: DesignItem): boolean {
@@ -113,7 +121,13 @@ export function applyResize<T extends DesignRect & Partial<DesignItem>>(
   dy: number,
   options: ResizeOptions,
 ): T {
-  if (rect.locked || rect.selectable === false || rect.resizable === false || (!dx && !dy))
+  if (
+    rect.locked ||
+    rect.selectable === false ||
+    rect.hidden ||
+    rect.resizable === false ||
+    (!dx && !dy)
+  )
     return rect;
   const west = handle.includes("w"),
     east = handle.includes("e");
@@ -188,7 +202,8 @@ export function applyResize<T extends DesignRect & Partial<DesignItem>>(
 }
 
 /** Intersecting items in source/z order. Signed marquee extents are accepted;
- * a zero-area marquee selects nothing. Locked items remain selectable. */
+ * a zero-area marquee selects nothing. Locked items remain selectable; hidden
+ * ones are not on the surface to be swept. */
 export function marqueeHits<T extends DesignItem>(items: readonly T[], marquee: DesignRect): T[] {
   if (!marquee.width || !marquee.height) return [];
   const left = Math.min(marquee.x, marquee.x + marquee.width);
@@ -197,7 +212,7 @@ export function marqueeHits<T extends DesignItem>(items: readonly T[], marquee: 
   const bottom = Math.max(marquee.y, marquee.y + marquee.height);
   return items.filter(
     (item) =>
-      item.selectable !== false &&
+      onSurface(item) &&
       item.x <= right &&
       item.x + item.width >= left &&
       item.y <= bottom &&

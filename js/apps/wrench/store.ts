@@ -64,7 +64,11 @@ import {
   addControl,
   bringToFront,
   deleteControls,
+  isLocked,
   moveControls,
+  outlineTree,
+  placeInStack,
+  setDesignFlag,
   resizeControl,
   selectionLabel,
   sendToBack,
@@ -72,7 +76,9 @@ import {
   setCode as withCode,
   setFormProp,
   type ControlSpec,
+  type DesignFlag,
   type FormDoc,
+  type OutlineEntry,
 } from "./form-model.ts";
 import {
   applyPropertyEdit,
@@ -214,6 +220,18 @@ export interface WrenchStore {
   /** Point the grid's selection at one control (a right-click on an
    *  unselected control selects it first). */
   selectOnly(id: string): void;
+
+  // ── Outline panel ────────────────────────────────────────────────────
+  /** The controls as a tree, each level bottom-first (array/z-order). */
+  readonly outline: ReadSignal<readonly OutlineEntry[]>;
+  /** Rename the form ("") or a control through the (Name) row's funnel:
+   *  the same validation, handler/class rename in code, and one undo step.
+   *  Returns the message to show when the name is refused. */
+  renameObject(id: string, name: string): string | null;
+  /** Move one control to `index` among the others (0 = bottom); one step. */
+  placeInStack(id: string, index: number): boolean;
+  /** The Outline's per-control lock / eye; one step. */
+  setDesignFlag(id: string, flag: DesignFlag, on: boolean): boolean;
   /** Replace the document wholesale (open, revert); clears the selection and
    *  does NOT count as a user edit. */
   load(doc: FormDoc): void;
@@ -358,7 +376,8 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
           height: control.height,
           minWidth: min.width,
           minHeight: min.height,
-          locked: next.form.locked,
+          locked: isLocked(next, control),
+          hidden: control.hidden === true,
           control,
         };
         retained.set(control.id, item);
@@ -367,7 +386,8 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
         item.y = control.y;
         item.width = control.width;
         item.height = control.height;
-        item.locked = next.form.locked;
+        item.locked = isLocked(next, control);
+        item.hidden = control.hidden === true;
         item.control = control;
       }
       return item;
@@ -400,7 +420,8 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
 
   /** Record the current document as the state an undo returns to, then apply. */
   function record(next: FormDoc): void {
-    if (next === doc.get()) return;
+    // A Run refuses the commit; recording first would leave a phantom step.
+    if (next === doc.get() || running.get()) return;
     history.record();
     commit(next);
   }
@@ -605,7 +626,14 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       selection.set([]);
     },
     selectAll() {
-      selection.set(doc.get().controls.map((c) => c.id));
+      // What is on the surface: a hidden control is not swept up (and then
+      // deleted) by Select All.
+      selection.set(
+        doc
+          .get()
+          .controls.filter((c) => !c.hidden)
+          .map((c) => c.id),
+      );
     },
 
     selectionOrder,
@@ -664,6 +692,32 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
     },
     selectOnly(id) {
       if (!selection.get().includes(id)) selection.set([id]);
+    },
+    outline: computed(() => outlineTree(doc.get().controls)),
+    renameObject(id, name) {
+      if (running.get()) return "The program is running. End it to edit the form.";
+      // A Properties preview in flight is not part of this step.
+      dropPreview();
+      let next: FormDoc;
+      try {
+        next = applyPropertyEdit(doc.get(), id ? [id] : [], "name", name);
+      } catch (err) {
+        return (err as Error).message;
+      }
+      record(next);
+      return null;
+    },
+    placeInStack(id, index) {
+      const next = placeInStack(doc.get(), [id], index);
+      if (next === doc.get() || running.get()) return false;
+      record(next);
+      return true;
+    },
+    setDesignFlag(id, flag, on) {
+      const next = setDesignFlag(doc.get(), id, flag, on);
+      if (next === doc.get() || running.get()) return false;
+      record(next);
+      return true;
     },
     load(next) {
       editBase = null;

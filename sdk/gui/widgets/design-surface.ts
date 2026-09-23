@@ -6,6 +6,7 @@ import {
   clampMove,
   hitHandle,
   marqueeHits,
+  onSurface,
   snap,
   type DesignItem,
   type DesignSize,
@@ -271,9 +272,7 @@ export class DesignSurface extends Box {
   }
   #hit(x: number, y: number): DesignItem | undefined {
     // Ignore nonselectable content, including full-surface decoration layers.
-    return [...this.#items]
-      .reverse()
-      .find((item) => this.#contains(item, x, y) && item.selectable !== false);
+    return [...this.#items].reverse().find((item) => this.#contains(item, x, y) && onSurface(item));
   }
   #bounds(): DesignRect {
     return { x: 0, y: 0, ...this.#size };
@@ -295,7 +294,10 @@ export class DesignSurface extends Box {
     for (const [item, wrapper] of this.#retained) {
       const active = this.#tool.kind === "interact" && this.#tool.id === item.id;
       perfPhase("inert-policy", () =>
-        wrapper.inert(!active).pointerEvents(active ? "auto" : "none"),
+        wrapper
+          .inert(!active)
+          .pointerEvents(active ? "auto" : "none")
+          .hidden(item.hidden === true),
       );
       this.#position(wrapper, this.#preview(item));
     }
@@ -315,7 +317,9 @@ export class DesignSurface extends Box {
   #buildChrome(): void {
     while (this.#chrome.childNodes.length) this.#chrome.childNodes[0].dispose();
     if (this.#tool.kind === "interact") return;
-    const selected = this.#items.filter((item) => this.#selection.get().includes(item.id));
+    const selected = this.#items.filter(
+      (item) => this.#selection.get().includes(item.id) && item.hidden !== true,
+    );
     for (const item of selected) {
       const rect = this.#preview(item);
       this.#chrome.child(
@@ -393,7 +397,9 @@ export class DesignSurface extends Box {
       const x = event.clientX - bounds.left,
         y = event.clientY - bounds.top;
       const selection = [...this.#selection.get()];
-      const selected = this.#items.filter((item) => selection.includes(item.id));
+      const selected = this.#items.filter(
+        (item) => selection.includes(item.id) && item.hidden !== true,
+      );
       const single = selected.length === 1 ? selected[0] : undefined;
       const handle =
         single && !single.locked && single.resizable !== false
@@ -429,8 +435,7 @@ export class DesignSurface extends Box {
         top: bounds.top,
         originals: this.#items
           .filter(
-            (item) =>
-              this.#selection.get().includes(item.id) && !item.locked && item.selectable !== false,
+            (item) => this.#selection.get().includes(item.id) && !item.locked && onSurface(item),
           )
           .map((item) => ({ ...item })),
         selection: event.modifiers.shift ? selection : [],

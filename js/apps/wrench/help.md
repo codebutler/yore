@@ -34,6 +34,32 @@ save the whole project as one `.wrench` file.
 - The status bar reads out the selection's name and geometry
   (`Button1 — 40, 60 × 100 × 30`) or the form's size.
 
+## Outline
+
+The **Outline** panel (under the Toolbox) lists the form and every control
+on it, each with its type's icon. Controls are listed in stacking order:
+the **bottom** control first and the **topmost last**, the order the form
+draws them in.
+
+- Click a row to select that control (or the form); selecting on the form
+  highlights its row. With several controls selected no row is highlighted.
+- The arrow keys, `Home` and `End` walk the rows. `Delete` deletes the
+  selected control, and `Ctrl/⌘-Z` still undoes.
+- **Rename** with `F2` or a double-click on a row, then `Enter` (or click
+  away) to keep it or `Escape` to cancel. Renaming goes through the same
+  rules as **(Name)** in Properties: a refused name says why, and the
+  control's event handlers in code are renamed with it.
+- **Drag a row** up or down to restack that control; a line shows where it
+  will land.
+- Each control's **lock** keeps the designer from moving or resizing just
+  that control; the form row's lock is **Lock Controls** (all of them).
+- Each control's **eye** hides it in the designer only: it is not drawn on
+  the form and cannot be clicked there, but it still runs (that is the
+  **Visible** property's job) and you can still select it in the Outline to
+  change its properties. **Select All** skips hidden controls.
+- Lock, eye, rename and restack are each one undo step, and they are saved
+  with the project. The Outline is read-only while the program runs.
+
 ## Properties
 
 The **Properties** panel (right) shows everything you can set on the
@@ -139,7 +165,7 @@ Wrench has no menu bar. The first toolbar row starts with **Start** (F5),
 **End** and **Restart** (Shift+F5), then **View Code** (F7) and **View
 Object** (Shift+F7), then **Undo**, **Redo**, **Cut**, **Copy**, **Paste**,
 **Duplicate**, **Delete**, **Bring to Front**, **Send to Back**, the
-**Toolbox**, **Properties** and **Color Palette** panel toggles, **Options**
+**Toolbox**, **Outline**, **Properties** and **Color Palette** panel toggles, **Options**
 and **Help** — hover a button for its name. The Format toolbar sits under it.
 Start, End and Restart are also in the title menu.
 
@@ -206,7 +232,7 @@ type) live with Wrench as example projects.
 
 ## Panels
 
-- The **Toolbox**, **Properties** and **Color Palette** toolbar buttons show
+- The **Toolbox**, **Outline**, **Properties** and **Color Palette** toolbar buttons show
   or hide those panels; drag a panel's header to dock it elsewhere. **View ▸ Reset Layout**
   in the title menu restores the default arrangement. The arrangement is
   remembered across sessions.

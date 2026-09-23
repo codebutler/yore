@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { addControl, blankForm, setFormProp, type FormDoc } from "./form-model.ts";
+import { addControl, blankForm, setDesignFlag, setFormProp, type FormDoc } from "./form-model.ts";
 import {
   FORMAT_COMMANDS,
   applyFormat,
@@ -100,6 +100,23 @@ describe("Format commands", () => {
     expect(formatEnabled(locked, ["a", "b"], "align-left")).toBe(false);
     expect(applyFormat(locked, ["a", "b"], "align-left", 10)).toBe(locked);
     expect(applyFormat(locked, [], "lock", 10).form.locked).toBe(false);
+  });
+
+  test("a per-control lock does not count toward format enablement", () => {
+    const doc = setDesignFlag(three(), "b", "locked", true);
+    expect(formatEnabled(doc, ["b"], "align-grid")).toBe(false);
+    expect(formatEnabled(doc, ["b"], "center-horizontal")).toBe(false);
+    expect(formatEnabled(doc, ["a", "b"], "align-left")).toBe(false);
+    expect(applyFormat(doc, ["a", "b"], "align-left", 10)).toBe(doc);
+    // The unlocked pair still aligns; the locked control stays put.
+    expect(formatEnabled(doc, ["a", "b", "c"], "align-left")).toBe(true);
+    expect(run("align-left", ["a", "b", "c"], doc)).toEqual([
+      ["a", 10, 10, 100, 30],
+      ["b", 150, 40, 80, 20],
+      ["c", 10, 100, 60, 40],
+    ]);
+    // One unlocked control can still be centered in the form.
+    expect(formatEnabled(doc, ["a", "b"], "center-horizontal")).toBe(true);
   });
 
   test("a no-op command returns the same document", () => {

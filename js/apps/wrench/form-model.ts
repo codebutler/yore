@@ -9,7 +9,7 @@
 //               "borderStyle": "sizable", "controlBox": true, "minButton": true,
 //               "maxButton": true, "backColor": null, "locked": false },
 //     "controls": [ { "id", "type", "name", "x", "y", "width", "height",
-//                     "tabIndex", "props": { … } } ],
+//                     "tabIndex", "locked"?, "hidden"?, "props": { … } } ],
 //     "code": "class Form1 is Form {\n}\n" }
 //
 // Every edit operation is `(doc, …) => doc`: the result is a new document, but
@@ -79,6 +79,12 @@ export interface ControlSpec {
   readonly width: number;
   readonly height: number;
   readonly tabIndex: number;
+  /** Design time only: the designer will not move or resize this control
+   *  (the Outline's per-row lock; Format ▸ Lock Controls locks them all). */
+  readonly locked?: boolean;
+  /** Design time only: not drawn on the designer and not selectable there
+   *  (the Outline's eye). The run-time `visible` property is separate. */
+  readonly hidden?: boolean;
   readonly props: Readonly<Record<string, PropValue>>;
 }
 
@@ -370,23 +376,87 @@ export function setCode(doc: FormDoc, code: string): FormDoc {
 // Array order is z-order (last = frontmost). TabIndex is independent of it,
 // as in VB6, so neither operation touches it.
 
-function reorder(doc: FormDoc, ids: readonly string[], front: boolean): FormDoc {
+/** Moves the controls so they sit at `index` in the stack of the controls
+ *  that are NOT moving, keeping their relative order. Out-of-range indexes
+ *  clamp to the bottom (0) or top (the rest's length). */
+export function placeInStack(doc: FormDoc, ids: readonly string[], index: number): FormDoc {
   const wanted = new Set(ids);
   const moving = doc.controls.filter((c) => wanted.has(c.id));
   if (!moving.length) return doc;
   const rest = doc.controls.filter((c) => !wanted.has(c.id));
-  const controls = front ? [...rest, ...moving] : [...moving, ...rest];
+  const at = Math.max(0, Math.min(rest.length, Math.trunc(index)));
+  const controls = [...rest.slice(0, at), ...moving, ...rest.slice(at)];
   return controls.every((c, i) => c === doc.controls[i]) ? doc : { ...doc, controls };
 }
 
 /** Moves the controls to the top of the stack, keeping their relative order. */
 export function bringToFront(doc: FormDoc, ids: readonly string[]): FormDoc {
-  return reorder(doc, ids, true);
+  return placeInStack(doc, ids, doc.controls.length);
 }
 
 /** Moves the controls to the bottom of the stack, keeping their relative order. */
 export function sendToBack(doc: FormDoc, ids: readonly string[]): FormDoc {
-  return reorder(doc, ids, false);
+  return placeInStack(doc, ids, 0);
+}
+
+// ── Design-time flags (the Outline's lock and eye) ────────────────────────
+
+export type DesignFlag = "locked" | "hidden";
+
+export function setDesignFlag(doc: FormDoc, id: string, flag: DesignFlag, on: boolean): FormDoc {
+  return mapControl(doc, id, (c) => {
+    if ((c[flag] === true) === on) return c;
+    const { [flag]: _was, ...rest } = c;
+    return on ? { ...rest, [flag]: true } : rest;
+  });
+}
+
+/** Whether the designer may move or resize the control. */
+export function isLocked(doc: FormDoc, control: ControlSpec): boolean {
+  return doc.form.locked || control.locked === true;
+}
+
+// ── Outline ───────────────────────────────────────────────────────────────
+
+export interface OutlineEntry {
+  readonly control: ControlSpec;
+  readonly children: readonly OutlineEntry[];
+}
+
+/** The form's controls as a tree, each level in z-order (bottom first,
+ *  topmost last — the array's order, so a row's index is its stack
+ *  position). `parentOf` names a control's container; a missing or unknown
+ *  parent, or one that would make a cycle, puts the control at the top
+ *  level. Every control appears exactly once. */
+export function outlineTree(
+  controls: readonly ControlSpec[],
+  parentOf: (control: ControlSpec) => string | null = () => null,
+): OutlineEntry[] {
+  const byId = new Map(controls.map((c) => [c.id, c]));
+  const parent = new Map<string, string | null>();
+  for (const control of controls) {
+    let up = parentOf(control);
+    if (up !== null && (!byId.has(up) || up === control.id)) up = null;
+    parent.set(control.id, up);
+  }
+  // A cycle (A in B, B in A) has no root: lift the first member it reaches.
+  for (const control of controls) {
+    const seen = new Set<string>([control.id]);
+    let cursor = parent.get(control.id) ?? null;
+    while (cursor !== null) {
+      if (seen.has(cursor)) {
+        parent.set(control.id, null);
+        break;
+      }
+      seen.add(cursor);
+      cursor = parent.get(cursor) ?? null;
+    }
+  }
+  const build = (container: string | null): OutlineEntry[] =>
+    controls
+      .filter((c) => parent.get(c.id) === container)
+      .map((control) => ({ control, children: build(control.id) }));
+  return build(null);
 }
 
 /** Writes new geometry for several controls at once (a Format command's
@@ -470,6 +540,9 @@ export function serializeForm(doc: FormDoc): string {
       width: c.width,
       height: c.height,
       tabIndex: c.tabIndex,
+      // Written only when set, so a project that never used them is unchanged.
+      ...(c.locked ? { locked: true } : {}),
+      ...(c.hidden ? { hidden: true } : {}),
       props: orderedProps(c.props),
     })),
     code: doc.code,
@@ -531,6 +604,8 @@ function parseControl(raw: unknown, index: number): ControlSpec {
     width: num(raw.width, `${at}.width`),
     height: num(raw.height, `${at}.height`),
     tabIndex: typeof raw.tabIndex === "number" ? raw.tabIndex : index,
+    ...(raw.locked === true ? { locked: true } : {}),
+    ...(raw.hidden === true ? { hidden: true } : {}),
     props: { ...kind.defaultProps(name), ...props },
   };
 }

@@ -1,7 +1,7 @@
 // Wrench IDE body — the toolkit tree for ONE designer window: an icon toolbar
 // and a Format toolbar (no menubar — the window's titlebar document menu is
-// Wrench's only menu), a DockLayout with the Toolbox (left), Properties and
-// Color Palette (right) panels around a DocumentTabs center holding the
+// Wrench's only menu), a DockLayout with the Toolbox and Outline (left),
+// Properties and Color Palette (right) panels around a DocumentTabs center holding the
 // `Form1 [Design]` tab (a DesignSurface hosting REAL retained control widgets
 // under its capture layer, on an Artboard), and a status bar reading out the
 // selection's name + geometry. F4 adds the `Form1 [Code]` tab (code-view.ts),
@@ -31,6 +31,7 @@ import {
   ToolButton,
   ToolPalette,
   ToolbarSeparator,
+  Tree,
   WindowFramePreview,
   ColorPickerPanel,
   COLOR_PICKER_THEME_TOKENS,
@@ -54,6 +55,7 @@ import {
   type DocumentTab,
   type ReadSignal,
   type Signal,
+  type TreeNode,
   type Window,
 } from "../../../sdk/gui/toolkit.ts";
 import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
@@ -67,9 +69,14 @@ import {
 import { snapStep, type WrenchSettings } from "./settings.ts";
 import { HEX_COLOR } from "./controls/appearance.ts";
 import { CONTROL_TYPES, controlType } from "./controls/registry.ts";
-import { FORM_MIN, GRID, controlById } from "./form-model.ts";
+import { FORM_MIN, GRID, controlById, type OutlineEntry } from "./form-model.ts";
 import { formFrameLook } from "./form-chrome.ts";
-import { wrenchKeyCommand, type WrenchDesignItem, type WrenchStore } from "./store.ts";
+import {
+  MULTI_OBJECT,
+  wrenchKeyCommand,
+  type WrenchDesignItem,
+  type WrenchStore,
+} from "./store.ts";
 import { specsFor } from "./props.ts";
 import { buildCodeView, type CodeView } from "./code-view.ts";
 import { FORM_OBJECT } from "./code-model.ts";
@@ -124,27 +131,30 @@ export interface WrenchViewHandle {
   dispose(): void;
 }
 
-/** Toolbox left, Properties right, VB6-style; all closable and back from
- *  View. The Color Palette starts closed, as VB6's does, and opens under
- *  Properties. Output sits under the document well and starts closed; the
- *  first Run opens it. */
+/** Toolbox left with the Outline under it, Properties right, VB6-style; all
+ *  closable and back from View. The Color Palette starts closed, as VB6's
+ *  does, and opens under Properties. Output sits under the document well and
+ *  starts closed; the first Run opens it. */
 const WRENCH_DEFAULT_LAYOUT = closePanel(
   closePanel(
     dockLayout(
       dockSplit(
         "x",
         [
-          dockTabs(["toolbox"]),
+          dockSplit("y", [dockTabs(["toolbox"]), dockTabs(["outline"])], [1, 1]),
           dockSplit("y", [dockCenter(), dockTabs(["output"])], [3, 1]),
           dockSplit("y", [dockTabs(["properties"]), dockTabs(["palette"])], [3, 2]),
         ],
-        [124, 1, 260],
+        [160, 1, 260],
       ),
     ),
     "palette",
   ),
   "output",
 );
+
+/** The Outline's root row: the form. Control ids are `c_…`; this cannot be one. */
+const OUTLINE_FORM = "*form";
 
 const FORMAT_GROUPS: readonly FormatGroup[] = ["align", "size", "hspace", "vspace", "center"];
 
@@ -250,6 +260,107 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     .bindInert(running)
     .bindOpacity(computed(() => (running.get() ? 0.5 : 1)))
     .children([objectSelect, grid]);
+
+  // ── Outline: the form and its controls as a tree ─────────────────────────
+  // Each level lists its controls in stack order — bottom first, the
+  // topmost LAST — so a row's position is its z-order, and a drag between
+  // rows is `placeInStack` at that index. Selection is the store's, shown
+  // here and written back; a multi-selection highlights no row (the Tree is
+  // single-select). Rename, reorder and the per-row lock/eye all go through
+  // store methods that are one undo step each.
+  const controlNode = (entry: OutlineEntry): TreeNode => {
+    const c = entry.control;
+    return {
+      id: c.id,
+      label: c.name,
+      icon: controlType(c.type).icon,
+      muted: c.hidden === true,
+      toggles: [
+        { id: "locked", icon: "lock", offIcon: "unlock", label: "Lock", on: c.locked === true },
+        {
+          id: "hidden",
+          icon: "eye-off",
+          offIcon: "eye",
+          label: "Hide in designer",
+          on: c.hidden === true,
+        },
+      ],
+      ...(entry.children.length ? { children: entry.children.map(controlNode) } : {}),
+    };
+  };
+  const outlineNodes = computed((): TreeNode[] => [
+    {
+      id: OUTLINE_FORM,
+      label: store.formName.get(),
+      icon: "window-frame",
+      // The form row's lock is Format ▸ Lock Controls (every control).
+      toggles: [
+        {
+          id: "lock-all",
+          icon: "lock",
+          offIcon: "unlock",
+          label: "Lock Controls",
+          on: store.doc.get().form.locked,
+        },
+      ],
+      children: store.outline.get().map(controlNode),
+    },
+  ]);
+  const outlineTree = new Tree()
+    .expanded([OUTLINE_FORM])
+    .grow()
+    .minH(0)
+    .ariaLabel("Outline")
+    .onSelect((id) => store.selectObject(id === OUTLINE_FORM ? "" : id))
+    .onRename((id, name) => {
+      const message = store.renameObject(id === OUTLINE_FORM ? "" : id, name);
+      if (message) opts.onRejected(message);
+    })
+    .onRowToggle((id, toggle, on) => {
+      if (toggle === "lock-all") cx.dispatch("format-lock");
+      else if (toggle === "locked" || toggle === "hidden") store.setDesignFlag(id, toggle, on);
+    })
+    // Controls reorder among themselves; nothing lands beside the form.
+    .sortable((move) => move.parent === OUTLINE_FORM && move.id !== OUTLINE_FORM)
+    .onReorder((move) => void store.placeInStack(move.id, move.index))
+    // The tree owns its plain keys; Delete here means the selected control.
+    .onKeys((key, preventDefault) => {
+      if ((key === "Delete" || key === "Backspace") && store.selected.get().length) {
+        preventDefault();
+        cx.dispatch("delete");
+      }
+    })
+    .onContext((detail) => {
+      if (detail.kind === "root") return;
+      if (detail.id === OUTLINE_FORM) store.selectObject("");
+      else store.selectOnly(detail.id);
+      openContextMenu(
+        detail.x,
+        detail.y,
+        [
+          {
+            label: "Rename",
+            iconName: "pencil",
+            action: () => void outlineTree.beginRename(detail.id),
+          },
+          { separator: true },
+          ...designerMenuItems(),
+        ],
+        environment(),
+      );
+    });
+  outlineTree.own(
+    effect(() => {
+      const nodes = outlineNodes.get();
+      const object = store.selectedObject.get();
+      untrack(() =>
+        outlineTree
+          .nodes(nodes)
+          .value(object === MULTI_OBJECT ? null : object === "" ? OUTLINE_FORM : object),
+      );
+    }),
+  );
+  const outline = new Box().flexCol().grow().minH(0).child(outlineTree);
 
   // ── Designer: DesignSurface over real, inert control widgets ──────────────
   // While an Artboard handle drags, the form follows it live; the commit is
@@ -502,6 +613,13 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
       content: () => toolbox,
     })
     .panel({
+      id: "outline",
+      title: "Outline",
+      icon: "bulletlist",
+      minWidth: 120,
+      content: () => outline,
+    })
+    .panel({
       id: "properties",
       title: "Properties",
       icon: "settings-cog",
@@ -571,6 +689,9 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     ),
     new ToolbarSeparator(),
     tool("toolcase", "Toolbox", () => dock.toggle("toolbox")).bindActive(dock.isVisible("toolbox")),
+    tool("bulletlist", "Outline", () => dock.toggle("outline")).bindActive(
+      dock.isVisible("outline"),
+    ),
     tool("settings-cog", "Properties", () => dock.toggle("properties")).bindActive(
       dock.isVisible("properties"),
     ),
@@ -707,6 +828,7 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     .bindVisible(running);
   stage.bindInert(running);
   toolbox.bindInert(running);
+  outline.bindInert(running);
   const runBadge = new Label()
     .bindText(
       computed(() => {

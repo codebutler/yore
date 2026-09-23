@@ -1,0 +1,55 @@
+js/apps/wrench/prelude.ts
+  s_8c888c9cbb1ddb::t_6c9f4978333be0 96
+js/apps/wrench/samples/tic-tac-toe.wrench
+  s_8c888c9cbb1ddb::t_72c269b3b25d2c 444
+js/apps/wrench/form-model.test.ts
+  s_8c888c9cbb1ddb::t_ca3ac81e3e0785 101
+js/apps/wrench/samples/print-demo.wrench
+  s_8c888c9cbb1ddb::t_72c269b3b25d2c 144
+js/apps/wrench/samples/address-book.wrench
+  s_8c888c9cbb1ddb::t_72c269b3b25d2c 158,397
+js/apps/wrench/samples/resizable-notes.wrench
+  s_8c888c9cbb1ddb::t_72c269b3b25d2c 348
+js/apps/wrench/samples/tip-calculator.wrench
+  s_8c888c9cbb1ddb::t_72c269b3b25d2c 174
+js/apps/wrench/project-model.test.ts
+  s_8c888c9cbb1ddb::t_6c9f4978333be0 38,62,69-70,83,239
+js/apps/wrench/samples/hello.wrench
+  s_8c888c9cbb1ddb::t_72c269b3b25d2c 95
+js/apps/wrench/form-model.ts
+  s_8c888c9cbb1ddb::t_6c9f4978333be0 960
+js/apps/wrench/collab-model.ts
+  s_8c888c9cbb1ddb::t_6c9f4978333be0 111-113,123-124,129-131,139-140,146,318,444,449
+js/apps/wrench/samples/countdown.wrench
+  s_8c888c9cbb1ddb::t_72c269b3b25d2c 84
+js/apps/wrench/form-chrome.ts
+  s_8c888c9cbb1ddb::t_9fe55a2c9955a0 19-22,24
+js/apps/wrench/samples/stopwatch.wrench
+  s_8c888c9cbb1ddb::t_72c269b3b25d2c 110
+js/apps/wrench/samples/reaction-test.wrench
+  s_8c888c9cbb1ddb::t_72c269b3b25d2c 136
+js/apps/wrench/samples/analog-clock.wrench
+  s_8c888c9cbb1ddb::t_72c269b3b25d2c 98
+js/apps/wrench/samples.test.ts
+  s_8c888c9cbb1ddb::t_6c9f4978333be0 9,166-167,252
+js/apps/wrench/project-model.ts
+  s_8c888c9cbb1ddb::t_6c9f4978333be0 6,38-40,340
+sdk/gui/widgets/window-frame-preview.ts
+  s_8c888c9cbb1ddb::t_9fe55a2c9955a0 56-58,104-110,140,184-192,194-198,216-217
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "83cd0f795f48c7814cbcafbcf6fcc6581de975b3",
+  "prompts": {},
+  "sessions": {
+    "s_8c888c9cbb1ddb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "38965a71-5896-4e27-b8e6-2addd65271f0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

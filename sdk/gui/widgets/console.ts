@@ -21,7 +21,7 @@ export interface ConsoleSubmission {
 export interface ConsoleOptions {
   /** A read-only print sink has no prompt, history keys, or focus target. */
   readonly prompt?: false | { readonly placeholder?: string };
-  /** Code uses the code font; transcript uses the desktop's monospace face. */
+  /** Code uses the monospace face; transcript uses the desktop UI face. */
   readonly appearance?: "code" | "transcript";
   /** Omit to retain the whole session, as both original consumers did. */
   readonly maxScrollback?: number;
@@ -134,6 +134,8 @@ export class Console extends Box {
               return { type: "consume" };
             });
     if (this.#prompt) {
+      // What is typed at a code console's prompt is code, like its output.
+      if (!transcript) this.#prompt.codeFont().size(13);
       this.#promptLabel.codeFont().size(13).color(accentColor());
       this.child(
         new Box()

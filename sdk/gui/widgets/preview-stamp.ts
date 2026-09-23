@@ -12,7 +12,7 @@ export class PreviewStamp extends Widget {
       .noPointer()
       .noSelect()
       .align("left")
-      .mono()
+      .uiFont()
       .size(16)
       .lineHeight(1.25)
       .color(foregroundColor(0.55))

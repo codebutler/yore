@@ -36,7 +36,7 @@ export class Input extends TextControl {
    * the more-specific global input rule. Preserve what main actually paints:
    * standard input chrome at rest, with the class's hover/focus refinements. */
   flat(): this {
-    return this.mono()
+    return this.uiFont()
       .size(14)
       .letterSpacing(0.03)
       .color(foregroundColor(0.9))

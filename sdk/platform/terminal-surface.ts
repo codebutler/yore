@@ -1,6 +1,7 @@
 // Renderer-private xterm.js/Ghostty capability for the TerminalSurface widget.
 
 import { createRawXtermTerminal, createXtermRenderer } from "./vendors/xterm-terminal.ts";
+import { MONO_FONT_STACK, TERMINAL_FONT_SIZE } from "./font-assets.ts";
 import type { KeySample } from "./dom.ts";
 import type { TerminalRenderer } from "./vendors/term/renderer-types.ts";
 import type {
@@ -51,6 +52,16 @@ function projectKey(key: KeySample): TerminalKey {
   };
 }
 
+/** xterm.js and Ghostty measure their cell from the face when they open, and
+ * keep that grid: a terminal opened on a fallback face stays mis-sized after
+ * the real one arrives. So every terminal opens after the monospace face has
+ * loaded (or failed to — then the fallback is what it will draw with). */
+function monoFaceReady(): Promise<unknown> {
+  return document.fonts
+    .load(`${TERMINAL_FONT_SIZE}px ${MONO_FONT_STACK}`, "M")
+    .catch(() => undefined);
+}
+
 export class TerminalSurface {
   readonly #resizeObserver: ResizeObserver;
   #host: HTMLElement;
@@ -69,25 +80,30 @@ export class TerminalSurface {
     this.#events = events;
     this.#resizeObserver = new ResizeObserver(() => this.#fitCurrent());
 
+    const faceReady = monoFaceReady();
     if ("renderer" in state && state.renderer === "ghostty") {
-      void import("./vendors/ghostty-terminal.ts")
-        .then(({ createGhosttyRenderer }) => createGhosttyRenderer())
+      void Promise.all([import("./vendors/ghostty-terminal.ts"), faceReady])
+        .then(([{ createGhosttyRenderer }]) => createGhosttyRenderer())
         .then((terminal) => this.#openInteractive(terminal))
         .catch((error) => this.#fail(error));
       return;
     }
     if ("renderer" in state && state.renderer === "xterm") {
-      try {
-        this.#openInteractive(createXtermRenderer());
-      } catch (error) {
-        this.#fail(error);
-      }
+      void faceReady.then(() => {
+        if (this.#disposed) return;
+        try {
+          this.#openInteractive(createXtermRenderer());
+        } catch (error) {
+          this.#fail(error);
+        }
+      });
       return;
     }
-    if (!("renderer" in state)) this.#openConsole(state);
+    if (!("renderer" in state)) void faceReady.then(() => this.#openConsole(state));
   }
 
   #openConsole(state: TerminalConsoleState): void {
+    if (this.#disposed) return;
     const terminal = createRawXtermTerminal(state);
     this.#raw = terminal;
     terminal.onData((text) =>
@@ -101,6 +117,12 @@ export class TerminalSurface {
       terminal.open(this.#host);
       this.#resizeObserver.observe(this.#host);
       this.#size = { cols: terminal.cols, rows: terminal.rows };
+      const queued = this.#queued;
+      this.#queued = [];
+      for (const action of queued) {
+        if (action.type === "write") terminal.write(action.bytes);
+        else if (action.type === "focus") terminal.focus();
+      }
       this.#emitReady();
     } catch (error) {
       terminal.dispose();

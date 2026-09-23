@@ -8,7 +8,7 @@
 export const FONT_FAMILIES: readonly { readonly value: string; readonly label: string }[] = [
   { value: "", label: "VT323 (default)" },
   { value: "display", label: "Bitcount" },
-  { value: "code", label: "Geist Mono" },
+  { value: "code", label: "Monaspace Krypton" },
   { value: "classic-mono", label: "Courier" },
   { value: "serif", label: "Instrument Serif" },
   { value: "workbench", label: "Workbench" },

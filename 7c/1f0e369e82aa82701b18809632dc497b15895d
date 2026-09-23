@@ -1,0 +1,19 @@
+blog/2026-09-23-the-outline-that-could-not-be-clicked.md
+  s_74f4064c64e9dc::t_5e62d7dd0f468a 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "7c1f0e369e82aa82701b18809632dc497b15895d",
+  "prompts": {},
+  "sessions": {
+    "s_74f4064c64e9dc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1d44846c-b786-4e3c-9c99-a0c70056a6bd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

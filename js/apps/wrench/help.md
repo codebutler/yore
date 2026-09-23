@@ -585,6 +585,66 @@ class Book is Form {
 - **End** works in break mode too, and "not responding" never appears while
   the program is stopped.
 
+## Drag and drop
+
+Two properties turn it on: **Draggable** — the user can drag the control —
+and **AllowDrop** — things can be dropped on it (the form has AllowDrop
+too). A drag carries **data**: the dragged control itself, unless its
+`DragStart` puts something else in `e.data`.
+
+```wren
+Fruit_DragStart(e) { e.data = Fruit.item(Fruit.listIndex) }
+Basket_DragOver(e) {
+  if (e.data is String) e.accept()
+}
+Basket_Drop(e) { Basket.addItem(e.data) }
+Fruit_DragEnd(e) {
+  if (e.dropped) Fruit.removeItem(Fruit.listIndex)
+}
+```
+
+- A press on a Draggable control drags once it moves a few pixels, so a
+  plain click stays a click. A dashed outline of the control follows the
+  pointer: accent while it is over something that takes it, dim otherwise.
+  Mouse events stop while it drags. (A ListBox picks the row you press, so
+  the row a drag starts on is `listIndex` in DragStart.)
+- Every handler gets one **DragEvent** `e`: `e.sender` (the control or form
+  the event is on — so one helper can serve several controls), `e.data`,
+  `e.x`/`e.y` (pixels from the sender's top-left).
+- **DragStart(e)** on the dragged control: set `e.data`;
+  `e.preventDefault()` does not drag after all.
+- **DragOver(e)** on the target — the innermost control under the pointer
+  whose AllowDrop is on, else the form if its own is. `e.state` is
+  `"enter"`, `"over"` or `"leave"`. Call `e.accept()` (or
+  `e.preventDefault()`, as in a browser) to take the drop; a target with a
+  DragOver handler takes nothing it does not accept, and one with no
+  DragOver takes whatever AllowDrop lets in.
+- **Drop(e)** on the target when the button comes up over it.
+- **DragEnd(e)** on the dragged control, always last: `e.dropped` says
+  whether a Drop took it and `e.target` where — the place to remove what
+  moved.
+- A drag stays on its own form: a control on another form is not a target.
+
+**Files from Filer.** Drag files from Filer onto an AllowDrop control or
+form while the program runs and it gets **Drop(e)** with `e.paths`, the
+list of their full paths (also `e.data`); `e.paths` is null for a
+control's drag.
+
+```wren
+Form_Drop(e) {
+  if (e.paths != null) {
+    for (path in e.paths) Files.addItem(path)
+  }
+}
+```
+
+A file drag has no DragOver (the browser asks at once whether a place takes
+files, before any code could run): AllowDrop alone decides. Files dragged
+in from outside the browser are not taken (they have no path here yet).
+
+The **Drag and Drop** sample shows all of it: two lists that trade fruit, a
+note to drag around the form, and a list of dropped files.
+
 ## Timer and CommonDialog
 
 Two Toolbox items are components: they sit on the form as a small tile at
@@ -705,10 +765,11 @@ contact, and the contacts saved in Documents so they are there next run),
 it), **Tic-Tac-Toe** (Lines draw the grid inside a PictureBox board,
 nine Labels are the cells, a Shape frames the result) and **Resizable
 Notes** (resize the window: a Row toolbar stretches, the anchored notes
-grow, a Column keeps to the right edge, and Form_Resize reports the size)
-and **Minesweeper** (the board is Buttons made in code with `Button.new()`,
-each with its own `onClick`; the three level buttons share one handler and
-are a Group).
+grow, a Column keeps to the right edge, and Form_Resize reports the size),
+**Drag and Drop** (drag fruit between two lists, drag a note across the
+form, drop files from Filer to list their paths) and **Minesweeper** (the
+board is Buttons made in code with `Button.new()`, each with its own
+`onClick`; the three level buttons share one handler and are a Group).
 
 ## Panels
 

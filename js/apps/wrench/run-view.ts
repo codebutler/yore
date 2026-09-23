@@ -24,6 +24,7 @@
 import {
   Box,
   PrintHost,
+  accentColor,
   foregroundColor as fg,
   hexColor,
   transparentColor,
@@ -60,7 +61,8 @@ export interface RunControl {
 }
 
 /** One input on a control or the form, as values. `x`/`y` are relative to
- *  the control (or form) it landed on. */
+ *  the control (or form) it landed on; `clientX`/`clientY` are the same
+ *  point in the page's coordinates (what `pointChain` and `localPoint` take). */
 export type RunInput =
   | { readonly type: "key"; readonly sample: KeyStrokeSample }
   | { readonly type: "focus"; readonly focused: boolean }
@@ -74,9 +76,29 @@ export type RunInput =
       readonly alt: boolean;
       readonly x: number;
       readonly y: number;
+      readonly clientX: number;
+      readonly clientY: number;
+    }
+  /** Files from Filer dropped on a control (or the form) that accepts them. */
+  | {
+      readonly type: "files";
+      readonly paths: readonly string[];
+      readonly clientX: number;
+      readonly clientY: number;
     }
   | { readonly type: "click" }
   | { readonly type: "dblclick" };
+
+/** The outline that follows the pointer while a control is dragged, in page
+ *  coordinates. `over` says what it is over: something that takes it
+ *  (accent), nothing, or a target that refused it (dim). */
+export interface DragGhost {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+  readonly over: "target" | "none";
+}
 
 export interface RunView {
   readonly controls: ReadonlyMap<string, RunControl>;
@@ -107,6 +129,18 @@ export interface RunView {
   /** `b.remove()`: take a control off the form. Its instance lives on (code
    *  still holds it); only its place here goes. */
   removeControl(id: string): RunControl | null;
+  /** What is under this page point, innermost first: the visible controls
+   *  (topmost among siblings, then the container around it…) and "" for the
+   *  form. Empty outside the form. */
+  pointChain(clientX: number, clientY: number): string[];
+  /** A page point relative to a control's (or, for "", the form's) top-left. */
+  localPoint(id: string, clientX: number, clientY: number): { x: number; y: number };
+  /** Where a control (or the form, "") is on the page, when it is on screen. */
+  bounds(id: string): { left: number; top: number; width: number; height: number } | null;
+  /** Show the drag ghost there, or hide it. */
+  setDragGhost(ghost: DragGhost | null): void;
+  /** AllowDrop: files from Filer can be dropped on the control ("" = the form). */
+  setFileDrop(id: string, on: boolean): void;
   /** zOrder: 0 in front of every control, 1 behind them all. */
   setZ(id: string, position: 0 | 1): void;
   setFormSize(width: number, height: number): void;
@@ -164,6 +198,8 @@ export function buildRunView(doc: FormDoc): RunView {
   };
   let front = doc.controls.length;
   let back = -1;
+  /** Each placed control's z-index (document order, then zOrder calls). */
+  const zs = new Map<string, number>();
 
   // Input bubbles from a control out through the containers around it: the
   // innermost host claims it for the rest of this dispatch, so a GroupBox
@@ -194,8 +230,23 @@ export function buildRunView(doc: FormDoc): RunView {
         alt: event.modifiers.alt,
         x: Math.round(event.clientX - bounds.left),
         y: Math.round(event.clientY - bounds.top),
+        clientX: event.clientX,
+        clientY: event.clientY,
       });
     });
+  }
+
+  /** Files from Filer land on `target` (a control's host, or the form). */
+  function dropTarget(target: Box, id: string, on: boolean): void {
+    target.fileDropTarget(
+      on
+        ? {
+            dropEffect: "copy",
+            onDrop: (paths, point) =>
+              emit(id, { type: "files", paths, clientX: point.x, clientY: point.y }),
+          }
+        : null,
+    );
   }
 
   // TabIndex order for the tree; z-order (document order) for paint.
@@ -236,6 +287,7 @@ export function buildRunView(doc: FormDoc): RunView {
     const kind = controlType(spec.type);
     const flow = parent === null ? undefined : flows.get(parent);
     const host = new Box().z(z).child(instance.widget);
+    zs.set(spec.id, z);
     if (flow) flowHost(host, control.rect, spec.props, flow);
     else
       host
@@ -258,6 +310,7 @@ export function buildRunView(doc: FormDoc): RunView {
       if (claim(`f:${focused}`)) emit(spec.id, { type: "focus", focused });
     });
     wire(host, spec.id, () => true);
+    if (spec.props.allowDrop === true) dropTarget(host, spec.id, true);
     // A container clips what is drawn into it.
     if (kind.container) host.overflow("hidden");
     hosts.set(spec.id, host);
@@ -332,6 +385,26 @@ export function buildRunView(doc: FormDoc): RunView {
   form.onDoubleClick((event) => {
     if (own(event.id)) emit("", { type: "dblclick" });
   });
+  if (doc.form.allowDrop) dropTarget(form, "", true);
+  // What follows the pointer while a control is dragged: over every control,
+  // never in the pointer's way (the drop is hit-tested under it).
+  const ghost = new Box().absolute().z(1_000_000).noPointer().hidden(true).boxBorder();
+  form.child(ghost);
+  function measured(
+    widget: Box,
+  ): { left: number; top: number; width: number; height: number } | null {
+    if (widget.lifecycle !== "mounted") return null;
+    try {
+      return widget.measure();
+    } catch {
+      return null;
+    }
+  }
+  const inside = (
+    r: { left: number; top: number; width: number; height: number } | null,
+    x: number,
+    y: number,
+  ) => r !== null && x >= r.left && x < r.left + r.width && y >= r.top && y < r.top + r.height;
   // PrintForm prints `sheet`, not the form: a printed subtree's root flows to
   // its content's height, and the form's content is all absolutely placed —
   // printed itself it would collapse to nothing. The sheet wraps the
@@ -494,10 +567,63 @@ export function buildRunView(doc: FormDoc): RunView {
       parents.delete(id);
       bases.delete(id);
       sizes.delete(id);
+      zs.delete(id);
       return control;
     },
+    pointChain(clientX, clientY) {
+      if (!inside(measured(form), clientX, clientY)) return [];
+      // Down from the form: the topmost sibling under the point, then into it
+      // when it is a container.
+      const chain = [""];
+      let within: string | null = null;
+      for (;;) {
+        let best: string | null = null;
+        for (const id of controls.keys()) {
+          if ((parents.get(id) ?? null) !== within || !hosts.has(id)) continue;
+          if (!controls.get(id)!.visible) continue;
+          if (!inside(measured(hosts.get(id)!), clientX, clientY)) continue;
+          if (best === null || zs.get(id)! > zs.get(best)!) best = id;
+        }
+        if (best === null) return chain;
+        chain.unshift(best);
+        if (!controlType(controls.get(best)!.spec.type).container) return chain;
+        within = best;
+      }
+    },
+    localPoint(id, clientX, clientY) {
+      const r = measured(id === "" ? form : (hosts.get(id) ?? form));
+      return {
+        x: Math.round(clientX - (r?.left ?? 0)),
+        y: Math.round(clientY - (r?.top ?? 0)),
+      };
+    },
+    bounds(id) {
+      const target = id === "" ? form : hosts.get(id);
+      return target ? measured(target) : null;
+    },
+    setDragGhost(next) {
+      const at = measured(form);
+      if (!next || !at) {
+        ghost.hidden(true);
+        return;
+      }
+      ghost
+        .left(Math.round(next.left - at.left))
+        .top(Math.round(next.top - at.top))
+        .w(next.width)
+        .h(next.height)
+        // Accent over something that takes it; dim otherwise.
+        .border(next.over === "target" ? accentColor(0.9) : fg(0.45), 2, "dashed")
+        .hidden(false);
+    },
+    setFileDrop(id, on) {
+      const target = id === "" ? form : hosts.get(id);
+      if (target) dropTarget(target, id, on);
+    },
     setZ(id, position) {
-      hosts.get(id)?.z(position === 0 ? ++front : --back);
+      const z = position === 0 ? ++front : --back;
+      if (hosts.has(id)) zs.set(id, z);
+      hosts.get(id)?.z(z);
     },
     setFormSize(width, height) {
       form.w(width).h(height);

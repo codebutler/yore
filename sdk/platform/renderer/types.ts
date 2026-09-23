@@ -1801,6 +1801,8 @@ export type WidgetEvent =
   | {
       readonly type: "file-drop";
       readonly id: WidgetId;
+      /** Where it was dropped, in client coordinates. */
+      readonly point: { readonly x: number; readonly y: number };
       readonly drop:
         | { readonly type: "internal"; readonly paths: readonly string[] }
         | {

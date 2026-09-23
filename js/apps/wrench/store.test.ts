@@ -276,8 +276,8 @@ describe("Properties window signals", () => {
     expect(store.objects.get()[0]).toEqual({ value: "*multi", label: "(2 controls)" });
     store.selectObject("*multi");
     expect(store.selection.get()).toHaveLength(2);
-    // (Name) dropped for multi; Anchor is the first row alphabetically (F8).
-    expect(store.sections.get()[0]?.specs?.[0]?.label).toBe("Anchor");
+    // (Name) dropped for multi; AllowDrop is the first row alphabetically (F17).
+    expect(store.sections.get()[0]?.specs?.[0]?.label).toBe("AllowDrop");
     store.selectObject(a!);
     expect(store.selection.get()).toEqual([a]);
     expect(store.selectedObject.get()).toBe(a);
@@ -756,6 +756,23 @@ describe("named history steps", () => {
     expect(store.doc.get().controls.map((c) => c.name)).toEqual(["Button1", "Label1"]);
     expect(labels()).toHaveLength(7);
     expect(store.history.timeline().position).toBe(2);
+  });
+
+  test("drag and drop settings are named steps (F17)", () => {
+    const store = createWrenchStore(blankForm());
+    store.applyChange({ type: "create", token: "listbox", x: 10, y: 10, dragged: false });
+    store.selection.set([store.doc.get().controls[0]!.id]);
+    store.editProperty({ key: "draggable", value: true, phase: "commit" });
+    store.editProperty({ key: "allowDrop", value: true, phase: "commit" });
+    store.selection.set([]);
+    store.editProperty({ key: "allowDrop", value: true, phase: "commit" });
+    expect(store.history.timeline().steps.map((s) => s.label)).toEqual([
+      "Add List1",
+      "Draggable → True",
+      "AllowDrop → True",
+      "AllowDrop → True",
+    ]);
+    expect(store.doc.get().form.allowDrop).toBe(true);
   });
 
   test("restore takes a document as the recorded step, without clearing", () => {

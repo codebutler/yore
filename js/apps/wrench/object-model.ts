@@ -12,12 +12,14 @@
 //   Keys, Modifiers,   the numbers KeyDown/KeyUp and the Mouse* events pass
 //   Mouse
 //   Color, Align       values for colour and Alignment properties
+//   DragEvent          what the drag and drop handlers receive (e)
 
 import {
   CONTROL_TYPES,
   FONT_KEYS,
   VISUAL_METHODS,
   controlType,
+  dragEvents,
   type EventSpec,
   type MethodSpec,
   type PropSpec,
@@ -120,6 +122,13 @@ export const FORM_RUNTIME_PROPS: readonly RuntimeProp[] = [
     readOnly: false,
     description: "Whether the form's window is showing. Setting it shows or hides the form.",
   },
+  {
+    key: "allowDrop",
+    kind: "boolean",
+    readOnly: false,
+    description:
+      "Whether things can be dropped on the form: dragged controls and files from Filer (Form_Drop).",
+  },
 ];
 
 /** The form's lifecycle — written by hand in the prelude (it runs Form_Load
@@ -218,6 +227,7 @@ export const FORM_EVENTS: readonly EventSpec[] = [
     params: ["button", "shift", "x", "y"],
     description: "The pointer moved over the form.",
   },
+  ...dragEvents("form"),
 ];
 
 // ── Library classes ───────────────────────────────────────────────────────
@@ -651,6 +661,93 @@ export const LIBRARY_CLASSES: readonly ModelClass[] = [
       constant("center", '"center"', "Centred."),
     ],
   },
+  {
+    name: "DragEvent",
+    group: "library",
+    description:
+      "The one event object every drag and drop handler receives — an Event (sender, type) with the drag's own members. `Fruit_DragStart(e) { e.data = Fruit.item(Fruit.listIndex) }`, `Basket_DragOver(e) { e.accept() }`, `Basket_Drop(e) { Basket.addItem(e.data) }`; a shared handler or `Basket.onDrop {|e| … }` gets the same object.",
+    members: [
+      {
+        name: "sender",
+        kind: "property",
+        signature: "sender",
+        readOnly: true,
+        description:
+          "The control (or form) the event is raised on: the dragged control in DragStart and DragEnd, the target in DragOver and Drop.",
+      },
+      {
+        name: "type",
+        kind: "property",
+        signature: "type",
+        readOnly: true,
+        description: 'Which event this is: "DragStart", "DragOver", "Drop" or "DragEnd".',
+      },
+      {
+        name: "data",
+        kind: "property",
+        signature: "data",
+        description:
+          "What the drag carries: the dragged control, unless DragStart set something else (any value). For files from Filer, their paths.",
+      },
+      {
+        name: "paths",
+        kind: "property",
+        signature: "paths",
+        readOnly: true,
+        description: "Files from Filer: the list of their full paths. Null for a control's drag.",
+      },
+      {
+        name: "x",
+        kind: "property",
+        signature: "x",
+        readOnly: true,
+        description: "Where the pointer is, in pixels from the left of the sender.",
+      },
+      {
+        name: "y",
+        kind: "property",
+        signature: "y",
+        readOnly: true,
+        description: "Where the pointer is, in pixels from the top of the sender.",
+      },
+      {
+        name: "state",
+        kind: "property",
+        signature: "state",
+        readOnly: true,
+        description:
+          'DragOver: "enter" as the drag arrives, "over" as it moves, "leave" as it goes.',
+      },
+      {
+        name: "accept",
+        kind: "method",
+        signature: "accept()",
+        description:
+          "DragOver: take the drop here (the outline lights up). A target with a DragOver handler takes nothing it does not accept; one with none takes whatever AllowDrop lets in.",
+      },
+      {
+        name: "preventDefault",
+        kind: "method",
+        signature: "preventDefault()",
+        description:
+          "DragStart: do not drag after all. DragOver: the same as accept(), as in a browser.",
+      },
+      {
+        name: "dropped",
+        kind: "property",
+        signature: "dropped",
+        readOnly: true,
+        description: "DragEnd: whether a Drop handler took the drag.",
+      },
+      {
+        name: "target",
+        kind: "property",
+        signature: "target",
+        readOnly: true,
+        description: "DragEnd: the control or form it was dropped on (null when nothing took it).",
+      },
+    ],
+  },
 ];
 
 /** Every class name the prelude declares (reserved for control names). */
@@ -662,6 +759,8 @@ export const PRELUDE_CLASS_NAMES: readonly string[] = [
   // The project's forms by name (`Forms.Detail.show()`), and their registry.
   "Forms",
   "WrenchForms_",
+  "WrenchControls_",
+  "WrenchDrag_",
   ...LIBRARY_CLASSES.map((c) => c.name),
   ...CONTROL_TYPES.map((t) => t.label),
 ];

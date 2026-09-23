@@ -86,4 +86,11 @@ export const SAMPLES: readonly SampleEntry[] = [
       "The board is made at run time — Button.new() per square, each with its own onClick closure; three level buttons share one handler and form a Group.",
     icon: "flag",
   },
+  {
+    file: "drag-and-drop.wrench",
+    title: "Drag and Drop",
+    description:
+      "Drag fruit between two lists (DragOver lights the target), drag a note across the form, and drop files from Filer to list their paths.",
+    icon: "square-dashed-cursor",
+  },
 ];

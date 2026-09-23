@@ -35,6 +35,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "address-book.wrench",
     "analog-clock.wrench",
     "countdown.wrench",
+    "drag-and-drop.wrench",
     "hello.wrench",
     "minesweeper.wrench",
     "print-demo.wrench",
@@ -381,6 +382,83 @@ describe("Minesweeper", () => {
     expect(sample.get("Beginner", "fontBold")).toBe(false);
     await sample.fire("Intermediate", "Click");
     expect(sample.controls("Minesweeper", "cells")).toHaveLength(144);
+    expect(sample.vm.errors()).toEqual([]);
+    sample.vm.dispose();
+  });
+});
+
+describe("Drag and Drop", () => {
+  test("fruit moves between the lists by its data; DragOver accepts; the note moves; files list", async () => {
+    const doc = load("drag-and-drop.wrench");
+    expect(doc.form.allowDrop).toBe(true);
+    const byName = (name: string) => doc.controls.find((c) => c.name === name)!;
+    for (const name of ["Fruit", "Basket", "Sticker"])
+      expect(byName(name).props.draggable).toBe(true);
+    for (const name of ["Fruit", "Basket", "Files"])
+      expect(byName(name).props.allowDrop).toBe(true);
+    const sample = await run(doc);
+    const ref = (name: string) => ({ control_: byName(name).id });
+    const at = (name: string) => (name === "Form" ? { form_: "f_1" } : ref(name));
+    const ev = (
+      kind: "start" | "over" | "drop" | "end",
+      serial: number,
+      source: string | null,
+      target: string | null,
+      extra: Record<string, unknown> = {},
+    ) => [
+      {
+        drag_: kind,
+        serial,
+        source: source === null ? null : ref(source),
+        target: target === null ? null : at(target),
+        x: 300,
+        y: 250,
+        ...extra,
+      },
+    ];
+    // Banana, pressed and dragged into the Basket.
+    sample.type("Fruit", "listIndex", 1);
+    await sample.fire("Fruit", "DragStart", ev("start", 1, "Fruit", null));
+    await sample.fire("Basket", "DragOver", ev("over", 1, "Fruit", "Basket", { state: "enter" }));
+    expect(sample.drags.at(-1)).toEqual(["accept", 1, true]);
+    expect(sample.get("Basket", "backColor")).toBe("#fff3b0");
+    expect(sample.get("Status", "caption")).toBe("Drop Banana in Basket");
+    await sample.fire("Basket", "Drop", ev("drop", 1, "Fruit", "Basket"));
+    await sample.fire("Fruit", "DragEnd", ev("end", 1, "Fruit", null));
+    expect(sample.get("Basket", "backColor")).toBe(null);
+    expect(sample.get("Basket", "list")).toBe("Banana");
+    expect(sample.get("Fruit", "list")).toBe("Apple\nCherry\nGrape\nMango\nPear");
+    expect(sample.get("Status", "caption")).toBe("Moved Banana to Basket");
+    // Apple back over its own list, then let go over the form: neither
+    // accepts it, so it stays put.
+    sample.type("Fruit", "listIndex", 0);
+    await sample.fire("Fruit", "DragStart", ev("start", 2, "Fruit", null));
+    await sample.fire("Fruit", "DragOver", ev("over", 2, "Fruit", "Fruit", { state: "enter" }));
+    expect(sample.drags.at(-1)).toEqual(["accept", 2, false]);
+    await sample.fire("Form", "DragOver", ev("over", 2, "Fruit", "Form", { state: "enter" }));
+    expect(sample.drags.at(-1)).toEqual(["accept", 2, false]);
+    await sample.fire("Form", "Drop", ev("drop", 2, "Fruit", "Form"));
+    await sample.fire("Fruit", "DragEnd", ev("end", 2, "Fruit", null));
+    expect(sample.get("Fruit", "list")).toBe("Apple\nCherry\nGrape\nMango\nPear");
+    // The note: a list does not accept it, the form does.
+    await sample.fire("Basket", "DragOver", ev("over", 3, "Sticker", "Basket", { state: "enter" }));
+    expect(sample.drags.at(-1)).toEqual(["accept", 3, false]);
+    await sample.fire("Form", "DragOver", ev("over", 3, "Sticker", "Form", { state: "enter" }));
+    expect(sample.drags.at(-1)).toEqual(["accept", 3, true]);
+    expect(await sample.fire("Form", "Drop", ev("drop", 3, "Sticker", "Form"))).toBe(0);
+    // Files from Filer: on the form, on the Files list, and on a fruit list.
+    const files = (target: string, paths: string[]) =>
+      ev("drop", 4, null, target, { x: 1, y: 1, paths });
+    await sample.fire("Form", "Drop", files("Form", ["/Home/Documents/a.txt", "/Home/b.png"]));
+    expect(sample.get("Files", "list")).toBe("/Home/Documents/a.txt\n/Home/b.png");
+    expect(sample.get("Status", "caption")).toBe("2 files dropped");
+    await sample.fire("Files", "Drop", files("Files", ["/Home/c.txt"]));
+    expect(sample.get("Status", "caption")).toBe("1 file dropped");
+    await sample.fire("Basket", "Drop", files("Basket", ["/Home/d.txt"]));
+    expect(sample.get("Basket", "list")).toBe("Banana");
+    expect(sample.get("Files", "list")).toBe(
+      "/Home/Documents/a.txt\n/Home/b.png\n/Home/c.txt\n/Home/d.txt",
+    );
     expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
   });

@@ -12,13 +12,16 @@
 //
 //   class WrenchHost_          the host bridge (wrench.get/set/call/form/…)
 //   class WrenchForms_         every form instance by id, and which are loaded
+//   class WrenchControls_      every control object by id (event arguments,
+//                              a shared handler's sender, this.group's list)
+//   class Event, DragEvent     what shared handlers and on<Event> closures
+//         WrenchDrag_          receive (DragEvent is Event, F17), and one
+//                              drag's state
 //   class Control              base of every control object: name, group,
 //                              on<Event>(handler), remove()
 //   class Label is Control …   one class per control type, plain type names;
 //                              `Label.new()` makes one at run time, and
-//                              `Me.add(label)` puts it on the form
-//   class WrenchControls_      every control object by id (a shared
-//                              handler's sender, Me.group's list)
+//                              `this.add(label)` puts it on the form
 //   class Form                 base of the user's `class Form1 is Form`, with
 //                              VB6's lifecycle: show([modal]) / hide / load /
 //                              close run Form_Load and Form_Unload in place
@@ -114,12 +117,47 @@ export function wrenString(text: string): string {
   return out + '"';
 }
 
-/** A JSON-ish scalar as Wren source: event arguments. A number that is not
- *  finite, and anything that is not a scalar, is null. */
+/** An event argument naming a control: the Wren side hands the handler
+ *  that control's object. Plain data, so it survives the JSON a modal
+ *  form's loop receives its events through. */
+export function controlArg(id: string): { readonly control_: string } {
+  return { control_: id };
+}
+
+/** An event argument naming a form (a drop's target). */
+export function formArg(id: string): { readonly form_: string } {
+  return { form_: id };
+}
+
+/** One drag and drop event (F17), as the host sends it: the Wren side turns
+ *  it into the handler's DragEvent, whose sender is the source (DragStart,
+ *  DragEnd) or the target (DragOver, Drop). `serial` is one per drag — the
+ *  data DragStart set and what DragOver accepted belong to it. */
+export interface DragArg {
+  readonly drag_: "start" | "over" | "drop" | "end";
+  readonly serial: number;
+  readonly source: { readonly control_: string } | null;
+  readonly target: { readonly control_: string } | { readonly form_: string } | null;
+  readonly x: number;
+  readonly y: number;
+  readonly state?: "enter" | "over" | "leave";
+  /** Files from Filer: their paths (also the drop's data). */
+  readonly paths?: readonly string[];
+}
+
+/** A JSON-ish value as Wren source: event arguments. Lists and plain
+ *  objects become Wren lists and maps; a number that is not finite, and
+ *  anything else, is null. */
 export function wrenLiteral(value: unknown): string {
   if (typeof value === "boolean") return String(value);
   if (typeof value === "number") return Number.isFinite(value) ? String(value) : "null";
   if (typeof value === "string") return wrenString(value);
+  if (Array.isArray(value)) return `[${value.map(wrenLiteral).join(", ")}]`;
+  if (value !== null && typeof value === "object")
+    return `{${Object.entries(value)
+      .filter(([, v]) => v !== undefined)
+      .map(([k, v]) => `${wrenString(k)}: ${wrenLiteral(v)}`)
+      .join(", ")}}`;
   return "null";
 }
 
@@ -292,23 +330,33 @@ const HOST_SOURCE = `class WrenchHost_ {
     Me = outer
     return result
   }
-  static dispatch_(fid, method, args) { raiseIn_(WrenchForms_.byId_(fid), method, args) }
+  static dispatch_(fid, method, args) {
+    args = args.map {|a| WrenchControls_.arg_(a) }.toList
+    var e = args.count > 0 && args[0] is DragEvent ? args[0] : null
+    if (e != null && !WrenchDrag_.before_(e)) return
+    raiseIn_(WrenchForms_.byId_(fid), method, args)
+    if (e != null) WrenchDrag_.after_(e)
+  }
   // One event, however the control's event is handled: "method" (a
   // default handler: the event's own arguments), "shared" (a method the
   // event was handed to) or "listener" (a closure given with on<Event>) —
-  // those two get ONE argument, an Event carrying the sender. name is the
-  // method (unused for a listener).
+  // those two get ONE argument, an Event carrying the sender. A drag's
+  // arrives as its DragEvent (an Event), passed through unchanged. name is
+  // the method (unused for a listener).
   static run_(fid, kind, name, id, event, args) {
     if (kind == "method") return dispatch_(fid, name, args)
     var sender = WrenchControls_.byId_(id)
-    var e = Event.new_(sender, event, args)
+    args = args.map {|a| WrenchControls_.arg_(a) }.toList
+    var e = args.count > 0 && args[0] is Event ? args[0] : Event.new_(sender, event, args)
     if (kind == "shared") return dispatch_(fid, name, [e])
     var fn = sender.listener_(event)
     if (fn == null) return
+    if (e is DragEvent && !WrenchDrag_.before_(e)) return
     var outer = Me
     Me = WrenchForms_.byId_(fid)
     fn.call(e)
     Me = outer
+    if (e is DragEvent) WrenchDrag_.after_(e)
   }
   // A modal form's message loop: runs every event the host hands it, until
   // the form is hidden or unloaded. [fid, null, …] is a click on a window's
@@ -353,13 +401,103 @@ class WrenchForms_ {
     if (fid != null && !loaded_(fid)) byId_(fid).load()
   }
 }
+// Every control object by id: an event argument naming one ({"control_":
+// id}) arrives as that control's object, and a drag event's map as the
+// handler's DragEvent.
 class WrenchControls_ {
-  static add_(id, control) {
+  static add_(control) {
     if (__byId == null) __byId = {}
-    __byId[id] = control
+    __byId[control.id_] = control
   }
   static byId_(id) { __byId[id] }
   static list_(ids) { ids.map {|id| __byId[id] }.where {|c| c != null }.toList }
+  static arg_(a) {
+    if (!(a is Map)) return a
+    if (a.containsKey("control_")) return __byId[a["control_"]]
+    if (a.containsKey("form_")) return WrenchForms_.byId_(a["form_"])
+    if (a.containsKey("drag_")) return WrenchDrag_.event_(a)
+    return a
+  }
+}
+// What the drag and drop handlers receive (F17): an Event, the control it
+// is raised on as its sender, with the drag's own members.
+class DragEvent is Event {
+  construct new_(kind, sender, x, y, state, paths) {
+    super(sender, DragEvent.types_[kind], [])
+    _kind = kind
+    _sender = sender
+    _x = x
+    _y = y
+    _state = state
+    _paths = paths
+    _accepted = false
+    _prevented = false
+    _dropped = false
+    _target = null
+  }
+  kind_ { _kind }
+  sender { _sender }
+  type { DragEvent.types_[_kind] }
+  static types_ { {"start": "DragStart", "over": "DragOver", "drop": "Drop", "end": "DragEnd"} }
+  x { _x }
+  y { _y }
+  state { _state }
+  paths { _paths }
+  data { _data }
+  data=(value) { _data = value }
+  // DragOver: take the drop here. (preventDefault() does the same, as a
+  // browser's dragover does; in DragStart it stops the drag.)
+  accept() { _accepted = true }
+  accepted_ { _accepted }
+  preventDefault() {
+    _prevented = true
+    if (_kind == "over") _accepted = true
+  }
+  prevented_ { _prevented }
+  dropped { _dropped }
+  dropped_=(value) { _dropped = value }
+  target { _target }
+  target_=(value) { _target = value }
+  toString { "%(type) from %(_sender)" }
+}
+// One drag's state, by its serial: what it carries (the dragged control,
+// unless DragStart set other data), the targets whose DragOver did not
+// accept it, and where it was dropped. A Drop on such a target never runs;
+// DragEnd reads whether (and where) a Drop ran.
+class WrenchDrag_ {
+  static event_(m) {
+    if (m["serial"] != __serial) {
+      __serial = m["serial"]
+      __data = WrenchControls_.arg_(m["source"])
+      __refused = {}
+      __dropped = false
+      __target = null
+    }
+    var kind = m["drag_"]
+    var on = kind == "start" || kind == "end" ? m["source"] : m["target"]
+    var e = DragEvent.new_(kind, WrenchControls_.arg_(on), m["x"], m["y"], m["state"], m["paths"])
+    e.data = m["paths"] != null ? m["paths"] : __data
+    if (kind == "end") {
+      e.dropped_ = __dropped
+      e.target_ = __target
+    }
+    if (kind == "drop") e.target_ = e.sender
+    return e
+  }
+  static key_(e) { e.sender is Form ? "form " + e.sender.fid_ : e.sender.id_ }
+  static before_(e) { e.kind_ != "drop" || __refused[key_(e)] != true }
+  static after_(e) {
+    if (e.kind_ == "start") {
+      __data = e.data
+      if (e.prevented_) Host.callJSON("wrench.dragCancel", [__serial])
+    } else if (e.kind_ == "over" && e.state != "leave") {
+      __refused[key_(e)] = !e.accepted_
+      Host.callJSON("wrench.dragAccept", [__serial, e.accepted_])
+    } else if (e.kind_ == "drop") {
+      __dropped = true
+      __target = e.sender
+    }
+  }
 }`;
 
 const CONTROL_SOURCE = `class Control {
@@ -369,7 +507,7 @@ const CONTROL_SOURCE = `class Control {
     _id = id
     _name = name
     _fid = fid
-    WrenchControls_.add_(id, this)
+    WrenchControls_.add_(this)
   }
   id_ { _id }
   fid_ { _fid }
@@ -543,9 +681,10 @@ export function preludeSource(
     "// Wrench run-time object model (generated).",
     // First: the bridge below assigns it.
     "var Me = null",
+    // Before the host: DragEvent (declared there) is an Event.
+    eventClassSource(),
     HOST_SOURCE,
     CONTROL_SOURCE,
-    eventClassSource(),
     ...types.map(typeClass),
     formSource(),
     formsClass(forms),

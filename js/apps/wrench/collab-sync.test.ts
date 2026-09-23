@@ -110,6 +110,20 @@ describe("Wrench collaboration — sync", () => {
     expect(control(form(peer), "Button1").props.caption).toBe("Done");
   });
 
+  test("drag and drop settings sync: a control's Draggable/AllowDrop and the form's AllowDrop (F17)", () => {
+    const { host, peer } = session();
+    const list = place(form(host), "listbox");
+    form(host).selection.set([list.id]);
+    form(host).editProperty({ key: "draggable", value: true, phase: "commit" });
+    form(host).editProperty({ key: "allowDrop", value: true, phase: "commit" });
+    expect(control(form(peer), "List1").props.draggable).toBe(true);
+    expect(control(form(peer), "List1").props.allowDrop).toBe(true);
+    form(peer).selection.set([]);
+    form(peer).editProperty({ key: "allowDrop", value: true, phase: "commit" });
+    expect(form(host).doc.get().form.allowDrop).toBe(true);
+    converged(host, peer);
+  });
+
   test("a remote code edit does not cancel a local Properties preview", () => {
     const { host, peer } = session();
     const button = place(form(host), "button");

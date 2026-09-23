@@ -28,6 +28,8 @@ const BOX_KEYS = [
   "tag",
   "group",
   "backColor",
+  "draggable",
+  "allowDrop",
 ];
 
 const flowSpecs = (along: string): PropSpec[] => [
@@ -93,6 +95,8 @@ function flowType(direction: "row" | "column"): ControlType {
       tag: "",
       group: "",
       backColor: null,
+      draggable: false,
+      allowDrop: false,
       spacing: 6,
       padding: 6,
       justify: "start",

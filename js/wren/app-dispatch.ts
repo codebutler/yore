@@ -116,9 +116,16 @@ function entryOrThrow(registry: DispatchRegistry, id: string) {
   return entry;
 }
 
+// Only show/hide need a window to act on. A wallpaper, screensaver or
+// desktop game is a full-screen takeover with none, so the queries
+// (isVisible, windows, windowCount) still answer for it — it simply has no
+// windows — and launch/quit are how a script starts and stops it.
 function assertWindowed(entry: DispatchAppEntry, id: string, verb: string) {
   if (!WINDOWED_KINDS.has(entry.kind || "")) {
-    fail("KIND_MISMATCH", `${id} is a ${entry.kind}, "${verb}" requires a windowed app`);
+    fail(
+      "KIND_MISMATCH",
+      `${id} is a ${entry.kind} with no window to ${verb}; use launch or quit instead`,
+    );
   }
 }
 
@@ -385,15 +392,15 @@ export function createAppDispatcher({
     await hideFn();
   }
 
+  // For a full-screen visual, "visible" is "running": it shows while it
+  // runs (the registry's isAppActive already answers per kind).
   function isVisible(id: string) {
-    const entry = entryOrThrow(registry, id);
-    assertWindowed(entry, id, "isVisible");
+    entryOrThrow(registry, id);
     return registry.isAppActive(id);
   }
 
   function windows(id: string) {
-    const entry = entryOrThrow(registry, id);
-    assertWindowed(entry, id, "windows");
+    entryOrThrow(registry, id);
     return registry.appWindows(id).map(snapshotWindow);
   }
 

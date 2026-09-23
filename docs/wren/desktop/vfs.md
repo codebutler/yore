@@ -83,8 +83,12 @@ or encoded on the way.
 
 Aborts with `ENOENT: <path>` if nothing is there.
 
-For example, `VFS.readBlob("/Home/Pictures/cat.png").bytes[0]` is `137`, the
-first byte of every PNG file.
+```wren
+var png = VFS.readBlob("/Home/Pictures/cat.png")
+System.print(png.bytes[0])            //> 137
+System.print(png.bytes.take(4).toList) //> [137, 80, 78, 71]
+System.print(png.startsWith("\x89PNG")) //> true
+```
 
 ### VFS.writeBin(path, bytes)
 
@@ -98,7 +102,21 @@ recognized, anything else is stored as generic data. The same rules as
 `write` apply: only under `/Home`, and the folder must exist.
 
 Pair it with `VFS.readBlob` to copy a file:
-`VFS.writeBin("/Home/Pictures/copy.png", VFS.readBlob("/Home/Pictures/cat.png"))`.
+
+```wren
+var saved = VFS.writeBin("/Home/Pictures/copy.png", VFS.readBlob("/Home/Pictures/cat.png"))
+System.print(saved["path"]) //> /Home/Pictures/copy.png
+System.print(VFS.readBlob("/Home/Pictures/copy.png").count) //> 16
+```
+
+To build bytes yourself, write them into a string with `\x` escapes or
+`String.fromByte`:
+
+```wren
+var bytes = [0, 255, 10, 13].map {|b| String.fromByte(b) }.join()
+VFS.writeBin("/Home/Documents/data.bin", bytes)
+System.print(VFS.readBlob("/Home/Documents/data.bin").bytes.toList) //> [0, 255, 10, 13]
+```
 
 ### VFS.list(path)
 

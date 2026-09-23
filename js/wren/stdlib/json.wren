@@ -1,9 +1,20 @@
 
-// Pure-Wren JSON parser + stringifier. Vendored verbatim from
+// Pure-Wren JSON parser + stringifier. Adapted from
 // https://github.com/brandly/wren-json (MIT, see LICENSE-brandly-json.txt).
 // Used because our embedder shim has no JSON foreign and no module loader,
 // so this lives inside the "main" module alongside Host and the rest of the
-// stdlib. Safe to keep — no global side effects, just classes.
+// stdlib. Safe to keep — no global side effects, just classes. Every host
+// result (Host.callJSON) and Bus payload is parsed here, so it has to be
+// both strict and quick.
+//
+// Local changes over the original, to follow RFC 8259: the parser is a
+// strict recursive descent (commas are required and trailing ones rejected,
+// nothing may follow the value), numbers follow the JSON grammar (exponents
+// included, no leading zeros or bare dots), strings reject raw control
+// characters and accept every escape (\/, \u with hex letters, surrogate
+// pairs), and nan/infinity stringify as null, as in JavaScript. The class
+// names are unchanged: the whole stdlib shares the "main" module, so they
+// are reserved names in every script.
 
 class JSON {
   static parse(string) {
@@ -27,7 +38,10 @@ class JSONStringifier {
   toString { stringify(_object) }
 
   stringify(obj) {
-    if (obj is Num || obj is Bool || obj is Null) {
+    if (obj is Num) {
+      // JSON has no nan or infinity; write null, as JavaScript does.
+      return (obj.isNan || obj.isInfinity) ? "null" : obj.toString
+    } else if (obj is Bool || obj is Null) {
       return obj.toString
     } else if (obj is String) {
       var substrings = []
@@ -75,63 +89,83 @@ class JSONParser {
   construct new(input) {
     _input = input
     _tokens = []
+    _pos = 0
   }
 
   valueTypes { [Token.String, Token.Number, Token.Bool, Token.Null] }
 
-  parse { nest(JSONScanner.new(_input).tokenize) }
+  // value, then nothing but the end of the text.
+  parse {
+    _tokens = JSONScanner.new(_input).tokenize
+    _pos = 0
+    var value = parseValue_()
+    var rest = _tokens[_pos]
+    if (rest.type != Token.End) parsingError(rest)
+    return value
+  }
 
+  // Parses one value from the front of [tokens], removing what it used. Kept
+  // from the original API; parse is the strict whole-text entry point.
   nest(tokens) {
-    if (tokens.count == 0) { parsingError }
+    if (tokens.count == 0) parsingError
+    _tokens = tokens
+    _pos = 0
+    if (tokens[tokens.count - 1].type != Token.End) tokens.add(Token.new(Token.End, null, _input.bytes.count))
+    var value = parseValue_()
+    for (i in 0..._pos) tokens.removeAt(0)
+    return value
+  }
 
-    var token = tokens.removeAt(0)
+  next_() {
+    var token = _tokens[_pos]
+    if (token.type != Token.End) _pos = _pos + 1
+    return token
+  }
 
-    if (token.type == Token.LeftBrace) {
-      // Making a Map
-      var map = {}
+  expect_(type) {
+    var token = next_()
+    if (token.type != type) parsingError(token)
+    return token
+  }
 
-      while (tokens[0].type != Token.RightBrace) {
-        var key = tokens.removeAt(0)
-        if (key.type != Token.String) { parsingError(key) }
+  parseValue_() {
+    var token = next_()
+    if (token.type == Token.LeftBrace) return parseObject_()
+    if (token.type == Token.LeftBracket) return parseArray_()
+    if (valueTypes.contains(token.type)) return token.value
+    parsingError(token)
+  }
 
-        var next = tokens.removeAt(0)
-        if (next.type != Token.Colon) { parsingError(next) }
-
-        var value = nest(tokens)
-        map[key.value] = value
-
-        if (tokens.count >= 2 &&
-            tokens[0].type == Token.Comma &&
-            tokens[1].type != Token.RightBrace) {
-          tokens.removeAt(0)
-        }
-      }
-
-      // Remove Token.RightBrace
-      tokens.removeAt(0)
-
+  // After "{": "}" or  string ":" value ("," string ":" value)*  "}".
+  parseObject_() {
+    var map = {}
+    if (_tokens[_pos].type == Token.RightBrace) {
+      next_()
       return map
+    }
+    while (true) {
+      var key = expect_(Token.String)
+      expect_(Token.Colon)
+      map[key.value] = parseValue_()
+      var token = next_()
+      if (token.type == Token.RightBrace) return map
+      if (token.type != Token.Comma) parsingError(token)
+    }
+  }
 
-    } else if (token.type == Token.LeftBracket) {
-      // Making a List
-      var list = []
-      while (tokens[0].type != Token.RightBracket) {
-        list.add(nest(tokens))
-
-        if (tokens[0].type == Token.Comma) {
-          tokens.removeAt(0)
-        }
-      }
-
-      // Remove Token.RightBracket
-      tokens.removeAt(0)
-
+  // After "[": "]" or  value ("," value)*  "]".
+  parseArray_() {
+    var list = []
+    if (_tokens[_pos].type == Token.RightBracket) {
+      next_()
       return list
-
-    } else if (valueTypes.contains(token.type)) {
-      return token.value
-
-    } else { parsingError(token) }
+    }
+    while (true) {
+      list.add(parseValue_())
+      var token = next_()
+      if (token.type == Token.RightBracket) return list
+      if (token.type != Token.Comma) parsingError(token)
+    }
   }
 
   parsingError (token) {
@@ -159,12 +193,16 @@ class JSONScanner {
     _cursor = 0
   }
 
-  numberChars { "0123456789.-" }
+  // Characters a number can start with, and characters it can contain.
+  // The grammar itself is checked by isNumber_.
+  numberStartChars { "0123456789-" }
+  numberChars { "0123456789.-+eE" }
   whitespaceChars { " \r\t\n"}
   escapedCharMap {
     return {
       "\"": "\"",
       "\\": "\\",
+      "/": "/",
       "b": "\b",
       "f": "\f",
       "n": "\n",
@@ -204,7 +242,7 @@ class JSONScanner {
       scanningError
     } else if (char == "\"") {
       scanString()
-    } else if (numberChars.contains(char)) {
+    } else if (numberStartChars.contains(char)) {
       scanNumber()
     } else if (isAlpha(char)) {
       scanIdentifier()
@@ -215,49 +253,75 @@ class JSONScanner {
     }
   }
 
+  // Walks bytes rather than characters: in UTF-8 every byte of a multi-byte
+  // character is 0x80 or more, so a quote, a backslash or a control
+  // character is always a single byte, and the text between them can be
+  // copied as one slice.
   scanString () {
-    var isEscaping = false
-    var valueInProgress = []
+    var parts = []
+    var run = _cursor
 
-    while ((peek() != "\"" || isEscaping) && !isAtEnd()) {
-      var char = advance()
+    while (true) {
+      if (isAtEnd()) scanningError // unterminated string
+      var b = _input.byteAt_(_cursor)
 
-      if (isEscaping) {
+      if (b == 0x22) { // closing "
+        if (_cursor > run) parts.add(_input[run..._cursor])
+        _cursor = _cursor + 1
+        break
+      } else if (b == 0x5C) { // backslash
+        if (_cursor > run) parts.add(_input[run..._cursor])
+        _cursor = _cursor + 1
+        if (isAtEnd()) scanningError
+        var char = advance()
         if (escapedCharMap.containsKey(char)) {
-          valueInProgress.add(escapedCharMap[char])
+          parts.add(escapedCharMap[char])
         } else if (char == "u") { // unicode char!
-          var charsToPull = 4
-          var start = _cursor
-          var hexString = Helper.slice(_input, start, start + charsToPull).join("")
-
-          var decimal = Helper.hexToDecimal(hexString)
-          if (decimal == null) scanningError
-          valueInProgress.add(String.fromCodePoint(decimal))
-
-          _cursor = _cursor + charsToPull
+          var unit = readHex4_()
+          // A high surrogate followed by \uDC00-\uDFFF is one code point
+          // (JSON writes characters above U+FFFF as UTF-16 pairs).
+          if (unit >= 0xD800 && unit <= 0xDBFF && peek() == "\\" &&
+              _cursor + 1 < _input.byteCount_ && _input[_cursor + 1] == "u") {
+            var save = _cursor
+            _cursor = _cursor + 2
+            var low = readHex4_()
+            if (low >= 0xDC00 && low <= 0xDFFF) {
+              unit = 0x10000 + (unit - 0xD800) * 0x400 + (low - 0xDC00)
+            } else {
+              _cursor = save
+            }
+          }
+          // A lone surrogate has no UTF-8 form; use U+FFFD like a decoder.
+          if (unit >= 0xD800 && unit <= 0xDFFF) unit = 0xFFFD
+          parts.add(String.fromCodePoint(unit))
         } else {
           scanningError
         }
-
-        isEscaping = false
-      } else if (char == "\\") {
-        isEscaping = true
-
+        run = _cursor
+      } else if (b < 0x20) {
+        // Control characters must be escaped inside a JSON string.
+        _cursor = _cursor + 1
+        scanningError
       } else {
-        valueInProgress.add(char)
+        _cursor = _cursor + 1
       }
     }
 
-    if (isAtEnd()) {
-      // unterminated string
-      scanningError
-      return
+    addToken(Token.String, parts.count == 1 ? parts[0] : parts.join(""))
+  }
+
+  // Four hex digits after \u, as a number. Anything else is an error.
+  readHex4_() {
+    var value = 0
+    for (i in 0...4) {
+      if (isAtEnd()) scanningError
+      var char = advance()
+      var digit = "0123456789abcdef".indexOf(char)
+      if (digit < 0) digit = "0123456789ABCDEF".indexOf(char)
+      if (digit < 0 || char.bytes.count != 1) scanningError
+      value = value * 16 + digit
     }
-
-    // consume closing "
-    advance()
-
-    addToken(Token.String, valueInProgress.join(""))
+    return value
   }
 
   scanNumber () {
@@ -265,13 +329,41 @@ class JSONScanner {
       advance()
     }
 
-    var number = Num.fromString(Helper.slice(_input, _start, _cursor).join(""))
+    var text = Helper.slice(_input, _start, _cursor).join("")
+    var number = isNumber_(text) ? Num.fromString(text) : null
 
     if (number == null) {
       scanningError
     } else {
       addToken(Token.Number, number)
     }
+  }
+
+  // RFC 8259:  -? (0 | [1-9][0-9]*) (. [0-9]+)? ([eE] [+-]? [0-9]+)?
+  isNumber_(text) {
+    var digits = "0123456789"
+    var chars = text.toList
+    var i = 0
+    var n = chars.count
+    if (i < n && chars[i] == "-") i = i + 1
+    if (i >= n || !digits.contains(chars[i])) return false
+    if (chars[i] == "0") {
+      i = i + 1
+    } else {
+      while (i < n && digits.contains(chars[i])) i = i + 1
+    }
+    if (i < n && chars[i] == ".") {
+      i = i + 1
+      if (i >= n || !digits.contains(chars[i])) return false
+      while (i < n && digits.contains(chars[i])) i = i + 1
+    }
+    if (i < n && (chars[i] == "e" || chars[i] == "E")) {
+      i = i + 1
+      if (i < n && (chars[i] == "+" || chars[i] == "-")) i = i + 1
+      if (i >= n || !digits.contains(chars[i])) return false
+      while (i < n && digits.contains(chars[i])) i = i + 1
+    }
+    return i == n
   }
 
   scanIdentifier () {
@@ -297,7 +389,7 @@ class JSONScanner {
     // lands mid-codepoint on any non-ASCII char and desyncs the scanner
     // (local fix over the verbatim brandly/wren-json vendor).
     var char = _input[_cursor]
-    _cursor = _cursor + char.bytes.count
+    _cursor = _cursor + char.byteCount_
     return char
   }
 
@@ -311,7 +403,7 @@ class JSONScanner {
     // _cursor is a byte offset (see advance), but String.count is CODE
     // POINTS — compare against the byte length or any multibyte char
     // makes the scanner stop short of the real end.
-    return _cursor >= _input.bytes.count
+    return _cursor >= _input.byteCount_
   }
 
   peek () {

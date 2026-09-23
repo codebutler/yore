@@ -80,6 +80,7 @@ import {
   type DesignFlag,
   type FormDoc,
   type OutlineEntry,
+  type ProjectNames,
 } from "./form-model.ts";
 import {
   applyPropertyEdit,
@@ -147,6 +148,10 @@ export interface WrenchStoreOptions {
   /** Names code already means something else by, beyond the fixed list in
    *  form-model (the scripting system's per-app classes: Text, Mail…). */
   readonly reservedNames?: ReadonlySet<string>;
+  /** Names the rest of the project uses (other forms, their controls,
+   *  modules): a project is one Wren module, so a name is project-wide.
+   *  Read at edit time. */
+  readonly projectNames?: () => ProjectNames;
 }
 
 export interface WrenchStore {
@@ -196,6 +201,9 @@ export interface WrenchStore {
   applyChange(change: DesignChange): void;
   /** The form artboard's resize handles committed a size (one undo step). */
   resizeForm(width: number, height: number): void;
+  /** Form Layout: the run window opens here (StartUpPosition becomes
+   *  Manual); one undo step. */
+  placeForm(left: number, top: number): void;
   /** Keep the armed Toolbox tool for repeated placements (a double-click). */
   lockTool(type: string): void;
   /** Arm click-to-place / draw-to-size for a registry type. `sticky` keeps
@@ -371,6 +379,8 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
   const gridStep = options.grid ?? (() => GRID);
   const snapOn = options.snap ?? (() => true);
   const reservedNames = options.reservedNames;
+  const elsewhere = (): ProjectNames => options.projectNames?.() ?? new Map();
+  const taken = (): ReadonlySet<string> => new Set(elsewhere().keys());
   const doc = signal<FormDoc>(initial);
   const selection = signal<string[]>([]);
   const tool = signal<DesignTool>({ kind: "pointer" });
@@ -581,7 +591,9 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       if (phase === "preview") {
         editBase ??= { key, doc: doc.get() };
         try {
-          commit(applyPropertyEdit(doc.get(), ids, key, value, "preview", reservedNames));
+          commit(
+            applyPropertyEdit(doc.get(), ids, key, value, "preview", reservedNames, elsewhere()),
+          );
         } catch {
           // A half-typed value that does not parse yet is not an error.
         }
@@ -596,7 +608,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       }
       let next: FormDoc;
       try {
-        next = applyPropertyEdit(base, ids, key, value, "commit", reservedNames);
+        next = applyPropertyEdit(base, ids, key, value, "commit", reservedNames, elsewhere());
       } catch (err) {
         commit(base);
         refresh.set(refresh.get() + 1);
@@ -615,6 +627,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       const current = doc.get();
       if (change.type === "create") {
         const added = addControl(current, change.token, {
+          taken: taken(),
           rect: change.dragged
             ? { x: change.x, y: change.y, width: change.width, height: change.height }
             : { x: change.x, y: change.y },
@@ -630,6 +643,16 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
     },
     resizeForm(width, height) {
       record(setFormProp(setFormProp(doc.get(), "width", width), "height", height));
+    },
+    placeForm(left, top) {
+      const at = (n: number) => Math.max(0, Math.round(n));
+      record(
+        setFormProp(
+          setFormProp(setFormProp(doc.get(), "left", at(left)), "top", at(top)),
+          "startPosition",
+          "manual",
+        ),
+      );
     },
     armCreate(type, keep = false) {
       controlType(type); // throws on an unknown type
@@ -683,11 +706,11 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
     paste() {
       const payload = clipboard.get();
       if (!payload) return false;
-      const pasted = pasteControls(doc.get(), payload, gridStep());
+      const pasted = pasteControls(doc.get(), payload, gridStep(), taken());
       return recordAndSelect(pasted.doc, pasted.ids);
     },
     duplicate() {
-      const out = duplicateControls(doc.get(), selectedIds.get(), gridStep());
+      const out = duplicateControls(doc.get(), selectedIds.get(), gridStep(), taken());
       return recordAndSelect(out.doc, out.ids);
     },
     bringToFront() {
@@ -726,7 +749,15 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       dropPreview();
       let next: FormDoc;
       try {
-        next = applyPropertyEdit(doc.get(), id ? [id] : [], "name", name);
+        next = applyPropertyEdit(
+          doc.get(),
+          id ? [id] : [],
+          "name",
+          name,
+          "commit",
+          reservedNames,
+          elsewhere(),
+        );
       } catch (err) {
         return (err as Error).message;
       }

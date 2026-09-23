@@ -44,7 +44,13 @@ test("the prelude's classes are reserved names", () => {
 
 test("the Object Browser's libraries: project, Wrench, Wren, apps", () => {
   const libs = browserLibraries(
-    { formName: "Form1", controls: [{ name: "Go", type: "button" }] },
+    {
+      title: "Demo",
+      forms: [
+        { name: "Form1", controls: [{ name: "Go", type: "button" }] },
+        { name: "Detail", controls: [{ name: "Ok", type: "button" }] },
+      ],
+    },
     [
       { name: "Time", members: [{ name: "sleep", kind: "method", detail: "static sleep(ms)" }] },
       {
@@ -56,7 +62,12 @@ test("the Object Browser's libraries: project, Wrench, Wren, apps", () => {
     new Set(["Mail"]),
   );
   expect(libs.map((l) => l.id)).toEqual(["project", "wrench", "wren", "apps"]);
-  expect(libs[0]!.classes.map((c) => c.name)).toEqual(["Me", "Go"]);
+  expect(libs[0]!.label).toBe("Demo");
+  expect(libs[0]!.classes.map((c) => c.name)).toEqual(["Me", "Forms", "Go", "Ok"]);
+  expect(libs[0]!.classes[1]!.members.map((m) => m.signature)).toEqual([
+    "Forms.Form1",
+    "Forms.Detail",
+  ]);
   expect(libs[2]!.classes.map((c) => c.name)).toEqual(["Time"]);
   const send = libs[3]!.classes[0]!.members[0]!;
   // A registry description becomes the member's description, not its signature.

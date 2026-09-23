@@ -333,6 +333,7 @@ export class Tree extends Widget {
   #moveCallbacks: Array<(sourceId: string, targetId: string | null) => void> = [];
   #keyCallbacks: Array<(key: string, preventDefault: () => void) => void> = [];
   #renameCallbacks: Array<(id: string, name: string) => void> = [];
+  #activateCallbacks: Array<(id: string) => void> = [];
   #rowToggleCallbacks: Array<(id: string, toggle: string, on: boolean) => void> = [];
   #reorderCallbacks: Array<(move: TreeReorder) => void> = [];
   #selectionCallbacks: Array<(selection: TreeSelection) => void> = [];
@@ -502,6 +503,16 @@ export class Tree extends Widget {
     return this;
   }
 
+  /** A row was opened: a double-click, or Enter on the selected row (after
+   *  the click Enter already stands for). Registering this takes the
+   *  double-click from inline rename, which F2 and `beginRename` still
+   *  start — a tree whose rows open something (a project explorer) wants
+   *  the double-click for that. */
+  onActivate(callback: (id: string) => void): this {
+    this.#activateCallbacks.push(callback);
+    return this;
+  }
+
   /** Enable inline rename: F2 on the selected row or a double-click swaps
    *  its label for a text field. Enter or leaving the field reports the
    *  trimmed name (only when it changed); Escape cancels. The report is a
@@ -598,12 +609,16 @@ export class Tree extends Widget {
           context: (id, event) => this.#contextRow(id, event),
           drag: (id, event) => this.#dragRow(id, event),
           // A modified double-click is two selection gestures, not a rename.
-          activate: (id, modifiers) =>
-            this.#multi && (modifiers.toggle || modifiers.range)
-              ? undefined
-              : this.beginRename(id)
-                ? { type: "consume" }
-                : undefined,
+          // With onActivate the double-click opens the row instead (rename
+          // stays on F2 and beginRename).
+          activate: (id, modifiers) => {
+            if (this.#multi && (modifiers.toggle || modifiers.range)) return undefined;
+            if (this.#activateCallbacks.length) {
+              for (const callback of this.#activateCallbacks) callback(id);
+              return { type: "consume" };
+            }
+            return this.beginRename(id) ? { type: "consume" } : undefined;
+          },
           rowToggle: (id, toggle, on) => {
             for (const callback of this.#rowToggleCallbacks) callback(id, toggle, on);
             return { type: "consume" };
@@ -655,6 +670,7 @@ export class Tree extends Widget {
       if (!selected || index < 0) return false;
       this.#selectRow(selected.id);
       this.#reveal(selected.id);
+      for (const callback of this.#activateCallbacks) callback(selected.id);
       return true;
     }
     if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return false;

@@ -3,7 +3,8 @@
 //   PageSetup    what Print Setup… chooses (orientation, margin): the toolkit's
 //                closed `PrintOptions` minus the title. IDE-wide, stored with
 //                the Options (settings.ts).
-//   PrintWhat    what Print… prints: the form image, the code, the form as text.
+//   PrintWhat    what Print… prints: the form image, the code, the form as
+//                text — of the current form or module, or of the whole project.
 //   formAsText   the form and its controls as a text listing (VB6's "Form As
 //                Text"): geometry plus every property that differs from the
 //                control's defaults.
@@ -43,13 +44,24 @@ export const isMargin = (value: unknown): value is PageMargin =>
 
 // ── Print… ─────────────────────────────────────────────────────────────────
 
+/** VB6's Print Range: the module in front (a form, or a module's code), or
+ *  every form and module of the project. */
+export type PrintRange = "current" | "project";
+
 export interface PrintWhat {
   readonly formImage: boolean;
   readonly code: boolean;
   readonly formAsText: boolean;
+  /** Absent is "current". */
+  readonly range?: PrintRange;
 }
 
-export const DEFAULT_PRINT_WHAT: PrintWhat = { formImage: true, code: true, formAsText: false };
+export const DEFAULT_PRINT_WHAT: PrintWhat = {
+  formImage: true,
+  code: true,
+  formAsText: false,
+  range: "current",
+};
 
 /** Print… needs at least one section ticked. */
 export function printsSomething(what: PrintWhat): boolean {

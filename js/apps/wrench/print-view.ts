@@ -76,8 +76,34 @@ function listing(text: string): CodeBlock {
   return new CodeBlock(text).codeFont().preWrap().size(12).lineHeight(1.35).m(0);
 }
 
-/** Print…: the sections `what` asks for, in VB6's order. */
-export function printJob(doc: FormDoc, what: PrintWhat, projectName: string): Widget {
+/** A module in a printout: its code is all it has. */
+export interface PrintModule {
+  readonly name: string;
+  readonly code: string;
+}
+
+/** Print…: the sections `what` asks for, in VB6's order — for one form, or
+ *  (Range: Project) every form, then every module's code. */
+export function printJob(
+  doc: FormDoc | readonly FormDoc[],
+  what: PrintWhat,
+  projectName: string,
+  modules: readonly PrintModule[] = [],
+): Widget {
+  const docs: readonly FormDoc[] = Array.isArray(doc) ? doc : [doc as FormDoc];
+  const sections = docs.flatMap((d) => formSections(d, what, projectName));
+  if (what.code)
+    for (const m of modules)
+      sections.push(
+        new Box().children([heading(`${projectName} — ${m.name} (Code)`), listing(m.code)]),
+      );
+  sections.forEach((section, index) => {
+    if (index) section.pageBreakBefore();
+  });
+  return new Box().color(fg()).children(sections);
+}
+
+function formSections(doc: FormDoc, what: PrintWhat, projectName: string): Widget[] {
   const name = doc.form.name;
   const sections: Widget[] = [];
   if (what.formImage)
@@ -90,10 +116,7 @@ export function printJob(doc: FormDoc, what: PrintWhat, projectName: string): Wi
     sections.push(
       new Box().children([heading(`${projectName} — ${name} (Text)`), listing(formAsText(doc))]),
     );
-  sections.forEach((section, index) => {
-    if (index) section.pageBreakBefore();
-  });
-  return new Box().color(fg()).children(sections);
+  return sections;
 }
 
 /** The Printer's document, page by page. An empty line keeps its height. */

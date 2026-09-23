@@ -1,8 +1,9 @@
 // Wrench — a Visual Basic–style form designer and runtime. One IDE window per
-// open `.wrench` project, keyed by VFS inode (survives renames via
-// followById). This file is the DOM-free lifecycle (the no-DOM gate), a copy
-// of Text's document-editor spine: it constructs the store (store.ts) and
-// hands it to the view (view.ts); the pure document model is form-model.ts.
+// open `.wrench` project (forms + modules in one file), keyed by VFS inode
+// (survives renames via followById). This file is the DOM-free lifecycle (the
+// no-DOM gate), a copy of Text's document-editor spine: it constructs the
+// project store (project-store.ts, one form store each) and hands it to the
+// view (view.ts); the pure models are project-model.ts and form-model.ts.
 
 import {
   stat as vfsStat,
@@ -20,7 +21,8 @@ import { getAllInstanceWindows } from "../../app-mount.ts";
 import { loadAppModule } from "../../app-registry.ts";
 import { frontmostAppWindow, mountToolkitInstanceWindow, onAppWindowClose } from "../../gui-app.ts";
 import { markDocumentEdited, type DocWin, type DocumentCfg } from "../../document-window.ts";
-import { alertDialog, customDialog } from "../../dialog.ts";
+import { alertDialog, confirmDialog, customDialog } from "../../dialog.ts";
+import { viewport } from "../../../sdk/platform/viewport.ts";
 import { storage } from "../../app-state.ts";
 import { computed, signal, type Signal } from "../../../sdk/gui/reactive.ts";
 import { Label, type CodeEditorCompletionSymbol } from "../../../sdk/gui/toolkit.ts";
@@ -32,7 +34,7 @@ import { scriptClassFor } from "../../scripting/dictionary.ts";
 import { browserLibraries } from "./object-model.ts";
 import { CONTROL_TYPES } from "./controls/registry.ts";
 import { preludeSource } from "./prelude.ts";
-import { startRun, type RunHandle, type RunState } from "./runtime.ts";
+import { startRun, type RunDiagnostic, type RunHandle, type RunState } from "./runtime.ts";
 import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
 import {
   createWindowInstanceKey,
@@ -41,40 +43,106 @@ import {
 } from "../../window-manager/window-instance.ts";
 import { setWindowHistory, setWindowRevert } from "../../window-manager/window-policy-state.ts";
 import { buildWrenchView, type WrenchViewHandle, type WrenchViewOpts } from "./view.ts";
-import { createWrenchStore, memoryClipboard, type WrenchStore } from "./store.ts";
-import { SETTINGS_KEY, normalizeSettings, type WrenchSettings } from "./settings.ts";
+import { memoryClipboard } from "./store.ts";
+import { createProjectStore, type ProjectStore } from "./project-store.ts";
 import { DEFAULT_PRINT_WHAT, printsSomething, type PrintWhat } from "./print-model.ts";
 import {
-  SAVE_DEBOUNCE_MS,
-  blankForm,
-  documentFromRead,
-  pathLabel,
-  type FormDoc,
-} from "./form-model.ts";
+  blankProject,
+  locateLine,
+  projectFromRead,
+  projectSource,
+  type ProjectDoc,
+  type SourceUnit,
+} from "./project-model.ts";
+import type { CodeEditorDiagnostic } from "../../../sdk/gui/toolkit.ts";
+import { SETTINGS_KEY, normalizeSettings, type WrenchSettings } from "./settings.ts";
+import { SAVE_DEBOUNCE_MS, pathLabel } from "./form-model.ts";
 
 type WinHandle = DocWin;
 
 interface WrenchEntry {
   win: WinHandle;
   view: WrenchViewHandle;
-  store: WrenchStore;
+  store: ProjectStore;
   id: string;
   path: string;
+  /** The file's path, for the Explorer's root row and Program.title. */
+  pathSignal: Signal<string>;
   saveTimer: ReturnType<typeof setTimeout> | null;
   unfollow: (() => void) | null;
   unlistenEdit: (() => void) | null;
   /** This designer's one Run, while it lives. */
   run: RunHandle | null;
   runState: Signal<"idle" | RunState>;
-  /** The code the running program runs (null when not running). The editor's
-   *  code differs from it while an edit waits to be applied. */
-  appliedCode: Signal<string | null>;
+  /** The code the running program runs, per form and module id (null
+   *  when not running). The editor's code differs from it while an edit
+   *  waits to be applied. */
+  appliedCode: Signal<ReadonlyMap<string, string> | null>;
   /** Edit and Continue's typing-pause apply. */
   applyTimer: ReturnType<typeof setTimeout> | null;
   /** The restart reason already reported in Output for a pause apply. */
   restartNoted: string | null;
-  /** Live compile checks while typing; a Run's marks between edits. */
+  /** Live compile checks while typing; a Run's marks between edits. They
+   *  check the whole project as the one text it runs as (every module, then
+   *  every form); `units` maps that text's lines back to each file. */
   diagnostics: ReturnType<typeof createLiveDiagnostics>;
+  units: readonly SourceUnit[];
+}
+
+/** Marks on the project's one text → each form's or module's own lines. */
+function marksByUnit(
+  units: readonly SourceUnit[],
+  list: readonly CodeEditorDiagnostic[],
+): Map<string, CodeEditorDiagnostic[]> {
+  const out = new Map<string, CodeEditorDiagnostic[]>();
+  for (const d of list) {
+    const at = locateLine(units, d.line);
+    if (!at) continue;
+    const mine = out.get(at.unit.id) ?? [];
+    mine.push({ ...d, line: at.line });
+    out.set(at.unit.id, mine);
+  }
+  return out;
+}
+
+/** A Run's per-file marks → lines of the project's one text. */
+function combinedMarks(
+  units: readonly SourceUnit[],
+  list: readonly RunDiagnostic[],
+): CodeEditorDiagnostic[] {
+  return list.flatMap((d) => {
+    const unit = units.find((u) => u.id === d.unit);
+    return unit
+      ? [{ line: unit.startLine + d.line - 1, message: d.message, severity: "error" as const }]
+      : [];
+  });
+}
+
+/** Every form's and module's code, by id. */
+function projectCode(project: ProjectDoc): Map<string, string> {
+  return new Map([
+    ...project.forms.map((f) => [f.id, f.doc.code] as const),
+    ...project.modules.map((m) => [m.id, m.code] as const),
+  ]);
+}
+
+/** One form's or module's code as the editor has it now. */
+function unitCode(entry: { store: ProjectStore }, unit: string): string {
+  return projectCode(entry.store.snapshot()).get(unit) ?? "";
+}
+
+/** Whether the program runs exactly the code the editors hold. */
+function runsCurrentCode(
+  entry: { store: ProjectStore },
+  applied: ReadonlyMap<string, string>,
+): boolean {
+  const now = projectCode(entry.store.snapshot());
+  return now.size === applied.size && [...now].every(([id, code]) => applied.get(id) === code);
+}
+
+/** The name the project runs under: its own, or its file's. */
+function projectTitle(project: ProjectDoc, path: string): string {
+  return project.project.name || pathLabel(path).replace(/\.wrench$/i, "");
 }
 
 const wrenchWindowInstanceKey = createWindowInstanceKey<WrenchEntry>("wrench");
@@ -129,11 +197,11 @@ async function readFileBody(id: string, path: string): Promise<string> {
   return blob ? await blob.text() : "";
 }
 
-/** Read + parse, never collapsing a failed read into a blank Form1. */
+/** Read + parse, never collapsing a failed read into a blank project. */
 async function loadDocument(
   id: string,
   path: string,
-): Promise<{ ok: true; doc: FormDoc } | { ok: false; message: string }> {
+): Promise<{ ok: true; project: ProjectDoc } | { ok: false; message: string }> {
   let outcome: { ok: true; text: string } | { ok: false; error: unknown };
   try {
     outcome = { ok: true, text: await readFileBody(id, path) };
@@ -141,7 +209,7 @@ async function loadDocument(
     console.error("[wrench] load failed:", error);
     outcome = { ok: false, error };
   }
-  return documentFromRead(outcome);
+  return projectFromRead(outcome);
 }
 
 export function create() {
@@ -219,6 +287,29 @@ export function create() {
         action: () => {
           const entry = entryOf(win);
           if (entry) void restart(entry);
+        },
+      },
+      { separator: true },
+      // VB6's Project menu.
+      {
+        label: "Add Form",
+        iconName: "window-frame",
+        disabled: isRunning(entryOf(win)),
+        action: () => void entryOf(win)?.store.addForm(),
+      },
+      {
+        label: "Add Module",
+        iconName: "file-text",
+        disabled: isRunning(entryOf(win)),
+        action: () => void entryOf(win)?.store.addModule(),
+      },
+      {
+        label: "Project Properties…",
+        iconName: "settings-cog",
+        disabled: isRunning(entryOf(win)),
+        action: () => {
+          const entry = entryOf(win);
+          if (entry) void openProjectProperties(entry);
         },
       },
       { separator: true },
@@ -308,7 +399,7 @@ export function create() {
     const cached = liveWindows()
       .map((w) => entryOf(w))
       .find((e) => e?.id === id);
-    let doc: FormDoc = blankForm();
+    let project: ProjectDoc = blankProject();
     if (!cached) {
       // A failed read must not become a blank Form1. flushSave writes the
       // in-memory model on close, hide, and pagehide, so opening that blank
@@ -320,20 +411,21 @@ export function create() {
         });
         return;
       }
-      doc = loaded.doc;
+      project = loaded.project;
     }
     const store =
       cached?.store ??
-      createWrenchStore(doc, {
+      createProjectStore(project, {
         clipboard,
         reservedNames: appClasses,
         grid: () => settings.get().gridSize,
         snap: () => settings.get().snapToGrid,
       });
+    const pathSignal = cached?.pathSignal ?? signal(startPath);
     let winRef: WinHandle | null = null;
     let entryRef: WrenchEntry | null = null;
     const runState = cached?.runState ?? signal<"idle" | RunState>("idle");
-    const appliedCode = cached?.appliedCode ?? signal<string | null>(null);
+    const appliedCode = cached?.appliedCode ?? signal<ReadonlyMap<string, string> | null>(null);
     loadLibraryScope();
 
     const { win, value: view } = await mountToolkitInstanceWindow(
@@ -359,6 +451,7 @@ export function create() {
             () => entryRef,
             runState,
             store,
+            pathSignal,
             appliedCode,
           ),
         ),
@@ -373,41 +466,56 @@ export function create() {
         store,
         id,
         path: startPath,
+        pathSignal,
         saveTimer: null,
         unfollow: null,
         unlistenEdit: null,
         run: null,
         runState,
+        units: [],
         appliedCode,
         applyTimer: null,
         restartNoted: null,
         diagnostics: createLiveDiagnostics({
-          // The checker declares the stdlib and this form's generated object
-          // model, so `is Form`, `Text1` and `MsgBox` resolve as they will at
-          // run time. It re-validates whenever the controls change.
+          // The checker declares the stdlib and the project's generated
+          // object model, so `is Form`, every form's controls, `Forms` and
+          // `MsgBox` resolve as they will at run time. It re-validates
+          // whenever the controls change.
           checker: createWrenChecker(async () => {
             const types = CONTROL_TYPES.map((t) => t.type);
-            return `${await loadStdlib()}\n${preludeSource(store.doc.get().controls, types)}`;
+            const forms = store
+              .snapshot()
+              .forms.map((f) => ({ id: f.id, name: f.doc.form.name, controls: f.doc.controls }));
+            return `${await loadStdlib()}\n${preludeSource(forms, types)}`;
           }),
-          publish: (list) => view.setDiagnostics(list),
+          publish: (list) => view.setDiagnostics(marksByUnit(entryRef?.units ?? [], list)),
           onFailure: (error) => console.warn("[wrench] compile check failed:", error),
         }),
       };
       setWindowInstance(win, wrenchWindowInstanceKey, entry);
       entryRef = entry;
-      entry.diagnostics.edit(store.code.get());
+      checkProject(entry, store.snapshot());
       wireOwnerWindow(entry);
     }
     showWindowGroup(win);
+  }
+
+  /** Check the whole project as the one text it runs as. */
+  function checkProject(entry: WrenchEntry, project: ProjectDoc): void {
+    const { source, units } = projectSource(project);
+    entry.units = units;
+    entry.diagnostics.edit(source);
   }
 
   function viewOpts(
     winOf: () => WinHandle | null,
     entryOf: () => WrenchEntry | null,
     runState: Signal<"idle" | RunState>,
-    store: WrenchStore,
-    appliedCode: Signal<string | null>,
+    store: ProjectStore,
+    path: Signal<string>,
+    appliedCode: Signal<ReadonlyMap<string, string> | null>,
   ): WrenchViewOpts {
+    const title = computed(() => projectTitle(store.project.get(), path.get()));
     return {
       runState,
       appliedCode,
@@ -418,11 +526,26 @@ export function create() {
       libraryScope,
       browserLibraries: computed(() =>
         browserLibraries(
-          { formName: store.formName.get(), controls: store.doc.get().controls },
+          {
+            title: title.get(),
+            forms: store.project
+              .get()
+              .forms.map((f) => ({ name: f.doc.form.name, controls: f.doc.controls })),
+          },
           libraryScope.get(),
           appClasses,
         ),
       ),
+      projectTitle: title,
+      onProjectProperties: () => {
+        const entry = entryOf();
+        if (entry) void openProjectProperties(entry);
+      },
+      onRemove: (unit) => {
+        const entry = entryOf();
+        if (entry) void removeUnit(entry, unit);
+      },
+      screenSize: () => viewport(),
       onImmediate: (line) => {
         const entry = entryOf();
         if (!entry) return;
@@ -568,7 +691,7 @@ export function create() {
       });
       return;
     }
-    const project = pathLabel(entry.path).replace(/\.wrench$/i, "");
+    const project = projectTitle(entry.store.snapshot(), entry.path);
     entry.view.printProject(printWhat, project, { title: project, ...page });
   }
 
@@ -597,13 +720,60 @@ export function create() {
     await help?.show?.({ app: "wrench" });
   }
 
+  /** Project Properties — a sheet on the IDE window; OK applies it. */
+  async function openProjectProperties(entry: WrenchEntry): Promise<void> {
+    if (isRunning(entry)) return;
+    const { projectPropertiesBody } = await import("./project-properties-view.ts");
+    const dialog = projectPropertiesBody(
+      entry.store.snapshot(),
+      pathLabel(entry.path).replace(/\.wrench$/i, ""),
+    );
+    const ok = await customDialog({
+      title: "Project Properties",
+      body: dialog.body,
+      okLabel: "OK",
+      cancelLabel: "Cancel",
+      parent: entry.win,
+    });
+    if (ok === true) entry.store.setInfo(dialog.value());
+  }
+
+  /** Remove a form or module from the project, after asking (VB6 asks too;
+   *  it is not an undo step). */
+  async function removeUnit(entry: WrenchEntry, unit: string): Promise<void> {
+    if (isRunning(entry)) return;
+    const project = entry.store.snapshot();
+    const form = project.forms.find((f) => f.id === unit);
+    const mod = project.modules.find((m) => m.id === unit);
+    if (!form && !mod) return;
+    if (form && project.forms.length <= 1) {
+      await alertDialog("A project keeps at least one form.", {
+        title: "Wrench",
+        parent: entry.win,
+      });
+      return;
+    }
+    const name = form ? form.doc.form.name : mod!.name;
+    const ok = await confirmDialog(
+      form
+        ? `Remove the form ${name} from the project? Its controls and its code go with it.`
+        : `Remove the module ${name} from the project? Its code goes with it.`,
+      { title: "Remove", okLabel: "Remove", parent: entry.win },
+    );
+    if (!ok) return;
+    if (form) {
+      const message = entry.store.removeForm(unit);
+      if (message) await alertDialog(message, { title: "Wrench", parent: entry.win });
+    } else entry.store.removeModule(unit);
+  }
+
   function wireOwnerWindow(entry: WrenchEntry): void {
     // The dirty flag drives the close prompt and the draft-promotion rules;
     // markDocumentEdited is idempotent, so every user edit may report.
-    entry.unlistenEdit = entry.store.onEdit((doc) => {
+    entry.unlistenEdit = entry.store.onEdit((project) => {
       markDocumentEdited(entry.win);
       scheduleSave(entry);
-      entry.diagnostics.edit(doc.code);
+      checkProject(entry, project);
       // Edit and Continue: a code edit while running applies after a pause.
       if (entry.run) scheduleApply(entry);
     });
@@ -617,8 +787,10 @@ export function create() {
       flush: () => flushSave(entry),
       apply: async () => {
         const loaded = await loadDocument(entry.id, entry.path);
-        if (loaded.ok) entry.store.load(loaded.doc);
-        else
+        if (loaded.ok) {
+          entry.store.load(loaded.project);
+          checkProject(entry, loaded.project);
+        } else
           await alertDialog(`Wrench can't read that version.\n\n${loaded.message}`, {
             title: "Wrench",
           });
@@ -628,6 +800,7 @@ export function create() {
       onPath: (newPath) => {
         if (newPath == null) return; // move events always carry `to`
         entry.path = newPath;
+        entry.pathSignal.set(newPath);
         entry.win.title(pathLabel(newPath));
       },
       onGone: () => {
@@ -644,11 +817,11 @@ export function create() {
     return entry?.run !== null && entry?.run !== undefined;
   }
 
-  /** Start (F5). One run per designer window: a second Start raises it. */
+  /** Start (F5). One run per designer window: a second Start raises its
+   *  windows. */
   function run(entry: WrenchEntry): void {
     if (entry.run) {
-      const running = entry.run.window();
-      if (running) showWindowGroup(running);
+      for (const running of entry.run.windows()) showWindowGroup(running);
       return;
     }
     // Output (the run log) and the Immediate window (System.print) share the
@@ -660,11 +833,14 @@ export function create() {
     const token = entry.diagnostics.beginRun();
     entry.store.running.set(true);
     const snapshot = entry.store.snapshot();
-    entry.appliedCode.set(snapshot.code);
+    entry.appliedCode.set(projectCode(snapshot));
     entry.restartNoted = null;
     let handle: RunHandle | null = null;
     const folder = entry.path.slice(0, entry.path.lastIndexOf("/")) || "/";
-    const title = pathLabel(entry.path).replace(/\.wrench$/i, "");
+    const title = projectTitle(snapshot, entry.path);
+    // The run's marks are lines of this snapshot's files.
+    const units = projectSource(snapshot).units;
+    entry.units = units;
     handle = startRun(
       snapshot,
       {
@@ -685,17 +861,18 @@ export function create() {
           entry.applyTimer = null;
         },
         // Marks belong to the text the program runs: the Run's own revision,
-        // or — after Edit and Continue — the current text when it is applied.
-        diagnostics: (list) =>
+        // or — after Edit and Continue — the current text once it is all
+        // applied.
+        diagnostics: (list) => {
+          const current = handle !== null && runsCurrentCode(entry, handle.appliedCode());
           entry.diagnostics.finishRun(
-            handle && handle.appliedCode() === entry.store.code.get()
-              ? entry.diagnostics.revision()
-              : token,
-            list.map((d) => ({ ...d, severity: "error" as const })),
-          ),
-        showCode: (line) => entry.view.showCode(line),
-        code: () => entry.store.code.get(),
-        projectName: () => pathLabel(entry.path),
+            current ? entry.diagnostics.revision() : token,
+            combinedMarks(current ? entry.units : units, list),
+          );
+        },
+        showCode: (unit, line) => entry.view.showCode(unit, line),
+        code: (unit) => unitCode(entry, unit),
+        projectName: () => projectTitle(entry.store.snapshot(), entry.path),
       },
       { title, path: folder, page: settings.get().page },
     );
@@ -753,18 +930,20 @@ export function create() {
         entry.restartNoted = null;
         return;
       case "compile-error": {
-        const { line, message } = result;
+        const { unit, line, message } = result;
         if (line !== null)
-          entry.diagnostics.finishRun(entry.diagnostics.revision(), [
-            { line, message, severity: "error" },
-          ]);
+          entry.diagnostics.finishRun(
+            entry.diagnostics.revision(),
+            combinedMarks(entry.units, [{ unit, line, message }]),
+          );
         if (!explicit) return;
+        const name = entry.store.storeOf(unit)?.formName.get() ?? "";
         entry.view.output({
           kind: "error",
-          text: `Compile error${line !== null ? ` (line ${line})` : ""}: ${message} — the program keeps running the old code.`,
-          ...(line !== null ? { line } : {}),
+          text: `Compile error${line !== null ? ` (${name}, line ${line})` : ""}: ${message} — the program keeps running the old code.`,
+          ...(line !== null ? { unit, line } : {}),
         });
-        if (line !== null) entry.view.showCode(line);
+        if (line !== null) entry.view.showCode(unit, line);
         return;
       }
       case "restart-required": {

@@ -6,127 +6,33 @@
 
 import { describe, expect, test } from "bun:test";
 import { readFileSync, readdirSync } from "node:fs";
-import { createTestVM } from "../../wren/test-vm.ts";
-import { CONTROL_TYPES, controlType, type PropValue } from "./controls/registry.ts";
-import { findClass, handlersFor, outline } from "./code-model.ts";
-import { parseForm, type FormDoc } from "./form-model.ts";
-import {
-  FORM_ID,
-  bootSource,
-  dispatchSource,
-  eventObjects,
-  preludeSource,
-  runtimeProps,
-} from "./prelude.ts";
-import { coerceRuntimeValue } from "./run-bridge.ts";
-import {
-  printerEndDoc,
-  printerGet,
-  printerInit,
-  printerNewPage,
-  printerPrint,
-  printerSet,
-  type PrinterDoc,
-} from "./print-model.ts";
+import { parseProject, type ProjectDoc } from "./project-model.ts";
+import { startTestRun, type TestRunOptions } from "./test-run.ts";
+import type { FormDoc } from "./form-model.ts";
 
 const DIR = new URL("./samples/", import.meta.url);
-const TYPES = CONTROL_TYPES.map((t) => t.type);
 
-function load(file: string): FormDoc {
-  return parseForm(readFileSync(new URL(file, DIR), "utf8"));
+function loadProject(file: string): ProjectDoc {
+  return parseProject(readFileSync(new URL(file, DIR), "utf8"));
 }
 
-/** Boot a sample the way runtime.ts does, over an in-memory property store. */
-async function run(
-  doc: FormDoc,
-  answers: { inputbox?: (string | null)[]; msgbox?: string[] } = {},
-) {
-  const values = new Map<string, Record<string, PropValue>>();
-  for (const c of doc.controls) values.set(c.id, { ...c.props });
-  const byName = new Map(doc.controls.map((c) => [c.name, c]));
-  const messages: string[] = [];
-  // The Printer runs on the runtime's own reducer; endDoc keeps the document.
-  let printer = printerInit();
-  const printed: PrinterDoc[] = [];
-  const calls: unknown[] = [];
-  const vm = await createTestVM({
-    stdlib: true,
-    library: preludeSource(doc.controls, TYPES),
-    methods: {
-      "wrench.get": (json) => {
-        const [id, key] = JSON.parse(json) as [string, string];
-        if (id === FORM_ID) return JSON.stringify(key === "name" ? doc.form.name : null);
-        return JSON.stringify(values.get(id)?.[key] ?? null);
-      },
-      "wrench.set": (json) => {
-        const [id, key, raw] = JSON.parse(json) as [string, string, unknown];
-        const control = doc.controls.find((c) => c.id === id)!;
-        const prop = runtimeProps(controlType(control.type).props).find((p) => p.key === key)!;
-        values.get(id)![key] = coerceRuntimeValue(control.name, prop, raw);
-        return "null";
-      },
-      "wrench.msgbox": (json) => {
-        messages.push((JSON.parse(json) as { prompt: string }).prompt);
-        return JSON.stringify(answers.msgbox?.shift() ?? "ok");
-      },
-      "wrench.printer": (json) => {
-        const [op, key, value] = JSON.parse(json) as [string, string?, unknown?];
-        if (op === "print") printer = printerPrint(printer, String(key));
-        else if (op === "newPage") printer = printerNewPage(printer);
-        else if (op === "get") return JSON.stringify(printerGet(printer, String(key)));
-        else if (op === "set") printer = printerSet(printer, String(key), value);
-        else if (op === "endDoc") {
-          const { doc: sent, next } = printerEndDoc(printer);
-          printer = next;
-          if (sent) printed.push(sent);
-        }
-        return "null";
-      },
-      "wrench.call": (json) => {
-        calls.push(JSON.parse(json));
-        return "null";
-      },
-      "wrench.inputbox": (json) => {
-        messages.push(`? ${(JSON.parse(json) as { prompt: string }).prompt}`);
-        return JSON.stringify(answers.inputbox?.shift() ?? null);
-      },
-    },
-  });
-  const handlers = handlersFor(outline(doc.code), doc.form.name, eventObjects(doc.controls));
-  expect(await vm.interpret(doc.code)).toBe(0);
-  const cls = findClass(outline(doc.code), doc.form.name)!;
-  const ctor = cls.members.some((m) => m.kind === "constructor" && m.name === "new");
-  const boot = [...handlers.values()].map((h) => ({
-    method: h.member.name,
-    arity: h.member.params.length,
-  }));
-  expect(await vm.interpret(bootSource(doc.form.name, ctor, boot), { library: true })).toBe(0);
-  const fire = async (object: string, event: string, args: unknown[] = []) => {
-    const handler = handlers.get(`${object}_${event}`);
-    if (!handler) return;
-    expect(
-      await vm.interpret(dispatchSource(object, event, args, handler.member.params.length), {
-        library: true,
-      }),
-    ).toBe(0);
-  };
-  return {
-    vm,
-    messages,
-    printed,
-    calls,
-    fire,
-    get: (name: string, key: string) => values.get(byName.get(name)!.id)![key],
-    /** What the user typing / picking writes back. */
-    type: (name: string, key: string, value: PropValue) => {
-      values.get(byName.get(name)!.id)![key] = value;
-    },
-  };
+/** A one-form sample's form (the F4/F5 samples are version-2 files: they
+ *  also prove an old file still opens). */
+function load(file: string): FormDoc {
+  return loadProject(file).forms[0]!.doc;
+}
+
+/** Boot a sample the way runtime.ts does, over an in-memory host. */
+function run(doc: FormDoc | ProjectDoc, answers: TestRunOptions = {}) {
+  const project: ProjectDoc =
+    "forms" in doc ? doc : { ...parseProject(""), forms: [{ id: "f_1", doc }] };
+  return startTestRun(project, answers);
 }
 
 test("every sample parses, and its prelude and code compile", async () => {
   const files = readdirSync(DIR).filter((f) => f.endsWith(".wrench"));
   expect(files.sort()).toEqual([
+    "address-book.wrench",
     "countdown.wrench",
     "hello.wrench",
     "print-demo.wrench",
@@ -138,8 +44,7 @@ test("every sample parses, and its prelude and code compile", async () => {
   const { SAMPLES } = await import("./sample-catalog.ts");
   expect(SAMPLES.map((s) => s.file).sort()).toEqual(files.sort());
   for (const file of files) {
-    const doc = load(file);
-    const sample = await run(doc);
+    const sample = await run(loadProject(file));
     expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
   }
@@ -161,7 +66,6 @@ describe("Hello", () => {
 describe("Tip Calculator", () => {
   test("the total follows the bill and tip, on load, on change and on Calculate", async () => {
     const sample = await run(load("tip-calculator.wrench"));
-    await sample.fire("Form", "Load");
     expect(sample.get("TotalLabel", "caption")).toBe("Total: $46.00");
     sample.type("BillText", "text", "100");
     await sample.fire("BillText", "Change");
@@ -180,7 +84,6 @@ describe("Tip Calculator", () => {
 describe("Stopwatch", () => {
   test("Start arms the Timer, each tick counts a tenth, Reset zeroes", async () => {
     const sample = await run(load("stopwatch.wrench"));
-    await sample.fire("Form", "Load");
     expect(sample.get("StartButton", "default")).toBe(true);
     expect(sample.get("ResetButton", "cancel")).toBe(true);
     await sample.fire("StartButton", "Click");
@@ -200,7 +103,6 @@ describe("Stopwatch", () => {
 describe("Reaction Test", () => {
   test("mouse and key events carry their arguments", async () => {
     const sample = await run(load("reaction-test.wrench"));
-    await sample.fire("Form", "Load");
     // Reacting before green is too soon.
     await sample.fire("StartButton", "Click");
     expect(sample.get("StartButton", "enabled")).toBe(false);
@@ -253,11 +155,75 @@ describe("Countdown", () => {
   });
 });
 
+describe("Address Book", () => {
+  const FILE = "/Home/Documents/Address Book.json";
+
+  test("two forms and a module; Add shows the card modally; contacts persist across runs", async () => {
+    const project = loadProject("address-book.wrench");
+    expect(project.version).toBe(3);
+    expect(project.forms.map((f) => f.doc.form.name)).toEqual(["Book", "Card"]);
+    expect(project.modules.map((m) => m.name)).toEqual(["Contacts"]);
+    const files = new Map<string, string>();
+    const first = await run(project, { files });
+    expect(first.shown()).toEqual(["Book"]);
+    expect(first.get("Status", "caption")).toBe("0 contacts");
+    // Add: the card opens modally; the user types and presses OK.
+    const add = (name: string, phone: string) => {
+      first.modalDo(() => {
+        first.type("NameText", "text", name);
+        first.type("PhoneText", "text", phone);
+      });
+      first.modal("OkButton", "Click");
+      return first.fire("AddButton", "Click");
+    };
+    expect(await add("Grace Hopper", "555-0100")).toBe(0);
+    expect(await add("Ada Lovelace", "555-0199")).toBe(0);
+    expect(first.shown()).toEqual(["Book"]);
+    // Sorted by the module; saved to Documents.
+    expect(first.get("Names", "list")).toBe("Ada Lovelace\nGrace Hopper");
+    expect(first.get("Status", "caption")).toBe("2 contacts");
+    expect(JSON.parse(files.get(FILE)!)).toEqual([
+      { name: "Ada Lovelace", phone: "555-0199", email: "" },
+      { name: "Grace Hopper", phone: "555-0100", email: "" },
+    ]);
+    // A card with no name is refused, then cancelled: nothing changes.
+    first.modal("OkButton", "Click");
+    first.modal("CancelButton", "Click");
+    await first.fire("AddButton", "Click");
+    expect(first.messages).toContain("A contact needs a name.");
+    expect(first.get("Status", "caption")).toBe("2 contacts");
+    expect(first.vm.errors()).toEqual([]);
+    first.vm.dispose();
+
+    // A new run reads the file back; Edit and Delete work on the selection.
+    const second = await run(project, { files, msgbox: ["yes"] });
+    expect(second.get("Names", "list")).toBe("Ada Lovelace\nGrace Hopper");
+    second.type("Names", "listIndex", 1);
+    second.modalDo(() => second.type("EmailText", "text", "grace@navy.mil"));
+    second.modal("OkButton", "Click");
+    await second.fire("EditButton", "Click");
+    expect(JSON.parse(files.get(FILE)!)[1]).toEqual({
+      name: "Grace Hopper",
+      phone: "555-0100",
+      email: "grace@navy.mil",
+    });
+    second.type("Names", "listIndex", 0);
+    await second.fire("DeleteButton", "Click");
+    expect(second.messages).toContain("Delete Ada Lovelace?");
+    expect(second.get("Names", "list")).toBe("Grace Hopper");
+    expect(JSON.parse(files.get(FILE)!).map((c: { name: string }) => c.name)).toEqual([
+      "Grace Hopper",
+    ]);
+    expect(second.vm.errors()).toEqual([]);
+    second.vm.dispose();
+  });
+});
+
 describe("Print Demo", () => {
   test("Print Form calls printForm; Print List sends a two-page Printer document", async () => {
     const sample = await run(load("print-demo.wrench"));
     await sample.fire("PrintFormButton", "Click");
-    expect(sample.calls).toEqual([[FORM_ID, "printForm", []]]);
+    expect(sample.calls).toEqual([["f_1", "printForm", []]]);
     expect(sample.get("Status", "caption")).toBe("Sent the form to the printer.");
 
     sample.type("NotesText", "text", "Milk\n  Eggs \n\nTea");

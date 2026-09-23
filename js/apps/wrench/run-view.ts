@@ -1,8 +1,11 @@
-// Wrench run window body — the running form. UI only: the same
+// Wrench run window body — one running form. UI only: the same
 // `controlType(type).build("run", props)` widgets the designer shows, placed
-// absolutely at their stored rectangles on a form-sized box. The window is
-// mounted by runtime.ts with contentWidth/contentHeight equal to the form's
-// client size, so the box below fills the body exactly.
+// absolutely at their stored rectangles on a form-sized box. The content is
+// built when the form LOADS and lives until it unloads; a window is attached
+// only while the form shows (runtime.ts mounts one with contentWidth/
+// contentHeight equal to the form's client size, so the box fills the body
+// exactly). Hiding detaches the content and drops the window, so the next
+// show — modal or not — gets a fresh window around the same live controls.
 //
 // Order: hosts are added in TabIndex order, so Tab walks the controls the way
 // the designer numbered them, and each host's z-index carries the z-order
@@ -60,6 +63,10 @@ export interface RunView {
   readonly controls: ReadonlyMap<string, RunControl>;
   /** The form-sized box the controls sit on (the body's only child). */
   readonly form: Box;
+  /** Put the content in a window (a show). */
+  attach(window: Window): void;
+  /** Take the content out of its window, keeping it alive (a hide). */
+  detach(): void;
   setRect(id: string, rect: Rect): void;
   setVisible(id: string, visible: boolean): void;
   /** Give the form itself the focus (no control can take it). */
@@ -84,7 +91,8 @@ function formPaint(color: string | null) {
   return color && HEX_COLOR.test(color) ? hexColor(color) : bgWindow();
 }
 
-export function buildRunView(window: Window, doc: FormDoc): RunView {
+export function buildRunView(doc: FormDoc): RunView {
+  let window: Window | null = null;
   // The form itself can hold the focus (never by Tab): when no control can,
   // the keys still reach Form_KeyDown, as a VB6 form with no enabled
   // control gets them.
@@ -169,9 +177,6 @@ export function buildRunView(window: Window, doc: FormDoc): RunView {
   form.onDoubleClick((event) => {
     if (own(event.id)) emit("", { type: "dblclick" });
   });
-  window.onKeyStroke((sample) => {
-    for (const fn of keys) if (fn(sample)) return { type: "consume" };
-  });
   // PrintForm prints `sheet`, not the form: a printed subtree's root flows to
   // its content's height, and the form's content is all absolutely placed —
   // printed itself it would collapse to nothing. The sheet wraps the
@@ -179,10 +184,23 @@ export function buildRunView(window: Window, doc: FormDoc): RunView {
   const sheet = new Box().flexNone().child(form);
   // The Printer's pages print from here and never show.
   const printHost = new PrintHost();
-  window.flexCol().fill().bg(bgWindow()).color(fg()).child(sheet).child(printHost);
+  // What a window holds while the form shows: moved as one between windows.
+  const content = new Box().flexCol().fill().children([sheet, printHost]);
   return {
     controls,
     form,
+    attach(next) {
+      window = next;
+      next.onKeyStroke((sample) => {
+        if (window !== next) return;
+        for (const fn of keys) if (fn(sample)) return { type: "consume" };
+      });
+      next.flexCol().fill().bg(bgWindow()).color(fg()).child(content);
+    },
+    detach() {
+      window?.remove(content);
+      window = null;
+    },
     setRect(id, rect) {
       const control = controls.get(id);
       const host = hosts.get(id);
@@ -204,7 +222,7 @@ export function buildRunView(window: Window, doc: FormDoc): RunView {
     },
     setFormSize(width, height) {
       form.w(width).h(height);
-      window.setBodySize(width, height);
+      window?.setBodySize(width, height);
     },
     setFormBackColor(color) {
       form.bg(formPaint(color));
@@ -226,7 +244,10 @@ export function buildRunView(window: Window, doc: FormDoc): RunView {
       keys.push(fn);
     },
     dispose() {
+      window?.remove(content);
+      window = null;
       for (const control of controls.values()) control.instance.dispose();
+      content.dispose();
     },
   };
 }

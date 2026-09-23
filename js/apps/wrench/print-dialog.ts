@@ -1,9 +1,9 @@
 // The Print… and Print Setup… dialog bodies — widgets only. index.ts opens
 // them in the toolkit dialog (`customDialog`) and acts on what comes back.
 //
-// Print… offers the useful part of VB6's dialog: Form Image, Code and Form As
-// Text. VB6's Range (Current Module / Project) waits for projects with more
-// than one form, and Print Quality has no meaning for a browser printer.
+// Print… offers the useful part of VB6's dialog: Range (Current Module /
+// Project), Form Image, Code and Form As Text. Print Quality has no meaning
+// for a browser printer.
 
 import {
   Box,
@@ -31,15 +31,25 @@ export function pageSetupSummary(page: PageSetup): string {
 
 export function printDialogBody(initial: PrintWhat, page: PageSetup): DialogBody<PrintWhat> {
   let current = initial;
-  const box = (label: string, key: keyof PrintWhat) =>
+  const box = (label: string, key: "formImage" | "code" | "formAsText") =>
     new Checkbox(label, initial[key]).onChange((checked) => {
       current = { ...current, [key]: checked };
+    });
+  const range = new Select([
+    { value: "current", label: "Current Module" },
+    { value: "project", label: "Project" },
+  ])
+    .value(initial.range ?? "current")
+    .ariaLabel("Range")
+    .onChange((value) => {
+      current = { ...current, range: value === "project" ? "project" : "current" };
     });
   const body = new Box()
     .flexCol()
     .gap(8)
     .minW(280)
     .children([
+      new FormRow("Range:", range, { labelWidth: 70, labelAlign: "left", gap: 8, align: "center" }),
       new Label("Print what:"),
       box("Form Image", "formImage"),
       box("Code", "code"),

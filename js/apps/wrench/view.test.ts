@@ -3,8 +3,8 @@ import type { RecordingRenderer, WidgetNode } from "../../../sdk/gui/widget-kern
 import { recordingEnvironment } from "../../../sdk/gui/test-environment.ts";
 import { setPersistentValueStore } from "../../../sdk/platform/renderer/persistent-storage.ts";
 import { Window } from "../../../sdk/gui/toolkit.ts";
-import { blankForm } from "./form-model.ts";
-import { createWrenchStore } from "./store.ts";
+import { blankProject } from "./project-model.ts";
+import { createProjectStore } from "./project-store.ts";
 import { buildWrenchView } from "./view.ts";
 import { signal } from "../../../sdk/gui/reactive.ts";
 import { DEFAULT_SETTINGS } from "./settings.ts";
@@ -45,9 +45,10 @@ function setup() {
   const { root: window, renderer } = recordingWindow();
   const calls: string[] = [];
   const runState = signal<"idle" | "starting" | "running" | "ended">("idle");
-  const appliedCode = signal<string | null>(null);
-  const store = createWrenchStore(blankForm());
-  const view = buildWrenchView(window, store, {
+  const appliedCode = signal<ReadonlyMap<string, string> | null>(null);
+  const project = createProjectStore(blankProject());
+  const store = project.storeOf("f_1")!;
+  const view = buildWrenchView(window, project, {
     onHelp: () => calls.push("help"),
     onRejected: (message) => calls.push(`rejected:${message}`),
     pickPath: async () => null,
@@ -65,10 +66,14 @@ function setup() {
     onImmediate: (line) => calls.push(`immediate:${line}`),
     onWatchesChanged: () => calls.push("watches"),
     pickText: async () => null,
+    projectTitle: signal("Untitled"),
+    onProjectProperties: () => calls.push("project-properties"),
+    onRemove: (unit) => calls.push(`remove:${unit}`),
+    screenSize: () => ({ width: 1280, height: 800 }),
   });
   // The DesignSurface's capture layer is its fourth child (grid, items,
   // chrome, capture) — the same seam design-surface.test.ts drives.
-  const capture = view.surface.childNodes[3]!;
+  const capture = view.surface()!.childNodes[3]!;
   const size = () => store.formSize.get();
   const bounds = () => ({
     left: 0,
@@ -125,8 +130,8 @@ function setup() {
       consume() {},
     });
   }
-  const wrappers = () => view.surface.childNodes[1]!.childNodes;
-  return { renderer, store, view, calls, pointer, key, wrappers, runState, appliedCode };
+  const wrappers = () => view.surface()!.childNodes[1]!.childNodes;
+  return { renderer, project, store, view, calls, pointer, key, wrappers, runState, appliedCode };
 }
 
 test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the design tab, and the status readout", () => {
@@ -155,7 +160,7 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
   expect(all).toContain("Toolbox");
   expect(all).toContain("Form1 [Design]");
   expect(all).toContain("Form1 — 480 × 320");
-  const surface = s.view.surface;
+  const surface = s.view.surface()!;
   expect(surface.state.layout.width).toEqual({ unit: "px", value: 480 });
   expect(surface.state.layout.height).toEqual({ unit: "px", value: 320 });
   s.view.dispose();
@@ -233,14 +238,14 @@ test("move, resize, and the form's Artboard handle commit one change each and ke
     });
   handle("down", 480, 320);
   handle("move", 533, 389);
-  expect(s.view.surface.state.layout.width).toEqual({ unit: "px", value: 530 });
+  expect(s.view.surface()!.state.layout.width).toEqual({ unit: "px", value: 530 });
   expect(s.store.formSize.get()).toEqual({ width: 480, height: 320 });
   handle("up", 533, 389);
   expect(s.store.formSize.get()).toEqual({ width: 530, height: 390 });
   s.store.history.undo();
   expect(s.store.formSize.get()).toEqual({ width: 480, height: 320 });
   s.store.history.redo();
-  expect(s.view.surface.state.layout.width).toEqual({ unit: "px", value: 530 });
+  expect(s.view.surface()!.state.layout.width).toEqual({ unit: "px", value: 530 });
   s.store.selection.set([]);
   expect(texts(s.view.root)).toContain("Form1 — 530 × 390");
   s.view.dispose();
@@ -606,9 +611,10 @@ test("Apply Code Changes lights up only for an unapplied code edit while running
   const button = () =>
     descendants(s.view.root).find((n) => n.state.content.tooltip === "Apply Code Changes")!;
   expect(button().state.control.enabled).toBe(false);
-  s.store.running.set(true);
+  s.project.running.set(true);
   s.runState.set("running");
-  s.appliedCode.set(s.store.code.get());
+  const applied = () => new Map([["f_1", s.store.code.get()]]);
+  s.appliedCode.set(applied());
   expect(button().state.control.enabled).toBe(false);
   // Code stays editable while running; the form does not.
   s.store.setCode(`${s.store.code.get()}\n// edited`);
@@ -625,7 +631,7 @@ test("Apply Code Changes lights up only for an unapplied code edit while running
     modifiers: { shift: false, alt: false, ctrl: false, meta: false },
   });
   expect(s.calls).toContain("apply");
-  s.appliedCode.set(s.store.code.get());
+  s.appliedCode.set(applied());
   expect(button().state.control.enabled).toBe(false);
   s.view.dispose();
 });

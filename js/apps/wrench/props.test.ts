@@ -261,3 +261,24 @@ describe("defaultsFor", () => {
     expect("name" in defaults).toBe(false);
   });
 });
+
+describe("form start position (F7)", () => {
+  test("Left/Top make StartUpPosition Manual; the enum sets it directly", () => {
+    let d = blankForm();
+    expect(valuesFor(d, []).values.startPosition).toBe("center");
+    d = applyPropertyEdit(d, [], "left", 120);
+    expect(d.form.left).toBe(120);
+    expect(d.form.startPosition).toBe("manual");
+    d = applyPropertyEdit(d, [], "startPosition", "default");
+    expect(d.form.startPosition).toBe("default");
+    expect(() => applyPropertyEdit(d, [], "startPosition", "sideways")).toThrow(/no option/);
+  });
+
+  test("a rename is refused when another form or module uses the name", () => {
+    const d = blankForm();
+    const elsewhere = new Map([["Form2", "the form Form2"]]);
+    expect(() => applyPropertyEdit(d, [], "name", "Form2", "commit", undefined, elsewhere)).toThrow(
+      /already the form Form2 in this project/,
+    );
+  });
+});

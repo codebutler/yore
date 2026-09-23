@@ -51,4 +51,11 @@ export const SAMPLES: readonly SampleEntry[] = [
       "Me.printForm() prints the form as it looks; the Printer object prints the list as a two-page document.",
     icon: "printer",
   },
+  {
+    file: "address-book.wrench",
+    title: "Address Book",
+    description:
+      "Two forms and a module: a list of contacts, a card to edit one (shown modally), saved in Documents.",
+    icon: "book",
+  },
 ];

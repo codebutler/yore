@@ -52,8 +52,11 @@ async function openSample(file) {
 function runWindow() {
   return !!document.querySelector('.yore-window[name^="wrench-run"]');
 }
-function runText() {
-  const win = document.querySelector('.yore-window[name^="wrench-run"]');
+// A run window: the first, or one form's (its frame name ends ":<form id>").
+function runText(form) {
+  const win = document.querySelector(
+    `.yore-window[name^="wrench-run"]${form ? `[name$=":${form}"]` : ""}`,
+  );
   return win ? win.innerText + "\n" + collectShadowText(win) : "";
   function collectShadowText(node) {
     let text = "";
@@ -64,8 +67,10 @@ function runText() {
     return text;
   }
 }
-function focusField(index) {
-  const win = document.querySelector('.yore-window[name^="wrench-run"]');
+function focusField(index, form) {
+  const win = document.querySelector(
+    `.yore-window[name^="wrench-run"]${form ? `[name$=":${form}"]` : ""}`,
+  );
   const inputs = [];
   const walk = (node) => {
     for (const child of node.children ?? []) {
@@ -80,8 +85,10 @@ function focusField(index) {
   input.select();
   return true;
 }
-function centerOf(label) {
-  const win = document.querySelector('.yore-window[name^="wrench-run"]');
+function centerOf(label, form) {
+  const win = document.querySelector(
+    `.yore-window[name^="wrench-run"]${form ? `[name$=":${form}"]` : ""}`,
+  );
   let found = null;
   const walk = (node) => {
     for (const child of node.children ?? []) {
@@ -123,8 +130,8 @@ async function start(file) {
   await until("the run window", runWindow);
   await sleep(800);
 }
-async function click(label) {
-  const [x, y] = evaluate(centerOf, label);
+async function click(label, form) {
+  const [x, y] = evaluate(centerOf, label, form ?? null);
   ab("mouse", "move", String(x), String(y));
   ab("mouse", "down");
   ab("mouse", "up");
@@ -206,6 +213,34 @@ assert.equal(
   "No closes it",
 );
 results.push("countdown: InputBox → Timer counts down → MsgBox Yes/No");
+
+// Address Book: two forms and a module. Add opens the Card modally (a sheet
+// on the Book); OK saves to Documents; a fresh run reads the file back.
+await evaluate(async () => {
+  const vfs = await import("/js/vfs/index.ts");
+  try {
+    await vfs.moveToTrash("/Home/Documents/Address Book.json");
+  } catch {}
+  return true;
+});
+await start("address-book.wrench");
+assert.match(evaluate(runText, "f_book"), /0 contacts/, "Form_Load lists nothing yet");
+await click("Add…", "f_book");
+await until("the Card", () => !!document.querySelector('.yore-window[name$=":f_card"]'));
+await sleep(800);
+evaluate(focusField, 0, "f_card");
+ab("keyboard", "type", "Ada Lovelace");
+evaluate(focusField, 1, "f_card");
+ab("keyboard", "type", "555-0199");
+await click("OK", "f_card");
+await until("the Card to go", () => !document.querySelector('.yore-window[name$=":f_card"]'));
+await until("the new contact", () => /Ada Lovelace/.test(window.__smokeRunText()));
+assert.match(evaluate(runText, "f_book"), /1 contact\b/, "the count follows");
+await start("address-book.wrench");
+await until("the saved contact", () => /Ada Lovelace/.test(window.__smokeRunText()));
+results.push(
+  "address-book: Add → modal Card → OK → listed; a new run reads it back from Documents",
+);
 
 // Print Demo: printing is HELD (yore.print.hold) so the browser's print dialog
 // never opens under automation; the held print document is inspected, then

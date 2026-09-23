@@ -114,13 +114,39 @@ export const FORM_RUNTIME_PROPS: readonly RuntimeProp[] = [
   { key: "width", kind: "number", readOnly: false, description: "Client width, in pixels." },
   { key: "height", kind: "number", readOnly: false, description: "Client height, in pixels." },
   { key: "backColor", kind: "color", readOnly: false, description: "Background colour." },
+  {
+    key: "visible",
+    kind: "boolean",
+    readOnly: false,
+    description: "Whether the form's window is showing. Setting it shows or hides the form.",
+  },
 ];
 
+/** The form's lifecycle — written by hand in the prelude (it runs Form_Load
+ *  and Form_Unload in place, as VB6's Show and Unload do); listed here for
+ *  completion and the Object Browser. */
 export const FORM_METHODS: readonly MethodSpec[] = [
+  {
+    name: "show",
+    params: ["modal"],
+    description:
+      "Shows the form, loading it first (Form_Load runs). show(true) is modal: the code after it waits until the form is hidden or closed, and the rest of the program's windows wait too.",
+  },
+  {
+    name: "hide",
+    params: [],
+    description: "Hides the form. It stays loaded: its controls keep their values.",
+  },
+  {
+    name: "load",
+    params: [],
+    description: "Loads the form without showing it (Form_Load runs once).",
+  },
   {
     name: "close",
     params: [],
-    description: "Closes the form (Form_Unload runs first) and ends the run.",
+    description:
+      "Unloads the form: Form_Unload runs, then its window closes. When no form is left loaded the program ends.",
   },
   {
     name: "printForm",
@@ -504,6 +530,9 @@ export const LIBRARY_CLASSES: readonly ModelClass[] = [
 export const PRELUDE_CLASS_NAMES: readonly string[] = [
   "Control",
   "Form",
+  // The project's forms by name (`Forms.Detail.show()`), and their registry.
+  "Forms",
+  "WrenchForms_",
   ...LIBRARY_CLASSES.map((c) => c.name),
   ...CONTROL_TYPES.map((t) => t.label),
 ];
@@ -544,7 +573,7 @@ export function formClass(): ModelClass {
     name: "Form",
     group: "form",
     description:
-      "The base of your form's class (`class Form1 is Form`). Me is the running form; its handlers are named Form_Load, Form_Click, …",
+      "The base of your form's class (`class Form1 is Form`). Me is the form whose event is running; another form is Forms.<Name>. Its handlers are named Form_Load, Form_Click, …",
     members: [
       ...FORM_RUNTIME_PROPS.map(propMember),
       ...FORM_METHODS.map(methodMember),
@@ -617,8 +646,12 @@ function scopeClass(symbol: ScopeSymbol): ModelClass {
  *  by name), Wrench's classes, the Wren stdlib, and the scriptable apps. */
 export function browserLibraries(
   project: {
-    readonly formName: string;
-    readonly controls: readonly { readonly name: string; readonly type: string }[];
+    /** The project's name (or its file's). */
+    readonly title: string;
+    readonly forms: readonly {
+      readonly name: string;
+      readonly controls: readonly { readonly name: string; readonly type: string }[];
+    }[];
   },
   scope: readonly ScopeSymbol[],
   appClasses: ReadonlySet<string>,
@@ -628,11 +661,25 @@ export function browserLibraries(
   return [
     {
       id: "project",
-      label: project.formName,
+      label: project.title,
       icon: "wrench",
       classes: [
         { ...form, name: "Me" },
-        ...project.controls.map((c) => controlClass(c.type, c.name)).sort(byName),
+        {
+          name: "Forms",
+          group: "library",
+          description: "Every form of the project by name: Forms.Detail.show().",
+          members: project.forms.map((f) => ({
+            name: f.name,
+            kind: "property" as const,
+            signature: `Forms.${f.name}`,
+            description: `The form ${f.name}. Reading it (or anything on it) loads the form.`,
+            isStatic: true,
+          })),
+        },
+        ...project.forms
+          .flatMap((f) => f.controls.map((c) => controlClass(c.type, c.name)))
+          .sort(byName),
       ],
     },
     { id: "wrench", label: "Wrench", icon: "toolcase", classes: wrenchClasses() },

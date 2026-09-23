@@ -1,0 +1,36 @@
+import { expect, test } from "bun:test";
+import type { WidgetNode } from "../../../sdk/gui/widget-kernel.ts";
+import { addForm, blankProject, addModule } from "./project-model.ts";
+import { printJob } from "./print-view.ts";
+
+function texts(node: WidgetNode): string[] {
+  const own = node.state.content.text;
+  return [...(typeof own === "string" ? [own] : []), ...node.childNodes.flatMap(texts)];
+}
+
+test("Range: Project prints every form, then every module's code, each on its own page", () => {
+  let p = blankProject();
+  p = addForm(p, "f_2").project;
+  p = addModule(p, "m_1").project;
+  const job = printJob(
+    p.forms.map((f) => f.doc),
+    { formImage: false, code: true, formAsText: false, range: "project" },
+    "Demo",
+    p.modules,
+  );
+  const headings = texts(job).filter((t) => t.startsWith("Demo — "));
+  expect(headings).toEqual(["Demo — Form1 (Code)", "Demo — Form2 (Code)", "Demo — Module1 (Code)"]);
+  expect(job.childNodes.map((section) => section.state.layout.pageBreakBefore === true)).toEqual([
+    false,
+    true,
+    true,
+  ]);
+  // A module has only code: with Code unticked it prints nothing.
+  const images = printJob(
+    [],
+    { formImage: true, code: false, formAsText: false },
+    "Demo",
+    p.modules,
+  );
+  expect(images.childNodes).toHaveLength(0);
+});

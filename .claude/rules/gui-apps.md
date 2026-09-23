@@ -430,7 +430,10 @@ unwound into stores — the audit that closed it is the reference for what
   inline rename — F2 on the selected row, a double-click, or
   `beginRename(id)` — and reports a changed, trimmed name as a REQUEST (the
   row keeps the node's label until `nodes()` changes it, so a refused name
-  needs no undo); `renamable: false` opts a node out. `TreeNode.toggles` are
+  needs no undo); `renamable: false` opts a node out. `onActivate(fn)` makes a double-click
+  (and Enter on the selected row) OPEN the row instead — for a tree whose rows
+  open something, like Wrench's Project Explorer; rename then stays on F2 and
+  `beginRename`. `TreeNode.toggles` are
   closed on/off row buttons (`{ id, icon, offIcon?, label, on }` →
   `onRowToggle(id, toggle, on)`, which never selects the row); `muted` dims a
   row. `sortable(accept)` + `onReorder({ id, ids, parent, index })` drags a

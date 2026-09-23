@@ -118,9 +118,11 @@ front-end stays possible without being designed for now.
   (Scribe's REPL, droplets, Slide buttons). That conflicts with the worker
   rule for work that can block the main thread. The code tab can land with
   I1; Run stays gated on W1. W3's watchdog rides on W2 after that.
-- **Renaming a control does not rewrite code** (VB6 behavior). Its old
-  handlers stay in the text as ordinary methods that no event reaches; the
-  Procedure dropdown lists them under `(General)`.
+- **Renaming a control renames its handlers** (overridden for F4, 2026-09-22 —
+  was "does not rewrite code", VB6's behavior). Every `Old_<Event>` method
+  declaration on the form's class becomes `New_<Event>`; other references to
+  the old name are left for the live diagnostics to mark. Renaming the form
+  renames its class line.
 
 ## No non-goals
 
@@ -452,87 +454,80 @@ before Wrench exists (roadmap Track I):
 
 ## Runtime
 
-`js/apps/wrench/runtime.ts` (orchestration) + `prelude.ts` (pure Wren source
-generation, bun-tested as strings).
+`js/apps/wrench/runtime.ts` (orchestration), `run-view.ts` (the run window's
+widgets), `run-bridge.ts` (pure coercion, list methods and error attribution)
+and `prelude.ts` (pure Wren source generation, bun-tested as strings AND
+executed on the real VM under `bun test`). *As landed in F4.*
 
 1. **Run** snapshots the current model (unsaved edits included), then mounts a
-   second window: `mountToolkitWindow({ app: "wrench", title: form.caption,
-   width, height, noResize: !form.resizable, … }, (win) => buildRunView(win,
-   snapshot))` — Slide's peer window is the precedent for a data-built
-   transient window. `buildRunView` calls the same `buildControl(spec, "run")`
-   the designer uses, placed with `absolute()`.
-   **Sizing:** `form.width/height` are the *client area*, but window
-   `width`/`height` are frame dimensions (Slide's Play mode adds `+16`/`+44`
-   by hand; `exactInitialSize` only disables grid rounding, and `aspectBody`
-   locks a ratio — neither sizes the body). Do not copy Slide's magic numbers.
-   F4 adds a body-sized mount option (or a `Window` command that sets the
-   content size) in `js/gui-app.ts`/`app-mount.ts`, and the fidelity check
-   asserts the run window's content box equals `form.width × form.height`.
-2. **VM:** one `createVM` per run (`js/wren/index.ts`) with the standard
-   stdlib plus Wrench host methods. The generated prelude defines a `Control`
-   class over `Host.callJSON("wrench.get" | "wrench.set" | "wrench.call", json)`
-   and one module variable per control and for the form. `Host.call` accepts
-   only strings (`vendor/wren/wren_host.c`); `Host.callJSON` (`js/wren/stdlib/host.wren`)
-   stringifies the argument before that foreign call and parses the result, so
-   `wrench.get` / `wrench.set` / `wrench.call` receive the JSON payload:
+   second window with `mountToolkitWindow({ app: "wrench", label:
+   form.caption, contentWidth: form.width, contentHeight: form.height,
+   noResize: !form.resizable, … })`. The body-sized mount (I10) is the whole
+   sizing story: no frame arithmetic. Verified: the run window's body measures
+   exactly `form.width × form.height`. `buildRunView` calls the same
+   `controlType(type).build("run", props)` the designer uses, placed with
+   `absolute()` in z-order; run-time `Visible` hides the host box.
+2. **VM:** one worker-hosted `createVM({ thread: "worker", stdlib: true,
+   library: prelude })` per run (W1), so a runaway loop never freezes the
+   desktop and End terminates it. The prelude is **library** source (a new
+   `createVM` option): it compiles with the stdlib bootstrap, so its frames
+   are library frames and never take the blame for a user line
+   (`js/wren/source-lines.ts`). It declares `WrenchHost_` over
+   `Host.callJSON("wrench.get" | "wrench.set" | "wrench.call", …)`, a
+   `Control` base, **one class per control type under its plain name**
+   (`Button`, `TextBox`, …) whose getters/setters come from that type's
+   `PropSpec[]` (the Font row as its five stored props), `Form`, `MsgBox` and
+   `InputBox` (static `show`: Wren has no free functions, so `MsgBox("hi")`
+   does not compile), `var Me = null`, and one variable per control:
 
    ```wren
-   var Command1 = Control.new("c_9f2")
-   var Text1    = Control.new("c_a01")
-   var Me       = FormObject.new()
+   var Button1 = Button.new_("c_9f2", "Button1")
+   var Text1   = TextBox.new_("c_a01", "Text1")
    ```
 
-   Property getters/setters are generated from each control's `PropSpec[]`, so
-   the Properties pane and the object model cannot disagree. Values cross the
-   string bridge as JSON. Methods beyond props: `setFocus()`,
-   `List.addItem/removeItem/clear`, `Me.close()`, `Me.caption=`.
-   `MsgBox` and `InputBox` are plain Wren classes over the dialog API
-   (`MsgBox.show(text)`, `InputBox.show(prompt)` — Wren has no free
-   functions), shown as sheets on the run window.
-3. **Compile:** after the prelude, interpret the form's text as-is, then
-   `Me = Form1.new()`. `Form` is the prelude's base class (caption, show/hide,
-   close, …) and defines `construct new()`. Wren does not inherit constructors:
-   a `class Form1 is Form` with no `construct new()` makes `Form1.new()` fail
-   because the Form1 metaclass does not implement `new()`. Every generated or
-   recovered form class — blank drafts, `ensureHandler`'s recreated shell —
-   therefore contains:
-
-   ```wren
-   construct new() {
-     super()
-   }
-   ```
-
-   A compile error blocks Run (VB6 behavior) and is reported at its real line.
-   The user's text is interpreted unmodified, so the constructor lives in the
-   stored source and the only line offset is none.
-   **Dispatch — the one narrow seam:** `fire(control, event, args)` where
-   `args` is that event's parameter list in stub order. `Click` has zero
-   parameters; `MouseDown` is `(button, shift, x, y)` (parity § events). If
-   `handlersFor` has no `<Control>_<Event>` the JS side no-ops without touching
-   the VM; otherwise it interprets one call with one Wren literal per argument:
-
-   `vm.interpret("Me.Command1_MouseDown(" + args.map(encodeWrenLiteral).join(", ") + ")")`
-
-   `encodeWrenLiteral` emits `1`, `"x"`, `true`, or `null`. The handler's arity
-   matches the stub `ensureHandler` inserted. Fires are serialized through a
-   pending chain (Slide's `createScriptSession` pattern): a handler suspended
-   in `MsgBox.show` cannot be re-entered; later events queue, Timer ticks
-   coalesce.
-4. **Lifecycle events:** `Form_Load` after mount, `Form_Unload` on close
-   (before VM dispose; dispose chains after the last pending run). These
-   names are the `Form` object, the same strings `handlersFor` and
-   `ensureHandler` use. They do not incorporate `form.name`, so a form
-   named `Form1` still runs `Form_Load`, never `Form1_Load`.
-5. **Timers** go through `getProc("wrench").setInterval` so `killApp` /
-   `maybeQuit` sweep them even if Stop never runs.
-6. **Errors:** `onError` → Output line with the real source line; the outline
-   names the procedure; clicking jumps the editor there. The failing handler
-   aborts; the run continues (F4 adds the End / Continue / Show Code dialog).
-7. **Stop** = close the run window = dispose VM + timers + instances. Closing
-   the designer window stops its run first. Only one run per designer window.
-8. Design-window state is untouched by a run: the runtime works on the
-   snapshot and its own widget instances.
+   The same specs feed `completionSymbols` (the editor's `Text1.` list). List
+   controls add `addItem/removeItem/clear/listCount`; `Me.close()`,
+   `Me.caption=`, `Me.width=`/`height=` (the run window follows). Setters
+   coerce per spec kind and a bad value is a Wren runtime error at the user's
+   line. `MsgBox.show`/`InputBox.show` and the stdlib's `Dialog.*`, reached
+   from a run, are **sheets on the run window**; `Time.sleep` rides
+   `getProc("wrench")` timers.
+3. **Compile:** interpret the form's text exactly as stored. A compile error
+   ends the run before any window exists; the FIRST error is reported and
+   marked (Wren's cascade after it is noise), and the caret lands on it.
+   **Constructors are not inherited in Wren**, so `Form1.new()` fails when the
+   class declares none. Instead of writing constructor boilerplate into every
+   form, the runtime's boot source declares a one-line subclass AFTER the
+   user's text: `class Form1__Run_ is Form1 { construct new() {} }` (with
+   `super()` when the user wrote `construct new()`), then
+   `Me = Form1__Run_.new()`. The stored text stays exactly what the user
+   wrote, with real line numbers.
+   **Dispatch — the one narrow seam:** `fire(object, event)`. No
+   `<Object>_<Event>` in `handlersFor` → the VM is never touched. Otherwise
+   one interpret of `Me.Button1_Click()` joins a promise chain: a handler
+   parked in `MsgBox.show` or `Time.sleep` is never re-entered and later
+   events wait their turn (verified: three quick clicks on a sleeping handler
+   print start/end pairs in order). Its own `(script)` frame never takes the
+   blame for an error. F4 events carry no arguments.
+4. **Lifecycle events:** `Form_Load` after mount, `Form_Unload` when the run
+   window closes while the VM is idle (bounded to 2 s; a busy VM ends at once
+   — waiting on a parked handler could be forever). `Me.close()` queues
+   Unload behind the running handler. The names are the `Form` object, never
+   `Form1_Load`.
+5. **Timers** (every `Time.sleep`) go through `getProc("wrench")` and the run
+   registers a teardown there, so `killApp` / `maybeQuit` sweep a run even if
+   End never runs.
+6. **Errors:** an Output line with the real source line (click → the editor
+   there) and a gutter mark, then the **End / Continue / Show Code** sheet on
+   the run window. Continue keeps running; Show Code ends the run (the code is
+   read-only while it runs) and puts the caret on the line.
+7. **End** = dispose the VM (rejections from the interrupted interpret are the
+   run ending, never an unhandled error) + timers + widgets + window.
+   Restart = End, then Start. Closing the designer window ends its run; only
+   one run per designer window (a second Start raises it).
+8. Design-window state is untouched by a run, and read-only during it: the
+   store refuses every edit, the designer and Toolbox are inert, the code
+   editor is read-only, and a notice says so.
 
 ## App lifecycle
 
@@ -853,3 +848,54 @@ These supersede the plan text above where they conflict.
   first (VB6's default view); the description strip stays. The categorized
   mode went with it — PropertyGrid's `collapsible` sections (no other
   consumer) and every spec's `category` metadata (nothing else read it).
+
+### F4 decisions (2026-09-22, Wrench F4 — the plan was silent or overridden)
+
+- **Control renames rename handlers** (the brief overrode "renaming does not
+  rewrite code"). Declarations only: `Old_Event` methods on the form's class
+  become `New_Event`; calls and `Old.text` references stay, and the live
+  check marks them. The form's `(Name)` is editable and renames its class.
+  Undo/redo of a rename carries the handlers back, around the live code.
+- **Code is outside the model's undo.** The code editor keeps CodeMirror's
+  history; a model undo restores form and controls around the LIVE code.
+  Toolbar/menu Undo follows the active tab (Code tab → the editor's undo),
+  keys follow focus. A handler stub or a rename is not a model step.
+- **No constructor boilerplate.** Wren does not inherit constructors; the
+  runtime instantiates the user's form through a boot subclass declared after
+  their text (§ Runtime 3), so new forms stay `class Form1 is Form {}`.
+- **`MsgBox.show` / `InputBox.show`**, not `MsgBox(...)` (Wren cannot call a
+  class). `InputBox.show` returns `null` on Cancel (parity doc). Both, and the
+  stdlib's `Dialog.*` from a run, are sheets on the run window. A sheet makes
+  the run window modal, so clicks cannot even reach it while a MsgBox is up;
+  serialization is proven with a sleeping handler instead.
+- **Runtime error sheet**: Continue keeps the run; **Show Code ends the run**
+  (code is read-only while running, so staying in break mode would not let
+  you fix anything until F18's debugger) and jumps to the line.
+- **Compile errors**: the first is reported and marked, not Wren's cascade.
+- **End never waits**: it disposes the worker even with a handler parked in a
+  dialog or looping. Closing the run window runs `Form_Unload` only if the VM
+  is idle (2 s cap).
+- **Output** is a closed-by-default dock panel under the document well that
+  the first Start opens (no DockLayout run mode: the arrangement the user
+  edits in is the one they run in; named modes stay available for F5).
+- **Title suffix** (`[run]`) is not added: the document title is the file
+  label that document-window machinery owns. The status bar reads
+  Design/Starting…/Running and a notice spans the IDE while running.
+- **Dropdown marks**: a handled event carries a check icon (Select options
+  have no bold; icons, never glyph characters).
+- **Line numbers** show in both views; Procedure View numbers from 1 (the
+  editor has no line offset), while diagnostics are shifted into it.
+- **Reserved names** (`RESERVED_NAMES`): every control type's class name,
+  the prelude's classes, `Me`, Wren core and stdlib classes. Classes the
+  scripting system synthesizes per app (`Text`, `Mail`, …) are not in the
+  list; a control named like one fails at Start with "Could not start the
+  Wren VM" (F5 should reject it at rename time).
+- **Timer is F5**, as planned; F4 proves timer hygiene with `Time.sleep`
+  loops in `Form_Load` (swept by End, the run window's ×, and `killApp`).
+- **Samples** (Samples plan): `js/apps/wrench/samples/*.wrench`, each a bun
+  fixture (`samples.test.ts`, real VM) and a browser smoke
+  (`scripts/e2e/wrench-samples-smoke.mjs`, agent-browser).
+- **Slider LargeChange** is `Slider.pageStep`; on the DOM renderer a
+  declared page step runs PageUp/PageDown through the shared key policy (a
+  native range has no page size). **Enabled = false** no longer loses to an
+  inline opacity of 1: controls with a native disabled look set no opacity.

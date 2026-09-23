@@ -110,8 +110,10 @@ export function buildCodeView(store: WrenchStore, opts: CodeViewOpts): CodeView 
       const event = target?.events[0];
       if (event) showHandler(object, event);
     })
+    // Shrinks before the buttons do: a narrow Code pane keeps every button.
     .w(200)
-    .flexNone();
+    .minW(90)
+    .shrink(1);
   const procedureSelect = new Select()
     .bindOptions(
       computed(() =>
@@ -143,8 +145,10 @@ export function buildCodeView(store: WrenchStore, opts: CodeViewOpts): CodeView 
       const member = generalMemberBySignature(tree.get(), formName.get(), procedure);
       if (member) reveal({ line: member.startLine, col: 1 });
     })
+    // Shrinks before the buttons do: a narrow Code pane keeps every button.
     .w(200)
-    .flexNone();
+    .minW(90)
+    .shrink(1);
 
   // The dropdowns follow the caret (Full Module view; Procedure View shows
   // one procedure, whose entry is already chosen).

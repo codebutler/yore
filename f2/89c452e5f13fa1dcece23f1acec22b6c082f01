@@ -1,0 +1,19 @@
+blog/2026-09-23-toolbars-carry-tools.md
+  s_11d38cf3d62dbf::t_e04df0be13048b 1-197
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "f289c452e5f13fa1dcece23f1acec22b6c082f01",
+  "prompts": {},
+  "sessions": {
+    "s_11d38cf3d62dbf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "898802ae-65c4-4bc6-b2e5-058295e84a52",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

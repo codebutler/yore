@@ -75,6 +75,13 @@ export class Select extends Box {
     return this;
   }
 
+  /** Show the disclosure chevron only while `value` holds. A dense inspector
+   *  (PropertyGrid) shows it on the row the user is on and nowhere else. */
+  bindCaretVisible(value: ReadSignal<boolean>): this {
+    this.#caret.bindVisible(value);
+    return this;
+  }
+
   /** Preserve controls whose historical dropdown used the context-menu presentation. */
   popupStyle(value: "select" | "context"): this {
     this.#popupStyle = value;

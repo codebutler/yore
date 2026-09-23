@@ -263,8 +263,14 @@ unwound into stores — the audit that closed it is the reference for what
     Enter/Space activate — moving focus never changes the tool (WAI-ARIA
     toolbar pattern), and the palette consumes those keys so a window-level
     arrow nudge does not also fire. Glyphs must not repeat anywhere in one
-    palette (sub-groups included). Place it with a margin (`.m(6)`) at the
-    window's left, stretched to the work area's height, as Burst and Slide do.
+    palette (sub-groups included). **A tool palette is a dock panel when the
+    app already has dock panels; otherwise fixed.** Fixed (Brush, Slide): place
+    it with a margin (`.m(6)`) at the window's left, stretched to the work
+    area's height. Docked (Wrench's Toolbox, Burst's Tools): declare it as a
+    `DockLayout` panel in a narrow left column of the default layout (Burst:
+    `dockTabs(["tools"])` at 88px — the 2-up grid plus the `.m(6)` margins), so
+    it closes, re-docks, auto-hides and floats like the other panels and a
+    layout stored before it existed reconciles it into that default spot.
   - **`Artboard`** (`sdk/gui/widgets/artboard.ts`) — Brush's sunken,
     scrollable client area hosting ONE fixed-size surface 1px inside the
     bevel, top-left. `.surface(widget)` places it (absolutely positioned
@@ -284,7 +290,13 @@ unwound into stores — the audit that closed it is the reference for what
     (a window frame around a form): size, snap, limits and reports stay the
     INNER box's, while the stage, the drag outline and the handles grow to the
     decoration's outer edge. Slide's centred, non-resizable card on a padded, dimmed stage is a
-    different presentation and does not use it.
+    different presentation and does not use it. **Burst** hosts its
+    `VectorCanvas` on one too: the model owns `doc.width/height`, a handle
+    commit goes through Burst's `commitDoc` (one undo step, anchored top-left
+    so objects keep their coordinates), the status bar reads the proposal out
+    while dragging, and a read-only peer window gets `.resizable(false)`.
+    `VectorCanvas`'s `checker` appearance draws no backdrop of its own — the
+    Artboard is the backdrop.
   - **Wrench uses both (F3).** Its Toolbox is a 2-up `ToolPalette({ label:
     "Toolbox", … })` — a Pointer tool plus one tool per `CONTROL_TYPES` entry,
     `value` computed from `store.tool`, `onLock`/`locked` for the sticky
@@ -480,37 +492,55 @@ unwound into stores — the audit that closed it is the reference for what
   a Grid `"Wpx 1fr"` layout via `flexRow()` + `.grow()` on a lone control —
   Grid's implicit column-stretch has no flexbox default, so a caller
   porting FROM a Grid-based row must add `.grow()` explicitly, proven by
-  settings-network's byte-diff), `PropertyGrid` (the two-column name/value
-  inspector — `sections`/`bindSections` of `{ id, label?, header: "band" |
-  "item", tools?, specs?, content? }` + `values`/`bindValues` (a key→value
-  record) in, immutable `{ key, value, phase: "preview" | "commit" | "cancel" }`
-  edits out. Row kinds: `number`, `enum`, `color` (+ `unset: "Theme"` — a clear
-  affordance that commits `""`), `text`, `multiline`, `boolean`, `readonly`,
-  `font` (summary + "…" popover: family `Select` over the spec's `families`,
-  size, Bold/Italic/Underline — the value is ONE `formatPropertyFont` JSON
-  string so a font change is one edit), `list` (item count + "…" popover
-  text area, value = items joined by `\n`) and `path` (a text field plus a
-  "…" that calls the grid's `pickPath(key, current)` handler when one is
-  set). The popover rows preview while open, commit on OK, and report
-  `cancel` with the opening value on Escape/Cancel/click-away — the colour
-  row's gesture. Values stay scalars; the union is additive. Every spec may carry a
-  `description`, which the grid ignores — a description strip is APP
-  composition over the same specs (Wrench's `props.ts`). The grid owns what that composition needs: `bindSelectedKey`
-  (the row the user is on; kept across a sections rebuild when the key
-  survives — the "sticky property"; opt-in, so a grid that never binds it —
-  Burst's — keeps its rows untouched. Rows select on pointer-DOWN, never with
-  a row `onClick`: a press handler on a row makes it the renderer's press
-  target and starves a checkbox inside it of its own toggle), `focusRow(key, typed?)` (type-to-edit
-  from a designer: seeds a text-shaped editor and previews once),
-  `bindMixed(keys)` (a multi-selection's differing values render blank; an
-  edit still emits so the app applies it to all). Structure rebuilds only when the
-  SECTIONS change, so a values-only push never rebuilds the row being dragged
-  — keep the sections signal independent of the document (key it on the
-  selected TYPES, not the selected objects). `content`/`tools` are the
+  settings-network's byte-diff), `PropertyGrid` (the classic property grid — **every properties panel uses
+  it; never hand-roll name/value rows, a category band or a description strip**.
+  Its DEFAULT look is the VS/VB6 Properties window in desktop tokens, so a
+  consumer styles nothing: 20px rows with 1px gridlines, a shaded gutter, a
+  name column the user drags wider (every row carries the handle; width
+  persists under `yore-splitter.<persistKey>.columns` with
+  `new PropertyGrid({ persistKey })`), the selected row's NAME cell solid
+  accent while focus is in the grid (a wash otherwise, and no focus ring),
+  values that differ from `bindDefaults(record)` in bold at full strength (a
+  key with no default counts as set, like `(Name)`; without defaults nothing
+  is bold — the pixel face has no bold cut, so the bold is a 1px doubled
+  glyph), read-only values dimmed, and colours as a swatch plus hex. A
+  section with a `label` is a full-width shaded CATEGORY row with a collapse
+  chevron (state kept per section `id` across pushes — give ids that survive
+  re-renders, e.g. the label) and its `tools` on the right; a section
+  without one sits flush. The grid owns a description pane under a splitter
+  (`yore-splitter.<persistKey>.description`) showing the selected spec's
+  label and `description`, shown whenever any spec carries a description.
+  In: `sections`/`bindSections` of `{ id, label?, tools?, specs?, content? }`
+  + `values`/`bindValues` (a key→value record); out: immutable `{ key, value,
+  phase: "preview" | "commit" | "cancel" }` edits. Every value cell IS its
+  editor, borderless: `text`/`number`/`path` fields, `multiline` (one line at
+  rest, four while focused), `enum` and `boolean` dropdowns (True/False; the
+  chevron shows on the selected row), `color` (swatch + hex opening
+  `ColorPicker`; `unset: "Theme"` adds a clear affordance on the selected
+  row that commits `""`), `readonly`, `font` (summary + "…" popover: family,
+  size, Bold/Italic/Underline — ONE `formatPropertyFont` string, so one
+  undo step), `list` (count + "…" popover, items joined by `\n`), and
+  `path`'s "…" calls `pickPath(key, current)` when set. Popovers and text
+  fields preview live, commit once, and report `cancel` with the starting
+  value on Escape (text fields put their value back). Keyboard: the grid is
+  ONE Tab stop — Up/Down/Home/End/PageUp/PageDown move the selection
+  (skipping collapsed categories; from a dropdown they also bring focus
+  back), Enter/F2/Tab go into the selected value (text selected), typing a
+  character on a text-shaped row starts editing it, Escape in an editor
+  returns to the grid. `bindSelectedKey` mirrors the selection (the
+  "sticky property", kept across a rebuild when the key survives);
+  `focusRow(key, typed?)` is type-to-edit from a designer; `bindMixed(keys)`
+  blanks a multi-selection's differing rows (edits still emit). Rows select
+  on pointer-DOWN, never with a row `onClick` (a press handler on a row makes
+  it the renderer's press target and starves the value cell's controls).
+  Structure rebuilds only when the SECTIONS change, so a values-only push
+  never rebuilds the row being edited — keep the sections signal independent
+  of the document (key it on the selected TYPES). `content`/`tools` are the
   composition slots for what a row cannot express — an align bar, style
-  chips, an "+ Add" select — and the grid OWNS and disposes them, so build
-  them fresh per push. Burst's Properties panel and Wrench's Properties
-  window are the consumers; the `color` row is a `ColorPicker`),
+  chips, an "+ Add" select, an effect's move/remove buttons — and the grid
+  OWNS and disposes them, so build them fresh per push. The grid scrolls
+  itself; do not wrap it in a `scrollY()` box. Burst's Properties panel and
+  Wrench's Properties window are the consumers),
   `ColorPicker`/`ColorPickerPanel` (roadmap I9 — the toolkit's replacement for
   `<input type="color">`, which no longer exists anywhere in the tree and is
   gate-blocked from returning. `ColorPicker` is the swatch BUTTON: give it the

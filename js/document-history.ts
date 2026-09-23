@@ -91,8 +91,11 @@ function wirePanel(win: Window): HistoryPanel {
   const readTimeline = () => {
     const next = history?.timeline?.() ?? EMPTY_HISTORY_TIMELINE;
     dbg(serial, "timeline", next.position, "/", next.steps.length, next.enabled ? "" : "(off)");
+    const restarted = next.startedAt !== timeline.get().startedAt;
     timeline.set(next);
-    refreshRestore();
+    // A cleared history starts later: more saved versions now precede it.
+    if (restarted) listVersions();
+    else refreshRestore();
   };
   const bindHistory = () => {
     unsubscribe?.();
@@ -118,16 +121,23 @@ function wirePanel(win: Window): HistoryPanel {
     } catch {}
     if (disposed || request !== listRequest) return;
     rows = next;
+    listVersions();
+  };
+  // One list: the versions saved before the steps start, oldest first, sit
+  // above them. Versions saved since are autosaves of the steps themselves.
+  function listVersions() {
+    const startedAt = timeline.get().startedAt ?? Number.POSITIVE_INFINITY;
+    const earlier = rows.filter((v) => v.ts < startedAt).reverse();
     versions.set(
-      next.map((v) => ({
+      earlier.map((v) => ({
         id: v.vid,
         label: `${new Date(v.ts).toLocaleString()} · ${formatSize(v.size)}`,
       })),
     );
     const selected = selectedVersion.get();
-    if (selected !== null && !next.some((v) => v.vid === selected)) selectedVersion.set(null);
+    if (selected !== null && !earlier.some((v) => v.vid === selected)) selectedVersion.set(null);
     refreshRestore();
-  };
+  }
   const scheduleVersions = () => {
     if (refreshTimer) clearTimeout(refreshTimer);
     refreshTimer = setTimeout(() => {
@@ -145,7 +155,6 @@ function wirePanel(win: Window): HistoryPanel {
     versions,
     selectedVersion,
     canRestore,
-    persistKey: "document-history",
     onJump: (position) => {
       dbg(serial, "jump", position);
       const h = getWindowHistory(win);
@@ -156,7 +165,7 @@ function wirePanel(win: Window): HistoryPanel {
     },
     onSelectVersion: (vid) => {
       selectedVersion.set(vid);
-      if (!inode) return;
+      if (vid === null || !inode) return;
       const request = ++previewRequest;
       void buildVersionPreview(String(inode), vid).then((preview) => {
         if (disposed || request !== previewRequest || selectedVersion.get() !== vid) {
@@ -171,6 +180,8 @@ function wirePanel(win: Window): HistoryPanel {
       dbg(serial, "restore", vid, !!row);
       if (!row) return;
       void restoreDocumentVersion(win, vid, row.ts).then(() => {
+        // The restore is now the current step; select it, not the version.
+        selectedVersion.set(null);
         readTimeline();
         scheduleVersions();
       });

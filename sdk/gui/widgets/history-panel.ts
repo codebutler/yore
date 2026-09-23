@@ -1,18 +1,21 @@
 // HistoryPanel — the shared Photoshop-style history of a document's edits.
 //
-// Two sections over one split: STEPS, the document's undo history as a list
-// (the state it starts from, then every step, the applied ones up to the
-// current position and the undone ones dimmed after it), and SAVED VERSIONS,
-// the file's version history with a preview slot and a Restore button.
+// ONE chronological list, oldest at the top: the file's saved versions from
+// before this editing session (a save glyph and a timestamp each), then the
+// state the session started from ("Open"), then every step — the applied ones
+// up to the current position and the undone ones dimmed after it. Picking a
+// step jumps there; picking a saved version previews it under the list, where
+// Restore brings it back.
 //
-// Values in, requests out. The panel renders a `HistoryTimeline` and a list
-// of versions; a click (or an arrow key) on a step reports the position to
-// jump to, a version pick and Restore report the version id. It never undoes
-// or restores anything itself — the program applies the request and pushes
-// the resulting timeline back. `js/document-history.ts` wires it to a
-// document window; every document app gets it from there.
+// Values in, requests out. The panel renders a `HistoryTimeline` and the
+// versions the program chose to list; a click (or an arrow key) reports the
+// position to jump to or the version to show, and Restore reports the version
+// id. It never undoes or restores anything itself — the program applies the
+// request and pushes the resulting values back. `js/document-history.ts`
+// wires it to a document window; every document app gets it from there.
 
 import {
+  HISTORY_START_LABEL,
   UNLABELED_HISTORY_STEP,
   type HistoryTimeline,
   type HistoryTimelineStep,
@@ -23,9 +26,7 @@ import { Button } from "./button.ts";
 import { Icon } from "./icon.ts";
 import { Label } from "./label.ts";
 import { Notice } from "./notice.ts";
-import { SectionHeader } from "./section-header.ts";
 import { SelectList, type SelectListItem } from "./select-list.ts";
-import { SplitView } from "./split-view.ts";
 import { foregroundColor } from "./widget.ts";
 import type { WidgetNode } from "../widget-kernel.ts";
 
@@ -38,25 +39,28 @@ export interface HistoryPanelVersion {
 
 export interface HistoryPanelOptions {
   readonly timeline: ReadSignal<HistoryTimeline>;
+  /** Saved versions to list above the session's start, oldest first. */
   readonly versions: ReadSignal<readonly HistoryPanelVersion[]>;
   readonly selectedVersion: ReadSignal<number | null>;
   /** Restore is offered (a writable file, no live share). */
   readonly canRestore: ReadSignal<boolean>;
   /** Apply exactly this many steps. */
   readonly onJump?: (position: number) => void;
-  readonly onSelectVersion?: (id: number) => void;
+  /** Show a saved version — or none (a step was picked). */
+  readonly onSelectVersion?: (id: number | null) => void;
   readonly onRestore?: (id: number) => void;
-  /** Persist the steps/versions divider under this key. */
-  readonly persistKey?: string;
 }
 
 /** The label of the state a history starts from. */
-export const HISTORY_BASE_LABEL = "Open";
+export const HISTORY_BASE_LABEL = HISTORY_START_LABEL;
 
-// The row id of the starting state. Step ids are positive.
-const BASE_ROW = 0;
+// Row ids: the start, a step, a saved version.
+const BASE_ROW = "start";
+const VERSION_PREFIX = "version:";
+const stepRow = (id: number) => `step:${id}`;
+const versionRow = (id: number) => `${VERSION_PREFIX}${id}`;
 
-function stepIcon(icon: string | undefined): WidgetNode {
+function glyph(icon: string | undefined): WidgetNode {
   const slot = new Box().w(14).h(14).flexNone();
   if (icon) slot.child(new Icon(icon).w(14).h(14));
   return slot;
@@ -71,39 +75,52 @@ export class HistoryPanel extends Box {
 
   constructor(opts: HistoryPanelOptions) {
     super();
-    const { timeline } = opts;
+    const { timeline, versions, selectedVersion } = opts;
 
-    // ── Steps ──
-    const stepRows = computed<readonly SelectListItem<number>[]>(() => {
+    const rows = computed<readonly SelectListItem<string>[]>(() => {
       const t = timeline.get();
-      const base: HistoryTimelineStep = t.reset ?? { id: BASE_ROW, label: HISTORY_BASE_LABEL };
+      const start: HistoryTimelineStep = t.reset ?? { id: 0, label: HISTORY_START_LABEL };
       return [
-        { id: BASE_ROW, label: base.label, leading: stepIcon(base.icon) },
+        ...versions.get().map((v) => ({
+          id: versionRow(v.id),
+          label: v.label,
+          leading: glyph("save"),
+        })),
+        { id: BASE_ROW, label: start.label, leading: glyph(start.icon), muted: !t.enabled },
         ...t.steps.map((step, i) => ({
-          id: step.id,
+          id: stepRow(step.id),
           label: step.label || UNLABELED_HISTORY_STEP,
-          leading: stepIcon(step.icon),
-          muted: i >= t.position,
+          leading: glyph(step.icon),
+          muted: !t.enabled || i >= t.position,
         })),
       ];
     });
-    const current = computed<number | null>(() => {
+    // The selected row: a picked saved version, else the current step.
+    const current = computed<string>(() => {
+      const picked = selectedVersion.get();
+      if (picked !== null) return versionRow(picked);
       const t = timeline.get();
-      return t.position === 0 ? BASE_ROW : (t.steps[t.position - 1]?.id ?? BASE_ROW);
+      const step = t.position > 0 ? t.steps[t.position - 1] : undefined;
+      return step ? stepRow(step.id) : BASE_ROW;
     });
-    const steps = new SelectList<number>(stepRows, current, {
+
+    const list = new SelectList<string>(rows, current, {
       onChange: (id) => {
+        if (id.startsWith(VERSION_PREFIX)) {
+          opts.onSelectVersion?.(Number(id.slice(VERSION_PREFIX.length)));
+          return;
+        }
+        if (selectedVersion.get() !== null) opts.onSelectVersion?.(null);
         const t = timeline.get();
         if (!t.enabled) return;
-        const index = id === BASE_ROW ? 0 : t.steps.findIndex((s) => s.id === id) + 1;
+        const index = id === BASE_ROW ? 0 : t.steps.findIndex((s) => stepRow(s.id) === id) + 1;
         if (index !== t.position) opts.onJump?.(index);
       },
     })
       .grow()
       .minH(0)
       .scrollY()
-      .semantics({ label: "Steps" })
-      .bindInert(computed(() => !timeline.get().enabled));
+      .semantics({ label: "History" });
 
     const off = new Notice()
       .padX(8)
@@ -125,56 +142,45 @@ export class HistoryPanel extends Box {
       )
       .bindVisible(computed(() => timeline.get().dropped > 0));
 
-    const stepsPane = new Box()
-      .flexCol()
-      .minH(0)
-      .gap(4)
-      .children([new SectionHeader("Steps").padX(10).padT(6), off, steps, cleared, dropped]);
-
-    // ── Saved versions ──
-    const versionRows = computed<readonly SelectListItem<number>[]>(() =>
-      opts.versions.get().map((v) => ({ id: v.id, label: v.label })),
-    );
-    const versions = new SelectList<number>(versionRows, opts.selectedVersion, {
-      onChange: (id) => opts.onSelectVersion?.(id),
-      empty: "No saved versions yet.",
-    })
-      .grow()
-      // Three rows stay visible while a preview takes the rest.
-      .minH(66)
-      .scrollY()
-      .semantics({ label: "Saved versions" });
+    // The picked version's preview and its Restore.
     const restore = new Button("Restore")
-      .bindDisabled(computed(() => !opts.canRestore.get() || opts.selectedVersion.get() === null))
+      .bindDisabled(computed(() => !opts.canRestore.get()))
       .onClick(() => {
-        const id = opts.selectedVersion.get();
+        const id = selectedVersion.get();
         if (id !== null && opts.canRestore.get()) opts.onRestore?.(id);
       });
-    this.#preview.padX(10).bindVisible(computed(() => opts.selectedVersion.get() !== null));
-    const versionsPane = new Box()
+    const details = new Box()
       .flexCol()
-      .grow()
-      .minH(0)
+      .flexNone()
       .gap(4)
-      .children([
-        new SectionHeader("Saved versions").padX(10).padT(6),
-        versions,
-        this.#preview,
-        new Box().flexRow().padX(10).padB(8).child(restore),
-      ]);
+      .padT(4)
+      .padB(8)
+      .borderTop(foregroundColor(0.15))
+      .children([this.#preview.padX(10), new Box().flexRow().padX(10).child(restore)])
+      .bindVisible(computed(() => selectedVersion.get() !== null));
 
-    const split = new SplitView(stepsPane, versionsPane, {
-      axis: "y",
-      mode: "ratio",
-      defaultRatio: 0.55,
-      ...(opts.persistKey ? { persistKey: opts.persistKey } : {}),
-    });
-    this.flexCol().fill().minH(0).minW(0).child(split);
+    this.flexCol()
+      .fill()
+      .minH(0)
+      .minW(0)
+      .gap(4)
+      .padT(4)
+      .children([off, list, cleared, dropped, details]);
 
+    // Keep the selected row (normally the current step) in view.
+    this.own(
+      effect(() => {
+        const id = current.get();
+        const index = rows.get().findIndex((row) => row.id === id);
+        queueMicrotask(() => {
+          if (this.lifecycle === "mounted") list.childNodes[index]?.scrollIntoView();
+        });
+      }),
+    );
     // A version that leaves the list (deleted, pruned) drops its preview.
     this.own(
       effect(() => {
-        if (opts.selectedVersion.get() === null) this.setPreview(null);
+        if (selectedVersion.get() === null) this.setPreview(null);
       }),
     );
   }

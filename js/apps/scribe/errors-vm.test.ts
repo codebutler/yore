@@ -4,6 +4,9 @@
 
 import { describe, expect, test } from "bun:test";
 import { createTestVM, tick, type TestVM } from "../../wren/test-vm.ts";
+import { stub, type ServiceBinding } from "../../wren/bindings/define.ts";
+import { bindHost } from "../../wren/bindings/dispatch.ts";
+import { VFS } from "../../wren/stdlib/vfs.ts";
 import {
   createWrenErrorPrinter,
   wrenErrorsToDiagnostics,
@@ -20,16 +23,18 @@ function marks(vm: TestVM): number[] {
 }
 
 describe.each(["main", "worker"] as const)("%s backend", (thread) => {
-  async function vmWith(methods: Record<string, (arg: string) => unknown> = {}) {
-    return createTestVM({ thread, stdlib: true, methods });
+  async function vmWith(...stubs: ServiceBinding[]) {
+    return createTestVM({ thread, stdlib: true, methods: bindHost(stubs).methods });
   }
 
   test("a host rejection inside VFS.read marks the user's call line", async () => {
-    const vm = await vmWith({
-      "vfs.read": () => {
-        throw new Error("ENOENT: /no/such/file.txt");
-      },
-    });
+    const vm = await vmWith(
+      stub(VFS, {
+        read: () => {
+          throw new Error("ENOENT: /no/such/file.txt");
+        },
+      }),
+    );
     const src =
       'var a = 1\nvar t = VFS.read("/no/such/file.txt")\nSystem.print(t)\nSystem.print(a)\n';
     expect(await vm.interpret(src)).toBe(2);
@@ -75,11 +80,13 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
   });
 
   test("a closure that calls into the stdlib is marked inside the closure", async () => {
-    const vm = await vmWith({
-      "vfs.read": () => {
-        throw new Error("ENOENT");
-      },
-    });
+    const vm = await vmWith(
+      stub(VFS, {
+        read: () => {
+          throw new Error("ENOENT");
+        },
+      }),
+    );
     expect(await vm.interpret('var f = Fn.new { VFS.read("/x") }\n\nf.call()\n')).toBe(2);
     expect(marks(vm)).toEqual([1]);
     expect(printed(vm.errors())[0]).toBe("main:1: ENOENT");

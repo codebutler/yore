@@ -7,6 +7,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createTestVM } from "../../wren/test-vm.ts";
 import { STDLIB_FILES } from "../../wren/stdlib-files.ts";
+import { STDLIB_SERVICES } from "../../wren/stdlib/services.ts";
+import { bindingClass } from "../../wren/bindings/model.ts";
 import {
   CORE_CLASSES,
   DESKTOP_CLASSES,
@@ -39,6 +41,7 @@ function desktopClasses(): Map<string, WrenClass> {
   const out = new Map<string, WrenClass>();
   for (const file of STDLIB_FILES)
     for (const cls of parseWrenClasses(read(`js/wren/stdlib/${file}`))) out.set(cls.name, cls);
+  for (const service of STDLIB_SERVICES) out.set(service.name, bindingClass(service));
   return out;
 }
 
@@ -218,9 +221,11 @@ describe("Desktop Library reference", () => {
     );
     expect(unaccounted).toEqual([]);
     for (const { name, file } of DESKTOP_CLASSES) {
-      expect(parseWrenClasses(read(`js/wren/stdlib/${file}`)).some((c) => c.name === name)).toBe(
-        true,
-      );
+      const declared =
+        file === null
+          ? STDLIB_SERVICES.some((s) => s.name === name)
+          : parseWrenClasses(read(`js/wren/stdlib/${file}`)).some((c) => c.name === name);
+      expect(declared).toBe(true);
     }
   });
 

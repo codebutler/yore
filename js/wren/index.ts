@@ -76,12 +76,14 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
   // Keep both the wasm and the DOM/VFS graph lazy. Neither is needed merely
   // to import createVM, and the worker never imports stdlib.ts at all.
   const stdlib = opts.stdlib ? await import("./stdlib.ts") : null;
+  const generated = stdlib?.stdlibBindings({ vmRef });
   const methods: NonNullable<VMOptions["methods"]> = {
     ...stdlib?.stdlibMethods({ vmRef }),
+    ...generated?.methods,
     ...opts.methods,
   };
   const binMethods: NonNullable<VMOptions["binMethods"]> = {
-    ...stdlib?.stdlibBinMethods(),
+    ...generated?.binMethods,
     ...opts.binMethods,
   };
   // Set once the bootstrap is known; see source-lines.ts. Bootstrap errors

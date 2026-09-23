@@ -85,6 +85,7 @@ import {
   preludeSource,
   runtimeProps,
   startSource,
+  wrenString,
   type BootForm,
   type RuntimeProp,
 } from "./prelude.ts";
@@ -1323,6 +1324,15 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
   }
 
   // ── Immediate + Watches ────────────────────────────────────────────────
+  /** Between events `Me` is whatever the last event left; the Immediate
+   *  window and Watches mean the form in front of the program: the one whose
+   *  event ran last, else the first loaded one. */
+  async function bindMe(): Promise<void> {
+    const form =
+      current && current.view ? current : [...forms.values()].find((f) => f.view && f.win);
+    if (form) await interpret(`Me = WrenchForms_.byId_(${wrenString(form.id)})`, true);
+  }
+
   function evaluate(line: string): void {
     if (state !== "running") {
       cb.print({ kind: "info", text: "Start the program to run code in it." });
@@ -1332,6 +1342,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
     const source = buildInterpretSource(line, ++replSerial);
     enqueue(async () => {
       if (state !== "running") return;
+      await bindMe();
       const { rc, reports } = await interpret(source, true);
       if (rc === 0) return;
       const first = reports[0];
@@ -1352,6 +1363,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
       }
       const values: string[] = [];
       enqueue(async () => {
+        await bindMe();
         for (const expr of expressions) {
           if (state !== "running") break;
           captured = [];

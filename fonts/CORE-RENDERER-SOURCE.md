@@ -48,8 +48,10 @@ webfont. Its default instance is wght 200 ExtraLight, so name record 1 reads
 "Monaspace Krypton Var ExLight" and the typographic family (record 16) is
 "Monaspace Krypton Var"; the DOM and CPU renderers register it as
 "Monaspace Krypton". CanvasKit draws a variable face's default instance
-unless told otherwise, so the CPU paragraph path passes explicit `wght`/`slnt`
-variations (`skia-paragraph.ts`). Record 13 names the OFL but does not embed
+unless told otherwise, so the CPU paragraph path passes an explicit `wght`
+variation (`skia-paragraph.ts`). CPU italics remain Skia's synthetic oblique
+rather than the `slnt` axis: CanvasKit applies that oblique on top of a `slnt`
+variation as well, which slants twice. Record 13 names the OFL but does not embed
 the notice; the copied `LICENSE` is the notice.
 
 The Noto TTF embeds its complete OFL notice in name record 13 and the OFL URL

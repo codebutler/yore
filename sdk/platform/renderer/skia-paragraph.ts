@@ -99,12 +99,11 @@ export class SkiaParagraphText {
           : this.kit.FontWeight.Normal,
     };
     // A variable face (Monaspace Krypton) otherwise draws its DEFAULT
-    // instance — Krypton's is wght 200 ExtraLight — and `fontStyle` only
-    // selects or synthesizes among static faces. Static faces ignore axes.
-    const fontVariations = [
-      { axis: "wght", value: numericWeight(style.weight) },
-      { axis: "slnt", value: style.italic ? -11 : 0 },
-    ];
+    // instance — Krypton's is wght 200 ExtraLight. Skia does not also
+    // embolden a face varied to the requested weight; static faces ignore
+    // axes. Italic stays `fontStyle`'s synthetic oblique: CanvasKit adds that
+    // oblique on top of a `slnt` variation too (measured: double slant).
+    const fontVariations = [{ axis: "wght", value: numericWeight(style.weight) }];
     const strutStyle =
       cssLineHeight === undefined
         ? undefined

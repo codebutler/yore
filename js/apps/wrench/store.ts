@@ -65,7 +65,11 @@ import {
   addControl,
   bringToFront,
   deleteControls,
+  applyRects,
+  controlById as controlIn,
+  flowOfControl,
   isContainerType,
+  isFlowed,
   isLocked,
   moveControls,
   outlineTree,
@@ -86,6 +90,7 @@ import {
   type OutlineEntry,
   type ProjectNames,
 } from "./form-model.ts";
+import { flexOf, flowedSizeKeys } from "./layout.ts";
 import {
   applyPropertyEdit,
   defaultsFor,
@@ -253,6 +258,9 @@ export interface WrenchStore {
    *  `parent` ("" = the form) they first move into that container, keeping
    *  where they are on the form as far as it fits. */
   placeInStack(ids: readonly string[], index: number, parent?: string): boolean;
+  /** While the form's resize handle drags: show the controls where their
+   *  anchors would put them at that size (null ends the preview). */
+  previewFormSize(size: { width: number; height: number } | null): void;
   /** The Outline's per-control lock / eye; one step. */
   setDesignFlag(id: string, flag: DesignFlag, on: boolean): boolean;
   /** Replace the document wholesale (open, revert); clears the selection and
@@ -397,12 +405,27 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
   const propertyKey = signal<string | null>(null);
   const running = signal(false);
 
-  function syncItems(next: FormDoc): void {
+  // The form size an Artboard drag is previewing; the items show the
+  // anchored layout at that size without it being a document yet.
+  let previewSize: { width: number; height: number } | null = null;
+  function shown(next: FormDoc): FormDoc {
+    return previewSize
+      ? setFormProp(setFormProp(next, "width", previewSize.width), "height", previewSize.height)
+      : next;
+  }
+  function syncItems(committed: FormDoc): void {
+    const next = shown(committed);
     const keep = new Set<string>();
     const parents = parentMap(next.controls);
     const list = next.controls.map((control) => {
       const parent = parents.get(control.id) ?? undefined;
       const container = isContainerType(control.type);
+      const flow = flowOfControl(control) ?? undefined;
+      const parentFlow = parent ? flowOfControl(controlIn(next, parent)) : null;
+      const flex = parentFlow ? flexOf(control.props, parentFlow) : undefined;
+      // In a Row/Column a Fill control has no size of its own to drag.
+      const keeps = parentFlow ? flowedSizeKeys(control.props, parentFlow) : null;
+      const resizable = controlType(control.type).visual && (!keeps || keeps.width || keeps.height);
       keep.add(control.id);
       const min = controlType(control.type).minSize;
       let item = retained.get(control.id);
@@ -416,11 +439,13 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
           minWidth: min.width,
           minHeight: min.height,
           // A component (Timer) is one fixed-size tile.
-          resizable: controlType(control.type).visual,
+          resizable,
           locked: isLocked(next, control),
           hidden: control.hidden === true,
           ...(parent ? { parent } : {}),
           ...(container ? { container } : {}),
+          ...(flow ? { flow } : {}),
+          ...(flex ? { flex } : {}),
           control,
         };
         retained.set(control.id, item);
@@ -432,6 +457,9 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
         item.locked = isLocked(next, control);
         item.hidden = control.hidden === true;
         item.parent = parent;
+        item.flow = flow;
+        item.flex = flex;
+        item.resizable = resizable;
         item.control = control;
       }
       return item;
@@ -645,18 +673,51 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
             ? { x: change.x, y: change.y, width: change.width, height: change.height }
             : { x: change.x, y: change.y },
         });
-        record(added.doc);
+        // Drawn into a Row/Column: at its place among the controls there.
+        record(
+          change.index === undefined
+            ? added.doc
+            : placeInStack(added.doc, [added.control.id], change.index),
+        );
         selection.set([added.control.id]);
         if (!sticky.get()) tool.set({ kind: "pointer" });
       } else if (change.type === "move") {
         // Dropped into (or out of) a container: its frame, and on top there.
-        record(
+        const positions = change.positions;
+        let next =
           change.parent !== undefined
-            ? reparentControls(current, change.ids, change.parent, change.dx, change.dy)
-            : moveControls(current, change.ids, change.dx, change.dy),
-        );
+            ? reparentControls(
+                current,
+                change.ids,
+                change.parent,
+                positions ? 0 : change.dx,
+                positions ? 0 : change.dy,
+              )
+            : moveControls(current, change.ids, change.dx, change.dy);
+        // Out of a Row/Column: where each was laid out, in the new frame.
+        if (positions)
+          next = applyRects(
+            next,
+            positions.flatMap((p) => {
+              const c = controlIn(next, p.id);
+              return c ? [{ id: p.id, x: p.x, y: p.y, width: c.width, height: c.height }] : [];
+            }),
+          );
+        // Into (or within) a Row/Column: its place among the controls there.
+        if (change.index !== undefined) next = placeInStack(next, change.ids, change.index);
+        record(next);
       } else if (change.type === "resize") {
-        record(resizeControl(current, change.id, change));
+        // A control in a Row/Column keeps its (meaningless) Left/Top.
+        const control = controlIn(current, change.id);
+        record(
+          resizeControl(
+            current,
+            change.id,
+            control && isFlowed(current, change.id)
+              ? { ...change, x: control.x, y: control.y }
+              : change,
+          ),
+        );
       }
     },
     resizeForm(width, height) {
@@ -796,6 +857,10 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       }
       const live = new Set(doc.get().controls.map((c) => c.id));
       selection.set(ids.filter((id) => live.has(id)));
+    },
+    previewFormSize(size) {
+      previewSize = size;
+      syncItems(doc.get());
     },
     placeInStack(ids, index, parent) {
       let base = doc.get();

@@ -122,6 +122,9 @@ export interface ControlType {
    *  PictureBox): they become its children — placed in its frame, moving,
    *  hiding and disabling with it, and grouping RadioButtons per container. */
   readonly container?: boolean;
+  /** A layout container (Row, Column): its children FLOW in this direction
+   *  instead of sitting at Left/Top (needs `container`). */
+  readonly flow?: "row" | "column";
   /** false → a component with no run-time widget (Timer, CommonDialog):
    *  the designer shows a fixed-size tile, the running form shows nothing. */
   readonly visual: boolean;

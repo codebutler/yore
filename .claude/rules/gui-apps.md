@@ -164,7 +164,15 @@ unwound into stores — the audit that closed it is the reference for what
   parent's frame; a move that stays put omits it, so a flat surface (Slide)
   sees exactly the old shapes. A marquee sweeps only surface-level items. The
   pure helpers are `parentsOf`/`absoluteRect`/`hitItem`/`dropTarget` in
-  `design-surface-geom.ts`. `grid(step)` + `showGrid(on)` + `snap(on)` are
+  `design-surface-geom.ts`. **Flow mode:** a container with `flow`
+  (`{ direction, gap, padding, justify, align }`) lays its children out in
+  the toolkit's row/column box (no layout engine of the surface's own); a
+  child's `flex` (`{ grow, stretch }`) sizes it — `grow` 0 keeps its
+  width/height along the flow. Flowed items are hit and outlined where the
+  renderer laid them out (measured). A create or move into a flow carries
+  `index` (an insertion line shows where); a move out of one carries
+  `positions` in the new frame; a flowed item's resize means only its size.
+  `flowIndex`/`flowInsertion` are the pure helpers. `grid(step)` + `showGrid(on)` + `snap(on)` are
   independent (dots can show while gestures land on any pixel; Alt always
   bypasses snap). A `hidden` item is not drawn, hit, swept by the marquee,
   given chrome or moved by a gesture, yet stays in the selection another view

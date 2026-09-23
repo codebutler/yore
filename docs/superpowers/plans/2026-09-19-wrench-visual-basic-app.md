@@ -1338,4 +1338,47 @@ resizable demo.
 - **Samples:** Analog Clock (Paint + Timer + `Now`) and Tic-Tac-Toe (Lines
   and nine Labels inside a PictureBox board, a Shape that turns red on a
   win) — version-4 files, bun fixtures, and in the browser smoke.
+- **Row / Column (PR b):** the working names stay (`Row1`, `Column1`).
+  Box props: Spacing, Padding, Justify (Start/Center/End/Space Between),
+  Align (Start/Center/End/Stretch), BorderStyle (none by default; the
+  designer outlines it dashed). Each child's **Sizing**: Fixed (its Width in
+  a Row, Height in a Column), Fill (grow 1 and stretch across), Grow (a
+  Weight share; its cross size stays). Align = Stretch stretches every
+  child across. Sizing/Weight are ordinary props on the child (so a control
+  moved out of a box keeps them harmlessly), not Wren properties: no code
+  sets them. Order in the box is z-order among its siblings.
+- **Properties for a flowed control:** Left/Top are read-only rows (the
+  grid's `readonly` kind, with the reason in the description), and so are
+  whichever of Width/Height its Sizing ignores; Sizing and Weight appear.
+  Every other visual control gets **Anchor** (a dropdown of all 16 edge
+  combinations, stored as `"top left"`-style words; missing = Top, Left, so
+  older files are unchanged).
+- **Anchors are WinForms', not VB6's** (VB6 had none): an edge keeps its
+  distance; both edges stretch (never below the type's minimum); neither
+  keeps its place relative to the middle. **In the designer** resizing the
+  form (Artboard drag, or Width/Height in Properties) and resizing a
+  GroupBox/PictureBox move the anchored controls and write the result —
+  the Artboard drag previews it live and the commit is one undo step.
+  Children of a container that a Row sizes (a Fill GroupBox) are anchored
+  to its stored size in the designer (a gap), and to its real size at run
+  time.
+- **Run time:** the form box follows its window's client area (the window
+  was already resizable for BorderStyle Sizable, but its controls sat still);
+  anchors recompute from each control's resting place and its container's
+  size then, so repeated drags never drift. Code moving a control makes that
+  its new resting place. A GroupBox/PictureBox whose size changes (anchored,
+  or grown by a Row) re-anchors its own children.
+- **`Form_Resize`** (new form event, VB6's): runs when the form first
+  shows, whenever its window is resized, and when code sets Width/Height;
+  it coalesces like Timer. `Me.width`/`Me.height` read the live size.
+- **DesignSurface flow mode** is generic (its own commit): `flow` on a
+  container, `flex` on a child, measured rects for hits/outlines, `index`
+  on a create/move into a flow (an insertion line + a dashed ghost while
+  dragging), `positions` on a move out of one. Slide was byte-compared
+  against `wrench-integration`: its author view and a shape draw + move are
+  pixel-identical.
+- **Sample:** Resizable Notes (a Row toolbar with a Grow word count, a Fill
+  ListBox in a Column anchored top-bottom-right, notes anchored to all four
+  edges, Form_Resize reporting the size) — a bun fixture and in the browser
+  smoke, which drags the real window grip.
 

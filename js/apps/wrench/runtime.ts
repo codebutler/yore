@@ -231,7 +231,7 @@ const APP = "wrench";
 /** A Form_Unload may not hold a closing window's VM forever. */
 const UNLOAD_LIMIT_MS = 2000;
 /** Events that coalesce while queued: only the newest arguments run. */
-const COALESCE = new Set(["MouseMove", "Timer", "Paint"]);
+const COALESCE = new Set(["MouseMove", "Timer", "Paint", "Resize"]);
 
 /** One form of the running project. */
 interface RunForm {
@@ -599,6 +599,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
       }
     }
     const c = control(id);
+    // A Row/Column places its children; Left/Top/Width/Height are that layout.
+    if (key === "left" || key === "top" || key === "width" || key === "height")
+      formOfControl.get(id)?.view?.syncFlow(id);
     switch (key) {
       case "left":
         return c.rect.x;
@@ -659,6 +662,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
     }
     const before = c.instance.get(key);
     c.instance.set(key, value);
+    if (key === "spacing" || key === "padding" || key === "justify" || key === "align")
+      owner.view?.setFlow(id);
     if (key === "enabled") owner.view?.setEnabled(id, value !== false);
     if (key === "enabled" && value === false) moveFocusFrom(owner, c);
     if (value === true && kind.props.some((p) => p.key === key && p.exclusive))
@@ -1315,6 +1320,14 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
       if (c.spec.type === "timer") scheduleTimer(f, c);
     }
     view.onInput((id, input) => onInput(f, id, input));
+    // The window was resized (or code set Width/Height): the form's size
+    // follows its client area, and Form_Resize runs.
+    view.onFormResize((width, height) => {
+      if (view !== f.view) return;
+      f.form.width = width;
+      f.form.height = height;
+      fire(f, FORM_OBJECT, "Resize");
+    });
     view.onWindowKey((sample) => onWindowKey(f, sample));
     collectAccessKeys(f);
   }

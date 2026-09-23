@@ -163,8 +163,8 @@ export interface CodeViewOpts {
   readonly units: ReadSignal<readonly CodeUnit[]>;
   /** Show a place in some file's Code tab (Go to Definition). */
   readonly goTo: (target: CodeTarget) => void;
-  /** Open Help at a page (a hover's Open in Help). */
-  readonly openHelp: (topic: string) => void;
+  /** Open Help at the page for a class (a hover's Open in Help). */
+  readonly openHelp: (className: string) => void;
 }
 
 export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
@@ -358,11 +358,16 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
   // code, or the object model's descriptions); in break mode the debugger's
   // value wins and the docs are the fallback.
   editor.dataTips(true);
-  const docFor = (expression: string): HoverDoc | null =>
-    hoverDoc(expression, opts.unit, opts.units.get(), [
-      ...store.completion.get(),
-      ...opts.libraryScope.get(),
-    ]);
+  const docFor = (expression: string): HoverDoc | null => {
+    const library = opts.libraryScope.get();
+    return hoverDoc(
+      expression,
+      opts.unit,
+      opts.units.get(),
+      [...store.completion.get(), ...library],
+      library,
+    );
+  };
   let hoverSerial = 0;
   let shownHelp: string | null = null;
   editor.onHoverExpression((hover) => {
@@ -375,13 +380,13 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     const docTip = () => {
       const doc = docFor(hover.expression);
       if (!doc) return;
-      shownHelp = doc.help ?? null;
+      shownHelp = doc.helpClass ?? null;
       editor.dataTip({
         line: hover.line,
         col: hover.col,
         text: doc.text,
         ...(doc.detail ? { detail: doc.detail } : {}),
-        ...(doc.help ? { link: "Open in Help" } : {}),
+        ...(doc.helpClass ? { link: "Open in Help" } : {}),
       });
     };
     if (!debug?.paused.get()) {
@@ -425,9 +430,9 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
       {
         label: "Open in Help",
         iconName: "book",
-        disabled: !doc?.help,
+        disabled: !doc?.helpClass,
         action: () => {
-          if (doc?.help) opts.openHelp(doc.help);
+          if (doc?.helpClass) opts.openHelp(doc.helpClass);
         },
       },
       { separator: true },

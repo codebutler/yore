@@ -92,19 +92,40 @@ describe("hover docs", () => {
     const doc = hoverDoc("Label1.text", "f1", units, symbols)!;
     expect(doc.text).toBe("Label.text");
     expect(doc.detail).toBeTruthy();
-    expect(doc.help).toBe("wren:model:wrench:Label");
+    expect(doc.helpClass).toBe("Label");
     const control = hoverDoc("Label1", "f1", units, symbols)!;
     expect(control.text).toBe("Label1: Label");
-    expect(control.help).toBe("wren:model:wrench:Label");
+    expect(control.helpClass).toBe("Label");
   });
 
   test("this is the form", () => {
     const doc = hoverDoc("this.text", "f1", units, symbols)!;
-    expect(doc.help).toBe("wren:model:wrench:Form");
+    expect(doc.helpClass).toBe("Form");
     expect(doc.detail).toBeTruthy();
   });
 
-  test("a symbol outside Wrench's model has docs but no Help page", () => {
+  test("a library class and its members link to Help by class name", () => {
+    const library = [
+      {
+        name: "VFS",
+        kind: "class" as const,
+        members: [
+          { name: "read", kind: "method" as const, detail: "read(path)", info: "Reads it." },
+        ],
+      },
+      { name: "Calc", kind: "class" as const, members: [] },
+    ];
+    const all = [...symbols, ...library];
+    expect(hoverDoc("VFS", "f1", units, all, library)!.helpClass).toBe("VFS");
+    expect(hoverDoc("VFS.read", "f1", units, all, library)).toEqual({
+      text: "VFS.read(path)",
+      detail: "Reads it.",
+      helpClass: "VFS",
+    });
+    expect(hoverDoc("Calc", "f1", units, all, library)!.helpClass).toBe("Calc");
+  });
+
+  test("a symbol outside Wrench's model and the library has docs but no Help page", () => {
     const doc = hoverDoc("System.print", "f1", units, [
       {
         name: "System",

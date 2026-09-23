@@ -68,7 +68,7 @@ function setup() {
     onEnd: () => calls.push("end"),
     onRestart: () => calls.push("restart"),
     libraryScope: signal([]),
-    onHelpTopic: (topic) => calls.push(`help:${topic}`),
+    onHelpClass: (className) => calls.push(`help:${className}`),
     onImmediate: (line) => calls.push(`immediate:${line}`),
     onWatchesChanged: () => calls.push("watches"),
     pickText: async () => null,

@@ -332,7 +332,9 @@ class Form1 is Form {
 - **Hover** over a name to see what it is: one of your own methods shows how
   it is called, the `//` comment lines above it and where it is declared;
   a control, `this`, a Wrench class or a library call shows its description,
-  with **Open in Help** for Wrench's own classes. While the program is
+  with **Open in Help**, which opens that class's page — a Wrench class, a
+  Desktop Library class like `VFS` or `Clipboard`, or an app's class like
+  `Calc` (the App Classes page). While the program is
   stopped, a hover shows the value instead (see Debugging).
 - **Go to Definition** (F12, or right-click a name) jumps to one of your own
   methods or classes — `refresh_()`, `this.total`, `Contacts.load()` in a

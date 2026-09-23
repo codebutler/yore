@@ -74,7 +74,6 @@ function setup() {
     projectTitle: signal("Untitled"),
     onProjectProperties: () => calls.push("project-properties"),
     onRemove: (unit) => calls.push(`remove:${unit}`),
-    screenSize: () => ({ width: 1280, height: 800 }),
     historyPanel: () => new Box(),
     onHistory: () => calls.push("history"),
     onWindowHistory: (history) => installed.push(history),

@@ -38,7 +38,6 @@ import {
   type DocumentCfg,
 } from "../../document-window.ts";
 import { alertDialog, confirmDialog, customDialog } from "../../dialog.ts";
-import { viewport } from "../../../sdk/platform/viewport.ts";
 import { storage } from "../../app-state.ts";
 import { computed, signal, type Signal } from "../../../sdk/gui/reactive.ts";
 import { Label, type CodeEditorCompletionSymbol } from "../../../sdk/gui/toolkit.ts";
@@ -631,7 +630,6 @@ export function create() {
         const entry = entryOf();
         if (entry) void removeUnit(entry, unit);
       },
-      screenSize: () => viewport(),
       breakpoints,
       pause,
       debug: {

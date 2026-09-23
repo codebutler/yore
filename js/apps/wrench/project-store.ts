@@ -500,7 +500,6 @@ export function createFollowStore(active: ReadSignal<WrenchStore>): WrenchStore 
     typeToEditKey: () => now().typeToEditKey(),
     applyChange: (change) => now().applyChange(change),
     resizeForm: (width, height) => now().resizeForm(width, height),
-    placeForm: (left, top) => now().placeForm(left, top),
     lockTool: (type) => now().lockTool(type),
     armCreate: (type, sticky) => now().armCreate(type, sticky),
     pointerTool: () => now().pointerTool(),

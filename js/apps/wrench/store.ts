@@ -231,9 +231,6 @@ export interface WrenchStore {
   applyChange(change: DesignChange): void;
   /** The form artboard's resize handles committed a size (one undo step). */
   resizeForm(width: number, height: number): void;
-  /** Form Layout: the run window opens here (StartUpPosition becomes
-   *  Manual); one undo step. */
-  placeForm(left: number, top: number): void;
   /** Keep the armed Toolbox tool for repeated placements (a double-click). */
   lockTool(type: string): void;
   /** Arm click-to-place / draw-to-size for a registry type. `sticky` keeps
@@ -893,17 +890,6 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       record(
         setFormProp(setFormProp(doc.get(), "width", width), "height", height),
         `Resize ${doc.get().form.name}`,
-      );
-    },
-    placeForm(left, top) {
-      const at = (n: number) => Math.max(0, Math.round(n));
-      record(
-        setFormProp(
-          setFormProp(setFormProp(doc.get(), "left", at(left)), "top", at(top)),
-          "startPosition",
-          "manual",
-        ),
-        `Move ${doc.get().form.name}`,
       );
     },
     armCreate(type, keep = false) {

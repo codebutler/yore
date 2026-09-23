@@ -122,7 +122,7 @@ import { firstUserFrame, type BreakpointMap, type BreakpointStore } from "./debu
 import { buildCallStackPanel, buildLocalsPanel, openQuickWatch } from "./debug-view.ts";
 import { buildObjectBrowser } from "./object-browser.ts";
 import { buildMenuEditor } from "./menu-editor.ts";
-import { menuTree, type MenuNode } from "./menu-model.ts";
+import { menuTree, type MenuNode } from "../../wrench-runtime/menu-model.ts";
 import type { PrintWhat } from "../../wrench-runtime/print-model.ts";
 import { printJob } from "../../wrench-runtime/print-view.ts";
 import { tabOrder } from "../../wrench-runtime/form-model.ts";

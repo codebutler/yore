@@ -10,7 +10,7 @@
 // place: a form's top level, or one item's submenu; adding it elsewhere
 // moves it. What a click runs is the caller's business (`onClick`).
 
-import type { MenuItem } from "../../../sdk/gui/menu.ts";
+import type { MenuItem } from "../../sdk/gui/menu.ts";
 import type { FormDoc, MenuItemSpec } from "./form-model.ts";
 import { menuChildren, parseShortcut, strokeShortcut, type ShortcutStroke } from "./menu-model.ts";
 import { findClass, handlersFor, type Outline } from "./code-model.ts";

@@ -42,7 +42,12 @@ import {
   isFlowed,
   parentOf,
 } from "../../wrench-runtime/form-model.ts";
-import { ANCHOR_OPTIONS, DEFAULT_ANCHOR, flowedSizeKeys, sizingOf } from "../../wrench-runtime/layout.ts";
+import {
+  ANCHOR_OPTIONS,
+  DEFAULT_ANCHOR,
+  flowedSizeKeys,
+  sizingOf,
+} from "../../wrench-runtime/layout.ts";
 import { findClass, outline } from "../../wrench-runtime/code-model.ts";
 
 /** The form's own rows. Its name is read-only until the Code tab (F4) can

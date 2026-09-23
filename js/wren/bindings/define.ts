@@ -252,12 +252,22 @@ export interface ServiceBinding<S extends ServiceDesc = ServiceDesc> {
   readonly impl: Partial<ServiceImpl<S>>;
 }
 
-/** Bind a service to its full implementation, or make one class instance. */
-export function implement<S extends ServiceDesc>(desc: S, impl: ServiceImpl<S>): ServiceBinding<S>;
-export function implement<C extends ClassDesc>(desc: C, impl: ClassImpl<C>): Instance<C>;
-export function implement(desc: ServiceDesc | ClassDesc, impl: object): unknown {
-  if (desc.kind === "service") return { desc, impl };
-  return Object.assign(Object.create(null), impl, { [INSTANCE]: desc });
+/** What `implement` takes for a descriptor. */
+export type ImplOf<D> = D extends ServiceDesc
+  ? ServiceImpl<D>
+  : D extends ClassDesc
+    ? ClassImpl<D>
+    : never;
+
+/** Bind a service to its full implementation, or make one class instance.
+ *  One conditional signature (not overloads), so a mistake is reported at
+ *  the member that is wrong. */
+export function implement<D extends ServiceDesc | ClassDesc>(
+  desc: D,
+  impl: ImplOf<D>,
+): D extends ServiceDesc ? ServiceBinding<D> : D extends ClassDesc ? Instance<D> : never {
+  if (desc.kind === "service") return { desc, impl } as never;
+  return Object.assign(Object.create(null), impl, { [INSTANCE]: desc }) as never;
 }
 
 /** A test double: a service with only the members a test exercises. The

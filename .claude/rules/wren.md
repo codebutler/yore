@@ -59,3 +59,70 @@ a fork branch; commit only artifacts built from a merged fork commit.
 Afterwards run `bun test js/wren js/apps/scribe`, and measure the hook's cost
 with `bun scripts/bench-wren-hook.mjs <baseline wren.mjs>` when the
 interpreter changed.
+
+## Bindings — every Wren API the desktop exposes is a descriptor
+
+The Wren classes a script calls into (the stdlib's `VFS`, `Clipboard`, and
+from M1 on `Dialog`, `Timer`, `Date`, …) are generated from a typed
+**descriptor**, never hand-written as a `.wren` wrapper plus a hand-parsed
+host handler. One value drives the Wren class, the host dispatch, Help's
+member list, Scribe's completions, the round-trip test and the committed
+signature snapshot. The DSL lives in `js/wren/bindings/`; the plan is
+`docs/superpowers/plans/2026-09-23-wren-bindings-generation.md`.
+
+**Add a binding (a stdlib service):**
+
+1. `js/wren/stdlib/<name>.ts` — the descriptor, pure (no DOM, no VFS, never
+   imports its host file):
+   ```ts
+   export const Clipboard = defineService("Clipboard", {
+     description: "Reads and replaces the text on the system clipboard.",
+     methods: {
+       read: method({}, t.string, "The text on the clipboard."),
+       write: method({ text: t.string }, t.void, "Replaces the clipboard's contents with text."),
+     },
+   });
+   ```
+2. `js/wren/stdlib/<name>.host.ts` — `implement(Desc, { member: async (args) => … })`.
+   The compiler checks every member: a missing one, a wrong arg or return
+   type, a setter on a read-only prop. Throw to abort the calling fiber; the
+   message is what the script sees.
+3. Register it: add the descriptor to `STDLIB_SERVICES`
+   (`js/wren/stdlib/services.ts`) and the binding to `stdlibBindings` in
+   `js/wren/stdlib.ts`. Add its class to `DESKTOP_CLASSES` in
+   `js/apps/help/wren-ref.ts` with `file: null`.
+4. `bun scripts/build-wren-signatures.mjs` and commit `docs/wren/SIGNATURES.md`
+   (`bun run typecheck` fails while it is stale). Review that diff: a removed
+   or re-spelled line breaks users' droplets.
+5. Write `docs/wren/desktop/<name>.md` — one `### Class.member(args)` section
+   per signature, with executed examples; `wren-ref.test.ts` fails on a
+   member without one. Give the Help examples' fake desktop
+   (`js/apps/help/wren-examples.test.ts`) an `implement(Desc, …)` of it.
+
+**The vocabulary** (`t.*`, `js/wren/bindings/types.ts`): `string int num bool
+any void bytes color path`, `enum([...])`, `list(of)`, `record({fields}?)`,
+`handle(ClassDesc)` (an instance proxy; identity survives), `value(ValueDesc)`
+(plain data, a class on the Wren side), `fn({params})` (a block the host
+calls back, `release()` when done), `oneOf(a, b)` (only where arity can't
+disambiguate, alternatives of different Wren classes), `optional(x)`
+(trailing params become shorter arity overloads; the host sees null),
+`default(x, v)`. `defineClass` (props/methods/events → `on<Event>(fn)`),
+`defineValue` (fields, `extends`), `defineEvent` (bus topic + payload) cover
+the rest.
+
+**Rules the lint enforces** (`js/wren/bindings/lint.ts`, run by
+`bindings.test.ts`): classes and events PascalCase, members and params
+lowerCamel with no trailing `_` or reserved word, every member described in
+one line, optionals trail, at most one `t.bytes` per member and never nested,
+enums of two or more, no two members with one Wren signature.
+
+**What the generated code guarantees:** arguments are checked in Wren with
+`Ensure` (same messages as the hand-written stdlib); the wire arg is a Map by
+param name to `<lowercased class>.<member>`; a `t.bytes` member rides
+`Host.callBin`; generated frames are library frames. Test doubles use
+`stub(Desc, { member })` (partial) or `implement` (full) through `bindHost`,
+never a hand-written `"ns.member"` JSON handler.
+`localStorage["yore.wren.bindingsDebug"]="1"` dumps the generated source,
+numbered, when the stdlib is assembled. `bun scripts/report-wren-binding-coverage.mjs`
+prints which toolkit widgets Wren can reach (informational).
+

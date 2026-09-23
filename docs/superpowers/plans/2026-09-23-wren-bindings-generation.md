@@ -609,6 +609,11 @@ descriptor modules must never import a `.host.ts`.
 
 ## 10. Proof of concept (committed, marked, not product code)
 
+> **Removed in phase 0.** The real DSL in `js/wren/bindings/` subsumed it:
+> the five mistake classes are pinned in `js/wren/bindings/impl.typecheck.ts`
+> and the VM round trip is `js/wren/bindings/roundtrip.test.ts`. The text
+> below describes the PoC as it was.
+
 `scripts/poc/wren-bindings-descriptor.poc.ts` and
 `scripts/poc/wren-bindings-descriptor.poc.test.ts`. They are outside every
 tsconfig and outside the `bun test` glob; run them with the commands in their

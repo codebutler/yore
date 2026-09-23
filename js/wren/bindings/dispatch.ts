@@ -86,15 +86,26 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     Promise.resolve(ctx.interpretLibrary(source)).catch((e) => ctx.onWarn?.(e));
   }
 
-  function fireCallback(id: number, params: Params, args: Record<string, unknown>): void {
-    const list = Object.entries(params).map(([k, ty]) => toWire(args[k] ?? null, ty));
+  /** Host args for a block → its positional wire list, validated in wire
+   *  form (a handle is checked as the ref it crosses as). */
+  function blockArgs(params: Params, args: Record<string, unknown>, where: string): unknown[] {
+    const wire: Record<string, unknown> = {};
+    for (const [k, ty] of Object.entries(params)) {
+      const v = toWire(args[k] ?? null, ty);
+      if (v != null || !ty.optional) wire[k] = v;
+    }
+    validateArgs({ args: params }, wire, where);
+    return Object.keys(params).map((k) => wire[k] ?? null);
+  }
+
+  function fireCallback(id: number, list: readonly unknown[]): void {
     queue(`Callbacks_.fire(${id}, ${wrenLiteral(JSON.stringify(list))})`);
   }
 
-  function callback(id: number, params: Params) {
+  function callback(id: number, params: Params, where: string) {
     let released = false;
     const call = (args: Record<string, unknown>) => {
-      if (!released) fireCallback(id, params, args ?? {});
+      if (!released) fireCallback(id, blockArgs(params, args ?? {}, where));
     };
     return Object.assign(call, {
       release: () => {
@@ -126,8 +137,8 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         const fire: Record<string, (args: Record<string, unknown>) => void> = {};
         for (const [name, e] of events) {
           fire[name] = (args) => {
-            const checked = validateArgs({ args: e.args }, args ?? {}, `${cls.name}.${name}`);
-            for (const cb of entry.subs.get(name) ?? []) fireCallback(cb, e.args, checked);
+            const list = blockArgs(e.args, args ?? {}, `${cls.name}.${name}`);
+            for (const cb of entry.subs.get(name) ?? []) fireCallback(cb, list);
           };
         }
         const unwire = entry.instance.wire(fire);
@@ -177,7 +188,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       case "handle":
         return resolve(value, ty.cls!, where).instance;
       case "fn":
-        return callback(value as number, ty.params ?? {});
+        return callback(value as number, ty.params ?? {}, where);
       case "list":
         return (value as unknown[]).map((v) => fromWire(v, ty.of!, where));
       case "value":
@@ -194,12 +205,13 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     }
   }
 
-  /** Wire map → the implementation's args: nulls for optional params dropped
-   *  (so defaults apply), validated, unmarshalled. */
+  /** Wire map → the implementation's args: a null for a defaulted param
+   *  dropped (so its default applies; any other omitted optional arrives as
+   *  null), validated, unmarshalled. */
   function args(params: Params, raw: unknown, where: string): Record<string, unknown> {
     const given = { ...((raw ?? {}) as Record<string, unknown>) };
     for (const [k, ty] of Object.entries(params))
-      if (ty.optional && given[k] == null) delete given[k];
+      if (ty.default !== undefined && given[k] == null) delete given[k];
     const checked = validateArgs({ args: params }, given, where);
     for (const [k, ty] of Object.entries(params))
       if (k in checked) checked[k] = fromWire(checked[k], ty, where);

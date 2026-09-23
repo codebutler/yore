@@ -254,11 +254,22 @@ export function validateArgs(decl: { args?: Record<string, TypeSpec> }, args: un
     }
     const value = provided[name];
     if (!typeMatches(spec, value)) {
-      fail("BAD_ARGS", `${ctx}: arg "${name}" expected ${spec.type}, got ${describeKind(value)}`);
+      fail(
+        "BAD_ARGS",
+        `${ctx}: arg "${name}" expected ${specLabel(spec)}, got ${describeKind(value)}`,
+      );
     }
     out[name] = value;
   }
   return out;
+}
+
+/** A type spec as a validation message says it: `list of num`, `one of a, b`. */
+function specLabel(spec: TypeSpec): string {
+  if (spec.type === "list" && spec.of) return `list of ${specLabel(spec.of)}`;
+  if (spec.type === "enum") return `one of ${(spec.options ?? []).join(", ")}`;
+  if (spec.type === "oneOf") return (spec.anyOf ?? []).map(specLabel).join(" or ");
+  return String(spec.type);
 }
 
 function describeKind(v: unknown) {

@@ -195,7 +195,7 @@ export function typeLabel(type: WrenType): string {
       case "record":
         return type.fields
           ? `{${Object.entries(type.fields)
-              .map(([k, f]) => `${k}${f.optional ? "?" : ""}: ${typeLabel(f)}`)
+              .map(([k, f]) => `${k}: ${typeLabel(f)}`)
               .join(", ")}}`
           : "Map";
       case "handle":

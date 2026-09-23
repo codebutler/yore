@@ -50,6 +50,7 @@ import { getVerbDecl, validateArgs, synthesizeAppClasses } from "../scripting/di
 import { safeJsonable } from "../scripting/safe-jsonable.ts";
 import { createScriptPermissionGate } from "../scripting/permissions.ts";
 import { STDLIB_FILES } from "./stdlib-files.ts";
+import { readLocalStorage } from "../../sdk/platform/storage.ts";
 import { bindHost, type HostBindings } from "./bindings/dispatch.ts";
 import { bindingRuntimeSource, debugDump, emitWren } from "./bindings/emit-wren.ts";
 import { STDLIB_SERVICES } from "./stdlib/services.ts";
@@ -142,13 +143,7 @@ let cachedSource: string | null = null;
 
 /** `localStorage["yore.wren.bindingsDebug"]="1"` dumps the generated binding
  *  source, numbered, when the stdlib is first assembled. */
-function bindingsDebug(): boolean {
-  try {
-    return globalThis.localStorage?.getItem("yore.wren.bindingsDebug") === "1";
-  } catch {
-    return false;
-  }
-}
+const bindingsDebug = () => readLocalStorage("yore.wren.bindingsDebug") === "1";
 
 export async function loadStdlibSource() {
   if (cachedSource) return cachedSource;

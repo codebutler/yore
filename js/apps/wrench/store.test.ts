@@ -636,7 +636,7 @@ describe("Outline panel", () => {
     store.running.set(true);
     const before = store.doc.get();
     expect(store.renameObject("c_a", "Go")).toMatch(/running/);
-    expect(store.placeInStack("c_a", 2)).toBe(false);
+    expect(store.placeInStack(["c_a"], 2)).toBe(false);
     expect(store.setDesignFlag("c_a", "hidden", true)).toBe(false);
     store.selection.set(["c_a"]);
     store.bringToFront();

@@ -15,6 +15,9 @@
 import type { WindowFrameKeyInfo } from "../platform/renderer/window-frame-contract.ts";
 import { signal, root as ownerRoot, untrack, type Dispose } from "./reactive.ts";
 import type { Window } from "./widgets/window.ts";
+import { formatShortcut, parseChord, type Chord } from "./shortcuts.ts";
+
+export { formatShortcut } from "./shortcuts.ts";
 
 // Re-exported for apps building under a View's ownership scope: register a
 // cleanup (a store subscription, a timer) that runs when the View disposes.
@@ -96,60 +99,6 @@ export interface ViewCx {
 // component — a function, not a class with render().
 export type ViewRoot = Window;
 export type ViewSetup<H extends { root: ViewRoot }> = (cx: ViewCx) => H;
-
-// One parsed keymap chord. `mod` means ctrl-or-meta (the cross-platform
-// accelerator); a chord with any of ctrl/meta/mod set is a "modifier chord".
-interface Chord {
-  key: string;
-  ctrl: boolean;
-  meta: boolean;
-  alt: boolean;
-  shift: boolean;
-  mod: boolean;
-}
-const MODIFIER_NAMES = new Set(["ctrl", "meta", "alt", "shift", "mod"]);
-
-// Parse `[modifier+]*key`. If any `+`-separated prefix is NOT a known modifier,
-// the whole string is a literal key — so bindings for "+" or "-" themselves work.
-function parseChord(chord: string): Chord {
-  const out: Chord = { key: chord, ctrl: false, meta: false, alt: false, shift: false, mod: false };
-  const parts = chord.toLowerCase().split("+");
-  if (parts.length > 1 && parts.slice(0, -1).every((p) => MODIFIER_NAMES.has(p))) {
-    for (const p of parts.slice(0, -1)) out[p as "ctrl" | "meta" | "alt" | "shift" | "mod"] = true;
-    out.key = parts[parts.length - 1] || "+"; // trailing "+" ("mod++") is the plus key
-  }
-  return out;
-}
-
-const KEY_NAMES: Readonly<Record<string, string>> = {
-  arrowup: "Up",
-  arrowdown: "Down",
-  arrowleft: "Left",
-  arrowright: "Right",
-  escape: "Esc",
-  " ": "Space",
-  pause: "Break",
-  cancel: "Break",
-  pageup: "PgUp",
-  pagedown: "PgDn",
-};
-
-/** A keymap chord (`bindKeys` syntax — `"mod+shift+z"`, `"f5"`) as display
- *  text: `"Ctrl+Shift+Z"`, `"F5"`. `mod` reads Ctrl, as the desktop's menus
- *  write it. */
-export function formatShortcut(chord: string): string {
-  const c = parseChord(chord);
-  const parts: string[] = [];
-  if (c.ctrl || c.mod) parts.push("Ctrl");
-  if (c.meta) parts.push("Meta");
-  if (c.alt) parts.push("Alt");
-  if (c.shift) parts.push("Shift");
-  const key = c.key.toLowerCase();
-  parts.push(
-    KEY_NAMES[key] ?? (key.length === 1 ? key.toUpperCase() : key[0].toUpperCase() + key.slice(1)),
-  );
-  return parts.join("+");
-}
 
 function chordMatches(c: Chord, e: WindowFrameKeyInfo): boolean {
   if (c.key !== e.key.toLowerCase()) return false;

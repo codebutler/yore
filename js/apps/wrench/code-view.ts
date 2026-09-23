@@ -13,6 +13,7 @@
 // follow the text as it is edited), the line a stopped program resumes at,
 // and data tips while it is stopped.
 
+import { standardShortcut } from "../../../sdk/gui/shortcuts.ts";
 import {
   Box,
   CodeEditor,
@@ -336,7 +337,7 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
       },
     });
     return [
-      { ...edit("Find…", "search", () => editor.openSearch()), shortcut: "Ctrl+F" },
+      { ...edit("Find…", "search", () => editor.openSearch()), shortcut: standardShortcut("find") },
       edit("Collapse All", "minus-box", () => editor.foldAll()),
       edit("Expand All", "plus-box", () => editor.unfoldAll()),
       { separator: true },
@@ -531,7 +532,7 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
       {
         label: "Find…",
         iconName: "search",
-        shortcut: "Ctrl+F",
+        shortcut: standardShortcut("find"),
         action: () => void editor.openSearch(),
       },
     ];

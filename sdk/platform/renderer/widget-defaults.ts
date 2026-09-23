@@ -97,14 +97,16 @@ export const TOOL_BUTTON_DEFAULTS = {
 
 /** The caret an icon-only tool button draws when pressing it opens a menu
  *  (`semantics.hasPopup`): the `menu-caret` sprite at its native pixel size,
- *  in the button's bottom-right corner, in the button's own colour. Both
- *  renderers draw it from these numbers; the widget never does. */
+ *  in the bottom-right corner of the button's padding box (inside its
+ *  border), in the button's own colour. On the 24×22 icon face that corner is
+ *  clear of the centred 14px icon. Both renderers draw it from these numbers;
+ *  the widget never does. */
 export const MENU_CARET = {
   icon: "menu-caret",
   width: 5,
   height: 3,
-  right: 1,
-  bottom: 2,
+  right: 0,
+  bottom: 0,
 } as const;
 
 /** Whether a node is an icon-only tool button that opens a menu — the case

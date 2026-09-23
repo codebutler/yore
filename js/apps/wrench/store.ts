@@ -34,6 +34,12 @@
 // Listeners learn which kind each change was (EditInfo): a Properties preview
 // is reported but is not shared until its commit.
 
+import {
+  shortcutPlatform,
+  standardChord,
+  type ShortcutPlatform,
+  type StandardCommand,
+} from "../../../sdk/gui/shortcuts.ts";
 import { computed, signal, type ReadSignal, type Signal } from "../../../sdk/gui/reactive.ts";
 import type {
   DesignChange,
@@ -491,24 +497,41 @@ export const WRENCH_SHORTCUTS: Readonly<Partial<Record<WrenchKeyCommand["type"],
   "debug-toggle-breakpoint": "f9",
   "debug-clear-breakpoints": "ctrl+shift+f9",
   "debug-quick-watch": "shift+f9",
-  print: "mod+p",
-  undo: "mod+z",
-  redo: "mod+y",
-  cut: "mod+x",
-  copy: "mod+c",
-  paste: "mod+v",
   duplicate: "mod+d",
-  "select-all": "mod+a",
   "bring-front": "mod+j",
   "send-back": "mod+k",
   delete: "delete",
 };
 
-/** The chord for a command in `WRENCH_SHORTCUTS`, or null. */
-export function wrenchShortcut(command: string): string | null {
+/** The desktop's standard editing commands, which Wrench binds as every app
+ *  does — their hints are the platform's (Redo is ⇧⌘Z on a Mac, Ctrl+Y
+ *  elsewhere; the mapper takes both). */
+const STANDARD_COMMANDS: readonly StandardCommand[] = [
+  "undo",
+  "redo",
+  "cut",
+  "copy",
+  "paste",
+  "select-all",
+  "print",
+];
+
+/** The chord for a command on this platform — a standard editing command's,
+ *  or Wrench's own from `WRENCH_SHORTCUTS` — or null. */
+export function wrenchShortcut(
+  command: string,
+  on: ShortcutPlatform = shortcutPlatform(),
+): string | null {
+  if ((STANDARD_COMMANDS as readonly string[]).includes(command))
+    return standardChord(command as StandardCommand, on);
   return Object.hasOwn(WRENCH_SHORTCUTS, command)
     ? (WRENCH_SHORTCUTS[command as WrenchKeyCommand["type"]] ?? null)
     : null;
+}
+
+/** Every command with a key hint (the round-trip test walks these). */
+export function wrenchShortcutCommands(): readonly string[] {
+  return [...STANDARD_COMMANDS, ...Object.keys(WRENCH_SHORTCUTS)];
 }
 
 /** Typing always wins: nothing here fires while a text field has the input —

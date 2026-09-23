@@ -1153,9 +1153,9 @@ const ICONS_CSS = `
 
 /* Menu caret — an icon-only tool button whose press opens a menu
    (aria-haspopup, from ToolButton.menu()) draws a small down-arrow in its
-   bottom-right corner, in the button's own colour, so hover/disabled follow
-   the button. A 1px window-colour halo keeps it legible over the icon. The
-   open menu holds the button down. */
+   bottom-right corner (clear of the centred icon), in the button's own
+   colour, so hover/disabled follow the button. The open menu holds the
+   button down. */
 [data-yore-recipe="tool-button"][aria-haspopup="menu"] { position: relative; }
 [data-yore-recipe="tool-button"][aria-haspopup="menu"]:has(> .px-icon)::after {
   content: "";

@@ -1082,20 +1082,25 @@ export class SkiaPainter {
                 return candidate.kind === "icon" && Boolean(candidate.state.content.icon);
               }),
             )
-          )
+          ) {
+            // Inside the border, as the DOM's absolutely placed caret is.
+            const inset = style.border?.width ?? 0;
+            const right = rect.right - inset - MENU_CARET.right;
+            const bottom = rect.bottom - inset - MENU_CARET.bottom;
             this.#icons.draw(
               canvas,
               MENU_CARET.icon,
               {
-                left: rect.right - MENU_CARET.right - MENU_CARET.width,
-                top: rect.bottom - MENU_CARET.bottom - MENU_CARET.height,
-                right: rect.right - MENU_CARET.right,
-                bottom: rect.bottom - MENU_CARET.bottom,
+                left: right - MENU_CARET.width,
+                top: bottom - MENU_CARET.height,
+                right,
+                bottom,
                 width: MENU_CARET.width,
                 height: MENU_CARET.height,
               },
               foreground,
             );
+          }
           if (item.hovered && node.kind.startsWith("window-")) {
             const rule = FRAME_CONTROL_RULE;
             paint.setColor(

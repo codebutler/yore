@@ -137,3 +137,43 @@ test("edges choose the handles; resizable(false) removes them", () => {
   board.resizable(false);
   expect(board.childNodes).toHaveLength(2);
 });
+
+test("surface insets make room for a decoration; handles and outline sit on its outer edge", () => {
+  const { handles, outline, stage, changes, pointer, board } = setup({ snap: 10 });
+  const insets = signal({ left: 1, top: 21, right: 1, bottom: 0 });
+  board.bindSurfaceInsets(insets);
+  // The stage is the outer box: 1 + 200 + 1 by 21 + 100.
+  expect(stage.state.layout.width).toEqual(px(202));
+  expect(stage.state.layout.height).toEqual(px(121));
+  const at = () => handles.map((h) => [h.state.layout.left, h.state.layout.top]);
+  expect(at()).toEqual([
+    [px(1 + 202 - 4), px(1 + 61 - 4)],
+    [px(1 + 101 - 4), px(1 + 121 - 4)],
+    [px(1 + 202 - 4), px(1 + 121 - 4)],
+  ]);
+  // Proposals, snapping and reports stay in inner (client) units.
+  const corner = handles[2];
+  pointer(corner.id, "down", 500, 300);
+  expect(outline.state.layout.width).toEqual(px(202));
+  expect(outline.state.layout.height).toEqual(px(121));
+  pointer(corner.id, "move", 534, 322);
+  expect(outline.state.layout.width).toEqual(px(232));
+  expect(outline.state.layout.height).toEqual(px(141));
+  pointer(corner.id, "up", 534, 322);
+  expect(changes).toEqual([
+    { width: 230, height: 120, phase: "preview" },
+    { width: 230, height: 120, phase: "commit" },
+  ]);
+  insets.set({ left: 0, top: 0, right: 0, bottom: 0 });
+  expect(stage.state.layout.width).toEqual(px(200));
+});
+
+test("a surface margin moves the surface, outline and handles off the bevel", () => {
+  const { handles, outline, stage, board } = setup();
+  board.surfaceMargin(10);
+  expect(stage.state.layout.left).toEqual(px(10));
+  expect(stage.state.layout.top).toEqual(px(10));
+  expect(outline.state.layout.left).toEqual(px(10));
+  expect(handles[2].state.layout.left).toEqual(px(10 + 200 - 4));
+  expect(handles[2].state.layout.top).toEqual(px(10 + 100 - 4));
+});

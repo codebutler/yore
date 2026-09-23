@@ -279,26 +279,26 @@ unwound into stores — the audit that closed it is the reference for what
     right/bottom/corner handles that appear when the pointer comes within 28px,
     and `.onSurfaceResize(({ width, height, phase }) => …)` reports `preview`
     (a dashed outline shows the proposal), `commit` (possibly the unchanged
-    size) and `cancel` (the starting size, on a lost pointer or when the
-    handles are removed mid-drag). Proposals snap, then clamp. **The widget
-    never resizes itself:** apply a commit by writing the size signal and
-    recording your own undo. It self-grows like `SplitView`. It is a `Box`, so
-    a host whose surface paints the window colour tints the backdrop with
-    `.bg(…)` to keep the edge visible. `.surfaceMargin(px)` moves the surface
-    off the bevel (default 1px, Brush's; Wrench uses one grid cell).
-    `.bindSurfaceInsets(signal<{ left, top, right, bottom }>)` declares a
-    decoration the surface draws around its bound size (a window frame around a
-    form): size, snap, limits and reports stay the INNER box's, while the
-    stage, the drag outline and the handles grow to the decoration's outer
-    edge. Slide's author card sits in one at `surfaceMargin(20)`; its handles
-    are HyperCard's Stack Info ▸ Resize (`snap: 10`, 160×120 to 1920×1200), off
-    for a read-only YoreLink peer, and the status bar reads the proposed size
-    out while a drag runs. **Burst** hosts its `VectorCanvas` on one too: the
-    model owns `doc.width/height`, a handle commit goes through Burst's
-    `commitDoc` (one undo step, anchored top-left so objects keep their
-    coordinates), the status bar reads the proposal out while dragging, and a
-    read-only peer window gets `.resizable(false)`. `VectorCanvas`'s `checker`
-    appearance draws no backdrop of its own — the Artboard is the backdrop.
+    size) and `cancel` (the starting size, on a lost pointer or when the handles are removed mid-drag). Proposals snap,
+    then clamp. **The widget never resizes itself:** apply a commit by writing
+    the size signal and recording your own undo. It self-grows like
+    `SplitView`. It is a `Box`, so a host whose surface paints the window
+    colour tints the backdrop with `.bg(…)` to keep the edge visible.
+    `.surfaceMargin(px)` moves the surface off the bevel (default 1px, Brush's;
+    Wrench uses one grid cell). `.bindSurfaceInsets(signal<{ left, top, right,
+    bottom }>)` declares a decoration the surface draws around its bound size
+    (a window frame around a form): size, snap, limits and reports stay the
+    INNER box's, while the stage, the drag outline and the handles grow to the
+    decoration's outer edge. Slide's author card sits in one at
+    `surfaceMargin(20)`; its handles are HyperCard's Stack Info ▸ Resize
+    (`snap: 10`, 160×120 to 1920×1200), off for a read-only YoreLink peer, and
+    the status bar reads the proposed size out while a drag runs. **Burst** hosts its
+    `VectorCanvas` on one too: the model owns `doc.width/height`, a handle
+    commit goes through Burst's `commitDoc` (one undo step, anchored top-left
+    so objects keep their coordinates), the status bar reads the proposal out
+    while dragging, and a read-only peer window gets `.resizable(false)`.
+    `VectorCanvas`'s `checker` appearance draws no backdrop of its own — the
+    Artboard is the backdrop.
   - **Wrench uses both (F3).** Its Toolbox is a 2-up `ToolPalette({ label:
     "Toolbox", … })` — a Pointer tool plus one tool per `CONTROL_TYPES` entry,
     `value` computed from `store.tool`, `onLock`/`locked` for the sticky

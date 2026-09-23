@@ -1,0 +1,98 @@
+js/apps/slide/slide-window.ts
+  s_7ad20ac49a08d3::t_c82a1dec11df4d 7,753,777,783
+sdk/gui/view.ts
+  s_7ad20ac49a08d3::t_c82a1dec11df4d 18-20,87-90,129,146,157-159
+  s_7ad20ac49a08d3::t_ebb2716832b7d0 160
+sdk/platform/renderer/dom-renderer.ts
+  s_7ad20ac49a08d3::t_c82a1dec11df4d 2939
+js/apps/wrench/help.md
+  s_7ad20ac49a08d3::t_c82a1dec11df4d 180-181,186,195-198,214,264-288,778,824,867,892,934-940,946
+sdk/gui/widgets/tool-button.ts
+  s_7ad20ac49a08d3::t_c82a1dec11df4d 3,5,10-15,17-24,35,44-140
+js/apps/tasks/view.ts
+  s_7ad20ac49a08d3::t_c82a1dec11df4d 6,191
+js/apps/page/index.ts
+  s_7ad20ac49a08d3::t_c82a1dec11df4d 14,133-137
+sdk/gui/shortcuts.test.ts
+  s_7ad20ac49a08d3::t_466e53f817a9ad 1-22
+js/apps/wrench/code-view.ts
+  s_7ad20ac49a08d3::t_dcbb01ad32a94a 16,144-146,164-168,285-294,297,302-309,314-318,320-358,411-414,427,429,439-445,546
+  s_7ad20ac49a08d3::t_a0c8c5f233f19e 40
+sdk/platform/renderer/base-styles.ts
+  s_7ad20ac49a08d3::t_c82a1dec11df4d 5,1154-1177
+  s_7ad20ac49a08d3::t_659980a3e4b426 1178
+sdk/platform/renderer/icon-assets.ts
+  s_7ad20ac49a08d3::t_c82a1dec11df4d 13-16
+sdk/platform/renderer/widget-defaults.ts
+  s_7ad20ac49a08d3::t_c82a1dec11df4d 98-122
+js/apps/wrench/view.test.ts
+  s_7ad20ac49a08d3::t_c82a1dec11df4d 7-8,40-47,180-189,194-222,485-488,491,499-512,514,518,520,528-534,539-554,559,568,609,611-613,615-616,620,622-633,637,642,646,654-655,661,663-664,669,673-674,677
+sdk/gui/view.test.ts
+  s_7ad20ac49a08d3::t_c82a1dec11df4d 4,53-71
+  s_7ad20ac49a08d3::t_07e5b02d6e813e 72
+sdk/platform/renderer/scene-layout.ts
+  s_7ad20ac49a08d3::t_c82a1dec11df4d 272-276,283-284
+js/apps/wrench/index.ts
+  s_7ad20ac49a08d3::t_c82a1dec11df4d 68-69,194-199,307,323,370-371,374-375,378-383,394-395,875
+.claude/rules/gui-apps.md
+  s_7ad20ac49a08d3::t_c82a1dec11df4d 175-222,472-473,586-588,801-804
+sdk/platform/renderer/types.ts
+  s_7ad20ac49a08d3::t_c82a1dec11df4d 1369-1371
+js/document-window.ts
+  s_7ad20ac49a08d3::t_c82a1dec11df4d 29,253-264
+img/icons/manifest.json
+  s_7ad20ac49a08d3::t_c82a1dec11df4d 1988-1989,2515
+js/apps/burst/view.ts
+  s_7ad20ac49a08d3::t_c82a1dec11df4d 25,230-237,239
+sdk/gui/widgets/toolbar.test.ts
+  s_7ad20ac49a08d3::t_466e53f817a9ad 1-208
+sdk/platform/renderer/skia-painter.ts
+  s_7ad20ac49a08d3::t_c82a1dec11df4d 14,1076-1102
+  s_7ad20ac49a08d3::t_551a6c0808b975 1103
+sdk/gui/widgets/toolbar.ts
+  s_7ad20ac49a08d3::t_c82a1dec11df4d 2-13,15-17,19-31,34-46,50-204
+sdk/platform/system-info.ts
+  s_7ad20ac49a08d3::t_c82a1dec11df4d 105-116
+sdk/gui/widgets/dock-layout.ts
+  s_7ad20ac49a08d3::t_c82a1dec11df4d 588-591,596
+sdk/gui/widgets/menu-button.ts
+  s_7ad20ac49a08d3::t_c82a1dec11df4d 6,8-11
+js/apps/wrench/store.test.ts
+  s_7ad20ac49a08d3::t_c82a1dec11df4d 127,894-924
+  s_7ad20ac49a08d3::t_ee9f2c7cc8b23f 925-926
+blog/2026-09-23-wrench-toolbar-cleanup.md
+  s_7ad20ac49a08d3::t_466e53f817a9ad 1-220
+js/main.ts
+  s_7ad20ac49a08d3::t_c82a1dec11df4d 21-22,72-73
+img/icons/yore/overflow.svg
+  s_7ad20ac49a08d3::t_466e53f817a9ad 1-3
+sdk/gui/shortcuts.ts
+  s_7ad20ac49a08d3::t_466e53f817a9ad 1-133
+js/apps/wrench/store.ts
+  s_7ad20ac49a08d3::t_c82a1dec11df4d 37-42,480-537
+  s_7ad20ac49a08d3::t_3b3d33e8ffa2b3 538
+sdk/platform/renderer/icon-vectors.ts
+  s_7ad20ac49a08d3::t_c82a1dec11df4d 5896-5929
+img/icons/yore/menu-caret.svg
+  s_7ad20ac49a08d3::t_466e53f817a9ad 1-3
+js/apps/wrench/view.ts
+  s_7ad20ac49a08d3::t_c82a1dec11df4d 74-75,81-86,230-235,388-416,489-490,492-493,495-499,501,503,507-542,834,996-1026,1160-1161,1723-1727,1729-1765,1767-1772,1775-1785,1789,1792,1795,1798-1817,1819-1820,1822-1827,1936,1947-1953
+js/wren/language/editor.ts
+  s_7ad20ac49a08d3::t_bbd27f6f69e4b4 110,112-113
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "aad385910b14b42636193a0b3378c94b28eddd5d",
+  "prompts": {},
+  "sessions": {
+    "s_7ad20ac49a08d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "70273246-4ef3-4fa8-8eb0-4214ec79c2b8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -121,7 +121,7 @@
 //                 js/scripting/object-model-doc.ts): the classes the app's
 //                 own Wren programs are written against. Help renders it
 //                 under Wren ▸ "<Label> Object Model" without importing the
-//                 app (Wrench: forms, controls, MsgBox, Keys, …).
+//                 app (Wrench: forms, controls, events, Printer, …).
 //   contextItems — optional function returning extra right-click verbs
 //                 for the app itself ({ label, icon?, action }[]). Every
 //                 place that shows the app — its Start-menu row, its /Apps

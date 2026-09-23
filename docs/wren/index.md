@@ -71,7 +71,7 @@ import: files ([VFS](help://wren:desktop:VFS)), questions and messages
 [Runtime](help://wren:desktop:Runtime)).
 
 **[Wrench Object Model](help://wren:model:wrench)** — the forms, controls and
-library classes (`MsgBox`, `InputBox`, `Printer`, `Keys`, `Color`, …) a
+library classes (`Event`, `Printer`, `PrintDocument`, `Program`, `Color`, …) a
 Wrench program is written against. They exist only inside a running Wrench
 project.
 

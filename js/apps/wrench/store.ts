@@ -521,7 +521,7 @@ export function wrenchKeyCommand(event: WrenchKey): WrenchKeyCommand | null {
 /** `next` with its code following any name change since `prev`: handlers of
  *  a renamed control, and the class line of a renamed form. An edit that set
  *  its own code is left alone. */
-/** A Properties commit's step name: "Caption → OK" (an enum shows its
+/** A Properties commit's step name: "Text → OK" (an enum shows its
  *  option's label; long or multi-line text is cut short). */
 export function propertyStepName(spec: PropSpec | undefined, value: unknown): string {
   if (!spec) return "Edit";
@@ -604,7 +604,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       const flex = parentFlow ? flexOf(control.props, parentFlow) : undefined;
       // In a Row/Column a Fill control has no size of its own to drag.
       const keeps = parentFlow ? flowedSizeKeys(control.props, parentFlow) : null;
-      const resizable = controlType(control.type).visual && (!keeps || keeps.width || keeps.height);
+      const resizable = !keeps || keeps.width || keeps.height;
       keep.add(control.id);
       const min = controlType(control.type).minSize;
       let item = retained.get(control.id);
@@ -617,7 +617,6 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
           height: control.height,
           minWidth: min.width,
           minHeight: min.height,
-          // A component (Timer) is one fixed-size tile.
           resizable,
           locked: isLocked(next, control),
           hidden: control.hidden === true,
@@ -1301,8 +1300,8 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       const item = findMenu(d.menus, id)?.item;
       if (!item || item.separator) return null;
       const edit = item.handler
-        ? ensureMember(d.code, d.form.name, "method", item.handler, ["event"])
-        : ensureHandlerIn(d.code, d.form.name, item.name, "Click", ["event"]);
+        ? ensureMember(d.code, d.form.name, "method", item.handler, ["e"])
+        : ensureHandlerIn(d.code, d.form.name, item.name, "Click", ["e"]);
       commit(withCode(d, edit.source));
       return edit.caret;
     },

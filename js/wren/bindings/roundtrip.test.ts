@@ -23,6 +23,7 @@ import {
   prop,
   type ServiceDesc,
   type ServiceImpl,
+  type ValueDesc,
   type WrenCallback,
 } from "./index.ts";
 import { bindHost } from "./dispatch.ts";
@@ -128,9 +129,14 @@ interface Seen {
   args: Record<string, unknown>;
 }
 
-function recording(desc: ServiceDesc, seen: Seen[]): ServiceImpl<ServiceDesc> {
+/** The static members a service or a value class (its statics) answers. */
+type Callable = ServiceDesc | ValueDesc;
+const staticsOf = (desc: Callable) =>
+  desc.kind === "service" ? desc.methods : (desc.statics ?? {});
+
+function recording(desc: Callable, seen: Seen[]): ServiceImpl<ServiceDesc> {
   return Object.fromEntries(
-    Object.entries(desc.methods).map(([member, m]) => [
+    Object.entries(staticsOf(desc)).map(([member, m]) => [
       member,
       (args: Record<string, unknown>) => {
         seen.push({ member, args });
@@ -140,7 +146,7 @@ function recording(desc: ServiceDesc, seen: Seen[]): ServiceImpl<ServiceDesc> {
   ) as ServiceImpl<ServiceDesc>;
 }
 
-async function roundTripService(desc: ServiceDesc, library?: string): Promise<void> {
+async function roundTripService(desc: Callable, library?: string): Promise<void> {
   const seen: Seen[] = [];
   const echoed: unknown[] = [];
   const binding = bindHost([{ desc, impl: recording(desc, seen) }]);
@@ -163,7 +169,7 @@ async function roundTripService(desc: ServiceDesc, library?: string): Promise<vo
     },
   });
   try {
-    for (const [member, m] of Object.entries(desc.methods)) {
+    for (const [member, m] of Object.entries(staticsOf(desc))) {
       const types = Object.values(m.params);
       if (!types.every(plain) || !plain(m.returns)) continue;
       const names = Object.keys(m.params);
@@ -300,7 +306,10 @@ const Kit = defineService("RtKit", {
 });
 
 describe("generated round trip, every registered descriptor", () => {
+  // A class (TimerHandle) has no static members: its instances are the
+  // handle round trip below.
   for (const desc of STDLIB_SERVICES) {
+    if (desc.kind === "class") continue;
     test(desc.name, async () => {
       await roundTripService(desc);
     });

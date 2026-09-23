@@ -1,4 +1,4 @@
-// Access keys — VB6's `&` in a Caption. `&Save` shows "Save" with the S
+// Access keys — an `&` in a control's Text. `&Save` shows "Save" with the S
 // underlined, and Alt+S at run time does what clicking the control does
 // (a Label's access key moves the focus to the next control in Tab order).
 // `&&` is a literal ampersand. The parse is pure; `paintCaption` puts the

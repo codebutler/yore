@@ -2,7 +2,7 @@
 // `show({ app })` / `show({ topic })` / `show({ wrenClass })` deep-links into
 // a specific page so other apps can hand off to the right help page via
 // loadAppModule("help"). A Wren class is asked for by NAME (`VFS`, `Calc`,
-// `MsgBox`); Help decides which page documents it, so the caller never
+// `Form`); Help decides which page documents it, so the caller never
 // spells a Help topic. `objectModel` names the app whose object model the
 // class is read in (Wrench passes "wrench").
 

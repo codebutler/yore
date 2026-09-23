@@ -1,3 +1,5 @@
+import type { ServiceBinding } from "./bindings/define.ts";
+import type { BindContext } from "./bindings/dispatch.ts";
 import type {
   WrenDebugAction,
   WrenDebugVariable,
@@ -228,6 +230,17 @@ export type VMOptions = {
   /** Worker only: report a script that computes too long without yielding.
    *  Applies to every interpret on the VM (runs, REPL lines, Bus dispatch). */
   watchdog?: WrenWatchdogOptions;
+  /** With `stdlib`: the embedder's own implementations — replacing the
+   *  stdlib's for the same descriptor (a Wrench run's Dialog sheets onto its
+   *  form) — and its own generated services, bound in ONE host table with
+   *  the stdlib's, so handle ids never collide. `callbacks` delivers the
+   *  blocks they call back (see BindContext). */
+  hosts?: VMHosts;
+};
+
+export type VMHosts = {
+  readonly bindings: readonly ServiceBinding[];
+  readonly callbacks?: BindContext["callbacks"];
 };
 
 export type VMHost = {

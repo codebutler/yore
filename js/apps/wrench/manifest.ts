@@ -13,7 +13,7 @@ export const manifest = {
       label: "Wrench Project",
       type: "wrench",
       defaultName: "Untitled.wrench",
-      // An empty body is a blank Form1 (form-model's parseForm) — keeps this
+      // An empty body is a new project (project-model's parseProject) — keeps this
       // registry-loaded literal import-light.
       defaultRecord: { type: "wrench", creator: "wrench", body: "" },
     },

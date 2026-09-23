@@ -5,7 +5,7 @@
 // these; `signaturesMarkdown` is the committed docs/wren/SIGNATURES.md snapshot
 // (scripts/build-wren-signatures.mjs, checked in `bun run typecheck`).
 
-import type { AnyDesc, MethodDesc } from "./define.ts";
+import type { AnyDesc, MethodDesc, ValueDesc } from "./define.ts";
 import { eventMethodName } from "./emit-wren.ts";
 import { typeLabel, type Params, type WrenType } from "./types.ts";
 
@@ -106,18 +106,27 @@ export function bindingSignatures(desc: AnyDesc): BindingSignature[] {
       return out;
     }
     case "value":
-      return Object.entries(desc.fields).map(([name, f]) => ({
-        signature: name,
-        display: name,
-        kind: "getter" as const,
-        isStatic: false,
-        wire: null,
-        typed: `${name}: ${typeLabel(f)}`,
-        description: "",
-      }));
+      return [
+        ...Object.entries(desc.statics).flatMap(([name, m]) =>
+          methodSignatures(name, m, `${desc.wire}.${name}`, true),
+        ),
+        ...fieldSignatures(desc),
+      ];
     case "topic":
       return [];
   }
+}
+
+function fieldSignatures(desc: ValueDesc): BindingSignature[] {
+  return Object.entries(desc.fields).map(([name, f]) => ({
+    signature: name,
+    display: name,
+    kind: "getter" as const,
+    isStatic: false,
+    wire: null,
+    typed: `${name}: ${typeLabel(f)}`,
+    description: "",
+  }));
 }
 
 function heading(desc: AnyDesc): string {

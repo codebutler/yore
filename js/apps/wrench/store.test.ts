@@ -190,30 +190,30 @@ describe("history", () => {
     expect(store.history.canRedo()).toBe(false); // redo stack untouched: no step recorded
     expect(store.history.canUndo()).toBe(true);
     // A commit without a preview is also one step.
-    store.editProperty({ key: "caption", value: "Go", phase: "commit" });
-    expect(store.doc.get().controls[0]?.props.caption).toBe("Go");
+    store.editProperty({ key: "text", value: "Go", phase: "commit" });
+    expect(store.doc.get().controls[0]?.props.text).toBe("Go");
     store.history.undo();
-    expect(store.doc.get().controls[0]?.props.caption).toBe("Button1");
+    expect(store.doc.get().controls[0]?.props.text).toBe("Button1");
     // An unchanged commit records nothing.
     store.history.redo();
-    store.editProperty({ key: "caption", value: "Go", phase: "commit" });
+    store.editProperty({ key: "text", value: "Go", phase: "commit" });
     store.history.undo();
-    expect(store.doc.get().controls[0]?.props.caption).toBe("Button1");
+    expect(store.doc.get().controls[0]?.props.text).toBe("Button1");
   });
 
   test("undo during a preview keeps the last commit on the redo stack", () => {
     const store = createWrenchStore(seeded());
     store.selection.set(["c_a"]);
-    store.editProperty({ key: "caption", value: "Hello", phase: "commit" });
+    store.editProperty({ key: "text", value: "Hello", phase: "commit" });
     store.editProperty({ key: "left", value: 8, phase: "preview" });
     expect(store.doc.get().controls[0]?.x).toBe(8);
     expect(store.editorEpoch.get()).toBe(0);
     expect(store.history.undo()).toBe(true);
     expect(store.editorEpoch.get()).toBe(1);
-    expect(store.doc.get().controls[0]?.props.caption).toBe("Button1");
+    expect(store.doc.get().controls[0]?.props.text).toBe("Button1");
     expect(store.doc.get().controls[0]?.x).toBe(40);
     expect(store.history.redo()).toBe(true);
-    expect(store.doc.get().controls[0]?.props.caption).toBe("Hello");
+    expect(store.doc.get().controls[0]?.props.text).toBe("Hello");
     expect(store.doc.get().controls[0]?.x).toBe(40);
   });
 
@@ -271,7 +271,7 @@ describe("Properties window signals", () => {
     expect(store.values.get().left).toBe(200);
     store.selection.set([a!, b!]);
     expect(store.sections.get()).not.toBe(first);
-    expect([...store.mixed.get()].sort()).toEqual(["caption", "left", "tabIndex", "top"]);
+    expect([...store.mixed.get()].sort()).toEqual(["left", "tabIndex", "text", "top"]);
     expect(store.selectedObject.get()).toBe("*multi");
     expect(store.objects.get()[0]).toEqual({ value: "*multi", label: "(2 controls)" });
     store.selectObject("*multi");
@@ -286,9 +286,9 @@ describe("Properties window signals", () => {
     expect(store.values.get()).toMatchObject({ name: "Form1", width: 480 });
     // A multi-selection edit applies to all.
     store.selection.set([a!, b!]);
-    store.editProperty({ key: "caption", value: "Both", phase: "commit" });
-    expect(store.doc.get().controls.map((c) => c.props.caption)).toEqual(["Both", "Both"]);
-    expect(store.mixed.get().has("caption")).toBe(false);
+    store.editProperty({ key: "text", value: "Both", phase: "commit" });
+    expect(store.doc.get().controls.map((c) => c.props.text)).toEqual(["Both", "Both"]);
+    expect(store.mixed.get().has("text")).toBe(false);
   });
 
   test("the sticky key resolves to its spec and to the type-to-edit row", () => {
@@ -298,10 +298,10 @@ describe("Properties window signals", () => {
     expect(store.propertySpec.get()?.label).toBe("ToolTipText");
     expect(store.typeToEditKey()).toBe("toolTip");
     store.propertyKey.set("enabled");
-    expect(store.typeToEditKey()).toBe("caption");
+    expect(store.typeToEditKey()).toBe("text");
     store.selection.set([]);
     expect(store.propertySpec.get()).toBeNull(); // the form has no `enabled`
-    expect(store.typeToEditKey()).toBe("caption");
+    expect(store.typeToEditKey()).toBe("text");
   });
 });
 
@@ -558,7 +558,7 @@ describe("code (F4)", () => {
     const store = withButton();
     store.running.set(true);
     const before = store.doc.get();
-    expect(store.editProperty({ key: "caption", value: "X", phase: "commit" })).toMatch(/running/);
+    expect(store.editProperty({ key: "text", value: "X", phase: "commit" })).toMatch(/running/);
     store.deleteSelection();
     expect(store.doc.get()).toBe(before);
     store.setCode("// live");
@@ -746,7 +746,7 @@ describe("named history steps", () => {
     const [button, label] = store.doc.get().controls;
     store.applyChange({ type: "move", ids: [button!.id], dx: 10, dy: 0 });
     store.selection.set([button!.id]);
-    store.editProperty({ key: "caption", value: "Go", phase: "commit" });
+    store.editProperty({ key: "text", value: "Go", phase: "commit" });
     store.renameObject(button!.id, "OK");
     store.selection.set([button!.id, label!.id]);
     store.format("align-left");
@@ -756,7 +756,7 @@ describe("named history steps", () => {
       "Add Button1",
       "Add Label1",
       "Move Button1",
-      "Caption → Go",
+      "Text → Go",
       "Rename Button1 → OK",
       "Align Lefts",
       "Delete 2 controls",

@@ -2,13 +2,17 @@
 // from registry.ts so a control module can import the shared prop list
 // without a circular load (registry.ts imports every control module).
 
-import type { Widget } from "../../../sdk/gui/toolkit.ts";
+import type { KeyStrokeSample, Widget } from "../../../sdk/gui/toolkit.ts";
 
 export type PropValue = string | number | boolean | null;
 
+/** What a control's own method returns to code: a value, or a List of
+ *  texts (a FileList's files). */
+export type CallResult = PropValue | readonly string[];
+
 interface PropSpecBase {
   readonly key: string;
-  /** Row label, VB6-cased (`Caption`, `(Name)`). */
+  /** Row label, PascalCase (`Text`, `(Name)`). */
   readonly label: string;
   /** Shown in the Properties window's description pane. */
   readonly description: string;
@@ -50,6 +54,9 @@ export type PropSpec = PropSpecBase &
 
 export interface EventSpec {
   readonly name: string;
+  /** What a new handler stub declares: `["e"]` where the Event carries
+   *  something (keys, mouse, drags), else nothing. Every handler is passed
+   *  one Event either way; one that declares no parameter ignores it. */
   readonly params: readonly string[];
   /** One line for the Object Browser and completion. */
   readonly description?: string;
@@ -65,14 +72,6 @@ export interface MethodSpec {
   readonly description: string;
 }
 
-/** Setting `prop` from code raises `event`, as VB6 does (TextBox.Text raises
- *  Change). `when` limits it to one new value (RadioButton Value = True). */
-export interface SetEvent {
-  readonly prop: string;
-  readonly event: string;
-  readonly when?: PropValue;
-}
-
 export interface ControlInstance {
   readonly widget: Widget;
   set(prop: string, value: PropValue): void;
@@ -81,13 +80,23 @@ export interface ControlInstance {
   on(event: string, fire: (args: PropValue[]) => void): void;
   /** Give the control the keyboard focus (`setFocus`, access keys). */
   focus(): void;
-  /** Do what a click does (access keys, the Default/Cancel buttons). A
-   *  control with no click action ignores it. */
+  /** Do what a click does, focus included (an access key). A control with
+   *  no click action ignores it. */
   activate(): void;
+  /** Click it where the focus is (Enter for the Default button, Escape for
+   *  Cancel: the focus stays in the field the user was typing in, as VB6
+   *  leaves it). */
+  press(): void;
+  /** What the control itself does with a key (run-bridge's
+   *  ControlKeyDefault): "replay" when `applyKey` can do it after a KeyDown
+   *  handler that did not call preventDefault(). Absent: the generic rule. */
+  keyDefault?(sample: KeyStrokeSample): "replay" | "native" | "none";
+  /** Apply a held key's default (only keys keyDefault calls "replay"). */
+  applyKey?(sample: KeyStrokeSample): void;
   /** One of the type's own methods (a PictureBox's `line`), run on the live
    *  control; absent when the type's methods are the runtime's business (a
    *  list's addItem). Throws a readable error for bad arguments. */
-  call?(name: string, args: readonly unknown[]): PropValue;
+  call?(name: string, args: readonly unknown[]): CallResult;
   dispose(): void;
 }
 
@@ -110,14 +119,19 @@ export interface ControlType {
   readonly props: readonly PropSpec[];
   /** First entry = default (double-click) event. */
   readonly events: readonly EventSpec[];
-  /** Methods beyond the properties (list items, CommonDialog's show…). The
-   *  prelude adds setFocus/move/zOrder/refresh to every visual control. */
+  /** Methods beyond the properties (a PictureBox's drawing…). The prelude
+   *  adds setFocus/move/bringToFront/sendToBack to every control. */
   readonly methods?: readonly MethodSpec[];
   /** A Label's access key moves the focus to the next control in Tab order
    *  instead of activating the control itself. */
   readonly accessKeyFocusesNext?: boolean;
-  /** Properties whose assignment from code raises an event (VB6's rule). */
-  readonly firesOnSet?: readonly SetEvent[];
+  /** An `&` in its `text` marks its access key (Button, Label, CheckBox,
+   *  RadioButton, GroupBox; not a TextBox's typed text). */
+  readonly mnemonic?: boolean;
+  /** Its items are code's (M1.10): "items" — a list code fills (`items`
+   *  is a live sequence; `selectedIndex` / `selected`); "files" — a folder's
+   *  files (`items` is a List it reads; the selection likewise). */
+  readonly list?: "items" | "files";
   /** Other controls can be drawn into it and dropped onto it (GroupBox,
    *  PictureBox): they become its children — placed in its frame, moving,
    *  hiding and disabling with it, and grouping RadioButtons per container. */
@@ -125,9 +139,6 @@ export interface ControlType {
   /** A layout container (Row, Column): its children FLOW in this direction
    *  instead of sitting at Left/Top (needs `container`). */
   readonly flow?: "row" | "column";
-  /** false → a component with no run-time widget (Timer, CommonDialog):
-   *  the designer shows a fixed-size tile, the running form shows nothing. */
-  readonly visual: boolean;
   defaultProps(name: string): Record<string, PropValue>;
   build(
     mode: ControlMode,
@@ -136,7 +147,7 @@ export interface ControlType {
   ): ControlInstance;
 }
 
-/** The keys every visual control stores in its `props` record, with their
+/** The keys every control stores in its `props` record, with their
  *  defaults. `name` and the geometry are fields on the ControlSpec. */
 export function commonDefaults(_name: string): Record<string, PropValue> {
   return {
@@ -167,16 +178,16 @@ export const FONT_KEYS = [
 ] as const;
 
 /** Group: the name of a set of controls code reaches as one list —
- *  `Me.group("digits")`, in Tab order. Not stored until it is set. */
+ *  `this.group("digits")`, in Tab order. Not stored until it is set. */
 export const GROUP_SPEC: PropSpec = {
   key: "group",
   label: "Group",
   kind: "text",
   description:
-    'A set this control belongs to. Me.group("digits") lists every control whose Group is digits, in Tab order — a keypad or a board as one list. Blank is no group.',
+    'A set this control belongs to. this.group("digits") lists every control whose Group is digits, in Tab order — a keypad or a board as one list. Blank is no group.',
 };
 
-/** Common props every visual control carries. Geometry and `name` read and
+/** Common props every control carries. Geometry and `name` read and
  *  write ControlSpec fields; the rest live in `props`. The Properties window
  *  and the Wren object model (F4) read this one list. */
 export const COMMON_PROPS: readonly PropSpec[] = [
@@ -242,7 +253,8 @@ export const COMMON_PROPS: readonly PropSpec[] = [
     key: "tag",
     label: "Tag",
     kind: "text",
-    description: "Any text you want to keep with the control; code can read it.",
+    description:
+      "Text to keep with the control. In code, tag holds any value (a Map, a List, a number) and starts as this text.",
   },
   GROUP_SPEC,
   {
@@ -290,11 +302,11 @@ function dragSpecs(): PropSpec[] {
   ];
 }
 
-// ── Events every visual control can raise (F5) ──────────────────────────
-// VB6's arguments, plain-named: `shift` is a bitmask (Modifiers.shift 1,
-// Modifiers.ctrl 2, Modifiers.alt 4), `button` too (Mouse.left 1, right 2,
-// middle 4), `x`/`y` are pixels from the control's top-left, `keyCode` is the
-// key's number (Keys.enter, Keys.a …) and KeyPress's `key` is the character.
+// ── Events every control can raise (F5, M1.7) ─── ────────────────────
+// Each handler gets one Event: key events carry `e.key` (the DOM key string)
+// and the modifiers, mouse events `e.button`, `e.x`/`e.y` (pixels from the
+// control's top-left) and the modifiers; `e.preventDefault()` stops a key's
+// default (the character typed, the Default button) or a press's click.
 
 export const FOCUS_EVENTS: readonly EventSpec[] = [
   { name: "GotFocus", params: [], description: "The control received the keyboard focus." },
@@ -304,18 +316,14 @@ export const FOCUS_EVENTS: readonly EventSpec[] = [
 export const KEY_EVENTS: readonly EventSpec[] = [
   {
     name: "KeyDown",
-    params: ["keyCode", "shift"],
-    description: "A key went down while the control had the focus.",
+    params: ["e"],
+    description:
+      'A key went down while the control had the focus: e.key ("a", "Enter", "ArrowUp"), e.ctrl, e.shift, e.alt, e.meta, e.repeat. e.preventDefault() keeps its default from happening (the character typed, the Default button).',
   },
   {
     name: "KeyUp",
-    params: ["keyCode", "shift"],
-    description: "A key came up while the control had the focus.",
-  },
-  {
-    name: "KeyPress",
-    params: ["key"],
-    description: "A key that types a character was pressed; `key` is that character.",
+    params: ["e"],
+    description: "A key came up while the control had the focus: e.key and the modifiers.",
   },
 ];
 
@@ -356,18 +364,19 @@ export function dragEvents(what: "control" | "form"): EventSpec[] {
 export const MOUSE_EVENTS: readonly EventSpec[] = [
   {
     name: "MouseDown",
-    params: ["button", "shift", "x", "y"],
-    description: "A mouse button went down over the control.",
+    params: ["e"],
+    description:
+      'A mouse button went down over the control: e.button ("left", "right", "middle"), e.x, e.y (pixels from its top-left) and the modifiers. e.preventDefault() stops the click it would make.',
   },
   {
     name: "MouseUp",
-    params: ["button", "shift", "x", "y"],
-    description: "A mouse button came up over the control.",
+    params: ["e"],
+    description: "A mouse button came up over the control: e.button, e.x, e.y.",
   },
   {
     name: "MouseMove",
-    params: ["button", "shift", "x", "y"],
-    description: "The pointer moved over the control; `button` holds the buttons down.",
+    params: ["e"],
+    description: "The pointer moved over the control: e.x, e.y; e.buttons lists the ones held.",
   },
   ...dragEvents("control"),
 ];
@@ -377,10 +386,12 @@ export const INPUT_EVENTS: readonly EventSpec[] = [...FOCUS_EVENTS, ...KEY_EVENT
 
 // ── Spec builders the control modules share ─────────────────────────────
 
-export function captionSpec(description: string, multiline = false): PropSpec {
+/** `text` on a control that shows it: a Button's face, a Label, a CheckBox
+ *  or RadioButton's words, a GroupBox's title (M1.9: one name everywhere). */
+export function textSpec(description: string, multiline = false): PropSpec {
   return {
-    key: "caption",
-    label: "Caption",
+    key: "text",
+    label: "Text",
     kind: multiline ? "multiline" : "text",
     description,
   };
@@ -413,22 +424,7 @@ export function alignmentSpec(description: string): PropSpec {
   };
 }
 
-/** VB6's list methods, plain-named. Indexes count from 0 in display order
- *  (sorted when Sorted is on), as ListIndex does. */
-export const LIST_METHODS: readonly MethodSpec[] = [
-  { name: "addItem", params: ["text"], description: "Adds an item to the end of the list." },
-  {
-    name: "addItem",
-    params: ["text", "index"],
-    description: "Inserts an item so it lands at index (from 0).",
-  },
-  { name: "removeItem", params: ["index"], description: "Removes the item at index (from 0)." },
-  { name: "clear", params: [], description: "Removes every item." },
-  { name: "item", params: ["index"], description: "The text of the item at index (from 0)." },
-  { name: "listCount", params: [], getter: true, description: "How many items the list holds." },
-];
-
-/** Methods every control with a run-time widget has. */
+/** Methods every control has. */
 export const VISUAL_METHODS: readonly MethodSpec[] = [
   { name: "setFocus", params: [], description: "Gives the control the keyboard focus." },
   { name: "move", params: ["left", "top"], description: "Moves the control." },
@@ -437,31 +433,27 @@ export const VISUAL_METHODS: readonly MethodSpec[] = [
     params: ["left", "top", "width", "height"],
     description: "Moves and resizes the control in one step.",
   },
-  { name: "zOrder", params: [], description: "Brings the control in front of the others." },
   {
-    name: "zOrder",
-    params: ["position"],
-    description: "0 brings the control to the front, 1 sends it to the back.",
+    name: "bringToFront",
+    params: [],
+    description: "Puts the control in front of the other controls in its container.",
   },
   {
-    name: "refresh",
+    name: "sendToBack",
     params: [],
-    description: "Repaints the control (it already repaints on every change).",
+    description: "Puts the control behind the other controls in its container.",
   },
 ];
 
+/** A list control's stored rows: the items it starts with and Sorted. In
+ *  code, `items` is the live list and `selectedIndex` / `selected` the
+ *  selection (null: none) — run-time state, not properties to design. */
 export const LIST_SPECS: readonly PropSpec[] = [
   {
-    key: "list",
-    label: "List",
+    key: "items",
+    label: "Items",
     kind: "list",
-    description: "The items the control shows, one per line.",
+    description: "The items the control starts with, one per line. Code changes them with items.",
   },
-  numberSpec(
-    "listIndex",
-    "ListIndex",
-    "Which item is selected, counting from 0; -1 selects none.",
-    { min: -1 },
-  ),
   booleanSpec("sorted", "Sorted", "Whether the items are shown in alphabetical order."),
 ];

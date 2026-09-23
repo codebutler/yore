@@ -94,7 +94,7 @@ when that container changes size. The default is Top, Left — it stays put.
   Resizing a GroupBox or PictureBox does the same for what is inside.
 - At run time, resizing a sizable form's window moves them live, and
   **Form_Resize** runs (also when the form first shows, and when code sets
-  `Me.width` / `Me.height`).
+  `this.width` / `this.height`).
 
 ## Outline
 
@@ -243,9 +243,9 @@ puts the panels back. Options apply to every Wrench window.
   inside it (VB's DirListBox; `Dir1`, …). Double-click a folder to open it:
   **Path** changes and **Change** runs.
 - **FileList** — the files in **Path** that match **Pattern** (`*.txt;*.md`;
-  `*.*` is everything), by name (VB's FileListBox; `File1`, …). **FileName**
-  is the selected file; `listCount` and `item(i)` read the list. A classic
-  pair: `Dir1_Change() { File1.path = Dir1.path }`.
+  `*.*` is everything), by name (VB's FileListBox; `File1`, …). `selected`
+  is the selected file's name (`null` when none) and `items` the list. A
+  classic pair: `Dir1_Change() { File1.path = Dir1.path }`.
 - **Shape** — a rectangle, square, oval, circle, rounded rectangle or
   rounded square, with FillStyle (Transparent or Solid), FillColor,
   BorderColor, BorderStyle and BorderWidth (`Shape1`, …).
@@ -279,8 +279,8 @@ Each form has one Wren text, shown in the **Form1 [Code]** tab:
 ```wren
 class Form1 is Form {
   HelloButton_Click() {
-    Greeting.caption = "Hello, " + NameText.text
-    MsgBox.show("Hello!")
+    Greeting.text = "Hello, " + NameText.text
+    Dialog.alert("Hello!")
   }
 }
 ```
@@ -290,17 +290,37 @@ class Form1 is Form {
   A handler is a method named `Control_Event` on the form's class; the form's
   own events are `Form_Load`, `Form_Unload`, `Form_Resize`, `Form_Click`,
   `Form_KeyDown` and friends.
-- Some events come with **arguments**, and the stub Wrench writes declares
-  them: `Text1_KeyDown(keyCode, shift)`, `Text1_KeyPress(key)`,
-  `Image1_MouseDown(button, shift, x, y)`. `keyCode` compares with `Keys`
-  (`if (keyCode == Keys.enter) …`), `shift` is a bitmask (`shift &
-  Modifiers.ctrl != 0`), `button` uses `Mouse.left`/`right`/`middle`, and
-  `x`/`y` are pixels from the control's corner. A handler may declare fewer
-  arguments than the event has; it gets the first ones. The form hears every
-  key pressed in its window (`Form_KeyDown`), whichever control has the
-  focus.
+- **Every event is one object.** A handler may take it — `Text1_KeyDown(e)`
+  — or leave it out, `Button1_Click()`. `e.sender` is the control (or form)
+  it happened to and `e.type` its name (`"Click"`). Key events are a
+  **KeyEvent**: `e.key` (`"Enter"`, `"a"`, `"ArrowUp"`), `e.repeat`, and
+  `e.shift`, `e.ctrl`, `e.alt`, `e.meta` as true/false. Mouse events are a
+  **MouseEvent**: `e.button` (`"left"`, `"right"`, `"middle"`), `e.buttons`
+  (the ones held down), `e.x`/`e.y` in pixels from the control's corner, and
+  the same four modifiers. The form hears every key pressed in its window
+  (`Form_KeyDown`), whichever control has the focus.
+- **`e.preventDefault()`** stops what the event would do next: in a KeyDown,
+  the key's own effect (a TextBox does not get the character, a Button does
+  not click, Enter does not press the Default button) — so `Form_KeyDown(e)`
+  can take Ctrl+S for itself:
+
+  ```wren
+  Form_KeyDown(e) {
+    if (e.ctrl && e.key == "s") {
+      e.preventDefault()
+      save_()
+    }
+  }
+  ```
+
+  In a MouseDown it stops the Click that press would make.
 - Controls also have `GotFocus`/`LostFocus`, `MouseMove`/`MouseUp`/`KeyUp`,
   and (where it means something) `DblClick`.
+- **Events come from the user.** Setting a property from code raises
+  nothing: `Text1.text = "x"` does not run `Text1_Change`, and
+  `List1.selectedIndex = 2` does not run `List1_Click`. Code that fills a
+  form never trips its own handlers; if it should do what a handler does,
+  call the handler (`this.Text1_Change()`).
 - The two dropdowns above the code are **Object** and **Procedure**. They
   follow the caret; choosing an event jumps to its handler (creating it). A
   mark shows which events already have one. **(General)** lists every other
@@ -311,56 +331,64 @@ class Form1 is Form {
   leaving the list of them readable; **Expand All** opens everything again.
 - **Hover** over a name to see what it is: one of your own methods shows how
   it is called, the `//` comment lines above it and where it is declared;
-  a control, `Me`, a Wrench class or a library call shows its description,
+  a control, `this`, a Wrench class or a library call shows its description,
   with **Open in Help**, which opens that class's page — a Wrench class, a
   Desktop Library class like `VFS` or `Clipboard`, or an app's class like
   `Calc` (the App Classes page). While the program is
   stopped, a hover shows the value instead (see Debugging).
 - **Go to Definition** (F12, or right-click a name) jumps to one of your own
-  methods or classes — `refresh_()`, `Me.total`, `Contacts.load()` in a
+  methods or classes — `refresh_()`, `this.total`, `Contacts.load()` in a
   module, `Forms.Card`. It opens that file's Code tab. The right-click menu
   also has **Open in Help**, **Toggle Breakpoint** and **Toggle Bookmark**.
 - **Add Procedure** (the + button) adds a method, getter, setter or static
   method to the form's class.
-- Controls are objects named after them: `Text1.text`, `Label1.caption`,
-  `List1.addItem("x")`, `Check1.value`. Every property in the Properties
-  window is readable and writable from code; the Font row is `fontName`,
-  `fontSize`, `fontBold`, `fontItalic` and `fontUnderline`. `Me` is the
-  running form (`Me.caption = "Hi"`, `Me.close()`).
-- **Setting a property from code raises its default handler**, as VB6 does:
-  `Text1.text = "x"` runs `Text1_Change`, `List1.listIndex = 2` runs
-  `List1_Click`, `Check1.value = true` runs `Check1_Click`, a slider's
-  `value` runs `_Change`, and a Label's `caption` runs `Label1_Change`. The
-  handler runs right there, inside the assignment; setting the value it
-  already has raises nothing. A shared handler or an `on<Event>` function
-  (below) never runs from code setting a property — only from the user.
+- A method with a handler's name that no control or event matches (a typo,
+  `Buton1_Click`, or a control renamed since) is marked with a warning: it
+  would never run.
+- Controls are objects named after them: `Text1.text`, `Check1.value`,
+  `HSlider1.value`. Every property in the Properties window is readable and
+  writable from code. **`text`** is what a control shows — a Button's face,
+  a Label, a TextBox's contents, a GroupBox's title, the form's title. The
+  Font row is one **`font`**, a [Font](help://wren:desktop:Font) value:
+  `Title.font = Title.font.withSize(24).withBold(true)`. **`tag`** holds any
+  value you like (a Map, a number, an object). `this` is the running form
+  (`this.text = "Hi"`, `this.close()`).
 - Methods: `Text1.setFocus()`, `Button1.move(left, top)` (or with width and
-  height), `Button1.zOrder()` / `zOrder(1)`, and for lists `addItem(text)`,
-  `addItem(text, index)`, `removeItem(index)`, `item(index)`, `clear()`,
-  `listCount`.
-- `MsgBox.show(text)` shows a message on the running form and waits for OK.
-  With more arguments it asks a question and returns the button chosen:
-  `MsgBox.show("Save?", "Editor", MsgBox.yesNoCancel, MsgBox.question)`
-  returns `MsgBox.yes`, `MsgBox.no` or `MsgBox.cancel` (plain strings:
-  `"yes"`…). Button sets: `ok`, `okCancel`, `yesNo`, `yesNoCancel`,
-  `retryCancel`, `abortRetryIgnore`; icons: `info`, `warning`, `error`,
-  `question`.
-- `InputBox.show(prompt)`, `InputBox.show(prompt, title)` and
-  `InputBox.show(prompt, title, default)` ask for text (`null` when
-  cancelled). Wren has no free functions, so these are classes with a
-  `show` method.
+  height), `Button1.bringToFront()` and `sendToBack()`.
+- **Lists.** A ListBox or ComboBox's `items` is a live list: `List1.items.add("x")`,
+  `insert(index, text)`, `removeAt(index)`, `clear()`, `count`, `items[i]`,
+  `indexOf(text)`, and `for (item in List1.items)`. Assign a whole list with
+  `List1.items = ["a", "b"]`. `selectedIndex` is the selected row's index
+  and `selected` its text — both **`null`** when nothing is selected.
+- **Dialogs** are the desktop's [Dialog](help://wren:desktop:Dialog), shown
+  as sheets on the running form: `Dialog.alert(text)`, `Dialog.confirm(text)`
+  (true/false), `Dialog.prompt(text, "default")` (a String, or `null`),
+  `Dialog.show(text, {"buttons": ["Save", "Don't Save", "Cancel"], "icon":
+  "question"})` (the label of the button picked), `Dialog.openFile()`,
+  `Dialog.saveFile({"name": "Bill.json"})`, `Dialog.pickColor()` and
+  `Dialog.pickFont(font)`. The handler waits for the answer.
+- **Timers** are code, not controls: `Timer.every(1000) { tick() }` runs a
+  block every second, `Timer.after(500) { … }` once. Each returns a
+  [TimerHandle](help://wren:desktop:TimerHandle) — keep it to pause
+  (`enabled = false`), change `interval` or `cancel()`. A tick runs like an
+  event, one at a time with the others; a tick that comes while the last one
+  is still waiting is dropped. A timer stops when the form whose code made it
+  closes, and every timer stops when the program ends.
+- `Date.now()` is the local date and time (`now.hour`, `now.minute`,
+  `now.second`, `year`, `month`, `day`, `weekday`); read it once so the parts
+  agree.
 - `Program.title` and `Program.path` name the project; `Program.end()` ends
   the program at once; `Program.beep()` beeps. `Screen.width` and
   `Screen.height` are the desktop's size. `Color.red`, `Color.rgb(255, 128,
   0)` and `Color.theme` are values for colour properties; `Align.center` for
   Alignment.
-- **Calling your own handler** from code needs `this.` (or `Me.`):
+- **Calling your own handler** from code needs `this.`:
   `this.StartButton_Click()`. A capitalised bare name means a variable in
   Wren, so `StartButton_Click()` alone does not compile.
 - Typing `Text1.` lists that control's properties and methods, with a line
-  of help beside the one highlighted; `Me.` lists the form's and your own
-  methods; the start of a handler name (`Button1_K`) offers the events with
-  their arguments. Mistakes are marked as you type.
+  of help beside the one highlighted; `this.` lists the form's and your own
+  methods; the start of a handler name (`Button1_K`) offers the events.
+  Mistakes are marked as you type.
 - **Bookmarks**: the bookmark buttons above the code toggle one on the
   caret's line, jump to the next or previous (wrapping around), and clear
   them all. They follow the text as you edit.
@@ -369,26 +397,19 @@ class Form1 is Form {
 
 One method can handle the events of many controls — a keypad's buttons, a
 board's squares. Pick it in the **Events** rows of Properties (select the
-controls together and pick once). A shared handler gets **one argument, an
-Event**, instead of the event's own arguments:
+controls together and pick once). It gets the same Event a `Name_Event`
+handler does, so `e.sender` says which control:
 
 ```wren
 digitClick(e) {
-  Display.caption = Display.caption + e.sender.caption
+  Display.text = Display.text + e.sender.text
 }
 ```
 
-- `e.sender` is the control the event happened to; `e.type` is the event's
-  name (`"Click"`, `"KeyDown"` …).
-- Mouse events add `e.x`, `e.y` and `e.button` (`Mouse.left`, `right`,
-  `middle`); key events add `e.key` (`"Enter"`, `"a"`; for KeyPress the
-  character typed) and `e.keyCode`; both add `e.shift`, `e.ctrl` and `e.alt`
-  as true/false. What an event does not carry is `null`.
-- Drag and drop events give their **DragEvent**, which is an Event too
+- Drag and drop events give a **DragEvent**, which is an Event too
   (`e.data`, `e.accept()`, `e.paths` …): a shared `anyDrop(e)` or
   `List2.onDrop {|e| … }` works like a `List2_Drop(e)` handler.
-- Controls without a pick keep their default `Name_Event` handler, with its
-  own arguments.
+- Controls without a pick keep their default `Name_Event` handler.
 - **Group** (a property) collects controls into a list:
   `this.group("digits")` is every control on the form whose Group is
   `digits`, in Tab order — a real Wren List (`for (b in this.group("digits"))
@@ -405,9 +426,9 @@ Form_Load() {
   for (i in 0...9) {
     var b = Button.new()
     b.move(10 + i * 30, 50, 28, 28)
-    b.caption = (i + 1).toString
+    b.text = (i + 1).toString
     b.group = "keys"
-    b.onClick {|e| Display.caption = Display.caption + e.sender.caption }
+    b.onClick {|e| Display.text = Display.text + e.sender.text }
     this.add(b)
   }
 }
@@ -416,16 +437,16 @@ Form_Load() {
 - `this.add(b)` puts it on the form at its Left/Top; a GroupBox, PictureBox,
   Row or Column has `add` too. `b.remove()` takes it off again (it keeps its
   properties and handlers, and can be added back).
-- `b.onClick {|e| … }` handles an event with a function that gets the same
-  Event a shared handler does; every event has one (`onKeyDown`,
-  `onMouseMove` …). `b.onClick("digitClick")` hands it to a method of the
-  form instead, and `b.onClick(null)` goes back to the designer's handler.
-  These work on the controls you placed in the designer, too.
+- `b.onClick {|e| … }` handles an event with a function that gets the
+  event's Event; every event has one (`onKeyDown`, `onMouseMove` …), the form
+  too (`this.onResize {|e| … }`). It runs **after** the control's own
+  handler (the designer's pick, or `Name_Event`), so both run. `b.onClick(null)`
+  takes it off. These work on the controls you placed in the designer, too.
+- A function remembers the variables around it, so `var at = i` before
+  `b.onClick {|e| open(at) }` gives each square its own number.
 - A control made in code has no name (`b.name` is `null`), so it has no
-  default `Name_Event` handler: give it `on<Event>` handlers, and keep it
-  in a variable, a List or a Group. A function remembers the variables
-  around it, so `var at = i` before `b.onClick {|e| open(at) }` gives each
-  square its own number.
+  default `Name_Event` handler: give it `on<Event>` functions, and keep it
+  in a variable, a List or a Group.
 - Controls made in code go away when their form is closed (unloaded).
 - **Insert File** (the page button) types a file's text in at the caret.
 - Renaming a control renames its handlers (`Button1_Click` becomes
@@ -470,28 +491,38 @@ file.
 ```wren
 class Book is Form {
   AddButton_Click() {
-    var card = Forms.Card
-    card.open({"name": ""})   // a method you wrote on Card
-    card.show(true)           // modal: waits here until Card hides
-    if (card.ok) Contacts.add(card.contact)
+    var blank = {"name": "", "phone": "", "email": ""}
+    // Opens Card as a dialog and waits for its answer.
+    var contact = Forms.Card.showDialog({"contact": blank, "title": "New Contact"})
+    if (contact != null) Contacts.add(contact)
   }
+}
+
+class Card is Form {
+  Form_Load(arg) { NameText.text = arg["contact"]["name"] }
+  OkButton_Click() { close({"name": NameText.text}) }
+  CancelButton_Click() { close() }
 }
 ```
 
 - `Forms.<Name>` is one of the project's forms (`Forms.Card`). Your form's
   class can't answer `Card.show()` itself — Wren doesn't inherit statics —
   so `Forms` is where the forms live.
-- `show()` loads the form (its `Form_Load` runs, once) and opens its window;
-  `show(true)` opens it **modally**: its window is a sheet on the form that
-  asked, every other form waits, and the next line runs once it is hidden or
-  closed. `hide()` hides it and keeps its controls as they are; `load()`
-  loads it without showing; `close()` runs `Form_Unload` and unloads it —
-  shown again later, it starts fresh from the designer. `visible` reads (and
-  sets) whether it shows.
+- `show()` loads the form (its `Form_Load` runs, once) and opens its window.
+  `hide()` hides it and keeps its controls as they are; `load()` loads it
+  without showing; `close()` runs `Form_Unload` and unloads it — shown again
+  later, it starts fresh from the designer. `visible` reads (and sets)
+  whether it shows.
+- **Dialogs.** `showDialog(arg)` loads the form fresh, runs its
+  `Form_Load(arg)` with `arg`, and shows it **modally**: its window is a
+  sheet on the form that asked, every other form waits, and `showDialog`
+  returns what the dialog passed to **`close(result)`** — `null` for a plain
+  `close()` or the window's close box. A dialog ends with `close`, not
+  `hide()`; `showDialog()` on a form that is already loaded is an error.
 - Using any control or property of a form that isn't loaded loads it first,
   `Form_Load` included, as VB does.
 - Controls are reached by name from anywhere: `Text1` is the same control in
-  every form's code and every module. `Me` is the form whose event is
+  every form's code and every module. `this` is the form whose code is
   running.
 - A module's classes (`class Contacts`, with `static` methods) are shared by
   every form. The whole project compiles together, so any file can use a
@@ -523,21 +554,21 @@ title to see the menu; click an item to open its handler in the code.
 
 ### Menus in code
 
-An item's Click handler is `<Name>_Click(event)`; `event.sender` is the item:
+An item's Click handler is `<Name>_Click(e)`; `e.sender` is the item:
 
 ```wren
-ViewWordCount_Click(event) {
-  event.sender.checked = !event.sender.checked
-  Count.visible = event.sender.checked
+ViewWordCount_Click(e) {
+  e.sender.checked = !e.sender.checked
+  Count.visible = e.sender.checked
 }
 ```
 
 Give several items the same **Handler** (a method name) and one method
-serves them all — `event.sender.tag` tells them apart. An item can also
-take a function, which wins over a named handler:
+serves them all — `e.sender.tag` tells them apart. An item can also take a
+function, which runs after its handler:
 
 ```wren
-FileExit.onClick {|event| this.close() }
+FileExit.onClick {|e| this.close() }
 ```
 
 Code can set `text`, `checked`, `enabled`, `visible`, `shortcut` and `tag`;
@@ -552,8 +583,8 @@ form. Any menu works: a hidden top-level item makes a handy right-click
 menu.
 
 ```wren
-Form_MouseUp(button, shift, x, y) {
-  if (button == Mouse.right) this.popup(Edit)
+Form_MouseUp(e) {
+  if (e.button == "right") this.popup(Edit)
 }
 ```
 
@@ -571,8 +602,8 @@ right-click.
   window, exactly the size you drew it, where its StartUpPosition says; or
   `Main.run()` runs. A syntax error in any form or module stops Start and puts
   the caret on the line.
-- Events run one at a time: while a handler waits for a MsgBox, or sleeps
-  (`Time.sleep(500)`), later clicks wait their turn.
+- Events run one at a time: while a handler waits for a Dialog, or sleeps
+  (`Time.sleep(500)`), later clicks — and timer ticks — wait their turn.
 - Code runs off the desktop's thread, so a runaway loop never freezes the
   desktop. **End** stops it at once. A handler that runs for about five
   seconds without returning brings up "… is not responding": **End** stops
@@ -581,7 +612,8 @@ right-click.
 - `System.print` writes to the **Immediate** window. Its command line runs a
   line of Wren inside the running program, between events: `Text1.text =
   "hi"` changes the live form, and a bare expression (`List1.listCount`)
-  prints its value.
+  prints its value. It runs at the program's top level: `this` means
+  nothing there, so reach a form as `Forms.Form1` or a control by name.
 - The **Output** panel logs each run. A run-time error stops the program on
   the line that failed and asks **End**, **Debug** or **Continue**: Debug
   is break mode on that line (see Debugging), Continue lets the error end
@@ -595,7 +627,7 @@ right-click.
   the new code. The running form keeps its state — what you typed into it,
   and its `_fields`. An edit applies when you pause typing, or at once with
   **Apply Code Changes**; Output says "Applied changes to Form1". If a
-  handler is running (or waiting for a MsgBox), the edit waits for it to
+  handler is running (or waiting for a Dialog), the edit waits for it to
   return. A syntax error marks the line and the old code keeps running.
   Each form's code swaps on its own: edit `Card` while the program runs and
   the next `Card` event runs it. Some edits can't reach a running program:
@@ -624,7 +656,8 @@ right-click.
   running (the program is waiting for an event), Output says so.
 - **Stepping.** **Step Into** (F8) runs one line and stops, following a
   call into its procedure — into another form or a module too. From design
-  mode it starts the program and stops at its first line. **Step**
+  mode it starts the program and stops at its first line. A timer's block
+  or an `on<Event>` function stops at its breakpoints like any method. **Step**
   Over** (Shift+F8) runs the line's calls without stopping in them. **Step
   Out** (Ctrl+Shift+F8) runs to the end of the procedure and stops in its
   caller. **Run To Cursor** (Ctrl+F8) runs until the line the caret is on.
@@ -637,7 +670,8 @@ right-click.
   (skip what is between). It stays in the same procedure, and it can't move
   into a loop or a `{}` block you are not in. After a run-time error it
   also clears the error: fix the line (below), set it as next, Continue.
-- **Locals** shows the stopped procedure's variables — `this` is the form —
+- **Locals** shows the stopped procedure's variables — `this` is the form,
+  and a handler's `e` expands to its fields (`sender`, `key`, `x` …) —
   then the project's own **Globals** (not the temporary classes an edit
   while running compiles). Lists, maps and objects expand: an
   object shows its `_fields`. **Call Stack** lists the calls that led here
@@ -669,13 +703,16 @@ too). A drag carries **data**: the dragged control itself, unless its
 `DragStart` puts something else in `e.data`.
 
 ```wren
-Fruit_DragStart(e) { e.data = Fruit.item(Fruit.listIndex) }
+Fruit_DragStart(e) {
+  if (Fruit.selected == null) return e.preventDefault()
+  e.data = Fruit.selected
+}
 Basket_DragOver(e) {
   if (e.data is String) e.accept()
 }
-Basket_Drop(e) { Basket.addItem(e.data) }
+Basket_Drop(e) { Basket.items.add(e.data) }
 Fruit_DragEnd(e) {
-  if (e.dropped) Fruit.removeItem(Fruit.listIndex)
+  if (e.dropped) Fruit.items.removeAt(Fruit.selectedIndex)
 }
 ```
 
@@ -683,7 +720,7 @@ Fruit_DragEnd(e) {
   plain click stays a click. A dashed outline of the control follows the
   pointer: accent while it is over something that takes it, dim otherwise.
   Mouse events stop while it drags. (A ListBox picks the row you press, so
-  the row a drag starts on is `listIndex` in DragStart.)
+  the row a drag starts on is `selectedIndex` in DragStart.)
 - Every handler gets one **DragEvent** `e`: `e.sender` (the control or form
   the event is on — so one helper can serve several controls), `e.data`,
   `e.x`/`e.y` (pixels from the sender's top-left).
@@ -709,7 +746,7 @@ control's drag.
 ```wren
 Form_Drop(e) {
   if (e.paths != null) {
-    for (path in e.paths) Files.addItem(path)
+    for (path in e.paths) Files.items.add(path)
   }
 }
 ```
@@ -720,21 +757,6 @@ in from outside the browser are not taken (they have no path here yet).
 
 The **Drag and Drop** sample shows all of it: two lists that trade fruit, a
 note to drag around the form, and a list of dropped files.
-
-## Timer and CommonDialog
-
-Two Toolbox items are components: they sit on the form as a small tile at
-design time and are not shown when the program runs.
-
-- **Timer** raises `Timer1_Timer()` every `interval` milliseconds while
-  `enabled`. Set either from code to start, stop or change it. If a tick's
-  handler is still running (or waiting for a MsgBox), later ticks are
-  dropped rather than piling up.
-- **CommonDialog** shows the system dialogs as sheets on the running form:
-  `showOpen()` and `showSave()` return a path (also in `fileName`; `filter`
-  limits the kinds, e.g. `"image"`), `showColor()` returns a colour (also in
-  `color`), `showFont()` sets `fontName`, `fontSize`, `fontBold`,
-  `fontItalic` and `fontUnderline`. Each returns `null` when cancelled.
 
 ## Printing
 
@@ -751,33 +773,33 @@ design time and are not shown when the program runs.
   everything Wrench prints, in every window. Paper size is chosen in the
   browser's print dialog.
 - Printouts are always dark on white, whatever the desktop's theme.
-- From code, `Me.printForm()` prints the running form's client area as it
+- From code, `this.printForm()` prints the running form's client area as it
   looks at that moment — typed text and all.
-- The **Printer** object builds a document and prints it on `endDoc()`:
+- A **PrintDocument** is built in code, then **`Printer.print(doc)`** sends
+  it in one go:
 
   ```wren
-  Printer.fontSize = 24
-  Printer.fontBold = true
-  Printer.print("Shopping List")
-  Printer.fontBold = false
-  Printer.print("Milk")
-  Printer.newPage()
-  Printer.print("Page %(Printer.page)")
-  Printer.endDoc()
+  var doc = PrintDocument.new()
+  doc.font = Font.new("", 24).withBold(true)
+  doc.line("Shopping List")
+  doc.font = Font.new("", 14)
+  doc.line("Milk")
+  doc.pageBreak()
+  doc.line("Page %(doc.pageCount)")
+  Printer.print(doc)
   ```
 
-  Each `print(text)` is one line (a `\n` inside starts another; `print()` is
-  a blank line) in the font set when it was printed: `fontName`, `fontSize`,
-  `fontBold`, `fontItalic`, `fontUnderline` (the same fonts as the Font
-  property; `"code"` is monospace). `orientation` and `margin` start from
-  Print Setup. `newPage()` starts the next page, `page` is the page being
-  written, `killDoc()` throws the document away. `endDoc()` with nothing
-  printed does nothing. A document that is never ended is not printed when
-  the program ends — Output says so.
+  Each `line(text)` is one line (a `\n` inside starts another; `line()` is
+  a blank line) in the [Font](help://wren:desktop:Font) `doc.font` held
+  when it was added (the same faces as the Font property; `"code"` is
+  monospace). `pageBreak()` starts the next page and `pageCount` counts
+  them. `Printer.print(doc, {"orientation": "landscape", "margin":
+  "narrow"})` overrides Print Setup's page. A document with nothing on it
+  prints nothing.
 
 ## Keys, focus and Tab order
 
-- A **&** in a caption makes the next letter an access key: `&Save` shows
+- A **&** in a control's text makes the next letter an access key: `&Save` shows
   the S underlined, and Alt+S clicks the button. On a Label it moves the
   focus to the next control (turn **UseMnemonic** off to show `&` as
   written). `&&` is a plain `&`.
@@ -817,13 +839,13 @@ A PictureBox draws what code tells it to, VB6-style:
   pen is **ForeColor**. **DrawWidth** is the pen's width.
 - What you draw stays until `cls()`. The **Paint** event runs when the box
   first appears, when it is resized, and when code calls `refresh()` — the
-  place to redraw from scratch. A Timer that calls `Picture1.refresh()`
+  place to redraw from scratch. `Timer.every(50) { Picture1.refresh() }`
   animates it.
 - What one handler draws appears together when the handler finishes (or
   pauses in `Time.sleep`), so a repaint never flickers.
 - **Picture** shows a picture file behind the drawing.
-- `Now.hour`, `Now.minute`, `Now.second` (and `year`, `month`, `day`,
-  `weekday`) read the local date and time.
+- `Date.now()` reads the local date and time (`hour`, `minute`, `second`,
+  `year`, `month`, `day`, `weekday`).
 
 ## Make App
 
@@ -852,15 +874,16 @@ last form closes.
 ## Samples
 
 Title menu ▸ **New From Template…** opens a sample as a new project:
-**Hello** (a greeting), **Tip Calculator** (a total that follows what you
-type), **Stopwatch** (a Timer; Enter and Escape are its Default and Cancel
-buttons), **Reaction Test** (key and mouse events with arguments) and
-**Countdown** (InputBox, a Timer, and a Yes/No MsgBox), **Print Demo**
-(`Me.printForm()` and a two-page `Printer` document) and **Address Book**
-(two forms and a module: a list, a card shown modally to add or edit a
-contact, and the contacts saved in Documents so they are there next run),
-**Analog Clock** (a PictureBox's Paint draws the face, a Timer refreshes
-it), **Tic-Tac-Toe** (Lines draw the grid inside a PictureBox board,
+**Hello** (a greeting and a Dialog), **Bill Splitter** (people, line items
+and shared items, tax and tip, split to the cent; saved and opened with
+`Dialog.saveFile`/`openFile`), **Stopwatch** (`Timer.every`; Enter and
+Escape are its Default and Cancel buttons), **Reaction Test** (key and mouse
+events), **Countdown** (`Dialog.prompt`, `Timer.every`, and `Dialog.show`
+with buttons of its own), **Print Demo** (`this.printForm()` and a two-page
+`PrintDocument`) and **Address Book** (two forms and a module: a list, a
+card shown with `showDialog` to add or edit a contact, and the contacts
+saved in Documents so they are there next run), **Analog Clock** (a
+PictureBox's Paint draws the face, `Timer.every` refreshes it), **Tic-Tac-Toe** (Lines draw the grid inside a PictureBox board,
 nine Labels are the cells, a Shape frames the result) and **Resizable
 Notes** (resize the window: a Row toolbar stretches, the anchored notes
 grow, a Column keeps to the right edge, and Form_Resize reports the size),

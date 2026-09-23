@@ -10,8 +10,7 @@
 // Order: hosts are added in TabIndex order, so Tab walks the controls the way
 // the designer numbered them, and each host's z-index carries the z-order
 // (the document's control order) — the two no longer fight over DOM order.
-// Components (Timer, CommonDialog) are built for their values but never
-// placed. A control inside a container (GroupBox, PictureBox) is placed in
+// A control inside a container (GroupBox, PictureBox) is placed in
 // that container's host, in its frame: it moves, hides and clips with it,
 // and a disabled container makes everything in it inert (VB6). The
 // RadioButtons of one container are one native group. A Row or Column lays
@@ -74,6 +73,7 @@ export type RunInput =
       readonly shift: boolean;
       readonly ctrl: boolean;
       readonly alt: boolean;
+      readonly meta: boolean;
       readonly x: number;
       readonly y: number;
       readonly clientX: number;
@@ -122,7 +122,7 @@ export interface RunView {
   reachable(id: string): boolean;
   /** Give the form itself the focus (no control can take it). */
   focusForm(): void;
-  /** `Me.add(b)` / `Group1.add(b)`: place a control code made (or took off
+  /** `this.add(b)` / `Group1.add(b)`: place a control code made (or took off
    *  a form) on this form, in `parent` (null = the form), at its rect, on
    *  top of its siblings. */
   addControl(control: RunControl, parent: string | null): void;
@@ -141,11 +141,11 @@ export interface RunView {
   setDragGhost(ghost: DragGhost | null): void;
   /** AllowDrop: files from Filer can be dropped on the control ("" = the form). */
   setFileDrop(id: string, on: boolean): void;
-  /** zOrder: 0 in front of every control, 1 behind them all. */
+  /** bringToFront (0: in front of every control) / sendToBack (1: behind them all). */
   setZ(id: string, position: 0 | 1): void;
   setFormSize(width: number, height: number): void;
   setFormBackColor(color: string | null): void;
-  /** Me.printForm(): the client area as it looks now. */
+  /** this.printForm(): the client area as it looks now. */
   printForm(options: PrintOptions): void;
   /** Printer.endDoc(): print a finished Printer document. */
   printDocument(doc: PrinterDoc, options: PrintOptions): void;
@@ -183,7 +183,7 @@ export function buildRunView(doc: FormDoc): RunView {
     .w(doc.form.width)
     .h(doc.form.height)
     .clip()
-    // Its own stacking context: zOrder(1) gives a control a negative z-index,
+    // Its own stacking context: sendToBack gives a control a negative z-index,
     // which must stay above the form's background.
     .z(0)
     .tabIndex(-1)
@@ -198,7 +198,7 @@ export function buildRunView(doc: FormDoc): RunView {
   };
   let front = doc.controls.length;
   let back = -1;
-  /** Each placed control's z-index (document order, then zOrder calls). */
+  /** Each placed control's z-index (document order, then bringToFront / sendToBack). */
   const zs = new Map<string, number>();
 
   // Input bubbles from a control out through the containers around it: the
@@ -228,6 +228,7 @@ export function buildRunView(doc: FormDoc): RunView {
         shift: event.modifiers.shift,
         ctrl: event.modifiers.ctrl,
         alt: event.modifiers.alt,
+        meta: event.modifiers.meta,
         x: Math.round(event.clientX - bounds.left),
         y: Math.round(event.clientY - bounds.top),
         clientX: event.clientX,
@@ -334,7 +335,7 @@ export function buildRunView(doc: FormDoc): RunView {
       visible: spec.props.visible !== false,
     };
     controls.set(spec.id, control);
-    if (kind.visual) placed.push([hostFor(control, z, parent), parent]);
+    placed.push([hostFor(control, z, parent), parent]);
   }
   // Every host exists before any goes into its container's (a Row's or
   // Column's flow box, for their controls).
@@ -545,7 +546,6 @@ export function buildRunView(doc: FormDoc): RunView {
         sizes.set(spec.id, { width: control.rect.width, height: control.rect.height });
       const flow = flowOfControl({ ...spec, props: { ...spec.props, ...liveFlowProps(control) } });
       if (flow) flows.set(spec.id, flow);
-      if (!kind.visual) return;
       const host = hostFor(control, ++front, parent);
       frameOf(parent).child(host);
       followSize(spec.id, host);

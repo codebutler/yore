@@ -16,17 +16,16 @@ function loadProject(file: string): ProjectDoc {
   return parseProject(readFileSync(new URL(file, DIR), "utf8"));
 }
 
-/** A one-form sample's form (the F4/F5 samples are version-2 files: they
- *  also prove an old file still opens). */
+/** A one-form sample's form. */
 function load(file: string): FormDoc {
   return loadProject(file).forms[0]!.doc;
 }
 
 /** Boot a sample the way runtime.ts does, over an in-memory host. */
-function run(doc: FormDoc | ProjectDoc, answers: TestRunOptions = {}) {
+function run(doc: FormDoc | ProjectDoc, opts: TestRunOptions = {}) {
   const project: ProjectDoc =
     "forms" in doc ? doc : { ...parseProject(""), forms: [{ id: "f_1", doc }] };
-  return startTestRun(project, answers);
+  return startTestRun(project, opts);
 }
 
 test("every sample parses, and its prelude and code compile", async () => {
@@ -34,6 +33,7 @@ test("every sample parses, and its prelude and code compile", async () => {
   expect(files.sort()).toEqual([
     "address-book.wrench",
     "analog-clock.wrench",
+    "bill-splitter.wrench",
     "countdown.wrench",
     "drag-and-drop.wrench",
     "hello.wrench",
@@ -43,7 +43,6 @@ test("every sample parses, and its prelude and code compile", async () => {
     "resizable-notes.wrench",
     "stopwatch.wrench",
     "tic-tac-toe.wrench",
-    "tip-calculator.wrench",
   ]);
   // The gallery lists exactly the committed samples.
   const { SAMPLES } = await import("./sample-catalog.ts");
@@ -56,76 +55,147 @@ test("every sample parses, and its prelude and code compile", async () => {
 });
 
 describe("Hello", () => {
-  test("Label + TextBox + Button; a click greets in the label and a MsgBox", async () => {
+  test("Label + TextBox + Button; a click greets in the label and a Dialog.alert", async () => {
     const doc = load("hello.wrench");
     expect(doc.controls.map((c) => c.type)).toEqual(["label", "textbox", "button"]);
     const sample = await run(doc);
     sample.type("NameText", "text", "Ada");
     await sample.fire("HelloButton", "Click");
-    expect(sample.get("Greeting", "caption")).toBe("Hello, Ada!");
+    expect(sample.get("Greeting", "text")).toBe("Hello, Ada!");
     expect(sample.messages).toEqual(["Hello, Ada!"]);
     sample.vm.dispose();
   });
 });
 
-describe("Tip Calculator", () => {
-  test("the total follows the bill and tip, on load, on change and on Calculate", async () => {
-    const sample = await run(load("tip-calculator.wrench"));
-    expect(sample.get("TotalLabel", "caption")).toBe("Total: $46.00");
-    sample.type("BillText", "text", "100");
-    await sample.fire("BillText", "Change");
-    expect(sample.get("TotalLabel", "caption")).toBe("Total: $115.00");
-    sample.type("TipText", "text", "20.5");
-    await sample.fire("CalcButton", "Click");
-    expect(sample.get("TotalLabel", "caption")).toBe("Total: $120.50");
-    sample.type("TipText", "text", "lots");
-    await sample.fire("TipText", "Change");
-    expect(sample.get("TotalLabel", "caption")).toBe("Enter a bill and a tip.");
+describe("Bill Splitter", () => {
+  test("people, items, tax and tip; totals add up; save, new, open, copy", async () => {
+    const files = new Map<string, string>();
+    const PATH = "/Home/Documents/Dinner.json";
+    const sample = await run(loadProject("bill-splitter.wrench"), {
+      files,
+      answers: [PATH, "New Bill", PATH],
+    });
+    const totals = () => String(sample.get("Totals", "items")).split("\n");
+    const cents = (row: string) => Math.round(Number(row.replace(/^.*\$/, "")) * 100);
+    const grand = () => cents(String(sample.get("Summary", "text")));
+    // The example dinner: three people, three items, 8.875% tax, 18% tip.
+    expect(totals()).toEqual(["Ada: $30.45", "Grace: $30.45", "Linus: $24.74"]);
+    expect(sample.get("Summary", "text")).toBe(
+      "Items $67.50  ·  Tax $5.99  ·  Tip $12.15  ·  Total $85.64",
+    );
+    expect(totals().reduce((a, r) => a + cents(r), 0)).toBe(grand());
+
+    // Enter in the name box adds a person, and preventDefault keeps the
+    // Enter out of the text (the held key's serial is reported).
+    sample.type("PersonName", "text", "Katherine");
+    await sample.fire("PersonName", "KeyDown", { key: "Enter", serial: 41 });
+    expect(sample.prevented).toEqual([41]);
+    expect(totals()).toHaveLength(4);
+    expect(sample.get("PersonName", "text")).toBe("");
+
+    // A shared cake, then a fixed split that doesn't add up is refused.
+    sample.type("ItemName", "text", "Cake");
+    sample.type("ItemAmount", "text", "12");
+    await sample.fire("AddItemButton", "Click");
+    expect(String(sample.get("Items", "items")).split("\n").at(-1)).toBe(
+      "Cake — $12.00 — everyone",
+    );
+    sample.type("ItemName", "text", "Cab");
+    sample.type("ItemAmount", "text", "20");
+    sample.type("SplitMode", "selectedIndex", 3);
+    await sample.fire("SplitMode", "Change");
+    expect(sample.get("SplitParts", "enabled")).toBe(true);
+    sample.type("SplitParts", "text", "5, 5, 5, 4");
+    await sample.fire("AddItemButton", "Click");
+    expect(sample.get("Status", "text")).toBe(
+      "Fixed amounts for Cab add up to $19.00, not $20.00.",
+    );
+    sample.type("SplitParts", "text", "5, 5, 5, 5");
+    await sample.fire("AddItemButton", "Click");
+    expect(sample.get("Status", "text")).toBe("");
+
+    // 20% after tax: one shared handler hears the radio and the check box.
+    sample.type("Tip18", "value", false);
+    sample.type("Tip20", "value", true);
+    await sample.fire("Tip20", "Click");
+    sample.type("TipAfterTax", "value", true);
+    await sample.fire("TipAfterTax", "Click");
+    expect(String(sample.get("Summary", "text"))).toContain("Items $99.50");
+    // 20% of 99.50 + 8.83 tax = 21.666 → $21.67.
+    expect(String(sample.get("Summary", "text"))).toContain("Tip $21.67");
+    expect(totals().reduce((a, r) => a + cents(r), 0)).toBe(grand());
+
+    // Copy, save, start over, open it again.
+    await sample.fire("CopyButton", "Click");
+    expect(sample.clipboard.text.split("\n").at(-1)).toBe(
+      `Total ${String(sample.get("Summary", "text")).replace(/^.*Total /, "")}`,
+    );
+    const before = totals();
+    await sample.fire("SaveButton", "Click");
+    expect(JSON.parse(files.get(PATH)!).people).toEqual(["Ada", "Grace", "Linus", "Katherine"]);
+    await sample.fire("NewButton", "Click");
+    expect(sample.get("Totals", "items")).toBe("");
+    expect(sample.get("Status", "text")).toBe("Add the people who are paying.");
+    await sample.fire("OpenButton", "Click");
+    expect(totals()).toEqual(before);
+    expect(sample.get("Tip20", "value")).toBe(true);
+    expect(sample.get("TipAfterTax", "value")).toBe(true);
+    expect(sample.get("Status", "text")).toBe(`Opened ${PATH}.`);
+    expect(sample.messages).toContain(
+      "Start a new bill? This one is not kept unless you saved it.",
+    );
     expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
   });
 });
 
 describe("Stopwatch", () => {
-  test("Start arms the Timer, each tick counts a tenth, Reset zeroes", async () => {
+  test("Start runs a Timer.every, each tick counts a tenth, Reset zeroes", async () => {
     const sample = await run(load("stopwatch.wrench"));
     expect(sample.get("StartButton", "default")).toBe(true);
     expect(sample.get("ResetButton", "cancel")).toBe(true);
+    const [tick] = sample.timers();
+    expect(tick).toMatchObject({ kind: "every", ms: 100, enabled: false, formId: "f_1" });
     await sample.fire("StartButton", "Click");
-    expect(sample.get("Tick", "enabled")).toBe(true);
-    expect(sample.get("StartButton", "caption")).toBe("&Stop");
-    for (let i = 0; i < 12; i++) await sample.fire("Tick", "Timer");
-    expect(sample.get("Display", "caption")).toBe("1.2");
+    expect(tick!.enabled).toBe(true);
+    expect(sample.get("StartButton", "text")).toBe("&Stop");
+    for (let i = 0; i < 12; i++) await sample.tick(tick!.id);
+    expect(sample.get("Display", "text")).toBe("1.2");
     await sample.fire("StartButton", "Click");
-    expect(sample.get("Tick", "enabled")).toBe(false);
+    expect(tick!.enabled).toBe(false);
     await sample.fire("ResetButton", "Click");
-    expect(sample.get("Display", "caption")).toBe("0.0");
+    expect(sample.get("Display", "text")).toBe("0.0");
     expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
   });
 });
 
 describe("Reaction Test", () => {
-  test("mouse and key events carry their arguments", async () => {
+  test("a Timer.after turns the light green; mouse and key events carry their values", async () => {
     const sample = await run(load("reaction-test.wrench"));
-    // Reacting before green is too soon.
+    // Reacting before green is too soon (and cancels the timer).
     await sample.fire("StartButton", "Click");
     expect(sample.get("StartButton", "enabled")).toBe(false);
-    await sample.fire("Light", "MouseDown", [1, 0, 12, 34]);
-    expect(sample.get("Result", "caption")).toBe("Too soon!");
-    // Green, then a click: the handler saw x/y.
+    expect(sample.timers()).toHaveLength(1);
+    const click = { button: "left", x: 12, y: 34 };
+    await sample.fire("Light", "MouseDown", click);
+    expect(sample.get("Result", "text")).toBe("Too soon!");
+    expect(sample.timers()).toHaveLength(0);
+    // Green, then a click: the handler saw the button and x/y.
     await sample.fire("StartButton", "Click");
-    await sample.fire("Delay", "Timer");
+    const go = sample.timers()[0]!;
+    expect(go.kind).toBe("after");
+    await sample.tick(go.id);
     expect(sample.get("Light", "backColor")).toBe("#00ff00");
-    await sample.fire("Light", "MouseDown", [1, 0, 12, 34]);
-    expect(String(sample.get("Result", "caption"))).toMatch(/^\d+ ms \(click at 12, 34\)$/);
-    // Green, then Space (keyCode 32) through Form_KeyDown; other keys do nothing.
+    await sample.fire("Light", "MouseDown", click);
+    expect(String(sample.get("Result", "text"))).toMatch(/^\d+ ms \(left click at 12, 34\)$/);
+    // Green, then Space (e.key " ") through Form_KeyDown; other keys do nothing.
     await sample.fire("StartButton", "Click");
-    await sample.fire("Delay", "Timer");
-    await sample.fire("Form", "KeyDown", [65, 0]);
+    await sample.tick(sample.timers()[0]!.id);
+    await sample.fire("Form", "KeyDown", { key: "a" });
     expect(sample.get("Light", "backColor")).toBe("#00ff00");
-    await sample.fire("Form", "KeyDown", [32, 0]);
-    expect(String(sample.get("Result", "caption"))).toMatch(/ms \(Space\)$/);
+    await sample.fire("Form", "KeyDown", { key: " " });
+    expect(String(sample.get("Result", "text"))).toMatch(/ms \(Space\)$/);
     expect(sample.get("StartButton", "enabled")).toBe(true);
     expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
@@ -133,19 +203,18 @@ describe("Reaction Test", () => {
 });
 
 describe("Countdown", () => {
-  test("InputBox sets the count, the Timer counts down, MsgBox answers go again", async () => {
+  test("Dialog.prompt sets the count, Timer.every counts down, Dialog.show's answer goes again", async () => {
     const sample = await run(load("countdown.wrench"), {
-      inputbox: ["2", "abc", null],
-      msgbox: ["yes"],
+      answers: ["2", "Again", "abc", null, null],
     });
     await sample.fire("StartButton", "Click");
-    expect(sample.get("Display", "caption")).toBe("2");
-    expect(sample.get("Tick", "enabled")).toBe(true);
-    await sample.fire("Tick", "Timer");
-    expect(sample.get("Display", "caption")).toBe("1");
-    // Time's up → MsgBox (answered Yes) → asks again (answered "abc") → warns.
-    await sample.fire("Tick", "Timer");
-    expect(sample.get("Tick", "enabled")).toBe(false);
+    expect(sample.get("Display", "text")).toBe("2");
+    const tick = sample.timers()[0]!;
+    await sample.tick(tick.id);
+    expect(sample.get("Display", "text")).toBe("1");
+    // Time's up → Dialog.show (answered Again) → asks again (answered "abc") → warns.
+    await sample.tick(tick.id);
+    expect(sample.timers()).toHaveLength(0);
     expect(sample.messages).toEqual([
       "? How many seconds?",
       "Time's up! Again?",
@@ -154,7 +223,7 @@ describe("Countdown", () => {
     ]);
     // Cancel (null) does nothing.
     await sample.fire("StartButton", "Click");
-    expect(sample.get("Tick", "enabled")).toBe(false);
+    expect(sample.timers()).toHaveLength(0);
     expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
   });
@@ -163,17 +232,16 @@ describe("Countdown", () => {
 describe("Address Book", () => {
   const FILE = "/Home/Documents/Address Book.json";
 
-  test("two forms and a module; Add shows the card modally; contacts persist across runs", async () => {
+  test("two forms and a module; Add shows the card as a dialog; contacts persist across runs", async () => {
     const project = loadProject("address-book.wrench");
-    // A version-3 file on disk (the "old project opens" fixture), read as 4.
-    expect(project.version).toBe(4);
     expect(project.forms.map((f) => f.doc.form.name)).toEqual(["Book", "Card"]);
     expect(project.modules.map((m) => m.name)).toEqual(["Contacts"]);
     const files = new Map<string, string>();
     const first = await run(project, { files });
     expect(first.shown()).toEqual(["Book"]);
-    expect(first.get("Status", "caption")).toBe("0 contacts");
-    // Add: the card opens modally; the user types and presses OK.
+    expect(first.get("Status", "text")).toBe("0 contacts");
+    // Add: the card is a dialog (showDialog); the user types and presses OK,
+    // and close(contact) hands the contact back.
     const add = (name: string, phone: string) => {
       first.modalDo(() => {
         first.type("NameText", "text", name);
@@ -186,8 +254,8 @@ describe("Address Book", () => {
     expect(await add("Ada Lovelace", "555-0199")).toBe(0);
     expect(first.shown()).toEqual(["Book"]);
     // Sorted by the module; saved to Documents.
-    expect(first.get("Names", "list")).toBe("Ada Lovelace\nGrace Hopper");
-    expect(first.get("Status", "caption")).toBe("2 contacts");
+    expect(first.get("Names", "items")).toBe("Ada Lovelace\nGrace Hopper");
+    expect(first.get("Status", "text")).toBe("2 contacts");
     expect(JSON.parse(files.get(FILE)!)).toEqual([
       { name: "Ada Lovelace", phone: "555-0199", email: "" },
       { name: "Grace Hopper", phone: "555-0100", email: "" },
@@ -197,14 +265,15 @@ describe("Address Book", () => {
     first.modal("CancelButton", "Click");
     await first.fire("AddButton", "Click");
     expect(first.messages).toContain("A contact needs a name.");
-    expect(first.get("Status", "caption")).toBe("2 contacts");
+    expect(first.loaded()).toEqual(["Book"]);
+    expect(first.get("Status", "text")).toBe("2 contacts");
     expect(first.vm.errors()).toEqual([]);
     first.vm.dispose();
 
     // A new run reads the file back; Edit and Delete work on the selection.
-    const second = await run(project, { files, msgbox: ["yes"] });
-    expect(second.get("Names", "list")).toBe("Ada Lovelace\nGrace Hopper");
-    second.type("Names", "listIndex", 1);
+    const second = await run(project, { files, answers: ["Delete"] });
+    expect(second.get("Names", "items")).toBe("Ada Lovelace\nGrace Hopper");
+    second.type("Names", "selectedIndex", 1);
     second.modalDo(() => second.type("EmailText", "text", "grace@navy.mil"));
     second.modal("OkButton", "Click");
     await second.fire("EditButton", "Click");
@@ -213,10 +282,10 @@ describe("Address Book", () => {
       phone: "555-0100",
       email: "grace@navy.mil",
     });
-    second.type("Names", "listIndex", 0);
+    second.type("Names", "selectedIndex", 0);
     await second.fire("DeleteButton", "Click");
     expect(second.messages).toContain("Delete Ada Lovelace?");
-    expect(second.get("Names", "list")).toBe("Grace Hopper");
+    expect(second.get("Names", "items")).toBe("Grace Hopper");
     expect(JSON.parse(files.get(FILE)!).map((c: { name: string }) => c.name)).toEqual([
       "Grace Hopper",
     ]);
@@ -230,7 +299,7 @@ describe("Print Demo", () => {
     const sample = await run(load("print-demo.wrench"));
     await sample.fire("PrintFormButton", "Click");
     expect(sample.calls).toEqual([["f_1", "printForm", []]]);
-    expect(sample.get("Status", "caption")).toBe("Sent the form to the printer.");
+    expect(sample.get("Status", "text")).toBe("Sent the form to the printer.");
 
     sample.type("NotesText", "text", "Milk\n  Eggs \n\nTea");
     await sample.fire("PrintListButton", "Click");
@@ -242,16 +311,15 @@ describe("Print Demo", () => {
     ]);
     expect(doc!.pages[0]![0]!.font).toMatchObject({ fontSize: 28, fontBold: true });
     expect(doc!.pages[1]![0]!.font).toMatchObject({ fontName: "code", fontItalic: true });
-    expect(sample.get("Status", "caption")).toBe("Printed 3 items on 2 pages.");
+    expect(sample.get("Status", "text")).toBe("Printed 3 items on 2 pages.");
     expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
   });
 });
 
 describe("Analog Clock", () => {
-  test("Paint draws the face, 60 ticks and three hands at the time Now reads", async () => {
+  test("Paint draws the face, 60 ticks and three hands at the time Date.now() reads", async () => {
     const project = loadProject("analog-clock.wrench");
-    expect(project.version).toBe(4);
     const sample = await run(project);
     const painted = await sample.fire("Face", "Paint");
     expect([painted, sample.vm.errors()]).toEqual([0, []]);
@@ -261,14 +329,17 @@ describe("Analog Clock", () => {
     expect(kinds.filter((k) => k === "line")).toHaveLength(63);
     expect(kinds.filter((k) => k === "circle")).toHaveLength(2);
     // The harness's clock reads 10:08:30; the second hand points straight down.
-    expect(sample.get("Digital", "caption")).toBe("10:08:30");
+    expect(sample.get("Digital", "text")).toBe("10:08:30");
     const second = drawing.ops.filter((op) => op.kind === "line").at(-1)!;
     if (second.kind !== "line") throw new Error("not a line");
     expect(second.color).toBe("#ff0000");
     expect(Math.round(second.to[0])).toBe(120);
     expect(second.to[1]).toBeGreaterThan(200);
-    // The Timer asks for a repaint (refresh), which the window turns into Paint.
-    expect(await sample.fire("Tick", "Timer")).toBe(0);
+    // Form_Load's Timer.every asks the PictureBox to repaint once a second.
+    const [tick] = sample.timers();
+    expect(tick).toMatchObject({ kind: "every", ms: 1000, enabled: true, formId: "f_1" });
+    expect(await sample.tick(tick!.id)).toBe(0);
+    expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
   });
 });
@@ -282,17 +353,17 @@ describe("Tic-Tac-Toe", () => {
       ...Array(4).fill("line"),
     ]);
     const sample = await run(project);
-    expect(sample.get("Status", "caption")).toBe("X to move");
+    expect(sample.get("Status", "text")).toBe("X to move");
     for (const cell of [0, 3, 1, 4, 2]) expect(await sample.fire(`Cell${cell}`, "Click")).toBe(0);
-    expect(sample.get("Cell0", "caption")).toBe("X");
-    expect(sample.get("Cell3", "caption")).toBe("O");
-    expect(sample.get("Status", "caption")).toBe("X wins!");
+    expect(sample.get("Cell0", "text")).toBe("X");
+    expect(sample.get("Cell3", "text")).toBe("O");
+    expect(sample.get("Status", "text")).toBe("X wins!");
     expect(sample.get("Banner", "borderColor")).toBe("#ff0000");
     // Clicking after the game is over does nothing; New Game clears it.
     await sample.fire("Cell8", "Click");
-    expect(sample.get("Cell8", "caption")).toBe("");
+    expect(sample.get("Cell8", "text")).toBe("");
     await sample.fire("NewButton", "Click");
-    expect(sample.get("Cell0", "caption")).toBe("");
+    expect(sample.get("Cell0", "text")).toBe("");
     expect(sample.get("Banner", "borderColor")).toBeNull();
     sample.vm.dispose();
   });
@@ -308,24 +379,27 @@ describe("Resizable Notes", () => {
     expect(controls.find((c) => c.name === "Body")!.props.anchor).toBe("top bottom left right");
     const sample = await run(project);
     expect(await sample.fire("Form", "Resize")).toBe(0);
-    expect(sample.get("SizeLabel", "caption")).toBe("480 x 320");
+    expect(sample.get("SizeLabel", "text")).toBe("480 x 320");
     sample.type("Body", "text", "one two  three");
     await sample.fire("Body", "Change");
-    expect(sample.get("Count", "caption")).toBe("3 words");
+    expect(sample.get("Count", "text")).toBe("3 words");
+    // Code setting Body.text raises no Change; the buttons count words themselves.
     await sample.fire("UpperButton", "Click");
     expect(sample.get("Body", "text")).toBe("ONE TWO  THREE");
     await sample.fire("LowerButton", "Click");
     expect(sample.get("Body", "text")).toBe("one two  three");
-    expect(sample.get("History", "list")).toBe("UPPER\nlower");
+    expect(sample.get("History", "items")).toBe("UPPER\nlower");
+    await sample.fire("NewButton", "Click");
+    expect(sample.get("Count", "text")).toBe("0 words");
     await sample.fire("ClearButton", "Click");
-    expect(sample.get("History", "list")).toBe("");
+    expect(sample.get("History", "items")).toBe("");
     sample.vm.dispose();
   });
 
   test("menus: File (shortcuts, Recent made in code), a checked View item, a popup Edit", async () => {
     const files = new Map([["/Home/Documents/Todo.txt", "buy milk"]]);
     const project = loadProject("resizable-notes.wrench");
-    const sample = await run(project, { files, inputbox: ["/Home/Documents/Todo.txt"] });
+    const sample = await run(project, { files, answers: ["/Home/Documents/Todo.txt"] });
     const rows = () => sample.menuRows();
     const sub = (label: string) =>
       (rows().find((r) => r.label === label)!.items as () => ReturnType<typeof rows>)();
@@ -359,7 +433,7 @@ describe("Resizable Notes", () => {
     expect(sample.get("Count", "visible")).toBe(false);
     expect(sub("View")[0]!.current).toBeUndefined();
     // Right-click pops up the hidden Edit menu; its two case items share one handler.
-    expect(await sample.fire("Form", "MouseUp", [2, 0, 10, 10])).toBe(0);
+    expect(await sample.fire("Form", "MouseUp", { button: "right", x: 10, y: 10 })).toBe(0);
     expect(sample.popups.at(-1)![1]).toEqual(["mn_upper", "mn_lower", "mn_sep3", "mn_clear"]);
     expect(await sample.menu("EditUpper")).toBe(0);
     expect(sample.get("Body", "text")).toBe("BUY MILK AND EGGS");
@@ -378,10 +452,10 @@ describe("Minesweeper", () => {
     // Laid out 26 px apart, and visible as made.
     expect([sample.get(cells[10]!, "left"), sample.get(cells[10]!, "top")]).toEqual([36, 106]);
     expect(sample.get(cells[80]!, "visible")).toBe(true);
-    expect(sample.get("Mines", "caption")).toBe("Mines: 10");
+    expect(sample.get("Mines", "text")).toBe("Mines: 10");
     await sample.fire(cells[40]!, "Click");
     expect(sample.get(cells[40]!, "enabled")).toBe(false);
-    expect(sample.get(cells[40]!, "caption")).not.toBe("*");
+    expect(sample.get(cells[40]!, "text")).not.toBe("*");
     expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
   });
@@ -391,23 +465,23 @@ describe("Minesweeper", () => {
     const cells = sample.controls("Minesweeper", "cells");
     await sample.fire(cells[0]!, "Click");
     const closed = cells.filter((id) => sample.get(id, "enabled") === true);
-    // MouseDown(button, shift bits, x, y): the right button.
-    await sample.fire(closed[0]!, "MouseDown", [2, 0, 3, 3]);
-    expect(sample.get(closed[0]!, "caption")).toBe("F");
-    expect(sample.get("Mines", "caption")).toBe("Mines: 9");
-    // The Click that follows the flagging press is swallowed.
-    await sample.fire(closed[0]!, "Click");
+    // A right press flags; its preventDefault() swallows the Click the
+    // same press makes (the Click carries its press's serial).
+    await sample.fire(closed[0]!, "MouseDown", { button: "right", x: 3, y: 3, serial: 1 });
+    expect(sample.get(closed[0]!, "text")).toBe("F");
+    expect(sample.get("Mines", "text")).toBe("Mines: 9");
+    await sample.fire(closed[0]!, "Click", { press: 1 });
     expect(sample.get(closed[0]!, "enabled")).toBe(true);
     // Shift + left button takes the flag back.
-    await sample.fire(closed[0]!, "MouseDown", [1, 1, 3, 3]);
-    await sample.fire(closed[0]!, "Click");
-    expect(sample.get("Mines", "caption")).toBe("Mines: 10");
+    await sample.fire(closed[0]!, "MouseDown", { button: "left", shift: true, serial: 2 });
+    await sample.fire(closed[0]!, "Click", { press: 2 });
+    expect(sample.get("Mines", "text")).toBe("Mines: 10");
     for (const id of closed) {
       if (sample.get(id, "enabled") !== true) continue;
       await sample.fire(id, "Click");
-      if (String(sample.get("Status", "caption")).startsWith("Boom")) break;
+      if (String(sample.get("Status", "text")).startsWith("Boom")) break;
     }
-    expect(sample.get("Status", "caption")).toBe("Boom! Click New Game to try again.");
+    expect(sample.get("Status", "text")).toBe("Boom! Click New Game to try again.");
     expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
   });
@@ -423,7 +497,7 @@ describe("Minesweeper", () => {
     const sample = await run(project);
     await sample.fire("Expert", "Click");
     expect(sample.controls("Minesweeper", "cells")).toHaveLength(225);
-    expect(sample.get("Mines", "caption")).toBe("Mines: 40");
+    expect(sample.get("Mines", "text")).toBe("Mines: 40");
     expect(sample.get("Expert", "fontBold")).toBe(true);
     expect(sample.get("Beginner", "fontBold")).toBe(false);
     await sample.fire("Intermediate", "Click");
@@ -451,33 +525,31 @@ describe("Drag and Drop", () => {
       source: string | null,
       target: string | null,
       extra: Record<string, unknown> = {},
-    ) => [
-      {
-        drag_: kind,
-        serial,
-        source: source === null ? null : ref(source),
-        target: target === null ? null : at(target),
-        x: 300,
-        y: 250,
-        ...extra,
-      },
-    ];
+    ) => ({
+      drag_: kind,
+      serial,
+      source: source === null ? null : ref(source),
+      target: target === null ? null : at(target),
+      x: 300,
+      y: 250,
+      ...extra,
+    });
     // Banana, pressed and dragged into the Basket.
-    sample.type("Fruit", "listIndex", 1);
+    sample.type("Fruit", "selectedIndex", 1);
     await sample.fire("Fruit", "DragStart", ev("start", 1, "Fruit", null));
     await sample.fire("Basket", "DragOver", ev("over", 1, "Fruit", "Basket", { state: "enter" }));
     expect(sample.drags.at(-1)).toEqual(["accept", 1, true]);
     expect(sample.get("Basket", "backColor")).toBe("#fff3b0");
-    expect(sample.get("Status", "caption")).toBe("Drop Banana in Basket");
+    expect(sample.get("Status", "text")).toBe("Drop Banana in Basket");
     await sample.fire("Basket", "Drop", ev("drop", 1, "Fruit", "Basket"));
     await sample.fire("Fruit", "DragEnd", ev("end", 1, "Fruit", null));
     expect(sample.get("Basket", "backColor")).toBe(null);
-    expect(sample.get("Basket", "list")).toBe("Banana");
-    expect(sample.get("Fruit", "list")).toBe("Apple\nCherry\nGrape\nMango\nPear");
-    expect(sample.get("Status", "caption")).toBe("Moved Banana to Basket");
+    expect(sample.get("Basket", "items")).toBe("Banana");
+    expect(sample.get("Fruit", "items")).toBe("Apple\nCherry\nGrape\nMango\nPear");
+    expect(sample.get("Status", "text")).toBe("Moved Banana to Basket");
     // Apple back over its own list, then let go over the form: neither
     // accepts it, so it stays put.
-    sample.type("Fruit", "listIndex", 0);
+    sample.type("Fruit", "selectedIndex", 0);
     await sample.fire("Fruit", "DragStart", ev("start", 2, "Fruit", null));
     await sample.fire("Fruit", "DragOver", ev("over", 2, "Fruit", "Fruit", { state: "enter" }));
     expect(sample.drags.at(-1)).toEqual(["accept", 2, false]);
@@ -485,7 +557,7 @@ describe("Drag and Drop", () => {
     expect(sample.drags.at(-1)).toEqual(["accept", 2, false]);
     await sample.fire("Form", "Drop", ev("drop", 2, "Fruit", "Form"));
     await sample.fire("Fruit", "DragEnd", ev("end", 2, "Fruit", null));
-    expect(sample.get("Fruit", "list")).toBe("Apple\nCherry\nGrape\nMango\nPear");
+    expect(sample.get("Fruit", "items")).toBe("Apple\nCherry\nGrape\nMango\nPear");
     // The note: a list does not accept it, the form does.
     await sample.fire("Basket", "DragOver", ev("over", 3, "Sticker", "Basket", { state: "enter" }));
     expect(sample.drags.at(-1)).toEqual(["accept", 3, false]);
@@ -496,13 +568,13 @@ describe("Drag and Drop", () => {
     const files = (target: string, paths: string[]) =>
       ev("drop", 4, null, target, { x: 1, y: 1, paths });
     await sample.fire("Form", "Drop", files("Form", ["/Home/Documents/a.txt", "/Home/b.png"]));
-    expect(sample.get("Files", "list")).toBe("/Home/Documents/a.txt\n/Home/b.png");
-    expect(sample.get("Status", "caption")).toBe("2 files dropped");
+    expect(sample.get("Files", "items")).toBe("/Home/Documents/a.txt\n/Home/b.png");
+    expect(sample.get("Status", "text")).toBe("2 files dropped");
     await sample.fire("Files", "Drop", files("Files", ["/Home/c.txt"]));
-    expect(sample.get("Status", "caption")).toBe("1 file dropped");
+    expect(sample.get("Status", "text")).toBe("1 file dropped");
     await sample.fire("Basket", "Drop", files("Basket", ["/Home/d.txt"]));
-    expect(sample.get("Basket", "list")).toBe("Banana");
-    expect(sample.get("Files", "list")).toBe(
+    expect(sample.get("Basket", "items")).toBe("Banana");
+    expect(sample.get("Files", "items")).toBe(
       "/Home/Documents/a.txt\n/Home/b.png\n/Home/c.txt\n/Home/d.txt",
     );
     expect(sample.vm.errors()).toEqual([]);

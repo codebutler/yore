@@ -11,7 +11,11 @@
 //   VFS, Clipboard — generated from binding descriptors (stdlib/vfs.ts,
 //                    stdlib/clipboard.ts; implementations in *.host.ts). See
 //                    js/wren/bindings/ and docs/wren/SIGNATURES.md.
-//   Dialog         — alert/confirm/prompt, suspends the fiber
+//   Dialog         — alert/confirm/prompt/show, openFile/saveFile,
+//                    pickColor/pickFont (generated: stdlib/dialog.ts)
+//   Font           — an immutable font value (font.wren)
+//   Timer          — every/after a block (generated: stdlib/timer.ts)
+//   Date           — Date.now(), the local date in one call (stdlib/date.ts)
 //   Time           — now (epoch ms), sleep (suspends the fiber)
 //   App            — list/launch/activate/quit/show/hide/windows + tell —
 //                    cross-app automation. See docs/cross-app-scripting.md.
@@ -36,7 +40,10 @@
 // script that opts in.
 
 import { hostSource } from "./host-source.ts";
-import { alertDialog, confirmDialog, promptDialog } from "../dialog.ts";
+import { dialogHost } from "./stdlib/dialog.host.ts";
+import { dateHost } from "./stdlib/date.host.ts";
+import { createTimers } from "./stdlib/timer.host.ts";
+import { desktopEnvironment } from "../ui-environment.ts";
 import * as registry from "../app-registry.ts";
 import { activateWindow } from "../window-manager/index.ts";
 import { restoreWindow } from "../window-actions.ts";
@@ -52,6 +59,8 @@ import { createScriptPermissionGate } from "../scripting/permissions.ts";
 import { STDLIB_FILES } from "./stdlib-files.ts";
 import { readLocalStorage } from "../../sdk/platform/storage.ts";
 import { bindHost, type HostBindings } from "./bindings/dispatch.ts";
+import type { ServiceBinding } from "./bindings/define.ts";
+import type { VMHosts } from "./types.ts";
 import { bindingRuntimeSource, debugDump, emitWren } from "./bindings/emit-wren.ts";
 import { STDLIB_SERVICES } from "./stdlib/services.ts";
 import { vfsHost } from "./stdlib/vfs.host.ts";
@@ -256,28 +265,6 @@ export function stdlibMethods(opts: { vmRef?: VmRefLike } = {}) {
     ...appMethods(),
     ...busMethods(opts.vmRef),
 
-    // Script dialogs stay centered screen modals: a Wren script runs from a
-    // droplet, the scripting subsystem or an editor's Run, and the stdlib has
-    // no window to attribute the question to.
-    "dialog.alert": async (json: string) => {
-      const { message, title } = JSON.parse(json);
-      await alertDialog(message, title ? { title } : undefined);
-      return JSON.stringify(null);
-    },
-    "dialog.confirm": async (json: string) => {
-      const { message, title } = JSON.parse(json);
-      const ok = await confirmDialog(message, title ? { title } : undefined);
-      return JSON.stringify(!!ok);
-    },
-    "dialog.prompt": async (json: string) => {
-      const { message, default: def, title } = JSON.parse(json);
-      const opts: { defaultValue?: string; title?: string } = {};
-      if (def != null) opts.defaultValue = def;
-      if (title) opts.title = title;
-      const r = await promptDialog(message, Object.keys(opts).length ? opts : undefined);
-      return JSON.stringify(r);
-    },
-
     "time.now": async () => JSON.stringify(Date.now()),
     "time.sleep": async (json: string) => {
       const ms = JSON.parse(json);
@@ -290,12 +277,32 @@ export function stdlibMethods(opts: { vmRef?: VmRefLike } = {}) {
 /** The descriptor-generated services' host methods for one VM (JSON and
  *  binary), from the same descriptors `loadStdlibSource` emits the Wren
  *  classes from. Disposed with the VM. */
-export function stdlibBindings(opts: { vmRef?: VmRefLike } = {}): HostBindings {
+export function stdlibBindings(opts: { vmRef?: VmRefLike; hosts?: VMHosts } = {}): HostBindings {
   const vmRef = opts.vmRef;
-  const bindings = bindHost([vfsHost, clipboardHost], {
+  const own = opts.hosts?.bindings ?? [];
+  const replaced = new Set(own.map((b) => b.desc.name));
+  const timers = createTimers({
+    setTimeout: (fn, ms) => setTimeout(fn, ms) as unknown as number,
+    clearTimeout: (id) => clearTimeout(id),
+  });
+  const defaults: readonly ServiceBinding[] = [
+    vfsHost,
+    clipboardHost,
+    // Script dialogs stay centered screen modals: a Wren script runs from
+    // a droplet, the scripting subsystem or an editor's Run, and the
+    // stdlib has no window to attribute the question to.
+    dialogHost({ parent: () => null, environment: desktopEnvironment }),
+    timers.binding,
+    dateHost(),
+  ];
+  const bindings = bindHost([...defaults.filter((b) => !replaced.has(b.desc.name)), ...own], {
     ...(vmRef ? { interpretLibrary: (src: string) => vmRef.interpretLibrary!(src) } : {}),
+    ...(opts.hosts?.callbacks ? { callbacks: opts.hosts.callbacks } : {}),
     onWarn: (e) => console.warn("[wren-bindings] callback failed:", e),
   });
-  vmRef?.disposers.push(() => bindings.dispose());
+  vmRef?.disposers.push(() => {
+    timers.cancelAll();
+    bindings.dispose();
+  });
   return bindings;
 }

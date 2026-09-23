@@ -485,7 +485,7 @@ export const FORM_OBJECT = "Form";
 export interface EventObject {
   readonly name: string;
   readonly events: readonly string[];
-  /** Each event's argument names (`KeyDown` → keyCode, shift); a new stub
+  /** Each event's argument names (`KeyDown` → e); a new stub
    *  declares them. Absent means none. */
   readonly params?: Readonly<Record<string, readonly string[]>>;
 }
@@ -535,6 +535,46 @@ export function generalMembers(
   if (!cls) return [];
   const handlers = handlersFor(o, formName, objects);
   return cls.members.filter((m) => handlers.get(m.name)?.member !== m);
+}
+
+/** A method shaped like a handler that nothing will ever call (M1.1): named
+ *  `<X>_<Event>` where Event is an event some object has, but X is neither
+ *  an object on this form nor `Form`, and no control's Events row or menu
+ *  item's Handler names it. A warning, not an error — it may be a helper on
+ *  purpose. `Form1_Load` (the form's own name) is the classic slip. `line` is
+ *  the method's line in `source`. */
+export interface HandlerWarning {
+  readonly line: number;
+  readonly message: string;
+}
+
+const HANDLER_SHAPE = /^([A-Za-z_][A-Za-z0-9_]*)_([A-Z][A-Za-z0-9]*)$/;
+
+export function unknownHandlers(
+  source: string,
+  formName: string,
+  objects: readonly EventObject[],
+  eventNames: ReadonlySet<string>,
+  assigned: ReadonlySet<string>,
+): HandlerWarning[] {
+  const cls = findClass(outline(source), formName);
+  if (!cls) return [];
+  const known = new Set(objects.map((o) => o.name));
+  const out: HandlerWarning[] = [];
+  for (const m of cls.members) {
+    if (m.kind !== "method" || assigned.has(m.name)) continue;
+    const shape = HANDLER_SHAPE.exec(m.name);
+    if (!shape || !eventNames.has(shape[2]!) || known.has(shape[1]!)) continue;
+    const [, object, event] = shape;
+    out.push({
+      line: m.startLine,
+      message:
+        object === formName
+          ? `The form's events are ${FORM_OBJECT}_${event}, whatever the form is called; ${m.name} never runs.`
+          : `No control named ${object} on ${formName}; this method never runs.`,
+    });
+  }
+  return out;
 }
 
 // ── Edits ─────────────────────────────────────────────────────────────────

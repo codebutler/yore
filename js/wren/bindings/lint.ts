@@ -146,6 +146,11 @@ export function lintDescriptor(desc: AnyDesc): string[] {
       memberName(field);
       checkType(at(field), ty, false);
     }
+    for (const [member, m] of Object.entries(desc.statics)) {
+      memberName(member);
+      if (member in desc.fields) out.push(`${at(member)}: a static shares a field's name.`);
+      checkMethod(member, m);
+    }
   }
   if (desc.kind === "topic") checkParams(name, desc.payload);
 

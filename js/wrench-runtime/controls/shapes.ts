@@ -108,7 +108,6 @@ export const shape: ControlType = {
     }),
   ],
   events: [],
-  visual: true,
   defaultProps: () => ({
     visible: true,
     tag: "",
@@ -158,7 +157,6 @@ export const line: ControlType = {
     numberSpec("borderWidth", "BorderWidth", "The line's width, in pixels.", { min: 1, max: 50 }),
   ],
   events: [],
-  visual: true,
   defaultProps: () => ({
     visible: true,
     tag: "",

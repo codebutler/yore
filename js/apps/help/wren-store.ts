@@ -143,7 +143,7 @@ export interface WrenCatalog {
    *  each guide page's keywords. */
   indexEntries(): IndexEntry[];
   /** Inline-code token → page, for the section's own pages: `Fiber`,
-   *  `VFS`, `MsgBox` link to their class pages. */
+   *  `VFS`, `Dialog` link to their class pages. */
   linkMap(): Map<string, string>;
   /** The page that documents Wren class `name` — what another app asks Help
    *  for by class name. `objectModel` names the app whose object model the
@@ -170,7 +170,6 @@ const ATTRIBUTION =
 const MODEL_GROUPS: readonly { group: ObjectModelClass["group"]; label: string }[] = [
   { group: "form", label: "Forms" },
   { group: "control", label: "Controls" },
-  { group: "component", label: "Components" },
   { group: "menu", label: "Menus" },
   { group: "library", label: "Library" },
 ];

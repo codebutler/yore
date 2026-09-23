@@ -13,8 +13,8 @@ const FORM1 = `class Form1 is Form {
   }
 
   Command1_Click() {
-    Label1.caption = total(1, 2).toString
-    Me.total(1, 2)
+    Label1.text = total(1, 2).toString
+    this.total(1, 2)
     Module1.helper
     Forms.Form2.greet()
   }
@@ -48,9 +48,8 @@ describe("folding", () => {
 });
 
 describe("Go to Definition", () => {
-  test("a bare name or Me./this. is a member of the current class", () => {
+  test("a bare name or this. is a member of the current class", () => {
     expect(definitionOf("total", "f1", units)).toEqual({ unit: "f1", line: 6, col: 3 });
-    expect(definitionOf("Me.total", "f1", units)).toEqual({ unit: "f1", line: 6, col: 3 });
     expect(definitionOf("this.total", "f1", units)).toEqual({ unit: "f1", line: 6, col: 3 });
   });
   test("a class, a class's member, and Forms.<Name>", () => {
@@ -64,10 +63,10 @@ describe("Go to Definition", () => {
     expect(definitionOf("Forms.Form2", "f1", units)).toEqual({ unit: "f2", line: 1, col: 7 });
   });
   test("controls, library classes and unknown names have no definition", () => {
-    expect(definitionOf("Label1.caption", "f1", units)).toBeNull();
+    expect(definitionOf("Label1.text", "f1", units)).toBeNull();
     expect(definitionOf("System.print", "f1", units)).toBeNull();
     expect(definitionOf("nope", "f1", units)).toBeNull();
-    expect(definitionOf("Me.nope", "f1", units)).toBeNull();
+    expect(definitionOf("this.nope", "f1", units)).toBeNull();
   });
 });
 
@@ -90,8 +89,8 @@ describe("hover docs", () => {
   });
 
   test("a control's member is answered from the object model, with its Help page", () => {
-    const doc = hoverDoc("Label1.caption", "f1", units, symbols)!;
-    expect(doc.text).toBe("Label.caption");
+    const doc = hoverDoc("Label1.text", "f1", units, symbols)!;
+    expect(doc.text).toBe("Label.text");
     expect(doc.detail).toBeTruthy();
     expect(doc.helpClass).toBe("Label");
     const control = hoverDoc("Label1", "f1", units, symbols)!;
@@ -99,8 +98,8 @@ describe("hover docs", () => {
     expect(control.helpClass).toBe("Label");
   });
 
-  test("Me is the form", () => {
-    const doc = hoverDoc("Me.caption", "f1", units, symbols)!;
+  test("this is the form", () => {
+    const doc = hoverDoc("this.text", "f1", units, symbols)!;
     expect(doc.helpClass).toBe("Form");
     expect(doc.detail).toBeTruthy();
   });

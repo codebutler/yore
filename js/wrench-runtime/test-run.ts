@@ -1,40 +1,38 @@
 // Test-only: boot a Wrench project on the real Wren VM (js/wren/test-vm.ts)
 // over an in-memory stand-in for runtime.ts's host bridge — the same prelude,
-// boot, start and dispatch sources, the same coercion and raise-on-set rules,
-// the same form lifecycle (load / show / hide / unload) and modal message
-// loop. What a test asserts is the Wren the user would run; the windows are
+// boot, start and event sources, the same coercion, the same routing (the
+// form's method, then a closure), the same form lifecycle (load / show /
+// hide / unload) and dialog message loop. What a test asserts is the Wren the user would run; the windows are
 // just flags. Not imported by app code.
 
 import type { MenuItem } from "../../sdk/gui/menu.ts";
 import { createTestVM, type TestVM } from "../wren/test-vm.ts";
 import { stub } from "../wren/bindings/define.ts";
-import { bindHost } from "../wren/bindings/dispatch.ts";
+import { wrenLiteral } from "../wren/bindings/dispatch.ts";
 import { VFS } from "../wren/stdlib/vfs.ts";
+import { Clipboard } from "../wren/stdlib/clipboard.ts";
+import { Dialog } from "../wren/stdlib/dialog.ts";
+import { dateHost } from "../wren/stdlib/date.host.ts";
+import { createTimers } from "../wren/stdlib/timer.host.ts";
+import { Printer } from "./model/printer.ts";
 import { CONTROL_TYPES, controlType, type PropValue } from "./controls/registry.ts";
 import { findClass, handlerName, outline } from "./code-model.ts";
 import {
   bootSource,
   eventSource,
+  eventTuple,
   menuClickSource,
   preludeForms,
   preludeSource,
-  routeTuple,
   runtimeProps,
   startSource,
   type BootForm,
+  type EventData,
   type EventRoute,
 } from "./prelude.ts";
-import { coerceRuntimeValue, listCall, nowPart } from "./run-bridge.ts";
+import { coerceRuntimeValue, listOp, listStateOf } from "./run-bridge.ts";
 import { STARTUP_MAIN, projectSource, type ProjectDoc } from "./project-model.ts";
-import {
-  printerEndDoc,
-  printerGet,
-  printerInit,
-  printerNewPage,
-  printerPrint,
-  printerSet,
-  type PrinterDoc,
-} from "./print-model.ts";
+import { printerDocument, printerFontOf, type PrinterDoc } from "./print-model.ts";
 import type { ControlSpec } from "./form-model.ts";
 import { EMPTY_DRAWING, drawCall, penOf, type Drawing } from "./controls/drawing.ts";
 import { createRunMenus, menuMethod } from "./run-menus.ts";
@@ -42,31 +40,39 @@ import { createRunMenus, menuMethod } from "./run-menus.ts";
 const TYPES = CONTROL_TYPES.map((t) => t.type);
 
 export interface TestRunOptions {
-  /** Answers MsgBox.show returns, in order ("ok" once they run out). */
-  readonly msgbox?: string[];
-  /** Answers InputBox.show returns, in order (null once they run out). */
-  readonly inputbox?: (string | null)[];
+  /** What the Dialog calls that ask return, in order: confirm (true once
+   *  they run out), prompt / show / openFile / saveFile / pickColor /
+   *  pickFont (null once they run out; show's default is its first button).
+   *  alert asks nothing and takes none. */
+  readonly answers?: unknown[];
   /** Files VFS.read/exists/write see, by path. Mutated by VFS.write. */
   readonly files?: Map<string, string>;
 }
 
-type ModalEvent = [
-  formId: string,
-  kind: string | null,
-  name: string | null,
-  sender: string | null,
-  event: string | null,
-  args: unknown[],
-];
+/** A dialog loop entry (runtime.ts's ModalEvent). */
+type ModalEvent = [formId: string, kind: string, ...rest: unknown[]];
 
 export interface TestRun {
   readonly vm: TestVM;
-  /** Every MsgBox prompt ("? prompt" for an InputBox), in order. */
+  /** Every Dialog's message ("? message" for a prompt), in order. */
   readonly messages: string[];
+  /** What Clipboard.write put on the clipboard (Clipboard.read reads it). */
+  readonly clipboard: { text: string };
   /** Form method calls that reached the host ([form id, name, args]). */
   readonly calls: unknown[][];
-  /** Documents Printer.endDoc() sent. */
+  /** Documents Printer.print sent. */
   readonly printed: PrinterDoc[];
+  /** The live Timer.every/after timers, in the order made (formId: the form
+   *  whose code made it). Nothing ticks by itself: see `tick`. */
+  timers(): {
+    readonly id: number;
+    readonly kind: "every" | "after";
+    readonly ms: number;
+    readonly enabled: boolean;
+    readonly formId: string | null;
+  }[];
+  /** One tick of timer `id` (as its timeout firing would): runs its block. */
+  tick(id: number): Promise<number>;
   /** What the Wren side told the host about drags (F17): ["cancel", serial]
    *  from DragStart's e.cancel(), ["accept", serial, accepted] after DragOver. */
   readonly drags: unknown[][];
@@ -74,15 +80,18 @@ export interface TestRun {
   readonly drawings: ReadonlyMap<string, Drawing>;
   /** Run one event (on the form a control belongs to, or `Form` of a form
    *  named `form` — the first form when none is named) the way runtime.ts
-   *  does: its closure, its shared handler (sender first) or its default
-   *  one. `object` is a control's name, or the id of one code made. The
-   *  startup form's Form_Load has already run. */
-  fire(object: string, event: string, args?: unknown[], form?: string): Promise<number>;
+   *  does: the form's method for it (the designer's pick, else the
+   *  default), then a closure. `data` is what the Event carries beyond its
+   *  type (`{ key: "Enter", serial: 1 }`). `object` is a control's name, or
+   *  the id of one code made. The startup form's Form_Load has already run. */
+  fire(object: string, event: string, data?: object, form?: string): Promise<number>;
+  /** The serials whose Event had preventDefault() called (held keys). */
+  readonly prevented: number[];
   /** The ids of a form's controls in Tab order — its Group `group`, or all
-   *  of them (`Me.group` / `Me.controls`), those code made included. */
+   *  of them (`this.group` / `this.controls`), those code made included. */
   controls(form: string, group?: string): string[];
-  /** Queue an event for the modal loop that is (or will be) waiting. */
-  modal(object: string, event: string, args?: unknown[], form?: string): void;
+  /** Queue an event for the dialog loop that is (or will be) waiting. */
+  modal(object: string, event: string, data?: object, form?: string): void;
   /** Queue a click on a form window's close button for the modal loop. */
   modalClose(form: string): void;
   /** Queue something the user does while a modal form waits (typing into
@@ -131,23 +140,24 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   for (const f of p.forms)
     for (const c of f.doc.controls)
       rects.set(c.id, { left: c.x, top: c.y, width: c.width, height: c.height });
-  /** What code set with on<Event>: a closure (true) or a method name. */
-  const routes = new Map<string, Map<string, string | true>>();
+  /** Which (control or form) id has a closure for which event. */
+  const listeners = new Map<string, Set<string>>();
   /** Controls code made with new(), and the form each is on (null: none). */
   const made = new Map<string, { control: ControlSpec; formId: string | null }>();
   let madeSerial = 0;
   function routeOf(formId: string, controlId: string | null, event: string): EventRoute | null {
     const table = handlers.get(formId)!;
     const spec = controlId === null ? null : (owner.get(controlId) ?? made.get(controlId))!.control;
-    if (spec) {
-      const set = routes.get(spec.id)?.get(event) ?? spec.handlers?.[event];
-      if (set === true) return { kind: "listener", event, sender: spec.id };
-      if (typeof set === "string")
-        return table.has(set) ? { kind: "shared", method: set, sender: spec.id, event } : null;
-      if (!spec.name) return null;
+    const listen = listeners.get(controlId ?? formId)?.has(event) === true;
+    const picked = spec?.handlers?.[event];
+    let method: string | null = null;
+    if (picked !== undefined) method = table.has(picked) ? picked : null;
+    else if (!spec || spec.name) {
+      const named = handlerName(spec ? spec.name : "Form", event);
+      if (table.has(named)) method = named;
     }
-    const method = handlerName(spec ? spec.name : "Form", event);
-    return table.has(method) ? { kind: "method", method } : null;
+    if (method === null && !listen) return null;
+    return { method, listen, sender: controlId };
   }
   const idOf = (nameOrId: string) => byName.get(nameOrId)?.id ?? nameOrId;
   function formOfControl(id: string): string | null {
@@ -157,18 +167,45 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   const popups: unknown[][] = [];
   const loaded = new Set<string>();
   const visible = new Set<string>();
-  const captions = new Map(p.forms.map((f) => [f.id, f.doc.form.caption]));
+  const titles = new Map(p.forms.map((f) => [f.id, f.doc.form.text]));
   const messages: string[] = [];
-  const msgbox = [...(opts.msgbox ?? [])];
-  const inputbox = [...(opts.inputbox ?? [])];
+  const answers = [...(opts.answers ?? [])];
+  const clipboard = { text: "" };
   const files = opts.files ?? new Map<string, string>();
   const pending: (ModalEvent | (() => void))[] = [];
   const calls: unknown[][] = [];
   const drags: unknown[][] = [];
   const printed: PrinterDoc[] = [];
   const drawings = new Map<string, Drawing>();
-  // The Printer runs on the runtime's own reducer; endDoc keeps the document.
-  let printer = printerInit();
+  const prevented: number[] = [];
+  /** The form whose code runs now (runtime.ts's `current`): a timer made
+   *  now belongs to it. */
+  let currentForm: string | null =
+    p.project.startup === STARTUP_MAIN ? null : (p.project.startup ?? null);
+  // Timers on a clock that never fires by itself: `tick` runs a timeout.
+  const timeouts = new Map<number, () => void>();
+  let timeoutSerial = 0;
+  let blockForm: string | null = null;
+  const userTimers = createTimers(
+    {
+      setTimeout: (fn) => {
+        timeouts.set(++timeoutSerial, fn);
+        return timeoutSerial;
+      },
+      clearTimeout: (id) => void timeouts.delete(id),
+    },
+    {
+      owner: () => currentForm,
+      tick: (t, fire) => {
+        blockForm = t.owner;
+        fire();
+        blockForm = null;
+      },
+    },
+  );
+  /** The block interprets a tick queued (runtime.ts's deliverBlock). */
+  let blockRun: Promise<number> = Promise.resolve(0);
+  const nextAnswer = <T>(fallback: T): T => (answers.length ? (answers.shift() as T) : fallback);
 
   function formOf(name: string): string {
     const f = p.forms.find((x) => x.doc.form.name === name);
@@ -193,13 +230,23 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       "wrench.get": json((id: string, key: string) => {
         const form = forms.get(id);
         if (form)
-          return key === "caption"
-            ? captions.get(id)
+          return key === "text"
+            ? titles.get(id)
             : key === "name"
               ? form.doc.form.name
               : key === "width" || key === "height"
                 ? form.doc.form[key]
                 : null;
+        if (key === "font") {
+          const v = values.get(id) ?? {};
+          return {
+            name: v.fontName ?? "",
+            size: v.fontSize ?? 14,
+            bold: v.fontBold === true,
+            italic: v.fontItalic === true,
+            underline: v.fontUnderline === true,
+          };
+        }
         // Geometry lives apart from the props, as the runtime's live rect does.
         const rect = rects.get(id);
         if (rect && (key === "left" || key === "top" || key === "width" || key === "height"))
@@ -208,11 +255,14 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       }),
       "wrench.set": json((id: string, key: string, raw: unknown) => {
         if (forms.has(id)) {
-          if (key === "caption") captions.set(id, String(raw));
+          if (key === "text") titles.set(id, String(raw));
           return null;
         }
         const { control } = owner.get(id) ?? made.get(id)!;
-        const formId = formOfControl(id);
+        if (key === "font") {
+          Object.assign(values.get(id)!, printerFontOf(raw, `${control.name}.font`));
+          return null;
+        }
         const kind = controlType(control.type);
         const prop = runtimeProps(kind.props).find((q) => q.key === key)!;
         const value = coerceRuntimeValue(control.name, prop, raw);
@@ -220,15 +270,9 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
           rects.get(id)![key] = Number(value);
           return null;
         }
-        const before = values.get(id)![key];
+        // Setting a property raises nothing (runtime.ts's rule).
         values.get(id)![key] = value;
-        if (before === value) return null;
-        const rule = kind.firesOnSet?.find((r) => r.prop === key);
-        if (!rule || (rule.when !== undefined && rule.when !== value)) return null;
-        if (formId === null) return null;
-        const route = routeOf(formId, id, rule.event);
-        // Only a default handler hears an assignment (runtime.ts's rule).
-        return route?.kind === "method" ? [formId, ...routeTuple(route)] : null;
+        return null;
       }),
       // runtime.ts's create / placeControl / listen / groupOf, over the maps.
       "wrench.create": json((type: string) => {
@@ -256,17 +300,22 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
         else if (formId === null) owner.delete(id);
         return null;
       }),
-      "wrench.listen": json((id: string, event: string, handler: unknown) => {
-        let slots = routes.get(id);
-        if (!slots) routes.set(id, (slots = new Map()));
-        if (handler === null) slots.delete(event);
-        else slots.set(event, handler === true ? true : String(handler));
+      "wrench.listen": json((id: string, event: string, on: unknown) => {
+        let set = listeners.get(id);
+        if (!set) listeners.set(id, (set = new Set()));
+        if (on === true) set.add(event);
+        else set.delete(event);
         return null;
       }),
+      "wrench.prevent": json((serial: number) => {
+        prevented.push(serial);
+        return null;
+      }),
+      "wrench.hostStep": json(() => null),
       "wrench.group": json((formId: string, name: string | null) => controlsOn(formId, name)),
       "wrench.call": json((id: string, name: string, args: unknown[]) => {
         // Focus and stacking are the run window's business; nothing to model.
-        if (["setFocus", "zOrder", "refresh"].includes(name)) return null;
+        if (["setFocus", "bringToFront", "sendToBack"].includes(name)) return null;
         if (name === "move") {
           const rect = rects.get(id)!;
           const [left, top, width, height] = (args ?? []).map(Number);
@@ -284,8 +333,9 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
         }
         // A PictureBox draws through the same reducer the control uses; the
         // test reads the drawing (`drawings`) instead of pixels.
-        const { control } = owner.get(id)!;
+        const { control } = (owner.get(id) ?? made.get(id))!;
         if (control.type === "picturebox") {
+          if (name === "refresh") return null;
           calls.push([id, name, args ?? []]);
           const next = drawCall(
             drawings.get(control.name) ?? EMPTY_DRAWING,
@@ -298,19 +348,16 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
           values.get(id)!.currentY = next.currentY;
           return null;
         }
+        // A ListBox's or ComboBox's items and selection (runtime.ts's rule).
         const state = values.get(id)!;
-        const out = listCall(
-          owner.get(id)!.control.name,
-          {
-            list: String(state.list ?? ""),
-            listIndex: Number(state.listIndex ?? -1),
-            sorted: state.sorted === true,
-          },
+        const out = listOp(
+          control.name || controlType(control.type).label,
+          listStateOf({ get: (key) => state[key] ?? null }),
           name,
           args ?? [],
         );
-        state.list = out.state.list;
-        state.listIndex = out.state.listIndex;
+        state.items = out.state.items.join("\n");
+        state.selectedIndex = out.state.selectedIndex;
         return out.result;
       }),
       "wrench.menu": json((op: string, ...args: unknown[]) => {
@@ -382,34 +429,12 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       }),
       "wrench.modalWait": json((id: string) => {
         while (typeof pending[0] === "function") (pending.shift() as () => void)();
-        return visible.has(id) ? (pending.shift() ?? null) : null;
+        return loaded.has(id) ? (pending.shift() ?? null) : null;
       }),
-      "wrench.msgbox": (arg: string) => {
-        messages.push((JSON.parse(arg) as { prompt: string }).prompt);
-        return JSON.stringify(msgbox.shift() ?? "ok");
-      },
-      // A fixed instant, so a fixture's clock reads 10:08:30 local time.
-      "wrench.now": json((part: string) =>
-        nowPart(part, new Date(2003, 8, 23, 10, 8, 30).getTime()),
-      ),
-      "wrench.inputbox": (arg: string) => {
-        messages.push(`? ${(JSON.parse(arg) as { prompt: string }).prompt}`);
-        return JSON.stringify(inputbox.shift() ?? null);
-      },
-      "wrench.printer": json((op: string, key: unknown, value: unknown) => {
-        if (op === "print") printer = printerPrint(printer, String(key ?? ""));
-        else if (op === "newPage") printer = printerNewPage(printer);
-        else if (op === "get") return printerGet(printer, String(key));
-        else if (op === "set") printer = printerSet(printer, String(key), value);
-        else if (op === "endDoc") {
-          const { doc, next } = printerEndDoc(printer);
-          printer = next;
-          if (doc) printed.push(doc);
-        }
-        return null;
-      }),
-      // The three VFS members samples use, typed against the descriptor.
-      ...bindHost([
+    },
+    hosts: {
+      bindings: [
+        // The three VFS members samples use, typed against the descriptor.
         stub(VFS, {
           exists: ({ path }) => files.has(path),
           read: ({ path }) => {
@@ -422,7 +447,49 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
             return { path, id: "v_1" };
           },
         }),
-      ]).methods,
+        stub(Clipboard, {
+          read: () => clipboard.text,
+          write: ({ text }) => void (clipboard.text = text),
+        }),
+        stub(Dialog, {
+          alert: ({ message }) => void messages.push(message),
+          confirm: ({ message }) => {
+            messages.push(message);
+            return nextAnswer(true);
+          },
+          prompt: ({ message }) => {
+            messages.push(`? ${message}`);
+            return nextAnswer<string | null>(null);
+          },
+          show: ({ message, options }) => {
+            messages.push(message);
+            return nextAnswer<string | null>(options?.buttons?.[0] ?? "OK");
+          },
+          openFile: () => nextAnswer<string | null>(null),
+          saveFile: () => nextAnswer<string | null>(null),
+          pickColor: () => nextAnswer<string | null>(null),
+          pickFont: () => nextAnswer(null),
+        }),
+        userTimers.binding,
+        // A fixed instant, so a fixture's clock reads 10:08:30 local time.
+        dateHost(() => new Date(2003, 8, 23, 10, 8, 30).getTime()),
+        stub(Printer, {
+          print: ({ doc, options }) => {
+            const printedDoc = printerDocument(doc, options ?? null);
+            if (printedDoc) printed.push(printedDoc);
+          },
+        }),
+      ],
+      callbacks: {
+        fire: (id, json) => {
+          const fid = blockForm ?? currentForm;
+          blockRun = vm.interpret(
+            `WrenchHost_.block_(${fid === null ? "null" : wrenLiteral(fid)}, "fire", ${id}, ${wrenLiteral(json)})`,
+            { library: true },
+          );
+        },
+        release: (id) => void vm.interpret(`Callbacks_.release(${id})`, { library: true }),
+      },
     },
   });
 
@@ -473,24 +540,51 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   return {
     vm,
     messages,
+    clipboard,
     calls,
     drags,
     printed,
     drawings,
-    async fire(object, event, args = [], form) {
+    prevented,
+    // Live views: enabled and ms follow the program's changes.
+    timers: () =>
+      userTimers.list().map((t) => ({
+        id: t.id,
+        kind: t.kind,
+        get ms() {
+          return t.ms;
+        },
+        get enabled() {
+          return t.enabled && t.live;
+        },
+        formId: t.owner,
+      })),
+    async tick(id) {
+      const t = userTimers.list().find((x) => x.id === id);
+      const fn = t?.timeout == null ? undefined : timeouts.get(t.timeout);
+      if (!t || !fn) throw new Error(`timer ${id} is not armed`);
+      timeouts.delete(t.timeout!);
+      blockRun = Promise.resolve(0);
+      fn();
+      return blockRun;
+    },
+    async fire(object, event, data = {}, form) {
       const formId = target(object, form);
+      currentForm = formId;
       const route = routeOf(formId, senderOf(object), event);
       if (!route) return 0;
-      return vm.interpret(eventSource(formId, route, args), { library: true });
+      return vm.interpret(eventSource(formId, route, { ...data, type: event } as EventData), {
+        library: true,
+      });
     },
     controls: (form, group) => controlsOn(formOf(form), group ?? null),
-    modal(object, event, args = [], form) {
+    modal(object, event, data = {}, form) {
       const formId = target(object, form);
       const route = routeOf(formId, senderOf(object), event);
-      if (route) pending.push([formId, ...routeTuple(route), args]);
+      if (route) pending.push(eventTuple(formId, route, { ...data, type: event } as EventData));
     },
     modalClose(form) {
-      pending.push([formOf(form), null, null, null, null, []]);
+      pending.push([formOf(form), "close"]);
     },
     modalDo(action) {
       pending.push(action);
@@ -519,6 +613,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       if (!item) throw new Error(`no menu item ${name}`);
       const formId = item.formId ?? (last?.[0] as string);
       const method = item.formId ? menuMethod(item, handlers.get(formId)!) : null;
+      currentForm = formId;
       return vm.interpret(menuClickSource(formId, item.id, method), { library: true });
     },
     menuRows(form) {

@@ -326,7 +326,7 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     });
   });
 
-  // Completion: the file's own scope (Me, every control, Forms, Wrench's
+  // Completion: the file's own scope (this, every control, Forms, Wrench's
   // library classes, handler names), then the Wren stdlib and scriptable apps.
   effect(() => {
     editor.completions({ symbols: [...store.completion.get(), ...opts.libraryScope.get()] });

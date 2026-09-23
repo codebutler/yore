@@ -8,6 +8,7 @@
 // without moving it out of a *-vm.ts named "test".
 
 import { createVM, type InterpretOptions } from "./index.ts";
+import type { VMHosts } from "./types.ts";
 
 /** One `onError` callback, as the C shim delivers it. */
 export type WrenErrorEvent = {
@@ -48,6 +49,7 @@ export async function createTestVM(
     library?: string;
     methods?: Record<string, (arg: string) => unknown>;
     binMethods?: Record<string, (arg: Uint8Array) => unknown>;
+    hosts?: VMHosts;
   } = {},
 ): Promise<TestVM> {
   const chunks: string[] = [];
@@ -58,6 +60,7 @@ export async function createTestVM(
     ...(opts.library ? { library: opts.library } : {}),
     ...(opts.methods ? { methods: opts.methods } : {}),
     ...(opts.binMethods ? { binMethods: opts.binMethods } : {}),
+    ...(opts.hosts ? { hosts: opts.hosts } : {}),
     write: (text) => chunks.push(text),
     onError: (type, module, line, message) => errors.push({ type, module, line, message }),
   });

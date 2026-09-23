@@ -7,6 +7,7 @@ import { describe, expect, test } from "bun:test";
 import { createVM } from "../index.ts";
 import { loadStdlibSource } from "../stdlib.ts";
 import { STDLIB_SERVICES } from "../stdlib/services.ts";
+import { WRENCH_BINDINGS } from "../../wrench-runtime/model/printer.ts";
 import { lineCount } from "../source-lines.ts";
 import { buildCompletionScope } from "../../scripting/dictionary-model.ts";
 import { bindHost, defineService, method, stub, t } from "./index.ts";
@@ -16,8 +17,8 @@ import { lintDescriptor } from "./lint.ts";
 import { bindingClass } from "./model.ts";
 import { bindingSignatures } from "./signatures.ts";
 
-/** Every descriptor that ships. Wrench's join this list as they land. */
-const REGISTERED = [...STDLIB_SERVICES];
+/** Every descriptor that ships: the stdlib's, then Wrench's. */
+const REGISTERED = [...STDLIB_SERVICES, ...WRENCH_BINDINGS];
 
 describe("descriptor lint", () => {
   for (const desc of REGISTERED) {
@@ -72,6 +73,15 @@ describe("droplet compatibility", () => {
       "static moveToTrash(_)",
     ],
     Clipboard: ["static read()", "static write(_)"],
+    // dialog.wren at 599b2c29c: its title argument is now `options` (a
+    // String is still the title), so every old call still binds.
+    Dialog: [
+      "static alert(_)",
+      "static alert(_,_)",
+      "static confirm(_)",
+      "static prompt(_)",
+      "static prompt(_,_)",
+    ],
   };
 
   for (const [name, signatures] of Object.entries(BEFORE)) {

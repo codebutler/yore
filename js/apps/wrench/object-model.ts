@@ -39,7 +39,7 @@ export interface ModelMember {
   readonly isStatic?: boolean;
 }
 
-export type ModelGroup = "form" | "control" | "component" | "library";
+export type ModelGroup = "form" | "control" | "component" | "menu" | "library";
 
 export interface ModelClass {
   readonly name: string;
@@ -154,7 +154,132 @@ export const FORM_METHODS: readonly MethodSpec[] = [
     description:
       "Prints the form's client area as it looks now — typed text, moved controls and all — using Print Setup's page.",
   },
+  {
+    name: "popup",
+    params: ["menu"],
+    description:
+      "Pops up a menu at the mouse: a Menu (its items) or a List of Menus. A click runs the item's Click as the next event; popup itself returns at once.",
+  },
+  {
+    name: "popup",
+    params: ["menu", "x", "y"],
+    description: "Pops up a menu at x, y in the form's client area (pixels).",
+  },
 ];
+
+// ── Menus (F6) ────────────────────────────────────────────────────────────
+
+/** A menu item's properties as code reads and sets them. */
+export const MENU_RUNTIME_PROPS: readonly RuntimeProp[] = [
+  { key: "name", kind: "string", readOnly: true, description: "The item's name (null if made in code)." },
+  { key: "text", kind: "string", readOnly: false, description: "What the menu shows." },
+  {
+    key: "checked",
+    kind: "boolean",
+    readOnly: false,
+    description: "Whether the item shows a check mark.",
+  },
+  {
+    key: "enabled",
+    kind: "boolean",
+    readOnly: false,
+    description: "Whether the item can be clicked (a disabled item is greyed, its shortcut ignored).",
+  },
+  {
+    key: "visible",
+    kind: "boolean",
+    readOnly: false,
+    description:
+      "Whether the item is in the menu. popup still shows a hidden item's own items.",
+  },
+  {
+    key: "shortcut",
+    kind: "string",
+    readOnly: false,
+    description: 'The key that clicks it while the form is focused: "Ctrl+S", "F5"; null for none.',
+  },
+  { key: "tag", kind: "string", readOnly: false, description: "Free text for your code." },
+];
+
+export const MENU_METHODS: readonly MethodSpec[] = [
+  {
+    name: "items",
+    params: [],
+    getter: true,
+    description: "The item's own items (its submenu), as a List of Menus.",
+  },
+  {
+    name: "add",
+    params: ["item"],
+    description: "Adds a Menu at the end of this item's submenu and returns it.",
+  },
+  {
+    name: "add",
+    params: ["item", "index"],
+    description: "Adds a Menu at index in this item's submenu and returns it.",
+  },
+  { name: "remove", params: ["item"], description: "Takes a Menu out of this item's submenu." },
+  { name: "clear", params: [], description: "Empties this item's submenu." },
+  {
+    name: "onClick",
+    params: ["fn"],
+    description:
+      "Handles Click with a function instead of a named handler: `Item.onClick {|event| … }` (event.sender is the item). null goes back to the named one.",
+  },
+];
+
+export const MENU_EVENTS: readonly EventSpec[] = [
+  {
+    name: "Click",
+    params: ["event"],
+    description:
+      "The user picked the item (or pressed its shortcut). event.sender is the item, so one handler can serve several.",
+  },
+];
+
+/** What a menu handler (named or a closure) is given. */
+export const EVENT_CLASS: ModelClass = {
+  name: "Event",
+  group: "library",
+  description:
+    "What a menu item's Click handler gets: `FileOpen_Click(event)` or `Item.onClick {|event| … }`. event.sender is the item that was picked.",
+  members: [
+    {
+      name: "sender",
+      kind: "property",
+      signature: "sender",
+      readOnly: true,
+      description: "The object the event happened to (the Menu item that was clicked).",
+    },
+  ],
+};
+
+export function menuClass(name?: string): ModelClass {
+  const owner = name ?? "FileOpen";
+  return {
+    name: name ?? "Menu",
+    group: "menu",
+    description: name
+      ? `A menu item of the form's titlebar menu. Its Click handler is ${owner}_Click(event) — event.sender is the item — or the method named in its Handler property.`
+      : "A menu item: one from the Menu Editor (a variable by its name, like a control), or one made in code with Menu.new(text) — Menu.new(text) {|event| … } handles its Click. Add made items to a submenu, or pass them to popup.",
+    members: [
+      ...(name
+        ? []
+        : [
+            {
+              name: "new",
+              kind: "method" as const,
+              signature: "new(text)",
+              description: "A new item made in code (Menu.new(\"Open\") {|event| … } handles its Click).",
+              isStatic: true,
+            },
+          ]),
+      ...MENU_RUNTIME_PROPS.map(propMember),
+      ...MENU_METHODS.map(methodMember),
+      ...MENU_EVENTS.map((e) => eventMember(owner, e)),
+    ],
+  };
+}
 
 /** The form's own events, in VB6's order (Load is the default). Key events
  *  reach the form for every key pressed in its window, whichever control has
@@ -563,6 +688,9 @@ export const PRELUDE_CLASS_NAMES: readonly string[] = [
   // The project's forms by name (`Forms.Detail.show()`), and their registry.
   "Forms",
   "WrenchForms_",
+  "Menu",
+  "Event",
+  "WrenchMenus_",
   ...LIBRARY_CLASSES.map((c) => c.name),
   ...CONTROL_TYPES.map((t) => t.label),
 ];
@@ -632,7 +760,13 @@ export function controlClass(type: string, name?: string): ModelClass {
 /** Form, every control type, then the library — the Object Browser's
  *  "Wrench" library, and the prelude's classes in declaration order. */
 export function wrenchClasses(): ModelClass[] {
-  return [formClass(), ...CONTROL_TYPES.map((t) => controlClass(t.type)), ...LIBRARY_CLASSES];
+  return [
+    formClass(),
+    ...CONTROL_TYPES.map((t) => controlClass(t.type)),
+    menuClass(),
+    EVENT_CLASS,
+    ...LIBRARY_CLASSES,
+  ];
 }
 
 // ── Object Browser libraries ──────────────────────────────────────────────
@@ -681,6 +815,8 @@ export function browserLibraries(
     readonly forms: readonly {
       readonly name: string;
       readonly controls: readonly { readonly name: string; readonly type: string }[];
+      /** The form's named menu items, any depth. */
+      readonly menus?: readonly { readonly name: string }[];
     }[];
   },
   scope: readonly ScopeSymbol[],
@@ -708,7 +844,10 @@ export function browserLibraries(
           })),
         },
         ...project.forms
-          .flatMap((f) => f.controls.map((c) => controlClass(c.type, c.name)))
+          .flatMap((f) => [
+            ...f.controls.map((c) => controlClass(c.type, c.name)),
+            ...(f.menus ?? []).map((m) => menuClass(m.name)),
+          ])
           .sort(byName),
       ],
     },

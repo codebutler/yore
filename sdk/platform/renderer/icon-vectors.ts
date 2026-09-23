@@ -3478,6 +3478,23 @@ export const ICON_VECTORS: Readonly<Record<string, IconVector>> = {
       },
     ],
   },
+  "img/icons/pixelarticons/menu.svg": {
+    viewBox: [0.0, 0.0, 24.0, 24.0],
+    shapes: [
+      {
+        path: "M20 18H4v-2h16v2Zm0-5H4v-2h16v2Zm0-5H4V6h16v2Z",
+        fill: "currentColor",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+    ],
+  },
   "img/icons/pixelarticons/message.svg": {
     viewBox: [0.0, 0.0, 24.0, 24.0],
     shapes: [

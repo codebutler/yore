@@ -7,7 +7,7 @@
 // Menu Editor's Tree keeps its rows.
 //
 // Names are code names, unique across the project like controls' (a project
-// is one Wren module). A new item's name follows its caption — "Open" under
+// is one Wren module). A new item's name follows its text — "Open" under
 // "File" is `FileOpen` — until the user renames it; a separator has no name
 // and is not an object code can reach.
 //
@@ -123,10 +123,10 @@ function withMenus(doc: FormDoc, menus: readonly MenuItemSpec[]): FormDoc {
 
 // ── Naming ────────────────────────────────────────────────────────────────
 
-/** A caption's words as one PascalCase identifier part: "&Save As…" →
- *  "SaveAs". Empty when the caption has no letters or digits. */
-export function captionWord(caption: string): string {
-  const words = caption
+/** Text's words as one PascalCase identifier part: "&Save As…" →
+ *  "SaveAs". Empty when the text has no letters or digits. */
+export function textWord(text: string): string {
+  const words = text
     .replace(/&/g, "")
     .split(/[^A-Za-z0-9]+/)
     .filter(Boolean);
@@ -134,11 +134,11 @@ export function captionWord(caption: string): string {
   return /^[0-9]/.test(word) ? `Item${word}` : word;
 }
 
-/** The name an item's caption suggests: top-level "File" → `File`; "Open"
- *  under an item named `File` → `FileOpen`. A caption with no letters is
+/** The name an item's text suggests: top-level "File" → `File`; "Open"
+ *  under an item named `File` → `FileOpen`. Text with no letters is
  *  `Item`. */
-export function suggestedMenuName(caption: string, parentName: string | null): string {
-  const word = captionWord(caption) || "Item";
+export function suggestedMenuName(text: string, parentName: string | null): string {
+  const word = textWord(text) || "Item";
   return parentName ? `${parentName}${word}` : word;
 }
 
@@ -179,13 +179,13 @@ export interface AddMenuOptions {
   /** Among the parent's children; past the end = last. */
   readonly index: number;
   readonly separator?: boolean;
-  readonly caption?: string;
+  readonly text?: string;
   readonly id?: string;
   readonly reserved?: ReadonlySet<string>;
   readonly elsewhere?: ProjectNames;
 }
 
-export const NEW_ITEM_CAPTION = "New Item";
+export const NEW_ITEM_TEXT = "New Item";
 
 export function addMenuItem(
   doc: FormDoc,
@@ -195,19 +195,19 @@ export function addMenuItem(
   if (options.parent !== null && (!parent || parent.separator))
     throw new Error("A separator cannot hold menu items.");
   const id = options.id ?? newMenuId();
-  const caption = options.separator ? "" : (options.caption ?? NEW_ITEM_CAPTION);
+  const text = options.separator ? "" : (options.text ?? NEW_ITEM_TEXT);
   const name = options.separator
     ? ""
     : freeMenuName(
         doc,
-        suggestedMenuName(caption, parent?.name ?? null),
+        suggestedMenuName(text, parent?.name ?? null),
         options.reserved,
         options.elsewhere,
       );
   const item: MenuItemSpec = {
     id,
     name,
-    caption,
+    text,
     checked: false,
     enabled: true,
     visible: true,
@@ -289,7 +289,7 @@ export function stepMenuItem(doc: FormDoc, id: string, step: MenuStep): FormDoc 
 
 export type MenuPropKey =
   | "name"
-  | "caption"
+  | "text"
   | "checked"
   | "enabled"
   | "visible"
@@ -299,7 +299,7 @@ export type MenuPropKey =
 
 export const MENU_PROP_KEYS: readonly MenuPropKey[] = [
   "name",
-  "caption",
+  "text",
   "checked",
   "enabled",
   "visible",
@@ -314,8 +314,8 @@ export interface MenuPropContext {
 }
 
 /** Set one property. Throws with a readable reason when the value is
- *  refused. Changing the caption of an item whose name still follows its
- *  caption (the suggested name) renames it too, as far as the new name is
+ *  refused. Changing the text of an item whose name still follows its
+ *  text (the suggested name) renames it too, as far as the new name is
  *  free. */
 export function setMenuProp(
   doc: FormDoc,
@@ -338,10 +338,10 @@ export function setMenuProp(
       change = { name: text };
       break;
     }
-    case "caption": {
-      change = { caption: text };
+    case "text": {
+      change = { text };
       const parentName = place.parent ? (menuById(doc, place.parent)?.name ?? null) : null;
-      const suggested = suggestedMenuName(item.caption, parentName);
+      const suggested = suggestedMenuName(item.text, parentName);
       const followed =
         item.name.startsWith(suggested) && /^[0-9]*$/.test(item.name.slice(suggested.length));
       if (followed) {
@@ -352,7 +352,7 @@ export function setMenuProp(
           context.elsewhere,
           id,
         );
-        if (name !== item.name) change = { caption: text, name };
+        if (name !== item.name) change = { text, name };
       }
       break;
     }

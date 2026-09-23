@@ -18,6 +18,10 @@
 //                              VB6's lifecycle: show([modal]) / hide / load /
 //                              close run Form_Load and Form_Unload in place
 //   class Forms                one static getter per form: `Forms.Detail`
+//   class Menu, Event,         menu items (F6): a Menu Editor item is a module
+//         WrenchMenus_         variable like a control; Menu.new(text) makes
+//                              one in code; every Click gets an Event whose
+//                              sender is the item
 //   class MsgBox, InputBox,    the library classes (object-model.ts)
 //         Program, Screen,
 //         Printer,
@@ -46,14 +50,18 @@
 // hidden or unloaded, and the caller's next line runs.
 
 import type { CodeEditorCompletionScope } from "../../../sdk/gui/toolkit.ts";
+import type { FormDoc, MenuItemSpec } from "./form-model.ts";
 import { CONTROL_TYPES, controlType } from "./controls/registry.ts";
 import { FORM_OBJECT, handlerName, type EventObject } from "./code-model.ts";
 import {
   FORM_EVENTS,
   FORM_METHODS,
   FORM_RUNTIME_PROPS,
+  EVENT_CLASS,
   LIBRARY_CLASSES,
+  MENU_RUNTIME_PROPS,
   controlClass,
+  menuClass,
   controlMethods,
   runtimeProps,
   type ModelClass,
@@ -79,11 +87,30 @@ export interface PreludeControl {
   readonly type: string;
 }
 
-/** A form as the prelude needs it: its id, class name, and controls. */
+/** A form as the prelude needs it: its id, class name, controls, and its
+ *  titlebar menu (the tree; separators are skipped). */
 export interface PreludeForm {
   readonly id: string;
   readonly name: string;
   readonly controls: readonly PreludeControl[];
+  readonly menus: readonly MenuItemSpec[];
+}
+
+/** A project's forms as the prelude needs them. */
+export function preludeForms(forms: readonly { readonly id: string; readonly doc: FormDoc }[]) {
+  return forms.map(
+    (f): PreludeForm => ({
+      id: f.id,
+      name: f.doc.form.name,
+      controls: f.doc.controls,
+      menus: f.doc.menus,
+    }),
+  );
+}
+
+/** The named items of a menu tree, depth first (separators are no object). */
+export function menuObjects(menus: readonly MenuItemSpec[]): MenuItemSpec[] {
+  return menus.flatMap((m) => [...(m.separator ? [] : [m]), ...menuObjects(m.children)]);
 }
 
 /** A Wren string literal. */
@@ -278,6 +305,36 @@ const HOST_SOURCE = `class WrenchHost_ {
     return result
   }
   static dispatch_(fid, method, args) { raiseIn_(WrenchForms_.byId_(fid), method, args) }
+  // A menu item was picked on form fid: its closure if it has one, else
+  // the named handler the host found (null: none). Either gets an Event.
+  static menuClick_(fid, id, method) {
+    var item = WrenchMenus_.byId_(id)
+    var form = WrenchForms_.byId_(fid)
+    var event = Event.new_(item)
+    if (item.onClick_ != null) {
+      var outer = Me
+      Me = form
+      item.onClick_.call(event)
+      Me = outer
+    } else if (method != null) {
+      raiseIn_(form, method, [event])
+    }
+  }
+  static popup_(fid, menu, x, y) {
+    var spec = null
+    if (menu is Menu) {
+      spec = menu.id_
+    } else if (menu is List) {
+      spec = []
+      for (m in menu) {
+        if (!(m is Menu)) Fiber.abort("popup takes a Menu or a List of Menus.")
+        spec.add(m.id_)
+      }
+    } else {
+      Fiber.abort("popup takes a Menu or a List of Menus.")
+    }
+    Host.callJSON("wrench.menu", ["popup", fid, spec, x, y])
+  }
   // A modal form's message loop: runs every event the host hands it, until
   // the form is hidden or unloaded. [fid, null, _] is a click on a window's
   // close button: that form unloads.
@@ -287,6 +344,8 @@ const HOST_SOURCE = `class WrenchHost_ {
       if (event == null) return
       if (event[1] == null) {
         WrenchForms_.byId_(event[0]).close()
+      } else if (event[1] == "menu_") {
+        menuClick_(event[0], event[2][0], event[2][1])
       } else {
         dispatch_(event[0], event[1], event[2])
       }
@@ -313,6 +372,63 @@ class WrenchForms_ {
     if (!loaded_(fid)) byId_(fid).load()
   }
 }`;
+
+/** Menu items: design-time ones (a module variable each, like controls) and
+ *  ones code makes with Menu.new. Their state lives with the host, which
+ *  builds the titlebar menu and popups from it; a closure stays here. */
+function menuSource(): string {
+  return [
+    "class Event {",
+    "  construct new_(sender) { _sender = sender }",
+    "  sender { _sender }",
+    "}",
+    "class WrenchMenus_ {",
+    "  static add_(id, item) {",
+    "    if (__byId == null) __byId = {}",
+    "    __byId[id] = item",
+    "  }",
+    "  static byId_(id) { __byId[id] }",
+    "}",
+    "class Menu {",
+    "  construct new_(id, name, fid) { init_(id, name, fid) }",
+    '  construct new(text) { init_(Host.callJSON("wrench.menu", ["new", text.toString]), null, null) }',
+    "  construct new(text, fn) {",
+    '    init_(Host.callJSON("wrench.menu", ["new", text.toString]), null, null)',
+    "    _onClick = fn",
+    "  }",
+    "  init_(id, name, fid) {",
+    "    _id = id",
+    "    _name = name",
+    "    _fid = fid",
+    "    WrenchMenus_.add_(id, this)",
+    "  }",
+    "  id_ { _id }",
+    "  name { _name }",
+    ...MENU_RUNTIME_PROPS.filter((p) => p.key !== "name").flatMap((p) => [
+      `  ${p.key} { Host.callJSON("wrench.menu", ["get", _id, "${p.key}"]) }`,
+      `  ${p.key}=(value) {`,
+      `    Host.callJSON("wrench.menu", ["set", _id, "${p.key}", value])`,
+      "    return value",
+      "  }",
+    ]),
+    '  items { Host.callJSON("wrench.menu", ["items", _id]).map {|id| WrenchMenus_.byId_(id) }.toList }',
+    "  add(item) { add(item, null) }",
+    "  add(item, index) {",
+    '    if (!(item is Menu)) Fiber.abort("add takes a Menu.")',
+    '    Host.callJSON("wrench.menu", ["add", _id, item.id_, index])',
+    "    return item",
+    "  }",
+    "  remove(item) {",
+    '    if (!(item is Menu)) Fiber.abort("remove takes a Menu.")',
+    '    Host.callJSON("wrench.menu", ["remove", _id, item.id_])',
+    "  }",
+    '  clear() { Host.callJSON("wrench.menu", ["clear", _id]) }',
+    "  onClick(fn) { _onClick = fn }",
+    "  onClick_ { _onClick }",
+    "  toString { _name == null ? text : _name }",
+    "}",
+  ].join("\n");
+}
 
 const CONTROL_SOURCE = `class Control {
   construct new_(id, name, fid) {
@@ -373,6 +489,8 @@ function formSource(): string {
       FORM_METHODS.filter((m) => !FORM_LIFECYCLE.includes(m.name)),
       "_fid",
     ),
+    "  popup(menu) { WrenchHost_.popup_(_fid, menu, null, null) }",
+    "  popup(menu, x, y) { WrenchHost_.popup_(_fid, menu, x, y) }",
     "  raise_(method, args) { null }",
     "  toString { name }",
     "}",
@@ -380,7 +498,7 @@ function formSource(): string {
 }
 
 /** Form methods the prelude writes by hand (formSource). */
-const FORM_LIFECYCLE: readonly string[] = ["show", "hide", "load", "close"];
+const FORM_LIFECYCLE: readonly string[] = ["show", "hide", "load", "close", "popup"];
 
 /** `Forms.<Name>` — each form of the project, by its class name. */
 function formsClass(forms: readonly PreludeForm[]): string {
@@ -403,6 +521,7 @@ export function preludeSource(
     "var Me = null",
     HOST_SOURCE,
     CONTROL_SOURCE,
+    menuSource(),
     ...types.map(typeClass),
     formSource(),
     formsClass(forms),
@@ -416,6 +535,12 @@ export function preludeSource(
       f.controls.map(
         (c) =>
           `var ${c.name} = ${controlType(c.type).label}.new_(${wrenString(c.id)}, ${wrenString(c.name)}, ${wrenString(f.id)})`,
+      ),
+    ),
+    ...forms.flatMap((f) =>
+      menuObjects(f.menus).map(
+        (m) =>
+          `var ${m.name} = Menu.new_(${wrenString(m.id)}, ${wrenString(m.name)}, ${wrenString(f.id)})`,
       ),
     ),
   ];
@@ -541,15 +666,17 @@ export interface UserMember {
   readonly params: readonly string[];
 }
 
-/** `Me` (the form's members plus the user's own), every control of every
- *  form, `Forms`, the library classes, and a bare-word row per handler name
- *  of the form being edited (`controls`; none for a module) — for
- *  `CodeEditor.completions`. The caller merges the stdlib scope in. */
+/** `Me` (the form's members plus the user's own), every control and menu
+ *  item of every form, `Forms`, the library classes, and a bare-word row per
+ *  handler name of the form being edited (`controls` and `menus`; none for a
+ *  module) — for `CodeEditor.completions`. The caller merges the stdlib scope
+ *  in. */
 export function completionSymbols(
   controls: readonly PreludeControl[],
   userMembers: readonly UserMember[] = [],
   forms: readonly PreludeForm[] = [],
   handlerControls: readonly PreludeControl[] | null = controls,
+  menus: readonly MenuItemSpec[] = [],
 ): CodeEditorCompletionScope["symbols"] {
   const own = userMembers
     .filter((m) => m.kind === "method" || m.kind === "getter")
@@ -575,7 +702,7 @@ export function completionSymbols(
   ];
   const seen = new Set(form.map((m) => m.name));
   const me = [...form, ...own.filter((m) => !seen.has(m.name) && seen.add(m.name))];
-  const handlers = (handlerControls ? eventObjects(handlerControls) : []).flatMap((o) =>
+  const handlers = (handlerControls ? eventObjects(handlerControls, menus) : []).flatMap((o) =>
     o.events.map((event) => {
       const params = o.params?.[event] ?? [];
       return {
@@ -623,7 +750,19 @@ export function completionSymbols(
           members: memberRows(cls.members),
         };
       }),
-    ...LIBRARY_CLASSES.map((cls) => ({
+    ...[...forms.flatMap((f) => menuObjects(f.menus)), ...menuObjects(menus)]
+      .filter((m, i, all) => all.findIndex((o) => o.name === m.name) === i)
+      .map((m) => {
+        const cls = menuClass(m.name);
+        return {
+          name: m.name,
+          kind: "object" as const,
+          detail: "Menu",
+          info: cls.description,
+          members: memberRows(cls.members),
+        };
+      }),
+    ...[menuClass(), EVENT_CLASS, ...LIBRARY_CLASSES].map((cls) => ({
       name: cls.name,
       kind: "class" as const,
       detail: cls.name,
@@ -634,8 +773,13 @@ export function completionSymbols(
   ];
 }
 
-/** Events every object can handle: the form's, then each control's. */
-export function eventObjects(controls: readonly PreludeControl[]): EventObject[] {
+/** Events every object can handle: the form's, then each control's, then
+ *  each menu item's Click — except an item whose Handler names another
+ *  method (that method is its handler, not `<Name>_Click`). */
+export function eventObjects(
+  controls: readonly PreludeControl[],
+  menus: readonly MenuItemSpec[] = [],
+): EventObject[] {
   return [
     {
       name: FORM_OBJECT,
@@ -650,5 +794,8 @@ export function eventObjects(controls: readonly PreludeControl[]): EventObject[]
         params: Object.fromEntries(events.map((e) => [e.name, e.params])),
       };
     }),
+    ...menuObjects(menus)
+      .filter((m) => !m.handler)
+      .map((m) => ({ name: m.name, events: ["Click"], params: { Click: ["event"] } })),
   ];
 }

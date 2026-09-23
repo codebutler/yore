@@ -101,6 +101,7 @@ import {
   runClassName,
   dispatchSource,
   eventObjects,
+  preludeForms,
   preludeSource,
   runtimeProps,
   startSource,
@@ -1871,7 +1872,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
         thread: "worker",
         stdlib: true,
         library: preludeSource(
-          project.forms.map((f) => ({ id: f.id, name: f.doc.form.name, controls: f.doc.controls })),
+          preludeForms(project.forms),
           CONTROL_TYPES.map((t) => t.type),
         ),
         methods,

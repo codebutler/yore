@@ -12,6 +12,7 @@ import {
   bootSource,
   dispatchSource,
   eventObjects,
+  preludeForms,
   preludeSource,
   runtimeProps,
   startSource,
@@ -125,7 +126,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   const vm = await createTestVM({
     stdlib: true,
     library: preludeSource(
-      p.forms.map((f) => ({ id: f.id, name: f.doc.form.name, controls: f.doc.controls })),
+      preludeForms(p.forms),
       TYPES,
     ),
     methods: {

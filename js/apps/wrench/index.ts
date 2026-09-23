@@ -33,7 +33,7 @@ import { buildCompletionScope, type AppsRegistry } from "../../scripting/diction
 import { scriptClassFor } from "../../scripting/dictionary.ts";
 import { browserLibraries } from "./object-model.ts";
 import { CONTROL_TYPES } from "./controls/registry.ts";
-import { preludeSource } from "./prelude.ts";
+import { preludeForms, preludeSource } from "./prelude.ts";
 import {
   startRun,
   type RunDiagnostic,
@@ -502,9 +502,7 @@ export function create() {
           // whenever the controls change.
           checker: createWrenChecker(async () => {
             const types = CONTROL_TYPES.map((t) => t.type);
-            const forms = store
-              .snapshot()
-              .forms.map((f) => ({ id: f.id, name: f.doc.form.name, controls: f.doc.controls }));
+            const forms = preludeForms(store.snapshot().forms);
             return `${await loadStdlib()}\n${preludeSource(forms, types)}`;
           }),
           publish: (list) => view.setDiagnostics(marksByUnit(entryRef?.units ?? [], list)),

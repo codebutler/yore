@@ -121,7 +121,8 @@ export interface MenuItemSpec {
   readonly id: string;
   /** "" for a separator. */
   readonly name: string;
-  readonly caption: string;
+  /** What the menu shows. */
+  readonly text: string;
   readonly checked: boolean;
   readonly enabled: boolean;
   /** Hidden items are left out of the titlebar menu; `popup` still shows
@@ -935,7 +936,7 @@ function menuRecord(m: MenuItemSpec): Record<string, unknown> {
   return {
     id: m.id,
     name: m.name,
-    caption: m.caption,
+    text: m.text,
     checked: m.checked,
     enabled: m.enabled,
     visible: m.visible,
@@ -1026,7 +1027,7 @@ function parseMenuItem(raw: unknown, at: string): MenuItemSpec {
     return {
       id,
       name: "",
-      caption: "",
+      text: "",
       checked: false,
       enabled: true,
       visible: true,
@@ -1047,7 +1048,7 @@ function parseMenuItem(raw: unknown, at: string): MenuItemSpec {
   return {
     id,
     name,
-    caption: text(raw.caption, `${at}.caption`),
+    text: text(raw.text, `${at}.text`),
     checked: raw.checked === true,
     enabled: raw.enabled !== false,
     visible: raw.visible !== false,

@@ -94,7 +94,7 @@ import { wrenchKeyCommand, type WrenchDesignItem, type WrenchStore } from "./sto
 import { specsFor } from "./props.ts";
 import { buildCodeView, type CodeSource, type CodeView } from "./code-view.ts";
 import { FORM_OBJECT, outline as outlineOf } from "./code-model.ts";
-import { completionSymbols } from "./prelude.ts";
+import { completionSymbols, preludeForms } from "./prelude.ts";
 import { parseTabId, type ProjectStore } from "./project-store.ts";
 import type { RunOutput, RunPause, RunState } from "./runtime.ts";
 import type {
@@ -915,9 +915,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
    *  tab is closed so it shows them when it opens. */
   const unitDiagnostics = signal<ReadonlyMap<string, readonly CodeEditorDiagnostic[]>>(new Map());
   const projectForms = computed(() =>
-    project.project
-      .get()
-      .forms.map((f) => ({ id: f.id, name: f.doc.form.name, controls: f.doc.controls })),
+    preludeForms(project.project.get().forms),
   );
   const moduleName = (id: string) =>
     computed(() => project.modules.get().find((m) => m.id === id)?.name ?? "");

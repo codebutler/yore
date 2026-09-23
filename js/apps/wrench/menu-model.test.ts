@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { addControl, blankForm, type FormDoc } from "./form-model.ts";
 import {
   addMenuItem,
-  captionWord,
+  textWord,
   deleteMenuItems,
   findMenu,
   menuById,
@@ -27,9 +27,9 @@ import {
 /** File (New, Open, -, Save), View (Status Bar). */
 function fileMenu(): FormDoc {
   let doc = blankForm();
-  const add = (parent: string | null, caption: string, id: string, separator = false) => {
+  const add = (parent: string | null, text: string, id: string, separator = false) => {
     const at = parent === null ? doc.menus.length : (menuById(doc, parent)?.children.length ?? 0);
-    doc = addMenuItem(doc, { parent, index: at, caption, id, separator }).doc;
+    doc = addMenuItem(doc, { parent, index: at, text, id, separator }).doc;
   };
   add(null, "&File", "m_file");
   add("m_file", "&New", "m_new");
@@ -44,16 +44,16 @@ function fileMenu(): FormDoc {
 const names = (doc: FormDoc) => namedMenus(doc.menus).map((m) => m.name);
 
 describe("naming", () => {
-  test("a caption's words, PascalCase", () => {
-    expect(captionWord("&Save As…")).toBe("SaveAs");
-    expect(captionWord("status bar")).toBe("StatusBar");
-    expect(captionWord("1 notes.txt")).toBe("Item1NotesTxt");
-    expect(captionWord("…")).toBe("");
+  test("text words, PascalCase", () => {
+    expect(textWord("&Save As…")).toBe("SaveAs");
+    expect(textWord("status bar")).toBe("StatusBar");
+    expect(textWord("1 notes.txt")).toBe("Item1NotesTxt");
+    expect(textWord("…")).toBe("");
     expect(suggestedMenuName("Open", "File")).toBe("FileOpen");
     expect(suggestedMenuName("", null)).toBe("Item");
   });
 
-  test("new items are named from their caption and parent; separators have none", () => {
+  test("new items are named from their text and parent; separators have none", () => {
     const doc = fileMenu();
     expect(names(doc)).toEqual([
       "File",
@@ -63,24 +63,24 @@ describe("naming", () => {
       "View",
       "ViewStatusBar",
     ]);
-    expect(menuById(doc, "m_sep")).toMatchObject({ separator: true, name: "", caption: "" });
+    expect(menuById(doc, "m_sep")).toMatchObject({ separator: true, name: "", text: "" });
   });
 
   test("a taken name gets a number — controls, the form and other forms count", () => {
     let doc = addControl(blankForm(), "button", { rect: { x: 0, y: 0 }, id: "c_1" }).doc;
-    doc = addMenuItem(doc, { parent: null, index: 0, caption: "Button1" }).doc;
-    doc = addMenuItem(doc, { parent: null, index: 1, caption: "Form1" }).doc;
+    doc = addMenuItem(doc, { parent: null, index: 0, text: "Button1" }).doc;
+    doc = addMenuItem(doc, { parent: null, index: 1, text: "Form1" }).doc;
     doc = addMenuItem(doc, {
       parent: null,
       index: 2,
-      caption: "Help",
+      text: "Help",
       elsewhere: new Map([["Help", "the module Help"]]),
     }).doc;
     expect(names(doc)).toEqual(["Button12", "Form12", "Help2"]);
   });
 
   test("a name the program already means something by is skipped", () => {
-    const doc = addMenuItem(blankForm(), { parent: null, index: 0, caption: "Form" }).doc;
+    const doc = addMenuItem(blankForm(), { parent: null, index: 0, text: "Form" }).doc;
     expect(names(doc)).toEqual(["Form2"]);
   });
 
@@ -96,11 +96,11 @@ describe("naming", () => {
     expect(menuById(setMenuProp(doc, "m_new", "name", "NewDoc"), "m_new")?.name).toBe("NewDoc");
   });
 
-  test("the name follows the caption until the user renames it", () => {
-    let doc = setMenuProp(fileMenu(), "m_open", "caption", "Open Recent");
-    expect(menuById(doc, "m_open")).toMatchObject({ caption: "Open Recent", name: "FileOpenRecent" });
+  test("the name follows the text until the user renames it", () => {
+    let doc = setMenuProp(fileMenu(), "m_open", "text", "Open Recent");
+    expect(menuById(doc, "m_open")).toMatchObject({ text: "Open Recent", name: "FileOpenRecent" });
     doc = setMenuProp(doc, "m_open", "name", "Recent");
-    doc = setMenuProp(doc, "m_open", "caption", "Recent Files");
+    doc = setMenuProp(doc, "m_open", "text", "Recent Files");
     expect(menuById(doc, "m_open")?.name).toBe("Recent");
   });
 
@@ -177,7 +177,7 @@ describe("tree edits", () => {
     expect(setMenuProp(doc, "m_save", "shortcut", "")).not.toBe(doc);
     expect(() => setMenuProp(doc, "m_save", "shortcut", "S")).toThrow(/Ctrl or Alt/);
     expect(() => setMenuProp(doc, "m_save", "handler", "not a name")).toThrow(/method name/);
-    expect(() => setMenuProp(doc, "m_sep", "caption", "x")).toThrow(/separator/);
+    expect(() => setMenuProp(doc, "m_sep", "text", "x")).toThrow(/separator/);
     expect(shortcutsOf(doc.menus).get("Ctrl+Shift+S")?.id).toBe("m_save");
   });
 });
@@ -227,7 +227,7 @@ describe("file format", () => {
     expect(Object.keys(file)).toEqual([
       "id",
       "name",
-      "caption",
+      "text",
       "checked",
       "enabled",
       "visible",

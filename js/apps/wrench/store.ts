@@ -87,9 +87,23 @@ import {
   type ControlSpec,
   type DesignFlag,
   type FormDoc,
+  type MenuItemSpec,
   type OutlineEntry,
   type ProjectNames,
 } from "./form-model.ts";
+import {
+  addMenuItem,
+  deleteMenuItems,
+  findMenu,
+  menuById,
+  moveMenuItem,
+  namedMenus,
+  setMenuProp as setMenuPropIn,
+  stepMenuItem,
+  stepTarget,
+  type MenuPropKey,
+  type MenuStep,
+} from "./menu-model.ts";
 import { flexOf, flowedSizeKeys } from "./layout.ts";
 import {
   applyPropertyEdit,
@@ -285,6 +299,26 @@ export interface WrenchStore {
   /** True while a Run is live: every edit is refused. */
   readonly running: Signal<boolean>;
 
+  // ── Menus (F6; each edit one named History step) ─────────────────────
+  /** The form's titlebar menu, top-level items first. */
+  readonly menus: ReadSignal<readonly MenuItemSpec[]>;
+  /** Add an item (or a separator) at `index` among `parent`'s children
+   *  (null = the top level). Returns the new item's id, or null when the
+   *  form is read-only. */
+  addMenu(parent: string | null, index: number, separator?: boolean): string | null;
+  /** Delete items with their submenus. */
+  deleteMenus(ids: readonly string[]): boolean;
+  /** Move an item (and its submenu) to `index` among `parent`'s children. */
+  moveMenu(id: string, parent: string | null, index: number): boolean;
+  /** Move Up / Move Down / Indent / Outdent. */
+  stepMenu(id: string, step: MenuStep): boolean;
+  canStepMenu(id: string, step: MenuStep): boolean;
+  /** Set one property of an item; the message to show when it is refused. */
+  setMenuProp(id: string, key: MenuPropKey, value: string | boolean | null): string | null;
+  /** Find or insert the method that handles the item's Click — its Handler
+   *  when set, else `<Name>_Click(event)`; the caret for its body. */
+  ensureMenuHandler(id: string): Caret | null;
+
   /** Fires after every user-originated mutation with the new document. */
   onEdit(fn: (doc: FormDoc) => void): () => void;
 }
@@ -414,12 +448,16 @@ export function wrenchKeyCommand(event: WrenchKey): WrenchKeyCommand | null {
 export function followNames(prev: FormDoc, next: FormDoc): FormDoc {
   if (next === prev || next.code !== prev.code) return next;
   let code = next.code;
-  const before = new Map(prev.controls.map((c) => [c.id, c.name]));
-  for (const control of next.controls) {
-    const old = before.get(control.id);
-    if (old !== undefined && old !== control.name)
-      code = renameHandlers(code, prev.form.name, old, control.name);
-  }
+  const renamed = (before: readonly { id: string; name: string }[], after: typeof before) => {
+    const old = new Map(before.map((o) => [o.id, o.name]));
+    for (const o of after) {
+      const was = old.get(o.id);
+      if (was !== undefined && was !== o.name)
+        code = renameHandlers(code, prev.form.name, was, o.name);
+    }
+  };
+  renamed(prev.controls, next.controls);
+  if (prev.menus !== next.menus) renamed(namedMenus(prev.menus), namedMenus(next.menus));
   if (prev.form.name !== next.form.name)
     code = renameFormClass(code, prev.form.name, next.form.name);
   return code === next.code ? next : { ...next, code };
@@ -430,7 +468,16 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
   const gridStep = options.grid ?? (() => GRID);
   const snapOn = options.snap ?? (() => true);
   const reservedNames = options.reservedNames;
-  const elsewhere = (): ProjectNames => options.projectNames?.() ?? new Map();
+  /** Names the rest of the project uses — what a menu item checks against
+   *  (menu-model adds the form's own items and controls itself). */
+  const projectElsewhere = (): ProjectNames => options.projectNames?.() ?? new Map();
+  /** …plus this form's menu items: what a control's name checks against. */
+  const elsewhere = (): ProjectNames => {
+    const out = new Map(projectElsewhere());
+    const d = doc.get();
+    for (const m of namedMenus(d.menus)) out.set(m.name, `a menu item on ${d.form.name}`);
+    return out;
+  };
   const taken = (): ReadonlySet<string> => new Set(elsewhere().keys());
   const doc = signal<FormDoc>(initial);
   const selection = signal<string[]>([]);
@@ -531,13 +578,25 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
   });
   history.sync();
 
-  /** Record the current document as the state an undo returns to, then apply. */
-  function record(next: FormDoc): void {
+  /** Record the current document as the state an undo returns to, then
+   *  apply. `label` names the step in the History panel. */
+  function record(next: FormDoc, label?: string): void {
     // A Run refuses the commit; recording first would leave a phantom step.
     if (next === doc.get() || running.get()) return;
-    history.record();
+    history.record(label);
     commit(next);
   }
+
+  /** Record a menu edit as one named step; false when nothing changed. */
+  function recordMenu(next: FormDoc, label: string): boolean {
+    if (next === doc.get() || running.get()) return false;
+    record(next, label);
+    return true;
+  }
+  const menuName = (id: string) => {
+    const item = menuById(doc.get(), id);
+    return !item ? "" : item.separator ? "separator" : item.name;
+  };
 
   const selected = computed(() => {
     const ids = selection.get();
@@ -945,13 +1004,13 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       history.sync();
     },
     code: computed(() => doc.get().code),
-    eventObjects: computed(() => eventObjects(doc.get().controls)),
+    eventObjects: computed(() => eventObjects(doc.get().controls, doc.get().menus)),
     setCode(code) {
       commit(withCode(doc.get(), code));
     },
     ensureHandler(object, event) {
       const d = doc.get();
-      const target = eventObjects(d.controls).find((o) => o.name === object);
+      const target = eventObjects(d.controls, d.menus).find((o) => o.name === object);
       const params = target?.params?.[event] ?? [];
       const edit = ensureHandlerIn(d.code, d.form.name, object, event, params);
       commit(withCode(d, edit.source));
@@ -970,6 +1029,67 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       return edit.caret;
     },
     running,
+
+    menus: computed(() => doc.get().menus),
+    addMenu(parent, index, separator = false) {
+      if (running.get()) return null;
+      const added = addMenuItem(doc.get(), {
+        parent,
+        index,
+        separator,
+        reserved: reservedNames,
+        elsewhere: projectElsewhere(),
+      });
+      const label = separator ? "Add separator" : `Add menu item ${added.item.name}`;
+      return recordMenu(added.doc, label) ? added.item.id : null;
+    },
+    deleteMenus(ids) {
+      const names = ids.map(menuName).filter(Boolean);
+      return recordMenu(
+        deleteMenuItems(doc.get(), ids),
+        names.length === 1 ? `Delete ${names[0]}` : `Delete ${names.length} menu items`,
+      );
+    },
+    moveMenu(id, parent, index) {
+      return recordMenu(moveMenuItem(doc.get(), id, parent, index), `Move ${menuName(id)}`);
+    },
+    stepMenu(id, step) {
+      const verb = { up: "Move up", down: "Move down", indent: "Indent", outdent: "Outdent" }[step];
+      return recordMenu(stepMenuItem(doc.get(), id, step), `${verb} ${menuName(id)}`);
+    },
+    canStepMenu: (id, step) => stepTarget(doc.get(), id, step) !== null,
+    setMenuProp(id, key, value) {
+      if (running.get()) return "The program is running. End it to edit the form.";
+      const item = menuById(doc.get(), id);
+      if (!item) return null;
+      let next: FormDoc;
+      try {
+        next = setMenuPropIn(doc.get(), id, key, value, {
+          reserved: reservedNames,
+          elsewhere: projectElsewhere(),
+        });
+      } catch (err) {
+        return (err as Error).message;
+      }
+      const shown = key === "name" ? String(value) : JSON.stringify(value);
+      recordMenu(
+        next,
+        key === "name"
+          ? `Rename ${item.name} → ${shown}`
+          : `${item.name} ${key[0]!.toUpperCase()}${key.slice(1)} → ${shown}`,
+      );
+      return null;
+    },
+    ensureMenuHandler(id) {
+      const d = doc.get();
+      const item = findMenu(d.menus, id)?.item;
+      if (!item || item.separator) return null;
+      const edit = item.handler
+        ? ensureMember(d.code, d.form.name, "method", item.handler, ["event"])
+        : ensureHandlerIn(d.code, d.form.name, item.name, "Click", ["event"]);
+      commit(withCode(d, edit.source));
+      return edit.caret;
+    },
     snapshot: () => doc.get(),
     serialize: () => serializeForm(doc.get()),
     onEdit(fn) {

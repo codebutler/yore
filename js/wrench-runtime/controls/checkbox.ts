@@ -34,7 +34,6 @@ export const checkbox: ControlType = {
     },
     ...INPUT_EVENTS,
   ],
-  visual: true,
   defaultProps: (name) => ({ ...commonDefaults(name), text: name, value: false }),
   build: (_mode, props) => {
     const widget = new Checkbox("").fill().items("center").overflow("hidden").nowrap();

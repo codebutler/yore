@@ -586,7 +586,7 @@ export function create() {
       diagnostics: createLiveDiagnostics({
         // The checker declares the stdlib and the project's generated
         // object model, so `is Form`, every form's controls, `Forms` and
-        // `MsgBox` resolve as they will at run time. It re-validates
+        // `Printer` resolve as they will at run time. It re-validates
         // whenever the controls change.
         checker: createWrenChecker(async () => {
           const types = CONTROL_TYPES.map((t) => t.type);

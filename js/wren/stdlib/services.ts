@@ -4,6 +4,10 @@
 // entry with its `.host.ts` implementation.
 
 import { Clipboard } from "./clipboard.ts";
+import { DateValue } from "./date.ts";
+import { Dialog } from "./dialog.ts";
+import { Timer, TimerHandle } from "./timer.ts";
 import { VFS } from "./vfs.ts";
 
-export const STDLIB_SERVICES = [VFS, Clipboard] as const;
+// Font (font.ts) is typing only: its class is hand-written font.wren.
+export const STDLIB_SERVICES = [VFS, Clipboard, Dialog, Timer, TimerHandle, DateValue] as const;

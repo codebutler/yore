@@ -23,7 +23,6 @@ export const groupbox: ControlType = {
     ...MOUSE_EVENTS,
   ],
   container: true,
-  visual: true,
   defaultProps: (name) => ({ ...commonDefaults(name), text: name }),
   build: (_mode, props) => {
     const legend = new Legend().padX(4);

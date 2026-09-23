@@ -71,7 +71,6 @@ export const filelist: ControlType = {
       description: "Reads the folder again (files added or removed since show up).",
     },
   ],
-  visual: true,
   defaultProps: (name) => ({
     ...commonDefaults(name),
     path: "/Home/Documents",
@@ -181,7 +180,6 @@ export const dirlist: ControlType = {
     { name: "Click", params: [], description: "The user selected a folder." },
     ...INPUT_EVENTS,
   ],
-  visual: true,
   defaultProps: (name) => ({ ...commonDefaults(name), path: "/Home" }),
   build: (mode, props) => {
     const items = signal<readonly SelectListItem[]>([]);

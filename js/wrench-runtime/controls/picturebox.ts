@@ -78,7 +78,6 @@ export const picturebox: ControlType = {
     },
   ],
   container: true,
-  visual: true,
   defaultProps: (name) => ({
     ...commonDefaults(name),
     picture: "",

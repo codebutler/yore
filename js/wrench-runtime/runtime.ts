@@ -19,9 +19,9 @@
 //           (KeyDown(keyCode, shift), MouseDown(button, shift, x, y)…), on the
 //           form it belongs to. No handler → nothing touches the VM. Otherwise
 //           the one-line dispatch joins a promise chain, so a handler parked
-//           in MsgBox is never re-entered and later events wait their turn.
-//           MouseMove, Paint, Resize and Timer COALESCE: while one is
-//           queued, a newer one only updates it. Setting a property from
+//           in a Dialog is never re-entered and later events wait their
+//           turn. MouseMove, Paint and Resize COALESCE: while one is queued,
+//           a newer one only updates it (and a Timer's tick waits once). Setting a property from
 //           code raises nothing (M1.2): events come from the user.
 //   drags   (F17) a Draggable control drags once it is pressed and moved a
 //           few pixels (the form's pointer reports, not the kernel's
@@ -84,13 +84,17 @@
 //           return), close every window. Closing a form's window itself runs
 //           its Form_Unload first when the VM is idle.
 //
-// Per-form state (handlers, controls, timers, window) lives in one RunForm
+// Per-form state (handlers, controls, window) lives in one RunForm
 // each, so a hot swap of one form class can replace just that form's
 // handler table (`RunForm.handlers`).
 //
-// Every timer the run uses (Time.sleep, the Timer control) goes through
+// Every timer the run uses (Time.sleep, Timer.every/after) goes through
 // getProc(info.app), and the run registers a teardown there, so
-// killApp/maybeQuit sweep it even if End never runs.
+// killApp/maybeQuit sweep it even if End never runs. The stdlib's Dialog,
+// Timer and the Printer are the run's own implementations of their
+// descriptors (createVM `hosts`): a Dialog sheets onto the form whose code
+// asked; a timer belongs to the form that made it, stops when it unloads,
+// and ticks through the dispatch queue (or a dialog's loop) like an event.
 
 import type { KeyStrokeSample, Window } from "../../sdk/gui/toolkit.ts";
 import { Label } from "../../sdk/gui/toolkit.ts";
@@ -104,7 +108,7 @@ import { beep } from "../audio.ts";
 import { storage } from "../app-state.ts";
 import { formFrameFlags } from "./form-chrome.ts";
 import { destroyWindowGroup, showWindowGroup } from "../window-actions.ts";
-import { alertDialog, confirmDialog, customDialog, promptDialog } from "../dialog.ts";
+import { customDialog } from "../dialog.ts";
 import { buildInterpretSource } from "../wren/repl.ts";
 import type {
   WrenDebugAction,
@@ -164,27 +168,21 @@ import {
   keyData,
   mouseData,
   windowKey,
-  msgBoxIcon,
-  msgBoxPlan,
-  msgBoxResult,
-  nowPart,
   type ErrorReport,
 } from "./run-bridge.ts";
 import {
   DEFAULT_PAGE_SETUP,
-  printerEndDoc,
-  printerGet,
-  printerInit,
-  printerKillDoc,
-  printerNewPage,
-  printerPending,
-  printerPrint,
-  printerSet,
+  printerDocument,
+  printerFontOf,
   type PageSetup,
 } from "./print-model.ts";
+import { dialogHost } from "../wren/stdlib/dialog.host.ts";
+import { createTimers } from "../wren/stdlib/timer.host.ts";
+import { implement } from "../wren/bindings/define.ts";
+import { wrenLiteral } from "../wren/bindings/dispatch.ts";
+import { desktopEnvironment } from "../ui-environment.ts";
+import { Printer } from "./model/printer.ts";
 import { buildRunView, type RunControl, type RunInput, type RunView } from "./run-view.ts";
-import { colorBody, fontBody, messageBody } from "./run-dialogs.ts";
-import { now as wallClock } from "../time.ts";
 import { planSwap, restartReason } from "./edit-continue.ts";
 import {
   dragBeginSteps,
@@ -377,7 +375,7 @@ let replSerial = 0;
 /** A Form_Unload may not hold a closing window's VM forever. */
 const UNLOAD_LIMIT_MS = 2000;
 /** Events that coalesce while queued: only the newest arguments run. */
-const COALESCE = new Set(["MouseMove", "Timer", "Paint", "Resize"]);
+const COALESCE = new Set(["MouseMove", "Paint", "Resize"]);
 
 /** One form of the running project. */
 interface RunForm {
@@ -406,8 +404,6 @@ interface RunForm {
   keyFrom: RunControl | null;
   /** Access keys: each control's `&` letter (first one wins, in Tab order). */
   readonly accessKeys: Map<string, RunControl>;
-  /** Timer controls: one pending timeout each. */
-  readonly timers: Map<string, { id: number | null }>;
   /** Where the pointer last was over the form, in form coordinates
    *  (`popup` with no position opens there). */
   pointer: { x: number; y: number } | null;
@@ -492,7 +488,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       focusedId: null,
       keyFrom: null,
       accessKeys: new Map(),
-      timers: new Map(),
       pointer: null,
     };
     forms.set(id, f);
@@ -520,9 +515,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     ...project.forms.map((f) => [f.id, f.doc.code] as const),
     ...project.modules.map((m) => [m.id, m.code] as const),
   ]);
-  // Print Setup's page: this.printForm and the Printer start from it.
+  // Print Setup's page: this.printForm and Printer.print start from it.
   const page: PageSetup = info.page ?? DEFAULT_PAGE_SETUP;
-  let printer = printerInit(page);
   let runningHandler: string | null = null;
   let applying: Promise<ApplyResult> | null = null;
   /** Lines each applied edit's class compiled at (see applyNow). */
@@ -542,13 +536,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
 
   function end(): void {
     if (state === "ended") return;
-    // VB6 sent an unfinished print job when the program ended; the run
-    // window that would print it is closing here, so say what was dropped.
-    if (printerPending(printer))
-      cb.output({
-        kind: "info",
-        text: "// Printer: the unfinished document was not printed (call Printer.endDoc()).",
-      });
     if (state === "running") cb.output({ kind: "info", text: "// Ended" });
     if (pause) {
       pause = null;
@@ -558,12 +545,13 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     unregister();
     for (const id of timers) proc.clearTimeout(id);
     timers.clear();
+    userTimers.cancelAll();
+    blocks.clear();
     for (const m of modals.splice(0)) m.waiter?.(null);
     drag = null;
     vm?.dispose();
     vm = null;
     for (const f of forms.values()) {
-      clearTimers(f);
       dropWindow(f);
       f.view?.dispose();
       f.view = null;
@@ -610,7 +598,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
 
   /** Mount a window around the form's live controls, where StartUpPosition
    *  (or the last hide) put it. A modal form is a sheet on the form that
-   *  asked, so that form is blocked the way a MsgBox blocks it. */
+   *  asked, so that form is blocked the way a Dialog blocks it. */
   async function showForm(f: RunForm, modal: boolean, ownerId: string | null): Promise<void> {
     loadForm(f);
     if (f.win) {
@@ -701,7 +689,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
 
   function unloadForm(f: RunForm): void {
     dbg("unload", f.form.name);
-    clearTimers(f);
+    // Its timers stop with it (Timer.every/after made while it ran).
+    userTimers.cancelOwned(f.id);
     dropWindow(f);
     finishModal(f);
     f.view?.dispose();
@@ -864,9 +853,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     const from = formOfControl.get(id);
     if (from?.view?.controls.get(id)) {
       moveFocusFrom(from, c);
-      const slot = from.timers.get(id);
-      if (slot?.id != null) proc.clearTimeout(slot.id);
-      from.timers.delete(id);
       from.view.removeControl(id);
       formOfControl.delete(id);
       refreshAccessKeys(from);
@@ -927,7 +913,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     return prop;
   }
 
-  function get(id: string, key: string): PropValue {
+  function get(id: string, key: string): PropValue | Record<string, PropValue> {
     const f = forms.get(id);
     if (f) {
       switch (key) {
@@ -964,9 +950,23 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         return c.spec.tabIndex;
       case "visible":
         return c.visible;
+      case "font":
+        return fontOf(c);
       default:
         return c.instance.get(key);
     }
+  }
+
+  /** A control's Font as the Font value's map (font.wren's fromMap_). */
+  function fontOf(c: RunControl): Record<string, PropValue> {
+    const read = (key: (typeof FONT_KEYS)[number]) => c.instance.get(key);
+    return {
+      name: String(read("fontName") ?? ""),
+      size: Number(read("fontSize") ?? 14),
+      bold: read("fontBold") === true,
+      italic: read("fontItalic") === true,
+      underline: read("fontUnderline") === true,
+    };
   }
 
   /** Assign a property. Nothing is raised: events come from the user only
@@ -997,6 +997,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     const owner = formOfControl.get(id)?.view?.controls.get(id) ? formOfControl.get(id) : undefined;
     const kind = controlType(c.spec.type);
     const props = runtimeProps(kind.props);
+    if (key === "font") {
+      propOf(nameOf(c), props, key);
+      const font = printerFontOf(raw, `${nameOf(c)}.font`);
+      for (const k of FONT_KEYS) c.instance.set(k, font[k]);
+      return null;
+    }
     const value = coerceRuntimeValue(nameOf(c), propOf(nameOf(c), props, key), raw);
     if (key === "left" || key === "top" || key === "width" || key === "height") {
       const n = Math.round(Number(value));
@@ -1034,7 +1040,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     if (key === "enabled" && value === false) moveFocusFrom(owner, c);
     if (value === true && kind.props.some((p) => p.key === key && p.exclusive))
       clearOthers(owner, c, key);
-    if (kind.type === "timer" && (key === "interval" || key === "enabled")) scheduleTimer(owner, c);
     return null;
   }
 
@@ -1100,14 +1105,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       case "sendToBack":
         owner?.view?.setZ(id, 1);
         return null;
-
-      case "showOpen":
-      case "showSave":
-        return showFileDialog(owner!, c, name === "showSave");
-      case "showColor":
-        return showColorDialog(owner!, c);
-      case "showFont":
-        return showFontDialog(owner!, c);
     }
     // A list's items and selection (M1.10): a FileList answers from its
     // folder; a ListBox or ComboBox from its live values.
@@ -1248,95 +1245,86 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     return f?.form.text ?? info.title ?? "Wrench";
   }
 
-  // ── CommonDialog ─────────────────────────────────────────────────────────
-  const dialogTitle = (c: RunControl, fallback: string) => {
-    const t = String(c.instance.get("dialogTitle") ?? "");
-    return t || fallback;
-  };
+  // ── The stdlib's Dialog and Timer, the Printer (their descriptors) ──────
+  // A Dialog is a sheet on the form whose code asked, titled with its text.
+  const runDialogs = dialogHost({
+    parent: () => dialogParent(),
+    title: () => titleFor(),
+    environment: () => dialogParent()?.requireEnvironment() ?? desktopEnvironment(),
+  });
 
-  async function showFileDialog(f: RunForm, c: RunControl, save: boolean): Promise<PropValue> {
-    const { pickPath } = await import("../file-picker.ts");
-    const current = String(c.instance.get("fileName") ?? "");
-    const initDir = String(c.instance.get("initDir") ?? "");
-    const folder =
-      initDir || (current.includes("/") ? current.slice(0, current.lastIndexOf("/")) : "");
-    const filter = String(c.instance.get("filter") ?? "")
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
-    const picked = await pickPath({
-      title: dialogTitle(c, save ? "Save As" : "Open"),
-      mode: save ? "save" : "file",
-      startPath: folder || "/Home/Documents",
-      okLabel: save ? "Save" : "Open",
-      ...(filter.length && !save ? { accept: filter } : {}),
-      ...(save && current ? { defaultName: current.slice(current.lastIndexOf("/") + 1) } : {}),
-      parent: f.win ?? dialogParent(),
-    });
-    if (over() || picked === null) return null;
-    c.instance.set("fileName", picked);
-    return picked;
-  }
+  // Timers run on the app's process record and belong to the form whose
+  // code made them (the form whose event is running). A tick is the block
+  // called back on that form: deliverBlock queues it.
+  /** The form a block about to be delivered belongs to (a timer's owner). */
+  let blockForm: RunForm | null = null;
+  const userTimers = createTimers(
+    {
+      setTimeout: (fn, ms) => proc.setTimeout(fn, ms),
+      clearTimeout: (id) => proc.clearTimeout(id),
+    },
+    {
+      owner: () => current?.id ?? null,
+      tick: (t, fire) => {
+        blockForm = t.owner === null ? null : (forms.get(t.owner) ?? null);
+        try {
+          fire();
+        } finally {
+          blockForm = null;
+        }
+      },
+      debug: dbg,
+    },
+  );
 
-  async function showColorDialog(f: RunForm, c: RunControl): Promise<PropValue> {
-    const parent = f.win ?? dialogParent();
-    if (!parent) return null;
-    const start = String(c.instance.get("color") ?? "#000000");
-    const picker = colorBody(start, parent.requireEnvironment());
-    const ok = await customDialog({
-      title: dialogTitle(c, "Color"),
-      body: picker.body,
-      okLabel: "OK",
-      cancelLabel: "Cancel",
-      parent,
-    });
-    if (over() || ok !== true) return null;
-    c.instance.set("color", picker.value());
-    return picker.value();
-  }
+  const printerHost = implement(Printer, {
+    print: ({ doc, options }) => {
+      const printed = printerDocument(doc, options ?? null, page);
+      // Printed from a showing form's window (the current one first).
+      const host =
+        current?.win && current.view ? current : [...forms.values()].find((f) => f.win && f.view);
+      if (printed) host?.view?.printDocument(printed, { title: `${host.form.text} — Printer` });
+    },
+  });
 
-  async function showFontDialog(f: RunForm, c: RunControl): Promise<PropValue> {
-    const read = (key: (typeof FONT_KEYS)[number]) => c.instance.get(key);
-    const picker = fontBody({
-      fontName: String(read("fontName") ?? ""),
-      fontSize: Number(read("fontSize") ?? 14),
-      fontBold: read("fontBold") === true,
-      fontItalic: read("fontItalic") === true,
-      fontUnderline: read("fontUnderline") === true,
-    });
-    const ok = await customDialog({
-      title: dialogTitle(c, "Font"),
-      body: picker.body,
-      okLabel: "OK",
-      cancelLabel: "Cancel",
-      parent: f.win ?? dialogParent(),
-    });
-    if (over() || ok !== true) return null;
-    const chosen = picker.value();
-    for (const key of FONT_KEYS) c.instance.set(key, chosen[key]);
-    return true;
-  }
+  /** Blocks whose call is queued and not yet run: a tick waits once. */
+  const blocks = new Set<number>();
 
-  // ── Timer controls ───────────────────────────────────────────────────────
-  // One pending timeout per Timer; a tick re-arms itself. Setting Interval or
-  // Enabled re-arms from now, as VB6 does. Ticks stop when the form unloads.
-  function scheduleTimer(f: RunForm, c: RunControl): void {
-    let slot = f.timers.get(c.spec.id);
-    if (!slot) f.timers.set(c.spec.id, (slot = { id: null }));
-    if (slot.id !== null) proc.clearTimeout(slot.id);
-    slot.id = null;
-    const interval = Math.round(Number(c.instance.get("interval") ?? 0));
-    if (over() || c.instance.get("enabled") === false || !(interval > 0)) return;
-    const tick = () => {
-      if (!slot || over() || !f.view) return;
-      slot.id = proc.setTimeout(tick, interval);
-      fire(f, c, "Timer");
-    };
-    slot.id = proc.setTimeout(tick, interval);
-  }
-  function clearTimers(f: RunForm): void {
-    for (const t of f.timers.values()) if (t.id !== null) proc.clearTimeout(t.id);
-    f.timers.clear();
+  /** The host calls a Wren block back (a timer's tick) or lets it go. It
+   *  runs like an event on the form it belongs to: in the dispatch queue,
+   *  or — while a dialog waits — in the dialog's loop. */
+  function deliverBlock(op: "fire" | "release", id: number, json: string | null): void {
+    if (over()) return;
+    const f = blockForm ?? current;
+    const loop = activeModal();
+    if (loop) {
+      deliverModal(
+        loop,
+        [f?.id ?? loop.formId, "block", op, id, json],
+        op === "fire" ? `block:${id}` : undefined,
+      );
+      return;
+    }
+    const glue = `WrenchHost_.block_(${f ? wrenLiteral(f.id) : "null"}, "${op}", ${id}, ${json === null ? "null" : wrenLiteral(json)})`;
+    if (op === "fire") {
+      if (blocks.has(id)) return;
+      blocks.add(id);
+    }
+    enqueue(async () => {
+      blocks.delete(id);
+      if (state !== "running") return;
+      if (f && !f.view) return;
+      current = f;
+      runningHandler = f ? `${f.form.name}'s timer` : "a timer";
+      try {
+        const { rc, reports } = await interpret(glue, true);
+        if (rc !== 2) return;
+        const runtime = reports.find((r) => r.kind === "runtime");
+        if (runtime) await runtimeError(runtime, ` in ${runningHandler}`);
+      } finally {
+        runningHandler = null;
+      }
+    }, op === "fire");
   }
 
   const json =
@@ -1348,9 +1336,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       );
       return JSON.stringify(value ?? null);
     };
-  const title = (t: unknown, formId?: unknown) =>
-    typeof t === "string" && t ? t : titleFor(formId);
-
   const methods: Record<string, (arg: string) => unknown> = {
     "wrench.get": json((id: string, key: string) => get(id, key)),
     "wrench.set": json((id: string, key: string, value: unknown) => set(id, key, value)),
@@ -1385,77 +1370,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     // A modal form's message loop asks for its next event.
     "wrench.modalWait": async (arg: string) =>
       JSON.stringify(await modalWait(String(JSON.parse(arg)))),
-    // MsgBox / InputBox are sheets on the form whose code asked.
-    "wrench.msgbox": async (arg: string) => {
-      const opts = JSON.parse(arg) as {
-        form: string | null;
-        prompt: string;
-        title: string;
-        buttons: unknown;
-        icon: unknown;
-      };
-      const plan = msgBoxPlan(opts.buttons);
-      const icon = msgBoxIcon(opts.icon);
-      const answer = await customDialog({
-        title: title(opts.title, opts.form),
-        body: messageBody(opts.prompt, icon),
-        okLabel: plan.okLabel,
-        ...(plan.cancelLabel ? { cancelLabel: plan.cancelLabel } : { cancel: false }),
-        extraButtons: plan.extras.map((e) => ({ label: e.label, value: e.value })),
-        parent: dialogParent(opts.form),
-      });
-      return JSON.stringify(msgBoxResult(plan, answer));
-    },
-    "wrench.inputbox": async (arg: string) => {
-      const opts = JSON.parse(arg) as {
-        form: string | null;
-        prompt: string;
-        title: string;
-        initial: string;
-      };
-      const answer = await promptDialog(opts.prompt, {
-        title: title(opts.title, opts.form),
-        defaultValue: opts.initial,
-        parent: dialogParent(opts.form),
-      });
-      return JSON.stringify(answer);
-    },
-    // The Printer object: a document built line by line, printed on endDoc.
-    "wrench.printer": json((op: string, key: unknown, value: unknown) => {
-      switch (op) {
-        case "print":
-          printer = printerPrint(printer, String(key ?? ""));
-          return null;
-        case "newPage":
-          printer = printerNewPage(printer);
-          return null;
-        case "endDoc": {
-          const { doc, next } = printerEndDoc(printer);
-          printer = next;
-          // Printed from a showing form's window (the current one first).
-          const host =
-            current?.win && current.view
-              ? current
-              : [...forms.values()].find((f) => f.win && f.view);
-          if (doc)
-            host?.view?.printDocument(doc, {
-              title: `${host.form.text} — Printer`,
-            });
-          return null;
-        }
-        case "killDoc":
-          printer = printerKillDoc(printer);
-          return null;
-        case "get":
-          return printerGet(printer, String(key));
-        case "set":
-          printer = printerSet(printer, String(key), value);
-          return null;
-        default:
-          throw new Error(`Printer has no member ${op}.`);
-      }
-    }),
-    "wrench.now": json((part: string) => nowPart(part, wallClock().getTime())),
     "wrench.program": json((what: string) => {
       switch (what) {
         case "title":
@@ -1481,35 +1395,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     "wrench.watch": (arg: string) => {
       captured?.push(String(JSON.parse(arg)));
       return "null";
-    },
-    // The stdlib's Dialog, reached from a running form, sheets onto it too.
-    "dialog.alert": async (arg: string) => {
-      const { message, title: t } = JSON.parse(arg) as { message: string; title?: string };
-      await alertDialog(message, { title: title(t), parent: dialogParent() });
-      return "null";
-    },
-    "dialog.confirm": async (arg: string) => {
-      const { message, title: t } = JSON.parse(arg) as { message: string; title?: string };
-      return JSON.stringify(
-        !!(await confirmDialog(message, { title: title(t), parent: dialogParent() })),
-      );
-    },
-    "dialog.prompt": async (arg: string) => {
-      const {
-        message,
-        default: def,
-        title: t,
-      } = JSON.parse(arg) as {
-        message: string;
-        default?: string;
-        title?: string;
-      };
-      const answer = await promptDialog(message, {
-        title: title(t),
-        ...(def != null ? { defaultValue: def } : {}),
-        parent: dialogParent(),
-      });
-      return JSON.stringify(answer);
     },
     // Time.sleep through the app's process record, so killApp sweeps it.
     "time.sleep": async (arg: string) => {
@@ -1540,7 +1425,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return { rc, reports: errorReports(records, dispatch) };
     } catch (error) {
       // End disposes the VM, which rejects the interpret it interrupted
-      // (a runaway loop, a handler parked in MsgBox). That is the run ending,
+      // (a runaway loop, a handler parked in a Dialog). That is the run ending,
       // not an error.
       if (over()) return { rc: -1, reports: [] };
       throw error;
@@ -2037,7 +1922,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   }
   function canFocus(c: RunControl): boolean {
     const kind = controlType(c.spec.type);
-    return kind.visual && activatable(c) && kind.events.some((e) => e.name === "GotFocus");
+    return activatable(c) && kind.events.some((e) => e.name === "GotFocus");
   }
 
   /** Every key stroke in a run window, after the focused control's host
@@ -2122,7 +2007,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     return false;
   }
 
-  /** One control's own events (and a Timer's ticks) → its handlers. Run
+  /** One control's own events → its handlers. Run
    *  again when code adds the control to a form. */
   function wireControl(f: RunForm, c: RunControl): void {
     for (const event of controlType(c.spec.type).events)
@@ -2142,7 +2027,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           name === "Click" || name === "DblClick" ? clickData(c.spec.id, name) : { type: name },
         );
       });
-    if (c.spec.type === "timer") scheduleTimer(f, c);
   }
 
   function wireEvents(f: RunForm): void {
@@ -2606,6 +2490,13 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           CONTROL_TYPES.map((t) => t.type),
         ),
         methods,
+        hosts: {
+          bindings: [runDialogs, userTimers.binding, printerHost],
+          callbacks: {
+            fire: (id, json) => deliverBlock("fire", id, json),
+            release: (id) => deliverBlock("release", id, null),
+          },
+        },
         write: (text) => {
           const trimmed = text.replace(/\n$/, "");
           if (trimmed && state !== "ended") cb.print({ kind: "stdout", text: trimmed });

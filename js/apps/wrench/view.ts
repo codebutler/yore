@@ -1531,8 +1531,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       title: "Toolbox",
       icon: "toolcase",
       minWidth: 100,
-      // Fourteen tools (F5 added Timer and CommonDialog) outgrow a short
-      // Toolbox slot; the panel scrolls rather than painting over its
+      // A tool per control type outgrows a short Toolbox slot; the panel scrolls rather than painting over its
       // neighbour.
       content: () => new Box().flexCol().grow().minH(0).scrollY().child(toolbox),
     })

@@ -15,7 +15,7 @@ import {
 const LIVE = `// Hello
 class Form1 is Form {
   Button1_Click() {
-    MsgBox.show("hi")
+    Dialog.alert("hi")
   }
 }
 var Greeting = "hi"
@@ -34,7 +34,7 @@ describe("planSwap", () => {
     const lines = plan.source.split("\n");
     expect(lines[0]).toBe("");
     expect(lines[1]).toBe("class Form1 is Form {");
-    expect(lines[3]).toBe('    MsgBox.show("hello")');
+    expect(lines[3]).toBe('    Dialog.alert("hello")');
     expect(plan.source).not.toContain("Greeting");
   });
 
@@ -59,7 +59,7 @@ describe("planSwap", () => {
   });
 
   test("an unclosed class body is compiled, so the real error is reported", () => {
-    const code = LIVE.replace('MsgBox.show("hi")\n  }', 'MsgBox.show("hi")');
+    const code = LIVE.replace('Dialog.alert("hi")\n  }', 'Dialog.alert("hi")');
     const plan = planSwap(LIVE, code, "Form1");
     expect(plan.kind).toBe("swap");
   });

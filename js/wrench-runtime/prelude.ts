@@ -31,15 +31,16 @@
 //         WrenchMenus_         variable like a control; Menu.new(text) makes
 //                              one in code; every Click gets an Event whose
 //                              sender is the item
-//   class Program, Screen,     the library classes (object-model.ts)
-//         Printer, Color, Align
+//   class Program, Screen,     the library classes (object-model.ts); the
+//         PrintDocument,         dialogs, Timer, Date and Font are the
+//         Color, Align           stdlib's; Printer is generated
+//                                (model/printer.ts)
 //   var Button1 = Button.new_("c_9f2", "Button1", "f_1")   one per control
 //
 // A project is ONE Wren module (the VM's shim has no module loader), so every
 // control of every form is a module variable and names are project-wide.
-// Wren has no free functions — `MsgBox("hi")` does not compile — so the
-// dialogs are classes with a static `show`; statics are not inherited either,
-// so a user's `Detail.show()` cannot exist and `Forms.Detail` is the form.
+// Statics are not inherited, so a user's `Detail.show()` cannot exist and
+// `Forms.Detail` is the form.
 // Constructors are not inherited, so each form class is instantiated through
 // a subclass the boot source declares after the user's text: the text itself
 // runs unmodified and keeps its real line numbers. That subclass also carries
@@ -91,7 +92,8 @@ import {
   type RuntimeProp,
 } from "./object-model.ts";
 import type { MethodSpec } from "./controls/registry.ts";
-import { PRINTER_PROPS } from "./print-model.ts";
+import { emitWren } from "../wren/bindings/emit-wren.ts";
+import { WRENCH_BINDINGS } from "./model/printer.ts";
 
 export {
   FORM_EVENTS,
@@ -207,7 +209,8 @@ function accessors(
 ): string[] {
   const lines: string[] = [];
   for (const p of props) {
-    if (p.key === "name" || skip.includes(p.key)) continue;
+    // The Font is one value on Control (font/font=).
+    if (p.key === "name" || p.kind === "font" || skip.includes(p.key)) continue;
     lines.push(`  ${p.key} { WrenchHost_.get(fid_, ${target}, "${p.key}") }`);
     if (!p.readOnly)
       lines.push(`  ${p.key}=(value) { WrenchHost_.set(fid_, ${target}, "${p.key}", value) }`);
@@ -280,42 +283,6 @@ function library(name: string): ModelClass {
   return cls;
 }
 
-const MSGBOX_SOURCE = `class MsgBox {
-${library("MsgBox")
-  .members.filter((m) => m.kind === "constant")
-  .map((m) => `  static ${m.name} { ${m.value} }`)
-  .join("\n")}
-  static show(prompt) { show(prompt, "", "ok", "") }
-  static show(prompt, title) { show(prompt, title, "ok", "") }
-  static show(prompt, title, buttons) { show(prompt, title, buttons, "") }
-  static show(prompt, title, buttons, icon) {
-    return Host.callJSON("wrench.msgbox", {
-      "form": WrenchHost_.current_,
-      "prompt": prompt.toString,
-      "title": title == null ? "" : title.toString,
-      "buttons": buttons,
-      "icon": icon
-    })
-  }
-}`;
-
-const INPUTBOX_SOURCE = `class InputBox {
-  static show(prompt) { show(prompt, "", "") }
-  static show(prompt, title) { show(prompt, title, "") }
-  static show(prompt, title, initial) {
-    return Host.callJSON("wrench.inputbox", {
-      "form": WrenchHost_.current_,
-      "prompt": prompt.toString,
-      "title": title == null ? "" : title.toString,
-      "initial": initial == null ? "" : initial.toString
-    })
-  }
-}`;
-
-/** The parts of the local date and time the Now class reads (VB6's Year(),
- *  Month(), Day(), Weekday(), Hour(), Minute(), Second() over Now). */
-export const NOW_PARTS = ["year", "month", "day", "weekday", "hour", "minute", "second"] as const;
-
 const PROGRAM_SOURCE = `class Program {
   static title { Host.callJSON("wrench.program", "title") }
   static path { Host.callJSON("wrench.program", "path") }
@@ -326,25 +293,33 @@ class Screen {
   static width { Host.callJSON("wrench.program", "screenWidth") }
   static height { Host.callJSON("wrench.program", "screenHeight") }
 }
-class Now {
-${NOW_PARTS.map((key) => `  static ${key} { Host.callJSON("wrench.now", "${key}") }`).join("\n")}
-}`;
+`;
 
-const PRINTER_SOURCE = `class Printer {
-  static print() { print("") }
-  static print(text) { Host.callJSON("wrench.printer", ["print", text.toString]) }
-  static newPage() { Host.callJSON("wrench.printer", ["newPage"]) }
-  static endDoc() { Host.callJSON("wrench.printer", ["endDoc"]) }
-  static killDoc() { Host.callJSON("wrench.printer", ["killDoc"]) }
-  static page { Host.callJSON("wrench.printer", ["get", "page"]) }
-${PRINTER_PROPS.map(
-  (key) =>
-    `  static ${key} { Host.callJSON("wrench.printer", ["get", "${key}"]) }\n` +
-    `  static ${key}=(value) {\n` +
-    `    Host.callJSON("wrench.printer", ["set", "${key}", value])\n` +
-    `    return value\n` +
-    `  }`,
-).join("\n")}
+/** PrintDocument (M1.13): built in Wren with no host calls — lines, each
+ *  with the Font set when it was added, on pages — and printed in one call
+ *  by the generated Printer (model/printer.ts). Hand Wren over the bindings'
+ *  `toMap_`: a value descriptor has no constructor or methods yet. */
+const PRINT_DOCUMENT_SOURCE = `class PrintDocument {
+  construct new() {
+    _pages = [[]]
+    _font = Font.new("", 14)
+  }
+  font { _font }
+  font=(value) {
+    Ensure.type(value, Font, "font")
+    _font = value
+    return value
+  }
+  line() { line("") }
+  // Any value, as text; a "\\n" inside starts another line.
+  line(text) {
+    var font = _font.toMap_
+    for (part in text.toString.split("\\n")) _pages[-1].add({"text": part, "font": font})
+  }
+  pageBreak() { _pages.add([]) }
+  pageCount { _pages.count }
+  toMap_ { {"pages": _pages} }
+  toString { "PrintDocument (%(_pages.count) pages)" }
 }`;
 
 const COLOR_SOURCE = `class Color {
@@ -430,6 +405,17 @@ const HOST_SOURCE = `class WrenchHost_ {
     if (item.onClick_ != null) item.onClick_.call(e)
     leave_(outer)
   }
+  // The host calls a block back (a timer's tick) on the form it belongs to
+  // (fid null: none), or lets it go.
+  static block_(fid, op, id, json) {
+    var outer = enter_(fid)
+    if (op == "fire") {
+      Callbacks_.fire(id, json)
+    } else {
+      Callbacks_.release(id)
+    }
+    leave_(outer)
+  }
   static popup_(fid, menu, x, y) {
     var spec = null
     if (menu is Menu) {
@@ -448,8 +434,9 @@ const HOST_SOURCE = `class WrenchHost_ {
   // A dialog's message loop: runs every event the host hands it until the
   // dialog unloads. Each is [form, kind, …]: "event" [method, sender,
   // listen, data]; "menu" [item, method]; "close" (a window's close button:
-  // that form unloads); "host" [step] (the host's own work, kept in order
-  // with the events around it).
+  // that form unloads); "block" ["fire", id, json] / ["release", id] (a
+  // block the host calls back — a timer's tick — on its own form); "host"
+  // [step] (the host's own work, kept in order with the events around it).
   static loop_(form) {
     while (true) {
       var ev = Host.callJSON("wrench.modalWait", form.fid_)
@@ -461,6 +448,8 @@ const HOST_SOURCE = `class WrenchHost_ {
         menuClick_(ev[0], ev[2], ev[3])
       } else if (kind == "close") {
         WrenchForms_.byId_(ev[0]).close()
+      } else if (kind == "block") {
+        block_(ev[0], ev[2], ev[3], ev[4])
       } else if (kind == "host") {
         Host.callJSON("wrench.hostStep", ev[2])
       }
@@ -721,6 +710,13 @@ const CONTROL_SOURCE = `class Control {
   // A control made at run time has no name (code holds it in a variable).
   name { _name }
   toString { _name == null ? type.name : _name }
+  // One Font value (M1.15): the five stored keys, read and set in one call.
+  font { Font.fromMap_(WrenchHost_.get(_fid, _id, "font")) }
+  font=(value) {
+    Ensure.type(value, Font, "font")
+    WrenchHost_.set(_fid, _id, "font", value.toMap_)
+    return value
+  }
   // Tag holds any value (M1.14): kept here, starting as the designer's text.
   tag {
     if (!_tagSet) {
@@ -966,10 +962,9 @@ export function preludeSource(
     ...types.map(typeClass),
     formSource(),
     formsClass(forms),
-    MSGBOX_SOURCE,
-    INPUTBOX_SOURCE,
     PROGRAM_SOURCE,
-    PRINTER_SOURCE,
+    PRINT_DOCUMENT_SOURCE,
+    emitWren(WRENCH_BINDINGS),
     COLOR_SOURCE,
     constantClass(library("Align")),
     ...forms.flatMap((f) =>
@@ -1356,6 +1351,6 @@ export function eventObjects(
     }),
     ...menuObjects(menus)
       .filter((m) => !m.handler)
-      .map((m) => ({ name: m.name, events: ["Click"], params: { Click: ["event"] } })),
+      .map((m) => ({ name: m.name, events: ["Click"], params: { Click: ["e"] } })),
   ];
 }

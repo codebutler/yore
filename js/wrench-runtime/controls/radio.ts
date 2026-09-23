@@ -41,7 +41,6 @@ export const radio: ControlType = {
     { name: "Click", params: [], description: "The user chose this option." },
     ...INPUT_EVENTS,
   ],
-  visual: true,
   defaultProps: (name) => ({ ...commonDefaults(name), text: name, value: false }),
   build: (mode, props, context) => {
     const widget = new Radio(false)

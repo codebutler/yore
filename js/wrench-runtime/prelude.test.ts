@@ -17,15 +17,9 @@ import {
 } from "./prelude.ts";
 import { textbox } from "./controls/textbox.ts";
 import { listOp, listStateOf } from "./run-bridge.ts";
-import {
-  printerEndDoc,
-  printerGet,
-  printerInit,
-  printerNewPage,
-  printerPrint,
-  printerSet,
-  type PrinterDoc,
-} from "./print-model.ts";
+import { printerDocument, type PrinterDoc } from "./print-model.ts";
+import { stub } from "../wren/bindings/define.ts";
+import { Printer } from "./model/printer.ts";
 
 const TYPES = CONTROL_TYPES.map((t) => t.type);
 const CONTROLS = [
@@ -71,14 +65,15 @@ describe("prelude source", () => {
       );
     const textboxClass = classOf("TextBox");
     for (const prop of runtimeProps(textbox.props)) {
-      if (prop.key === "name" || prop.key === "tag") continue;
+      if (prop.key === "name" || prop.key === "tag" || prop.key === "font") continue;
       expect(textboxClass).toContain(`  ${prop.key} { WrenchHost_.get(fid_, id_, "${prop.key}") }`);
       expect(textboxClass).toContain(`  ${prop.key}=(value) {`);
     }
     // Tag holds any value: it lives on Control, not over the bridge.
     expect(textboxClass).not.toContain('"tag"');
-    // The Font row is five stored props in code.
-    expect(textboxClass).toContain("fontBold=(value)");
+    // The Font row is one Font value, on Control (every control with text).
+    expect(textboxClass).not.toContain("fontBold");
+    expect(src).toMatch(/ {2}font \{ Font\.fromMap_\(WrenchHost_\.get\(/);
     // A list's items are a live sequence; its selection is null-able.
     const listClass = classOf("ListBox");
     expect(listClass).toContain("  items { WrenchItems_.new_(this) }");
@@ -404,11 +399,10 @@ describe("events and library classes (real VM)", () => {
   });
 });
 
-describe("F13: Printer and printForm (real VM)", () => {
-  // The host drives the same reducer runtime.ts does; endDoc records the
+describe("M1.13: PrintDocument, Printer.print and printForm (real VM)", () => {
+  // Printer.print runs the same checks runtime.ts does and records the
   // finished document instead of printing it.
   async function printerVM() {
-    let state = printerInit({ orientation: "portrait", margin: "normal" });
     const sent: PrinterDoc[] = [];
     const calls: unknown[] = [];
     const vm = await createTestVM({
@@ -416,62 +410,67 @@ describe("F13: Printer and printForm (real VM)", () => {
       library: preludeSource(FORMS, TYPES),
       methods: {
         ...LIFECYCLE,
-        "wrench.printer": (json) => {
-          const [op, key, value] = JSON.parse(json) as [string, string?, unknown?];
-          if (op === "print") state = printerPrint(state, String(key));
-          else if (op === "newPage") state = printerNewPage(state);
-          else if (op === "get") return JSON.stringify(printerGet(state, String(key)));
-          else if (op === "set") state = printerSet(state, String(key), value);
-          else if (op === "endDoc") {
-            const { doc, next } = printerEndDoc(state);
-            state = next;
-            if (doc) sent.push(doc);
-          }
-          return "null";
-        },
         "wrench.call": (json) => {
           calls.push(JSON.parse(json));
           return "null";
         },
       },
+      hosts: {
+        bindings: [
+          stub(Printer, {
+            print: ({ doc, options }) => {
+              const printed = printerDocument(doc, options ?? null);
+              if (printed) sent.push(printed);
+            },
+          }),
+        ],
+      },
     });
     return { vm, sent, calls };
   }
 
-  test("print / newPage / endDoc build a two-page document with per-line fonts", async () => {
+  test("a document is built line by line, each line keeping its Font", async () => {
     const { vm, sent } = await printerVM();
     expect(
-      await vm.interpret(`Printer.fontBold = true
-Printer.fontSize = 20
-Printer.print("Invoice")
-Printer.fontBold = false
-Printer.fontSize = 14
-Printer.print(3 * 4)
-Printer.print()
-System.print(Printer.page)
-Printer.newPage()
-Printer.orientation = "landscape"
-Printer.fontName = "code"
-Printer.print("page two")
-System.print([Printer.page, Printer.fontName, Printer.fontBold].join(","))
-Printer.endDoc()
-System.print(Printer.page)`),
+      await vm.interpret(`var doc = PrintDocument.new()
+doc.font = Font.new("", 20).withBold(true)
+doc.line("Invoice")
+doc.font = Font.new("", 14)
+doc.line(3 * 4)
+doc.line()
+System.print(doc.pageCount)
+doc.pageBreak()
+doc.font = Font.new("code", 14)
+doc.line("page two\nand three")
+System.print([doc.pageCount, doc.font])
+Printer.print(doc, {"orientation": "landscape"})`),
     ).toBe(0);
-    expect(vm.output()).toBe("1\n2,code,false\n1\n");
+    expect(vm.errors()).toEqual([]);
+    expect(vm.output()).toBe("1\n[2, code 14px]\n");
     expect(sent).toHaveLength(1);
     expect(sent[0]!.orientation).toBe("landscape");
     expect(sent[0]!.pages.map((page) => page.map((line) => line.text))).toEqual([
       ["Invoice", "12", ""],
-      ["page two"],
+      ["page two", "and three"],
     ]);
     expect(sent[0]!.pages[0]![0]!.font).toMatchObject({ fontBold: true, fontSize: 20 });
     expect(sent[0]!.pages[1]![0]!.font.fontName).toBe("code");
     vm.dispose();
   });
 
-  test("a bad Printer value is a runtime error in the program", async () => {
-    const { vm } = await printerVM();
-    expect(await vm.interpret(`Printer.fontSize = "big"`)).toBe(2);
+  test("a bad value is a runtime error in the program", async () => {
+    const { vm, sent } = await printerVM();
+    expect(await vm.interpret(`PrintDocument.new().font = "big"`)).toBe(2);
+    expect(await vm.interpret(`Printer.print("not a document")`)).toBe(2);
+    const doc = `var d = PrintDocument.new()
+d.font = Font.new("Arial", 12)
+d.line("x")
+Printer.print(d)`;
+    expect(await vm.interpret(doc)).toBe(2);
+    expect(vm.errors().map((e) => e.message)).toContain(
+      'Printer.print: the font must be one of "", "display", "code", "classic-mono", "serif", "workbench", "technical", "chat", "handwriting".',
+    );
+    expect(sent).toEqual([]);
     vm.dispose();
   });
 

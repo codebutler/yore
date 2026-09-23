@@ -117,7 +117,7 @@
         }
       ],
       "menus": [],
-      "code": "class Form1 is Form {\n  HelloButton_Click() {\n    var name = NameText.text\n    if (name == \"\") name = \"World\"\n    Greeting.text = \"Hello, %(name)!\"\n    MsgBox.show(\"Hello, %(name)!\")\n  }\n}\n"
+      "code": "class Form1 is Form {\n  HelloButton_Click() {\n    var name = NameText.text\n    if (name == \"\") name = \"World\"\n    Greeting.text = \"Hello, %(name)!\"\n    Dialog.alert(\"Hello, %(name)!\")\n  }\n}\n"
     }
   ],
   "modules": []

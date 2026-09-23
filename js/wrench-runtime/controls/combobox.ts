@@ -31,7 +31,6 @@ export const combobox: ControlType = {
     ...INPUT_EVENTS,
   ],
   list: "items",
-  visual: true,
   defaultProps: (name) => ({ ...commonDefaults(name), items: "", sorted: false }),
   build: (_mode, props) => {
     const widget = new Select([]).fill().minW(0);

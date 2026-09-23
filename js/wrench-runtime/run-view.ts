@@ -10,8 +10,7 @@
 // Order: hosts are added in TabIndex order, so Tab walks the controls the way
 // the designer numbered them, and each host's z-index carries the z-order
 // (the document's control order) — the two no longer fight over DOM order.
-// Components (Timer, CommonDialog) are built for their values but never
-// placed. A control inside a container (GroupBox, PictureBox) is placed in
+// A control inside a container (GroupBox, PictureBox) is placed in
 // that container's host, in its frame: it moves, hides and clips with it,
 // and a disabled container makes everything in it inert (VB6). The
 // RadioButtons of one container are one native group. A Row or Column lays
@@ -336,7 +335,7 @@ export function buildRunView(doc: FormDoc): RunView {
       visible: spec.props.visible !== false,
     };
     controls.set(spec.id, control);
-    if (kind.visual) placed.push([hostFor(control, z, parent), parent]);
+    placed.push([hostFor(control, z, parent), parent]);
   }
   // Every host exists before any goes into its container's (a Row's or
   // Column's flow box, for their controls).
@@ -547,7 +546,6 @@ export function buildRunView(doc: FormDoc): RunView {
         sizes.set(spec.id, { width: control.rect.width, height: control.rect.height });
       const flow = flowOfControl({ ...spec, props: { ...spec.props, ...liveFlowProps(control) } });
       if (flow) flows.set(spec.id, flow);
-      if (!kind.visual) return;
       const host = hostFor(control, ++front, parent);
       frameOf(parent).child(host);
       followSize(spec.id, host);

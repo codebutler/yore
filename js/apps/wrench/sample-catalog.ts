@@ -15,13 +15,13 @@ export const SAMPLES: readonly SampleEntry[] = [
     file: "hello.wrench",
     title: "Hello",
     description:
-      "A TextBox, a Button and a Label: type a name, click, get a greeting and a MsgBox.",
+      "A TextBox, a Button and a Label: type a name, click, get a greeting and a Dialog.alert.",
     icon: "message",
   },
   {
     file: "stopwatch.wrench",
     title: "Stopwatch",
-    description: "A Timer ticks a display; Start/Stop and Reset buttons, with access keys.",
+    description: "Timer.every ticks a display; Start/Stop and Reset buttons, with access keys.",
     icon: "clock",
   },
   {
@@ -35,14 +35,14 @@ export const SAMPLES: readonly SampleEntry[] = [
     file: "countdown.wrench",
     title: "Countdown",
     description:
-      "InputBox asks for seconds, a Timer counts down, and a MsgBox with an icon says time's up.",
+      "Dialog.prompt asks for seconds, Timer.every counts down, and Dialog.show asks whether to go again.",
     icon: "bomb",
   },
   {
     file: "print-demo.wrench",
     title: "Print Demo",
     description:
-      "this.printForm() prints the form as it looks; the Printer object prints the list as a two-page document.",
+      "this.printForm() prints the form as it looks; a PrintDocument sent with Printer.print is the list on two pages.",
     icon: "printer",
   },
   {

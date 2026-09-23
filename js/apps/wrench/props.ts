@@ -16,7 +16,8 @@ import type {
   PropertyValues as GridValues,
 } from "../../../sdk/gui/toolkit.ts";
 import { formatPropertyFont, parsePropertyFont } from "../../../sdk/gui/property-font.ts";
-import { FONT_FAMILIES, HEX_COLOR } from "../../wrench-runtime/controls/appearance.ts";
+import { HEX_COLOR } from "../../wrench-runtime/controls/appearance.ts";
+import { FONT_FAMILIES } from "../../font-families.ts";
 import {
   controlType,
   type PropSpec,
@@ -225,7 +226,6 @@ function placementSpecs(
   controls: readonly ControlSpec[],
   specs: readonly PropSpec[],
 ): readonly PropSpec[] {
-  if (!controls.every((c) => controlType(c.type).visual)) return specs;
   const flowed = controls.filter((c) => isFlowed(doc, c.id));
   if (flowed.length === controls.length) {
     const keeps = controls.map((c) =>

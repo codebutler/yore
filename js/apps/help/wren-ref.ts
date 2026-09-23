@@ -620,8 +620,12 @@ export function modelClassMarkdown(cls: ObjectModelClass, opts: { footer?: strin
  *  comes from the descriptor, not from parsing source. */
 export const DESKTOP_CLASSES: readonly { readonly name: string; readonly file: string | null }[] = [
   { name: "VFS", file: null },
-  { name: "Dialog", file: "dialog.wren" },
+  { name: "Dialog", file: null },
   { name: "Clipboard", file: null },
+  { name: "Timer", file: null },
+  { name: "TimerHandle", file: null },
+  { name: "Date", file: null },
+  { name: "Font", file: "font.wren" },
   { name: "Time", file: "time.wren" },
   { name: "App", file: "app.wren" },
   { name: "Win", file: "app.wren" },

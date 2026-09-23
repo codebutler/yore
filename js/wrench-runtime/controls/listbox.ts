@@ -36,7 +36,6 @@ export const listbox: ControlType = {
     ...INPUT_EVENTS,
   ],
   list: "items",
-  visual: true,
   defaultProps: (name) => ({ ...commonDefaults(name), items: "", sorted: false }),
   build: (mode, props) => {
     const items = signal<readonly SelectListItem[]>([]);

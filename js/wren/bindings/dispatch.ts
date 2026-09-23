@@ -37,6 +37,15 @@ export interface BindContext {
   readonly interpretLibrary?: (source: string) => Promise<number> | number;
   /** A callback's glue failed to queue (the VM died). */
   readonly onWarn?: (error: unknown) => void;
+  /** Deliver blocks yourself instead of through `interpretLibrary` — for an
+   *  embedder whose VM may be parked in a message loop that must run them
+   *  in place (a Wrench dialog). `fire` gets the block's Callbacks_ id and
+   *  its positional args as JSON (`Callbacks_.fire(id, json)`), `release`
+   *  the id (`Callbacks_.release(id)`). */
+  readonly callbacks?: {
+    fire(id: number, json: string): void;
+    release(id: number): void;
+  };
   /** Classes to dispatch beyond those the services' types reach — a
    *  subclass only ever handed over as its parent type, say. */
   readonly classes?: readonly ClassDesc[];
@@ -99,7 +108,10 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   }
 
   function fireCallback(id: number, list: readonly unknown[]): void {
-    queue(`Callbacks_.fire(${id}, ${wrenLiteral(JSON.stringify(list))})`);
+    if (disposed) return;
+    const json = JSON.stringify(list);
+    if (ctx.callbacks) ctx.callbacks.fire(id, json);
+    else queue(`Callbacks_.fire(${id}, ${wrenLiteral(json)})`);
   }
 
   function callback(id: number, params: Params, where: string) {
@@ -111,7 +123,9 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       release: () => {
         if (released) return;
         released = true;
-        queue(`Callbacks_.release(${id})`);
+        if (disposed) return;
+        if (ctx.callbacks) ctx.callbacks.release(id);
+        else queue(`Callbacks_.release(${id})`);
       },
     });
   }
@@ -255,7 +269,8 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
 
   function bindService(b: ServiceBinding): void {
     const impl = b.impl as Record<string, ErasedMethod | undefined>;
-    for (const [name, m] of Object.entries(b.desc.methods) as [string, MethodDesc][]) {
+    const members = b.desc.kind === "service" ? b.desc.methods : b.desc.statics;
+    for (const [name, m] of Object.entries(members) as [string, MethodDesc][]) {
       const fn = impl[name];
       // A stub leaves the member to whatever the VM already has.
       if (!fn) continue;

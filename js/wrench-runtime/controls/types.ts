@@ -115,9 +115,8 @@ export interface ControlType {
   readonly props: readonly PropSpec[];
   /** First entry = default (double-click) event. */
   readonly events: readonly EventSpec[];
-  /** Methods beyond the properties (a PictureBox's drawing, CommonDialog's
-   *  show…). The prelude adds setFocus/move/bringToFront/sendToBack to every
-   *  visual control. */
+  /** Methods beyond the properties (a PictureBox's drawing…). The prelude
+   *  adds setFocus/move/bringToFront/sendToBack to every control. */
   readonly methods?: readonly MethodSpec[];
   /** A Label's access key moves the focus to the next control in Tab order
    *  instead of activating the control itself. */
@@ -136,9 +135,6 @@ export interface ControlType {
   /** A layout container (Row, Column): its children FLOW in this direction
    *  instead of sitting at Left/Top (needs `container`). */
   readonly flow?: "row" | "column";
-  /** false → a component with no run-time widget (Timer, CommonDialog):
-   *  the designer shows a fixed-size tile, the running form shows nothing. */
-  readonly visual: boolean;
   defaultProps(name: string): Record<string, PropValue>;
   build(
     mode: ControlMode,
@@ -147,7 +143,7 @@ export interface ControlType {
   ): ControlInstance;
 }
 
-/** The keys every visual control stores in its `props` record, with their
+/** The keys every control stores in its `props` record, with their
  *  defaults. `name` and the geometry are fields on the ControlSpec. */
 export function commonDefaults(_name: string): Record<string, PropValue> {
   return {
@@ -187,7 +183,7 @@ export const GROUP_SPEC: PropSpec = {
     'A set this control belongs to. this.group("digits") lists every control whose Group is digits, in Tab order — a keypad or a board as one list. Blank is no group.',
 };
 
-/** Common props every visual control carries. Geometry and `name` read and
+/** Common props every control carries. Geometry and `name` read and
  *  write ControlSpec fields; the rest live in `props`. The Properties window
  *  and the Wren object model (F4) read this one list. */
 export const COMMON_PROPS: readonly PropSpec[] = [
@@ -302,7 +298,7 @@ function dragSpecs(): PropSpec[] {
   ];
 }
 
-// ── Events every visual control can raise (F5, M1.7) ────────────────────
+// ── Events every control can raise (F5, M1.7) ─── ────────────────────
 // Each handler gets one Event: key events carry `e.key` (the DOM key string)
 // and the modifiers, mouse events `e.button`, `e.x`/`e.y` (pixels from the
 // control's top-left) and the modifiers; `e.preventDefault()` stops a key's
@@ -424,7 +420,7 @@ export function alignmentSpec(description: string): PropSpec {
   };
 }
 
-/** Methods every control with a run-time widget has. */
+/** Methods every control has. */
 export const VISUAL_METHODS: readonly MethodSpec[] = [
   { name: "setFocus", params: [], description: "Gives the control the keyboard focus." },
   { name: "move", params: ["left", "top"], description: "Moves the control." },

@@ -47,7 +47,6 @@ export const button: ControlType = {
     { name: "Click", params: [], description: "The button was clicked (or its key was pressed)." },
     ...INPUT_EVENTS,
   ],
-  visual: true,
   defaultProps: (name) => ({
     ...commonDefaults(name),
     text: name,

@@ -22,10 +22,10 @@ function load(file: string): FormDoc {
 }
 
 /** Boot a sample the way runtime.ts does, over an in-memory host. */
-function run(doc: FormDoc | ProjectDoc, answers: TestRunOptions = {}) {
+function run(doc: FormDoc | ProjectDoc, opts: TestRunOptions = {}) {
   const project: ProjectDoc =
     "forms" in doc ? doc : { ...parseProject(""), forms: [{ id: "f_1", doc }] };
-  return startTestRun(project, answers);
+  return startTestRun(project, opts);
 }
 
 test("every sample parses, and its prelude and code compile", async () => {
@@ -54,7 +54,7 @@ test("every sample parses, and its prelude and code compile", async () => {
 });
 
 describe("Hello", () => {
-  test("Label + TextBox + Button; a click greets in the label and a MsgBox", async () => {
+  test("Label + TextBox + Button; a click greets in the label and a Dialog.alert", async () => {
     const doc = load("hello.wrench");
     expect(doc.controls.map((c) => c.type)).toEqual(["label", "textbox", "button"]);
     const sample = await run(doc);
@@ -67,17 +67,19 @@ describe("Hello", () => {
 });
 
 describe("Stopwatch", () => {
-  test("Start arms the Timer, each tick counts a tenth, Reset zeroes", async () => {
+  test("Start runs a Timer.every, each tick counts a tenth, Reset zeroes", async () => {
     const sample = await run(load("stopwatch.wrench"));
     expect(sample.get("StartButton", "default")).toBe(true);
     expect(sample.get("ResetButton", "cancel")).toBe(true);
+    const [tick] = sample.timers();
+    expect(tick).toMatchObject({ kind: "every", ms: 100, enabled: false, formId: "f_1" });
     await sample.fire("StartButton", "Click");
-    expect(sample.get("Tick", "enabled")).toBe(true);
+    expect(tick!.enabled).toBe(true);
     expect(sample.get("StartButton", "text")).toBe("&Stop");
-    for (let i = 0; i < 12; i++) await sample.fire("Tick", "Timer");
+    for (let i = 0; i < 12; i++) await sample.tick(tick!.id);
     expect(sample.get("Display", "text")).toBe("1.2");
     await sample.fire("StartButton", "Click");
-    expect(sample.get("Tick", "enabled")).toBe(false);
+    expect(tick!.enabled).toBe(false);
     await sample.fire("ResetButton", "Click");
     expect(sample.get("Display", "text")).toBe("0.0");
     expect(sample.vm.errors()).toEqual([]);
@@ -86,23 +88,27 @@ describe("Stopwatch", () => {
 });
 
 describe("Reaction Test", () => {
-  test("mouse and key events carry their arguments", async () => {
+  test("a Timer.after turns the light green; mouse and key events carry their values", async () => {
     const sample = await run(load("reaction-test.wrench"));
-    // Reacting before green is too soon.
+    // Reacting before green is too soon (and cancels the timer).
     await sample.fire("StartButton", "Click");
     expect(sample.get("StartButton", "enabled")).toBe(false);
+    expect(sample.timers()).toHaveLength(1);
     const click = { button: "left", x: 12, y: 34 };
     await sample.fire("Light", "MouseDown", click);
     expect(sample.get("Result", "text")).toBe("Too soon!");
-    // Green, then a click: the handler saw x/y.
+    expect(sample.timers()).toHaveLength(0);
+    // Green, then a click: the handler saw the button and x/y.
     await sample.fire("StartButton", "Click");
-    await sample.fire("Delay", "Timer");
+    const go = sample.timers()[0]!;
+    expect(go.kind).toBe("after");
+    await sample.tick(go.id);
     expect(sample.get("Light", "backColor")).toBe("#00ff00");
     await sample.fire("Light", "MouseDown", click);
     expect(String(sample.get("Result", "text"))).toMatch(/^\d+ ms \(left click at 12, 34\)$/);
     // Green, then Space (e.key " ") through Form_KeyDown; other keys do nothing.
     await sample.fire("StartButton", "Click");
-    await sample.fire("Delay", "Timer");
+    await sample.tick(sample.timers()[0]!.id);
     await sample.fire("Form", "KeyDown", { key: "a" });
     expect(sample.get("Light", "backColor")).toBe("#00ff00");
     await sample.fire("Form", "KeyDown", { key: " " });
@@ -114,19 +120,18 @@ describe("Reaction Test", () => {
 });
 
 describe("Countdown", () => {
-  test("InputBox sets the count, the Timer counts down, MsgBox answers go again", async () => {
+  test("Dialog.prompt sets the count, Timer.every counts down, Dialog.show's answer goes again", async () => {
     const sample = await run(load("countdown.wrench"), {
-      inputbox: ["2", "abc", null],
-      msgbox: ["yes"],
+      answers: ["2", "Again", "abc", null, null],
     });
     await sample.fire("StartButton", "Click");
     expect(sample.get("Display", "text")).toBe("2");
-    expect(sample.get("Tick", "enabled")).toBe(true);
-    await sample.fire("Tick", "Timer");
+    const tick = sample.timers()[0]!;
+    await sample.tick(tick.id);
     expect(sample.get("Display", "text")).toBe("1");
-    // Time's up → MsgBox (answered Yes) → asks again (answered "abc") → warns.
-    await sample.fire("Tick", "Timer");
-    expect(sample.get("Tick", "enabled")).toBe(false);
+    // Time's up → Dialog.show (answered Again) → asks again (answered "abc") → warns.
+    await sample.tick(tick.id);
+    expect(sample.timers()).toHaveLength(0);
     expect(sample.messages).toEqual([
       "? How many seconds?",
       "Time's up! Again?",
@@ -135,7 +140,7 @@ describe("Countdown", () => {
     ]);
     // Cancel (null) does nothing.
     await sample.fire("StartButton", "Click");
-    expect(sample.get("Tick", "enabled")).toBe(false);
+    expect(sample.timers()).toHaveLength(0);
     expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
   });
@@ -183,7 +188,7 @@ describe("Address Book", () => {
     first.vm.dispose();
 
     // A new run reads the file back; Edit and Delete work on the selection.
-    const second = await run(project, { files, msgbox: ["yes"] });
+    const second = await run(project, { files, answers: ["Delete"] });
     expect(second.get("Names", "items")).toBe("Ada Lovelace\nGrace Hopper");
     second.type("Names", "selectedIndex", 1);
     second.modalDo(() => second.type("EmailText", "text", "grace@navy.mil"));
@@ -230,7 +235,7 @@ describe("Print Demo", () => {
 });
 
 describe("Analog Clock", () => {
-  test("Paint draws the face, 60 ticks and three hands at the time Now reads", async () => {
+  test("Paint draws the face, 60 ticks and three hands at the time Date.now() reads", async () => {
     const project = loadProject("analog-clock.wrench");
     const sample = await run(project);
     const painted = await sample.fire("Face", "Paint");
@@ -247,8 +252,11 @@ describe("Analog Clock", () => {
     expect(second.color).toBe("#ff0000");
     expect(Math.round(second.to[0])).toBe(120);
     expect(second.to[1]).toBeGreaterThan(200);
-    // The Timer asks the PictureBox to repaint (refresh), which runs Paint.
-    expect(await sample.fire("Tick", "Timer")).toBe(0);
+    // Form_Load's Timer.every asks the PictureBox to repaint once a second.
+    const [tick] = sample.timers();
+    expect(tick).toMatchObject({ kind: "every", ms: 1000, enabled: true, formId: "f_1" });
+    expect(await sample.tick(tick!.id)).toBe(0);
+    expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
   });
 });
@@ -308,7 +316,7 @@ describe("Resizable Notes", () => {
   test("menus: File (shortcuts, Recent made in code), a checked View item, a popup Edit", async () => {
     const files = new Map([["/Home/Documents/Todo.txt", "buy milk"]]);
     const project = loadProject("resizable-notes.wrench");
-    const sample = await run(project, { files, inputbox: ["/Home/Documents/Todo.txt"] });
+    const sample = await run(project, { files, answers: ["/Home/Documents/Todo.txt"] });
     const rows = () => sample.menuRows();
     const sub = (label: string) =>
       (rows().find((r) => r.label === label)!.items as () => ReturnType<typeof rows>)();

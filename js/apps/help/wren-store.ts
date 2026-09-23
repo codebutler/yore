@@ -143,7 +143,7 @@ export interface WrenCatalog {
    *  each guide page's keywords. */
   indexEntries(): IndexEntry[];
   /** Inline-code token → page, for the section's own pages: `Fiber`,
-   *  `VFS`, `MsgBox` link to their class pages. */
+   *  `VFS`, `Dialog` link to their class pages. */
   linkMap(): Map<string, string>;
   /** Markdown for a `wren…` value, or null when the value is not ours. */
   loadMarkdown(value: string): Promise<string | null>;
@@ -164,7 +164,6 @@ const ATTRIBUTION =
 const MODEL_GROUPS: readonly { group: ObjectModelClass["group"]; label: string }[] = [
   { group: "form", label: "Forms" },
   { group: "control", label: "Controls" },
-  { group: "component", label: "Components" },
   { group: "menu", label: "Menus" },
   { group: "library", label: "Library" },
 ];

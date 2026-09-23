@@ -14,13 +14,13 @@ export interface ObjectModelMember {
   readonly readOnly?: boolean;
   /** A constant's value, as source (`13`, `"#ff0000"`). */
   readonly value?: string;
-  /** Reached on the class itself (`MsgBox.show`), not an instance. */
+  /** Reached on the class itself (`Program.end`), not an instance. */
   readonly isStatic?: boolean;
 }
 
 export interface ObjectModelClass {
   readonly name: string;
-  readonly group: "form" | "control" | "component" | "menu" | "library";
+  readonly group: "form" | "control" | "menu" | "library";
   readonly description: string;
   readonly members: readonly ObjectModelMember[];
 }

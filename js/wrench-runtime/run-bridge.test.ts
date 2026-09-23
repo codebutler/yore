@@ -13,9 +13,6 @@ import {
   listStateOf,
   mouseData,
   windowKey,
-  msgBoxIcon,
-  msgBoxPlan,
-  msgBoxResult,
 } from "./run-bridge.ts";
 
 const prop = (kind: "string" | "number" | "boolean" | "color") => ({
@@ -227,25 +224,5 @@ describe("events (M1.7)", () => {
     expect(accessKeyOf({ ...s, ctrl: true })).toBeNull();
     expect(accessKeyOf({ ...s, kind: "up" })).toBeNull();
     expect(accessKeyOf({ ...s, code: "Enter" })).toBeNull();
-  });
-});
-
-describe("MsgBox plans", () => {
-  test("button sets map onto OK / Cancel / extra buttons and back", () => {
-    const yesNo = msgBoxPlan("yesNo");
-    expect([yesNo.okLabel, yesNo.cancelLabel]).toEqual(["Yes", "No"]);
-    expect(msgBoxResult(yesNo, true)).toBe("yes");
-    expect(msgBoxResult(yesNo, false)).toBe("no");
-    const ync = msgBoxPlan("yesNoCancel");
-    expect(msgBoxResult(ync, "no")).toBe("no");
-    expect(msgBoxResult(ync, false)).toBe("cancel");
-    expect(msgBoxResult(msgBoxPlan(null), false)).toBe("ok");
-    expect(msgBoxResult(msgBoxPlan("abortRetryIgnore"), false)).toBe("abort");
-    expect(() => msgBoxPlan("maybe")).toThrow("not a button set");
-  });
-  test("icons are SVG glyph names", () => {
-    expect(msgBoxIcon("")).toBeNull();
-    expect(msgBoxIcon("question")).toBe("wrench-question");
-    expect(() => msgBoxIcon("smile")).toThrow("not an icon");
   });
 });

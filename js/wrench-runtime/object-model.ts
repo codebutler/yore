@@ -7,7 +7,6 @@
 // MethodSpec, so the Properties window reads the same rows). The library
 // classes below are plain-named Wren classes — no VB constants module:
 //
-//   MsgBox, InputBox   dialogs as sheets on the running form
 //   Program, Screen    the running program and the desktop it runs on
 //   Event, KeyEvent,   what every handler and on<Event> closure receives (e)
 //   MouseEvent
@@ -16,7 +15,6 @@
 
 import {
   CONTROL_TYPES,
-  FONT_KEYS,
   VISUAL_METHODS,
   controlType,
   dragEvents,
@@ -24,6 +22,9 @@ import {
   type MethodSpec,
   type PropSpec,
 } from "./controls/registry.ts";
+import type { ServiceDesc } from "../wren/bindings/define.ts";
+import { bindingSignatures } from "../wren/bindings/signatures.ts";
+import { Printer } from "./model/printer.ts";
 
 export type ModelMemberKind = "property" | "method" | "event" | "constant";
 
@@ -37,11 +38,11 @@ export interface ModelMember {
   readonly readOnly?: boolean;
   /** A constant's Wren value, as source (`13`, `"#ff0000"`). */
   readonly value?: string;
-  /** Called on the class itself (`MsgBox.show`), not on an instance. */
+  /** Called on the class itself (`Program.end`), not on an instance. */
   readonly isStatic?: boolean;
 }
 
-export type ModelGroup = "form" | "control" | "component" | "menu" | "library";
+export type ModelGroup = "form" | "control" | "menu" | "library";
 
 export interface ModelClass {
   readonly name: string;
@@ -52,7 +53,7 @@ export interface ModelClass {
 
 // ── Scalar kinds (host-side coercion) ─────────────────────────────────────
 
-export type RuntimePropKind = "string" | "number" | "boolean" | "color";
+export type RuntimePropKind = "string" | "number" | "boolean" | "color" | "font";
 
 export interface RuntimeProp {
   readonly key: string;
@@ -61,27 +62,20 @@ export interface RuntimeProp {
   readonly description: string;
 }
 
-const FONT_DESCRIPTIONS: Readonly<Record<(typeof FONT_KEYS)[number], string>> = {
-  fontName: 'The font face ("" is the window\'s own).',
-  fontSize: "The font size, in pixels.",
-  fontBold: "Whether the text is bold.",
-  fontItalic: "Whether the text is italic.",
-  fontUnderline: "Whether the text is underlined.",
-};
-
-/** Run-time props for a set of PropSpecs: the Font row splits into its five
- *  stored keys, `name` is read-only, everything else reads and writes. */
+/** Run-time props for a set of PropSpecs: the Font row is one `font` (a Font
+ *  value over its five stored keys), `name` is read-only, everything else
+ *  reads and writes. */
 export function runtimeProps(specs: readonly PropSpec[]): RuntimeProp[] {
   const out: RuntimeProp[] = [];
   for (const spec of specs) {
     if (spec.kind === "font") {
-      for (const key of FONT_KEYS)
-        out.push({
-          key,
-          kind: key === "fontSize" ? "number" : key === "fontName" ? "string" : "boolean",
-          readOnly: false,
-          description: FONT_DESCRIPTIONS[key],
-        });
+      out.push({
+        key: "font",
+        kind: "font",
+        readOnly: false,
+        description:
+          "The text's Font: face, size and styles, as one value. Change it with the Font's with… methods: Title.font = Title.font.withSize(24).withBold(true).",
+      });
       continue;
     }
     const kind: RuntimePropKind =
@@ -105,7 +99,7 @@ export function runtimeProps(specs: readonly PropSpec[]): RuntimeProp[] {
 /** Every method a control type's Wren class has. */
 export function controlMethods(type: string): readonly MethodSpec[] {
   const kind = controlType(type);
-  return [...(kind.visual ? VISUAL_METHODS : []), ...(kind.methods ?? [])];
+  return [...VISUAL_METHODS, ...(kind.methods ?? [])];
 }
 
 // ── The form ──────────────────────────────────────────────────────────────
@@ -287,9 +281,9 @@ export const MENU_METHODS: readonly MethodSpec[] = [
 export const MENU_EVENTS: readonly EventSpec[] = [
   {
     name: "Click",
-    params: ["event"],
+    params: ["e"],
     description:
-      "The user picked the item (or pressed its shortcut). event.sender is the item, so one handler can serve several.",
+      "The user picked the item (or pressed its shortcut). e.sender is the item, so one handler can serve several.",
   },
 ];
 
@@ -299,8 +293,8 @@ export function menuClass(name?: string): ModelClass {
     name: name ?? "Menu",
     group: "menu",
     description: name
-      ? `A menu item of the form's titlebar menu. Its Click handler is ${owner}_Click(event) — event.sender is the item — or the method named in its Handler property.`
-      : "A menu item: one from the Menu Editor (a variable by its name, like a control), or one made in code with Menu.new(text) — Menu.new(text) {|event| … } handles its Click. Add made items to a submenu, or pass them to popup.",
+      ? `A menu item of the form's titlebar menu. Its Click handler is ${owner}_Click(e) — e.sender is the item — or the method named in its Handler property.`
+      : "A menu item: one from the Menu Editor (a variable by its name, like a control), or one made in code with Menu.new(text) — Menu.new(text) {|e| … } handles its Click. Add made items to a submenu, or pass them to popup.",
     members: [
       ...(name
         ? []
@@ -309,8 +303,7 @@ export function menuClass(name?: string): ModelClass {
               name: "new",
               kind: "method" as const,
               signature: "new(text)",
-              description:
-                'A new item made in code (Menu.new("Open") {|event| … } handles its Click).',
+              description: 'A new item made in code (Menu.new("Open") {|e| … } handles its Click).',
               isStatic: true,
             },
           ]),
@@ -374,6 +367,24 @@ export const FORM_EVENTS: readonly EventSpec[] = [
 
 // ── Library classes ───────────────────────────────────────────────────────
 
+/** A generated class (model/printer.ts) as the object model's ModelClass,
+ *  from its descriptor's signatures, so Help and completion read the same
+ *  members the generated Wren has. */
+function descriptorClass(desc: ServiceDesc): ModelClass {
+  return {
+    name: desc.name,
+    group: "library",
+    description: desc.description,
+    members: bindingSignatures(desc).map((sig) => ({
+      name: sig.display.replace(/\(.*$/, ""),
+      kind: sig.kind === "method" ? "method" : "property",
+      signature: sig.display,
+      description: sig.description,
+      ...(sig.isStatic ? { isStatic: true } : {}),
+    })),
+  };
+}
+
 const statics = (members: readonly Omit<ModelMember, "isStatic">[]): ModelMember[] =>
   members.map((m) => ({ ...m, isStatic: true }));
 
@@ -406,80 +417,6 @@ const COLOR_CONSTANTS: readonly [string, string][] = [
 ];
 
 export const LIBRARY_CLASSES: readonly ModelClass[] = [
-  {
-    name: "MsgBox",
-    group: "library",
-    description:
-      "A message on the running form. show waits for a button and returns which one: a plain string, the same as the MsgBox constant.",
-    members: statics([
-      {
-        name: "show",
-        kind: "method",
-        signature: "show(prompt)",
-        description: "Shows a message with OK. Returns MsgBox.ok.",
-      },
-      {
-        name: "show",
-        kind: "method",
-        signature: "show(prompt, title)",
-        description: "The same, with a title.",
-      },
-      {
-        name: "show",
-        kind: "method",
-        signature: "show(prompt, title, buttons)",
-        description:
-          "buttons: MsgBox.ok, okCancel, yesNo, yesNoCancel, retryCancel or abortRetryIgnore. Returns the button chosen (MsgBox.yes, no, cancel…).",
-      },
-      {
-        name: "show",
-        kind: "method",
-        signature: "show(prompt, title, buttons, icon)",
-        description: "icon: MsgBox.info, warning, error or question.",
-      },
-      constant("ok", '"ok"', "The OK button alone; also the result of OK."),
-      constant("okCancel", '"okCancel"', "OK and Cancel."),
-      constant("yesNo", '"yesNo"', "Yes and No."),
-      constant("yesNoCancel", '"yesNoCancel"', "Yes, No and Cancel."),
-      constant("retryCancel", '"retryCancel"', "Retry and Cancel."),
-      constant("abortRetryIgnore", '"abortRetryIgnore"', "Abort, Retry and Ignore."),
-      constant("info", '"info"', "An information icon."),
-      constant("warning", '"warning"', "A warning icon."),
-      constant("error", '"error"', "An error icon."),
-      constant("question", '"question"', "A question icon."),
-      constant("yes", '"yes"', "Result: Yes."),
-      constant("no", '"no"', "Result: No."),
-      constant("cancel", '"cancel"', "Result: Cancel (also Escape or the close button)."),
-      constant("retry", '"retry"', "Result: Retry."),
-      constant("abort", '"abort"', "Result: Abort."),
-      constant("ignore", '"ignore"', "Result: Ignore."),
-    ]),
-  },
-  {
-    name: "InputBox",
-    group: "library",
-    description: "Asks the user for a line of text, as a sheet on the running form.",
-    members: statics([
-      {
-        name: "show",
-        kind: "method",
-        signature: "show(prompt)",
-        description: "Returns the text typed, or null when the user cancels.",
-      },
-      {
-        name: "show",
-        kind: "method",
-        signature: "show(prompt, title)",
-        description: "The same, with a title.",
-      },
-      {
-        name: "show",
-        kind: "method",
-        signature: "show(prompt, title, default)",
-        description: "The same, with the field starting on `default`.",
-      },
-    ]),
-  },
   {
     name: "Event",
     group: "library",
@@ -665,88 +602,47 @@ export const LIBRARY_CLASSES: readonly ModelClass[] = [
       },
     ]),
   },
+  descriptorClass(Printer),
   {
-    name: "Printer",
+    name: "PrintDocument",
     group: "library",
     description:
-      'Builds a document line by line and prints it on endDoc(): `Printer.print("Total: %(total)")`, `Printer.newPage()`, `Printer.endDoc()`. Each line keeps the font it was printed in.',
-    members: statics([
+      'A document to print, built in code with no printing in between: var doc = PrintDocument.new(), doc.font = Font.new("serif", 18), doc.line("Invoice"), doc.pageBreak(), then Printer.print(doc). Each line keeps the Font set when it was added.',
+    members: [
       {
-        name: "print",
+        name: "new",
         kind: "method",
-        signature: "print(text)",
-        description: 'Adds one line (any value, as text; "\\n" starts another line).',
+        signature: "new()",
+        isStatic: true,
+        description: "An empty document: one page, the default 14-pixel Font.",
       },
-      { name: "print", kind: "method", signature: "print()", description: "Adds a blank line." },
       {
-        name: "newPage",
+        name: "font",
+        kind: "property",
+        signature: "font",
+        description: "The Font the next lines are added in.",
+      },
+      {
+        name: "line",
         kind: "method",
-        signature: "newPage()",
+        signature: "line(text)",
+        description: 'Adds one line (any value, as text; a "\\n" inside starts another line).',
+      },
+      { name: "line", kind: "method", signature: "line()", description: "Adds a blank line." },
+      {
+        name: "pageBreak",
+        kind: "method",
+        signature: "pageBreak()",
         description: "Starts the next page.",
       },
       {
-        name: "endDoc",
-        kind: "method",
-        signature: "endDoc()",
-        description:
-          "Prints the document and starts a new one (font and page setup stay). Does nothing if nothing was printed.",
-      },
-      {
-        name: "killDoc",
-        kind: "method",
-        signature: "killDoc()",
-        description: "Throws the document away without printing it.",
-      },
-      {
-        name: "page",
+        name: "pageCount",
         kind: "property",
-        signature: "page",
+        signature: "pageCount",
         readOnly: true,
-        description: "The page being written, from 1.",
+        description: "How many pages the document has so far.",
       },
-      {
-        name: "fontName",
-        kind: "property",
-        signature: "fontName",
-        description: 'The font for the next lines ("" is the default face; "code" is monospace).',
-      },
-      {
-        name: "fontSize",
-        kind: "property",
-        signature: "fontSize",
-        description: "The font size for the next lines, in pixels.",
-      },
-      {
-        name: "fontBold",
-        kind: "property",
-        signature: "fontBold",
-        description: "Whether the next lines are bold.",
-      },
-      {
-        name: "fontItalic",
-        kind: "property",
-        signature: "fontItalic",
-        description: "Whether the next lines are italic.",
-      },
-      {
-        name: "fontUnderline",
-        kind: "property",
-        signature: "fontUnderline",
-        description: "Whether the next lines are underlined.",
-      },
-      {
-        name: "orientation",
-        kind: "property",
-        signature: "orientation",
-        description: '"portrait" or "landscape" (starts as Print Setup\'s).',
-      },
-      {
-        name: "margin",
-        kind: "property",
-        signature: "margin",
-        description: '"normal", "narrow" or "none" (starts as Print Setup\'s).',
-      },
-    ]),
+    ],
   },
   {
     name: "Screen",
@@ -768,30 +664,6 @@ export const LIBRARY_CLASSES: readonly ModelClass[] = [
         description: "The desktop's height, in pixels.",
       },
     ]),
-  },
-  {
-    name: "Now",
-    group: "library",
-    description: "The local date and time, read afresh each time.",
-    members: statics(
-      (
-        [
-          ["year", "The year (2003)."],
-          ["month", "The month, 1 (January) to 12."],
-          ["day", "The day of the month, 1 to 31."],
-          ["weekday", "The day of the week, 1 (Sunday) to 7 (Saturday)."],
-          ["hour", "The hour, 0 to 23."],
-          ["minute", "The minute, 0 to 59."],
-          ["second", "The second, 0 to 59."],
-        ] as const
-      ).map(([name, description]) => ({
-        name,
-        kind: "property" as const,
-        signature: name,
-        readOnly: true,
-        description,
-      })),
-    ),
   },
   {
     name: "Color",
@@ -1063,10 +935,8 @@ export function controlClass(type: string, name?: string): ModelClass {
   const owner = name ?? kind.namePrefix + "1";
   return {
     name: name ?? kind.label,
-    group: kind.visual ? "control" : "component",
-    description: kind.visual
-      ? `The ${kind.label} control. Handlers are named ${owner}_<Event> for a control named ${owner}.`
-      : `The ${kind.label} component: not shown on the running form.`,
+    group: "control",
+    description: `The ${kind.label} control. Handlers are named ${owner}_<Event> for a control named ${owner}.`,
     members: [
       ...runtimeProps(kind.props).map(propMember),
       ...controlMethods(type).map(methodMember),

@@ -346,14 +346,12 @@ describe("F3 controls", () => {
       "VSlider1",
       "Image1",
       "Progress1",
-      "Timer1",
       "Dir1",
       "File1",
       "Shape1",
       "Line1",
       "Row1",
       "Column1",
-      "CommonDialog1",
     ]);
     for (const c of doc.controls) {
       const kind = controlType(c.type);
@@ -412,14 +410,12 @@ describe("presentation", () => {
       "vslider",
       "image",
       "progressbar",
-      "timer",
       "dirlist",
       "filelist",
       "shape",
       "line",
       "row",
       "column",
-      "commondialog",
     ]);
     // The default (double-click) event is VB6's for each control.
     const defaults: Record<string, string | undefined> = {
@@ -427,8 +423,6 @@ describe("presentation", () => {
       combobox: "Change",
       hslider: "Change",
       vslider: "Change",
-      timer: "Timer",
-      commondialog: undefined,
       dirlist: "Change",
       shape: undefined,
       line: undefined,
@@ -690,7 +684,7 @@ describe("shared handlers", () => {
     let doc = blankForm();
     doc = addControl(doc, "button", { rect: { x: 0, y: 0 }, id: "b1" }).doc;
     doc = addControl(doc, "label", { rect: { x: 100, y: 0 }, id: "l1" }).doc;
-    return addControl(doc, "timer", { rect: { x: 200, y: 0 }, id: "t1" }).doc;
+    return addControl(doc, "line", { rect: { x: 200, y: 0 }, id: "t1" }).doc;
   }
 
   test("controls of different types share one handler; the default is <Name>_<Event>", () => {
@@ -703,7 +697,7 @@ describe("shared handlers", () => {
       method: "digitClick",
       shared: true,
     });
-    // A Timer has no Click: left alone.
+    // A Line has no Click: left alone.
     expect(controlById(doc, "t1")!.handlers).toBeUndefined();
     expect(handlerOf(controlById(doc, "b1")!, "GotFocus")).toEqual({
       method: "Button1_GotFocus",

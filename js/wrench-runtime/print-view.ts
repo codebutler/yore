@@ -40,7 +40,7 @@ function heading(text: string): Heading {
 }
 
 /** The form as the designer draws it: its window frame, its colour, and
- *  every control (components as their tiles) at its place in z-order. */
+ *  every control at its place in z-order. */
 function formImage(doc: FormDoc): Widget {
   const form = new Box()
     .relative()

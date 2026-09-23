@@ -245,12 +245,15 @@ export const RESERVED_NAMES: ReadonlySet<string> = new Set([
   "ArgumentError",
   "Bus",
   "BusDispatch_",
+  "Callbacks_",
   "Clipboard",
+  "Date",
   "Dialog",
   "Ensure",
   "Error",
   "FolderAction",
   "FolderActionHandle_",
+  "Font",
   "Helper",
   "Host",
   "JSON",
@@ -258,8 +261,11 @@ export const RESERVED_NAMES: ReadonlySet<string> = new Set([
   "JSONScanner",
   "JSONStringifier",
   "RawHost_",
+  "Refs_",
   "Runtime",
   "Time",
+  "Timer",
+  "TimerHandle",
   "Token",
   "VFS",
   "Win",
@@ -577,9 +583,8 @@ export function tabOrder(doc: FormDoc): ControlSpec[] {
 }
 
 /** Give one control a place in the Tab order and renumber every control
- *  0…n-1 around it, as VB6 does when TabIndex is set. Components (Timer)
- *  take part too: VB6 numbers them, and the runtime skips what cannot take
- *  the focus. */
+ *  0…n-1 around it, as VB6 does when TabIndex is set. The runtime skips
+ *  what cannot take the focus (a Label). */
 export function setTabIndex(doc: FormDoc, id: string, index: number): FormDoc {
   const ordered = tabOrder(doc);
   const at = ordered.findIndex((c) => c.id === id);

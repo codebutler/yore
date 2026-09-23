@@ -20,8 +20,10 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { createTestVM, tick } from "../../wren/test-vm.ts";
 import { implement } from "../../wren/bindings/define.ts";
-import { bindHost } from "../../wren/bindings/dispatch.ts";
 import { Clipboard } from "../../wren/stdlib/clipboard.ts";
+import { Dialog } from "../../wren/stdlib/dialog.ts";
+import { dateHost } from "../../wren/stdlib/date.host.ts";
+import { createTimers } from "../../wren/stdlib/timer.host.ts";
 import { VFS } from "../../wren/stdlib/vfs.ts";
 
 const ROOT = join(import.meta.dir, "../../..");
@@ -108,9 +110,6 @@ function fakeDesktop() {
   const known = (id: string) => ["calc", "text"].includes(id);
   const parent = (p: string) => p.slice(0, p.lastIndexOf("/")) || "/";
   const methods: Record<string, (arg: string) => unknown> = {
-    "dialog.alert": () => ok(null),
-    "dialog.confirm": () => ok(true),
-    "dialog.prompt": (j) => ok((JSON.parse(j) as { default?: string }).default ?? "Ada"),
     "time.now": () => ok(1_700_000_000_000),
     "time.sleep": () => ok(null),
     "app.list": () =>
@@ -215,10 +214,31 @@ function fakeDesktop() {
       clipboard = text;
     },
   });
-  const generated = bindHost([vfs, board]);
+  // The user always answers: OK, the first button, the starting text (or
+  // "Ada"), the files and choices below.
+  const dialog = implement(Dialog, {
+    alert: () => {},
+    confirm: () => true,
+    prompt: ({ options }) => (typeof options === "string" ? options : options?.default) ?? "Ada",
+    show: ({ options }) => options?.buttons?.[0] ?? "OK",
+    openFile: ({ options }) =>
+      options?.kinds?.includes("image") ? "/Home/Pictures/cat.png" : "/Home/Documents/hello.txt",
+    saveFile: ({ options }) =>
+      `${options?.folder ?? "/Home/Documents"}/${options?.name ?? "untitled.txt"}`,
+    pickColor: () => "#4a90d9",
+    pickFont: () => ({ name: "serif", size: 18, bold: true, italic: false, underline: false }),
+  });
+  // Timers run on the real clock, stopped when the example ends.
+  const timers = createTimers({
+    setTimeout: (fn, ms) => setTimeout(fn, ms) as unknown as number,
+    clearTimeout: (id) => clearTimeout(id),
+  });
   return {
-    methods: { ...methods, ...generated.methods },
-    binMethods: generated.binMethods,
+    methods,
+    hosts: {
+      bindings: [vfs, board, dialog, timers.binding, dateHost(() => 1_700_000_000_000)],
+    },
+    stopTimers: () => timers.cancelAll(),
   };
 }
 
@@ -237,7 +257,8 @@ describe("Wren examples in docs/wren run in Scribe's VM", () => {
 
   for (const ex of examples) {
     test(`${ex.file}:${ex.line}`, async () => {
-      const vm = await createTestVM({ stdlib: true, ...fakeDesktop() });
+      const { stopTimers, ...desktop } = fakeDesktop();
+      const vm = await createTestVM({ stdlib: true, ...desktop });
       try {
         const rc = await vm.interpret(ex.source);
         // Bus handlers and parked fibers finish on later turns.
@@ -263,6 +284,7 @@ describe("Wren examples in docs/wren run in Scribe's VM", () => {
           expect(got).toEqual(want);
         }
       } finally {
+        stopTimers();
         vm.dispose();
       }
     });

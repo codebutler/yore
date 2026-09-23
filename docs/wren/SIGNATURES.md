@@ -25,3 +25,64 @@ Reads and replaces the text on the system clipboard.
 
 - `static read()` → `clipboard.read` — `read() → string`. The text on the clipboard.
 - `static write(_)` → `clipboard.write` — `write(text: string)`. Replaces the clipboard's contents with text.
+
+## Dialog (service)
+
+Asks the user something in a dialog box and returns the answer. The script waits until they answer.
+
+- `static alert(_)` → `dialog.alert` — `alert(message: string)`. Shows message with an OK button. options is the title: a String, or {"title": …}.
+- `static alert(_,_)` → `dialog.alert` — `alert(message: string, options: (string | {title: string?})?)`. Shows message with an OK button. options is the title: a String, or {"title": …}.
+- `static confirm(_)` → `dialog.confirm` — `confirm(message: string) → bool`. Asks message with OK and Cancel: true for OK, false otherwise.
+- `static confirm(_,_)` → `dialog.confirm` — `confirm(message: string, options: (string | {title: string?})?) → bool`. Asks message with OK and Cancel: true for OK, false otherwise.
+- `static prompt(_)` → `dialog.prompt` — `prompt(message: string) → string?`. Asks for a line of text; null on Cancel. options is the starting text, or {"title": …, "default": …}.
+- `static prompt(_,_)` → `dialog.prompt` — `prompt(message: string, options: (string | {title: string?, default: string?})?) → string?`. Asks for a line of text; null on Cancel. options is the starting text, or {"title": …, "default": …}.
+- `static show(_)` → `dialog.show` — `show(message: string) → string?`. Shows message with buttons of your own; returns the label of the one chosen, or null (Escape).
+- `static show(_,_)` → `dialog.show` — `show(message: string, options: {title: string?, buttons: List<string>?, icon: ("info" | "warning" | "error" | "question")?}?) → string?`. Shows message with buttons of your own; returns the label of the one chosen, or null (Escape).
+- `static openFile()` → `dialog.openFile` — `openFile() → path?`. The desktop's file picker; returns the chosen file's path, or null. options: {"title": …, "folder": …, "kinds": ["image", …]}.
+- `static openFile(_)` → `dialog.openFile` — `openFile(options: {title: string?, folder: path?, kinds: List<"note" | "image" | "music" | "movie" | "file">?}?) → path?`. The desktop's file picker; returns the chosen file's path, or null. options: {"title": …, "folder": …, "kinds": ["image", …]}.
+- `static saveFile()` → `dialog.saveFile` — `saveFile() → path?`. The desktop's Save As picker; returns the path to write to, or null.
+- `static saveFile(_)` → `dialog.saveFile` — `saveFile(options: {title: string?, folder: path?, name: string?}?) → path?`. The desktop's Save As picker; returns the path to write to, or null.
+- `static pickColor()` → `dialog.pickColor` — `pickColor() → color?`. A colour picker starting at color; returns "#rrggbb", or null.
+- `static pickColor(_)` → `dialog.pickColor` — `pickColor(color: color?) → color?`. A colour picker starting at color; returns "#rrggbb", or null.
+- `static pickFont()` → `dialog.pickFont` — `pickFont() → Font?`. A font picker starting at font; returns the Font chosen, or null.
+- `static pickFont(_)` → `dialog.pickFont` — `pickFont(font: Font?) → Font?`. A font picker starting at font; returns the Font chosen, or null.
+
+## Timer (service)
+
+Runs a block later, or again and again: Timer.every(1000) { … }, Timer.after(500) { … }.
+
+- `static every(_,_)` → `timer.every` — `every(ms: num, fn: Fn()) → TimerHandle`. Runs fn every ms milliseconds (more than 0). A tick that comes while the last is still waiting to run is dropped.
+- `static after(_,_)` → `timer.after` — `after(ms: num, fn: Fn()) → TimerHandle`. Runs fn once, ms milliseconds from now (0 or more).
+
+## TimerHandle (class)
+
+A timer Timer.every or Timer.after made: pause it, change its pace, or cancel it.
+
+- `interval` → `timerhandle.interval` — `interval: num`. Its milliseconds. Setting it starts the wait again from now.
+- `interval=(_)` → `timerhandle.interval=` — `interval=(value: num)`. Its milliseconds. Setting it starts the wait again from now.
+- `enabled` → `timerhandle.enabled` — `enabled: bool`. false pauses it; true starts it again from now.
+- `enabled=(_)` → `timerhandle.enabled=` — `enabled=(value: bool)`. false pauses it; true starts it again from now.
+- `cancel()` → `timerhandle.cancel` — `cancel()`. Stops it for good.
+
+## Date (value)
+
+One moment in local time: year, month (1–12), day, weekday (0 = Sunday), hour, minute, second, millisecond, and epoch (milliseconds since 1970 UTC).
+
+- `static now()` → `date.now` — `now() → Date`. The local date and time now.
+- `static fromEpoch(_)` → `date.fromEpoch` — `fromEpoch(ms: num) → Date`. The local date and time ms milliseconds after 1 January 1970 UTC (Time.now's number).
+- `year` — `year: int`.
+- `month` — `month: int`.
+- `day` — `day: int`.
+- `weekday` — `weekday: int`.
+- `hour` — `hour: int`.
+- `minute` — `minute: int`.
+- `second` — `second: int`.
+- `millisecond` — `millisecond: int`.
+- `epoch` — `epoch: num`.
+
+## Printer (service)
+
+Prints a PrintDocument on the page Print Setup chose, unless the options say otherwise.
+
+- `static print(_)` → `printer.print` — `print(doc: PrintDocument)`. Prints doc; options may set orientation and margin. A document with nothing on it prints nothing.
+- `static print(_,_)` → `printer.print` — `print(doc: PrintDocument, options: {orientation: ("portrait" | "landscape")?, margin: ("normal" | "narrow" | "none")?}?)`. Prints doc; options may set orientation and margin. A document with nothing on it prints nothing.

@@ -54,7 +54,6 @@ export const hslider: ControlType = {
     { name: "Scroll", params: [], description: "The thumb is being dragged." },
     ...INPUT_EVENTS,
   ],
-  visual: true,
   defaultProps: (name) => ({
     ...commonDefaults(name),
     value: 0,

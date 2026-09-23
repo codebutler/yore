@@ -3,7 +3,8 @@
 //
 //   defineService — static members (VFS, Clipboard, Dialog, Timer…)
 //   defineClass   — instance proxies over an opaque id (TimerHandle, controls)
-//   defineValue   — plain-data shapes that cross as a Map (Font, Date, Event…)
+//   defineValue   — plain-data shapes that cross as a Map (Date, Event…); a
+//                   value may have host-backed statics (`Date.now()`)
 //   defineEvent   — a bus topic and its payload
 //
 // A descriptor is a plain value: emit-wren.ts turns it into Wren source,
@@ -93,15 +94,24 @@ export interface ClassDesc<
   readonly events: E;
 }
 
-export interface ValueDesc<F extends Params = Params, A extends Params = Params> {
+export interface ValueDesc<
+  F extends Params = Params,
+  A extends Params = Params,
+  S extends Readonly<Record<string, MethodDesc>> = Readonly<Record<string, MethodDesc>>,
+> {
   readonly kind: "value";
   readonly name: string;
+  /** Host method namespace of its statics: `<wire>.<member>`. */
+  readonly wire: string;
   readonly description: string;
   readonly extends: ValueDesc | null;
   /** Fields declared here. */
   readonly fields: F;
   /** Inherited fields first, then these. */
   readonly allFields: A;
+  /** Static methods on the value's class the host answers (`Date.now()`):
+   *  how code gets a value it cannot build itself. Not inherited. */
+  readonly statics: S;
 }
 
 export interface TopicDesc<P extends Params = Params> {
@@ -158,18 +168,32 @@ type Merge<A, B> = {
   [K in keyof A | keyof B]: K extends keyof B ? B[K] : K extends keyof A ? A[K] : never;
 };
 
-export function defineValue<const F extends Params, X extends ValueDesc | null = null>(
+export function defineValue<
+  const F extends Params,
+  X extends ValueDesc | null = null,
+  const S extends Readonly<Record<string, MethodDesc>> = {},
+>(
   name: string,
-  spec: { readonly description: string; readonly extends?: X; readonly fields: F },
-): ValueDesc<F, X extends ValueDesc ? Merge<X["allFields"], F> : F> & { readonly extends: X } {
+  spec: {
+    readonly description: string;
+    readonly extends?: X;
+    readonly fields: F;
+    readonly statics?: S;
+    readonly wire?: string;
+  },
+): ValueDesc<F, X extends ValueDesc ? Merge<X["allFields"], F> : F, S> & {
+  readonly extends: X;
+} {
   const parent = spec.extends ?? null;
   return {
     kind: "value",
     name,
+    wire: spec.wire ?? name.toLowerCase(),
     description: spec.description,
     extends: parent as X,
     fields: spec.fields,
     allFields: { ...parent?.allFields, ...spec.fields } as never,
+    statics: (spec.statics ?? {}) as S,
   };
 }
 
@@ -232,6 +256,11 @@ export type ServiceImpl<S extends ServiceDesc> = {
   readonly [K in keyof S["methods"]]: MethodImpl<S["methods"][K]>;
 };
 
+/** A value's statics' host implementation: one function per static. */
+export type StaticsImpl<V extends ValueDesc> = {
+  readonly [K in keyof V["statics"]]: MethodImpl<V["statics"][K]>;
+};
+
 /** An instance's host implementation. `wire` runs once, when the instance
  *  first crosses into a VM, and may return an unwire for that VM's dispose. */
 export type ClassImpl<C extends ClassDesc> = {
@@ -246,10 +275,15 @@ const INSTANCE: unique symbol = Symbol("wren-binding-instance");
 /** A host object a `t.handle(C)` value carries. */
 export type Instance<C extends ClassDesc> = ClassImpl<C> & { readonly [INSTANCE]: C };
 
-/** A service descriptor bound to its host implementation. */
-export interface ServiceBinding<S extends ServiceDesc = ServiceDesc> {
+/** A service descriptor bound to its host implementation — or a value
+ *  descriptor bound to its statics' (they dispatch the same way). */
+export interface ServiceBinding<S extends ServiceDesc | ValueDesc = ServiceDesc | ValueDesc> {
   readonly desc: S;
-  readonly impl: Partial<ServiceImpl<S>>;
+  readonly impl: S extends ServiceDesc
+    ? Partial<ServiceImpl<S>>
+    : S extends ValueDesc
+      ? Partial<StaticsImpl<S>>
+      : never;
 }
 
 /** What `implement` takes for a descriptor. */
@@ -257,26 +291,32 @@ export type ImplOf<D> = D extends ServiceDesc
   ? ServiceImpl<D>
   : D extends ClassDesc
     ? ClassImpl<D>
-    : never;
+    : D extends ValueDesc
+      ? StaticsImpl<D>
+      : never;
 
-/** Bind a service to its full implementation, or make one class instance.
- *  One conditional signature (not overloads), so a mistake is reported at
- *  the member that is wrong. */
-export function implement<D extends ServiceDesc | ClassDesc>(
+/** Bind a service (or a value's statics) to its full implementation, or
+ *  make one class instance. One conditional signature (not overloads), so a
+ *  mistake is reported at the member that is wrong. */
+export function implement<D extends ServiceDesc | ClassDesc | ValueDesc>(
   desc: D,
   impl: ImplOf<D>,
-): D extends ServiceDesc ? ServiceBinding<D> : D extends ClassDesc ? Instance<D> : never {
-  if (desc.kind === "service") return { desc, impl } as never;
+): D extends ServiceDesc | ValueDesc
+  ? ServiceBinding<D>
+  : D extends ClassDesc
+    ? Instance<D>
+    : never {
+  if (desc.kind === "service" || desc.kind === "value") return { desc, impl } as never;
   return Object.assign(Object.create(null), impl, { [INSTANCE]: desc }) as never;
 }
 
 /** A test double: a service with only the members a test exercises. The
  *  rest keep whatever implementation the VM already has. */
-export function stub<S extends ServiceDesc>(
+export function stub<S extends ServiceDesc | ValueDesc>(
   desc: S,
-  impl: Partial<ServiceImpl<S>>,
+  impl: ServiceBinding<S>["impl"],
 ): ServiceBinding<S> {
-  return { desc, impl };
+  return { desc, impl } as ServiceBinding<S>;
 }
 
 /** The class an instance was implemented for, or null for any other value. */

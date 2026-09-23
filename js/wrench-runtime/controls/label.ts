@@ -41,7 +41,6 @@ export const label: ControlType = {
     ...MOUSE_EVENTS,
   ],
   accessKeyFocusesNext: true,
-  visual: true,
   defaultProps: (name) => ({
     ...commonDefaults(name),
     text: name,

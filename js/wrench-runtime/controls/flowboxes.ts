@@ -87,7 +87,6 @@ function flowType(direction: "row" | "column"): ControlType {
       ...MOUSE_EVENTS,
     ],
     container: true,
-    visual: true,
     flow: direction,
     defaultProps: () => ({
       enabled: true,

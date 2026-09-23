@@ -131,7 +131,7 @@ describe("forms and modules", () => {
     expect(renamed.modules[0]!.code).toBe("class Store {\n}\n");
     expect(validateModuleName(p, "m_1", "Button1")).toMatch(/a control on Form1/);
     expect(validateModuleName(p, "m_1", "Form2")).toMatch(/the form Form2/);
-    expect(validateModuleName(p, "m_1", "MsgBox")).toMatch(/already a name in Wren/);
+    expect(validateModuleName(p, "m_1", "Dialog")).toMatch(/already a name in Wren/);
     expect(validateModuleName(p, "m_1", "store")).toMatch(/capital letter/);
     expect(validateModuleName(p, "m_1", "Mail", new Set(["Mail"]))).toMatch(/scripting class/);
     expect(() => renameModule(p, "m_1", "Form1")).toThrow(/the form Form1/);

@@ -55,7 +55,6 @@ export const textbox: ControlType = {
     { name: "DblClick", params: [], description: "The user double-clicked in the box." },
     ...INPUT_EVENTS,
   ],
-  visual: true,
   defaultProps: (name) => ({
     ...commonDefaults(name),
     text: name,

@@ -249,7 +249,7 @@ export async function openDocumentMenu(
     if (history.timeline) {
       items.push({
         label: "History",
-        action: () => void import("./document-history.ts").then((m) => m.openDocumentHistory(win)),
+        action: () => showDocumentHistory(win),
       });
     }
     items.push({ separator: true });
@@ -391,6 +391,13 @@ interface VersionRow {
   ts: number;
   size: number;
   type?: string;
+}
+
+/** Show the History panel for a document window — the titlebar menu's
+ *  "History" item, and what an app's toolbar History button calls. Loads
+ *  js/document-history.ts on first use. */
+export function showDocumentHistory(win: DocWin): void {
+  void import("./document-history.ts").then((m) => m.openDocumentHistory(win));
 }
 
 /** The history step a restore records: "Restore 10:42:03 AM". */

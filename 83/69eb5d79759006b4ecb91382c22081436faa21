@@ -1,0 +1,19 @@
+package.json
+  s_2a3f7340ffee3e::t_ac35db436da856 20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "8369eb5d79759006b4ecb91382c22081436faa21",
+  "prompts": {},
+  "sessions": {
+    "s_2a3f7340ffee3e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3f4327eb-fd71-414c-b2b2-1f4fe4f02ce1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

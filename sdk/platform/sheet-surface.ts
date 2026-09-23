@@ -499,6 +499,10 @@ export class DomSheetSurface {
 
   #pointerDown(event: PointerEvent): void {
     const target = event.target as Element;
+    if (event.button === 2) {
+      this.#secondaryPress(target);
+      return;
+    }
     const handle = target.closest<HTMLElement>(".sheet-fill-handle");
     if (handle) {
       if (this.#editable()) {
@@ -540,6 +544,29 @@ export class DomSheetSurface {
     }
     this.focus();
     this.#dragRange(col, row, event);
+  }
+
+  // A right-press makes the pressed cell the one a context menu acts on,
+  // unless it lands inside the current range, which it keeps (as spreadsheets
+  // do). It never starts a drag, a resize, or an edit.
+  #secondaryPress(target: Element): void {
+    const td = target.closest<HTMLTableCellElement>("td.sheet-cell");
+    if (!td) return;
+    const col = +td.dataset.col!,
+      row = +td.dataset.row!;
+    const s = this.#selection;
+    const inside =
+      s &&
+      col >= Math.min(s.start.col, s.end.col) &&
+      col <= Math.max(s.start.col, s.end.col) &&
+      row >= Math.min(s.start.row, s.end.row) &&
+      row <= Math.max(s.start.row, s.end.row);
+    if (!inside) {
+      this.#clearImageSelection();
+      this.#setSelection(null, false);
+      this.#setActive(col, row, true);
+    }
+    this.focus();
   }
 
   #globalDrag(

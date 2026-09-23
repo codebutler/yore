@@ -4662,6 +4662,7 @@ function installEventRouting(
         tree.events({
           type: "file-drop",
           id: target.id,
+          point: { x: event.clientX, y: event.clientY },
           drop: { type: "internal", paths },
         }),
       );
@@ -4670,6 +4671,7 @@ function installEventRouting(
     event.preventDefault();
     event.stopPropagation();
     const data = event.dataTransfer;
+    const point = { x: event.clientX, y: event.clientY };
     void (async () => {
       const files: ExternalDropFile[] = [];
       for (const file of Array.from(data?.files ?? [])) {
@@ -4687,6 +4689,7 @@ function installEventRouting(
         tree.events({
           type: "file-drop",
           id: target.id,
+          point,
           drop: { type: "external", files },
         });
       }

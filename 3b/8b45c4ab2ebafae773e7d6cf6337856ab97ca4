@@ -1,0 +1,39 @@
+js/apps/wrench/form-model.ts
+  s_3a3a8db01bf44e::t_cbd7d907fb7302 326-327,346-348
+js/apps/wrench/samples/minesweeper.wrench
+  s_3a3a8db01bf44e::t_99db61162061ea 1-188,190-204
+  s_3a3a8db01bf44e::t_4b403220c3f9fa 189
+js/apps/wrench/sample-catalog.ts
+  s_3a3a8db01bf44e::t_3a77f42f5c46c6 82-85
+  s_3a3a8db01bf44e::t_45d27def508916 86-88
+js/apps/wrench/samples.test.ts
+  s_3a3a8db01bf44e::t_3a77f42f5c46c6 9,39,167-168,253
+js/apps/wrench/test-run.ts
+  s_3a3a8db01bf44e::t_8eff1a27444281 218-230
+  s_3a3a8db01bf44e::t_cbd7d907fb7302 68-69,71-73,90-103,158-161,173-177,184-215,280-286,392-399,401-405
+js/apps/wrench/runtime.ts
+  s_3a3a8db01bf44e::t_cbd7d907fb7302 781-782,814-816,1504
+  s_3a3a8db01bf44e::t_d3455d7d158359 341-342,400,586-589,711-713,764-780,783-788,793-796,798-813,817-831,1068-1073,1500-1503,1505-1509,1512
+  s_3a3a8db01bf44e::t_3f6d2cff82a636 143,789-792,797
+  s_3a3a8db01bf44e::t_042d68d499f9d1 1042,1314-1324,1336-1337,1374,1380,1394,1406-1411,1413,1415-1416
+js/apps/wrench/control-arrays.test.ts
+  s_3a3a8db01bf44e::t_4b403220c3f9fa 1-65,67-191
+  s_3a3a8db01bf44e::t_8eff1a27444281 66
+  s_3a3a8db01bf44e::t_8d3b4bd650737d 192-202
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "3b8b45c4ab2ebafae773e7d6cf6337856ab97ca4",
+  "prompts": {},
+  "sessions": {
+    "s_3a3a8db01bf44e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "be5f6b54-d93c-4a0d-af2d-0f6b62e2508a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

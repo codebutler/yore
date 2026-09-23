@@ -1,5 +1,7 @@
 import { test, expect } from "bun:test";
 import {
+  pageFormatLabel,
+  pageInputLabel,
   pathLabel,
   countDoc,
   wordsLabel,
@@ -56,4 +58,21 @@ test("isAllowedClipartSrc", () => {
   expect(isAllowedClipartSrc("https://evil.com/x.png")).toBe(false);
   expect(isAllowedClipartSrc("data:image/png;base64,AAAA")).toBe(false);
   expect(isAllowedClipartSrc(null)).toBe(false);
+});
+
+test("history step names from editor input events and toolbar commands", () => {
+  expect(pageInputLabel("insertText")).toBe("Typing");
+  expect(pageInputLabel("insertParagraph")).toBe("Typing");
+  expect(pageInputLabel("insertCompositionText")).toBe("Typing");
+  expect(pageInputLabel("deleteContentBackward")).toBe("Delete");
+  expect(pageInputLabel("deleteByCut")).toBe("Cut");
+  expect(pageInputLabel("insertFromPaste")).toBe("Paste");
+  expect(pageInputLabel("formatBold")).toBe("Bold");
+  expect(pageInputLabel("formatJustifyCenter")).toBe("Align");
+  expect(pageInputLabel("historyUndo")).toBeNull();
+  expect(pageInputLabel("somethingNew")).toBeNull();
+  expect(pageFormatLabel("bold")).toBe("Bold");
+  expect(pageFormatLabel("justifyCenter")).toBe("Align Center");
+  expect(pageFormatLabel("formatBlock")).toBe("Paragraph style");
+  expect(pageFormatLabel("undo")).toBe("Format");
 });

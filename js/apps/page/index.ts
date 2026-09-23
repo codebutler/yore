@@ -30,7 +30,7 @@ import { getWindowInstance, setWindowInstance } from "../../window-manager/windo
 import { setWindowHistory, setWindowRevert } from "../../window-manager/window-policy-state.ts";
 import { pathLabel } from "./page-model.ts";
 import { clearDocumentContext } from "../../awareness-state.ts";
-import type { DocumentCfg } from "../../document-window.ts";
+import { showDocumentHistory, type DocumentCfg } from "../../document-window.ts";
 import type * as ShareModule from "./share.ts";
 
 // The subset of yorelink-doc.ts's (unexported) YoreLinkStatus this file reads
@@ -160,6 +160,10 @@ export function create() {
       onColor: (v) => getEntry()?.driver?.setColor(v),
       onColorOpen: () => getEntry()?.driver?.beginColor(),
       onShareStatusClick: () => getEntry()?.shareInfo?.toggle(),
+      onHistory: () => {
+        const e = getEntry();
+        if (e) showDocumentHistory(e.win);
+      },
     };
   }
 

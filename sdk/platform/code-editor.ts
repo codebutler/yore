@@ -8,6 +8,7 @@ import type {
   CodeEditorSelection,
   CodeEditorState,
 } from "./renderer/code-editor-contract.ts";
+import { EMPTY_CODE_EDITOR_HISTORY } from "./code-editor-history.ts";
 import { codeEditorCollaborationExtensions } from "./code-editor-collaboration.ts";
 import { deliverSearch, runSearch, type PendingSearch } from "./code-editor-search.ts";
 
@@ -103,6 +104,11 @@ export class CodeEditorSurface {
         return null;
       case "can-undo":
         return { type: "boolean", value: handle?.canUndo() ?? false };
+      case "read-history":
+        return { type: "history", value: handle?.history() ?? EMPTY_CODE_EDITOR_HISTORY };
+      case "label-next-edit":
+        handle?.labelNextEdit(action.label);
+        return null;
       case "can-redo":
         return { type: "boolean", value: handle?.canRedo() ?? false };
       case "undo":

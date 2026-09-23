@@ -9,7 +9,7 @@ import {
   hexColor,
   type CanvasPrimitive,
   type ThemeColor,
-} from "../../../../sdk/gui/toolkit.ts";
+} from "../../../sdk/gui/toolkit.ts";
 import { HEX_COLOR } from "./appearance.ts";
 import { controlInstance } from "./instance.ts";
 import { lineScene, shapeScene, type LineLook, type ShapeLook } from "./shape-geom.ts";

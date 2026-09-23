@@ -4,7 +4,7 @@
 // group. At design time each one is its own native group so the designer
 // shows exactly the stored `Value`s; the form model keeps them exclusive.
 
-import { Radio, foregroundColor, transparentColor } from "../../../../sdk/gui/toolkit.ts";
+import { Radio, foregroundColor, transparentColor } from "../../../sdk/gui/toolkit.ts";
 import { appearance } from "./appearance.ts";
 import { controlInstance } from "./instance.ts";
 import { captionText } from "./mnemonic.ts";

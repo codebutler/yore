@@ -4,7 +4,7 @@
 // `&&` is a literal ampersand. The parse is pure; `paintCaption` puts the
 // parts on a widget as spans, so no renderer knows about mnemonics.
 
-import { Span, type Widget } from "../../../../sdk/gui/toolkit.ts";
+import { Span, type Widget } from "../../../sdk/gui/toolkit.ts";
 
 export interface CaptionPart {
   readonly text: string;

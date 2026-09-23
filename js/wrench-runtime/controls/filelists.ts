@@ -10,7 +10,7 @@ import {
   inputColor,
   signal,
   type SelectListItem,
-} from "../../../../sdk/gui/toolkit.ts";
+} from "../../../sdk/gui/toolkit.ts";
 import { appearance } from "./appearance.ts";
 import { dirRows, fileRows, normalizePath, type DirRow, type FileEntry } from "./files-model.ts";
 import { controlInstance, dimmed } from "./instance.ts";
@@ -26,7 +26,7 @@ import {
 
 async function listing(path: string): Promise<FileEntry[]> {
   try {
-    const vfs = await import("../../../vfs/index.ts");
+    const vfs = await import("../../vfs/index.ts");
     return (await vfs.list(path)) as FileEntry[];
   } catch {
     // A folder that is gone lists nothing (VB6 raised "Path not found"; a

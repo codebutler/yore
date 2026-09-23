@@ -1,7 +1,7 @@
 // ProgressBar — a read-only bar showing how far along something is, on the
 // toolkit `Progress` (chunky, the OS's own look).
 
-import { Progress, foregroundColor, transparentColor } from "../../../../sdk/gui/toolkit.ts";
+import { Progress, foregroundColor, transparentColor } from "../../../sdk/gui/toolkit.ts";
 import { appearance } from "./appearance.ts";
 import { controlInstance, dimmed } from "./instance.ts";
 import {

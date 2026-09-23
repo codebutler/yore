@@ -31,7 +31,7 @@ import {
   type KeyStrokeSample,
   type PrintOptions,
   type Window,
-} from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/gui/toolkit.ts";
 import { HEX_COLOR } from "./controls/appearance.ts";
 import { controlType, type ControlInstance } from "./controls/registry.ts";
 import {

@@ -1,6 +1,6 @@
 // Label — VB6's static text control, on the toolkit `Label`.
 
-import { Label, foregroundColor, transparentColor } from "../../../../sdk/gui/toolkit.ts";
+import { Label, foregroundColor, transparentColor } from "../../../sdk/gui/toolkit.ts";
 import { appearance } from "./appearance.ts";
 import { controlInstance, dimmed } from "./instance.ts";
 import { paintCaption } from "./mnemonic.ts";

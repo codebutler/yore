@@ -6,9 +6,9 @@
 
 import { describe, expect, test } from "bun:test";
 import { readFileSync, readdirSync } from "node:fs";
-import { parseProject, type ProjectDoc } from "./project-model.ts";
-import { startTestRun, type TestRunOptions } from "./test-run.ts";
-import type { FormDoc } from "./form-model.ts";
+import { parseProject, type ProjectDoc } from "../../wrench-runtime/project-model.ts";
+import { startTestRun, type TestRunOptions } from "../../wrench-runtime/test-run.ts";
+import type { FormDoc } from "../../wrench-runtime/form-model.ts";
 
 const DIR = new URL("./samples/", import.meta.url);
 

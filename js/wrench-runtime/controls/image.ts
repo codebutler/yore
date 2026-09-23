@@ -3,7 +3,7 @@
 // module — which form-model's tests load — never touches storage at load).
 // An empty Image shows a dashed outline at design time, as VB6's does.
 
-import { Box, Image, foregroundColor, transparentColor } from "../../../../sdk/gui/toolkit.ts";
+import { Box, Image, foregroundColor, transparentColor } from "../../../sdk/gui/toolkit.ts";
 import { appearance } from "./appearance.ts";
 import { controlInstance } from "./instance.ts";
 import {
@@ -60,7 +60,7 @@ export const image: ControlType = {
         picture.source(null);
         return;
       }
-      void import("../../../vfs/index.ts")
+      void import("../../vfs/index.ts")
         .then((vfs) => vfs.readURL(path))
         .then((url) => {
           if (at === generation) picture.source(url ?? null);

@@ -70,17 +70,17 @@
 // getProc(info.app), and the run registers a teardown there, so
 // killApp/maybeQuit sweep it even if End never runs.
 
-import type { KeyStrokeSample, Window } from "../../../sdk/gui/toolkit.ts";
-import { Label } from "../../../sdk/gui/toolkit.ts";
-import { viewport } from "../../../sdk/platform/viewport.ts";
-import { getProc } from "../../app-registry.ts";
-import { mountToolkitWindow } from "../../gui-app.ts";
-import { beep } from "../../audio.ts";
-import { storage } from "../../app-state.ts";
+import type { KeyStrokeSample, Window } from "../../sdk/gui/toolkit.ts";
+import { Label } from "../../sdk/gui/toolkit.ts";
+import { viewport } from "../../sdk/platform/viewport.ts";
+import { getProc } from "../app-registry.ts";
+import { mountToolkitWindow } from "../gui-app.ts";
+import { beep } from "../audio.ts";
+import { storage } from "../app-state.ts";
 import { formFrameFlags } from "./form-chrome.ts";
-import { destroyWindowGroup, showWindowGroup } from "../../window-actions.ts";
-import { alertDialog, confirmDialog, customDialog, promptDialog } from "../../dialog.ts";
-import { buildInterpretSource } from "../../wren/repl.ts";
+import { destroyWindowGroup, showWindowGroup } from "../window-actions.ts";
+import { alertDialog, confirmDialog, customDialog, promptDialog } from "../dialog.ts";
+import { buildInterpretSource } from "../wren/repl.ts";
 import type {
   WrenDebugAction,
   WrenDebugPause,
@@ -90,10 +90,10 @@ import type {
   WrenStopReason,
   WrenValueRef,
   WrenVM,
-} from "../../wren/index.ts";
-import { WATCHDOG_MESSAGE } from "../../wren/debug-protocol.ts";
-import { notRespondingSheet } from "../../wren/not-responding.ts";
-import type { WrenErrorRecord } from "../../wren/diagnostics.ts";
+} from "../wren/index.ts";
+import { WATCHDOG_MESSAGE } from "../wren/debug-protocol.ts";
+import { notRespondingSheet } from "../wren/not-responding.ts";
+import type { WrenErrorRecord } from "../wren/diagnostics.ts";
 import { CONTROL_TYPES, FONT_KEYS, controlType, type PropValue } from "./controls/registry.ts";
 import { parseMnemonic } from "./controls/mnemonic.ts";
 import { FORM_OBJECT, findClass, handlerName, handlersFor, outline } from "./code-model.ts";
@@ -142,7 +142,7 @@ import {
 } from "./print-model.ts";
 import { buildRunView, type RunControl, type RunInput, type RunView } from "./run-view.ts";
 import { colorBody, fontBody, messageBody } from "./run-dialogs.ts";
-import { now as wallClock } from "../../time.ts";
+import { now as wallClock } from "../time.ts";
 import { planSwap, restartReason } from "./edit-continue.ts";
 import type { FormDoc, FormSpec } from "./form-model.ts";
 import {
@@ -907,7 +907,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   };
 
   async function showFileDialog(f: RunForm, c: RunControl, save: boolean): Promise<PropValue> {
-    const { pickPath } = await import("../../file-picker.ts");
+    const { pickPath } = await import("../file-picker.ts");
     const current = String(c.instance.get("fileName") ?? "");
     const initDir = String(c.instance.get("initDir") ?? "");
     const folder =
@@ -1884,7 +1884,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return;
     }
     try {
-      const { createVM } = await import("../../wren/index.ts");
+      const { createVM } = await import("../wren/index.ts");
       const created = await createVM({
         thread: "worker",
         stdlib: true,

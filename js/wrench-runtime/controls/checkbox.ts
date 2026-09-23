@@ -1,6 +1,6 @@
 // CheckBox — an on/off option with a caption, on the toolkit `Checkbox`.
 
-import { Checkbox, foregroundColor, transparentColor } from "../../../../sdk/gui/toolkit.ts";
+import { Checkbox, foregroundColor, transparentColor } from "../../../sdk/gui/toolkit.ts";
 import { appearance } from "./appearance.ts";
 import { controlInstance } from "./instance.ts";
 import { captionText } from "./mnemonic.ts";

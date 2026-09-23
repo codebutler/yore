@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { WidgetNode } from "../../../sdk/gui/widget-kernel.ts";
+import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import { addForm, blankProject, addModule } from "./project-model.ts";
 import { printJob } from "./print-view.ts";
 

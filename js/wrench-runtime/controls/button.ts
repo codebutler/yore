@@ -2,7 +2,7 @@
 // the toolkit `Button` (the OS-standard face, so design and run paint
 // identically in both themes).
 
-import { Button, buttonColor, foregroundColor } from "../../../../sdk/gui/toolkit.ts";
+import { Button, buttonColor, foregroundColor } from "../../../sdk/gui/toolkit.ts";
 import { appearance } from "./appearance.ts";
 import { controlInstance } from "./instance.ts";
 import { paintCaption } from "./mnemonic.ts";

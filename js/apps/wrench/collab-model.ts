@@ -34,8 +34,13 @@ import {
   diffSequence,
   tokenSplices,
 } from "../../yorelink/text-diff.ts";
-import { renameFormClass } from "./code-model.ts";
-import { absoluteRect, parseFormRecord, type ControlSpec, type FormDoc } from "./form-model.ts";
+import { renameFormClass } from "../../wrench-runtime/code-model.ts";
+import {
+  absoluteRect,
+  parseFormRecord,
+  type ControlSpec,
+  type FormDoc,
+} from "../../wrench-runtime/form-model.ts";
 import {
   PROJECT_VERSION,
   STARTUP_MAIN,
@@ -43,7 +48,7 @@ import {
   type ProjectDoc,
   type ProjectForm,
   type ProjectInfo,
-} from "./project-model.ts";
+} from "../../wrench-runtime/project-model.ts";
 
 // ── Origins ─────────────────────────────────────────────────────────────────
 // Every transaction this peer writes names what it was. Only EDIT is a user

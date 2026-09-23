@@ -14,7 +14,9 @@ import {
   printsSomething,
 } from "./print-model.ts";
 
-const hello = parseForm(readFileSync(new URL("./samples/hello.wrench", import.meta.url), "utf8"));
+const hello = parseForm(
+  readFileSync(new URL("../apps/wrench/samples/hello.wrench", import.meta.url), "utf8"),
+);
 
 test("formAsText lists the form, then each control's geometry and changed props", () => {
   const text = formAsText(hello);

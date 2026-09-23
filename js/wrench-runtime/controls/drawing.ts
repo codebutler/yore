@@ -12,7 +12,7 @@ import {
   hexColor,
   type CanvasPrimitive,
   type ThemeColor,
-} from "../../../../sdk/gui/toolkit.ts";
+} from "../../../sdk/gui/toolkit.ts";
 import { HEX_COLOR } from "./appearance.ts";
 import type { MethodSpec, PropValue } from "./types.ts";
 

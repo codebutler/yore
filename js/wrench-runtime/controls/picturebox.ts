@@ -10,13 +10,7 @@
 // The scene is committed once the calls pause (a handler returned, or
 // slept), and at least every MAX_LATENCY_MS while a long loop draws.
 
-import {
-  Box,
-  Canvas,
-  Image,
-  foregroundColor,
-  transparentColor,
-} from "../../../../sdk/gui/toolkit.ts";
+import { Box, Canvas, Image, foregroundColor, transparentColor } from "../../../sdk/gui/toolkit.ts";
 import { appearance } from "./appearance.ts";
 import { DRAWING_METHODS, EMPTY_DRAWING, drawCall, drawingScene, penOf } from "./drawing.ts";
 import { controlInstance, dimmed } from "./instance.ts";
@@ -135,7 +129,7 @@ export const picturebox: ControlType = {
         picture.source(null);
         return;
       }
-      void import("../../../vfs/index.ts")
+      void import("../../vfs/index.ts")
         .then((vfs) => vfs.readURL(path))
         .then((url) => {
           if (shown === path) picture.source(url ?? null);

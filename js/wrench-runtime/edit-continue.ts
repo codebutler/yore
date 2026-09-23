@@ -4,7 +4,7 @@
 // wrenReplaceMethods). Anything else needs a restart. runtime.ts runs the plan.
 
 import { findClass, outline, tokenize } from "./code-model.ts";
-import type { WrenHotSwapResult } from "../../wren/index.ts";
+import type { WrenHotSwapResult } from "../wren/index.ts";
 
 export type SwapPlan =
   /** The program already runs this text. */

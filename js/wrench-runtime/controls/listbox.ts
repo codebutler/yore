@@ -6,7 +6,7 @@ import {
   inputColor,
   signal,
   type SelectListItem,
-} from "../../../../sdk/gui/toolkit.ts";
+} from "../../../sdk/gui/toolkit.ts";
 import { appearance } from "./appearance.ts";
 import { controlInstance, listItems, dimmed } from "./instance.ts";
 import {

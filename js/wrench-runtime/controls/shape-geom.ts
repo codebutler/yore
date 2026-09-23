@@ -2,7 +2,7 @@
 // closed Canvas primitives. Strokes sit INSIDE the rectangle (inset by half
 // the width), so a thick border never clips at the control's edge.
 
-import type { CanvasPrimitive, ThemeColor } from "../../../../sdk/gui/toolkit.ts";
+import type { CanvasPrimitive, ThemeColor } from "../../../sdk/gui/toolkit.ts";
 
 export type ShapeKind =
   | "rectangle"

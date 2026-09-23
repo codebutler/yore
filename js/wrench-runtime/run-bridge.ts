@@ -13,8 +13,8 @@ import {
   WREN_ERROR_RUNTIME,
   WREN_ERROR_STACK_TRACE,
   type WrenErrorRecord,
-} from "../../wren/diagnostics.ts";
-import { USER_MODULE } from "../../wren/source-lines.ts";
+} from "../wren/diagnostics.ts";
+import { USER_MODULE } from "../wren/source-lines.ts";
 
 /** A value from Wren (already JSON-decoded) for property `prop` of `owner`.
  *  Throws an Error whose message becomes the Wren runtime error. */

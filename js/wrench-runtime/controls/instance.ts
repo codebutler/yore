@@ -9,7 +9,7 @@
 // repaint (the widget already shows them — repainting a field on each
 // keystroke would echo into it), so `get` reads the live value.
 
-import type { Widget } from "../../../../sdk/gui/toolkit.ts";
+import type { Widget } from "../../../sdk/gui/toolkit.ts";
 import type { ControlInstance, PropValue } from "./types.ts";
 
 /** What a control's `wire` may hand back: its click action (access keys,

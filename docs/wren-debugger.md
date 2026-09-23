@@ -175,7 +175,7 @@ as debugged library interprets with `stopOnErrors`; Immediate lines and
 Watches between events are not debugged. Breakpoints are per file and map to
 the program's lines through `projectSource` and every Edit and Continue swap
 window, so a call that was already running when its method was swapped still
-stops in its old body. The IDE side is `js/apps/wrench/runtime.ts` (`RunDebug`),
+stops in its old body. The IDE side is `js/wrench-runtime/runtime.ts` (`RunDebug`),
 `debug-model.ts` (breakpoint store, stack rows, Locals nodes) and
 `debug-view.ts`. Every Wrench run arms the line hook (the "hook on" column
 above: +60–90% on call- and loop-heavy code), as VB6's IDE runs were always
@@ -274,7 +274,7 @@ It refuses, changing nothing, with `SUPERCLASS_CHANGED`, `FIELDS_CHANGED`,
 
 ### Wrench
 
-`js/apps/wrench/edit-continue.ts` plans an apply (the form's class alone,
+`js/wrench-runtime/edit-continue.ts` plans an apply (the form's class alone,
 padded to its own lines; edits outside it, or a renamed class, need a
 restart). `RunHandle.applyCode` joins the run's dispatch chain, so it waits
 for the running handler, coalesces, reads the latest code when it runs, and

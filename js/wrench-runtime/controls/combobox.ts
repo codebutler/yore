@@ -2,7 +2,7 @@
 // (type your own text) waits for a combo widget; this is its "Dropdown List"
 // style.
 
-import { Select, foregroundColor, inputColor } from "../../../../sdk/gui/toolkit.ts";
+import { Select, foregroundColor, inputColor } from "../../../sdk/gui/toolkit.ts";
 import { appearance } from "./appearance.ts";
 import { controlInstance, listItems } from "./instance.ts";
 import {

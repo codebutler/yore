@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { RecordingRenderer } from "../../../../sdk/gui/widget-kernel.ts";
+import { RecordingRenderer } from "../../../sdk/gui/widget-kernel.ts";
 import { hslider } from "./hslider.ts";
 import { vslider } from "./vslider.ts";
 

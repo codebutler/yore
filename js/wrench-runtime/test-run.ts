@@ -5,7 +5,7 @@
 // loop. What a test asserts is the Wren the user would run; the windows are
 // just flags. Not imported by app code.
 
-import { createTestVM, type TestVM } from "../../wren/test-vm.ts";
+import { createTestVM, type TestVM } from "../wren/test-vm.ts";
 import { CONTROL_TYPES, controlType, type PropValue } from "./controls/registry.ts";
 import { findClass, handlerName, handlersFor, outline } from "./code-model.ts";
 import {

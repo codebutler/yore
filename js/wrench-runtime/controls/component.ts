@@ -4,7 +4,7 @@
 // component exists only as its Wren object. The tile is the same retained
 // widget in both modes, so the registry contract stays one `build`.
 
-import { Box, Icon, buttonColor, foregroundColor } from "../../../../sdk/gui/toolkit.ts";
+import { Box, Icon, buttonColor, foregroundColor } from "../../../sdk/gui/toolkit.ts";
 import { controlInstance } from "./instance.ts";
 import type { ControlInstance, PropSpec, PropValue } from "./types.ts";
 

@@ -2,7 +2,7 @@
 // from registry.ts so a control module can import the shared prop list
 // without a circular load (registry.ts imports every control module).
 
-import type { Widget } from "../../../../sdk/gui/toolkit.ts";
+import type { Widget } from "../../../sdk/gui/toolkit.ts";
 
 export type PropValue = string | number | boolean | null;
 

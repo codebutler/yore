@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { addControl } from "./form-model.ts";
-import { blankProject, parseProject, serializeProject, STARTUP_MAIN } from "./project-model.ts";
+import { addControl } from "../../wrench-runtime/form-model.ts";
+import {
+  blankProject,
+  parseProject,
+  serializeProject,
+  STARTUP_MAIN,
+} from "../../wrench-runtime/project-model.ts";
 import { createProjectStore, designTabId, codeTabId } from "./project-store.ts";
 
 describe("project store", () => {

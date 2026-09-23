@@ -14,7 +14,7 @@ import {
   Label,
   Select,
   type Window,
-} from "../../../sdk/gui/toolkit.ts";
+} from "../../sdk/gui/toolkit.ts";
 import { FONT_FAMILIES } from "./controls/appearance.ts";
 
 type UiEnvironment = ReturnType<Window["requireEnvironment"]>;

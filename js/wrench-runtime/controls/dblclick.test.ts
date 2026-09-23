@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { RecordingRenderer } from "../../../../sdk/gui/widget-kernel.ts";
+import { RecordingRenderer } from "../../../sdk/gui/widget-kernel.ts";
 import { image } from "./image.ts";
 import { listbox } from "./listbox.ts";
 import { picturebox } from "./picturebox.ts";

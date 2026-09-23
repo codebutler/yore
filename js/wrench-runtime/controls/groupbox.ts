@@ -2,12 +2,7 @@
 // toolkit `Fieldset` + `Legend`. A container (F8): controls drawn into it are
 // its children, and its RadioButtons are one set.
 
-import {
-  Fieldset,
-  Legend,
-  foregroundColor,
-  transparentColor,
-} from "../../../../sdk/gui/toolkit.ts";
+import { Fieldset, Legend, foregroundColor, transparentColor } from "../../../sdk/gui/toolkit.ts";
 import { appearance } from "./appearance.ts";
 import { controlInstance, dimmed } from "./instance.ts";
 import { captionText } from "./mnemonic.ts";

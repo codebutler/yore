@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { createTestVM } from "../../wren/test-vm.ts";
+import { createTestVM } from "../wren/test-vm.ts";
 import { CONTROL_TYPES } from "./controls/registry.ts";
 import {
   bootClassSource,

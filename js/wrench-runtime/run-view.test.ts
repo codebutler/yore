@@ -2,7 +2,7 @@
 // child's Left/Top/Width/Height follow the rectangle the toolkit measured.
 
 import { describe, expect, test } from "bun:test";
-import { RecordingRenderer } from "../../../sdk/gui/widget-kernel.ts";
+import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
 import { addControl, blankForm } from "./form-model.ts";
 import { buildRunView } from "./run-view.ts";
 

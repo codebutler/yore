@@ -47,16 +47,16 @@ import { createWrenChecker } from "../../wren/compile-check.ts";
 import { createLiveDiagnostics } from "../../wren/diagnostics.ts";
 import { buildCompletionScope, type AppsRegistry } from "../../scripting/dictionary-model.ts";
 import { scriptClassFor } from "../../scripting/dictionary.ts";
-import { browserLibraries } from "./object-model.ts";
-import { CONTROL_TYPES } from "./controls/registry.ts";
-import { preludeSource } from "./prelude.ts";
+import { browserLibraries } from "../../wrench-runtime/object-model.ts";
+import { CONTROL_TYPES } from "../../wrench-runtime/controls/registry.ts";
+import { preludeSource } from "../../wrench-runtime/prelude.ts";
 import {
   startRun,
   type RunDiagnostic,
   type RunHandle,
   type RunPause,
   type RunState,
-} from "./runtime.ts";
+} from "../../wrench-runtime/runtime.ts";
 import { createBreakpointStore, type BreakpointStore } from "./debug-model.ts";
 import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
 import {
@@ -68,7 +68,11 @@ import { setWindowHistory, setWindowRevert } from "../../window-manager/window-p
 import { buildWrenchView, type WrenchViewHandle, type WrenchViewOpts } from "./view.ts";
 import { memoryClipboard } from "./store.ts";
 import { createProjectStore, type ProjectStore } from "./project-store.ts";
-import { DEFAULT_PRINT_WHAT, printsSomething, type PrintWhat } from "./print-model.ts";
+import {
+  DEFAULT_PRINT_WHAT,
+  printsSomething,
+  type PrintWhat,
+} from "../../wrench-runtime/print-model.ts";
 import {
   blankProject,
   locateLine,
@@ -77,10 +81,10 @@ import {
   serializeProject,
   type ProjectDoc,
   type SourceUnit,
-} from "./project-model.ts";
+} from "../../wrench-runtime/project-model.ts";
 import type { CodeEditorDiagnostic } from "../../../sdk/gui/toolkit.ts";
 import { SETTINGS_KEY, normalizeSettings, type WrenchSettings } from "./settings.ts";
-import { SAVE_DEBOUNCE_MS, pathLabel } from "./form-model.ts";
+import { SAVE_DEBOUNCE_MS, pathLabel } from "../../wrench-runtime/form-model.ts";
 
 type WinHandle = DocWin;
 

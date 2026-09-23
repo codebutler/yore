@@ -2,7 +2,7 @@
 // `Input` for a `TextArea` inside the same host box, so the control keeps its
 // place (and its retained wrapper) when the property flips.
 
-import { Box, Input, TextArea, foregroundColor, inputColor } from "../../../../sdk/gui/toolkit.ts";
+import { Box, Input, TextArea, foregroundColor, inputColor } from "../../../sdk/gui/toolkit.ts";
 import { appearance } from "./appearance.ts";
 import { controlInstance } from "./instance.ts";
 import {

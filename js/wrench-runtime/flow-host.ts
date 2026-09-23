@@ -3,7 +3,7 @@
 // run window (run-view.ts) and the printed form image (print-view.ts); the
 // designer gets the same layout from DesignSurface's flow mode.
 
-import { Box } from "../../../sdk/gui/toolkit.ts";
+import { Box } from "../../sdk/gui/toolkit.ts";
 import type { PropValue } from "./controls/types.ts";
 import { flexOf, type FlowProps } from "./layout.ts";
 

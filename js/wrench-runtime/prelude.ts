@@ -45,7 +45,7 @@
 // queue is blocked behind the caller). It returns when the modal form is
 // hidden or unloaded, and the caller's next line runs.
 
-import type { CodeEditorCompletionScope } from "../../../sdk/gui/toolkit.ts";
+import type { CodeEditorCompletionScope } from "../../sdk/gui/toolkit.ts";
 import { CONTROL_TYPES, controlType } from "./controls/registry.ts";
 import { FORM_OBJECT, handlerName, type EventObject } from "./code-model.ts";
 import {

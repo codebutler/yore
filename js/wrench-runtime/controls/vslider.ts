@@ -3,7 +3,7 @@
 // fader reads; VB6's VScrollBar put Min at the top (see the plan's I13
 // decisions). Arrow keys mean what they mean on HSlider: Up/Right increase.
 
-import { Slider, transparentColor, foregroundColor } from "../../../../sdk/gui/toolkit.ts";
+import { Slider, transparentColor, foregroundColor } from "../../../sdk/gui/toolkit.ts";
 import { appearance } from "./appearance.ts";
 import { SLIDER_PROPS, wireSliderEvents } from "./hslider.ts";
 import { controlInstance } from "./instance.ts";

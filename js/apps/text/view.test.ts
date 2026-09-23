@@ -36,6 +36,7 @@ test("Text retains its editor, sandboxed preview, status, and collaboration chro
     initialDoc: "hello",
     language: "markdown",
     readOnly: false,
+    wrap: false,
     onChange: (value) => calls.push(`change:${value}`),
     onUserEdit: () => calls.push("user-edit"),
     onSelectionChange: ({ line, col }) => calls.push(`selection:${line}:${col}`),
@@ -52,6 +53,8 @@ test("Text retains its editor, sandboxed preview, status, and collaboration chro
     language: "markdown",
     readOnly: false,
     lineNumbers: false,
+    // Word Wrap is off until the user turns it on (Text's titlebar menu).
+    wrap: false,
     completions: null,
     diagnostics: [],
     separators: [],

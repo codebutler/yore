@@ -44,6 +44,8 @@ export interface TextViewOpts {
   initialDoc: string;
   language: CodeEditorLanguage;
   readOnly: boolean;
+  /** Soft-wrap long lines (Word Wrap); off, they scroll horizontally. */
+  wrap: boolean;
   onChange: (value: string) => void;
   onUserEdit: () => void;
   onSelectionChange: (sel: CodeEditorSelection) => void;
@@ -96,6 +98,7 @@ function textView(window: Window, opts: TextViewOpts): Omit<TextViewHandle, "dis
     .doc(opts.initialDoc)
     .language(opts.language)
     .readOnly(opts.readOnly)
+    .lineWrap(opts.wrap)
     .onChange(opts.onChange)
     .onUserEdit(opts.onUserEdit)
     .onSelectionChange(opts.onSelectionChange);

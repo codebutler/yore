@@ -723,6 +723,7 @@ export function createCodeEditor({
   onFocus,
   readOnly = false,
   lineNumbers: showLineNumbers = false,
+  wrap = false,
   completions = null,
   diagnostics = [],
   separators = [],
@@ -745,6 +746,8 @@ export function createCodeEditor({
   onFocus?: () => void;
   readOnly?: boolean;
   lineNumbers?: boolean;
+  /** Soft-wrap long lines; off, they scroll horizontally. */
+  wrap?: boolean;
   completions?: CodeEditorCompletionScope | null;
   diagnostics?: readonly CodeEditorDiagnostic[];
   separators?: readonly number[];
@@ -762,6 +765,8 @@ export function createCodeEditor({
   const roCompartment = new Compartment();
   const collabCompartment = new Compartment();
   const gutterCompartment = new Compartment();
+  const wrapCompartment = new Compartment();
+  const wrapping = (on: boolean) => (on ? EditorView.lineWrapping : []);
   const lintGutterCompartment = new Compartment();
   const gutter = (on: boolean) => (on ? [lineNumbers(), highlightActiveLineGutter()] : []);
   // The lint gutter reserves a ~1.4em strip even with no markers, so it is
@@ -1084,7 +1089,7 @@ export function createCodeEditor({
         bookmarkPlugin,
         gutterCompartment.of(gutter(showLineNumbers)),
         foldCompartment.of(folding()),
-        EditorView.lineWrapping,
+        wrapCompartment.of(wrapping(wrap)),
         // Tab-routing instrument (see sdk/platform/tab-routing-debug.ts): logs
         // whether a Tab press survived the window-capture broker and reached
         // the editor's own DOM at all. An OBSERVER, not a handler: CodeMirror
@@ -1253,6 +1258,8 @@ export function createCodeEditor({
       view.dispatch({ effects: roCompartment.reconfigure(EditorState.readOnly.of(ro)) }),
     setLineNumbers: (on: boolean) =>
       view.dispatch({ effects: gutterCompartment.reconfigure(gutter(on)) }),
+    setWrap: (on: boolean) =>
+      view.dispatch({ effects: wrapCompartment.reconfigure(wrapping(on)) }),
     setCompletions: (next: CodeEditorCompletionScope | null) => {
       scope = next;
     },

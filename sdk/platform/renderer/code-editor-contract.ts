@@ -99,6 +99,10 @@ export interface CodeEditorState {
   /** Show the line-number gutter. Off by default: prose editors (Text, Weave's
    * Markdown pages) read better without it; code editors opt in. */
   readonly lineNumbers: boolean;
+  /** Soft-wrap long lines at the editor's width. Off by default: a code
+   *  editor scrolls long lines horizontally, as every IDE does; an editor
+   *  that shows prose (Text's Word Wrap) opts in. */
+  readonly wrap: boolean;
   /** Completion vocabulary, or null for no completion at all. */
   readonly completions: CodeEditorCompletionScope | null;
   /** Current markers. Empty (the default) shows no lint gutter at all, so an

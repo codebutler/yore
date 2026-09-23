@@ -56,6 +56,7 @@ import {
   setWindowRevert,
 } from "../../window-manager/window-policy-state.ts";
 import { editorHistory } from "../../undo-history.ts";
+import { storage } from "../../app-state.ts";
 import { buildTextView, type TextViewHandle, type TextViewOpts } from "./view.ts";
 import {
   SAVE_DEBOUNCE_MS,
@@ -65,6 +66,7 @@ import {
   languageForPath,
   previewHtml,
   statusCounts,
+  WORD_WRAP_KEY,
 } from "./text-model.ts";
 
 // Opaque yore-window handle this DOM-free file touches (checked under
@@ -132,6 +134,14 @@ interface VoiceEngineGroup {
 }
 
 export function create() {
+  // Word Wrap: one setting for every Text window, persisted.
+  let wordWrap = storage.getBool(WORD_WRAP_KEY, false);
+  function setWordWrap(on: boolean): void {
+    wordWrap = on;
+    storage.setBool(WORD_WRAP_KEY, on);
+    for (const win of liveTexts()) getWindowInstance(win, textWindowInstanceKey)?.editor.lineWrap(on);
+  }
+
   const textDocumentCfg: DocumentCfg = {
     type: "txt",
     appLabel: "Text",
@@ -151,6 +161,13 @@ export function create() {
     extraMenuItems: (win: WinHandle): MenuItem[] => {
       const entry = getWindowInstance(win, textWindowInstanceKey);
       return [
+        { separator: true },
+        {
+          label: "Word Wrap",
+          indicator: "check",
+          current: wordWrap,
+          action: () => setWordWrap(!wordWrap),
+        },
         { separator: true },
         {
           label: speakingEntry === entry ? "Stop Speaking" : "Speak",
@@ -339,6 +356,7 @@ export function create() {
       initialDoc: "",
       language: null,
       readOnly: false,
+      wrap: wordWrap,
       onChange: () => {
         const e = getEntry();
         if (!e) return;

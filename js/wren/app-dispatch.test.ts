@@ -259,6 +259,32 @@ test("show on a wallpaper throws KIND_MISMATCH", async () => {
   }
 });
 
+test("hide on a game throws KIND_MISMATCH naming launch/quit", async () => {
+  const { dispatch } = makeFixture({
+    apps: { snake: { label: "Snake", kind: "game" } },
+  });
+  try {
+    await dispatch.hide("snake");
+    throw new Error("should have thrown");
+  } catch (e) {
+    expect(e.code).toBe("KIND_MISMATCH");
+    expect(e.message).toContain("use launch or quit");
+  }
+});
+
+test("window queries answer for a game: no windows, visible while running", () => {
+  const idle = makeFixture({ apps: { snake: { label: "Snake", kind: "game" } } });
+  expect(idle.dispatch.windows("snake")).toEqual([]);
+  expect(idle.dispatch.windowCount("snake")).toBe(0);
+  expect(idle.dispatch.isVisible("snake")).toBe(false);
+  const running = makeFixture({
+    apps: { snake: { label: "Snake", kind: "game" } },
+    running: ["snake"],
+  });
+  expect(running.dispatch.isVisible("snake")).toBe(true);
+  expect(running.dispatch.windows("snake")).toEqual([]);
+});
+
 test("show on instance without show() throws VERB_NOT_IMPLEMENTED", async () => {
   const { dispatch } = makeFixture({
     apps: { broken: { label: "Broken", kind: "app" } },

@@ -1,0 +1,19 @@
+blog/2026-09-23-wrench-code-and-run.md
+  s_0ddf682fb934a3::t_a21165b42626c5 133
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "1ee42214435f5d4676dee470fe9b8b844537348c",
+  "prompts": {},
+  "sessions": {
+    "s_0ddf682fb934a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cd459c75-dcea-4485-b1bc-bf5052cb9704",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

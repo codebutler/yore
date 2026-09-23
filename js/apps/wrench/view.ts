@@ -252,8 +252,9 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     },
   })
     .m(6)
+    // Grows to the slot, but never below its tools: the panel scrolls.
     .grow()
-    .minH(0);
+    .shrink(0);
 
   // ── Properties: the object list over the grid (which owns its own
   // description pane and column splitter) ────────────────────────────────
@@ -759,7 +760,10 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
       title: "Toolbox",
       icon: "toolcase",
       minWidth: 100,
-      content: () => toolbox,
+      // Fourteen tools (F5 added Timer and CommonDialog) outgrow a short
+      // Toolbox slot; the panel scrolls rather than painting over its
+      // neighbour.
+      content: () => new Box().flexCol().grow().minH(0).scrollY().child(toolbox),
     })
     .panel({
       id: "outline",

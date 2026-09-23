@@ -377,6 +377,9 @@ digitClick(e) {
   `middle`); key events add `e.key` (`"Enter"`, `"a"`; for KeyPress the
   character typed) and `e.keyCode`; both add `e.shift`, `e.ctrl` and `e.alt`
   as true/false. What an event does not carry is `null`.
+- Drag and drop events give their **DragEvent**, which is an Event too
+  (`e.data`, `e.accept()`, `e.paths` …): a shared `anyDrop(e)` or
+  `List2.onDrop {|e| … }` works like a `List2_Drop(e)` handler.
 - Controls without a pick keep their default `Name_Event` handler, with its
   own arguments.
 - **Group** (a property) collects controls into a list:

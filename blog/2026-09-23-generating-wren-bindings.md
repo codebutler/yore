@@ -11,8 +11,8 @@ summary: >
   the rest.
 ---
 
-The brief was one sentence: every Wren binding should be generated from
-TypeScript, by a build step or at run time. Wren is the scripting language
+The goal was to stop hand-writing Wren bindings: derive them from
+TypeScript, whether by a build step or at run time. Wren is the scripting language
 under Scribe, droplets, Slide and Wrench, and the coverage-gap analysis for
 Wrench had just counted twenty-five gaps of the same shape: a toolkit widget
 or a system service exists, and nobody has written the four files it takes

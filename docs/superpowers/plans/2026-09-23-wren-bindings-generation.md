@@ -49,7 +49,7 @@ These matter because the plan is read against the tree.
 
 - `Dialog.openFile` does not exist yet. `js/dialog.ts` has no file dialog; the
   only one is Wrench's `CommonDialog` control. `openFile` is M1.5's target.
-  §6.4 shows `Dialog.prompt` as today's binding and `openFile` as the new one.
+  §5.3.4 shows `Dialog.prompt` as today's binding and `openFile` as the new one.
 - The coverage-gap doc has no "Coverage track". Its schedule is "§ Leverage
   order", seven steps; §8 sequences against those.
 - `ClickInfo`, `KeyStroke` and `DragInfo` are not toolkit types. The event
@@ -145,6 +145,7 @@ stated once.
 | Foreign classes vs pure-Wren proxies | **Proxies only.** No new C. A class instance is a Wren object holding an opaque id (`Button.new_("c_12")` today). | Generated `construct new_(id)`, `id_`, and every member as `Host.callJSON("<class>.<member>", [_id, …])`. |
 | Value vs handle types across the wire | `t.handle(ClassDesc)`: crosses as `{ "__ref": ["Button", "c_12"] }`; the VM keeps one proxy per id in a generated `Refs_` table so identity survives (`e.sender == Button1`). `t.value(ValueDesc)`: a `defineValue` shape (Font, Date, PrintDocument, Event and its subclasses) crosses as a plain Map; the generated class has `fromMap_`/`toMap_`. Scalars: `string num int bool color path enum list record any void`. | Handles never leave the VM as objects; the host's handle table is per-VM and swept on dispose, as `bus-bridge`'s `subs` is today. |
 | Closures and events crossing the worker boundary | `t.fn(args)` params never cross. Generated code registers the block in a VM-side `Callbacks_` table (Bus's `BusDispatch_` shape, generalised) and sends the id. An `event(args)` member emits both the `on<Event>(block)` method and, for Wrench, the `<Name>_<Event>` handler route in the boot subclass's `raise_` table. | Host fires with `interpretLibrary("Callbacks_.fire(id, <json>)")`, tail-queued, `%`-escaped, exactly as `bus-bridge.ts:87-98`. |
+| Binary payloads | `t.bytes`: crosses on the existing `Host.callBin` foreign instead of `callJSON`. A member with one `t.bytes` param or a `t.bytes` return is emitted over `callBin`; other args ride a JSON header before a `\n` and the raw bytes after it, the wire `vfs.writeBin` uses today (`stdlib.ts:352-376`). `stdlibBinMethods` becomes the generated `binMethods` table. | `readBlob(path) { Host.callBin("VFS.readBlob", path) }` |
 | Errors | Host validation failures throw `Error("<Class>.<member>: …")` | `Host.checked_` turns it into `Fiber.abort` on the **caller's** line (§10 test 2 shows line attribution). |
 | Async | unchanged | `Host.callJSON` parks the fiber under ASYNCIFY; a `Dialog.openFile` handler `await`s `pickPath`. |
 | Line numbers in generated code | Generated source is `library` code (`createVM({ library })`), so its frames are relabelled `stdlib` and never blame a user line (`source-lines.ts:51-59`). The generator emits a `// <Class>.<member>` comment per member so a dump reads. `localStorage["yore.wren.bindingsDebug"]="1"` dumps the generated bootstrap with line numbers (`[wren-bindings]` prefix, left in-tree per the debugging rule). A bun test compiles the whole generated bootstrap, so a generator bug is a red test, not a runtime library error. | |
@@ -274,7 +275,7 @@ New DOM-free leaf modules:
   dictionary's existing `TypeSpec` words so manifest verbs and descriptors
   share one validator (`validateArgs` is reused, not reimplemented):
   `t.string t.int t.num t.bool t.list(of) t.record(fields) t.any t.void`
-  plus `t.color t.path t.enum(options) t.handle(cls) t.value(cls) t.fn(args)
+  plus `t.bytes t.color t.path t.enum(options) t.handle(cls) t.value(cls) t.fn(args)
   t.oneOf(...) t.optional(x) t.default(x, v)`.
 - `define.ts`: `defineService(name, { members })` (statics: Dialog, VFS,
   Clipboard, Timer…), `defineClass(name, { props, methods, events })`

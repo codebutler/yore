@@ -211,3 +211,48 @@ test("layout and paint failures release transient paragraphs and permit recovery
     surface.dispose();
   }
 });
+
+test("repeat measurements reuse the shaped result without building a paragraph", () => {
+  const provider = kit.TypefaceFontProvider.Make();
+  const probe = kit.ParagraphBuilder.MakeFromFontProvider(
+    new kit.ParagraphStyle({ textStyle: {} }),
+    provider,
+  );
+  const builderPrototype = Object.getPrototypeOf(probe) as Pick<ParagraphBuilder, "build">;
+  probe.delete();
+  provider.delete();
+  const originalBuild = builderPrototype.build;
+  const { fonts, text } = makeText();
+  let builds = 0;
+  try {
+    builderPrototype.build = function () {
+      builds++;
+      return originalBuild.call(this);
+    };
+    const style = { family: "ui", size: 20, lineHeight: 1 } as const;
+    const natural = text.measure("alpha beta", style);
+    expect(builds).toBe(1);
+    expect(text.measure("alpha beta", { ...style })).toEqual(natural);
+    expect(builds).toBe(1);
+    // Width, text and typography are all part of the identity.
+    expect(text.measure("alpha beta", style, 48).lines).toBe(2);
+    expect(text.measure("alpha", style).maxContentWidth).toBeLessThan(natural.maxContentWidth);
+    expect(text.measure("alpha beta", { ...style, size: 10 }).maxContentWidth).toBeLessThan(
+      natural.maxContentWidth,
+    );
+    expect(builds).toBe(4);
+    // Drawing always shapes: it needs the native paragraph, not just metrics.
+    const surface = kit.MakeSurface(120, 40)!;
+    try {
+      text.draw(surface.getCanvas(), "alpha beta", style, 0, 0, 120, kit.BLACK);
+    } finally {
+      surface.dispose();
+    }
+    expect(builds).toBe(5);
+    expect(text.resourceCount).toBe(0);
+  } finally {
+    builderPrototype.build = originalBuild;
+    text.dispose();
+    fonts.dispose();
+  }
+});

@@ -43,7 +43,7 @@ import type {
 } from "../../../../vendor/greenfield/greenfield.d.mts";
 import type { CanvasPixels } from "../../renderer/canvas-values-contract.ts";
 import type { WindowHandle } from "../../window.ts";
-import { computeResizeGeometry } from "./resize.ts";
+import { computeResizeGeometry, type ResizeLimit } from "./resize.ts";
 import {
   clientDisplayTitle,
   clientDrawsDecorations,
@@ -172,6 +172,14 @@ type SurfaceRecord = {
   _stopResizeObservation?: () => void;
   _framedSize?: { readonly win: WindowHandle; readonly framed: string };
   _bodySizeRequest?: object;
+  /** xdg_toplevel min/max in window-geometry px. 0 on an axis means unbounded. */
+  _sizeLimits?: {
+    minWidth: number;
+    minHeight: number;
+    maxWidth: number;
+    maxHeight: number;
+  };
+  _popupInput?: boolean;
   /** True while mountWindow is in flight — prevents a title + buffer pair
    *  from starting two mounts for the same surface. */
   _mapping?: boolean;
@@ -347,8 +355,10 @@ async function boot(host: WaylandWindowHost) {
         }
         record.win = win;
         record.surface = surface;
+        if (record._sizeLimits) win.setContentSizeLimits(record._sizeLimits);
         wireInput(record);
         wireLifecycle(record);
+        watchFocus(record);
         // Drain any frames that arrived before the window finished mounting.
         const pending = record.pending;
         record.pending = null;
@@ -409,11 +419,8 @@ async function boot(host: WaylandWindowHost) {
     const toButtonCode = (b: number) => (b === 0 || b === 1 || b === 2 ? b : null);
     surface.onPointer((ev) => {
       if (ev.phase === "enter") {
-        try {
-          actions.activateSurface?.(cs);
-        } catch (e) {
-          console.debug("[wayland] activateSurface failed", String(e));
-        }
+        // Pointer enter is not focus. Keyboard focus follows the pc window's
+        // active flag (watchFocus); activating here stole it back on hover.
         return;
       }
       if (ev.phase === "move") {
@@ -437,6 +444,8 @@ async function boot(host: WaylandWindowHost) {
             record._resizeEdges ?? 0,
             ev.clientX - s.px,
             ev.clientY - s.py,
+            resizeFloor(record._sizeLimits),
+            resizeCeil(record._sizeLimits),
           );
           const win = record.win;
           win.setFrame({ width: g.w, height: g.h, left: g.left, top: g.top });
@@ -583,6 +592,48 @@ async function boot(host: WaylandWindowHost) {
     configureGuestSize(record, rect.width, rect.height, false);
   }
 
+  // Keyboard focus follows the pc window, including when focus moves to a window
+  // this compositor does not own. Hover must not grab it back (see wireInput).
+  function watchFocus(record: SurfaceRecord) {
+    const win = record.win;
+    const cs = record.cs;
+    if (!win || !cs) return;
+    let wasActive = host.frameState(win).active;
+    if (wasActive) {
+      try {
+        session.userShell.actions.activateSurface(cs);
+      } catch (e) {
+        console.debug("[wayland] activateSurface failed", String(e));
+      }
+    }
+    win.onFlagsChange(() => {
+      const active = host.frameState(win).active;
+      if (active === wasActive) return;
+      wasActive = active;
+      if (active) {
+        try {
+          session.userShell.actions.activateSurface(cs);
+        } catch (e) {
+          console.debug("[wayland] activateSurface failed", String(e));
+        }
+        return;
+      }
+      // Switching between two Wayland windows clears the old one before the new
+      // one is marked active. Wait a turn, then release only if none remain.
+      queueMicrotask(() => {
+        if (record.destroying) return;
+        for (const other of surfaces.values()) {
+          if (other.win && !other.destroying && host.frameState(other.win).active) return;
+        }
+        try {
+          session.userShell.actions.deactivateSurfaces();
+        } catch (e) {
+          console.debug("[wayland] deactivateSurfaces failed", String(e));
+        }
+      });
+    });
+  }
+
   function wireLifecycle(record: SurfaceRecord) {
     const { win } = record;
     if (!win) return;
@@ -678,14 +729,18 @@ async function boot(host: WaylandWindowHost) {
     canvas.height = 1;
     Object.assign(canvas.style, {
       position: "fixed",
-      zIndex: "9000",
+      // Above every yore-window (those top out below the always-on-top band) and
+      // below dialogs. Each popup stacks above the one before it.
+      zIndex: String(9000 + surfaces.size),
       // No box-shadow: a GTK popup (menu / combo dropdown) draws its OWN shadow inside
       // its buffer's transparent margins, so a shell shadow here is a double shadow —
       // and it's what lingered after the popup closed (the "leftover shadow"). Same
       // class of bug as the CSD window white-box: don't add chrome the guest already draws.
       imageRendering: "pixelated",
-      pointerEvents: "none", // input is routed through Greenfield, not the DOM
     });
+    // `yore-popup` is the desktop hit-test contract: a press here is not a press
+    // on the empty desktop, so it must not deactivate the parent window.
+    canvas.classList.add("yore-popup");
     document.body.appendChild(canvas);
     /** @type {SurfaceRecord} */
     const record: SurfaceRecord = {
@@ -700,6 +755,57 @@ async function boot(host: WaylandWindowHost) {
     };
     surfaces.set(key, record);
     return record;
+  }
+
+  // The popup canvas is what the browser hit-tests. Scene pickView cannot see it:
+  // the shell positions every window itself, so a click that falls through to the
+  // parent is delivered there and the popup grab reads it as an outside click,
+  // which dismisses the menu. Deliver the event to the popup surface instead.
+  function wirePopupInput(record: SurfaceRecord) {
+    const canvas = record.canvas;
+    const cs = record.cs;
+    if (!canvas || !cs || record._popupInput) return;
+    record._popupInput = true;
+    const actions = session.userShell.actions;
+    const local = (ev: { clientX: number; clientY: number }) => {
+      const rect = canvas.getBoundingClientRect();
+      const bw = record._bufW || canvas.width || 1;
+      const bh = record._bufH || canvas.height || 1;
+      return {
+        x: ((ev.clientX - rect.left) / (rect.width || 1)) * bw,
+        y: ((ev.clientY - rect.top) / (rect.height || 1)) * bh,
+      };
+    };
+    const motion = (ev: { clientX: number; clientY: number }) => {
+      const p = local(ev);
+      try {
+        actions.pointerMotion(cs, p.x, p.y);
+      } catch (e) {
+        console.debug("[wayland] popup pointerMotion failed", String(e));
+      }
+    };
+    canvas.addEventListener("pointermove", motion);
+    canvas.addEventListener("pointerdown", (ev) => {
+      motion(ev);
+      if (ev.button > 2) return;
+      canvas.setPointerCapture(ev.pointerId);
+      try {
+        actions.pointerButton(cs, ev.button, false);
+      } catch (e) {
+        console.debug("[wayland] popup pointerButton failed", String(e));
+      }
+      ev.preventDefault();
+    });
+    canvas.addEventListener("pointerup", (ev) => {
+      motion(ev);
+      if (ev.button > 2) return;
+      try {
+        actions.pointerButton(cs, ev.button, true);
+      } catch (e) {
+        console.debug("[wayland] popup pointerButton failed", String(e));
+      }
+      if (canvas.hasPointerCapture(ev.pointerId)) canvas.releasePointerCapture(ev.pointerId);
+    });
   }
 
   /**
@@ -751,6 +857,10 @@ async function boot(host: WaylandWindowHost) {
       return;
     }
     if (record.isPopup) {
+      if (!record.cs) {
+        record.cs = compositorSurface;
+        wirePopupInput(record);
+      }
       positionPopupOverlay(record, content.parent);
       paintSurface(record, content, host);
       const s = record._scale || { sx: 1, sy: 1 };
@@ -890,6 +1000,13 @@ async function boot(host: WaylandWindowHost) {
   // repaint the guest via configureSurfaceSize; pointerup ends it. A maximized window
   // ignores the resize (restore first). The pointer is already captured on the canvas
   // from the pointerdown that started the grab, so the moves arrive here.
+  events.surfaceSizeLimitsUpdated = (compositorSurface, limits) => {
+    const record = surfaces.get(keyOf(compositorSurface));
+    if (!record) return;
+    record._sizeLimits = limits;
+    record.win?.setContentSizeLimits(limits);
+  };
+
   events.surfaceResizeRequested = (compositorSurface, edges) => {
     const record = surfaces.get(keyOf(compositorSurface));
     if (!record?.win || host.frameState(record.win).maximized) return;
@@ -1299,6 +1416,19 @@ function paintSurface(
   // Frame the yore-window and (for a CSD client) inset it to the window geometry —
   // owns all the body-sizing so the two paths never fight.
   applyWindowGeometry(record, content.geometry, w, h, host);
+}
+
+function resizeFloor(limits: SurfaceRecord["_sizeLimits"]): number | ResizeLimit {
+  if (!limits) return 60;
+  return {
+    w: limits.minWidth > 0 ? limits.minWidth : 60,
+    h: limits.minHeight > 0 ? limits.minHeight : 60,
+  };
+}
+
+function resizeCeil(limits: SurfaceRecord["_sizeLimits"]): ResizeLimit | undefined {
+  if (!limits || (limits.maxWidth <= 0 && limits.maxHeight <= 0)) return undefined;
+  return { w: limits.maxWidth, h: limits.maxHeight };
 }
 
 function bitmapPixels(bitmap: ImageBitmap, width: number, height: number): CanvasPixels {

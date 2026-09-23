@@ -8,7 +8,6 @@ import {
   parseWrenSymbols,
   type AppsRegistry,
 } from "./dictionary-model.ts";
-import { hostSource } from "../wren/host-source.ts";
 
 describe("buildDictionaryTree", () => {
   test("always includes the Standard Suite group, open by default, first", () => {
@@ -201,13 +200,9 @@ class Win {
   });
 
   test("parses the real stdlib sources it ships against", () => {
-    // Host is generated (js/wren/host-source.ts), not a stdlib file.
-    const source = [
-      hostSource(true),
-      ...["app", "bus", "time", "vfs", "json", "runtime"].map((f) =>
-        readFileSync(`js/wren/stdlib/${f}.wren`, "utf8"),
-      ),
-    ].join("\n");
+    const source = ["app", "bus", "time", "vfs", "json", "host", "runtime"]
+      .map((f) => readFileSync(`js/wren/stdlib/${f}.wren`, "utf8"))
+      .join("\n");
     const symbols = parseWrenSymbols(source);
     const byName = new Map(symbols.map((s) => [s.name, s]));
     for (const cls of ["App", "Bus", "Time", "VFS", "JSON", "Host", "Runtime"]) {
@@ -222,10 +217,6 @@ class Win {
     expect(app).not.toContain("if");
     expect(app).not.toContain("return");
     expect(byName.get("Time")!.members.map((m) => m.name)).toEqual(["now", "sleep"]);
-    // The error-checking wrapper's private bridge stays out of completion.
-    expect(byName.has("RawHost_")).toBe(false);
-    expect(byName.get("Host")!.members.map((m) => m.name)).not.toContain("checked_");
-    expect(byName.get("Host")!.members.map((m) => m.name)).toContain("callJSON");
   });
 });
 

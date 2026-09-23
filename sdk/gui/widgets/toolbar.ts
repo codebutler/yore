@@ -31,40 +31,33 @@ const dbg = (...values: unknown[]) =>
 const SLACK_PX = 1;
 
 export class Toolbar extends Box {
-  readonly #holder: Box;
-  readonly #more: ToolButton;
+  /** The hidden box overflowed buttons wait in, and the » button — made the
+   *  first time the toolbar overflows, so one that never does holds exactly
+   *  the app's children. */
+  #holder: Box | null = null;
+  #more: ToolButton | null = null;
   /** Overflowed children with the index each came from, in toolbar order. */
   #overflowed: { widget: Widget; index: number }[] = [];
   /** What the last reflow laid out for: the toolbar's width and which of
    *  the app's children it showed. A resize that changes neither — the
    *  churn of the reflow's own moves — does not reflow again. */
   #laidOut = { width: -1, shown: "" };
-  #building = true;
   #measuring = false;
 
   constructor() {
     super("toolbar");
     this.semantics({ role: "toolbar" });
-    this.#holder = new Box().hidden();
-    this.#more = new ToolButton()
-      .icon("overflow")
-      .tooltip("More")
-      .ariaLabel("More")
-      .hidden()
-      .menu(() => this.#overflowItems());
-    this.append(this.#holder).append(this.#more);
-    this.#building = false;
     // Resize events bubble: this hears its own and its children's.
     this.onResize((e) => this.#resized(e.id === this.id ? e.width : null));
   }
 
   override insert(child: WidgetNode, index: number): this {
-    if (this.#building || this.#measuring) return super.insert(child, index);
+    if (this.#measuring) return super.insert(child, index);
     // Put overflowed buttons back first, so the index means what the caller
     // meant; the next reflow moves out what no longer fits.
     this.#restore();
     // App children always sit before the holder and the » button.
-    const limit = this.childNodes.indexOf(this.#holder);
+    const limit = this.#holder ? this.childNodes.indexOf(this.#holder) : -1;
     const at = Math.min(index, limit < 0 ? this.childNodes.length : limit);
     super.insert(child, at);
     // Observe the child's size so the app showing or hiding it reaches the
@@ -83,6 +76,22 @@ export class Toolbar extends Box {
     const all = [...shown];
     for (const { widget, index } of this.#overflowed) all.splice(index, 0, widget);
     return all;
+  }
+
+  /** The holder and the » button, made (and put at the end) on first use. */
+  #overflowChrome(): { holder: Box; more: ToolButton } {
+    if (!this.#holder || !this.#more) {
+      this.#holder = new Box().hidden();
+      this.#more = new ToolButton()
+        .icon("overflow")
+        .tooltip("More")
+        .ariaLabel("More")
+        .hidden()
+        .menu(() => this.#overflowItems());
+      super.insert(this.#holder, this.childNodes.length);
+      super.insert(this.#more, this.childNodes.length);
+    }
+    return { holder: this.#holder, more: this.#more };
   }
 
   #restore(): void {
@@ -113,7 +122,7 @@ export class Toolbar extends Box {
     this.#measuring = true;
     try {
       this.#restore();
-      this.#more.hidden(true);
+      this.#more?.hidden(true);
       const items = this.#items().filter((item) => !item.isHidden());
       const last = items.at(-1);
       if (!last) return;
@@ -123,12 +132,13 @@ export class Toolbar extends Box {
       // The » button goes at the end, past the clipped edge for now: keep
       // room for it plus the toolbar's own inset and gap, measured off the
       // first two items (the toolbar's padding is the renderer's business).
-      this.#more.hidden(false);
+      const { holder, more } = this.#overflowChrome();
+      more.hidden(false);
       host = this.measure();
       const first = items[0].measure();
       const inset = Math.max(0, first.left - host.left);
       const gap = items.length > 1 ? Math.max(0, items[1].measure().left - first.right) : 0;
-      const limit = host.right - inset - this.#more.measure().width - gap - SLACK_PX;
+      const limit = host.right - inset - more.measure().width - gap - SLACK_PX;
       dbg(this.id, "overflowing", { host: host.right, last: last.measure().right, limit });
       const out: Widget[] = [];
       for (let i = items.length - 1; i >= 0; i--) {
@@ -144,12 +154,12 @@ export class Toolbar extends Box {
         out.unshift(item);
       }
       if (!out.length) {
-        this.#more.hidden(true);
+        more.hidden(true);
         return;
       }
       const all = this.#items();
       this.#overflowed = out.map((widget) => ({ widget, index: all.indexOf(widget) }));
-      for (const { widget } of this.#overflowed) this.#holder.append(widget);
+      for (const { widget } of this.#overflowed) holder.append(widget);
       dbg(
         this.id,
         "moved",
@@ -159,7 +169,7 @@ export class Toolbar extends Box {
       // A renderer that cannot measure (headless, not laid out) keeps
       // everything in the toolbar.
       this.#restore();
-      this.#more.hidden(true);
+      this.#more?.hidden(true);
     } finally {
       this.#measuring = false;
     }

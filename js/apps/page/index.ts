@@ -11,6 +11,7 @@
 // shared `entry`. Mirrors the document-editor spine (see
 // .claude/rules/gui-apps.md § "Porting a file-backed document editor").
 
+import { standardShortcut } from "../../../sdk/gui/shortcuts.ts";
 import {
   stat as vfsStat,
   write as vfsWrite,
@@ -129,7 +130,11 @@ export function create() {
       const entry = getWindowInstance(win, pageWindowInstanceKey);
       return [
         { separator: true },
-        { label: "Print…", shortcut: "Ctrl+P", action: () => entry?.driver?.print() },
+        {
+          label: "Print…",
+          shortcut: standardShortcut("print"),
+          action: () => entry?.driver?.print(),
+        },
         { separator: true },
         {
           label: entry?.shareMod?.isSharing(entry) ? "Stop YoreLink" : "YoreLink…",

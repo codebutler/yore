@@ -884,7 +884,7 @@ export function create() {
     return openProject(target);
   }
 
-  /** New Project… from the document menu (and Ctrl/⌘+N). */
+  /** New Project… from the document menu. */
   async function newProjectFromDialog(parent: WinHandle | null): Promise<void> {
     const result = await askNewProject(parent);
     if (result.action === "help") void openHelp();

@@ -73,28 +73,34 @@ function setup(width: number) {
   renderer.width = width;
   renderer.toolbar = toolbar;
   toolbar.mount(renderer, "root");
-  const more = toolbar.childNodes.at(-1) as ToolButton;
+  // The » button exists once the toolbar has overflowed.
+  const moreOf = () =>
+    (toolbar.childNodes as Widget[]).find(
+      (n) => n instanceof ToolButton && n.state.semantics.label === "More",
+    ) as ToolButton | undefined;
   const resize = (w: number) => {
     renderer.width = w;
     renderer.emit({ type: "resize", id: toolbar.id, width: w, height: 30 });
   };
   const shown = () =>
     (toolbar.childNodes as Widget[])
-      .filter((n) => n instanceof ToolButton && n !== more && !n.isHidden())
+      .filter((n) => n instanceof ToolButton && n !== moreOf() && !n.isHidden())
       .map((n) => n.state.content.tooltip);
   const overflow = async () => {
-    const row = more.asMenuRow();
+    const row = moreOf()!.asMenuRow();
     const items = row.items as () => Promise<MenuItem[]>;
     return (await items()).map((item) => (item.separator ? "—" : item.label));
   };
-  return { log, running, toolbar, renderer, more, resize, shown, overflow, buttons, debug };
+  return { log, running, toolbar, renderer, moreOf, resize, shown, overflow, buttons, debug };
 }
 
 test("a toolbar with room keeps every button and no » button", () => {
   const s = setup(400);
   s.resize(400);
   expect(s.shown()).toEqual(["a", "b", "c", "d", "e", "f"]);
-  expect(s.more.isHidden()).toBe(true);
+  // Nothing was added: the toolbar holds exactly the app's children.
+  expect(s.toolbar.childNodes).toHaveLength(9);
+  expect(s.moreOf()).toBeUndefined();
 });
 
 test("a narrow toolbar moves its trailing buttons into the » menu, and back", async () => {
@@ -102,10 +108,10 @@ test("a narrow toolbar moves its trailing buttons into the » menu, and back", a
   // a b | c d | e f ends at 180. At 160 the » (24, a 4px gap, the 6px inset)
   // leaves room up to 125: d (ending at 119) still fits, e does not.
   s.resize(160);
-  expect(s.more.isHidden()).toBe(false);
+  expect(s.moreOf()!.isHidden()).toBe(false);
   expect(s.shown()).toEqual(["a", "b", "c", "d"]);
   expect(await s.overflow()).toEqual(["e", "f"]);
-  expect(s.more.state.semantics.hasPopup).toBe("menu");
+  expect(s.moreOf()!.state.semantics.hasPopup).toBe("menu");
 
   s.resize(100);
   expect(s.shown()).toEqual(["a", "b"]);
@@ -115,7 +121,7 @@ test("a narrow toolbar moves its trailing buttons into the » menu, and back", a
 
   s.resize(400);
   expect(s.shown()).toEqual(["a", "b", "c", "d", "e", "f"]);
-  expect(s.more.isHidden()).toBe(true);
+  expect(s.moreOf()!.isHidden()).toBe(true);
 });
 
 test("an overflow row runs its button; an app's own visibility still rules", async () => {
@@ -129,7 +135,7 @@ test("an overflow row runs its button; an app's own visibility still rules", asy
   s.running.set(false);
   expect(await s.overflow()).toEqual(["c", "d", "—", "e", "f"]);
   // Choosing a row presses the (held) button itself.
-  const rows = await (s.more.asMenuRow().items as () => Promise<MenuItem[]>)();
+  const rows = await (s.moreOf()!.asMenuRow().items as () => Promise<MenuItem[]>)();
   rows.find((row) => row.label === "e")!.action!();
   expect(s.log).toEqual(["e"]);
   expect(s.shown()).toEqual(["a", "b"]);
@@ -149,7 +155,9 @@ test("overflow stops at a child with no menu form", () => {
   renderer.emit({ type: "resize", id: toolbar.id, width: 40, height: 30 });
   // The select is last and cannot become a row: nothing overflows.
   expect(toolbar.childNodes.slice(0, 3)).toEqual([a, toolbar.childNodes[1], select]);
-  expect((toolbar.childNodes.at(-1) as ToolButton).isHidden()).toBe(true);
+  const more = toolbar.childNodes.at(-1) as ToolButton;
+  expect(more.state.semantics.label).toBe("More");
+  expect(more.isHidden()).toBe(true);
 });
 
 test("a shortcut hint follows the tooltip; the accessible name stays bare", () => {

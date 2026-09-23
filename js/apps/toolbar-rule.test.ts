@@ -34,10 +34,6 @@ const EXEMPT_APPS: Record<string, string> = {
   // Games: Undo is a game move, not an edit.
   solitaire: "game — Undo takes back a move",
   hearts: "game",
-  // Pending: the wrench-toolbar-cleanup branch applies the rule to Wrench
-  // (with the toolkit's menu-button and overflow work). Delete this entry
-  // when that lands.
-  wrench: "pending wrench-toolbar-cleanup",
 };
 
 /** Individual buttons whose tooltip starts with a command word but whose

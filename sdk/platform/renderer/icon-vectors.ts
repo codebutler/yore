@@ -5893,6 +5893,23 @@ export const ICON_VECTORS: Readonly<Record<string, IconVector>> = {
       },
     ],
   },
+  "img/icons/yore/menu-caret.svg": {
+    viewBox: [0.0, 0.0, 5.0, 3.0],
+    shapes: [
+      {
+        path: "M0 0h5v1H4v1H3v1H2V2H1V1H0z",
+        fill: "currentColor",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: false,
+        clips: [],
+      },
+    ],
+  },
   "img/icons/yore/paint-eraser.svg": {
     viewBox: [0.0, 0.0, 24.0, 24.0],
     shapes: [

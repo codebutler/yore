@@ -11,6 +11,7 @@ import {
   GLYPH_SYNC_PERIOD_MS,
 } from "./glyph-layout.ts";
 import { SkiaIcons } from "./skia-icons.ts";
+import { drawsMenuCaret, MENU_CARET } from "./widget-defaults.ts";
 import { roundedBox, paddingBoxRect, type RoundedBox } from "./box-geometry.ts";
 import type { Canvas, CanvasKit, Image, Paint } from "../../../vendor/canvaskit/canvaskit.cjs";
 import {
@@ -1072,6 +1073,29 @@ export class SkiaPainter {
               }
             } else visit(child, foreground);
           }
+          if (
+            drawsMenuCaret(
+              node.state.paint.recipe,
+              node.state.semantics.hasPopup,
+              node.children.some((child) => {
+                const candidate = scene.get(child);
+                return candidate.kind === "icon" && Boolean(candidate.state.content.icon);
+              }),
+            )
+          )
+            this.#icons.draw(
+              canvas,
+              MENU_CARET.icon,
+              {
+                left: rect.right - MENU_CARET.right - MENU_CARET.width,
+                top: rect.bottom - MENU_CARET.bottom - MENU_CARET.height,
+                right: rect.right - MENU_CARET.right,
+                bottom: rect.bottom - MENU_CARET.bottom,
+                width: MENU_CARET.width,
+                height: MENU_CARET.height,
+              },
+              foreground,
+            );
           if (item.hovered && node.kind.startsWith("window-")) {
             const rule = FRAME_CONTROL_RULE;
             paint.setColor(

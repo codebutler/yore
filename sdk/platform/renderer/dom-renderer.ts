@@ -2935,6 +2935,7 @@ function applySemantics(
   if ("disabled" in changes) setAttribute(element, "aria-disabled", changes.disabled?.toString());
   if ("busy" in changes) setAttribute(element, "aria-busy", changes.busy?.toString());
   if ("expanded" in changes) setAttribute(element, "aria-expanded", changes.expanded?.toString());
+  if ("hasPopup" in changes) setAttribute(element, "aria-haspopup", changes.hasPopup);
   if ("pressed" in changes) setAttribute(element, "aria-pressed", changes.pressed?.toString());
   if ("checked" in changes) setAttribute(element, "aria-checked", changes.checked?.toString());
   if ("selected" in changes) {

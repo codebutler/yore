@@ -81,6 +81,10 @@ export interface ViewCx {
    *  wins — while modifier chords do; special plain keys (arrows, home/end)
    *  additionally require shift-free presses so shift-selection stays native. */
   bindKeys(map: Record<string, string>): void;
+  /** The first chord bound to `action` through `bindKeys`, as display text
+   *  ("Ctrl+F", "F5") — a toolbar tooltip's or menu row's hint, derived from
+   *  the keymap instead of written twice. Null when nothing is bound. */
+  shortcut(action: string): string | null;
   /** Wrap a handler as a view listener — GPUI's `cx.listener(|this, e, cx|)`.
    *  `this` is the view via the enclosing closure; the handler additionally gets
    *  the event and cx. A single seam for cross-cutting handler behavior. */
@@ -117,6 +121,36 @@ function parseChord(chord: string): Chord {
   return out;
 }
 
+const KEY_NAMES: Readonly<Record<string, string>> = {
+  arrowup: "Up",
+  arrowdown: "Down",
+  arrowleft: "Left",
+  arrowright: "Right",
+  escape: "Esc",
+  " ": "Space",
+  pause: "Break",
+  cancel: "Break",
+  pageup: "PgUp",
+  pagedown: "PgDn",
+};
+
+/** A keymap chord (`bindKeys` syntax — `"mod+shift+z"`, `"f5"`) as display
+ *  text: `"Ctrl+Shift+Z"`, `"F5"`. `mod` reads Ctrl, as the desktop's menus
+ *  write it. */
+export function formatShortcut(chord: string): string {
+  const c = parseChord(chord);
+  const parts: string[] = [];
+  if (c.ctrl || c.mod) parts.push("Ctrl");
+  if (c.meta) parts.push("Meta");
+  if (c.alt) parts.push("Alt");
+  if (c.shift) parts.push("Shift");
+  const key = c.key.toLowerCase();
+  parts.push(
+    KEY_NAMES[key] ?? (key.length === 1 ? key.toUpperCase() : key[0].toUpperCase() + key.slice(1)),
+  );
+  return parts.join("+");
+}
+
 function chordMatches(c: Chord, e: WindowFrameKeyInfo): boolean {
   if (c.key !== e.key.toLowerCase()) return false;
   const hasModifier = c.ctrl || c.meta || c.mod;
@@ -143,7 +177,7 @@ export function mountView<H extends { root: ViewRoot }>(
   setup: ViewSetup<H>,
 ): H & { dispose: Dispose } {
   const actions = new Map<string, () => void>();
-  const bindings: Array<{ chord: Chord; action: string }> = [];
+  const bindings: Array<{ chord: Chord; action: string; source: string }> = [];
   let keysBound = false;
 
   const cx: ViewCx = {
@@ -160,7 +194,7 @@ export function mountView<H extends { root: ViewRoot }>(
     },
     bindKeys: (map) => {
       for (const [chord, action] of Object.entries(map)) {
-        bindings.push({ chord: parseChord(chord), action });
+        bindings.push({ chord: parseChord(chord), action, source: chord });
       }
       if (keysBound) return;
       keysBound = true;
@@ -170,6 +204,10 @@ export function mountView<H extends { root: ViewRoot }>(
         }
         return false;
       });
+    },
+    shortcut: (action) => {
+      const binding = bindings.find((b) => b.action === action);
+      return binding ? formatShortcut(binding.source) : null;
     },
     listener:
       <E>(fn: (event: E, cx: ViewCx) => void) =>

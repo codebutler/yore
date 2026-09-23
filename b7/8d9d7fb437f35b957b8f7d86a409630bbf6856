@@ -1,0 +1,23 @@
+sdk/gui/widgets/design-surface.ts
+  s_8b899638b3d1d9::t_986a9bc60e720f 221
+  s_8b899638b3d1d9::t_20299ea6fadec2 110-111,511-519
+sdk/gui/widgets/design-surface.test.ts
+  s_8b899638b3d1d9::t_986a9bc60e720f 638-650
+  s_8b899638b3d1d9::t_018474f22b9f03 555
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "b78d9d7fb437f35b957b8f7d86a409630bbf6856",
+  "prompts": {},
+  "sessions": {
+    "s_8b899638b3d1d9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8a47b76d-cd00-4907-bfa0-60ffcb555ea1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

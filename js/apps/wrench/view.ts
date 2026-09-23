@@ -80,7 +80,7 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import { onCleanup } from "../../../sdk/gui/reactive.ts";
 import { root as reactiveRoot } from "../../../sdk/gui/reactive.ts";
-import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
+import { openContextMenu, openMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import {
   FORMAT_COMMANDS,
@@ -115,6 +115,8 @@ import type {
 import { firstUserFrame, type BreakpointMap, type BreakpointStore } from "./debug-model.ts";
 import { buildCallStackPanel, buildLocalsPanel, openQuickWatch } from "./debug-view.ts";
 import { buildObjectBrowser } from "./object-browser.ts";
+import { buildMenuEditor } from "./menu-editor.ts";
+import { menuTree, type MenuNode } from "./menu-model.ts";
 import type { PrintWhat } from "./print-model.ts";
 import { printJob } from "./print-view.ts";
 import { tabOrder } from "./form-model.ts";
@@ -247,6 +249,7 @@ export interface WrenchViewHandle {
 const WRENCH_DEFAULT_LAYOUT = [
   "palette",
   "history",
+  "menus",
   "output",
   "immediate",
   "watches",
@@ -273,7 +276,7 @@ const WRENCH_DEFAULT_LAYOUT = [
           "y",
           [
             dockTabs(["explorer"]),
-            dockTabs(["properties", "history"]),
+            dockTabs(["properties", "history", "menus"]),
             dockTabs(["palette"]),
             dockTabs(["layout"]),
           ],
@@ -289,6 +292,25 @@ const WRENCH_DEFAULT_LAYOUT = [
 const OUTLINE_FORM = "*form";
 
 const FORMAT_GROUPS: readonly FormatGroup[] = ["align", "size", "hspace", "vspace", "center"];
+
+/** The designer's picture of a form's titlebar menu: every item as the run
+ *  will show it (checks, shortcuts, submenus), plus the ones the run hides
+ *  or greys — marked, and still clickable, because a pick here opens the
+ *  item's handler rather than running it. */
+function designMenuRows(nodes: readonly MenuNode[], open: (id: string) => void): MenuItem[] {
+  return nodes.map(({ item, children }): MenuItem => {
+    if (item.separator) return { separator: true };
+    const notes = [item.visible ? "" : "hidden", item.enabled ? "" : "disabled"].filter(Boolean);
+    const label = notes.length ? `${item.text}  (${notes.join(", ")})` : item.text;
+    if (children.length) return { label, items: () => designMenuRows(children, open) };
+    return {
+      label,
+      ...(item.checked ? { current: true } : {}),
+      ...(item.shortcut ? { shortcut: item.shortcut } : {}),
+      action: () => open(item.id),
+    };
+  });
+}
 
 function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const window = cx.window;
@@ -770,10 +792,26 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     // MinButton / MaxButton — as the WinForms designer draws it. Width/Height
     // stay the client area; the frame is drawn around it. A press on its
     // titlebar selects the form.
+    // A form with menu items shows the titlebar menu's chevron; pressing the
+    // title opens a picture of that menu, and picking an item opens its
+    // Click handler (as double-clicking a control does).
     const frame = new WindowFramePreview(surface)
-      .bindLook(computed(() => formFrameLook(form.doc.get().form)))
+      .bindLook(
+        computed(() => formFrameLook(form.doc.get().form, form.doc.get().menus.length > 0)),
+      )
       .bindClientSize(formSize)
-      .onTitlebarPress(() => form.selectObject(""));
+      .onTitlebarPress(() => form.selectObject(""))
+      .onTitlePress((sample) =>
+        openMenu(
+          {
+            x: sample.left,
+            y: sample.bottom,
+            items: () =>
+              designMenuRows(menuTree(form.doc.get().menus), (id) => showMenuHandler(formId, id)),
+          },
+          environment(),
+        ),
+      );
 
     // The framed form on Brush's sunken client area, a grid cell in from its
     // top-left so the frame never touches the bevel. The right/bottom/corner
@@ -961,7 +999,13 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         const own =
           outlineOf(form.code.get()).classes.find((c) => c.name === form.formName.get())?.members ??
           [];
-        return completionSymbols(form.doc.get().controls, own, projectForms.get());
+        return completionSymbols(
+          form.doc.get().controls,
+          own,
+          projectForms.get(),
+          form.doc.get().controls,
+          form.doc.get().menus,
+        );
       }),
       procedureKind: "method",
       setCode: (code) => form.setCode(code),
@@ -1040,6 +1084,12 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   }
   function showHandler(formId: string, object: string, event: string): void {
     openCode(formId)?.showHandler(object, event);
+  }
+  /** A menu item's Click handler (its Handler method, or <Name>_Click),
+   *  created when missing, shown in its form's Code tab. */
+  function showMenuHandler(formId: string, id: string): void {
+    const caret = project.storeOf(formId)?.ensureMenuHandler(id);
+    if (caret) openCode(formId)?.reveal(caret);
   }
   const activeTabInfo = computed(() => parseTabId(project.activeTab.get() ?? ""));
   /** The unit the well is showing (a form or module id), if any. */
@@ -1531,6 +1581,13 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const localsPanel = buildLocalsPanel(debugPanelOpts);
   const callStackPanel = buildCallStackPanel(debugPanelOpts);
 
+  const menuEditor = buildMenuEditor(store, {
+    viewCode: (id) => showMenuHandler(project.activeForm.get(), id),
+    onRejected: (message) => opts.onRejected(message),
+    environment,
+    locked,
+  });
+
   const dock = new DockLayout({ persistKey: "wrench.dock", defaultLayout: WRENCH_DEFAULT_LAYOUT })
     .panel({
       id: "toolbox",
@@ -1618,6 +1675,13 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       icon: "clock",
       minWidth: 200,
       content: () => opts.historyPanel(window),
+    })
+    .panel({
+      id: "menus",
+      title: "Menu Editor",
+      icon: "menu",
+      minWidth: 200,
+      content: () => menuEditor,
     })
     .panel({
       id: "palette",
@@ -1723,6 +1787,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     tool("colors-swatch", "Color Palette", () => dock.toggle("palette")).bindActive(
       dock.isVisible("palette"),
     ),
+    tool("menu", "Menu Editor", () => dock.toggle("menus")).bindActive(dock.isVisible("menus")),
     tool("monitor", "Form Layout", () => dock.toggle("layout")).bindActive(
       dock.isVisible("layout"),
     ),

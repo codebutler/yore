@@ -67,6 +67,14 @@ type DrawElementCtx = CanvasRenderingContext2D & {
   drawElementImage(el: Element, x: number, y: number, w: number, h: number): DOMMatrix | void;
 };
 
+/** The html-in-canvas geometry API (Chromium ~156+). Only the no-options
+ *  call is used: it registers the element for hit testing and leaves its
+ *  canvas transform at identity, so the CSS transform drawChild writes stays
+ *  the one source of the element's DOM position. */
+type GeometryCanvas = HTMLCanvasElement & {
+  updateElementGeometry?(el: Element): void;
+};
+
 type HostCanvas = HTMLCanvasElement & {
   _cbHostKind?: "screen" | "window" | "taskbar";
   _cbHostChild?: HTMLElement;
@@ -442,6 +450,16 @@ function drawChild(ctx: DrawElementCtx, el: Element, x: number, y: number) {
     const next = t.toString();
     if (el.style.transform !== next) el.style.transform = next;
   }
+  // Newer Chromium (Canary 156) no longer hit-tests a canvas child just
+  // because it is laid out: a child is hit-testable only once
+  // `updateElementGeometry` has been called for it, and the draw's automatic
+  // update does not register it. Without this every click landed on the host
+  // canvas itself — the whole desktop took every click and no window,
+  // taskbar button, or menu could be reached. Each call also moves the child
+  // to the top of the canvas's hit-test order, so calling it in draw order
+  // keeps hit order in step with paint order. Older builds lack the method
+  // and hit-test children by layout.
+  (ctx.canvas as GeometryCanvas).updateElementGeometry?.(el);
 }
 
 /**

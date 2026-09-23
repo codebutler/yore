@@ -979,7 +979,9 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     scriptInput.foldRanges(foldRegions(initialTree));
     void loadScriptCompletionScope().then((scope) => scriptInput.completions(scope));
     scriptRow.child(
-      new Box().wFull().h(160).border(fg(0.3)).clip().flexCol().child(scriptInput.grow()),
+      // A fixed box: a long line scrolls inside it instead of widening the
+      // dialog (the editor's content width would otherwise size the sheet).
+      new Box().w(440).h(160).border(fg(0.3)).clip().flexCol().child(scriptInput.grow().minW(0)),
     );
     // CodeEditor has no placeholder; the example sits under the field.
     scriptRow.child(

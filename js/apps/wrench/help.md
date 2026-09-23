@@ -34,6 +34,68 @@ modules of code, and save the whole project as one `.wrench` file.
 - The status bar reads out the selection's name and geometry
   (`Button1 — 40, 60 × 100 × 30`) or the form's size.
 
+### Containers
+
+A **GroupBox** or **PictureBox** holds the controls drawn inside it, as a
+Frame did in VB6. Containers can hold other containers.
+
+- **Draw into** a container: pick a control and draw (or click) inside it.
+- **Drag into or out of** one: drop a control over a container to put it
+  inside (the container is outlined while you hover), or drag it out onto
+  the form. It keeps its place on screen.
+- A control inside a container is positioned from the container's top-left
+  corner: its **Left** and **Top** count from there, as in VB6. It moves,
+  hides and is clipped with the container, and at run time a disabled
+  container makes everything inside it unusable.
+- The RadioButtons in one container are one set; each container (and the
+  form itself) has its own.
+- **Copy**, **Cut**, **Duplicate** and **Delete** take a container's
+  contents with it. **Paste** with a container selected puts the copies
+  inside it; with nothing selected they land on the form.
+- **Bring to Front** and **Send to Back** restack a control among the
+  others in its own container. The Format commands work on controls that
+  share a container, and **Center in Form** centres them in it.
+- A marquee drawn on the form selects the form's own controls; click to
+  select one inside a container.
+
+### Rows and columns
+
+A **Row** lays the controls inside it out from left to right, a **Column**
+from top to bottom — you do not place them, the box does. Rows and columns
+can hold other rows, columns and containers.
+
+- Draw a control into a Row or Column, or drag one in: a line shows where
+  it will go among the others. Drag within the box to change the order;
+  drag out to place it on the form again.
+- The box's **Spacing** is the gap between its controls, **Padding** the
+  space inside its edges; **Justify** packs them at the start, centre or end
+  (or spreads them out), and **Align** places them across the box —
+  **Stretch** makes them all fill it.
+- Each control inside has **Sizing**: **Fixed** keeps its Width (in a Row)
+  or Height (in a Column); **Fill** takes the free space and stretches
+  across; **Grow** takes a share of the free space by its **Weight**.
+  **Left** and **Top** are read-only there (the box places it), and so is
+  any Width or Height its Sizing does not use.
+- The box is invisible when the program runs unless **BorderStyle** gives it
+  a border; the designer outlines it with a dashed line.
+
+### Anchors
+
+Every control that is not in a Row or Column has an **Anchor**: the edges of
+its container (the form, a GroupBox, a PictureBox) it keeps its distance to
+when that container changes size. The default is Top, Left — it stays put.
+
+- Right (or Bottom) keeps it that far from the right (or bottom) edge.
+- Left **and** Right stretches it with the container; Top and Bottom
+  likewise. All four edges make it grow in both directions.
+- None keeps its place relative to the middle.
+- Drag the form's resize handle in the designer to see the anchored
+  controls move with it; letting go keeps the result (one undo step).
+  Resizing a GroupBox or PictureBox does the same for what is inside.
+- At run time, resizing a sizable form's window moves them live, and
+  **Form_Resize** runs (also when the form first shows, and when code sets
+  `Me.width` / `Me.height`).
+
 ## Outline
 
 The **Outline** panel (under the Toolbox) lists the form and every control
@@ -55,8 +117,11 @@ draws them in.
   away) to keep it or `Escape` to cancel. Renaming goes through the same
   rules as **(Name)** in Properties: a refused name says why, and the
   control's event handlers in code are renamed with it.
-- **Drag a row** up or down to restack that control; a line shows where it
-  will land. Dragging one of several selected rows restacks them all
+- Controls inside a GroupBox or PictureBox are listed under it (open or
+  close it with its arrow).
+- **Drag a row** up or down to restack that control among its container's
+  controls; a line shows where it will land. Dropping it among another
+  container's rows moves it into that container, where it was on screen. Dragging one of several selected rows restacks them all
   together, keeping their order.
 - Each control's **lock** keeps the designer from moving or resizing just
   that control; the form row's lock is **Lock Controls** (all of them).
@@ -92,7 +157,8 @@ selected control — or on the form itself when nothing is selected.
   type one, or press the button beside it to browse. These pop-ups show your
   change as you make it; **OK** keeps it and **Cancel** or `Escape` puts it
   back.
-- Setting a RadioButton's **Value** clears the others on the form.
+- Setting a RadioButton's **Value** clears the others in its container (the
+  form, or the GroupBox/PictureBox it sits in).
 - Names start with a capital letter and use letters, digits and underscores,
   and each name must be unique; Wrench says why when it refuses one.
 
@@ -146,12 +212,14 @@ puts the panels back. Options apply to every Wrench window.
 - **Label** — static text (`Label1`, `Label2`, …).
 - **TextBox** — a text field; MultiLine, PasswordChar, Locked, MaxLength
   and Alignment (`Text1`, …).
-- **GroupBox** — a captioned frame to group related controls (VB's Frame;
-  `Group1`, …). Controls drawn over it are not yet inside it.
+- **PictureBox** — a picture, a drawing surface and a container
+  (`Picture1`, …). See *Drawing* below.
+- **GroupBox** — a captioned frame that holds related controls (VB's Frame;
+  `Group1`, …).
 - **Button** — a push button (`Button1`, `Button2`, …).
 - **CheckBox** — an on/off option (`Check1`, …).
 - **RadioButton** — one of a set of choices (VB's OptionButton; `Radio1`, …).
-  Every RadioButton on the form belongs to one set.
+  The RadioButtons in one container are one set.
 - **ComboBox** — a drop-down list (`Combo1`, …).
 - **ListBox** — a list of items (`List1`, …).
 - **HSlider** — a horizontal slider with Min, Max and Value (VB's
@@ -162,6 +230,22 @@ puts the panels back. Options apply to every Wrench window.
 - **Image** — a picture from a file (`Image1`, …); **Stretch** fills the
   control instead of fitting inside it.
 - **ProgressBar** — a bar from Min to Max (`Progress1`, …).
+- **DirList** — the folders from `/` down to **Path**, and the folders
+  inside it (VB's DirListBox; `Dir1`, …). Double-click a folder to open it:
+  **Path** changes and **Change** runs.
+- **FileList** — the files in **Path** that match **Pattern** (`*.txt;*.md`;
+  `*.*` is everything), by name (VB's FileListBox; `File1`, …). **FileName**
+  is the selected file; `listCount` and `item(i)` read the list. A classic
+  pair: `Dir1_Change() { File1.path = Dir1.path }`.
+- **Shape** — a rectangle, square, oval, circle, rounded rectangle or
+  rounded square, with FillStyle (Transparent or Solid), FillColor,
+  BorderColor, BorderStyle and BorderWidth (`Shape1`, …).
+- **Line** — a line across its rectangle: horizontal, vertical, or either
+  diagonal (**Direction**), with BorderColor and BorderWidth (`Line1`, …).
+- **Row** and **Column** — boxes that lay their controls out in a line (see
+  *Rows and columns*; `Row1`, `Column1`, …).
+
+Shape and Line only draw: they have no events and never take the focus.
 
 Controls are named automatically. Names start with a capital letter because
 that is how code will reach them later (`Button1_Click`).
@@ -169,12 +253,15 @@ that is how code will reach them later (`Button1_Click`).
 ## Toolbar
 
 Wrench has no menu bar. The first toolbar row starts with **Start** (F5),
-**End**, **Restart** (Shift+F5) and **Apply Code Changes**, then **View Code** (F7) and **View
+**End**, **Restart** (Shift+F5) and **Apply Code Changes**, the debugger's
+**Break**, **Step Into**, **Step Over**, **Step Out**, **Toggle Breakpoint** and
+**Quick Watch**, then **View Code** (F7) and **View
 Object** (Shift+F7), then **Undo**, **Redo**, **Cut**, **Copy**, **Paste**,
 **Duplicate**, **Delete**, **Bring to Front**, **Send to Back**, the
 **Toolbox**, **Outline**, **Properties** and **Color Palette** panel toggles, **Print…**
 (Ctrl/⌘+P), **Options** and **Help** — hover a button for its name. The Format toolbar sits under it.
-Start, End and Restart are also in the title menu.
+Start, End and Restart are also in the title menu, and every debugger
+command is in its **Debug** submenu.
 
 ## Code
 
@@ -192,8 +279,8 @@ class Form1 is Form {
 - **Double-click** a control (or the form) to jump to its default event's
   handler; Wrench writes the empty handler for you when it is missing.
   A handler is a method named `Control_Event` on the form's class; the form's
-  own events are `Form_Load`, `Form_Unload`, `Form_Click`, `Form_KeyDown`
-  and friends.
+  own events are `Form_Load`, `Form_Unload`, `Form_Resize`, `Form_Click`,
+  `Form_KeyDown` and friends.
 - Some events come with **arguments**, and the stub Wrench writes declares
   them: `Text1_KeyDown(keyCode, shift)`, `Text1_KeyPress(key)`,
   `Image1_MouseDown(button, shift, x, y)`. `keyCode` compares with `Keys`
@@ -347,12 +434,14 @@ class Book is Form {
   line of Wren inside the running program, between events: `Text1.text =
   "hi"` changes the live form, and a bare expression (`List1.listCount`)
   prints its value.
-- The **Output** panel logs each run. A run-time error shows there with its
-  line (click it to jump) and asks **End**, **Continue** or **Show Code**.
-  Show Code keeps the program running, so you can fix the line in place.
+- The **Output** panel logs each run. A run-time error stops the program on
+  the line that failed and asks **End**, **Debug** or **Continue**: Debug
+  is break mode on that line (see Debugging), Continue lets the error end
+  the handler and keeps the program running, End ends it. The error shows
+  in Output with its line (click it to jump).
 - **Watches**: add a Wren expression (`Text1.text.count`) and it is
-  re-read after every event while the program runs. A mistake shows
-  `<error>`. (Breakpoints and stepping come with the debugger.)
+  re-read after every event while the program runs, and at every stop in
+  break mode. A mistake shows `<error>`.
 - **Edit and Continue.** While a program runs, the form and its controls
   are locked, but the code is not: change a handler and the next event runs
   the new code. The running form keeps its state — what you typed into it,
@@ -369,6 +458,56 @@ class Book is Form {
   Editing**.
 - Closing a form's window runs its `Form_Unload`; **End** closes every
   window at once; closing the designer ends its run.
+
+## Debugging
+
+- **Breakpoints.** Click in the gutter left of the line numbers, or press
+  **F9** on a line, to set or clear one; **Ctrl+Shift+F9** clears them all.
+  They work in every form and module, before a run or while it runs, and
+  they move with their line as you edit (a line inserted above moves them
+  down; deleting a marked line removes its breakpoint). They last for the
+  session — they are not saved in the project file. A breakpoint on a
+  blank line or a comment never stops.
+- **Break mode.** The program stops before the breakpoint's line: the line
+  is highlighted, the status bar says **Break**, and the Locals and Call
+  Stack panels open the first time. **Continue** (F5, the Start button)
+  runs on. **Break** (Ctrl+Break, or the pause button) stops a running
+  program at its next line — the way out of a runaway loop. If nothing is
+  running (the program is waiting for an event), Output says so.
+- **Stepping.** **Step Into** (F8) runs one line and stops, following a
+  call into its procedure — into another form or a module too. From design
+  mode it starts the program and stops at its first line. **Step**
+  Over** (Shift+F8) runs the line's calls without stopping in them. **Step
+  Out** (Ctrl+Shift+F8) runs to the end of the procedure and stops in its
+  caller. **Run To Cursor** (Ctrl+F8) runs until the line the caret is on.
+- **Set Next Statement** (Ctrl+F9) moves the stopped procedure to the
+  caret's line: the next line to run can be earlier (run it again) or later
+  (skip what is between). It stays in the same procedure, and it can't move
+  into a loop or a `{}` block you are not in. After a run-time error it
+  also clears the error: fix the line (below), set it as next, Continue.
+- **Locals** shows the stopped procedure's variables — `this` is the form —
+  then the project's own **Globals** (not the temporary classes an edit
+  while running compiles). Lists, maps and objects expand: an
+  object shows its `_fields`. **Call Stack** lists the calls that led here
+  (the prelude's and Wren's own code show as one `[Library code]` row);
+  pick one to see its line and its variables in Locals.
+- **Looking at values.** Rest the pointer on a name in the code (`title`,
+  `Text1.text`, `_count`) to see its value; **Quick Watch** (Shift+F9)
+  shows the expression at the caret with its fields, and **Add Watch**
+  (Enter) keeps it in Watches. The Immediate window runs lines in the
+  stopped procedure: `count = 0` changes its variable.
+- **Evaluating runs code.** A data tip, Quick Watch, a watch or an
+  Immediate line that calls a method or reads a property really calls it —
+  `Text1.text` asks the form, and `list.removeAt(0)` removes an item. Code
+  that never returns is stopped after a few million steps.
+- **Editing in break mode.** Edit the code while stopped and it applies the
+  same way it does while running: the stopped procedure goes on with the
+  code it started with, and the next call runs your edit. To run the edit
+  in the stopped procedure too, put the caret on the edited line and Set
+  Next Statement: the procedure switches to the edited code there (its
+  variables kept) and Continue runs it.
+- **End** works in break mode too, and "not responding" never appears while
+  the program is stopped.
 
 ## Timer and CommonDialog
 
@@ -454,6 +593,28 @@ Wren itself? Start with the [Wren section](help://wren) — its
 [Language Guide](help://wren:guide:syntax) covers classes, methods, strings
 and the rest of the language your handlers are written in.
 
+## Drawing
+
+A PictureBox draws what code tells it to, VB6-style:
+
+- `cls()` clears it; `line(x1, y1, x2, y2)` and `line(…, color)` draw a
+  line; `box(x, y, width, height)` an outline and `fillBox(x, y, width,
+  height, color)` a filled rectangle; `circle(x, y, radius)`, `circle(…,
+  color)` and `fillCircle(x, y, radius, color)`; `pset(x, y)` sets a pixel;
+  `print(text)` writes at **CurrentX**, **CurrentY** and moves down a line.
+- Coordinates are pixels from the PictureBox's top-left. Colours are
+  `Color` values (`Color.red`, `Color.rgb(0, 128, 255)`); without one, the
+  pen is **ForeColor**. **DrawWidth** is the pen's width.
+- What you draw stays until `cls()`. The **Paint** event runs when the box
+  first appears, when it is resized, and when code calls `refresh()` — the
+  place to redraw from scratch. A Timer that calls `Picture1.refresh()`
+  animates it.
+- What one handler draws appears together when the handler finishes (or
+  pauses in `Time.sleep`), so a repaint never flickers.
+- **Picture** shows a picture file behind the drawing.
+- `Now.hour`, `Now.minute`, `Now.second` (and `year`, `month`, `day`,
+  `weekday`) read the local date and time.
+
 ## Samples
 
 Title menu ▸ **New From Template…** opens a sample as a new project:
@@ -463,14 +624,20 @@ buttons), **Reaction Test** (key and mouse events with arguments) and
 **Countdown** (InputBox, a Timer, and a Yes/No MsgBox), **Print Demo**
 (`Me.printForm()` and a two-page `Printer` document) and **Address Book**
 (two forms and a module: a list, a card shown modally to add or edit a
-contact, and the contacts saved in Documents so they are there next run).
+contact, and the contacts saved in Documents so they are there next run),
+**Analog Clock** (a PictureBox's Paint draws the face, a Timer refreshes
+it), **Tic-Tac-Toe** (Lines draw the grid inside a PictureBox board,
+nine Labels are the cells, a Shape frames the result) and **Resizable
+Notes** (resize the window: a Row toolbar stretches, the anchored notes
+grow, a Column keeps to the right edge, and Form_Resize reports the size).
 
 ## Panels
 
 - The **Project Explorer**, **Toolbox**, **Outline**, **Properties**,
   **Color Palette**, **Form Layout**, **Immediate**, **Watches** and
   **Object Browser** toolbar buttons show or
-  hide those panels; drag a panel's header to dock it elsewhere. **View ▸ Reset Layout**
+  hide those panels (**Locals** and **Call Stack** are in View in the title
+  menu, and open by themselves the first time the program stops); drag a panel's header to dock it elsewhere. **View ▸ Reset Layout**
   in the title menu restores the default arrangement. The arrangement is
   remembered across sessions.
 
@@ -482,10 +649,9 @@ contact, and the contacts saved in Documents so they are there next run).
   rename a draft (or pick Save from the title menu) to file it under
   `Documents/Wrench`.
 - The title menu (click the filename in the title bar) is Wrench's only
-  menu: New, Open, Save, rename, recent files, Revert, Format, View,
+  menu: New, Open, Save, rename, recent files, Revert, Debug, Format, View,
   Options, Print… and Print Setup…. Edits save automatically.
 
 ## Coming next
 
-Menus on your forms, containers you can draw into (and rows and columns
-that lay their controls out), and making a project into an app.
+Menus on your forms, control arrays, and making a project into an app.

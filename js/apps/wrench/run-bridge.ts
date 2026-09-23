@@ -188,6 +188,18 @@ export function mouseButton(
 
 /** An access-key chord's letter or digit (Alt+S → "s"), read from the
  *  physical key so a Mac's Option-composed character does not hide it. */
+/** An access key, Enter (Default) or Escape (Cancel) may activate a control
+ *  only when the control itself and every container around it is visible and
+ *  enabled. `reachable` is that ancestor check (a hidden or disabled GroupBox
+ *  or PictureBox). */
+export function canActivateControl(control: {
+  readonly visible: boolean;
+  readonly enabled: unknown;
+  readonly reachable: boolean;
+}): boolean {
+  return control.visible && control.enabled !== false && control.reachable;
+}
+
 export function accessKeyOf(sample: {
   readonly code: string;
   readonly alt: boolean;
@@ -279,4 +291,28 @@ export function msgBoxIcon(icon: unknown): string | null {
       `MsgBox.show: "${String(icon)}" is not an icon (use MsgBox.info, warning, error or question).`,
     );
   return glyph;
+}
+
+/** One part of the local date and time `ms` (epoch milliseconds) — the Now
+ *  class. Month and day count from 1; Weekday is VB6's: 1 = Sunday. */
+export function nowPart(part: string, ms: number): number {
+  const d = new Date(ms);
+  switch (part) {
+    case "year":
+      return d.getFullYear();
+    case "month":
+      return d.getMonth() + 1;
+    case "day":
+      return d.getDate();
+    case "weekday":
+      return d.getDay() + 1;
+    case "hour":
+      return d.getHours();
+    case "minute":
+      return d.getMinutes();
+    case "second":
+      return d.getSeconds();
+    default:
+      throw new Error(`Now has no member ${part}.`);
+  }
 }

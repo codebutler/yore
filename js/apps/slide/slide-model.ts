@@ -72,3 +72,24 @@ export function truncate(s: unknown, n: number): string {
   const str = String(s).replace(/\s+/g, " ").trim();
   return str.length > n ? str.slice(0, n - 1) + "…" : str;
 }
+
+const OBJECT_KIND_NAMES: Record<string, string> = {
+  text: "Text",
+  button: "Button",
+  image: "Image",
+  shape: "Shape",
+};
+
+// The History panel's name for one card object: "Button “Next”", "Shape".
+export function slideObjectName(object: { kind: string; label?: string }): string {
+  const kind = OBJECT_KIND_NAMES[object.kind] ?? "Object";
+  const label = object.kind === "button" ? truncate(object.label ?? "", 16) : "";
+  // A new button's label is "Button" — naming it twice says nothing.
+  return label && label !== kind ? `${kind} “${label}”` : kind;
+}
+
+// …and for a selection: the one object's name, or "3 objects".
+export function slideObjectsName(objects: readonly { kind: string; label?: string }[]): string {
+  if (objects.length === 1) return slideObjectName(objects[0]!);
+  return `${objects.length} objects`;
+}

@@ -86,3 +86,38 @@ describe("clipboard", () => {
     expect(duplicateControls(doc2(), []).ids).toEqual([]);
   });
 });
+
+describe("containers (F8)", () => {
+  function framed(): FormDoc {
+    let doc = addControl(blankForm(), "groupbox", {
+      rect: { x: 100, y: 50, width: 200, height: 150 },
+      id: "g",
+    }).doc;
+    doc = addControl(doc, "radio", { rect: { x: 10, y: 20 }, id: "r", parent: "g" }).doc;
+    return doc;
+  }
+
+  test("copying a container carries its children; the paste keeps them inside the copy", () => {
+    const doc = framed();
+    const payload = copyControls(doc, ["g"])!;
+    expect(payload.controls.map((c) => c.id)).toEqual(["g", "r"]);
+    const out = pasteControls(doc, payload);
+    expect(out.ids).toHaveLength(1);
+    const copy = out.doc.controls.find((c) => c.id === out.ids[0])!;
+    const kid = out.doc.controls.find((c) => c.parent === copy.id)!;
+    expect(kid).toMatchObject({ type: "radio", x: 10, y: 20 });
+    expect(kid.id).not.toBe("r");
+    // Cascaded one step so it is visible; the child did not move with it twice.
+    expect(copy.x).toBe(110);
+  });
+
+  test("a paste lands in the given container; duplicate stays in the original's", () => {
+    const doc = addControl(framed(), "button", { rect: { x: 350, y: 10 }, id: "b" }).doc;
+    const into = pasteControls(doc, copyControls(doc, ["b"])!, 10, new Set(), "g");
+    const pasted = into.doc.controls.find((c) => c.id === into.ids[0])!;
+    expect(pasted.parent).toBe("g");
+    expect(pasted.x + pasted.width).toBeLessThanOrEqual(200);
+    const dup = duplicateControls(doc, ["r"]);
+    expect(dup.doc.controls.find((c) => c.id === dup.ids[0])!.parent).toBe("g");
+  });
+});

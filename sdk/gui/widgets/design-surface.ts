@@ -2,11 +2,19 @@
 // document geometry belongs to the caller and changes only through proposals.
 import { effect, signal, untrack, root, type ReadSignal, type Signal } from "../reactive.ts";
 import {
+  absoluteRect,
   applyResize,
   clampMove,
+  clampSharedDelta,
+  dropTarget,
+  flowIndex,
+  flowInsertion,
   hitHandle,
+  hitItem,
+  isWithin,
   marqueeHits,
   onSurface,
+  parentsOf,
   snap,
   type DesignItem,
   type DesignSize,
@@ -47,6 +55,18 @@ type Gesture = {
   originals: DesignItem[];
   selection: string[];
   dragged: boolean;
+  /** A move's preview offset: the old parent's origin minus the drop
+   *  target's, so a proposal in the target's frame previews in the old one. */
+  shift: { x: number; y: number };
+  /** The container a create or move would land in (null = the surface), when
+   *  it differs from where the items are now: the drop highlight. */
+  target: string | null;
+  /** A create's frame origin (its container's surface position). */
+  frame: { x: number; y: number };
+  /** Over a flow container: where the drop lands (surface coordinates of
+   *  the insertion line), and where the dragged items would be. */
+  insertion?: DesignRect | null;
+  ghost?: DesignRect | null;
   operation:
     | { kind: "move" }
     | { kind: "resize"; handle: DesignHandle }
@@ -84,6 +104,15 @@ export class DesignSurface extends Box {
   #selection: Signal<string[]> = signal([]);
   #tool: DesignTool = { kind: "pointer" };
   #retained = new Map<DesignItem, Box>();
+  #contents = new Map<Box, Widget>();
+  /** A flow container's children sit in a row/column box over its content. */
+  #flowLayers = new Map<Box, Box>();
+  #wrappers = new Map<string, Box>();
+  /** Wrappers laid out in a flow now: one that leaves must be placed again. */
+  #inFlow = new Set<Box>();
+  #parents: Map<string, string | null> = new Map();
+  /** The items with flowed ones at their laid-out place (see #view). */
+  #viewCache: readonly DesignItem[] | null = null;
   #gridView = new Canvas().absolute().left(0).top(0).noPointer();
   #itemsView = new Box().absolute().inset(0);
   #chrome = new Box().absolute().inset(0).z(1).noPointer();
@@ -188,27 +217,93 @@ export class DesignSurface extends Box {
               if (!keep.has(item)) {
                 perfPhase("retire", () => wrapper.dispose());
                 this.#retained.delete(item);
+                this.#contents.delete(wrapper);
+                this.#flowLayers.delete(wrapper);
+                this.#inFlow.delete(wrapper);
               }
             }
-            const children = items.map((item) => {
+            const wrappers = new Map<string, Box>();
+            for (const item of items) {
               let wrapper = this.#retained.get(item);
               if (!wrapper) {
-                wrapper = perfPhase("content-factory", () =>
-                  root((dispose) =>
-                    new Box()
+                const made = perfPhase("content-factory", () =>
+                  root((dispose) => {
+                    const widget = content(item);
+                    const box = new Box()
                       .absolute()
-                      .child(content(item))
+                      .child(widget)
                       .onPointer((event) => {
                         this.#interactPress = event.phase === "down";
                       })
-                      .own(dispose),
-                  ),
+                      .own(dispose);
+                    return { box, widget };
+                  }),
                 );
+                wrapper = made.box;
                 this.#retained.set(item, wrapper);
+                this.#contents.set(wrapper, made.widget);
               }
-              return wrapper;
+              wrappers.set(item.id, wrapper);
+            }
+            // A child's wrapper sits in its container's wrapper, after the
+            // container's own content: it is drawn above it, clipped to it,
+            // and moves and hides with it.
+            const parents = parentsOf(items);
+            this.#parents = parents;
+            this.#wrappers = wrappers;
+            this.#viewCache = null;
+            // A flow container lays its children out in a row/column box
+            // above its own content: the toolkit's flex layout, not ours.
+            for (const item of items) {
+              const wrapper = wrappers.get(item.id)!;
+              if (!item.flow || !item.container) continue;
+              let layer = this.#flowLayers.get(wrapper);
+              if (!layer) {
+                layer = new Box().absolute().inset(0).boxBorder();
+                this.#flowLayers.set(wrapper, layer);
+              }
+              const flow = item.flow;
+              (flow.direction === "row" ? layer.flexRow() : layer.flexCol())
+                .items(flow.align)
+                .justify(flow.justify)
+                .gap(flow.gap)
+                .p(flow.padding);
+            }
+            const home = (item: DesignItem): Box => {
+              const up = parents.get(item.id) ?? null;
+              if (up === null) return this.#itemsView;
+              const wrapper = wrappers.get(up)!;
+              return this.#flowLayers.get(wrapper) ?? wrapper;
+            };
+            // Detach every wrapper that changes container first, so a swap
+            // (A into B, B out of A) never builds a momentary cycle.
+            for (const item of items) {
+              const wrapper = wrappers.get(item.id)!;
+              if (wrapper.parent && wrapper.parent !== home(item)) wrapper.parent.remove(wrapper);
+            }
+            const kids = new Map<string, Box[]>();
+            const top: Box[] = [];
+            for (const item of items) {
+              const up = parents.get(item.id) ?? null;
+              if (up === null) top.push(wrappers.get(item.id)!);
+              else kids.set(up, [...(kids.get(up) ?? []), wrappers.get(item.id)!]);
+            }
+            perfPhase("attach", () => {
+              this.#itemsView.replaceChildren(top);
+              for (const item of items) {
+                const wrapper = wrappers.get(item.id)!;
+                const inner = kids.get(item.id);
+                const layer =
+                  item.flow && item.container ? this.#flowLayers.get(wrapper) : undefined;
+                if (layer) {
+                  wrapper.replaceChildren([this.#contents.get(wrapper)!, layer]);
+                  layer.replaceChildren(inner ?? []);
+                  continue;
+                }
+                if (!inner && wrapper.childNodes.length <= 1) continue;
+                wrapper.replaceChildren([this.#contents.get(wrapper)!, ...(inner ?? [])]);
+              }
             });
-            perfPhase("attach", () => this.#itemsView.replaceChildren(children));
             this.#selection.set(
               this.#selection
                 .get()
@@ -273,6 +368,15 @@ export class DesignSurface extends Box {
    *  view numbering the items). While it is set, it receives every press;
    *  the caller maps positions to items itself. `null` removes it (the
    *  widget is disposed). */
+  /** Items as laid out. A child of a flow container carries the rectangle
+   *  its container measured, in that container's frame; every other item is
+   *  unchanged. An overlay that hit-tests or positions against the artboard
+   *  (tab order) uses this — a flowed child's stored x/y is not where it sits. */
+  placed(): readonly DesignItem[] {
+    this.#viewCache = null;
+    return this.#view();
+  }
+
   overlay(widget: Widget | null): this {
     if (this.#overlay === widget) return this;
     this.#overlay?.dispose();
@@ -281,18 +385,117 @@ export class DesignSurface extends Box {
     return this;
   }
 
-  #contains(item: DesignRect, x: number, y: number): boolean {
-    return x >= item.x && y >= item.y && x <= item.x + item.width && y <= item.y + item.height;
+  #contains(item: DesignItem, x: number, y: number): boolean {
+    const rect = this.#absolute(item);
+    return x >= rect.x && y >= rect.y && x <= rect.x + rect.width && y <= rect.y + rect.height;
   }
   #hit(x: number, y: number): DesignItem | undefined {
     // Ignore nonselectable content, including full-surface decoration layers.
-    return [...this.#items].reverse().find((item) => this.#contains(item, x, y) && onSurface(item));
+    // Nested items: the innermost, topmost one under the point.
+    const view = this.#view();
+    const hit = hitItem(view, x, y);
+    return hit && this.#items.find((item) => item.id === hit.id);
+  }
+  /** Whether the item's container lays it out (so its x/y mean nothing). */
+  #flowed(id: string): boolean {
+    const up = this.#parents.get(id) ?? null;
+    return up !== null && !!this.#items.find((item) => item.id === up)?.flow;
+  }
+  /** The items as laid out: a flowed item (and so everything inside it)
+   *  takes the place its row/column gave it, measured, in its container's
+   *  frame. A surface with no flow container is its items, unmeasured. */
+  #view(): readonly DesignItem[] {
+    if (this.#viewCache) return this.#viewCache;
+    const flowed = this.#items.filter((item) => this.#flowed(item.id));
+    if (!flowed.length) return (this.#viewCache = this.#items);
+    const place = new Map<string, DesignRect>();
+    for (const item of flowed) {
+      const box = this.#wrappers.get(item.id);
+      const parent = this.#wrappers.get(this.#parents.get(item.id)!);
+      if (!box || !parent || box.lifecycle !== "mounted") continue;
+      const at = box.measure();
+      const from = parent.measure();
+      // Not laid out yet: keep the stored rectangle rather than a 0×0.
+      if (at.width <= 0 && at.height <= 0) continue;
+      place.set(item.id, {
+        x: at.left - from.left,
+        y: at.top - from.top,
+        width: at.width,
+        height: at.height,
+      });
+    }
+    return (this.#viewCache = this.#items.map((item) => {
+      const rect = place.get(item.id);
+      return rect ? { ...item, ...rect } : item;
+    }));
+  }
+  #viewed(id: string): DesignItem | undefined {
+    return this.#view().find((item) => item.id === id);
+  }
+  /** The item's (previewed) rectangle in surface coordinates. */
+  #absolute(item: DesignItem): DesignRect {
+    if ((this.#parents.get(item.id) ?? null) === null) return this.#preview(item);
+    return absoluteRect(this.#view(), item.id, (i) => this.#preview(i), this.#parents) ?? item;
+  }
+  /** A container's frame: its own box, from its top-left; the surface's. */
+  #frameOf(id: string | null): DesignRect {
+    if (id === null) return this.#bounds();
+    const item = this.#viewed(id);
+    return item ? { x: 0, y: 0, width: item.width, height: item.height } : this.#bounds();
+  }
+  #originOf(id: string | null): { x: number; y: number } {
+    if (id === null) return { x: 0, y: 0 };
+    const rect = absoluteRect(this.#view(), id, (i) => i, this.#parents);
+    return rect ? { x: rect.x, y: rect.y } : { x: 0, y: 0 };
+  }
+  /** Where a drop at surface point (x, y) lands in flow container `id`:
+   *  the index among its children that are not moving, and the line. */
+  #flowDrop(
+    id: string,
+    x: number,
+    y: number,
+    moving: ReadonlySet<string>,
+  ): { index: number; line: DesignRect } | null {
+    const container = this.#viewed(id);
+    if (!container?.flow) return null;
+    const origin = this.#originOf(id);
+    const kids = this.#view().filter(
+      (item) => this.#parents.get(item.id) === id && !moving.has(item.id) && !item.hidden,
+    );
+    const index = flowIndex(kids, container.flow.direction, { x: x - origin.x, y: y - origin.y });
+    const line = flowInsertion(kids, container.flow, container, index);
+    return { index, line: { ...line, x: line.x + origin.x, y: line.y + origin.y } };
+  }
+  /** Hidden itself or inside something hidden. */
+  #shown(item: DesignItem): boolean {
+    for (let id: string | null = item.id; id !== null; id = this.#parents.get(id) ?? null)
+      if (this.#items.find((i) => i.id === id)?.hidden) return false;
+    return true;
   }
   #bounds(): DesignRect {
     return { x: 0, y: 0, ...this.#size };
   }
   #position(wrapper: Box, rect: DesignRect): void {
     wrapper.left(rect.x).top(rect.y).w(rect.width).h(rect.height);
+  }
+  /** A flowed child: in the row/column, sized by its flex (a fixed size
+   *  along the flow, or a share of the free space; stretched across it). */
+  #flowItem(
+    wrapper: Box,
+    rect: DesignRect,
+    flex: DesignItem["flex"],
+    direction: "row" | "column",
+  ): void {
+    const row = direction === "row";
+    const grow = flex?.grow ?? 0;
+    wrapper.relative().left("auto").top("auto").minW(0).minH(0);
+    if (grow > 0) wrapper.grow(grow);
+    else wrapper.flexNone();
+    const main = grow > 0 ? "auto" : row ? rect.width : rect.height;
+    const cross = flex?.stretch ? "auto" : row ? rect.height : rect.width;
+    wrapper.alignSelf(flex?.stretch ? "stretch" : "auto");
+    if (row) wrapper.w(main).h(cross);
+    else wrapper.w(cross).h(main);
   }
   #realize(): void {
     const interacting = this.#tool.kind === "interact";
@@ -313,16 +516,34 @@ export class DesignSurface extends Box {
           .pointerEvents(active ? "auto" : "none")
           .hidden(item.hidden === true),
       );
+      // A container clips what is drawn into it.
+      if (item.container) wrapper.overflow("hidden");
+      const up = this.#parents.get(item.id) ?? null;
+      const flow = up === null ? undefined : this.#items.find((i) => i.id === up)?.flow;
+      if (flow) {
+        this.#flowItem(wrapper, this.#preview(item), item.flex, flow.direction);
+        this.#inFlow.add(wrapper);
+        continue;
+      }
+      // Out of a Row/Column (onto the surface or into a frame): placed again.
+      if (this.#inFlow.delete(wrapper))
+        wrapper.absolute().flexNone().alignSelf("auto").minW("auto").minH("auto");
       this.#position(wrapper, this.#preview(item));
     }
+    this.#viewCache = null;
     this.#paintChrome();
   }
   #preview(item: DesignItem): DesignRect {
     const change = this.#gesture?.change;
     const original = this.#gesture?.originals.find((source) => source.id === item.id);
     if (change?.type === "resize" && change.id === item.id) return change;
+    const shift = this.#gesture?.shift ?? { x: 0, y: 0 };
     if (change?.type === "move" && original && change.ids.includes(item.id))
-      return { ...original, x: original.x + change.dx, y: original.y + change.dy };
+      return {
+        ...original,
+        x: original.x + change.dx - shift.x,
+        y: original.y + change.dy - shift.y,
+      };
     return item;
   }
   #paintChrome(): void {
@@ -332,10 +553,54 @@ export class DesignSurface extends Box {
     while (this.#chrome.childNodes.length) this.#chrome.childNodes[0].dispose();
     if (this.#tool.kind === "interact") return;
     const selected = this.#items.filter(
-      (item) => this.#selection.get().includes(item.id) && item.hidden !== true,
+      (item) => this.#selection.get().includes(item.id) && this.#shown(item),
     );
+    const gesture = this.#gesture;
+    if (gesture && gesture.target !== undefined && gesture.dragged && gesture.target !== null) {
+      // Where a create or move will land when it is not the items' own frame.
+      const item = this.#items.find((i) => i.id === gesture.target);
+      if (item) {
+        const rect = absoluteRect(this.#items, item.id, (i) => i, this.#parents) ?? item;
+        this.#chrome.child(
+          new Box()
+            .absolute()
+            .left(rect.x)
+            .top(rect.y)
+            .w(rect.width)
+            .h(rect.height)
+            .border(accentColor(), 2)
+            .noPointer(),
+        );
+      }
+    }
+    if (gesture?.insertion && gesture.dragged) {
+      const line = gesture.insertion;
+      this.#chrome.child(
+        new Box()
+          .absolute()
+          .left(line.x)
+          .top(line.y)
+          .w(line.width)
+          .h(line.height)
+          .bg(accentColor())
+          .noPointer(),
+      );
+    }
+    if (gesture?.ghost && gesture.dragged) {
+      const ghost = gesture.ghost;
+      this.#chrome.child(
+        new Box()
+          .absolute()
+          .left(ghost.x)
+          .top(ghost.y)
+          .w(ghost.width)
+          .h(ghost.height)
+          .border(accentColor(0.6), 1, "dashed")
+          .noPointer(),
+      );
+    }
     for (const item of selected) {
-      const rect = this.#preview(item);
+      const rect = this.#absolute(item);
       this.#chrome.child(
         new Box()
           .absolute()
@@ -361,12 +626,16 @@ export class DesignSurface extends Box {
           );
       }
     }
-    const gesture = this.#gesture;
     if (gesture?.operation.kind === "marquee" || gesture?.operation.kind === "create") {
       const change = gesture.change;
       if (change?.type === "create")
         this.#chrome.child(
-          new SelectionMarquee().frame(change.x, change.y, change.width, change.height),
+          new SelectionMarquee().frame(
+            change.x + gesture.frame.x,
+            change.y + gesture.frame.y,
+            change.width,
+            change.height,
+          ),
         );
     }
   }
@@ -407,17 +676,18 @@ export class DesignSurface extends Box {
       // scroller (a stack on an Artboard), a focus scroll would move the
       // surface under the pointer between the press and the gesture.
       this.focus(true);
+      this.#viewCache = null;
       const bounds = this.measure();
       const x = event.clientX - bounds.left,
         y = event.clientY - bounds.top;
       const selection = [...this.#selection.get()];
       const selected = this.#items.filter(
-        (item) => selection.includes(item.id) && item.hidden !== true,
+        (item) => selection.includes(item.id) && this.#shown(item),
       );
       const single = selected.length === 1 ? selected[0] : undefined;
       const handle =
         single && !single.locked && single.resizable !== false
-          ? hitHandle(single, x, y, event.pointerType === "touch" ? 12 : 5)
+          ? hitHandle(this.#absolute(single), x, y, event.pointerType === "touch" ? 12 : 5)
           : null;
       let operation: Gesture["operation"];
       if (this.#tool.kind === "create") operation = { kind: "create", token: this.#tool.token };
@@ -442,18 +712,34 @@ export class DesignSurface extends Box {
           operation = { kind: "marquee" };
         }
       }
+      const moving = this.#items.filter(
+        (item) => this.#selection.get().includes(item.id) && !item.locked && onSurface(item),
+      );
+      // A container moving carries its children: a selected child of a
+      // moving container is not moved twice.
+      const originals = moving.filter(
+        (item) =>
+          !moving.some(
+            (other) => other.id !== item.id && isWithin(this.#parents, item.id, other.id),
+          ),
+      );
+      // A create lands in the innermost container under the press.
+      const into =
+        operation.kind === "create" ? (dropTarget(this.#view(), x, y)?.id ?? null) : null;
       this.#gesture = {
         pointer: event.pointerId,
         origin: { x, y },
         left: bounds.left,
         top: bounds.top,
-        originals: this.#items
-          .filter(
-            (item) => this.#selection.get().includes(item.id) && !item.locked && onSurface(item),
-          )
-          .map((item) => ({ ...item })),
+        // Flowed items start where their row/column laid them out.
+        originals: (operation.kind === "resize" ? moving : originals).map((item) => ({
+          ...(this.#viewed(item.id) ?? item),
+        })),
         selection: event.modifiers.shift ? selection : [],
         dragged: false,
+        shift: { x: 0, y: 0 },
+        target: into,
+        frame: this.#originOf(into),
         operation,
       };
       this.#capture.capturePointer(event.pointerId);
@@ -475,22 +761,97 @@ export class DesignSurface extends Box {
     const operation = gesture.operation;
     if (operation.kind === "move" && gesture.originals.length) {
       const anchor = gesture.originals[0];
-      const moved = clampMove(
-        gesture.originals,
-        dx ? snap(anchor.x + dx, grid) - anchor.x : 0,
-        dy ? snap(anchor.y + dy, grid) - anchor.y : 0,
-        this.#bounds(),
+      // Items that share a container may leave it: the innermost container
+      // under the pointer that is not moving becomes their parent, and the
+      // proposal is in its frame. A selection across containers keeps each
+      // item in its own parent, and the delta is one each of those frames allows.
+      const from = this.#parents.get(anchor.id) ?? null;
+      const shared = gesture.originals.every(
+        (item) => (this.#parents.get(item.id) ?? null) === from,
       );
-      gesture.change = {
-        type: "move",
-        ids: gesture.originals.map((item) => item.id),
-        dx: moved[0].x - anchor.x,
-        dy: moved[0].y - anchor.y,
-      };
+      if (!shared) {
+        // Each item stays in its own frame. One parent-bounds clamp would
+        // treat unrelated coordinates as a single group and freeze the drag.
+        const proposedX = dx ? snap(anchor.x + dx, grid) - anchor.x : 0;
+        const proposedY = dy ? snap(anchor.y + dy, grid) - anchor.y : 0;
+        const clamped = clampSharedDelta(
+          gesture.originals.map((item) => ({
+            item,
+            bounds: this.#frameOf(this.#parents.get(item.id) ?? null),
+          })),
+          proposedX,
+          proposedY,
+        );
+        gesture.insertion = null;
+        gesture.ghost = null;
+        gesture.shift = { x: 0, y: 0 };
+        gesture.target = null;
+        gesture.change = {
+          type: "move",
+          ids: gesture.originals.map((item) => item.id),
+          dx: clamped.dx,
+          dy: clamped.dy,
+        };
+      } else {
+        const px = gesture.origin.x + dx,
+          py = gesture.origin.y + dy;
+        const movingIds = new Set(gesture.originals.map((item) => item.id));
+        const over = dropTarget(this.#view(), px, py, movingIds)?.id ?? null;
+        const drop = over === null ? null : this.#flowDrop(over, px, py, movingIds);
+        gesture.insertion = drop?.line ?? null;
+        gesture.ghost = null;
+        if (drop) {
+          // Into (or within) a row/column: a place among its children. The
+          // items stay put until the drop; a dashed box follows the pointer.
+          const start = absoluteRect(this.#view(), anchor.id, (i) => i, this.#parents) ?? anchor;
+          gesture.ghost = { ...start, x: start.x + dx, y: start.y + dy };
+          gesture.shift = { x: 0, y: 0 };
+          gesture.target = over;
+          gesture.change = {
+            type: "move",
+            ids: gesture.originals.map((item) => item.id),
+            dx: 0,
+            dy: 0,
+            parent: over,
+            index: drop.index,
+          };
+          this.#realize();
+          return this.#finish(event, gesture, operation);
+        }
+        const old = this.#originOf(from);
+        const next = this.#originOf(over);
+        const shift = { x: next.x - old.x, y: next.y - old.y };
+        const framed = gesture.originals.map((item) => ({
+          ...item,
+          x: item.x - shift.x,
+          y: item.y - shift.y,
+        }));
+        const start = framed[0]!;
+        const moved = clampMove(
+          framed,
+          dx || over !== from ? snap(start.x + dx, grid) - start.x : 0,
+          dy || over !== from ? snap(start.y + dy, grid) - start.y : 0,
+          this.#frameOf(over),
+        );
+        gesture.shift = { x: -shift.x, y: -shift.y };
+        gesture.target = over !== from ? over : null;
+        gesture.change = {
+          type: "move",
+          ids: gesture.originals.map((item) => item.id),
+          dx: moved[0].x - anchor.x,
+          dy: moved[0].y - anchor.y,
+          ...(over !== from ? { parent: over } : {}),
+          // Out of a row/column: where each lands, since its stored x/y never
+          // said where it was laid out.
+          ...(over !== from && this.#flowed(anchor.id)
+            ? { positions: moved.map((item) => ({ id: item.id, x: item.x, y: item.y })) }
+            : {}),
+        };
+      }
     } else if (operation.kind === "resize" && gesture.originals[0]) {
       const rect = applyResize(operation.handle, gesture.originals[0], dx, dy, {
         min: this.#minimum,
-        bounds: this.#bounds(),
+        bounds: this.#frameOf(this.#parents.get(gesture.originals[0].id) ?? null),
         snap: grid,
       });
       gesture.change = {
@@ -502,10 +863,15 @@ export class DesignSurface extends Box {
         height: rect.height,
       };
     } else if (operation.kind === "create" || operation.kind === "marquee") {
-      const x1 = Math.max(0, Math.min(this.#size.width, snap(gesture.origin.x, grid)));
-      const y1 = Math.max(0, Math.min(this.#size.height, snap(gesture.origin.y, grid)));
-      const x2 = Math.max(0, Math.min(this.#size.width, snap(gesture.origin.x + dx, grid)));
-      const y2 = Math.max(0, Math.min(this.#size.height, snap(gesture.origin.y + dy, grid)));
+      // In the frame of the container the create lands in (the surface for a
+      // marquee, and for any flat surface).
+      const frame = this.#frameOf(gesture.target);
+      const ox = gesture.frame.x,
+        oy = gesture.frame.y;
+      const x1 = Math.max(0, Math.min(frame.width, snap(gesture.origin.x - ox, grid)));
+      const y1 = Math.max(0, Math.min(frame.height, snap(gesture.origin.y - oy, grid)));
+      const x2 = Math.max(0, Math.min(frame.width, snap(gesture.origin.x - ox + dx, grid)));
+      const y2 = Math.max(0, Math.min(frame.height, snap(gesture.origin.y - oy + dy, grid)));
       gesture.change = {
         type: "create",
         token: operation.kind === "create" ? operation.token : "",
@@ -513,29 +879,42 @@ export class DesignSurface extends Box {
         y: Math.min(y1, y2),
         width:
           operation.kind === "create" && gesture.dragged
-            ? Math.min(
-                this.#size.width - Math.min(x1, x2),
-                Math.max(this.#minimum, Math.abs(x2 - x1)),
-              )
+            ? Math.min(frame.width - Math.min(x1, x2), Math.max(this.#minimum, Math.abs(x2 - x1)))
             : Math.abs(x2 - x1),
         height:
           operation.kind === "create" && gesture.dragged
-            ? Math.min(
-                this.#size.height - Math.min(y1, y2),
-                Math.max(this.#minimum, Math.abs(y2 - y1)),
-              )
+            ? Math.min(frame.height - Math.min(y1, y2), Math.max(this.#minimum, Math.abs(y2 - y1)))
             : Math.abs(y2 - y1),
         dragged: gesture.dragged,
+        ...(gesture.target !== null ? { parent: gesture.target } : {}),
       };
+      if (operation.kind === "create" && gesture.target !== null) {
+        const drop = this.#flowDrop(
+          gesture.target,
+          gesture.origin.x + dx,
+          gesture.origin.y + dy,
+          new Set(),
+        );
+        gesture.insertion = drop?.line ?? null;
+        if (drop) gesture.change = { ...gesture.change, index: drop.index };
+      }
       if (operation.kind === "marquee")
         this.#selection.set([
           ...new Set([
             ...gesture.selection,
-            ...marqueeHits(this.#items, gesture.change).map((item) => item.id),
+            // The marquee sweeps the surface's own items; what is inside a
+            // container is reached by clicking it.
+            ...marqueeHits(
+              this.#items.filter((item) => (this.#parents.get(item.id) ?? null) === null),
+              gesture.change,
+            ).map((item) => item.id),
           ]),
         ]);
     }
     this.#realize();
+    return this.#finish(event, gesture, operation);
+  }
+  #finish(event: PointerSample, gesture: Gesture, operation: Gesture["operation"]) {
     if (event.phase === "up") {
       const change = gesture.change;
       this.#gesture = null;

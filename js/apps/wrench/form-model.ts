@@ -20,6 +20,7 @@
 
 import { controlType, CONTROL_TYPES } from "./controls/registry.ts";
 import { PRELUDE_CLASS_NAMES } from "./object-model.ts";
+import { anchoredRect, flowOf, parseAnchor, type FlowProps } from "./layout.ts";
 
 /** 2: frame fields (borderStyle, controlBox, minButton, maxButton). 1 is still
  *  read: it carried `resizable` instead, and an older Wrench would treat a
@@ -104,6 +105,10 @@ export interface ControlSpec {
   /** Design time only: not drawn on the designer and not selectable there
    *  (the Outline's eye). The run-time `visible` property is separate. */
   readonly hidden?: boolean;
+  /** The container control (GroupBox, PictureBox) this one sits in, on the
+   *  same form. x/y are then relative to that control's top-left, and it
+   *  moves, hides and disables with it. Absent = the form itself. */
+  readonly parent?: string;
   readonly props: Readonly<Record<string, PropValue>>;
 }
 
@@ -277,13 +282,220 @@ export function renameControl(
 
 // ── Geometry helpers ──────────────────────────────────────────────────────
 
-function clampRect(rect: Rect, type: string, form: FormSpec): Rect {
+/** Keeps a control inside its frame (`bounds`: its container's size, or
+ *  the form's) and at least its type's minimum size. */
+function clampRect(rect: Rect, type: string, bounds: Size): Rect {
   const min = controlType(type).minSize;
-  const width = Math.max(min.width, Math.min(rect.width, form.width));
-  const height = Math.max(min.height, Math.min(rect.height, form.height));
-  const x = Math.max(0, Math.min(rect.x, form.width - width));
-  const y = Math.max(0, Math.min(rect.y, form.height - height));
+  const width = Math.max(min.width, Math.min(rect.width, bounds.width));
+  const height = Math.max(min.height, Math.min(rect.height, bounds.height));
+  const x = Math.max(0, Math.min(rect.x, bounds.width - width));
+  const y = Math.max(0, Math.min(rect.y, bounds.height - height));
   return { x, y, width, height };
+}
+
+export interface Size {
+  readonly width: number;
+  readonly height: number;
+}
+
+// ── Containers ────────────────────────────────────────────────────────────
+
+/** Whether controls of this type can hold others. */
+export function isContainerType(type: string): boolean {
+  return controlType(type).container === true;
+}
+
+/** Each control's container id, or null for the form: a parent that is
+ *  missing, not a container, itself, or part of a cycle is the form. */
+export function parentMap(controls: readonly ControlSpec[]): Map<string, string | null> {
+  const byId = new Map(controls.map((c) => [c.id, c]));
+  const parent = new Map<string, string | null>();
+  for (const c of controls) {
+    const up = c.parent === undefined ? undefined : byId.get(c.parent);
+    parent.set(c.id, up && up.id !== c.id && isContainerType(up.type) ? up.id : null);
+  }
+  liftCycles(controls, parent);
+  return parent;
+}
+
+/** A Row's or Column's layout; null for any other control. */
+export function flowOfControl(control: ControlSpec | undefined): FlowProps | null {
+  const direction = control ? controlType(control.type).flow : undefined;
+  return control && direction ? flowOf(direction, control.props) : null;
+}
+
+/** Whether the control's container lays it out (a Row or Column), so its
+ *  Left/Top mean nothing and anchors do not apply. */
+export function isFlowed(doc: FormDoc, id: string): boolean {
+  const parent = parentOf(doc, id);
+  return parent !== null && flowOfControl(controlById(doc, parent)) !== null;
+}
+
+/** The container `parent` (null = the form) went from `was` to `now`: move
+ *  and size its anchored children to match, and — for each child container
+ *  whose size changed — its children too. Flowed children are the Row's or
+ *  Column's to lay out. */
+function reanchor(controls: ControlSpec[], parent: string | null, was: Size, now: Size): void {
+  if (was.width === now.width && was.height === now.height) return;
+  const parents = parentMap(controls);
+  const container = parent === null ? undefined : controls.find((c) => c.id === parent);
+  if (container && flowOfControl(container)) return;
+  controls.forEach((c, i) => {
+    if ((parents.get(c.id) ?? null) !== parent) return;
+    const min = controlType(c.type).minSize;
+    const next = anchoredRect(c, parseAnchor(c.props.anchor ?? null), was, now, min);
+    if (sameRect(next, c)) return;
+    controls[i] = { ...c, ...next };
+    if (isContainerType(c.type))
+      reanchor(controls, c.id, c, { width: next.width, height: next.height });
+  });
+}
+
+/** The control's container id, or null (the form). */
+export function parentOf(doc: FormDoc, id: string): string | null {
+  return parentMap(doc.controls).get(id) ?? null;
+}
+
+/** The ids given plus everything inside them, at any depth, in z-order. */
+export function withDescendants(controls: readonly ControlSpec[], ids: Iterable<string>): string[] {
+  const parents = parentMap(controls);
+  const wanted = new Set(ids);
+  const inside = (id: string): boolean => {
+    for (let at: string | null = id; at !== null; at = parents.get(at) ?? null)
+      if (wanted.has(at)) return true;
+    return false;
+  };
+  return controls.filter((c) => inside(c.id)).map((c) => c.id);
+}
+
+/** Before project version 4 a GroupBox was only drawn: the controls over it
+ *  were not its children (all sat on the form). An old file adopts them, so
+ *  it opens looking the same and behaving as it was drawn: a control lies
+ *  inside the topmost container beneath it (earlier in z-order) that wholly
+ *  holds its rectangle, with its x/y made relative to that container. */
+export function adoptIntoFrames(doc: FormDoc): FormDoc {
+  const cs = doc.controls;
+  if (cs.some((c) => c.parent !== undefined) || !cs.some((c) => isContainerType(c.type)))
+    return doc;
+  const holds = (outer: ControlSpec, inner: ControlSpec) =>
+    inner.x >= outer.x &&
+    inner.y >= outer.y &&
+    inner.x + inner.width <= outer.x + outer.width &&
+    inner.y + inner.height <= outer.y + outer.height;
+  let changed = false;
+  const controls = cs.map((c, i) => {
+    let host: ControlSpec | undefined;
+    for (let j = i - 1; j >= 0 && !host; j--)
+      if (isContainerType(cs[j]!.type) && holds(cs[j]!, c)) host = cs[j];
+    if (!host) return c;
+    changed = true;
+    return { ...c, x: c.x - host.x, y: c.y - host.y, parent: host.id };
+  });
+  return changed ? { ...doc, controls } : doc;
+}
+
+/** The other controls of `control`'s type that share one exclusive boolean
+ *  with it: the whole form's, or (`"container"`) its container's. */
+export function exclusivePeers(
+  doc: FormDoc,
+  control: ControlSpec,
+  scope: boolean | "container",
+): ControlSpec[] {
+  const parents = parentMap(doc.controls);
+  const home = parents.get(control.id) ?? null;
+  return doc.controls.filter(
+    (other) =>
+      other.type === control.type &&
+      other.id !== control.id &&
+      (scope !== "container" || (parents.get(other.id) ?? null) === home),
+  );
+}
+
+/** Controls that just arrived in a container (a drop, a paste) keep the
+ *  container's set of exclusive options intact: an arriving RadioButton
+ *  whose Value is True lets go when one already there holds it. */
+export function settleExclusive(doc: FormDoc, arrived: readonly string[]): FormDoc {
+  let out = doc;
+  const moved = new Set(arrived);
+  for (const id of arrived) {
+    const control = controlById(out, id);
+    if (!control) continue;
+    for (const spec of controlType(control.type).props) {
+      if (spec.exclusive !== "container" || control.props[spec.key] !== true) continue;
+      const held = exclusivePeers(out, control, "container").some(
+        (peer) => !moved.has(peer.id) && peer.props[spec.key] === true,
+      );
+      if (held) out = setProp(out, id, spec.key, false);
+    }
+  }
+  return out;
+}
+
+/** The size a control is clamped to: its container's, or the form's. */
+export function frameSize(doc: FormDoc, parent: string | null): Size {
+  const container = parent === null ? undefined : controlById(doc, parent);
+  return container ?? doc.form;
+}
+
+/** The control's rectangle in form coordinates. */
+export function absoluteRect(doc: FormDoc, id: string): Rect | null {
+  const parents = parentMap(doc.controls);
+  const own = controlById(doc, id);
+  if (!own) return null;
+  let x = own.x,
+    y = own.y;
+  for (let up = parents.get(id) ?? null; up !== null; up = parents.get(up) ?? null) {
+    const c = controlById(doc, up)!;
+    x += c.x;
+    y += c.y;
+  }
+  return { x, y, width: own.width, height: own.height };
+}
+
+/** Pull every direct child of `container` back inside its (new) size. */
+function clampChildren(controls: ControlSpec[], doc: FormDoc, container: string): void {
+  const parents = parentMap(controls);
+  const bounds = controls.find((c) => c.id === container);
+  if (!bounds) return;
+  controls.forEach((c, i) => {
+    if (parents.get(c.id) !== container) return;
+    const rect = clampRect(c, c.type, bounds);
+    if (!sameRect(rect, c)) controls[i] = { ...c, ...rect };
+  });
+}
+
+/** Move controls into `parent` (null = the form), shifting each by dx/dy
+ *  in the new frame (the DesignSurface's reparent proposal), clamped there.
+ *  A parent that is not a container, or is inside one of the controls, is
+ *  refused (the document comes back unchanged). */
+export function reparentControls(
+  doc: FormDoc,
+  ids: readonly string[],
+  parent: string | null,
+  dx = 0,
+  dy = 0,
+): FormDoc {
+  if (!ids.length) return doc;
+  if (parent !== null) {
+    const container = controlById(doc, parent);
+    if (!container || !isContainerType(container.type)) return doc;
+    if (withDescendants(doc.controls, ids).includes(parent)) return doc;
+  }
+  const bounds = frameSize(doc, parent);
+  const wanted = new Set(ids);
+  let changed = false;
+  const controls = doc.controls.map((c) => {
+    if (!wanted.has(c.id)) return c;
+    const rect = clampRect({ ...c, x: c.x + dx, y: c.y + dy }, c.type, bounds);
+    const { parent: _was, ...rest } = c;
+    const next: ControlSpec = parent === null ? { ...rest, ...rect } : { ...rest, ...rect, parent };
+    if (sameRect(rect, c) && (c.parent ?? null) === parent) return c;
+    changed = true;
+    return next;
+  });
+  if (!changed) return doc;
+  // Land on top of the new container's other children.
+  return settleExclusive(bringToFront({ ...doc, controls }, ids), ids);
 }
 
 function sameRect(a: Rect, b: Rect): boolean {
@@ -343,6 +555,9 @@ export interface AddControlOptions {
   /** Omit width/height (a click-to-place) to take the type's default size. */
   readonly rect: { x: number; y: number; width?: number; height?: number };
   readonly id?: string;
+  /** The container it is drawn into (null/absent = the form); `rect` is in
+   *  that container's frame. */
+  readonly parent?: string | null;
   /** Names other forms and modules of the project already use. */
   readonly taken?: Iterable<string>;
 }
@@ -357,6 +572,8 @@ export function addControl(
 ): { doc: FormDoc; control: ControlSpec } {
   const kind = controlType(type);
   const name = nextName(type, doc.controls, options.taken);
+  const into = options.parent ? controlById(doc, options.parent) : undefined;
+  const parent = into && isContainerType(into.type) ? into.id : null;
   const rect = clampRect(
     {
       x: options.rect.x,
@@ -365,7 +582,7 @@ export function addControl(
       height: options.rect.height ?? kind.defaultSize.height,
     },
     type,
-    doc.form,
+    frameSize(doc, parent),
   );
   const control: ControlSpec = {
     id: options.id ?? newControlId(),
@@ -373,6 +590,7 @@ export function addControl(
     name,
     ...rect,
     tabIndex: doc.controls.length,
+    ...(parent ? { parent } : {}),
     props: kind.defaultProps(name),
   };
   return { doc: { ...doc, controls: [...doc.controls, control] }, control };
@@ -386,10 +604,12 @@ export function moveControls(
 ): FormDoc {
   if ((!dx && !dy) || !ids.length) return doc;
   const wanted = new Set(ids);
+  const parents = parentMap(doc.controls);
   let changed = false;
   const controls = doc.controls.map((c) => {
     if (!wanted.has(c.id)) return c;
-    const rect = clampRect({ ...c, x: c.x + dx, y: c.y + dy }, c.type, doc.form);
+    const bounds = frameSize(doc, parents.get(c.id) ?? null);
+    const rect = clampRect({ ...c, x: c.x + dx, y: c.y + dy }, c.type, bounds);
     if (sameRect(rect, c)) return c;
     changed = true;
     return { ...c, ...rect };
@@ -397,15 +617,25 @@ export function moveControls(
   return changed ? { ...doc, controls } : doc;
 }
 
+/** A container that shrinks pulls its children back inside, as the form does. */
 export function resizeControl(doc: FormDoc, id: string, rect: Rect): FormDoc {
-  return mapControl(doc, id, (c) => {
-    const next = clampRect(rect, c.type, doc.form);
-    return sameRect(next, c) ? c : { ...c, ...next };
+  const next = mapControl(doc, id, (c) => {
+    const clamped = clampRect(rect, c.type, frameSize(doc, parentOf(doc, c.id)));
+    return sameRect(clamped, c) ? c : { ...c, ...clamped };
   });
+  if (next === doc) return doc;
+  const controls = [...next.controls];
+  const before = controlById(doc, id)!;
+  const after = controlById(next, id)!;
+  // Anchored children follow the container's edges (WinForms' designer).
+  reanchor(controls, id, before, after);
+  clampChildren(controls, next, id);
+  return { ...next, controls };
 }
 
+/** Deleting a container deletes everything inside it. */
 export function deleteControls(doc: FormDoc, ids: readonly string[]): FormDoc {
-  const wanted = new Set(ids);
+  const wanted = new Set(withDescendants(doc.controls, ids));
   const controls = doc.controls.filter((c) => !wanted.has(c.id));
   if (controls.length === doc.controls.length) return doc;
   // tabIndex stays dense so a later control keeps its keyboard order.
@@ -439,7 +669,14 @@ export function setFormProp<K extends FormPropKey>(
   if (doc.form[key] === next) return doc;
   const form = { ...doc.form, [key]: next };
   if (key !== "width" && key !== "height") return { ...doc, form };
-  const controls = doc.controls.map((c) => {
+  // Anchored controls follow the form's edges, then everything is pulled
+  // back inside.
+  const anchored = [...doc.controls];
+  reanchor(anchored, null, doc.form, form);
+  const parents = parentMap(doc.controls);
+  const controls = anchored.map((c) => {
+    // Children stay in their container's frame.
+    if (parents.get(c.id) !== null) return c;
     const rect = clampRect(c, c.type, form);
     return sameRect(rect, c) ? c : { ...c, ...rect };
   });
@@ -452,29 +689,55 @@ export function setCode(doc: FormDoc, code: string): FormDoc {
 
 // ── Z-order ───────────────────────────────────────────────────────────────
 // Array order is z-order (last = frontmost). TabIndex is independent of it,
-// as in VB6, so neither operation touches it.
+// as in VB6, so neither operation touches it. Z-order is per container: a
+// control's stack is its siblings (the controls with the same parent), so
+// every operation below reorders among siblings only.
 
-/** Moves the controls so they sit at `index` in the stack of the controls
- *  that are NOT moving, keeping their relative order. Out-of-range indexes
- *  clamp to the bottom (0) or top (the rest's length). */
+/** Moves the controls so they sit at `index` in their container's stack of
+ *  the siblings that are NOT moving, keeping their relative order. The
+ *  controls should share a container (the first one's is used). Out-of-range
+ *  indexes clamp to the bottom (0) or top (the siblings' count). */
 export function placeInStack(doc: FormDoc, ids: readonly string[], index: number): FormDoc {
   const wanted = new Set(ids);
   const moving = doc.controls.filter((c) => wanted.has(c.id));
   if (!moving.length) return doc;
+  const parents = parentMap(doc.controls);
+  const home = parents.get(moving[0]!.id) ?? null;
   const rest = doc.controls.filter((c) => !wanted.has(c.id));
-  const at = Math.max(0, Math.min(rest.length, Math.trunc(index)));
-  const controls = [...rest.slice(0, at), ...moving, ...rest.slice(at)];
+  const siblings = rest.filter((c) => (parents.get(c.id) ?? null) === home);
+  const at = Math.max(0, Math.min(siblings.length, Math.trunc(index)));
+  // Before the sibling now at `at`, or just after the last one (or at the
+  // very end when there is none).
+  const pivot =
+    at < siblings.length
+      ? rest.indexOf(siblings[at]!)
+      : siblings.length
+        ? rest.indexOf(siblings[siblings.length - 1]!) + 1
+        : rest.length;
+  const controls = [...rest.slice(0, pivot), ...moving, ...rest.slice(pivot)];
   return controls.every((c, i) => c === doc.controls[i]) ? doc : { ...doc, controls };
 }
 
-/** Moves the controls to the top of the stack, keeping their relative order. */
-export function bringToFront(doc: FormDoc, ids: readonly string[]): FormDoc {
-  return placeInStack(doc, ids, doc.controls.length);
+/** Each container's selected controls, in the order met. */
+function byContainer(doc: FormDoc, ids: readonly string[]): string[][] {
+  const parents = parentMap(doc.controls);
+  const groups = new Map<string | null, string[]>();
+  for (const c of doc.controls)
+    if (ids.includes(c.id)) {
+      const key = parents.get(c.id) ?? null;
+      groups.set(key, [...(groups.get(key) ?? []), c.id]);
+    }
+  return [...groups.values()];
 }
 
-/** Moves the controls to the bottom of the stack, keeping their relative order. */
+/** Moves the controls to the top of their containers' stacks. */
+export function bringToFront(doc: FormDoc, ids: readonly string[]): FormDoc {
+  return byContainer(doc, ids).reduce((d, group) => placeInStack(d, group, Infinity), doc);
+}
+
+/** Moves the controls to the bottom of their containers' stacks. */
 export function sendToBack(doc: FormDoc, ids: readonly string[]): FormDoc {
-  return placeInStack(doc, ids, 0);
+  return byContainer(doc, ids).reduce((d, group) => placeInStack(d, group, 0), doc);
 }
 
 // ── Design-time flags (the Outline's lock and eye) ────────────────────────
@@ -495,6 +758,22 @@ export function isLocked(doc: FormDoc, control: ControlSpec): boolean {
 }
 
 // ── Outline ───────────────────────────────────────────────────────────────
+
+/** A cycle (A in B, B in A) has no root: lift the first member it reaches. */
+function liftCycles(controls: readonly ControlSpec[], parent: Map<string, string | null>): void {
+  for (const control of controls) {
+    const seen = new Set<string>([control.id]);
+    let cursor = parent.get(control.id) ?? null;
+    while (cursor !== null) {
+      if (seen.has(cursor)) {
+        parent.set(control.id, null);
+        break;
+      }
+      seen.add(cursor);
+      cursor = parent.get(cursor) ?? null;
+    }
+  }
+}
 
 export interface OutlineEntry {
   readonly control: ControlSpec;
@@ -517,19 +796,7 @@ export function outlineTree(
     if (up !== null && (!byId.has(up) || up === control.id)) up = null;
     parent.set(control.id, up);
   }
-  // A cycle (A in B, B in A) has no root: lift the first member it reaches.
-  for (const control of controls) {
-    const seen = new Set<string>([control.id]);
-    let cursor = parent.get(control.id) ?? null;
-    while (cursor !== null) {
-      if (seen.has(cursor)) {
-        parent.set(control.id, null);
-        break;
-      }
-      seen.add(cursor);
-      cursor = parent.get(cursor) ?? null;
-    }
-  }
+  liftCycles(controls, parent);
   const build = (container: string | null): OutlineEntry[] =>
     controls
       .filter((c) => parent.get(c.id) === container)
@@ -545,6 +812,7 @@ export function applyRects(
   rects: readonly ({ readonly id: string } & Rect)[],
 ): FormDoc {
   const byId = new Map(rects.map((r) => [r.id, r]));
+  const parents = parentMap(doc.controls);
   let changed = false;
   const controls = doc.controls.map((c) => {
     const r = byId.get(c.id);
@@ -557,7 +825,7 @@ export function applyRects(
         height: Math.round(r.height),
       },
       c.type,
-      doc.form,
+      frameSize(doc, parents.get(c.id) ?? null),
     );
     if (sameRect(rect, c)) return c;
     changed = true;
@@ -623,6 +891,7 @@ export function formRecord(doc: FormDoc): Record<string, unknown> {
       // Written only when set, so a project that never used them is unchanged.
       ...(c.locked ? { locked: true } : {}),
       ...(c.hidden ? { hidden: true } : {}),
+      ...(c.parent ? { parent: c.parent } : {}),
       props: orderedProps(c.props),
     })),
     code: doc.code,
@@ -692,6 +961,7 @@ function parseControl(raw: unknown, index: number): ControlSpec {
     tabIndex: typeof raw.tabIndex === "number" ? raw.tabIndex : index,
     ...(raw.locked === true ? { locked: true } : {}),
     ...(raw.hidden === true ? { hidden: true } : {}),
+    ...(typeof raw.parent === "string" ? { parent: raw.parent } : {}),
     props: { ...kind.defaultProps(name), ...props },
   };
 }
@@ -750,12 +1020,20 @@ export function parseFormRecord(raw: Record<string, unknown>, at = ""): FormDoc 
     throw new FormParseError(`form.name "${form.name}" is not a valid name.`);
   const rawControls = raw.controls ?? [];
   if (!Array.isArray(rawControls)) throw new FormParseError("controls must be an array.");
-  const controls = rawControls.map(parseControl);
+  const parsed = rawControls.map(parseControl);
   const ids = new Set<string>();
-  for (const c of controls) {
+  for (const c of parsed) {
     if (ids.has(c.id)) throw new FormParseError(`Duplicate control id "${c.id}".`);
     ids.add(c.id);
   }
+  // A parent that is not a container on this form (or makes a cycle) is
+  // dropped: the control sits on the form, where its x/y put it.
+  const parents = parentMap(parsed);
+  const controls = parsed.map((c) => {
+    if (c.parent === undefined || parents.get(c.id) === c.parent) return c;
+    const { parent: _dropped, ...rest } = c;
+    return rest;
+  });
   const code = raw.code === undefined ? defaultCode(form.name) : str(raw.code, "code");
   return { version: FORM_VERSION, form, controls, code };
 }

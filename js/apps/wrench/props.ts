@@ -31,7 +31,13 @@ import {
   type ControlSpec,
   type FormDoc,
   type ProjectNames,
+  controlById,
+  exclusivePeers,
+  flowOfControl,
+  isFlowed,
+  parentOf,
 } from "./form-model.ts";
+import { ANCHOR_OPTIONS, DEFAULT_ANCHOR, flowedSizeKeys, sizingOf } from "./layout.ts";
 
 /** The form's own rows. Its name is read-only until the Code tab (F4) can
  *  rename the `class Form1 is Form` shell to match. */
@@ -137,6 +143,49 @@ function selectedControls(doc: FormDoc, ids: readonly string[]): ControlSpec[] {
   return doc.controls.filter((c) => ids.includes(c.id));
 }
 
+// ── Placement rows (F8) ─────────────────────────────────────────────────
+// A control in a Row or Column is laid out by it: Left/Top are read-only,
+// Width/Height only count along what its Sizing keeps fixed, and it gets
+// Sizing and Weight. Every other visual control gets Anchor.
+
+const SIZING_SPEC: PropSpec = {
+  key: "sizing",
+  label: "Sizing",
+  kind: "enum",
+  description:
+    "How the Row or Column sizes this control: Fixed keeps its Width (in a Row) or Height (in a Column); Fill takes the free space and stretches across; Grow takes a Weight share of the free space.",
+  options: [
+    { value: "fixed", label: "Fixed" },
+    { value: "fill", label: "Fill" },
+    { value: "grow", label: "Grow" },
+  ],
+};
+const WEIGHT_SPEC: PropSpec = {
+  key: "weight",
+  label: "Weight",
+  kind: "number",
+  min: 1,
+  description:
+    "With Sizing = Grow: this control's share of the free space (2 takes twice what 1 takes).",
+};
+const ANCHOR_SPEC: PropSpec = {
+  key: "anchor",
+  label: "Anchor",
+  kind: "enum",
+  description:
+    "The edges of its container (the form, a GroupBox, a PictureBox) this control keeps its distance to when the container is resized. Anchored to both left and right, it stretches.",
+  options: ANCHOR_OPTIONS,
+};
+
+function readOnly(spec: PropSpec, why: string): PropSpec {
+  return {
+    key: spec.key,
+    label: spec.label,
+    kind: "readonly",
+    description: `${spec.description} ${why}`,
+  };
+}
+
 /** The rows for a selection: the form's when nothing is selected, one type's
  *  rows for a single control, and the intersection (by key) for several —
  *  minus `(Name)`, which cannot mean anything for two controls at once. */
@@ -149,7 +198,38 @@ export function specsFor(doc: FormDoc, ids: readonly string[]): readonly PropSpe
     const keys = new Set(controlType(type).props.map((p) => p.key));
     specs = specs.filter((p) => keys.has(p.key));
   }
+  specs = placementSpecs(doc, controls, specs);
   return controls.length > 1 ? specs.filter((p) => p.key !== "name") : specs;
+}
+
+function placementSpecs(
+  doc: FormDoc,
+  controls: readonly ControlSpec[],
+  specs: readonly PropSpec[],
+): readonly PropSpec[] {
+  if (!controls.every((c) => controlType(c.type).visual)) return specs;
+  const flowed = controls.filter((c) => isFlowed(doc, c.id));
+  if (flowed.length === controls.length) {
+    const keeps = controls.map((c) =>
+      flowedSizeKeys(c.props, flowOfControl(controlById(doc, parentOf(doc, c.id)!))!),
+    );
+    const byRow = "The Row or Column it is in places it.";
+    const bySizing = "Its Sizing (and the Row's or Column's Align) decide it.";
+    return [
+      ...specs.map((spec) =>
+        spec.key === "left" || spec.key === "top"
+          ? readOnly(spec, byRow)
+          : spec.key === "width" && !keeps.every((k) => k.width)
+            ? readOnly(spec, bySizing)
+            : spec.key === "height" && !keeps.every((k) => k.height)
+              ? readOnly(spec, bySizing)
+              : spec,
+      ),
+      SIZING_SPEC,
+      WEIGHT_SPEC,
+    ];
+  }
+  return flowed.length ? specs : [...specs, ANCHOR_SPEC];
 }
 
 /** Changes exactly when `sectionsFor` would produce a different list. */
@@ -157,7 +237,16 @@ export function sectionsSignature(doc: FormDoc, ids: readonly string[]): string 
   const controls = selectedControls(doc, ids);
   if (!controls.length) return "form";
   const types = [...new Set(controls.map((c) => c.type))].sort();
-  return `${types.join("+")}|${controls.length > 1 ? "multi" : "one"}`;
+  // Where each sits decides the placement rows (and which are read-only).
+  const placement = controls
+    .map((c) => {
+      if (!isFlowed(doc, c.id)) return "p";
+      const keeps = flowedSizeKeys(c.props, flowOfControl(controlById(doc, parentOf(doc, c.id)!))!);
+      return `f${keeps.width ? "w" : ""}${keeps.height ? "h" : ""}`;
+    })
+    .sort()
+    .join("");
+  return `${types.join("+")}|${controls.length > 1 ? "multi" : "one"}|${placement}`;
 }
 
 function gridSpec(spec: PropSpec): GridSpec {
@@ -251,6 +340,12 @@ export function readProp(doc: FormDoc, control: ControlSpec | null, key: string)
       return control.height;
     case "tabIndex":
       return control.tabIndex;
+    case "sizing":
+      return sizingOf(control.props);
+    case "weight":
+      return Number(control.props.weight ?? 1);
+    case "anchor":
+      return typeof control.props.anchor === "string" ? control.props.anchor : DEFAULT_ANCHOR;
     default:
       return control.props[key] ?? null;
   }
@@ -373,6 +468,8 @@ export function applyPropertyEdit(
   const specs = specsFor(doc, ids);
   const spec = specs.find((p) => p.key === key);
   if (!spec) return doc;
+  if (spec.kind === "readonly")
+    throw new PropertyEditError(`${spec.label} is read-only here. ${spec.description}`);
   const next = coerce(spec, value, phase !== "preview");
   const controls = selectedControls(doc, ids);
   if (!controls.length) {
@@ -445,12 +542,11 @@ export function applyPropertyEdit(
       }
       default:
         out = setProp(out, control.id, key, next);
-        // An exclusive boolean (RadioButton Value, Button Default/Cancel) is
-        // one per form: setting it clears it on the rest of the type.
+        // An exclusive boolean (Button Default/Cancel per form, RadioButton
+        // Value per container): setting it clears it on the rest of its set.
         if (spec.exclusive && next === true)
-          for (const other of out.controls)
-            if (other.type === control.type && other.id !== control.id)
-              out = setProp(out, other.id, key, false);
+          for (const other of exclusivePeers(out, control, spec.exclusive))
+            out = setProp(out, other.id, key, false);
     }
   }
   // resizeControl / setFormProp clamp on their own. A preview that would

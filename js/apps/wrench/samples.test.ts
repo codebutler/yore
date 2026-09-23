@@ -33,11 +33,14 @@ test("every sample parses, and its prelude and code compile", async () => {
   const files = readdirSync(DIR).filter((f) => f.endsWith(".wrench"));
   expect(files.sort()).toEqual([
     "address-book.wrench",
+    "analog-clock.wrench",
     "countdown.wrench",
     "hello.wrench",
     "print-demo.wrench",
     "reaction-test.wrench",
+    "resizable-notes.wrench",
     "stopwatch.wrench",
+    "tic-tac-toe.wrench",
     "tip-calculator.wrench",
   ]);
   // The gallery lists exactly the committed samples.
@@ -160,7 +163,8 @@ describe("Address Book", () => {
 
   test("two forms and a module; Add shows the card modally; contacts persist across runs", async () => {
     const project = loadProject("address-book.wrench");
-    expect(project.version).toBe(3);
+    // A version-3 file on disk (the "old project opens" fixture), read as 4.
+    expect(project.version).toBe(4);
     expect(project.forms.map((f) => f.doc.form.name)).toEqual(["Book", "Card"]);
     expect(project.modules.map((m) => m.name)).toEqual(["Contacts"]);
     const files = new Map<string, string>();
@@ -238,6 +242,81 @@ describe("Print Demo", () => {
     expect(doc!.pages[1]![0]!.font).toMatchObject({ fontName: "code", fontItalic: true });
     expect(sample.get("Status", "caption")).toBe("Printed 3 items on 2 pages.");
     expect(sample.vm.errors()).toEqual([]);
+    sample.vm.dispose();
+  });
+});
+
+describe("Analog Clock", () => {
+  test("Paint draws the face, 60 ticks and three hands at the time Now reads", async () => {
+    const project = loadProject("analog-clock.wrench");
+    expect(project.version).toBe(4);
+    const sample = await run(project);
+    const painted = await sample.fire("Face", "Paint");
+    expect([painted, sample.vm.errors()]).toEqual([0, []]);
+    const drawing = sample.drawings.get("Face")!;
+    const kinds = drawing.ops.map((op) => op.kind);
+    // One circle, 60 ticks, three hands, the hub.
+    expect(kinds.filter((k) => k === "line")).toHaveLength(63);
+    expect(kinds.filter((k) => k === "circle")).toHaveLength(2);
+    // The harness's clock reads 10:08:30; the second hand points straight down.
+    expect(sample.get("Digital", "caption")).toBe("10:08:30");
+    const second = drawing.ops.filter((op) => op.kind === "line").at(-1)!;
+    if (second.kind !== "line") throw new Error("not a line");
+    expect(second.color).toBe("#ff0000");
+    expect(Math.round(second.to[0])).toBe(120);
+    expect(second.to[1]).toBeGreaterThan(200);
+    // The Timer asks for a repaint (refresh), which the window turns into Paint.
+    expect(await sample.fire("Tick", "Timer")).toBe(0);
+    sample.vm.dispose();
+  });
+});
+
+describe("Tic-Tac-Toe", () => {
+  test("the board is a container of Lines and Labels; three in a row wins", async () => {
+    const project = loadProject("tic-tac-toe.wrench");
+    const board = project.forms[0]!.doc.controls.filter((c) => c.parent === "c_board");
+    expect(board.map((c) => c.type).sort()).toEqual([
+      ...Array(9).fill("label"),
+      ...Array(4).fill("line"),
+    ]);
+    const sample = await run(project);
+    expect(sample.get("Status", "caption")).toBe("X to move");
+    for (const cell of [0, 3, 1, 4, 2]) expect(await sample.fire(`Cell${cell}`, "Click")).toBe(0);
+    expect(sample.get("Cell0", "caption")).toBe("X");
+    expect(sample.get("Cell3", "caption")).toBe("O");
+    expect(sample.get("Status", "caption")).toBe("X wins!");
+    expect(sample.get("Banner", "borderColor")).toBe("#ff0000");
+    // Clicking after the game is over does nothing; New Game clears it.
+    await sample.fire("Cell8", "Click");
+    expect(sample.get("Cell8", "caption")).toBe("");
+    await sample.fire("NewButton", "Click");
+    expect(sample.get("Cell0", "caption")).toBe("");
+    expect(sample.get("Banner", "borderColor")).toBeNull();
+    sample.vm.dispose();
+  });
+});
+
+describe("Resizable Notes", () => {
+  test("a Row and a Column hold their controls; anchors; Form_Resize; the buttons edit", async () => {
+    const project = loadProject("resizable-notes.wrench");
+    const controls = project.forms[0]!.doc.controls;
+    const inside = (id: string) => controls.filter((c) => c.parent === id).map((c) => c.name);
+    expect(inside("c_tools")).toEqual(["NewButton", "UpperButton", "LowerButton", "Count"]);
+    expect(inside("c_side")).toEqual(["HistoryLabel", "History", "ClearButton"]);
+    expect(controls.find((c) => c.name === "Body")!.props.anchor).toBe("top bottom left right");
+    const sample = await run(project);
+    expect(await sample.fire("Form", "Resize")).toBe(0);
+    expect(sample.get("SizeLabel", "caption")).toBe("480 x 320");
+    sample.type("Body", "text", "one two  three");
+    await sample.fire("Body", "Change");
+    expect(sample.get("Count", "caption")).toBe("3 words");
+    await sample.fire("UpperButton", "Click");
+    expect(sample.get("Body", "text")).toBe("ONE TWO  THREE");
+    await sample.fire("LowerButton", "Click");
+    expect(sample.get("Body", "text")).toBe("one two  three");
+    expect(sample.get("History", "list")).toBe("UPPER\nlower");
+    await sample.fire("ClearButton", "Click");
+    expect(sample.get("History", "list")).toBe("");
     sample.vm.dispose();
   });
 });

@@ -66,12 +66,33 @@ EM_ASYNC_JS(void, host_call_bin, (int id, const char* name, const uint8_t* arg, 
   HEAP32[outLen >> 2] = bytes.length;
 });
 
+// While the debugger has a fiber stopped, code it runs on the stopped thread
+// (an evaluation, a hot swap) is called from JavaScript inside the line hook.
+// ASYNCIFY cannot suspend through that, so host calls then go synchronously:
+// the worker posts the call and blocks until the page answers through shared
+// memory (js/wren/debug-engine.ts).
+EM_JS(char*, host_call_sync, (int id, const char* name, const char* arg), {
+  const result = globalThis.__wrenHosts.callSync(id, UTF8ToString(name), UTF8ToString(arg));
+  return stringToNewUTF8(result == null ? "" : String(result));
+});
+EM_JS(void, host_call_bin_sync, (int id, const char* name, const uint8_t* arg, int argLen,
+                                 uint8_t** outBuf, int* outLen), {
+  const bytes = globalThis.__wrenHosts.callBinSync(id, UTF8ToString(name), HEAPU8.slice(arg, arg + argLen));
+  const buf = _malloc(bytes.length || 1);
+  HEAPU8.set(bytes, buf);
+  HEAPU32[outBuf >> 2] = buf;
+  HEAP32[outLen >> 2] = bytes.length;
+});
+
+// Nonzero while code runs nested inside a stop (see host_call_sync).
+static int g_nested;
+
 // ── The one generic foreign method: __Host.call(name, arg) -> String ──────
 static void fn_call(WrenVM* vm) {
   int id = (int)(intptr_t)wrenGetUserData(vm);
   const char* name = wrenGetSlotType(vm, 1) == WREN_TYPE_STRING ? wrenGetSlotString(vm, 1) : "";
   const char* arg = wrenGetSlotType(vm, 2) == WREN_TYPE_STRING ? wrenGetSlotString(vm, 2) : "";
-  char* result = host_call(id, name, arg);
+  char* result = g_nested ? host_call_sync(id, name, arg) : host_call(id, name, arg);
   wrenSetSlotString(vm, 0, result ? result : "");
   free(result);
 }
@@ -87,7 +108,8 @@ static void fn_call_bin(WrenVM* vm) {
   if (wrenGetSlotType(vm, 2) == WREN_TYPE_STRING) arg = wrenGetSlotBytes(vm, 2, &argLen);
   uint8_t* outBuf = NULL;
   int outLen = 0;
-  host_call_bin(id, name, (const uint8_t*)arg, argLen, &outBuf, &outLen);
+  if (g_nested) host_call_bin_sync(id, name, (const uint8_t*)arg, argLen, &outBuf, &outLen);
+  else host_call_bin(id, name, (const uint8_t*)arg, argLen, &outBuf, &outLen);
   wrenSetSlotBytes(vm, 0, outBuf ? (const char*)outBuf : "", (size_t)outLen);
   free(outBuf);
 }
@@ -189,6 +211,7 @@ EM_JS(int, host_watchdog_poll, (int id), {
 
 #define WATCHDOG_INTERVAL 4096
 static bool g_ending[MAX_VMS];
+static bool g_watchdog_on[MAX_VMS];
 // Must match WATCHDOG_MESSAGE in js/wren/debug-protocol.ts.
 #define WATCHDOG_MESSAGE "Ended: the script was not responding."
 
@@ -212,6 +235,7 @@ EMSCRIPTEN_KEEPALIVE
 void wren_watchdog_enable(int id) {
   if (id < 0 || id >= MAX_VMS || g_vms[id] == NULL) return;
   g_ending[id] = false;
+  g_watchdog_on[id] = true;
   wrenSetInterruptHook(g_vms[id], watchdogInterrupt, WATCHDOG_INTERVAL);
 }
 
@@ -232,7 +256,7 @@ EM_JS(int, host_debug_pause, (int id, int reason, int line), {
 });
 
 #define POLL_LINES 1024
-enum { STOP_BREAKPOINT = 1, STOP_STEP = 2, STOP_PAUSE = 3 };
+enum { STOP_BREAKPOINT = 1, STOP_STEP = 2, STOP_PAUSE = 3, STOP_ERROR = 4 };
 enum { RESUME_CONTINUE = 1, RESUME_STEP_INTO = 2, RESUME_STEP_OVER = 3, RESUME_STEP_OUT = 4 };
 
 typedef struct {
@@ -244,11 +268,24 @@ typedef struct {
   int step;             // 0, or the RESUME_STEP_* being carried out
   int stepDepth;        // frame count when the step started
   bool pauseRequested;
+  bool stopOnErrors;    // stop on runtime errors nothing catches
   int poll;             // lines until the next host_debug_poll
+  char error[512];      // the message of an error stop
+  WrenHandle* results[64]; // evaluation results a debugger may expand
+  int resultCount;
 } Debug;
 static Debug g_debug[MAX_VMS];
 
+static void debug_release_results(int id) {
+  Debug* d = &g_debug[id];
+  for (int i = 0; i < d->resultCount; i++) {
+    if (g_vms[id] != NULL) wrenReleaseHandle(g_vms[id], d->results[i]);
+  }
+  d->resultCount = 0;
+}
+
 static void debug_reset(int id) {
+  debug_release_results(id);
   free(g_debug[id].breakpoints);
   memset(&g_debug[id], 0, sizeof(Debug));
 }
@@ -289,6 +326,36 @@ static bool debug_vm(int id) {
   return id >= 0 && id < MAX_VMS && g_vms[id] != NULL && g_debug[id].enabled;
 }
 
+// The line of the innermost frame of the caller's own source, or 0 when the
+// stack has none (an error inside embedder glue or library code alone).
+static int user_line(WrenVM* vm, Debug* d) {
+  int count = wrenGetStackFrameCount(vm);
+  for (int i = 0; i < count; i++) {
+    WrenStackFrame f;
+    if (!wrenGetStackFrame(vm, i, &f)) break;
+    if (f.module != NULL && strcmp(f.module, "main") == 0 && f.line > d->offset) return f.line;
+  }
+  return 0;
+}
+
+// A runtime error nothing will catch: stop on it before the stack unwinds, if
+// the caller's source is on the stack. An End (the watchdog's abort) is not a
+// bug in the program and never stops. Resuming lets the error unwind, unless
+// the debugger moved the frame (wren_debug_set_line), which discards it.
+static void debugErrorHook(WrenVM* vm, const char* message) {
+  int id = (int)(intptr_t)wrenGetUserData(vm);
+  Debug* d = &g_debug[id];
+  if (g_ending[id] || strcmp(message, WATCHDOG_MESSAGE) == 0) return;
+  int line = user_line(vm, d);
+  if (line == 0) return;
+  snprintf(d->error, sizeof(d->error), "%s", message);
+  d->pauseRequested = false;
+  int action = host_debug_pause(id, STOP_ERROR, line);
+  d->step = action == RESUME_CONTINUE ? 0 : action;
+  d->stepDepth = wrenGetStackFrameCount(vm);
+  d->poll = POLL_LINES;
+}
+
 // Called once, after the bootstrap: everything declared from here on is the
 // caller's.
 EMSCRIPTEN_KEEPALIVE
@@ -320,6 +387,14 @@ void wren_debug_arm(int id, int armed) {
   d->pauseRequested = false;
   d->poll = 0; // poll before the first line, so a pause lands on it
   wrenSetLineHook(g_vms[id], armed ? debugLineHook : NULL);
+  wrenSetErrorHook(g_vms[id], armed && d->stopOnErrors ? debugErrorHook : NULL);
+}
+
+// Whether a runtime error nothing catches stops the program (at its line,
+// with the stack intact) instead of ending the interpret at once.
+EMSCRIPTEN_KEEPALIVE
+void wren_debug_stop_on_errors(int id, int on) {
+  if (debug_vm(id)) g_debug[id].stopOnErrors = on != 0;
 }
 
 EMSCRIPTEN_KEEPALIVE
@@ -474,18 +549,30 @@ static void out_value(Out* o, WrenVM* vm, int slot, int depth) {
 
 static char g_display[DISPLAY_MAX];
 
-// Writes "name\0type\0value\0" for the variable in slot 0.
+// How many children a debugger can expand the value in [slot] into: list
+// items, map entries or instance fields.
+static int child_count(WrenVM* vm, int slot) {
+  switch (wrenGetSlotType(vm, slot)) {
+    case WREN_TYPE_LIST: return wrenGetListCount(vm, slot);
+    case WREN_TYPE_MAP: return wrenGetMapCount(vm, slot);
+    case WREN_TYPE_UNKNOWN: return wrenGetInstanceFieldCount(vm, slot);
+    default: return 0;
+  }
+}
+
+// Writes "name\0type\0value\0children\0" for the variable in slot 0.
 static const char* describe(WrenVM* vm, const char* name) {
-  Out o = {g_display, g_display + DISPLAY_MAX - 4};
+  Out o = {g_display, g_display + DISPLAY_MAX - 24};
   out_str(&o, name);
   *o.at++ = '\0';
   const char* className = wrenGetSlotClassName(vm, 0);
   size_t nameLength;
   out_str(&o, is_class_name(className, &nameLength) ? "Class" : className);
   *o.at++ = '\0';
-  o.end = g_display + DISPLAY_MAX - 1;
+  o.end = g_display + DISPLAY_MAX - 24;
   out_value(&o, vm, 0, 0);
-  *o.at = '\0';
+  *o.at++ = '\0';
+  snprintf(o.at, 20, "%d", child_count(vm, 0));
   return g_display;
 }
 
@@ -512,4 +599,186 @@ const char* wren_debug_variable(int id, int frame, int index) {
       ? wrenGetFrameVariable(vm, frame, index, 0)
       : wrenGetModuleVariableAt(vm, "main", g_debug[id].globalsFrom + index, 0);
   return name == NULL ? NULL : describe(vm, name);
+}
+
+// ── While stopped: evaluate, move, swap, expand ──────────────────────────
+// Everything below runs on the stopped thread, from JS inside
+// host_debug_pause (js/wren/debug-engine.ts services the debugger's
+// commands there). Code it runs is nested: host calls go synchronously
+// (host_call_sync), and a budget ends code that never returns, because the
+// page's watchdog does not run while the program is stopped.
+#define NESTED_CHECKS 4096 // interrupt checks: about 16M loop iterations and calls
+#define NESTED_MESSAGE "Stopped: the code ran too long."
+static int g_nested_checks;
+
+static void nestedInterrupt(WrenVM* vm) {
+  if (++g_nested_checks < NESTED_CHECKS) return;
+  wrenEnsureSlots(vm, 1);
+  wrenSetSlotString(vm, 0, NESTED_MESSAGE);
+  wrenAbortFiber(vm, 0);
+}
+
+static void nested_begin(int id) {
+  g_nested++;
+  g_nested_checks = 0;
+  wrenSetInterruptHook(g_vms[id], nestedInterrupt, WATCHDOG_INTERVAL);
+}
+
+static void nested_end(int id) {
+  g_nested--;
+  wrenSetInterruptHook(g_vms[id], g_watchdog_on[id] ? watchdogInterrupt : NULL, WATCHDOG_INTERVAL);
+}
+
+EMSCRIPTEN_KEEPALIVE
+const char* wren_debug_error(int id) {
+  return debug_vm(id) ? g_debug[id].error : "";
+}
+
+// Set next statement: move the innermost frame to [userLine]. Returns a
+// WrenSetLineResult.
+EMSCRIPTEN_KEEPALIVE
+int wren_debug_set_line(int id, int userLine) {
+  if (!debug_vm(id)) return (int)WREN_SET_LINE_NOT_STOPPED;
+  return (int)wrenSetFrameLine(g_vms[id], userLine + g_debug[id].offset);
+}
+
+// Top-level code while stopped (a hot swap's replacement class).
+EMSCRIPTEN_KEEPALIVE
+int wren_debug_interpret(int id, const char* source) {
+  if (!debug_vm(id)) return (int)WREN_RESULT_RUNTIME_ERROR;
+  nested_begin(id);
+  int result = (int)wrenInterpretInHook(g_vms[id], "main", source);
+  nested_end(id);
+  return result;
+}
+
+// Evaluates [source] in frame [frame]. Writes
+// "result\0type\0value\0children\0handle\0": result is 0 (ok), 1 (compile
+// error) or 2 (runtime error), where value is the error; handle is the index
+// a debugger passes to wren_debug_children to expand the value, or -1.
+EMSCRIPTEN_KEEPALIVE
+const char* wren_debug_evaluate(int id, int frame, const char* source, int isExpression) {
+  static char out[DISPLAY_MAX + 64];
+  if (!debug_vm(id)) return "2\0Null\0\"not stopped\"\0000\0-1\0";
+  WrenVM* vm = g_vms[id];
+  Debug* d = &g_debug[id];
+  wrenEnsureSlots(vm, 3);
+  for (int slot = 0; slot < 3; slot++) wrenSetSlotNull(vm, slot);
+  nested_begin(id);
+  int result = (int)wrenEvaluateInFrame(vm, frame, source, isExpression != 0, 0);
+  nested_end(id);
+
+  int handle = -1;
+  if (result == 0 && d->resultCount < (int)(sizeof(d->results) / sizeof(d->results[0])) &&
+      child_count(vm, 0) > 0) {
+    handle = d->resultCount;
+    d->results[d->resultCount++] = wrenGetSlotHandle(vm, 0);
+  }
+  // describe() writes "name\0type\0value\0children\0"; the name is the result.
+  char code[4];
+  snprintf(code, sizeof(code), "%d", result);
+  const char* text = describe(vm, code);
+  size_t length = 0;
+  for (int field = 0; field < 4; field++) length += strlen(text + length) + 1;
+  memcpy(out, text, length);
+  snprintf(out + length, sizeof(out) - length, "%d", handle);
+  return out;
+}
+
+// Drops the evaluation results the debugger could expand. Called on resume.
+EMSCRIPTEN_KEEPALIVE
+void wren_debug_release_results(int id) {
+  if (debug_vm(id)) debug_release_results(id);
+}
+
+#define CHILDREN_MAX 200
+#define CHILD_SHOWN 240
+static char g_children[CHILDREN_MAX * (CHILD_SHOWN + 160)];
+
+// Puts the value a debugger names into slot 0: a root, then child indexes.
+// Roots: kind 0 = frame [a]'s variable [b]; 1 = the caller's top-level
+// variable [b]; 2 = evaluation result [b].
+static bool resolve(WrenVM* vm, Debug* d, int kind, int a, int b, const char* path) {
+  wrenEnsureSlots(vm, 4);
+  for (int slot = 0; slot < 4; slot++) wrenSetSlotNull(vm, slot);
+  if (kind == 0) {
+    if (wrenGetFrameVariable(vm, a, b, 0) == NULL) return false;
+  } else if (kind == 1) {
+    if (wrenGetModuleVariableAt(vm, "main", d->globalsFrom + b, 0) == NULL) return false;
+  } else if (kind == 2) {
+    if (b < 0 || b >= d->resultCount) return false;
+    wrenSetSlotHandle(vm, 0, d->results[b]);
+  } else {
+    return false;
+  }
+  // The path is child indexes separated by commas ("" = the root itself).
+  for (const char* at = path; *at != '\0';) {
+    char* end;
+    long index = strtol(at, &end, 10);
+    if (end == at || index < 0 || index >= child_count(vm, 0)) return false;
+    at = *end == ',' ? end + 1 : end;
+    switch (wrenGetSlotType(vm, 0)) {
+      case WREN_TYPE_LIST: wrenGetListElement(vm, 0, (int)index, 0); break;
+      case WREN_TYPE_MAP: wrenGetMapEntry(vm, 0, (int)index, 1, 0); break;
+      default: wrenGetInstanceField(vm, 0, (int)index, 0); break;
+    }
+  }
+  return true;
+}
+
+static int g_children_count;
+
+// Lists the children of a value (see resolve): list items, map entries or
+// instance fields, "name\0type\0value\0children\0" each, at most
+// CHILDREN_MAX. wren_debug_children_count says how many were written.
+EMSCRIPTEN_KEEPALIVE
+const char* wren_debug_children(int id, int kind, int a, int b, const char* path) {
+  g_children_count = 0;
+  g_children[0] = '\0';
+  if (!debug_vm(id)) return g_children;
+  WrenVM* vm = g_vms[id];
+  if (!resolve(vm, &g_debug[id], kind, a, b, path)) return g_children;
+
+  int count = child_count(vm, 0);
+  WrenType type = wrenGetSlotType(vm, 0);
+  Out o = {g_children, g_children + sizeof(g_children) - 1};
+  for (int i = 0; i < count && i < CHILDREN_MAX; i++) {
+    char name[160];
+    if (type == WREN_TYPE_LIST) {
+      wrenGetListElement(vm, 0, i, 2);
+      snprintf(name, sizeof(name), "[%d]", i);
+    } else if (type == WREN_TYPE_MAP) {
+      wrenGetMapEntry(vm, 0, i, 1, 2);
+      Out key = {name, name + sizeof(name) - 1};
+      out_value(&key, vm, 1, 1);
+      *key.at = '\0';
+    } else {
+      const char* field = wrenGetInstanceField(vm, 0, i, 2);
+      snprintf(name, sizeof(name), "%s", field ? field : "?");
+    }
+    char value[CHILD_SHOWN + 1];
+    Out v = {value, value + CHILD_SHOWN};
+    out_value(&v, vm, 2, 0);
+    *v.at = '\0';
+    const char* className = wrenGetSlotClassName(vm, 2);
+    size_t nameLength;
+    char typeName[128];
+    if (is_class_name(className, &nameLength)) snprintf(typeName, sizeof(typeName), "Class");
+    else snprintf(typeName, sizeof(typeName), "%s", className);
+    char children[16];
+    snprintf(children, sizeof(children), "%d", child_count(vm, 2));
+    const char* fields[4] = {name, typeName, value, children};
+    for (int f = 0; f < 4; f++) {
+      if (o.at + strlen(fields[f]) + 1 >= o.end) return g_children;
+      out_str(&o, fields[f]);
+      *o.at++ = '\0';
+    }
+    g_children_count++;
+  }
+  return g_children;
+}
+
+EMSCRIPTEN_KEEPALIVE
+int wren_debug_children_count(void) {
+  return g_children_count;
 }

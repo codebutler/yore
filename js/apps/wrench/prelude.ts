@@ -199,6 +199,10 @@ const INPUTBOX_SOURCE = `class InputBox {
   }
 }`;
 
+/** The parts of the local date and time the Now class reads (VB6's Year(),
+ *  Month(), Day(), Weekday(), Hour(), Minute(), Second() over Now). */
+export const NOW_PARTS = ["year", "month", "day", "weekday", "hour", "minute", "second"] as const;
+
 const PROGRAM_SOURCE = `class Program {
   static title { Host.callJSON("wrench.program", "title") }
   static path { Host.callJSON("wrench.program", "path") }
@@ -208,6 +212,9 @@ const PROGRAM_SOURCE = `class Program {
 class Screen {
   static width { Host.callJSON("wrench.program", "screenWidth") }
   static height { Host.callJSON("wrench.program", "screenHeight") }
+}
+class Now {
+${NOW_PARTS.map((key) => `  static ${key} { Host.callJSON("wrench.now", "${key}") }`).join("\n")}
 }`;
 
 const PRINTER_SOURCE = `class Printer {

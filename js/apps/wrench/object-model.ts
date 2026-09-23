@@ -162,6 +162,12 @@ export const FORM_METHODS: readonly MethodSpec[] = [
 export const FORM_EVENTS: readonly EventSpec[] = [
   { name: "Load", params: [], description: "The form has opened; set it up here." },
   { name: "Unload", params: [], description: "The form is closing." },
+  {
+    name: "Resize",
+    params: [],
+    description:
+      "The form's client area changed size: when it first shows, when the user resizes its window, or when code sets Width/Height. Anchored controls have already moved.",
+  },
   { name: "Click", params: [], description: "The user clicked the form (not a control)." },
   { name: "DblClick", params: [], description: "The user double-clicked the form." },
   {
@@ -468,6 +474,30 @@ export const LIBRARY_CLASSES: readonly ModelClass[] = [
         description: "The desktop's height, in pixels.",
       },
     ]),
+  },
+  {
+    name: "Now",
+    group: "library",
+    description: "The local date and time, read afresh each time.",
+    members: statics(
+      (
+        [
+          ["year", "The year (2003)."],
+          ["month", "The month, 1 (January) to 12."],
+          ["day", "The day of the month, 1 to 31."],
+          ["weekday", "The day of the week, 1 (Sunday) to 7 (Saturday)."],
+          ["hour", "The hour, 0 to 23."],
+          ["minute", "The minute, 0 to 59."],
+          ["second", "The second, 0 to 59."],
+        ] as const
+      ).map(([name, description]) => ({
+        name,
+        kind: "property" as const,
+        signature: name,
+        readOnly: true,
+        description,
+      })),
+    ),
   },
   {
     name: "Keys",

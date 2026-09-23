@@ -62,6 +62,7 @@ import {
   alignObjects,
   distributeObjects,
 } from "./model.ts";
+import type { HistoryLabel } from "../../undo-history.ts";
 
 import type {
   BurstDoc,
@@ -94,12 +95,13 @@ export interface BurstPanelsCallbacks {
   toggleLayerVisible(id: BurstId): void;
   toggleLayerLocked(id: BurstId): void;
   activateLayer(id: BurstId): void;
-  beginEdit(): void;
+  // `label` names the undo step (the History panel).
+  beginEdit(label?: HistoryLabel): void;
   preview(): void;
   endEdit(): void;
-  commit(fn: (obj: BurstObj) => void): void;
-  commitDoc(fn: (doc: BurstDoc) => void): void;
-  commitMany(fn: (objs: BurstObj[], doc: BurstDoc) => void): void;
+  commit(fn: (obj: BurstObj) => void, label?: HistoryLabel): void;
+  commitDoc(fn: (doc: BurstDoc) => void, label?: HistoryLabel): void;
+  commitMany(fn: (objs: BurstObj[], doc: BurstDoc) => void, label?: HistoryLabel): void;
   saveStyle(): void;
   applyStyle(style: BurstStyle): void;
   booleanOp(op: string): void;
@@ -166,6 +168,20 @@ interface PropsDescription {
   readonly sections: readonly PropertySection[];
   readonly values: PropertyValues;
   readonly appliers: ReadonlyMap<string, PropApplier>;
+  /** Each row's undo step name for a value: "Fill Color → #4a90d9". */
+  readonly stepNames: ReadonlyMap<string, (value: PropertyValue) => string>;
+}
+
+/** "Fill Color → #4a90d9", "Stroke Width → 3", "Fill Type → Linear". */
+function propertyStepName(section: string | undefined, spec: PropertySpec) {
+  const name = section && !spec.label.startsWith(section) ? `${section} ${spec.label}` : spec.label;
+  return (value: PropertyValue) => {
+    const shown =
+      spec.kind === "enum"
+        ? (spec.options?.find((o) => o.value === String(value))?.label ?? String(value))
+        : String(value);
+    return `${name} → ${shown}`;
+  };
 }
 
 /** Collects one Properties render: sections in order, the values that fill
@@ -174,6 +190,7 @@ class PropsSink {
   readonly sections: DraftSection[] = [];
   readonly values: Record<string, PropertyValue> = {};
   readonly appliers = new Map<string, PropApplier>();
+  readonly stepNames = new Map<string, (value: PropertyValue) => string>();
 
   /** `id` names the category across renders, so one the user collapsed stays
    *  collapsed while the selection changes; it defaults to the label. */
@@ -230,7 +247,12 @@ class PropsSink {
   }
 
   describe(): PropsDescription {
-    return { sections: this.sections, values: this.values, appliers: this.appliers };
+    return {
+      sections: this.sections,
+      values: this.values,
+      appliers: this.appliers,
+      stepNames: this.stepNames,
+    };
   }
 
   #current(): DraftSection {
@@ -239,9 +261,11 @@ class PropsSink {
   }
 
   #row(spec: PropertySpec, value: PropertyValue, applier: PropApplier): this {
-    this.#current().specs.push(spec);
+    const section = this.#current();
+    section.specs.push(spec);
     this.values[spec.key] = value;
     this.appliers.set(spec.key, applier);
+    this.stepNames.set(spec.key, propertyStepName(section.label, spec));
     return this;
   }
 }
@@ -307,6 +331,10 @@ function alignBar(onPick: (where: string) => void): Box {
   return bar;
 }
 
+function alignName(where: string): string {
+  return ALIGN_GLYPHS.find(([, , id]) => id === where)?.[1] ?? where;
+}
+
 function boolButton(label: string, onClick: () => void): Button {
   return new Button(label).minW(0).flex("1 1 calc(50% - 3px)").onClick(onClick);
 }
@@ -347,8 +375,9 @@ function buildMultiArrange(sink: PropsSink, list: BurstObj[], cb: BurstPanelsCal
     .section("Align")
     .add(
       alignBar((where) =>
-        cb.commitMany((objs) =>
-          alignObjects(asModelArgs<Parameters<typeof alignObjects>[0]>(objs), where),
+        cb.commitMany(
+          (objs) => alignObjects(asModelArgs<Parameters<typeof alignObjects>[0]>(objs), where),
+          `Align ${alignName(where)}`,
         ),
       ),
     );
@@ -357,8 +386,10 @@ function buildMultiArrange(sink: PropsSink, list: BurstObj[], cb: BurstPanelsCal
     const dbar = new Box().flexRow().gap(2).mT(4);
     const distribute = (glyph: string, title: string, axis: "h" | "v") =>
       iconButton(glyph, title, () =>
-        cb.commitMany((objs) =>
-          distributeObjects(asModelArgs<Parameters<typeof distributeObjects>[0]>(objs), axis),
+        cb.commitMany(
+          (objs) =>
+            distributeObjects(asModelArgs<Parameters<typeof distributeObjects>[0]>(objs), axis),
+          `Distribute ${title}`,
         ),
       )
         .w(26)
@@ -447,12 +478,14 @@ function buildArrangeSection(
     .section("Align to canvas")
     .add(
       alignBar((where) =>
-        cb.commit(() =>
-          alignInDoc(
-            asModelArg<Parameters<typeof alignInDoc>[0]>(obj),
-            asModelDoc<Parameters<typeof alignInDoc>[1]>(doc),
-            where,
-          ),
+        cb.commit(
+          () =>
+            alignInDoc(
+              asModelArg<Parameters<typeof alignInDoc>[0]>(obj),
+              asModelDoc<Parameters<typeof alignInDoc>[1]>(doc),
+              where,
+            ),
+          `Align ${alignName(where)}`,
         ),
       ),
     );
@@ -586,7 +619,11 @@ function buildEffectsSection(sink: PropsSink, obj: BurstObj, cb: BurstPanelsCall
     ],
     "",
     (v) => {
-      if (v) cb.commit(() => addEffect(asModelArg<Parameters<typeof addEffect>[0]>(obj), v));
+      if (v)
+        cb.commit(
+          () => addEffect(asModelArg<Parameters<typeof addEffect>[0]>(obj), v),
+          `Add ${fxLabel(v)}`,
+        );
     },
   )
     // Compact enough to ride on the grid's 20px category row.
@@ -602,17 +639,26 @@ function buildEffectsSection(sink: PropsSink, obj: BurstObj, cb: BurstPanelsCall
       .gap(1)
       .child(
         iconButton("chevron-up", "Move up", () =>
-          cb.commit(() => moveEffect(asModelArg<Parameters<typeof moveEffect>[0]>(obj), i, -1)),
+          cb.commit(
+            () => moveEffect(asModelArg<Parameters<typeof moveEffect>[0]>(obj), i, -1),
+            `Move ${fxLabel(fx.type)} up`,
+          ),
         ),
       )
       .child(
         iconButton("chevron-down", "Move down", () =>
-          cb.commit(() => moveEffect(asModelArg<Parameters<typeof moveEffect>[0]>(obj), i, 1)),
+          cb.commit(
+            () => moveEffect(asModelArg<Parameters<typeof moveEffect>[0]>(obj), i, 1),
+            `Move ${fxLabel(fx.type)} down`,
+          ),
         ),
       )
       .child(
         iconButton("close", "Remove", () =>
-          cb.commit(() => removeEffect(asModelArg<Parameters<typeof removeEffect>[0]>(obj), i)),
+          cb.commit(
+            () => removeEffect(asModelArg<Parameters<typeof removeEffect>[0]>(obj), i),
+            `Remove ${fxLabel(fx.type)}`,
+          ),
         ),
       );
     sink.section(fxLabel(fx.type), { id: `fx.${i}`, tools: [tools] });
@@ -763,6 +809,19 @@ export function createPanelsView(cb: BurstPanelsCallbacks): BurstPanelsHandle {
   } | null>(null);
 
   let appliers: ReadonlyMap<string, PropApplier> = new Map();
+  let stepNames: ReadonlyMap<string, (value: PropertyValue) => string> = new Map();
+  // The name of the grid edit being applied. Discrete rows commit through
+  // `cb.commit*` inside their applier; this names that step without every
+  // applier having to know its own row.
+  let naming: string | null = null;
+  const named = (label: HistoryLabel | undefined) => label ?? naming ?? undefined;
+  const labeled: BurstPanelsCallbacks = {
+    ...cb,
+    beginEdit: (label) => cb.beginEdit(named(label)),
+    commit: (fn, label) => cb.commit(fn, named(label)),
+    commitDoc: (fn, label) => cb.commitDoc(fn, named(label)),
+    commitMany: (fn, label) => cb.commitMany(fn, named(label)),
+  };
   // Keys with a gesture in flight → the value the model held when it started.
   // Previews write straight into the model, so this is the only copy of the
   // pre-gesture value left, and it is what both endings need: a commit rewinds
@@ -773,8 +832,16 @@ export function createPanelsView(cb: BurstPanelsCallbacks): BurstPanelsHandle {
   function onEdit({ key, value, phase }: PropertyEdit): void {
     const applier = appliers.get(key);
     if (!applier) return;
+    const stepName = stepNames.get(key)?.(value) ?? null;
     if (!applier.live) {
-      if (phase === "commit") applier.apply(value);
+      if (phase === "commit") {
+        naming = stepName;
+        try {
+          applier.apply(value);
+        } finally {
+          naming = null;
+        }
+      }
       return;
     }
     if (!editing.has(key)) editing.set(key, values.get()[key]);
@@ -792,7 +859,7 @@ export function createPanelsView(cb: BurstPanelsCallbacks): BurstPanelsHandle {
       cb.preview();
       return;
     }
-    cb.beginEdit();
+    cb.beginEdit(stepName ?? undefined);
     applier.apply(value);
     cb.preview();
     cb.endEdit();
@@ -835,13 +902,15 @@ export function createPanelsView(cb: BurstPanelsCallbacks): BurstPanelsHandle {
       const previous = appliers;
       const open = [...editing.entries()];
       appliers = new Map();
+      stepNames = new Map();
       editing.clear();
       for (const [key, original] of open) previous.get(key)?.apply(original);
       if (open.length) cb.preview();
-      const described = describeProps(objs, doc, cb);
+      const described = describeProps(objs, doc, labeled);
       values.set(described.values);
       sections.set(described.sections);
       appliers = described.appliers;
+      stepNames = described.stepNames;
     },
     renderLayers(doc, selectedId, activeLayerId) {
       layersState.set({ doc, selectedId, activeLayerId });

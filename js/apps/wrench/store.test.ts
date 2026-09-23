@@ -275,7 +275,8 @@ describe("Properties window signals", () => {
     expect(store.objects.get()[0]).toEqual({ value: "*multi", label: "(2 controls)" });
     store.selectObject("*multi");
     expect(store.selection.get()).toHaveLength(2);
-    expect(store.sections.get()[0]?.specs?.[0]?.label).toBe("BackColor"); // (Name) dropped for multi
+    // (Name) dropped for multi; Anchor is the first row alphabetically (F8).
+    expect(store.sections.get()[0]?.specs?.[0]?.label).toBe("Anchor");
     store.selectObject(a!);
     expect(store.selection.get()).toEqual([a]);
     expect(store.selectedObject.get()).toBe(a);
@@ -415,6 +416,22 @@ describe("wrenchKeyCommand", () => {
     expect(wrenchKeyCommand({ ...base, key: "F5", ctrl: true })).toBeNull();
   });
 
+  test("VB6's debugging keys work even while typing", () => {
+    const key = (k: string, mods: Partial<typeof base> = {}) =>
+      wrenchKeyCommand({ ...base, inText: true, key: k, ...mods })?.type;
+    expect(key("F8")).toBe("debug-step-into");
+    expect(key("F8", { shift: true })).toBe("debug-step-over");
+    expect(key("F8", { ctrl: true, shift: true })).toBe("debug-step-out");
+    expect(key("F8", { ctrl: true })).toBe("debug-run-to-cursor");
+    expect(key("F9")).toBe("debug-toggle-breakpoint");
+    expect(key("F9", { shift: true })).toBe("debug-quick-watch");
+    expect(key("F9", { ctrl: true })).toBe("debug-set-next");
+    expect(key("F9", { ctrl: true, shift: true })).toBe("debug-clear-breakpoints");
+    expect(key("Cancel", { ctrl: true })).toBe("debug-break");
+    expect(key("Pause", { ctrl: true })).toBe("debug-break");
+    expect(key("F8", { alt: true })).toBeUndefined();
+  });
+
   test("Ctrl/⌘+P is Print…, even while typing", () => {
     expect(wrenchKeyCommand({ ...base, key: "p", ctrl: true, inText: true })).toEqual({
       type: "print",
@@ -480,7 +497,7 @@ describe("wrenchKeyCommand", () => {
     expect(wrenchKeyCommand({ ...base, key: "a", meta: true, inLocalControl: true })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: "G", alt: true })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: " " })).toBeNull();
-    expect(wrenchKeyCommand({ ...base, key: "F9" })).toBeNull();
+    expect(wrenchKeyCommand({ ...base, key: "F10" })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: "q", meta: true })).toBeNull();
   });
 });
@@ -654,5 +671,57 @@ describe("Outline panel", () => {
     store.bringToFront();
     expect(store.doc.get()).toBe(before);
     expect(store.history.canUndo()).toBe(false);
+  });
+});
+
+describe("containers (F8)", () => {
+  function framed(): FormDoc {
+    return addControl(blankForm(), "groupbox", {
+      rect: { x: 100, y: 50, width: 200, height: 150 },
+      id: "g",
+    }).doc;
+  }
+
+  test("design items carry parent/container; draw-into and drag-out are one step each", () => {
+    const store = createWrenchStore(framed());
+    expect(store.items.get()[0]).toMatchObject({ id: "g", container: true });
+    store.applyChange({
+      type: "create",
+      token: "radio",
+      x: 10,
+      y: 20,
+      width: 100,
+      height: 24,
+      dragged: true,
+      parent: "g",
+    });
+    const radio = store.doc.get().controls[1]!;
+    expect(radio).toMatchObject({ parent: "g", x: 10, y: 20 });
+    expect(store.items.get()[1]).toMatchObject({ parent: "g" });
+    store.applyChange({ type: "move", ids: [radio.id], dx: 100, dy: 50, parent: null });
+    expect(store.doc.get().controls.at(-1)).toMatchObject({ x: 110, y: 70 });
+    expect(store.doc.get().controls.at(-1)!.parent).toBeUndefined();
+    expect(store.items.get().find((i) => i.id === radio.id)!.parent).toBeUndefined();
+    store.history.undo();
+    expect(store.doc.get().controls[1]!.parent).toBe("g");
+  });
+
+  test("paste lands in the one selected container; the Outline nests and reparents", () => {
+    const store = createWrenchStore(
+      addControl(framed(), "button", { rect: { x: 350, y: 10 }, id: "b" }).doc,
+    );
+    store.selection.set(["b"]);
+    store.copy();
+    store.selection.set(["g"]);
+    store.paste();
+    const pasted = store.doc.get().controls.at(-1)!;
+    expect(pasted.parent).toBe("g");
+    expect(store.outline.get().map((e) => e.control.id)).toEqual(["g", "b"]);
+    expect(store.outline.get()[0]!.children.map((e) => e.control.id)).toEqual([pasted.id]);
+    // Outline drag of Button1 into the GroupBox keeps it where it is on the form, clamped.
+    expect(store.placeInStack(["b"], 0, "g")).toBe(true);
+    const moved = store.doc.get().controls.find((c) => c.id === "b")!;
+    expect(moved.parent).toBe("g");
+    expect(store.outline.get()[0]!.children.map((e) => e.control.id)).toEqual(["b", pasted.id]);
   });
 });

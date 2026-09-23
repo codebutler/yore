@@ -1,7 +1,12 @@
 // In-thread engine. Also runs inside each worker, without stdlib/DOM imports.
 import createWrenModule from "../../vendor/wren/wren.mjs";
-import { createDebugEngine, type DebugEngine, type DebugExports } from "./debug-engine.ts";
-import { ABORT, type RawDebugPause } from "./debug-protocol.ts";
+import {
+  createDebugEngine,
+  type DebugEngine,
+  type DebugExports,
+  type DebugMessage,
+} from "./debug-engine.ts";
+import { ABORT } from "./debug-protocol.ts";
 import { TAKE_ERROR } from "./host-source.ts";
 import { errorMessage, type InterpretOptions, type VMHost, type WrenEngine } from "./types.ts";
 
@@ -44,9 +49,14 @@ type Host = VMHost & {
 /** Debugging needs a thread that may block: worker VMs only. */
 export type EngineDebug = {
   control: SharedArrayBuffer;
+  /** Commands in, sync host-call replies in (debug-protocol.ts). */
+  mailbox: SharedArrayBuffer;
   /** Bootstrap line count (source-lines.ts). */
   offset: number;
-  report(pause: RawDebugPause): void;
+  /** Stops, command replies and sync host calls, to the client. */
+  send(message: DebugMessage): void;
+  /** Stop on runtime errors nothing catches. */
+  stopOnErrors?: boolean;
 };
 
 /** A watchdog also needs a thread that may be ended from outside: worker
@@ -88,6 +98,13 @@ export type EngineWatchdog = { control: SharedArrayBuffer };
   },
   debugPause(id: number, reason: number, line: number) {
     return hosts.get(id)?.debug?.stop(reason, line) ?? 1;
+  },
+  // Host calls from code the debugger runs while the program is stopped.
+  callSync(id: number, name: string, arg: string) {
+    return hosts.get(id)?.debug?.callSync(name, arg) ?? "";
+  },
+  callBinSync(id: number, name: string, bytes: Uint8Array) {
+    return hosts.get(id)?.debug?.callBinSync(name, bytes) ?? new Uint8Array(0);
   },
   // The interrupt hook's call, every few thousand loop iterations and calls.
   // Only VMs with a watchdog install that hook.
@@ -210,7 +227,16 @@ export async function createMainVM(
   try {
     if (await vm.interpret(bootstrap)) throw new Error("wren: bootstrap failed");
     // Enabled after the bootstrap, so its declarations are not the caller's.
-    if (debug) h.debug = createDebugEngine(Module, id, debug.control, debug.offset, debug.report);
+    if (debug)
+      h.debug = createDebugEngine(
+        Module,
+        id,
+        debug.control,
+        debug.mailbox,
+        debug.offset,
+        debug.send,
+        debug.stopOnErrors,
+      );
     if (watchdog) {
       h.watchdog = new Int32Array(watchdog.control);
       Module._wren_watchdog_enable(id);

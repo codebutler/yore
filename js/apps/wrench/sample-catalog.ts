@@ -58,4 +58,25 @@ export const SAMPLES: readonly SampleEntry[] = [
       "Two forms and a module: a list of contacts, a card to edit one (shown modally), saved in Documents.",
     icon: "book",
   },
+  {
+    file: "analog-clock.wrench",
+    title: "Analog Clock",
+    description:
+      "A PictureBox's Paint event draws the face and hands; a Timer refreshes it every second.",
+    icon: "clock",
+  },
+  {
+    file: "tic-tac-toe.wrench",
+    title: "Tic-Tac-Toe",
+    description:
+      "Lines draw the grid inside a PictureBox board; nine Labels are the cells; a Shape frames the result.",
+    icon: "grid-2x2",
+  },
+  {
+    file: "resizable-notes.wrench",
+    title: "Resizable Notes",
+    description:
+      "Resize the window: a Row toolbar stretches, anchored notes grow, a Column keeps to the right edge, and Form_Resize reports the size.",
+    icon: "expand",
+  },
 ];

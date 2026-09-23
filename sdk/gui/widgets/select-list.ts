@@ -16,6 +16,9 @@ export interface SelectListItem<T = string> {
   readonly id: T;
   readonly label: string;
   readonly leading?: WidgetNode;
+  /** Draw the row dimmed — still selectable (the History panel's undone
+   *  steps, which a click redoes). */
+  readonly muted?: boolean;
 }
 
 export interface SelectListOptions<T> {
@@ -31,6 +34,7 @@ class SelectListRow<T> extends Box {
   readonly #item: ReturnType<typeof signal<SelectListItem<T>>>;
   readonly #label = new Span().ellipsis();
   #leading: WidgetNode | null = null;
+  #muted = false;
 
   constructor(
     item: SelectListItem<T>,
@@ -62,6 +66,9 @@ class SelectListRow<T> extends Box {
       effect(() => {
         const next = this.#item.get();
         this.#label.text(next.label);
+        // Rows that never dim never carry an opacity at all.
+        if (next.muted || this.#muted) this.opacity(next.muted ? 0.45 : 1);
+        this.#muted = !!next.muted;
         this.#replaceLeading(next.leading ?? null);
       }),
     );

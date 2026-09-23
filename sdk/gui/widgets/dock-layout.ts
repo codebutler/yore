@@ -54,7 +54,15 @@ import {
 import type { Dispose } from "../widget-kernel.ts";
 import { openContextMenu, type MenuItem } from "../menu.ts";
 import { Z_BANDS } from "../floating-layer.ts";
-import { computed, effect, signal, untrack, type ReadSignal, type Signal } from "../reactive.ts";
+import {
+  computed,
+  effect,
+  root,
+  signal,
+  untrack,
+  type ReadSignal,
+  type Signal,
+} from "../reactive.ts";
 import { createSplitDivider, type SplitDivider } from "../split-divider.ts";
 import { Box } from "./box.ts";
 import { DockPanelFrame, type DockPanelGrip } from "./dock-panel-frame.ts";
@@ -365,6 +373,12 @@ export class DockLayout extends Box {
   #onLayoutChange: ((value: DockLayoutValue) => void) | null = null;
   #drag: DragState | null = null;
   #rendered: DockLayoutValue | null = null;
+  /** One ownership scope per render. Frames and panel content built in a
+   *  render are kept across later ones, so their bindings must not belong to
+   *  the render effect (which disposes what it owned each time it re-runs):
+   *  a kept tab strip stopped following its active tab. Disposed with the
+   *  layout; each widget still disposes its own bindings when it goes. */
+  #renderScopes: Dispose[] = [];
   #floatHost: DockFloatHost | null = null;
   readonly #floats = new Map<string, FloatShell>();
   #floatDrag: FloatDragState | null = null;
@@ -412,9 +426,17 @@ export class DockLayout extends Box {
     this.own(
       effect(() => {
         const value = this.#signal().get();
-        untrack(() => this.#render(value));
+        untrack(() =>
+          root((dispose) => {
+            this.#renderScopes.push(dispose);
+            this.#render(value);
+          }),
+        );
       }),
     );
+    this.own(() => {
+      for (const dispose of this.#renderScopes.splice(0)) dispose();
+    });
     this.own(() => this.#endDrag());
     this.own(() => this.#endFloatDrag());
     this.own(() => this.#closeFlyout({ animate: false }));
@@ -794,8 +816,16 @@ export class DockLayout extends Box {
     const entry = this.#panels.get(id);
     if (entry && !entry.built) {
       entry.built = true;
-      entry.host.child(entry.spec.content());
-      entry.tools = entry.spec.headerTools?.() ?? [];
+      // Content is built once and lives as long as the layout, so it gets a
+      // reactive scope of its own. Built under whatever owner asked for it (a
+      // render pass), its computeds and effects would be disposed the next
+      // time that pass re-ran — a float or re-dock — leaving a mounted panel
+      // that no longer reacts.
+      root((dispose) => {
+        this.own(dispose);
+        entry.host.child(entry.spec.content());
+        entry.tools = entry.spec.headerTools?.() ?? [];
+      });
     }
     return entry;
   }

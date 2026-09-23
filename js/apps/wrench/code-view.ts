@@ -7,6 +7,9 @@
 // the outline (code-model.ts) decides what the dropdowns and separators show.
 // The code stays editable while the program runs: index.ts applies each edit
 // to the running program (Edit and Continue).
+// The debugger (F18): a breakpoint gutter over the file's own lines (marks
+// follow the text as it is edited, Procedure View included), the line a
+// stopped program resumes at, and data tips while it is stopped.
 
 import {
   Box,
@@ -67,6 +70,25 @@ export interface CodeSource {
   /** Find or insert a handler; the caret for its body, or null. */
   ensureHandler(object: string, event: string): Caret | null;
   addProcedure(kind: ProcedureKind, name: string, params?: readonly string[]): Caret | null;
+  /** The debugger's side of this file. */
+  readonly debug?: CodeDebug;
+}
+
+/** The debugger's view of one file. Lines are the file's own (full-module)
+ *  lines; Procedure View shifts them. */
+export interface CodeDebug {
+  readonly breakpoints: ReadSignal<readonly number[]>;
+  toggle(line: number): void;
+  /** Replace the set (an edit moved the marks). */
+  set(lines: readonly number[]): void;
+  /** Lines after `after` move by `delta` (an edit outside the editor's text). */
+  shift(after: number, delta: number): void;
+  /** Where the stopped program resumes, when that is in this file. */
+  readonly executionLine: ReadSignal<number | null>;
+  /** Break mode: data tips are on. */
+  readonly paused: ReadSignal<boolean>;
+  /** A data tip's text for an expression, or null for none. */
+  tip(expression: string): Promise<string | null>;
 }
 
 export type CodeViewMode = "module" | "procedure";
@@ -85,6 +107,10 @@ export interface CodeView {
   redo(): void;
   /** Type text at the caret (the Object Browser's double-click). */
   insert(text: string): void;
+  /** The caret's line in the file (full-module numbering). */
+  caretLine(): number;
+  /** The selection, or the expression at the caret (Quick Watch). */
+  expression(): string;
 }
 
 export interface CodeViewOpts {
@@ -278,6 +304,9 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     }
     if (!range) return;
     const spliced = spliceProcedure(store.code.get(), range, text);
+    // Breakpoints below the procedure are not in the editor: they move by
+    // however much the procedure grew or shrank.
+    store.debug?.shift(range.endLine, spliced.range.endLine - range.endLine);
     range = spliced.range;
     if (spliced.source === store.code.get()) return;
     lastSet = spliced.source;
@@ -321,6 +350,61 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
         .map((d) => ({ ...d, line: d.line - r.startLine + 1 })),
     );
   });
+
+  // ── Debugger ────────────────────────────────────────────────────────────
+  // The gutter is always there in Wrench (a breakpoint can be set before a
+  // Run). Marks and the execution line are full-module lines; Procedure View
+  // shows the ones inside its procedure, shifted.
+  const debug = store.debug;
+  const toBuffer = (line: number): number | null => {
+    if (mode.get() === "module" || !range) return line;
+    return line >= range.startLine && line <= range.endLine ? line - range.startLine + 1 : null;
+  };
+  const toModule = (line: number): number =>
+    mode.get() === "procedure" && range ? range.startLine + line - 1 : line;
+  if (debug) {
+    effect(() => {
+      mode.get();
+      store.code.get();
+      const lines = debug.breakpoints.get();
+      editor.breakpoints(lines.flatMap((n) => toBuffer(n) ?? []));
+    });
+    effect(() => {
+      mode.get();
+      const line = debug.executionLine.get();
+      editor.executionLine(line === null ? null : toBuffer(line));
+    });
+    effect(() => {
+      const on = debug.paused.get();
+      editor.dataTips(on);
+    });
+    editor.onToggleBreakpoint((line) => debug.toggle(toModule(line)));
+    // The editor moved its marks with an edit (before the edit reaches
+    // onChange, so Procedure View's range is still the old one).
+    editor.onBreakpointsMoved((lines) => {
+      if (mode.get() === "module" || !range) {
+        debug.set(lines);
+        return;
+      }
+      const r = range;
+      const outside = debug.breakpoints.get().filter((n) => n < r.startLine || n > r.endLine);
+      debug.set([...outside, ...lines.map((n) => r.startLine + n - 1)]);
+    });
+    let hoverSerial = 0;
+    editor.onHoverExpression((hover) => {
+      const serial = ++hoverSerial;
+      if (!hover) {
+        editor.dataTip(null);
+        return;
+      }
+      void debug.tip(hover.expression).then((text) => {
+        if (serial !== hoverSerial || text === null) return;
+        editor.dataTip({ line: hover.line, col: hover.col, text });
+      });
+    });
+  } else {
+    editor.breakpoints(null);
+  }
 
   // ── Navigation ──────────────────────────────────────────────────────────
   function reveal(caret: Caret): void {
@@ -419,5 +503,7 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
       editor.focus();
       editor.insertAtCursor(text);
     },
+    caretLine: () => caretLine.get(),
+    expression: () => editor.expressionAtCaret(),
   };
 }

@@ -7,14 +7,22 @@
 // program runs or is stopped therefore goes through this block: resume
 // commands, pause requests, breakpoint edits and the watchdog's End. The
 // worker sends each stop to the client as an ordinary message.
+//
+// While stopped, the client may also send commands (evaluate, expand a value,
+// set the next statement, compile a hot swap): it writes one into the
+// mailbox, a second shared buffer, and stores COMMAND in the resume word. The
+// worker services it on the stopped thread, posts the reply as a message and
+// waits again. Code a command runs may call host methods; those calls go the
+// other way (a posted "syncCall", answered in the mailbox, SYNC raised).
 
 /** Int32 word indices. */
 export const RESUME = 0; // 0 while stopped; the client stores a RESUME_CODES value
 export const PAUSE = 1; // 1 = stop at the next line of the caller's source
 export const VERSION = 2; // bumped after every breakpoint edit
 export const ABORT = 3; // 1 = abort the running interpret (watchdog End)
-export const COUNT = 4; // number of breakpoint lines that follow
-export const LINES = 5; // first breakpoint line (user numbering)
+export const SYNC = 4; // 0 while a sync host call waits; the client stores 1 with the reply
+export const COUNT = 5; // number of breakpoint lines that follow
+export const LINES = 6; // first breakpoint line (user numbering)
 
 /** The runtime error an End raises. Must match WATCHDOG_MESSAGE in
  *  vendor/wren/wren_host.c. */
@@ -31,14 +39,18 @@ export const RESUME_CODES = {
   stepOut: 4,
 } as const;
 
+/** Stored in RESUME instead of a resume code: a command is in the mailbox. */
+export const COMMAND = 16;
+
 export type WrenDebugAction = keyof typeof RESUME_CODES;
-export type WrenStopReason = "breakpoint" | "step" | "pause";
+export type WrenStopReason = "breakpoint" | "step" | "pause" | "error";
 
 /** Stop reasons, keyed by wren_host.c's STOP_* enum. */
 export const STOP_REASONS: Readonly<Record<number, WrenStopReason | undefined>> = {
   1: "breakpoint",
   2: "step",
   3: "pause",
+  4: "error",
 };
 
 export type WrenDebugVariable = {
@@ -47,7 +59,90 @@ export type WrenDebugVariable = {
   type: string;
   /** Display text. Never produced by running Wren code (no toString). */
   value: string;
+  /** How many children it expands into: list items, map entries or
+   *  instance fields. 0 = not expandable. */
+  children: number;
 };
+
+/** Where a value a debugger shows lives, so it can be expanded: a root, then
+ *  child indexes (list item, map entry in iteration order, field). Valid
+ *  only while the program stays stopped. */
+export type WrenValueRef = {
+  root:
+    | { kind: "frame"; frame: number; index: number }
+    | { kind: "global"; index: number }
+    /** An evaluation's result, by the handle the evaluation returned. */
+    | { kind: "result"; handle: number };
+  path: readonly number[];
+};
+
+export type WrenEvaluation =
+  | {
+      ok: true;
+      value: WrenDebugVariable;
+      /** Expands the value (see WrenValueRef), or null when it has no children. */
+      ref: WrenValueRef | null;
+    }
+  | { ok: false; kind: "compile" | "runtime"; message: string };
+
+/** wrenSetFrameLine's result. */
+export type WrenSetLineResult = "moved" | "not-stopped" | "no-statement" | "out-of-scope";
+export const SET_LINE_RESULTS: readonly WrenSetLineResult[] = [
+  "moved",
+  "not-stopped",
+  "no-statement",
+  "out-of-scope",
+];
+
+/** A command the client sends to a stopped worker. */
+export type DebugCommand =
+  | { op: "evaluate"; frame: number; source: string; expression: boolean }
+  | { op: "children"; ref: WrenValueRef }
+  /** Set next statement, in the caller's numbering (the debug offset applies). */
+  | { op: "setLine"; line: number }
+  /** Interpret top-level code on the stopped thread (a hot swap's class). */
+  | { op: "interpret"; source: string }
+  /** wrenReplaceMethods on the stopped thread. */
+  | { op: "replace"; target: string; source: string };
+
+export type DebugReply =
+  | { op: "evaluate"; result: WrenEvaluation }
+  | { op: "children"; children: WrenDebugVariable[] }
+  | { op: "setLine"; result: WrenSetLineResult }
+  | { op: "interpret"; result: number }
+  | { op: "replace"; code: number; detail: string };
+
+// ── The mailbox: one message at a time, either direction ─────────────────
+/** Mailbox size. A command or host-call reply larger than this fails. */
+export const MAILBOX_BYTES = 1 << 20;
+const HEADER = 8; // Int32 length, Int32 flags
+
+/** Writes a message: its bytes and flags (1 = the host call failed). */
+export function writeMailbox(mailbox: SharedArrayBuffer, bytes: Uint8Array, flags = 0): void {
+  if (bytes.length > mailbox.byteLength - HEADER) {
+    throw new Error("wren: debugger message too large");
+  }
+  const header = new Int32Array(mailbox, 0, 2);
+  new Uint8Array(mailbox, HEADER, bytes.length).set(bytes);
+  header[1] = flags;
+  header[0] = bytes.length;
+}
+
+/** A copy of the message in the mailbox. */
+export function readMailbox(mailbox: SharedArrayBuffer): { bytes: Uint8Array; flags: number } {
+  const header = new Int32Array(mailbox, 0, 2);
+  const length = Math.max(0, Math.min(header[0]!, mailbox.byteLength - HEADER));
+  return { bytes: new Uint8Array(mailbox, HEADER, length).slice(), flags: header[1]! };
+}
+
+export function writeMailboxJSON(mailbox: SharedArrayBuffer, value: unknown): void {
+  writeMailbox(mailbox, new TextEncoder().encode(JSON.stringify(value)));
+}
+
+export function readMailboxText(mailbox: SharedArrayBuffer): { text: string; flags: number } {
+  const { bytes, flags } = readMailbox(mailbox);
+  return { text: new TextDecoder().decode(bytes), flags };
+}
 
 /** A frame as the worker reports it: the compiled module and line. */
 export type RawDebugFrame = {
@@ -62,6 +157,8 @@ export type RawDebugPause = {
   reason: WrenStopReason;
   /** Compiled line in module "main". */
   line: number;
+  /** The error, for an "error" stop. */
+  message?: string;
   frames: RawDebugFrame[];
   /** Top-level variables the caller's source declared. */
   globals: WrenDebugVariable[];

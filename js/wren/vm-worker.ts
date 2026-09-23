@@ -63,10 +63,13 @@ scope.onmessage = ({ data }) => {
           },
           data.bootstrap,
           data.debug &&
-            data.control && {
+            data.control &&
+            data.mailbox && {
               control: data.control,
+              mailbox: data.mailbox,
               offset: data.debug.offset,
-              report: (pause) => scope.postMessage({ type: "paused", pause }),
+              send: (message) => scope.postMessage(message),
+              stopOnErrors: data.debug.stopOnErrors === true,
             },
           data.watchdog && data.control ? { control: data.control } : undefined,
         );

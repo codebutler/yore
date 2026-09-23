@@ -127,19 +127,20 @@ front-end stays possible without being designed for now.
 ## No non-goals
 
 Decision (Eric, 2026-09-19): everything previously listed here is in the
-plan. Each item is scheduled below and detailed in the parity checklist.
+plan, unless a later decision marks that row dropped. Each remaining item
+is scheduled below and detailed in the parity checklist.
 
 | Was a non-goal | Now |
 |---|---|
 | Debugger (Break, Step, breakpoints, Locals, Call Stack) | **F18**, on Track **W2** (forked Wren VM with a debug hook) |
 | Wren off the main thread; loop watchdog | Track **W1** (gates F4 Run; one worker per VM), **W3** |
-| MDI child windows | **F14** (`MdiArea` in that PR — app-specific, no prior consumer; Tabbed/MDI option) |
+| MDI child windows | dropped (Eric, 2026-09-22) — forms are ordinary desktop windows |
 | Multiple projects in a group; References / Components / Add-Ins | **F12** |
 | Control arrays | **F11** |
 | Print | **F13** |
 | Data binding, OLE container | **F16** |
 | ActiveX → UserControls + control packs | **F15** |
-| Twips / ScaleMode, Flat/3D Appearance, RightToLeft, Help context ids, Drag*/Link* | **F17** fidelity pass |
+| Drag and drop (`Drag*` + Filer file drops) | **F17**. Appearance, RightToLeft, help files, ScaleMode/twips, and `Link*` dropped 2026-09-23 |
 | Collaboration (YoreLink) | **F19** |
 | Slide handles / Burst panels onto the new widgets | roadmap **I8** (Burst), **I14** (Slide) |
 
@@ -666,12 +667,7 @@ loads Wren add-ins against them.
 `sdk/platform/print.ts` (roadmap I15, proven on an existing app first);
 File ▸ Print / Print Setup; `PrintForm`; `Printer` object.
 
-**F14 — MDI.** `MdiArea` is app-specific (roadmap exception: no existing app
-has an MDI surface, so the widget lands in this PR with F14 as its consumer,
-not as a Track I row). Options ▸ Tabbed / MDI for the IDE's document area;
-MDIForm + `MDIChild` forms at run time; Window menu (Cascade, Tile, Arrange
-Icons, window list); menu `WindowList`. Cascade/tile geometry is a tested
-leaf in the same PR.
+**F14 — removed** (2026-09-22; see the Decisions log).
 
 **F15 — UserControls.** UserControl designer on `DesignSurface`; exposed
 properties/events/methods; packs under `/Home/Library/<App>/Controls/`,
@@ -680,9 +676,7 @@ surfaced through Components.
 **F16 — Data + OLE.** Data control and bound controls over VFS table sources;
 OLE container over Quick Look renderers.
 
-**F17 — Fidelity pass.** ScaleMode/twips, Flat/3D Appearance, RightToLeft,
-HelpFile + HelpContextID + What's This, drag-and-drop properties/events,
-Link* over the bus.
+**F17 — Drag and drop (trimmed 2026-09-23).** Only what the system already has an API for: `DragMode`/`DragIcon` + `DragDrop`/`DragOver` events on the kernel's drag events, and VFS file drops onto controls and forms from Filer on the kernel's `file-drop` event. **Dropped** (no system API): Flat/3D `Appearance`, `RightToLeft`, `HelpFile`/`HelpContextID`/What's This, ScaleMode/twips, `Link*` DDE.
 
 **F18 — Debugger.** Needs Track W2. Debug menu, gutter breakpoints, stepping,
 Locals, Call Stack, Quick Watch, data tips; Break (Ctrl+Break) and the runtime
@@ -1253,3 +1247,193 @@ after F4, break-mode editing with F18.
   Contacts (JSON in `/Home/Documents/Address Book.json` through the stdlib's
   `VFS`); a bun fixture over the in-memory harness (`test-run.ts`, which now
   models forms, the modal loop and VFS) and in the browser smoke.
+
+### F18 decisions (2026-09-23, Wrench F18 Debugger + Edit and Continue mode 2 — the plan was silent or overridden)
+
+- **No Debug menu** (the no-menubar override): Break, Step Into, Step Over,
+  Step Out, Toggle Breakpoint and Quick Watch are toolbar buttons after
+  Apply Code Changes; Start becomes **Continue** in break mode; every
+  command (with Run To Cursor, Set Next Statement, Clear All Breakpoints) is
+  in a **Debug** submenu of the titlebar document menu. VB6's keys: F5, F8,
+  Shift+F8, Ctrl+Shift+F8, Ctrl+F8, F9, Ctrl+F9, Ctrl+Shift+F9, Shift+F9,
+  Ctrl+Break — they work with the code editor focused.
+- **Breakpoints are per file and per session**, held by the project window
+  (they survive End, Restart and closing a Code tab), **not saved** in the
+  `.wrench` file: VB6 kept them per session, and saving them would turn
+  every F9 into a document edit (dirty flag, undo step, save) of a file that
+  did not change. They follow edits (CodeEditor maps them; Procedure View
+  included) and are pushed to the running program at once. Pushed to the
+  file's original lines AND every Edit and Continue swap window, so a call
+  already running in a replaced body still stops.
+- **Every run is debuggable**: events, Form_Load/Unload, the boot and the
+  startup object run with the line hook armed (+60–90% on call- and
+  loop-heavy code, W2's measurement). Immediate lines and Watches between
+  events are not debugged (a watch must not stop the program). F10's made
+  apps must not arm it.
+- **Runtime errors stop at the failing line** (fork error hook,
+  `stopOnErrors`): the sheet is **End / Debug / Continue**. Debug is break
+  mode at the line with the stack intact; Continue lets the error end the
+  handler and the program keeps running (F4's Continue); Debug replaces
+  Show Code. An error with none of the project's own code on the stack (only
+  the prelude's) cannot stop anywhere useful and keeps F4's End / Continue /
+  Show Code sheet. Set Next Statement from an error stop discards the error.
+- **Break with nothing running** says so in Output ("the program is waiting
+  for an event") instead of a VB6-style idle break mode.
+- **Locals and Call Stack** are dock panels in the bottom group, closed by
+  default, opened the first time the program stops and never forced to the
+  front after that. Library frames collapse to `[Library code]`. Locals:
+  the frame's variables (`this` is the form), then Globals (the project's own
+  top-level variables — control variables live in the prelude and are not
+  listed). Lists, maps and objects expand lazily; open nodes stay open
+  across steps.
+- **Evaluation is honest**: data tips, Quick Watch, Watches and Immediate
+  lines in break mode run in the selected frame, and anything they call
+  really runs (a property getter asks the form; `list.removeAt(0)` removes).
+  Help says so; Quick Watch prints it. Runaway evaluation stops after ~16M
+  steps. Values are still shown without `toString`.
+- **Quick Watch's default button is Add Watch** (Enter), as VB6's; Close is
+  Escape; Evaluate re-reads after editing the expression.
+- **Edit and Continue in break mode** applies the same triggers as mode 1
+  (typing pause, Apply Code Changes) on the stopped thread. The stopped call
+  finishes its old body; later calls run the new one; **Set Next Statement
+  onto an edited line moves the call onto the new body** (codebutler/wren#6),
+  so edit-the-line-and-run-it-again works.
+- **Fork APIs** (codebutler/wren#5, #6): `wrenSetErrorHook`,
+  `wrenSetFrameLine`, `wrenEvaluateInFrame`, `wrenInterpretInHook`,
+  `wrenGetInstanceField(Count)`, `wrenGetMapEntry`; plus two GC fixes found
+  under stress (`wrenEnsureSlots` clears new slots; first tokens lexed after
+  the compiler is rooted). The wasm was re-pinned twice (#5, then #6 once the
+  break-mode edit gap showed up in verification).
+- **DockLayout** (shared toolkit fix): each render runs in its own reactive
+  scope — tab strips of kept frames had stopped following their active tab.
+
+### F8 decisions (2026-09-23, Wrench F8 — the plan was silent or overridden)
+
+Shipped as two stacked PRs: (a) parenting + PictureBox/Shape/Line/FileList/
+DirList + Analog Clock and Tic-Tac-Toe; (b) Row/Column + anchors + the
+resizable demo.
+
+- **File format 4:** `ControlSpec.parent` (a container control's id on the
+  same form), written only when set; x/y are then relative to that
+  container's top-left (VB6's Left/Top inside a Frame). A parent that is not
+  a container, is missing, or makes a cycle is dropped at parse. **Version
+  1–3 files adopt** the controls drawn over a GroupBox: a control lies in
+  the topmost container beneath it in z-order that wholly holds it (F3's
+  GroupBox was drawn over, never into). No shipped sample had a GroupBox, so
+  the F4/F5 (v2) and F7 (v3) samples still open unchanged.
+- **Containers are GroupBox and PictureBox** (`ControlType.container`).
+- **One flat DesignSurface, nested wrappers.** A nested DesignSurface per
+  container was rejected: the outer capture layer sits above every item, so
+  an inner surface would never receive a pointer. Items carry `parent` and
+  `container`; a child's wrapper sits in its container's wrapper (drawn
+  above it, clipped, moving and hiding with it). Hits are innermost; a
+  create over a container, and a move dropped on one, carry `parent` with
+  the geometry in the new container's frame. A move that stays put omits
+  `parent`, so Slide receives exactly the old change shapes.
+- **Marquee** sweeps only the form's own controls; a control inside a
+  container is selected by clicking it (VB6 needed Ctrl-drag for that).
+- **Z-order is per container:** `placeInStack`/Bring to Front/Send to Back
+  reorder among siblings; the array stays the one z-order record. A control
+  dropped into a container lands on top of its children.
+- **Paste** with one container selected goes inside it (VB6); otherwise the
+  form. Duplicate stays in the original's container. Copy/Cut/Delete take a
+  container's contents.
+- **Format** commands are enabled only when the selection shares one
+  container (aligning across two frames compares two coordinate systems);
+  Center in Form centres in that container; nudges clamp to it.
+- **TabIndex stays form-wide** (VB6). Tab moves through the DOM, which now
+  nests hosts inside their containers, so a container's children are visited
+  together, in TabIndex order among themselves.
+- **Run time:** a disabled container makes its contents inert (VB6: the
+  children do not grey out, they just stop responding); hiding hides them
+  (they sit in its host); the focus skips controls in a hidden/disabled
+  container. Input bubbles out through containers once: the innermost host
+  claims it, so a GroupBox never hears its children's keys or presses.
+- **RadioButton sets are per container** (`PropSpec.exclusive: "container"`;
+  Button Default/Cancel stay per form, `exclusive: true`). A RadioButton
+  dropped or pasted into a set that already has a choice lets go of its own.
+- **PictureBox:** a closed drawing reducer (`controls/drawing.ts`) over
+  the toolkit Canvas: `cls`, `line` (4/5 args), `box`, `fillBox`, `circle`
+  (3/4), `fillCircle`, `pset` (2/3), `print` (moves CurrentY down a line),
+  CurrentX/CurrentY, DrawWidth, Picture (an Image behind the drawing),
+  BorderStyle. **Paint** runs when the box is first laid out, on resize,
+  and on `refresh()`; it coalesces like Timer. What is drawn persists
+  (VB6's AutoRedraw on). **Double-buffered:** each graphics call is its own
+  host call from the worker, and committing per call showed a clock face
+  cleared and rebuilt line by line every second; the scene commits 16 ms
+  after the calls pause, or every 100 ms during a long loop.
+- **`ControlInstance.call`** is the generic seam for a type's own methods
+  (a PictureBox's `line`, a FileList's `item`); the runtime routes
+  `refresh()` through it. Lists keep the runtime's `listCall`.
+- **Shape:** six shapes; FillStyle is Transparent/Solid only — VB6's six
+  hatch styles have no closed canvas primitive and are a gap. **Line** is a
+  control with a rectangle plus **Direction** (horizontal, vertical, either
+  diagonal), not free X1/Y1/X2/Y2: it is placed and sized like any control.
+  Neither has events (VB6's have none either).
+- **FileList/DirList** over the VFS (lazy import, so the registry stays
+  headless-importable). No DriveList: drives are mounts, and DirList's
+  root row is `/`. FileList: Path, Pattern (`;`-separated wildcards,
+  case-insensitive), ListIndex, FileName (setting it selects that file),
+  `listCount`, `item(i)`, Click/DblClick/PathChange. DirList: Path,
+  Change (on double-click into a folder), Click.
+- **`Now`** (library class, reserved name): `Now.year/month/day/weekday/
+  hour/minute/second`, the local date and time. The stdlib's `Time.now` is
+  epoch milliseconds with no time zone, so a clock could not show local
+  time without it.
+- **Toolbox order** is VB6's: PictureBox first; DirList, FileList, Shape,
+  Line after Timer.
+- **Two shared fixes found by F8's browser checks** (each its own commit):
+  the DOM renderer routed a click from the nearest press owner, so a
+  CheckBox/RadioButton inside any Box with `onClick` (every run form, since
+  F5's Form_Click) never toggled — run-time check controls had been dead
+  since F5; and canvas scenes resolved theme colours only when they
+  painted, so a light/dark flip left Shapes and Lines in the old theme.
+- **Samples:** Analog Clock (Paint + Timer + `Now`) and Tic-Tac-Toe (Lines
+  and nine Labels inside a PictureBox board, a Shape that turns red on a
+  win) — version-4 files, bun fixtures, and in the browser smoke.
+- **Row / Column (PR b):** the working names stay (`Row1`, `Column1`).
+  Box props: Spacing, Padding, Justify (Start/Center/End/Space Between),
+  Align (Start/Center/End/Stretch), BorderStyle (none by default; the
+  designer outlines it dashed). Each child's **Sizing**: Fixed (its Width in
+  a Row, Height in a Column), Fill (grow 1 and stretch across), Grow (a
+  Weight share; its cross size stays). Align = Stretch stretches every
+  child across. Sizing/Weight are ordinary props on the child (so a control
+  moved out of a box keeps them harmlessly), not Wren properties: no code
+  sets them. Order in the box is z-order among its siblings.
+- **Properties for a flowed control:** Left/Top are read-only rows (the
+  grid's `readonly` kind, with the reason in the description), and so are
+  whichever of Width/Height its Sizing ignores; Sizing and Weight appear.
+  Every other visual control gets **Anchor** (a dropdown of all 16 edge
+  combinations, stored as `"top left"`-style words; missing = Top, Left, so
+  older files are unchanged).
+- **Anchors are WinForms', not VB6's** (VB6 had none): an edge keeps its
+  distance; both edges stretch (never below the type's minimum); neither
+  keeps its place relative to the middle. **In the designer** resizing the
+  form (Artboard drag, or Width/Height in Properties) and resizing a
+  GroupBox/PictureBox move the anchored controls and write the result —
+  the Artboard drag previews it live and the commit is one undo step.
+  Children of a container that a Row sizes (a Fill GroupBox) are anchored
+  to its stored size in the designer (a gap), and to its real size at run
+  time.
+- **Run time:** the form box follows its window's client area (the window
+  was already resizable for BorderStyle Sizable, but its controls sat still);
+  anchors recompute from each control's resting place and its container's
+  size then, so repeated drags never drift. Code moving a control makes that
+  its new resting place. A GroupBox/PictureBox whose size changes (anchored,
+  or grown by a Row) re-anchors its own children.
+- **`Form_Resize`** (new form event, VB6's): runs when the form first
+  shows, whenever its window is resized, and when code sets Width/Height;
+  it coalesces like Timer. `Me.width`/`Me.height` read the live size.
+- **DesignSurface flow mode** is generic (its own commit): `flow` on a
+  container, `flex` on a child, measured rects for hits/outlines, `index`
+  on a create/move into a flow (an insertion line + a dashed ghost while
+  dragging), `positions` on a move out of one. Slide was byte-compared
+  against `wrench-integration`: its author view and a shape draw + move are
+  pixel-identical.
+- **Sample:** Resizable Notes (a Row toolbar with a Grow word count, a Fill
+  ListBox in a Column anchored top-bottom-right, notes anchored to all four
+  edges, Form_Resize reporting the size) — a bun fixture and in the browser
+  smoke, which drags the real window grip.
+
+2026-09-22: MDI dropped entirely (Eric) — no `MDIForm`/`MDIChild`, no Tabbed/MDI IDE option, no Window menu; F14 removed. The unused `mdi-area-geom` leaf (#1014) is deleted.
+2026-09-23: F17 trimmed to what has a system API (Eric) — drag and drop (kernel drag events) + Filer file drops (kernel `file-drop`); Appearance, RightToLeft, help files, ScaleMode and `Link*` dropped.

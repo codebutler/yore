@@ -16,6 +16,7 @@ import {
   Button,
   Box,
   DockLayout,
+  closePanel,
   dockCenter,
   dockLayout,
   dockSplit,
@@ -33,6 +34,7 @@ import {
   type ArtboardResize,
   type ShareStatusInfo,
   type ToolPaletteTool,
+  type Widget,
   type Window,
 } from "../../../sdk/gui/toolkit.ts";
 
@@ -59,16 +61,22 @@ const TOOLS: ToolPaletteTool[] = [
 // back here: DockLayout reconciles a newly declared panel into its default
 // spot.
 const TOOLS_COLUMN_PX = 88;
-const BURST_DEFAULT_LAYOUT = dockLayout(
-  dockSplit(
-    "x",
-    [
-      dockTabs(["tools"]),
-      dockCenter(),
-      dockSplit("y", [dockTabs(["props"]), dockTabs(["layers"])], [1, 2]),
-    ],
-    [TOOLS_COLUMN_PX, 1, 200],
+// History (the shared document History panel) is a tab-mate of Layers that
+// starts CLOSED: the default arrangement looks exactly as it did before it
+// existed, and View ▸ History (or the document menu's History) opens it there.
+const BURST_DEFAULT_LAYOUT = closePanel(
+  dockLayout(
+    dockSplit(
+      "x",
+      [
+        dockTabs(["tools"]),
+        dockCenter(),
+        dockSplit("y", [dockTabs(["props"]), dockTabs(["layers", "history"])], [1, 2]),
+      ],
+      [TOOLS_COLUMN_PX, 1, 200],
+    ),
   ),
+  "history",
 );
 
 export interface BurstViewOpts {
@@ -82,6 +90,8 @@ export interface BurstViewOpts {
   /** Bounds for the handles (the model's). */
   docMin: number;
   docMax: number;
+  /** The document History panel for this window (a dock panel here). */
+  historyPanel: (window: Window) => Widget;
 }
 
 export interface BurstViewHandle {
@@ -197,6 +207,13 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
       minWidth: 150,
       content: () => layersHost,
       headerTools: () => [layerToolsHost],
+    })
+    .panel({
+      id: "history",
+      title: "History",
+      icon: "clock",
+      minWidth: 150,
+      content: () => opts.historyPanel(window),
     })
     .center(artboard)
     .grow()

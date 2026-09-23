@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { RecordingRenderer } from "../widget-kernel.ts";
 import { signal } from "../reactive.ts";
 import { Box } from "./box.ts";
@@ -396,4 +396,301 @@ test("a press focuses the surface without scrolling it", () => {
   s.pointer("up", 150, 120);
   const focus = s.renderer.commands.find((command) => command.type === "focus");
   expect(focus).toMatchObject({ type: "focus", id: s.surface.id, preventScroll: true });
+});
+
+describe("nested items", () => {
+  const frame = { id: "frame", x: 20, y: 20, width: 100, height: 80, container: true };
+  const child = { id: "child", x: 10, y: 10, width: 30, height: 20, parent: "frame" };
+  const loose = { id: "loose", x: 150, y: 20, width: 30, height: 30 };
+
+  test("a child's wrapper sits inside its container's wrapper, which clips it", () => {
+    const kid: DesignItem = { ...child };
+    const s = setup([frame, kid, loose]);
+    const top = s.surface.childNodes[1].childNodes;
+    expect(top).toHaveLength(2);
+    const frameWrapper = top[0];
+    expect(frameWrapper.childNodes).toHaveLength(2);
+    expect(frameWrapper.childNodes[1].state.layout.left).toEqual({ unit: "px", value: 10 });
+    expect(frameWrapper.state.layout.overflowX).toBe("hidden");
+    // Reparent to the surface: the wrapper (same widget) moves out.
+    const moved = frameWrapper.childNodes[1];
+    // A store keeps the item's identity and rewrites its fields.
+    kid.parent = undefined;
+    s.items.set([frame, kid, loose]);
+    expect(s.surface.childNodes[1].childNodes).toContain(moved);
+    expect(frameWrapper.childNodes).toHaveLength(1);
+    expect(s.mounts()).toBe(3);
+    s.mounted.dispose();
+  });
+
+  test("a click hits the innermost item; chrome is drawn at its surface position", () => {
+    const s = setup([frame, child, loose]);
+    s.pointer("down", 35, 35);
+    s.pointer("up", 35, 35);
+    expect(s.selection.get()).toEqual(["child"]);
+    const box = s.surface.childNodes[2].childNodes[0];
+    expect(box.state.layout.left).toEqual({ unit: "px", value: 28 });
+    expect(box.state.layout.top).toEqual({ unit: "px", value: 28 });
+    s.mounted.dispose();
+  });
+
+  test("a child moves within its container, clamped to it", () => {
+    const s = setup([frame, child, loose]);
+    s.pointer("down", 35, 35);
+    s.pointer("move", 45, 45);
+    s.pointer("up", 45, 45);
+    expect(s.changes.at(-1)).toEqual({ type: "move", ids: ["child"], dx: 10, dy: 10 });
+    s.mounted.dispose();
+  });
+
+  test("dragging a child out lands it on the surface, in the surface's frame", () => {
+    const s = setup([frame, child, loose]);
+    s.pointer("down", 35, 35);
+    s.pointer("move", 75, 125);
+    s.pointer("up", 75, 125);
+    // abs 30,30 → 70,120; parent-relative dx in the surface frame: 70 - 10.
+    expect(s.changes.at(-1)).toEqual({
+      type: "move",
+      ids: ["child"],
+      dx: 60,
+      dy: 110,
+      parent: null,
+    });
+    s.mounted.dispose();
+  });
+
+  test("dropping an item on a container reparents it in the container's frame", () => {
+    const s = setup([frame, child, loose]);
+    s.pointer("down", 155, 25);
+    s.pointer("move", 75, 75);
+    s.pointer("up", 75, 75);
+    // loose 150,20 → abs 70,70 → frame-relative 50,50.
+    expect(s.changes.at(-1)).toEqual({
+      type: "move",
+      ids: ["loose"],
+      dx: -100,
+      dy: 30,
+      parent: "frame",
+    });
+    s.mounted.dispose();
+  });
+
+  test("a selection across containers drags by the delta each frame allows", () => {
+    const narrow = { id: "frame", x: 0, y: 0, width: 100, height: 80, container: true };
+    const edge = { id: "child", x: 70, y: 10, width: 20, height: 20, parent: "frame" };
+    const loose = { id: "loose", x: 160, y: 10, width: 30, height: 20 };
+    const s = setup([narrow, edge, loose]);
+    s.pointer("down", 80, 20);
+    s.pointer("up", 80, 20);
+    s.pointer("down", 165, 15, true);
+    s.pointer("up", 165, 15, true);
+    expect(s.selection.get()).toEqual(["child", "loose"]);
+    // 20px right would leave the child, which only has 10px. Both still move.
+    s.pointer("down", 80, 20);
+    s.pointer("move", 100, 20);
+    s.pointer("up", 100, 20);
+    expect(s.changes.at(-1)).toEqual({ type: "move", ids: ["child", "loose"], dx: 10, dy: 0 });
+    s.mounted.dispose();
+  });
+
+  test("a container moving carries its selected child once", () => {
+    const s = setup([frame, child, loose]);
+    s.selection.set(["frame", "child"]);
+    s.pointer("down", 25, 25);
+    s.pointer("move", 35, 25);
+    s.pointer("up", 35, 25);
+    expect(s.changes.at(-1)).toEqual({ type: "move", ids: ["frame"], dx: 10, dy: 0 });
+    s.mounted.dispose();
+  });
+
+  test("create inside a container carries its parent and a container-relative rect", () => {
+    const s = setup([frame, child, loose]);
+    s.tool.set({ kind: "create", token: "control" });
+    s.pointer("down", 70, 60);
+    s.pointer("up", 100, 90);
+    expect(s.changes.at(-1)).toEqual({
+      type: "create",
+      token: "control",
+      x: 50,
+      y: 40,
+      width: 30,
+      height: 30,
+      dragged: true,
+      parent: "frame",
+    });
+    s.mounted.dispose();
+  });
+});
+
+describe("flow containers", () => {
+  // A renderer that lays out: `measure` answers from rects set by widget id.
+  class LayoutRenderer extends RecordingRenderer {
+    readonly rects = new Map<
+      number,
+      { left: number; top: number; width: number; height: number }
+    >();
+    override command(
+      tree: Parameters<RecordingRenderer["command"]>[0],
+      command: Parameters<RecordingRenderer["command"]>[1],
+    ) {
+      if (command.type === "measure" && this.rects.has(command.id)) {
+        const r = this.rects.get(command.id)!;
+        return {
+          type: "rect" as const,
+          rect: { ...r, right: r.left + r.width, bottom: r.top + r.height },
+        };
+      }
+      return super.command(tree, command);
+    }
+  }
+  const row = {
+    id: "row",
+    x: 20,
+    y: 20,
+    width: 160,
+    height: 40,
+    container: true,
+    flow: {
+      direction: "row" as const,
+      gap: 10,
+      padding: 5,
+      justify: "start" as const,
+      align: "start" as const,
+    },
+  };
+  const a = { id: "a", x: 0, y: 0, width: 40, height: 30, parent: "row" };
+  const b = {
+    id: "b",
+    x: 0,
+    y: 0,
+    width: 40,
+    height: 30,
+    parent: "row",
+    flex: { grow: 2, stretch: true },
+  };
+
+  function flowSetup() {
+    const items = signal<readonly DesignItem[]>([{ ...row }, { ...a }, { ...b }]);
+    const selection = signal<string[]>([]);
+    const tool = signal<DesignTool>({ kind: "pointer" });
+    const changes: DesignChange[] = [];
+    const surface = new DesignSurface()
+      .bindSize(signal({ width: 200, height: 150 }))
+      .grid(10)
+      .bindSelection(selection)
+      .bindTool(tool)
+      .bindItems(items, (item) => new Button(item.id))
+      .onChange((change) => changes.push(change));
+    const renderer = new LayoutRenderer();
+    const mounted = surface.mount(renderer, "test");
+    const rowWrapper = surface.childNodes[1].childNodes[0];
+    const layer = rowWrapper.childNodes[1];
+    const [wa, wb] = layer.childNodes;
+    renderer.rects.set(surface.id, { left: 0, top: 0, width: 200, height: 150 });
+    renderer.rects.set(rowWrapper.id, { left: 20, top: 20, width: 160, height: 40 });
+    renderer.rects.set(wa.id, { left: 25, top: 25, width: 40, height: 30 });
+    renderer.rects.set(wb.id, { left: 75, top: 25, width: 100, height: 30 });
+    const capture = surface.childNodes[3];
+    const pointer = (phase: "down" | "move" | "up", x: number, y: number) =>
+      renderer.emit({
+        type: "pointer",
+        id: capture.id,
+        phase,
+        pointerId: 1,
+        pointerType: "mouse",
+        primary: true,
+        button: 0,
+        buttons: phase === "up" ? 0 : 1,
+        clientX: x,
+        clientY: y,
+        pressure: 0.5,
+        bounds: { left: 0, top: 0, width: 200, height: 150, right: 200, bottom: 150 },
+        modifiers: { ctrl: false, meta: false, shift: false, alt: false },
+      });
+    return { items, selection, tool, changes, surface, layer, wa, wb, pointer, mounted };
+  }
+
+  test("children sit in a row box: fixed along the flow, or grown and stretched", () => {
+    const s = flowSetup();
+    expect(s.layer.state.layout.mode).toBe("row");
+    expect(s.layer.state.layout.gap).toBe(10);
+    expect(s.wa.state.layout.position).toBe("relative");
+    expect(s.wa.state.layout.width).toEqual({ unit: "px", value: 40 });
+    expect(s.wb.state.layout.grow).toBe(2);
+    expect(s.wb.state.layout.alignSelf).toBe("stretch");
+    s.mounted.dispose();
+  });
+
+  test("placed() reports a flowed child where it was measured", () => {
+    const s = flowSetup();
+    const placed = s.surface.placed();
+    expect(placed.find((item) => item.id === "a")).toMatchObject({
+      x: 5,
+      y: 5,
+      width: 40,
+      height: 30,
+    });
+    expect(placed.find((item) => item.id === "b")).toMatchObject({
+      x: 55,
+      y: 5,
+      width: 100,
+      height: 30,
+    });
+    expect(placed.find((item) => item.id === "row")).toMatchObject({ x: 20, y: 20 });
+    s.mounted.dispose();
+  });
+
+  test("a click hits a flowed child where it was laid out", () => {
+    const s = flowSetup();
+    s.pointer("down", 120, 35);
+    s.pointer("up", 120, 35);
+    expect(s.selection.get()).toEqual(["b"]);
+    s.mounted.dispose();
+  });
+
+  test("dragging within the row reorders by index; dragging out gives positions", () => {
+    const s = flowSetup();
+    s.pointer("down", 40, 35);
+    s.pointer("move", 150, 35);
+    s.pointer("up", 150, 35);
+    expect(s.changes.at(-1)).toEqual({
+      type: "move",
+      ids: ["a"],
+      dx: 0,
+      dy: 0,
+      parent: "row",
+      index: 1,
+    });
+    s.pointer("down", 40, 35);
+    s.pointer("move", 40, 110);
+    s.pointer("up", 40, 110);
+    const out = s.changes.at(-1)!;
+    expect(out).toMatchObject({ type: "move", ids: ["a"], parent: null });
+    if (out.type !== "move") throw new Error("not a move");
+    // Laid out at 25,25; dragged 75 down, snapped to the grid.
+    expect(out.positions).toEqual([{ id: "a", x: 30, y: 100 }]);
+    s.mounted.dispose();
+  });
+
+  test("an item taken out of the row is placed at its x/y again", () => {
+    const s = flowSetup();
+    expect(s.wa.state.layout.position).toBe("relative");
+    // The store keeps the item's identity and rewrites its fields.
+    const moved = s.items.get()[1]!;
+    Object.assign(moved, { parent: undefined, x: 30, y: 100 });
+    s.items.set([...s.items.get()]);
+    expect(s.wa.state.layout.position).toBe("absolute");
+    expect(s.wa.state.layout.left).toEqual({ unit: "px", value: 30 });
+    expect(s.wa.state.layout.grow).toBe(0);
+    s.mounted.dispose();
+  });
+
+  test("a create drawn in the row carries its place", () => {
+    const s = flowSetup();
+    s.tool.set({ kind: "create", token: "control" });
+    s.pointer("down", 180, 50);
+    s.pointer("up", 180, 50);
+    expect(s.changes.at(-1)).toMatchObject({ type: "create", parent: "row", index: 2 });
+    s.mounted.dispose();
+  });
 });

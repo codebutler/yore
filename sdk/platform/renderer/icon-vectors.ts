@@ -2289,6 +2289,35 @@ export const ICON_VECTORS: Readonly<Record<string, IconVector>> = {
       },
     ],
   },
+  "img/icons/pixelarticons/circle-square.svg": {
+    viewBox: [0.0, 0.0, 24.0, 24.0],
+    shapes: [
+      {
+        path: "M11 9h9v2h-9zm0 11h9v2h-9zm-2-9h2v9H9zm11 0h2v9h-2zM6 2h7v2H6z",
+        fill: "currentColor",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+      {
+        path: "M6 15h7v2H6zm7-11h2v2h-2zm0 9h2v2h-2zM4 4h2v2H4zm0 9h2v2H4zm11-7h2v7h-2zM2 6h2v7H2z",
+        fill: "currentColor",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+    ],
+  },
   "img/icons/pixelarticons/circle.svg": {
     viewBox: [0.0, 0.0, 24.0, 24.0],
     shapes: [
@@ -2822,6 +2851,35 @@ export const ICON_VECTORS: Readonly<Record<string, IconVector>> = {
       },
       {
         path: "M12 8h6v2h-6z",
+        fill: "currentColor",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+    ],
+  },
+  "img/icons/pixelarticons/files.svg": {
+    viewBox: [0.0, 0.0, 24.0, 24.0],
+    shapes: [
+      {
+        path: "M9 3H7v14h2zM5 7H3v14h2zm12-6H9v2h8zm4 4h-2v12h2zm-2 12H9v2h10zm-4 4H5v2h10zm2-18h2v2h-2zm-4 0h2v6h-2z",
+        fill: "currentColor",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+      {
+        path: "M13 7h6v2h-6zM5 5h2v2H5zm10 14h2v2h-2z",
         fill: "currentColor",
         stroke: "none",
         strokeWidth: 1.0,
@@ -6478,11 +6536,45 @@ export const ICON_VECTORS: Readonly<Record<string, IconVector>> = {
       },
     ],
   },
+  "img/icons/yore/wrench-column.svg": {
+    viewBox: [0.0, 0.0, 24.0, 24.0],
+    shapes: [
+      {
+        path: "M6 2h2v20h-2zM16 2h2v20h-2zM8 2h8v2h-8zM8 20h8v2h-8zM10 6h4v3h-4zM10 11h4v3h-4zM10 16h4v2h-4z",
+        fill: "currentColor",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+    ],
+  },
   "img/icons/yore/wrench-combobox.svg": {
     viewBox: [0.0, 0.0, 24.0, 24.0],
     shapes: [
       {
         path: "M0 4h24v2h-24zM0 6h2v2h-2zM14 6h2v2h-2zM22 6h2v2h-2zM0 8h2v2h-2zM14 8h2v2h-2zM22 8h2v2h-2zM0 10h2v2h-2zM14 10h10v2h-10zM0 12h2v2h-2zM14 12h2v2h-2zM18 12h2v2h-2zM22 12h2v2h-2zM0 14h2v2h-2zM14 14h4v2h-4zM20 14h4v2h-4zM0 16h24v2h-24z",
+        fill: "currentColor",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+    ],
+  },
+  "img/icons/yore/wrench-dirlist.svg": {
+    viewBox: [0.0, 0.0, 24.0, 24.0],
+    shapes: [
+      {
+        path: "M2 2h6v2h-6zM2 4h2v4h-2zM8 4h6v2h-6zM4 6h10v2h-10zM2 8h2v14h-2zM4 12h4v2h-4zM8 10h4v2h-4zM12 12h10v2h-10zM8 12h2v4h-2zM20 14h2v2h-2zM8 16h14v2h-14zM4 20h4v2h-4zM8 18h4v2h-4zM12 20h10v2h-10zM8 20h2v4h-2zM20 22h2v2h-2z",
         fill: "currentColor",
         stroke: "none",
         strokeWidth: 1.0,
@@ -6597,6 +6689,23 @@ export const ICON_VECTORS: Readonly<Record<string, IconVector>> = {
       },
     ],
   },
+  "img/icons/yore/wrench-line.svg": {
+    viewBox: [0.0, 0.0, 24.0, 24.0],
+    shapes: [
+      {
+        path: "M2 20h2v2h-2zM4 18h2v2h-2zM6 16h2v2h-2zM8 14h2v2h-2zM10 12h2v2h-2zM12 10h2v2h-2zM14 8h2v2h-2zM16 6h2v2h-2zM18 4h2v2h-2zM20 2h2v2h-2z",
+        fill: "currentColor",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+    ],
+  },
   "img/icons/yore/wrench-progressbar.svg": {
     viewBox: [0.0, 0.0, 24.0, 24.0],
     shapes: [
@@ -6636,6 +6745,23 @@ export const ICON_VECTORS: Readonly<Record<string, IconVector>> = {
     shapes: [
       {
         path: "M8 0h8v2h-8zM4 2h4v2h-4zM16 2h4v2h-4zM2 4h2v2h-2zM20 4h2v2h-2zM2 6h2v2h-2zM10 6h4v2h-4zM20 6h2v2h-2zM0 8h2v2h-2zM8 8h8v2h-8zM22 8h2v2h-2zM0 10h2v2h-2zM8 10h8v2h-8zM22 10h2v2h-2zM0 12h2v2h-2zM8 12h8v2h-8zM22 12h2v2h-2zM0 14h2v2h-2zM10 14h4v2h-4zM22 14h2v2h-2zM2 16h2v2h-2zM20 16h2v2h-2zM2 18h2v2h-2zM20 18h2v2h-2zM4 20h4v2h-4zM16 20h4v2h-4zM8 22h8v2h-8z",
+        fill: "currentColor",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+    ],
+  },
+  "img/icons/yore/wrench-row.svg": {
+    viewBox: [0.0, 0.0, 24.0, 24.0],
+    shapes: [
+      {
+        path: "M2 6h20v2h-20zM2 16h20v2h-20zM2 8h2v8h-2zM20 8h2v8h-2zM6 10h3v4h-3zM11 10h3v4h-3zM16 10h2v4h-2z",
         fill: "currentColor",
         stroke: "none",
         strokeWidth: 1.0,

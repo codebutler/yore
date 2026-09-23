@@ -27,6 +27,7 @@ import {
   mountToolkitWindow,
   onAppWindowClose,
 } from "../../gui-app.ts";
+import { buildDocumentHistoryPanel, setDocumentHistoryHost } from "../../document-history.ts";
 import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
 import { makeShareInfo } from "../../yorelink/share-dialogs.ts";
 import { buildJoinUrl } from "../../yorelink/invite.ts";
@@ -182,6 +183,7 @@ export function create() {
       onDocResize: (change) => getEntry()?.driver?.resizeDoc(change),
       docMin: DOC_MIN_SIZE,
       docMax: DOC_MAX_SIZE,
+      historyPanel: (window) => buildDocumentHistoryPanel(window),
     };
   }
 
@@ -268,6 +270,8 @@ export function create() {
     );
     const view = value as BurstViewHandle;
     view.dock.floatHost(floatDockPanel);
+    // History is a dock panel here: the document menu shows it in place.
+    setDocumentHistoryHost(win, () => view.dock.show("history"));
     const entry = newEntry(null, win, view);
     entry.isPeer = true;
     entry.readOnly = true;
@@ -379,6 +383,8 @@ export function create() {
     const mountedWin = win;
     // Properties and Layers can float in tool windows owned by this one.
     view.dock.floatHost(floatDockPanel);
+    // History is a dock panel here: the document menu shows it in place.
+    setDocumentHistoryHost(win, () => view.dock.show("history"));
     if (!getWindowInstance(mountedWin, burstWindowInstanceKey)) {
       const entry = newEntry(startPath, mountedWin, view);
       entry.id = id;

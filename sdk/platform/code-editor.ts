@@ -4,10 +4,12 @@
 import type { createCodeEditor } from "./code-editor-vendor.ts";
 import type {
   CodeEditorAction,
+  CodeEditorHover,
   CodeEditorResult,
   CodeEditorSelection,
   CodeEditorState,
 } from "./renderer/code-editor-contract.ts";
+import { EMPTY_CODE_EDITOR_HISTORY } from "./code-editor-history.ts";
 import { codeEditorCollaborationExtensions } from "./code-editor-collaboration.ts";
 import { deliverSearch, runSearch, type PendingSearch } from "./code-editor-search.ts";
 
@@ -18,6 +20,8 @@ export interface CodeEditorCallbacks {
   readonly onSelectionChange: (selection: CodeEditorSelection) => void;
   readonly onFocus: () => void;
   readonly onToggleBreakpoint: (line: number) => void;
+  readonly onBreakpointsMoved: (lines: readonly number[]) => void;
+  readonly onHover: (hover: CodeEditorHover | null) => void;
 }
 
 function selection(handle: CodeEditorHandle | null): CodeEditorSelection {
@@ -83,6 +87,8 @@ export class CodeEditorSurface {
     if (state.executionLine !== previous.executionLine) {
       handle.setExecutionLine(state.executionLine);
     }
+    if (state.dataTips !== previous.dataTips) handle.setDataTips(state.dataTips);
+    if (state.dataTip !== previous.dataTip) handle.setDataTip(state.dataTip);
     if (state.collaboration !== previous.collaboration) {
       handle.setCollab(
         state.collaboration ? [...codeEditorCollaborationExtensions(state.collaboration)] : null,
@@ -97,12 +103,19 @@ export class CodeEditorSurface {
         return { type: "string", value: handle?.getValue() ?? this.#state.document };
       case "read-selection":
         return { type: "selection", value: selection(handle) };
+      case "read-expression":
+        return { type: "string", value: handle?.expressionAtCaret() ?? "" };
       case "set-document":
         this.#state = { ...this.#state, document: action.document };
         handle?.setValue(action.document);
         return null;
       case "can-undo":
         return { type: "boolean", value: handle?.canUndo() ?? false };
+      case "read-history":
+        return { type: "history", value: handle?.history() ?? EMPTY_CODE_EDITOR_HISTORY };
+      case "label-next-edit":
+        handle?.labelNextEdit(action.label);
+        return null;
       case "can-redo":
         return { type: "boolean", value: handle?.canRedo() ?? false };
       case "undo":
@@ -214,6 +227,12 @@ export class CodeEditorSurface {
         breakpoints: state.breakpoints,
         executionLine: state.executionLine,
         onToggleBreakpoint: (line) => this.callbacks.onToggleBreakpoint(line),
+        onBreakpointsMoved: (lines) => {
+          this.#state = { ...this.#state, breakpoints: lines };
+          this.callbacks.onBreakpointsMoved(lines);
+        },
+        dataTips: state.dataTips,
+        onHover: (hover) => this.callbacks.onHover(hover),
         onChange: (document) => {
           this.#state = { ...this.#state, document };
           this.callbacks.onChange(document, userEdit);

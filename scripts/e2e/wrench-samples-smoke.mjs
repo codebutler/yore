@@ -287,5 +287,74 @@ evaluate(() => {
 });
 results.push("print-demo: Printer.endDoc prints two pages, Me.printForm prints the form (held)");
 
+// ── F8: containers and graphics ──────────────────────────────────────────
+// The run window's client area (the form box sits at its top-left).
+function formOrigin() {
+  const win = document.querySelector('.yore-window[name^="wrench-run"]');
+  const body = win?.querySelector(".yore-window-body");
+  const r = (body ?? win).getBoundingClientRect();
+  return [Math.round(r.left), Math.round(r.top)];
+}
+async function clickAt(x, y) {
+  const [left, top] = evaluate(formOrigin);
+  ab("mouse", "move", String(left + x), String(top + y));
+  ab("mouse", "down");
+  ab("mouse", "up");
+  await sleep(400);
+}
+
+await start("analog-clock.wrench");
+const first = await until(
+  "the clock's first Paint",
+  () => window.__smokeRunText().match(/\d\d:\d\d:\d\d/)?.[0],
+);
+await sleep(2200);
+const later = evaluate(runText).match(/\d\d:\d\d:\d\d/)?.[0];
+assert.ok(later && later !== first, `the Timer repaints the face: ${first} → ${later}`);
+results.push(`analog-clock: Paint draws the time (${first}), the Timer refreshes it (${later})`);
+
+await start("tic-tac-toe.wrench");
+assert.match(evaluate(runText), /X to move/, "a new game");
+// Cells are Labels inside the Board PictureBox at (30, 20), 80 px apart.
+for (const cell of [0, 3, 1, 4, 2]) {
+  const col = cell % 3,
+    row = Math.floor(cell / 3);
+  await clickAt(30 + col * 80 + 40, 20 + row * 80 + 40);
+}
+assert.match(evaluate(runText), /X wins!/, `three in a row: ${evaluate(runText)}`);
+await click("New Game");
+assert.match(evaluate(runText), /X to move/, "New Game clears the board");
+results.push("tic-tac-toe: clicks on Labels inside the PictureBox board play; X wins; New Game");
+
+await start("resizable-notes.wrench");
+await until("Form_Resize on show", () => /480 x 320/.test(window.__smokeRunText()));
+// The run window's resize grip, dragged 120 × 80 bigger.
+function grip() {
+  const win = document.querySelector('.yore-window[name^="wrench-run"]');
+  const all = [];
+  const walk = (node) => {
+    for (const child of node.children ?? []) {
+      all.push(child);
+      walk(child);
+      if (child.shadowRoot) walk(child.shadowRoot);
+    }
+  };
+  walk(win);
+  const handle = all.find((e) => /nwse/.test(getComputedStyle(e).cursor));
+  const r = handle.getBoundingClientRect();
+  return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)];
+}
+const [gx, gy] = evaluate(grip);
+ab("mouse", "move", String(gx), String(gy));
+ab("mouse", "down");
+for (let i = 1; i <= 6; i++) ab("mouse", "move", String(gx + i * 20), String(gy + i * 14));
+ab("mouse", "up");
+const resized = await until("Form_Resize after the drag", () =>
+  window.__smokeRunText().match(/(\d+) x (\d+)/)?.[0] !== "480 x 320"
+    ? window.__smokeRunText().match(/(\d+) x (\d+)/)?.[0]
+    : null,
+);
+results.push(`resizable-notes: Form_Resize reads 480 x 320, then ${resized} after a window drag`);
+
 evaluate(killWrench);
 for (const line of results) console.log(`PASS ${line}`);

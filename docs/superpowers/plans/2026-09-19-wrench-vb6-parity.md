@@ -25,7 +25,7 @@ multi-select, nudging, designer clipboard, or designer undo).
 
 So the target is **VB6 as the reference *intends* it**, not the reference as
 built. Columns: **Ref** = state there (✔ works · ◐ partial · ✘ stub/missing);
-**Wrench** = phase. **There are no non-goals** (decision, Eric, 2026-09-19): every row is scheduled. Where a VB6 concept has no referent on any modern platform (`Palette`, `PaletteMode`, `NegotiatePosition`) it is **omitted** from Properties and the object model (decided 2026-09-19).
+**Wrench** = phase. **There are no non-goals** (decision, Eric, 2026-09-19): every row is scheduled, unless a later decision marks that row dropped. Where a VB6 concept has no referent on any modern platform (`Palette`, `PaletteMode`, `NegotiatePosition`) it is **omitted** from Properties and the object model (decided 2026-09-19).
 
 ## 1. Shell
 
@@ -50,7 +50,7 @@ built. Columns: **Ref** = state there (✔ works · ◐ partial · ✘ stub/miss
 | Re-dock by drag with guides, tab panels together | ✘ (Dock lib could; disabled) | D0 |
 | Float / auto-hide | ✘ (forced off) | D2 / D1 |
 | Layout persistence | ✘ | D0 |
-| Documents as MDI child windows; Cascade / Tile / Window list | ✔ | Tabs are the default (decision 2026-09-19). **F14** adds VB6's Options ▸ Advanced SDI/MDI choice as Tabbed / MDI: a toolkit `MdiArea` (child frames in a pane: drag, resize, min/max/restore, Cascade, Tile H/V, Arrange Icons, working window list) |
+| Documents as MDI child windows; Cascade / Tile / Window list | ✔ | Tabs only. MDI **dropped** (Eric, 2026-09-22): no MDI IDE mode, no `MDIForm`/`MDIChild` at run time. |
 | Window ▸ Split (two views of one module) | ✘ | dock-layout **D4** (split document groups) |
 
 ## 3. Designer
@@ -80,7 +80,7 @@ built. Columns: **Ref** = state there (✔ works · ◐ partial · ✘ stub/miss
 | Format ▸ Lock Controls | ✘ | F3 (form-level flag; DesignSurface `locked`) |
 | Tab order | ◐ (TabIndex property only) | F5 (property + click-to-number overlay) |
 | Containers: draw *into* Frame/PictureBox; children move/hide/disable with parent; OptionButtons group per container | ✘ (flattened at every layer) | **F8** |
-| Layout containers (`Row`/`Column`, working names) + edge anchors — beyond VB6 (added 2026-09-22) | ✘ (VB6 has neither) | **F8** |
+| Layout containers (`Row`/`Column`, working names) + edge anchors — beyond VB6 (added 2026-09-22) | ✘ (VB6 has neither) | **F8** (landed: Sizing Fixed/Fill/Grow, WinForms-style Anchor, Form_Resize) |
 | Control arrays (`Index`) | ✘ | **F11** — `Index` property; copy-paste offers "create a control array?"; handlers receive `index` first; `Command1[2]`; run-time `load(Command1, n)` / `unload` create and destroy members |
 | Context menu: Cut Copy Paste Delete · Bring/Send · View Code · Align to Grid · Properties | ◐ | F3 |
 | Double-click control → default event handler; form → `Load` | ✔ (uses first-declared event, emits no args) | F4 (registry names the default event; stub has its parameters) |
@@ -160,18 +160,18 @@ have a natural Yore meaning.
 | CommandButton | ✔ | F1 | `Button`; `default`/`cancel` (Enter/Escape) F5 |
 | TextBox | ◐ (Text only) | F3 | `Input`/`TextArea`: multiline, password, maxLength, locked, alignment, selStart/selLength/selText |
 | CheckBox | ◐ (Click only on check) | F3 | `Checkbox`; Click on every change; tri-state |
-| OptionButton | ◐ | F3 | `Radio`; grouped per container from F8 |
-| Frame | ◐ (no children) | F3 visual, **F8** container | `Fieldset`+`Legend` |
+| OptionButton | ◐ | F3 | `Radio`; grouped per container from F8 (landed) |
+| Frame | ◐ (no children) | F3 visual, **F8** container (landed) | `Fieldset`+`Legend` |
 | ListBox | ◐ | F3 | `SelectList`; sorted, multiSelect, itemData F5 |
 | ComboBox | ✘ (raises nothing) | F3 | `Select`; editable style deferred (needs a combo widget) |
 | HScrollBar / VScrollBar | ✔ | F3 / I13 | `Slider`; VSlider is `Slider().vertical()` (I13; min at the bottom, VB6's is at the top) |
 | Timer | ✔ | F5 | non-visual |
-| PictureBox | ✘ (empty box) | **F8** | container + closed `Canvas` scene: `cls/line/circle/pset/print`, `picture` |
+| PictureBox | ✘ (empty box) | **F8** | container + closed `Canvas` scene: `cls/line/circle/pset/print`, `picture` — landed F8: plus `box`/`fillBox`/`fillCircle`, CurrentX/Y, DrawWidth, `Paint` (first show, resize, `refresh()`), double-buffered |
 | Image | ✘ | F3 | `Image`, `stretch` |
-| Shape (6 shapes × 8 fill styles) | ✔ | **F8** | `VectorCanvas` scene; rectangle/oval/rounded may use `Box` |
-| Line | ✘ | F8 | `VectorCanvas` |
+| Shape (6 shapes × 8 fill styles) | ✔ | **F8** | `VectorCanvas` scene; rectangle/oval/rounded may use `Box` — landed F8 on `Canvas` scenes: 6 shapes, FillStyle Transparent/Solid only (the 6 hatch styles are a gap) |
+| Line | ✘ | F8 | `VectorCanvas` — landed F8 on `Canvas`: a rectangle + Direction (horizontal/vertical/two diagonals), not free X1/Y1/X2/Y2 |
 | Menu | ◐ (design only; never renders at run) | **F6** | see §9 |
-| DriveListBox / DirListBox / FileListBox | ✘ | **F8** | VFS-backed: one `FileList` control (path, pattern) + `DirList`; drives = mounts |
+| DriveListBox / DirListBox / FileListBox | ✘ | **F8** | VFS-backed: one `FileList` control (path, pattern) + `DirList`; drives = mounts — landed F8 (no DriveList: DirList's root row is `/`) |
 | CommonDialog | ✘ | F5 | non-visual: `showOpen/showSave` → `pickPath`, `showColor`, `showFont` |
 | Data | ✘ | **F16** | recordset over a VFS table source (CSV, Sheet document, JSON array, net-web kv): `DataSource`/`DataField` on bound controls, MoveFirst/Next/Previous/Last, AddNew/Update/Delete, `Reposition`/`Validate` events |
 | OLE container | ✘ | **F16** | embeds any VFS document through the Quick Look preview renderers; double-click = open in its app. OLE *Automation* already exists: `App.tell` cross-app verbs |
@@ -182,8 +182,8 @@ have a natural Yore meaning.
 - **All visual:** Name, Left/Top/Width/Height, Visible, Enabled, TabIndex, TabStop, Tag, ToolTipText, MousePointer (enum over the cursor vars), Font (family, size, bold, italic, underline), ForeColor, BackColor.
 - **Text-ish:** Caption/Text, Alignment, AutoSize, WordWrap, BackStyle (transparent/opaque), BorderStyle, UseMnemonic (`&` access keys — F5).
 - **Value-ish:** Value, Min, Max, SmallChange, LargeChange, Interval, List, ListIndex, ListCount, Sorted, Style, Picture, Stretch, Shape, FillStyle, FillColor, BorderColor, BorderWidth.
-- **F17 (fidelity pass):** `Appearance` Flat/3D (a classic-bevel style recipe in the toolkit, per control); `RightToLeft` (a toolkit `direction` modifier); `HelpContextID` / `WhatsThisHelpID` + project `HelpFile` (a Markdown doc; F1 opens the Help app at the anchor through its registry intent; What's This mode = click-for-tooltip); `DragMode`/`DragIcon` + `DragDrop`/`DragOver` events (toolkit `onDrag`); `LinkMode`/`LinkTopic`/`LinkItem` (DDE ≙ `js/bus.ts` topics); `Data*` with F16; `OLEDrag*`/`OLEDrop*` ≙ VFS-entry drag-and-drop from Filer.
-- **Form:** Caption, BackColor, Font (inherited by controls), BorderStyle (none / fixed / sizable / dialog / tool → `noResize`/`utility`/`noTitlebar`), ControlBox/MinButton/MaxButton (→ `noClose`/`noMinimize`/`noMaximize`), StartUpPosition (manual / center owner / center screen), WindowState, ShowInTaskbar (→ `noTaskButton`), Icon, KeyPreview, Moveable. **F17:** `ScaleMode` + `ScaleLeft/Top/Width/Height` (twips, points, pixels, characters, inches, mm, cm, user — a pure bun-tested conversion module; storage stays pixels; the Properties window and code both see scaled units). **F8:** `AutoRedraw` (persistent drawing buffer). **F14:** `MDIChild`. **Omitted:** `Palette`, `PaletteMode`.
+- **F17 (trimmed 2026-09-23 to existing system APIs):** `DragMode`/`DragIcon` + `DragDrop`/`DragOver` (kernel drag events); `OLEDrag*`/`OLEDrop*` ≙ VFS file drops from Filer (kernel `file-drop`). **Dropped:** `Appearance`, `RightToLeft`, `HelpContextID`/`WhatsThisHelpID`/`HelpFile`, ScaleMode, `Link*`. `Data*` stays with F16.
+- **Form:** Caption, BackColor, Font (inherited by controls), BorderStyle (none / fixed / sizable / dialog / tool → `noResize`/`utility`/`noTitlebar`), ControlBox/MinButton/MaxButton (→ `noClose`/`noMinimize`/`noMaximize`), StartUpPosition (manual / center owner / center screen), WindowState, ShowInTaskbar (→ `noTaskButton`), Icon, KeyPreview, Moveable. `ScaleMode` and `ScaleLeft`/`ScaleTop`/`ScaleWidth`/`ScaleHeight` dropped with the F17 trim (2026-09-23; pixels only). **F8:** `AutoRedraw` (persistent drawing buffer). `MDIChild` dropped with MDI (Eric, 2026-09-22). **Omitted:** `Palette`, `PaletteMode`.
 
 ### Events (with arguments — the reference binds none)
 
@@ -217,7 +217,7 @@ shortcut, separator via `-`); Menu Editor dialog with the VB6 list + ←→↑�
 indent/reorder, Next/Insert/Delete; live menubar on the design form (click an
 item → its `Click` handler); run time renders a `Toolbar` of `MenuButton`s;
 `Name_Click` events; `checked`/`enabled`/`visible` settable from code;
-`PopupMenu(menu)` via `openContextMenu`. `WindowList` with F14 (lists MDI children). `HelpContextID` with F17. **Omitted:** `NegotiatePosition`.
+`PopupMenu(menu)` via `openContextMenu`. `WindowList` dropped with MDI. `HelpContextID` dropped with the F17 trim. **Omitted:** `NegotiatePosition`.
 
 ## 10. Library surface for handlers
 

@@ -17,7 +17,7 @@ import {
   startSource,
   type BootForm,
 } from "./prelude.ts";
-import { coerceRuntimeValue, listCall } from "./run-bridge.ts";
+import { coerceRuntimeValue, listCall, nowPart } from "./run-bridge.ts";
 import { STARTUP_MAIN, projectSource, type ProjectDoc } from "./project-model.ts";
 import {
   printerEndDoc,
@@ -29,6 +29,7 @@ import {
   type PrinterDoc,
 } from "./print-model.ts";
 import type { ControlSpec } from "./form-model.ts";
+import { EMPTY_DRAWING, drawCall, penOf, type Drawing } from "./controls/drawing.ts";
 
 const TYPES = CONTROL_TYPES.map((t) => t.type);
 
@@ -51,6 +52,8 @@ export interface TestRun {
   readonly calls: unknown[][];
   /** Documents Printer.endDoc() sent. */
   readonly printed: PrinterDoc[];
+  /** Each PictureBox's drawing, by control name. */
+  readonly drawings: ReadonlyMap<string, Drawing>;
   /** Run one event (on the form a control belongs to, or `Form` of a form
    *  named `form` — the first form when none is named) the way runtime.ts
    *  does. The startup form's Form_Load has already run. */
@@ -99,6 +102,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   const pending: (ModalEvent | (() => void))[] = [];
   const calls: unknown[][] = [];
   const printed: PrinterDoc[] = [];
+  const drawings = new Map<string, Drawing>();
   // The Printer runs on the runtime's own reducer; endDoc keeps the document.
   let printer = printerInit();
 
@@ -128,7 +132,17 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       "wrench.get": json((id: string, key: string) => {
         const form = forms.get(id);
         if (form)
-          return key === "caption" ? captions.get(id) : key === "name" ? form.doc.form.name : null;
+          return key === "caption"
+            ? captions.get(id)
+            : key === "name"
+              ? form.doc.form.name
+              : key === "width" || key === "height"
+                ? form.doc.form[key]
+                : null;
+        // Geometry lives on the spec, as the runtime's live rect does.
+        const spec = owner.get(id)?.control;
+        if (spec && (key === "left" || key === "top" || key === "width" || key === "height"))
+          return { left: spec.x, top: spec.y, width: spec.width, height: spec.height }[key];
         return values.get(id)?.[key] ?? null;
       }),
       "wrench.set": json((id: string, key: string, raw: unknown) => {
@@ -153,6 +167,22 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
         if (["setFocus", "move", "zOrder", "refresh"].includes(name)) return null;
         if (forms.has(id)) {
           calls.push([id, name, args ?? []]);
+          return null;
+        }
+        // A PictureBox draws through the same reducer the control uses; the
+        // test reads the drawing (`drawings`) instead of pixels.
+        const { control } = owner.get(id)!;
+        if (control.type === "picturebox") {
+          calls.push([id, name, args ?? []]);
+          const next = drawCall(
+            drawings.get(control.name) ?? EMPTY_DRAWING,
+            name,
+            args ?? [],
+            penOf(values.get(id)!),
+          );
+          drawings.set(control.name, next);
+          values.get(id)!.currentX = next.currentX;
+          values.get(id)!.currentY = next.currentY;
           return null;
         }
         const state = values.get(id)!;
@@ -202,6 +232,10 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
         messages.push((JSON.parse(arg) as { prompt: string }).prompt);
         return JSON.stringify(msgbox.shift() ?? "ok");
       },
+      // A fixed instant, so a fixture's clock reads 10:08:30 local time.
+      "wrench.now": json((part: string) =>
+        nowPart(part, new Date(2003, 8, 23, 10, 8, 30).getTime()),
+      ),
       "wrench.inputbox": (arg: string) => {
         messages.push(`? ${(JSON.parse(arg) as { prompt: string }).prompt}`);
         return JSON.stringify(inputbox.shift() ?? null);
@@ -269,6 +303,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     messages,
     calls,
     printed,
+    drawings,
     async fire(object, event, args = [], form) {
       const formId = target(object, form);
       const method = handlerName(object, event);

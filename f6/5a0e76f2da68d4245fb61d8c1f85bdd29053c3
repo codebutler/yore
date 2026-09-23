@@ -1,0 +1,19 @@
+js/app-mount.ts
+  s_79e06ae780ade5::t_c8967cb3380135 257,779-782,785-786
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "f65a0e76f2da68d4245fb61d8c1f85bdd29053c3",
+  "prompts": {},
+  "sessions": {
+    "s_79e06ae780ade5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "43aab052-0955-4418-a424-f86c246ce536",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

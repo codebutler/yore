@@ -59,10 +59,10 @@ async function run(doc: FormDoc) {
   expect(await vm.interpret(doc.code)).toBe(0);
   const cls = findClass(outline(doc.code), doc.form.name)!;
   const ctor = cls.members.some((m) => m.kind === "constructor" && m.name === "new");
-  expect(await vm.interpret(bootSource(doc.form.name, ctor))).toBe(0);
+  expect(await vm.interpret(bootSource(doc.form.name, ctor), { library: true })).toBe(0);
   const fire = async (object: string, event: string) => {
     if (!handlers.has(`${object}_${event}`)) return;
-    expect(await vm.interpret(dispatchSource(object, event))).toBe(0);
+    expect(await vm.interpret(dispatchSource(object, event), { library: true })).toBe(0);
   };
   return {
     vm,

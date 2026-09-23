@@ -328,7 +328,9 @@ export function startRun(snapshot: FormDoc, cb: RunCallbacks): RunHandle {
     records = [];
     busy++;
     try {
-      const rc = await current.interpret(source);
+      // The runtime's own lines (boot, dispatch) are library glue: the
+      // form's text stays the source user lines are attributed to.
+      const rc = await current.interpret(source, dispatch ? { library: true } : undefined);
       return { rc, reports: errorReports(records, dispatch) };
     } catch (error) {
       // End disposes the VM, which rejects the interpret it interrupted

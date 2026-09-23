@@ -96,7 +96,8 @@ import {
   type CodeView,
 } from "./code-view.ts";
 import { FORM_OBJECT, outline as outlineOf } from "../../wrench-runtime/code-model.ts";
-import { memberHead, type CodeUnit } from "./code-nav.ts";
+import { type CodeUnit } from "./code-nav.ts";
+import { codeOutline as codeOutlineOf } from "../../wren/outline.ts";
 import { completionSymbols, preludeForms } from "../../wrench-runtime/prelude.ts";
 import { parseTabId, type ProjectStore } from "./project-store.ts";
 import type { RunOutput, RunPause, RunState } from "../../wrench-runtime/runtime.ts";
@@ -1074,36 +1075,18 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     const unit = codeOutlineUnit.get();
     if (!unit) return null;
     const source = project.storeOf(unit)?.code.get() ?? project.moduleCode(unit).get();
-    const rows = new Map<string, number>();
-    const nodes = outlineOf(source).classes.map(
-      (cls): TreeNode => ({
-        id: `c:${cls.name}:${cls.startLine}`,
-        label: cls.name,
-        icon: "script",
-        children: cls.members.map((m) => {
-          const id = `m:${cls.name}:${m.signature}:${m.startLine}`;
-          rows.set(id, m.startLine);
-          return {
-            id,
-            label: memberHead(source, m),
-            icon: m.kind === "getter" || m.kind === "setter" ? "settings-cog" : "zap",
-          };
-        }),
-      }),
-    );
-    for (const node of nodes) rows.set(node.id, Number(node.id.split(":").pop()));
-    return { unit, nodes, rows };
+    return { unit, ...codeOutlineOf(source) };
   });
   const codeOutlineTree = new Tree()
     .ariaLabel("Code Outline")
     .onSelect((id) => {
       const o = codeOutline.get();
-      const line = o?.rows.get(id);
+      const line = o?.lines.get(id);
       if (o && line) codeViews.get(o.unit)?.reveal({ line, col: 1 }, false);
     })
     .onActivate((id) => {
       const o = codeOutline.get();
-      const line = o?.rows.get(id);
+      const line = o?.lines.get(id);
       if (o && line) openCode(o.unit)?.reveal({ line, col: 1 });
     });
   codeOutlineTree.own(
@@ -1113,21 +1096,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       const caret = o ? (codeViews.get(o.unit)?.caretLine() ?? 0) : 0;
       untrack(() => {
         if (!o) return;
-        // The innermost row whose lines hold the caret.
-        let at: string | null = null;
-        const tree = outlineOf(
-          project.storeOf(o.unit)?.code.get() ?? project.moduleCode(o.unit).get(),
-        );
-        for (const cls of tree.classes) {
-          if (caret < cls.startLine || caret > cls.endLine) continue;
-          at = `c:${cls.name}:${cls.startLine}`;
-          const m = cls.members.find((x) => caret >= x.startLine && caret <= x.endLine);
-          if (m) at = `m:${cls.name}:${m.signature}:${m.startLine}`;
-        }
         codeOutlineTree
           .nodes(o.nodes)
           .expanded(o.nodes.map((n) => n.id))
-          .value(at);
+          .value(o.rowAt(caret));
       });
     }),
   );

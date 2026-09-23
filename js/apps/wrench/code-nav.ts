@@ -4,7 +4,8 @@
 // editor already has (prelude.ts's symbols carry the object model's own
 // descriptions), so there is no second index of anything.
 
-import type { CodeEditorCompletionSymbol, CodeEditorFoldRange } from "../../../sdk/gui/toolkit.ts";
+import type { CodeEditorCompletionSymbol } from "../../../sdk/gui/toolkit.ts";
+import { memberHead } from "../../wren/outline.ts";
 import {
   outline,
   type Outline,
@@ -13,16 +14,9 @@ import {
 } from "../../wrench-runtime/code-model.ts";
 import { wrenchClasses } from "../../wrench-runtime/object-model.ts";
 
-/** Every class and every member that spans more than one line. */
-export function foldRegions(tree: Outline): CodeEditorFoldRange[] {
-  const out: CodeEditorFoldRange[] = [];
-  for (const cls of tree.classes) {
-    if (cls.endLine > cls.startLine) out.push({ from: cls.startLine, to: cls.endLine });
-    for (const m of cls.members)
-      if (m.endLine > m.startLine) out.push({ from: m.startLine, to: m.endLine });
-  }
-  return out;
-}
+// What the Code tab folds and how a member reads are the shared Wren
+// outline's (Scribe and Slide show the same).
+export { foldRegions, memberHead } from "../../wren/outline.ts";
 
 /** One form's or module's code, as navigation sees it. */
 export interface CodeUnit {
@@ -159,25 +153,6 @@ function leadingComment(source: string, line: number): string {
     out.unshift(text.replace(/^\/\/+\s?/, ""));
   }
   return out.join("\n");
-}
-
-/** A member as the user wrote its header: `total(bill, tip)`, a getter's
- *  bare name (`static helper`), a setter's `name=(value)`. The outline's
- *  own signature cannot tell a static getter from a method. */
-export function memberHead(source: string, m: OutlineMember): string {
-  // A getter has no parameter list after its name (`static helper { … }`);
-  // the setter's name already ends in `=`.
-  const header = source.slice(m.start).split("\n")[0] ?? "";
-  const at = header.indexOf(m.name);
-  const takesList =
-    at >= 0 &&
-    header
-      .slice(at + m.name.length)
-      .trimStart()
-      .startsWith("(");
-  const getter = m.kind === "getter" || (m.kind !== "setter" && !takesList);
-  const head = getter ? m.name : `${m.name}(${m.params.join(", ")})`;
-  return m.kind === "static" ? `static ${head}` : head;
 }
 
 function userDoc(unit: CodeUnit, cls: OutlineClass, m: OutlineMember | null): HoverDoc {

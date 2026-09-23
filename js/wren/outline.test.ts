@@ -1,0 +1,54 @@
+import { expect, test } from "bun:test";
+import { codeOutline, foldRegions, memberHead, outline, separatorLines } from "./outline.ts";
+
+const SOURCE = `class Greeter {
+  construct new(name) {
+    _name = name
+  }
+  // Says hello.
+  greet() {
+    System.print("Hello, %(_name)!")
+  }
+  static helper { 1 }
+  name=(value) { _name = value }
+}
+
+class Solo {}
+`;
+
+test("the outline folds every multi-line class and member", () => {
+  expect(foldRegions(outline(SOURCE))).toEqual([
+    { from: 1, to: 11 },
+    { from: 2, to: 4 },
+    { from: 6, to: 8 },
+  ]);
+});
+
+test("separators sit above each later member, over its comment", () => {
+  expect(separatorLines(outline(SOURCE), SOURCE)).toEqual([5, 9, 10]);
+});
+
+test("members read as written", () => {
+  const members = outline(SOURCE).classes[0]!.members;
+  expect(members.map((m) => memberHead(SOURCE, m))).toEqual([
+    "new(name)",
+    "greet()",
+    "static helper",
+    "name=(value)",
+  ]);
+});
+
+test("the code outline lists classes over their members and finds the caret's row", () => {
+  const o = codeOutline(SOURCE);
+  expect(o.nodes.map((n) => [n.label, n.children?.map((c) => c.label)])).toEqual([
+    ["Greeter", ["new(name)", "greet()", "static helper", "name=(value)"]],
+    ["Solo", []],
+  ]);
+  const greet = o.nodes[0]!.children![1]!.id;
+  expect(o.lines.get(greet)).toBe(6);
+  expect(o.rowAt(7)).toBe(greet);
+  // Between members: the class itself.
+  expect(o.rowAt(5)).toBe(o.nodes[0]!.id);
+  expect(o.rowAt(12)).toBe(null);
+  expect(o.rowAt(13)).toBe(o.nodes[1]!.id);
+});

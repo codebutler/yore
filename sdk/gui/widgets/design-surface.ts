@@ -107,6 +107,8 @@ export class DesignSurface extends Box {
   /** A flow container's children sit in a row/column box over its content. */
   #flowLayers = new Map<Box, Box>();
   #wrappers = new Map<string, Box>();
+  /** Wrappers laid out in a flow now: one that leaves must be placed again. */
+  #inFlow = new Set<Box>();
   #parents: Map<string, string | null> = new Map();
   /** The items with flowed ones at their laid-out place (see #view). */
   #viewCache: readonly DesignItem[] | null = null;
@@ -216,6 +218,7 @@ export class DesignSurface extends Box {
                 this.#retained.delete(item);
                 this.#contents.delete(wrapper);
                 this.#flowLayers.delete(wrapper);
+                this.#inFlow.delete(wrapper);
               }
             }
             const wrappers = new Map<string, Box>();
@@ -505,13 +508,15 @@ export class DesignSurface extends Box {
       if (item.container) wrapper.overflow("hidden");
       const up = this.#parents.get(item.id) ?? null;
       const flow = up === null ? undefined : this.#items.find((i) => i.id === up)?.flow;
-      if (flow) this.#flowItem(wrapper, this.#preview(item), item.flex, flow.direction);
-      else if (up !== null)
-        this.#position(
-          wrapper.absolute().flexNone().alignSelf("auto").minW("auto").minH("auto"),
-          this.#preview(item),
-        );
-      else this.#position(wrapper, this.#preview(item));
+      if (flow) {
+        this.#flowItem(wrapper, this.#preview(item), item.flex, flow.direction);
+        this.#inFlow.add(wrapper);
+        continue;
+      }
+      // Out of a Row/Column (onto the surface or into a frame): placed again.
+      if (this.#inFlow.delete(wrapper))
+        wrapper.absolute().flexNone().alignSelf("auto").minW("auto").minH("auto");
+      this.#position(wrapper, this.#preview(item));
     }
     this.#viewCache = null;
     this.#paintChrome();

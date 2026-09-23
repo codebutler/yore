@@ -552,7 +552,7 @@ describe("flow containers", () => {
   };
 
   function flowSetup() {
-    const items = signal<readonly DesignItem[]>([row, a, b]);
+    const items = signal<readonly DesignItem[]>([{ ...row }, { ...a }, { ...b }]);
     const selection = signal<string[]>([]);
     const tool = signal<DesignTool>({ kind: "pointer" });
     const changes: DesignChange[] = [];
@@ -632,6 +632,19 @@ describe("flow containers", () => {
     if (out.type !== "move") throw new Error("not a move");
     // Laid out at 25,25; dragged 75 down, snapped to the grid.
     expect(out.positions).toEqual([{ id: "a", x: 30, y: 100 }]);
+    s.mounted.dispose();
+  });
+
+  test("an item taken out of the row is placed at its x/y again", () => {
+    const s = flowSetup();
+    expect(s.wa.state.layout.position).toBe("relative");
+    // The store keeps the item's identity and rewrites its fields.
+    const moved = s.items.get()[1]!;
+    Object.assign(moved, { parent: undefined, x: 30, y: 100 });
+    s.items.set([...s.items.get()]);
+    expect(s.wa.state.layout.position).toBe("absolute");
+    expect(s.wa.state.layout.left).toEqual({ unit: "px", value: 30 });
+    expect(s.wa.state.layout.grow).toBe(0);
     s.mounted.dispose();
   });
 

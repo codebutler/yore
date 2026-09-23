@@ -273,7 +273,8 @@ unwound into stores — the audit that closed it is the reference for what
     right/bottom/corner handles that appear when the pointer comes within 28px,
     and `.onSurfaceResize(({ width, height, phase }) => …)` reports `preview`
     (a dashed outline shows the proposal), `commit` (possibly the unchanged
-    size) and `cancel` (the starting size, on a lost pointer). Proposals snap,
+    size) and `cancel` (the starting size, on a lost pointer or when the
+    handles are removed mid-drag). Proposals snap,
     then clamp. **The widget never resizes itself:** apply a commit by writing
     the size signal and recording your own undo. It self-grows like
     `SplitView`. It is a `Box`, so a host whose surface paints the window

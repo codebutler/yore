@@ -1,0 +1,28 @@
+js/document-history.ts
+  s_c8d5fac6cf44c6::t_ccee8a41edbff7 185-186,213
+  s_c8d5fac6cf44c6::t_2a0f2b0d9b2ac0 1-184,187-212,214-244
+js/version-history.ts
+  s_c8d5fac6cf44c6::t_a5e2ef27b96cfa 43,141-152
+  s_c8d5fac6cf44c6::t_faf83350111ed4 153-154
+js/document-window.ts
+  s_c8d5fac6cf44c6::t_5133d22eb5ec12 247-255,292,396-412,416
+sdk/gui/widgets/history-panel.ts
+  s_c8d5fac6cf44c6::t_2aa62eaaaf0e50 156
+  s_c8d5fac6cf44c6::t_ccee8a41edbff7 70,143-144
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "fa05a22c70d40c44e0cd11ba8bb539fb5b37e68f",
+  "prompts": {},
+  "sessions": {
+    "s_c8d5fac6cf44c6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "060695d1-f01b-44d5-9922-89ebd4300b6c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

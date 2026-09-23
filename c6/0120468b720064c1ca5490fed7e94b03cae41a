@@ -1,0 +1,35 @@
+sdk/platform/renderer/vector-canvas-contract.ts
+  s_0ddf682fb934a3::t_00e313aad5a665 185-188
+sdk/platform/vector-canvas-surface.ts
+  s_0ddf682fb934a3::t_dd6272132d1f4c 106-107,111-112
+js/apps/burst/panels.ts
+  s_0ddf682fb934a3::t_d943e76e86a550 55-56,390-391,394-395
+js/apps/burst/view.ts
+  s_0ddf682fb934a3::t_d943e76e86a550 7-9,14,33,71-75,92-93,104,164,166-170,172,180,217-220
+  s_0ddf682fb934a3::t_96b6c0a345b060 160-163,165
+js/apps/burst/index.ts
+  s_0ddf682fb934a3::t_e8c10048dfdff2 182-184
+  s_0ddf682fb934a3::t_4a112232b1ddd7 47
+js/apps/burst/model.ts
+  s_0ddf682fb934a3::t_00e313aad5a665 43-45
+  s_0ddf682fb934a3::t_d943e76e86a550 46-49
+js/apps/burst/burst-window.ts
+  s_0ddf682fb934a3::t_4a112232b1ddd7 173-177
+  s_0ddf682fb934a3::t_e8c10048dfdff2 172,240-254,385
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "c60120468b720064c1ca5490fed7e94b03cae41a",
+  "prompts": {},
+  "sessions": {
+    "s_0ddf682fb934a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cd459c75-dcea-4485-b1bc-bf5052cb9704",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

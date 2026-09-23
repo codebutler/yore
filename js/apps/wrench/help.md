@@ -169,7 +169,14 @@ is one step. Use the toolbar's **Undo**/**Redo**, `Ctrl/⌘-Z` and
 `Ctrl/⌘-Shift-Z`, or the title menu. Keys you type into a property field
 stay in that field: `Delete`, `Ctrl/⌘-A` and undo never reach the form while
 you are editing text. **Revert to ▸** in the title menu goes back to an
-earlier saved version.
+earlier saved version, as one undoable step.
+
+**History** (the clock button, or History in the title menu) opens the
+History panel next to Properties. Every step has a name — "Add Button1",
+"Move 3 controls", "Caption → OK", "Rename Button1 → OK", "Align Lefts" —
+and clicking one jumps there; saved versions are listed above them. The
+panel follows the tab in front: a Code tab shows its typing steps, a
+designer its form's steps (each form keeps its own history).
 
 ## Format
 
@@ -257,7 +264,7 @@ Wrench has no menu bar. The first toolbar row starts with **Start** (F5),
 **Break**, **Step Into**, **Step Over**, **Step Out**, **Toggle Breakpoint** and
 **Quick Watch**, then **View Code** (F7) and **View
 Object** (Shift+F7), then **Undo**, **Redo**, **Cut**, **Copy**, **Paste**,
-**Duplicate**, **Delete**, **Bring to Front**, **Send to Back**, the
+**History**, **Duplicate**, **Delete**, **Bring to Front**, **Send to Back**, the
 **Toolbox**, **Outline**, **Properties** and **Color Palette** panel toggles, **Print…**
 (Ctrl/⌘+P), **Options** and **Help** — hover a button for its name. The Format toolbar sits under it.
 Start, End and Restart are also in the title menu, and every debugger
@@ -651,6 +658,48 @@ grow, a Column keeps to the right edge, and Form_Resize reports the size).
 - The title menu (click the filename in the title bar) is Wrench's only
   menu: New, Open, Save, rename, recent files, Revert, Debug, Format, View,
   Options, Print… and Print Setup…. Edits save automatically.
+
+## Working together (YoreLink)
+
+Pick **YoreLink…** in the title menu to share the project. Wrench copies
+it into a shared session and shows the invite in a small sheet: **Copy
+link** puts a `wrench:join?…` link on the clipboard for whoever you want
+to work with, and the **YoreLink** chip in the status bar opens the sheet
+again (it lists who is here). **Stop YoreLink** in the title menu, **Stop
+collab** in the sheet, or closing the window ends the session.
+
+Opening an invite gives the other person a Wrench window of their own with
+the whole project in it. It is read only until your copy of Wrench is
+found and checked (the line above the designer says so); if you go away it
+turns read only again. Their window has no file: your copy is the one that
+is saved.
+
+- **Everything is shared:** forms, controls, their properties, z-order and
+  nesting, modules, Project Properties and all the code. A Code tab shows
+  the other person's caret in their colour.
+- **Only finished changes are shared.** A control is sent when you let go
+  of it, a property when you commit it — not while you drag or scrub.
+- **Undo is your own.** Undo, Redo and the History panel take back only
+  your steps and your typing, never the other person's. Revert is off
+  while you share (it would replace their work too).
+- **Each person runs their own copy.** Start (F5) runs the project as it
+  is on your screen, in your window, with your breakpoints. Code the other
+  person changes does not reach your running program until you apply it
+  (Apply Code Changes); your own edits apply as usual.
+- **When two people change the same thing at once:**
+  - *Different properties of one control* both stick.
+  - *The same property* — one value wins, the same one on both screens.
+  - *Two renames of one control* — one name wins, and its handlers
+    (`Cancel_Click`) come out clean.
+  - *A container deleted while someone adds to it* — the delete wins; a
+    control the other person put in it lands on the form where it was.
+  - *Two new controls taking the same name* — the host keeps one and
+    renames the other (`Button2`).
+  - *Typing in the same procedure* — both people's typing is kept, letter
+    by letter. Check the result: the live compile check marks anything
+    that no longer makes sense.
+- Procedure View is off while you share: the shared text is the whole
+  module.
 
 ## Coming next
 

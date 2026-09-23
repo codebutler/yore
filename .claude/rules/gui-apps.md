@@ -1115,8 +1115,8 @@ list.
   clears when the canvas size really changes).
 - `localStorage["yore.history.panelDebug"]="1"` traces the panel (`[history-panel]`).
 
-**Wrench adoption (queued behind F8's model/undo changes — do not start before
-it lands):**
+**Wrench adoption (done in F19 — kept as the recipe; in a YoreLink session the
+store's history switches engine to `js/yorelink/y-history.ts`, same object):**
 
 1. `store.ts`: `record(next, label?)` → `history.record(label)`; give every
    call site a name — "Add <Name>", "Move <Name>" / "Move N controls",

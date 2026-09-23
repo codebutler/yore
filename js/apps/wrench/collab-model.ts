@@ -35,12 +35,7 @@ import {
   tokenSplices,
 } from "../../yorelink/text-diff.ts";
 import { renameFormClass } from "./code-model.ts";
-import {
-  absoluteRect,
-  parseFormRecord,
-  type ControlSpec,
-  type FormDoc,
-} from "./form-model.ts";
+import { absoluteRect, parseFormRecord, type ControlSpec, type FormDoc } from "./form-model.ts";
 import {
   PROJECT_VERSION,
   STARTUP_MAIN,

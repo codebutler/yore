@@ -62,7 +62,7 @@ export const label: ControlType = {
       (values) => {
         const align = values.alignment;
         const caption = String(values.caption ?? "");
-        // Older files have no UseMnemonic: they read as on (VB6's default).
+        // UseMnemonic is on unless it was turned off.
         const use = values.useMnemonic !== false;
         const key = `${use ? 1 : 0}${caption}`;
         if (key !== shown) {

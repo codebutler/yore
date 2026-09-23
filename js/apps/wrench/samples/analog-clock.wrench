@@ -21,7 +21,8 @@
         "locked": false,
         "startPosition": "center",
         "left": 0,
-        "top": 0
+        "top": 0,
+        "allowDrop": false
       },
       "controls": [
         {
@@ -38,6 +39,7 @@
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -45,9 +47,11 @@
             "fontBold": false,
             "fontItalic": false,
             "fontUnderline": false,
+            "allowDrop": false,
             "borderStyle": "none",
             "currentX": 0,
             "currentY": 0,
+            "draggable": false,
             "drawWidth": 2,
             "picture": "",
             "stretch": false
@@ -68,6 +72,7 @@
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "display",
@@ -76,6 +81,8 @@
             "fontItalic": false,
             "fontUnderline": false,
             "alignment": "center",
+            "allowDrop": false,
+            "draggable": false,
             "useMnemonic": true
           }
         },
@@ -91,6 +98,7 @@
           "props": {
             "enabled": true,
             "tag": "",
+            "group": "",
             "interval": 1000
           }
         }

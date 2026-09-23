@@ -153,18 +153,6 @@ assert.match(greeting, /Hello, Ada!/, `MsgBox said: ${greeting}`);
 assert.match(evaluate(runText), /Hello, Ada!/, "the label shows the greeting");
 results.push("hello: label + MsgBox say Hello, Ada!");
 
-await start("tip-calculator.wrench");
-assert.match(evaluate(runText), /Total: \$46\.00/, "Form_Load shows the default total");
-evaluate(focusField, 0);
-ab("keyboard", "type", "100");
-await sleep(600);
-assert.match(evaluate(runText), /Total: \$115\.00/, "the Change event recomputes");
-evaluate(focusField, 1);
-ab("keyboard", "type", "20");
-await click("Calculate");
-assert.match(evaluate(runText), /Total: \$120\.00/, "Calculate recomputes");
-results.push("tip-calculator: $46.00 on load, $115.00 on change, $120.00 on Calculate");
-
 await start("stopwatch.wrench");
 ab("press", "Enter"); // the Default button: Start
 await sleep(1500);

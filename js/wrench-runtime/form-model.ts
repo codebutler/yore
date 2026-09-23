@@ -1,13 +1,11 @@
 // Wrench form model — pure, bun-tested, no DOM/VFS at load.
 //
 // One form of a project (project-model.ts holds the file: forms, modules,
-// startup). A version-2 file was one form, as below; a version-3 project
-// stores each form as this record plus an `id`.
-// `id` is stable identity (selection, retention, undo); `name` is the
+// startup, and the one `version`). Each form is stored as this record plus
+// an `id`. `id` is stable identity (selection, retention, undo); `name` is the
 // user-facing + code-facing identifier. Array order is z-order.
 //
-//   { "version": 2,
-//     "form": { "name": "Form1", "caption": "Form1", "width": 480, "height": 320,
+//   { "form": { "name": "Form1", "caption": "Form1", "width": 480, "height": 320,
 //               "borderStyle": "sizable", "controlBox": true, "minButton": true,
 //               "maxButton": true, "backColor": null, "locked": false },
 //     "controls": [ { "id", "type", "name", "x", "y", "width", "height",
@@ -23,10 +21,6 @@ import { controlType, CONTROL_TYPES } from "./controls/registry.ts";
 import { PRELUDE_CLASS_NAMES } from "./object-model.ts";
 import { anchoredRect, flowOf, parseAnchor, type FlowProps } from "./layout.ts";
 
-/** 2: frame fields (borderStyle, controlBox, minButton, maxButton). 1 is still
- *  read: it carried `resizable` instead, and an older Wrench would treat a
- *  version-1 file that omitted `resizable` as sizable and drop the frame. */
-export const FORM_VERSION = 2 as const;
 /** The desktop's cell size — VB's dotted grid, in pixels (no twips). */
 export const GRID = 10;
 export const SAVE_DEBOUNCE_MS = 400;
@@ -154,7 +148,6 @@ export interface MenuItemSpec {
 }
 
 export interface FormDoc {
-  readonly version: typeof FORM_VERSION;
   readonly form: FormSpec;
   readonly controls: readonly ControlSpec[];
   /** The titlebar menu's items (F6), flat; siblings in list order. */
@@ -180,7 +173,6 @@ export function defaultCode(formName: string): string {
 
 export function blankForm(): FormDoc {
   return {
-    version: FORM_VERSION,
     form: {
       name: "Form1",
       caption: "Form1",
@@ -455,32 +447,6 @@ export function withDescendants(controls: readonly ControlSpec[], ids: Iterable<
     return false;
   };
   return controls.filter((c) => inside(c.id)).map((c) => c.id);
-}
-
-/** Before project version 4 a GroupBox was only drawn: the controls over it
- *  were not its children (all sat on the form). An old file adopts them, so
- *  it opens looking the same and behaving as it was drawn: a control lies
- *  inside the topmost container beneath it (earlier in z-order) that wholly
- *  holds its rectangle, with its x/y made relative to that container. */
-export function adoptIntoFrames(doc: FormDoc): FormDoc {
-  const cs = doc.controls;
-  if (cs.some((c) => c.parent !== undefined) || !cs.some((c) => isContainerType(c.type)))
-    return doc;
-  const holds = (outer: ControlSpec, inner: ControlSpec) =>
-    inner.x >= outer.x &&
-    inner.y >= outer.y &&
-    inner.x + inner.width <= outer.x + outer.width &&
-    inner.y + inner.height <= outer.y + outer.height;
-  let changed = false;
-  const controls = cs.map((c, i) => {
-    let host: ControlSpec | undefined;
-    for (let j = i - 1; j >= 0 && !host; j--)
-      if (isContainerType(cs[j]!.type) && holds(cs[j]!, c)) host = cs[j];
-    if (!host) return c;
-    changed = true;
-    return { ...c, x: c.x - host.x, y: c.y - host.y, parent: host.id };
-  });
-  return changed ? { ...doc, controls } : doc;
 }
 
 /** The other controls of `control`'s type that share one exclusive boolean
@@ -1011,11 +977,11 @@ export function menuRecord(m: MenuItemSpec): Record<string, unknown> {
   };
 }
 
-/** A version-2 single-form body: stable key order, two-space indent,
- *  trailing newline. Wrench now saves projects (project-model.ts); this is
- *  the format old files carry, kept for the migration tests. */
+/** One form's record as text (stable key order, two-space indent, trailing
+ *  newline): what a form's store hands out, and what tests compare. A file
+ *  is always a project (project-model.ts's serializeProject). */
 export function serializeForm(doc: FormDoc): string {
-  return JSON.stringify({ version: doc.version, ...formRecord(doc) }, null, 2) + "\n";
+  return JSON.stringify(formRecord(doc), null, 2) + "\n";
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -1154,30 +1120,10 @@ export function menuParents(menus: readonly MenuItemSpec[]): Map<string, string 
   return parent;
 }
 
-/** Validates and migrates by `version`. An empty body is a blank Form1 (the
- *  manifest's `defaultRecord` and the draft body both start empty so the
- *  registry-loaded manifest stays import-light). */
-export function parseForm(text: string): FormDoc {
-  if (!text.trim()) return blankForm();
-  let raw: unknown;
-  try {
-    raw = JSON.parse(text);
-  } catch (err) {
-    throw new FormParseError(`Not a Wrench project: ${(err as Error).message}`);
-  }
-  if (!isRecord(raw)) throw new FormParseError("Not a Wrench project: the body is not an object.");
-  const version = raw.version;
-  // Version 1 migrates in place below. Anything else is a different document.
-  if (version !== 1 && version !== FORM_VERSION)
-    throw new FormParseError(
-      `Unsupported Wrench project version ${String(version)} (this Wrench reads version ${FORM_VERSION}).`,
-    );
-  return parseFormRecord(raw);
-}
-
-/** One form's fields (`form`, `controls`, `code`) off a parsed record — a
- *  version 1/2 body, or one entry of a project's `forms`. `at` prefixes the
- *  error paths ("forms[1].") so a project error says which form. */
+/** One form's fields (`form`, `controls`, `menus`, `code`) off one entry of
+ *  a project's `forms`. `at` prefixes the error paths ("forms[1].") so a
+ *  project error says which form. A missing optional field takes its
+ *  blank-form default. */
 export function parseFormRecord(raw: Record<string, unknown>, at = ""): FormDoc {
   if (!isRecord(raw.form)) throw new FormParseError(`${at}form must be an object.`);
   const blank = blankForm().form;
@@ -1186,18 +1132,12 @@ export function parseFormRecord(raw: Record<string, unknown>, at = ""): FormDoc 
     caption: str(raw.form.caption ?? blank.caption, "form.caption"),
     width: Math.max(FORM_MIN.width, num(raw.form.width ?? blank.width, "form.width")),
     height: Math.max(FORM_MIN.height, num(raw.form.height ?? blank.height, "form.height")),
-    // Files from before BorderStyle carried `resizable`; false was a fixed frame.
-    borderStyle: isFormBorderStyle(raw.form.borderStyle)
-      ? raw.form.borderStyle
-      : raw.form.resizable === false
-        ? "fixed"
-        : blank.borderStyle,
+    borderStyle: isFormBorderStyle(raw.form.borderStyle) ? raw.form.borderStyle : blank.borderStyle,
     controlBox: raw.form.controlBox !== false,
     minButton: raw.form.minButton !== false,
     maxButton: raw.form.maxButton !== false,
     backColor: formBackColor(raw.form.backColor),
     locked: raw.form.locked === true,
-    // Files from before Form Layout opened centred (F4's run window).
     startPosition: isFormStartPosition(raw.form.startPosition)
       ? raw.form.startPosition
       : blank.startPosition,
@@ -1235,27 +1175,7 @@ export function parseFormRecord(raw: Record<string, unknown>, at = ""): FormDoc 
     return rest;
   });
   const code = raw.code === undefined ? defaultCode(form.name) : str(raw.code, "code");
-  return { version: FORM_VERSION, form, controls, menus, code };
-}
-
-/**
- * Turn a VFS read into a document. An empty body is a blank Form1; a thrown
- * read is not. Callers that treat a failure as `""` will parse a blank project
- * and then save it back over the real file.
- */
-export function documentFromRead(
-  outcome: { ok: true; text: string } | { ok: false; error: unknown },
-): { ok: true; doc: FormDoc } | { ok: false; message: string } {
-  if (!outcome.ok) {
-    const message = outcome.error instanceof Error ? outcome.error.message : String(outcome.error);
-    return { ok: false, message: message || "The project could not be read." };
-  }
-  try {
-    return { ok: true, doc: parseForm(outcome.text) };
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    return { ok: false, message };
-  }
+  return { form, controls, menus, code };
 }
 
 // ── Presentation helpers (pure) ───────────────────────────────────────────

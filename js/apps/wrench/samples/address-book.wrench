@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "project": {
     "name": "Address Book",
     "description": "A list form and a detail form; contacts saved in Documents.",
@@ -21,7 +21,8 @@
         "locked": false,
         "startPosition": "center",
         "left": 0,
-        "top": 0
+        "top": 0,
+        "allowDrop": false
       },
       "controls": [
         {
@@ -38,6 +39,7 @@
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -45,6 +47,8 @@
             "fontBold": false,
             "fontItalic": false,
             "fontUnderline": false,
+            "allowDrop": false,
+            "draggable": false,
             "list": "",
             "listIndex": -1,
             "sorted": false
@@ -65,6 +69,7 @@
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -72,8 +77,10 @@
             "fontBold": false,
             "fontItalic": false,
             "fontUnderline": false,
+            "allowDrop": false,
             "cancel": false,
-            "default": true
+            "default": true,
+            "draggable": false
           }
         },
         {
@@ -91,6 +98,7 @@
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -98,8 +106,10 @@
             "fontBold": false,
             "fontItalic": false,
             "fontUnderline": false,
+            "allowDrop": false,
             "cancel": false,
-            "default": false
+            "default": false,
+            "draggable": false
           }
         },
         {
@@ -117,6 +127,7 @@
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -124,8 +135,10 @@
             "fontBold": false,
             "fontItalic": false,
             "fontUnderline": false,
+            "allowDrop": false,
             "cancel": false,
-            "default": false
+            "default": false,
+            "draggable": false
           }
         },
         {
@@ -143,6 +156,7 @@
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -151,6 +165,8 @@
             "fontItalic": false,
             "fontUnderline": false,
             "alignment": "left",
+            "allowDrop": false,
+            "draggable": false,
             "useMnemonic": true
           }
         }
@@ -173,7 +189,8 @@
         "locked": false,
         "startPosition": "center",
         "left": 0,
-        "top": 0
+        "top": 0,
+        "allowDrop": false
       },
       "controls": [
         {
@@ -191,6 +208,7 @@
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -199,6 +217,8 @@
             "fontItalic": false,
             "fontUnderline": false,
             "alignment": "left",
+            "allowDrop": false,
+            "draggable": false,
             "useMnemonic": true
           }
         },
@@ -217,6 +237,7 @@
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -225,6 +246,8 @@
             "fontItalic": false,
             "fontUnderline": false,
             "alignment": "left",
+            "allowDrop": false,
+            "draggable": false,
             "locked": false,
             "maxLength": 0,
             "multiline": false,
@@ -246,6 +269,7 @@
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -254,6 +278,8 @@
             "fontItalic": false,
             "fontUnderline": false,
             "alignment": "left",
+            "allowDrop": false,
+            "draggable": false,
             "useMnemonic": true
           }
         },
@@ -272,6 +298,7 @@
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -280,6 +307,8 @@
             "fontItalic": false,
             "fontUnderline": false,
             "alignment": "left",
+            "allowDrop": false,
+            "draggable": false,
             "locked": false,
             "maxLength": 0,
             "multiline": false,
@@ -301,6 +330,7 @@
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -309,6 +339,8 @@
             "fontItalic": false,
             "fontUnderline": false,
             "alignment": "left",
+            "allowDrop": false,
+            "draggable": false,
             "useMnemonic": true
           }
         },
@@ -327,6 +359,7 @@
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -335,6 +368,8 @@
             "fontItalic": false,
             "fontUnderline": false,
             "alignment": "left",
+            "allowDrop": false,
+            "draggable": false,
             "locked": false,
             "maxLength": 0,
             "multiline": false,
@@ -356,6 +391,7 @@
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -363,8 +399,10 @@
             "fontBold": false,
             "fontItalic": false,
             "fontUnderline": false,
+            "allowDrop": false,
             "cancel": false,
-            "default": true
+            "default": true,
+            "draggable": false
           }
         },
         {
@@ -382,6 +420,7 @@
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -389,8 +428,10 @@
             "fontBold": false,
             "fontItalic": false,
             "fontUnderline": false,
+            "allowDrop": false,
             "cancel": true,
-            "default": false
+            "default": false,
+            "draggable": false
           }
         }
       ],

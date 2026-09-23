@@ -19,12 +19,6 @@ export const SAMPLES: readonly SampleEntry[] = [
     icon: "message",
   },
   {
-    file: "tip-calculator.wrench",
-    title: "Tip Calculator",
-    description: "Change events recompute a tip and total as you type, from a bill and a slider.",
-    icon: "calculator",
-  },
-  {
     file: "stopwatch.wrench",
     title: "Stopwatch",
     description: "A Timer ticks a display; Start/Stop and Reset buttons, with access keys.",

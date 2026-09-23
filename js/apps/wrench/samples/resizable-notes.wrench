@@ -21,7 +21,8 @@
         "locked": false,
         "startPosition": "center",
         "left": 0,
-        "top": 0
+        "top": 0,
+        "allowDrop": false
       },
       "controls": [
         {
@@ -37,10 +38,13 @@
             "enabled": true,
             "visible": true,
             "tag": "",
+            "group": "",
             "backColor": null,
             "align": "stretch",
+            "allowDrop": false,
             "anchor": "top left right",
             "borderStyle": "none",
+            "draggable": false,
             "justify": "start",
             "padding": 3,
             "spacing": 6
@@ -62,6 +66,7 @@
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -69,8 +74,10 @@
             "fontBold": false,
             "fontItalic": false,
             "fontUnderline": false,
+            "allowDrop": false,
             "cancel": false,
-            "default": false
+            "default": false,
+            "draggable": false
           }
         },
         {
@@ -89,6 +96,7 @@
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -96,8 +104,10 @@
             "fontBold": false,
             "fontItalic": false,
             "fontUnderline": false,
+            "allowDrop": false,
             "cancel": false,
-            "default": false
+            "default": false,
+            "draggable": false
           }
         },
         {
@@ -116,6 +126,7 @@
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -123,8 +134,10 @@
             "fontBold": false,
             "fontItalic": false,
             "fontUnderline": false,
+            "allowDrop": false,
             "cancel": false,
-            "default": false
+            "default": false,
+            "draggable": false
           }
         },
         {
@@ -143,6 +156,7 @@
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -151,6 +165,8 @@
             "fontItalic": false,
             "fontUnderline": false,
             "alignment": "right",
+            "allowDrop": false,
+            "draggable": false,
             "sizing": "grow",
             "useMnemonic": true,
             "weight": 1
@@ -171,6 +187,7 @@
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -179,7 +196,9 @@
             "fontItalic": false,
             "fontUnderline": false,
             "alignment": "left",
+            "allowDrop": false,
             "anchor": "top bottom left right",
+            "draggable": false,
             "locked": false,
             "maxLength": 0,
             "multiline": true,
@@ -199,10 +218,13 @@
             "enabled": true,
             "visible": true,
             "tag": "",
+            "group": "",
             "backColor": null,
             "align": "stretch",
+            "allowDrop": false,
             "anchor": "top bottom right",
             "borderStyle": "none",
+            "draggable": false,
             "justify": "start",
             "padding": 0,
             "spacing": 6
@@ -224,6 +246,7 @@
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -232,6 +255,8 @@
             "fontItalic": false,
             "fontUnderline": false,
             "alignment": "left",
+            "allowDrop": false,
+            "draggable": false,
             "useMnemonic": true
           }
         },
@@ -250,6 +275,7 @@
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -257,6 +283,8 @@
             "fontBold": false,
             "fontItalic": false,
             "fontUnderline": false,
+            "allowDrop": false,
+            "draggable": false,
             "list": "",
             "listIndex": -1,
             "sizing": "fill",
@@ -279,6 +307,7 @@
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -286,8 +315,10 @@
             "fontBold": false,
             "fontItalic": false,
             "fontUnderline": false,
+            "allowDrop": false,
             "cancel": false,
-            "default": false
+            "default": false,
+            "draggable": false
           }
         },
         {
@@ -305,6 +336,7 @@
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -313,7 +345,9 @@
             "fontItalic": false,
             "fontUnderline": false,
             "alignment": "left",
+            "allowDrop": false,
             "anchor": "bottom left",
+            "draggable": false,
             "useMnemonic": true
           }
         },
@@ -332,6 +366,7 @@
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -339,9 +374,11 @@
             "fontBold": false,
             "fontItalic": false,
             "fontUnderline": false,
+            "allowDrop": false,
             "anchor": "bottom right",
             "cancel": false,
-            "default": false
+            "default": false,
+            "draggable": false
           }
         }
       ],

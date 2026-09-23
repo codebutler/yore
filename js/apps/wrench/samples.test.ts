@@ -16,8 +16,7 @@ function loadProject(file: string): ProjectDoc {
   return parseProject(readFileSync(new URL(file, DIR), "utf8"));
 }
 
-/** A one-form sample's form (the F4/F5 samples are version-2 files: they
- *  also prove an old file still opens). */
+/** A one-form sample's form. */
 function load(file: string): FormDoc {
   return loadProject(file).forms[0]!.doc;
 }
@@ -43,7 +42,6 @@ test("every sample parses, and its prelude and code compile", async () => {
     "resizable-notes.wrench",
     "stopwatch.wrench",
     "tic-tac-toe.wrench",
-    "tip-calculator.wrench",
   ]);
   // The gallery lists exactly the committed samples.
   const { SAMPLES } = await import("./sample-catalog.ts");
@@ -64,24 +62,6 @@ describe("Hello", () => {
     await sample.fire("HelloButton", "Click");
     expect(sample.get("Greeting", "caption")).toBe("Hello, Ada!");
     expect(sample.messages).toEqual(["Hello, Ada!"]);
-    sample.vm.dispose();
-  });
-});
-
-describe("Tip Calculator", () => {
-  test("the total follows the bill and tip, on load, on change and on Calculate", async () => {
-    const sample = await run(load("tip-calculator.wrench"));
-    expect(sample.get("TotalLabel", "caption")).toBe("Total: $46.00");
-    sample.type("BillText", "text", "100");
-    await sample.fire("BillText", "Change");
-    expect(sample.get("TotalLabel", "caption")).toBe("Total: $115.00");
-    sample.type("TipText", "text", "20.5");
-    await sample.fire("CalcButton", "Click");
-    expect(sample.get("TotalLabel", "caption")).toBe("Total: $120.50");
-    sample.type("TipText", "text", "lots");
-    await sample.fire("TipText", "Change");
-    expect(sample.get("TotalLabel", "caption")).toBe("Enter a bill and a tip.");
-    expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
   });
 });
@@ -165,8 +145,6 @@ describe("Address Book", () => {
 
   test("two forms and a module; Add shows the card modally; contacts persist across runs", async () => {
     const project = loadProject("address-book.wrench");
-    // A version-3 file on disk (the "old project opens" fixture), read as 4.
-    expect(project.version).toBe(4);
     expect(project.forms.map((f) => f.doc.form.name)).toEqual(["Book", "Card"]);
     expect(project.modules.map((m) => m.name)).toEqual(["Contacts"]);
     const files = new Map<string, string>();
@@ -251,7 +229,6 @@ describe("Print Demo", () => {
 describe("Analog Clock", () => {
   test("Paint draws the face, 60 ticks and three hands at the time Now reads", async () => {
     const project = loadProject("analog-clock.wrench");
-    expect(project.version).toBe(4);
     const sample = await run(project);
     const painted = await sample.fire("Face", "Paint");
     expect([painted, sample.vm.errors()]).toEqual([0, []]);

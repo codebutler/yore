@@ -703,7 +703,7 @@ export function create() {
         if (entry) void restart(entry);
       },
       onHelp: () => void openHelp(),
-      onHelpTopic: (topic) => void openHelp(topic),
+      onHelpClass: (className) => void openHelp(className),
       onRejected: (message) => void alertDialog(message, { title: "Wrench" }),
       promptHandlerName: (event, suggestion) =>
         promptDialog(
@@ -871,12 +871,15 @@ export function create() {
     storage.set(SETTINGS_KEY, JSON.stringify(next));
   }
 
-  /** Wrench's help page, or one page of the Help ▸ Wren references. */
-  async function openHelp(topic?: string): Promise<void> {
+  /** Wrench's help page, or Help's page for a class, read in Wrench's object
+   *  model first (Help decides which page that is). */
+  async function openHelp(className?: string): Promise<void> {
     const help = (await loadAppModule("help")) as {
-      show?: (opts: { app?: string; topic?: string }) => Promise<void>;
+      show?: (opts: { app?: string; wrenClass?: string; objectModel?: string }) => Promise<void>;
     } | null;
-    await help?.show?.(topic ? { topic } : { app: "wrench" });
+    await help?.show?.(
+      className ? { wrenClass: className, objectModel: "wrench" } : { app: "wrench" },
+    );
   }
 
   /** Project Properties — a sheet on the IDE window; OK applies it. */

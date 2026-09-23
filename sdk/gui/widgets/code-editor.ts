@@ -5,8 +5,10 @@ import type {
   CodeEditorAction,
   CodeEditorCollaborationId,
   CodeEditorCompletionScope,
+  CodeEditorDataTip,
   CodeEditorDiagnostic,
   CodeEditorHistory,
+  CodeEditorHover,
   CodeEditorLanguage,
   CodeEditorResult,
   CodeEditorSelection,
@@ -25,6 +27,8 @@ export class CodeEditor extends Widget {
     separators: [],
     breakpoints: null,
     executionLine: null,
+    dataTips: false,
+    dataTip: null,
     collaboration: null,
   };
 
@@ -41,6 +45,11 @@ export class CodeEditor extends Widget {
     this.focusStop();
     this.onCodeEditorChangeEvent((event) => {
       this.#state = { ...this.#state, document: event.document };
+    });
+    // The renderer already moved its marks; keep the retained copy in step so
+    // the next state push does not move them back.
+    this.onCodeEditorBreakpointsMovedEvent((event) => {
+      this.#state = { ...this.#state, breakpoints: event.lines };
     });
   }
 
@@ -100,8 +109,10 @@ export class CodeEditor extends Widget {
   }
 
   /** Show the breakpoint gutter with a mark on each 1-based line, or remove
-   *  the gutter with `null`. The editor never changes the set itself: a click
-   *  in the gutter reports `onToggleBreakpoint`, and the app decides. */
+   *  the gutter with `null`. A click in the gutter reports
+   *  `onToggleBreakpoint`, and the app decides. Marks follow the text as it
+   *  is edited (a line inserted above moves them down; deleting a marked
+   *  line drops its mark) and `onBreakpointsMoved` reports the new set. */
   breakpoints(lines: readonly number[] | null): this {
     return this.#setState({ breakpoints: lines });
   }
@@ -110,6 +121,27 @@ export class CodeEditor extends Widget {
    *  it. The line is also scrolled into view. */
   executionLine(line: number | null): this {
     return this.#setState({ executionLine: line });
+  }
+
+  /** Report the expression the pointer rests on (`onHoverExpression`), so
+   *  the app can answer with `dataTip` — a debugger's data tips. */
+  dataTips(on: boolean): this {
+    return this.#setState({ dataTips: on, ...(on ? {} : { dataTip: null }) });
+  }
+
+  /** The tip for the last hover: shown under the expression while the
+   *  pointer stays on it. A tip for another place is ignored; null hides. */
+  dataTip(tip: CodeEditorDataTip | null): this {
+    return this.#setState({ dataTip: tip });
+  }
+
+  /** The selected text when it is on one line, else the expression at the
+   *  caret ("Text1.text"); "" when there is none. For a Quick Watch. */
+  expressionAtCaret(): string {
+    if (this.lifecycle !== "mounted") return "";
+    const result = this.#result({ type: "read-expression" });
+    if (result.type !== "string") throw new Error("renderer returned no expression");
+    return result.value;
   }
 
   collaboration(collaboration: CodeEditorCollaborationId | null): this {
@@ -258,5 +290,16 @@ export class CodeEditor extends Widget {
   /** A click in the breakpoint gutter, with the 1-based line clicked. */
   onToggleBreakpoint(handler: (line: number) => void): this {
     return this.onCodeEditorBreakpointEvent((event) => handler(event.line));
+  }
+
+  /** An edit moved breakpoint marks; `lines` is the whole new set. */
+  onBreakpointsMoved(handler: (lines: readonly number[]) => void): this {
+    return this.onCodeEditorBreakpointsMovedEvent((event) => handler(event.lines));
+  }
+
+  /** With `dataTips(true)`: the pointer rests on an expression, or left it
+   *  (null). Answer with `dataTip`. */
+  onHoverExpression(handler: (hover: CodeEditorHover | null) => void): this {
+    return this.onCodeEditorHoverEvent((event) => handler(event.hover));
   }
 }

@@ -1,5 +1,19 @@
-import type { WrenDebugAction, WrenDebugVariable, WrenStopReason } from "./debug-protocol.ts";
-export type { WrenDebugAction, WrenDebugVariable, WrenStopReason } from "./debug-protocol.ts";
+import type {
+  WrenDebugAction,
+  WrenDebugVariable,
+  WrenEvaluation,
+  WrenSetLineResult,
+  WrenStopReason,
+  WrenValueRef,
+} from "./debug-protocol.ts";
+export type {
+  WrenDebugAction,
+  WrenDebugVariable,
+  WrenEvaluation,
+  WrenSetLineResult,
+  WrenStopReason,
+  WrenValueRef,
+} from "./debug-protocol.ts";
 
 export type InterpretOptions = {
   /** Stop at breakpoints, steps and pause requests. Needs `VMOptions.debug`. */
@@ -13,7 +27,8 @@ export type InterpretOptions = {
    * Glue the embedder writes (an event dispatch, a boot line), not the
    * caller's program. It compiles inside the bootstrap's line range, so its
    * frames are library frames, and it leaves the caller's program the source
-   * that user lines are attributed to. Not debuggable.
+   * that user lines are attributed to. With `debug`, it stops only in the
+   * caller's program it calls (an event handler), never on its own lines.
    */
   library?: boolean;
 };
@@ -53,8 +68,17 @@ export type WrenEngine = {
   replaceMethods(target: string, source: string): Promise<{ code: number; detail: string }>;
   alive(): boolean;
   dispose(): void;
-  debugger?: WrenDebugger;
+  debugger?: EngineDebugger;
   watchdog?: WrenWatchdog;
+};
+
+/** The engine's debugger: the public one plus what createVM's hotSwap uses
+ *  while the program is stopped. */
+export type EngineDebugger = WrenDebugger & {
+  /** Interpret top-level code on the stopped thread; the Wren result code. */
+  interpretStopped(source: string): Promise<number>;
+  /** wrenReplaceMethods on the stopped thread. */
+  replaceStopped(target: string, source: string): Promise<{ code: number; detail: string }>;
 };
 
 export type WrenVM = {
@@ -133,8 +157,12 @@ export type WrenDebugFrame = {
 
 export type WrenDebugPause = {
   reason: WrenStopReason;
-  /** The caller's source line the program stopped before. */
+  /** The caller's source line the program stopped before (for an error
+   *  stop, the line that failed). */
   line: number;
+  /** For an "error" stop: the error. Resuming lets it end the program's
+   *  call, unless the frame was moved first (setNextStatement). */
+  message?: string;
   frames: WrenDebugFrame[];
   /** Top-level variables the caller's source declared. */
   globals: WrenDebugVariable[];
@@ -148,6 +176,33 @@ export type WrenDebugger = {
   /** Resumes a stopped program. Ignored when not stopped. */
   resume(action: WrenDebugAction): void;
   isPaused(): boolean;
+  /**
+   * While stopped: compile and run `source` in the scope of stack frame
+   * `frame` (0 = innermost, as in WrenDebugPause.frames): its locals, the
+   * variables it captured, and in a method `this`, the class's fields and
+   * implicit calls on `this`; other names are top-level variables.
+   * `expression` (the default) returns its value; false runs statements.
+   * Assigning a local changes it. Anything it calls REALLY RUNS — a method
+   * call, a property with a setter, a host call — side effects included, and
+   * code that never returns is ended after a few million steps. The value
+   * is described without running code (no toString).
+   */
+  evaluate(
+    source: string,
+    opts?: { frame?: number; expression?: boolean },
+  ): Promise<WrenEvaluation>;
+  /** While stopped: the children of a value (list items, map entries,
+   *  instance fields), at most 200. */
+  children(ref: WrenValueRef): Promise<WrenDebugVariable[]>;
+  /**
+   * While stopped: set the next statement. The innermost frame continues
+   * from the first statement starting on `line` (the caller's numbering) of
+   * the same function. Refused ("out-of-scope") when that line is inside a
+   * block or loop the frame is not in, and ("no-statement") when no
+   * statement starts there. From an error stop, a move discards the error.
+   * A new stop is reported with the frame's new line.
+   */
+  setNextStatement(line: number): Promise<WrenSetLineResult>;
 };
 
 export type VMOptions = {
@@ -166,8 +221,10 @@ export type VMOptions = {
   methods?: Record<string, (arg: string) => unknown>;
   /** Worker results transfer ownership of their ArrayBuffer to the VM. */
   binMethods?: Record<string, (arg: Uint8Array) => unknown>;
-  /** Worker only: a stopped program blocks its thread. Called on each stop. */
-  debug?: { onPause(pause: WrenDebugPause): void };
+  /** Worker only: a stopped program blocks its thread. Called on each stop.
+   *  `stopOnErrors`: a runtime error nothing catches stops the program at
+   *  the failing line (reason "error"), the stack intact, before it unwinds. */
+  debug?: { onPause(pause: WrenDebugPause): void; stopOnErrors?: boolean };
   /** Worker only: report a script that computes too long without yielding.
    *  Applies to every interpret on the VM (runs, REPL lines, Bus dispatch). */
   watchdog?: WrenWatchdogOptions;

@@ -127,19 +127,20 @@ front-end stays possible without being designed for now.
 ## No non-goals
 
 Decision (Eric, 2026-09-19): everything previously listed here is in the
-plan. Each item is scheduled below and detailed in the parity checklist.
+plan, unless a later decision marks that row dropped. Each remaining item
+is scheduled below and detailed in the parity checklist.
 
 | Was a non-goal | Now |
 |---|---|
 | Debugger (Break, Step, breakpoints, Locals, Call Stack) | **F18**, on Track **W2** (forked Wren VM with a debug hook) |
 | Wren off the main thread; loop watchdog | Track **W1** (gates F4 Run; one worker per VM), **W3** |
-| MDI child windows | **F14** (`MdiArea` in that PR — app-specific, no prior consumer; Tabbed/MDI option) |
+| MDI child windows | dropped (Eric, 2026-09-22) — forms are ordinary desktop windows |
 | Multiple projects in a group; References / Components / Add-Ins | **F12** |
 | Control arrays | **F11** |
 | Print | **F13** |
 | Data binding, OLE container | **F16** |
 | ActiveX → UserControls + control packs | **F15** |
-| Twips / ScaleMode, Flat/3D Appearance, RightToLeft, Help context ids, Drag*/Link* | **F17** fidelity pass |
+| Drag and drop (`Drag*` + Filer file drops) | **F17**. Appearance, RightToLeft, help files, ScaleMode/twips, and `Link*` dropped 2026-09-23 |
 | Collaboration (YoreLink) | **F19** |
 | Slide handles / Burst panels onto the new widgets | roadmap **I8** (Burst), **I14** (Slide) |
 
@@ -666,12 +667,7 @@ loads Wren add-ins against them.
 `sdk/platform/print.ts` (roadmap I15, proven on an existing app first);
 File ▸ Print / Print Setup; `PrintForm`; `Printer` object.
 
-**F14 — MDI.** `MdiArea` is app-specific (roadmap exception: no existing app
-has an MDI surface, so the widget lands in this PR with F14 as its consumer,
-not as a Track I row). Options ▸ Tabbed / MDI for the IDE's document area;
-MDIForm + `MDIChild` forms at run time; Window menu (Cascade, Tile, Arrange
-Icons, window list); menu `WindowList`. Cascade/tile geometry is a tested
-leaf in the same PR.
+**F14 — removed** (2026-09-22; see the Decisions log).
 
 **F15 — UserControls.** UserControl designer on `DesignSurface`; exposed
 properties/events/methods; packs under `/Home/Library/<App>/Controls/`,
@@ -680,9 +676,7 @@ surfaced through Components.
 **F16 — Data + OLE.** Data control and bound controls over VFS table sources;
 OLE container over Quick Look renderers.
 
-**F17 — Fidelity pass.** ScaleMode/twips, Flat/3D Appearance, RightToLeft,
-HelpFile + HelpContextID + What's This, drag-and-drop properties/events,
-Link* over the bus.
+**F17 — Drag and drop (trimmed 2026-09-23).** Only what the system already has an API for: `DragMode`/`DragIcon` + `DragDrop`/`DragOver` events on the kernel's drag events, and VFS file drops onto controls and forms from Filer on the kernel's `file-drop` event. **Dropped** (no system API): Flat/3D `Appearance`, `RightToLeft`, `HelpFile`/`HelpContextID`/What's This, ScaleMode/twips, `Link*` DDE.
 
 **F18 — Debugger.** Needs Track W2. Debug menu, gutter breakpoints, stepping,
 Locals, Call Stack, Quick Watch, data tips; Break (Ctrl+Break) and the runtime
@@ -1254,6 +1248,65 @@ after F4, break-mode editing with F18.
   `VFS`); a bun fixture over the in-memory harness (`test-run.ts`, which now
   models forms, the modal loop and VFS) and in the browser smoke.
 
+### F18 decisions (2026-09-23, Wrench F18 Debugger + Edit and Continue mode 2 — the plan was silent or overridden)
+
+- **No Debug menu** (the no-menubar override): Break, Step Into, Step Over,
+  Step Out, Toggle Breakpoint and Quick Watch are toolbar buttons after
+  Apply Code Changes; Start becomes **Continue** in break mode; every
+  command (with Run To Cursor, Set Next Statement, Clear All Breakpoints) is
+  in a **Debug** submenu of the titlebar document menu. VB6's keys: F5, F8,
+  Shift+F8, Ctrl+Shift+F8, Ctrl+F8, F9, Ctrl+F9, Ctrl+Shift+F9, Shift+F9,
+  Ctrl+Break — they work with the code editor focused.
+- **Breakpoints are per file and per session**, held by the project window
+  (they survive End, Restart and closing a Code tab), **not saved** in the
+  `.wrench` file: VB6 kept them per session, and saving them would turn
+  every F9 into a document edit (dirty flag, undo step, save) of a file that
+  did not change. They follow edits (CodeEditor maps them; Procedure View
+  included) and are pushed to the running program at once. Pushed to the
+  file's original lines AND every Edit and Continue swap window, so a call
+  already running in a replaced body still stops.
+- **Every run is debuggable**: events, Form_Load/Unload, the boot and the
+  startup object run with the line hook armed (+60–90% on call- and
+  loop-heavy code, W2's measurement). Immediate lines and Watches between
+  events are not debugged (a watch must not stop the program). F10's made
+  apps must not arm it.
+- **Runtime errors stop at the failing line** (fork error hook,
+  `stopOnErrors`): the sheet is **End / Debug / Continue**. Debug is break
+  mode at the line with the stack intact; Continue lets the error end the
+  handler and the program keeps running (F4's Continue); Debug replaces
+  Show Code. An error with none of the project's own code on the stack (only
+  the prelude's) cannot stop anywhere useful and keeps F4's End / Continue /
+  Show Code sheet. Set Next Statement from an error stop discards the error.
+- **Break with nothing running** says so in Output ("the program is waiting
+  for an event") instead of a VB6-style idle break mode.
+- **Locals and Call Stack** are dock panels in the bottom group, closed by
+  default, opened the first time the program stops and never forced to the
+  front after that. Library frames collapse to `[Library code]`. Locals:
+  the frame's variables (`this` is the form), then Globals (the project's own
+  top-level variables — control variables live in the prelude and are not
+  listed). Lists, maps and objects expand lazily; open nodes stay open
+  across steps.
+- **Evaluation is honest**: data tips, Quick Watch, Watches and Immediate
+  lines in break mode run in the selected frame, and anything they call
+  really runs (a property getter asks the form; `list.removeAt(0)` removes).
+  Help says so; Quick Watch prints it. Runaway evaluation stops after ~16M
+  steps. Values are still shown without `toString`.
+- **Quick Watch's default button is Add Watch** (Enter), as VB6's; Close is
+  Escape; Evaluate re-reads after editing the expression.
+- **Edit and Continue in break mode** applies the same triggers as mode 1
+  (typing pause, Apply Code Changes) on the stopped thread. The stopped call
+  finishes its old body; later calls run the new one; **Set Next Statement
+  onto an edited line moves the call onto the new body** (codebutler/wren#6),
+  so edit-the-line-and-run-it-again works.
+- **Fork APIs** (codebutler/wren#5, #6): `wrenSetErrorHook`,
+  `wrenSetFrameLine`, `wrenEvaluateInFrame`, `wrenInterpretInHook`,
+  `wrenGetInstanceField(Count)`, `wrenGetMapEntry`; plus two GC fixes found
+  under stress (`wrenEnsureSlots` clears new slots; first tokens lexed after
+  the compiler is rooted). The wasm was re-pinned twice (#5, then #6 once the
+  break-mode edit gap showed up in verification).
+- **DockLayout** (shared toolkit fix): each render runs in its own reactive
+  scope — tab strips of kept frames had stopped following their active tab.
+
 ### F8 decisions (2026-09-23, Wrench F8 — the plan was silent or overridden)
 
 Shipped as two stacked PRs: (a) parenting + PictureBox/Shape/Line/FileList/
@@ -1382,3 +1435,5 @@ resizable demo.
   edges, Form_Resize reporting the size) — a bun fixture and in the browser
   smoke, which drags the real window grip.
 
+2026-09-22: MDI dropped entirely (Eric) — no `MDIForm`/`MDIChild`, no Tabbed/MDI IDE option, no Window menu; F14 removed. The unused `mdi-area-geom` leaf (#1014) is deleted.
+2026-09-23: F17 trimmed to what has a system API (Eric) — drag and drop (kernel drag events) + Filer file drops (kernel `file-drop`); Appearance, RightToLeft, help files, ScaleMode and `Link*` dropped.

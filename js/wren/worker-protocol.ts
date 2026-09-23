@@ -1,6 +1,6 @@
 // All worker output and calls use one FIFO message channel. Writes/errors
 // are delivered synchronously by the client before it dispatches a host call.
-import type { RawDebugPause } from "./debug-protocol.ts";
+import type { DebugMessage } from "./debug-engine.ts";
 
 export type Request =
   | {
@@ -9,7 +9,9 @@ export type Request =
       bootstrap: string;
       /** The control block (debug-protocol.ts), present with debug or watchdog. */
       control?: SharedArrayBuffer;
-      debug?: { offset: number };
+      /** The debugger's mailbox, present with debug. */
+      mailbox?: SharedArrayBuffer;
+      debug?: { offset: number; stopOnErrors?: boolean };
       watchdog?: boolean;
     }
   | { type: "interpret"; id: number; source: string; debug?: boolean; debugOffset?: number }
@@ -24,8 +26,9 @@ export type Response =
   | { type: "error"; kind: number; module: string; line: number; message: string }
   | { type: "call"; id: number; name: string; arg: string }
   | { type: "callBin"; id: number; name: string; arg: Uint8Array }
-  // Sent from inside the line hook while the worker blocks on the control block.
-  | { type: "paused"; pause: RawDebugPause };
+  // Sent from inside the hooks while the worker blocks on the control block:
+  // stops, command replies, and host calls from code a command runs.
+  | DebugMessage;
 
 // Transfer a whole owned buffer. A sliced view must not detach unrelated
 // bytes, nor can a SharedArrayBuffer be transferred. Those cases need a copy

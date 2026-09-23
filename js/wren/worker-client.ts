@@ -1,17 +1,24 @@
 import { createModuleWorker } from "../make-worker.ts";
 import {
   ABORT,
+  COMMAND,
   CONTROL_BYTES,
+  MAILBOX_BYTES,
   RESUME,
   RESUME_CODES,
+  SYNC,
   writeBreakpoints,
+  writeMailbox,
+  writeMailboxJSON,
   PAUSE,
+  type DebugCommand,
+  type DebugReply,
   type RawDebugPause,
 } from "./debug-protocol.ts";
 import {
   errorMessage,
+  type EngineDebugger,
   type VMHost,
-  type WrenDebugger,
   type WrenEngine,
   type WrenWatchdog,
   type WrenWatchdogOptions,
@@ -22,6 +29,7 @@ import { transferableBytes, type Request, type Response } from "./worker-protoco
 export type ClientDebug = {
   /** Bootstrap line count (source-lines.ts). */
   offset: number;
+  stopOnErrors?: boolean;
   onPause(pause: RawDebugPause): void;
 };
 
@@ -49,7 +57,11 @@ export async function createWorkerVM(
   // the debugger and the watchdog talk to it through shared memory.
   const control = debug || watchdogOpts ? new SharedArrayBuffer(CONTROL_BYTES) : null;
   const words = control ? new Int32Array(control) : null;
+  const mailbox = debug ? new SharedArrayBuffer(MAILBOX_BYTES) : null;
   let paused = false;
+  // Commands to a stopped worker go one at a time: the mailbox holds one.
+  let commands: Promise<unknown> = Promise.resolve();
+  const replies: Array<{ resolve: (reply: DebugReply) => void; reject: (e: Error) => void }> = [];
   // Interprets whose clock runs (not init: the bootstrap is ours, not the
   // caller's). Library dispatch counts: a Bus handler can spin too.
   const timed = new Set<number>();
@@ -72,6 +84,7 @@ export async function createWorkerVM(
     worker = null;
     for (const job of pending.values()) job.reject(error);
     pending.clear();
+    for (const reply of replies.splice(0)) reply.reject(error);
     onDeath();
   }
 
@@ -136,6 +149,13 @@ export async function createWorkerVM(
           clock?.debugPaused(true);
           debug?.onPause(data.pause);
           break;
+        case "debugReply":
+          replies.shift()?.resolve(data.reply);
+          break;
+        case "syncCall":
+        case "syncCallBin":
+          void syncCall(data);
+          break;
         case "result": {
           const job = pending.get(data.id);
           pending.delete(data.id);
@@ -149,26 +169,108 @@ export async function createWorkerVM(
       die(new Error(errorMessage(error)));
     }
   };
+  /** A host call from code a command runs on the stopped worker, which waits
+   *  on SYNC for the answer in the mailbox. */
+  async function syncCall(message: {
+    type: "syncCall" | "syncCallBin";
+    name: string;
+    arg: string | Uint8Array;
+  }) {
+    let bytes: Uint8Array;
+    let flags = 0;
+    try {
+      bytes =
+        message.type === "syncCall"
+          ? new TextEncoder().encode(await host.call(message.name, message.arg as string))
+          : await host.callBin(message.name, message.arg as Uint8Array);
+    } catch (error) {
+      bytes = new TextEncoder().encode(errorMessage(error));
+      flags = 1;
+    }
+    if (!worker || !mailbox || !words) return;
+    try {
+      writeMailbox(mailbox, bytes, flags);
+    } catch (error) {
+      writeMailbox(mailbox, new TextEncoder().encode(errorMessage(error)), 1);
+    }
+    Atomics.store(words, SYNC, 1);
+    Atomics.notify(words, SYNC);
+  }
+
+  /** Sends one command to the stopped worker; resolves with its reply. */
+  function command<R extends DebugReply>(cmd: DebugCommand): Promise<R> {
+    const run = commands.then(
+      () =>
+        new Promise<R>((resolve, reject) => {
+          if (!worker || !words || !mailbox) {
+            reject(death ?? new Error("wren: VM disposed"));
+            return;
+          }
+          if (!paused) {
+            reject(new Error("wren: the program is not stopped"));
+            return;
+          }
+          // Written first: a command too large for the mailbox rejects here,
+          // before any reply is expected for it.
+          writeMailboxJSON(mailbox, cmd);
+          replies.push({ resolve: resolve as (reply: DebugReply) => void, reject });
+          Atomics.store(words, RESUME, COMMAND);
+          Atomics.notify(words, RESUME);
+        }),
+    );
+    commands = run.catch(() => {});
+    return run;
+  }
+
   worker.onerror = (event) => {
     event.preventDefault();
     die(new Error(event.message || "wren: worker failed"));
   };
   worker.onmessageerror = () => die(new Error("wren: worker message could not be decoded"));
 
-  const debuggerControl: WrenDebugger | undefined = words
-    ? {
-        setBreakpoints: (lines) => writeBreakpoints(words, lines),
-        pause: () => Atomics.store(words, PAUSE, 1),
-        resume(action) {
-          if (!paused || !worker) return;
-          paused = false;
-          clock?.debugPaused(false);
-          Atomics.store(words, RESUME, RESUME_CODES[action]);
-          Atomics.notify(words, RESUME);
-        },
-        isPaused: () => paused,
-      }
-    : undefined;
+  const debuggerControl: EngineDebugger | undefined =
+    words && debug
+      ? {
+          setBreakpoints: (lines) => writeBreakpoints(words, lines),
+          pause: () => Atomics.store(words, PAUSE, 1),
+          resume(action) {
+            if (!paused || !worker) return;
+            paused = false;
+            clock?.debugPaused(false);
+            // After any command still in flight: the worker clears the resume
+            // word once it has read a command.
+            void commands.then(() => {
+              if (!worker) return;
+              Atomics.store(words, RESUME, RESUME_CODES[action]);
+              Atomics.notify(words, RESUME);
+            });
+          },
+          isPaused: () => paused,
+          evaluate: (source, opts) =>
+            command<Extract<DebugReply, { op: "evaluate" }>>({
+              op: "evaluate",
+              frame: opts?.frame ?? 0,
+              source,
+              expression: opts?.expression ?? true,
+            }).then((reply) => reply.result),
+          children: (ref) =>
+            command<Extract<DebugReply, { op: "children" }>>({ op: "children", ref }).then(
+              (reply) => reply.children,
+            ),
+          setNextStatement: (line) =>
+            command<Extract<DebugReply, { op: "setLine" }>>({ op: "setLine", line }).then(
+              (reply) => reply.result,
+            ),
+          interpretStopped: (source) =>
+            command<Extract<DebugReply, { op: "interpret" }>>({ op: "interpret", source }).then(
+              (reply) => reply.result,
+            ),
+          replaceStopped: (target, source) =>
+            command<Extract<DebugReply, { op: "replace" }>>({ op: "replace", target, source }).then(
+              (reply) => ({ code: reply.code, detail: reply.detail }),
+            ),
+        }
+      : undefined;
 
   const watchdogControl: WrenWatchdog | undefined =
     clock && words
@@ -216,7 +318,8 @@ export async function createWorkerVM(
       id: nextRequest++,
       bootstrap,
       ...(control ? { control } : {}),
-      ...(debug ? { debug: { offset: debug.offset } } : {}),
+      ...(mailbox ? { mailbox } : {}),
+      ...(debug ? { debug: { offset: debug.offset, stopOnErrors: debug.stopOnErrors } } : {}),
       ...(watchdogOpts ? { watchdog: true } : {}),
     });
     return vm;

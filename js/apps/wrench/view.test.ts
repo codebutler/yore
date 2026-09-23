@@ -1,4 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
+import { createBreakpointStore } from "./debug-model.ts";
+import type { RunPause } from "./runtime.ts";
 import type { RecordingRenderer, WidgetNode } from "../../../sdk/gui/widget-kernel.ts";
 import { recordingEnvironment } from "../../../sdk/gui/test-environment.ts";
 import { setPersistentValueStore } from "../../../sdk/platform/renderer/persistent-storage.ts";
@@ -47,6 +49,7 @@ function setup() {
   const calls: string[] = [];
   const installed: CodeHistory[] = [];
   const runState = signal<"idle" | "starting" | "running" | "ended">("idle");
+  const pause = signal<RunPause | null>(null);
   const appliedCode = signal<ReadonlyMap<string, string> | null>(null);
   const project = createProjectStore(blankProject());
   const store = project.storeOf("f_1")!;
@@ -60,7 +63,7 @@ function setup() {
     runState,
     appliedCode,
     onApplyCode: () => calls.push("apply"),
-    onRun: () => calls.push("run"),
+    onRun: (mode) => calls.push(mode ? `run:${mode}` : "run"),
     onEnd: () => calls.push("end"),
     onRestart: () => calls.push("restart"),
     libraryScope: signal([]),
@@ -76,6 +79,17 @@ function setup() {
     onHistory: () => calls.push("history"),
     onWindowHistory: (history) => installed.push(history),
     onShareStatusClick: () => calls.push("share-status"),
+    breakpoints: createBreakpointStore(),
+    pause,
+    debug: {
+      resume: (action) => calls.push(`resume:${action}`),
+      breakNow: () => {},
+      runToCursor: () => {},
+      setNextStatement: () => {},
+      evaluate: async () => ({ ok: false, kind: "runtime", message: "not running" }),
+      children: async () => [],
+      breakpointsChanged: () => {},
+    },
   });
   // The DesignSurface's capture layer is its fourth child (grid, items,
   // chrome, capture) — the same seam design-surface.test.ts drives.
@@ -143,12 +157,13 @@ function setup() {
     store,
     view,
     calls,
-    installed,
     pointer,
     key,
     wrappers,
     runState,
     appliedCode,
+    pause,
+    installed,
   };
 }
 
@@ -631,6 +646,28 @@ test("Run, End and Restart lead the first toolbar; a live Run locks the designer
   expect(texts(s.view.root).some((t) => t.startsWith("Running — the form"))).toBe(true);
   s.key("F5", { shift: true });
   expect(s.calls).toContain("restart");
+});
+
+test("F8 in design starts stopped at the first line; in break mode it steps in", () => {
+  const s = setup();
+  const button = () =>
+    descendants(s.view.root).find((n) => n.state.content.tooltip === "Step Into (F8)")!;
+  expect(button().state.control.enabled).not.toBe(false);
+  s.key("F8");
+  expect(s.calls).toContain("run:step-into");
+  s.runState.set("running");
+  expect(button().state.control.enabled).toBe(false);
+  s.pause.set({
+    reason: "pause",
+    unit: "f_1",
+    line: 2,
+    frames: [],
+    globals: [],
+  });
+  expect(button().state.control.enabled).not.toBe(false);
+  s.key("F8");
+  expect(s.calls).toContain("resume:stepInto");
+  s.view.dispose();
 });
 
 test("Apply Code Changes lights up only for an unapplied code edit while running", () => {

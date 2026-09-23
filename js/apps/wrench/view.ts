@@ -12,6 +12,10 @@
 // designers are read-only and say so. Format and edit commands come from one
 // table (format.ts) whether they are reached from a toolbar, the designer's
 // right-click menu, or the document menu.
+// The debugger (F18): breakpoints in every Code tab, Break / Step / Run To
+// Cursor / Set Next Statement / Quick Watch as toolbar buttons, keys and
+// document-menu rows, and the Locals and Call Stack panels, all acting on
+// the Run's stop (runtime.ts) through index.ts.
 // UI-only: every gesture and grid edit is a value event the stores commit to
 // form-model / project-model; file lifecycle lives in index.ts.
 
@@ -101,7 +105,15 @@ import {
 import { FORM_OBJECT, outline as outlineOf } from "./code-model.ts";
 import { completionSymbols } from "./prelude.ts";
 import { parseTabId, type ProjectStore } from "./project-store.ts";
-import type { RunOutput, RunState } from "./runtime.ts";
+import type { RunOutput, RunPause, RunState } from "./runtime.ts";
+import type {
+  WrenDebugAction,
+  WrenDebugVariable,
+  WrenEvaluation,
+  WrenValueRef,
+} from "../../wren/index.ts";
+import { firstUserFrame, type BreakpointMap, type BreakpointStore } from "./debug-model.ts";
+import { buildCallStackPanel, buildLocalsPanel, openQuickWatch } from "./debug-view.ts";
 import { buildObjectBrowser } from "./object-browser.ts";
 import type { PrintWhat } from "./print-model.ts";
 import { printJob } from "./print-view.ts";
@@ -131,7 +143,8 @@ export interface WrenchViewOpts {
   appliedCode: ReadSignal<ReadonlyMap<string, string> | null>;
   /** Apply Code Changes: Edit and Continue now, not after the typing pause. */
   onApplyCode: () => void;
-  onRun: () => void;
+  /** Start. `"step-into"` starts stopped at the first line (F8 in design). */
+  onRun: (mode?: "step-into") => void;
   onEnd: () => void;
   onRestart: () => void;
   /** Stdlib + scriptable-app completion symbols, loaded once. */
@@ -161,6 +174,24 @@ export interface WrenchViewOpts {
   onWindowHistory: (history: CodeHistory) => void;
   /** The YoreLink chip in the status bar was clicked. */
   onShareStatusClick: () => void;
+  /** The project window's breakpoints, per form or module (session state). */
+  breakpoints: BreakpointStore;
+  /** Break mode's stop, or null while running or in design. */
+  pause: ReadSignal<RunPause | null>;
+  /** The Run's debugger (each is a no-op without a Run). */
+  debug: WrenchDebugActions;
+}
+
+export interface WrenchDebugActions {
+  resume(action: WrenDebugAction): void;
+  /** Break (Ctrl+Break): stop at the next line that runs. */
+  breakNow(): void;
+  runToCursor(unit: string, line: number): void;
+  setNextStatement(unit: string, line: number): void;
+  evaluate(source: string, frame: number): Promise<WrenEvaluation>;
+  children(ref: WrenValueRef): Promise<readonly WrenDebugVariable[]>;
+  /** The breakpoints changed (a Run picks them up at once). */
+  breakpointsChanged(lines: BreakpointMap): void;
 }
 
 export interface WrenchViewHandle {
@@ -200,6 +231,10 @@ export interface WrenchViewHandle {
   /** The Format submenu — shared by the designer's right-click menu and the
    *  titlebar document menu. */
   formatMenuItems(): MenuItem[];
+  /** The Debug submenu of the titlebar document menu. */
+  debugMenuItems(): MenuItem[];
+  /** The stack frame Locals, the Immediate window and Watches look at. */
+  selectedFrame(): number;
   dispose(): void;
 }
 
@@ -215,6 +250,8 @@ const WRENCH_DEFAULT_LAYOUT = [
   "output",
   "immediate",
   "watches",
+  "locals",
+  "callstack",
   "browser",
 ].reduce(
   (layout, panel) => closePanel(layout, panel),
@@ -225,7 +262,10 @@ const WRENCH_DEFAULT_LAYOUT = [
         dockSplit("y", [dockTabs(["toolbox"]), dockTabs(["outline"])], [1, 1]),
         dockSplit(
           "y",
-          [dockCenter(), dockTabs(["output", "immediate", "watches", "browser"])],
+          [
+            dockCenter(),
+            dockTabs(["output", "immediate", "watches", "locals", "callstack", "browser"]),
+          ],
           // A center split: the center flexes (1) and the bottom group is px.
           [1, 200],
         ),
@@ -289,7 +329,13 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   cx.action("send-back", () => void store.sendToBack());
   cx.action("options", () => opts.onOptions());
   cx.action("print", () => opts.onPrint());
+  // In break mode Start is Continue (VB6's F5).
+  const paused = computed(() => opts.pause.get() !== null);
   cx.action("run", () => {
+    if (paused.get()) {
+      opts.debug.resume("continue");
+      return;
+    }
     if (opts.runState.get() === "running") return;
     opts.onRun();
   });
@@ -320,6 +366,104 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   cx.action("project-explorer", () => void dock.show("explorer").activatePanel("explorer"));
   cx.action("object-browser", () => void dock.show("browser").activatePanel("browser"));
   cx.action("tab-order", () => tabOrderMode.set(!tabOrderMode.get()));
+
+  // ── Debugger (F18) ──────────────────────────────────────────────────────
+  const selectedFrame = signal(0);
+  /** The Code tab in front: its file and caret line (full-module). */
+  const codeCaret = (): { unit: string; line: number; view: CodeView } | null => {
+    const unit = codeActive() ? activeUnit() : null;
+    const view = unit ? codeViews.get(unit) : undefined;
+    return unit && view ? { unit, line: view.caretLine(), view } : null;
+  };
+  cx.action("debug-break", () => opts.debug.breakNow());
+  cx.action("debug-step-into", () => {
+    if (paused.get()) opts.debug.resume("stepInto");
+    else if (!running.get()) opts.onRun("step-into");
+  });
+  cx.action("debug-step-over", () => {
+    if (paused.get()) opts.debug.resume("stepOver");
+  });
+  cx.action("debug-step-out", () => {
+    if (paused.get()) opts.debug.resume("stepOut");
+  });
+  cx.action("debug-toggle-breakpoint", () => {
+    const at = codeCaret();
+    if (at) opts.breakpoints.toggle(at.unit, at.line);
+  });
+  cx.action("debug-clear-breakpoints", () => opts.breakpoints.clear());
+  cx.action("debug-run-to-cursor", () => {
+    const at = codeCaret();
+    if (at && running.get()) opts.debug.runToCursor(at.unit, at.line);
+  });
+  cx.action("debug-set-next", () => {
+    const at = codeCaret();
+    if (at && paused.get()) opts.debug.setNextStatement(at.unit, at.line);
+  });
+  cx.action("debug-quick-watch", () => {
+    if (!paused.get()) return;
+    void openQuickWatch({
+      parent: window,
+      expression: codeCaret()?.view.expression() ?? "",
+      evaluate: (source) => opts.debug.evaluate(source, selectedFrame.get()),
+      children: (ref) => opts.debug.children(ref),
+    }).then((expr) => {
+      if (!expr) return;
+      watches.set([...watches.get(), expr]);
+      dock.show("watches").activatePanel("watches");
+      opts.onWatchesChanged();
+    });
+  });
+  // A Run picks up breakpoint edits at once, stopped or running.
+  effect(() => opts.debug.breakpointsChanged(opts.breakpoints.lines.get()));
+  // Each stop: the innermost frame of the user's code, its line in front,
+  // and the panels that describe it.
+  effect(() => {
+    const pause = opts.pause.get();
+    untrack(() => {
+      if (!pause) return;
+      selectedFrame.set(firstUserFrame(pause));
+      // Opened once, the first time the program stops; after that the user's
+      // choice of tab stands.
+      if (!dock.isVisible("locals").get() && !dock.isVisible("callstack").get()) {
+        dock.show("callstack");
+        dock.show("locals");
+      }
+      if (pause.unit) openCode(pause.unit)?.reveal({ line: pause.line, col: 1 });
+    });
+  });
+  function showFrame(index: number): void {
+    const frame = opts.pause.get()?.frames.find((f) => f.index === index);
+    if (frame?.unit) openCode(frame.unit)?.reveal({ line: frame.line, col: 1 });
+    opts.onWatchesChanged();
+  }
+  function debugMenuItems(): MenuItem[] {
+    const stopped = paused.get();
+    const inCode = codeCaret() !== null;
+    const row = (label: string, action: string, disabled: boolean, iconName?: string) => ({
+      label,
+      ...(iconName ? { iconName } : {}),
+      disabled,
+      action: () => void cx.dispatch(action),
+    });
+    return [
+      row(stopped ? "Continue (F5)" : "Start (F5)", "run", running.get() && !stopped, "play"),
+      row("Break (Ctrl+Break)", "debug-break", !running.get() || stopped, "pause"),
+      { separator: true },
+      row("Step Into (F8)", "debug-step-into", running.get() && !stopped, "arrow-bar-down"),
+      row("Step Over (Shift+F8)", "debug-step-over", !stopped, "forward"),
+      row("Step Out (Ctrl+Shift+F8)", "debug-step-out", !stopped, "arrow-bar-up"),
+      row("Run To Cursor (Ctrl+F8)", "debug-run-to-cursor", !running.get() || !inCode),
+      row("Set Next Statement (Ctrl+F9)", "debug-set-next", !stopped || !inCode),
+      { separator: true },
+      row("Toggle Breakpoint (F9)", "debug-toggle-breakpoint", !inCode, "circle"),
+      row(
+        "Clear All Breakpoints (Ctrl+Shift+F9)",
+        "debug-clear-breakpoints",
+        opts.breakpoints.lines.get().size === 0,
+      ),
+      row("Quick Watch… (Shift+F9)", "debug-quick-watch", !stopped, "search"),
+    ];
+  }
   for (const command of FORMAT_COMMANDS)
     cx.action(`format-${command.id}`, () => void store.format(command.id));
 
@@ -808,7 +952,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     computed(() => project.modules.get().find((m) => m.id === id)?.name ?? "");
   const unitName = (id: string) => project.storeOf(id)?.formName.get() ?? moduleName(id).get();
 
-  function formSource(form: WrenchStore): CodeSource {
+  function formSource(form: WrenchStore, id: string): CodeSource {
     return {
       code: form.code,
       className: form.formName,
@@ -825,6 +969,26 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       setCode: (code) => form.setCode(code),
       ensureHandler: (object, event) => form.ensureHandler(object, event),
       addProcedure: (kind, name, params) => form.addProcedure(kind, name, params),
+      debug: codeDebug(id),
+    };
+  }
+  function codeDebug(unit: string): CodeSource["debug"] {
+    const bp = opts.breakpoints;
+    return {
+      breakpoints: computed(() => bp.lines.get().get(unit) ?? []),
+      toggle: (line) => bp.toggle(unit, line),
+      set: (lines) => bp.set(unit, lines),
+      shift: (after, delta) => bp.shift(unit, after, delta),
+      executionLine: computed(() => {
+        const pause = opts.pause.get();
+        return pause && pause.unit === unit ? pause.line : null;
+      }),
+      paused,
+      async tip(expression) {
+        if (!paused.get()) return null;
+        const r = await opts.debug.evaluate(expression, selectedFrame.get());
+        return r.ok ? `${expression} = ${r.value.value}` : null;
+      },
     };
   }
   function moduleSource(id: string): CodeSource {
@@ -839,11 +1003,12 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       setCode: (code) => project.setModuleCode(id, code),
       ensureHandler: () => null,
       addProcedure: (kind, name, params) => project.addModuleProcedure(id, kind, name, params),
+      debug: codeDebug(id),
     };
   }
   function buildCode(unit: string): CodeView {
     const form = project.storeOf(unit);
-    const code = buildCodeView(form ? formSource(form) : moduleSource(unit), {
+    const code = buildCodeView(form ? formSource(form, unit) : moduleSource(unit), {
       libraryScope: opts.libraryScope,
       window,
       onShow: () => project.openCode(unit),
@@ -1355,6 +1520,19 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     if (unit) openCode(unit)?.insert(text);
   });
 
+  // ── Locals + Call Stack. Built here, not in the panels' content factories:
+  // DockLayout calls those from inside its own render, which would own (and
+  // later dispose) their bindings. ──────────────────────────────────────
+  const debugPanelOpts = {
+    pause: opts.pause,
+    frame: selectedFrame,
+    unitName,
+    children: (ref: WrenValueRef) => opts.debug.children(ref),
+    onFrame: (frame: number) => showFrame(frame),
+  };
+  const localsPanel = buildLocalsPanel(debugPanelOpts);
+  const callStackPanel = buildCallStackPanel(debugPanelOpts);
+
   const dock = new DockLayout({ persistKey: "wrench.dock", defaultLayout: WRENCH_DEFAULT_LAYOUT })
     .panel({
       id: "toolbox",
@@ -1416,6 +1594,20 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       content: () => watchPanel,
     })
     .panel({
+      id: "locals",
+      title: "Locals",
+      icon: "list-box",
+      minWidth: 200,
+      content: () => localsPanel,
+    })
+    .panel({
+      id: "callstack",
+      title: "Call Stack",
+      icon: "blocks",
+      minWidth: 200,
+      content: () => callStackPanel,
+    })
+    .panel({
       id: "browser",
       title: "Object Browser",
       icon: "library",
@@ -1448,13 +1640,36 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const noSelection = computed(() => store.selected.get().length === 0);
   const toolbar = new Toolbar().flexNone().children([
     // Run first (VB6's Standard toolbar puts Start/End/Restart up front).
-    tool("play", "Start (F5)", () => cx.dispatch("run")).bindDisabled(running),
+    tool("play", "Start (F5)", () => cx.dispatch("run"))
+      .bindTooltip(computed(() => (paused.get() ? "Continue (F5)" : "Start (F5)")))
+      .bindDisabled(computed(() => running.get() && !paused.get())),
     tool("stop", "End", () => cx.dispatch("end")).bindDisabled(computed(() => !running.get())),
     tool("reload", "Restart (Shift+F5)", () => cx.dispatch("restart")).bindDisabled(
       computed(() => !running.get()),
     ),
     tool("zap", "Apply Code Changes", () => cx.dispatch("apply-code")).bindDisabled(
       computed(() => !codePending.get()),
+    ),
+    new ToolbarSeparator(),
+    // The debugger: Break, the three steps, a breakpoint on the caret's line
+    // and Quick Watch. Continue is the Start button in break mode.
+    tool("pause", "Break (Ctrl+Break)", () => cx.dispatch("debug-break")).bindDisabled(
+      computed(() => !running.get() || paused.get()),
+    ),
+    tool("arrow-bar-down", "Step Into (F8)", () => cx.dispatch("debug-step-into")).bindDisabled(
+      computed(() => running.get() && !paused.get()),
+    ),
+    tool("forward", "Step Over (Shift+F8)", () => cx.dispatch("debug-step-over")).bindDisabled(
+      computed(() => !paused.get()),
+    ),
+    tool("arrow-bar-up", "Step Out (Ctrl+Shift+F8)", () =>
+      cx.dispatch("debug-step-out"),
+    ).bindDisabled(computed(() => !paused.get())),
+    tool("circle", "Toggle Breakpoint (F9)", () =>
+      cx.dispatch("debug-toggle-breakpoint"),
+    ).bindDisabled(computed(() => !codeActive())),
+    tool("search", "Quick Watch (Shift+F9)", () => cx.dispatch("debug-quick-watch")).bindDisabled(
+      computed(() => !paused.get()),
     ),
     new ToolbarSeparator(),
     tool("script", "View Code (F7)", () => cx.dispatch("view-code")).bindActive(
@@ -1605,7 +1820,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     // The designer's keys belong to the designer; in the Code tab only the
     // IDE-wide ones (Run, views, undo) apply.
     const global = ["run", "restart", "view-code", "view-object", "undo", "redo", "print"];
-    if (codeActive() && !global.includes(command.type)) return;
+    if (codeActive() && !global.includes(command.type) && !command.type.startsWith("debug-"))
+      return;
     if (command.type === "type") {
       if (!store.selected.get().length && store.selectedObject.get() !== "") return;
       const key = store.typeToEditKey();
@@ -1649,8 +1865,12 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .padX(10)
     .padY(4)
     .size(13)
-    .text(
-      "Running — the forms are locked until the program ends. Code edits apply to the running program.",
+    .bindText(
+      computed(() =>
+        paused.get()
+          ? "Break mode — the program is stopped. Continue (F5) or step (F8); a code edit applies to the stopped program: the stopped call finishes its old code."
+          : "Running — the forms are locked until the program ends. Code edits apply to the running program.",
+      ),
     )
     .bindVisible(running);
   toolbox.bindInert(locked);
@@ -1660,6 +1880,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .bindText(
       computed(() => {
         const state = opts.runState.get();
+        if (paused.get()) return "Break";
         return state === "running" ? "Running" : state === "starting" ? "Starting…" : "Design";
       }),
     )
@@ -1732,6 +1953,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
             : printJob(store.doc.get(), what, projectName);
       printHost.printContent(job, options);
     },
+    debugMenuItems,
+    selectedFrame: () => selectedFrame.get(),
     watchExpressions: () => watches.get(),
     setWatchValues(values: readonly string[]) {
       watchValues.set(values);

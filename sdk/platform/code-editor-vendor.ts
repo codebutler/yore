@@ -79,10 +79,12 @@ import type { StreamParser, StringStream } from "@codemirror/language";
 import type { CompletionContext, CompletionResult } from "@codemirror/autocomplete";
 import type { MarkdownParser } from "@lezer/markdown";
 import type { Extension } from "@codemirror/state";
-import type { DecorationSet } from "@codemirror/view";
+import type { DecorationSet, ViewUpdate } from "@codemirror/view";
 import type {
   CodeEditorCompletionScope,
+  CodeEditorDataTip,
   CodeEditorDiagnostic,
+  CodeEditorHover,
 } from "./renderer/code-editor-contract.ts";
 
 const WREN_KW =
@@ -375,6 +377,21 @@ const baseTheme = EditorView.theme({
   // trying to recolor them.
   // Procedure separators: an inset rule, so a separated line keeps its height.
   ".cm-line.cm-separator": { boxShadow: "inset 0 1px 0 rgb(var(--c-fg) / 0.22)" },
+  // A debugger's data tip, under the expression the pointer rests on.
+  ".cm-data-tip": {
+    position: "absolute",
+    zIndex: "10",
+    pointerEvents: "none",
+    background: "var(--bg-window)",
+    color: "rgb(var(--c-fg))",
+    border: "1px solid rgb(var(--c-fg) / 0.35)",
+    boxShadow: "2px 2px 0 rgb(var(--c-fg) / 0.15)",
+    padding: "1px 6px",
+    whiteSpace: "pre",
+    maxWidth: "40em",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+  },
   // Bookmarks: a tinted line with an accent bar at its left edge. Drawn as a
   // background so it composes with a separator's inset rule.
   ".cm-line.cm-bookmark": {
@@ -472,6 +489,64 @@ function inLiteralOrComment(prefix: string): boolean {
     }
   }
   return inString;
+}
+
+const KEYWORDS = new Set(
+  "as break class construct continue else false for foreign if import in is null return static super this true var while".split(
+    " ",
+  ),
+);
+
+/** The expression at `index` of `text` (one line): a name, or a dotted chain
+ *  of names ending with the word at `index` — what a data tip evaluates.
+ *  `this.x` and `_field` count; keywords, numbers, strings and comments do
+ *  not. Returns its [start, end) in the line. Exported for tests. */
+export function expressionAt(text: string, index: number): { start: number; end: number } | null {
+  const word = /[A-Za-z0-9_]/;
+  if (!word.test(text[index] ?? "")) {
+    if (!word.test(text[index - 1] ?? "")) return null;
+    index--;
+  }
+  let end = index;
+  while (word.test(text[end] ?? "")) end++;
+  let start = index;
+  for (;;) {
+    while (start > 0 && word.test(text[start - 1]!)) start--;
+    // Take the name before a dot, as long as one is there.
+    if (text[start - 1] === "." && word.test(text[start - 2] ?? "") && text[start - 3] !== ".") {
+      start -= 1;
+      continue;
+    }
+    break;
+  }
+  const expression = text.slice(start, end);
+  if (!/^[A-Za-z_]\w*(\.[A-Za-z_]\w*)*$/.test(expression)) return null;
+  if (KEYWORDS.has(expression) && expression !== "this") return null;
+  if (inLiteralOrComment(text.slice(0, start))) return null;
+  return { start, end };
+}
+
+/** Breakpoint lines after an edit: each marked line's start mapped through
+ *  the change. A line whose whole text was deleted loses its mark; marks
+ *  that land on one line become one. Null when nothing moved. Exported for
+ *  tests. */
+export function mapBreakpointLines(
+  lines: ReadonlySet<number>,
+  u: Pick<ViewUpdate, "startState" | "state" | "changes">,
+): Set<number> | null {
+  const before = u.startState.doc;
+  const after = u.state.doc;
+  const next = new Set<number>();
+  for (const line of lines) {
+    if (line < 1 || line > before.lines) continue;
+    const old = before.line(line);
+    const from = u.changes.mapPos(old.from, 1);
+    const to = u.changes.mapPos(old.to, -1);
+    if (old.length > 0 && to <= from && u.changes.touchesRange(old.from, old.to) === true) continue;
+    next.add(after.lineAt(Math.min(from, after.length)).number);
+  }
+  const moved = next.size !== lines.size || [...next].some((n) => !lines.has(n));
+  return moved ? next : null;
 }
 
 function completionOptions(scope: CodeEditorCompletionScope) {
@@ -572,6 +647,9 @@ export function createCodeEditor({
   breakpoints = null,
   executionLine = null,
   onToggleBreakpoint,
+  onBreakpointsMoved,
+  dataTips = false,
+  onHover,
   extensions = [],
 }: {
   parent: HTMLElement;
@@ -589,6 +667,9 @@ export function createCodeEditor({
   breakpoints?: readonly number[] | null;
   executionLine?: number | null;
   onToggleBreakpoint?: (line: number) => void;
+  onBreakpointsMoved?: (lines: readonly number[]) => void;
+  dataTips?: boolean;
+  onHover?: (hover: CodeEditorHover | null) => void;
   extensions?: Extension[];
 }) {
   const langCompartment = new Compartment();
@@ -689,6 +770,83 @@ export function createCodeEditor({
     );
     view.dispatch({});
   }
+  // Breakpoints follow the text: an edit maps each marked line's start
+  // through the change. A line whose whole text was deleted loses its mark;
+  // two marks that land on one line become one.
+  function mapBreakpoints(u: ViewUpdate): void {
+    if (!breakpointLines || breakpointLines.size === 0) return;
+    const next = mapBreakpointLines(breakpointLines, u);
+    if (!next) return;
+    breakpointLines = next;
+    applyBreakpoints();
+    onBreakpointsMoved?.([...next].sort((a, b) => a - b));
+  }
+
+  // Data tips: after the pointer rests on an expression, report it; show the
+  // app's answer (setDataTip) under it while the pointer stays there.
+  let hoverOn = dataTips;
+  let hoverTimer: ReturnType<typeof setTimeout> | null = null;
+  let hovered: (CodeEditorHover & { from: number }) | null = null;
+  let tipEl: HTMLElement | null = null;
+  function hideTip(): void {
+    tipEl?.remove();
+    tipEl = null;
+  }
+  function leaveHover(): void {
+    if (hoverTimer) clearTimeout(hoverTimer);
+    hoverTimer = null;
+    hideTip();
+    if (!hovered) return;
+    hovered = null;
+    onHover?.(null);
+  }
+  function hoverAt(x: number, y: number): void {
+    const pos = view.posAtCoords({ x, y });
+    const line = pos === null ? null : view.state.doc.lineAt(pos);
+    const found = line && pos !== null ? expressionAt(line.text, pos - line.from) : null;
+    if (!line || !found) {
+      leaveHover();
+      return;
+    }
+    const expression = line.text.slice(found.start, found.end);
+    const col = found.start + 1;
+    if (
+      hovered &&
+      hovered.line === line.number &&
+      hovered.col === col &&
+      hovered.expression === expression
+    )
+      return;
+    hideTip();
+    hovered = { expression, line: line.number, col, from: line.from + found.start };
+    onHover?.({ expression, line: line.number, col });
+  }
+  function showTip(tip: CodeEditorDataTip | null): void {
+    hideTip();
+    if (!tip || !hovered || tip.line !== hovered.line || tip.col !== hovered.col) return;
+    const at = view.coordsAtPos(hovered.from);
+    if (!at) return;
+    const box = view.dom.getBoundingClientRect();
+    tipEl = document.createElement("div");
+    tipEl.className = "cm-data-tip";
+    tipEl.textContent = tip.text;
+    tipEl.style.left = `${Math.round(at.left - box.left)}px`;
+    tipEl.style.top = `${Math.round(at.bottom - box.top + 2)}px`;
+    view.dom.appendChild(tipEl);
+  }
+  /** The selection when it is on one line, else the expression at the caret. */
+  function expressionAtCaret(): string {
+    const range = view.state.selection.main;
+    const doc = view.state.doc;
+    if (!range.empty) {
+      const text = doc.sliceString(range.from, range.to);
+      return text.includes("\n") ? "" : text.trim();
+    }
+    const line = doc.lineAt(range.head);
+    const found = expressionAt(line.text, range.head - line.from);
+    return found ? line.text.slice(found.start, found.end) : "";
+  }
+
   function jumpTo(from: number): void {
     view.dispatch({ selection: { anchor: from }, scrollIntoView: true });
     view.focus();
@@ -780,7 +938,22 @@ export function createCodeEditor({
         // unhandled, so a handler here is silent for exactly the keys worth
         // tracing. Observers always run and never consume.
         EditorView.domEventObservers({
+          mousemove: (event) => {
+            if (!hoverOn) return;
+            if (hoverTimer) clearTimeout(hoverTimer);
+            const { clientX, clientY } = event;
+            hoverTimer = setTimeout(() => {
+              hoverTimer = null;
+              if (!destroyed) hoverAt(clientX, clientY);
+            }, 350);
+          },
+          mouseleave: () => leaveHover(),
+          mousedown: () => leaveHover(),
+          scroll: () => leaveHover(),
+        }),
+        EditorView.domEventObservers({
           keydown: (event) => {
+            leaveHover();
             if (event.key === "Tab" || event.key === "Escape")
               tabDbg("cm", {
                 key: event.key,
@@ -818,9 +991,13 @@ export function createCodeEditor({
             direction: undid ? "undo" : redid ? "redo" : null,
             label: pendingEditLabel ?? named ?? "Edit",
           });
-          if (u.docChanged) pendingEditLabel = null;
+          if (u.docChanged) {
+            pendingEditLabel = null;
+            leaveHover();
+          }
           historyNames = nextHistory;
           if (u.docChanged && !suppress) {
+            mapBreakpoints(u);
             // Local user edit = a transaction with a CM "input", "delete",
             // "undo", or "redo" userEvent. Remote applies from y-codemirror's
             // ySync dispatch carry no userEvent (just a ySyncAnnotation), so
@@ -920,6 +1097,12 @@ export function createCodeEditor({
       currentLine = line;
       applyExecutionLine();
     },
+    setDataTips(on: boolean) {
+      hoverOn = on;
+      if (!on) leaveHover();
+    },
+    setDataTip: showTip,
+    expressionAtCaret,
     /** Toggle a bookmark on the caret's line. */
     toggleBookmark() {
       const line = view.state.doc.lineAt(view.state.selection.main.head).from;
@@ -965,6 +1148,7 @@ export function createCodeEditor({
     redo: () => redo({ state: view.state, dispatch: (tr) => view.dispatch(tr) }),
     destroy: () => {
       destroyed = true;
+      if (hoverTimer) clearTimeout(hoverTimer);
       view.destroy();
     },
   };

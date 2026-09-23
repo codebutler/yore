@@ -196,6 +196,28 @@ describe("watchdog on a worker VM", () => {
     }
   });
 
+  test("End names the line of the loop it stopped", async () => {
+    const frames: number[] = [];
+    let fire = () => {};
+    const flagged = new Promise<void>((resolve) => (fire = resolve));
+    const vm = await createVM({
+      thread: "worker",
+      onError: (type, module, line) => {
+        if (type === 2 && module === "main") frames.push(line);
+      },
+      watchdog: { budgetMs: 50, onNotResponding: () => fire() },
+    });
+    try {
+      const run = vm.interpret('System.print("start")\nwhile (true) {}');
+      await flagged;
+      vm.watchdog!.end();
+      expect(await run).toBe(2);
+      expect(frames).toEqual([2]);
+    } finally {
+      vm.dispose();
+    }
+  });
+
   test("End also reaches a recursion with no loop, and one that catches the abort", async () => {
     const w = await watched(50);
     try {

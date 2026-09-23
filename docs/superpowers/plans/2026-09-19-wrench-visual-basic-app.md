@@ -127,7 +127,8 @@ front-end stays possible without being designed for now.
 ## No non-goals
 
 Decision (Eric, 2026-09-19): everything previously listed here is in the
-plan. Each item is scheduled below and detailed in the parity checklist.
+plan, unless a later decision marks that row dropped. Each remaining item
+is scheduled below and detailed in the parity checklist.
 
 | Was a non-goal | Now |
 |---|---|
@@ -139,7 +140,7 @@ plan. Each item is scheduled below and detailed in the parity checklist.
 | Print | **F13** |
 | Data binding, OLE container | **F16** |
 | ActiveX → UserControls + control packs | **F15** |
-| Twips / ScaleMode, Flat/3D Appearance, RightToLeft, Help context ids, Drag*/Link* | **F17** fidelity pass |
+| Flat/3D Appearance, RightToLeft, Help context ids, Drag* | **F17** fidelity pass. ScaleMode/twips and `Link*` dropped 2026-09-23 |
 | Collaboration (YoreLink) | **F19** |
 | Slide handles / Burst panels onto the new widgets | roadmap **I8** (Burst), **I14** (Slide) |
 

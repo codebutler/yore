@@ -25,7 +25,7 @@ multi-select, nudging, designer clipboard, or designer undo).
 
 So the target is **VB6 as the reference *intends* it**, not the reference as
 built. Columns: **Ref** = state there (✔ works · ◐ partial · ✘ stub/missing);
-**Wrench** = phase. **There are no non-goals** (decision, Eric, 2026-09-19): every row is scheduled. Where a VB6 concept has no referent on any modern platform (`Palette`, `PaletteMode`, `NegotiatePosition`) it is **omitted** from Properties and the object model (decided 2026-09-19).
+**Wrench** = phase. **There are no non-goals** (decision, Eric, 2026-09-19): every row is scheduled, unless a later decision marks that row dropped. Where a VB6 concept has no referent on any modern platform (`Palette`, `PaletteMode`, `NegotiatePosition`) it is **omitted** from Properties and the object model (decided 2026-09-19).
 
 ## 1. Shell
 
@@ -183,7 +183,7 @@ have a natural Yore meaning.
 - **Text-ish:** Caption/Text, Alignment, AutoSize, WordWrap, BackStyle (transparent/opaque), BorderStyle, UseMnemonic (`&` access keys — F5).
 - **Value-ish:** Value, Min, Max, SmallChange, LargeChange, Interval, List, ListIndex, ListCount, Sorted, Style, Picture, Stretch, Shape, FillStyle, FillColor, BorderColor, BorderWidth.
 - **F17 (fidelity pass):** `Appearance` Flat/3D (a classic-bevel style recipe in the toolkit, per control); `RightToLeft` (a toolkit `direction` modifier); `HelpContextID` / `WhatsThisHelpID` + project `HelpFile` (a Markdown doc; F1 opens the Help app at the anchor through its registry intent; What's This mode = click-for-tooltip); `DragMode`/`DragIcon` + `DragDrop`/`DragOver` events (toolkit `onDrag`); ~~`LinkMode`/`LinkTopic`/`LinkItem`~~ (dropped 2026-09-23); `Data*` with F16; `OLEDrag*`/`OLEDrop*` ≙ VFS-entry drag-and-drop from Filer.
-- **Form:** Caption, BackColor, Font (inherited by controls), BorderStyle (none / fixed / sizable / dialog / tool → `noResize`/`utility`/`noTitlebar`), ControlBox/MinButton/MaxButton (→ `noClose`/`noMinimize`/`noMaximize`), StartUpPosition (manual / center owner / center screen), WindowState, ShowInTaskbar (→ `noTaskButton`), Icon, KeyPreview, Moveable. **F17:** `ScaleMode` + `ScaleLeft/Top/Width/Height` (twips, points, pixels, characters, inches, mm, cm, user — a pure bun-tested conversion module; storage stays pixels; the Properties window and code both see scaled units). **F8:** `AutoRedraw` (persistent drawing buffer). `MDIChild` dropped with MDI (Eric, 2026-09-22). **Omitted:** `Palette`, `PaletteMode`.
+- **Form:** Caption, BackColor, Font (inherited by controls), BorderStyle (none / fixed / sizable / dialog / tool → `noResize`/`utility`/`noTitlebar`), ControlBox/MinButton/MaxButton (→ `noClose`/`noMinimize`/`noMaximize`), StartUpPosition (manual / center owner / center screen), WindowState, ShowInTaskbar (→ `noTaskButton`), Icon, KeyPreview, Moveable. `ScaleMode` and `ScaleLeft`/`ScaleTop`/`ScaleWidth`/`ScaleHeight` dropped with the F17 trim (2026-09-23; pixels only). **F8:** `AutoRedraw` (persistent drawing buffer). `MDIChild` dropped with MDI (Eric, 2026-09-22). **Omitted:** `Palette`, `PaletteMode`.
 
 ### Events (with arguments — the reference binds none)
 

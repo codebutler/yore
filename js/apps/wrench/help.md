@@ -496,6 +496,72 @@ class Book is Form {
 - The program ends when no form is loaded any more — closing the last
   window, or `close()` on the last form.
 
+## Menus
+
+A form's menu is its **titlebar menu**, like every pc app's: there is no
+menubar inside the form. Build it in the **Menu Editor** panel (its toolbar
+button, or **Menu Editor** in the title's menu):
+
+- **Add Item** puts a new item after the selected one; **Add Separator** a
+  line. **Indent** moves an item into the submenu of the item above it,
+  **Outdent** back out; **Move Up**/**Move Down** reorder. You can also drag
+  rows, and press F2 to retype an item's text.
+- The grid below sets the selected item's **Text**, **(Name)**, **Checked**,
+  **Enabled**, **Visible**, **Shortcut** (`Ctrl+S`, `Ctrl+Shift+Z`, `Alt+X`,
+  `F5` — Ctrl means ⌘ on a Mac), **Handler** and **Tag**.
+- A new item's name follows its text — "Open" under File is `FileOpen` —
+  until you rename it.
+
+Every change is one step in **History**, so Undo takes it back. The Outline
+lists the menu under the form's controls.
+
+The designed form shows a ▾ beside its title when it has a menu. Click the
+title to see the menu; click an item to open its handler in the code.
+
+### Menus in code
+
+An item's Click handler is `<Name>_Click(event)`; `event.sender` is the item:
+
+```wren
+ViewWordCount_Click(event) {
+  event.sender.checked = !event.sender.checked
+  Count.visible = event.sender.checked
+}
+```
+
+Give several items the same **Handler** (a method name) and one method
+serves them all — `event.sender.tag` tells them apart. An item can also
+take a function, which wins over a named handler:
+
+```wren
+FileExit.onClick {|event| this.close() }
+```
+
+Code can set `text`, `checked`, `enabled`, `visible`, `shortcut` and `tag`;
+the menu shows the change the next time it opens. `Menu.new(text)` makes an
+item in code (`Menu.new(text) {|event| … }` with its handler), and
+`add(item)`, `add(item, index)`, `remove(item)`, `clear()` and `items` edit
+an item's submenu — a File ▸ Recent list, say.
+
+`this.popup(menu)` pops a menu up at the mouse — a Menu shows its items, or
+pass a List of Menus. `this.popup(menu, x, y)` puts it at a point in the
+form. Any menu works: a hidden top-level item makes a handy right-click
+menu.
+
+```wren
+Form_MouseUp(button, shift, x, y) {
+  if (button == Mouse.right) this.popup(Edit)
+}
+```
+
+A shortcut clicks its item while the form has the focus, if the item and
+the menus it is in are enabled and visible. The browser keeps a few keys for
+itself (Ctrl+N, Ctrl+T, Ctrl+W).
+
+The **Resizable Notes** sample has a File menu with shortcuts and a Recent
+list made in code, a checked View item, and an Edit menu that pops up on a
+right-click.
+
 ## Run
 
 - **Start** (F5) runs the startup object: the startup form opens in its own
@@ -839,4 +905,4 @@ is saved.
 
 ## Coming next
 
-Menus on your forms, and making a project into an app.
+Making a project into an app.

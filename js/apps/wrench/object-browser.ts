@@ -27,6 +27,7 @@ const GROUP_ICON: Readonly<Record<ModelClass["group"], string>> = {
   form: "frame",
   control: "square",
   component: "clock",
+  menu: "menu",
   library: "blocks",
 };
 

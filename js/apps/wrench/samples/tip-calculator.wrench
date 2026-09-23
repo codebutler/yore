@@ -171,5 +171,6 @@
       }
     }
   ],
+  "menus": [],
   "code": "class Form1 is Form {\n  Form_Load() {\n    update()\n  }\n\n  CalcButton_Click() {\n    update()\n  }\n\n  BillText_Change() {\n    update()\n  }\n\n  TipText_Change() {\n    update()\n  }\n\n  // Reads both boxes and shows the total, or says what is wrong.\n  update() {\n    var bill = Num.fromString(BillText.text)\n    var tip = Num.fromString(TipText.text)\n    if (bill == null || tip == null) {\n      TotalLabel.caption = \"Enter a bill and a tip.\"\n      return\n    }\n    TotalLabel.caption = \"Total: \" + money(bill * (1 + tip / 100))\n  }\n\n  money(amount) {\n    var cents = (amount * 100).round\n    var rest = cents % 100\n    return \"$%((cents / 100).floor).%(rest < 10 ? \"0\" : \"\")%(rest)\"\n  }\n}\n"
 }

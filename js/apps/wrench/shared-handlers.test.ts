@@ -6,6 +6,8 @@
 import { describe, expect, test } from "bun:test";
 import { addControl, blankForm, setCode, setHandler, setProp, type FormDoc } from "./form-model.ts";
 import { blankProject, replaceForm } from "./project-model.ts";
+import { addMenuItem } from "./menu-model.ts";
+import { preludeForms, preludeSource } from "./prelude.ts";
 import { startTestRun } from "./test-run.ts";
 
 /** Button1 ("1"), Button2 ("2"), a Label1 display and a CheckBox. */
@@ -211,6 +213,33 @@ describe("controls made at run time", () => {
         .map((e) => e.message)
         .join("\n"),
     ).toContain("onClick takes a function or a method name.");
+    sample.vm.dispose();
+  });
+});
+
+describe("one Event class (F6 menus, F11 controls, F17 drags)", () => {
+  test("the prelude declares Event once; DragEvent is an Event; a menu Click gets the same class", async () => {
+    let doc = keypad(`class Form1 is Form {
+  Form_Load() {
+    System.print([DragEvent.supertype == Event, Menu is Class])
+  }
+  FileOpen_Click(e) { System.print(["menu", e is Event, e.type, e.sender.toString]) }
+  shared(e) { System.print(["control", e is Event, e.type, e.sender.name]) }
+}
+`);
+    doc = addMenuItem(doc, { parent: null, index: 0, text: "File", id: "m_file" }).doc;
+    doc = addMenuItem(doc, { parent: "m_file", index: 0, text: "Open", id: "m_open" }).doc;
+    doc = setHandler(doc, ["b1"], "Click", "shared");
+    const source = preludeSource(preludeForms(replaceForm(blankProject(), "f_1", doc).forms));
+    expect(source.match(/^class Event\b/gm)).toHaveLength(1);
+    expect(source.match(/^class DragEvent is Event\b/gm)).toHaveLength(1);
+    const sample = await run(doc);
+    await sample.menu("FileOpen");
+    await sample.fire("Button1", "Click");
+    expect(sample.vm.errors()).toEqual([]);
+    expect(sample.vm.output()).toBe(
+      "[true, true]\n[menu, true, Click, FileOpen]\n[control, true, Click, Button1]\n",
+    );
     sample.vm.dispose();
   });
 });

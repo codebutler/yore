@@ -49,7 +49,7 @@ describe("blank project / parse / serialize", () => {
     expect(serializeProject(parseProject(text))).toBe(text);
     const json = JSON.parse(text);
     expect(Object.keys(json)).toEqual(["version", "project", "forms", "modules"]);
-    expect(Object.keys(json.forms[0])).toEqual(["id", "form", "controls", "code"]);
+    expect(Object.keys(json.forms[0])).toEqual(["id", "form", "controls", "menus", "code"]);
     expect(Object.keys(json.modules[0])).toEqual(["id", "name", "code"]);
   });
 

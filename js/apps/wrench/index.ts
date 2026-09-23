@@ -49,7 +49,7 @@ import { buildCompletionScope, type AppsRegistry } from "../../scripting/diction
 import { scriptClassFor } from "../../scripting/dictionary.ts";
 import { browserLibraries } from "./object-model.ts";
 import { CONTROL_TYPES } from "./controls/registry.ts";
-import { preludeSource } from "./prelude.ts";
+import { preludeForms, preludeSource } from "./prelude.ts";
 import {
   startRun,
   type RunDiagnostic,
@@ -335,6 +335,12 @@ export function create() {
         action: () => void entryOf(win)?.store.addModule(),
       },
       {
+        // The form's titlebar menu (F6): the Menu Editor panel.
+        label: "Menu Editor",
+        iconName: "menu",
+        action: () => entryOf(win)?.view.dock.show("menus"),
+      },
+      {
         label: "Project Properties…",
         iconName: "settings-cog",
         disabled: isRunning(entryOf(win)),
@@ -572,9 +578,7 @@ export function create() {
         // whenever the controls change.
         checker: createWrenChecker(async () => {
           const types = CONTROL_TYPES.map((t) => t.type);
-          const forms = store
-            .snapshot()
-            .forms.map((f) => ({ id: f.id, name: f.doc.form.name, controls: f.doc.controls }));
+          const forms = preludeForms(store.snapshot().forms);
           return `${await loadStdlib()}\n${preludeSource(forms, types)}`;
         }),
         publish: (list) => view.setDiagnostics(marksByUnit(init.units(), list)),
@@ -614,9 +618,11 @@ export function create() {
         browserLibraries(
           {
             title: title.get(),
-            forms: store.project
-              .get()
-              .forms.map((f) => ({ name: f.doc.form.name, controls: f.doc.controls })),
+            forms: store.project.get().forms.map((f) => ({
+              name: f.doc.form.name,
+              controls: f.doc.controls,
+              menus: f.doc.menus.filter((m) => !m.separator),
+            })),
           },
           libraryScope.get(),
           appClasses,

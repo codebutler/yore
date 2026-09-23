@@ -406,3 +406,86 @@ describe("Wrench collaboration — the model", () => {
     }
   });
 });
+
+describe("Wrench collaboration — menus (F6)", () => {
+  const menu = (s: WrenchStore, name: string) => s.doc.get().menus.find((m) => m.name === name)!;
+  /** File ▸ New, Open; View. */
+  function fileMenu(s: WrenchStore) {
+    const file = s.addMenu(null, 0)!;
+    s.setMenuProp(file, "text", "File");
+    for (const text of ["New", "Open"]) {
+      const id = s.addMenu(file, 9)!;
+      s.setMenuProp(id, "text", text);
+    }
+    const view = s.addMenu(null, 1)!;
+    s.setMenuProp(view, "text", "View");
+    return file;
+  }
+
+  test("a menu built on one peer arrives on the other, submenus included", () => {
+    const { host, peer } = session();
+    fileMenu(form(host));
+    expect(
+      form(peer)
+        .doc.get()
+        .menus.map((m) => m.name),
+    ).toEqual(["File", "FileNew", "FileOpen", "View"]);
+    expect(menu(form(peer), "FileOpen").parent).toBe(menu(form(peer), "File").id);
+    converged(host, peer);
+  });
+
+  test("two peers editing different items at once both stick", () => {
+    const { host, peer, net } = session();
+    const file = fileMenu(form(host));
+    net.offline();
+    // The host reorders File's submenu; the peer checks View and renames Open.
+    form(host).stepMenu(menu(form(host), "FileOpen").id, "up");
+    form(peer).setMenuProp(menu(form(peer), "View").id, "checked", true);
+    form(peer).setMenuProp(menu(form(peer), "FileOpen").id, "text", "Open…");
+    net.online();
+    for (const s of [form(host), form(peer)]) {
+      const kids = s.doc.get().menus.filter((m) => m.parent === file);
+      expect(kids.map((m) => m.text)).toEqual(["Open…", "New"]);
+      expect(menu(s, "View").checked).toBe(true);
+    }
+    converged(host, peer);
+  });
+
+  test("a submenu deleted while the other peer adds to it: the new item survives at the top", () => {
+    const { host, peer, net } = session();
+    const file = fileMenu(form(host));
+    net.offline();
+    form(host).deleteMenus([file]);
+    const added = form(peer).addMenu(file, 0)!;
+    net.online();
+    for (const s of [form(host), form(peer)]) {
+      const item = s.doc.get().menus.find((m) => m.id === added)!;
+      expect(item.parent).toBeUndefined();
+      expect(s.doc.get().menus.some((m) => m.id === file)).toBe(false);
+    }
+    converged(host, peer);
+  });
+
+  test("the same new name on both peers is made unique by the host", () => {
+    const { host, peer, net } = session();
+    net.offline();
+    form(host).addMenu(null, 0);
+    form(peer).addMenu(null, 0);
+    net.online();
+    const names = form(host)
+      .doc.get()
+      .menus.map((m) => m.name);
+    expect(new Set(names).size).toBe(2);
+    converged(host, peer);
+  });
+
+  test("a menu edit is this peer's undo step", () => {
+    const { host, peer } = session();
+    const file = fileMenu(form(host));
+    form(peer).setMenuProp(file, "enabled", false);
+    expect(menu(form(host), "File").enabled).toBe(false);
+    expect(form(peer).history.undo()).toBe(true);
+    expect(menu(form(host), "File").enabled).toBe(true);
+    converged(host, peer);
+  });
+});

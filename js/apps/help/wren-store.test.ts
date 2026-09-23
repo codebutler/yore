@@ -57,6 +57,7 @@ describe("Wren section", () => {
       "Form",
       "Controls",
       "Components",
+      "Menus",
       "Library",
     ]);
     const library = wrench.find((c) => c.label === "Library")!.children!.map((c) => c.label);

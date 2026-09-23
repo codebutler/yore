@@ -101,7 +101,7 @@ describe("blankForm / parse / serialize", () => {
     const text = serializeForm(twoControls());
     expect(text.endsWith("}\n")).toBe(true);
     const keys = Object.keys(JSON.parse(text));
-    expect(keys).toEqual(["version", "form", "controls", "code"]);
+    expect(keys).toEqual(["version", "form", "controls", "menus", "code"]);
     const control = JSON.parse(text).controls[0];
     expect(Object.keys(control)).toEqual([
       "id",

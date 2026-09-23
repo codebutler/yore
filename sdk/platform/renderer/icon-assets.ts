@@ -245,6 +245,7 @@ export const ICON_ASSETS = {
   "chevron-up": "img/icons/pixelarticons/chevron-up.svg",
   plus: "img/icons/pixelarticons/plus.svg",
   minus: "img/icons/pixelarticons/minus.svg",
+  menu: "img/icons/pixelarticons/menu.svg",
   close: "img/icons/pixelarticons/close.svg",
   "minus-box": "img/icons/pixelarticons/minus-box.svg",
   "text-align-left": "img/icons/pixelarticons/text-align-left.svg",

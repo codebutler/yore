@@ -33,7 +33,7 @@ import {
   type Window,
 } from "../../sdk/gui/toolkit.ts";
 import { HEX_COLOR } from "./controls/appearance.ts";
-import { controlType, type ControlInstance, type PropValue } from "./controls/registry.ts";
+import { controlType, type AnyControlInstance, type PropValue } from "./controls/registry.ts";
 import {
   controlById,
   flowOfControl,
@@ -53,7 +53,7 @@ export interface RunControl {
    *  `name`/`type`/`id` never change. A control made at run time has no
    *  name. */
   readonly spec: ControlSpec;
-  readonly instance: ControlInstance;
+  readonly instance: AnyControlInstance;
   /** Live geometry (Left/Top/Width/Height set from code move the host). */
   rect: Rect;
   visible: boolean;
@@ -327,6 +327,7 @@ export function buildRunView(doc: FormDoc): RunView {
     const parent = parents.get(spec.id) ?? null;
     const instance = kind.build("run", spec.props, {
       group: `wrench-${doc.form.name}-${parent ?? "form"}`,
+      name: spec.name || kind.label,
     });
     const control: RunControl = {
       spec,

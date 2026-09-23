@@ -241,6 +241,10 @@ export type VMOptions = {
 export type VMHosts = {
   readonly bindings: readonly ServiceBinding[];
   readonly callbacks?: BindContext["callbacks"];
+  /** Classes to dispatch beyond those the services reach, and the
+   *  embedder's own instances (see BindContext). */
+  readonly classes?: BindContext["classes"];
+  readonly instances?: BindContext["instances"];
 };
 
 export type VMHost = {

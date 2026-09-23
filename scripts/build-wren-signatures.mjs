@@ -11,10 +11,10 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { signaturesMarkdown } from "../js/wren/bindings/signatures.ts";
 import { STDLIB_SERVICES } from "../js/wren/stdlib/services.ts";
-import { WRENCH_BINDINGS } from "../js/wrench-runtime/model/printer.ts";
+import { WRENCH_DESCRIPTORS } from "../js/wrench-runtime/model/index.ts";
 
 // Every registered descriptor set, in page order: the stdlib's, then Wrench's.
-const REGISTERED = [...STDLIB_SERVICES, ...WRENCH_BINDINGS];
+const REGISTERED = [...STDLIB_SERVICES, ...WRENCH_DESCRIPTORS];
 
 const markdown = signaturesMarkdown(REGISTERED);
 const destination = new URL("../docs/wren/SIGNATURES.md", import.meta.url);

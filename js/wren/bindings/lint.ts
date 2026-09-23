@@ -5,12 +5,14 @@
 //
 // Pure: inspects descriptor values, imports no implementation.
 
-import type { AnyDesc, MethodDesc } from "./define.ts";
+import { ctorList, type AnyDesc, type Ctors, type MethodDesc, type PropDesc } from "./define.ts";
 import { MAX_FN_PARAMS, eventMethodName } from "./emit-wren.ts";
 import { bindingSignatures } from "./signatures.ts";
 import type { Params, WrenType } from "./types.ts";
 
 const PASCAL = /^[A-Z][A-Za-z0-9]*$/;
+/** Wren's overloadable operators (a VM method may be one). */
+const OPERATOR = /^(==|!=|<|>|<=|>=|\+|-|\*|\/|%|!|~|&|\||\^|<<|>>|\.\.|\.\.\.|\[\]|\[\]=)$/;
 const CAMEL = /^[a-z][A-Za-z0-9]*$/;
 /** Wren's reserved words, plus the wire map's own keys. */
 const RESERVED = new Set([
@@ -58,8 +60,8 @@ export function lintDescriptor(desc: AnyDesc): string[] {
       out.push(`${where}: a block takes at most ${MAX_FN_PARAMS} parameters.`);
     if (ty.type === "oneOf") {
       const kinds = (ty.anyOf ?? []).map((a) => a.type);
-      if (kinds.some((k) => k === "handle" || k === "value" || k === "fn"))
-        out.push(`${where}: t.oneOf alternatives must be plain values (no handle/value/fn).`);
+      if (kinds.some((k) => k === "value" || k === "fn"))
+        out.push(`${where}: t.oneOf alternatives must be plain values or handles (no value/fn).`);
       const wren = (ty.anyOf ?? []).map((a) =>
         a.type === "int" || a.type === "num"
           ? "Num"
@@ -69,7 +71,9 @@ export function lintDescriptor(desc: AnyDesc): string[] {
               ? "List"
               : a.type === "bool"
                 ? "Bool"
-                : "String",
+                : a.type === "handle"
+                  ? a.cls!.name
+                  : "String",
       );
       if (new Set(wren).size !== wren.length)
         out.push(`${where}: t.oneOf alternatives must be different Wren classes.`);
@@ -100,16 +104,65 @@ export function lintDescriptor(desc: AnyDesc): string[] {
     if (!m.description.trim()) out.push(`${at(member)}: needs a description.`);
     checkParams(at(member), m.params);
     checkType(`${at(member)} returns`, m.returns, true);
+    if (m.where === "vm" && !m.wren?.trim()) out.push(`${at(member)}: a VM member needs a body.`);
   };
 
-  const memberName = (member: string) => {
-    if (!CAMEL.test(member) || RESERVED.has(member))
+  /** Public members are lowerCamel; an internal one ends in `_`; a VM
+   *  method may be an operator (`==`). */
+  const memberName = (member: string, internal = false, operator = false) => {
+    if (operator && OPERATOR.test(member)) return;
+    const bare = internal ? member.replace(/_$/, "") : member;
+    if (internal && !member.endsWith("_"))
+      out.push(`${at(member)}: an internal member's name ends in _.`);
+    else if (!CAMEL.test(bare) || RESERVED.has(bare))
       out.push(`${at(member)}: members are lowerCamel, not reserved, no trailing _.`);
   };
 
-  if (desc.kind === "service") {
-    for (const [member, m] of Object.entries(desc.methods)) {
+  const checkProp = (member: string, p: PropDesc): void => {
+    memberName(member, p.internal === true);
+    if (!p.description.trim()) out.push(`${at(member)}: needs a description.`);
+    checkType(at(member), p.type, true);
+    if (p.type.type === "void" || p.type.type === "bytes")
+      out.push(`${at(member)}: a property cannot be ${p.type.type}.`);
+    if (p.where === "vm") {
+      if (!p.wren?.get.trim()) out.push(`${at(member)}: a VM property needs a getter body.`);
+      if (!p.readOnly && !p.wren?.set?.trim())
+        out.push(`${at(member)}: a settable VM property needs a setter body.`);
+      if (p.readOnly && p.wren?.set) out.push(`${at(member)}: a read-only property has no setter.`);
+    }
+    const d = p.design;
+    if (d) {
+      if (!d.label.trim()) out.push(`${at(member)}: a design row needs a label.`);
+      if (d.min !== undefined && d.max !== undefined && d.min > d.max)
+        out.push(`${at(member)}: design min is above max.`);
+      if (d.options && p.type.type === "enum") {
+        const values = d.options.map((o) => o.value);
+        if (values.join("\n") !== (p.type.options ?? []).join("\n"))
+          out.push(`${at(member)}: design options must be the enum's options, in order.`);
+      }
+    } else if (p.where === "design") out.push(`${at(member)}: a design-only prop needs design.`);
+  };
+
+  const checkCtors = (ctors: Ctors): void => {
+    for (const [member, entry] of Object.entries(ctors)) {
       memberName(member);
+      for (const c of ctorList(entry)) {
+        if (!c.description.trim()) out.push(`${at(member)}: needs a description.`);
+        checkParams(at(member), c.params);
+        if (desc.kind === "class" && !c.wren?.trim())
+          out.push(`${at(member)}: a class constructor needs a body.`);
+      }
+    }
+  };
+
+  if (desc.kind === "service") {
+    for (const [member, c] of Object.entries(desc.constants)) {
+      memberName(member);
+      if (!c.description.trim()) out.push(`${at(member)}: needs a description.`);
+    }
+    for (const [member, p] of Object.entries(desc.props)) checkProp(member, p);
+    for (const [member, m] of Object.entries(desc.methods)) {
+      memberName(member, m.internal === true);
       checkMethod(member, m);
     }
   }
@@ -119,16 +172,13 @@ export function lintDescriptor(desc: AnyDesc): string[] {
       if (names.has(n)) out.push(`${at(n)}: declared as both ${names.get(n)} and ${what}.`);
       names.set(n, what);
     };
+    checkCtors(desc.constructors);
     for (const [member, p] of Object.entries(desc.props)) {
-      memberName(member);
       claim(member, "a property");
-      if (!p.description.trim()) out.push(`${at(member)}: needs a description.`);
-      checkType(at(member), p.type, true);
-      if (p.type.type === "void" || p.type.type === "bytes")
-        out.push(`${at(member)}: a property cannot be ${p.type.type}.`);
+      checkProp(member, p);
     }
     for (const [member, m] of Object.entries(desc.methods)) {
-      memberName(member);
+      memberName(member, m.internal === true, m.where === "vm");
       claim(member, "a method");
       checkMethod(member, m);
     }
@@ -142,13 +192,27 @@ export function lintDescriptor(desc: AnyDesc): string[] {
     }
   }
   if (desc.kind === "value") {
+    checkCtors(desc.constructors);
     for (const [field, ty] of Object.entries(desc.fields)) {
-      memberName(field);
+      // A field whose name ends in _ is internal: on the wire, never documented.
+      memberName(field, field.endsWith("_"));
       checkType(at(field), ty, false);
     }
     for (const [member, m] of Object.entries(desc.statics)) {
       memberName(member);
-      if (member in desc.fields) out.push(`${at(member)}: a static shares a field's name.`);
+      if (Object.hasOwn(desc.fields, member))
+        out.push(`${at(member)}: a static shares a field's name.`);
+      checkMethod(member, m);
+    }
+    for (const [member, p] of Object.entries(desc.props)) {
+      if (Object.hasOwn(desc.fields, member))
+        out.push(`${at(member)}: a property shares a field's name.`);
+      if (p.where !== "vm") out.push(`${at(member)}: a value's properties are VM members.`);
+      checkProp(member, p);
+    }
+    for (const [member, m] of Object.entries(desc.methods)) {
+      memberName(member, m.internal === true, true);
+      if (m.where !== "vm") out.push(`${at(member)}: a value's methods are VM members.`);
       checkMethod(member, m);
     }
   }

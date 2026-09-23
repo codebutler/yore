@@ -10,85 +10,87 @@
 // The scene is committed once the calls pause (a handler returned, or
 // slept), and at least every MAX_LATENCY_MS while a long loop draws.
 
-import { Box, Canvas, Image, foregroundColor, transparentColor } from "../../../sdk/gui/toolkit.ts";
+import {
+  Box,
+  Canvas,
+  Image as ImageWidget,
+  foregroundColor,
+  transparentColor,
+} from "../../../sdk/gui/toolkit.ts";
+import { defineClass, method } from "../../wren/bindings/define.ts";
+import { t } from "../../wren/bindings/types.ts";
+import {
+  ADD_METHOD,
+  MOUSE_EVENTS,
+  VisualControl,
+  boolProp,
+  enumProp,
+  made,
+  numProp,
+  pathProp,
+  wrenchEvent,
+} from "../model/control.ts";
+import { Event } from "../model/events.ts";
 import { appearance } from "./appearance.ts";
 import { DRAWING_METHODS, EMPTY_DRAWING, drawCall, drawingScene, penOf } from "./drawing.ts";
 import { controlInstance, dimmed } from "./instance.ts";
-import {
-  COMMON_PROPS,
-  MOUSE_EVENTS,
-  booleanSpec,
-  commonDefaults,
-  numberSpec,
-  type ControlType,
-} from "./types.ts";
+import { control } from "./types.ts";
 
 const PAUSE_MS = 16;
 const MAX_LATENCY_MS = 100;
 
-export const picturebox: ControlType = {
+export const PictureBox = defineClass("PictureBox", {
+  description:
+    "A picture, a surface to draw on (line, circle, print…), and a container for other controls.",
+  extends: VisualControl,
+  constructors: { new: made("picturebox", "PictureBox") },
+  props: {
+    picture: pathProp(
+      "Picture",
+      "A picture shown behind the drawing: type a file path, or browse for one.",
+    ),
+    stretch: boolProp("Stretch", "Whether the picture is stretched to fill the box."),
+    borderStyle: enumProp(
+      "BorderStyle",
+      "Whether the box has a border.",
+      [
+        ["none", "0 - None"],
+        ["fixed", "1 - Fixed Single"],
+      ],
+      "fixed",
+    ),
+    drawWidth: numProp("DrawWidth", "How wide line, box and circle draw, in pixels.", 1, {
+      min: 1,
+      max: 100,
+    }),
+    currentX: numProp("CurrentX", "Where the next print writes, from the left, in pixels.", 0),
+    currentY: numProp("CurrentY", "Where the next print writes, from the top, in pixels.", 0),
+  },
+  methods: {
+    ...DRAWING_METHODS,
+    refresh: method({}, t.void, "Runs Paint now (after clearing, when AutoRedraw is off)."),
+    ...ADD_METHOD,
+  },
+  events: {
+    Click: wrenchEvent(Event, "The user clicked the box."),
+    Paint: wrenchEvent(
+      Event,
+      "Draw here: runs when the box is first shown, resized, or refreshed.",
+    ),
+    DblClick: wrenchEvent(Event, "The user double-clicked the box."),
+    ...MOUSE_EVENTS,
+  },
+});
+
+export const picturebox = control(PictureBox, {
   type: "picturebox",
-  label: "PictureBox",
   icon: "wrench-picturebox",
   namePrefix: "Picture",
   defaultSize: { width: 160, height: 120 },
   minSize: { width: 10, height: 10 },
-  props: [
-    ...COMMON_PROPS,
-    {
-      key: "picture",
-      label: "Picture",
-      kind: "path",
-      description: "A picture shown behind the drawing: type a file path, or browse for one.",
-    },
-    booleanSpec("stretch", "Stretch", "Whether the picture is stretched to fill the box."),
-    {
-      key: "borderStyle",
-      label: "BorderStyle",
-      kind: "enum",
-      description: "Whether the box has a border.",
-      options: [
-        { value: "none", label: "0 - None" },
-        { value: "fixed", label: "1 - Fixed Single" },
-      ],
-    },
-    numberSpec("drawWidth", "DrawWidth", "How wide line, box and circle draw, in pixels.", {
-      min: 1,
-      max: 100,
-    }),
-    numberSpec("currentX", "CurrentX", "Where the next print writes, from the left, in pixels."),
-    numberSpec("currentY", "CurrentY", "Where the next print writes, from the top, in pixels."),
-  ],
-  events: [
-    { name: "Click", params: [], description: "The user clicked the box." },
-    {
-      name: "Paint",
-      params: [],
-      description: "Draw here: runs when the box is first shown, resized, or refreshed.",
-    },
-    { name: "DblClick", params: [], description: "The user double-clicked the box." },
-    ...MOUSE_EVENTS,
-  ],
-  methods: [
-    ...DRAWING_METHODS,
-    {
-      name: "refresh",
-      params: [],
-      description: "Runs Paint now (after clearing, when AutoRedraw is off).",
-    },
-  ],
   container: true,
-  defaultProps: (name) => ({
-    ...commonDefaults(name),
-    picture: "",
-    stretch: false,
-    borderStyle: "fixed",
-    drawWidth: 1,
-    currentX: 0,
-    currentY: 0,
-  }),
   build: (mode, props) => {
-    const picture = new Image().absolute().inset(0).fill();
+    const picture = new ImageWidget().absolute().inset(0).fill();
     const canvas = new Canvas().absolute().inset(0).fill().resolution("device").noPointer();
     const widget = new Box().fill().relative().boxBorder().children([picture, canvas]);
     const look = appearance(widget, {
@@ -144,7 +146,7 @@ export const picturebox: ControlType = {
           if (shown === path) picture.source(null);
         });
     };
-    return controlInstance(
+    return controlInstance<typeof PictureBox>(
       widget,
       props,
       (values) => {
@@ -165,22 +167,41 @@ export const picturebox: ControlType = {
         if (Number.isFinite(x) && Number.isFinite(y))
           drawing = { ...drawing, currentX: x, currentY: y };
       },
-      (fire) => {
+      (fire, store) => {
         widget.onClick(() => fire("Click"));
         widget.onDoubleClick(() => fire("DblClick"));
         if (mode === "run") paintEvent = () => fire("Paint");
+        /** One graphics call: the drawing, and where the next print goes. */
+        const draw = (name: string, args: readonly unknown[]) => {
+          drawing = drawCall(
+            drawing,
+            name,
+            args,
+            penOf({
+              foreColor: store.get("foreColor"),
+              drawWidth: store.get("drawWidth"),
+              fontSize: store.get("fontSize"),
+            }),
+          );
+          store.write({ currentX: drawing.currentX, currentY: drawing.currentY });
+          schedule();
+        };
         return {
-          call: (name, args, values) => {
-            if (name === "refresh") {
-              paintEvent?.();
-              return {};
-            }
-            drawing = drawCall(drawing, name, args, penOf(values));
-            schedule();
-            return { changes: { currentX: drawing.currentX, currentY: drawing.currentY } };
+          members: {
+            methods: {
+              cls: () => draw("cls", []),
+              line: (a) => draw("line", [a.x1, a.y1, a.x2, a.y2, a.color]),
+              box: (a) => draw("box", [a.x, a.y, a.width, a.height]),
+              fillBox: (a) => draw("fillBox", [a.x, a.y, a.width, a.height, a.color]),
+              circle: (a) => draw("circle", [a.x, a.y, a.radius, a.color]),
+              fillCircle: (a) => draw("fillCircle", [a.x, a.y, a.radius, a.color]),
+              pset: (a) => draw("pset", [a.x, a.y, a.color]),
+              print: (a) => draw("print", [a.text]),
+              refresh: () => paintEvent?.(),
+            },
           },
         };
       },
     );
   },
-};
+});

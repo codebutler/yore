@@ -57,6 +57,10 @@ import {
   type Snippet,
 } from "../../scripting/dictionary-model.ts";
 import { APPS } from "../../app-registry.ts";
+import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
+import { bookmarkCommands, findMenuItems, foldCommands } from "../../code-editor-commands.ts";
+import { foldRegions, outline, separatorLines } from "../../wren/outline.ts";
+import { codeOutlineTree } from "../../wren/code-outline-view.ts";
 
 export interface ScribeViewOpts {
   onRun(): void;
@@ -71,6 +75,9 @@ export interface ScribeViewOpts {
   onBreakpointsMoved(lines: readonly number[]): void;
   onDebugResume(action: WrenDebugAction): void;
   onDebugPause(): void;
+  /** While stopped: a data tip's text for an expression in the selected
+   *  frame, or null for none. */
+  dataTip(expression: string, frame: number): Promise<string | null>;
 }
 
 // ── Dictionary panel ─────────────────────────────────────────────────────
@@ -183,12 +190,17 @@ function toolButton(icon: string, label: string, tip: string, onClick: () => voi
     .onClick(() => onClick());
 }
 
-function dictToggleButton(open: Signal<boolean>, onClick: () => void): ToolButton {
+function panelToggleButton(
+  icon: string,
+  label: string,
+  open: Signal<boolean>,
+  onClick: () => void,
+): ToolButton {
   return new ToolButton()
-    .child(new Icon("book"))
-    .child(new Span("Dictionary"))
+    .child(new Icon(icon))
+    .child(new Span(label))
     .bg(transparent())
-    .tooltip("Toggle the Dictionary panel")
+    .tooltip(`Toggle the ${label} panel`)
     .selected(open, (s) => s.bg(accent(0.15)).color(accent(1)))
     .onClick(() => onClick());
 }
@@ -203,6 +215,8 @@ function debugButton(icon: string, tip: string, onClick: () => void): ToolButton
 
 // ── Debugger pane: Call Stack over Locals ────────────────────────────────
 
+const OUTLINE_MIN_PX = 120;
+const OUTLINE_DEFAULT_PX = 180;
 const DEBUG_MIN_PX = 220;
 const DEBUG_DEFAULT_PX = 300;
 
@@ -293,6 +307,11 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   const selectedFrame = signal(0);
   // Opens at the first stop of a Run and stays for its steps.
   const debugOpen = signal(false);
+  const outlineOpen = signal(false);
+  // The editor's text and caret, for the outline, folds and separators.
+  const source = signal("");
+  const caretLine = signal(1);
+  const structure = computed(() => outline(source.get()));
 
   const editor = new CodeEditor()
     .grow()
@@ -302,9 +321,69 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     .breakpoints([])
     .onToggleBreakpoint((line) => opts.onToggleBreakpoint(line))
     .onBreakpointsMoved((lines) => opts.onBreakpointsMoved(lines))
-    .onChange((v) => opts.onEditorChange(v))
+    .onChange((v) => {
+      source.set(v);
+      opts.onEditorChange(v);
+    })
     .onUserEdit(() => opts.onEditorUserEdit())
-    .onSelectionChange(({ line, col }) => statusLineText.set(`Line ${line}, Col ${col}`));
+    .onSelectionChange(({ line, col }) => {
+      caretLine.set(line);
+      statusLineText.set(`Line ${line}, Col ${col}`);
+    });
+
+  // Every class and member folds; a rule sits above each later member.
+  effect(() => {
+    const tree = structure.get();
+    editor.foldRanges(foldRegions(tree));
+    editor.separators(separatorLines(tree, source.get()));
+  });
+
+  // F9 toggles the caret line's breakpoint (VB6 and Visual Studio's key).
+  editor.onKeyStroke((key) => {
+    if (key.kind !== "down" || key.key !== "F9") return;
+    if (key.ctrl || key.alt || key.meta || key.shift) return;
+    opts.onToggleBreakpoint(caretLine.get());
+    return { type: "consume" };
+  });
+
+  // Data tips while the program is stopped: the value in the selected frame.
+  effect(() => void editor.dataTips(debugState.get() === "paused"));
+  let hoverSerial = 0;
+  editor.onHoverExpression((hover) => {
+    const serial = ++hoverSerial;
+    if (!hover) {
+      editor.dataTip(null);
+      return;
+    }
+    void opts.dataTip(hover.expression, selectedFrame.get()).then((text) => {
+      if (serial !== hoverSerial || text === null) return;
+      editor.dataTip({ line: hover.line, col: hover.col, text });
+    });
+  });
+
+  // The editor has already moved the caret to the pressed place.
+  const commandItem = (c: { icon: string; label: string; run(): void }): MenuItem => ({
+    label: c.label,
+    iconName: c.icon,
+    action: () => c.run(),
+  });
+  editor.onRightClick((sample) => {
+    const items: MenuItem[] = [
+      {
+        label: "Toggle Breakpoint",
+        iconName: "circle",
+        shortcut: "F9",
+        action: () => opts.onToggleBreakpoint(caretLine.get()),
+      },
+      { separator: true },
+      ...bookmarkCommands(editor).map(commandItem),
+      { separator: true },
+      ...foldCommands(editor).map(commandItem),
+      { separator: true },
+      ...findMenuItems(() => editor),
+    ];
+    openContextMenu(sample.x, sample.y, items, cx.window.requireEnvironment());
+  });
 
   cx.action("run", () => opts.onRun());
   cx.action("stop", () => opts.onStop());
@@ -315,6 +394,7 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   cx.action("debug-step-into", () => opts.onDebugResume("stepInto"));
   cx.action("debug-step-out", () => opts.onDebugResume("stepOut"));
   cx.action("clear-output", () => opts.onClearOutput());
+  cx.action("toggle-outline", () => outlineOpen.set(!outlineOpen.get()));
   cx.action("toggle-dictionary", () => {
     const opening = !dictOpen.get();
     dictOpen.set(opening);
@@ -368,8 +448,22 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
       ),
     )
     .child(new ToolbarSeparator())
+    .children(
+      foldCommands(editor).map((c) =>
+        debugButton(c.icon, c.label, () => {
+          c.run();
+          editor.focus();
+        }),
+      ),
+    )
+    .child(new ToolbarSeparator())
     .child(toolButton("trash", "Clear", "Clear the REPL output", () => cx.dispatch("clear-output")))
-    .child(dictToggleButton(dictOpen, () => cx.dispatch("toggle-dictionary")));
+    .child(
+      panelToggleButton("bulletlist", "Outline", outlineOpen, () => cx.dispatch("toggle-outline")),
+    )
+    .child(
+      panelToggleButton("book", "Dictionary", dictOpen, () => cx.dispatch("toggle-dictionary")),
+    );
 
   // CodeMirror's own baseTheme already sizes `.cm-editor` to fill its host
   // (checked against the classic before reaching for a toolkit-internal CSS escape
@@ -377,8 +471,48 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   // the same rule); the CodeEditor widget's flex/min-height above is enough,
   // no extra wrapper needed.
   const editorPane = new Box().flexCol().grow().minH(60).clip().child(editor);
+  // The code Outline: the script's classes and members, left of the text.
+  const outlinePane = new Box()
+    .flexCol()
+    .bg(bgWindow())
+    .borderRight(fg(0.15))
+    .clip()
+    .child(new SectionHeader("Outline").padX(10).padY(6).divider())
+    .child(
+      new Box()
+        .grow()
+        .minH(0)
+        .scrollY()
+        .thinScrollbar()
+        .child(
+          codeOutlineTree({
+            source,
+            caretLine,
+            reveal(line, focus) {
+              editor.setSelection({ line, col: 1 });
+              caretLine.set(line);
+              if (focus) editor.focus();
+            },
+          }),
+        ),
+    );
+  const codePane = new SplitView(outlinePane, editorPane, {
+    axis: "x",
+    mode: "px",
+    fixedPane: "a",
+    min: OUTLINE_MIN_PX,
+    defaultPx: OUTLINE_DEFAULT_PX,
+    persistKey: "scribe.outlineWidth",
+    dividerPx: 5,
+    dividerColor: fg(0.15),
+    dividerHoverColor: accent(0.4),
+  })
+    .grow()
+    .minW(0)
+    .minH(60)
+    .bindShowA(outlineOpen, { persist: true });
   const editorArea = new SplitView(
-    editorPane,
+    codePane,
     debugPaneView(pause, selectedFrame, () => debugState.get() === "running"),
     {
       axis: "x",
@@ -439,8 +573,10 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
 
   return {
     root,
+    editor,
     mountEditor(doc: string, readOnly: boolean) {
       editor.setValue(doc);
+      source.set(doc);
       editor.readOnly(readOnly);
     },
     getEditorValue(): string {

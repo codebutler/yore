@@ -97,7 +97,7 @@ import {
 } from "./code-view.ts";
 import { FORM_OBJECT, outline as outlineOf } from "../../wrench-runtime/code-model.ts";
 import { type CodeUnit } from "./code-nav.ts";
-import { codeOutline as codeOutlineOf } from "../../wren/outline.ts";
+import { codeOutlineTree as codeOutlineTreeOf } from "../../wren/code-outline-view.ts";
 import { completionSymbols, preludeForms } from "../../wrench-runtime/prelude.ts";
 import { parseTabId, type ProjectStore } from "./project-store.ts";
 import type { RunOutput, RunPause, RunState } from "../../wrench-runtime/runtime.ts";
@@ -1071,38 +1071,24 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     const tab = activeTabInfo.get();
     return tab?.kind === "code" ? tab.unit : null;
   });
-  const codeOutline = computed(() => {
-    const unit = codeOutlineUnit.get();
-    if (!unit) return null;
-    const source = project.storeOf(unit)?.code.get() ?? project.moduleCode(unit).get();
-    return { unit, ...codeOutlineOf(source) };
-  });
-  const codeOutlineTree = new Tree()
-    .ariaLabel("Code Outline")
-    .onSelect((id) => {
-      const o = codeOutline.get();
-      const line = o?.lines.get(id);
-      if (o && line) codeViews.get(o.unit)?.reveal({ line, col: 1 }, false);
-    })
-    .onActivate((id) => {
-      const o = codeOutline.get();
-      const line = o?.lines.get(id);
-      if (o && line) openCode(o.unit)?.reveal({ line, col: 1 });
-    });
-  codeOutlineTree.own(
-    effect(() => {
-      const o = codeOutline.get();
-      codeViewsChanged.get();
-      const caret = o ? (codeViews.get(o.unit)?.caretLine() ?? 0) : 0;
-      untrack(() => {
-        if (!o) return;
-        codeOutlineTree
-          .nodes(o.nodes)
-          .expanded(o.nodes.map((n) => n.id))
-          .value(o.rowAt(caret));
-      });
+  const codeOutlineTree = codeOutlineTreeOf({
+    source: computed(() => {
+      const unit = codeOutlineUnit.get();
+      if (!unit) return null;
+      return project.storeOf(unit)?.code.get() ?? project.moduleCode(unit).get();
     }),
-  );
+    caretLine: computed(() => {
+      const unit = codeOutlineUnit.get();
+      codeViewsChanged.get();
+      return unit ? (codeViews.get(unit)?.caretLine() ?? 0) : 0;
+    }),
+    reveal(line, focus) {
+      const unit = untrack(() => codeOutlineUnit.get());
+      if (!unit) return;
+      if (focus) openCode(unit)?.reveal({ line, col: 1 });
+      else codeViews.get(unit)?.reveal({ line, col: 1 }, false);
+    },
+  });
   const inCode = computed(() => codeOutlineUnit.get() !== null);
   const outline = new Box()
     .flexCol()

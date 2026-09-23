@@ -42,6 +42,7 @@ import { notRespondingSheet } from "../../wren/not-responding.ts";
 import { buildCompletionScope } from "../../scripting/dictionary-model.ts";
 import { APPS } from "../../app-registry.ts";
 import { mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
+import { findMenuItems } from "../../code-editor-commands.ts";
 import { buildScribeView, type ScribeView } from "./view.ts";
 import {
   pathLabel,
@@ -57,12 +58,15 @@ import {
   moveBreakpoints,
   debugResume,
   debugPause,
+  debugDataTip,
 } from "./store.ts";
 import {
   createWindowInstanceKey,
   getWindowInstance,
   setWindowInstance,
 } from "../../window-manager/window-instance.ts";
+import { setWindowHistory } from "../../window-manager/window-policy-state.ts";
+import { editorHistory } from "../../undo-history.ts";
 
 const SAVE_DEBOUNCE_MS = 400;
 
@@ -80,6 +84,8 @@ interface ScribeEntry extends ScribeRuntimeState {
   saveTimer: ReturnType<typeof setTimeout> | null;
   unfollow: (() => void) | null;
   ready: Promise<void> | null;
+  /** The editor's own undo stack, named, for the document menu + History. */
+  history?: ReturnType<typeof editorHistory>;
 }
 
 const scribeWindowInstanceKey = createWindowInstanceKey<ScribeEntry>("scribe");
@@ -120,6 +126,8 @@ export function create() {
     // Droplets/ and register it as a launchable pseudo-app (issue #60). The
     // move is inode-preserving, so this window follows via followById.
     extraMenuItems: (win: DocWin) => [
+      { separator: true },
+      ...findMenuItems(() => getWindowInstance(win, scribeWindowInstanceKey)?.view.editor),
       { separator: true },
       {
         label: "Save as Droplet",
@@ -203,6 +211,7 @@ export function create() {
           onReplSubmit: (line) => entry && submitReplLine(entry, line),
           onEditorChange: (source) => {
             if (!entry) return;
+            entry.history?.changed();
             scheduleSave(entry);
             entry.diagnostics.edit(source);
           },
@@ -214,6 +223,8 @@ export function create() {
           onBreakpointsMoved: (lines) => entry && moveBreakpoints(entry, lines),
           onDebugResume: (action) => entry && debugResume(entry, action),
           onDebugPause: () => entry && debugPause(entry),
+          dataTip: (expression, frame) =>
+            entry ? debugDataTip(entry, expression, frame) : Promise.resolve(null),
         }),
     );
     // `mountToolkitWindow` only calls `build()` on a fresh mount. A cache hit
@@ -302,6 +313,10 @@ export function create() {
   async function wireScribeWindow(entry: ScribeEntry): Promise<void> {
     const initial = await readFileBody(entry);
     entry.view.mountEditor(initial, !isWritablePath(entry.path));
+    // Named undo steps (Typing, Paste…) for the document menu's Undo/Redo
+    // and its History panel, from the editor's own history.
+    entry.history = editorHistory(entry.view.editor, () => true);
+    setWindowHistory(entry.win, entry.history);
     entry.view.appendOutput('Wren stdlib loaded. Try System.print("hi")', "info");
     void loadCompletionScope().then((scope) => entry.view.setCompletions(scope));
 

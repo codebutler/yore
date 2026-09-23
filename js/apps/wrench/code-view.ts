@@ -60,6 +60,7 @@ import {
   type HoverDoc,
 } from "./code-nav.ts";
 import { NAME_RE } from "../../wrench-runtime/form-model.ts";
+import { bookmarkCommands, foldCommands } from "../../code-editor-commands.ts";
 import { editorHistory, type HistoryLabel, type HistoryTimeline } from "../../undo-history.ts";
 import type { CodeEditorCollaborationId } from "../../../sdk/platform/renderer/types.ts";
 
@@ -287,16 +288,12 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
       objectSelect,
       procedureSelect,
       new Spacer(),
-      editorButton("minus-box", "Collapse All", () => editor.foldAll()),
-      editorButton("plus-box", "Expand All", () => editor.unfoldAll()),
+      ...foldCommands(editor).map((c) => editorButton(c.icon, c.label, c.run)),
       new ToolbarSeparator(),
       addProcedure,
       insertFile,
       new ToolbarSeparator(),
-      editorButton("bookmark", "Toggle Bookmark", () => editor.toggleBookmark()),
-      editorButton("chevron-down", "Next Bookmark", () => editor.nextBookmark()),
-      editorButton("chevron-up", "Previous Bookmark", () => editor.previousBookmark()),
-      editorButton("close", "Clear All Bookmarks", () => editor.clearBookmarks()),
+      ...bookmarkCommands(editor).map((c) => editorButton(c.icon, c.label, c.run)),
     ]);
 
   // ── Text ⇄ store ────────────────────────────────────────────────────────

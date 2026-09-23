@@ -1,0 +1,72 @@
+js/apps/wrench/controls/picturebox.ts
+  s_8b899638b3d1d9::t_0f3cd9777b0f27 1-59,61-150
+  s_8b899638b3d1d9::t_684bf21ab416da 60
+  s_8b899638b3d1d9::t_03034d3d98b050 151-153
+js/apps/wrench/controls/registry.ts
+  s_8b899638b3d1d9::t_e3be2da4504590 21-23,41,55-58
+sdk/platform/renderer/icon-assets.ts
+  s_8b899638b3d1d9::t_25fa5b39048bac 72-76
+js/apps/wrench/test-run.ts
+  s_8b899638b3d1d9::t_89bc22e7a0277f 32,55-56,105,162-177,292
+js/apps/wrench/controls/shape-geom.test.ts
+  s_8b899638b3d1d9::t_d3629d52af7586 1-37
+img/icons/yore/wrench-line.svg
+  s_8b899638b3d1d9::t_25fa5b39048bac 1-3
+js/apps/wrench/controls/files-model.test.ts
+  s_8b899638b3d1d9::t_cb2601d20f1fa6 1-40
+  s_8b899638b3d1d9::t_cf97c34de83825 41-47
+sdk/platform/renderer/icon-vectors.ts
+  s_8b899638b3d1d9::t_25fa5b39048bac 2292-2320,2866-2894,6556-6572,6672-6688
+js/apps/wrench/controls/instance.ts
+  s_8b899638b3d1d9::t_e0e7c69899a091 40-45,50-56
+  s_8b899638b3d1d9::t_b2064c038c437f 21-27,73-81
+img/icons/manifest.json
+  s_8b899638b3d1d9::t_25fa5b39048bac 2016,2023
+  s_8b899638b3d1d9::t_f00905e3933eb5 2511
+js/apps/wrench/runtime.ts
+  s_8b899638b3d1d9::t_555d3b731b2e51 231
+  s_8b899638b3d1d9::t_b2064c038c437f 732-733,745
+js/apps/wrench/controls/shapes.ts
+  s_8b899638b3d1d9::t_dc9997241719b3 1-163
+  s_8b899638b3d1d9::t_c5ea6987a5b28b 164-177
+js/apps/wrench/controls/filelists.ts
+  s_8b899638b3d1d9::t_c93fa2f2af2caa 1-157,159-160,162-211,213-263
+  s_8b899638b3d1d9::t_555d3b731b2e51 212
+  s_8b899638b3d1d9::t_e3be2da4504590 158,161
+  s_8b899638b3d1d9::t_406b8ab5212ad8 264-268
+js/apps/wrench/form-model.test.ts
+  s_8b899638b3d1d9::t_c3e5cd30354abc 363,377-380,427,441-444
+  s_8b899638b3d1d9::t_684bf21ab416da 455-457
+js/apps/wrench/controls/types.ts
+  s_8b899638b3d1d9::t_b2064c038c437f 87-90
+js/apps/wrench/controls/shape-geom.ts
+  s_8b899638b3d1d9::t_e722aa1fa93b0c 1-115
+  s_8b899638b3d1d9::t_69bbe82d8f8a99 116-139
+js/apps/wrench/controls/drawing.test.ts
+  s_8b899638b3d1d9::t_d3629d52af7586 1-28
+  s_8b899638b3d1d9::t_592421aa9f2f74 29-30
+js/apps/wrench/controls/files-model.ts
+  s_8b899638b3d1d9::t_cb2601d20f1fa6 1-86
+  s_8b899638b3d1d9::t_1795d0cbf60e02 87-93
+js/apps/wrench/controls/drawing.ts
+  s_8b899638b3d1d9::t_67d2fb44c0751f 1-277
+  s_8b899638b3d1d9::t_b72cd52e3aab32 278-288
+img/icons/yore/wrench-dirlist.svg
+  s_8b899638b3d1d9::t_25fa5b39048bac 1-3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "37244362f569054d6620f3cd32bf9fbda0b30e14",
+  "prompts": {},
+  "sessions": {
+    "s_8b899638b3d1d9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8a47b76d-cd00-4907-bfa0-60ffcb555ea1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

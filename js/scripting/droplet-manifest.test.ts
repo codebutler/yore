@@ -15,6 +15,7 @@ import {
   madeAppNameProblem,
   madeAppRecord,
   MADE_APP_ICON,
+  isRegistrableDroplet,
 } from "./droplet-manifest.ts";
 
 describe("dropletStem", () => {
@@ -138,6 +139,19 @@ describe("made apps route like droplets", () => {
   test("a project owned by Wrench stays a document", () => {
     const entry = { type: "wrench", creator: "wrench", path: "/Home/Documents/Clock.wrench" };
     expect(isDropletEntry(entry)).toBe(false);
+  });
+});
+
+describe("isRegistrableDroplet", () => {
+  test("every Wren script; a Wrench project only once Make App stamped it", () => {
+    expect(isRegistrableDroplet({ type: "wren", name: "A.wren", creator: "scribe" })).toBe(true);
+    expect(isRegistrableDroplet({ type: "wrench", name: "B.wrench", creator: "droplet:B" })).toBe(
+      true,
+    );
+    expect(isRegistrableDroplet({ type: "wrench", name: "C.wrench", creator: "wrench" })).toBe(
+      false,
+    );
+    expect(isRegistrableDroplet({ type: "note", name: "Readme" })).toBe(false);
   });
 });
 

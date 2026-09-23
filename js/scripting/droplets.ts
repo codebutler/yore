@@ -34,6 +34,7 @@ import {
   subscribe as vfsSubscribe,
   invalidate as vfsInvalidate,
   write as vfsWrite,
+  patchById,
   mkAlias,
   moveToTrash,
   uniqueName,
@@ -61,6 +62,7 @@ import {
   detectHandlers,
   dropletKind,
   dropletRegistration,
+  isRegistrableDroplet,
   findMadeApp,
   madeAppRecord,
   type DropletRecord,
@@ -360,7 +362,7 @@ async function rescan() {
   } catch {
     return;
   }
-  const droplets = items.filter((e) => dropletKind(e) !== null);
+  const droplets = items.filter(isRegistrableDroplet);
   const liveInodes = new Set(droplets.map((e) => e.id));
   // Drop registrations whose file left the folder (deleted, trashed,
   // moved out). Hidden ephemeral registrations point outside the folder
@@ -549,8 +551,9 @@ export async function makeApp(req: MakeAppRequest): Promise<{ id: string; update
     });
   } else if (req.desktop) {
     for (const alias of aliases) {
+      // A patch, so the shortcut keeps its place on the desktop.
       if (alias.target !== path || alias.icon !== record.icon)
-        await writeById(alias.id as string, { type: "alias", target: path, icon: record.icon });
+        await patchById(alias.id as string, { target: path, icon: record.icon });
     }
   } else {
     for (const alias of aliases) if (alias.path) await moveToTrash(alias.path);

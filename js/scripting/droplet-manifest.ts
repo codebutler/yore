@@ -81,6 +81,15 @@ export function dropletIdForEntry(entry: DropletEntry) {
 
 // ── Registration ─────────────────────────────────────────────────────
 
+/** Whether a Droplets-folder entry registers as a droplet. Every Wren script
+ *  does (Scribe's behaviour since #60). A Wrench project does only once Make
+ *  App stamped it: a plain project saved into the folder stays a document. */
+export function isRegistrableDroplet(entry: { type?: string; name?: string; creator?: unknown }) {
+  const kind = dropletKind(entry);
+  if (kind === "wren") return true;
+  return kind === "wrench" && typeof entry.creator === "string" && isDropletId(entry.creator);
+}
+
 /** The fields of a Droplets-folder record registration reads. A made app's
  *  record carries its launcher icon and whether it is a Start-menu app. */
 export interface DropletRecord {

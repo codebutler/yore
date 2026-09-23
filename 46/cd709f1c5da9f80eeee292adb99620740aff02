@@ -1,0 +1,48 @@
+js/wren/main.ts
+  s_5ab373b32ac62a::t_ae3ee46a43cce3 6,119,126,147-169
+  s_5ab373b32ac62a::t_fb2b3c2d11419d 170-173
+js/wren/vm-worker.ts
+  s_5ab373b32ac62a::t_a1bc522287d718 4,11,44-54
+js/wren/worker-protocol.ts
+  s_5ab373b32ac62a::t_a1bc522287d718 13,18
+js/wren/index.ts
+  s_5ab373b32ac62a::t_e34b7bbbf9a60b 15-20,29-30,79-80,85-86,137-143,148,151-154,158-193,208-212
+  s_5ab373b32ac62a::t_8b5a81b51eef93 149-150
+js/wren/hot-swap.test.ts
+  s_5ab373b32ac62a::t_d3624db6918fbd 219
+  s_5ab373b32ac62a::t_d1e86a78787d84 114-134,190
+  s_5ab373b32ac62a::t_8b5a81b51eef93 16-17,70-74
+  s_5ab373b32ac62a::t_c55708d122909f 1-15,18-69,75-113,135-189,191-218,220-263
+js/wren/types.ts
+  s_5ab373b32ac62a::t_a1bc522287d718 12-56,63-74
+js/wren/worker-client.ts
+  s_5ab373b32ac62a::t_ae3ee46a43cce3 10,28,36-37,56-59,115,143,155-159
+js/wren/test-vm.ts
+  s_5ab373b32ac62a::t_6e746e8b2a2a6c 10,26
+js/wren/hot-swap.ts
+  s_5ab373b32ac62a::t_e34b7bbbf9a60b 1-92
+vendor/wren/SOURCE.md
+  s_5ab373b32ac62a::t_dfce5df1dba9dc 6,12-14,17-19,24-25,29
+vendor/wren/build.sh
+  s_5ab373b32ac62a::t_67ca987e7581ad 27,88,123,130-131
+vendor/wren/wren.mjs
+  s_5ab373b32ac62a::t_c99943d3249e1f 2
+vendor/wren/wren_host.c
+  s_5ab373b32ac62a::t_1b9aaa55bcb011 7-8,145-165
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "46cd709f1c5da9f80eeee292adb99620740aff02",
+  "prompts": {},
+  "sessions": {
+    "s_5ab373b32ac62a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3600633b-e072-4225-b20a-a5ab4fa973ce",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

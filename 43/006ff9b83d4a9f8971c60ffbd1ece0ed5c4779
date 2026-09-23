@@ -1,0 +1,20 @@
+blog/2026-09-23-wrench-m1-the-runtime-api.md
+  s_fc97920f8ef980::t_7fb023b05796b2 1-261
+  s_fc97920f8ef980::t_42d631f24f5786 262-263
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "43006ff9b83d4a9f8971c60ffbd1ece0ed5c4779",
+  "prompts": {},
+  "sessions": {
+    "s_fc97920f8ef980": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6fec5add-2959-454c-a0ff-5825a9a07c7f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

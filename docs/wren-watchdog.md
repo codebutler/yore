@@ -104,7 +104,8 @@ vm.watchdog?.notResponding(); // also end() / wait()
   yielded or finished on its own, or finished after End.
 - `js/wren/not-responding.ts` `notRespondingSheet({ parent, title, name })`
   returns ready-made `watchdog` options. They open one confirm sheet per VM
-  on `parent` (End / Wait) and close it themselves when the script recovers.
+  on `parent` (End / Wait) and close it themselves when the script recovers
+  or the VM is disposed.
   `dialog.ts`'s dialogs gained `dismiss()` for this.
 - Main-thread VMs refuse a watchdog, the same way they refuse `debug`.
 
@@ -125,6 +126,10 @@ vm.watchdog?.notResponding(); // also end() / wait()
   that never returns is not computing, so it is never reported. A single
   native call that runs long (a giant `List.sort`, a huge string join) is
   ended only when it returns.
+- If the script's window is minimized, hidden or on another desktop, the
+  prompt falls back to a centered screen modal. Its backdrop blocks the
+  desktop until it is answered. The 61 fps measurement was taken with a
+  sheet.
 - The sheet's Enter key answers End (the confirm dialog's primary button).
   Windows defaults to Wait.
 - In Scribe, the line where End stopped the script is marked in the gutter,

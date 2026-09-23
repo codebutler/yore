@@ -127,6 +127,16 @@ describe("watchdog clock", () => {
     expect(events).toEqual(["not responding"]);
   });
 
+  test("disposing a not-responding VM ends the spell", () => {
+    const { dog, events, advance } = clock();
+    dog.interpretStarted();
+    advance(100);
+    dog.dispose();
+    expect(events).toEqual(["not responding", "responding"]);
+    dog.dispose();
+    expect(events).toEqual(["not responding", "responding"]);
+  });
+
   test("an idle VM never fires; dispose stops the clock", () => {
     const { dog, events, advance } = clock();
     advance(1000);

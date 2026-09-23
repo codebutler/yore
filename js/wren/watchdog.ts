@@ -113,9 +113,10 @@ export function createWatchdog(opts: {
       startClock();
     },
     notResponding: () => expired,
+    // The VM is gone (Stop, worker death): a prompt about it is moot.
     dispose() {
       disposed = true;
-      stopClock();
+      yielded();
     },
   };
 }

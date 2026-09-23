@@ -7,7 +7,7 @@
 // Not imported by app code. Nothing here may become a production seam
 // without moving it out of a *-vm.ts named "test".
 
-import { createVM } from "./index.ts";
+import { createVM, type InterpretOptions } from "./index.ts";
 
 /** One `onError` callback, as the C shim delivers it. */
 export type WrenErrorEvent = {
@@ -23,7 +23,7 @@ export type WrenErrorEvent = {
 export type TestVM = {
   id: number;
   /** Wren result code: 0 ok, 1 compile error, 2 runtime error. */
-  interpret: (source: string) => Promise<number>;
+  interpret: (source: string, opts?: InterpretOptions) => Promise<number>;
   /** Everything written so far, concatenated (System.print emits two writes). */
   output: () => string;
   errors: () => WrenErrorEvent[];

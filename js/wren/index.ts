@@ -3,11 +3,62 @@
 // Main remains the compatibility default. Scribe explicitly chooses worker.
 import { hostSource } from "./host-source.ts";
 import { interpretLibrarySource } from "./library-interpret.ts";
-import { attributeLine, lineCount, withoutShebang } from "./source-lines.ts";
-import type { VMOptions, VMHost, WrenVM } from "./types.ts";
-export type { VMOptions, WrenVM } from "./types.ts";
+import type { RawDebugPause } from "./debug-protocol.ts";
+import {
+  CORE_MODULE,
+  USER_MODULE,
+  attributeLine,
+  lineCount,
+  withoutShebang,
+} from "./source-lines.ts";
+import type { VMOptions, VMHost, WrenDebugPause, WrenVM } from "./types.ts";
+import {
+  renameClassDeclaration,
+  swapCompileError,
+  swapResult,
+  type SwapErrorRecord,
+} from "./hot-swap.ts";
+export type {
+  InterpretOptions,
+  VMOptions,
+  WrenDebugAction,
+  WrenDebugFrame,
+  WrenDebugger,
+  WrenDebugPause,
+  WrenDebugVariable,
+  WrenHotSwapResult,
+  WrenReplaceFailure,
+  WrenVM,
+  WrenWatchdog,
+  WrenWatchdogControl,
+  WrenWatchdogOptions,
+} from "./types.ts";
+export { WATCHDOG_MESSAGE } from "./debug-protocol.ts";
+
+/** A worker stop in the caller's numbering: user lines for its own source,
+ *  bootstrap frames under "stdlib", Wren's built-in classes under "core". */
+export function attributePause(raw: RawDebugPause, offset: number): WrenDebugPause {
+  return {
+    reason: raw.reason,
+    line: attributeLine(USER_MODULE, raw.line, offset).line,
+    frames: raw.frames.map((frame) => {
+      const at =
+        frame.module === ""
+          ? { module: CORE_MODULE, line: frame.line }
+          : attributeLine(frame.module, frame.line, offset);
+      return { ...frame, ...at, library: at.module !== USER_MODULE };
+    }),
+    globals: raw.globals,
+  };
+}
 
 export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
+  if (opts.debug && opts.thread !== "worker") {
+    throw new Error('wren: debugging needs thread: "worker"');
+  }
+  if (opts.watchdog && opts.thread !== "worker") {
+    throw new Error('wren: a watchdog needs thread: "worker"');
+  }
   const vmRef: {
     vm: WrenVM | null;
     interpretLibrary: ((source: string) => Promise<number>) | null;
@@ -32,11 +83,14 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
   // arrive while it is still Infinity, so all of them read as library lines.
   let offset = Infinity;
   const onError = opts.onError ?? (() => {});
+  // A hot swap's own error records go back to its caller, not to onError.
+  let captured: SwapErrorRecord[] | null = null;
   const host: VMHost = {
     write: opts.write ?? (() => {}),
     onError(type, module, line, message) {
       const at = attributeLine(module, line, offset);
-      onError(type, at.module, at.line, message);
+      if (captured) captured.push({ type, module: at.module, line: at.line, message });
+      else onError(type, at.module, at.line, message);
     },
     async call(name, arg) {
       const result = await methods[name]?.(arg);
@@ -64,23 +118,95 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
     // An embedder's own library (Wrench's generated object model) compiles
     // with the bootstrap, so its frames are library frames too.
     const bootstrap = opts.library ? `${base}\n${opts.library}` : base;
-    // Caller source compiles after this many blank lines, above every
-    // bootstrap line, so error records can say which one a frame is in.
+    // The first caller interpret starts just past the bootstrap. Later ones
+    // start above that, so a frame's line says which interpret compiled it.
     const bootstrapLines = lineCount(bootstrap);
-    const pad = "\n".repeat(bootstrapLines);
+    const debug = opts.debug;
     const engine =
       opts.thread === "worker"
-        ? await (await import("./worker-client.ts")).createWorkerVM(host, bootstrap, cleanup)
+        ? await (
+            await import("./worker-client.ts")
+          ).createWorkerVM(
+            host,
+            bootstrap,
+            cleanup,
+            debug && {
+              offset: bootstrapLines,
+              // `offset` moves with each interpret; read it when the stop arrives.
+              onPause: (raw) => debug.onPause(attributePause(raw, offset)),
+            },
+            opts.watchdog,
+          )
         : await (await import("./main.ts")).createMainVM(host, bootstrap);
     offset = bootstrapLines;
+    // Each caller interpret takes the next free line range above everything
+    // already compiled into "main". See source-lines.ts.
+    let nextPad = bootstrapLines;
+    // Settles after every interpret queued so far (the engine runs them in order).
+    let quiet: Promise<unknown> = Promise.resolve();
+    const track = (run: Promise<number>) => {
+      quiet = run.catch(() => {});
+      return run;
+    };
+    let swapSerial = 0;
     const vm: WrenVM = {
       id: engine.id,
-      interpret: (source) => engine.interpret(pad + withoutShebang(String(source ?? ""))),
+      interpret: (source, interpretOpts) => {
+        const text = withoutShebang(String(source ?? ""));
+        if (interpretOpts?.library) {
+          if (interpretOpts.debug)
+            return Promise.reject(new Error("wren: library code is not debugged"));
+          // Glue: inside the bootstrap's range, and the caller's program stays
+          // the source user lines belong to.
+          return track(engine.interpret(text));
+        }
+        const padStart = nextPad;
+        nextPad += lineCount(text);
+        offset = padStart;
+        return track(
+          engine.interpret("\n".repeat(padStart) + text, {
+            ...interpretOpts,
+            ...(interpretOpts?.debug ? { debugOffset: padStart } : {}),
+          }),
+        );
+      },
+      async hotSwap(source, className, swapOpts) {
+        const text = withoutShebang(String(source ?? ""));
+        const temp = `${className}__Swap${++swapSerial}`;
+        const renamed = renameClassDeclaration(text, className, temp);
+        if (renamed === null) {
+          return {
+            status: "compile-error",
+            line: null,
+            message: `The source does not declare class ${className}.`,
+          };
+        }
+        await quiet;
+        // The replacement is the running program's own code, so it compiles in
+        // that program's line range: a frame in a swapped method reports the
+        // caller's line exactly as the original did. The range grows if the
+        // edit made the program longer.
+        const padStart = swapOpts?.library ? 0 : offset;
+        if (!swapOpts?.library) nextPad = Math.max(nextPad, padStart + lineCount(text));
+        const records: SwapErrorRecord[] = [];
+        captured = records;
+        let rc: number;
+        try {
+          rc = await track(engine.interpret("\n".repeat(padStart) + renamed));
+        } finally {
+          captured = null;
+        }
+        if (rc !== 0) return swapCompileError(records);
+        const { code, detail } = await engine.replaceMethods(className, temp);
+        return swapResult(code, detail);
+      },
       alive: () => engine.alive(),
       dispose() {
         engine.dispose();
         cleanup();
       },
+      ...(engine.debugger ? { debugger: engine.debugger } : {}),
+      ...(engine.watchdog ? { watchdog: engine.watchdog } : {}),
     };
     vmRef.vm = vm;
     // Stdlib glue (Bus dispatch) is library code: compiled without the pad, so
@@ -88,7 +214,11 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
     // source. It runs after Run/REPL have flushed, so settle releases a
     // library-only error now instead of on the next Run.
     vmRef.interpretLibrary = (source) =>
-      interpretLibrarySource(engine.interpret, source, () => opts.onLibrarySettled?.());
+      interpretLibrarySource(
+        (text) => track(engine.interpret(text)),
+        source,
+        () => opts.onLibrarySettled?.(),
+      );
     return vm;
   } catch (error) {
     cleanup();

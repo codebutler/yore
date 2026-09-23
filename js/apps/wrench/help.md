@@ -169,7 +169,7 @@ that is how code will reach them later (`Button1_Click`).
 ## Toolbar
 
 Wrench has no menu bar. The first toolbar row starts with **Start** (F5),
-**End** and **Restart** (Shift+F5), then **View Code** (F7) and **View
+**End**, **Restart** (Shift+F5) and **Apply Code Changes**, then **View Code** (F7) and **View
 Object** (Shift+F7), then **Undo**, **Redo**, **Cut**, **Copy**, **Paste**,
 **Duplicate**, **Delete**, **Bring to Front**, **Send to Back**, the
 **Toolbox**, **Outline**, **Properties** and **Color Palette** panel toggles, **Options**
@@ -268,18 +268,33 @@ class Form1 is Form {
 - Events run one at a time: while a handler waits for a MsgBox, or sleeps
   (`Time.sleep(500)`), later clicks wait their turn.
 - Code runs off the desktop's thread, so a runaway loop never freezes the
-  desktop. **End** stops it at once.
+  desktop. **End** stops it at once. A handler that runs for about five
+  seconds without returning brings up "… is not responding": **End** stops
+  just that handler (Output says "Ended (not responding)") and the form keeps
+  running; **Wait** gives it more time.
 - `System.print` writes to the **Immediate** window. Its command line runs a
   line of Wren inside the running program, between events: `Text1.text =
   "hi"` changes the live form, and a bare expression (`List1.listCount`)
   prints its value.
 - The **Output** panel logs each run. A run-time error shows there with its
   line (click it to jump) and asks **End**, **Continue** or **Show Code**.
+  Show Code keeps the program running, so you can fix the line in place.
 - **Watches**: add a Wren expression (`Text1.text.count`) and it is
   re-read after every event while the program runs. A mistake shows
   `<error>`. (Breakpoints and stepping come with the debugger.)
-- While a program runs, the form and its code are read-only; End it to edit.
-  Closing the run window runs `Form_Unload`; closing the designer ends its
+- **Edit and Continue.** While a program runs, the form and its controls
+  are locked, but the code is not: change a handler and the next event runs
+  the new code. The running form keeps its state — what you typed into it,
+  and its `_fields`. An edit applies when you pause typing, or at once with
+  **Apply Code Changes**; Output says "Applied changes to Form1". If a
+  handler is running (or waiting for a MsgBox), the edit waits for it to
+  return. A syntax error marks the line and the old code keeps running.
+  Some edits can't reach a running program: adding, removing or reordering a
+  `_field`, removing a method or changing its parameters, changing what the
+  form inherits from, or changing code outside the form's class. Typing
+  notes that once in Output; Apply Code Changes asks **Restart** or **Keep
+  Editing**.
+- Closing the run window runs `Form_Unload`; closing the designer ends its
   run.
 
 ## Timer and CommonDialog

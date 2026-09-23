@@ -263,12 +263,30 @@ export function bootSource(
   userConstructor: boolean,
   handlers: readonly BootHandler[] = [],
 ): string {
-  const runClass = `${formName}__Run_`;
+  const source = runClassSource(formName, userConstructor, handlers);
+  return `${source}\nMe = ${runClassName(formName)}.new()`;
+}
+
+/** The boot subclass's name. */
+export function runClassName(formName: string): string {
+  return `${formName}__Run_`;
+}
+
+/** The boot subclass alone. Edit and Continue re-swaps it (WrenVM.hotSwap)
+ *  when the handler set changes, with `alwaysRaise` so its raise_ method is
+ *  never removed by a later swap that has no handlers. */
+export function runClassSource(
+  formName: string,
+  userConstructor: boolean,
+  handlers: readonly BootHandler[],
+  alwaysRaise = false,
+): string {
+  const runClass = runClassName(formName);
   const lines = [
     `class ${runClass} is ${formName} {`,
     `  construct new() {${userConstructor ? " super() " : ""}}`,
   ];
-  if (handlers.length) {
+  if (handlers.length || alwaysRaise) {
     lines.push("  raise_(method, args) {");
     for (const h of handlers) {
       const args = Array.from(
@@ -282,7 +300,7 @@ export function bootSource(
     }
     lines.push("    return null", "  }");
   }
-  lines.push("}", `Me = ${runClass}.new()`);
+  lines.push("}");
   return lines.join("\n");
 }
 

@@ -140,9 +140,9 @@ describe("prelude executed on the real VM", () => {
 }
 `;
     expect(await vm.interpret(user)).toBe(0);
-    expect(await vm.interpret(bootSource("Form1", false))).toBe(0);
-    expect(await vm.interpret(dispatchSource("Button1", "Click"))).toBe(0);
-    expect(await vm.interpret(dispatchSource("Button1", "Click"))).toBe(0);
+    expect(await vm.interpret(bootSource("Form1", false), { library: true })).toBe(0);
+    expect(await vm.interpret(dispatchSource("Button1", "Click"), { library: true })).toBe(0);
+    expect(await vm.interpret(dispatchSource("Button1", "Click"), { library: true })).toBe(0);
     expect(vm.errors()).toEqual([]);
     expect(store["c_lbl/caption"]).toBe("Hello, World");
     expect(calls).toContainEqual([
@@ -168,8 +168,8 @@ describe("prelude executed on the real VM", () => {
 }
 `;
     expect(await vm.interpret(user)).toBe(0);
-    expect(await vm.interpret(bootSource("Form1", true))).toBe(0);
-    expect(await vm.interpret(dispatchSource("Button1", "Click"))).toBe(2);
+    expect(await vm.interpret(bootSource("Form1", true), { library: true })).toBe(0);
+    expect(await vm.interpret(dispatchSource("Button1", "Click"), { library: true })).toBe(2);
     expect(vm.output()).toBe("yes\n");
     const frames = vm.errors().filter((e) => e.type === 2);
     expect(frames[0]).toEqual({ type: 2, module: "main", line: 7, message: "Button1_Click()" });

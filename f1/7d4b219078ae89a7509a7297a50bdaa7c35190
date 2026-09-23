@@ -1,0 +1,85 @@
+vendor/wren-docs/LICENSE
+  s_07008e7ed7db11::t_d43b208605835d 1-21
+vendor/wren-docs/SOURCE.md
+  s_07008e7ed7db11::t_d071a3a77ec195 1-26
+vendor/wren-docs/doc/classes.markdown
+  s_07008e7ed7db11::t_1af4de13715cb1 1-765
+vendor/wren-docs/doc/concurrency.markdown
+  s_07008e7ed7db11::t_a9a0767c250016 1-194
+vendor/wren-docs/doc/control-flow.markdown
+  s_07008e7ed7db11::t_c4ebf5a66f928d 1-286
+vendor/wren-docs/doc/error-handling.markdown
+  s_07008e7ed7db11::t_d09938367cf7c3 1-174
+vendor/wren-docs/doc/functions.markdown
+  s_07008e7ed7db11::t_59bef3a2ac10c9 1-242
+vendor/wren-docs/doc/lists.markdown
+  s_07008e7ed7db11::t_99339b28124d14 1-152
+vendor/wren-docs/doc/maps.markdown
+  s_07008e7ed7db11::t_f33013c432c02d 1-167
+vendor/wren-docs/doc/method-calls.markdown
+  s_07008e7ed7db11::t_9cf65107841f9d 1-198
+vendor/wren-docs/doc/modularity.markdown
+  s_07008e7ed7db11::t_919340f8b9f2e0 1-324
+vendor/wren-docs/doc/modules/core/bool.markdown
+  s_07008e7ed7db11::t_41991da062aa2b 1-20
+vendor/wren-docs/doc/modules/core/class.markdown
+  s_07008e7ed7db11::t_9e2bc873624e1a 1-32
+vendor/wren-docs/doc/modules/core/fiber.markdown
+  s_07008e7ed7db11::t_96c42bf9d38b22 1-266
+vendor/wren-docs/doc/modules/core/fn.markdown
+  s_07008e7ed7db11::t_e7c5042d516b8b 1-50
+vendor/wren-docs/doc/modules/core/list.markdown
+  s_07008e7ed7db11::t_19cddce29c4cb3 1-227
+vendor/wren-docs/doc/modules/core/map.markdown
+  s_07008e7ed7db11::t_0a08efe9bea9a9 1-85
+vendor/wren-docs/doc/modules/core/null.markdown
+  s_07008e7ed7db11::t_4d3e3ccb2b19b2 1-11
+vendor/wren-docs/doc/modules/core/num.markdown
+  s_07008e7ed7db11::t_703dee9e9740b7 1-299
+vendor/wren-docs/doc/modules/core/object.markdown
+  s_07008e7ed7db11::t_9d730495a5315c 1-54
+vendor/wren-docs/doc/modules/core/range.markdown
+  s_07008e7ed7db11::t_20ce24c6fb22b0 1-62
+vendor/wren-docs/doc/modules/core/sequence.markdown
+  s_07008e7ed7db11::t_9d7ac942763ab5 1-196
+vendor/wren-docs/doc/modules/core/string.markdown
+  s_07008e7ed7db11::t_4d492cc147f646 1-292
+vendor/wren-docs/doc/modules/core/system.markdown
+  s_07008e7ed7db11::t_1773c270a7d368 1-55
+vendor/wren-docs/doc/modules/meta/meta.markdown
+  s_07008e7ed7db11::t_2274046d4c681d 1-145
+vendor/wren-docs/doc/modules/random/random.markdown
+  s_07008e7ed7db11::t_f6177ef1c72836 1-139
+vendor/wren-docs/doc/syntax.markdown
+  s_07008e7ed7db11::t_a8623625ef536a 1-283
+vendor/wren-docs/doc/values.markdown
+  s_07008e7ed7db11::t_1dfa70b685b4ca 1-236
+vendor/wren-docs/doc/variables.markdown
+  s_07008e7ed7db11::t_12722679a1e4b6 1-83
+vendor/wren-docs/fetch.sh
+  s_07008e7ed7db11::t_fe93020b1a95bc 1-90
+vendor/wren-docs/src/wren_core.c
+  s_07008e7ed7db11::t_f990e3e800ed9d 1-1487
+vendor/wren-docs/src/wren_core.wren
+  s_07008e7ed7db11::t_5d33e3e4938a79 1-483
+vendor/wren-docs/src/wren_opt_meta.wren
+  s_07008e7ed7db11::t_cf60deb885bf9b 1-32
+vendor/wren-docs/src/wren_opt_random.wren
+  s_07008e7ed7db11::t_2250d73a9f04b4 1-95
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "f17d4b219078ae89a7509a7297a50bdaa7c35190",
+  "prompts": {},
+  "sessions": {
+    "s_07008e7ed7db11": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5bad972a-716d-4aad-935f-2d1ebe24f74b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

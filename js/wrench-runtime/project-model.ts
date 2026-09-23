@@ -3,7 +3,7 @@
 // The `.wrench` file IS the project (one userFS record, so multi-form never
 // collides with one-window-per-inode):
 //
-//   { "version": 4,
+//   { "version": 5,
 //     "project": { "name": "", "description": "", "startup": "f_1" },
 //     "forms":   [ { "id": "f_1", "form": { … }, "controls": [ … ], "code": "…" } ],
 //     "modules": [ { "id": "m_1", "name": "Module1", "code": "class Module1 {\n}\n" } ] }
@@ -35,7 +35,7 @@ import {
 
 /** The project format. A change to the stored shape changes this number; the
  *  parser refuses every other one (it never branches on it). */
-export const PROJECT_VERSION = 4 as const;
+export const PROJECT_VERSION = 5 as const;
 /** What opening a file of another format says. */
 export const WRONG_VERSION =
   "This project was made by a different version of Wrench and can't be opened.";

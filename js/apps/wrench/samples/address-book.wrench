@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 5,
   "project": {
     "name": "Address Book",
     "description": "A list form and a detail form; contacts saved in Documents.",

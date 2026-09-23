@@ -67,7 +67,7 @@ function note(text: string): Label {
 }
 
 export class HistoryPanel extends Box {
-  readonly #preview = new Box().flexCol().minH(0).maxH(180).scrollY();
+  readonly #preview = new Box().flexCol().minH(0).maxH(160).scrollY();
 
   constructor(opts: HistoryPanelOptions) {
     super();
@@ -140,7 +140,8 @@ export class HistoryPanel extends Box {
       empty: "No saved versions yet.",
     })
       .grow()
-      .minH(0)
+      // Three rows stay visible while a preview takes the rest.
+      .minH(66)
       .scrollY()
       .semantics({ label: "Saved versions" });
     const restore = new Button("Restore")
@@ -152,6 +153,7 @@ export class HistoryPanel extends Box {
     this.#preview.padX(10).bindVisible(computed(() => opts.selectedVersion.get() !== null));
     const versionsPane = new Box()
       .flexCol()
+      .grow()
       .minH(0)
       .gap(4)
       .children([

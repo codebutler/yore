@@ -243,8 +243,16 @@ export async function openDocumentMenu(
     items.push(
       { label: "Undo", disabled: !history.canUndo(), action: () => history.undo() },
       { label: "Redo", disabled: !history.canRedo(), action: () => history.redo() },
-      { separator: true },
     );
+    // History — the shared History panel, for any history that names its
+    // steps (createHistory() does). Loaded on first use.
+    if (history.timeline) {
+      items.push({
+        label: "History",
+        action: () => void import("./document-history.ts").then((m) => m.openDocumentHistory(win)),
+      });
+    }
+    items.push({ separator: true });
   }
   if (draft) {
     items.push({ label: "Save…", disabled: !path, action: () => doSave(win, documentCfg) });
@@ -281,7 +289,7 @@ export async function openDocumentMenu(
       // the cast just recovers what the runtime already guarantees.
       items: versions.slice(0, REVERT_MENU_LIMIT).map((v) => ({
         label: new Date(v.ts).toLocaleString(),
-        action: () => doRevert(win, inode as string, v.vid),
+        action: () => doRevert(win, inode as string, v.vid, v.ts),
       })),
     });
   }
@@ -385,10 +393,27 @@ interface VersionRow {
   type?: string;
 }
 
-async function doRevert(win: DocWin, inode: string, vid: number) {
+/** The history step a restore records: "Restore 10:42:03 AM". */
+export function restoreStepLabel(ts: number) {
+  return { label: `Restore ${new Date(ts).toLocaleTimeString()}`, icon: "reload" };
+}
+
+// Restore a saved version into the live editor as ONE undoable step: flush
+// the pending save (so the latest edits become a version too), write the
+// version back onto the record, record the pre-restore state as a named
+// step, then reload the editor through the app's own apply(). Shared by
+// Revert to ▸ and the History panel's Restore.
+export async function restoreDocumentVersion(win: DocWin, vid: number, ts: number) {
+  const inode = win.instanceKey();
+  if (!inode) return;
+  await doRevert(win, String(inode), vid, ts);
+}
+
+async function doRevert(win: DocWin, inode: string, vid: number, ts: number) {
   try {
     await getWindowRevert(win)?.flush?.();
     await restoreVersionById(inode, vid);
+    getWindowHistory(win)?.record?.(restoreStepLabel(ts));
     await getWindowRevert(win)?.apply?.();
     // Reverted content is user-chosen content — an untouched draft that
     // gets reverted has earned the close-prompt.

@@ -1,5 +1,6 @@
 import { test, expect } from "bun:test";
 import { pathLabel, stripSlideNav, truncate, TOOLS, PAINT_TOOLS } from "./slide-model.ts";
+import { newStack, parseStack, resizeStack, serializeStack } from "./model.ts";
 
 test("pathLabel returns basename, falls back to Slide", () => {
   expect(pathLabel("/Home/Documents/Slide/My Deck")).toBe("My Deck");
@@ -28,4 +29,20 @@ test("tool catalogs have unique glyphs across the one tool palette", () => {
   // Clipart), so a glyph may not repeat anywhere in it.
   const glyphs = [...TOOLS, ...PAINT_TOOLS].map((t) => t.glyph).concat("images");
   expect(new Set(glyphs).size).toBe(glyphs.length);
+});
+
+test("resizeStack changes only the size; objects keep their coordinates", () => {
+  const stack = newStack();
+  const card = stack.cards[0];
+  card.objects.push({ id: "t", kind: "text", x: 600, y: 380, w: 30, h: 15, content: "x" });
+  expect(resizeStack(stack, 640, 400)).toBe(false);
+  expect(resizeStack(stack, 320.4, 240)).toBe(true);
+  expect([stack.width, stack.height]).toEqual([320, 240]);
+  expect(card.objects[0]).toMatchObject({ x: 600, y: 380, w: 30, h: 15 });
+  expect(resizeStack(stack, 0, 240)).toBe(false);
+  // The stored size round-trips through a save.
+  expect(parseStack(serializeStack(stack))).toMatchObject({
+    width: 320,
+    height: 240,
+  });
 });

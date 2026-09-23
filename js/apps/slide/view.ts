@@ -66,6 +66,8 @@ export interface SlideViewHandle {
   setBgActive(active: boolean): void;
   setCardLabel(text: string): void;
   setLayerChip(text: string): void;
+  /** The proposed stack size while a resize handle drags; null hides it. */
+  setSizeReadout(text: string | null): void;
   setShareStatus(info: ShareStatusInfo): void;
   clearShareStatus(): void;
   /** null hides the read-only / session banner; a string shows it. */
@@ -83,6 +85,7 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
   const bgActive = signal(false);
   const cardLabel = signal("Card 1 of 1");
   const layerChip = signal("");
+  const sizeReadout = signal<string | null>(null);
   const bannerText = signal<string | null>(null);
   const authoringEnabled = signal(true);
   const authoringButtons: ToolButton[] = [];
@@ -236,12 +239,19 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
     .border(accentColor(0.5))
     .bindText(layerChip)
     .bindHidden(computed(() => layerChip.get() === ""));
+  const readout = new ToolbarBox()
+    .size(12)
+    .mR(6)
+    .color(foregroundColor(0.75))
+    .bindText(computed(() => sizeReadout.get() ?? ""))
+    .bindHidden(computed(() => sizeReadout.get() == null));
   const shareStatus = new ShareStatus().onClick(() => opts.onShareStatusClick());
 
   const statusbar = new StatusBar()
     .items("center")
     .child(prevBtn)
     .child(label)
+    .child(readout)
     .child(chip)
     .child(nextBtn);
   statusbar.child(shareStatus);
@@ -272,6 +282,7 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
     setBgActive: (active) => bgActive.set(active),
     setCardLabel: (text) => cardLabel.set(text),
     setLayerChip: (text) => layerChip.set(text),
+    setSizeReadout: (text) => sizeReadout.set(text),
     setShareStatus: (info) => shareStatus.show(info),
     clearShareStatus: () => shareStatus.clear(),
     setBanner: (text) => bannerText.set(text),

@@ -34,6 +34,7 @@ import {
   duplicateCard as modelDuplicateCard,
   newObject,
   parseStack,
+  resizeStack,
   serializeStack,
   TRANSITIONS,
 } from "./model.ts";
@@ -256,6 +257,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
           | "fill",
         paintColor,
         paintSize,
+        resizable: authorEditable,
       });
     }
     entry.view.setActiveTool(tool);
@@ -506,6 +508,19 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       layerOf(entry, layer).paint = paint;
       if (finishingStroke) return;
       changed();
+    });
+    // Stack Info ▸ Resize, on the Artboard's handles. The dashed outline is
+    // the preview; the status bar reads the proposed size out while a drag
+    // runs. A commit is one undo step and reaches YoreLink peers through the
+    // stack's meta; objects keep their coordinates and clip at the new edge.
+    author.onStackResize((change) => {
+      entry.view.setSizeReadout(
+        change.phase === "preview" ? `${change.width} × ${change.height}` : null,
+      );
+      if (change.phase !== "commit" || !authorEditable || !entry.stack || entry.playState) return;
+      endTextEdit();
+      endPainting();
+      if (resizeStack(entry.stack, change.width, change.height)) changed();
     });
   }
 

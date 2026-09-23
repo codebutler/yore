@@ -24,6 +24,7 @@ import {
 } from "../sdk/gui/toolkit.ts";
 import { signal } from "../sdk/gui/reactive.ts";
 import { followById } from "./follow-by-id.ts";
+import { readLocalStorage } from "../sdk/platform/storage.ts";
 import { floatDockPanel } from "./gui-app.ts";
 import { listVersionsById } from "./vfs/index.ts";
 import { buildVersionPreview, formatSize } from "./version-history.ts";
@@ -37,6 +38,15 @@ import {
   onWindowHistoryChange,
   type WindowHistory,
 } from "./window-manager/window-policy-state.ts";
+
+// `localStorage["yore.history.panelDebug"]="1"` traces the panel's wiring:
+// which history it follows, every timeline it reads, jumps, restores, and
+// its teardown.
+function dbg(...args: unknown[]): void {
+  if (readLocalStorage("yore.history.panelDebug") === "1") console.log("[history-panel]", ...args);
+}
+
+let panelSerial = 0;
 
 interface VersionListRow {
   vid: number;
@@ -57,23 +67,28 @@ export function buildDocumentHistoryPanel(win: Window): HistoryPanel {
   const canRestore = signal(false);
   let rows: VersionListRow[] = [];
   let disposed = false;
+  const serial = ++panelSerial;
 
   const refreshRestore = () => {
     const revert = getWindowRevert(win);
     canRestore.set(!!revert && (revert.enabled ? !!revert.enabled() : true));
   };
+  dbg(serial, "build", win.instanceKey());
 
   // ── Steps: follow whichever history the window has right now ──
   let history: WindowHistory | null = null;
   let unsubscribe: (() => void) | null = null;
   const readTimeline = () => {
-    timeline.set(history?.timeline?.() ?? EMPTY_HISTORY_TIMELINE);
+    const next = history?.timeline?.() ?? EMPTY_HISTORY_TIMELINE;
+    dbg(serial, "timeline", next.position, "/", next.steps.length, next.enabled ? "" : "(off)");
+    timeline.set(next);
     refreshRestore();
   };
   const bindHistory = () => {
     unsubscribe?.();
     unsubscribe = null;
     history = getWindowHistory(win);
+    dbg(serial, "bind history", !!history, history?.timeline ? "labeled" : "unlabeled");
     if (history?.subscribe) unsubscribe = history.subscribe(readTimeline);
     readTimeline();
   };
@@ -122,6 +137,7 @@ export function buildDocumentHistoryPanel(win: Window): HistoryPanel {
     canRestore,
     persistKey: "document-history",
     onJump: (position) => {
+      dbg(serial, "jump", position);
       const h = getWindowHistory(win);
       h?.jumpTo?.(position);
       // An editor-backed history also reports through its change funnel;
@@ -142,6 +158,7 @@ export function buildDocumentHistoryPanel(win: Window): HistoryPanel {
     },
     onRestore: (vid) => {
       const row = rows.find((v) => v.vid === vid);
+      dbg(serial, "restore", vid, !!row);
       if (!row) return;
       void restoreDocumentVersion(win, vid, row.ts).then(() => {
         readTimeline();
@@ -154,6 +171,7 @@ export function buildDocumentHistoryPanel(win: Window): HistoryPanel {
   panel.onFocusChange(() => refreshRestore());
 
   panel.own(() => {
+    dbg(serial, "dispose");
     disposed = true;
     stopHistoryChange();
     unsubscribe?.();

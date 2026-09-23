@@ -39,15 +39,26 @@ events for as long as it runs just subscribes and returns.
   The desktop decides "new" by whether it has seen that item since it
   started, so the first save of an older file can also arrive here.
 - `vfs.itemChanged` — a file was saved, changed, renamed or moved. Payload:
-  `path`, `id`. A move (including to the Trash) sends two of these, one for
-  the old path and one for the new.
-- `vfs.itemRemoved` — a file or folder was deleted for good, for example by
-  emptying the Trash. Payload: `path`, `id`.
+  `path`, `id`. A rename or move sends two of these, one for the old path and
+  one for the new.
+- `vfs.itemRemoved` — a file or folder was moved to the Trash or deleted.
+  Payload: `path`, `id`. Moving to the Trash sends one, with the path the
+  item left; emptying the Trash later sends another for each item, with its
+  path inside `/Home/Trash`.
 
-Some apps publish events of their own, such as `mail.received` or
-`buzz.text`; the [Scripting Reference](help://scripting-ref) lists them with
-their payloads. For watching one folder,
-[FolderAction](help://wren:desktop:FolderAction) is simpler.
+Putting an item back from the Trash sends `vfs.itemAdded` with the path it
+was restored to.
+
+Some apps publish events of their own, such as `mail.received`, `buzz.text`
+or `yore.tasks.changed`; the [Scripting Reference](help://scripting-ref) lists
+them with their payloads, and any script can subscribe to them by that name.
+For watching one folder, [FolderAction](help://wren:desktop:FolderAction) is
+simpler.
+
+```wren
+Bus.on("yore.tasks.changed", Fn.new {|e| System.print("tasks: %(e["kind"])") })
+System.print("listening") //> listening
+```
 
 **Your own topics.** Any other name that doesn't start with `yore.` is free
 for scripts to use, and every running script shares them. Start yours with
@@ -62,13 +73,18 @@ returns the subscription's id, a [Num](help://wren:core:Num). Keep the id to
 stop listening with `Bus.off`. `fn` takes one parameter, the payload.
 
 `topic` must be a [String](help://wren:core:String). A topic starting with
-`yore.` belongs to the desktop's internals and aborts with
-`UNKNOWN_TOPIC`.
+`yore.` belongs to the desktop's internals and aborts with `UNKNOWN_TOPIC`,
+unless an app declares it as one of its events (see above).
 
 ```wren
 Bus.on("window.opened", Fn.new {|w|
   System.print("%(w["app"]) opened %(w["label"])")
 })
+```
+
+```wren
+var err = Fiber.new { Bus.on("yore.window.closed", Fn.new {|w| }) }.try()
+System.print(err) //> UNKNOWN_TOPIC: no public topic "yore.window.closed"
 ```
 
 An error inside a handler is reported like any other script error; the

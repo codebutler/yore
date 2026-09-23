@@ -59,8 +59,8 @@ says no, the call aborts with `PERMISSION_DENIED`.
 
 **Errors.** A failed call aborts the fiber with a message that starts with a
 code: `UNKNOWN_APP` (no such id), `UNKNOWN_VERB` (the app has no such verb),
-`BAD_ARGS` (the arguments don't match the verb), `KIND_MISMATCH` (a window
-call on a wallpaper, screensaver or desktop game), `TIMEOUT`,
+`BAD_ARGS` (the arguments don't match the verb), `KIND_MISMATCH` (`show` or
+`hide` on a wallpaper, screensaver or desktop game), `TIMEOUT`,
 `PERMISSION_DENIED`, or `UNKNOWN_WINDOW`. Catch it with a fiber (see
 [Errors](help://wren:guide:errors)):
 
@@ -154,8 +154,11 @@ App.kill("text")
 ### App.show(id)
 
 Shows the app's window, opening the app if needed, and returns `null`. Only
-windowed apps have windows; a wallpaper or screensaver aborts with
-`KIND_MISMATCH`.
+windowed apps have windows. A wallpaper, screensaver or desktop game (the
+full-screen kind: `kind` is `game` in `App.list()`) has none, so it aborts
+with `KIND_MISMATCH`; start it with `App.launch` and stop it with
+`App.quit`. The desktop games also come as windowed apps with their own ids,
+such as `snake-app`.
 
 ```wren
 App.show("calc")
@@ -164,7 +167,8 @@ App.show("calc")
 ### App.hide(id)
 
 Hides the app's window without quitting it, and returns `null`. The app keeps
-running. Windowed apps only.
+running. Windowed apps only; like `show`, it aborts with `KIND_MISMATCH` for a
+wallpaper, screensaver or desktop game.
 
 ```wren
 App.hide("calc")
@@ -173,7 +177,8 @@ App.hide("calc")
 ### App.isVisible(id)
 
 Returns `true` if the app's window is showing on the desktop, `false` if the
-app is hidden or not running. Windowed apps only.
+app is hidden or not running. A wallpaper, screensaver or desktop game has no
+window; it is visible while it runs.
 
 ```wren
 if (!App.isVisible("text")) System.print("Text is out of sight") //> Text is out of sight
@@ -183,7 +188,8 @@ if (!App.isVisible("text")) System.print("Text is out of sight") //> Text is out
 
 Returns a [List](help://wren:core:List) of the app's open windows, each a
 [Win](help://wren:desktop:Win) you can read and move. An app with no windows
-returns an empty list. Windowed apps only.
+returns an empty list, as does a wallpaper, screensaver or desktop game,
+which never has any.
 
 ```wren
 for (w in App.windows("calc")) {
@@ -195,7 +201,7 @@ for (w in App.windows("calc")) {
 
 Returns how many windows the app has open, as a [Num](help://wren:core:Num).
 The same as `App.windows(id).count`, without building the `Win` objects.
-Windowed apps only.
+Always `0` for a wallpaper, screensaver or desktop game.
 
 ```wren
 System.print(App.windowCount("calc")) //> 1

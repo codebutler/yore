@@ -43,6 +43,87 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     vm.dispose();
   });
 
+  test("JSON.parse accepts and rejects exactly what JavaScript's JSON.parse does", async () => {
+    // RFC 8259 edge cases. JavaScript's JSON.parse is the oracle: Wren must
+    // accept the same texts, and what it builds must write back out as an
+    // equal value.
+    const cases = [
+      '{"a": [1, 2.5, -3e2, 0, -0.5E+1, 1e-2], "b": {"c": null}, "t": true, "f": false}',
+      "[]",
+      "{}",
+      " \t\r\n42\n",
+      '"x"',
+      '"\\u00e9\\u00C9 \\/ \\" \\\\ \\b\\f\\n\\r\\t"',
+      '"\\ud83d\\ude00 caf\u00e9 \u65e5\u672c"',
+      '[[[]], [{}], [{"": ""}]]',
+      "[1, 2 3]",
+      "1 2",
+      "[1,]",
+      '{"a":1,}',
+      '{"a" 1}',
+      "{a: 1}",
+      "01",
+      "-01",
+      "1.",
+      ".5",
+      "-",
+      "1e",
+      "1e+",
+      "+1",
+      "0x10",
+      '"a\tb"',
+      '"\\x"',
+      '"\\u12"',
+      '"\\u12G4"',
+      '"unterminated',
+      "",
+      "[",
+      '{"a": }',
+      "nul",
+      "True",
+      "[1] x",
+      "// no comments",
+      "[,1]",
+      '{"a":1 "b":2}',
+    ];
+    const vm = await createTestVM({ stdlib: true });
+    const rc = await vm.interpret(`
+    var cases = JSON.parse(${JSON.stringify(JSON.stringify(cases))})
+    for (text in cases) {
+      var f = Fiber.new { JSON.stringify(JSON.parse(text)) }
+      var out = f.try()
+      System.print(f.error == null ? "ok " + out : "err")
+    }
+  `);
+    expect(rc).toBe(0);
+    expect(vm.errors()).toEqual([]);
+    const lines = vm.output().trimEnd().split("\n");
+    expect(lines.length).toBe(cases.length);
+    cases.forEach((text, i) => {
+      let want: unknown;
+      try {
+        want = JSON.parse(text);
+      } catch {
+        expect([text, lines[i]]).toEqual([text, "err"]);
+        return;
+      }
+      expect(lines[i].startsWith("ok ")).toBe(true);
+      expect([text, JSON.parse(lines[i].slice(3))]).toEqual([text, want]);
+    });
+    vm.dispose();
+  });
+
+  test("JSON: lone surrogates decode to U+FFFD; nan and infinity write as null", async () => {
+    const vm = await createTestVM({ stdlib: true });
+    await vm.interpret(`
+    System.print(JSON.parse("\\"\\\\ud83d!\\"") == "\\uFFFD!")
+    System.print(JSON.stringify([1 / 0, -1 / 0, 0 / 0]))
+  `);
+    expect(vm.errors()).toEqual([]);
+    expect(vm.output()).toBe("true\n[null,null,null]\n");
+    vm.dispose();
+  });
+
   test("Host.callJSON encodes the arg and decodes the result", async () => {
     const seen: string[] = [];
     const vm = await createTestVM({
@@ -104,11 +185,11 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     // Stdlib frames keep W0's bootstrap line numbers under their own module
     // label; the user's call site stays main:1 (js/wren/source-lines.ts).
     expect(errs.slice(1)).toEqual([
-      { type: 2, module: "stdlib", line: 473, message: "raise()" },
-      { type: 2, module: "stdlib", line: 484, message: "argumentError(_)" },
-      { type: 2, module: "stdlib", line: 509, message: "type(_,_,_)" },
-      { type: 2, module: "stdlib", line: 488, message: "num(_,_)" },
-      { type: 2, module: "stdlib", line: 658, message: "sleep(_)" },
+      { type: 2, module: "stdlib", line: 572, message: "raise()" },
+      { type: 2, module: "stdlib", line: 583, message: "argumentError(_)" },
+      { type: 2, module: "stdlib", line: 610, message: "type(_,_,_)" },
+      { type: 2, module: "stdlib", line: 587, message: "num(_,_)" },
+      { type: 2, module: "stdlib", line: 759, message: "sleep(_)" },
       { type: 2, module: "main", line: 1, message: "(script)" },
     ]);
     vm.dispose();

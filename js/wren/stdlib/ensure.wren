@@ -5,11 +5,18 @@
 // instead of confusing the JS bridge with a non-string arg.
 
 class Error {
-  toString { message }
+  // Usable on its own (Error.new("…").raise()) or as a base class. A
+  // subclass has its own fields, so it either overrides `message` or
+  // calls super(message) from its constructor.
+  construct new(message) {
+    _message = message
+  }
+  message { _message }
+  toString { message == null ? type.name : message.toString }
   // Fiber.abort only renders a String. Aborting the error object reaches
   // the embedder as the literal "[error object]", which hides the
-  // validation message.
-  raise() { Fiber.abort(message) }
+  // validation message; aborting with null doesn't abort at all.
+  raise() { Fiber.abort(toString) }
 }
 
 class ArgumentError is Error {
@@ -32,12 +39,14 @@ class Ensure {
     if (!(v is Num) || !v.isInteger) argumentError("Expected integer (Num) argument for '%(name)'")
   }
 
+  // "Positive" is strictly greater than zero; `!(v > 0)` also turns away
+  // nan, which compares false with everything.
   static positiveNum(v, name) {
-    if (!(v is Num) || v < 0) argumentError("Expected positive 'Num' argument for '%(name)'")
+    if (!(v is Num) || !(v > 0)) argumentError("Expected positive 'Num' argument for '%(name)'")
   }
 
   static positiveInt(v, name) {
-    if (!(v is Num) || !v.isInteger || v < 0) argumentError("Expected positive integer (Num) argument for '%(name)'")
+    if (!(v is Num) || !v.isInteger || !(v > 0)) argumentError("Expected positive integer (Num) argument for '%(name)'")
   }
 
   static fn(v, arity, name) {

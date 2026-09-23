@@ -52,6 +52,9 @@ import {
   releaseVM,
   resetVM,
   submitReplLine,
+  toggleBreakpoint,
+  debugResume,
+  debugPause,
 } from "./store.ts";
 import {
   createWindowInstanceKey,
@@ -205,6 +208,9 @@ export function create() {
             if (!entry) return;
             markDocumentEdited(entry.win);
           },
+          onToggleBreakpoint: (line) => entry && toggleBreakpoint(entry, line),
+          onDebugResume: (action) => entry && debugResume(entry, action),
+          onDebugPause: () => entry && debugPause(entry),
         }),
     );
     // `mountToolkitWindow` only calls `build()` on a fresh mount. A cache hit
@@ -235,6 +241,8 @@ export function create() {
       unfollow: null,
       ready: null,
       runErrors: null,
+      breakpoints: [],
+      debugState: "idle",
       diagnostics: createScribeDiagnostics({
         checker: createWrenChecker(loadStdlibSource),
         publish: (list) => view.setDiagnostics(list),

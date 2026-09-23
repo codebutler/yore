@@ -10,10 +10,17 @@ import {
   WREN_ERROR_STACK_TRACE,
   clampSplit,
   pathLabel,
+  stackRows,
+  variableRows,
+  toggleBreakpoint,
+  debugResume,
+  debugPause,
+  type ScribeRuntimeState,
   dropDeadVM,
   SPLIT_MIN,
   SPLIT_MAX,
 } from "./store.ts";
+import type { WrenDebugPause, WrenDebugVariable } from "../../wren/index.ts";
 
 describe("dropDeadVM", () => {
   test("keeps a live handle and drops one whose worker has died", () => {
@@ -304,5 +311,113 @@ describe("compile / run diagnostic ownership", () => {
     s.model.edit("after close");
     await pause();
     expect(s.jobs).toHaveLength(2);
+  });
+});
+
+describe("debugger rows", () => {
+  const frame = (
+    fn: string,
+    line: number,
+    library = false,
+    variables: WrenDebugVariable[] = [],
+  ) => ({
+    function: fn,
+    module: library ? "stdlib" : "main",
+    line,
+    library,
+    variables,
+  });
+  const v = (name: string, value: string, type = "Num"): WrenDebugVariable => ({
+    name,
+    value,
+    type,
+  });
+
+  test("stackRows collapses each run of library frames into one row", () => {
+    const pause: WrenDebugPause = {
+      reason: "breakpoint",
+      line: 3,
+      frames: [
+        frame("handler(_)", 3),
+        frame("fire(_,_)", 104, true),
+        frame("call(_)", 1, true),
+        frame("run()", 9),
+        frame("(script)", 12),
+      ],
+      globals: [],
+    };
+    expect(stackRows(pause)).toEqual([
+      { label: "handler(_)", line: 3, frame: 0 },
+      { label: "[library code]", line: null, frame: -1 },
+      { label: "run()", line: 9, frame: 3 },
+      { label: "(script)", line: 12, frame: 4 },
+    ]);
+  });
+
+  test("variableRows lists the frame's locals, innermost shadow wins, then globals", () => {
+    const pause: WrenDebugPause = {
+      reason: "step",
+      line: 5,
+      frames: [frame("(script)", 5, false, [v("x", "1"), v("i", "2"), v("x", "3")])],
+      globals: [v("total", "10"), v("Point", "Point", "Class")],
+    };
+    expect(variableRows(pause, 0)).toEqual([
+      { scope: "local", name: "i", value: "2", type: "Num" },
+      { scope: "local", name: "x", value: "3", type: "Num" },
+      { scope: "global", name: "total", value: "10", type: "Num" },
+      { scope: "global", name: "Point", value: "Point", type: "Class" },
+    ]);
+    expect(variableRows(pause, 7).map((r) => r.scope)).toEqual(["global", "global"]);
+  });
+});
+
+describe("breakpoints and resume", () => {
+  function fakeEntry() {
+    const calls: string[] = [];
+    const entry = {
+      breakpoints: [] as number[],
+      debugState: "idle" as ScribeRuntimeState["debugState"],
+      vm: {
+        debugger: {
+          setBreakpoints: (lines: readonly number[]) => calls.push(`vm ${lines.join(",")}`),
+          resume: (action: string) => calls.push(`resume ${action}`),
+          pause: () => calls.push("pause"),
+        },
+      },
+      view: {
+        setBreakpoints: (lines: readonly number[]) => calls.push(`view ${lines.join(",")}`),
+        setDebugState: (state: string) => calls.push(`state ${state}`),
+        showPause: (pause: unknown) => calls.push(`show ${pause === null ? "none" : "pause"}`),
+        setVmStatus: (label: string) => calls.push(`status ${label}`),
+      },
+    };
+    return { entry: entry as unknown as ScribeRuntimeState, calls };
+  }
+
+  test("toggleBreakpoint keeps a sorted set and tells the running VM", () => {
+    const { entry, calls } = fakeEntry();
+    toggleBreakpoint(entry, 7);
+    toggleBreakpoint(entry, 2);
+    toggleBreakpoint(entry, 7);
+    expect(entry.breakpoints).toEqual([2]);
+    expect(calls).toEqual(["view 7", "vm 7", "view 2,7", "vm 2,7", "view 2", "vm 2"]);
+  });
+
+  test("resume and pause only act in the matching debug state", () => {
+    const { entry, calls } = fakeEntry();
+    debugResume(entry, "stepOver");
+    debugPause(entry);
+    expect(calls).toEqual([]);
+    entry.debugState = "running";
+    debugPause(entry);
+    entry.debugState = "paused";
+    debugResume(entry, "stepOver");
+    expect(calls).toEqual([
+      "pause",
+      "state running",
+      "show none",
+      "status Running…",
+      "resume stepOver",
+    ]);
   });
 });

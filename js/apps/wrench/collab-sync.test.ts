@@ -1,0 +1,394 @@
+// Two peers, two in-process Y.Docs, no network: every sync and conflict rule
+// of a Wrench YoreLink session, driven through the real stores.
+
+import { describe, expect, test } from "bun:test";
+import { Y } from "../../../vendor/yjs/yjs.mjs";
+import { bindProjectSync } from "./collab-sync.ts";
+import { formTypes, readProject, writeProject } from "./collab-model.ts";
+import { blankProject, type ProjectDoc } from "./project-model.ts";
+import { createProjectStore, type ProjectStore } from "./project-store.ts";
+import type { WrenchStore } from "./store.ts";
+
+/** Two Y.Docs passing updates to each other; offline() queues them so two
+ *  edits can be made "at once", online() delivers the backlog. */
+function wire(a: Y.Doc, b: Y.Doc) {
+  let online = true;
+  const backlog: Array<[Y.Doc, Uint8Array]> = [];
+  const to = (target: Y.Doc) => (update: Uint8Array, origin: unknown) => {
+    if (origin === "net") return;
+    if (online) Y.applyUpdate(target, update, "net");
+    else backlog.push([target, update]);
+  };
+  a.on("update", to(b));
+  b.on("update", to(a));
+  return {
+    offline() {
+      online = false;
+    },
+    online() {
+      online = true;
+      while (backlog.length) {
+        const [target, update] = backlog.shift()!;
+        Y.applyUpdate(target, update, "net");
+      }
+    },
+  };
+}
+
+function session(initial: ProjectDoc = blankProject()) {
+  const hostDoc = new Y.Doc();
+  const peerDoc = new Y.Doc();
+  const net = wire(hostDoc, peerDoc);
+  const host = createProjectStore(initial);
+  const peer = createProjectStore(blankProject("f_peer"));
+  const hostSync = bindProjectSync({ ydoc: hostDoc, project: host, role: "host" });
+  const peerSync = bindProjectSync({ ydoc: peerDoc, project: peer, role: "peer" });
+  return { host, peer, hostDoc, peerDoc, hostSync, peerSync, net };
+}
+
+const form = (p: ProjectStore, id = p.forms.get()[0]!.id): WrenchStore => p.storeOf(id)!;
+const names = (s: WrenchStore) => s.doc.get().controls.map((c) => c.name);
+const control = (s: WrenchStore, name: string) =>
+  s.doc.get().controls.find((c) => c.name === name)!;
+
+function place(s: WrenchStore, type: string, x = 10, y = 10, parent?: string) {
+  s.applyChange({
+    type: "create",
+    token: type,
+    x,
+    y,
+    width: 80,
+    height: 30,
+    dragged: true,
+    ...(parent ? { parent } : {}),
+  });
+  return s.doc.get().controls.at(-1)!;
+}
+
+/** Both peers hold the same project. */
+function converged(a: ProjectStore, b: ProjectStore) {
+  expect(b.serialize()).toBe(a.serialize());
+}
+
+describe("Wrench collaboration — sync", () => {
+  test("the peer receives the host's project and its edits, and the host the peer's", () => {
+    const { host, peer } = session();
+    expect(peer.forms.get().map((f) => f.id)).toEqual(["f_1"]);
+    place(form(host), "button");
+    expect(names(form(peer))).toEqual(["Button1"]);
+    place(form(peer), "label", 100, 60);
+    expect(names(form(host))).toEqual(["Button1", "Label1"]);
+    const mod = host.addModule();
+    expect(peer.modules.get().map((m) => m.id)).toEqual([mod]);
+    converged(host, peer);
+  });
+
+  test("a remote edit keeps the peer's unchanged objects (retained designer items)", () => {
+    const { host, peer } = session();
+    place(form(host), "button");
+    place(form(host), "label", 100, 60);
+    const items = form(peer).items.get();
+    const label = control(form(peer), "Label1");
+    const button = form(host).doc.get().controls[0]!;
+    form(host).applyChange({ type: "move", ids: [button.id], dx: 20, dy: 0 });
+    const after = form(peer).items.get();
+    expect(after[0]).toBe(items[0]!);
+    expect(after[1]).toBe(items[1]!);
+    expect(after[0]!.x).toBe(button.x + 20);
+    // The label was not touched, so it is the very same object.
+    expect(control(form(peer), "Label1")).toBe(label);
+  });
+
+  test("a Properties preview stays local; only its commit is shared", () => {
+    const { host, peer } = session();
+    const button = place(form(host), "button");
+    form(host).selection.set([button.id]);
+    form(host).editProperty({ key: "caption", value: "Dra", phase: "preview" });
+    form(host).editProperty({ key: "caption", value: "Draft", phase: "preview" });
+    expect(control(form(peer), "Button1").props.caption).toBe("Button1");
+    form(host).editProperty({ key: "caption", value: "Done", phase: "commit" });
+    expect(control(form(peer), "Button1").props.caption).toBe("Done");
+  });
+
+  test("a remote code edit does not cancel a local Properties preview", () => {
+    const { host, peer } = session();
+    const button = place(form(host), "button");
+    form(peer).selection.set([button.id]);
+    form(peer).editProperty({ key: "caption", value: "Draft", phase: "preview" });
+    form(host).setCode(form(host).code.get() + "// host\n");
+    expect(form(peer).code.get()).toContain("// host");
+    expect(control(form(peer), "Button1").props.caption).toBe("Draft");
+    form(peer).editProperty({ key: "caption", value: "Final", phase: "commit" });
+    expect(control(form(host), "Button1").props.caption).toBe("Final");
+    expect(form(host).code.get()).toContain("// host");
+  });
+
+  test("a peer with no verified host is read only, code included", () => {
+    const { host, peer } = session();
+    peer.readOnly.set(true);
+    place(form(peer), "button");
+    form(peer).setCode("nope");
+    expect(peer.addModule()).toBe("");
+    expect(names(form(host))).toEqual([]);
+    expect(form(host).code.get()).not.toBe("nope");
+    // The host's edits still arrive.
+    place(form(host), "label");
+    expect(names(form(peer))).toEqual(["Label1"]);
+  });
+
+  test("a remote change is reported as remote (Edit and Continue stays local)", () => {
+    const { host, peer } = session();
+    const seen: Array<{ remote?: boolean; synced?: boolean }> = [];
+    peer.onEdit((_p, info) => seen.push(info));
+    form(host).setCode(form(host).code.get() + "// x\n");
+    expect(seen.at(-1)).toEqual({ synced: true, remote: true });
+  });
+
+  test("a keystroke a code editor writes into a Y.Text reaches the store after the editor's turn", async () => {
+    // The code editor's binding writes typing into the Y.Text from inside the
+    // editor's own update; the store takes it only once that update is done.
+    const { host, peer, hostDoc, hostSync } = session();
+    const text = hostSync.codeText("f_1")!;
+    const editor = {}; // stands in for y-codemirror's origin
+    hostDoc.transact(() => text.insert(text.length, "// typed\n"), editor);
+    expect(form(host).code.get()).not.toContain("// typed");
+    expect(form(peer).code.get()).toContain("// typed");
+    await Promise.resolve();
+    expect(form(host).code.get()).toContain("// typed");
+    converged(host, peer);
+  });
+
+  test("forms added and removed on one peer arrive on the other, tabs follow", () => {
+    const { host, peer } = session();
+    const two = host.addForm();
+    expect(peer.forms.get().map((f) => f.id)).toEqual(["f_1", two]);
+    peer.openDesign(two);
+    host.removeForm(two);
+    expect(peer.forms.get().map((f) => f.id)).toEqual(["f_1"]);
+    expect(peer.tabs.get().some((t) => t.unit === two)).toBe(false);
+  });
+});
+
+describe("Wrench collaboration — undo is per peer", () => {
+  test("undo reverts this peer's step and leaves the other peer's", () => {
+    const { host, peer } = session();
+    place(form(host), "button");
+    place(form(peer), "label", 100, 60);
+    expect(form(host).history.canUndo()).toBe(true);
+    form(host).history.undo();
+    expect(names(form(host))).toEqual(["Label1"]);
+    expect(names(form(peer))).toEqual(["Label1"]);
+    form(host).history.redo();
+    expect(names(form(peer)).sort()).toEqual(["Button1", "Label1"]);
+  });
+
+  test("undoing a rename takes its handler renames back with it", () => {
+    const { host, peer } = session();
+    const button = place(form(host), "button");
+    form(host).ensureHandler("Button1", "Click");
+    expect(form(peer).code.get()).toContain("Button1_Click");
+    expect(form(host).renameObject(button.id, "OK")).toBeNull();
+    expect(form(peer).code.get()).toContain("OK_Click");
+    form(host).history.undo();
+    expect(control(form(peer), "Button1")).toBeDefined();
+    expect(form(peer).code.get()).toContain("Button1_Click");
+    expect(form(peer).code.get()).not.toContain("OK_Click");
+  });
+
+  test("steps carry names across undo and redo (the History panel's contract)", () => {
+    const { host, hostSync } = session();
+    place(form(host), "button");
+    place(form(host), "label");
+    const history = hostSync.history("f_1")!;
+    const before = history.timeline().steps.map((s) => s.id);
+    expect(before).toHaveLength(2);
+    form(host).history.undo();
+    expect(history.timeline().steps.map((s) => s.id)).toEqual(before);
+    expect(history.timeline().position).toBe(1);
+  });
+});
+
+describe("Wrench collaboration — conflicts", () => {
+  test("different properties of one control, changed at once, both stick", () => {
+    const { host, peer, net } = session();
+    const button = place(form(host), "button");
+    net.offline();
+    form(host).applyChange({ type: "move", ids: [button.id], dx: 30, dy: 0 });
+    form(peer).selection.set([button.id]);
+    form(peer).editProperty({ key: "caption", value: "Go", phase: "commit" });
+    net.online();
+    expect(control(form(host), "Button1").x).toBe(button.x + 30);
+    expect(control(form(host), "Button1").props.caption).toBe("Go");
+    converged(host, peer);
+  });
+
+  test("the same property changed at once: one value wins, on both", () => {
+    const { host, peer, net } = session();
+    const button = place(form(host), "button");
+    net.offline();
+    form(host).selection.set([button.id]);
+    form(host).editProperty({ key: "caption", value: "Host", phase: "commit" });
+    form(peer).selection.set([button.id]);
+    form(peer).editProperty({ key: "caption", value: "Peer", phase: "commit" });
+    net.online();
+    expect(["Host", "Peer"]).toContain(control(form(host), "Button1").props.caption);
+    converged(host, peer);
+  });
+
+  test("two peers rename the same control at once: one name wins and its handlers are clean", () => {
+    const { host, peer, net } = session();
+    const button = place(form(host), "button");
+    form(host).ensureHandler("Button1", "Click");
+    form(host).ensureHandler("Button1", "GotFocus");
+    net.offline();
+    expect(form(host).renameObject(button.id, "OK")).toBeNull();
+    expect(form(peer).renameObject(button.id, "Cancel")).toBeNull();
+    net.online();
+    const won = form(host).doc.get().controls[0]!.name;
+    expect(["OK", "Cancel"]).toContain(won);
+    for (const side of [host, peer]) {
+      const code = form(side).code.get();
+      expect(code).toContain(`${won}_Click()`);
+      expect(code).toContain(`${won}_GotFocus()`);
+      expect(code).not.toMatch(/OK_\w*Cancel|Cancel_\w*OK/);
+    }
+    converged(host, peer);
+  });
+
+  test("two peers rename the same form at once: the class line is clean", () => {
+    const { host, peer, net } = session();
+    net.offline();
+    expect(form(host).renameObject("", "Main")).toBeNull();
+    expect(form(peer).renameObject("", "Start")).toBeNull();
+    net.online();
+    const won = form(host).doc.get().form.name;
+    expect(form(host).code.get()).toContain(`class ${won} is Form`);
+    converged(host, peer);
+  });
+
+  test("deleting a container another peer is filling: delete wins, the newcomer lands on the form where it was", () => {
+    const { host, peer, net } = session();
+    const box = place(form(host), "groupbox", 40, 40);
+    host.storeOf("f_1")!.applyChange({
+      type: "resize",
+      id: box.id,
+      x: 40,
+      y: 40,
+      width: 200,
+      height: 150,
+    });
+    const inside = place(form(host), "label", 60, 70, box.id);
+    expect(inside.parent).toBe(box.id);
+    net.offline();
+    // The host deletes the GroupBox (and the label it knows is in it)…
+    form(host).selection.set([box.id]);
+    form(host).deleteSelection();
+    // …while the peer moves the label and draws a button into the box.
+    form(peer).applyChange({ type: "move", ids: [inside.id], dx: 5, dy: 0 });
+    const newcomer = place(form(peer), "button", 50, 60, box.id);
+    const at = { x: 40 + newcomer.x, y: 40 + newcomer.y };
+    net.online();
+    for (const side of [host, peer]) {
+      expect(names(form(side))).toEqual([newcomer.name]);
+      const c = control(form(side), newcomer.name);
+      expect(c.parent).toBeUndefined();
+      expect({ x: c.x, y: c.y }).toEqual(at);
+    }
+    converged(host, peer);
+  });
+
+  test("concurrent code edits on the same handler both land, character by character", () => {
+    const { host, peer, net } = session();
+    place(form(host), "button");
+    form(host).ensureHandler("Button1", "Click");
+    const code = form(host).code.get();
+    const body = code.indexOf("Button1_Click() {") + "Button1_Click() {".length;
+    net.offline();
+    form(host).setCode(code.slice(0, body) + "\n    System.print(1)" + code.slice(body));
+    form(peer).setCode(code.slice(0, body) + "\n    System.print(2)" + code.slice(body));
+    net.online();
+    const merged = form(host).code.get();
+    expect(merged).toContain("System.print(1)");
+    expect(merged).toContain("System.print(2)");
+    converged(host, peer);
+  });
+
+  test("two peers each add a control at once: the host keeps names unique", () => {
+    const { host, peer, net } = session();
+    net.offline();
+    place(form(host), "button");
+    place(form(peer), "button", 200, 100);
+    net.online();
+    const got = names(form(host)).sort();
+    expect(got).toEqual(["Button1", "Button2"]);
+    expect(new Set(names(form(peer)))).toEqual(new Set(got));
+    // The renamed control's caption followed its name.
+    for (const c of form(host).doc.get().controls) expect(c.props.caption).toBe(c.name);
+    converged(host, peer);
+  });
+
+  test("a concurrent add and reorder keep every control exactly once", () => {
+    const { host, peer, net } = session();
+    const a = place(form(host), "button");
+    place(form(host), "label", 100, 10);
+    net.offline();
+    form(host).selection.set([a.id]);
+    form(host).bringToFront();
+    form(peer).selection.set([a.id]);
+    form(peer).bringToFront();
+    place(form(peer), "textbox", 10, 100);
+    net.online();
+    const ids = form(host)
+      .doc.get()
+      .controls.map((c) => c.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).toHaveLength(3);
+    converged(host, peer);
+  });
+});
+
+describe("Wrench collaboration — the model", () => {
+  test("a project round-trips through the Y.Doc", () => {
+    const store = createProjectStore(blankProject());
+    place(form(store), "button");
+    const box = place(form(store), "groupbox", 100, 100);
+    place(form(store), "label", 110, 120, box.id);
+    store.addModule();
+    const ydoc = new Y.Doc();
+    writeProject(ydoc, null, store.snapshot());
+    expect(readProject(ydoc)).toEqual(store.snapshot());
+  });
+
+  test("a field this module never names syncs, a nested map one entry at a time", () => {
+    // F11 adds a control group and per-event handler names to the file
+    // format. Nothing here lists fields, so such fields sync as they are;
+    // two peers setting different handlers of one control both stick.
+    const store = createProjectStore(blankProject());
+    const button = place(form(store), "button");
+    const base = store.snapshot();
+    const withFields = (handlers: Record<string, string>): ProjectDoc => ({
+      ...base,
+      forms: base.forms.map((f) => ({
+        id: f.id,
+        doc: {
+          ...f.doc,
+          controls: f.doc.controls.map((c) => Object.assign({}, c, { group: "Digits", handlers })),
+        },
+      })),
+    });
+    const a = new Y.Doc();
+    const b = new Y.Doc();
+    writeProject(a, null, base);
+    Y.applyUpdate(b, Y.encodeStateAsUpdate(a));
+    writeProject(a, base, withFields({ Click: "Digit_Click" }));
+    writeProject(b, base, withFields({ GotFocus: "Digit_Focus" }));
+    Y.applyUpdate(a, Y.encodeStateAsUpdate(b));
+    Y.applyUpdate(b, Y.encodeStateAsUpdate(a));
+    for (const doc of [a, b]) {
+      const fields = formTypes(doc, "f_1")!.controls.get(button.id)!.toJSON();
+      expect(fields.group).toBe("Digits");
+      expect(fields["handlers:Click"]).toBe("Digit_Click");
+      expect(fields["handlers:GotFocus"]).toBe("Digit_Focus");
+    }
+  });
+});

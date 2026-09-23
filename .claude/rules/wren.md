@@ -43,6 +43,76 @@ Wine:
 - **pc JS (`js/wren/`):** `createVM`, the worker backend
   (`docs/wren-workers.md`), the debugger engine/protocol (`debug-engine.ts`,
   `debug-protocol.ts`), and user-line attribution (`source-lines.ts`).
+- **pc JS, the editor side:** the source outline (`js/wren/outline.ts`), the
+  reference parser Help and the language service share
+  (`js/wren/reference.ts`), and the language service (`js/wren/language/`,
+  below).
+
+## The language service — one resolver for every Wren editor
+
+Hover docs, completion and Go to Definition in any Wren editor (Wrench's
+Code tabs today; Scribe and Slide's script editor next) come from ONE
+resolver, `createWrenLanguageService({ library, provider })` in
+`js/wren/language/service.ts`, so the three cannot disagree. It is pure and
+headless (bun-tested in `service.test.ts`); an app never re-implements name
+lookup, and never hand-builds a completion list.
+
+- **The library** (`library.ts`): the Wren core (member lists from the VM's
+  own source, like Help), pc's desktop library (stdlib sources + binding
+  descriptors, typed returns included) and every scriptable app's class.
+  Descriptions are the authored `docs/wren/{core,desktop}/*.md` pages. Load
+  it once with `loadWrenLibrary(fetchText, APPS)` (an injected fetch —
+  nothing loads at import) and pass `library: () => signal.get()`; queries
+  before it lands answer from the program alone. `CORE_RETURNS` is the one
+  table of core return classes (the VM source has no types): extend it when
+  a chain through a core member should keep typing.
+- **The provider** (`types.ts` `LanguageProvider`) is what an app adds.
+  Every method but `units` is optional, and the service calls them on every
+  query (cheap reads of current state — no invalidation):
+  - `units()` — the program's source files `{ id, source, label }`. Classes
+    in any unit are visible from every unit (Wren's `import … for` names
+    resolve through this).
+  - `classes()` — the runtime's object model as `LangClass`es (Wrench's
+    Form/Button/Event; Slide's Card/Button). Give each `help: { wrenClass,
+    objectModel }` so Open in Help lands in your model's page, `superclass`
+    for inheritance (`KeyEvent is Event`), and `returns` on members whose
+    class is known (a `text` property → `String`) so chains keep typing. A
+    member with no `definition` goes to the class's generated declaration.
+  - `classMembers(className)` — members the runtime adds to a USER class.
+  - `globals(unit)` — names the runtime injects: `{ name, type, detail,
+    description, definition }`. Wrench's controls are module variables of
+    their control class; `Forms` is a class-typed global.
+  - `receiver(unit)` — the class `this` is in TOP-LEVEL code (Slide: the
+    card or button a script belongs to). Bare lowercase names then resolve
+    to its members, exactly as inside a class body.
+  - `handlers(unit)` — methods the runtime calls by name (`Names_DblClick`,
+    a Slide `mouseUp`), with `paramTypes` so a declared handler's
+    parameters are typed (`e` in `Text1_KeyDown(e)` is a KeyEvent).
+- **Definitions** are a union: `source` (a unit, line, col), `declaration`
+  (a class with no user source — open `service.declaration(className)`, a
+  read-only "metadata as source" Wren text with doc comments, whose unit id
+  is `declarationUnit(className)` and which the service resolves inside like
+  any unit), or `provider` (an opaque `ref` the app shows itself — Wrench
+  selects the control in its designer).
+- **Completion** stays a closed value: `service.completionScope(unit)` is a
+  `CodeEditorCompletionScope` whose symbols carry `lines` (a local's scope,
+  `this` per class) and `type` keys into its `types` table; the editor walks
+  a dotted chain with `completionMembersAt` (`sdk/platform/renderer/
+  code-editor-completion.ts`). Test a provider through that same function.
+- **UI wiring** is the app's: Wrench's `js/apps/wrench/code-language.ts` hooks
+  a `CodeEditor`'s hover, F12, right-click and completion to the service for
+  one unit — copy its shape. Wrench's provider is
+  `js/apps/wrench/language-provider.ts`; the matrix over its samples is
+  `language-provider.test.ts`.
+- **Debug:** `localStorage["yore.wren.langDebug"]="1"` traces every resolve,
+  hover, definition and scope as `[wren-lang]`; Wrench's tab wiring traces
+  under `yore.wrench.navDebug` (`[wrench-nav]`).
+- **Known gaps:** values are typed only from declarations (`var x =
+  Foo.new()`, `_x = …`), a member's declared/known return, or a getter's
+  single returned expression — a method's result, a subscript
+  (`list[0].`), or a parameter the runtime does not describe is untyped, and
+  chains through it stop. Completion offers the members of a typed chain,
+  never of an untyped one.
 
 ## Rebuilding
 

@@ -283,30 +283,44 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       return to;
     };
     let k = from;
-    let parts: string[] = [];
+    const parts: string[] = [];
     if (literal) {
       if (first.kind === "string" || first.kind === "number" || literal === "Bool") k = from + 1;
       else k = first.text === "[" ? skip(from, "[", "]") : skip(from, "{", "}");
     } else {
       if (first.kind !== "ident") return undefined;
-      parts = [first.text];
+      parts.push(first.text);
       k = from + 1;
-      for (;;) {
-        if (t[k]?.text === "(" && k < to) k = skip(k, "(", ")");
-        if (t[k]?.text === "{" && k < to) k = skip(k, "{", "}");
-        if (t[k]?.text === "." && t[k + 1]?.kind === "ident" && k + 1 < to) {
-          parts.push(t[k + 1]!.text);
-          k += 2;
-          continue;
-        }
-        break;
+    }
+    for (;;) {
+      if (t[k]?.text === "(" && k < to) k = skip(k, "(", ")");
+      if (t[k]?.text === "{" && k < to) k = skip(k, "{", "}");
+      if (t[k]?.text === "." && t[k + 1]?.kind === "ident" && k + 1 < to) {
+        parts.push(t[k + 1]!.text);
+        k += 2;
+        continue;
       }
+      break;
     }
     // A comparison or a subscript makes it something else.
     if (k < to && (COMPARISON.has(t[k]!.text) || t[k]!.text === "[")) return undefined;
-    if (literal) return { className: literal };
+    if (literal) return walkType({ className: literal }, parts, ctx.inferring);
     const at = contextAt(ctx.unit, first.start, ctx.inferring);
     return resolveChain(at, parts)?.type;
+  }
+  /** The class after `.a.b` from a value of class `type`. */
+  function walkType(
+    type: TypeRef,
+    names: readonly string[],
+    inferring: Set<string>,
+  ): TypeRef | undefined {
+    let r: TypeRef | undefined = type;
+    for (const name of names) {
+      if (!r) return undefined;
+      const found = memberOf(r, name);
+      r = found ? asMember(found, r, inferring).type : undefined;
+    }
+    return r;
   }
   function inferInit(
     ctx: Context,
@@ -390,7 +404,11 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       owner,
       member,
       ...(type ? { type } : {}),
-      ...(member.definition ? { definition: member.definition } : {}),
+      definition: member.definition ?? {
+        kind: "declaration",
+        className: owner.name,
+        member: member.name,
+      },
     };
   }
   function asClass(cls: LangClass): Resolution {
@@ -399,8 +417,17 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       name: cls.name,
       cls,
       type: { className: cls.name, static: true },
-      ...(cls.definition ? { definition: cls.definition } : {}),
+      definition: cls.definition ?? { kind: "declaration", className: cls.name },
     };
+  }
+
+  /** A handler's parameter: the class the runtime passes it. */
+  function handlerParamType(ctx: Context, param: string): TypeRef | undefined {
+    const m = ctx.member;
+    if (!m || m.bodyStart === null || ctx.offset < m.bodyStart) return undefined;
+    const handler = (provider.handlers?.(ctx.unit.id) ?? []).find((h) => h.name === m.name);
+    const at = m.params.indexOf(param);
+    return (at >= 0 ? handler?.paramTypes?.[at] : null) ?? undefined;
   }
 
   function resolveHead(ctx: Context, name: string): Resolution | null {
@@ -424,7 +451,10 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       .filter((l) => l.kind === "module" || l.at.start <= ctx.offset)
       .sort((a, b) => b.from - a.from)[0];
     if (local) {
-      const type = inferInit(ctx, `${ctx.unit.id}:${local.at.start}`, local.init);
+      const type =
+        local.kind === "param"
+          ? handlerParamType(ctx, local.name)
+          : inferInit(ctx, `${ctx.unit.id}:${local.at.start}`, local.init);
       return {
         kind: local.kind === "param" ? "param" : "local",
         name,
@@ -593,7 +623,8 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     m: LangMember,
     via: TypeRef,
   ): CodeEditorCompletionMember {
-    const type = m.kind === "constructor" ? { className: via.className } : m.returns;
+    const type =
+      m.kind === "constructor" ? { className: via.className } : inferMember(owner, m, new Set());
     return {
       name: m.name,
       kind:
@@ -743,8 +774,11 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
         }
       }
       for (const l of scopes.locals) {
-        const ctx = contextAt(unit, l.at.start);
-        const type = inferInit(ctx, `${unit.id}:${l.at.start}`, l.init);
+        const ctx = contextAt(unit, l.kind === "param" ? l.from : l.at.start);
+        const type =
+          l.kind === "param"
+            ? handlerParamType(ctx, l.name)
+            : inferInit(ctx, `${unit.id}:${l.at.start}`, l.init);
         symbols.push({
           name: l.name,
           kind: "object",
@@ -781,11 +815,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     if (!cls || cls.origin === "user") return null;
     const cached = declarations.get(cls);
     if (cached) return cached;
-    const lines: string[] = [
-      `// ${cls.name} — ${cls.library ?? "library"}. A read-only declaration generated`,
-      "// from its reference; Open in Help shows the full page.",
-      "",
-    ];
+    const lines: string[] = [`// ${cls.name} — ${cls.library ?? "library"}.`, ""];
     if (cls.description) lines.push(...wrap(cls.description, ""));
     const lineage = cls.superclass && cls.superclass !== "Object" ? ` is ${cls.superclass}` : "";
     lines.push(`class ${cls.name}${lineage} {`);

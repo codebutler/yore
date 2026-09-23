@@ -88,6 +88,75 @@ function wrenMemberKind(m: WrenMember): LangMemberKind {
   }
 }
 
+/** What the core's members return, where it is always one class — the VM's
+ *  source declares no types, so this is the one table of them. A chain like
+ *  `text.trim().split(",")` walks through it. */
+const CORE_RETURNS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  Object: { toString: "String", type: "Class", is: "Bool" },
+  Class: { name: "String", supertype: "Class" },
+  Bool: { toString: "String" },
+  Num: {
+    toString: "String",
+    abs: "Num",
+    ceil: "Num",
+    floor: "Num",
+    round: "Num",
+    truncate: "Num",
+    sqrt: "Num",
+    min: "Num",
+    max: "Num",
+    clamp: "Num",
+    fraction: "Num",
+    sign: "Num",
+    isInteger: "Bool",
+    isNan: "Bool",
+    isInfinity: "Bool",
+    fromString: "Num",
+  },
+  String: {
+    count: "Num",
+    trim: "String",
+    trimStart: "String",
+    trimEnd: "String",
+    replace: "String",
+    split: "List",
+    indexOf: "Num",
+    contains: "Bool",
+    startsWith: "Bool",
+    endsWith: "Bool",
+    toString: "String",
+    bytes: "Sequence",
+    codePoints: "Sequence",
+    fromCodePoint: "String",
+    fromByte: "String",
+    isEmpty: "Bool",
+  },
+  Sequence: {
+    count: "Num",
+    isEmpty: "Bool",
+    contains: "Bool",
+    all: "Bool",
+    any: "Bool",
+    join: "String",
+    map: "Sequence",
+    where: "Sequence",
+    skip: "Sequence",
+    take: "Sequence",
+    toList: "List",
+  },
+  List: {
+    count: "Num",
+    indexOf: "Num",
+    filled: "List",
+    sort: "List",
+    swap: "List",
+  },
+  Map: { count: "Num", containsKey: "Bool", keys: "Sequence", values: "Sequence" },
+  Range: { from: "Num", to: "Num", min: "Num", max: "Num", isInclusive: "Bool" },
+  Fiber: { isDone: "Bool", current: "Fiber" },
+  Fn: { arity: "Num" },
+};
+
 function fromWrenClass(
   cls: WrenClass,
   origin: LangClass["origin"],
@@ -106,7 +175,11 @@ function fromWrenClass(
       isStatic: m.isStatic,
       display: m.display,
       ...(description ? { description } : {}),
-      ...(constructs ? { returns: { className: cls.name } } : {}),
+      ...(constructs
+        ? { returns: { className: cls.name } }
+        : CORE_RETURNS[cls.name]?.[name] && origin === "core"
+          ? { returns: { className: CORE_RETURNS[cls.name]![name]! } }
+          : {}),
       definition: { kind: "declaration", className: cls.name, member: name, isStatic: m.isStatic },
     };
   });

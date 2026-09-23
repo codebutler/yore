@@ -102,6 +102,10 @@ export interface LangGlobal {
 export interface LangHandler {
   readonly name: string;
   readonly params: readonly string[];
+  /** The class of each argument the runtime passes, by position (null:
+   *  unknown). A declared handler's parameters take them: `e` in
+   *  `Text1_KeyDown(e)` is a KeyEvent. */
+  readonly paramTypes?: readonly (TypeRef | null)[];
   readonly description?: string;
 }
 

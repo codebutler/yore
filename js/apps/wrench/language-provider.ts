@@ -14,6 +14,7 @@ import {
   type LangMember,
   type LanguageProvider,
   type SourceUnit,
+  type TypeRef,
 } from "../../wren/language/types.ts";
 import { handlerName } from "../../wrench-runtime/code-model.ts";
 import {
@@ -67,11 +68,14 @@ function propTypes(): Map<string, Map<string, string>> {
 
 function modelMember(cls: string, m: ModelMember, types?: ReadonlyMap<string, string>): LangMember {
   const name = m.kind === "event" ? m.signature.replace(/\(.*$/, "") : m.name;
-  const returns = m.kind === "property" ? types?.get(m.name) : undefined;
+  // `Button.new()` makes a Button.
+  const constructs = m.isStatic && m.name === "new";
+  const returns = constructs ? cls : m.kind === "property" ? types?.get(m.name) : undefined;
   return {
     name,
-    kind:
-      m.kind === "property"
+    kind: constructs
+      ? "constructor"
+      : m.kind === "property"
         ? "getter"
         : m.kind === "event"
           ? "event"
@@ -87,47 +91,32 @@ function modelMember(cls: string, m: ModelMember, types?: ReadonlyMap<string, st
   };
 }
 
-function modelClass(
-  cls: ModelClass,
-  extra: readonly LangMember[] = [],
-  types?: ReadonlyMap<string, string>,
-): LangClass {
+/** Where the model's classes inherit (the prelude declares `KeyEvent is
+ *  Event`, …); everything else is an Object. */
+const MODEL_SUPERCLASS: Readonly<Record<string, string>> = {
+  KeyEvent: "Event",
+  MouseEvent: "Event",
+  DragEvent: "Event",
+};
+
+function modelClass(cls: ModelClass, types?: ReadonlyMap<string, string>): LangClass {
   return {
     name: cls.name,
     origin: "model",
-    superclass: "Object",
+    superclass: MODEL_SUPERCLASS[cls.name] ?? "Object",
     description: cls.description,
-    members: [...cls.members.map((m) => modelMember(cls.name, m, types)), ...extra],
+    members: cls.members.map((m) => modelMember(cls.name, m, types)),
     help: { wrenClass: cls.name, objectModel: WRENCH_OBJECT_MODEL },
     definition: { kind: "declaration", className: cls.name },
     library: "Wrench object model",
   };
 }
 
-/** Wrench's run-time classes: `Form`, every control type (with the
- *  `new()` that makes one at run time), `Menu` and the library. */
+/** Wrench's run-time classes: `Form`, every control type, `Menu` and the
+ *  library. */
 export function wrenchLangClasses(): LangClass[] {
-  const controlLabels = new Set(CONTROL_TYPES.map((t) => t.label));
   const types = propTypes();
-  return wrenchClasses().map((cls) =>
-    modelClass(
-      cls,
-      controlLabels.has(cls.name)
-        ? [
-            {
-              name: "new",
-              kind: "constructor",
-              isStatic: true,
-              display: "new()",
-              description: `A new ${cls.name} with its default properties, on no form until added: this.add(it) puts it on the form.`,
-              returns: { className: cls.name },
-              definition: { kind: "declaration", className: cls.name, member: "new" },
-            },
-          ]
-        : [],
-      types.get(cls.name),
-    ),
-  );
+  return wrenchClasses().map((cls) => modelClass(cls, types.get(cls.name)));
 }
 
 /** `Forms`: each form of the project by its class name. */
@@ -163,6 +152,22 @@ function formDefinition(project: ProjectDoc, formId: string): Definition {
   const line = before.split("\n").length;
   const col = at - before.lastIndexOf("\n") + "class ".length;
   return { kind: "source", unit: formId, line, col };
+}
+
+/** The Event subclass a handler of `event` receives (Event.of_ and the
+ *  drag runtime in prelude.ts). */
+export function eventClass(event: string): string | null {
+  // Form_Load(arg) receives what showDialog(arg) passed, not an Event.
+  if (event === "Load") return null;
+  if (event === "KeyDown" || event === "KeyUp") return "KeyEvent";
+  if (event.startsWith("Mouse")) return "MouseEvent";
+  if (event.startsWith("Drag") || event === "Drop") return "DragEvent";
+  return "Event";
+}
+
+function eventTypeRef(event: string): TypeRef | null {
+  const className = eventClass(event);
+  return className ? { className } : null;
 }
 
 /** A Wrench project's LanguageProvider, over its current state (read on
@@ -223,6 +228,7 @@ export function wrenchLanguageProvider(project: () => ProjectDoc): LanguageProvi
         o.events.map((event) => ({
           name: handlerName(o.name, event),
           params: o.params?.[event] ?? [],
+          paramTypes: [eventTypeRef(event)],
           description: `The handler for ${o.name}'s ${event} event.`,
         })),
       );

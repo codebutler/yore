@@ -1,0 +1,28 @@
+sdk/gui/widgets/tool-palette.ts
+  s_df74095891a7ae::t_04a5f5f3915c53 20-29,31-35,38-39,41-47,95-104,114-115,117-119,135-147,171-175,191-200,209-214,224-228,230-232,244-258,307,322,326-363,443,445-447,450,453
+  s_df74095891a7ae::t_3d27f66f76ecdb 229
+js/apps/wrench/view.ts
+  s_df74095891a7ae::t_6ebc27386e7a56 470-472,491
+js/apps/burst/view.ts
+  s_df74095891a7ae::t_6ebc27386e7a56 152
+sdk/gui/widgets/tool-palette.test.ts
+  s_df74095891a7ae::t_512395f977f935 1-2,319-435
+js/apps/wrench/view.test.ts
+  s_df74095891a7ae::t_bb8ca4831a0cea 188-194
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "5f30f79e21b76ea8de7cc58e81bb2be5cde9a5c7",
+  "prompts": {},
+  "sessions": {
+    "s_df74095891a7ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a12016b7-d5e5-4498-aa21-3ad6ad01a628",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

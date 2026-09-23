@@ -1,0 +1,22 @@
+blog/2026-09-23-wrench-designer-reading-code.md
+  s_949749a676fd98::t_791d37f71c8396 31-32,34,111-112
+  s_949749a676fd98::t_d5c140d2d6f4d0 220-222
+js/apps/wrench/debug-model.test.ts
+  s_949749a676fd98::t_791d37f71c8396 15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "3596ab74eba4111aafae25260a599fbbf7cdc1d3",
+  "prompts": {},
+  "sessions": {
+    "s_949749a676fd98": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "466ecdf9-2600-4791-9bd4-3599ccf69455",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

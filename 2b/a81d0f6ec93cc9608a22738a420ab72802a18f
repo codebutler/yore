@@ -1,0 +1,22 @@
+blog/2026-09-23-generating-wren-bindings.md
+  s_baf365b654ef76::t_d16f39c6b58f44 14-15
+docs/superpowers/plans/2026-09-23-wren-bindings-generation.md
+  s_baf365b654ef76::t_d16f39c6b58f44 148,278
+  s_baf365b654ef76::t_0dc8e26387713d 52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "2ba81d0f6ec93cc9608a22738a420ab72802a18f",
+  "prompts": {},
+  "sessions": {
+    "s_baf365b654ef76": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6af31262-40c2-412e-833c-31269ba9e9b6",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

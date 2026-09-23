@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { KeyInput } from "../../platform/keyboard.ts";
-import type { RenderCommand } from "../../platform/renderer/types.ts";
+import type { RenderCommand, RenderSnapshot } from "../../platform/renderer/types.ts";
 import { RecordingRenderer, WidgetNode } from "../widget-kernel.ts";
 import { effect, signal } from "../reactive.ts";
 import { Tree, type TreeNode } from "./tree.ts";
@@ -709,4 +709,46 @@ test("a modified double-click selects instead of renaming", () => {
     tree.childNodes.some((r) => r.childNodes.some((c) => c.state.semantics.label === "Name")),
   ).toBe(true);
   mounted.dispose();
+});
+
+test("rows written from an app effect realize the current selection, not the previous one", () => {
+  // Wrench's Outline shape: one effect pushes nodes + selection. The rows'
+  // own `selected` effects run after the tree re-parents them, so the
+  // renderer must not re-apply a child snapshot taken before that.
+  for (const multiMode of [false, true]) {
+    const renderer = new RecordingRenderer();
+    const tree = new Tree().expanded(["a", "c"]);
+    if (multiMode) tree.multiSelect();
+    const mounted = new WidgetNode("column").append(tree).mount(renderer, "window");
+    const current = signal<readonly string[]>(["a1"]);
+    const stop = effect(() => {
+      const ids = current.get();
+      if (multiMode) tree.nodes(nodes).values(ids);
+      else tree.nodes(nodes).value(ids[0] ?? null);
+    });
+    const realized = new Map<RenderSnapshot["id"], boolean | undefined>();
+    const realize = (snapshot: RenderSnapshot): void => {
+      realized.set(snapshot.id, snapshot.state.semantics.selected);
+      for (const next of snapshot.children) realize(next);
+    };
+    const shown = () => {
+      mounted.flush();
+      for (const batch of renderer.batches.splice(0))
+        for (const patch of batch) {
+          if (patch.type === "semantics" && "selected" in patch.changes)
+            realized.set(patch.id, patch.changes.selected);
+          if (patch.type === "children") for (const next of patch.children) realize(next);
+        }
+      return tree.childNodes
+        .filter((row) => realized.get(row.id) === true)
+        .map((row) => row.state.semantics.label);
+    };
+    expect(shown()).toEqual(["A1"]);
+    current.set(multiMode ? ["b", "c1"] : ["b"]);
+    expect(shown()).toEqual(multiMode ? ["B", "C1"] : ["B"]);
+    current.set(["a2"]);
+    expect(shown()).toEqual(["A2"]);
+    stop();
+    mounted.dispose();
+  }
 });

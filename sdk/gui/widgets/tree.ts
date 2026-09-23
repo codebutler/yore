@@ -1,5 +1,6 @@
 // Retained Tree widget (#950).
 
+import { flagLog } from "../../platform/perf-debug.ts";
 import type { WidgetEventResponse } from "../../platform/renderer/types.ts";
 import {
   listNavigationIndex,
@@ -89,6 +90,10 @@ export function treeBranchIds(nodes: readonly TreeNode[]): string[] {
 
 type TreeDropTarget = string | null | undefined;
 type TreeInsertion = { row: string; edge: "before" | "after" } & TreeReorder;
+/** `localStorage["yore.tree.selectDebug"]="1"` traces a selection from the
+ *  app's values through the rows to the renderer's write (`[tree-select]`). */
+export const TREE_SELECT_DEBUG = "yore.tree.selectDebug";
+const dbg = (...values: unknown[]) => flagLog(TREE_SELECT_DEBUG, "tree-select", ...values);
 const NO_KEY_MODIFIERS = { shift: false, alt: false, ctrl: false, meta: false } as const;
 type KeyNavigationSample = Parameters<typeof listNavigationKey>[0];
 type TreeContext = { kind: "branch" | "leaf" | "root"; id: string; x: number; y: number };
@@ -171,6 +176,7 @@ class TreeRow extends Box {
         expanded: branch ? expanded : undefined,
       })
       .interactions({ drag: dnd });
+    if (this.#selected.get() !== selected) dbg("row", node.id, "selected ->", selected);
     this.#selected.set(selected);
     this.#twisty
       .name(branch ? (expanded ? "chevron-down" : "chevron-right") : "")
@@ -422,6 +428,7 @@ export class Tree extends Widget {
    *  itself — and no longer holds the focus row, the focus and anchor move
    *  to its last id so the next key continues from there. */
   values(ids: readonly string[]): this {
+    dbg("values()", ids.join(","));
     const proposed = this.#proposed;
     this.#proposed = null;
     const same = ids.length === this.#values.length && ids.every((id, i) => id === this.#values[i]);
@@ -446,6 +453,7 @@ export class Tree extends Widget {
     return this.own(
       effect(() => {
         const ids = source.get();
+        dbg("bound values fired", ids.join(","));
         untrack(() => this.values(ids));
       }),
     );
@@ -693,6 +701,7 @@ export class Tree extends Widget {
     this.#paintRing();
     this.#reveal(focus);
     this.#proposed = values;
+    dbg("propose", values.join(","), "focus", focus);
     const selection: TreeSelection = { values, focus, anchor };
     for (const callback of this.#selectionCallbacks) callback(selection);
   }

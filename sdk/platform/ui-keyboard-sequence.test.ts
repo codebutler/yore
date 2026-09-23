@@ -1,5 +1,10 @@
 import { expect, test } from "bun:test";
-import type { KeyInput, KeySequenceCancellationReason, KeySequenceRoute } from "./keyboard.ts";
+import type {
+  KeyInput,
+  KeySequenceCancellationReason,
+  KeySequenceRoute,
+  KeySequenceRouteLease,
+} from "./keyboard.ts";
 import { UiKeyboard } from "./ui-keyboard.ts";
 
 function key(
@@ -189,6 +194,293 @@ test("factory cancellation, unregistration, and disposal retire returned orphan 
     ]);
     expect(keyboard.activeSequenceCount).toBe(0);
   }
+});
+
+test("an exact route lease retires once and is inert after retirement or terminal completion", () => {
+  const keyboard = new UiKeyboard();
+  const leases = new Map<string, KeySequenceRouteLease>();
+  const deliveries: string[] = [];
+  const cancellations: string[] = [];
+  keyboard.pushRoute("owner", (identity, lease) => {
+    leases.set(identity.code, lease);
+    return route(
+      (event) => void deliveries.push(`${identity.code}:${event.kind}:${event.repeat}`),
+      (reason) => cancellations.push(`${identity.code}:${reason}`),
+    );
+  });
+
+  keyboard.dispatch(key("down", "KeyA"));
+  expect(leases.get("KeyA")?.current()).toBe(true);
+  leases.get("KeyA")?.retire();
+  leases.get("KeyA")?.retire();
+  expect(leases.get("KeyA")?.current()).toBe(false);
+  keyboard.dispatch(repeat("KeyA"));
+  keyboard.dispatch(key("up", "KeyA"));
+
+  keyboard.dispatch(key("down", "KeyB"));
+  keyboard.dispatch(key("up", "KeyB"));
+  expect(leases.get("KeyB")?.current()).toBe(false);
+  leases.get("KeyB")?.retire();
+
+  expect(deliveries).toEqual(["KeyA:down:false", "KeyB:down:false", "KeyB:up:false"]);
+  expect(cancellations).toEqual(["KeyA:route-invalidated"]);
+  expect(keyboard.activeSequenceCount).toBe(0);
+});
+
+test("retirement during the initial factory cancels its orphan and never discovers a lower route", () => {
+  const keyboard = new UiKeyboard();
+  const calls: string[] = [];
+  let lowerFactories = 0;
+  keyboard.pushRoute("lower", () => {
+    lowerFactories += 1;
+    return route((event) => void calls.push(`lower:${event.kind}`));
+  });
+  keyboard.pushRoute("retired factory", (_identity, lease) => {
+    expect(lease.current()).toBe(true);
+    lease.retire();
+    lease.retire();
+    expect(lease.current()).toBe(false);
+    return route(
+      (event) => void calls.push(`retired:${event.kind}`),
+      (reason) => calls.push(`retired:cancel:${reason}`),
+    );
+  });
+
+  keyboard.dispatch(key("down"));
+  keyboard.pushRoute("late shortcut", () => route(() => void calls.push("late")));
+  keyboard.dispatch(repeat());
+  keyboard.dispatch(key("up"));
+
+  expect(calls).toEqual(["retired:cancel:route-invalidated"]);
+  expect(lowerFactories).toBe(0);
+  expect(keyboard.activeSequenceCount).toBe(0);
+});
+
+test("retirement during initial delivery closes the chain without shortcut fallthrough", () => {
+  const keyboard = new UiKeyboard();
+  const calls: string[] = [];
+  let lowerFactories = 0;
+  keyboard.pushRoute("lower", () => {
+    lowerFactories += 1;
+    return route(() => void calls.push("lower"));
+  });
+  keyboard.pushRoute("retiring owner", (_identity, lease) =>
+    route(
+      (event) => {
+        calls.push(`owner:${event.kind}`);
+        lease.retire();
+      },
+      (reason) => calls.push(`owner:cancel:${reason}`),
+    ),
+  );
+
+  keyboard.dispatch(key("down"));
+  keyboard.dispatch(repeat());
+  keyboard.dispatch(key("up"));
+
+  expect(calls).toEqual(["owner:down", "owner:cancel:route-invalidated"]);
+  expect(lowerFactories).toBe(0);
+});
+
+test("repeat retirement preserves only peer routes captured by the original down", () => {
+  const keyboard = new UiKeyboard();
+  const calls: string[] = [];
+  keyboard.pushRoute("lower", () =>
+    route((event) => void calls.push(`lower:${event.kind}:${event.repeat}`)),
+  );
+  keyboard.pushRoute("upper", (_identity, lease) =>
+    route(
+      (event) => {
+        calls.push(`upper:${event.kind}:${event.repeat}`);
+        if (event.repeat) lease.retire();
+      },
+      (reason) => calls.push(`upper:cancel:${reason}`),
+    ),
+  );
+
+  keyboard.dispatch(key("down"));
+  keyboard.pushRoute("unvisited late", () => route(() => void calls.push("late")));
+  keyboard.dispatch(repeat());
+  keyboard.dispatch(key("up"));
+
+  expect(calls).toEqual([
+    "upper:down:false",
+    "lower:down:false",
+    "upper:down:true",
+    "upper:cancel:route-invalidated",
+    "lower:down:true",
+    "lower:up:false",
+  ]);
+});
+
+test("disposing an already retired registration does not cancel its captured peer routes", () => {
+  const keyboard = new UiKeyboard();
+  const calls: string[] = [];
+  let upperLease: KeySequenceRouteLease | undefined;
+  keyboard.pushRoute("lower", () =>
+    route((event) => void calls.push(`lower:${event.kind}:${event.repeat}`)),
+  );
+  const removeUpper = keyboard.pushRoute("upper", (_identity, lease) => {
+    upperLease = lease;
+    return route(
+      (event) => void calls.push(`upper:${event.kind}:${event.repeat}`),
+      (reason) => calls.push(`upper:cancel:${reason}`),
+    );
+  });
+
+  keyboard.dispatch(key("down"));
+  upperLease?.retire();
+  removeUpper();
+  keyboard.dispatch(repeat());
+  keyboard.dispatch(key("up"));
+
+  expect(calls).toEqual([
+    "upper:down:false",
+    "lower:down:false",
+    "upper:cancel:route-invalidated",
+    "lower:down:true",
+    "lower:up:false",
+  ]);
+});
+
+test("terminal retirement is cancellation, not completion, and preserves captured peers", () => {
+  const keyboard = new UiKeyboard();
+  const calls: string[] = [];
+  let upperLease: KeySequenceRouteLease | undefined;
+  keyboard.pushRoute("lower", () => route((event) => void calls.push(`lower:${event.kind}`)));
+  keyboard.pushRoute("upper", (_identity, lease) => {
+    upperLease = lease;
+    return route(
+      (event) => {
+        calls.push(`upper:${event.kind}`);
+        if (event.kind === "up") lease.retire();
+      },
+      (reason) => calls.push(`upper:cancel:${reason}`),
+    );
+  });
+
+  keyboard.dispatch(key("down"));
+  keyboard.dispatch(key("up"));
+  upperLease?.retire();
+
+  expect(calls).toEqual([
+    "upper:down",
+    "lower:down",
+    "upper:up",
+    "upper:cancel:route-invalidated",
+    "lower:up",
+  ]);
+  expect(upperLease?.current()).toBe(false);
+  expect(keyboard.activeSequenceCount).toBe(0);
+});
+
+test("a provisional orphan cancellation error stays primary while prior routes are cleaned", () => {
+  const keyboard = new UiKeyboard();
+  const orphanFailure = new Error("orphan cancellation failed");
+  const priorCleanupFailure = new Error("prior cleanup failed");
+  const cancellations: string[] = [];
+  keyboard.pushRoute("invalidating factory", (_identity, lease) => {
+    lease.retire();
+    return route(
+      () => {},
+      (reason) => {
+        cancellations.push(`orphan:${reason}`);
+        throw orphanFailure;
+      },
+    );
+  });
+  keyboard.pushRoute("prior route", () =>
+    route(
+      () => {},
+      (reason) => {
+        cancellations.push(`prior:${reason}`);
+        throw priorCleanupFailure;
+      },
+    ),
+  );
+
+  let thrown: unknown;
+  try {
+    keyboard.dispatch(key("down"));
+  } catch (error) {
+    thrown = error;
+  }
+  expect(thrown).toBeInstanceOf(AggregateError);
+  expect((thrown as AggregateError).errors).toEqual([orphanFailure, priorCleanupFailure]);
+  expect(cancellations).toEqual(["orphan:route-invalidated", "prior:delivery-failed"]);
+  expect(keyboard.activeSequenceCount).toBe(0);
+});
+
+test("throwing retirement may create a replacement without letting the stale lease affect it", () => {
+  const keyboard = new UiKeyboard();
+  const failure = new Error("old retirement failed");
+  const leases: KeySequenceRouteLease[] = [];
+  const calls: string[] = [];
+  let token = 0;
+  keyboard.pushRoute("owner", (_identity, lease) => {
+    const currentToken = ++token;
+    leases.push(lease);
+    return route(
+      (event) => void calls.push(`${currentToken}:${event.kind}:${event.repeat}`),
+      (reason) => {
+        calls.push(`${currentToken}:cancel:${reason}`);
+        if (currentToken === 1) {
+          keyboard.dispatch(key("down"));
+          throw failure;
+        }
+      },
+    );
+  });
+
+  keyboard.dispatch(key("down"));
+  expect(() => leases[0].retire()).toThrow(failure);
+  expect(leases[0].current()).toBe(false);
+  expect(leases[1].current()).toBe(true);
+  leases[0].retire();
+  keyboard.dispatch(repeat());
+  keyboard.dispatch(key("up"));
+
+  expect(calls).toEqual([
+    "1:down:false",
+    "1:cancel:route-invalidated",
+    "2:down:false",
+    "2:down:true",
+    "2:up:false",
+  ]);
+  expect(leases[1].current()).toBe(false);
+});
+
+test("one route retirement is isolated from another live sequence and bulk cancellation", () => {
+  const keyboard = new UiKeyboard();
+  const leases = new Map<string, KeySequenceRouteLease>();
+  const cancellations: string[] = [];
+  keyboard.pushRoute("owner", (identity, lease) => {
+    leases.set(identity.code, lease);
+    return route(
+      () => {},
+      (reason) => {
+        expect(lease.current()).toBe(false);
+        cancellations.push(`${identity.code}:${reason}`);
+        if (identity.code === "KeyB") keyboard.dispatch(key("down", "KeyC"));
+      },
+    );
+  });
+  keyboard.dispatch(key("down", "KeyA"));
+  keyboard.dispatch(key("down", "KeyB"));
+
+  leases.get("KeyA")?.retire();
+  expect(leases.get("KeyA")?.current()).toBe(false);
+  expect(leases.get("KeyB")?.current()).toBe(true);
+  keyboard.cancelSequences();
+
+  expect(cancellations).toEqual(["KeyA:route-invalidated", "KeyB:host-cancelled"]);
+  expect(leases.get("KeyA")?.current()).toBe(false);
+  expect(leases.get("KeyB")?.current()).toBe(false);
+  expect(leases.get("KeyC")?.current()).toBe(true);
+  leases.get("KeyA")?.retire();
+  leases.get("KeyB")?.retire();
+  keyboard.dispatch(key("up", "KeyC"));
+  expect(keyboard.activeSequenceCount).toBe(0);
 });
 
 test("a factory-created replacement owns the code before the old orphan returns", () => {

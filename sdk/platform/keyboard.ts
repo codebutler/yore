@@ -41,7 +41,8 @@ export type KeySequenceCancellationReason =
   | "registration-disposed"
   | "replaced"
   | "delivery-failed"
-  | "terminal-blocked";
+  | "terminal-blocked"
+  | "route-invalidated";
 export interface KeySequenceIdentity {
   readonly code: string;
   readonly key: string;
@@ -52,7 +53,17 @@ export interface KeySequenceRoute {
   deliver(event: KeyInput): boolean | void;
   cancel(reason: KeySequenceCancellationReason): void;
 }
-export type KeySequenceRouteFactory = (identity: KeySequenceIdentity) => KeySequenceRoute;
+/** Exact lifetime of one route returned by one sequence factory invocation. */
+export interface KeySequenceRouteLease {
+  /** Whether this exact route may still receive a sample. */
+  current(): boolean;
+  /** Retire only this route; already captured peer routes remain owned by the sequence. */
+  retire(): void;
+}
+export type KeySequenceRouteFactory = (
+  identity: KeySequenceIdentity,
+  lease: KeySequenceRouteLease,
+) => KeySequenceRoute;
 export interface KeyboardRegistrationOptions {
   readonly tier?: KeyboardTier;
 }

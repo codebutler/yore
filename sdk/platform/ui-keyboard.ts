@@ -8,6 +8,7 @@ import type {
   KeySequenceIdentity,
   KeySequenceRoute,
   KeySequenceRouteFactory,
+  KeySequenceRouteLease,
 } from "./keyboard.ts";
 
 interface Registration {
@@ -16,12 +17,13 @@ interface Registration {
   active: boolean;
 }
 
-type RouteState = "live" | "completed" | "retiring" | "retired";
+type RouteState = "provisional" | "live" | "completed" | "retiring" | "retired";
 
 interface RouteRecord {
   readonly registration: Registration;
-  readonly route: KeySequenceRoute;
+  route?: KeySequenceRoute;
   state: RouteState;
+  retirementReason?: KeySequenceCancellationReason;
 }
 
 type SequenceState = "provisional" | "routable" | "terminal" | "cancelled" | "retired";
@@ -30,13 +32,13 @@ interface KeySequence {
   readonly routeKey: string;
   readonly identity: KeySequenceIdentity;
   readonly routes: RouteRecord[];
-  pendingRegistration?: Registration;
   state: SequenceState;
   retirementReason?: KeySequenceCancellationReason;
 }
 
 interface Retirement {
   readonly record: RouteRecord;
+  readonly route: KeySequenceRoute;
   readonly reason: KeySequenceCancellationReason;
 }
 
@@ -144,8 +146,11 @@ export class UiKeyboard {
       if (index >= 0) handlers.splice(index, 1);
       const failures = this.#cancelMatching(
         (sequence) =>
-          sequence.pendingRegistration === entry ||
-          sequence.routes.some((record) => record.registration === entry),
+          sequence.routes.some(
+            (record) =>
+              record.registration === entry &&
+              (record.state === "provisional" || record.state === "live"),
+          ),
         "registration-disposed",
       );
       if (failures.length)
@@ -193,25 +198,42 @@ export class UiKeyboard {
       for (const registration of snapshot) {
         if (!this.#current(sequence)) break;
         if (!registration.active) continue;
-        sequence.pendingRegistration = registration;
+        const record: RouteRecord = {
+          registration,
+          state: "provisional",
+        };
+        sequence.routes.push(record);
+        const lease = this.#lease(sequence, record);
         let route: KeySequenceRoute;
         try {
-          route = registration.factory(sequence.identity);
-        } finally {
-          if (sequence.pendingRegistration === registration)
-            sequence.pendingRegistration = undefined;
+          route = registration.factory(sequence.identity, lease);
+        } catch (error) {
+          if (record.state === "provisional" || (record.state === "retiring" && !record.route)) {
+            record.state = "retired";
+          }
+          throw error;
         }
-        if (!this.#current(sequence) || !registration.active) {
-          const reason = this.#orphanReason(sequence, registration);
-          const failures = this.#retireOrphan(route, reason);
+        record.route = route;
+        if (record.state === "provisional" && (!this.#current(sequence) || !registration.active)) {
+          record.state = "retiring";
+          record.retirementReason = this.#orphanReason(sequence, registration);
+        }
+        if (record.state === "retiring") {
+          const failures = this.#finishRetirements([
+            {
+              record,
+              route,
+              reason: record.retirementReason ?? this.#orphanReason(sequence, registration),
+            },
+          ]);
           if (failures.length) throw failures[0];
-          continue;
+          break;
         }
 
-        const record: RouteRecord = { registration, route, state: "live" };
-        sequence.routes.push(record);
+        record.state = "live";
         this.#deliverRecord(record, state.sample, false);
-        if (!this.#current(sequence) || state.stopped()) break;
+        // Initial invalidation closes this captured chain. It must not discover a lower shortcut.
+        if (record.state !== "live" || !this.#current(sequence) || state.stopped()) break;
       }
       if (this.#current(sequence) && sequence.state === "provisional") sequence.state = "routable";
       return state.result();
@@ -281,7 +303,9 @@ export class UiKeyboard {
   }
 
   #deliverRecord(record: RouteRecord, event: KeyInput, terminal: boolean): boolean | void {
-    const handled = record.route.deliver(event);
+    const route = record.route;
+    if (!route) throw new Error("Cannot deliver an unattached keyboard route");
+    const handled = route.deliver(event);
     if (terminal && record.state === "live") record.state = "completed";
     if (handled === true) event.consume();
     return handled;
@@ -333,6 +357,34 @@ export class UiKeyboard {
     return !this.#disposed && this.#sequences.has(sequence) && sequence.state === "terminal";
   }
 
+  #lease(sequence: KeySequence, record: RouteRecord): KeySequenceRouteLease {
+    return Object.freeze({
+      current: () => this.#routeCurrent(sequence, record),
+      retire: () => {
+        if (!this.#routeCurrent(sequence, record)) return;
+        record.state = "retiring";
+        record.retirementReason = "route-invalidated";
+        if (!record.route) return;
+        const failures = this.#finishRetirements([
+          { record, route: record.route, reason: "route-invalidated" },
+        ]);
+        if (failures.length) throw failures[0];
+      },
+    });
+  }
+
+  #routeCurrent(sequence: KeySequence, record: RouteRecord): boolean {
+    return (
+      !this.#disposed &&
+      this.#sequences.has(sequence) &&
+      sequence.routes.includes(record) &&
+      (sequence.state === "provisional" ||
+        sequence.state === "routable" ||
+        sequence.state === "terminal") &&
+      (record.state === "provisional" || record.state === "live")
+    );
+  }
+
   #orphanReason(sequence: KeySequence, registration: Registration): KeySequenceCancellationReason {
     if (this.#disposed) return "keyboard-disposed";
     if (!registration.active) return "registration-disposed";
@@ -364,9 +416,10 @@ export class UiKeyboard {
       if (this.#routes.get(sequence.routeKey) === sequence) this.#routes.delete(sequence.routeKey);
       this.#sequences.delete(sequence);
       for (const record of sequence.routes) {
-        if (record.state !== "live") continue;
+        if (record.state !== "provisional" && record.state !== "live") continue;
         record.state = "retiring";
-        retirements.push({ record, reason });
+        record.retirementReason = reason;
+        if (record.route) retirements.push({ record, route: record.route, reason });
       }
     }
     return this.#finishRetirements(retirements);
@@ -379,28 +432,20 @@ export class UiKeyboard {
     this.#sequences.delete(sequence);
     const retirements: Retirement[] = [];
     for (const record of sequence.routes) {
-      if (record.state !== "live") continue;
+      if (record.state !== "provisional" && record.state !== "live") continue;
       record.state = "retiring";
-      retirements.push({ record, reason });
+      record.retirementReason = reason;
+      if (record.route) retirements.push({ record, route: record.route, reason });
     }
     return this.#finishRetirements(retirements);
   }
 
-  #retireOrphan(route: KeySequenceRoute, reason: KeySequenceCancellationReason): unknown[] {
-    const orphan: RouteRecord = {
-      registration: { name: "orphan", factory: () => route, active: false },
-      route,
-      state: "retiring",
-    };
-    return this.#finishRetirements([{ record: orphan, reason }]);
-  }
-
   #finishRetirements(retirements: readonly Retirement[]): unknown[] {
     const failures: unknown[] = [];
-    for (const { record, reason } of retirements) {
+    for (const { record, route, reason } of retirements) {
       if (record.state !== "retiring") continue;
       try {
-        record.route.cancel(reason);
+        route.cancel(reason);
       } catch (error) {
         failures.push(error);
       } finally {
@@ -415,6 +460,10 @@ export class UiKeyboard {
     this.#sequences.delete(sequence);
     for (const record of sequence.routes) {
       if (record.state === "completed") record.state = "retired";
+      if (record.state === "provisional") {
+        record.state = "retiring";
+        record.retirementReason = sequence.retirementReason ?? "terminal-blocked";
+      }
     }
   }
 }

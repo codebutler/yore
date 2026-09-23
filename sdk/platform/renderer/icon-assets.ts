@@ -12,6 +12,8 @@ export const ICON_ASSETS = {
   "pin-sideways": "img/icons/yore/pin-sideways.svg",
   // The down-arrow a menu-opening toolbar button draws in its corner.
   "menu-caret": "img/icons/yore/menu-caret.svg",
+  // A toolbar's » overflow button.
+  overflow: "img/icons/yore/overflow.svg",
   hdd: "img/icons/yore/hdd.svg",
   "snap-left": "img/icons/yore/snap-left.svg",
   "snap-right": "img/icons/yore/snap-right.svg",

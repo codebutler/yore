@@ -13,12 +13,14 @@ import type { Widget } from "./widget.ts";
 // 24px buttons, 1px separators, and a hidden or held widget taking no room.
 class RowRenderer extends RecordingRenderer {
   width = 400;
+  measures = 0;
   toolbar: Toolbar | null = null;
   override command(
     tree: Parameters<RecordingRenderer["command"]>[0],
     command: Parameters<RecordingRenderer["command"]>[1],
   ) {
     if (command.type === "measure" && this.toolbar) {
+      this.measures += 1;
       const rect = this.#rect(command.id);
       if (rect)
         return {
@@ -179,4 +181,20 @@ test("a menu makes a tool button a popup button; its row is a submenu", async ()
   expect(items.map((item) => item.label)).toEqual(["End", "Restart"]);
   // A plain button is not one.
   expect(new ToolButton().icon("play").state.semantics.hasPopup).toBeUndefined();
+});
+
+test("a child resize that changes nothing the app shows does not reflow", () => {
+  // The reflow's own moves resize children; those events bubble to the
+  // toolbar. Reflowing on them again looped forever in a real browser.
+  const s = setup(100);
+  s.resize(100);
+  const measures = () => s.renderer.measures;
+  const before = measures();
+  s.renderer.emit({ type: "resize", id: s.buttons[0].id, width: 0, height: 0 });
+  s.renderer.emit({ type: "resize", id: s.toolbar.id, width: 100, height: 37 });
+  expect(measures()).toBe(before);
+  // The app showing a child does reflow.
+  s.running.set(true);
+  s.renderer.emit({ type: "resize", id: s.debug.id, width: 24, height: 22 });
+  expect(measures()).toBeGreaterThan(before);
 });

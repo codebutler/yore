@@ -1169,9 +1169,11 @@ const ICONS_CSS = `
   -webkit-mask: url(../${ICON_ASSETS[MENU_CARET.icon]}) center/contain no-repeat;
   pointer-events: none;
 }
+/* !important: the icon face's transparent background/border are authored
+   inline (ToolButton.icon()), as the disabled-icon rule also overrides. */
 [data-yore-recipe="tool-button"][aria-haspopup="menu"][aria-expanded="true"] {
-  background: rgb(var(--c-accent) / 0.22);
-  border-color: rgb(var(--c-accent) / 0.7);
+  background: rgb(var(--c-accent) / 0.22) !important;
+  border-color: rgb(var(--c-accent) / 0.7) !important;
 }
 
 ${Object.entries(ICON_ASSETS)

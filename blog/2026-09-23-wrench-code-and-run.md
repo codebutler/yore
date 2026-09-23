@@ -130,7 +130,7 @@ raw strings, nested block comments) and a brace walk that never throws on
 half-typed code. The shared `CodeEditor` needed two closed-value additions —
 `separators(lines)` and `setSelection({ line, col })` — and the shared
 `Console` learned that an entry may carry a `link` and report clicks. Each
-landed in its own commit, and Scribe, Text and Brush compare at zero
+landed in its own commit, and Scribe, Burst and Brush compare at zero
 differing pixels against the base branch.
 
 Completion comes from the same specs as everything else, so `Text1.` lists

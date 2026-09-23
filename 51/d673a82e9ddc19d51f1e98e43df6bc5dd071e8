@@ -1,0 +1,36 @@
+sdk/gui/environment-overlays.test.ts
+  s_8b3de3bc9292e2::t_3d08bc6244139c 27-28,50,52,98,106,127,132,152,210,214
+sdk/platform/ui-environment.test.ts
+  s_8b3de3bc9292e2::t_3d08bc6244139c 138,141,145,175,177-189,193,215-231,233-243
+  s_8b3de3bc9292e2::t_87d097beff0eb5 176,190-192,194-214,232,244
+  s_8b3de3bc9292e2::t_bf43078cf1364a 245-252
+  s_8b3de3bc9292e2::t_f0497fc50d5d58 253-254
+sdk/platform/ui-keyboard.ts
+  s_8b3de3bc9292e2::t_e2e5691a1eb13a 4,9-13,36-37,39,43-46,54-55,66,68
+sdk/platform/renderer/browser-ui-services.test.ts
+  s_8b3de3bc9292e2::t_3d08bc6244139c 1-38
+sdk/platform/keyboard.ts
+  s_8b3de3bc9292e2::t_e2e5691a1eb13a 30-35
+sdk/platform/renderer/browser-ui-services.ts
+  s_8b3de3bc9292e2::t_2be66725d0b6b1 10-13,82
+  s_8b3de3bc9292e2::t_e2e5691a1eb13a 2,7,9,15-28,83-85,94-97
+  s_8b3de3bc9292e2::t_230e104747e859 14
+sdk/platform/ui-environment.ts
+  s_8b3de3bc9292e2::t_e2e5691a1eb13a 2,37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "51d673a82e9ddc19d51f1e98e43df6bc5dd071e8",
+  "prompts": {},
+  "sessions": {
+    "s_8b3de3bc9292e2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0bcb2-3161-7501-a7b0-66bb72f6cc40",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

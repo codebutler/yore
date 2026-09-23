@@ -22,7 +22,7 @@ export const manifest = {
   // The run-time object model as data, for Help's Wren ▸ Wrench Object Model
   // pages — the same description the prelude, completion and the Object
   // Browser read.
-  objectModel: () => import("./object-model.ts").then((m) => m.wrenchClasses()),
+  objectModel: () => import("../../wrench-runtime/object-model.ts").then((m) => m.wrenchClasses()),
 
   verbs: {
     new: {

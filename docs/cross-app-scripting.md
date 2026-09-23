@@ -1222,6 +1222,17 @@ stamp `droplet:<stem>`, which is what routes double-click to Run instead
 of the editor). Droplet tiles are drop targets — each dropped path
 dispatches `Main.onOpen(path)`.
 
+*Update (Wrench F10):* a droplet is a Wren script **or** a Wrench project.
+`restoreDroplets()` registers `.wren` and `.wrench` files in the folder
+through the same path (`dropletRegistration` in `droplet-manifest.ts`); the
+folder watch and the removal path (the file leaving the folder) are shared.
+A `.wrench` droplet is a *made app*, written by Wrench's **Make App**: its
+record carries `icon`, `startMenu` and `madeFrom` (the project it was made
+from); it registers with category `app` (a top-level Start-menu entry, at
+`/Apps/<Name>.app`) unless Make App was told otherwise, and launches through
+`js/wrench-runtime/made-app.ts` into its startup form with no IDE and no
+debugger. `.wren` droplets are unchanged.
+
 ### Folder actions
 
 **Shipped** (issue #61) as `js/wren/stdlib/folder-action.wren`:

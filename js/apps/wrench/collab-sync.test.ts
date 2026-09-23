@@ -5,7 +5,7 @@ import { describe, expect, test } from "bun:test";
 import { Y } from "../../../vendor/yjs/yjs.mjs";
 import { bindProjectSync } from "./collab-sync.ts";
 import { formTypes, readProject, writeProject } from "./collab-model.ts";
-import { blankProject, type ProjectDoc } from "./project-model.ts";
+import { blankProject, type ProjectDoc } from "../../wrench-runtime/project-model.ts";
 import { createProjectStore, type ProjectStore } from "./project-store.ts";
 import type { WrenchStore } from "./store.ts";
 

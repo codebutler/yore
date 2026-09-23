@@ -32,7 +32,7 @@ import {
   repairMerge,
   writeProject,
 } from "./collab-model.ts";
-import { shareProject, type ProjectDoc } from "./project-model.ts";
+import { shareProject, type ProjectDoc } from "../../wrench-runtime/project-model.ts";
 import type { ProjectStore } from "./project-store.ts";
 
 export interface ProjectSync {

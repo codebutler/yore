@@ -1,0 +1,51 @@
+js/wren/vm-worker.ts
+  s_430deec5eaf7d1::t_da5ca18e284a49 72
+  s_430deec5eaf7d1::t_19efd4eabeee1e 66-67,69,71
+js/wren/debug-protocol.ts
+  s_430deec5eaf7d1::t_03895877d4be1e 10-16,23-25,42-44,46,53,62-76,79-146,160-161
+js/wren/main.ts
+  s_430deec5eaf7d1::t_da5ca18e284a49 58-59,231-239
+  s_430deec5eaf7d1::t_19efd4eabeee1e 3-9,52-53,56-57,102-108,230
+js/wren/worker-protocol.ts
+  s_430deec5eaf7d1::t_19efd4eabeee1e 3,12-13,29-31
+  s_430deec5eaf7d1::t_da5ca18e284a49 14
+js/wren/debug-engine.ts
+  s_430deec5eaf7d1::t_14f1dbff13bc47 178-180,209-210,238-240
+  s_430deec5eaf7d1::t_da5ca18e284a49 56,125,133
+  s_430deec5eaf7d1::t_ba1a469b1a6faf 1-3,9-13,16,19,21,23-26,30-31,33,35-36,49-55,57-60,63,66-72,80,82-84,90-117,122,124,129-131,143-151,156-158,174-177,181-208,211-237,241-260,281-299,303-328
+js/wren/types.ts
+  s_430deec5eaf7d1::t_da5ca18e284a49 224-227
+  s_430deec5eaf7d1::t_907db6d959ca34 30-31
+  s_430deec5eaf7d1::t_fb3da86fe43e4c 1-16,71,75-83,160-161,163-165,179-205
+js/wren/worker-client.ts
+  s_430deec5eaf7d1::t_fbfb8588c4a640 4,6,9,11-12,14-15,20,60,62-63,87,152-158,172-173,179-222,229-271,319
+  s_430deec5eaf7d1::t_14f1dbff13bc47 64,174-178
+  s_430deec5eaf7d1::t_da5ca18e284a49 32,320
+js/wren/index.ts
+  s_430deec5eaf7d1::t_da5ca18e284a49 139
+  s_430deec5eaf7d1::t_b0edb623e7917e 29,31-32,47,163-171,194-198,209-212,217-219
+js/wren/debug-stopped.test.ts
+  s_430deec5eaf7d1::t_1690ffaf275121 71-78,109,128,132,322,353
+  s_430deec5eaf7d1::t_4f2815ee9c0003 1-70,79-108,110-127,129-131,133-256,262-293,297-321,323-352,354-356,361-369
+  s_430deec5eaf7d1::t_14f1dbff13bc47 257-261,294-296,357-360
+vendor/wren/build.sh
+  s_430deec5eaf7d1::t_37efa475465f3d 72
+vendor/wren/wren_host.c
+  s_430deec5eaf7d1::t_c104a2c78cecaa 69-89,95,111-112,214,238,259,271,273-275,279-286,288,329-358,390-397,552-563,565,572,574-575,603-784
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "3c6e9eeccfeb92cd03f73d1fff7c4793d1bde0aa",
+  "prompts": {},
+  "sessions": {
+    "s_430deec5eaf7d1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "859db5f8-ebfd-422d-8c0c-7aa5fc4028a1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -49,10 +49,16 @@ events for as long as it runs just subscribes and returns.
 Putting an item back from the Trash sends `vfs.itemAdded` with the path it
 was restored to.
 
-Some apps publish events of their own, such as `mail.received` or
-`buzz.text`; the [Scripting Reference](help://scripting-ref) lists them with
-their payloads. For watching one folder,
-[FolderAction](help://wren:desktop:FolderAction) is simpler.
+Some apps publish events of their own, such as `mail.received`, `buzz.text`
+or `yore.tasks.changed`; the [Scripting Reference](help://scripting-ref) lists
+them with their payloads, and any script can subscribe to them by that name.
+For watching one folder, [FolderAction](help://wren:desktop:FolderAction) is
+simpler.
+
+```wren
+Bus.on("yore.tasks.changed", Fn.new {|e| System.print("tasks: %(e["kind"])") })
+System.print("listening") //> listening
+```
 
 **Your own topics.** Any other name that doesn't start with `yore.` is free
 for scripts to use, and every running script shares them. Start yours with
@@ -67,13 +73,18 @@ returns the subscription's id, a [Num](help://wren:core:Num). Keep the id to
 stop listening with `Bus.off`. `fn` takes one parameter, the payload.
 
 `topic` must be a [String](help://wren:core:String). A topic starting with
-`yore.` belongs to the desktop's internals and aborts with
-`UNKNOWN_TOPIC`.
+`yore.` belongs to the desktop's internals and aborts with `UNKNOWN_TOPIC`,
+unless an app declares it as one of its events (see above).
 
 ```wren
 Bus.on("window.opened", Fn.new {|w|
   System.print("%(w["app"]) opened %(w["label"])")
 })
+```
+
+```wren
+var err = Fiber.new { Bus.on("yore.window.closed", Fn.new {|w| }) }.try()
+System.print(err) //> UNKNOWN_TOPIC: no public topic "yore.window.closed"
 ```
 
 An error inside a handler is reported like any other script error; the

@@ -57,15 +57,22 @@ export const PUBLIC_TOPICS = {
 };
 
 // Subscription gate. Returns true for:
-//   - Curated public system/app events (PUBLIC_TOPICS keys)
+//   - Curated public system events (PUBLIC_TOPICS keys)
+//   - Events an app declares in its manifest `events:` block, whatever
+//     their topic name. Some keep an existing internal name
+//     (`yore.tasks.changed`); declaring it is what makes it script API
+//     (docs/cross-app-scripting.md §16(3): "Apps add their own via
+//     `events:`"), and the bridge sanitizes every payload.
 //   - Any non-`yore.`-prefixed topic name (the script-public namespace —
 //     scripts use this for script-to-script messaging)
-// Returns false for `yore.*` (internal topics with JS-only payloads that
-// can wedge the close-flow control path if a script subscriber throws).
+// Returns false for every other `yore.*` topic (internal topics with
+// JS-only payloads that can wedge the close-flow control path if a
+// script subscriber throws).
 export function isPublicTopic(topic: string) {
   if (typeof topic !== "string" || !topic) return false;
   if (Object.prototype.hasOwnProperty.call(PUBLIC_TOPICS, topic)) return true;
-  return !topic.startsWith("yore.");
+  if (!topic.startsWith("yore.")) return true;
+  return listOwnedTopics(APPS).has(topic);
 }
 
 // True when scripts are forbidden from emitting on this topic. Per

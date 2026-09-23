@@ -566,3 +566,27 @@ test("editorHistory adapts an editor's own named stack", () => {
   h.jumpTo(0);
   expect(h.timeline().position).toBe(3);
 });
+
+test("a no-op commit between record() and the mutation keeps the pending step", () => {
+  const { box, h } = model("a");
+  h.sync();
+  h.record("Restore");
+  h.commit(); // e.g. an editor flush that changed nothing
+  box.v = "restored";
+  h.commit(); // the real mutation's save funnel
+  expect(labels(h)).toEqual(["Restore"]);
+});
+
+test("a bare clear() of real steps still reports a reset; a reason replaces it", () => {
+  const { box, h } = model("a");
+  h.clear(); // nothing to clear — no reset
+  expect(h.timeline().reset).toBeNull();
+  h.record("One");
+  box.v = "b";
+  h.clear("Resize canvas");
+  expect(h.timeline().reset?.label).toBe("Resize canvas");
+  h.record("Two");
+  box.v = "c";
+  h.clear();
+  expect(h.timeline().reset?.label).toBe("Open");
+});

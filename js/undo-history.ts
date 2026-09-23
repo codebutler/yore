@@ -44,6 +44,7 @@
 // clear(reason) records why the steps start over.
 
 import {
+  HISTORY_START_LABEL,
   UNLABELED_HISTORY_STEP,
   historyLabelParts,
   type HistoryLabel,
@@ -142,6 +143,7 @@ export function createHistory<S>(
   let recorded = false;
   let reset: HistoryTimelineStep | null = null;
   let dropped = 0;
+  let startedAt = Date.now();
   const listeners = new Set<() => void>();
   let lastEnabled: boolean | null = null;
 
@@ -270,17 +272,19 @@ export function createHistory<S>(
       if (!isEnabled() || restoringDepth) return;
       prime();
       const cur = snapshot();
-      if (recorded) {
-        recorded = false;
-        last = cur;
-        return;
-      }
       if (last === undefined) {
         last = cur;
         lastAt = Date.now();
+        recorded = false;
         return;
       }
+      // Nothing changed: keep any pending record() for the real mutation.
       if (eq(cur, last)) {
+        last = cur;
+        return;
+      }
+      if (recorded) {
+        recorded = false;
         last = cur;
         return;
       }
@@ -348,6 +352,7 @@ export function createHistory<S>(
         enabled: isEnabled(),
         reset,
         dropped,
+        startedAt,
       };
     },
     subscribe(fn: () => void) {
@@ -370,7 +375,10 @@ export function createHistory<S>(
       pendingLabel = null;
       recorded = false;
       dropped = 0;
-      const parts = historyLabelParts(reason);
+      if (hadSteps || reason) startedAt = Date.now();
+      // The reason stays where the steps now start until the next clear. A
+      // bare clear of real steps still says the history started over.
+      const parts = historyLabelParts(reason) ?? (hadSteps ? { label: HISTORY_START_LABEL } : null);
       if (parts) reset = timelineStep(makeEntry(null, parts));
       if (hadSteps || parts) notify();
     },
@@ -436,6 +444,7 @@ export interface EditorHistorySource {
  */
 export function editorHistory(source: EditorHistorySource, enabled: () => boolean = () => true) {
   const listeners = new Set<() => void>();
+  const startedAt = Date.now();
   const changed = () => {
     for (const fn of Array.from(listeners)) fn();
   };
@@ -462,6 +471,7 @@ export function editorHistory(source: EditorHistorySource, enabled: () => boolea
         enabled: enabled(),
         reset: null,
         dropped: 0,
+        startedAt,
       };
     },
     // The editor has no jump, so walk it: each undo()/redo() is one of its

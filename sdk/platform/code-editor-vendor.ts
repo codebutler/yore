@@ -884,6 +884,8 @@ export function createCodeEditor({
         // A named replace (labelNextEdit) is an undo step of its own.
         ...(pendingEditLabel ? { userEvent: PROGRAM_EDIT_EVENT } : {}),
       });
+      // A replace that changed nothing must not name the next keystroke.
+      pendingEditLabel = null;
       suppress = false;
     },
     focus: () => view.focus(),

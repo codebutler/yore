@@ -7,6 +7,9 @@
 /** What a program attaches to a recorded step. A bare string is the label. */
 export type HistoryLabel = string | { readonly label: string; readonly icon?: string };
 
+/** The label of the state a history starts from. */
+export const HISTORY_START_LABEL = "Open";
+
 /** The label shown for a step recorded without one. */
 export const UNLABELED_HISTORY_STEP = "Edit";
 
@@ -32,6 +35,9 @@ export interface HistoryTimeline {
   readonly reset: HistoryTimelineStep | null;
   /** Oldest steps discarded by the history's length limit. */
   readonly dropped: number;
+  /** When the steps start (the history opened or was cleared), epoch ms.
+   *  Saved versions from before it are the document's older states. */
+  readonly startedAt?: number;
 }
 
 export const EMPTY_HISTORY_TIMELINE: HistoryTimeline = {

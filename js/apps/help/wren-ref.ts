@@ -6,7 +6,9 @@
 //   - the core library from the fork's own source, vendored pristine under
 //     vendor/wren-docs/src/ (the C primitives in wren_core.c + the Wren half in
 //     wren_core.wren + the optional modules' .wren declarations);
-//   - the desktop library from pc's stdlib sources (js/wren/stdlib/*.wren);
+//   - the desktop library from pc's stdlib sources (js/wren/stdlib/*.wren)
+//     and, for the generated classes, their binding descriptors
+//     (js/wren/bindings/model.ts `bindingClass`);
 //   - Wrench's object model from its registry data (the manifest's
 //     `objectModel` thunk), rendered by `modelClassMarkdown`.
 // DESCRIPTIONS are authored markdown under docs/wren/, keyed by signature
@@ -613,11 +615,13 @@ export function modelClassMarkdown(cls: ObjectModelClass, opts: { footer?: strin
 // ── The desktop library (pc's stdlib) ───────────────────────────────────
 
 /** The stdlib classes documented as the Desktop Library, in page order,
- *  with the stdlib file that declares each. */
-export const DESKTOP_CLASSES: readonly { readonly name: string; readonly file: string }[] = [
-  { name: "VFS", file: "vfs.wren" },
+ *  with the stdlib file that declares each — `null` for a class generated
+ *  from a binding descriptor (js/wren/stdlib/services.ts), whose member list
+ *  comes from the descriptor, not from parsing source. */
+export const DESKTOP_CLASSES: readonly { readonly name: string; readonly file: string | null }[] = [
+  { name: "VFS", file: null },
   { name: "Dialog", file: "dialog.wren" },
-  { name: "Clipboard", file: "clipboard.wren" },
+  { name: "Clipboard", file: null },
   { name: "Time", file: "time.wren" },
   { name: "App", file: "app.wren" },
   { name: "Win", file: "app.wren" },

@@ -19,8 +19,8 @@ import {
 import { isHostEntryId } from "./vfs/host-mount.ts";
 import { dialogsFor, type DialogParent } from "./dialog.ts";
 import { showProperties } from "./properties-window.ts";
-import { APPS, creatableFiles } from "./app-registry.ts";
-import { DROPLETS_DIR, isDropletEntry, isDropletId } from "./scripting/droplet-manifest.ts";
+import { appContextItems, creatableFiles } from "./app-registry.ts";
+import { dropletIdForEntry } from "./scripting/droplet-manifest.ts";
 import { candidateAppsFor, openEntryWith } from "./file-opener.ts";
 import { collectFileActions, runFileAction } from "./file-actions.ts";
 import { glyphForEntry, type GlyphSpec } from "./icon-glyph.ts";
@@ -167,6 +167,17 @@ function pinTargetFor(entry: IconEntry) {
   return entry.path;
 }
 
+// The app an icon stands for: an /Apps entry's app, a droplet's own file,
+// or the target of a shortcut to either. Null for documents and folders.
+async function ownAppId(entry: IconEntry): Promise<string | null> {
+  const self =
+    entry.type === "alias" && typeof entry.target === "string"
+      ? ((await vfsStat(entry.target).catch(() => null)) as IconEntry | null)
+      : entry;
+  if (!self) return null;
+  return typeof self.appId === "string" ? self.appId : dropletIdForEntry(self);
+}
+
 // onOpen: callback that opens the entry (caller supplies — usually
 // passes desktop's or Filer's openEntry).
 export async function openIconMenu(
@@ -278,34 +289,10 @@ export async function openIconMenu(
         }
       : null;
 
-  // "Open in Wrench" — a made app (Wrench's Make App, F10): its file in the
-  // Droplets folder, its Start-menu entry, or a shortcut to either opens the
-  // project it was made from in Wrench (the app's own file when that project
-  // is gone). A made app is the only droplet with a Start-menu (/Apps) entry.
-  const madeAppShortcut =
-    entry.type === "alias" &&
-    typeof entry.target === "string" &&
-    entry.target.startsWith(DROPLETS_DIR + "/") &&
-    /\.wrench$/i.test(entry.target);
-  const isMadeApp =
-    madeAppShortcut ||
-    (entry.type === "wrench" && isDropletEntry(entry)) ||
-    (typeof entry.appId === "string" &&
-      isDropletId(entry.appId) &&
-      APPS[entry.appId]?.category === "app");
-  const editItem =
-    isMadeApp && !inTrash
-      ? {
-          label: "Open in Wrench",
-          action: async () => {
-            const { madeAppSourcePath } = await import("./scripting/droplets.ts");
-            const app = madeAppShortcut ? await vfsStat(entry.target as string) : entry;
-            const path = app ? await madeAppSourcePath(app) : null;
-            const source = path ? await vfsStat(path) : null;
-            if (source) await openEntryWith("wrench", source, parent);
-          },
-        }
-      : null;
+  // The app's own right-click verbs (manifest `contextItems`, e.g. a made
+  // app's "Open in Wrench") — on the app's /Apps entry, on a droplet's file
+  // (a script or made app IS its app), and on a shortcut to either.
+  const appItems = inTrash ? [] : appContextItems(await ownAppId(entry));
 
   // "Eject" — mounted removable volumes. The volume root folder is the
   // ejectable thing; entries inside it are not. The mounter catalog
@@ -324,7 +311,11 @@ export async function openIconMenu(
   const items = [
     { label: "Open", action: () => onOpen?.(entry) },
     ...(runItem ? [runItem] : []),
-    ...(editItem ? [editItem] : []),
+    ...appItems.map((item) => ({
+      label: item.label,
+      ...(item.icon ? { icon: new Icon(item.icon) } : {}),
+      action: () => void item.action(),
+    })),
     ...(ejectItem ? [ejectItem] : []),
     ...(openWithItem ? [openWithItem] : []),
     ...actionItems,

@@ -408,9 +408,11 @@ const baseTheme = EditorView.theme({
     pointerEvents: "auto",
   },
   ".cm-data-tip-detail": { color: "rgb(var(--c-fg) / 0.75)", marginTop: "2px" },
+  // Its own line even under a headline with no detail ("class Calc").
   ".cm-data-tip-link": {
     pointerEvents: "auto",
-    display: "inline-block",
+    display: "block",
+    width: "fit-content",
     marginTop: "3px",
     color: "rgb(var(--c-accent))",
     textDecoration: "underline",

@@ -306,6 +306,11 @@ function registerAs(id: string, entry: VfsEntryLike, hidden: boolean) {
           // never at boot.
           () => import("../wrench-runtime/made-app.ts").then((m) => m.madeAppFileModule(id, inode))
         : () => Promise.resolve(makeDropletModule(id, stem, inode)),
+    // A made app opens the project it was made from in Wrench, wherever it
+    // is shown (Start menu, /Apps, Filer, a shortcut).
+    ...(kind === "wrench"
+      ? { contextItems: () => [{ label: "Open in Wrench", action: () => openMadeAppSource(id) }] }
+      : {}),
   });
   registered.set(id, { inode, hidden });
 }
@@ -572,6 +577,16 @@ export async function uninstallMadeApp(sourceId: string): Promise<void> {
     if (alias.path) await moveToTrash(alias.path);
   await moveToTrash(entry.path);
   await rescan();
+}
+
+/** Open the project made app `id` was made from in Wrench (its own file when
+ *  that project is gone). */
+async function openMadeAppSource(id: string): Promise<void> {
+  const path = await madeAppSourcePath({ appId: id });
+  const source = path ? await vfsStat(path) : null;
+  if (!source) return;
+  const { openEntryWith } = await import("../file-opener.ts");
+  await openEntryWith("wrench", source);
 }
 
 /** Where to edit a made app: the project it was made from while that still

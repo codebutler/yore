@@ -77,10 +77,13 @@ const APPS = APPS_RAW as AppsMap;
 export interface HelpView {
   /** Deep-link into a topic (null → welcome, or keep the current page). */
   navigate(value: string | null): Promise<void>;
+  /** Open the page for Wren class `name` (the Wren overview when none covers
+   *  it); see WrenCatalog.classTopic. */
+  navigateToClass(name: string, objectModel?: string): Promise<void>;
   dispose(): void;
 }
 
-function helpView(cx: ViewCx): { root: Window; navigate(value: string | null): Promise<void> } {
+function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
   const helpIndex = createHelpIndex();
   const helpHistory = createHelpHistory();
   const wren = createWrenCatalog(APPS_RAW, fetchText);
@@ -336,10 +339,15 @@ function helpView(cx: ViewCx): { root: Window; navigate(value: string | null): P
     select(value || helpHistory.current() || "welcome");
   }
 
-  return { root, navigate };
+  async function navigateToClass(name: string, objectModel?: string): Promise<void> {
+    await wren.ensureLoaded();
+    await navigate(wren.classTopic(name, objectModel) ?? "wren");
+  }
+
+  return { root, navigate, navigateToClass };
 }
 
 export function buildHelpView(window: Window): HelpView {
-  const { navigate, dispose } = mountView(window, helpView);
-  return { navigate, dispose };
+  const { navigate, navigateToClass, dispose } = mountView(window, helpView);
+  return { navigate, navigateToClass, dispose };
 }

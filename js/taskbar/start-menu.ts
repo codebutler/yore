@@ -23,7 +23,7 @@ import {
 import type { Dispose } from "../../sdk/gui/reactive.ts";
 import type { ReadSignal } from "../../sdk/gui/toolkit.ts";
 import { list as vfsList, stat as vfsStat, isSharedPath } from "../vfs/index.ts";
-import { APPS } from "../app-registry.ts";
+import { APPS, appContextItems } from "../app-registry.ts";
 import { glyphForEntry, glyphFromName } from "../icon-glyph.ts";
 import type { GlyphSpec } from "../icon-glyph.ts";
 import { openEntry, type OpenableEntry } from "../file-opener.ts";
@@ -45,7 +45,13 @@ import {
 } from "./quick-launch.ts";
 import { openRunDialog } from "../run-dialog.ts";
 import { DROPLETS_DIR } from "../scripting/droplet-manifest.ts";
-import { SafeZone, jumpToLetter, isMenuTarget } from "../../sdk/gui/menu.ts";
+import {
+  SafeZone,
+  jumpToLetter,
+  isMenuTarget,
+  openContextMenu,
+  type MenuItem,
+} from "../../sdk/gui/menu.ts";
 import { mediaConditionMatches, prefersReducedMotion } from "../../sdk/platform/preferences.ts";
 import { cyberFx } from "../window-effects/prefs.ts";
 import { controlBounds } from "../../sdk/platform/display.ts";
@@ -687,34 +693,40 @@ function buildRow(
   });
   const pinEntry = item.vfsEntry;
   const target = pinTargetForEntry(pinEntry);
-  if (target && pinEntry)
+  // The app's own right-click verbs (manifest `contextItems`) follow Pin.
+  const appItems = appContextItems(pinEntry?.appId);
+  if (pinEntry && (target || appItems.length))
     row.onRightClick((event) => {
-      void isQlPinned(target).then((pinned) =>
-        import("../../sdk/gui/menu.ts").then((m) =>
-          m.openContextMenu(
-            event.x,
-            event.y,
-            [
-              {
-                label: pinned ? "Unpin from Taskbar" : "Pin to Taskbar",
-                action: async () => {
-                  if (pinned) {
-                    const pin = await findPinByTarget(target);
-                    if (pin) unpinFromQuickLaunch(pin);
-                  } else {
-                    pinToQuickLaunch({
-                      name: pinEntry.label || pinEntry.name,
-                      target,
-                      icon: pinEntry.icon || null,
-                    });
-                  }
-                },
-              },
-            ],
-            desktopEnvironment(),
-          ),
-        ),
-      );
+      void (target ? isQlPinned(target) : Promise.resolve(false)).then((pinned) => {
+        const items: MenuItem[] = [];
+        if (target)
+          items.push({
+            label: pinned ? "Unpin from Taskbar" : "Pin to Taskbar",
+            action: async () => {
+              if (pinned) {
+                const pin = await findPinByTarget(target);
+                if (pin) unpinFromQuickLaunch(pin);
+              } else {
+                pinToQuickLaunch({
+                  name: pinEntry.label || pinEntry.name,
+                  target,
+                  icon: pinEntry.icon || null,
+                });
+              }
+            },
+          });
+        if (target && appItems.length) items.push({ separator: true });
+        for (const extra of appItems)
+          items.push({
+            label: extra.label,
+            ...(extra.icon ? { iconName: extra.icon } : {}),
+            action: () => {
+              closeMenus();
+              void extra.action();
+            },
+          });
+        openContextMenu(event.x, event.y, items, desktopEnvironment());
+      });
     });
   const kb: StartMenuKeyboardRow = {
     row,

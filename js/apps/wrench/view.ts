@@ -117,8 +117,8 @@ import { absoluteRect, hitItem } from "../../../sdk/gui/design-surface-geom.ts";
 
 export interface WrenchViewOpts {
   onHelp: () => void;
-  /** Help at one page (a code hover's Open in Help). */
-  onHelpTopic: (topic: string) => void;
+  /** Help at a class's page (a code hover's Open in Help). */
+  onHelpClass: (className: string) => void;
   /** A property value was refused (a bad name, a bad colour); show why. */
   onRejected: (message: string) => void;
   /** Events ▸ New handler…: the new method's name, or null (Cancel). */
@@ -1019,7 +1019,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       unit,
       units: codeUnits,
       goTo: (target) => openCode(target.unit)?.reveal({ line: target.line, col: target.col }),
-      openHelp: opts.onHelpTopic,
+      openHelp: opts.onHelpClass,
     });
     effect(() => code.setDiagnostics(unitDiagnostics.get().get(unit) ?? []));
     codeViews.set(unit, code);

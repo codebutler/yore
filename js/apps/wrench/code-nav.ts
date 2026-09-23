@@ -39,12 +39,13 @@ export interface CodeTarget {
   readonly col: number;
 }
 
-/** What a hover shows: a headline, the documentation under it, and the Help
- *  page that documents it (Wrench's own object model only). */
+/** What a hover shows: a headline, the documentation under it, and the class
+ *  Help documents it under — Wrench's own, or a library class (the Wren
+ *  stdlib, a scriptable app's). Help finds the page from the name. */
 export interface HoverDoc {
   readonly text: string;
   readonly detail?: string;
-  readonly help?: string;
+  readonly helpClass?: string;
 }
 
 const SELF = new Set(["this"]);
@@ -139,10 +140,13 @@ function wrenchClassOf(symbol: CodeEditorCompletionSymbol): string | null {
   return null;
 }
 
-/** Its page in Help's Wrench object model. */
-function helpFor(symbol: CodeEditorCompletionSymbol): string | undefined {
-  const cls = wrenchClassOf(symbol);
-  return cls ? `wren:model:wrench:${cls}` : undefined;
+/** The class Help documents a symbol under: its Wrench class, or the
+ *  library class it is. The user's own classes have no Help page. */
+function helpClassOf(
+  symbol: CodeEditorCompletionSymbol,
+  library: readonly CodeEditorCompletionSymbol[],
+): string | undefined {
+  return wrenchClassOf(symbol) ?? (library.includes(symbol) ? symbol.name : undefined);
 }
 
 /** `//` lines directly above a member: its documentation. */
@@ -184,26 +188,35 @@ function userDoc(unit: CodeUnit, cls: OutlineClass, m: OutlineMember | null): Ho
   return { text, detail: comment ? `${comment}\n${where}` : where };
 }
 
-function symbolDoc(symbol: CodeEditorCompletionSymbol): HoverDoc {
-  const help = helpFor(symbol);
+function symbolDoc(
+  symbol: CodeEditorCompletionSymbol,
+  library: readonly CodeEditorCompletionSymbol[],
+): HoverDoc {
+  const helpClass = helpClassOf(symbol, library);
   const text =
     symbol.detail && symbol.detail !== symbol.name
       ? `${symbol.name}: ${symbol.detail}`
       : symbol.kind === "class"
         ? `class ${symbol.name}`
         : symbol.name;
-  return { text, ...(symbol.info ? { detail: symbol.info } : {}), ...(help ? { help } : {}) };
+  return {
+    text,
+    ...(symbol.info ? { detail: symbol.info } : {}),
+    ...(helpClass ? { helpClass } : {}),
+  };
 }
 
 /** What a hover over `expression` says: the user's own members and classes
  *  first (with their `//` comment), then the completion vocabulary — this,
  *  controls, Forms, Wrench's library, the Wren stdlib, app classes — with
- *  the descriptions it carries. Null when nothing is known about it. */
+ *  the descriptions it carries. `library` is the part of `symbols` that is
+ *  the Wren stdlib and app classes. Null when nothing is known about it. */
 export function hoverDoc(
   expression: string,
   current: string,
   units: readonly CodeUnit[],
   symbols: readonly CodeEditorCompletionSymbol[],
+  library: readonly CodeEditorCompletionSymbol[] = [],
 ): HoverDoc | null {
   const own = definitionOf(expression, current, units);
   if (own) {
@@ -219,15 +232,15 @@ export function hoverDoc(
   const [first, second] = names.length > 2 ? names.slice(-2) : names;
   if (!first) return null;
   const owner = symbols.find((s) => s.name === first);
-  if (second === undefined) return owner ? symbolDoc(owner) : null;
+  if (second === undefined) return owner ? symbolDoc(owner, library) : null;
   const member = owner?.members.find((m) => m.name === second);
   if (!owner || !member) return null;
-  const help = helpFor(owner);
+  const helpClass = helpClassOf(owner, library);
   // Headed by the class it belongs to: `Label.text`, `this` → `Form.…`.
   const cls = wrenchClassOf(owner) ?? owner.name;
   return {
     text: `${cls}.${member.detail ?? member.name}`,
     ...(member.info ? { detail: member.info } : {}),
-    ...(help ? { help } : {}),
+    ...(helpClass ? { helpClass } : {}),
   };
 }

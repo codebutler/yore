@@ -7,7 +7,7 @@ import {
   PAUSE,
   type RawDebugPause,
 } from "./debug-protocol.ts";
-import { errorMessage, type VMHost, type WrenDebugger, type WrenVM } from "./types.ts";
+import { errorMessage, type VMHost, type WrenDebugger, type WrenEngine } from "./types.ts";
 
 export type ClientDebug = {
   /** Bootstrap line count (source-lines.ts). */
@@ -25,7 +25,7 @@ export async function createWorkerVM(
   bootstrap: string,
   onDeath: () => void,
   debug?: ClientDebug,
-): Promise<WrenVM> {
+): Promise<WrenEngine> {
   // GitHub Pages serves the worker script through sw.js. Chromium blocks that
   // reconstructed top-level module worker (ERR_BLOCKED_BY_RESPONSE); the Blob
   // shim in createModuleWorker is the path that actually starts.
@@ -33,7 +33,8 @@ export async function createWorkerVM(
   let alive = true;
   let nextRequest = 0;
   let death: Error | null = null;
-  const pending = new Map<number, { resolve: (n: number) => void; reject: (e: Error) => void }>();
+  type Settled = { result: number; detail?: string };
+  const pending = new Map<number, { resolve: (s: Settled) => void; reject: (e: Error) => void }>();
   // Stops block the worker, so the debugger talks to it through shared memory.
   const control = debug ? new SharedArrayBuffer(CONTROL_BYTES) : null;
   const words = control ? new Int32Array(control) : null;
@@ -52,6 +53,10 @@ export async function createWorkerVM(
   }
 
   function request(message: Request): Promise<number> {
+    return settle(message).then((settled) => settled.result);
+  }
+
+  function settle(message: Request): Promise<Settled> {
     if (!worker) return Promise.reject(death!);
     return new Promise((resolve, reject) => {
       pending.set(message.id, { resolve, reject });
@@ -107,7 +112,7 @@ export async function createWorkerVM(
           const job = pending.get(data.id);
           pending.delete(data.id);
           if ("error" in data) job?.reject(new Error(data.error));
-          else job?.resolve(data.result);
+          else job?.resolve({ result: data.result, detail: data.detail });
           break;
         }
       }
@@ -135,7 +140,7 @@ export async function createWorkerVM(
       }
     : undefined;
 
-  const vm: WrenVM = {
+  const vm: WrenEngine = {
     id: nextVMId--,
     interpret: (source, opts) => {
       if (opts?.debug && !control) return Promise.reject(new Error("wren: VM has no debugger"));
@@ -147,6 +152,11 @@ export async function createWorkerVM(
         ...(opts?.debugOffset !== undefined ? { debugOffset: opts.debugOffset } : {}),
       });
     },
+    replaceMethods: (target, source) =>
+      settle({ type: "replace", id: nextRequest++, target, source }).then((settled) => ({
+        code: settled.result,
+        detail: settled.detail ?? "",
+      })),
     alive: () => alive,
     dispose: () => die(new Error("wren: VM disposed")),
     ...(debuggerControl ? { debugger: debuggerControl } : {}),

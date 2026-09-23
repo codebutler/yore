@@ -10,11 +10,12 @@ export type Request =
       debug?: { control: SharedArrayBuffer; offset: number };
     }
   | { type: "interpret"; id: number; source: string; debug?: boolean; debugOffset?: number }
+  | { type: "replace"; id: number; target: string; source: string }
   | { type: "reply"; id: number; result: string | Uint8Array }
   | { type: "reply"; id: number; error: string };
 
 export type Response =
-  | { type: "result"; id: number; result: number }
+  | { type: "result"; id: number; result: number; detail?: string }
   | { type: "result"; id: number; error: string }
   | { type: "write"; text: string }
   | { type: "error"; kind: number; module: string; line: number; message: string }

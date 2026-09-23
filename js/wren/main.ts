@@ -3,7 +3,7 @@ import createWrenModule from "../../vendor/wren/wren.mjs";
 import { createDebugEngine, type DebugEngine, type DebugExports } from "./debug-engine.ts";
 import type { RawDebugPause } from "./debug-protocol.ts";
 import { TAKE_ERROR } from "./host-source.ts";
-import { errorMessage, type InterpretOptions, type VMHost, type WrenVM } from "./types.ts";
+import { errorMessage, type InterpretOptions, type VMHost, type WrenEngine } from "./types.ts";
 
 // The slice of the Emscripten factory output this module uses. The vendored
 // glue ships untyped; `ccall` genuinely returns whatever the C signature
@@ -116,14 +116,14 @@ export async function createMainVM(
   host: VMHost,
   bootstrap: string,
   debug?: EngineDebug,
-): Promise<WrenVM> {
+): Promise<WrenEngine> {
   const Module = await loadModule();
   const id = await enqueue(() => Module.ccall("wren_vm_new", "number", [], []) as number);
   if (id < 0) throw new Error("wren: VM table full");
   const h: Host = { ...host, error: "", disposed: false, debug: null };
   hosts.set(id, h);
   const pending = new Set<(error: Error) => void>();
-  const vm: WrenVM = {
+  const vm: WrenEngine = {
     id,
     alive: () => !h.disposed,
     interpret(source, opts?: InterpretOptions) {
@@ -140,6 +140,33 @@ export async function createMainVM(
             return await interpret(Module, id, source);
           } finally {
             h.debug?.arm(false);
+          }
+        })
+          .then(resolve, reject)
+          .finally(() => pending.delete(reject));
+      });
+    },
+    replaceMethods(target, source) {
+      if (h.disposed) return Promise.reject(new Error("wren: VM disposed"));
+      return new Promise((resolve, reject) => {
+        pending.add(reject);
+        // Queued like an interpret: never under a suspended ASYNCIFY stack.
+        void enqueue(() => {
+          if (h.disposed) throw new Error("wren: VM disposed");
+          const targetPtr = allocUtf8(Module, target);
+          const sourcePtr = allocUtf8(Module, source);
+          try {
+            const code = Module.ccall(
+              "wren_vm_replace_methods",
+              "number",
+              ["number", "number", "number"],
+              [id, targetPtr, sourcePtr],
+            ) as number;
+            const detail = Module.ccall("wren_vm_replace_detail", "string", [], []) as string;
+            return { code, detail };
+          } finally {
+            Module._free(targetPtr);
+            Module._free(sourcePtr);
           }
         })
           .then(resolve, reject)

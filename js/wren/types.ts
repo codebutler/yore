@@ -9,12 +9,69 @@ export type InterpretOptions = {
    * pad; a caller-supplied value is replaced. Lines at or below it are not this run.
    */
   debugOffset?: number;
+  /**
+   * Glue the embedder writes (an event dispatch, a boot line), not the
+   * caller's program. It compiles inside the bootstrap's line range, so its
+   * frames are library frames, and it leaves the caller's program the source
+   * that user lines are attributed to. Not debuggable.
+   */
+  library?: boolean;
+};
+
+/** Why `wrenReplaceMethods` refused (the fork's WrenReplaceResult). */
+export type WrenReplaceFailure =
+  | "not-found"
+  | "unsupported"
+  | "superclass-changed"
+  | "fields-changed"
+  | "method-removed";
+
+/** The fork's WrenReplaceResult codes, in declaration order (0 = success). */
+export const REPLACE_FAILURES: readonly WrenReplaceFailure[] = [
+  "not-found",
+  "unsupported",
+  "superclass-changed",
+  "fields-changed",
+  "method-removed",
+];
+
+export type WrenHotSwapResult =
+  | { status: "ok" }
+  /** Nothing was replaced. `line` is in the caller's numbering. */
+  | { status: "compile-error"; line: number | null; message: string }
+  /** Nothing was replaced; the running program must restart to take the
+   *  edit. `detail` names the field or method signature that differed. */
+  | { status: "restart-required"; reason: WrenReplaceFailure; detail: string | null };
+
+/** A backend (main thread or worker): what createVM builds a WrenVM on. */
+export type WrenEngine = {
+  id: number;
+  /** 0 = success, 1 = compile error, 2 = runtime error. */
+  interpret(source: string, opts?: InterpretOptions): Promise<number>;
+  /** `wrenReplaceMethods` in module "main": code 0 = success, else
+   *  1 + an index into REPLACE_FAILURES. Runs between interprets. */
+  replaceMethods(target: string, source: string): Promise<{ code: number; detail: string }>;
+  alive(): boolean;
+  dispose(): void;
+  debugger?: WrenDebugger;
 };
 
 export type WrenVM = {
   id: number;
   /** 0 = success, 1 = compile error, 2 = runtime error. */
   interpret(source: string, opts?: InterpretOptions): Promise<number>;
+  /**
+   * Edit and continue: replace the methods of the live class `className` with
+   * those of `source`, a class declaration of the same name written in the
+   * caller's numbering (pad it with blank lines so it sits at its own lines).
+   * It is compiled into the running program under a temporary name, so it
+   * sees the same top-level variables, then swapped in with the fork's
+   * `wrenReplaceMethods`: instances keep their fields, static fields keep
+   * their values, and a call already running finishes its old body. Waits
+   * for every earlier interpret to settle. Its error records are returned,
+   * not sent to `onError`.
+   */
+  hotSwap(source: string, className: string): Promise<WrenHotSwapResult>;
   /** False after dispose, or after a worker dies on its own. */
   alive(): boolean;
   /** Worker: terminates immediately. Main: frees after the current host call. */

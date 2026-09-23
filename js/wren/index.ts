@@ -12,6 +12,12 @@ import {
   withoutShebang,
 } from "./source-lines.ts";
 import type { VMOptions, VMHost, WrenDebugPause, WrenVM } from "./types.ts";
+import {
+  renameClassDeclaration,
+  swapCompileError,
+  swapResult,
+  type SwapErrorRecord,
+} from "./hot-swap.ts";
 export type {
   InterpretOptions,
   VMOptions,
@@ -20,6 +26,8 @@ export type {
   WrenDebugger,
   WrenDebugPause,
   WrenDebugVariable,
+  WrenHotSwapResult,
+  WrenReplaceFailure,
   WrenVM,
 } from "./types.ts";
 
@@ -68,11 +76,14 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
   // arrive while it is still Infinity, so all of them read as library lines.
   let offset = Infinity;
   const onError = opts.onError ?? (() => {});
+  // A hot swap's own error records go back to its caller, not to onError.
+  let captured: SwapErrorRecord[] | null = null;
   const host: VMHost = {
     write: opts.write ?? (() => {}),
     onError(type, module, line, message) {
       const at = attributeLine(module, line, offset);
-      onError(type, at.module, at.line, message);
+      if (captured) captured.push({ type, module: at.module, line: at.line, message });
+      else onError(type, at.module, at.line, message);
     },
     async call(name, arg) {
       const result = await methods[name]?.(arg);
@@ -123,17 +134,63 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
     // Each caller interpret takes the next free line range above everything
     // already compiled into "main". See source-lines.ts.
     let nextPad = bootstrapLines;
+    // Settles after every interpret queued so far (the engine runs them in order).
+    let quiet: Promise<unknown> = Promise.resolve();
+    const track = (run: Promise<number>) => {
+      quiet = run.catch(() => {});
+      return run;
+    };
+    let swapSerial = 0;
     const vm: WrenVM = {
       id: engine.id,
       interpret: (source, interpretOpts) => {
         const text = withoutShebang(String(source ?? ""));
+        if (interpretOpts?.library) {
+          if (interpretOpts.debug)
+            return Promise.reject(new Error("wren: library code is not debugged"));
+          // Glue: inside the bootstrap's range, and the caller's program stays
+          // the source user lines belong to.
+          return track(engine.interpret(text));
+        }
         const padStart = nextPad;
         nextPad += lineCount(text);
         offset = padStart;
-        return engine.interpret("\n".repeat(padStart) + text, {
-          ...interpretOpts,
-          ...(interpretOpts?.debug ? { debugOffset: padStart } : {}),
-        });
+        return track(
+          engine.interpret("\n".repeat(padStart) + text, {
+            ...interpretOpts,
+            ...(interpretOpts?.debug ? { debugOffset: padStart } : {}),
+          }),
+        );
+      },
+      async hotSwap(source, className) {
+        const text = withoutShebang(String(source ?? ""));
+        const temp = `${className}__Swap${++swapSerial}`;
+        const renamed = renameClassDeclaration(text, className, temp);
+        if (renamed === null) {
+          return {
+            status: "compile-error",
+            line: null,
+            message: `The source does not declare class ${className}.`,
+          };
+        }
+        await quiet;
+        // The replacement is the running program's own code, so it compiles in
+        // that program's line range: a frame in a swapped method reports the
+        // caller's line exactly as the original did. The range grows if the
+        // edit made the program longer.
+        const padStart = offset;
+        nextPad = Math.max(nextPad, padStart + lineCount(text));
+        const records: SwapErrorRecord[] = [];
+        captured = records;
+        let rc: number;
+        try {
+          rc = await track(engine.interpret("\n".repeat(padStart) + renamed));
+        } finally {
+          captured = null;
+        }
+        if (rc !== 0) return swapCompileError(records);
+        const { code, detail } = await engine.replaceMethods(className, temp);
+        return swapResult(code, detail);
       },
       alive: () => engine.alive(),
       dispose() {
@@ -148,7 +205,11 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
     // source. It runs after Run/REPL have flushed, so settle releases a
     // library-only error now instead of on the next Run.
     vmRef.interpretLibrary = (source) =>
-      interpretLibrarySource(engine.interpret, source, () => opts.onLibrarySettled?.());
+      interpretLibrarySource(
+        (text) => track(engine.interpret(text)),
+        source,
+        () => opts.onLibrarySettled?.(),
+      );
     return vm;
   } catch (error) {
     cleanup();

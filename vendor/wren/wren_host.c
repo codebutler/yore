@@ -4,6 +4,8 @@
 //   wren_vm_new()                 -> int id   (a fresh, isolated VM)
 //   wren_vm_interpret(id, source) -> int      (0 ok / 1 compile / 2 runtime)
 //   wren_vm_free(id)              -> void
+//   wren_vm_replace_methods(id, target, source) -> int (WrenReplaceResult)
+//   wren_vm_replace_detail()      -> const char* (what the last replace named)
 //
 // plus a debugger surface (wren_debug_*) over the fork's line hook, at the end
 // of this file.
@@ -138,6 +140,27 @@ EMSCRIPTEN_KEEPALIVE
 int wren_vm_interpret(int id, const char* source) {
   if (id < 0 || id >= MAX_VMS || g_vms[id] == NULL) return (int)WREN_RESULT_RUNTIME_ERROR;
   return (int)wrenInterpret(g_vms[id], "main", source);
+}
+
+// Edit and continue: replace class [target]'s methods in "main" with those of
+// class [source] (the fork's wrenReplaceMethods). Callers run it between
+// interprets, never under a suspended stack. The detail — the field or method
+// signature that differed — is copied out so it survives the next VM call.
+static char g_replace_detail[256];
+
+EMSCRIPTEN_KEEPALIVE
+int wren_vm_replace_methods(int id, const char* target, const char* source) {
+  g_replace_detail[0] = '\0';
+  if (id < 0 || id >= MAX_VMS || g_vms[id] == NULL) return (int)WREN_REPLACE_NOT_FOUND;
+  const char* detail = NULL;
+  WrenReplaceResult result = wrenReplaceMethods(g_vms[id], "main", target, source, &detail);
+  if (detail != NULL) snprintf(g_replace_detail, sizeof(g_replace_detail), "%s", detail);
+  return (int)result;
+}
+
+EMSCRIPTEN_KEEPALIVE
+const char* wren_vm_replace_detail(void) {
+  return g_replace_detail;
 }
 
 static void debug_reset(int id);

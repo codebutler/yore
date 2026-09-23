@@ -43,7 +43,10 @@ CANVAS.yore-screen-host|150,341     ← calc "1" key
 CANVAS.yore-taskbar-host|36.5,786.5 ← Start button
 ```
 
-Every hit resolved to the host canvas, never to anything inside it.
+Every hit resolved to the host canvas, never to anything inside it. The same
+run on Stable 154.0.8037.57 — the version the bug was reported on — failed
+identically, so this is not a Canary-only wobble: the change has already
+shipped to Stable.
 
 ## It isn't us
 
@@ -55,9 +58,9 @@ the same thing: `elementFromPoint` over the button returned the canvas.
 The current WICG explainer explains why. The API grew a geometry model:
 drawable children are *"initially not hit testable"*, and a child joins the
 canvas's hit-test stack through `canvas.updateElementGeometry(el, …)`. The
-explainer says `drawElementImage` runs that update automatically; in this
-Canary build it does not (it still returns the old matrix instead). The same
-build exposes `updateElementGeometry`, `captureElementImage` and the new
+explainer says `drawElementImage` runs that update automatically; in these
+builds it does not (it still returns the old matrix instead). The same
+builds expose `updateElementGeometry`, `captureElementImage` and the new
 `content` attribute.
 
 A small matrix on the repro page settled the shape of the fix:

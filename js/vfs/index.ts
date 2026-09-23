@@ -102,6 +102,10 @@ type VfsEvent = {
   to?: string;
   fromId?: string;
   toId?: string;
+  // Trash/Restore stamp originalPath (and a baked alias icon) after the
+  // move. That write is bookkeeping, not a content change: subscribers
+  // still refresh, but the script bridge does not emit a vfs.* event.
+  bookkeeping?: boolean;
 };
 // Bivariance hack: listeners annotated with narrower event shapes at
 // their own call sites must stay assignable.
@@ -725,7 +729,7 @@ export async function mkdir(path: string, opts?: { icon?: unknown }) {
   return entry;
 }
 
-export async function patch(path: string, partial: object) {
+export async function patch(path: string, partial: object, opts?: { bookkeeping?: boolean }) {
   path = normalize(path);
   const backend = writableBackend("patch", path);
   const sub = subPathFor(backend, path);
@@ -747,7 +751,7 @@ export async function patch(path: string, partial: object) {
   }
   const result = await backend.fs.patch!(sub, partial);
   const entry = reshape(backend, [result])[0];
-  notifyChange(path, { id: entry.id });
+  notifyChange(path, { id: entry.id, ...(opts?.bookkeeping ? { bookkeeping: true } : {}) });
   return entry;
 }
 
@@ -1220,7 +1224,7 @@ export async function moveToTrash(path: string) {
   // the move lands. x/y are harmless on the trash record (Filer
   // ignores them in flow layout) so we don't bother stripping them.
   await move(path, dst);
-  await patch(dst, { icon, originalPath: path });
+  await patch(dst, { icon, originalPath: path }, { bookkeeping: true });
   return dst;
 }
 
@@ -1238,7 +1242,7 @@ export async function restoreFromTrash(trashPath: string) {
   // editors holding the id keep working and the record's attached
   // version history rides back out of the trash with it.
   await move(trashPath, target);
-  await patch(target, { originalPath: null });
+  await patch(target, { originalPath: null }, { bookkeeping: true });
   return target;
 }
 

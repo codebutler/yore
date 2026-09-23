@@ -15,6 +15,10 @@
 //   once for each end, as before.
 // - Anything else → `vfs.itemAdded` the first time an id is seen since
 //   boot, `vfs.itemChanged` after that.
+// - `bookkeeping` (the icon / originalPath stamp moveToTrash and
+//   restoreFromTrash write after the move) → nothing. Forgetting it
+//   turns a Trash into itemRemoved plus a spurious itemAdded inside
+//   /Home/Trash, and a Restore into itemAdded plus an extra itemChanged.
 
 export type VfsChange = {
   path?: string;
@@ -22,6 +26,7 @@ export type VfsChange = {
   kind?: string;
   from?: string;
   to?: string;
+  bookkeeping?: boolean;
 };
 
 export type ScriptVfsEvent = {
@@ -42,8 +47,10 @@ export function vfsScriptEvents(
   seenIds: Set<unknown>,
   trashPath: string,
 ): ScriptVfsEvent[] {
-  const { path, id, kind, from, to } = evt || {};
+  const { path, id, kind, from, to, bookkeeping } = evt || {};
   const idStr = id == null ? null : String(id);
+
+  if (bookkeeping) return [];
 
   if (kind === "remove") {
     if (id != null) seenIds.delete(id);

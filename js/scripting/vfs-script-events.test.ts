@@ -29,6 +29,9 @@ describe("vfsScriptEvents", () => {
       { topic: "vfs.itemRemoved", payload: { path: from, id: "7" } },
     ]);
     expect(vfsScriptEvents(move(from, to, to), seen, TRASH)).toEqual([]);
+    // moveToTrash then patches icon + originalPath. That is bookkeeping,
+    // not a new file appearing in the Trash.
+    expect(vfsScriptEvents({ path: to, id: 7, bookkeeping: true }, seen, TRASH)).toEqual([]);
     expect(seen.has(7)).toBe(false);
   });
 
@@ -40,6 +43,8 @@ describe("vfsScriptEvents", () => {
     expect(vfsScriptEvents(move(from, to, to), seen, TRASH)).toEqual([
       { topic: "vfs.itemAdded", payload: { path: to, id: "7" } },
     ]);
+    // restoreFromTrash then clears originalPath. That patch is not a change.
+    expect(vfsScriptEvents({ path: to, id: 7, bookkeeping: true }, seen, TRASH)).toEqual([]);
     // A later save of the restored file is a change.
     expect(vfsScriptEvents({ path: to, id: 7 }, seen, TRASH)[0].topic).toBe("vfs.itemChanged");
   });

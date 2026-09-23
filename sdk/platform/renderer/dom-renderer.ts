@@ -3281,6 +3281,12 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
       onToggleBreakpoint: (line) => {
         tree.events({ type: "code-editor-breakpoint", id: attachment.id, line });
       },
+      onBreakpointsMoved: (lines) => {
+        tree.events({ type: "code-editor-breakpoints-moved", id: attachment.id, lines });
+      },
+      onHover: (hover) => {
+        tree.events({ type: "code-editor-hover", id: attachment.id, hover });
+      },
     });
     attachment.codeEditor = surface;
     attachment.capabilityFocus = () => void surface.command({ type: "focus" });

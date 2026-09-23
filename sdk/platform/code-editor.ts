@@ -4,6 +4,7 @@
 import type { createCodeEditor } from "./code-editor-vendor.ts";
 import type {
   CodeEditorAction,
+  CodeEditorHover,
   CodeEditorResult,
   CodeEditorSelection,
   CodeEditorState,
@@ -19,6 +20,8 @@ export interface CodeEditorCallbacks {
   readonly onSelectionChange: (selection: CodeEditorSelection) => void;
   readonly onFocus: () => void;
   readonly onToggleBreakpoint: (line: number) => void;
+  readonly onBreakpointsMoved: (lines: readonly number[]) => void;
+  readonly onHover: (hover: CodeEditorHover | null) => void;
 }
 
 function selection(handle: CodeEditorHandle | null): CodeEditorSelection {
@@ -84,6 +87,8 @@ export class CodeEditorSurface {
     if (state.executionLine !== previous.executionLine) {
       handle.setExecutionLine(state.executionLine);
     }
+    if (state.dataTips !== previous.dataTips) handle.setDataTips(state.dataTips);
+    if (state.dataTip !== previous.dataTip) handle.setDataTip(state.dataTip);
     if (state.collaboration !== previous.collaboration) {
       handle.setCollab(
         state.collaboration ? [...codeEditorCollaborationExtensions(state.collaboration)] : null,
@@ -98,6 +103,8 @@ export class CodeEditorSurface {
         return { type: "string", value: handle?.getValue() ?? this.#state.document };
       case "read-selection":
         return { type: "selection", value: selection(handle) };
+      case "read-expression":
+        return { type: "string", value: handle?.expressionAtCaret() ?? "" };
       case "set-document":
         this.#state = { ...this.#state, document: action.document };
         handle?.setValue(action.document);
@@ -220,6 +227,12 @@ export class CodeEditorSurface {
         breakpoints: state.breakpoints,
         executionLine: state.executionLine,
         onToggleBreakpoint: (line) => this.callbacks.onToggleBreakpoint(line),
+        onBreakpointsMoved: (lines) => {
+          this.#state = { ...this.#state, breakpoints: lines };
+          this.callbacks.onBreakpointsMoved(lines);
+        },
+        dataTips: state.dataTips,
+        onHover: (hover) => this.callbacks.onHover(hover),
         onChange: (document) => {
           this.#state = { ...this.#state, document };
           this.callbacks.onChange(document, userEdit);

@@ -312,6 +312,13 @@ export function toggleBreakpoint(entry: ScribeRuntimeState, line: number): void 
   entry.vm?.debugger?.setBreakpoints(entry.breakpoints);
 }
 
+/** An edit moved the breakpoint marks (they follow the text): the program
+ *  stops where the marks are. The editor already shows them. */
+export function moveBreakpoints(entry: ScribeRuntimeState, lines: readonly number[]): void {
+  entry.breakpoints = [...lines];
+  entry.vm?.debugger?.setBreakpoints(entry.breakpoints);
+}
+
 export function debugResume(entry: ScribeRuntimeState, action: WrenDebugAction): void {
   if (entry.debugState !== "paused" || !entry.vm?.debugger) return;
   setDebugState(entry, "running");

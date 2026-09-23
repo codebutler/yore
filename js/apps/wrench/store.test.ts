@@ -416,6 +416,22 @@ describe("wrenchKeyCommand", () => {
     expect(wrenchKeyCommand({ ...base, key: "F5", ctrl: true })).toBeNull();
   });
 
+  test("VB6's debugging keys work even while typing", () => {
+    const key = (k: string, mods: Partial<typeof base> = {}) =>
+      wrenchKeyCommand({ ...base, inText: true, key: k, ...mods })?.type;
+    expect(key("F8")).toBe("debug-step-into");
+    expect(key("F8", { shift: true })).toBe("debug-step-over");
+    expect(key("F8", { ctrl: true, shift: true })).toBe("debug-step-out");
+    expect(key("F8", { ctrl: true })).toBe("debug-run-to-cursor");
+    expect(key("F9")).toBe("debug-toggle-breakpoint");
+    expect(key("F9", { shift: true })).toBe("debug-quick-watch");
+    expect(key("F9", { ctrl: true })).toBe("debug-set-next");
+    expect(key("F9", { ctrl: true, shift: true })).toBe("debug-clear-breakpoints");
+    expect(key("Cancel", { ctrl: true })).toBe("debug-break");
+    expect(key("Pause", { ctrl: true })).toBe("debug-break");
+    expect(key("F8", { alt: true })).toBeUndefined();
+  });
+
   test("Ctrl/⌘+P is Print…, even while typing", () => {
     expect(wrenchKeyCommand({ ...base, key: "p", ctrl: true, inText: true })).toEqual({
       type: "print",
@@ -481,7 +497,7 @@ describe("wrenchKeyCommand", () => {
     expect(wrenchKeyCommand({ ...base, key: "a", meta: true, inLocalControl: true })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: "G", alt: true })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: " " })).toBeNull();
-    expect(wrenchKeyCommand({ ...base, key: "F9" })).toBeNull();
+    expect(wrenchKeyCommand({ ...base, key: "F10" })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: "q", meta: true })).toBeNull();
   });
 });

@@ -61,6 +61,24 @@ export interface CodeEditorDiagnostic {
   readonly severity: "error" | "warning" | "info";
 }
 
+/** A value shown beside an expression the pointer rests on (a debugger's
+ *  data tip). `line`/`col` are the 1-based start of the expression the
+ *  editor reported in its hover; a tip for any other place is not shown. */
+export interface CodeEditorDataTip {
+  readonly line: number;
+  readonly col: number;
+  readonly text: string;
+}
+
+/** The expression under the pointer: a name or a dotted chain of names up to
+ *  the word the pointer is on (`Text1.text`, `this.count`, `_total`), with
+ *  the 1-based line and column it starts at. */
+export interface CodeEditorHover {
+  readonly expression: string;
+  readonly line: number;
+  readonly col: number;
+}
+
 export interface CodeEditorState {
   readonly document: string;
   readonly language: CodeEditorLanguage;
@@ -85,12 +103,20 @@ export interface CodeEditorState {
    *  text and marked in the breakpoint gutter; null when none. Clamped to the
    *  live document like diagnostics. */
   readonly executionLine: number | null;
+  /** Report the expression the pointer rests on (hover events), so an app
+   *  can answer with a data tip. Off by default. */
+  readonly dataTips: boolean;
+  /** The tip to show for the last reported hover, or null for none. */
+  readonly dataTip: CodeEditorDataTip | null;
   readonly collaboration: CodeEditorCollaborationId | null;
 }
 
 export type CodeEditorAction =
   | { readonly type: "read-document" }
   | { readonly type: "read-selection" }
+  /** The selected text when it is on one line, else the expression at the
+   *  caret (as a hover reports one); "" when there is none. */
+  | { readonly type: "read-expression" }
   | { readonly type: "set-document"; readonly document: string }
   | { readonly type: "insert-at-cursor"; readonly text: string }
   | {

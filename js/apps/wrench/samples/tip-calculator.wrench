@@ -5,7 +5,10 @@
     "caption": "Tip Calculator",
     "width": 300,
     "height": 200,
-    "resizable": true,
+    "borderStyle": "sizable",
+    "controlBox": true,
+    "minButton": true,
+    "maxButton": true,
     "backColor": null,
     "locked": false
   },

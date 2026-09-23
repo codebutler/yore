@@ -1751,19 +1751,28 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
       return true;
     },
     async setNextStatement(unit, line) {
-      if (!pause || !vm?.debugger) return "not-stopped";
-      // The stopped frame's own lines: relative to where it stopped, so a
-      // method swapped since still moves within the body it runs.
-      const at =
-        unit === pause.unit
-          ? stopLine + (line - pause.line)
-          : (combinedLines(unit, line)[0] ?? null);
-      if (at === null) return "no-statement";
-      const wasError = pause.reason === "error";
-      const result = await vm.debugger.setNextStatement(at);
-      // Moving the frame discarded the error: nothing unwinds to report.
-      if (result === "moved" && wasError) errorAsked = false;
-      return result;
+      const stopped = pause;
+      const stoppedAt = stopLine;
+      if (!stopped || !vm?.debugger) return "not-stopped";
+      const debuggerApi = vm.debugger;
+      const wasError = stopped.reason === "error";
+      const moved = (result: WrenSetLineResult) => {
+        // Moving the frame discarded the error: nothing unwinds to report.
+        if (result === "moved" && wasError) errorAsked = false;
+        return result;
+      };
+      // The file's newest lines first: after an edit, the stopped call moves
+      // onto the new body there ("edit the line and run it again").
+      const lines = combinedLines(unit, line);
+      const newest = lines[lines.length - 1];
+      let result: WrenSetLineResult = "no-statement";
+      if (newest !== undefined) result = await debuggerApi.setNextStatement(newest);
+      if (result !== "no-statement" || unit !== stopped.unit) return moved(result);
+      // Not in the newest body: a line of the body the call started with,
+      // relative to where it stopped (an older range of the file's lines).
+      const older = stoppedAt + (line - stopped.line);
+      if (older === newest) return result;
+      return moved(await debuggerApi.setNextStatement(older));
     },
     async evaluate(source, frame, expression = true) {
       if (!pause || !vm?.debugger)

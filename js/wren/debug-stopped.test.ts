@@ -340,6 +340,40 @@ describe("edit and continue in break mode", () => {
     }
   });
 
+  test("set next statement onto the edited body re-runs the edited line", async () => {
+    const s = await session();
+    try {
+      const program = `class Greeter {
+  construct new() {}
+  greet(name) {
+    var greeting = "old " + name
+    System.print(greeting)
+    return greeting
+  }
+}
+`;
+      expect(await s.vm.interpret(program + "var g = Greeter.new()")).toBe(0);
+      s.vm.debugger!.setBreakpoints([5]);
+      const call = s.vm.interpret('System.print("got " + g.greet("x"))', {
+        library: true,
+        debug: true,
+      });
+      expect((await s.next()).line).toBe(5);
+      // As Wrench does: the swapped class compiles in lines of its own (here
+      // 100 lines down), so a line names one body or the other.
+      const edited = "\n".repeat(99) + program.replace('"old "', '"new "');
+      expect(await s.vm.hotSwap(edited, "Greeter")).toEqual({ status: "ok" });
+      s.vm.debugger!.setBreakpoints([]);
+      expect(await s.vm.debugger!.setNextStatement(103)).toBe("moved");
+      expect((await s.next()).line).toBe(103);
+      s.vm.debugger!.resume("continue");
+      expect(await call).toBe(0);
+      expect(s.output()).toBe("new x\ngot new x\n");
+    } finally {
+      s.vm.dispose();
+    }
+  });
+
   test("a compile error while stopped swaps nothing", async () => {
     const s = await session();
     try {

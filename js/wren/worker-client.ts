@@ -210,8 +210,10 @@ export async function createWorkerVM(
             reject(new Error("wren: the program is not stopped"));
             return;
           }
-          replies.push({ resolve: resolve as (reply: DebugReply) => void, reject });
+          // Written first: a command too large for the mailbox rejects here,
+          // before any reply is expected for it.
           writeMailboxJSON(mailbox, cmd);
+          replies.push({ resolve: resolve as (reply: DebugReply) => void, reject });
           Atomics.store(words, RESUME, COMMAND);
           Atomics.notify(words, RESUME);
         }),

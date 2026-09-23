@@ -1509,10 +1509,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
 
   function applyCode(): Promise<ApplyResult> {
     if (state === "ended") return Promise.resolve({ status: "not-running" });
-    if (applying) return applying;
     // Break mode: the queue waits behind the stopped handler, so the swap
     // runs now, on the stopped thread (WrenVM.hotSwap goes through the
-    // debugger). The stopped call finishes its old body.
+    // debugger). The stopped call finishes its old body. An apply queued
+    // before the stop still runs when the handler returns; this one does
+    // not wait for it.
     if (pause) {
       const now = applyNow().finally(() => {
         if (applying === now) applying = null;
@@ -1520,6 +1521,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
       applying = now;
       return now;
     }
+    if (applying) return applying;
     if (runningHandler)
       cb.output({ kind: "info", text: `// Changes apply when ${runningHandler} returns` });
     const queued = new Promise<ApplyResult>((resolve) => {
@@ -1620,30 +1622,34 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
   // file. Breakpoints go the other way: a form swapped by Edit and Continue
   // runs from its latest swapped class's lines.
   let pause: RunPause | null = null;
+  /** The stop's line in the program's numbering (RunPause.line is the
+   *  file's). A frame stopped in a method Edit and Continue has replaced
+   *  since still runs the old lines. */
+  let stopLine = 0;
   let breakpointsByUnit: ReadonlyMap<string, readonly number[]> = new Map();
-  /** Run To Cursor's one-shot breakpoint (a combined line). */
-  let cursorStop: number | null = null;
+  /** Run To Cursor's one-shot breakpoint (combined lines). */
+  let cursorStop: readonly number[] | null = null;
   /** The error sheet already asked about the error now unwinding. */
   let errorAsked = false;
 
-  /** A file's line as a line of the running program. */
-  function combinedLine(unit: string, line: number): number | null {
-    for (let i = swapWindows.length - 1; i >= 0; i--) {
-      const w = swapWindows[i]!;
-      if (w.unit === unit) return line >= 1 && line <= w.end - w.start ? w.start + line - 1 : null;
-    }
+  /** A file's line as lines of the running program: the project's text and
+   *  every class Edit and Continue has swapped in for it. Calls made since a
+   *  swap run the newest; a call already running when it happened (a stopped
+   *  one, most of all) runs an older one to its end. */
+  function combinedLines(unit: string, line: number): number[] {
+    const lines: number[] = [];
     const u = units.find((candidate) => candidate.id === unit);
-    return u && line >= 1 && line <= u.lineCount ? u.startLine + line - 1 : null;
+    if (u && line >= 1 && line <= u.lineCount) lines.push(u.startLine + line - 1);
+    for (const w of swapWindows)
+      if (w.unit === unit && line >= 1 && line <= w.end - w.start) lines.push(w.start + line - 1);
+    return lines;
   }
 
   function pushBreakpoints(): void {
     const lines = new Set<number>();
     for (const [unit, list] of breakpointsByUnit)
-      for (const line of list) {
-        const at = combinedLine(unit, line);
-        if (at !== null) lines.add(at);
-      }
-    if (cursorStop !== null) lines.add(cursorStop);
+      for (const line of list) for (const at of combinedLines(unit, line)) lines.add(at);
+    for (const at of cursorStop ?? []) lines.add(at);
     vm?.debugger?.setBreakpoints([...lines]);
   }
 
@@ -1680,6 +1686,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
 
   async function onPause(raw: WrenDebugPause): Promise<void> {
     if (over()) return;
+    stopLine = raw.line;
     if (cursorStop !== null) {
       cursorStop = null;
       pushBreakpoints();
@@ -1736,16 +1743,22 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
       return true;
     },
     runToCursor(unit, line) {
-      const at = combinedLine(unit, line);
-      if (at === null || over()) return false;
+      const at = combinedLines(unit, line);
+      if (!at.length || over()) return false;
       cursorStop = at;
       pushBreakpoints();
       debug.resume("continue");
       return true;
     },
     async setNextStatement(unit, line) {
-      const at = combinedLine(unit, line);
-      if (!pause || !vm?.debugger || at === null) return "not-stopped";
+      if (!pause || !vm?.debugger) return "not-stopped";
+      // The stopped frame's own lines: relative to where it stopped, so a
+      // method swapped since still moves within the body it runs.
+      const at =
+        unit === pause.unit
+          ? stopLine + (line - pause.line)
+          : (combinedLines(unit, line)[0] ?? null);
+      if (at === null) return "no-statement";
       const wasError = pause.reason === "error";
       const result = await vm.debugger.setNextStatement(at);
       // Moving the frame discarded the error: nothing unwinds to report.

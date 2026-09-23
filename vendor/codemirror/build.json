@@ -9,6 +9,7 @@
     "@codemirror/lint",
     "@codemirror/lang-markdown",
     "@codemirror/lang-html",
+    "@codemirror/lang-json",
     "@lezer/highlight",
     "@lezer/common"
   ],
@@ -46,6 +47,8 @@
     "markdownLanguage",
     "html",
     "htmlLanguage",
+    "json",
+    "jsonLanguage",
     "lineNumbers",
     "highlightActiveLineGutter",
     "gutter",

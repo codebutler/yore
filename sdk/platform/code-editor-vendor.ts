@@ -65,6 +65,7 @@ import {
   parseMixed,
   markdownLanguage,
   htmlLanguage,
+  json,
 } from "../../vendor/codemirror/codemirror.mjs";
 import { tabDbg } from "./tab-routing-debug.ts";
 import {
@@ -669,8 +670,8 @@ function toCmDiagnostics(state: EditorState, list: readonly CodeEditorDiagnostic
 const wrenLang = new LanguageSupport(StreamLanguage.define(wrenStreamParser));
 
 // Language keys are file-shaped: 'markdown' for .md pages, 'html' for .html,
-// 'wren' for .wren scripts.
-const LANGS = { markdown: mdWren, html: htmlWren, wren: wrenLang };
+// 'wren' for .wren scripts, 'json' for JSON values (the official grammar).
+const LANGS = { markdown: mdWren, html: htmlWren, wren: wrenLang, json: json() };
 type LangKey = keyof typeof LANGS;
 
 /**

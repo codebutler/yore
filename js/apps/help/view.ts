@@ -250,6 +250,10 @@ function helpView(cx: ViewCx): { root: Window; navigate(value: string | null): P
     const q = searchQuery.get().trim();
     if (searchTimer) clearTimeout(searchTimer);
     if (!q) {
+      // A search already in flight — the slow first index build — must not
+      // publish results after the field is cleared. Bumping the sequence
+      // makes its stale check fail.
+      searchSeq++;
       searchResults.set([]);
       searchStatus.set("Type a word or two to search every page.");
       return;

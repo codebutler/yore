@@ -2004,7 +2004,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     for (const c of f.view?.controls.values() ?? []) {
       if (c.instance.get(flag) !== true) continue;
       if (!activatable(c)) return false;
-      c.instance.activate();
+      c.instance.press();
       return true;
     }
     return false;

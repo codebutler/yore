@@ -17,6 +17,7 @@ import type { CallResult, ControlInstance, PropValue } from "./types.ts";
  *  is not the outer one (TextBox's field inside its host). */
 export interface ControlHooks {
   activate?(): void;
+  press?(): void;
   focusTarget?(): Widget | null;
   /** A held key (M1.7): what the control does with it, and doing it. */
   keyDefault?(sample: KeyStrokeSample): "replay" | "native" | "none";
@@ -73,6 +74,7 @@ export function controlInstance(
       (hooks.focusTarget?.() ?? widget).focus();
     },
     activate: () => hooks.activate?.(),
+    press: () => (hooks.press ?? hooks.activate)?.(),
     ...(hooks.keyDefault ? { keyDefault: hooks.keyDefault } : {}),
     ...(hooks.applyKey ? { applyKey: hooks.applyKey } : {}),
     ...(hooks.call

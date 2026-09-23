@@ -26,6 +26,37 @@ const evaluate = (fn, ...args) =>
   ab("eval", `(${fn.toString()})(...${JSON.stringify(args)})`).result;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// A key with modifiers (Ctrl+S), as the OS sends it: agent-browser's `press`
+// leaves a chord's modifier held, so chords go through raw CDP on the same
+// session. Only key/code/windowsVirtualKeyCode — never nativeVirtualKeyCode.
+async function chord(key, code, keyCode, modifiers) {
+  const cdp = ab("get", "cdp-url").cdpUrl ?? ab("get", "cdp-url").url;
+  const base = String(cdp)
+    .replace(/^ws/, "http")
+    .replace(/\/devtools\/.*$/, "");
+  const pages = await (await fetch(`${base}/json`)).json();
+  const page = pages.find((t) => t.type === "page" && /\?user=/.test(t.url)) ?? pages[0];
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((resolve) => (ws.onopen = resolve));
+  let id = 0;
+  const send = (method, params) =>
+    new Promise((resolve) => {
+      const n = ++id;
+      ws.addEventListener("message", function on(m) {
+        if (JSON.parse(m.data).id === n) {
+          ws.removeEventListener("message", on);
+          resolve();
+        }
+      });
+      ws.send(JSON.stringify({ id: n, method, params }));
+    });
+  const base_ = { key, code, windowsVirtualKeyCode: keyCode, modifiers };
+  await send("Input.dispatchKeyEvent", { type: "rawKeyDown", ...base_ });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", ...base_ });
+  ws.close();
+  await sleep(400);
+}
+
 async function until(what, fn, ms = 15000) {
   for (let i = 0; i < ms / 250; i++) {
     const value = evaluate(fn);
@@ -61,7 +92,10 @@ function runText(form) {
   function collectShadowText(node) {
     let text = "";
     for (const child of node.children ?? []) {
-      if (child.shadowRoot) text += child.shadowRoot.textContent + "\n";
+      if (child.shadowRoot) {
+        text += child.shadowRoot.textContent + "\n";
+        text += collectShadowText(child.shadowRoot);
+      }
       text += collectShadowText(child);
     }
     return text;
@@ -98,6 +132,18 @@ function centerOf(label, form) {
     }
   };
   walk(win);
+  // Not a button (a RadioButton, a Label): the element showing that text.
+  if (!found) {
+    const leaf = (node) => {
+      for (const child of node.children ?? []) {
+        if (!found && child.children.length === 0 && child.textContent.trim() === label)
+          found = child;
+        leaf(child);
+        if (child.shadowRoot) leaf(child.shadowRoot);
+      }
+    };
+    leaf(win);
+  }
   const r = found.getBoundingClientRect();
   return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)];
 }
@@ -114,6 +160,69 @@ function dialogText() {
   walk(dialog);
   return text;
 }
+/** A throwaway project for the held-key checks, written into Documents
+ *  (form-model builds it, so it is always a current file). */
+async function writeKeysProject() {
+  const fm = await import("/js/wrench-runtime/form-model.ts");
+  const pm = await import("/js/wrench-runtime/project-model.ts");
+  const vfs = await import("/js/vfs/index.ts");
+  let doc = fm.blankForm();
+  for (const [type, id, y] of [
+    ["textbox", "t1", 20],
+    ["button", "b1", 60],
+    ["label", "l1", 100],
+    ["label", "l2", 130],
+  ])
+    doc = fm.addControl(doc, type, { rect: { x: 20, y, width: 260, height: 26 }, id }).doc;
+  doc = fm.setProp(doc, "b1", "default", true);
+  doc = fm.setProp(doc, "l1", "text", "");
+  doc = fm.setProp(doc, "l2", "text", "");
+  doc = fm.setCode(
+    doc,
+    `class Form1 is Form {
+  Form_Load() {
+    _clicks = 0
+    Text1.text = "from code"
+  }
+  // Code set the text above: this runs only for the user's typing.
+  Text1_Change() { Label2.text = "changed: " + Text1.text }
+  Text1_KeyDown(e) {
+    if (e.key == "x") e.preventDefault()
+  }
+  Form_KeyDown(e) {
+    if (e.ctrl && e.key == "s") {
+      e.preventDefault()
+      Label1.text = "saved " + Text1.text
+    }
+  }
+  Button1_Click() {
+    _clicks = _clicks + 1
+    Button1.text = "clicks %(_clicks)"
+  }
+}
+`,
+  );
+  const text = pm.serializeProject(pm.replaceForm(pm.blankProject(), "f_1", doc));
+  await vfs.write("/Home/Documents/Wrench/smoke-keys.wrench", {
+    type: "wrench",
+    creator: "wrench",
+    body: text,
+  });
+  return true;
+}
+function fieldValue(index) {
+  const win = document.querySelector('.yore-window[name^="wrench-run"]');
+  const inputs = [];
+  const walk = (node) => {
+    for (const child of node.children ?? []) {
+      if (child.tagName === "INPUT") inputs.push(child);
+      walk(child);
+      if (child.shadowRoot) walk(child.shadowRoot);
+    }
+  };
+  walk(win);
+  return inputs[index]?.value ?? null;
+}
 async function killWrench() {
   const registry = await import("/js/app-registry.ts");
   registry.killApp("wrench");
@@ -124,7 +233,15 @@ async function killWrench() {
 async function start(file) {
   evaluate(killWrench);
   await sleep(500);
-  await evaluate(openSample, file);
+  if (file === "smoke-keys.wrench") {
+    await evaluate(writeKeysProject);
+    await evaluate(async (path) => {
+      const registry = await import("/js/app-registry.ts");
+      const app = await registry.loadAppModule("wrench");
+      await app.openFile({ path });
+      return true;
+    }, "/Home/Documents/Wrench/smoke-keys.wrench");
+  } else await evaluate(openSample, file);
   await sleep(2500);
   ab("press", "F5");
   await until("the run window", runWindow);
@@ -147,20 +264,54 @@ await start("hello.wrench");
 evaluate(focusField, 0);
 ab("keyboard", "type", "Ada");
 await click("Say Hello");
-await until("the MsgBox sheet", () => !!document.querySelector(".yore-dialog"));
+await until("the Dialog sheet", () => !!document.querySelector(".yore-dialog"));
 const greeting = evaluate(dialogText);
-assert.match(greeting, /Hello, Ada!/, `MsgBox said: ${greeting}`);
+assert.match(greeting, /Hello, Ada!/, `Dialog.alert said: ${greeting}`);
 assert.match(evaluate(runText), /Hello, Ada!/, "the label shows the greeting");
-results.push("hello: label + MsgBox say Hello, Ada!");
+ab("press", "Enter");
+results.push("hello: label + Dialog.alert say Hello, Ada!");
+
+// ── M1 held keys: text from code, preventDefault, Default, Space/Enter ──
+await start("smoke-keys.wrench");
+assert.equal(evaluate(fieldValue, 0), "from code", "code set the text");
+assert.doesNotMatch(evaluate(runText), /changed:/, "setting text from code fires no Change");
+evaluate(focusField, 0);
+// Real key presses: `keyboard type` inserts text without any keydown, so it
+// would never reach a KeyDown handler.
+for (const key of "abxc") ab("press", key);
+await sleep(500);
+assert.equal(evaluate(fieldValue, 0), "abc", "KeyDown's preventDefault keeps the x out");
+assert.match(evaluate(runText), /changed: abc/, "the user's typing fires Change");
+await chord("s", "KeyS", 83, 2);
+assert.match(evaluate(runText), /saved abc/, "Form_KeyDown took Ctrl+S");
+assert.equal(evaluate(fieldValue, 0), "abc", "…and the s never reached the TextBox");
+ab("press", "Enter"); // Enter in a single-line TextBox presses the Default button
+await until("one Click from Enter", () => /clicks 1(?!\d)/.test(window.__smokeRunText()));
+ab("press", "d"); // the Default button took no focus: the TextBox still has it
+await sleep(400);
+assert.equal(evaluate(fieldValue, 0), "abcd", "Enter left the focus in the TextBox");
+await click("clicks 1");
+await until("one Click from a mouse click", () => /clicks 2(?!\d)/.test(window.__smokeRunText()));
+ab("press", "Space"); // the Button now has the focus
+await until("one Click from Space", () => /clicks 3(?!\d)/.test(window.__smokeRunText()));
+ab("press", "Enter");
+await until("one Click from Enter on the Button", () =>
+  /clicks 4(?!\d)/.test(window.__smokeRunText()),
+);
+await sleep(600);
+assert.match(evaluate(runText), /clicks 4(?!\d)/, "exactly one Click each");
+results.push(
+  "keys: text from code fires no Change; KeyDown preventDefault; Ctrl+S taken; Enter/click/Space/Enter = one Click each",
+);
 
 await start("stopwatch.wrench");
 ab("press", "Enter"); // the Default button: Start
 await sleep(1500);
 const ticked = evaluate(runText);
 assert.match(ticked, /\b[1-9]\.\d\b|\b0\.[1-9]\b/, `the Timer ticks: ${ticked}`);
-ab("press", "Escape"); // the Cancel button: Reset — and Start again is Stop
+ab("press", "Escape"); // the Cancel button: Reset
 await sleep(400);
-results.push("stopwatch: Enter (Default) starts the Timer, it ticks, Escape (Cancel) resets");
+results.push("stopwatch: Enter (Default) starts Timer.every, it ticks, Escape (Cancel) resets");
 
 await start("reaction-test.wrench");
 ab("press", "Alt+s"); // the & access key on &Start
@@ -183,24 +334,26 @@ const light = evaluate(() => {
 ab("mouse", "move", String(light[0]), String(light[1]));
 ab("mouse", "down");
 ab("mouse", "up");
-await until("a result", () => /ms \(click at \d+, \d+\)/.test(window.__smokeRunText()));
-results.push("reaction-test: Alt+S starts, MouseDown(button, shift, x, y) times the click");
+await until("a result", () => /ms \(left click at \d+, \d+\)/.test(window.__smokeRunText()));
+results.push("reaction-test: Alt+S starts, Timer.after goes green, MouseDown(e) times the click");
 
 await start("countdown.wrench");
 ab("press", "Enter");
-await until("the InputBox sheet", () => /How many seconds/.test(window.__smokeDialogText()));
+await until("the Dialog.prompt sheet", () => /How many seconds/.test(window.__smokeDialogText()));
 ab("press", "Backspace");
 ab("keyboard", "type", "1");
 ab("press", "Enter");
 await until("time's up", () => /Time's up/.test(window.__smokeDialogText()), 8000);
-ab("press", "Escape"); // No
+assert.match(evaluate(dialogText), /Again[\s\S]*Done/, "Dialog.show's own buttons");
+ab("press", "Escape"); // Dialog.show answers null
 await sleep(500);
 assert.equal(
   evaluate(() => !!document.querySelector(".yore-dialog")),
   false,
-  "No closes it",
+  "Escape closes it",
 );
-results.push("countdown: InputBox → Timer counts down → MsgBox Yes/No");
+assert.match(evaluate(runText), /Start/, "no second countdown: Escape is not Again");
+results.push("countdown: Dialog.prompt → Timer.every counts down → Dialog.show Again/Done");
 
 // Address Book: two forms and a module. Add opens the Card modally (a sheet
 // on the Book); OK saves to Documents; a fresh run reads the file back.
@@ -258,8 +411,8 @@ assert.equal(
   "the Printer job is held",
 );
 const listing = evaluate(printedText);
-assert.match(listing, /Shopping List/, `the Printer document: ${listing}`);
-assert.match(listing, /Page 2: the list as typed/, "newPage() starts page 2");
+assert.match(listing, /Shopping List/, `the PrintDocument: ${listing}`);
+assert.match(listing, /Page 2: the list as typed/, "pageBreak() starts page 2");
 evaluate(() => window.yorePrint.release());
 await click("Print Form");
 assert.equal(
@@ -273,7 +426,7 @@ evaluate(() => {
   delete localStorage["yore.print.hold"];
   return true;
 });
-results.push("print-demo: Printer.endDoc prints two pages, Me.printForm prints the form (held)");
+results.push("print-demo: Printer.print sends two pages, this.printForm prints the form (held)");
 
 // ── F8: containers and graphics ──────────────────────────────────────────
 // The run window's client area (the form box sits at its top-left).
@@ -298,8 +451,10 @@ const first = await until(
 );
 await sleep(2200);
 const later = evaluate(runText).match(/\d\d:\d\d:\d\d/)?.[0];
-assert.ok(later && later !== first, `the Timer repaints the face: ${first} → ${later}`);
-results.push(`analog-clock: Paint draws the time (${first}), the Timer refreshes it (${later})`);
+assert.ok(later && later !== first, `Timer.every repaints the face: ${first} → ${later}`);
+results.push(
+  `analog-clock: Paint draws Date.now() (${first}), Timer.every refreshes it (${later})`,
+);
 
 await start("tic-tac-toe.wrench");
 assert.match(evaluate(runText), /X to move/, "a new game");
@@ -388,6 +543,81 @@ await dragAt([75, 237], [400, 285]);
 await sleep(400);
 assert.doesNotMatch(evaluate(runText), /A problem has been detected/);
 results.push("drag-and-drop: a pressed ListBox row drags to the other list; the note drags");
+
+// ── Bill Splitter: people, items, tip, save / new / open, the clipboard ──
+await evaluate(async () => {
+  const vfs = await import("/js/vfs/index.ts");
+  try {
+    await vfs.moveToTrash("/Home/Documents/Bill.json");
+  } catch {}
+  return true;
+});
+await start("bill-splitter.wrench");
+const money = (text) =>
+  [...text.matchAll(/: \$(\d+\.\d\d)/g)].map((m) => Math.round(Number(m[1]) * 100));
+const grandTotal = () =>
+  Math.round(Number(evaluate(runText).match(/Total \$(\d+\.\d\d)/)[1]) * 100);
+assert.match(evaluate(runText), /Total \$85\.64/, "the example dinner");
+evaluate(focusField, 0);
+ab("keyboard", "type", "Katherine");
+ab("press", "Enter");
+await until("Katherine", () => /Katherine: \$/.test(window.__smokeRunText()));
+evaluate(focusField, 1);
+ab("keyboard", "type", "Cake");
+evaluate(focusField, 2);
+ab("keyboard", "type", "12");
+await click("Add Item");
+await until("the cake", () => /Cake — \$12\.00 — everyone/.test(window.__smokeRunText()));
+await click("20%");
+await until("20% tip", () => /Tip \$15\.90/.test(window.__smokeRunText()));
+const shares = money(evaluate(runText).split("Items")[0]);
+assert.equal(shares.length, 4, `four people: ${shares}`);
+assert.equal(
+  shares.reduce((a, b) => a + b, 0),
+  grandTotal(),
+  "the shares add up to the total",
+);
+await click("Save…");
+await until("the Save As picker", () => !!document.querySelector(".yore-file-picker-dialog"));
+await sleep(600);
+ab("press", "Enter");
+await until("saved", () => /Saved \/Home\/Documents\/Bill\.json/.test(window.__smokeRunText()));
+await click("New");
+await until("the New sheet", () => /Start a new bill/.test(window.__smokeDialogText()));
+ab("press", "Enter"); // New Bill, the first button
+await until("an empty bill", () => /Add the people who are paying/.test(window.__smokeRunText()));
+await click("Open…");
+await until("the Open picker", () => !!document.querySelector(".yore-file-picker-dialog"));
+await sleep(800);
+const picked = evaluate(() => {
+  const picker = document.querySelector(".yore-file-picker-dialog");
+  const all = [];
+  const walk = (node) => {
+    for (const child of node.children ?? []) {
+      all.push(child);
+      walk(child);
+      if (child.shadowRoot) walk(child.shadowRoot);
+    }
+  };
+  walk(picker);
+  const tile = all.find((e) => e.children.length === 0 && e.textContent.trim() === "Bill.json");
+  if (!tile) return null;
+  const r = tile.getBoundingClientRect();
+  return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)];
+});
+assert.ok(picked, "Bill.json is in Documents");
+ab("mouse", "move", String(picked[0]), String(picked[1]));
+ab("mouse", "down");
+ab("mouse", "up");
+await sleep(300);
+ab("press", "Enter");
+await until("opened", () => /Opened \/Home\/Documents\/Bill\.json/.test(window.__smokeRunText()));
+assert.deepEqual(money(evaluate(runText).split("Items")[0]), shares, "the same bill came back");
+await click("Copy Summary");
+await until("copied", () => /Copied the summary|Clipboard/.test(window.__smokeRunText()));
+results.push(
+  `bill-splitter: add a person (Enter), a shared item, 20% tip; ${shares.length} shares sum to the total; Save / New / Open round trip; Copy Summary (${/Copied/.test(evaluate(runText)) ? "copied" : "clipboard refused by the browser"})`,
+);
 
 evaluate(killWrench);
 for (const line of results) console.log(`PASS ${line}`);

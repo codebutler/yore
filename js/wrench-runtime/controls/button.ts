@@ -78,6 +78,9 @@ export const button: ControlType = {
         };
         return {
           activate,
+          press: () => {
+            if (!widget.isDisabled()) fire("Click");
+          },
           // A held Space or Enter (a KeyDown handler ran first) presses it.
           keyDefault: (sample) => (pressKey(sample, true) ? "replay" : "none"),
           applyKey: activate,

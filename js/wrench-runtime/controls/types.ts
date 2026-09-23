@@ -80,9 +80,13 @@ export interface ControlInstance {
   on(event: string, fire: (args: PropValue[]) => void): void;
   /** Give the control the keyboard focus (`setFocus`, access keys). */
   focus(): void;
-  /** Do what a click does (access keys, the Default/Cancel buttons). A
-   *  control with no click action ignores it. */
+  /** Do what a click does, focus included (an access key). A control with
+   *  no click action ignores it. */
   activate(): void;
+  /** Click it where the focus is (Enter for the Default button, Escape for
+   *  Cancel: the focus stays in the field the user was typing in, as VB6
+   *  leaves it). */
+  press(): void;
   /** What the control itself does with a key (run-bridge's
    *  ControlKeyDefault): "replay" when `applyKey` can do it after a KeyDown
    *  handler that did not call preventDefault(). Absent: the generic rule. */

@@ -4,6 +4,11 @@ export type { WrenDebugAction, WrenDebugVariable, WrenStopReason } from "./debug
 export type InterpretOptions = {
   /** Stop at breakpoints, steps and pause requests. Needs `VMOptions.debug`. */
   debug?: boolean;
+  /**
+   * Compiled-line start of this source. createVM sets it from the per-interpret
+   * pad; a caller-supplied value is replaced. Lines at or below it are not this run.
+   */
+  debugOffset?: number;
 };
 
 export type WrenVM = {

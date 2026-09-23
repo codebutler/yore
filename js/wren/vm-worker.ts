@@ -58,7 +58,10 @@ scope.onmessage = ({ data }) => {
         );
       } else {
         if (!vm) throw new Error("wren: worker not initialized");
-        result = await vm.interpret(data.source, { debug: data.debug });
+        result = await vm.interpret(data.source, {
+          debug: data.debug,
+          debugOffset: data.debugOffset,
+        });
       }
       scope.postMessage({ type: "result", id: data.id, result });
     } catch (error) {

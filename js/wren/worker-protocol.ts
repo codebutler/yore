@@ -9,7 +9,7 @@ export type Request =
       bootstrap: string;
       debug?: { control: SharedArrayBuffer; offset: number };
     }
-  | { type: "interpret"; id: number; source: string; debug?: boolean }
+  | { type: "interpret"; id: number; source: string; debug?: boolean; debugOffset?: number }
   | { type: "reply"; id: number; result: string | Uint8Array }
   | { type: "reply"; id: number; error: string };
 

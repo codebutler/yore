@@ -1245,6 +1245,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
     canStepMenu: (id, step) => stepTarget(doc.get(), id, step) !== null,
     setMenuProp(id, key, value) {
       if (running.get()) return "The program is running. End it to edit the form.";
+      if (readOnly.get()) return "This copy is read only until the host is back.";
       const item = menuById(doc.get(), id);
       if (!item) return null;
       let next: FormDoc;
@@ -1268,6 +1269,8 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       return null;
     },
     ensureMenuHandler(id) {
+      // A peer with no verified host may not write a handler stub.
+      if (readOnly.get()) return null;
       const d = doc.get();
       const item = findMenu(d.menus, id)?.item;
       if (!item || item.separator) return null;

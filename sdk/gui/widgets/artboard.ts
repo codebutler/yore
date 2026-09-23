@@ -31,6 +31,17 @@ export interface ArtboardResize extends ArtboardSize {
 
 export type ArtboardEdge = "right" | "bottom" | "corner";
 
+/** Fixed decoration the surface draws around its sized box (a window frame
+ *  around a form's client area), in px. */
+export interface ArtboardInsets {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+
+const NO_INSETS: ArtboardInsets = { left: 0, top: 0, right: 0, bottom: 0 };
+
 export interface ArtboardResizeOptions {
   /** Which handles to show. Default all three. */
   readonly edges?: readonly ArtboardEdge[];
@@ -43,7 +54,7 @@ export interface ArtboardResizeOptions {
   readonly snap?: number;
 }
 
-/** The artboard's offset inside the backdrop's bevel. */
+/** The artboard's default offset inside the backdrop's bevel (Brush's). */
 const INSET = 1;
 /** A 7px handle plus its 1px border, halved: handles straddle the edge. */
 const HANDLE_HALF = 4;
@@ -78,6 +89,8 @@ export class Artboard extends Box {
   readonly #outline: Box;
   readonly #handles: Handle[] = [];
   #size: ArtboardSize = { width: 0, height: 0 };
+  #insets: ArtboardInsets = NO_INSETS;
+  #margin = INSET;
   #resize: Required<Pick<ArtboardResizeOptions, "snap">> & ArtboardResizeOptions = { snap: 1 };
   #drag: Drag | null = null;
   #onResize: ((change: ArtboardResize) => void) | null = null;
@@ -126,8 +139,9 @@ export class Artboard extends Box {
     });
   }
 
-  /** The fixed-size work surface. Its box is the bound size; content that
-   *  positions itself absolutely resolves against it. */
+  /** The fixed-size work surface. Its box is the bound size (plus any
+   *  `bindSurfaceInsets` decoration); content that positions itself
+   *  absolutely resolves against it. */
   surface(widget: Widget): this {
     this.#stage.child(widget);
     return this;
@@ -138,10 +152,39 @@ export class Artboard extends Box {
       effect(() => {
         const next = size.get();
         this.#size = { width: next.width, height: next.height };
-        this.#stage.w(next.width).h(next.height);
         this.#place();
       }),
     );
+  }
+
+  /** Space between the backdrop's bevel and the surface's top-left corner.
+   *  Default 1px: Brush's canvas sits right inside the bevel. */
+  surfaceMargin(px: number): this {
+    this.#margin = Math.max(0, px);
+    this.#stage.top(this.#margin).left(this.#margin);
+    this.#outline.top(this.#margin).left(this.#margin);
+    this.#place();
+    return this;
+  }
+
+  /** A decoration the surface draws around its bound size — a window frame
+   *  around a form. The bound size, snapping, limits and reported sizes stay
+   *  the inner box's; the artboard makes room for the decoration and puts the
+   *  handles and the drag outline on its outer edge. */
+  bindSurfaceInsets(insets: ReadSignal<ArtboardInsets>): this {
+    return this.own(
+      effect(() => {
+        const next = insets.get();
+        this.#insets = { left: next.left, top: next.top, right: next.right, bottom: next.bottom };
+        this.#place();
+      }),
+    );
+  }
+
+  /** The outer box for an inner size. */
+  #outer(size: ArtboardSize): ArtboardSize {
+    const { left, top, right, bottom } = this.#insets;
+    return { width: left + size.width + right, height: top + size.height + bottom };
   }
 
   /** Show resize handles; `false` removes them. */
@@ -182,11 +225,12 @@ export class Artboard extends Box {
   }
 
   #place(): void {
-    const { width: w, height: h } = this.#size;
+    const { width: w, height: h } = this.#outer(this.#size);
+    this.#stage.w(w).h(h);
     for (const { edge, widget } of this.#handles) {
       const x = edge === "bottom" ? Math.round(w / 2) : w;
       const y = edge === "right" ? Math.round(h / 2) : h;
-      widget.left(INSET + x - HANDLE_HALF).top(INSET + y - HANDLE_HALF);
+      widget.left(this.#margin + x - HANDLE_HALF).top(this.#margin + y - HANDLE_HALF);
     }
   }
 
@@ -222,7 +266,8 @@ export class Artboard extends Box {
           height,
         };
         for (const handle of this.#handles) handle.widget.opacity(1);
-        this.#outline.setHidden(false).w(width).h(height);
+        const outer = this.#outer({ width, height });
+        this.#outline.setHidden(false).w(outer.width).h(outer.height);
       },
       onMove: (p) => {
         const drag = this.#drag;
@@ -238,7 +283,8 @@ export class Artboard extends Box {
         if (width === drag.width && height === drag.height) return;
         drag.width = width;
         drag.height = height;
-        this.#outline.w(width).h(height);
+        const outer = this.#outer({ width, height });
+        this.#outline.w(outer.width).h(outer.height);
         this.#onResize?.({ width, height, phase: "preview" });
       },
       onUp: (p) => end(p, "commit"),

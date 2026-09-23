@@ -278,7 +278,12 @@ unwound into stores — the audit that closed it is the reference for what
     the size signal and recording your own undo. It self-grows like
     `SplitView`. It is a `Box`, so a host whose surface paints the window
     colour tints the backdrop with `.bg(…)` to keep the edge visible.
-    Slide's centred, non-resizable card on a padded, dimmed stage is a
+    `.surfaceMargin(px)` moves the surface off the bevel (default 1px, Brush's;
+    Wrench uses one grid cell). `.bindSurfaceInsets(signal<{ left, top, right,
+    bottom }>)` declares a decoration the surface draws around its bound size
+    (a window frame around a form): size, snap, limits and reports stay the
+    INNER box's, while the stage, the drag outline and the handles grow to the
+    decoration's outer edge. Slide's centred, non-resizable card on a padded, dimmed stage is a
     different presentation and does not use it.
   - **Wrench uses both (F3).** Its Toolbox is a 2-up `ToolPalette({ label:
     "Toolbox", … })` — a Pointer tool plus one tool per `CONTROL_TYPES` entry,
@@ -291,6 +296,25 @@ unwound into stores — the audit that closed it is the reference for what
     DesignSurface no longer has a surface grip of its own (`surfaceResizable`
     and the `resizeSurface` change are gone): the Artboard's handles are the
     one surface-resize implementation.
+  - **`WindowFramePreview`** (`sdk/gui/widgets/window-frame-preview.ts`) — a
+    PICTURE of an application window's frame around one client widget, for
+    designers. The titlebar, caption buttons and grip are built by the same
+    `buildWindowChrome` real windows use, the box wears `FRAME_DEFAULTS` and
+    the bottom rule is `FRAME_EDGE`, so a chrome/theme change reaches both —
+    never hand-roll a titlebar lookalike. `.bindLook(signal<WindowFrameLook>)`
+    takes a closed value (`title`, `active?`, `border?: "sizable" | "fixed" |
+    "dialog" | "tool" | "none"`, `utility?`, `close?`/`minimize?`/`maximize?`/
+    `collapse?`); a title-only change retitles in place, anything else rebuilds
+    the chrome while the client subtree stays live. `.bindClientSize(signal)`
+    is the BODY size (the frame is drawn around it); `.insets` is a signal of
+    the frame's metrics — feed it to `Artboard.bindSurfaceInsets`.
+    `windowFrameFlags(look)` returns the mount flags (`noResize`, `noTitlebar`,
+    `noClose`, …) for the same look: mount the real window with them so the
+    two cannot disagree (Wrench's run window does, via `form-chrome.ts`). It
+    registers with nothing (no window manager, taskbar, focus or stacking);
+    its buttons are inert and its titlebar does not drag — a titlebar press is
+    reported by `.onTitlebarPress(fn)` (Wrench selects the form). No caption
+    icon: Yore's frame shows one only for document windows.
 
 - **`SplitView` stays the default for every ordinary app; `DockLayout` is
   reserved for IDE-class tool apps where rearranging panels is part of the

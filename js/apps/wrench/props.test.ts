@@ -79,7 +79,8 @@ describe("valuesFor", () => {
     expect(valuesFor(doc(), []).values).toMatchObject({
       name: "Form1",
       width: 480,
-      resizable: true,
+      borderStyle: "sizable",
+      controlBox: true,
       backColor: "",
     });
   });
@@ -116,8 +117,10 @@ describe("applyPropertyEdit", () => {
     expect(d.form.caption).toBe("Hello");
     d = applyPropertyEdit(d, [], "width", "50");
     expect(d.form.width).toBe(100); // FORM_MIN
-    d = applyPropertyEdit(d, [], "resizable", false);
-    expect(d.form.resizable).toBe(false);
+    d = applyPropertyEdit(d, [], "borderStyle", "dialog");
+    expect(d.form.borderStyle).toBe("dialog");
+    d = applyPropertyEdit(d, [], "maxButton", false);
+    expect(d.form.maxButton).toBe(false);
   });
 
   test("a multi-selection edit applies to every selected control", () => {

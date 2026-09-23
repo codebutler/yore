@@ -788,8 +788,8 @@ building their new APIs in the target shape: an event object with its sender,
 `this`, `text`, user-input-only events). The roadmap has the file list per
 phase for scheduling.
 
-**No backwards compatibility, ever (Eric, 2026-09-23).** Wrench is brand
-new. The M-phases do not auto-migrate saved projects, do not rewrite user
+**No backwards compatibility (Eric, 2026-09-23).** Wrench is a new product
+with no installed base to protect. The M-phases do not auto-migrate saved projects, do not rewrite user
 code, and add no compatibility shims or deprecated aliases. An old API is
 deleted in the phase that replaces it. The committed samples, `help.md`, the
 Help ▸ Wren reference pages and the tests are rewritten to the new API in the
@@ -921,6 +921,8 @@ Files: see the roadmap. Mostly `prelude.ts`, `object-model.ts`, `runtime.ts`,
   Dialog.alert("Saved.")                                     // unchanged
   if (Dialog.confirm("Delete %(name)?")) …                   // unchanged
   var name = Dialog.prompt("Your name?", {"title": "Hello", "default": "Ann"})  // null on Cancel
+  // prompt(message, x) branches on `x is Map` (Wren overloads by arity only),
+  // so the old prompt(message, defaultString) keeps working for Scribe
   var answer = Dialog.show("Save changes to Notes?", {
     "title": "Notes",
     "buttons": ["Save", "Don't Save", "Cancel"],   // first = default (Enter)
@@ -1145,7 +1147,8 @@ already edits them as one value. `Dialog.pickFont` (M1.5) and
 `PrintDocument` (M1.13) need a font value anyway.
 - *Now:* five flat Wren properties, `fontName`, `fontSize`, `fontBold`,
   `fontItalic` and `fontUnderline` (`FONT_KEYS`, `controls/types.ts:158-164`).
-- *New:* an immutable `Font` (`name`, `size`, `bold`, `italic`, `underline`,
+- *New:* an immutable `Font` in the shared stdlib (`Dialog.pickFont`
+  returns one, so it cannot live in Wrench's prelude): `name`, `size`, `bold`, `italic`, `underline`,
   plus `withSize`/`withBold`/…). `control.font` returns one, and
   `control.font =` sets all five keys in one host call:
 
@@ -1286,8 +1289,8 @@ already edits them as one value. `Dialog.pickFont` (M1.5) and
   View's view half, keys, Object Browser, the toolkit folding addition, and
   hover and definition. It touches only `view.ts`, `code-view.ts`,
   `store.ts`, `object-browser.ts`, `options-view.ts`/`settings.ts`, the
-  `CodeEditor` widget and renderer, and `vendor/codemirror/`. **M3b** runs
-  after M1, or folds into M1's format bump: enum labels, window switches,
+  `CodeEditor` widget and renderer, and `vendor/codemirror/`. **M3b** folds
+  into M1 or runs after M2 (M2 edits the same model files): enum labels, window switches,
   StartUpPosition, and deleting `sliceProcedure`/`spliceProcedure`. These
   touch `props.ts`, `form-model.ts`/`project-model.ts`, `form-chrome.ts`,
   `controls/*.ts` and `code-model.ts`, all of which M1 also edits.
@@ -2145,8 +2148,8 @@ resizable demo.
   (`controls/component.ts`, the 32×32 design tile, `ControlType.visual`) is
   deleted with them. No planned phase may add an invisible control, and F16
   binds data in code with no Data control.
-- **No backwards compatibility, ever: Wrench is brand new** (Eric, same
-  day). Nothing is migrated, there are no code rewrites or compatibility
+- **No backwards compatibility** (Eric, same day): Wrench is a new product
+  with no installed base. Nothing is migrated, there are no code rewrites or compatibility
   shims, and no deprecated aliases are kept. Replaced APIs are deleted, and
   samples, help and tests are rewritten. M1.0 deletes the existing
   version 1→2→3→4 upgrade paths. The loader reads only the current format,
@@ -2163,5 +2166,6 @@ resizable demo.
   amounts, tax, pre- or post-tax tip, and cent-exact rounding. It ships with
   M1.
 - Order: M1 → M2 → M3, starting once F6, F11 and F17 land. M3a (designer
-  panels, keys, folding, Object Browser) may run beside M1, and M3b waits for
-  M1. F10 runs after F19 (#1084) merges.
+  panels, keys, folding, Object Browser) may run beside M1, and M3b folds into
+  M1 or waits for M2. F10 runs after F19 (#1084) merges and never beside M1
+  or M2 (see the roadmap for that collision).

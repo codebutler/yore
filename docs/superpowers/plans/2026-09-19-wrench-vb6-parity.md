@@ -2,7 +2,7 @@
 
 **Status:** draft, companion to [the Wrench plan](./2026-09-19-wrench-visual-basic-app.md)
 **Date:** 2026-09-19
-**Modernization (2026-09-23):** VB6 is copied only where its design is still the best one. Rows touched by that decision say **Kept**, **Replaced** or **Dropped**, with the reason. The phases are M1 (runtime API), M2 (per-form names) and M3 (designer), detailed in [the Wrench plan § Modernization](./2026-09-19-wrench-visual-basic-app.md#modernization-m-phases-decided-2026-09-23). Two standing rules: **no invisible form controls** (non-visual services are code APIs), and **no backwards compatibility** (Wrench is brand new: replaced APIs are deleted, nothing is migrated).
+**Modernization (2026-09-23):** VB6 is copied only where its design is still the best one. Rows touched by that decision say **Kept**, **Replaced** or **Dropped**, with the reason. The phases are M1 (runtime API), M2 (per-form names) and M3 (designer), detailed in [the Wrench plan § Modernization](./2026-09-19-wrench-visual-basic-app.md#modernization-m-phases-decided-2026-09-23). Two standing rules: **no invisible form controls** (non-visual services are code APIs), and **no backwards compatibility** (Wrench is a new product: replaced APIs are deleted, nothing is migrated).
 **Reference:** [BAndysc/AvaloniaVisualBasic6](https://github.com/BAndysc/AvaloniaVisualBasic6) @ `750942e` (2024-11-17), read in full (IDE + Runtime + Standalone + tests); plus real VB6 where that project is itself a stub.
 
 Read-only provenance: nothing is copied from it (it ships Microsoft's icons and

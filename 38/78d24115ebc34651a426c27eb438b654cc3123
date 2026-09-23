@@ -1,0 +1,23 @@
+docs/superpowers/plans/2026-09-19-wrench-roadmap.md
+  s_a7c957070eff9e::t_683e675d9b19b8 104,130,133-136,147-148
+docs/superpowers/plans/2026-09-19-wrench-vb6-parity.md
+  s_a7c957070eff9e::t_931f6f6be4b6b6 5
+docs/superpowers/plans/2026-09-19-wrench-visual-basic-app.md
+  s_a7c957070eff9e::t_64b0f93d83c72a 791-792,924-925,1150-1151,1292-1293,2151-2152,2169-2171
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "3878d24115ebc34651a426c27eb438b654cc3123",
+  "prompts": {},
+  "sessions": {
+    "s_a7c957070eff9e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "59e79229-9423-4591-b202-020a0ce2aff6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

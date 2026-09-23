@@ -437,6 +437,9 @@ export interface LayoutState {
   readonly intrinsicWidth?: number;
   readonly intrinsicHeight?: number;
   readonly containLayout?: boolean;
+  /** Start this box on a new printed page (fragmentation only: no effect on
+   *  screen). A printed document's second and later pages. */
+  readonly pageBreakBefore?: boolean;
   readonly resize?: "none" | "horizontal" | "vertical" | "both";
   readonly tableLayout?: "auto" | "fixed";
   readonly borderCollapse?: boolean;

@@ -19,6 +19,15 @@ import {
   runtimeProps,
 } from "./prelude.ts";
 import { coerceRuntimeValue } from "./run-bridge.ts";
+import {
+  printerEndDoc,
+  printerGet,
+  printerInit,
+  printerNewPage,
+  printerPrint,
+  printerSet,
+  type PrinterDoc,
+} from "./print-model.ts";
 
 const DIR = new URL("./samples/", import.meta.url);
 const TYPES = CONTROL_TYPES.map((t) => t.type);
@@ -36,6 +45,10 @@ async function run(
   for (const c of doc.controls) values.set(c.id, { ...c.props });
   const byName = new Map(doc.controls.map((c) => [c.name, c]));
   const messages: string[] = [];
+  // The Printer runs on the runtime's own reducer; endDoc keeps the document.
+  let printer = printerInit();
+  const printed: PrinterDoc[] = [];
+  const calls: unknown[] = [];
   const vm = await createTestVM({
     stdlib: true,
     library: preludeSource(doc.controls, TYPES),
@@ -55,6 +68,23 @@ async function run(
       "wrench.msgbox": (json) => {
         messages.push((JSON.parse(json) as { prompt: string }).prompt);
         return JSON.stringify(answers.msgbox?.shift() ?? "ok");
+      },
+      "wrench.printer": (json) => {
+        const [op, key, value] = JSON.parse(json) as [string, string?, unknown?];
+        if (op === "print") printer = printerPrint(printer, String(key));
+        else if (op === "newPage") printer = printerNewPage(printer);
+        else if (op === "get") return JSON.stringify(printerGet(printer, String(key)));
+        else if (op === "set") printer = printerSet(printer, String(key), value);
+        else if (op === "endDoc") {
+          const { doc: sent, next } = printerEndDoc(printer);
+          printer = next;
+          if (sent) printed.push(sent);
+        }
+        return "null";
+      },
+      "wrench.call": (json) => {
+        calls.push(JSON.parse(json));
+        return "null";
       },
       "wrench.inputbox": (json) => {
         messages.push(`? ${(JSON.parse(json) as { prompt: string }).prompt}`);
@@ -83,6 +113,8 @@ async function run(
   return {
     vm,
     messages,
+    printed,
+    calls,
     fire,
     get: (name: string, key: string) => values.get(byName.get(name)!.id)![key],
     /** What the user typing / picking writes back. */
@@ -97,6 +129,7 @@ test("every sample parses, and its prelude and code compile", async () => {
   expect(files.sort()).toEqual([
     "countdown.wrench",
     "hello.wrench",
+    "print-demo.wrench",
     "reaction-test.wrench",
     "stopwatch.wrench",
     "tip-calculator.wrench",
@@ -215,6 +248,29 @@ describe("Countdown", () => {
     // Cancel (null) does nothing.
     await sample.fire("StartButton", "Click");
     expect(sample.get("Tick", "enabled")).toBe(false);
+    expect(sample.vm.errors()).toEqual([]);
+    sample.vm.dispose();
+  });
+});
+
+describe("Print Demo", () => {
+  test("Print Form calls printForm; Print List sends a two-page Printer document", async () => {
+    const sample = await run(load("print-demo.wrench"));
+    await sample.fire("PrintFormButton", "Click");
+    expect(sample.calls).toEqual([[FORM_ID, "printForm", []]]);
+    expect(sample.get("Status", "caption")).toBe("Sent the form to the printer.");
+
+    sample.type("NotesText", "text", "Milk\n  Eggs \n\nTea");
+    await sample.fire("PrintListButton", "Click");
+    expect(sample.printed).toHaveLength(1);
+    const [doc] = sample.printed;
+    expect(doc!.pages.map((page) => page.map((line) => line.text))).toEqual([
+      ["Shopping List", "3 items", "", "1. Milk", "2. Eggs", "3. Tea"],
+      ["Page 2: the list as typed", "Milk", "  Eggs ", "", "Tea"],
+    ]);
+    expect(doc!.pages[0]![0]!.font).toMatchObject({ fontSize: 28, fontBold: true });
+    expect(doc!.pages[1]![0]!.font).toMatchObject({ fontName: "code", fontItalic: true });
+    expect(sample.get("Status", "caption")).toBe("Printed 3 items on 2 pages.");
     expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
   });

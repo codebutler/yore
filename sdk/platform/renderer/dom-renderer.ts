@@ -2065,6 +2065,8 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
   }
   if ("containLayout" in changes)
     setStyle(style, "contain", changes.containLayout ? "layout" : undefined);
+  if ("pageBreakBefore" in changes)
+    setStyle(style, "break-before", changes.pageBreakBefore ? "page" : undefined);
   if ("resize" in changes) setStyle(style, "resize", changes.resize);
   if ("tableLayout" in changes) setStyle(style, "table-layout", changes.tableLayout);
   if ("borderCollapse" in changes)

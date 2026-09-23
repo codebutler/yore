@@ -32,6 +32,7 @@ import {
   Spacer,
   StatusBar,
   Toolbar,
+  PrintHost,
   ToolButton,
   ToolPalette,
   ToolbarSeparator,
@@ -62,6 +63,7 @@ import {
   type ReadSignal,
   type Signal,
   type TreeNode,
+  type PrintOptions,
   type Window,
 } from "../../../sdk/gui/toolkit.ts";
 import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
@@ -83,6 +85,8 @@ import { buildCodeView, type CodeView } from "./code-view.ts";
 import { FORM_OBJECT } from "./code-model.ts";
 import type { RunOutput, RunState } from "./runtime.ts";
 import { buildObjectBrowser } from "./object-browser.ts";
+import type { PrintWhat } from "./print-model.ts";
+import { printJob } from "./print-view.ts";
 import { tabOrder } from "./form-model.ts";
 import type { BrowserLibrary } from "./object-model.ts";
 
@@ -94,6 +98,8 @@ export interface WrenchViewOpts {
   pickPath: (key: string, current: string) => Promise<string | null>;
   /** Tools ▸ Options (the dialog lives in index.ts). */
   onOptions: () => void;
+  /** Print… (the dialog lives in index.ts). */
+  onPrint: () => void;
   /** The IDE-wide Options (grid size, show grid, snap). */
   settings: ReadSignal<WrenchSettings>;
   /** Whether the Format toolbar is shown (persisted by index.ts). */
@@ -131,6 +137,8 @@ export interface WrenchViewHandle {
   clearOutput(): void;
   /** Immediate window: System.print and the results of its own lines. */
   print(entry: RunOutput): void;
+  /** Print…: print the chosen sections of the current form. */
+  printProject(what: PrintWhat, projectName: string, options: PrintOptions): void;
   /** Watches: the expressions, and their values once evaluated. */
   watchExpressions(): readonly string[];
   setWatchValues(values: readonly string[]): void;
@@ -216,6 +224,7 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
   cx.action("bring-front", () => void store.bringToFront());
   cx.action("send-back", () => void store.sendToBack());
   cx.action("options", () => opts.onOptions());
+  cx.action("print", () => opts.onPrint());
   cx.action("run", () => {
     if (opts.runState.get() === "running") return;
     opts.onRun();
@@ -897,6 +906,7 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
       dock.isVisible("browser"),
     ),
     new ToolbarSeparator(),
+    tool("printer", "Print… (Ctrl/⌘+P)", () => cx.dispatch("print")),
     tool("gear", "Options", () => cx.dispatch("options")),
     tool("book", "Wrench Help", opts.onHelp),
   ]);
@@ -979,7 +989,7 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     if (!command) return;
     // The designer's keys belong to the designer; in the Code tab only the
     // IDE-wide ones (Run, views, undo) apply.
-    const global = ["run", "restart", "view-code", "view-object", "undo", "redo"];
+    const global = ["run", "restart", "view-code", "view-object", "undo", "redo", "print"];
     if (codeActive() && !global.includes(command.type)) return;
     if (command.type === "type") {
       if (!store.selected.get().length && store.selectedObject.get() !== "") return;
@@ -1043,7 +1053,9 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
 
   statusbar.child(runBadge);
   window.flexCol().fill().bg(bgWindow()).color(fg());
-  const root = window.children([toolbar, formatToolbar, lockout, dock, statusbar]);
+  // Print…'s pages are composed here and never show.
+  const printHost = new PrintHost();
+  const root = window.children([toolbar, formatToolbar, lockout, dock, statusbar, printHost]);
   return {
     root,
     dock,
@@ -1064,6 +1076,11 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     },
     print(entry: RunOutput) {
       immediate.appendEntries({ kind: entry.kind, text: entry.text });
+    },
+    printProject(what: PrintWhat, projectName: string, options: PrintOptions) {
+      // The LIVE code, typed but not yet in the model, is what prints.
+      const doc = { ...store.doc.get(), code: store.code.get() };
+      printHost.printContent(printJob(doc, what, projectName), options);
     },
     watchExpressions: () => watches.get(),
     setWatchValues(values: readonly string[]) {

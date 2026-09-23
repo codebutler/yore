@@ -1,7 +1,10 @@
 // Wrench's Options — pure, bun-tested. IDE-wide (every Wrench window shares
 // them), persisted by index.ts through the app-state storage seam. Only the
 // options that work today exist: no dead checkboxes (the plan's rule), so the
-// Editor page arrives with the Code tab (F4).
+// Editor page arrives with the Code tab (F4). Print Setup's page choices
+// (F13) are stored here too: VB6's Print Setup was IDE-wide as well.
+
+import { DEFAULT_PAGE_SETUP, isMargin, isOrientation, type PageSetup } from "./print-model.ts";
 
 export interface WrenchSettings {
   /** The designer grid step, px. */
@@ -10,6 +13,8 @@ export interface WrenchSettings {
   readonly showGrid: boolean;
   /** Moves, resizes, placements and nudges land on the grid. */
   readonly snapToGrid: boolean;
+  /** Print Setup: how Print…, PrintForm and the Printer lay out a page. */
+  readonly page: PageSetup;
 }
 
 export const SETTINGS_KEY = "yore.wrench.options";
@@ -20,6 +25,7 @@ export const DEFAULT_SETTINGS: WrenchSettings = {
   gridSize: 10,
   showGrid: true,
   snapToGrid: true,
+  page: DEFAULT_PAGE_SETUP,
 };
 
 /** Whatever was stored (or typed), as usable settings: unknown keys dropped,
@@ -34,10 +40,22 @@ export function normalizeSettings(raw: unknown): WrenchSettings {
     showGrid: typeof record.showGrid === "boolean" ? record.showGrid : DEFAULT_SETTINGS.showGrid,
     snapToGrid:
       typeof record.snapToGrid === "boolean" ? record.snapToGrid : DEFAULT_SETTINGS.snapToGrid,
+    page: normalizePageSetup(record.page),
   };
 }
 
 /** The step a gesture snaps to: the grid when snapping is on, else 1 px. */
 export function snapStep(settings: WrenchSettings): number {
   return settings.snapToGrid ? settings.gridSize : 1;
+}
+
+/** A stored Print Setup, or the default for whatever is missing or unknown. */
+export function normalizePageSetup(raw: unknown): PageSetup {
+  const record = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : {};
+  return {
+    orientation: isOrientation(record.orientation)
+      ? record.orientation
+      : DEFAULT_PAGE_SETUP.orientation,
+    margin: isMargin(record.margin) ? record.margin : DEFAULT_PAGE_SETUP.margin,
+  };
 }

@@ -84,6 +84,18 @@ import {
   msgBoxResult,
   type ErrorReport,
 } from "./run-bridge.ts";
+import {
+  DEFAULT_PAGE_SETUP,
+  printerEndDoc,
+  printerGet,
+  printerInit,
+  printerKillDoc,
+  printerNewPage,
+  printerPending,
+  printerPrint,
+  printerSet,
+  type PageSetup,
+} from "./print-model.ts";
 import { buildRunView, type RunControl, type RunInput, type RunView } from "./run-view.ts";
 import { colorBody, fontBody, messageBody } from "./run-dialogs.ts";
 import { planSwap, restartReason } from "./edit-continue.ts";
@@ -122,6 +134,8 @@ export interface RunInfo {
   readonly title: string;
   /** Program.path — the folder it is saved in. */
   readonly path: string;
+  /** Print Setup: the page PrintForm and the Printer start from. */
+  readonly page?: PageSetup;
 }
 
 /** What one Edit and Continue apply did. */
@@ -190,6 +204,8 @@ export function startRun(snapshot: FormDoc, cb: RunCallbacks, info?: RunInfo): R
     resolveEnded = resolve;
   });
   const form: { -readonly [K in keyof FormSpec]: FormSpec[K] } = { ...snapshot.form };
+  const page: PageSetup = info?.page ?? DEFAULT_PAGE_SETUP;
+  let printer = printerInit(page);
   const objects = eventObjects(snapshot.controls);
   /** Handler method name → how many parameters it declares. */
   const handlerTable = (code: string) =>
@@ -220,6 +236,13 @@ export function startRun(snapshot: FormDoc, cb: RunCallbacks, info?: RunInfo): R
 
   function end(): void {
     if (state === "ended") return;
+    // VB6 sent an unfinished print job when the program ended; the run
+    // window that would print it is closing here, so say what was dropped.
+    if (printerPending(printer))
+      cb.output({
+        kind: "info",
+        text: "// Printer: the unfinished document was not printed (call Printer.endDoc()).",
+      });
     if (state === "running") cb.output({ kind: "info", text: "// Ended" });
     setState("ended");
     unregister();
@@ -357,6 +380,10 @@ export function startRun(snapshot: FormDoc, cb: RunCallbacks, info?: RunInfo): R
       if (name === "close") {
         // Form_Unload runs after the handler that asked has returned.
         requestClose();
+        return null;
+      }
+      if (name === "printForm") {
+        view?.printForm({ title: form.caption, ...page });
         return null;
       }
       throw new Error(`Form has no method ${name}.`);
@@ -552,6 +579,33 @@ export function startRun(snapshot: FormDoc, cb: RunCallbacks, info?: RunInfo): R
       });
       return JSON.stringify(answer);
     },
+    // The Printer object: a document built line by line, printed on endDoc.
+    "wrench.printer": json((op: string, key: unknown, value: unknown) => {
+      switch (op) {
+        case "print":
+          printer = printerPrint(printer, String(key ?? ""));
+          return null;
+        case "newPage":
+          printer = printerNewPage(printer);
+          return null;
+        case "endDoc": {
+          const { doc, next } = printerEndDoc(printer);
+          printer = next;
+          if (doc) view?.printDocument(doc, { title: `${form.caption} — Printer` });
+          return null;
+        }
+        case "killDoc":
+          printer = printerKillDoc(printer);
+          return null;
+        case "get":
+          return printerGet(printer, String(key));
+        case "set":
+          printer = printerSet(printer, String(key), value);
+          return null;
+        default:
+          throw new Error(`Printer has no member ${op}.`);
+      }
+    }),
     "wrench.program": json((what: string) => {
       switch (what) {
         case "title":

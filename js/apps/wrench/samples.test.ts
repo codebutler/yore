@@ -35,7 +35,9 @@ test("every sample parses, and its prelude and code compile", async () => {
     "address-book.wrench",
     "analog-clock.wrench",
     "countdown.wrench",
+    "drag-and-drop.wrench",
     "hello.wrench",
+    "minesweeper.wrench",
     "print-demo.wrench",
     "reaction-test.wrench",
     "resizable-notes.wrench",
@@ -317,6 +319,193 @@ describe("Resizable Notes", () => {
     expect(sample.get("History", "list")).toBe("UPPER\nlower");
     await sample.fire("ClearButton", "Click");
     expect(sample.get("History", "list")).toBe("");
+    sample.vm.dispose();
+  });
+
+  test("menus: File (shortcuts, Recent made in code), a checked View item, a popup Edit", async () => {
+    const files = new Map([["/Home/Documents/Todo.txt", "buy milk"]]);
+    const project = loadProject("resizable-notes.wrench");
+    const sample = await run(project, { files, inputbox: ["/Home/Documents/Todo.txt"] });
+    const rows = () => sample.menuRows();
+    const sub = (label: string) =>
+      (rows().find((r) => r.label === label)!.items as () => ReturnType<typeof rows>)();
+    // Edit is hidden: only File and View are in the title's menu.
+    expect(rows().map((r) => r.label)).toEqual(["File", "View"]);
+    expect(sub("File").map((r) => (r.separator ? "-" : r.label))).toEqual([
+      "New",
+      "Open…",
+      "Save",
+      "-",
+      "Recent",
+      "-",
+      "Exit",
+    ]);
+    expect(sub("File")[1]!.shortcut).toBe("Ctrl+O");
+    expect(sub("File")[4]!.disabled).toBe(true);
+    // Open reads the file and adds it to Recent (an item made in code).
+    expect(await sample.menu("FileOpen")).toBe(0);
+    expect(sample.get("Body", "text")).toBe("buy milk");
+    const recent = sub("File").find((r) => r.label === "Recent")!;
+    expect((recent.items as () => ReturnType<typeof rows>)().map((r) => r.label)).toEqual([
+      "/Home/Documents/Todo.txt",
+    ]);
+    // Save writes it back.
+    sample.type("Body", "text", "buy milk and eggs");
+    expect(await sample.menu("FileSave")).toBe(0);
+    expect(files.get("/Home/Documents/Todo.txt")).toBe("buy milk and eggs");
+    // The checked View item hides the word count.
+    expect(sub("View")[0]).toMatchObject({ label: "Word Count", current: true });
+    expect(await sample.menu("ViewWordCount")).toBe(0);
+    expect(sample.get("Count", "visible")).toBe(false);
+    expect(sub("View")[0]!.current).toBeUndefined();
+    // Right-click pops up the hidden Edit menu; its two case items share one handler.
+    expect(await sample.fire("Form", "MouseUp", [2, 0, 10, 10])).toBe(0);
+    expect(sample.popups.at(-1)![1]).toEqual(["mn_upper", "mn_lower", "mn_sep3", "mn_clear"]);
+    expect(await sample.menu("EditUpper")).toBe(0);
+    expect(sample.get("Body", "text")).toBe("BUY MILK AND EGGS");
+    expect(await sample.menu("EditLower")).toBe(0);
+    expect(sample.get("Body", "text")).toBe("buy milk and eggs");
+    sample.vm.dispose();
+  });
+});
+
+describe("Minesweeper", () => {
+  test("Form_Load makes a 9 × 9 board with Button.new(); the first click is safe", async () => {
+    const sample = await run(loadProject("minesweeper.wrench"));
+    expect(sample.vm.errors()).toEqual([]);
+    const cells = sample.controls("Minesweeper", "cells");
+    expect(cells).toHaveLength(81);
+    // Laid out 26 px apart, and visible as made.
+    expect([sample.get(cells[10]!, "left"), sample.get(cells[10]!, "top")]).toEqual([36, 106]);
+    expect(sample.get(cells[80]!, "visible")).toBe(true);
+    expect(sample.get("Mines", "caption")).toBe("Mines: 10");
+    await sample.fire(cells[40]!, "Click");
+    expect(sample.get(cells[40]!, "enabled")).toBe(false);
+    expect(sample.get(cells[40]!, "caption")).not.toBe("*");
+    expect(sample.vm.errors()).toEqual([]);
+    sample.vm.dispose();
+  });
+
+  test("right-click (or Shift) flags; a flagged square does not open; a mine ends it", async () => {
+    const sample = await run(loadProject("minesweeper.wrench"));
+    const cells = sample.controls("Minesweeper", "cells");
+    await sample.fire(cells[0]!, "Click");
+    const closed = cells.filter((id) => sample.get(id, "enabled") === true);
+    // MouseDown(button, shift bits, x, y): the right button.
+    await sample.fire(closed[0]!, "MouseDown", [2, 0, 3, 3]);
+    expect(sample.get(closed[0]!, "caption")).toBe("F");
+    expect(sample.get("Mines", "caption")).toBe("Mines: 9");
+    // The Click that follows the flagging press is swallowed.
+    await sample.fire(closed[0]!, "Click");
+    expect(sample.get(closed[0]!, "enabled")).toBe(true);
+    // Shift + left button takes the flag back.
+    await sample.fire(closed[0]!, "MouseDown", [1, 1, 3, 3]);
+    await sample.fire(closed[0]!, "Click");
+    expect(sample.get("Mines", "caption")).toBe("Mines: 10");
+    for (const id of closed) {
+      if (sample.get(id, "enabled") !== true) continue;
+      await sample.fire(id, "Click");
+      if (String(sample.get("Status", "caption")).startsWith("Boom")) break;
+    }
+    expect(sample.get("Status", "caption")).toBe("Boom! Click New Game to try again.");
+    expect(sample.vm.errors()).toEqual([]);
+    sample.vm.dispose();
+  });
+
+  test("the level buttons share levelClick: a bigger board adds squares, a smaller removes them", async () => {
+    const project = loadProject("minesweeper.wrench");
+    const levels = project.forms[0]!.doc.controls.filter((c) => c.props.group === "levels");
+    expect(levels.map((c) => c.handlers)).toEqual([
+      { Click: "levelClick" },
+      { Click: "levelClick" },
+      { Click: "levelClick" },
+    ]);
+    const sample = await run(project);
+    await sample.fire("Expert", "Click");
+    expect(sample.controls("Minesweeper", "cells")).toHaveLength(225);
+    expect(sample.get("Mines", "caption")).toBe("Mines: 40");
+    expect(sample.get("Expert", "fontBold")).toBe(true);
+    expect(sample.get("Beginner", "fontBold")).toBe(false);
+    await sample.fire("Intermediate", "Click");
+    expect(sample.controls("Minesweeper", "cells")).toHaveLength(144);
+    expect(sample.vm.errors()).toEqual([]);
+    sample.vm.dispose();
+  });
+});
+
+describe("Drag and Drop", () => {
+  test("fruit moves between the lists by its data; DragOver accepts; the note moves; files list", async () => {
+    const doc = load("drag-and-drop.wrench");
+    expect(doc.form.allowDrop).toBe(true);
+    const byName = (name: string) => doc.controls.find((c) => c.name === name)!;
+    for (const name of ["Fruit", "Basket", "Sticker"])
+      expect(byName(name).props.draggable).toBe(true);
+    for (const name of ["Fruit", "Basket", "Files"])
+      expect(byName(name).props.allowDrop).toBe(true);
+    const sample = await run(doc);
+    const ref = (name: string) => ({ control_: byName(name).id });
+    const at = (name: string) => (name === "Form" ? { form_: "f_1" } : ref(name));
+    const ev = (
+      kind: "start" | "over" | "drop" | "end",
+      serial: number,
+      source: string | null,
+      target: string | null,
+      extra: Record<string, unknown> = {},
+    ) => [
+      {
+        drag_: kind,
+        serial,
+        source: source === null ? null : ref(source),
+        target: target === null ? null : at(target),
+        x: 300,
+        y: 250,
+        ...extra,
+      },
+    ];
+    // Banana, pressed and dragged into the Basket.
+    sample.type("Fruit", "listIndex", 1);
+    await sample.fire("Fruit", "DragStart", ev("start", 1, "Fruit", null));
+    await sample.fire("Basket", "DragOver", ev("over", 1, "Fruit", "Basket", { state: "enter" }));
+    expect(sample.drags.at(-1)).toEqual(["accept", 1, true]);
+    expect(sample.get("Basket", "backColor")).toBe("#fff3b0");
+    expect(sample.get("Status", "caption")).toBe("Drop Banana in Basket");
+    await sample.fire("Basket", "Drop", ev("drop", 1, "Fruit", "Basket"));
+    await sample.fire("Fruit", "DragEnd", ev("end", 1, "Fruit", null));
+    expect(sample.get("Basket", "backColor")).toBe(null);
+    expect(sample.get("Basket", "list")).toBe("Banana");
+    expect(sample.get("Fruit", "list")).toBe("Apple\nCherry\nGrape\nMango\nPear");
+    expect(sample.get("Status", "caption")).toBe("Moved Banana to Basket");
+    // Apple back over its own list, then let go over the form: neither
+    // accepts it, so it stays put.
+    sample.type("Fruit", "listIndex", 0);
+    await sample.fire("Fruit", "DragStart", ev("start", 2, "Fruit", null));
+    await sample.fire("Fruit", "DragOver", ev("over", 2, "Fruit", "Fruit", { state: "enter" }));
+    expect(sample.drags.at(-1)).toEqual(["accept", 2, false]);
+    await sample.fire("Form", "DragOver", ev("over", 2, "Fruit", "Form", { state: "enter" }));
+    expect(sample.drags.at(-1)).toEqual(["accept", 2, false]);
+    await sample.fire("Form", "Drop", ev("drop", 2, "Fruit", "Form"));
+    await sample.fire("Fruit", "DragEnd", ev("end", 2, "Fruit", null));
+    expect(sample.get("Fruit", "list")).toBe("Apple\nCherry\nGrape\nMango\nPear");
+    // The note: a list does not accept it, the form does.
+    await sample.fire("Basket", "DragOver", ev("over", 3, "Sticker", "Basket", { state: "enter" }));
+    expect(sample.drags.at(-1)).toEqual(["accept", 3, false]);
+    await sample.fire("Form", "DragOver", ev("over", 3, "Sticker", "Form", { state: "enter" }));
+    expect(sample.drags.at(-1)).toEqual(["accept", 3, true]);
+    expect(await sample.fire("Form", "Drop", ev("drop", 3, "Sticker", "Form"))).toBe(0);
+    // Files from Filer: on the form, on the Files list, and on a fruit list.
+    const files = (target: string, paths: string[]) =>
+      ev("drop", 4, null, target, { x: 1, y: 1, paths });
+    await sample.fire("Form", "Drop", files("Form", ["/Home/Documents/a.txt", "/Home/b.png"]));
+    expect(sample.get("Files", "list")).toBe("/Home/Documents/a.txt\n/Home/b.png");
+    expect(sample.get("Status", "caption")).toBe("2 files dropped");
+    await sample.fire("Files", "Drop", files("Files", ["/Home/c.txt"]));
+    expect(sample.get("Status", "caption")).toBe("1 file dropped");
+    await sample.fire("Basket", "Drop", files("Basket", ["/Home/d.txt"]));
+    expect(sample.get("Basket", "list")).toBe("Banana");
+    expect(sample.get("Files", "list")).toBe(
+      "/Home/Documents/a.txt\n/Home/b.png\n/Home/c.txt\n/Home/d.txt",
+    );
+    expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
   });
 });

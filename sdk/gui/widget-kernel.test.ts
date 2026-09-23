@@ -884,6 +884,7 @@ describe("widget kernel", () => {
   test("routes file paths and external bytes through the file transfer contract", async () => {
     const renderer = new RecordingRenderer();
     const drops: string[][] = [];
+    const points: { x: number; y: number }[] = [];
     const external: Uint8Array[] = [];
     const ancestorDrops: string[][] = [];
     let started: readonly string[] = [];
@@ -905,9 +906,16 @@ describe("widget kernel", () => {
     const target = {
       accepts: (paths: readonly string[]) => paths.every((path) => path.startsWith("/Home/")),
       dropEffect: "move" as const,
-      onDrop: (paths: readonly string[]) => drops.push([...paths]),
-      onExternalDrop: (files: readonly { bytes: Uint8Array }[]) => {
+      onDrop: (paths: readonly string[], point: { x: number; y: number }) => {
+        drops.push([...paths]);
+        points.push(point);
+      },
+      onExternalDrop: (
+        files: readonly { bytes: Uint8Array }[],
+        point: { x: number; y: number },
+      ) => {
         external.push(...files.map((file) => file.bytes));
+        points.push(point);
       },
     };
     const widget = new WidgetNode("box")
@@ -964,6 +972,7 @@ describe("widget kernel", () => {
       renderer.emit({
         type: "file-drop",
         id: widget.id,
+        point: { x: 12, y: 34 },
         drop: { type: "internal", paths: ["/Home/readme.txt"] },
       }),
     ).toEqual({ type: "stop-propagation" });
@@ -971,6 +980,7 @@ describe("widget kernel", () => {
       renderer.emit({
         type: "file-drop",
         id: widget.id,
+        point: { x: 56, y: 78 },
         drop: {
           type: "external",
           files: [{ name: "note.txt", mime: "text/plain", bytes: new Uint8Array([7, 8]) }],
@@ -979,6 +989,11 @@ describe("widget kernel", () => {
     ).toEqual({ type: "stop-propagation" });
     await Promise.resolve();
     expect(drops).toEqual([["/Home/readme.txt"]]);
+    // The drop point reaches the target with the paths (client coordinates).
+    expect(points).toEqual([
+      { x: 12, y: 34 },
+      { x: 56, y: 78 },
+    ]);
     expect(external).toHaveLength(1);
     expect([...external[0]]).toEqual([7, 8]);
     expect(ancestorDrops).toEqual([]);

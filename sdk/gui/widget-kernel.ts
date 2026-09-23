@@ -1684,8 +1684,8 @@ export class WidgetNode {
         if (target) {
           const result =
             event.drop.type === "internal"
-              ? target.onDrop(event.drop.paths)
-              : target.onExternalDrop?.(event.drop.files);
+              ? target.onDrop(event.drop.paths, event.point)
+              : target.onExternalDrop?.(event.drop.files, event.point);
           if (result instanceof Promise) void result.catch((error: unknown) => console.warn(error));
           response = strongerEventResponse(response, { type: "stop-propagation" });
         }

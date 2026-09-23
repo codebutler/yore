@@ -81,5 +81,6 @@
       }
     }
   ],
+  "menus": [],
   "code": "// InputBox asks how long; a Timer counts down once a second; MsgBox shows an\n// icon and asks with Yes/No whether to go again — its answer is a plain string\n// you compare with MsgBox.yes.\nclass Form1 is Form {\n  StartButton_Click() {\n    var answer = InputBox.show(\"How many seconds?\", \"Countdown\", \"5\")\n    if (answer == null) return\n    var seconds = Num.fromString(answer)\n    if (seconds == null || seconds < 1) {\n      MsgBox.show(\"\\\"%(answer)\\\" is not a number of seconds.\", \"Countdown\", MsgBox.ok, MsgBox.warning)\n      return\n    }\n    _left = seconds.floor\n    Display.caption = _left.toString\n    StartButton.enabled = false\n    Tick.enabled = true\n  }\n\n  Tick_Timer() {\n    _left = _left - 1\n    Display.caption = _left.toString\n    if (_left > 0) return\n    Tick.enabled = false\n    StartButton.enabled = true\n    var again = MsgBox.show(\"Time's up! Again?\", \"Countdown\", MsgBox.yesNo, MsgBox.info)\n    if (again == MsgBox.yes) this.StartButton_Click()\n  }\n}\n"
 }

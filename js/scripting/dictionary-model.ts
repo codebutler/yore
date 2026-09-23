@@ -2,6 +2,8 @@
 // Callers supply the registry and Wren source; no app or runtime is loaded here.
 
 import { listDictionaries, verbSnippet, eventSnippet } from "./dictionary.ts";
+import { bindingCompletionSymbols } from "../wren/bindings/model.ts";
+import { STDLIB_SERVICES } from "../wren/stdlib/services.ts";
 import type {
   CodeEditorCompletionMember,
   CodeEditorCompletionScope,
@@ -409,9 +411,15 @@ export function buildCompletionScope<T extends AppRegistryEntry>(
   stdlibSource: string,
 ): CodeEditorCompletionScope {
   const fromApps = buildAppSymbols(apps);
+  // Generated classes (VFS, Clipboard) carry their descriptors' typed
+  // signatures and descriptions. They enrich the same classes parsed out of
+  // the source; a source without them offers none.
+  const fromBindings = bindingCompletionSymbols(STDLIB_SERVICES);
   const used = new Set<CodeEditorCompletionSymbol>();
   const symbols = parseWrenSymbols(stdlibSource).map((symbol) => {
-    const match = fromApps.find((app) => app.name === symbol.name && !used.has(app));
+    const match =
+      fromApps.find((app) => app.name === symbol.name && !used.has(app)) ??
+      fromBindings.find((b) => b.name === symbol.name);
     if (!match) return symbol;
     used.add(match);
     // Registry verbs carry real descriptions; parsed members keep the
@@ -419,6 +427,7 @@ export function buildCompletionScope<T extends AppRegistryEntry>(
     return {
       ...symbol,
       detail: match.detail ?? symbol.detail,
+      ...(match.info ? { info: match.info } : {}),
       members: mergeMembers(symbol.members, match.members),
     };
   });

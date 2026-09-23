@@ -6,7 +6,7 @@
 
 import { Box, Icon, buttonColor, foregroundColor } from "../../../sdk/gui/toolkit.ts";
 import { controlInstance } from "./instance.ts";
-import type { ControlInstance, PropSpec, PropValue } from "./types.ts";
+import { GROUP_SPEC, type ControlInstance, type PropSpec, type PropValue } from "./types.ts";
 
 /** Components are one fixed size (a VB6 tile). */
 export const COMPONENT_SIZE = { width: 32, height: 32 } as const;
@@ -38,6 +38,7 @@ export const COMPONENT_PROPS: readonly PropSpec[] = [
     kind: "text",
     description: "Any text you want to keep with the component; code can read it.",
   },
+  GROUP_SPEC,
 ];
 
 export function componentInstance(

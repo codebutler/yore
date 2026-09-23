@@ -37,7 +37,7 @@ import {
   type DocWin,
   type DocumentCfg,
 } from "../../document-window.ts";
-import { alertDialog, confirmDialog, customDialog } from "../../dialog.ts";
+import { alertDialog, confirmDialog, customDialog, promptDialog } from "../../dialog.ts";
 import { storage } from "../../app-state.ts";
 import { computed, effect, signal, type Signal } from "../../../sdk/gui/reactive.ts";
 import { Label, type CodeEditorCompletionSymbol } from "../../../sdk/gui/toolkit.ts";
@@ -47,7 +47,7 @@ import { createLiveDiagnostics } from "../../wren/diagnostics.ts";
 import { buildCompletionScope, type AppsRegistry } from "../../scripting/dictionary-model.ts";
 import { scriptClassFor } from "../../scripting/dictionary.ts";
 import { CONTROL_TYPES } from "../../wrench-runtime/controls/registry.ts";
-import { preludeSource } from "../../wrench-runtime/prelude.ts";
+import { preludeForms, preludeSource } from "../../wrench-runtime/prelude.ts";
 import {
   startRun,
   type RunDiagnostic,
@@ -338,6 +338,12 @@ export function create() {
         action: () => void entryOf(win)?.store.addModule(),
       },
       {
+        // The form's titlebar menu (F6): the Menu Editor panel.
+        label: "Menu Editor",
+        iconName: "menu",
+        action: () => entryOf(win)?.view.dock.show("menus"),
+      },
+      {
         label: "Project Properties…",
         iconName: "settings-cog",
         disabled: isRunning(entryOf(win)),
@@ -584,9 +590,7 @@ export function create() {
         // whenever the controls change.
         checker: createWrenChecker(async () => {
           const types = CONTROL_TYPES.map((t) => t.type);
-          const forms = store
-            .snapshot()
-            .forms.map((f) => ({ id: f.id, name: f.doc.form.name, controls: f.doc.controls }));
+          const forms = preludeForms(store.snapshot().forms);
           return `${await loadStdlib()}\n${preludeSource(forms, types)}`;
         }),
         publish: (list) => view.setDiagnostics(marksByUnit(init.units(), list)),
@@ -701,6 +705,17 @@ export function create() {
       onHelp: () => void openHelp(),
       onHelpTopic: (topic) => void openHelp(topic),
       onRejected: (message) => void alertDialog(message, { title: "Wrench" }),
+      promptHandlerName: (event, suggestion) =>
+        promptDialog(
+          `A method of the form that handles ${event}. It gets one Event: e.sender is the control.`,
+          {
+            title: "New Handler",
+            defaultValue: suggestion,
+            okLabel: "Create",
+            trim: true,
+            parent: winOf(),
+          },
+        ),
       pickPath: (_key, current) => pickPicture(current, winOf()),
       onOptions: () => {
         const win = winOf();

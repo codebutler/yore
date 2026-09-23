@@ -33,6 +33,6 @@ export const timer: ControlType = {
     },
   ],
   visual: false,
-  defaultProps: () => ({ tag: "", interval: 0, enabled: true }),
+  defaultProps: () => ({ tag: "", group: "", interval: 0, enabled: true }),
   build: (_mode, props) => componentInstance("clock", props),
 };

@@ -28,6 +28,11 @@ export interface SelectListOptions<T> {
    *  separate double-click listener sees it. */
   readonly onDblClick?: (id: T) => void;
   readonly empty?: string;
+  /** Pick a row when the primary button goes DOWN on it, as desktop list
+   *  boxes do, instead of on the click: a press that goes on to drag
+   *  (Wrench's Draggable ListBox) has already picked the row it started on.
+   *  Default false: the row is picked by its click. */
+  readonly selectOnPress?: boolean;
 }
 
 class SelectListRow<T> extends Box {
@@ -41,6 +46,7 @@ class SelectListRow<T> extends Box {
     current: ReadSignal<T | null>,
     onChange?: (id: T) => void,
     onDblClick?: (id: T) => void,
+    selectOnPress = false,
   ) {
     super();
     this.#item = signal(item);
@@ -58,8 +64,13 @@ class SelectListRow<T> extends Box {
       .child(this.#label)
       .onClick((sample) => {
         const id = this.#item.get().id;
-        onChange?.(id);
+        if (!selectOnPress) onChange?.(id);
         if (sample.clickCount > 1) onDblClick?.(id);
+      });
+    if (selectOnPress)
+      this.onPointer((sample) => {
+        if (sample.phase === "down" && sample.primary && sample.button === 0)
+          onChange?.(this.#item.get().id);
       });
     this.own(effect(() => this.semantics({ selected: selected.get() })));
     this.own(
@@ -156,7 +167,13 @@ export class SelectList<T = string> extends Widget {
               let disposeScope!: () => void;
               ownerRoot((dispose) => {
                 disposeScope = dispose;
-                row = new SelectListRow(item, current, options.onChange, options.onDblClick);
+                row = new SelectListRow(
+                  item,
+                  current,
+                  options.onChange,
+                  options.onDblClick,
+                  options.selectOnPress,
+                );
               });
               return {
                 node: row,

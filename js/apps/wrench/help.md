@@ -165,6 +165,14 @@ selected control — or on the form itself when nothing is selected.
   form, or the GroupBox/PictureBox it sits in).
 - Names start with a capital letter and use letters, digits and underscores,
   and each name must be unique; Wrench says why when it refuses one.
+- **Group** puts the control in a named set that code gets back as a list:
+  `this.group("digits")` (see [Shared handlers and groups](#shared-handlers-and-groups)).
+- Under the properties, **Events** lists the control's events. Each says
+  which method handles it: **(default)** is the control's own
+  `Name_Event` handler, any method of the form can be picked instead, and
+  **New handler…** asks for a name, writes `name(e) { }` and opens it.
+  Select several controls — of any types — and pick once to give them all
+  the same handler.
 
 ## Undo
 
@@ -317,12 +325,13 @@ class Form1 is Form {
   window is readable and writable from code; the Font row is `fontName`,
   `fontSize`, `fontBold`, `fontItalic` and `fontUnderline`. `Me` is the
   running form (`Me.caption = "Hi"`, `Me.close()`).
-- **Setting a property from code raises its event**, as VB6 does:
+- **Setting a property from code raises its default handler**, as VB6 does:
   `Text1.text = "x"` runs `Text1_Change`, `List1.listIndex = 2` runs
   `List1_Click`, `Check1.value = true` runs `Check1_Click`, a slider's
   `value` runs `_Change`, and a Label's `caption` runs `Label1_Change`. The
   handler runs right there, inside the assignment; setting the value it
-  already has raises nothing.
+  already has raises nothing. A shared handler or an `on<Event>` function
+  (below) never runs from code setting a property — only from the user.
 - Methods: `Text1.setFocus()`, `Button1.move(left, top)` (or with width and
   height), `Button1.zOrder()` / `zOrder(1)`, and for lists `addItem(text)`,
   `addItem(text, index)`, `removeItem(index)`, `item(index)`, `clear()`,
@@ -353,6 +362,69 @@ class Form1 is Form {
 - **Bookmarks**: the bookmark buttons above the code toggle one on the
   caret's line, jump to the next or previous (wrapping around), and clear
   them all. They follow the text as you edit.
+
+### Shared handlers and groups
+
+One method can handle the events of many controls — a keypad's buttons, a
+board's squares. Pick it in the **Events** rows of Properties (select the
+controls together and pick once). A shared handler gets **one argument, an
+Event**, instead of the event's own arguments:
+
+```wren
+digitClick(e) {
+  Display.caption = Display.caption + e.sender.caption
+}
+```
+
+- `e.sender` is the control the event happened to; `e.type` is the event's
+  name (`"Click"`, `"KeyDown"` …).
+- Mouse events add `e.x`, `e.y` and `e.button` (`Mouse.left`, `right`,
+  `middle`); key events add `e.key` (`"Enter"`, `"a"`; for KeyPress the
+  character typed) and `e.keyCode`; both add `e.shift`, `e.ctrl` and `e.alt`
+  as true/false. What an event does not carry is `null`.
+- Drag and drop events give their **DragEvent**, which is an Event too
+  (`e.data`, `e.accept()`, `e.paths` …): a shared `anyDrop(e)` or
+  `List2.onDrop {|e| … }` works like a `List2_Drop(e)` handler.
+- Controls without a pick keep their default `Name_Event` handler, with its
+  own arguments.
+- **Group** (a property) collects controls into a list:
+  `this.group("digits")` is every control on the form whose Group is
+  `digits`, in Tab order — a real Wren List (`for (b in this.group("digits"))
+  b.enabled = false`). `this.controls` lists them all.
+
+### Controls made in code
+
+Every control type makes new controls while the program runs. A new control
+is an ordinary object with its type's default properties, on no form until
+you add it:
+
+```wren
+Form_Load() {
+  for (i in 0...9) {
+    var b = Button.new()
+    b.move(10 + i * 30, 50, 28, 28)
+    b.caption = (i + 1).toString
+    b.group = "keys"
+    b.onClick {|e| Display.caption = Display.caption + e.sender.caption }
+    this.add(b)
+  }
+}
+```
+
+- `this.add(b)` puts it on the form at its Left/Top; a GroupBox, PictureBox,
+  Row or Column has `add` too. `b.remove()` takes it off again (it keeps its
+  properties and handlers, and can be added back).
+- `b.onClick {|e| … }` handles an event with a function that gets the same
+  Event a shared handler does; every event has one (`onKeyDown`,
+  `onMouseMove` …). `b.onClick("digitClick")` hands it to a method of the
+  form instead, and `b.onClick(null)` goes back to the designer's handler.
+  These work on the controls you placed in the designer, too.
+- A control made in code has no name (`b.name` is `null`), so it has no
+  default `Name_Event` handler: give it `on<Event>` handlers, and keep it
+  in a variable, a List or a Group. A function remembers the variables
+  around it, so `var at = i` before `b.onClick {|e| open(at) }` gives each
+  square its own number.
+- Controls made in code go away when their form is closed (unloaded).
 - **Insert File** (the page button) types a file's text in at the caret.
 - Renaming a control renames its handlers (`Button1_Click` becomes
   `Go_Click`); renaming the form renames its class. Other uses of the old
@@ -424,6 +496,72 @@ class Book is Form {
   class declared in another.
 - The program ends when no form is loaded any more — closing the last
   window, or `close()` on the last form.
+
+## Menus
+
+A form's menu is its **titlebar menu**, like every pc app's: there is no
+menubar inside the form. Build it in the **Menu Editor** panel (its toolbar
+button, or **Menu Editor** in the title's menu):
+
+- **Add Item** puts a new item after the selected one; **Add Separator** a
+  line. **Indent** moves an item into the submenu of the item above it,
+  **Outdent** back out; **Move Up**/**Move Down** reorder. You can also drag
+  rows, and press F2 to retype an item's text.
+- The grid below sets the selected item's **Text**, **(Name)**, **Checked**,
+  **Enabled**, **Visible**, **Shortcut** (`Ctrl+S`, `Ctrl+Shift+Z`, `Alt+X`,
+  `F5` — Ctrl means ⌘ on a Mac), **Handler** and **Tag**.
+- A new item's name follows its text — "Open" under File is `FileOpen` —
+  until you rename it.
+
+Every change is one step in **History**, so Undo takes it back. The Outline
+lists the menu under the form's controls.
+
+The designed form shows a ▾ beside its title when it has a menu. Click the
+title to see the menu; click an item to open its handler in the code.
+
+### Menus in code
+
+An item's Click handler is `<Name>_Click(event)`; `event.sender` is the item:
+
+```wren
+ViewWordCount_Click(event) {
+  event.sender.checked = !event.sender.checked
+  Count.visible = event.sender.checked
+}
+```
+
+Give several items the same **Handler** (a method name) and one method
+serves them all — `event.sender.tag` tells them apart. An item can also
+take a function, which wins over a named handler:
+
+```wren
+FileExit.onClick {|event| this.close() }
+```
+
+Code can set `text`, `checked`, `enabled`, `visible`, `shortcut` and `tag`;
+the menu shows the change the next time it opens. `Menu.new(text)` makes an
+item in code (`Menu.new(text) {|event| … }` with its handler), and
+`add(item)`, `add(item, index)`, `remove(item)`, `clear()` and `items` edit
+an item's submenu — a File ▸ Recent list, say.
+
+`this.popup(menu)` pops a menu up at the mouse — a Menu shows its items, or
+pass a List of Menus. `this.popup(menu, x, y)` puts it at a point in the
+form. Any menu works: a hidden top-level item makes a handy right-click
+menu.
+
+```wren
+Form_MouseUp(button, shift, x, y) {
+  if (button == Mouse.right) this.popup(Edit)
+}
+```
+
+A shortcut clicks its item while the form has the focus, if the item and
+the menus it is in are enabled and visible. The browser keeps a few keys for
+itself (Ctrl+N, Ctrl+T, Ctrl+W).
+
+The **Resizable Notes** sample has a File menu with shortcuts and a Recent
+list made in code, a checked View item, and an Edit menu that pops up on a
+right-click.
 
 ## Run
 
@@ -520,6 +658,66 @@ class Book is Form {
   variables kept) and Continue runs it.
 - **End** works in break mode too, and "not responding" never appears while
   the program is stopped.
+
+## Drag and drop
+
+Two properties turn it on: **Draggable** — the user can drag the control —
+and **AllowDrop** — things can be dropped on it (the form has AllowDrop
+too). A drag carries **data**: the dragged control itself, unless its
+`DragStart` puts something else in `e.data`.
+
+```wren
+Fruit_DragStart(e) { e.data = Fruit.item(Fruit.listIndex) }
+Basket_DragOver(e) {
+  if (e.data is String) e.accept()
+}
+Basket_Drop(e) { Basket.addItem(e.data) }
+Fruit_DragEnd(e) {
+  if (e.dropped) Fruit.removeItem(Fruit.listIndex)
+}
+```
+
+- A press on a Draggable control drags once it moves a few pixels, so a
+  plain click stays a click. A dashed outline of the control follows the
+  pointer: accent while it is over something that takes it, dim otherwise.
+  Mouse events stop while it drags. (A ListBox picks the row you press, so
+  the row a drag starts on is `listIndex` in DragStart.)
+- Every handler gets one **DragEvent** `e`: `e.sender` (the control or form
+  the event is on — so one helper can serve several controls), `e.data`,
+  `e.x`/`e.y` (pixels from the sender's top-left).
+- **DragStart(e)** on the dragged control: set `e.data`;
+  `e.preventDefault()` does not drag after all.
+- **DragOver(e)** on the target — the innermost control under the pointer
+  whose AllowDrop is on, else the form if its own is. `e.state` is
+  `"enter"`, `"over"` or `"leave"`. Call `e.accept()` (or
+  `e.preventDefault()`, as in a browser) to take the drop; a target with a
+  DragOver handler takes nothing it does not accept, and one with no
+  DragOver takes whatever AllowDrop lets in.
+- **Drop(e)** on the target when the button comes up over it.
+- **DragEnd(e)** on the dragged control, always last: `e.dropped` says
+  whether a Drop took it and `e.target` where — the place to remove what
+  moved.
+- A drag stays on its own form: a control on another form is not a target.
+
+**Files from Filer.** Drag files from Filer onto an AllowDrop control or
+form while the program runs and it gets **Drop(e)** with `e.paths`, the
+list of their full paths (also `e.data`); `e.paths` is null for a
+control's drag.
+
+```wren
+Form_Drop(e) {
+  if (e.paths != null) {
+    for (path in e.paths) Files.addItem(path)
+  }
+}
+```
+
+A file drag has no DragOver (the browser asks at once whether a place takes
+files, before any code could run): AllowDrop alone decides. Files dragged
+in from outside the browser are not taken (they have no path here yet).
+
+The **Drag and Drop** sample shows all of it: two lists that trade fruit, a
+note to drag around the form, and a list of dropped files.
 
 ## Timer and CommonDialog
 
@@ -663,7 +861,11 @@ contact, and the contacts saved in Documents so they are there next run),
 it), **Tic-Tac-Toe** (Lines draw the grid inside a PictureBox board,
 nine Labels are the cells, a Shape frames the result) and **Resizable
 Notes** (resize the window: a Row toolbar stretches, the anchored notes
-grow, a Column keeps to the right edge, and Form_Resize reports the size).
+grow, a Column keeps to the right edge, and Form_Resize reports the size),
+**Drag and Drop** (drag fruit between two lists, drag a note across the
+form, drop files from Filer to list their paths) and **Minesweeper** (the
+board is Buttons made in code with `Button.new()`, each with its own
+`onClick`; the three level buttons share one handler and are a Group).
 
 ## Panels
 
@@ -724,7 +926,3 @@ is saved.
   - *Typing in the same procedure* — both people's typing is kept, letter
     by letter. Check the result: the live compile check marks anything
     that no longer makes sense.
-
-## Coming next
-
-Menus on your forms and control arrays.

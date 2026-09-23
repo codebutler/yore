@@ -109,6 +109,8 @@ export function projectNames(p: ProjectDoc, owner: string | null = null): Projec
     if (f.id === owner) continue;
     out.set(f.doc.form.name, `the form ${f.doc.form.name}`);
     for (const c of f.doc.controls) out.set(c.name, `a control on ${f.doc.form.name}`);
+    for (const m of f.doc.menus)
+      if (!m.separator) out.set(m.name, `a menu item on ${f.doc.form.name}`);
   }
   for (const m of p.modules) if (m.id !== owner) out.set(m.name, `the module ${m.name}`);
   return out;
@@ -378,6 +380,10 @@ export function parseProject(text: string): ProjectDoc {
     for (const c of f.doc.controls) {
       claim(ids, c.id, "have the id");
       claim(names, c.name, "are named");
+    }
+    for (const m of f.doc.menus) {
+      claim(ids, m.id, "have the id");
+      if (!m.separator) claim(names, m.name, "are named");
     }
   }
   for (const m of modules) {

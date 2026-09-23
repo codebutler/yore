@@ -1,0 +1,328 @@
+// Descriptor + implementation → the host method tables `createVM` takes. One
+// generic handler per member, keyed by the descriptor, never by class or app:
+// it validates the wire arg with the scripting dictionary's `validateArgs`,
+// unmarshals handles and callbacks, calls the implementation, and marshals the
+// result back. Errors the implementation throws propagate unchanged — their
+// message is what the calling fiber aborts with.
+//
+// Everything that must not outlive a VM (the handle table, event
+// subscriptions, callbacks into the VM) is per `bindHost` call; one call per
+// VM, disposed with it.
+
+import { validateArgs } from "../../scripting/dictionary.ts";
+import {
+  instanceClass,
+  isA,
+  type AnyDesc,
+  type ClassDesc,
+  type EventDesc,
+  type Instance,
+  type MethodDesc,
+  type ServiceBinding,
+} from "./define.ts";
+import { eventMethodName, reachable } from "./emit-wren.ts";
+import type { Params, WrenType } from "./types.ts";
+
+export type JsonMethod = (json: string) => Promise<string>;
+export type BinMethod = (bytes: Uint8Array) => Promise<Uint8Array | string>;
+
+/** A handle on the wire: `{"__ref": [className, id]}`. */
+export interface WireRef {
+  readonly __ref: readonly [string, string];
+}
+
+export interface BindContext {
+  /** Queue glue on the VM as library code: how the host calls a Wren block
+   *  back (`Callbacks_.fire`). Tail-queued behind the running interpret. */
+  readonly interpretLibrary?: (source: string) => Promise<number> | number;
+  /** A callback's glue failed to queue (the VM died). */
+  readonly onWarn?: (error: unknown) => void;
+  /** Classes to dispatch beyond those the services' types reach — a
+   *  subclass only ever handed over as its parent type, say. */
+  readonly classes?: readonly ClassDesc[];
+}
+
+export interface HostBindings {
+  readonly methods: Record<string, JsonMethod>;
+  readonly binMethods: Record<string, BinMethod>;
+  /** Intern a host instance and return the wire ref Wren's `Refs_.get`
+   *  turns into its proxy — for an embedder handing the VM an object it did
+   *  not ask for (a form's controls), and for tests. */
+  ref(instance: Instance<ClassDesc>): WireRef;
+  dispose(): void;
+}
+
+type ErasedMethod = (args: Record<string, unknown>) => unknown;
+type ErasedInstance = {
+  readonly props: Record<string, { get(): unknown; set?(value: unknown): unknown }>;
+  readonly methods: Record<string, ErasedMethod>;
+  readonly wire?: (fire: Record<string, (args: Record<string, unknown>) => void>) => unknown;
+};
+
+/** A string as a Wren string literal (Wren interpolates `%(`, so escape `%`). */
+export function wrenLiteral(text: string): string {
+  return JSON.stringify(text).replace(/%/g, "\\%");
+}
+
+const td = new TextDecoder();
+
+export function bindHost(services: readonly ServiceBinding[], ctx: BindContext = {}): HostBindings {
+  const methods: Record<string, JsonMethod> = {};
+  const binMethods: Record<string, BinMethod> = {};
+  let disposed = false;
+  let nextId = 0;
+  const ids = new Map<object, string>();
+  const live = new Map<
+    string,
+    { instance: ErasedInstance; cls: ClassDesc; subs: Map<string, number[]>; unwire?: () => void }
+  >();
+
+  // ── Callbacks into the VM ──────────────────────────────────────────────
+
+  function queue(source: string): void {
+    if (disposed) return;
+    if (!ctx.interpretLibrary)
+      throw new Error("wren bindings: this VM cannot be called back (no interpretLibrary).");
+    Promise.resolve(ctx.interpretLibrary(source)).catch((e) => ctx.onWarn?.(e));
+  }
+
+  /** Host args for a block → its positional wire list, validated in wire
+   *  form (a handle is checked as the ref it crosses as). */
+  function blockArgs(params: Params, args: Record<string, unknown>, where: string): unknown[] {
+    const wire: Record<string, unknown> = {};
+    for (const [k, ty] of Object.entries(params)) {
+      const v = toWire(args[k] ?? null, ty);
+      if (v != null || !ty.optional) wire[k] = v;
+    }
+    validateArgs({ args: params }, wire, where);
+    return Object.keys(params).map((k) => wire[k] ?? null);
+  }
+
+  function fireCallback(id: number, list: readonly unknown[]): void {
+    queue(`Callbacks_.fire(${id}, ${wrenLiteral(JSON.stringify(list))})`);
+  }
+
+  function callback(id: number, params: Params, where: string) {
+    let released = false;
+    const call = (args: Record<string, unknown>) => {
+      if (!released) fireCallback(id, blockArgs(params, args ?? {}, where));
+    };
+    return Object.assign(call, {
+      release: () => {
+        if (released) return;
+        released = true;
+        queue(`Callbacks_.release(${id})`);
+      },
+    });
+  }
+
+  // ── Handles ────────────────────────────────────────────────────────────
+
+  function intern(instance: object): WireRef {
+    const cls = instanceClass(instance);
+    if (!cls) throw new Error("wren bindings: not a bound instance (use implement()).");
+    let id = ids.get(instance);
+    if (id === undefined) {
+      id = `h${++nextId}`;
+      ids.set(instance, id);
+      const entry = {
+        instance: instance as ErasedInstance,
+        cls,
+        subs: new Map<string, number[]>(),
+        unwire: undefined as (() => void) | undefined,
+      };
+      live.set(id, entry);
+      const events = allEvents(cls);
+      if (events.size && entry.instance.wire) {
+        const fire: Record<string, (args: Record<string, unknown>) => void> = {};
+        for (const [name, e] of events) {
+          fire[name] = (args) => {
+            const list = blockArgs(e.args, args ?? {}, `${cls.name}.${name}`);
+            for (const cb of entry.subs.get(name) ?? []) fireCallback(cb, list);
+          };
+        }
+        const unwire = entry.instance.wire(fire);
+        if (typeof unwire === "function") entry.unwire = unwire as () => void;
+      }
+    }
+    return { __ref: [cls.name, id] };
+  }
+
+  function resolve(ref: unknown, expected: { readonly name: string }, ctxName: string) {
+    const id = (ref as WireRef).__ref[1];
+    const entry = live.get(id);
+    if (!entry) throw new Error(`${ctxName}: ${expected.name} ${id} no longer exists.`);
+    if (!isA(entry.cls, expected))
+      throw new Error(`${ctxName}: expected ${expected.name}, got ${entry.cls.name}.`);
+    return entry;
+  }
+
+  // ── Marshalling ────────────────────────────────────────────────────────
+
+  function toWire(value: unknown, ty: WrenType): unknown {
+    if (value == null) return null;
+    switch (ty.type) {
+      case "handle":
+        return intern(value as object);
+      case "list":
+        return (value as unknown[]).map((v) => toWire(v, ty.of!));
+      case "value":
+      case "record":
+        if (!ty.fields) return value;
+        return Object.fromEntries(
+          Object.entries(value as Record<string, unknown>).map(([k, v]) => {
+            const f = ty.fields![k];
+            return [k, f ? toWire(v, f) : v];
+          }),
+        );
+      case "bytes":
+        return value instanceof Uint8Array ? td.decode(value) : value;
+      default:
+        return value;
+    }
+  }
+
+  function fromWire(value: unknown, ty: WrenType, where: string): unknown {
+    if (value == null) return value;
+    switch (ty.type) {
+      case "handle":
+        return resolve(value, ty.cls!, where).instance;
+      case "fn":
+        return callback(value as number, ty.params ?? {}, where);
+      case "list":
+        return (value as unknown[]).map((v) => fromWire(v, ty.of!, where));
+      case "value":
+      case "record":
+        if (!ty.fields) return value;
+        return Object.fromEntries(
+          Object.entries(value as Record<string, unknown>).map(([k, v]) => {
+            const f = ty.fields![k];
+            return [k, f ? fromWire(v, f, where) : v];
+          }),
+        );
+      default:
+        return value;
+    }
+  }
+
+  /** Wire map → the implementation's args: a null for a defaulted param
+   *  dropped (so its default applies; any other omitted optional arrives as
+   *  null), validated, unmarshalled. */
+  function args(params: Params, raw: unknown, where: string): Record<string, unknown> {
+    const given = { ...((raw ?? {}) as Record<string, unknown>) };
+    for (const [k, ty] of Object.entries(params))
+      if (ty.default !== undefined && given[k] == null) delete given[k];
+    const checked = validateArgs({ args: params }, given, where);
+    for (const [k, ty] of Object.entries(params))
+      if (k in checked) checked[k] = fromWire(checked[k], ty, where);
+    return checked;
+  }
+
+  function reply(value: unknown, returns: WrenType): string {
+    return JSON.stringify(returns.type === "void" ? null : (toWire(value, returns) ?? null));
+  }
+
+  // ── Tables ─────────────────────────────────────────────────────────────
+
+  function register(
+    wire: string,
+    params: Params,
+    returns: WrenType,
+    run: (raw: Record<string, unknown>, args: Record<string, unknown>) => unknown,
+  ): void {
+    if (methods[wire] || binMethods[wire])
+      throw new Error(`wren bindings: two bindings claim host method ${wire}.`);
+    const bytesParam = Object.keys(params).find((k) => params[k]!.type === "bytes");
+    if (bytesParam !== undefined || returns.type === "bytes") {
+      binMethods[wire] = async (bytes) => {
+        const nl = bytes.indexOf(0x0a);
+        const header = JSON.parse(td.decode(nl < 0 ? bytes : bytes.subarray(0, nl)));
+        const raw = { ...(header as Record<string, unknown>) };
+        if (bytesParam !== undefined)
+          raw[bytesParam] = nl < 0 ? new Uint8Array(0) : bytes.slice(nl + 1);
+        const result = await run(raw, args(params, raw, wire));
+        if (returns.type === "bytes") return (result as Uint8Array | null) ?? new Uint8Array(0);
+        return reply(result, returns);
+      };
+    } else {
+      methods[wire] = async (json) => {
+        const raw = (json ? JSON.parse(json) : null) as Record<string, unknown> | null;
+        const result = await run(raw ?? {}, args(params, raw, wire));
+        return reply(result, returns);
+      };
+    }
+  }
+
+  function bindService(b: ServiceBinding): void {
+    const impl = b.impl as Record<string, ErasedMethod | undefined>;
+    for (const [name, m] of Object.entries(b.desc.methods) as [string, MethodDesc][]) {
+      const fn = impl[name];
+      // A stub leaves the member to whatever the VM already has.
+      if (!fn) continue;
+      register(`${b.desc.wire}.${name}`, m.params, m.returns, (_raw, a) => fn(a));
+    }
+  }
+
+  function bindClass(c: ClassDesc): void {
+    const self = (raw: Record<string, unknown>, where: string) => {
+      const id = raw.self;
+      if (typeof id !== "string") throw new Error(`${where}: missing receiver.`);
+      return resolve({ __ref: [c.name, id] }, c, where);
+    };
+    for (const [name, p] of Object.entries(c.props)) {
+      const wire = `${c.wire}.${name}`;
+      register(wire, {}, p.type, (raw) => self(raw, wire).instance.props[name]!.get());
+      if (p.readOnly) continue;
+      const setter = `${wire}=`;
+      register(setter, { value: p.type }, { type: "void" }, async (raw, a) => {
+        await self(raw, setter).instance.props[name]!.set!(a.value);
+      });
+    }
+    for (const [name, m] of Object.entries(c.methods) as [string, MethodDesc][]) {
+      const wire = `${c.wire}.${name}`;
+      register(wire, m.params, m.returns, (raw, a) => self(raw, wire).instance.methods[name]!(a));
+    }
+    for (const name of Object.keys(c.events)) {
+      const wire = `${c.wire}.${eventMethodName(name)}`;
+      // The block stays in the VM; the host keeps its Callbacks_ id.
+      register(wire, { fn: { type: "int" } }, { type: "void" }, (raw, a) => {
+        const entry = self(raw, wire);
+        const list = entry.subs.get(name) ?? [];
+        list.push(a.fn as number);
+        entry.subs.set(name, list);
+      });
+    }
+  }
+
+  for (const b of services) bindService(b);
+  for (const d of reachable([...services.map((b) => b.desc as AnyDesc), ...(ctx.classes ?? [])]))
+    if (d.kind === "class") bindClass(d);
+
+  return {
+    methods,
+    binMethods,
+    ref: (instance) => intern(instance),
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      for (const entry of live.values()) {
+        try {
+          entry.unwire?.();
+        } catch (error) {
+          ctx.onWarn?.(error);
+        }
+      }
+      live.clear();
+      ids.clear();
+    },
+  };
+}
+
+/** Events declared on a class and its ancestors. */
+function allEvents(cls: ClassDesc): Map<string, EventDesc> {
+  const out = new Map<string, EventDesc>();
+  const chain: ClassDesc[] = [];
+  for (let c: ClassDesc | null = cls; c; c = c.extends) chain.unshift(c);
+  for (const c of chain) for (const [k, e] of Object.entries(c.events)) out.set(k, e);
+  return out;
+}

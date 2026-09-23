@@ -82,11 +82,11 @@ built. Columns: **Ref** = state there (✔ works · ◐ partial · ✘ stub/miss
 | Tab order | ◐ (TabIndex property only) | F5 (property + click-to-number overlay). **Kept**: the Tab Order view is still the fastest way to fix focus order |
 | Containers: draw *into* Frame/PictureBox; children move/hide/disable with parent; OptionButtons group per container | ✘ (flattened at every layer) | **F8** |
 | Layout containers (`Row`/`Column`, working names) + edge anchors — beyond VB6 (added 2026-09-22) | ✘ (VB6 has neither) | **F8** (landed: Sizing Fixed/Fill/Grow, WinForms-style Anchor, Form_Resize) |
-| Control arrays (`Index`) | ✘ | **Replaced (F11, 2026-09-23):** no `Index`, paste prompt or `load`/`unload` cloning. Instead, shared handlers and closures receive `e.sender`, forms keep `group` lists, and code creates controls with `Button.new()` + `form.add(b)`. That is VB.NET's shape, which needs no template instance |
+| Control arrays (`Index`) | ✘ | **Replaced, not ported (F11)** — shared handlers picked per event in Properties (one `Event` with `e.sender`), a `Group` property (`this.group("digits")` is a List), and controls made in code (`Button.new()`, `this.add`, `remove`, `onClick {|e| … }`) |
 | Context menu: Cut Copy Paste Delete · Bring/Send · View Code · Align to Grid · Properties | ◐ | F3 |
 | Double-click control → default event handler; form → `Load` | ✔ (uses first-declared event, emits no args) | F4 (registry names the default event; stub has its parameters). **Kept**: the fastest route from a control to its code. Closures (`onClick { }`, M1.1) sit beside the stubs |
 | Typing with a control selected edits the sticky property (Caption) | ✔ | F2. **Kept**; the sticky property is `Text` now (M1.9, no `Caption`) |
-| Live menu bar on the design form | ✔ | F6 |
+| Live menu bar on the design form | ✔ | **F6** — the designed form's titlebar chevron (pc has no menubars); pressing its title shows the menu, a pick opens the item's handler |
 | Design render = real controls | ◐ (bitmap snapshots) | F1 (real widgets under a capture layer) |
 | Name validation: non-empty, unique, identifier | ✔ | F2 |
 
@@ -171,7 +171,7 @@ have a natural Yore meaning.
 | Image | ✘ | F3 | `Image`, `stretch` |
 | Shape (6 shapes × 8 fill styles) | ✔ | **F8** | `VectorCanvas` scene; rectangle/oval/rounded may use `Box` — landed F8 on `Canvas` scenes: 6 shapes, FillStyle Transparent/Solid only (the 6 hatch styles are a gap) |
 | Line | ✘ | F8 | `VectorCanvas` — landed F8 on `Canvas`: a rectangle + Direction (horizontal/vertical/two diagonals), not free X1/Y1/X2/Y2 |
-| Menu | ◐ (design only; never renders at run) | **F6** | see §9 |
+| Menu | ◐ (design only; never renders at run) | **F6** — the run window's titlebar menu | see §9 |
 | DriveListBox / DirListBox / FileListBox | ✘ | **F8** | VFS-backed: one `FileList` control (path, pattern) + `DirList`; drives = mounts — landed F8 (no DriveList: DirList's root row is `/`) |
 | CommonDialog | ✘ | F5 | **Replaced (M1.5):** no control. The stdlib's `Dialog.openFile`/`saveFile`/`pickColor`/`pickFont` return the value (null on Cancel), for every Wren app |
 | Data | ✘ | **F16** | **Replaced (F16):** reactive binding in code, with no Data control and no record cursor. A `Table` over VFS sources or Wren data, `list.bindItems(table, field)` and two-way `bind(prop, source, path)` |
@@ -183,7 +183,7 @@ have a natural Yore meaning.
 - **All visual:** Name, Left/Top/Width/Height, Visible, Enabled, TabIndex, TabStop, Tag, ToolTipText, MousePointer (enum over the cursor vars), Font (family, size, bold, italic, underline), ForeColor, BackColor. **M1:** `tag` holds any Wren value at run time (M1.14). The Font is one `Font` value in code (M1.15). **M2:** names are lowercase-first and per form (`button1`, reached as `this.button1` / `Forms.Main.button1`).
 - **Text-ish:** Caption/Text (**replaced (M1.9):** one `text` property everywhere, the form's title included), Alignment, AutoSize, WordWrap, BackStyle (transparent/opaque), BorderStyle, UseMnemonic (`&` access keys — F5).
 - **Value-ish:** Value, Min, Max, SmallChange, LargeChange, Interval (gone with the Timer control), List, ListIndex, ListCount (**replaced (M1.10):** `items`, `selectedIndex`, `selected`), Sorted, Style, Picture, Stretch, Shape, FillStyle, FillColor, BorderColor, BorderWidth.
-- **F17 (trimmed 2026-09-23 to existing system APIs):** `DragMode`/`DragIcon` + `DragDrop`/`DragOver` (kernel drag events) — **replaced (F17 redirect, 2026-09-23)** by a `draggable` property and data-carrying `dragOver`/`drop` events; `OLEDrag*`/`OLEDrop*` ≙ VFS file drops from Filer (kernel `file-drop`). **Dropped:** `Appearance`, `RightToLeft`, `HelpContextID`/`WhatsThisHelpID`/`HelpFile`, ScaleMode, `Link*`. `Data*` stays with F16.
+- **F17 (trimmed 2026-09-23 to existing system APIs; modern shape):** VB6's `DragMode`/`DragIcon`/`Drag` + `DragDrop(Source, X, Y)`/`DragOver` ≙ `Draggable` + `AllowDrop` and a data-carrying drag, one `DragEvent` per handler (`sender`, `data`, `x`/`y`, `state`, `accept()`/`preventDefault()`, `paths`): `DragStart(e)` (sets `e.data`), `DragOver(e)` (enter/over/leave; `e.accept()` takes it), `Drop(e)`, `DragEnd(e)` — not VB6's names or signatures (Decisions log, 2026-09-23). `OLEDrag*`/`OLEDrop*` ≙ Filer file drops through the same `Drop(e)` as `e.paths` (kernel `file-drop`). **Dropped:** `Appearance`, `RightToLeft`, `HelpContextID`/`WhatsThisHelpID`/`HelpFile`, ScaleMode, `Link*`. `Data*` stays with F16.
 - **Form:** Caption (→ `text`, M1.9), BackColor, Font (inherited by controls), BorderStyle (none / fixed / sizable / dialog / tool → `noResize`/`utility`/`noTitlebar`), ControlBox/MinButton/MaxButton (→ `noClose`/`noMinimize`/`noMaximize`) — **replaced (M3)** by five plain switches, `resizable`, `titlebar`, `closable`, `minimizable` and `maximizable`, each doing what it says (no ControlBox that silently hides three buttons). StartUpPosition (manual / center owner / center screen) — **replaced (M3)** by **Center** or **Remember position**; Windows Default is dropped because it can only be guessed, WindowState, ShowInTaskbar (→ `noTaskButton`), Icon, KeyPreview, Moveable. `ScaleMode` and `ScaleLeft`/`ScaleTop`/`ScaleWidth`/`ScaleHeight` dropped with the F17 trim (2026-09-23; pixels only). **F8:** `AutoRedraw` (persistent drawing buffer). `MDIChild` dropped with MDI (Eric, 2026-09-22). **Omitted:** `Palette`, `PaletteMode`.
 
 ### Events (with arguments — the reference binds none)
@@ -194,7 +194,7 @@ Click · DblClick · Change · Scroll · GotFocus · LostFocus · KeyDown(keyCod
 
 ### Methods
 
-SetFocus · Move(l,t,w,h) · ZOrder · Refresh · list AddItem(text[, index])/RemoveItem/Clear · Form Show([modal])/Hide/Close (multi-form, F7) · PictureBox drawing (F8) · PopupMenu (F6).
+SetFocus · Move(l,t,w,h) · ZOrder · Refresh · list AddItem(text[, index])/RemoveItem/Clear · Form Show([modal])/Hide/Close (multi-form, F7) · PictureBox drawing (F8) · `popup(menu or list, x, y)` (F6).
 
 **Modernization (M1):** `setFocus` and `move` are **kept**; `move` is the one-step way to set the rect, so anchors recompute once. **Replaced:** `zOrder(0|1)` → `bringToFront()`/`sendToBack()`. `refresh()` is **dropped** except on PictureBox, where it runs Paint. The list methods → `items`. `show(true)` → `showDialog()`, which returns what the dialog passes to `close(result)`, with no results through globals.
 
@@ -217,12 +217,20 @@ SetFocus · Move(l,t,w,h) · ZOrder · Refresh · list AddItem(text[, index])/Re
 ## 9. Menu Editor (F6)
 
 Reference has a working editor dialog but never renders menus at run time.
-Wrench: `menus[]` tree on the form (caption, name, checked, enabled, visible,
-shortcut, separator via `-`); Menu Editor dialog with the VB6 list + ←→↑↓
-indent/reorder, Next/Insert/Delete; live menubar on the design form (click an
-item → its `Click` handler); run time renders a `Toolbar` of `MenuButton`s;
-`Name_Click` events; `checked`/`enabled`/`visible` settable from code;
-`PopupMenu(menu)` via `openContextMenu`. `WindowList` dropped with MDI. `HelpContextID` dropped with the F17 trim. **Omitted:** `NegotiatePosition`.
+Wrench (see the app plan's F6 decisions — VB6 behaviour replaced on purpose):
+`menus[]` on the form as a flat list with `parent` ids (text, name, checked,
+enabled, visible, shortcut, handler, tag; `separator: true` instead of a `-`
+caption); a **Menu Editor panel** — `Tree` + `PropertyGrid`, every change one
+named History step — instead of VB6's indented caption list; the form's menu
+is its **titlebar menu** at design time (the frame preview's chevron; a pick
+opens the handler) and at run time (pc has no menubars); `Name_Click(event)`,
+a shared **Handler**, or an `onClick` closure, each given an `Event` whose
+`sender` is the item (instead of menu control arrays); `Menu.new(text)` +
+`add`/`remove`/`clear`/`items` for items made in code; `text`/`checked`/
+`enabled`/`visible`/`shortcut`/`tag` settable from code; `this.popup(menu or
+list[, x, y])` for any menu. `WindowList` dropped with MDI. `HelpContextID`
+dropped with the F17 trim. **Omitted:** `NegotiatePosition`, `&` access keys
+in menu text (pc menus jump by first letter).
 
 ## 10. Library surface for handlers
 

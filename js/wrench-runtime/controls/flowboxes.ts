@@ -26,7 +26,10 @@ const BOX_KEYS = [
   "visible",
   "enabled",
   "tag",
+  "group",
   "backColor",
+  "draggable",
+  "allowDrop",
 ];
 
 const flowSpecs = (along: string): PropSpec[] => [
@@ -90,7 +93,10 @@ function flowType(direction: "row" | "column"): ControlType {
       enabled: true,
       visible: true,
       tag: "",
+      group: "",
       backColor: null,
+      draggable: false,
+      allowDrop: false,
       spacing: 6,
       padding: 6,
       justify: "start",

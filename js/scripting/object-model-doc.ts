@@ -20,7 +20,7 @@ export interface ObjectModelMember {
 
 export interface ObjectModelClass {
   readonly name: string;
-  readonly group: "form" | "control" | "component" | "library";
+  readonly group: "form" | "control" | "component" | "menu" | "library";
   readonly description: string;
   readonly members: readonly ObjectModelMember[];
 }

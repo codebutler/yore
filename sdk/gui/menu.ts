@@ -67,6 +67,9 @@ export interface MenuItem {
   trailingIcon?: Icon;
   /** Semantic icon name for callers that do not already own an Icon. */
   trailingIconName?: string;
+  /** The row's keyboard shortcut as text ("Ctrl+S"), shown dim at the right.
+   *  A hint only: the key itself is bound by whoever owns the command. */
+  shortcut?: string;
   /** Action runs but the menu stays open (settings rows). */
   keepOpen?: boolean;
 }
@@ -779,6 +782,7 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
   } else if (it.trailingIconName) {
     row.child(new Icon(it.trailingIconName).opacity(0.55));
   }
+  if (it.shortcut) row.child(new Span(it.shortcut).flexNone().mL(16).opacity(0.55));
   if (hasSub) row.child(new Span("▸").opacity(0.7).size(em(0.9)));
   if (it.indicator) {
     const indicator = new MenuIndicator(it.indicator, !!it.current);

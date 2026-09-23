@@ -356,5 +356,50 @@ const resized = await until("Form_Resize after the drag", () =>
 );
 results.push(`resizable-notes: Form_Resize reads 480 x 320, then ${resized} after a window drag`);
 
+// ── F11: controls made at run time, shared handlers, groups ─────────────
+await start("minesweeper.wrench");
+assert.match(evaluate(runText), /Mines: 10/, "a Beginner game");
+// The board's squares are Buttons Form_Load made with Button.new(): 26 px
+// apart from (10, 80). The first click is never a mine.
+await clickAt(10 + 4 * 26 + 13, 80 + 4 * 26 + 13);
+await sleep(600);
+assert.doesNotMatch(evaluate(runText), /Boom/, "the first click is safe");
+// Expert shares levelClick with the other level buttons: 15 × 15, 40 mines.
+await click("Expert");
+await until("the Expert board", () => /Mines: 40/.test(window.__smokeRunText()));
+results.push(
+  "minesweeper: a run-time Button.new() board opens safely; Expert (a shared handler) makes 15 x 15",
+);
+
+// ── F17: drag and drop ───────────────────────────────────────────────────
+// A pointer drag in form coordinates: press, move in steps with the button
+// held (Draggable starts after 4 px), let go.
+async function dragAt(from, to) {
+  const [left, top] = evaluate(formOrigin);
+  ab("mouse", "move", String(left + from[0]), String(top + from[1]));
+  ab("mouse", "down");
+  for (let i = 1; i <= 6; i++) {
+    const x = from[0] + ((to[0] - from[0]) * i) / 6;
+    const y = from[1] + ((to[1] - from[1]) * i) / 6;
+    ab("mouse", "move", String(Math.round(left + x)), String(Math.round(top + y)));
+  }
+  await sleep(300);
+  ab("mouse", "up");
+  await sleep(800);
+}
+
+await start("drag-and-drop.wrench");
+// Fruit is at (20, 38); its second row (Banana) is pressed without being
+// picked first: the ListBox picks on the press, so the drag carries Banana.
+await dragAt([60, 70], [265, 110]);
+await until("Banana moved to the Basket", () =>
+  /Moved Banana to Basket/.test(window.__smokeRunText()),
+);
+// The note (Draggable Label at 20, 222) dropped on the form's background.
+await dragAt([75, 237], [400, 285]);
+await sleep(400);
+assert.doesNotMatch(evaluate(runText), /A problem has been detected/);
+results.push("drag-and-drop: a pressed ListBox row drags to the other list; the note drags");
+
 evaluate(killWrench);
 for (const line of results) console.log(`PASS ${line}`);

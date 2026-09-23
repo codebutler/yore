@@ -11,6 +11,8 @@
 
 import { listDictionaries } from "../../scripting/dictionary.ts";
 import { STDLIB_FILES } from "../../wren/stdlib-files.ts";
+import { STDLIB_SERVICES } from "../../wren/stdlib/services.ts";
+import { bindingClass } from "../../wren/bindings/model.ts";
 import type { ObjectModelClass } from "../../scripting/object-model-doc.ts";
 import {
   CORE_CLASSES,
@@ -163,6 +165,7 @@ const MODEL_GROUPS: readonly { group: ObjectModelClass["group"]; label: string }
   { group: "form", label: "Forms" },
   { group: "control", label: "Controls" },
   { group: "component", label: "Components" },
+  { group: "menu", label: "Menus" },
   { group: "library", label: "Library" },
 ];
 
@@ -196,6 +199,7 @@ export function createWrenCatalog(
     for (const source of stdlib)
       for (const cls of parseWrenClasses(source))
         if (desktopNames.has(cls.name)) desktop.set(cls.name, cls);
+    for (const service of STDLIB_SERVICES) desktop.set(service.name, bindingClass(service));
     for (const [id, app] of Object.entries(apps)) {
       if (!app.objectModel) continue;
       try {

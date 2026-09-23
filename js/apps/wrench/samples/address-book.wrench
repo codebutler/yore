@@ -155,6 +155,7 @@
           }
         }
       ],
+      "menus": [],
       "code": "class Book is Form {\n  Form_Load() {\n    Contacts.load()\n    refresh_()\n  }\n\n  // The list shows every contact's name, in the module's order.\n  refresh_() {\n    Names.clear()\n    for (contact in Contacts.all) Names.addItem(contact[\"name\"])\n    var count = Contacts.all.count\n    Status.caption = count == 1 ? \"1 contact\" : \"%(count) contacts\"\n  }\n\n  AddButton_Click() {\n    var card = Forms.Card\n    card.open({\"name\": \"\", \"phone\": \"\", \"email\": \"\"}, \"New Contact\")\n    // Modal: the next line runs once the card is hidden.\n    card.show(true)\n    if (!card.ok) return\n    Contacts.add(card.contact)\n    refresh_()\n  }\n\n  EditButton_Click() {\n    var index = Names.listIndex\n    if (index < 0) {\n      MsgBox.show(\"Pick a contact to edit.\", \"Address Book\")\n      return\n    }\n    var card = Forms.Card\n    card.open(Contacts.all[index], \"Edit Contact\")\n    card.show(true)\n    if (!card.ok) return\n    Contacts.replace(index, card.contact)\n    refresh_()\n  }\n\n  Names_DblClick() { this.EditButton_Click() }\n\n  DeleteButton_Click() {\n    var index = Names.listIndex\n    if (index < 0) return\n    var name = Contacts.all[index][\"name\"]\n    var answer = MsgBox.show(\"Delete %(name)?\", \"Address Book\", MsgBox.yesNo, MsgBox.question)\n    if (answer != MsgBox.yes) return\n    Contacts.removeAt(index)\n    refresh_()\n  }\n}\n"
     },
     {
@@ -393,6 +394,7 @@
           }
         }
       ],
+      "menus": [],
       "code": "class Card is Form {\n  // Book fills the card in before showing it, and reads it back after.\n  open(contact, title) {\n    this.caption = title\n    NameText.text = contact[\"name\"]\n    PhoneText.text = contact[\"phone\"]\n    EmailText.text = contact[\"email\"]\n    _ok = false\n  }\n\n  ok { _ok }\n\n  contact {\n    return {\n      \"name\": NameText.text.trim(),\n      \"phone\": PhoneText.text.trim(),\n      \"email\": EmailText.text.trim()\n    }\n  }\n\n  OkButton_Click() {\n    if (NameText.text.trim() == \"\") {\n      MsgBox.show(\"A contact needs a name.\", \"Address Book\", MsgBox.ok, MsgBox.warning)\n      NameText.setFocus()\n      return\n    }\n    _ok = true\n    this.hide()\n  }\n\n  CancelButton_Click() {\n    _ok = false\n    this.hide()\n  }\n}\n"
     }
   ],

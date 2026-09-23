@@ -37,6 +37,8 @@ import {
   withDescendants,
   isFlowed,
   flowOfControl,
+  handlerOf,
+  setHandler,
 } from "./form-model.ts";
 import { CONTROL_TYPES, controlType } from "./controls/registry.ts";
 
@@ -66,6 +68,7 @@ describe("blankForm / parse / serialize", () => {
       startPosition: "center",
       left: 0,
       top: 0,
+      allowDrop: false,
     });
     expect(doc.controls).toEqual([]);
     expect(doc.code).toBe("class Form1 is Form {\n}\n");
@@ -98,7 +101,7 @@ describe("blankForm / parse / serialize", () => {
     const text = serializeForm(twoControls());
     expect(text.endsWith("}\n")).toBe(true);
     const keys = Object.keys(JSON.parse(text));
-    expect(keys).toEqual(["version", "form", "controls", "code"]);
+    expect(keys).toEqual(["version", "form", "controls", "menus", "code"]);
     const control = JSON.parse(text).controls[0];
     expect(Object.keys(control)).toEqual([
       "id",
@@ -117,6 +120,7 @@ describe("blankForm / parse / serialize", () => {
       "visible",
       "toolTip",
       "tag",
+      "group",
       "foreColor",
       "backColor",
       "fontName",
@@ -124,8 +128,10 @@ describe("blankForm / parse / serialize", () => {
       "fontBold",
       "fontItalic",
       "fontUnderline",
+      "allowDrop",
       "cancel",
       "default",
+      "draggable",
     ]);
   });
 
@@ -736,5 +742,45 @@ describe("layout containers and anchors (F8)", () => {
     expect(flowOfControl(controlById(doc, "r"))?.direction).toBe("row");
     const wider = resizeControl(doc, "r", { x: 0, y: 0, width: 400, height: 40 });
     expect(controlById(wider, "b")).toEqual(controlById(doc, "b"));
+  });
+});
+
+describe("shared handlers", () => {
+  function three(): FormDoc {
+    let doc = blankForm();
+    doc = addControl(doc, "button", { rect: { x: 0, y: 0 }, id: "b1" }).doc;
+    doc = addControl(doc, "label", { rect: { x: 100, y: 0 }, id: "l1" }).doc;
+    return addControl(doc, "timer", { rect: { x: 200, y: 0 }, id: "t1" }).doc;
+  }
+
+  test("controls of different types share one handler; the default is <Name>_<Event>", () => {
+    const doc = setHandler(three(), ["b1", "l1", "t1"], "Click", "digitClick");
+    expect(handlerOf(controlById(doc, "b1")!, "Click")).toEqual({
+      method: "digitClick",
+      shared: true,
+    });
+    expect(handlerOf(controlById(doc, "l1")!, "Click")).toEqual({
+      method: "digitClick",
+      shared: true,
+    });
+    // A Timer has no Click: left alone.
+    expect(controlById(doc, "t1")!.handlers).toBeUndefined();
+    expect(handlerOf(controlById(doc, "b1")!, "GotFocus")).toEqual({
+      method: "Button1_GotFocus",
+      shared: false,
+    });
+    // Back to the default: the field goes away entirely.
+    const back = setHandler(doc, ["b1"], "Click", null);
+    expect(controlById(back, "b1")!.handlers).toBeUndefined();
+    expect(setHandler(back, ["b1"], "Click", null)).toBe(back);
+    expect(() => setHandler(doc, ["b1"], "Click", "no good")).toThrow("method name");
+  });
+
+  test("handlers round-trip through the form record; a bad one is refused", () => {
+    const doc = setHandler(three(), ["b1"], "Click", "digitClick");
+    expect(parseForm(serializeForm(doc))).toEqual(doc);
+    const bad = JSON.parse(serializeForm(doc));
+    bad.controls[0].handlers.Click = "1x";
+    expect(() => parseForm(JSON.stringify(bad))).toThrow("method name");
   });
 });

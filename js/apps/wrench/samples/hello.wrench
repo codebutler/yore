@@ -92,5 +92,6 @@
       }
     }
   ],
+  "menus": [],
   "code": "class Form1 is Form {\n  HelloButton_Click() {\n    var name = NameText.text\n    if (name == \"\") name = \"World\"\n    Greeting.caption = \"Hello, %(name)!\"\n    MsgBox.show(\"Hello, %(name)!\")\n  }\n}\n"
 }

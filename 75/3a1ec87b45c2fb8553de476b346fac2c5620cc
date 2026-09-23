@@ -1,0 +1,58 @@
+scripts/native/native-desktop-catalog-child.ts
+  s_4ec2b61f0aedd5::t_39b60b269ebe41 5-8,834-838
+js/window-manager/desktop-input-router.ts
+  s_8b3de3bc9292e2::t_94b9fbda5404a0 126-127,179-197,231-232,236-238,240-242,245,247,251,259-264,277-279,282,289-291,317-318,352-354
+  s_8b3de3bc9292e2::t_5eb885056482e2 178
+  s_8b3de3bc9292e2::t_bc481722ddd47a 4-5,11,63-85,121,132-136,139,175-177,239,243-244,246,292,295,322-328,349-351
+  s_8b3de3bc9292e2::t_09d49516018cd0 265-267,269-273,275-276,280-281,283-288
+  s_8b3de3bc9292e2::t_2b9754f3b1752f 116
+js/window-manager/desktop-input-router-skia.test.ts
+  s_8b3de3bc9292e2::t_26d07324a9d412 1-131
+js/window-manager/desktop-input-router.test.ts
+  s_8b3de3bc9292e2::t_b53610ef1a0344 355,377,381-382
+  s_8b3de3bc9292e2::t_8d65e7cd231fd2 282-334,354,362,368,375,429-434,436-438,440-464
+  s_8b3de3bc9292e2::t_ed4812ed67ee0c 274
+  s_8b3de3bc9292e2::t_51bece092e60ad 365-367,369-372,374
+  s_8b3de3bc9292e2::t_023af820116cd9 23-58
+  s_8b3de3bc9292e2::t_1f5580cfc1aedd 6-7,14-15,17,234,243
+  s_8b3de3bc9292e2::t_a9e7b680f56c31 259-273,275-281,335-342,344-353,356-361,363-364,378-380,383-391,393-397,406-428,465-467
+  s_8b3de3bc9292e2::t_b0f2e5586ec537 343,373,376,392,398-405,435,439
+sdk/platform/desktop-input-routing.ts
+  s_8b3de3bc9292e2::t_bc481722ddd47a 2,42-77
+  s_8b3de3bc9292e2::t_da7bbdd6c3d75f 107-108
+  s_c8d5fac6cf44c6::t_0ddf5dbfcbb62f 78
+scripts/native/native-desktop-value-adapter.test.ts
+  s_4ec2b61f0aedd5::t_39b60b269ebe41 7-13,212
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "753a1ec87b45c2fb8553de476b346fac2c5620cc",
+  "prompts": {},
+  "sessions": {
+    "s_4ec2b61f0aedd5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0bcb2-e19a-7703-a0da-e08cf9458751",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_8b3de3bc9292e2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0bcb2-3161-7501-a7b0-66bb72f6cc40",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_c8d5fac6cf44c6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "060695d1-f01b-44d5-9922-89ebd4300b6c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,40 @@
+js/apps/wrench/flow-host.ts
+  s_8b899638b3d1d9::t_5b526be14e8d11 1-37
+js/apps/wrench/samples/resizable-notes.wrench
+  s_8b899638b3d1d9::t_1ae8e609ac0b95 1-352
+js/apps/wrench/samples.test.ts
+  s_8b899638b3d1d9::t_51fdb5b099b137 41,298-319
+  s_8b899638b3d1d9::t_d240ff099e9efa 320-322
+js/apps/wrench/test-run.ts
+  s_8b899638b3d1d9::t_1ae8e609ac0b95 135-141
+js/apps/wrench/runtime.ts
+  s_8b899638b3d1d9::t_f0a9412294cfaf 233,1316-1323
+js/apps/wrench/run-view.ts
+  s_8b899638b3d1d9::t_b6f63cf6051dd5 17-20,37-45,105-107,186-195,199-205,208-209,225-230,232-234,248-262,270-278,281,305-314,335-341,385-386
+  s_8b899638b3d1d9::t_9b8de752a95db8 196-198,206-207,263-269,279-280
+  s_8b899638b3d1d9::t_5b526be14e8d11 46-47,210,231
+  s_8b899638b3d1d9::t_a33a6e81a6680c 387
+js/apps/wrench/sample-catalog.ts
+  s_8b899638b3d1d9::t_51fdb5b099b137 75-79,81
+  s_8b899638b3d1d9::t_9b8de752a95db8 80
+js/apps/wrench/object-model.ts
+  s_8b899638b3d1d9::t_f0a9412294cfaf 165-170
+js/apps/wrench/print-view.ts
+  s_8b899638b3d1d9::t_5b526be14e8d11 34-35,59,64-68,70-75,80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "3fb847dda2b4a3bf93f494de3d6ac51f05339e7e",
+  "prompts": {},
+  "sessions": {
+    "s_8b899638b3d1d9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8a47b76d-cd00-4907-bfa0-60ffcb555ea1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

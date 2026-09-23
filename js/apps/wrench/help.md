@@ -1,7 +1,7 @@
 # Wrench
 
-A Visual Basic–style form designer. Draw a form, drop controls on it, and
-save the whole project as one `.wrench` file.
+A Visual Basic–style form designer. Draw forms, drop controls on them, write
+modules of code, and save the whole project as one `.wrench` file.
 
 ## The designer
 
@@ -261,10 +261,81 @@ class Form1 is Form {
 - Undo in the Code tab undoes your typing; in the designer it undoes form
   edits.
 
+## Projects
+
+A project is its forms and its code-only **modules**, all in one `.wrench`
+file.
+
+- The **Project** panel (the Project Explorer) lists them. Double-click a
+  form (or press Enter) to open its designer, a module to open its code; the
+  panel's buttons are **View Code**, **View Object**, **Add Form**, **Add
+  Module** and **Remove**, and its right-click menu adds **Rename** (F2),
+  **Set as Startup** and **Project Properties…**. Add Form, Add Module and
+  Project Properties are in the title menu too.
+- Each form has a **Design** tab and a **Code** tab, and each module a Code
+  tab. Close any tab; the Project panel opens it again. F7 shows the code of
+  what is in front, Shift+F7 the active form's designer. The Toolbox,
+  Properties, Outline and Color Palette work on the form you last had in
+  front.
+- **Renaming** a form renames its class line; renaming a module renames its
+  class (`class Module1` becomes `class Store`). A project is compiled as one
+  piece of Wren, so every form, control and module name is used once in the
+  whole project: two forms can't both have a `Button1` (a new control takes
+  the next free number).
+- **Removing** a form or module asks first, and can't be undone. A project
+  keeps at least one form.
+- **Project Properties…** sets the project's **Name** (what `Program.title`
+  says; blank means the file's name), a **Description**, and the **Startup
+  Object**: the form that opens first (the play mark in the Project panel),
+  or `Main.run()` — a module that declares `class Main` with a
+  `static run()` runs that instead, and shows forms itself.
+- **Form Layout** is a picture of the desktop with each form where its window
+  opens. Drag one to put its window there: that sets the form's
+  **StartUpPosition** to Manual with those **Left** and **Top** (also in
+  Properties). **Center Screen** (the default) centres it; **Windows
+  Default** lets the desktop place it, so the picture can only guess and
+  draws it dimmed at the top left.
+
+### Forms and modules in code
+
+```wren
+class Book is Form {
+  AddButton_Click() {
+    var card = Forms.Card
+    card.open({"name": ""})   // a method you wrote on Card
+    card.show(true)           // modal: waits here until Card hides
+    if (card.ok) Contacts.add(card.contact)
+  }
+}
+```
+
+- `Forms.<Name>` is one of the project's forms (`Forms.Card`). Your form's
+  class can't answer `Card.show()` itself — Wren doesn't inherit statics —
+  so `Forms` is where the forms live.
+- `show()` loads the form (its `Form_Load` runs, once) and opens its window;
+  `show(true)` opens it **modally**: its window is a sheet on the form that
+  asked, every other form waits, and the next line runs once it is hidden or
+  closed. `hide()` hides it and keeps its controls as they are; `load()`
+  loads it without showing; `close()` runs `Form_Unload` and unloads it —
+  shown again later, it starts fresh from the designer. `visible` reads (and
+  sets) whether it shows.
+- Using any control or property of a form that isn't loaded loads it first,
+  `Form_Load` included, as VB does.
+- Controls are reached by name from anywhere: `Text1` is the same control in
+  every form's code and every module. `Me` is the form whose event is
+  running.
+- A module's classes (`class Contacts`, with `static` methods) are shared by
+  every form. The whole project compiles together, so any file can use a
+  class declared in another.
+- The program ends when no form is loaded any more — closing the last
+  window, or `close()` on the last form.
+
 ## Run
 
-- **Start** (F5) runs the form in its own window, exactly the size you drew
-  it. A syntax error stops Start and puts the caret on the line.
+- **Start** (F5) runs the startup object: the startup form opens in its own
+  window, exactly the size you drew it, where its StartUpPosition says; or
+  `Main.run()` runs. A syntax error in any form or module stops Start and puts
+  the caret on the line.
 - Events run one at a time: while a handler waits for a MsgBox, or sleeps
   (`Time.sleep(500)`), later clicks wait their turn.
 - Code runs off the desktop's thread, so a runaway loop never freezes the
@@ -289,13 +360,15 @@ class Form1 is Form {
   **Apply Code Changes**; Output says "Applied changes to Form1". If a
   handler is running (or waiting for a MsgBox), the edit waits for it to
   return. A syntax error marks the line and the old code keeps running.
-  Some edits can't reach a running program: adding, removing or reordering a
-  `_field`, removing a method or changing its parameters, changing what the
-  form inherits from, or changing code outside the form's class. Typing
+  Each form's code swaps on its own: edit `Card` while the program runs and
+  the next `Card` event runs it. Some edits can't reach a running program:
+  adding, removing or reordering a `_field`, removing a method or changing
+  its parameters, changing what the form inherits from, changing code
+  outside the form's class, or changing a module. Typing
   notes that once in Output; Apply Code Changes asks **Restart** or **Keep
   Editing**.
-- Closing the run window runs `Form_Unload`; closing the designer ends its
-  run.
+- Closing a form's window runs its `Form_Unload`; **End** closes every
+  window at once; closing the designer ends its run.
 
 ## Timer and CommonDialog
 
@@ -315,7 +388,9 @@ design time and are not shown when the program runs.
 ## Printing
 
 - **Print…** (the printer toolbar button, Ctrl/⌘+P, or the title menu)
-  prints any of **Form Image** (the form in its window frame, as the
+  prints, for the **Range** **Current Module** (the form in front, or the
+  module whose code is in front) or the whole **Project** (every form, then
+  every module's code), any of **Form Image** (the form in its window frame, as the
   designer draws it but without the grid or handles), **Code** (the form's
   code, as typed, in a monospace font that wraps at the page edge) and
   **Form As Text** (every control's position and the properties you
@@ -378,13 +453,16 @@ Title menu ▸ **New From Template…** opens a sample as a new project:
 **Hello** (a greeting), **Tip Calculator** (a total that follows what you
 type), **Stopwatch** (a Timer; Enter and Escape are its Default and Cancel
 buttons), **Reaction Test** (key and mouse events with arguments) and
-**Countdown** (InputBox, a Timer, and a Yes/No MsgBox) and **Print Demo**
-(`Me.printForm()` and a two-page `Printer` document).
+**Countdown** (InputBox, a Timer, and a Yes/No MsgBox), **Print Demo**
+(`Me.printForm()` and a two-page `Printer` document) and **Address Book**
+(two forms and a module: a list, a card shown modally to add or edit a
+contact, and the contacts saved in Documents so they are there next run).
 
 ## Panels
 
-- The **Toolbox**, **Outline**, **Properties**, **Color Palette**,
-  **Immediate**, **Watches** and **Object Browser** toolbar buttons show or
+- The **Project Explorer**, **Toolbox**, **Outline**, **Properties**,
+  **Color Palette**, **Form Layout**, **Immediate**, **Watches** and
+  **Object Browser** toolbar buttons show or
   hide those panels; drag a panel's header to dock it elsewhere. **View ▸ Reset Layout**
   in the title menu restores the default arrangement. The arrangement is
   remembered across sessions.
@@ -402,5 +480,5 @@ buttons), **Reaction Test** (key and mouse events with arguments) and
 
 ## Coming next
 
-Menus on your forms, several forms per project, and containers you can draw
-into.
+Menus on your forms, containers you can draw into (and rows and columns
+that lay their controls out), and making a project into an app.

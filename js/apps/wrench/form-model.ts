@@ -1,6 +1,8 @@
-// Wrench document model — pure, bun-tested, no DOM/VFS at load.
+// Wrench form model — pure, bun-tested, no DOM/VFS at load.
 //
-// One userFS record per project: `type: "wrench"`, body = the JSON below.
+// One form of a project (project-model.ts holds the file: forms, modules,
+// startup). A version-2 file was one form, as below; a version-3 project
+// stores each form as this record plus an `id`.
 // `id` is stable identity (selection, retention, undo); `name` is the
 // user-facing + code-facing identifier. Array order is z-order.
 //

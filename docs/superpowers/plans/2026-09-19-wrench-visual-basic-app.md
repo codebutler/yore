@@ -1168,3 +1168,88 @@ after F4, break-mode editing with F18.
 - **Sample:** Print Demo (`printForm` + a two-page `Printer` document), a bun
   fixture and in the browser smoke, which sets `yore.print.hold` so no print
   dialog ever opens under automation.
+
+### F7 decisions (2026-09-23, Wrench F7 Projects — the plan was silent or overridden)
+
+- **File format 3:** `{ version: 3, project: { name, description, startup },
+  forms: [{ id, form, controls, code }], modules: [{ id, name, code }] }`
+  (`project-model.ts`). A form entry is form-model's record plus a stable id.
+  Version 1 and 2 files load as a one-form project whose form is the startup
+  object, and save back as version 3. The F4/F5 samples stay version 2 on
+  purpose: they are the "an old file still opens" fixtures.
+- **Names are project-wide.** The VM's C shim compiles every interpret into
+  the one module `main` (no module loader), so a control is one module
+  variable for the whole program. Two forms cannot both own `Button1` (VB6
+  allows it); a new control takes the next free ordinal across the project,
+  and Properties / the Explorer refuse a clash with "… is already a control
+  on Form2 in this project". The upside: `Text1` reaches its control from
+  any form's code or module, without a `Form2.` prefix.
+- **`Forms.<Name>`**, not `Form2.show()`: Wren statics are not inherited and
+  a user's class cannot be extended, so a generated `class Forms` has one
+  static getter per form returning its one instance (VB6's default
+  instance). `Forms` and `WrenchForms_` are reserved names.
+- **One compile per project:** every module, then every form, as one text
+  (`projectSource`), so any file can name a class another declares; line
+  numbers map back per file (`locateLine`). The live compile check checks
+  that same text and splits its marks per file.
+- **VB6's lifecycle runs in Wren** (the prelude's `Form`): `show()` loads
+  (host builds the controls; `Form_Load` runs in place) and opens a window;
+  `hide()` drops the window and keeps the controls; `close()` runs
+  `Form_Unload` in place and unloads; `load()`; `visible`. Touching an
+  unloaded form's control or property loads it first, `Form_Load` included.
+  The program ends when no form is loaded after a step.
+- **Modal `show(true)` blocks, as VB6's does:** a message loop inside the
+  calling handler parks on a host call (`wrench.modalWait`, like MsgBox) and
+  dispatches every event the host routes to it while the queue is blocked
+  behind that handler; it returns when the form is hidden or unloaded. No
+  re-entrant interpret. The modal window is a **sheet** on the form whose
+  code asked (the dialog mechanism); every other form is inert meanwhile.
+  An error inside a modal form's handler unwinds the waiting caller too.
+- **`Me` is the form whose event is running** (set around every dispatch,
+  Form_Load inside show, and each modal-loop event). `this` stays the class
+  you are in; code that runs outside an event (`Main.run()`) sees `Me` null.
+- **Startup object:** a form id, or `Main.run()` (a module declaring `class
+  Main` with `static run()`; Project Properties offers it only then).
+  Removing the startup form moves it to the first form left.
+- **A project keeps at least one form** (the panels always have one to
+  show); Remove asks first and is not an undo step — neither is Add. Undo
+  stays per form (each form keeps its own store and history).
+- **Stores:** one `WrenchStore` per form, unchanged, inside a project store
+  (`project-store.ts`) that owns the modules, the project info, the open
+  tabs and the active form; the panels bind a forwarding "follow store", so
+  switching forms rebuilds nothing.
+- **Tabs:** every tab (Design or Code, any form or module) is closable; the
+  Explorer reopens them; an empty well says so.
+- **Project Explorer:** a `Tree` with the toolkit's new `onActivate`
+  (double-click / Enter opens; F2 renames). No folder toggle — the Forms and
+  Modules folders are always there (Modules only when there is one). It
+  stays usable while running (code is live), but Add / Remove / Rename and
+  Project Properties are disabled then.
+- **Project Properties:** Name (Program.title; blank = file name),
+  Description (shown nowhere else yet — it rides in the file for F10), and
+  Startup Object. The project **icon** is left to F10 (Make App), where it
+  first means something: no dead UI.
+- **Form Layout:** the shared `DesignSurface` at a fixed scale (~220px wide
+  picture of the desktop), forms at their client size (the frame is not
+  drawn). Drag = `placeForm` → StartUpPosition Manual + Left/Top, one undo
+  step on that form. New form props **StartUpPosition** (Manual / Center
+  Screen / Windows Default; files without one open centred, as F4 ran them),
+  **Left**, **Top** (setting either makes it Manual). Windows Default can
+  only be guessed, so it draws dimmed. CenterOwner is not offered (a modal
+  form is a sheet on its owner already).
+- **Hide drops the window** and a later show mounts a new one around the
+  same live controls (content re-parented, not rebuilt), at the frame
+  position it was hidden at. That is what lets one form be shown modeless
+  and later modal (a sheet).
+- **Edit and Continue per form class:** each edited form swaps on its own,
+  compiled in a fresh range of lines past the project's text so its error
+  lines can never be mistaken for another file's; a form whose handler set
+  changed re-swaps its own boot class's `raise_`. Module edits need a
+  restart (a module may declare any classes and top-level variables).
+- **Print Range** (F13's gap): Current Module (the form in front, or the
+  module whose Code tab is in front) or Project (every form, then every
+  module's code).
+- **Sample:** Address Book — Book (list), Card (modal detail form), module
+  Contacts (JSON in `/Home/Documents/Address Book.json` through the stdlib's
+  `VFS`); a bun fixture over the in-memory harness (`test-run.ts`, which now
+  models forms, the modal loop and VFS) and in the browser smoke.

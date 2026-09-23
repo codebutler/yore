@@ -16,11 +16,27 @@ import {
 } from "../../vfs/index.ts";
 import { followById } from "../../follow-by-id.ts";
 import { YoreError } from "../../errors.ts";
-import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
+import { showWindowGroup, hideWindowGroup, destroyWindowGroup } from "../../window-actions.ts";
 import { getAllInstanceWindows } from "../../app-mount.ts";
 import { loadAppModule } from "../../app-registry.ts";
-import { frontmostAppWindow, mountToolkitInstanceWindow, onAppWindowClose } from "../../gui-app.ts";
-import { markDocumentEdited, type DocWin, type DocumentCfg } from "../../document-window.ts";
+import {
+  frontmostAppWindow,
+  mountToolkitInstanceWindow,
+  mountToolkitWindow,
+  onAppWindowClose,
+} from "../../gui-app.ts";
+import { makeShareInfo } from "../../yorelink/share-dialogs.ts";
+import { buildJoinUrl } from "../../yorelink/invite.ts";
+import type { WrenchShareEntry } from "./share.ts";
+import type * as ShareModule from "./share.ts";
+import { buildDocumentHistoryPanel, setDocumentHistoryHost } from "../../document-history.ts";
+import { peerReadOnlyBanner, peerSessionEditable } from "../../yorelink/collab-gate.ts";
+import {
+  markDocumentEdited,
+  showDocumentHistory,
+  type DocWin,
+  type DocumentCfg,
+} from "../../document-window.ts";
 import { alertDialog, confirmDialog, customDialog } from "../../dialog.ts";
 import { viewport } from "../../../sdk/platform/viewport.ts";
 import { storage } from "../../app-state.ts";
@@ -94,6 +110,10 @@ interface WrenchEntry {
    *  every form); `units` maps that text's lines back to each file. */
   diagnostics: ReturnType<typeof createLiveDiagnostics>;
   units: readonly SourceUnit[];
+  /** A YoreLink peer's window: no file behind it, nothing saved. */
+  isPeer: boolean;
+  /** The YoreLink share-info dialog, while a session lives. */
+  shareInfo: ReturnType<typeof makeShareInfo> | null;
   /** The debugger's breakpoints (per file, for the session) and the Run's
    *  stop while in break mode. */
   breakpoints: BreakpointStore;
@@ -347,6 +367,15 @@ export function create() {
       { label: "Print Setup…", action: () => void openPrintSetup(win) },
       { separator: true },
       {
+        label: sharing(entryOf(win)) ? "Stop YoreLink" : "YoreLink…",
+        iconName: "handshake",
+        action: () => {
+          const entry = entryOf(win);
+          if (entry) void onShareClick(entry);
+        },
+      },
+      { separator: true },
+      {
         label: "New From Template…",
         iconName: "blocks",
         action: () => void newFromTemplate(win),
@@ -366,8 +395,9 @@ export function create() {
     beforeCloseUnsub = onAppWindowClose("wrench", (win) => {
       const entry = entryOf(win);
       if (!entry || win?.app() !== "wrench") return;
-      // Closing the designer stops its run.
+      // Closing the designer stops its run and its YoreLink session.
       entry.run?.end();
+      if (sharing(entry)) void import("./share.ts").then((m) => m.stopSharing(shareEntryOf(entry)));
       entry.diagnostics.dispose();
       flushSave(entry);
       entry.unfollow?.();
@@ -477,46 +507,80 @@ export function create() {
 
     // First mount only (cache hits skip straight through — the registry is set).
     if (!getWindowInstance(win, wrenchWindowInstanceKey)) {
-      const entry: WrenchEntry = {
+      const entry = newEntry({
         win,
         view,
         store,
         id,
         path: startPath,
         pathSignal,
-        saveTimer: null,
-        unfollow: null,
-        unlistenEdit: null,
-        run: null,
         runState,
-        units: [],
         appliedCode,
-        applyTimer: null,
-        restartNoted: null,
+        isPeer: false,
+        units: () => entryRef?.units ?? [],
         breakpoints,
         pause,
-        diagnostics: createLiveDiagnostics({
-          // The checker declares the stdlib and the project's generated
-          // object model, so `is Form`, every form's controls, `Forms` and
-          // `MsgBox` resolve as they will at run time. It re-validates
-          // whenever the controls change.
-          checker: createWrenChecker(async () => {
-            const types = CONTROL_TYPES.map((t) => t.type);
-            const forms = store
-              .snapshot()
-              .forms.map((f) => ({ id: f.id, name: f.doc.form.name, controls: f.doc.controls }));
-            return `${await loadStdlib()}\n${preludeSource(forms, types)}`;
-          }),
-          publish: (list) => view.setDiagnostics(marksByUnit(entryRef?.units ?? [], list)),
-          onFailure: (error) => console.warn("[wrench] compile check failed:", error),
-        }),
-      };
+      });
       setWindowInstance(win, wrenchWindowInstanceKey, entry);
       entryRef = entry;
       checkProject(entry, store.snapshot());
       wireOwnerWindow(entry);
     }
     showWindowGroup(win);
+  }
+
+  /** A window's state (an owner's, or a YoreLink peer's). */
+  function newEntry(init: {
+    win: WinHandle;
+    view: WrenchViewHandle;
+    store: ProjectStore;
+    id: string;
+    path: string;
+    pathSignal: Signal<string>;
+    runState: Signal<"idle" | RunState>;
+    appliedCode: Signal<ReadonlyMap<string, string> | null>;
+    isPeer: boolean;
+    units: () => readonly SourceUnit[];
+    breakpoints: BreakpointStore;
+    pause: Signal<RunPause | null>;
+  }): WrenchEntry {
+    const { store, view } = init;
+    return {
+      win: init.win,
+      view,
+      store,
+      id: init.id,
+      path: init.path,
+      pathSignal: init.pathSignal,
+      saveTimer: null,
+      unfollow: null,
+      unlistenEdit: null,
+      run: null,
+      runState: init.runState,
+      units: [],
+      appliedCode: init.appliedCode,
+      applyTimer: null,
+      restartNoted: null,
+      isPeer: init.isPeer,
+      shareInfo: null,
+      breakpoints: init.breakpoints,
+      pause: init.pause,
+      diagnostics: createLiveDiagnostics({
+        // The checker declares the stdlib and the project's generated
+        // object model, so `is Form`, every form's controls, `Forms` and
+        // `MsgBox` resolve as they will at run time. It re-validates
+        // whenever the controls change.
+        checker: createWrenChecker(async () => {
+          const types = CONTROL_TYPES.map((t) => t.type);
+          const forms = store
+            .snapshot()
+            .forms.map((f) => ({ id: f.id, name: f.doc.form.name, controls: f.doc.controls }));
+          return `${await loadStdlib()}\n${preludeSource(forms, types)}`;
+        }),
+        publish: (list) => view.setDiagnostics(marksByUnit(init.units(), list)),
+        onFailure: (error) => console.warn("[wrench] compile check failed:", error),
+      }),
+    };
   }
 
   /** Check the whole project as the one text it runs as. */
@@ -644,6 +708,16 @@ export function create() {
       },
       settings,
       formatToolbar,
+      historyPanel: (window) => buildDocumentHistoryPanel(window),
+      onHistory: () => {
+        const win = winOf();
+        if (win) showDocumentHistory(win);
+      },
+      onWindowHistory: (history) => {
+        const win = winOf();
+        if (win) setWindowHistory(win, history);
+      },
+      onShareStatusClick: () => entryOf()?.shareInfo?.toggle(),
     };
   }
 
@@ -839,25 +913,34 @@ export function create() {
   function wireOwnerWindow(entry: WrenchEntry): void {
     // The dirty flag drives the close prompt and the draft-promotion rules;
     // markDocumentEdited is idempotent, so every user edit may report.
-    entry.unlistenEdit = entry.store.onEdit((project) => {
+    entry.unlistenEdit = entry.store.onEdit((project, info) => {
       markDocumentEdited(entry.win);
       scheduleSave(entry);
       checkProject(entry, project);
       // Edit and Continue: a code edit while running applies after a pause.
-      if (entry.run) scheduleApply(entry);
+      // Another peer's edit does not: each peer runs its own copy, and a
+      // change reaches a running program only when this peer applies it.
+      if (entry.run && !info.remote) scheduleApply(entry);
     });
-    // Document menu Undo/Redo. The Code tab owns the editor's history; the
-    // designer owns the model's. The view picks, so the menu matches the toolbar.
-    setWindowHistory(entry.win, entry.view.history);
-    // Document menu "Revert to ▸" (VFS version history): reload through the
-    // same parse path as an open, then re-baseline the history.
+    // Document menu Undo/Redo and the History panel. The Code tab in front
+    // owns its editor's history; the designer the active form's model
+    // history. The view reports each swap (onWindowHistory); this installs
+    // the one it has now.
+    setWindowHistory(entry.win, entry.view.history.get());
+    // History is a dock panel here: the document menu shows it in place.
+    setDocumentHistoryHost(entry.win, () => void entry.view.dock.show("history"));
+    // Document menu "Revert to ▸" / the History panel's Restore (VFS version
+    // history): the chrome has recorded the step; reload through the same
+    // parse path as an open and take it as that step's change. Off while
+    // running (the forms are locked) and while shared (a whole-project
+    // restore would clobber the other peers' work).
     setWindowRevert(entry.win, {
-      enabled: () => isWritablePath(entry.path),
+      enabled: () => isWritablePath(entry.path) && !isRunning(entry) && !sharing(entry),
       flush: () => flushSave(entry),
       apply: async () => {
         const loaded = await loadDocument(entry.id, entry.path);
         if (loaded.ok) {
-          entry.store.load(loaded.project);
+          entry.store.restore(loaded.project, "Restore");
           checkProject(entry, loaded.project);
         } else
           await alertDialog(`Wrench can't read that version.\n\n${loaded.message}`, {
@@ -879,6 +962,221 @@ export function create() {
         entry.unfollow = null;
       },
     });
+  }
+
+  // ── YoreLink ───────────────────────────────────────────────────────────
+  // The same spine as Text and Slide: the titlebar menu's "YoreLink…" starts
+  // hosting and opens the share-info sheet; the status bar chip toggles it;
+  // an invite (wrench:join?…) opens a transient peer window that stays read
+  // only until a verified host is present. The project syncs through
+  // share.ts (collab-sync.ts); each peer runs its own copy.
+  let shareMod: typeof ShareModule | null = null;
+  async function loadShare(): Promise<typeof ShareModule> {
+    return (shareMod ??= await import("./share.ts"));
+  }
+  const shareEntries = new WeakMap<WrenchEntry, WrenchShareEntry>();
+  function shareEntryOf(entry: WrenchEntry): WrenchShareEntry {
+    let shared = shareEntries.get(entry);
+    if (!shared) {
+      shared = {
+        win: entry.win,
+        store: entry.store,
+        role: entry.isPeer ? "peer" : "host",
+        setCodeCollaboration: (provider) => entry.view.setCodeCollaboration(provider),
+        onSyncError: (error) =>
+          entry.view.output({
+            kind: "error",
+            text: `YoreLink: a change from the session could not be read and was not applied — ${
+              error instanceof Error ? error.message : String(error)
+            }`,
+          }),
+      };
+      shareEntries.set(entry, shared);
+    }
+    return shared;
+  }
+  function sharing(entry: WrenchEntry | undefined): boolean {
+    return !!entry && !!shareMod?.isSharing(shareEntryOf(entry));
+  }
+
+  // y-session's status payload (yorelink-doc forwards it whole, role pinned).
+  interface ShareStatusPayload {
+    readonly role: "host" | "peer";
+    readonly state: string;
+    readonly memberCount: number;
+    readonly hostName: string;
+    readonly hostDocName: string;
+  }
+
+  // Forward the WHOLE payload to the chip and the info sheet — never
+  // destructure-and-rebuild (that drops participants and hostDocName).
+  function onShareStatus(entry: WrenchEntry, s: ShareStatusPayload): void {
+    entry.view.setShareStatus(s);
+    entry.shareInfo?.update(s);
+    if (s.role !== "peer") return;
+    if (s.hostDocName) {
+      entry.win.title(s.hostDocName);
+      entry.pathSignal.set(s.hostDocName);
+    }
+    // A peer edits only while a verified host is connected.
+    entry.store.readOnly.set(!peerSessionEditable(s.state));
+    entry.view.setBanner(peerReadOnlyBanner(s.state));
+  }
+
+  function onShareStopped(entry: WrenchEntry): void {
+    entry.shareInfo?.close();
+    entry.shareInfo = null;
+    entry.view.clearShareStatus();
+    entry.view.setBanner(null);
+    if (!entry.isPeer) entry.store.readOnly.set(false);
+  }
+
+  async function onShareClick(entry: WrenchEntry): Promise<void> {
+    const mod = await loadShare();
+    const shared = shareEntryOf(entry);
+    if (mod.isSharing(shared)) {
+      await mod.stopSharing(shared);
+      return;
+    }
+    const link = await mod.startHost(shared, {
+      onStatus: (s) => onShareStatus(entry, s as ShareStatusPayload),
+      onStop: () => onShareStopped(entry),
+    });
+    if (!link) return;
+    entry.shareInfo = makeShareInfo({
+      app: "wrench",
+      role: "host",
+      link,
+      parentWin: entry.win,
+      onStop: () => mod.stopSharing(shared),
+    });
+    entry.shareInfo.open();
+  }
+
+  /** Join a session: a fresh window with no file and no document menu, read
+   *  only until the host is verified. */
+  async function mountPeerWindow(descriptor: {
+    roomId: string;
+    secret: string;
+    hostPubkey: string;
+  }): Promise<void> {
+    bindLifecycleListeners();
+    loadLibraryScope();
+    const store = createProjectStore(blankProject(), {
+      clipboard,
+      reservedNames: appClasses,
+      grid: () => settings.get().gridSize,
+      snap: () => settings.get().snapToGrid,
+    });
+    store.readOnly.set(true);
+    const pathSignal = signal("");
+    const runState = signal<"idle" | RunState>("idle");
+    const appliedCode = signal<ReadonlyMap<string, string> | null>(null);
+    // Breakpoints are this peer's own (session state, never synced).
+    const breakpoints = createBreakpointStore();
+    const pause = signal<RunPause | null>(null);
+    let winRef: WinHandle | null = null;
+    let entryRef: WrenchEntry | null = null;
+    const { win, value: view } = await mountToolkitWindow(
+      {
+        app: "wrench",
+        title: "wrench-peer:" + (descriptor.hostPubkey.slice(0, 8) || "session"),
+        label: "Connecting…",
+        minimized: true,
+        width: 960,
+        height: 620,
+        minWidth: 640,
+        minHeight: 420,
+        isolated: true,
+      },
+      (window) =>
+        buildWrenchView(
+          window,
+          store,
+          viewOpts(
+            () => winRef,
+            () => entryRef,
+            runState,
+            store,
+            pathSignal,
+            appliedCode,
+            breakpoints,
+            pause,
+          ),
+        ),
+    );
+    if (!view) return;
+    winRef = win;
+    const entry = newEntry({
+      win,
+      view,
+      store,
+      id: "",
+      path: "",
+      pathSignal,
+      runState,
+      appliedCode,
+      isPeer: true,
+      units: () => entryRef?.units ?? [],
+      breakpoints,
+      pause,
+    });
+    setWindowInstance(win, wrenchWindowInstanceKey, entry);
+    entryRef = entry;
+    checkProject(entry, store.snapshot());
+    entry.unlistenEdit = store.onEdit((project, info) => {
+      checkProject(entry, project);
+      if (entry.run && !info.remote) scheduleApply(entry);
+    });
+    setWindowHistory(win, view.history.get());
+    setDocumentHistoryHost(win, () => void view.dock.show("history"));
+    view.setBanner(peerReadOnlyBanner("connecting"));
+    showWindowGroup(win);
+
+    const mod = await loadShare();
+    const shared = shareEntryOf(entry);
+    entry.shareInfo = makeShareInfo({
+      app: "wrench",
+      role: "peer",
+      parentWin: win,
+      link: buildJoinUrl({
+        scheme: "wrench",
+        secret: descriptor.secret,
+        hostPubkey: descriptor.hostPubkey,
+      }),
+      onStop: () => mod.stopSharing(shared),
+    });
+    try {
+      await mod.startPeer(shared, descriptor, {
+        onStatus: (s) => onShareStatus(entry, s as ShareStatusPayload),
+        onStop: () => {
+          entry.shareInfo?.close();
+          entry.shareInfo = null;
+          entry.run?.end();
+          // The peer window has no file behind it: the session was its content.
+          try {
+            destroyWindowGroup(win);
+          } catch {
+            /* already gone */
+          }
+        },
+      });
+    } catch (error) {
+      console.error("[wrench] peer join failed:", error);
+    }
+  }
+
+  /** `wrench:join?s=…&k=…` — an invite; anything else just opens Wrench. */
+  async function openUrl(url: unknown): Promise<void> {
+    const u = url instanceof URL ? url : null;
+    const { parseJoinParams, roomIdForSecret } = await import("../../yorelink/invite.ts");
+    const params = u ? parseJoinParams(u) : null;
+    if (!params) {
+      await show();
+      return;
+    }
+    const roomId = await roomIdForSecret(params.secret);
+    await mountPeerWindow({ roomId, secret: params.secret, hostPubkey: params.hostPubkey });
   }
 
   // ── Run / End / Restart ────────────────────────────────────────────────
@@ -1068,7 +1366,7 @@ export function create() {
 
   // ── Save ───────────────────────────────────────────────────────────────
   function scheduleSave(entry: WrenchEntry): void {
-    if (!isWritablePath(entry.path)) return;
+    if (entry.isPeer || !isWritablePath(entry.path)) return;
     if (entry.saveTimer) clearTimeout(entry.saveTimer);
     entry.saveTimer = setTimeout(() => flushSave(entry), SAVE_DEBOUNCE_MS);
   }
@@ -1079,7 +1377,8 @@ export function create() {
       clearTimeout(entry.saveTimer);
       entry.saveTimer = null;
     }
-    if (!isWritablePath(entry.path)) return;
+    // A peer's window has no file: the host owns (and saves) the project.
+    if (entry.isPeer || !isWritablePath(entry.path)) return;
     return writeById(entry.id, { ...WRENCH_RECORD, body: entry.store.serialize() }).catch(
       (e: unknown) => {
         console.error("[wrench] save failed:", e);
@@ -1106,6 +1405,7 @@ export function create() {
   }
 
   function onQuit(): void {
+    void import("./share.ts").then((m) => m.stopActive());
     for (const win of liveWindows()) {
       const entry = entryOf(win);
       if (!entry) continue;
@@ -1155,5 +1455,5 @@ export function create() {
     await flushSave(frontEntry());
   }
 
-  return { show, hide, isVisible, openFile, onQuit, newProject, content, save };
+  return { show, hide, isVisible, openFile, openUrl, onQuit, newProject, content, save };
 }

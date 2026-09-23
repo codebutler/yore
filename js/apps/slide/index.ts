@@ -35,7 +35,7 @@ import {
   slideWindowInstanceKey,
 } from "./slide-window.ts";
 import { pathLabel } from "./slide-model.ts";
-import { peerReadOnlyBanner, peerSessionEditable } from "./collab-gate.ts";
+import { peerReadOnlyBanner, peerSessionEditable } from "../../yorelink/collab-gate.ts";
 import type { SlideShareEntry } from "./share.ts";
 import type * as ShareModule from "./share.ts";
 import { showDocumentHistory, type DocumentCfg } from "../../document-window.ts";

@@ -69,7 +69,7 @@ log "building from $BUILD_SHA"
 # the source string on the JS side and hand in a pointer, so no FILESYSTEM
 # and no async-ccall string-lifetime hazard.
 # The debugger surface of wren_host.c (js/wren/debug-engine.ts calls these).
-DEBUG_EXPORTS=_wren_debug_enable,_wren_debug_set_offset,_wren_debug_arm,_wren_debug_clear_breakpoints,_wren_debug_add_breakpoint,_wren_debug_frame_count,_wren_debug_frame_line,_wren_debug_frame_module,_wren_debug_frame_function,_wren_debug_variable_count,_wren_debug_variable
+DEBUG_EXPORTS=_wren_debug_enable,_wren_debug_set_offset,_wren_debug_arm,_wren_debug_clear_breakpoints,_wren_debug_add_breakpoint,_wren_debug_frame_count,_wren_debug_frame_line,_wren_debug_frame_module,_wren_debug_frame_function,_wren_debug_variable_count,_wren_debug_variable,_wren_debug_error,_wren_debug_set_line,_wren_debug_interpret,_wren_debug_evaluate,_wren_debug_release_results,_wren_debug_children,_wren_debug_children_count,_wren_debug_stop_on_errors
 log "compiling with $(emcc --version | head -n1)"
 emcc -O2 \
   -I "$SRC/src/include" -I "$SRC/src/vm" -I "$SRC/src/optional" \

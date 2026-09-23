@@ -26,7 +26,10 @@ export type {
   WrenDebugger,
   WrenDebugPause,
   WrenDebugVariable,
+  WrenEvaluation,
   WrenHotSwapResult,
+  WrenSetLineResult,
+  WrenValueRef,
   WrenReplaceFailure,
   WrenVM,
   WrenWatchdog,
@@ -41,6 +44,7 @@ export function attributePause(raw: RawDebugPause, offset: number): WrenDebugPau
   return {
     reason: raw.reason,
     line: attributeLine(USER_MODULE, raw.line, offset).line,
+    ...(raw.message !== undefined ? { message: raw.message } : {}),
     frames: raw.frames.map((frame) => {
       const at =
         frame.module === ""
@@ -132,6 +136,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
             cleanup,
             debug && {
               offset: bootstrapLines,
+              ...(debug.stopOnErrors ? { stopOnErrors: true } : {}),
               // `offset` moves with each interpret; read it when the stop arrives.
               onPause: (raw) => debug.onPause(attributePause(raw, offset)),
             },
@@ -154,11 +159,16 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
       interpret: (source, interpretOpts) => {
         const text = withoutShebang(String(source ?? ""));
         if (interpretOpts?.library) {
-          if (interpretOpts.debug)
-            return Promise.reject(new Error("wren: library code is not debugged"));
           // Glue: inside the bootstrap's range, and the caller's program stays
-          // the source user lines belong to.
-          return track(engine.interpret(text));
+          // the source user lines belong to. Debugged glue (an event dispatch)
+          // stops in the program it calls: the program's own range, never its
+          // own lines.
+          return track(
+            engine.interpret(
+              text,
+              interpretOpts.debug ? { debug: true, debugOffset: offset } : undefined,
+            ),
+          );
         }
         const padStart = nextPad;
         nextPad += lineCount(text);
@@ -181,7 +191,11 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
             message: `The source does not declare class ${className}.`,
           };
         }
-        await quiet;
+        // Stopped in the debugger (edit and continue in break mode): the
+        // interpret that is stopped never settles until resumed, so the swap
+        // compiles and replaces on the stopped thread itself.
+        const stopped = engine.debugger?.isPaused() ? engine.debugger : null;
+        if (!stopped) await quiet;
         // The replacement is the running program's own code, so it compiles in
         // that program's line range: a frame in a swapped method reports the
         // caller's line exactly as the original did. The range grows if the
@@ -192,12 +206,17 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
         captured = records;
         let rc: number;
         try {
-          rc = await track(engine.interpret("\n".repeat(padStart) + renamed));
+          const padded = "\n".repeat(padStart) + renamed;
+          rc = stopped
+            ? await stopped.interpretStopped(padded)
+            : await track(engine.interpret(padded));
         } finally {
           captured = null;
         }
         if (rc !== 0) return swapCompileError(records);
-        const { code, detail } = await engine.replaceMethods(className, temp);
+        const { code, detail } = stopped
+          ? await stopped.replaceStopped(className, temp)
+          : await engine.replaceMethods(className, temp);
         return swapResult(code, detail);
       },
       alive: () => engine.alive(),

@@ -19,6 +19,10 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { createTestVM, tick } from "../../wren/test-vm.ts";
+import { implement } from "../../wren/bindings/define.ts";
+import { bindHost } from "../../wren/bindings/dispatch.ts";
+import { Clipboard } from "../../wren/stdlib/clipboard.ts";
+import { VFS } from "../../wren/stdlib/vfs.ts";
 
 const ROOT = join(import.meta.dir, "../../..");
 const DOCS = join(ROOT, "docs/wren");
@@ -104,59 +108,9 @@ function fakeDesktop() {
   const known = (id: string) => ["calc", "text"].includes(id);
   const parent = (p: string) => p.slice(0, p.lastIndexOf("/")) || "/";
   const methods: Record<string, (arg: string) => unknown> = {
-    "vfs.read": (j) => {
-      const path = JSON.parse(j) as string;
-      if (!files.has(path)) throw Object.assign(new Error(`ENOENT: ${path}`), { code: "ENOENT" });
-      return ok(files.get(path));
-    },
-    "vfs.write": (j) => {
-      const { path, body } = JSON.parse(j) as { path: string; body: string };
-      if (!path.startsWith("/Home/"))
-        throw Object.assign(new Error(`Cannot write ${path} (read-only mount)`), {
-          code: "EROFS",
-        });
-      files.set(path, body);
-      return ok({ path, id: "f_" + files.size });
-    },
-    "vfs.list": (j) => {
-      const dir = JSON.parse(j) as string;
-      const entries = [...folders, ...files.keys(), ...binaries.keys()]
-        .filter((p) => parent(p) === dir && p !== dir)
-        .sort()
-        .map((p) => ({
-          path: p,
-          name: p.slice(p.lastIndexOf("/") + 1),
-          type: folders.has(p) ? "folder" : binaries.has(p) ? "file" : "txt",
-          id: "i_" + p.length,
-        }));
-      return ok(entries);
-    },
-    "vfs.stat": (j) => {
-      const path = JSON.parse(j) as string;
-      if (folders.has(path)) return ok({ path, type: "folder", id: "d_1" });
-      if (binaries.has(path)) return ok({ path, type: "file", id: "b_1" });
-      return ok(files.has(path) ? { path, type: "txt", id: "f_1" } : null);
-    },
-    "vfs.exists": (j) => {
-      const path = JSON.parse(j) as string;
-      return ok(folders.has(path) || files.has(path) || binaries.has(path));
-    },
-    "vfs.mkdir": (j) => {
-      folders.add(JSON.parse(j) as string);
-      return ok(null);
-    },
-    "vfs.moveToTrash": (j) => {
-      files.delete(JSON.parse(j) as string);
-      return ok(null);
-    },
     "dialog.alert": () => ok(null),
     "dialog.confirm": () => ok(true),
     "dialog.prompt": (j) => ok((JSON.parse(j) as { default?: string }).default ?? "Ada"),
-    "clipboard.read": () => ok(clipboard),
-    "clipboard.write": (j) => {
-      clipboard = JSON.parse(j) as string;
-      return ok(null);
-    },
     "time.now": () => ok(1_700_000_000_000),
     "time.sleep": () => ok(null),
     "app.list": () =>
@@ -203,28 +157,69 @@ function fakeDesktop() {
       return known(id) ? ok(null) : appErr("UNKNOWN_APP", `no app "${id}"`);
     };
   }
-  const text = new TextDecoder();
-  const binMethods: Record<string, (arg: Uint8Array) => unknown> = {
-    "vfs.readBlob": (arg) => {
-      const path = text.decode(arg);
+  const enoent = (path: string) => Object.assign(new Error(`ENOENT: ${path}`), { code: "ENOENT" });
+  const erofs = (path: string) => {
+    if (!path.startsWith("/Home/"))
+      throw Object.assign(new Error(`Cannot write ${path} (read-only mount)`), { code: "EROFS" });
+  };
+  // Typed against the same descriptors the VM's classes are generated from,
+  // so this fake cannot drift from the real binding.
+  const vfs = implement(VFS, {
+    read: ({ path }) => {
+      if (!files.has(path)) throw enoent(path);
+      return files.get(path)!;
+    },
+    write: ({ path, body }) => {
+      erofs(path);
+      files.set(path, body);
+      return { path, id: "f_" + files.size };
+    },
+    readBlob: ({ path }) => {
       const bytes =
         binaries.get(path) ?? (files.has(path) ? new TextEncoder().encode(files.get(path)) : null);
-      if (!bytes) throw Object.assign(new Error(`ENOENT: ${path}`), { code: "ENOENT" });
+      if (!bytes) throw enoent(path);
       return bytes;
     },
-    "vfs.writeBin": (arg) => {
-      const nl = arg.indexOf(0x0a);
-      const path = JSON.parse(text.decode(arg.subarray(0, nl))) as string;
-      if (!path.startsWith("/Home/"))
-        throw Object.assign(new Error(`Cannot write ${path} (read-only mount)`), {
-          code: "EROFS",
-        });
+    writeBin: ({ path, bytes }) => {
+      erofs(path);
       files.delete(path);
-      binaries.set(path, arg.slice(nl + 1));
-      return JSON.stringify({ path, id: "b_" + binaries.size });
+      binaries.set(path, bytes);
+      return { path, id: "b_" + binaries.size };
     },
+    list: ({ path: dir }) =>
+      [...folders, ...files.keys(), ...binaries.keys()]
+        .filter((p) => parent(p) === dir && p !== dir)
+        .sort()
+        .map((p) => ({
+          path: p,
+          name: p.slice(p.lastIndexOf("/") + 1),
+          type: folders.has(p) ? "folder" : binaries.has(p) ? "file" : "txt",
+          id: "i_" + p.length,
+        })),
+    stat: ({ path }) => {
+      if (folders.has(path)) return { path, type: "folder", id: "d_1" };
+      if (binaries.has(path)) return { path, type: "file", id: "b_1" };
+      return files.has(path) ? { path, type: "txt", id: "f_1" } : null;
+    },
+    exists: ({ path }) => folders.has(path) || files.has(path) || binaries.has(path),
+    mkdir: ({ path }) => {
+      folders.add(path);
+    },
+    moveToTrash: ({ path }) => {
+      files.delete(path);
+    },
+  });
+  const board = implement(Clipboard, {
+    read: () => clipboard,
+    write: ({ text }) => {
+      clipboard = text;
+    },
+  });
+  const generated = bindHost([vfs, board]);
+  return {
+    methods: { ...methods, ...generated.methods },
+    binMethods: generated.binMethods,
   };
-  return { methods, binMethods };
 }
 
 // ── The run ─────────────────────────────────────────────────────────────

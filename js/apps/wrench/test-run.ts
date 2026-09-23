@@ -6,6 +6,9 @@
 // just flags. Not imported by app code.
 
 import { createTestVM, type TestVM } from "../../wren/test-vm.ts";
+import { stub } from "../../wren/bindings/define.ts";
+import { bindHost } from "../../wren/bindings/dispatch.ts";
+import { VFS } from "../../wren/stdlib/vfs.ts";
 import { CONTROL_TYPES, controlType, type PropValue } from "./controls/registry.ts";
 import { findClass, handlerName, handlersFor, outline } from "./code-model.ts";
 import {
@@ -252,18 +255,21 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
         }
         return null;
       }),
-      "vfs.exists": (arg: string) => JSON.stringify(files.has(JSON.parse(arg) as string)),
-      "vfs.read": (arg: string) => {
-        const path = JSON.parse(arg) as string;
-        const body = files.get(path);
-        if (body === undefined) throw new Error(`ENOENT: ${path}`);
-        return JSON.stringify(body);
-      },
-      "vfs.write": (arg: string) => {
-        const { path, body } = JSON.parse(arg) as { path: string; body: string };
-        files.set(path, body);
-        return JSON.stringify({ path, id: "v_1" });
-      },
+      // The three VFS members samples use, typed against the descriptor.
+      ...bindHost([
+        stub(VFS, {
+          exists: ({ path }) => files.has(path),
+          read: ({ path }) => {
+            const body = files.get(path);
+            if (body === undefined) throw new Error(`ENOENT: ${path}`);
+            return body;
+          },
+          write: ({ path, body }) => {
+            files.set(path, body);
+            return { path, id: "v_1" };
+          },
+        }),
+      ]).methods,
     },
   });
 

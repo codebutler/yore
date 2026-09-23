@@ -9,6 +9,8 @@ import {
   type AppsRegistry,
 } from "./dictionary-model.ts";
 import { hostSource } from "../wren/host-source.ts";
+import { emitWren } from "../wren/bindings/emit-wren.ts";
+import { STDLIB_SERVICES } from "../wren/stdlib/services.ts";
 
 describe("buildDictionaryTree", () => {
   test("always includes the Standard Suite group, open by default, first", () => {
@@ -204,9 +206,11 @@ class Win {
     // Host is generated (js/wren/host-source.ts), not a stdlib file.
     const source = [
       hostSource(true),
-      ...["app", "bus", "time", "vfs", "json", "runtime"].map((f) =>
+      ...["app", "bus", "time", "json", "runtime"].map((f) =>
         readFileSync(`js/wren/stdlib/${f}.wren`, "utf8"),
       ),
+      // Generated classes parse like hand-written ones.
+      emitWren(STDLIB_SERVICES),
     ].join("\n");
     const symbols = parseWrenSymbols(source);
     const byName = new Map(symbols.map((s) => [s.name, s]));

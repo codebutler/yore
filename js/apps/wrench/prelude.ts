@@ -12,6 +12,7 @@
 //
 //   class WrenchHost_          the host bridge (wrench.get/set/call/form/…)
 //   class WrenchForms_         every form instance by id, and which are loaded
+//   class WrenchControls_      every control object by id (event arguments)
 //   class Control              base of every control object (name, toString)
 //   class Label is Control …   one class per control type, plain type names
 //   class Form                 base of the user's `class Form1 is Form`, with
@@ -22,7 +23,7 @@
 //         Program, Screen,
 //         Printer,
 //         Keys, Modifiers,
-//         Mouse, Color, Align
+//         Mouse, Color, Align, Drag
 //   var Me = null              the form whose event is running
 //   var Button1 = Button.new_("c_9f2", "Button1", "f_1")   one per control
 //
@@ -103,12 +104,23 @@ export function wrenString(text: string): string {
   return out + '"';
 }
 
-/** A JSON-ish scalar as Wren source: event arguments. A number that is not
- *  finite, and anything that is not a scalar, is null. */
+/** An event argument that is a control (DragDrop's `source`): the Wren
+ *  side hands the handler that control's object. It travels as this map so
+ *  it survives the JSON a modal form's loop receives its events through. */
+export function controlArg(id: string): { readonly control_: string } {
+  return { control_: id };
+}
+
+/** A JSON-ish value as Wren source: event arguments. Lists stay lists
+ *  (FilesDropped's paths); a `controlArg` becomes a map the dispatcher
+ *  resolves. A number that is not finite, and anything else, is null. */
 export function wrenLiteral(value: unknown): string {
   if (typeof value === "boolean") return String(value);
   if (typeof value === "number") return Number.isFinite(value) ? String(value) : "null";
   if (typeof value === "string") return wrenString(value);
+  if (Array.isArray(value)) return `[${value.map(wrenLiteral).join(", ")}]`;
+  if (value !== null && typeof value === "object" && "control_" in value)
+    return `{"control_": ${wrenLiteral((value as { control_: unknown }).control_)}}`;
   return "null";
 }
 
@@ -277,7 +289,9 @@ const HOST_SOURCE = `class WrenchHost_ {
     Me = outer
     return result
   }
-  static dispatch_(fid, method, args) { raiseIn_(WrenchForms_.byId_(fid), method, args) }
+  static dispatch_(fid, method, args) {
+    raiseIn_(WrenchForms_.byId_(fid), method, args.map {|a| WrenchControls_.arg_(a) }.toList)
+  }
   // A modal form's message loop: runs every event the host hands it, until
   // the form is hidden or unloaded. [fid, null, _] is a click on a window's
   // close button: that form unloads.
@@ -312,6 +326,18 @@ class WrenchForms_ {
   static ensure_(fid) {
     if (!loaded_(fid)) byId_(fid).load()
   }
+}
+// Every control object by id: an event argument naming one ({"control_":
+// id}, DragDrop's source) arrives as that control's object.
+class WrenchControls_ {
+  static add_(control) {
+    if (__byId == null) __byId = {}
+    __byId[control.id_] = control
+  }
+  static arg_(a) {
+    if (a is Map && a.containsKey("control_")) return __byId[a["control_"]]
+    return a
+  }
 }`;
 
 const CONTROL_SOURCE = `class Control {
@@ -319,6 +345,7 @@ const CONTROL_SOURCE = `class Control {
     _id = id
     _name = name
     _fid = fid
+    WrenchControls_.add_(this)
   }
   id_ { _id }
   fid_ { _fid }
@@ -411,7 +438,7 @@ export function preludeSource(
     PROGRAM_SOURCE,
     PRINTER_SOURCE,
     COLOR_SOURCE,
-    ...["Keys", "Modifiers", "Mouse", "Align"].map((name) => constantClass(library(name))),
+    ...["Keys", "Modifiers", "Mouse", "Align", "Drag"].map((name) => constantClass(library(name))),
     ...forms.flatMap((f) =>
       f.controls.map(
         (c) =>

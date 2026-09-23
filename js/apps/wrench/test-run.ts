@@ -163,8 +163,8 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
         return handlers.get(formId)!.has(method) ? method : null;
       }),
       "wrench.call": json((id: string, name: string, args: unknown[]) => {
-        // Focus and geometry are the run window's business; nothing to model.
-        if (["setFocus", "move", "zOrder", "refresh"].includes(name)) return null;
+        // Focus, geometry and drags are the run window's business; nothing to model.
+        if (["setFocus", "move", "zOrder", "refresh", "drag"].includes(name)) return null;
         if (forms.has(id)) {
           calls.push([id, name, args ?? []]);
           return null;

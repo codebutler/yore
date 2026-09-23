@@ -49,6 +49,7 @@ test("the prelude's classes are reserved names", () => {
     "Mouse",
     "Color",
     "Align",
+    "Drag",
   ]);
 });
 

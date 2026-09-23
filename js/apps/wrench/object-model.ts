@@ -12,12 +12,14 @@
 //   Keys, Modifiers,   the numbers KeyDown/KeyUp and the Mouse* events pass
 //   Mouse
 //   Color, Align       values for colour and Alignment properties
+//   Drag               drag(action)'s actions and DragOver's states
 
 import {
   CONTROL_TYPES,
   FONT_KEYS,
   VISUAL_METHODS,
   controlType,
+  dragEvents,
   type EventSpec,
   type MethodSpec,
   type PropSpec,
@@ -103,7 +105,10 @@ export function runtimeProps(specs: readonly PropSpec[]): RuntimeProp[] {
 /** Every method a control type's Wren class has. */
 export function controlMethods(type: string): readonly MethodSpec[] {
   const kind = controlType(type);
-  return [...(kind.visual ? VISUAL_METHODS : []), ...(kind.methods ?? [])];
+  // Only a control with DragMode can be dragged (not a Shape or Line).
+  const draggable = kind.props.some((p) => p.key === "dragMode");
+  const visual = VISUAL_METHODS.filter((m) => draggable || m.name !== "drag");
+  return [...(kind.visual ? visual : []), ...(kind.methods ?? [])];
 }
 
 // ── The form ──────────────────────────────────────────────────────────────
@@ -119,6 +124,13 @@ export const FORM_RUNTIME_PROPS: readonly RuntimeProp[] = [
     kind: "boolean",
     readOnly: false,
     description: "Whether the form's window is showing. Setting it shows or hides the form.",
+  },
+  {
+    key: "acceptFiles",
+    kind: "boolean",
+    readOnly: false,
+    description:
+      "Whether files dragged from Filer can be dropped on the form: each drop raises FilesDropped with their paths.",
   },
 ];
 
@@ -200,6 +212,7 @@ export const FORM_EVENTS: readonly EventSpec[] = [
     params: ["button", "shift", "x", "y"],
     description: "The pointer moved over the form.",
   },
+  ...dragEvents("form"),
 ];
 
 // ── Library classes ───────────────────────────────────────────────────────
@@ -554,6 +567,20 @@ export const LIBRARY_CLASSES: readonly ModelClass[] = [
       constant("center", '"center"', "Centred."),
     ],
   },
+  {
+    name: "Drag",
+    group: "library",
+    description:
+      "The actions a control's drag(action) takes, and the `state` DragOver passes (VB6's vbBeginDrag… and vbEnter…).",
+    members: [
+      constant("begin", '"begin"', "drag(Drag.begin): start dragging the control."),
+      constant("end", '"end"', "drag(Drag.end): drop it where the pointer is now."),
+      constant("cancel", '"cancel"', "drag(Drag.cancel): stop without dropping."),
+      constant("enter", '"enter"', "DragOver: the dragged control just arrived over this one."),
+      constant("over", '"over"', "DragOver: it moved while over this one."),
+      constant("leave", '"leave"', "DragOver: it just left this one."),
+    ],
+  },
 ];
 
 /** Every class name the prelude declares (reserved for control names). */
@@ -563,6 +590,7 @@ export const PRELUDE_CLASS_NAMES: readonly string[] = [
   // The project's forms by name (`Forms.Detail.show()`), and their registry.
   "Forms",
   "WrenchForms_",
+  "WrenchControls_",
   ...LIBRARY_CLASSES.map((c) => c.name),
   ...CONTROL_TYPES.map((t) => t.label),
 ];

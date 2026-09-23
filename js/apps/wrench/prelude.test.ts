@@ -6,6 +6,7 @@ import {
   bootSource,
   closeFormSource,
   completionSymbols,
+  controlArg,
   dispatchSource,
   eventObjects,
   preludeSource,
@@ -84,6 +85,13 @@ describe("prelude source", () => {
     expect(dispatchSource("f_1", "Button1_Click")).toBe(
       'WrenchHost_.dispatch_("f_1", "Button1_Click", [])',
     );
+    // F17: a list stays a list; a control argument is the marker dispatch_ resolves.
+    expect(dispatchSource("f_1", "List2_DragDrop", [controlArg("c_1"), 3, 4])).toBe(
+      'WrenchHost_.dispatch_("f_1", "List2_DragDrop", [{"control_": "c_1"}, 3, 4])',
+    );
+    expect(dispatchSource("f_1", "Form_FilesDropped", [["/a", "/b"], 0, 0])).toBe(
+      'WrenchHost_.dispatch_("f_1", "Form_FilesDropped", [["/a", "/b"], 0, 0])',
+    );
     expect(startSource({ form: "f_2" })).toBe('WrenchForms_.byId_("f_2").show()');
     expect(startSource("main")).toBe("Main.run()");
     expect(closeFormSource("f_2")).toBe('WrenchForms_.byId_("f_2").close()');
@@ -91,7 +99,7 @@ describe("prelude source", () => {
 
   test("completion scope: Me, controls with members, VB dialogs", () => {
     const symbols = completionSymbols(CONTROLS, [], FORMS);
-    expect(symbols.map((s) => s.name).slice(0, 19)).toEqual([
+    expect(symbols.map((s) => s.name).slice(0, 20)).toEqual([
       "Me",
       "Forms",
       "Button1",
@@ -109,6 +117,7 @@ describe("prelude source", () => {
       "Mouse",
       "Color",
       "Align",
+      "Drag",
       "Form_Load",
       "Form_Unload",
     ]);

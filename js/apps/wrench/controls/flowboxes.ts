@@ -27,6 +27,9 @@ const BOX_KEYS = [
   "enabled",
   "tag",
   "backColor",
+  "dragMode",
+  "dragIcon",
+  "acceptFiles",
 ];
 
 const flowSpecs = (along: string): PropSpec[] => [
@@ -91,6 +94,9 @@ function flowType(direction: "row" | "column"): ControlType {
       visible: true,
       tag: "",
       backColor: null,
+      dragMode: "manual",
+      dragIcon: "",
+      acceptFiles: false,
       spacing: 6,
       padding: 6,
       justify: "start",

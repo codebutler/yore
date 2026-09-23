@@ -275,8 +275,8 @@ describe("Properties window signals", () => {
     expect(store.objects.get()[0]).toEqual({ value: "*multi", label: "(2 controls)" });
     store.selectObject("*multi");
     expect(store.selection.get()).toHaveLength(2);
-    // (Name) dropped for multi; Anchor is the first row alphabetically (F8).
-    expect(store.sections.get()[0]?.specs?.[0]?.label).toBe("Anchor");
+    // (Name) dropped for multi; AcceptFiles is the first row alphabetically (F17).
+    expect(store.sections.get()[0]?.specs?.[0]?.label).toBe("AcceptFiles");
     store.selectObject(a!);
     expect(store.selection.get()).toEqual([a]);
     expect(store.selectedObject.get()).toBe(a);

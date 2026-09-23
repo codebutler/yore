@@ -151,6 +151,9 @@ export function commonDefaults(_name: string): Record<string, PropValue> {
     fontBold: false,
     fontItalic: false,
     fontUnderline: false,
+    dragMode: "manual",
+    dragIcon: "",
+    acceptFiles: false,
   };
 }
 
@@ -251,7 +254,41 @@ export const COMMON_PROPS: readonly PropSpec[] = [
     kind: "font",
     description: "The face, size and style (bold, italic, underline) of the control's text.",
   },
+  ...dragSpecs(),
 ];
+
+/** Drag and drop (F17): how a control starts a drag, what follows the
+ *  pointer while it does, and whether files dropped from Filer land on it.
+ *  Row, Column, Shape and Line pick these by key like the rest. */
+function dragSpecs(): PropSpec[] {
+  return [
+    {
+      key: "dragMode",
+      label: "DragMode",
+      kind: "enum",
+      description:
+        "Manual: the control drags only when code calls its drag() method (usually in MouseDown). Automatic: pressing the control starts a drag at once, and it raises no Click or Mouse events of its own.",
+      options: [
+        { value: "manual", label: "0 - Manual" },
+        { value: "automatic", label: "1 - Automatic" },
+      ],
+    },
+    {
+      key: "dragIcon",
+      label: "DragIcon",
+      kind: "path",
+      description:
+        "A picture that follows the pointer while the control is dragged. Empty shows an outline of the control instead.",
+    },
+    {
+      key: "acceptFiles",
+      label: "AcceptFiles",
+      kind: "boolean",
+      description:
+        "Whether files dragged from Filer can be dropped on the control at run time: each drop raises FilesDropped with their paths.",
+    },
+  ];
+}
 
 // ── Events every visual control can raise (F5) ──────────────────────────
 // VB6's arguments, plain-named: `shift` is a bitmask (Modifiers.shift 1,
@@ -282,6 +319,28 @@ export const KEY_EVENTS: readonly EventSpec[] = [
   },
 ];
 
+/** DragDrop, DragOver and FilesDropped for a control or the form (F17).
+ *  Every control with mouse events is a place something can be dropped. */
+export function dragEvents(what: "control" | "form"): EventSpec[] {
+  return [
+    {
+      name: "DragDrop",
+      params: ["source", "x", "y"],
+      description: `A dragged control was dropped on the ${what}. \`source\` is that control; x and y are where, from the ${what}'s top-left.`,
+    },
+    {
+      name: "DragOver",
+      params: ["source", "x", "y", "state"],
+      description: `A dragged control is over the ${what}. \`state\` is Drag.enter as it arrives, Drag.over as it moves, and Drag.leave as it goes.`,
+    },
+    {
+      name: "FilesDropped",
+      params: ["paths", "x", "y"],
+      description: `Files were dropped on the ${what} from Filer (AcceptFiles must be on). \`paths\` is a list of their full paths.`,
+    },
+  ];
+}
+
 export const MOUSE_EVENTS: readonly EventSpec[] = [
   {
     name: "MouseDown",
@@ -298,6 +357,7 @@ export const MOUSE_EVENTS: readonly EventSpec[] = [
     params: ["button", "shift", "x", "y"],
     description: "The pointer moved over the control; `button` holds the buttons down.",
   },
+  ...dragEvents("control"),
 ];
 
 /** The focus, key and mouse events of a control that takes the focus. */
@@ -375,6 +435,18 @@ export const VISUAL_METHODS: readonly MethodSpec[] = [
     name: "refresh",
     params: [],
     description: "Repaints the control (it already repaints on every change).",
+  },
+  {
+    name: "drag",
+    params: [],
+    description:
+      "Starts dragging the control (DragMode Manual); call it in MouseDown. Releasing the button drops it: DragDrop runs on whatever is under the pointer.",
+  },
+  {
+    name: "drag",
+    params: ["action"],
+    description:
+      "Drag.begin starts a drag, Drag.end drops it where the pointer is now, Drag.cancel stops it without a drop.",
   },
 ];
 

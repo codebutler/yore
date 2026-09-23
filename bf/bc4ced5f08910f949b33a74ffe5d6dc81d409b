@@ -1,0 +1,54 @@
+js/apps/wrench/new-project-view.ts
+  s_55dc67a3b4f7d8::t_aad0f162279d72 1-58,60-137,140-238,244-294,296-319
+  s_55dc67a3b4f7d8::t_f8b7a594a74309 59,138,239-243
+  s_55dc67a3b4f7d8::t_775d2cd54d63c8 139,295
+js/apps/wrench/options-view.ts
+  s_55dc67a3b4f7d8::t_775d2cd54d63c8 42-45
+  s_55dc67a3b4f7d8::t_ecd7f0921d3e54 46-48,64-65
+js/apps/wrench/view.ts
+  s_55dc67a3b4f7d8::t_059e379e59039e 120-121,1615-1617,1622-1623
+  s_55dc67a3b4f7d8::t_3acd22619cb478 1624
+js/document-window.ts
+  s_55dc67a3b4f7d8::t_ea03d46ffcd70b 98-100,231-233,691-694
+  s_55dc67a3b4f7d8::t_53ec95510aac0a 351-353
+  s_55dc67a3b4f7d8::t_ec8c56e1497d4e 695
+js/apps/wrench/sample-catalog.ts
+  s_55dc67a3b4f7d8::t_0f694fd603556d 1-14,20,22,26-35,40,46,52-53,58,64,70,76-77,82,88,94-95,100,106
+js/dialog.ts
+  s_55dc67a3b4f7d8::t_635fc04d73e290 104-111,159,166,174,323-324,326-329,405-406,408,415-416,465-466,507,513,521-523,537
+js/apps/wrench/index.ts
+  s_55dc67a3b4f7d8::t_f9a2e125b3426c 915-920
+  s_55dc67a3b4f7d8::t_0f0e2db53143fe 89,259-263,405-406,468-471,768,834-855,858-862,865-877,879-885,889,891-914,921-926,957,1001
+js/apps/wrench/help.md
+  s_55dc67a3b4f7d8::t_344f7d1e9d44fc 216-218,265-266,876-898,901,931-933,938
+js/apps/wrench/new-project.ts
+  s_55dc67a3b4f7d8::t_e2fb6089c3e0eb 1-67
+js/apps/wrench/view.test.ts
+  s_55dc67a3b4f7d8::t_8c815550fa285e 58
+  s_55dc67a3b4f7d8::t_8f0436065ff8a6 575,579
+js/apps/wrench/new-project.test.ts
+  s_55dc67a3b4f7d8::t_5377eff6fd2127 1-43
+docs/superpowers/plans/2026-09-19-wrench-vb6-parity.md
+  s_55dc67a3b4f7d8::t_941a73622b0a1e 40,146
+js/apps/wrench/settings.test.ts
+  s_55dc67a3b4f7d8::t_de669466783e96 12,33-37
+  s_55dc67a3b4f7d8::t_25f1073dd99007 38
+js/apps/wrench/settings.ts
+  s_55dc67a3b4f7d8::t_de669466783e96 5-6,24-26,38,54-57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "bfbc4ced5f08910f949b33a74ffe5d6dc81d409b",
+  "prompts": {},
+  "sessions": {
+    "s_55dc67a3b4f7d8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "81e1d4a5-69e2-4f8c-97d4-de0c9af08604",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

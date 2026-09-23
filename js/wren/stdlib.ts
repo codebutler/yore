@@ -50,19 +50,7 @@ import { getVerbDecl, validateArgs, synthesizeAppClasses } from "../scripting/di
 import { safeJsonable } from "../scripting/safe-jsonable.ts";
 import { createScriptPermissionGate } from "../scripting/permissions.ts";
 import { readClipboardText, writeClipboardText } from "../../sdk/platform/clipboard.ts";
-
-const STDLIB_FILES = [
-  "json.wren",
-  "ensure.wren",
-  "runtime.wren",
-  "vfs.wren",
-  "dialog.wren",
-  "clipboard.wren",
-  "time.wren",
-  "app.wren",
-  "bus.wren",
-  "folder-action.wren",
-];
+import { STDLIB_FILES } from "./stdlib-files.ts";
 
 // Glue between the JS app-dispatcher and the host-call envelope. Each
 // "app.*" method JSON-decodes its arg, runs the dispatch, and JSON-encodes

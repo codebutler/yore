@@ -116,6 +116,12 @@
 //                 verb's implementation can live out of the instance
 //                 (calc's press/display/clear), while intent methods that
 //                 double as verbs (Mail.openCompose) stay on the instance.
+//   objectModel — optional thunk resolving to the app's scripting object
+//                 model as documentation data (ObjectModelClass[], see
+//                 js/scripting/object-model-doc.ts): the classes the app's
+//                 own Wren programs are written against. Help renders it
+//                 under Wren ▸ "<Label> Object Model" without importing the
+//                 app (Wrench: forms, controls, MsgBox, Keys, …).
 //   proxy       — optional yore6 / guest-IPv6 gateway binding: eager
 //                 { identity, listen[], dns? } plus a lazy module thunk
 //                 exporting handleConnection (and optional listDnsNames).
@@ -217,6 +223,7 @@ export interface AppManifest {
   verbs?: Record<string, unknown>;
   events?: Record<string, unknown>;
   scripting?: () => Promise<unknown>;
+  objectModel?: () => Promise<readonly ObjectModelClass[]>;
   scriptClass?: string;
   /**
    * Guest IPv6 / yore6 gateway binding — eager ports/DNS + lazy module thunk
@@ -229,6 +236,7 @@ export interface AppManifest {
 // ── Lazy app windows ─────────────────────────────────────────────────
 import type { FileActionSpec } from "./file-handlers.ts";
 import type { ProxyManifest } from "./vnet/proxy/types.ts";
+import type { ObjectModelClass } from "./scripting/object-model-doc.ts";
 import { manifest as surfManifest } from "./apps/surf/manifest.ts";
 import { manifest as spinManifest } from "./apps/spin/manifest.ts";
 import { manifest as buzzManifest } from "./apps/buzz/manifest.ts";

@@ -188,6 +188,18 @@ export function mouseButton(
 
 /** An access-key chord's letter or digit (Alt+S → "s"), read from the
  *  physical key so a Mac's Option-composed character does not hide it. */
+/** An access key, Enter (Default) or Escape (Cancel) may activate a control
+ *  only when the control itself and every container around it is visible and
+ *  enabled. `reachable` is that ancestor check (a hidden or disabled GroupBox
+ *  or PictureBox). */
+export function canActivateControl(control: {
+  readonly visible: boolean;
+  readonly enabled: unknown;
+  readonly reachable: boolean;
+}): boolean {
+  return control.visible && control.enabled !== false && control.reachable;
+}
+
 export function accessKeyOf(sample: {
   readonly code: string;
   readonly alt: boolean;

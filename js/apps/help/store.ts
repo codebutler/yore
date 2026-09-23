@@ -15,6 +15,8 @@ import {
   type VerbSpec,
 } from "./content.ts";
 import { moduleApiMarkdown, systemApiIndexMarkdown } from "./api-doc.ts";
+import { buildMemoryIndex, searchMemoryIndex, type MemoryFtsIndex } from "../../fts.ts";
+import type { IndexEntry, WrenCatalog } from "./wren-store.ts";
 
 export const TITLE = "Help";
 
@@ -260,8 +262,13 @@ export async function loadMarkdown(
   value: string,
   apps: AppsMap,
   index: HelpIndex,
+  wren?: WrenCatalog,
 ): Promise<string> {
   if (value === "welcome") return welcomeMarkdown(appsWithHelp(apps).length);
+  if (wren) {
+    const md = await wren.loadMarkdown(value);
+    if (md != null) return md;
+  }
   if (value === "app-index") {
     return (
       appIndexMarkdown(apps) +
@@ -315,10 +322,11 @@ export interface Outline {
 
 // The Contents outline. Branch nodes (with `children`) are non-navigable —
 // clicking expands them; only leaves load a page.
-export function buildOutline(apps: AppsMap, index: HelpIndex): Outline {
+export function buildOutline(apps: AppsMap, index: HelpIndex, wren?: WrenCatalog): Outline {
   const nodes: OutlineNode[] = [
     { id: "welcome", label: "Welcome", leafIcon: "px-home" },
     { id: "grp:apps", label: "Applications", children: appsByCategoryTree(apps) },
+    ...(wren ? [wren.outline()] : []),
     {
       id: "grp:dev",
       label: "Developer Reference",
@@ -359,6 +367,101 @@ export function buildOutline(apps: AppsMap, index: HelpIndex): Outline {
   })(nodes, null);
 
   return { nodes, labelOf, parentOf, leaves };
+}
+
+// ── Index + Search ───────────────────────────────────────────────────────
+
+/** The Index tab's rows: every page by title, plus the keyword entries a
+ *  section contributes (the Wren section's class members and guide
+ *  keywords), sorted case-insensitively. Same label + target appears once. */
+export function buildIndexEntries(
+  outline: Outline,
+  extra: readonly IndexEntry[] = [],
+): IndexEntry[] {
+  const seen = new Set<string>();
+  const out: IndexEntry[] = [];
+  for (const e of [...leafEntries(outline), ...extra]) {
+    const key = `${e.label}\u0000${e.value}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(e);
+  }
+  return out.sort(
+    (a, b) =>
+      a.label.localeCompare(b.label, undefined, { sensitivity: "base" }) ||
+      a.value.localeCompare(b.value),
+  );
+}
+
+/** Every page as `{ label, value }`. A title more than one page shares
+ *  ("Overview") names its section too: "Overview (Wrench Object Model)". */
+export function leafEntries(outline: Outline): IndexEntry[] {
+  const count = new Map<string, number>();
+  for (const l of outline.leaves) count.set(l.label, (count.get(l.label) ?? 0) + 1);
+  return outline.leaves.map((l) => {
+    const parent = outline.labelOf.get(outline.parentOf.get(l.id) ?? "");
+    const shared = (count.get(l.label) ?? 0) > 1 && parent;
+    return { label: shared ? `${l.label} (${parent})` : l.label, value: l.id };
+  });
+}
+
+/** Index rows whose label contains every word of `query` (case-insensitive),
+ *  rows that START with the query first. */
+export function filterIndexEntries(entries: readonly IndexEntry[], query: string): IndexEntry[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [...entries];
+  const words = q.split(/\s+/);
+  const hits = entries.filter((e) => {
+    const label = e.label.toLowerCase();
+    return words.every((w) => label.includes(w));
+  });
+  const starts = hits.filter((e) => e.label.toLowerCase().startsWith(q));
+  return [...starts, ...hits.filter((e) => !e.label.toLowerCase().startsWith(q))];
+}
+
+/** Markdown → the words a reader would search for: no link targets, fence
+ *  markers, table rules or emphasis marks. */
+export function markdownToSearchText(md: string): string {
+  return md
+    .replace(/\]\([^)]*\)/g, "]")
+    .replace(/^```.*$/gm, " ")
+    .replace(/[#>*_`|[\]-]+/g, " ");
+}
+
+export interface HelpSearch {
+  /** Ranked page values for a full-text query; builds the index on first use. */
+  search(query: string): Promise<{ value: string; label: string }[]>;
+}
+
+/** Full-text search over every Help page except System APIs (those are
+ *  module source, and their names are already in the Index). The index is
+ *  built once, on the first query, by loading each page's markdown. */
+export function createHelpSearch(
+  outline: () => Outline,
+  load: (value: string) => Promise<string>,
+): HelpSearch {
+  let built: Promise<MemoryFtsIndex> | null = null;
+  async function build(): Promise<MemoryFtsIndex> {
+    const leaves = outline().leaves.filter((l) => !l.id.startsWith("sysapi:"));
+    const docs = await Promise.all(
+      leaves.map(async (l) => ({
+        id: l.id,
+        title: l.label,
+        text: markdownToSearchText(await load(l.id).catch(() => "")),
+      })),
+    );
+    return buildMemoryIndex(docs);
+  }
+  return {
+    async search(query) {
+      const index = await (built ??= build());
+      const labels = new Map(leafEntries(outline()).map((e) => [e.value, e.label]));
+      return searchMemoryIndex(index, query).map((value) => ({
+        value,
+        label: labels.get(value) ?? value,
+      }));
+    },
+  };
 }
 
 // Build yore-tree nodes from the outline, choosing the book/page glyph from

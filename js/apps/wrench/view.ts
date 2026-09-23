@@ -501,7 +501,13 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   function codeMenuItems(): MenuItem[] {
     const view = codeCaret()?.view;
     if (!view)
-      return [{ label: "Open a Code tab (View Code, F7) for its commands", disabled: true }];
+      return [
+        {
+          label: "Open a Code tab for its commands",
+          ...(keyHint("view-code") ? { shortcut: keyHint("view-code")! } : {}),
+          disabled: true,
+        },
+      ];
     return [
       menuRow("View Object", "view-object", { icon: "wrench" }),
       menuRow("Go to Definition", "go-to-definition", { icon: "arrow-right" }),

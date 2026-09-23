@@ -104,11 +104,11 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     // Stdlib frames keep W0's bootstrap line numbers under their own module
     // label; the user's call site stays main:1 (js/wren/source-lines.ts).
     expect(errs.slice(1)).toEqual([
-      { type: 2, module: "stdlib", line: 473, message: "raise()" },
-      { type: 2, module: "stdlib", line: 484, message: "argumentError(_)" },
-      { type: 2, module: "stdlib", line: 509, message: "type(_,_,_)" },
-      { type: 2, module: "stdlib", line: 488, message: "num(_,_)" },
-      { type: 2, module: "stdlib", line: 658, message: "sleep(_)" },
+      { type: 2, module: "stdlib", line: 480, message: "raise()" },
+      { type: 2, module: "stdlib", line: 491, message: "argumentError(_)" },
+      { type: 2, module: "stdlib", line: 516, message: "type(_,_,_)" },
+      { type: 2, module: "stdlib", line: 495, message: "num(_,_)" },
+      { type: 2, module: "stdlib", line: 665, message: "sleep(_)" },
       { type: 2, module: "main", line: 1, message: "(script)" },
     ]);
     vm.dispose();

@@ -56,6 +56,8 @@ were cursor-follow (End on a long line in Text scrolled the scroller to
 `scrollLeft` 3708) and a pathological line: a single 200,000-character line
 opened in 33 ms, and jumping to its end took one ~25 ms frame.
 
+![Scribe in a headed browser: the long first line runs off the right edge and the desktop's themed horizontal scrollbar sits under the editor](./assets/2026-09-23-no-wrap-and-a-real-script-editor/scribe-scrollbar.png)
+
 ## Hoist, don't copy
 
 Scribe can't import Wrench — apps never import each other — so every feature

@@ -123,13 +123,15 @@ test("the full catalog drives two Calculator roots through the CPU desktop lifec
   const palette = themePalette("light");
   const host = await createSkiaDesktopEnvironment({
     kit,
-    surface: { ownership: "owned", value: surface, dispose: () => surface.dispose() },
-    surfacePixels: { width, height },
+    frame: {
+      surface: { ownership: "owned", value: surface, dispose: () => surface.dispose() },
+      surfacePixels: { width, height },
+      geometry: { width, height, scale: 1 },
+    },
     text: { ownership: "owned", value: text, dispose: () => text.dispose() },
     services: {
       ownership: "owned",
       value: {
-        geometry: { read: () => ({ width, height, scale: 1 }), subscribe: () => () => {} },
         preferences: {
           read: () => ({ palette, colorScheme: "light", reducedMotion: true }),
           subscribe: () => () => {},

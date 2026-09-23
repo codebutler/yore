@@ -37,50 +37,27 @@ describe("specsFor / sections", () => {
     expect(keys).toContain("enabled");
   });
 
-  test("signature changes only with types, form-vs-control, and the view", () => {
+  test("signature changes only with types and form-vs-control", () => {
     const d = doc();
-    expect(sectionsSignature(d, ["c_a"], "alphabetic")).toBe(
-      sectionsSignature(d, ["c_c"], "alphabetic"),
-    );
-    expect(sectionsSignature(d, ["c_a"], "alphabetic")).not.toBe(
-      sectionsSignature(d, ["c_a"], "categorized"),
-    );
-    expect(sectionsSignature(d, ["c_a"], "alphabetic")).not.toBe(
-      sectionsSignature(d, ["c_a", "c_c"], "alphabetic"),
-    );
-    expect(sectionsSignature(d, ["c_a", "c_b"], "alphabetic")).toBe(
-      sectionsSignature(d, ["c_b", "c_a"], "alphabetic"),
-    );
-    expect(sectionsSignature(d, [], "categorized")).toBe("form|categorized");
+    expect(sectionsSignature(d, ["c_a"])).toBe(sectionsSignature(d, ["c_c"]));
+    expect(sectionsSignature(d, ["c_a"])).not.toBe(sectionsSignature(d, ["c_a", "c_c"]));
+    expect(sectionsSignature(d, ["c_a", "c_b"])).toBe(sectionsSignature(d, ["c_b", "c_a"]));
+    expect(sectionsSignature(d, [])).toBe("form");
   });
 
-  test("alphabetic is one flush list with (Name) pinned first; categorized is ordered collapsible bands", () => {
+  test("one flush alphabetical list with (Name) pinned first", () => {
     const specs = specsFor(doc(), ["c_b"]);
-    const [flat] = sectionsFor(specs, "alphabetic");
+    const sections = sectionsFor(specs);
+    expect(sections).toHaveLength(1);
+    const [flat] = sections;
     expect(flat?.label).toBeUndefined();
     expect(flat?.specs?.[0]?.label).toBe("(Name)");
     const labels = flat!.specs!.slice(1).map((s) => s.label);
     expect(labels).toEqual([...labels].sort((a, b) => a.localeCompare(b)));
-    const bands = sectionsFor(specs, "categorized");
-    expect(bands.map((b) => b.label)).toEqual([
-      "Appearance",
-      "Behavior",
-      "Font",
-      "Misc",
-      "Position",
-    ]);
-    expect(bands.every((b) => b.collapsible)).toBe(true);
-    expect(bands[0]?.specs?.map((s) => s.key)).toEqual([
-      "alignment",
-      "backColor",
-      "caption",
-      "foreColor",
-    ]);
-    const color = bands[0]?.specs?.find((s) => s.key === "backColor");
-    expect(color).toMatchObject({ kind: "color", unset: "Theme", category: "Appearance" });
+    const color = flat?.specs?.find((s) => s.key === "backColor");
+    expect(color).toMatchObject({ kind: "color", unset: "Theme" });
     expect(color?.description).toContain("Theme");
-    const form = sectionsFor(FORM_PROPS, "categorized");
-    expect(form.map((b) => b.label)).toEqual(["Appearance", "Behavior", "Misc", "Position"]);
+    expect(sectionsFor(FORM_PROPS)[0]?.specs?.[0]?.label).toBe("(Name)");
   });
 });
 
@@ -102,7 +79,8 @@ describe("valuesFor", () => {
     expect(valuesFor(doc(), []).values).toMatchObject({
       name: "Form1",
       width: 480,
-      resizable: true,
+      borderStyle: "sizable",
+      controlBox: true,
       backColor: "",
     });
   });
@@ -139,8 +117,10 @@ describe("applyPropertyEdit", () => {
     expect(d.form.caption).toBe("Hello");
     d = applyPropertyEdit(d, [], "width", "50");
     expect(d.form.width).toBe(100); // FORM_MIN
-    d = applyPropertyEdit(d, [], "resizable", false);
-    expect(d.form.resizable).toBe(false);
+    d = applyPropertyEdit(d, [], "borderStyle", "dialog");
+    expect(d.form.borderStyle).toBe("dialog");
+    d = applyPropertyEdit(d, [], "maxButton", false);
+    expect(d.form.maxButton).toBe(false);
   });
 
   test("a multi-selection edit applies to every selected control", () => {
@@ -155,7 +135,9 @@ describe("applyPropertyEdit", () => {
     expect(() => applyPropertyEdit(doc(), ["c_a"], "name", "Label1")).toThrow(/already a control/);
     expect(() => applyPropertyEdit(doc(), ["c_a"], "backColor", "red")).toThrow(PropertyEditError);
     expect(() => applyPropertyEdit(doc(), ["c_b"], "alignment", "diagonal")).toThrow(/no option/);
-    expect(() => applyPropertyEdit(doc(), [], "name", "Form2")).toThrow(/read-only/);
+    expect(applyPropertyEdit(doc(), [], "name", "Main").form.name).toBe("Main");
+    expect(() => applyPropertyEdit(doc(), [], "name", "Button1")).toThrow(/already a control/);
+    expect(() => applyPropertyEdit(doc(), ["c_a"], "name", "TextBox")).toThrow(/already a name/);
     expect(() => applyPropertyEdit(doc(), ["c_a"], "left", "abc")).toThrow(/must be a number/);
     // An unknown key is a no-op, never a throw.
     const d = doc();

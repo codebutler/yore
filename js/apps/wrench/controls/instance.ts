@@ -2,6 +2,12 @@
 // handlers by name, and one `paint` that re-applies the values to the
 // widget. A control module supplies the widget and its paint; this supplies
 // the bookkeeping.
+//
+// At run time the USER changes values too (typing, ticking, picking a list
+// row, dragging a slider). A control's `wire` reports those as `changes` on
+// the event it fires; they are written to the values record WITHOUT a
+// repaint (the widget already shows them — repainting a field on each
+// keystroke would echo into it), so `get` reads the live value.
 
 import type { Widget } from "../../../../sdk/gui/toolkit.ts";
 import type { ControlInstance, PropValue } from "./types.ts";
@@ -10,11 +16,16 @@ export function controlInstance(
   widget: Widget,
   props: Readonly<Record<string, PropValue>>,
   paint: (values: Readonly<Record<string, PropValue>>) => void,
-  wire?: (fire: (event: string, args?: PropValue[]) => void) => void,
+  wire?: (
+    fire: (event: string, args?: PropValue[], changes?: Record<string, PropValue>) => void,
+  ) => void,
 ): ControlInstance {
   const values: Record<string, PropValue> = { ...props };
   const handlers = new Map<string, (args: PropValue[]) => void>();
-  wire?.((event, args = []) => handlers.get(event)?.(args));
+  wire?.((event, args = [], changes) => {
+    if (changes) Object.assign(values, changes);
+    handlers.get(event)?.(args);
+  });
   paint(values);
   return {
     widget,
@@ -29,6 +40,15 @@ export function controlInstance(
     },
     dispose: () => widget.dispose(),
   };
+}
+
+/** Opacity for a control with NO native disabled look (Label, ListBox,
+ *  GroupBox, ProgressBar): half when disabled. Controls that have one
+ *  (Button, TextBox, sliders…) set no opacity at all — an inline 1 would
+ *  override their disabled style. Run-time Visible is the host's job
+ *  (run-view hides the control), not an opacity. */
+export function dimmed(values: Readonly<Record<string, PropValue>>): number {
+  return values.enabled === false ? 0.5 : 1;
 }
 
 /** A `list` prop's items: one per non-final line, sorted when asked. */

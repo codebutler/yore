@@ -28,27 +28,19 @@ export const textbox: ControlType = {
       key: "text",
       label: "Text",
       kind: "multiline",
-      category: "Misc",
       description: "The text in the box.",
     },
     alignmentSpec("How the text is aligned inside the box."),
-    booleanSpec("multiline", "MultiLine", "Behavior", "Whether the box holds several lines."),
+    booleanSpec("multiline", "MultiLine", "Whether the box holds several lines."),
     booleanSpec(
       "password",
       "PasswordChar",
-      "Behavior",
       "Whether typed characters are hidden behind dots (a password field).",
     ),
-    booleanSpec("locked", "Locked", "Behavior", "Whether the text can be read but not edited."),
-    numberSpec(
-      "maxLength",
-      "MaxLength",
-      "Behavior",
-      "The most characters allowed; 0 is no limit.",
-      {
-        min: 0,
-      },
-    ),
+    booleanSpec("locked", "Locked", "Whether the text can be read but not edited."),
+    numberSpec("maxLength", "MaxLength", "The most characters allowed; 0 is no limit.", {
+      min: 0,
+    }),
   ],
   events: [
     { name: "Change", params: [] },
@@ -64,19 +56,19 @@ export const textbox: ControlType = {
     locked: false,
     maxLength: 0,
   }),
-  build: (mode, props) => {
+  build: (_mode, props) => {
     const host = new Box().fill().flexCol();
     let field: Input | TextArea | null = null;
     let multiline: boolean | null = null;
     let look: ((values: Readonly<Record<string, PropValue>>) => void) | null = null;
-    let fire: ((event: string) => void) | null = null;
+    let fire: ((event: string, changes?: Record<string, PropValue>) => void) | null = null;
     const build = (lines: boolean) => {
       field?.dispose();
       const next: Input | TextArea = lines
         ? new TextArea().grow().minH(0).resizable("none")
         : new Input({ bare: true }).grow().minH(0);
       next.w("100%").boxBorder().border(foregroundColor(0.35)).padX(4);
-      next.onInput(() => fire?.("Change"));
+      next.onInput((value) => fire?.("Change", { text: value }));
       next.onClick(() => fire?.("Click"));
       look = appearance(next, { foreground: foregroundColor(), background: inputColor() });
       host.replaceChildren([next]);
@@ -99,11 +91,10 @@ export const textbox: ControlType = {
           .disabled(values.enabled === false)
           .control({ maxLength: max > 0 ? max : undefined });
         if (input instanceof Input) input.type(values.password === true ? "password" : "text");
-        host.opacity(mode === "run" && values.visible === false ? 0 : 1);
         look!(values);
       },
       (emit) => {
-        fire = emit;
+        fire = (event, changes) => emit(event, [], changes);
       },
     );
   },

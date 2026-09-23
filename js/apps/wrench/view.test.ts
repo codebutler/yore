@@ -44,6 +44,7 @@ function setup() {
   });
   const { root: window, renderer } = recordingWindow();
   const calls: string[] = [];
+  const runState = signal<"idle" | "starting" | "running" | "ended">("idle");
   const store = createWrenchStore(blankForm());
   const view = buildWrenchView(window, store, {
     onHelp: () => calls.push("help"),
@@ -52,6 +53,11 @@ function setup() {
     onOptions: () => calls.push("options"),
     settings: signal(DEFAULT_SETTINGS),
     formatToolbar: signal(true),
+    runState,
+    onRun: () => calls.push("run"),
+    onEnd: () => calls.push("end"),
+    onRestart: () => calls.push("restart"),
+    libraryScope: signal([]),
   });
   // The DesignSurface's capture layer is its fourth child (grid, items,
   // chrome, capture) — the same seam design-surface.test.ts drives.
@@ -113,7 +119,7 @@ function setup() {
     });
   }
   const wrappers = () => view.surface.childNodes[1]!.childNodes;
-  return { renderer, store, view, calls, pointer, key, wrappers };
+  return { renderer, store, view, calls, pointer, key, wrappers, runState };
 }
 
 test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the design tab, and the status readout", () => {
@@ -282,12 +288,19 @@ test("the Properties panel shows the form's rows, then a selected control's, wit
   const s = setup();
   const all = texts(s.view.root);
   expect(all).toContain("Properties");
-  expect(all).toContain("Alphabetic");
-  expect(all).toContain("Categorized");
-  // Form rows (categorized bands) and the object selector's current entry.
-  // Alphabetic by default (VB6): one flush list, no bands.
+  // No view toggle: one flush alphabetical list, no bands.
+  expect(all).not.toContain("Alphabetic");
+  expect(all).not.toContain("Categorized");
   expect(all).not.toContain("Appearance");
-  for (const label of ["(Name)", "Caption", "Resizable", "BackColor", "Width", "Height"])
+  for (const label of [
+    "(Name)",
+    "Caption",
+    "BorderStyle",
+    "ControlBox",
+    "BackColor",
+    "Width",
+    "Height",
+  ])
     expect(all).toContain(label);
   expect(
     descendants(s.view.root).some((n) => n instanceof Select && (n as Select).getValue() === ""),
@@ -532,4 +545,50 @@ test("edit, z-order and Format toolbars; arrows nudge; the Format menu mirrors t
     "Lock Controls",
   ]);
   s.view.dispose();
+});
+
+test("document undo follows the Code tab instead of the form history", () => {
+  const s = setup();
+  s.store.armCreate("button");
+  s.pointer("down", 20, 30);
+  s.pointer("up", 20, 30);
+  expect(s.store.doc.get().controls).toHaveLength(1);
+  expect(s.view.history.canUndo()).toBe(true);
+  s.view.history.undo();
+  expect(s.store.doc.get().controls).toHaveLength(0);
+  s.view.history.redo();
+  expect(s.store.doc.get().controls).toHaveLength(1);
+
+  s.key("F7");
+  s.renderer.commandResults.push({
+    type: "code-editor",
+    result: { type: "boolean", value: true },
+  });
+  expect(s.view.history.canUndo()).toBe(true);
+  s.view.history.undo();
+  expect(s.store.doc.get().controls).toHaveLength(1);
+  expect(
+    s.renderer.commands.some(
+      (command) => command.type === "code-editor" && command.action.type === "undo",
+    ),
+  ).toBe(true);
+  s.view.dispose();
+});
+
+test("Run, End and Restart lead the first toolbar; a live Run locks the designer", () => {
+  const s = setup();
+  const buttons = descendants(s.view.root).filter((n) => n.kind === "button");
+  const tips = buttons.map((n) => n.state.content.tooltip).filter(Boolean);
+  expect(tips.slice(0, 3)).toEqual(["Start (F5)", "End", "Restart (Shift+F5)"]);
+  const button = (tip: string) => buttons.find((n) => n.state.content.tooltip === tip)!;
+  expect(button("Start (F5)").state.control.enabled).not.toBe(false);
+  expect(button("End").state.control.enabled).toBe(false);
+  s.key("F5");
+  expect(s.calls).toContain("run");
+  s.runState.set("running");
+  expect(button("Start (F5)").state.control.enabled).toBe(false);
+  expect(button("End").state.control.enabled).not.toBe(false);
+  expect(texts(s.view.root).some((t) => t.startsWith("Running — the form"))).toBe(true);
+  s.key("F5", { shift: true });
+  expect(s.calls).toContain("restart");
 });

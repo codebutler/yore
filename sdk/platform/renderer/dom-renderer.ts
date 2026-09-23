@@ -107,6 +107,7 @@ import {
   applyWindowFrameDetach,
   applyWindowFrameOwner,
   DomWindowFrameAttachment,
+  paintResizeGrip,
 } from "./window-frame-renderer.ts";
 import {
   SURFACE_HOST_CLASS,
@@ -3143,6 +3144,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
   if (snapshot.kind === "window-body") element.classList.add(WINDOW_BODY_HOST_CLASS);
   if (snapshot.kind in WINDOW_FRAME_HOST_CLASS)
     element.classList.add(windowFrameHostClass(snapshot.kind as WindowFrameHostKind));
+  if (snapshot.kind === "window-resize") paintResizeGrip(element);
   if (snapshot.kind === "surface") element.classList.add(SURFACE_HOST_CLASS);
   if (snapshot.kind === "screensaver-backdrop") element.id = "saver-backdrop";
   if (snapshot.kind === "preview-stamp") element.id = "preview-stamp";

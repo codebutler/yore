@@ -12,7 +12,6 @@ import {
   moveControls,
   nextName,
   documentFromRead,
-  migrateControlType,
   parseForm,
   pathLabel,
   renameControl,
@@ -44,7 +43,10 @@ describe("blankForm / parse / serialize", () => {
       caption: "Form1",
       width: 480,
       height: 320,
-      resizable: true,
+      borderStyle: "sizable",
+      controlBox: true,
+      minButton: true,
+      maxButton: true,
       backColor: null,
       locked: false,
     });
@@ -116,18 +118,6 @@ describe("blankForm / parse / serialize", () => {
     );
   });
 
-  test("the pre-rename CommandButton spellings migrate to the Button type", () => {
-    for (const old of ["CommandButton", "commandButton", "command-button"]) {
-      const text = serializeForm(twoControls()).replace('"type": "button"', `"type": "${old}"`);
-      const doc = parseForm(text);
-      expect(doc.controls[0]?.type).toBe("button");
-      // The re-saved file carries the current id.
-      expect(serializeForm(doc)).toContain('"type": "button"');
-    }
-    expect(migrateControlType("label")).toBe("label");
-    expect(migrateControlType("gizmo")).toBe("gizmo");
-  });
-
   test("unknown control types are rejected with a readable error", () => {
     const text = serializeForm(twoControls()).replace('"type": "label"', '"type": "gizmo"');
     expect(() => parseForm(text)).toThrow(FormParseError);
@@ -137,7 +127,7 @@ describe("blankForm / parse / serialize", () => {
   test("bad JSON, non-objects, and foreign versions are rejected", () => {
     expect(() => parseForm("{nope")).toThrow(/Not a Wrench project/);
     expect(() => parseForm("[1]")).toThrow(/not an object/);
-    expect(() => parseForm('{"version": 2, "form": {}}')).toThrow(/version 2/);
+    expect(() => parseForm('{"version": 3, "form": {}}')).toThrow(/version 3/);
     expect(() => parseForm('{"version": 1, "form": {"name": "form1"}}')).toThrow(
       /not a valid name/,
     );
@@ -166,7 +156,8 @@ describe("blankForm / parse / serialize", () => {
       }),
     );
     expect(doc.form.name).toBe("Form1");
-    expect(doc.form.resizable).toBe(true);
+    expect(doc.form.borderStyle).toBe("sizable");
+    expect(doc.form.controlBox).toBe(true);
     expect(doc.code).toBe("class Form1 is Form {\n}\n");
     expect(doc.controls[0]?.tabIndex).toBe(0);
     expect(doc.controls[0]?.props).toMatchObject({
@@ -200,6 +191,25 @@ describe("blankForm / parse / serialize", () => {
       JSON.stringify({ version: 1, form: { backColor: "#112233" }, controls: [] }),
     );
     expect(painted.form.backColor).toBe("#112233");
+  });
+
+  test("a pre-BorderStyle file's resizable flag becomes the border; bad styles fall back", () => {
+    const load = (form: object) => parseForm(JSON.stringify({ version: 1, form })).form;
+    expect(load({ resizable: false }).borderStyle).toBe("fixed");
+    expect(load({ resizable: true }).borderStyle).toBe("sizable");
+    expect(load({ borderStyle: "dialog", resizable: true }).borderStyle).toBe("dialog");
+    expect(load({ borderStyle: "wobbly" }).borderStyle).toBe("sizable");
+    expect(load({ controlBox: false, maxButton: false })).toMatchObject({
+      controlBox: false,
+      minButton: true,
+      maxButton: false,
+    });
+    const saved = JSON.parse(
+      serializeForm(parseForm(JSON.stringify({ version: 1, form: { resizable: false } }))),
+    );
+    expect(saved.version).toBe(2);
+    expect(saved.form.resizable).toBeUndefined();
+    expect(saved.form.borderStyle).toBe("fixed");
   });
 });
 
@@ -328,26 +338,6 @@ describe("z-order, rects, lock", () => {
 });
 
 describe("F3 controls", () => {
-  test("every VB6 class name migrates to a registry type (the F9 .frm table)", () => {
-    const table: Record<string, string> = {
-      CommandButton: "button",
-      Label: "label",
-      TextBox: "textbox",
-      CheckBox: "checkbox",
-      OptionButton: "radio",
-      Frame: "groupbox",
-      ListBox: "listbox",
-      ComboBox: "combobox",
-      HScrollBar: "hslider",
-      Image: "image",
-      ProgressBar: "progressbar",
-    };
-    for (const [vb, type] of Object.entries(table)) {
-      expect(migrateControlType(vb)).toBe(type);
-      expect(() => controlType(migrateControlType(vb))).not.toThrow();
-    }
-  });
-
   test("each type adds with its default name, size and props, and round-trips", () => {
     let doc = blankForm();
     for (const kind of CONTROL_TYPES)
@@ -376,7 +366,7 @@ describe("F3 controls", () => {
           continue;
         expect(c.props).toHaveProperty(spec.key);
       }
-      expect(kind.props.every((p) => p.category && p.description)).toBe(true);
+      expect(kind.props.every((p) => p.description)).toBe(true);
     }
     expect(parseForm(serializeForm(doc))).toEqual(doc);
   });

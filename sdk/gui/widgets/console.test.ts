@@ -501,3 +501,32 @@ test("crossing the virtual threshold and clear both dispose the previous output"
   expect(nodes(widget.snapshot()).some((node) => node.state.content.text === "after")).toBe(true);
   mounted.dispose();
 });
+
+test("a linked entry reports its link when clicked; plain entries are not clickable", async () => {
+  const { widget, renderer, mounted } = setup({ prompt: false });
+  const activated: unknown[] = [];
+  widget.onLinkActivate((entry) => activated.push(entry));
+  widget.appendEntries([
+    { kind: "error", text: "main:3: boom", link: "3" },
+    { kind: "stdout", text: "plain" },
+  ]);
+  await settle();
+  const all = nodes(widget.snapshot());
+  const linked = all.find((node) => node.state.content.text === "main:3: boom")!;
+  const plain = all.find((node) => node.state.content.text === "plain")!;
+  const press = (id: typeof linked.id) =>
+    renderer.emit({
+      type: "press",
+      id,
+      button: 0,
+      clientX: 1,
+      clientY: 1,
+      clickCount: 1,
+      bounds: { left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10 },
+      modifiers: { shift: false, ctrl: false, meta: false, alt: false },
+    });
+  press(plain.id);
+  press(linked.id);
+  expect(activated).toEqual([{ kind: "error", text: "main:3: boom", link: "3" }]);
+  mounted.dispose();
+});

@@ -44,6 +44,12 @@ export class Slider extends Widget {
     return this.orientation(on ? "vertical" : "horizontal");
   }
 
+  /** How far PageUp/PageDown move the value (a scroll bar's LargeChange).
+   *  Omitted, a page is a tenth of the range. */
+  pageStep(step: number): this {
+    return this.control({ pageStep: step });
+  }
+
   orientation(orientation: "horizontal" | "vertical"): this {
     return this.control({ orientation }).semantics({ orientation });
   }

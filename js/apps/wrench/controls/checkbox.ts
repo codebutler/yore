@@ -21,12 +21,12 @@ export const checkbox: ControlType = {
   props: [
     ...COMMON_PROPS,
     captionSpec("The text beside the box."),
-    booleanSpec("value", "Value", "Misc", "Whether the box is checked."),
+    booleanSpec("value", "Value", "Whether the box is checked."),
   ],
   events: [{ name: "Click", params: [] }],
   visual: true,
   defaultProps: (name) => ({ ...commonDefaults(name), caption: name, value: false }),
-  build: (mode, props) => {
+  build: (_mode, props) => {
     const widget = new Checkbox("").fill().items("center").overflow("hidden").nowrap();
     const look = appearance(widget, {
       foreground: foregroundColor(),
@@ -39,11 +39,10 @@ export const checkbox: ControlType = {
         widget
           .text(String(values.caption ?? ""))
           .checked(values.value === true)
-          .disabled(values.enabled === false)
-          .opacity(mode === "run" && values.visible === false ? 0 : 1);
+          .disabled(values.enabled === false);
         look(values);
       },
-      (fire) => widget.onChange(() => fire("Click")),
+      (fire) => widget.onChange((checked) => fire("Click", [], { value: checked })),
     );
   },
 };

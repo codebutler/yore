@@ -64,7 +64,7 @@ source of record (same rule as wine-assembly/executor: fixes go to the fork,
 
 | # | Piece | Proven on |
 |---|---|---|
-| **W0** | Run the Wren wasm under `bun test` (glue is `MODULARIZE`/ES6 with `FILESYSTEM=0` — likely only a loader shim). Unlocks executed tests for every Wren-side library (`Vb`, prelude, stdlib). | the existing `js/wren/stdlib/*.wren` get their first executed tests |
+| **W0** | Run the Wren wasm under `bun test` (glue is `MODULARIZE`/ES6 with `FILESYSTEM=0` — likely only a loader shim). Unlocks executed tests for every Wren-side library (prelude, stdlib). | the existing `js/wren/stdlib/*.wren` get their first executed tests |
 | **W1** | **Worker-hosted VM, one worker per VM.** `js/wren/` gains a worker backend behind the same `createVM` surface; host calls cross by message, blocking ones through the SAB/`Atomics.wait` pattern the WASI bridge already uses. Each VM owns its worker, so `Atomics.wait` inside a blocking host call waits only that VM. A looping script no longer freezes the desktop, and one VM's modal dialog no longer stalls any other VM. | **Scribe** (an infinite loop stays killable), then droplets, Slide |
 | **W2** | **Debug hook** in the fork: per-line callback behind a flag, compiler-recorded local-name tables, fiber stack walk. Suspends through ASYNCIFY (or blocks the worker under W1). | **Scribe** gets breakpoints, step, locals first |
 | **W3** | **Watchdog** on W2's hook: instruction budget / wall clock → "not responding: End / Wait". | Scribe, droplets |
@@ -100,7 +100,7 @@ each one has to invent.
 | F3 Controls + Format | control modules, Format menu, Options | I9, I13 |
 | F4 Code + Run | `prelude`, `runtime`, Object/Procedure dropdowns | I1, I10, W1 |
 | F5 Depth + tools | events/methods, `MsgBox.show`, Watches | I1, I2, I3, I4 |
-| F6 Menus · F7 Projects · F8 Containers + graphics · F9 `.frm` import/export · F10 Make App | as planned | I11 for run-mode layout |
+| F6 Menus · F7 Projects · F8 Containers + graphics · F10 Make App (F9 removed) | as planned | I11 for run-mode layout |
 | F11 Control arrays · F12 Groups/References/Components/Add-Ins · F15 UserControls · F16 Data + OLE · F17 Fidelity · F19 Collaboration | as planned | — |
 | F13 Print | `PrintForm`, `Printer` | I15 |
 | F14 MDI | `MdiArea` (app-specific; this PR is the consumer), MDIForm runtime, IDE option | — |

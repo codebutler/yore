@@ -21,7 +21,7 @@ export const combobox: ControlType = {
   ],
   visual: true,
   defaultProps: (name) => ({ ...commonDefaults(name), list: "", listIndex: -1, sorted: false }),
-  build: (mode, props) => {
+  build: (_mode, props) => {
     const widget = new Select([]).fill().minW(0);
     const look = appearance(widget, { foreground: foregroundColor(), background: inputColor() });
     return controlInstance(
@@ -33,13 +33,13 @@ export const combobox: ControlType = {
         widget
           .options(list.map((label, i) => ({ value: String(i), label })))
           .value(index >= 0 && index < list.length ? String(index) : "")
-          .disabled(values.enabled === false)
-          .opacity(mode === "run" && values.visible === false ? 0 : 1);
+          .disabled(values.enabled === false);
         look(values);
       },
       (fire) =>
-        widget.onChange(() => {
-          fire("Change");
+        widget.onChange((value) => {
+          const changes = { listIndex: value === "" ? -1 : Number(value) };
+          fire("Change", [], changes);
           fire("Click");
         }),
     );

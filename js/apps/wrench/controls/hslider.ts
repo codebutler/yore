@@ -4,24 +4,34 @@
 import { Slider, transparentColor, foregroundColor } from "../../../../sdk/gui/toolkit.ts";
 import { appearance } from "./appearance.ts";
 import { controlInstance } from "./instance.ts";
-import { COMMON_PROPS, commonDefaults, numberSpec, type ControlType } from "./types.ts";
+import {
+  COMMON_PROPS,
+  commonDefaults,
+  numberSpec,
+  type ControlType,
+  type PropValue,
+} from "./types.ts";
 
 /** Scroll is the provisional stream (a drag, and each key). Change is the
  *  commit: once when the drag is released, and once after each key. Change
- *  is the default event, so a `*_Change` handler has to see that commit. */
-export function wireSliderEvents(widget: Slider, fire: (event: string) => void): void {
-  widget.onInput(() => fire("Scroll"));
-  widget.onChangeEvent(() => fire("Change"));
+ *  is the default event, so a `*_Change` handler has to see that commit.
+ *  Both write the position back, so `Value` reads what the user sees. */
+export function wireSliderEvents(
+  widget: Slider,
+  fire: (event: string, args?: PropValue[], changes?: Record<string, PropValue>) => void,
+): void {
+  widget.onInput((value) => fire("Scroll", [], { value }));
+  widget.onChangeEvent((event) => fire("Change", [], { value: Number(event.value) }));
 }
 
 export const SLIDER_PROPS = [
-  numberSpec("value", "Value", "Misc", "The current position, between Min and Max."),
-  numberSpec("min", "Min", "Behavior", "The value at the start of the track."),
-  numberSpec("max", "Max", "Behavior", "The value at the end of the track."),
-  numberSpec("smallChange", "SmallChange", "Behavior", "How far one arrow key moves it.", {
+  numberSpec("value", "Value", "The current position, between Min and Max."),
+  numberSpec("min", "Min", "The value at the start of the track."),
+  numberSpec("max", "Max", "The value at the end of the track."),
+  numberSpec("smallChange", "SmallChange", "How far one arrow key moves it.", {
     min: 1,
   }),
-  numberSpec("largeChange", "LargeChange", "Behavior", "How far one Page key moves it.", {
+  numberSpec("largeChange", "LargeChange", "How far one Page key moves it.", {
     min: 1,
   }),
 ];
@@ -47,7 +57,7 @@ export const hslider: ControlType = {
     smallChange: 1,
     largeChange: 10,
   }),
-  build: (mode, props) => {
+  build: (_mode, props) => {
     const widget = new Slider(0, 0, 100, 1).fill().minW(0).m(0);
     const look = appearance(widget, {
       foreground: foregroundColor(),
@@ -61,9 +71,9 @@ export const hslider: ControlType = {
         const max = Number(values.max ?? 100);
         widget
           .control({ min, max, step: Math.max(1, Number(values.smallChange ?? 1)) })
+          .pageStep(Math.max(1, Number(values.largeChange ?? 10)))
           .value(Number(values.value ?? 0))
-          .control({ enabled: values.enabled !== false })
-          .opacity(mode === "run" && values.visible === false ? 0 : 1);
+          .control({ enabled: values.enabled !== false });
         look(values);
       },
       (fire) => wireSliderEvents(widget, fire),

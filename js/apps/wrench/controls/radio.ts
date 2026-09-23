@@ -28,7 +28,6 @@ export const radio: ControlType = {
     booleanSpec(
       "value",
       "Value",
-      "Misc",
       "Whether this option is the chosen one. Choosing it clears the others on the form.",
     ),
   ],
@@ -55,11 +54,13 @@ export const radio: ControlType = {
         widget
           .text(String(values.caption ?? ""))
           .checked(values.value === true)
-          .disabled(values.enabled === false)
-          .opacity(mode === "run" && values.visible === false ? 0 : 1);
+          .disabled(values.enabled === false);
         look(values);
       },
-      (fire) => widget.onChange(() => fire("Click")),
+      (fire) =>
+        widget.onChange((checked) => {
+          if (checked) fire("Click", [], { value: true });
+        }),
     );
   },
 };

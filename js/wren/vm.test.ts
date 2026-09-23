@@ -95,6 +95,22 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     vm.dispose();
   });
 
+  test("library source is shared, and its frames are library frames", async () => {
+    const vm = await createTestVM({
+      library: 'class Lib {\n  static boom() {\n    Fiber.abort("lib")\n  }\n}\nvar Shared = 41',
+    });
+    expect(await vm.interpret("System.print(Shared + 1)")).toBe(0);
+    expect(vm.output()).toBe("42\n");
+    expect(await vm.interpret("\nLib.boom()")).toBe(2);
+    const [message, inner, outer] = vm.errors();
+    expect(message).toEqual({ type: 1, module: "", line: -1, message: "lib" });
+    // The library frame keeps its own line under "stdlib"; the caller's frame
+    // is at the caller's own line.
+    expect(inner).toEqual({ type: 2, module: "stdlib", line: inner!.line, message: "boom()" });
+    expect(outer).toEqual({ type: 2, module: "main", line: 2, message: "(script)" });
+    vm.dispose();
+  });
+
   test("a VM survives an error and keeps its state", async () => {
     const vm = await createTestVM();
     await vm.interpret("var kept = 7");

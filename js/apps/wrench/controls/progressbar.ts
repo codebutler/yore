@@ -3,7 +3,7 @@
 
 import { Progress, foregroundColor, transparentColor } from "../../../../sdk/gui/toolkit.ts";
 import { appearance } from "./appearance.ts";
-import { controlInstance } from "./instance.ts";
+import { controlInstance, dimmed } from "./instance.ts";
 import { COMMON_PROPS, commonDefaults, numberSpec, type ControlType } from "./types.ts";
 
 export const progressbar: ControlType = {
@@ -15,14 +15,14 @@ export const progressbar: ControlType = {
   minSize: { width: 20, height: 8 },
   props: [
     ...COMMON_PROPS,
-    numberSpec("value", "Value", "Misc", "How far along the bar is, between Min and Max."),
-    numberSpec("min", "Min", "Behavior", "The value of an empty bar."),
-    numberSpec("max", "Max", "Behavior", "The value of a full bar."),
+    numberSpec("value", "Value", "How far along the bar is, between Min and Max."),
+    numberSpec("min", "Min", "The value of an empty bar."),
+    numberSpec("max", "Max", "The value of a full bar."),
   ],
   events: [],
   visual: true,
   defaultProps: (name) => ({ ...commonDefaults(name), value: 50, min: 0, max: 100 }),
-  build: (mode, props) => {
+  build: (_mode, props) => {
     const widget = new Progress(0, 1).chunky().fill().m(0);
     const look = appearance(widget, {
       foreground: foregroundColor(),
@@ -32,11 +32,7 @@ export const progressbar: ControlType = {
       const min = Number(values.min ?? 0);
       const max = Number(values.max ?? 100);
       const value = Number(values.value ?? 0);
-      widget
-        .fraction(max > min ? (value - min) / (max - min) : 0)
-        .opacity(
-          mode === "run" && values.visible === false ? 0 : values.enabled === false ? 0.5 : 1,
-        );
+      widget.fraction(max > min ? (value - min) / (max - min) : 0).opacity(dimmed(values));
       look(values);
     });
   },

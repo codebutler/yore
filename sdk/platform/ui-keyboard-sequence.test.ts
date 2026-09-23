@@ -1238,3 +1238,225 @@ test("separate keyboards keep lane locations registration and teardown isolated"
   expect(second.activeSequenceCount).toBe(0);
   second.dispose();
 });
+
+test("captured cancellation is callback-free until one exact finish and preserves replacements", () => {
+  const keyboard = new UiKeyboard();
+  const calls: string[] = [];
+  let generation = 0;
+  keyboard.pushRoute("owner", () => {
+    const current = ++generation;
+    return route(
+      (event) => void calls.push(`${current}:${event.kind}:${event.repeat}`),
+      (reason) => calls.push(`${current}:cancel:${reason}`),
+    );
+  });
+
+  keyboard.dispatch(key("down"));
+  const cancellation = keyboard.captureCancellation();
+  expect(keyboard.activeSequenceCount).toBe(0);
+  expect(calls).toEqual(["1:down:false"]);
+
+  keyboard.dispatch(key("down"));
+  cancellation.finish();
+  cancellation.finish();
+  keyboard.dispatch(repeat());
+  keyboard.dispatch(key("up"));
+
+  expect(calls).toEqual([
+    "1:down:false",
+    "2:down:false",
+    "1:cancel:host-cancelled",
+    "2:down:true",
+    "2:up:false",
+  ]);
+  expect(keyboard.activeSequenceCount).toBe(0);
+});
+
+test("unfinished captures are exactly retired by keyboard registration and lane lifetimes", () => {
+  for (const owner of ["keyboard", "registration", "lane"] as const) {
+    const keyboard = new UiKeyboard();
+    const lane = keyboard.createLane(owner);
+    const cancellations: KeySequenceCancellationReason[] = [];
+    const remove = lane.registrations.pushRoute("owner", () =>
+      route(
+        () => {},
+        (reason) => cancellations.push(reason),
+      ),
+    );
+    keyboard.dispatch(key("down"), { lanes: [lane] });
+    const cancellation = keyboard.captureCancellation();
+
+    if (owner === "keyboard") keyboard.dispose();
+    else if (owner === "registration") remove();
+    else lane.retire();
+
+    expect(cancellations).toEqual(["host-cancelled"]);
+    expect(keyboard.activeSequenceCount).toBe(0);
+    cancellation.finish();
+    cancellation.finish();
+    expect(cancellations).toEqual(["host-cancelled"]);
+    if (owner !== "keyboard") keyboard.dispose();
+  }
+});
+
+test("provisional factories attach to their captured receipt before or after finish", () => {
+  for (const finishInsideFactory of [false, true]) {
+    const keyboard = new UiKeyboard();
+    const calls: string[] = [];
+    let cancellation!: ReturnType<UiKeyboard["captureCancellation"]>;
+    keyboard.pushRoute("owner", () => {
+      cancellation = keyboard.captureCancellation();
+      calls.push("captured");
+      if (finishInsideFactory) cancellation.finish();
+      calls.push("returning");
+      return route(
+        () => calls.push("delivered"),
+        (reason) => calls.push(`cancel:${reason}`),
+      );
+    });
+
+    keyboard.dispatch(key("down"));
+    expect(calls).toEqual(
+      finishInsideFactory
+        ? ["captured", "returning", "cancel:host-cancelled"]
+        : ["captured", "returning"],
+    );
+    cancellation.finish();
+    cancellation.finish();
+    expect(calls).toEqual(["captured", "returning", "cancel:host-cancelled"]);
+    expect(keyboard.activeSequenceCount).toBe(0);
+  }
+});
+
+test("capturing an in-flight terminal lease defers its exact cancellation", () => {
+  const keyboard = new UiKeyboard();
+  const calls: string[] = [];
+  let lease!: KeySequenceRouteLease;
+  let cancellation!: ReturnType<UiKeyboard["captureCancellation"]>;
+  keyboard.pushRoute("owner", (_identity, currentLease) => {
+    lease = currentLease;
+    return route(
+      (event) => {
+        calls.push(event.kind);
+        if (event.kind === "up") {
+          cancellation = keyboard.captureCancellation();
+          expect(currentLease.current()).toBe(false);
+          expect(calls).toEqual(["down", "up"]);
+        }
+      },
+      (reason) => calls.push(`cancel:${reason}`),
+    );
+  });
+
+  keyboard.dispatch(key("down"));
+  keyboard.dispatch(key("up"));
+  expect(lease.current()).toBe(false);
+  expect(calls).toEqual(["down", "up"]);
+  cancellation.finish();
+  cancellation.finish();
+  expect(calls).toEqual(["down", "up", "cancel:host-cancelled"]);
+  expect(keyboard.activeSequenceCount).toBe(0);
+});
+
+test("nested captures finish independently and keep callback-created sequences", () => {
+  const keyboard = new UiKeyboard();
+  const calls: string[] = [];
+  keyboard.pushRoute("owner", (identity) =>
+    route(
+      (event) => void calls.push(`${identity.code}:${event.kind}`),
+      () => {
+        calls.push(`${identity.code}:cancel`);
+        if (identity.code === "KeyB") keyboard.dispatch(key("down", "KeyC"));
+      },
+    ),
+  );
+  keyboard.dispatch(key("down", "KeyA"));
+  const outer = keyboard.captureCancellation();
+  keyboard.dispatch(key("down", "KeyB"));
+  const inner = keyboard.captureCancellation();
+
+  inner.finish();
+  outer.finish();
+  keyboard.dispatch(repeat("KeyC"));
+  keyboard.dispatch(key("up", "KeyC"));
+
+  expect(calls).toEqual([
+    "KeyA:down",
+    "KeyB:down",
+    "KeyB:cancel",
+    "KeyC:down",
+    "KeyA:cancel",
+    "KeyC:down",
+    "KeyC:up",
+  ]);
+  expect(keyboard.activeSequenceCount).toBe(0);
+});
+
+test("captured cleanup aggregates thrown undefined and preserves callback replacement ownership", () => {
+  const keyboard = new UiKeyboard();
+  const cleanupFailure = new Error("second cleanup failed");
+  const cancellations: string[] = [];
+  let replacement = false;
+  keyboard.pushRoute("owner", (identity) =>
+    route(
+      () => {},
+      () => {
+        cancellations.push(identity.code);
+        if (identity.code === "KeyA" && !replacement) {
+          replacement = true;
+          keyboard.dispatch(key("down", "KeyA"));
+          throw undefined;
+        }
+        if (identity.code === "KeyB") throw cleanupFailure;
+      },
+    ),
+  );
+  keyboard.dispatch(key("down", "KeyA"));
+  keyboard.dispatch(key("down", "KeyB"));
+  const cancellation = keyboard.captureCancellation();
+
+  let failed = false;
+  let failure: unknown;
+  try {
+    cancellation.finish();
+  } catch (error) {
+    failed = true;
+    failure = error;
+  }
+  expect(failed).toBe(true);
+  expect(failure).toBeInstanceOf(AggregateError);
+  expect((failure as AggregateError).errors).toEqual([undefined, cleanupFailure]);
+  expect(cancellations).toEqual(["KeyA", "KeyB"]);
+  expect(keyboard.activeSequenceCount).toBe(1);
+  cancellation.finish();
+  keyboard.dispatch(key("up", "KeyA"));
+  expect(keyboard.activeSequenceCount).toBe(0);
+});
+
+test("captured cleanup publishes retirement before reentrant owner teardown", () => {
+  for (const teardown of ["registration", "lane", "keyboard"] as const) {
+    const keyboard = new UiKeyboard();
+    const lane = keyboard.createLane(teardown);
+    let cancellations = 0;
+    let remove = () => {};
+    remove = lane.registrations.pushRoute("owner", () =>
+      route(
+        () => {},
+        () => {
+          cancellations++;
+          if (teardown === "registration") remove();
+          else if (teardown === "lane") lane.retire();
+          else keyboard.dispose();
+        },
+      ),
+    );
+    keyboard.dispatch(key("down"), { lanes: [lane] });
+    const cancellation = keyboard.captureCancellation();
+
+    cancellation.finish();
+    cancellation.finish();
+    expect(cancellations).toBe(1);
+    expect(keyboard.activeSequenceCount).toBe(0);
+    if (teardown !== "keyboard") keyboard.dispose();
+  }
+});

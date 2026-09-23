@@ -35,6 +35,7 @@ type RouteState = "provisional" | "live" | "completed" | "retiring" | "retired";
 interface RouteRecord {
   readonly registration: Registration;
   route?: KeySequenceRoute;
+  capture?: CancellationCapture;
   state: RouteState;
   retirementReason?: KeySequenceCancellationReason;
 }
@@ -55,6 +56,11 @@ interface Retirement {
   readonly record: RouteRecord;
   readonly route: KeySequenceRoute;
   readonly reason: KeySequenceCancellationReason;
+}
+
+interface CancellationCapture {
+  readonly records: Map<RouteRecord, KeySequence>;
+  finished: boolean;
 }
 
 const disposition = (suppressed: boolean, stopped: boolean): KeyDispatchResult =>
@@ -83,6 +89,7 @@ export class UiKeyboard {
   };
   readonly #routes = new Map<string, KeySequence>();
   readonly #sequences = new Set<KeySequence>();
+  readonly #captures = new Set<CancellationCapture>();
 
   constructor() {
     this.#defaultLane = this.#makeLane("default");
@@ -130,11 +137,24 @@ export class UiKeyboard {
     return this.#begin(key, event, lanes);
   }
 
+  /** Detach only sequences live at entry without invoking their callbacks. */
+  captureCancellation(): Readonly<{ finish(): void }> {
+    const capture = this.#captureMatching(() => true, "host-cancelled");
+    let finished = false;
+    return Object.freeze({
+      finish: () => {
+        if (finished) return;
+        finished = true;
+        const failures = this.#finishCapture(capture);
+        if (failures.length)
+          throw new AggregateError(failures, "Keyboard sequence cancellation failed");
+      },
+    });
+  }
+
   /** Cancel only sequences live at entry. Cancellation callbacks may establish replacements. */
   cancelSequences(): void {
-    const failures = this.#cancelMatching(() => true, "host-cancelled");
-    if (failures.length)
-      throw new AggregateError(failures, "Keyboard sequence cancellation failed");
+    this.captureCancellation().finish();
   }
 
   get activeSequenceCount(): number {
@@ -153,7 +173,10 @@ export class UiKeyboard {
       }
       handlers.length = 0;
     }
-    const failures = this.#cancelMatching(() => true, "keyboard-disposed");
+    const sequences = this.#selectSequences(() => true);
+    const retirements = this.#detachSequences(sequences, "keyboard-disposed");
+    retirements.unshift(...this.#capturedRetirements(() => true));
+    const failures = this.#finishRetirements(retirements);
     this.#routes.clear();
     this.#sequences.clear();
     if (failures.length) throw new AggregateError(failures, "UI keyboard disposal failed");
@@ -244,6 +267,7 @@ export class UiKeyboard {
         } catch (error) {
           if (record.state === "provisional" || (record.state === "retiring" && !record.route)) {
             record.state = "retired";
+            this.#releaseCapturedRecord(record);
           }
           throw error;
         }
@@ -253,6 +277,8 @@ export class UiKeyboard {
           record.retirementReason = this.#orphanReason(sequence, registration);
         }
         if (record.state === "retiring") {
+          if (record.capture && !record.capture.finished && registration.active && !this.#disposed)
+            continue;
           const failures = this.#finishRetirements([
             {
               record,
@@ -431,17 +457,47 @@ export class UiKeyboard {
     return sequence.retirementReason ?? "replaced";
   }
 
-  #cancelMatching(
-    predicate: (sequence: KeySequence) => boolean,
-    reason: KeySequenceCancellationReason,
-  ): unknown[] {
-    const selected = Object.freeze(
+  #selectSequences(predicate: (sequence: KeySequence) => boolean): readonly KeySequence[] {
+    return Object.freeze(
       Array.from(this.#sequences).filter(
         (sequence) =>
           sequence.state !== "cancelled" && sequence.state !== "retired" && predicate(sequence),
       ),
     );
-    return this.#retireSequences(selected, reason);
+  }
+
+  #captureMatching(
+    predicate: (sequence: KeySequence) => boolean,
+    reason: KeySequenceCancellationReason,
+  ): CancellationCapture {
+    const capture: CancellationCapture = { records: new Map(), finished: false };
+    this.#captures.add(capture);
+    this.#detachSequences(this.#selectSequences(predicate), reason, capture);
+    if (capture.records.size === 0) this.#captures.delete(capture);
+    return capture;
+  }
+
+  #finishCapture(capture: CancellationCapture): unknown[] {
+    if (capture.finished) return [];
+    capture.finished = true;
+    return this.#finishRetirements(
+      this.#capturedRetirements((record) => record.capture === capture),
+    );
+  }
+
+  #capturedRetirements(predicate: (record: RouteRecord) => boolean): Retirement[] {
+    const retirements: Retirement[] = [];
+    for (const capture of this.#captures)
+      for (const [record, sequence] of capture.records) {
+        if (record.state !== "retiring" || !record.route || !predicate(record)) continue;
+        retirements.push({
+          sequence,
+          record,
+          route: record.route,
+          reason: record.retirementReason ?? "host-cancelled",
+        });
+      }
+    return retirements;
   }
 
   #retireRecords(
@@ -449,7 +505,7 @@ export class UiKeyboard {
     reason: KeySequenceCancellationReason,
   ): unknown[] {
     const affected = new Set<KeySequence>();
-    const retirements: Retirement[] = [];
+    const retirements = this.#capturedRetirements(predicate);
     for (const sequence of Array.from(this.#sequences)) {
       for (const record of sequence.routes) {
         if ((record.state !== "provisional" && record.state !== "live") || !predicate(record))
@@ -469,6 +525,14 @@ export class UiKeyboard {
     sequences: readonly KeySequence[],
     reason: KeySequenceCancellationReason,
   ): unknown[] {
+    return this.#finishRetirements(this.#detachSequences(sequences, reason));
+  }
+
+  #detachSequences(
+    sequences: readonly KeySequence[],
+    reason: KeySequenceCancellationReason,
+    capture?: CancellationCapture,
+  ): Retirement[] {
     const retirements: Retirement[] = [];
     for (const sequence of sequences) {
       if (sequence.state === "cancelled" || sequence.state === "retired") continue;
@@ -480,10 +544,14 @@ export class UiKeyboard {
         if (record.state !== "provisional" && record.state !== "live") continue;
         record.state = "retiring";
         record.retirementReason = reason;
+        if (capture) {
+          record.capture = capture;
+          capture.records.set(record, sequence);
+        }
         if (record.route) retirements.push({ sequence, record, route: record.route, reason });
       }
     }
-    return this.#finishRetirements(retirements);
+    return retirements;
   }
 
   #retireTerminal(sequence: KeySequence, reason: KeySequenceCancellationReason): unknown[] {
@@ -507,12 +575,21 @@ export class UiKeyboard {
     for (const { sequence, record, route, reason } of retirements) {
       if (record.state !== "retiring") continue;
       affected.add(sequence);
+      // Publish terminal ownership before observable cleanup. Reentrant
+      // registration/lane disposal or another capture cannot cancel this
+      // exact route twice while its callback is running.
+      record.state = "retired";
       try {
         route.cancel(reason);
       } catch (error) {
         failures.push(error);
       } finally {
-        record.state = "retired";
+        const capture = record.capture;
+        if (capture) {
+          capture.records.delete(record);
+          record.capture = undefined;
+          if (capture.records.size === 0) this.#captures.delete(capture);
+        }
       }
     }
     for (const sequence of affected) this.#pruneSequence(sequence);
@@ -533,6 +610,14 @@ export class UiKeyboard {
     sequence.state = "retired";
     for (const record of sequence.routes)
       if (record.state === "completed") record.state = "retired";
+  }
+
+  #releaseCapturedRecord(record: RouteRecord): void {
+    const capture = record.capture;
+    if (!capture) return;
+    capture.records.delete(record);
+    record.capture = undefined;
+    if (capture.records.size === 0) this.#captures.delete(capture);
   }
 
   #makeLane(name: string): RegistrationLane {

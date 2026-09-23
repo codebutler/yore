@@ -1,0 +1,25 @@
+sdk/platform/native/native-sdl-shortcut-key.ts
+  s_4ec2b61f0aedd5::t_7a100d1fddac33 19-20
+  s_4ec2b61f0aedd5::t_eb851451859083 370
+  s_4ec2b61f0aedd5::t_b32af62587bc89 1-18,21-326,328-369,371-390
+  s_4ec2b61f0aedd5::t_a3898a62779b5c 327
+scripts/native/native-sdl-shortcut-key.test.ts
+  s_4ec2b61f0aedd5::t_eb80d26031ba89 1-83,85-370
+  s_4ec2b61f0aedd5::t_eb851451859083 84
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "d67b3b99053cf999bec5650f55db5aa491ddfc3d",
+  "prompts": {},
+  "sessions": {
+    "s_4ec2b61f0aedd5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0bcb2-e19a-7703-a0da-e08cf9458751",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

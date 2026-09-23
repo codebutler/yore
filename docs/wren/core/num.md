@@ -154,14 +154,18 @@ the fiber if `other` is not a number.
 Bitwise AND. Both numbers are first converted to 32-bit unsigned integers;
 each bit of the result is set only where it is set in both.
 
-The conversion drops any fraction, and in pc's VM it clamps: negative numbers
-become `0` and numbers above `4294967295` become `4294967295`. The bitwise
-operators are meant for non-negative integers that fit in 32 bits. Aborts the
-fiber if `other` is not a number.
+Every bitwise operator converts its numbers the same way: any fraction is
+dropped, then the result wraps modulo 2^32. A negative number becomes its
+two's complement, so `-1` is `0xffffffff`, and `0x100000005` becomes `5`.
+`nan` and the infinities become `0`. This is the conversion JavaScript's
+bitwise operators use. Aborts the fiber if `other` is not a number.
 
 ```wren
-System.print(12 & 10)    //> 8
-System.print(0xff & 15)  //> 15
+System.print(12 & 10)            //> 8
+System.print(0xff & 15)          //> 15
+System.print(-1 & 255)           //> 255
+System.print(-256 & 0xffff)      //> 65280
+System.print(0x100000005 & 0xff) //> 5
 ```
 
 ### |(other)
@@ -188,23 +192,28 @@ System.print(0xff ^ 0x0f)  //> 240
 ### <<(other)
 
 Shifts this number's bits left by `other` places, after converting both to
-32-bit unsigned integers (as for `&`). Bits shifted past bit 31 are lost, and
-the shift distance wraps at 32, so `1 << 32` is `1`. Aborts the fiber if
-`other` is not a number.
+32-bit unsigned integers (as for `&`). Bits shifted past bit 31 are lost.
+Only the low five bits of the shift distance count, so `1 << 32` is `1` and
+`1 << 33` is `2`, as in JavaScript. Aborts the fiber if `other` is not a
+number.
 
 ```wren
 System.print(1 << 4)   //> 16
 System.print(1 << 31)  //> 2147483648
+System.print(1 << 32)  //> 1
+System.print(-1 << 4)  //> 4294967280
 ```
 
 ### >>(other)
 
 Shifts this number's bits right by `other` places, after converting both to
-32-bit unsigned integers (as for `&`). Zeros shift in from the left. Aborts
-the fiber if `other` is not a number.
+32-bit unsigned integers (as for `&`). Zeros shift in from the left, even
+for a negative number, and only the low five bits of the distance count (as
+for `<<`). Aborts the fiber if `other` is not a number.
 
 ```wren
 System.print(256 >> 4)  //> 16
+System.print(-1 >> 28)  //> 15
 ```
 
 ### abs
@@ -375,8 +384,9 @@ Bitwise NOT. The number is converted to a 32-bit unsigned integer (as for
 `&`) and every bit is flipped.
 
 ```wren
-System.print(~0)  //> 4294967295
-System.print(~5)  //> 4294967290
+System.print(~0)     //> 4294967295
+System.print(~5)     //> 4294967290
+System.print(~(-1))  //> 0
 ```
 
 ### ..(to)

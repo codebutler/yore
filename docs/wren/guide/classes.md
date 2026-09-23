@@ -435,6 +435,11 @@ System.print(Greeter.attributes.self)                   //> {null: {version: [2]
 System.print(Greeter.attributes.methods["hello()"])     //> {null: {command: [null]}}
 ```
 
-A `#!` on the very first line of a script is read as a Unix "shebang" line and
-skipped, so don't start a script with a runtime attribute. Put a comment or a
-blank line above it, as the example does.
+Only a first line starting `#!/` is a Unix "shebang" line (skipped, like
+`#!/usr/bin/env wren`); a runtime attribute on the first line is kept.
+
+```wren
+#!version = 3
+class Tool {}
+System.print(Tool.attributes.self)  //> {null: {version: [3]}}
+```

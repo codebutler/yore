@@ -83,8 +83,8 @@ project.
   `JSON`, …) are taken, and so is a class for each scriptable app (`Text`,
   `Clock`, `Calc`, `Mail`, … — see [App Classes](help://wren:desktop-apps)).
   Pick other names for your own classes.
-- A script whose first line starts with `#!` loses that line: it is read as
-  a shebang. Put a comment or blank line first.
+- A script whose first line starts with `#!/` loses that line: it is read as
+  a shebang, the way a Unix script's `#!/usr/bin/env wren` would be.
 - `import` reaches only the optional modules `random` and `meta`. There is no
   way to import another script file — see
   [Modules and Imports](help://wren:guide:modules).

@@ -111,25 +111,34 @@ System.print(err) //> Expected integer (Num) argument for 'offset'
 
 ### Ensure.positiveNum(v, name)
 
-Aborts unless `v` is a [Num](help://wren:core:Num) that is zero or more. Note
-that zero passes. The message is
+Aborts unless `v` is a [Num](help://wren:core:Num) greater than zero. Zero
+and `nan` don't pass. The message is
 `Expected positive 'Num' argument for '<name>'`.
 
 ```wren
-Ensure.positiveNum(0, "delay")
-var err = Fiber.new { Ensure.positiveNum(-0.5, "delay") }.try()
+Ensure.positiveNum(0.5, "delay")
+var err = Fiber.new { Ensure.positiveNum(0, "delay") }.try()
 System.print(err) //> Expected positive 'Num' argument for 'delay'
+```
+
+For "zero or more", check it yourself:
+
+```wren
+var delay = 0
+if (!(delay is Num) || delay < 0) Ensure.argumentError("delay can't be negative")
 ```
 
 ### Ensure.positiveInt(v, name)
 
-Aborts unless `v` is a whole [Num](help://wren:core:Num) that is zero or
-more. Zero passes. The message is
+Aborts unless `v` is a whole [Num](help://wren:core:Num) greater than zero:
+`1`, `2`, `3` and so on. Zero doesn't pass. The message is
 `Expected positive integer (Num) argument for '<name>'`.
 
 ```wren
+Ensure.positiveInt(3, "count")
 var err = Fiber.new { Ensure.positiveInt(2.5, "count") }.try()
 System.print(err) //> Expected positive integer (Num) argument for 'count'
+System.print(Fiber.new { Ensure.positiveInt(0, "count") }.try()) //> Expected positive integer (Num) argument for 'count'
 ```
 
 ### Ensure.fn(v, arity, name)

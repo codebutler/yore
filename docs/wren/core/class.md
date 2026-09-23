@@ -79,3 +79,20 @@ System.print(attrs.self[null]["author"])      //> [Ada]
 System.print(attrs.self["tags"]["color"])     //> [red]
 System.print(attrs.methods["draw()"][null])   //> {pinned: [null]}
 ```
+
+A key can repeat, and a group can hold several keys:
+
+```wren
+#!tags(color = "red", size = 3, color = "blue")
+class Swatch {
+  #!doc(summary = "makes one", since = 2)
+  static make() {}
+}
+
+var tags = Swatch.attributes.self["tags"]
+System.print(tags["color"])  //> [red, blue]
+System.print(tags["size"])   //> [3]
+var doc = Swatch.attributes.methods["static make()"]["doc"]
+System.print(doc["summary"])  //> [makes one]
+System.print(doc["since"])    //> [2]
+```

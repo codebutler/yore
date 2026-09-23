@@ -1,0 +1,191 @@
+js/apps/wrench/sample-catalog.ts
+  s_fc97920f8ef980::t_ab1a6049adee07 18,24,38,45
+js/wren/stdlib/services.ts
+  s_fc97920f8ef980::t_b3fbda0122f067 7-9,12-13
+js/wrench-runtime/form-model.test.ts
+  s_fc97920f8ef980::t_e6e886d8c29275 687,700
+js/apps/wrench/props.ts
+  s_fc97920f8ef980::t_06b06c83fea645 19-20
+js/wren/index.ts
+  s_fc97920f8ef980::t_d58841ccaf9b4c 79
+js/apps/wrench/samples/analog-clock.wrench
+  s_fc97920f8ef980::t_ce8d6bf2e52602 91
+js/apps/wrench/samples/countdown.wrench
+  s_fc97920f8ef980::t_ce8d6bf2e52602 88
+js/app-registry.ts
+  s_fc97920f8ef980::t_ab1a6049adee07 124
+js/apps/help/wren-store.ts
+  s_fc97920f8ef980::t_ab1a6049adee07 146
+js/apps/help/wren-ref.ts
+  s_fc97920f8ef980::t_ab1a6049adee07 623,625-628
+js/wren/stdlib-files.ts
+  s_fc97920f8ef980::t_b3fbda0122f067 4-5,11
+js/wren/stdlib/date.ts
+  s_fc97920f8ef980::t_317a80453da650 1-36
+docs/wren/index.md
+  s_fc97920f8ef980::t_ab1a6049adee07 74
+js/wren/stdlib/timer.ts
+  s_fc97920f8ef980::t_317a80453da650 1-35
+js/apps/wrench/samples/reaction-test.wrench
+  s_fc97920f8ef980::t_ce8d6bf2e52602 146
+js/font-families.ts
+  s_fc97920f8ef980::t_a2b75ba0b4c3d6 1-18
+js/wrench-runtime/form-model.ts
+  s_fc97920f8ef980::t_a6c2f6fb563e72 248,250,256,264,267-268
+  s_fc97920f8ef980::t_0ce7b96c0d03e9 586-587
+js/wren/types.ts
+  s_fc97920f8ef980::t_d58841ccaf9b4c 1-2,233-243
+js/apps/help/wren-store.test.ts
+  s_fc97920f8ef980::t_ab1a6049adee07 65,111-112,126,144,151-152
+js/apps/wrench/index.ts
+  s_fc97920f8ef980::t_ab1a6049adee07 589
+scripts/build-wren-signatures.mjs
+  s_fc97920f8ef980::t_d08d951dc4069f 14,16-17
+js/wren/stdlib/dialog.host.ts
+  s_fc97920f8ef980::t_8210b8af0c4070 77-80
+  s_fc97920f8ef980::t_7576e63f1ecb6a 158,169
+  s_fc97920f8ef980::t_88243c477689f9 1-76,81-157,159-168,170-174
+js/apps/wrench/samples/resizable-notes.wrench
+  s_fc97920f8ef980::t_ce8d6bf2e52602 512
+js/wrench-runtime/print-view.ts
+  s_fc97920f8ef980::t_0ce7b96c0d03e9 43
+js/apps/wrench/samples/stopwatch.wrench
+  s_fc97920f8ef980::t_ce8d6bf2e52602 117
+js/wrench-runtime/object-model.ts
+  s_fc97920f8ef980::t_b8b92d4dbe3e20 284,286,296-297
+  s_fc97920f8ef980::t_77f82499593566 25-27,41,56,65-67,72-78,370-387,605,607,610-611,613,615-617,620-623,626,628-629,631,633,635-636,639,641,643,645
+  s_fc97920f8ef980::t_a3c9d293bb5241 45,102,938-939
+  s_fc97920f8ef980::t_8210b8af0c4070 306
+js/wren/bindings/dispatch.ts
+  s_fc97920f8ef980::t_54ec62312b8667 40-48,111-114,126-128
+  s_fc97920f8ef980::t_7670a699b4f950 272-273
+js/wrench-runtime/prelude.ts
+  s_fc97920f8ef980::t_34f393dbe0c760 34-37,42-43,95-96,212-213,296,298-322,437-439,451,713-719,966-967
+  s_fc97920f8ef980::t_49159e3fac178c 408-418,452
+  s_fc97920f8ef980::t_b8b92d4dbe3e20 1354
+js/apps/wrench/samples.test.ts
+  s_fc97920f8ef980::t_8210b8af0c4070 125
+  s_fc97920f8ef980::t_cc0684464661c3 25,28,57,70,74-75,77,79,82,91,93,96,100-101,103-105,111,123,129-130,132-134,143,191,238,255-259,319
+js/apps/wrench/store.ts
+  s_fc97920f8ef980::t_0ce7b96c0d03e9 607
+  s_fc97920f8ef980::t_b8b92d4dbe3e20 1303-1304
+js/wrench-runtime/controls/types.ts
+  s_fc97920f8ef980::t_a3c9d293bb5241 118-119,146,186,301,423
+js/wren/bindings/roundtrip.test.ts
+  s_fc97920f8ef980::t_42818bb3f9e82a 132-137,139,149,172,309-310,312
+  s_fc97920f8ef980::t_5b5ff6e36d4f70 26
+js/wren/stdlib/timer.host.ts
+  s_fc97920f8ef980::t_b1346a2941fadb 125-126,130
+  s_fc97920f8ef980::t_8210b8af0c4070 71-72
+  s_fc97920f8ef980::t_3a050806050279 1-70,73-124,127-129,131-133
+js/apps/help/wren-examples.test.ts
+  s_fc97920f8ef980::t_83e9a901faf042 24-26,217-221,223-235,237-241,260-261,287
+  s_fc97920f8ef980::t_8210b8af0c4070 222
+js/apps/wrench/samples/address-book.wrench
+  s_fc97920f8ef980::t_ce8d6bf2e52602 174,438
+js/wrench-runtime/prelude.test.ts
+  s_fc97920f8ef980::t_a86ac7f04e9716 20-22,402-403,418-427,432,435-446,448-449,454,461-469,473
+  s_fc97920f8ef980::t_54db72bbd54f61 68,74-76,470-472
+js/wrench-runtime/print-model.ts
+  s_fc97920f8ef980::t_b1346a2941fadb 16
+  s_fc97920f8ef980::t_06b06c83fea645 11-13,15,149-159,161-165,169-196,198-200
+js/scripting/object-model-doc.ts
+  s_fc97920f8ef980::t_ab1a6049adee07 17,23
+js/wren/bindings/signatures.ts
+  s_fc97920f8ef980::t_90915c73e96738 8,121-129
+  s_fc97920f8ef980::t_7670a699b4f950 109-114,120
+  s_fc97920f8ef980::t_5ca2d91f120377 130-131
+js/wren/local-date.ts
+  s_fc97920f8ef980::t_a2b75ba0b4c3d6 1-32
+js/wren/stdlib/font.wren
+  s_fc97920f8ef980::t_a2b75ba0b4c3d6 1-2,6-38,42-62,64-75
+  s_fc97920f8ef980::t_6f4a0d2cac9375 3-5,39-41,63
+js/wren/stdlib/date.host.ts
+  s_fc97920f8ef980::t_88243c477689f9 1-15
+docs/wren/desktop/font.md
+  s_fc97920f8ef980::t_ec626082f00220 1-106
+docs/wren/SIGNATURES.md
+  s_fc97920f8ef980::t_d08d951dc4069f 82-88
+  s_fc97920f8ef980::t_9185f5a6b0913b 28-81
+js/wren/stdlib/dialog.ts
+  s_fc97920f8ef980::t_317a80453da650 1-53,59-61,63-84
+  s_fc97920f8ef980::t_7576e63f1ecb6a 54-58,62
+js/wren/bindings/bindings.test.ts
+  s_fc97920f8ef980::t_9185f5a6b0913b 76-84
+  s_fc97920f8ef980::t_d08d951dc4069f 10,20-21
+js/apps/wrench/view.ts
+  s_fc97920f8ef980::t_ab1a6049adee07 1534
+js/apps/wrench/samples/print-demo.wrench
+  s_fc97920f8ef980::t_ce8d6bf2e52602 178
+js/wren/stdlib.test.ts
+  s_fc97920f8ef980::t_5ccab9c334f465 195
+js/wrench-runtime/object-model.test.ts
+  s_fc97920f8ef980::t_bd78f6f169c954 32-34,45
+docs/wren/desktop/date.md
+  s_fc97920f8ef980::t_ec626082f00220 1-69
+js/wrench-runtime/model/printer.ts
+  s_fc97920f8ef980::t_06b06c83fea645 1-43
+js/wrench-runtime/test-run.ts
+  s_fc97920f8ef980::t_22115b01b85e55 11,13-16,32,42-46,56,60,62-63,71-72,169,177-204,430-433,446-484,541-544,551-561,564
+  s_fc97920f8ef980::t_f82fe7c25e184a 236-245,258-261,607
+  s_fc97920f8ef980::t_6b4a34a63fcf15 64-70,540,545-550
+  s_fc97920f8ef980::t_8210b8af0c4070 34
+js/apps/wrench/samples/hello.wrench
+  s_fc97920f8ef980::t_ce8d6bf2e52602 120
+js/wrench-runtime/runtime.ts
+  s_fc97920f8ef980::t_49159e3fac178c 22-24,87,91,93-97,111,175-176,179-184,378,518,548-549,601,692-693,916,953-954,960-971,1000-1005,1248-1254,1256-1288,1290-1291,1293-1327,1428,2010,2493-2499
+  s_fc97920f8ef980::t_0ce7b96c0d03e9 1925
+js/wren/bindings/define.ts
+  s_fc97920f8ef980::t_7670a699b4f950 6-7,97-101,104-105,112-114,171-175,177-186,191,196,259-263,278-280,282-286,294-301,304-309,315,317,319
+js/wren/stdlib.ts
+  s_fc97920f8ef980::t_8210b8af0c4070 289-298,300
+  s_fc97920f8ef980::t_038b04780b63b5 14-18,43-46,284-287,303-306
+  s_fc97920f8ef980::t_d58841ccaf9b4c 62-63,280,282-283,288
+js/wren/dialog-bodies.ts
+  s_fc97920f8ef980::t_a2b75ba0b4c3d6 1-17,19-72
+  s_fc97920f8ef980::t_88243c477689f9 18
+js/wren/test-vm.ts
+  s_fc97920f8ef980::t_806e03284d272a 11
+  s_fc97920f8ef980::t_d58841ccaf9b4c 52,63
+js/wren/stdlib/font.ts
+  s_fc97920f8ef980::t_317a80453da650 1-20
+js/apps/wrench/samples/minesweeper.wrench
+  s_fc97920f8ef980::t_ce8d6bf2e52602 242
+docs/wren/desktop/dialog.md
+  s_fc97920f8ef980::t_1ff673ee1be41f 4-6,20-27,32,39,41-42,46,63-70,74-75,86,88-90,95-199,201-211
+  s_fc97920f8ef980::t_ec626082f00220 200
+docs/wren/desktop/timerhandle.md
+  s_fc97920f8ef980::t_ec626082f00220 1-51
+docs/wren/desktop/timer.md
+  s_fc97920f8ef980::t_6745479c51e708 8-10,44-46,48
+  s_fc97920f8ef980::t_ec626082f00220 1-7,11-43,47,49
+js/wrench-runtime/print-model.test.ts
+  s_fc97920f8ef980::t_4f592d8d816059 62-67
+  s_fc97920f8ef980::t_a86ac7f04e9716 4,27-32,35-61,68,71-80,84-93
+js/wren/bindings/lint.ts
+  s_fc97920f8ef980::t_90915c73e96738 149-153
+js/wrench-runtime/project-model.test.ts
+  s_fc97920f8ef980::t_a6c2f6fb563e72 134
+js/wrench-runtime/run-view.ts
+  s_fc97920f8ef980::t_0ce7b96c0d03e9 13,338
+js/wren/bindings/emit-wren.ts
+  s_fc97920f8ef980::t_7670a699b4f950 357-367,427
+js/wrench-runtime/edit-continue.test.ts
+  s_fc97920f8ef980::t_6f7b608f46be26 18,37,62
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "e3beff02e95d188c41e4f6d12e27839832efc6c1",
+  "prompts": {},
+  "sessions": {
+    "s_fc97920f8ef980": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6fec5add-2959-454c-a0ff-5825a9a07c7f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

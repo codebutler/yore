@@ -7,7 +7,7 @@ import {
   listPageSize,
   listViewportHeight,
 } from "../list-navigation.ts";
-import { root, signal } from "../reactive.ts";
+import { type ReadSignal, effect, root, signal, untrack } from "../reactive.ts";
 import { Box } from "./box.ts";
 import { Icon } from "./icon.ts";
 import { Input } from "./input.ts";
@@ -48,11 +48,34 @@ export interface TreeNode {
 }
 
 /** Where a sibling reorder drop lands: under `parent` (null = the top
- *  level) at `index` among that parent's children once `id` is taken out. */
+ *  level) at `index` among that parent's children once every moving row is
+ *  taken out. `id` is the row the drag started on; `ids` is the block that
+ *  moves with it, in tree order — just `[id]` unless a multi-select tree
+ *  dragged a selected row, when it is the selected siblings of that row. */
 export interface TreeReorder {
   readonly id: string;
+  readonly ids: readonly string[];
   readonly parent: string | null;
   readonly index: number;
+}
+
+/** A multi-select tree's proposed selection (`multiSelect()`). `values` keeps
+ *  the order the rows were picked in: rows already selected stay where they
+ *  were and new ones are appended (a range runs from the anchor toward the
+ *  focus). `focus` is the row the gesture acted on; `anchor` is where the
+ *  next Shift range starts. The tree shows what `values()` says, so an app
+ *  that refuses or rewrites a proposal simply writes back something else. */
+export interface TreeSelection {
+  readonly values: readonly string[];
+  readonly focus: string;
+  readonly anchor: string;
+}
+
+/** How a row press asks to change a multi-selection: `toggle` is Ctrl/Cmd,
+ *  `range` is Shift. A single-select tree ignores both. */
+interface TreePressModifiers {
+  readonly toggle: boolean;
+  readonly range: boolean;
 }
 
 export function treeBranchIds(nodes: readonly TreeNode[]): string[] {
@@ -66,15 +89,16 @@ export function treeBranchIds(nodes: readonly TreeNode[]): string[] {
 
 type TreeDropTarget = string | null | undefined;
 type TreeInsertion = { row: string; edge: "before" | "after" } & TreeReorder;
+const NO_KEY_MODIFIERS = { shift: false, alt: false, ctrl: false, meta: false } as const;
 type KeyNavigationSample = Parameters<typeof listNavigationKey>[0];
 type TreeContext = { kind: "branch" | "leaf" | "root"; id: string; x: number; y: number };
 
 interface TreeRowActions {
-  select(id: string): WidgetEventResponse;
+  select(id: string, modifiers: TreePressModifiers): WidgetEventResponse;
   toggle(id: string): WidgetEventResponse | void;
   context(id: string, event: ContextPressSample): WidgetEventResponse;
   drag(id: string, event: DragSample): WidgetEventResponse | void;
-  activate(id: string): WidgetEventResponse | void;
+  activate(id: string, modifiers: TreePressModifiers): WidgetEventResponse | void;
   rowToggle(id: string, toggle: string, on: boolean): WidgetEventResponse;
 }
 
@@ -91,6 +115,8 @@ class TreeRow extends Box {
   readonly #tools = new Box().flexRow().gap(2).flexNone().hidden();
   readonly #selected = signal(false);
   #toolsKey = "";
+  #ring = false;
+  #drop: boolean | "before" | "after" = false;
   #rename: Input | null = null;
   #node: TreeNode;
 
@@ -110,11 +136,15 @@ class TreeRow extends Box {
       // One press handler: a consumed press stops the widget's other handlers,
       // so the second click of a double-click is routed here.
       .onClick((event) => {
+        const modifiers = {
+          toggle: event.modifiers.ctrl || event.modifiers.meta,
+          range: event.modifiers.shift,
+        };
         if (event.clickCount === 2) {
-          const activated = this.actions.activate(this.#node.id);
+          const activated = this.actions.activate(this.#node.id, modifiers);
           if (activated) return activated;
         }
-        return this.actions.select(this.#node.id);
+        return this.actions.select(this.#node.id, modifiers);
       })
       .onContextPress((event) => this.actions.context(this.#node.id, event))
       .onDrag((event) => this.actions.drag(this.#node.id, event));
@@ -228,9 +258,31 @@ class TreeRow extends Box {
     input.focus().setTextSelection({ start: 0, end: original.length });
   }
 
+  /** The focus ring of a multi-select tree's focus row (the tree itself
+   *  draws none then: the row is the indicator). */
+  ring(on: boolean): void {
+    if (on === this.#ring) return;
+    this.#ring = on;
+    this.#repaint();
+  }
+
   dropTarget(value: boolean | "before" | "after"): void {
+    if (value === this.#drop) return;
+    this.#drop = value;
+    this.#repaint();
+  }
+
+  /** Ring and drop feedback share the row's outline/shadow paint; a drop
+   *  target's solid outline wins over the ring while it shows. */
+  #repaint(): void {
+    const value = this.#drop;
     this.paint({
-      outline: value === true ? { width: 1, color: accentColor(0.85), offset: -1 } : undefined,
+      outline:
+        value === true
+          ? { width: 1, color: accentColor(0.85), offset: -1 }
+          : this.#ring
+            ? { width: 1, color: accentColor(0.55), offset: -1, pattern: "dashed" }
+            : undefined,
       // An insertion line on the edge the drop lands against, drawn inside
       // the row so nothing shifts.
       shadow:
@@ -251,10 +303,22 @@ class TreeRow extends Box {
 export class Tree extends Widget {
   #nodes: readonly TreeNode[] = [];
   #expanded = new Set<string>();
+  /** The selected row; in multi-select mode, the focus row (the cursor the
+   *  keys move and the ring marks) — the selection is `#values` then. */
   #selected: string | null = null;
+  #multi = false;
+  #values: readonly string[] = [];
+  #valueSet: ReadonlySet<string> = new Set();
+  #anchor: string | null = null;
+  #focused = false;
+  /** The last proposal reported, until the app's answer arrives through
+   *  `values()`: an answer that matches it keeps the focus where the gesture
+   *  put it (a Ctrl-click that deselects the focus row). */
+  #proposed: readonly string[] | null = null;
   #dndEnabled = false;
   #reorder: ((move: TreeReorder) => boolean) | null = null;
   #dragId: string | null = null;
+  #dragIds: readonly string[] = [];
   #rows = new Map<string, TreeRow>();
   #visibleRows: TreeRow[] = [];
   #selectCallbacks: Array<(id: string, kind: "branch" | "leaf") => void> = [];
@@ -265,6 +329,7 @@ export class Tree extends Widget {
   #renameCallbacks: Array<(id: string, name: string) => void> = [];
   #rowToggleCallbacks: Array<(id: string, toggle: string, on: boolean) => void> = [];
   #reorderCallbacks: Array<(move: TreeReorder) => void> = [];
+  #selectionCallbacks: Array<(selection: TreeSelection) => void> = [];
 
   constructor() {
     super("tree", "scroll-region");
@@ -297,7 +362,13 @@ export class Tree extends Widget {
         const { shift, alt, ctrl, meta } = event.modifiers;
         if (event.key === "F2" && !shift && !alt && !ctrl && !meta && this.#selected !== null)
           return this.beginRename(this.#selected) ? { type: "consume" } : undefined;
+        if (this.#multi && this.#navigateMulti(event)) return { type: "consume" };
         return this.#navigate(event) ? { type: "consume" } : undefined;
+      })
+      .onFocusEvent((event) => {
+        if (event.id !== this.id) return;
+        this.#focused = event.focused;
+        this.#paintRing();
       });
     this.own(() => {
       for (const row of this.#rows.values()) row.dispose();
@@ -325,6 +396,63 @@ export class Tree extends Widget {
     // under a branch the refresh just closed. Anchor the keyboard there
     // without reporting a selection.
     this.#keepSelectionVisible();
+    return this;
+  }
+
+  /** Opt in to multi-select (single-select is the default). The selection is
+   *  the app's: show it with `values()`/`bindValues()` and take proposals from
+   *  `onSelectionChange` — a click selects one row, Ctrl/Cmd-click toggles
+   *  one, Shift-click selects the visible range from the anchor (Ctrl/Cmd +
+   *  Shift adds it); Shift+arrows/Home/End/PageUp/PageDown extend the range,
+   *  Ctrl/Cmd+arrows move the focus row alone, Space toggles it. `onSelect`
+   *  is not reported, and Enter is left to `onKeys` and the window. A
+   *  sortable drag of a selected row moves its selected siblings with it. */
+  multiSelect(): this {
+    this.#multi = true;
+    // The focus row carries the ring; the tree's own would double it.
+    this.semantics({ multiselectable: true }).focusStyle((style) =>
+      style.outline(transparentColor(), 1, -1, "dashed"),
+    );
+    this.#render();
+    return this;
+  }
+
+  /** The multi-selection to show (ids that are not in the tree are ignored).
+   *  When it changes from outside the tree — the app selected something
+   *  itself — and no longer holds the focus row, the focus and anchor move
+   *  to its last id so the next key continues from there. */
+  values(ids: readonly string[]): this {
+    const proposed = this.#proposed;
+    this.#proposed = null;
+    const same = ids.length === this.#values.length && ids.every((id, i) => id === this.#values[i]);
+    if (same) return this;
+    this.#values = ids;
+    this.#valueSet = new Set(ids);
+    const answered =
+      proposed !== null &&
+      proposed.length === ids.length &&
+      proposed.every((id) => this.#valueSet.has(id));
+    const last = ids.at(-1);
+    if (!answered && last !== undefined && !this.#valueSet.has(this.#selected ?? "")) {
+      this.#selected = last;
+      this.#anchor = last;
+    }
+    this.#render();
+    this.#keepSelectionVisible();
+    return this;
+  }
+
+  bindValues(source: ReadSignal<readonly string[]>): this {
+    return this.own(
+      effect(() => {
+        const ids = source.get();
+        untrack(() => this.values(ids));
+      }),
+    );
+  }
+
+  onSelectionChange(callback: (selection: TreeSelection) => void): this {
+    this.#selectionCallbacks.push(callback);
     return this;
   }
 
@@ -454,14 +582,20 @@ export class Tree extends Widget {
           // The press is consumed, so the browser will not focus the tree;
           // a click puts the keys here (SelectList's rule) so the arrows
           // that follow walk the tree instead of reaching the window.
-          select: (id) => {
+          select: (id, modifiers) => {
             this.focus();
-            return this.#selectRow(id);
+            return this.#multi ? this.#pressMulti(id, modifiers) : this.#selectRow(id);
           },
           toggle: (id) => this.#toggleTwisty(id),
           context: (id, event) => this.#contextRow(id, event),
           drag: (id, event) => this.#dragRow(id, event),
-          activate: (id) => (this.beginRename(id) ? { type: "consume" } : undefined),
+          // A modified double-click is two selection gestures, not a rename.
+          activate: (id, modifiers) =>
+            this.#multi && (modifiers.toggle || modifiers.range)
+              ? undefined
+              : this.beginRename(id)
+                ? { type: "consume" }
+                : undefined,
           rowToggle: (id, toggle, on) => {
             for (const callback of this.#rowToggleCallbacks) callback(id, toggle, on);
             return { type: "consume" };
@@ -473,9 +607,10 @@ export class Tree extends Widget {
         node,
         depth,
         open,
-        node.id === this.#selected,
+        this.#multi ? this.#valueSet.has(node.id) : node.id === this.#selected,
         this.#dndEnabled || this.#reorder !== null,
       );
+      row.ring(this.#ringOn(node.id));
       rows.push(row);
       if (open && node.children) this.#renderNodes(node.children, depth + 1, rows);
     }
@@ -500,11 +635,15 @@ export class Tree extends Widget {
         this.#visibleRows[listNavigationIndex(key, index, this.#visibleRows.length, page)];
       // A clamped press at either end re-selects nothing (no duplicate
       // onSelect: Help would push history, Filer would re-navigate).
-      if (next && next.nodeId !== this.#selected) this.#keyboardSelect(next.nodeId);
+      if (next && (next.nodeId !== this.#selected || this.#collapsesSelection(next.nodeId)))
+        this.#keyboardSelect(next.nodeId);
       return true;
     }
     if (shift || alt || ctrl || meta) return false;
     if (event.key === "Enter") {
+      // Multi-select leaves Enter to the app: acting on a whole selection is
+      // its call, and a click's select-one would throw the selection away.
+      if (this.#multi) return false;
       if (!selected || index < 0) return false;
       this.#selectRow(selected.id);
       this.#reveal(selected.id);
@@ -526,12 +665,108 @@ export class Tree extends Widget {
     return true;
   }
 
+  // ── Multi-select ─────────────────────────────────────────────────────────
+
+  #ringOn(id: string): boolean {
+    return this.#multi && this.#focused && id === this.#selected;
+  }
+
+  #paintRing(): void {
+    for (const [id, row] of this.#rows) row.ring(this.#ringOn(id));
+  }
+
+  /** Visible rows from `from` to `to` inclusive, in that direction; just
+   *  `[to]` when `from` is not on screen. */
+  #range(from: string, to: string): string[] {
+    const ids = this.#visibleRows.map((row) => row.nodeId);
+    const a = ids.indexOf(from);
+    const b = ids.indexOf(to);
+    if (a < 0 || b < 0) return [to];
+    return a <= b ? ids.slice(a, b + 1) : ids.slice(b, a + 1).reverse();
+  }
+
+  /** Report a proposal and move the focus/anchor. The rows repaint when the
+   *  app answers through `values()`. */
+  #propose(values: readonly string[], focus: string, anchor: string): void {
+    this.#selected = focus;
+    this.#anchor = anchor;
+    this.#paintRing();
+    this.#reveal(focus);
+    this.#proposed = values;
+    const selection: TreeSelection = { values, focus, anchor };
+    for (const callback of this.#selectionCallbacks) callback(selection);
+  }
+
+  #extend(focus: string, add: boolean): void {
+    const anchor = this.#anchor ?? this.#selected ?? focus;
+    const range = this.#range(anchor, focus);
+    const values = add
+      ? [...this.#values, ...range.filter((id) => !this.#valueSet.has(id))]
+      : range;
+    this.#propose(values, focus, anchor);
+  }
+
+  #toggleValue(id: string): void {
+    const values = this.#valueSet.has(id)
+      ? this.#values.filter((value) => value !== id)
+      : [...this.#values, id];
+    this.#propose(values, id, id);
+  }
+
+  #pressMulti(id: string, modifiers: TreePressModifiers): WidgetEventResponse {
+    const node = this.#find(id);
+    if (!node) return { type: "consume" };
+    if (modifiers.range) this.#extend(id, modifiers.toggle);
+    else if (modifiers.toggle) this.#toggleValue(id);
+    else {
+      this.#propose([id], id, id);
+      // A plain click opens a branch, as in single-select.
+      if (node.children && !this.#expanded.has(id)) this.#toggle(node);
+    }
+    return { type: "consume" };
+  }
+
+  /** The keys that differ from single-select: Shift+navigation extends the
+   *  range, Ctrl/Cmd+navigation moves the focus row alone, Space toggles it.
+   *  Plain navigation falls through to `#navigate`, which selects one row. */
+  #navigateMulti(event: KeyNavigationSample): boolean {
+    const { shift, alt, ctrl, meta } = event.modifiers;
+    if (alt) return false;
+    const mod = ctrl || meta;
+    if (event.key === " " && !shift) {
+      if (this.#selected !== null && this.#visibleRows.some((r) => r.nodeId === this.#selected))
+        this.#toggleValue(this.#selected);
+      return true;
+    }
+    if (!shift && !mod) return false;
+    const key = listNavigationKey({ key: event.key, modifiers: NO_KEY_MODIFIERS });
+    if (!key) return false;
+    const index = this.#visibleRows.findIndex((row) => row.nodeId === this.#selected);
+    const page =
+      key === "PageUp" || key === "PageDown"
+        ? listPageSize(listViewportHeight(this), this.#visibleRows[0]?.measure().height ?? 0)
+        : 1;
+    const next = this.#visibleRows[listNavigationIndex(key, index, this.#visibleRows.length, page)];
+    if (!next) return true;
+    if (shift) this.#extend(next.nodeId, false);
+    else {
+      this.#selected = next.nodeId;
+      this.#paintRing();
+      this.#reveal(next.nodeId);
+    }
+    return true;
+  }
+
   /** Select from the keyboard: the same value + onSelect a click reports,
    *  without the click's expand-on-select, so walking past a collapsed branch
    *  does not open it. */
   #keyboardSelect(id: string): void {
     const node = this.#find(id);
     if (!node) return;
+    if (this.#multi) {
+      this.#propose([id], id, id);
+      return;
+    }
     this.value(id);
     for (const callback of this.#selectCallbacks)
       callback(id, node.children !== undefined ? "branch" : "leaf");
@@ -562,6 +797,12 @@ export class Tree extends Widget {
       }
       cursor = parent.id;
     }
+  }
+
+  /** Whether selecting `id` alone changes a multi-selection (a plain arrow
+   *  clamped at an end still collapses a range to its focus row). */
+  #collapsesSelection(id: string): boolean {
+    return this.#multi && !(this.#values.length === 1 && this.#values[0] === id);
   }
 
   #reveal(id: string): void {
@@ -664,6 +905,7 @@ export class Tree extends Widget {
     if (this.#renaming()) return;
     if (event.phase === "start") {
       this.#dragId = id;
+      this.#dragIds = this.#dragBlock(id);
       this.#showInsertion(null);
       return { type: "prevent-default" };
     }
@@ -674,7 +916,7 @@ export class Tree extends Widget {
       return { type: "prevent-default" };
     }
     if (Math.hypot(event.deltaX, event.deltaY) < 4) return { type: "prevent-default" };
-    const insertion = this.#insertionAt(id, event.clientX, event.clientY);
+    const insertion = this.#insertionAt(id, this.#dragIds, event.clientX, event.clientY);
     if (event.phase === "move") {
       this.#showInsertion(insertion);
       return { type: "prevent-default" };
@@ -684,6 +926,7 @@ export class Tree extends Widget {
     if (insertion) {
       const move: TreeReorder = {
         id: insertion.id,
+        ids: insertion.ids,
         parent: insertion.parent,
         index: insertion.index,
       };
@@ -692,17 +935,28 @@ export class Tree extends Widget {
     return { type: "consume" };
   }
 
-  /** The landing for `id` under the pointer: before/after the hovered row
-   *  among its siblings, or first inside an open branch. Null outside the
-   *  tree, inside the dragged subtree, for a no-op, or when vetoed. */
-  #insertionAt(id: string, x: number, y: number): TreeInsertion | null {
+  /** What a drag from `id` moves: the row alone, or — when it is part of a
+   *  multi-selection — the selected rows that share its parent, in tree
+   *  order. Selected rows under other parents stay where they are. */
+  #dragBlock(id: string): readonly string[] {
+    if (!this.#multi || !this.#valueSet.has(id)) return [id];
+    return this.#siblings(this.#parentOf(id)?.id ?? null)
+      .filter((sibling) => this.#valueSet.has(sibling.id))
+      .map((sibling) => sibling.id);
+  }
+
+  /** The landing for the block `ids` (dragged from `id`) under the pointer:
+   *  before/after the hovered row among its siblings, or first inside an open
+   *  branch. Null outside the tree, inside a dragged subtree, for a no-op, or
+   *  when vetoed. */
+  #insertionAt(id: string, ids: readonly string[], x: number, y: number): TreeInsertion | null {
     const root = this.measure();
     if (x < root.left || x > root.right || y < root.top || y > root.bottom) return null;
     for (const row of this.#visibleRows) {
       const bounds = row.measure();
       if (y < bounds.top || y > bounds.bottom) continue;
       const node = this.#find(row.nodeId);
-      if (!node || this.#isWithin(node.id, id)) return null;
+      if (!node || ids.some((dragged) => this.#isWithin(node.id, dragged))) return null;
       const lower = y > bounds.top + bounds.height / 2;
       let parent: string | null;
       let slot: number;
@@ -714,12 +968,18 @@ export class Tree extends Widget {
         const siblings = this.#siblings(parent);
         slot = siblings.findIndex((sibling) => sibling.id === node.id) + (lower ? 1 : 0);
       }
-      // Count the slot among the siblings once the dragged row is out.
+      // Count the slot among the siblings once the dragged rows are out.
+      const moving = new Set(ids);
       const siblings = this.#siblings(parent);
-      const from = siblings.findIndex((sibling) => sibling.id === id);
-      const index = from >= 0 && from < slot ? slot - 1 : slot;
-      if (from >= 0 && index === from) return null;
-      const move: TreeReorder = { id, parent, index };
+      const index = slot - siblings.slice(0, slot).filter((s) => moving.has(s.id)).length;
+      const rest = siblings.filter((sibling) => !moving.has(sibling.id));
+      const block = siblings.filter((sibling) => moving.has(sibling.id));
+      // Landing among its own siblings exactly where the block already is.
+      if (block.length === ids.length) {
+        const after = [...rest.slice(0, index), ...block, ...rest.slice(index)];
+        if (after.every((sibling, i) => sibling === siblings[i])) return null;
+      }
+      const move: TreeReorder = { id, ids, parent, index };
       if (!this.#reorder?.(move)) return null;
       return { ...move, row: node.id, edge: lower ? "after" : "before" };
     }

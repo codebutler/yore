@@ -1359,6 +1359,8 @@ export interface SemanticsState {
   readonly pressed?: boolean;
   readonly checked?: boolean;
   readonly selected?: boolean;
+  /** A tree/listbox/grid whose rows select as a set (`aria-selected` each). */
+  readonly multiselectable?: boolean;
   readonly current?: boolean;
   readonly hidden?: boolean;
   readonly capturesInput?: boolean;

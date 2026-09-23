@@ -27,6 +27,10 @@ export interface KeyInput {
   consume(): void;
 }
 
+/** Context selected with the initial key-down route. Later samples retain this
+ * value even if the browser focus/path changes before repeat or key-up. */
+export type KeyInputContext = Readonly<Pick<KeyInput, "inText" | "inLocalControl">>;
+
 /** Closed disposition for one keyboard sample. */
 export interface KeyDispatchResult {
   readonly nativeDefault: "allow" | "suppress";
@@ -48,6 +52,17 @@ export interface KeySequenceIdentity {
   readonly key: string;
   readonly keyCode: number;
   readonly location: number;
+}
+
+/** Stable physical sequence key shared by ingress admission and UiKeyboard. */
+export function keySequenceKey(
+  event: Pick<KeyInput, "code" | "key" | "keyCode" | "location">,
+): string {
+  return JSON.stringify(
+    event.code
+      ? ["code", event.code, event.location]
+      : ["fallback", event.key, event.keyCode, event.location],
+  );
 }
 export interface KeySequenceRoute {
   deliver(event: KeyInput): boolean | void;

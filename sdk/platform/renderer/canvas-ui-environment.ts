@@ -5,6 +5,7 @@ import { WINDOW_TYPOGRAPHY } from "../font-assets.ts";
 import type { NativeFontAssets } from "../font-assets.ts";
 import type { TypographyState } from "./types.ts";
 import { createBrowserUiServices } from "./browser-ui-services.ts";
+import type { BrowserKeyboardComposition } from "./browser-keyboard-composition.ts";
 import { cssCursor } from "./css-cursor.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer, type SkiaTarget, type SkiaTree } from "./skia-renderer.ts";
@@ -27,6 +28,7 @@ export function createCanvasUiEnvironment(
   options: {
     readonly kit: CanvasKit;
     readonly fonts: NativeFontAssets<NonNullable<TypographyState["family"]>>;
+    readonly keyboard: BrowserKeyboardComposition;
     readonly presentation?: "auto" | "software";
   },
 ): UiEnvironment {
@@ -80,41 +82,35 @@ export function createCanvasUiEnvironment(
       canvas.style.setProperty("outline-style", previousOutlineStyle, previousOutlinePriority);
     else canvas.style.removeProperty("outline-style");
   };
-  const browser = createBrowserUiServices(canvas, {
-    fonts: {
-      ready: async (families) => {
-        for (const family of families)
-          if (!options.fonts.stacks[family])
-            throw new Error(`Canvas font is unavailable: ${family}`);
+  const keyboard = options.keyboard.bindLocal(canvas, () => ({
+    // Editable widgets are not supported by this initial presentation host.
+    inText: false,
+    inLocalControl:
+      tree?.focus !== null &&
+      tree?.focus !== undefined &&
+      tree.scene.has(tree.focus) &&
+      tree.scene.get(tree.focus).state.interactions.keyboard === true,
+  }));
+  let browser: ReturnType<typeof createBrowserUiServices>;
+  try {
+    browser = createBrowserUiServices(canvas, {
+      keyboard,
+      fonts: {
+        ready: async (families) => {
+          for (const family of families)
+            if (!options.fonts.stacks[family])
+              throw new Error(`Canvas font is unavailable: ${family}`);
+        },
       },
-    },
-    keyInput: (event, kind) => ({
-      kind,
-      key: event.key,
-      code: event.code,
-      keyCode: event.keyCode,
-      location: event.location,
-      repeat: event.repeat,
-      shift: event.shiftKey,
-      ctrl: event.ctrlKey,
-      alt: event.altKey,
-      meta: event.metaKey,
-      // Editable widgets are not supported by this initial presentation host.
-      inText: false,
-      inLocalControl:
-        tree?.focus !== null &&
-        tree?.focus !== undefined &&
-        tree.scene.has(tree.focus) &&
-        tree.scene.get(tree.focus).state.interactions.keyboard === true,
-      composing: event.isComposing,
-      preventDefault: () => event.preventDefault(),
-      stopPropagation: () => event.stopPropagation(),
-      consume: () => {
-        event.preventDefault();
-        event.stopPropagation();
-      },
-    }),
-  });
+    });
+  } catch (error) {
+    try {
+      keyboard.dispose();
+    } catch (cleanupError) {
+      throw new AggregateError([error, cleanupError], "Canvas UI environment construction failed");
+    }
+    throw error;
+  }
   const palette = { ...browser.services.preferences.read().palette };
   const invalidate = () => {
     syncPointerCursor();
@@ -362,9 +358,17 @@ export function createCanvasUiEnvironment(
   const release = () => {
     if (disposed) return;
     disposed = true;
-    syncPointerCursor();
-    syncFocusOutline();
-    cancelFrame?.();
+    const failures: unknown[] = [];
+    const attempt = (operation: () => void) => {
+      try {
+        operation();
+      } catch (error) {
+        failures.push(error);
+      }
+    };
+    attempt(syncPointerCursor);
+    attempt(syncFocusOutline);
+    if (cancelFrame) attempt(cancelFrame);
     cancelFrame = null;
     for (const type of [
       "pointerdown",
@@ -373,21 +377,32 @@ export function createCanvasUiEnvironment(
       "pointercancel",
       "lostpointercapture",
     ] as const)
-      canvas.removeEventListener(type, pointer);
-    canvas.removeEventListener("pointerleave", pointerLeave);
-    canvas.removeEventListener("wheel", wheel);
-    canvas.removeEventListener("blur", blur);
-    canvas.removeEventListener("focus", focus);
-    for (const id of captures) if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+      attempt(() => canvas.removeEventListener(type, pointer));
+    attempt(() => canvas.removeEventListener("pointerleave", pointerLeave));
+    attempt(() => canvas.removeEventListener("wheel", wheel));
+    attempt(() => canvas.removeEventListener("blur", blur));
+    attempt(() => canvas.removeEventListener("focus", focus));
+    for (const id of captures)
+      attempt(() => {
+        if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+      });
     captures.clear();
-    canvas.style.touchAction = previousTouchAction;
-    presentation?.dispose();
+    attempt(() => {
+      canvas.style.touchAction = previousTouchAction;
+    });
+    const ownedPresentation = presentation;
     presentation = null;
+    if (ownedPresentation) attempt(() => ownedPresentation.dispose());
     surface = null;
-    text.dispose();
-    browser.dispose();
-    if (previousTabIndex === null) canvas.removeAttribute("tabindex");
-    else canvas.setAttribute("tabindex", previousTabIndex);
+    attempt(() => text.dispose());
+    attempt(browser.dispose);
+    attempt(() => {
+      if (previousTabIndex === null) canvas.removeAttribute("tabindex");
+      else canvas.setAttribute("tabindex", previousTabIndex);
+    });
+    if (failures.length === 1) throw failures[0];
+    if (failures.length > 1)
+      throw new AggregateError(failures, "Canvas UI environment disposal failed");
   };
   const environment = new UiEnvironment(
     browser.services,

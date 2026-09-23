@@ -7,12 +7,14 @@ import type {
   KeyDispatchInitialPlan,
   KeyHandler,
   KeyInput,
+  KeyInputContext,
   KeySequenceCancellationReason,
   KeySequenceIdentity,
   KeySequenceRoute,
   KeySequenceRouteFactory,
   KeySequenceRouteLease,
 } from "./keyboard.ts";
+import { keySequenceKey } from "./keyboard.ts";
 
 interface RegistrationLane {
   readonly name: string;
@@ -42,6 +44,7 @@ type SequenceState = "provisional" | "routable" | "terminal" | "cancelled" | "re
 interface KeySequence {
   readonly routeKey: string;
   readonly identity: KeySequenceIdentity;
+  readonly context: KeyInputContext;
   readonly routes: RouteRecord[];
   state: SequenceState;
   retirementReason?: KeySequenceCancellationReason;
@@ -61,13 +64,6 @@ const disposition = (suppressed: boolean, stopped: boolean): KeyDispatchResult =
   });
 
 const ignored = (): KeyDispatchResult => disposition(false, false);
-
-const sequenceKey = (event: KeyInput): string =>
-  JSON.stringify(
-    event.code
-      ? ["code", event.code, event.location]
-      : ["fallback", event.key, event.keyCode, event.location],
-  );
 
 const aggregate = (primary: unknown, cleanup: readonly unknown[], message: string): never => {
   if (cleanup.length === 0) throw primary;
@@ -128,7 +124,7 @@ export class UiKeyboard {
   dispatch(event: KeyInput, initial?: KeyDispatchInitialPlan): KeyDispatchResult {
     const lanes = initial ? this.#initialLanes(event, initial) : [this.#defaultLane];
     if (this.#disposed) return ignored();
-    const key = sequenceKey(event);
+    const key = keySequenceKey(event);
     if (event.kind === "up") return this.#finish(key, event);
     if (event.repeat) return this.#repeat(key, event);
     return this.#begin(key, event, lanes);
@@ -200,6 +196,10 @@ export class UiKeyboard {
         keyCode: event.keyCode,
         location: event.location,
       }),
+      context: Object.freeze({
+        inText: event.inText,
+        inLocalControl: event.inLocalControl,
+      }),
       routes: [],
       state: "provisional",
     };
@@ -227,7 +227,7 @@ export class UiKeyboard {
         ),
       ),
     );
-    const state = this.#sample(event);
+    const state = this.#sample(event, sequence.context);
     try {
       for (const registration of snapshot) {
         if (!this.#current(sequence)) break;
@@ -285,7 +285,7 @@ export class UiKeyboard {
   #repeat(key: string, event: KeyInput): KeyDispatchResult {
     const sequence = this.#routes.get(key);
     if (!sequence || !this.#current(sequence)) return ignored();
-    const state = this.#sample(event);
+    const state = this.#sample(event, sequence.context);
     const snapshot = Object.freeze([...sequence.routes]);
     try {
       for (const record of snapshot) {
@@ -311,7 +311,7 @@ export class UiKeyboard {
     sequence.state = "terminal";
     sequence.retirementReason = "terminal-blocked";
 
-    const state = this.#sample(event);
+    const state = this.#sample(event, sequence.context);
     const snapshot = Object.freeze([...sequence.routes]);
     try {
       for (let index = 0; index < snapshot.length; index += 1) {
@@ -347,7 +347,10 @@ export class UiKeyboard {
     return handled;
   }
 
-  #sample(event: KeyInput): {
+  #sample(
+    event: KeyInput,
+    context: KeyInputContext,
+  ): {
     readonly sample: KeyInput;
     stopped(): boolean;
     result(): KeyDispatchResult;
@@ -357,6 +360,7 @@ export class UiKeyboard {
     let stopped = false;
     const sample: KeyInput = Object.freeze({
       ...event,
+      ...context,
       preventDefault: () => {
         suppressed = true;
         event.preventDefault();

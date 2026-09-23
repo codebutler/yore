@@ -14,6 +14,10 @@ import { SkiaPainter, resolveThemeColor, type ThemePalette } from "./skia-painte
 import { SceneLayout, type SceneLayoutEnvironment } from "./scene-layout.ts";
 import { RetainedScene } from "./retained-scene.ts";
 import { windowFrameNode as frameOf } from "../../gui/internal/window-frame/frame-node.ts";
+import { WindowFramePreview } from "../../gui/widgets/window-frame-preview.ts";
+import { signal } from "../../gui/reactive.ts";
+import { FRAME_RESIZE_GRIP_MARKS } from "./frame-defaults.ts";
+import type { RenderSnapshot, WidgetId } from "./types.ts";
 
 const kit = await init({
   locateFile: (name) =>
@@ -387,4 +391,102 @@ test("theme mixing preserves premultiplied alpha and inherited colors", () => {
       inherited,
     ),
   ).toEqual({ rgb: [255, 255, 255], opacity: 0.5 });
+});
+
+test("every window-resize part paints the shared grip marks, in the scheme's colour", () => {
+  const text = new SkiaText(kit, { ui: face, mono: face });
+  const environment: SceneLayoutEnvironment = {
+    metrics: {
+      viewportWidth: 160,
+      viewportHeight: 120,
+      containingWidth: 160,
+      containingHeight: 120,
+      fontSize: 14,
+      characterWidth: 7,
+      safeArea: { top: 0, left: 0, bottom: 0, right: 0 },
+    },
+    typography: { family: "ui", size: 14 },
+    measureText: (value, style) => text.measure(value, style),
+  };
+  // Pixels at the grip's centre (on the long mark, x + y = 11 in grip
+  // units) and its top-left corner (clear of every mark).
+  const sample = (snapshot: RenderSnapshot, scheme: "light" | "dark") => {
+    const scene = new RetainedScene(snapshot);
+    const layout = new SceneLayout();
+    const painter = new SkiaPainter(kit, text, palette, undefined, () => scheme);
+    const surface = kit.MakeSurface(160, 120)!;
+    try {
+      layout.flush(scene, environment);
+      const find = (id: WidgetId): WidgetId | null => {
+        const node = scene.get(id);
+        if (node.kind === "window-resize") return id;
+        for (const child of node.children) {
+          const found = find(child);
+          if (found !== null) return found;
+        }
+        return null;
+      };
+      const grip = find(scene.rootId);
+      if (grip === null) throw new Error("no window-resize part");
+      const rect = layout.get(grip).rect;
+      expect(rect.width).toBe(FRAME_RESIZE_GRIP_MARKS.size);
+      surface.getCanvas().clear(kit.WHITE);
+      painter.paint(surface.getCanvas(), scene, layout);
+      surface.flush();
+      const image = surface.makeImageSnapshot();
+      const read = (x: number, y: number) =>
+        Array.from(
+          image.readPixels(Math.floor(rect.left + x), Math.floor(rect.top + y), {
+            width: 1,
+            height: 1,
+            colorType: kit.ColorType.RGBA_8888,
+            alphaType: kit.AlphaType.Unpremul,
+            colorSpace: kit.ColorSpace.SRGB,
+          })!,
+        );
+      try {
+        return { mark: read(5, 5), clear: read(2, 2) };
+      } finally {
+        image.delete();
+      }
+    } finally {
+      painter.dispose();
+      surface.dispose();
+      layout.dispose();
+      scene.dispose();
+    }
+  };
+  // Over white, colour c at opacity a composites to 255 - (255 - c) * a.
+  const over = (channel: number, opacity: number) => 255 - (255 - channel) * opacity;
+  const expectMark = (pixel: number[], scheme: "light" | "dark") => {
+    const { rgb, opacity } = FRAME_RESIZE_GRIP_MARKS[scheme];
+    // The marks run along pixel diagonals, so an on-mark pixel is fully
+    // covered: the scheme's colour at its opacity over white.
+    expect(pixel.slice(0, 3)).not.toEqual([255, 255, 255]);
+    for (let i = 0; i < 3; i++)
+      expect(Math.abs(pixel[i] - over(rgb[i], opacity))).toBeLessThanOrEqual(2);
+  };
+  try {
+    const window = new Window({ frame: { name: "Grip", width: 120, height: 90 } });
+    window.child(new WindowBody().h(60));
+    frameOf(window).w(120);
+    const live = sample(frameOf(window).snapshot(), "light");
+    expectMark(live.mark, "light");
+    expect(live.clear.slice(0, 3)).toEqual([255, 255, 255]);
+    const dark = sample(frameOf(window).snapshot(), "dark");
+    expectMark(dark.mark, "dark");
+    // Dark marks are lighter than light ones on the same backdrop.
+    expect(dark.mark[0]).toBeGreaterThan(live.mark[0]);
+
+    const preview = new WindowFramePreview(new Box().w(100).h(60)).bindLook(
+      signal({ title: "Form1" }),
+    );
+    expectMark(sample(preview.snapshot(), "light").mark, "light");
+    const fixed = new WindowFramePreview(new Box().w(100).h(60)).bindLook(
+      signal({ title: "Form1", border: "fixed" as const }),
+    );
+    expect(() => sample(fixed.snapshot(), "light")).toThrow("no window-resize part");
+  } finally {
+    text.dispose();
+  }
 });

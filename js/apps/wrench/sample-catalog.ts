@@ -70,6 +70,6 @@ export const SAMPLES: readonly SampleEntry[] = [
     title: "Tic-Tac-Toe",
     description:
       "Lines draw the grid inside a PictureBox board; nine Labels are the cells; a Shape frames the result.",
-    icon: "grid-3x3",
+    icon: "grid-2x2",
   },
 ];

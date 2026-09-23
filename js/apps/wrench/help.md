@@ -34,6 +34,30 @@ modules of code, and save the whole project as one `.wrench` file.
 - The status bar reads out the selection's name and geometry
   (`Button1 — 40, 60 × 100 × 30`) or the form's size.
 
+### Containers
+
+A **GroupBox** or **PictureBox** holds the controls drawn inside it, as a
+Frame did in VB6. Containers can hold other containers.
+
+- **Draw into** a container: pick a control and draw (or click) inside it.
+- **Drag into or out of** one: drop a control over a container to put it
+  inside (the container is outlined while you hover), or drag it out onto
+  the form. It keeps its place on screen.
+- A control inside a container is positioned from the container's top-left
+  corner: its **Left** and **Top** count from there, as in VB6. It moves,
+  hides and is clipped with the container, and at run time a disabled
+  container makes everything inside it unusable.
+- The RadioButtons in one container are one set; each container (and the
+  form itself) has its own.
+- **Copy**, **Cut**, **Duplicate** and **Delete** take a container's
+  contents with it. **Paste** with a container selected puts the copies
+  inside it; with nothing selected they land on the form.
+- **Bring to Front** and **Send to Back** restack a control among the
+  others in its own container. The Format commands work on controls that
+  share a container, and **Center in Form** centres them in it.
+- A marquee drawn on the form selects the form's own controls; click to
+  select one inside a container.
+
 ## Outline
 
 The **Outline** panel (under the Toolbox) lists the form and every control
@@ -55,8 +79,11 @@ draws them in.
   away) to keep it or `Escape` to cancel. Renaming goes through the same
   rules as **(Name)** in Properties: a refused name says why, and the
   control's event handlers in code are renamed with it.
-- **Drag a row** up or down to restack that control; a line shows where it
-  will land. Dragging one of several selected rows restacks them all
+- Controls inside a GroupBox or PictureBox are listed under it (open or
+  close it with its arrow).
+- **Drag a row** up or down to restack that control among its container's
+  controls; a line shows where it will land. Dropping it among another
+  container's rows moves it into that container, where it was on screen. Dragging one of several selected rows restacks them all
   together, keeping their order.
 - Each control's **lock** keeps the designer from moving or resizing just
   that control; the form row's lock is **Lock Controls** (all of them).
@@ -92,7 +119,8 @@ selected control — or on the form itself when nothing is selected.
   type one, or press the button beside it to browse. These pop-ups show your
   change as you make it; **OK** keeps it and **Cancel** or `Escape` puts it
   back.
-- Setting a RadioButton's **Value** clears the others on the form.
+- Setting a RadioButton's **Value** clears the others in its container (the
+  form, or the GroupBox/PictureBox it sits in).
 - Names start with a capital letter and use letters, digits and underscores,
   and each name must be unique; Wrench says why when it refuses one.
 
@@ -146,12 +174,14 @@ puts the panels back. Options apply to every Wrench window.
 - **Label** — static text (`Label1`, `Label2`, …).
 - **TextBox** — a text field; MultiLine, PasswordChar, Locked, MaxLength
   and Alignment (`Text1`, …).
-- **GroupBox** — a captioned frame to group related controls (VB's Frame;
-  `Group1`, …). Controls drawn over it are not yet inside it.
+- **PictureBox** — a picture, a drawing surface and a container
+  (`Picture1`, …). See *Drawing* below.
+- **GroupBox** — a captioned frame that holds related controls (VB's Frame;
+  `Group1`, …).
 - **Button** — a push button (`Button1`, `Button2`, …).
 - **CheckBox** — an on/off option (`Check1`, …).
 - **RadioButton** — one of a set of choices (VB's OptionButton; `Radio1`, …).
-  Every RadioButton on the form belongs to one set.
+  The RadioButtons in one container are one set.
 - **ComboBox** — a drop-down list (`Combo1`, …).
 - **ListBox** — a list of items (`List1`, …).
 - **HSlider** — a horizontal slider with Min, Max and Value (VB's
@@ -162,6 +192,20 @@ puts the panels back. Options apply to every Wrench window.
 - **Image** — a picture from a file (`Image1`, …); **Stretch** fills the
   control instead of fitting inside it.
 - **ProgressBar** — a bar from Min to Max (`Progress1`, …).
+- **DirList** — the folders from `/` down to **Path**, and the folders
+  inside it (VB's DirListBox; `Dir1`, …). Double-click a folder to open it:
+  **Path** changes and **Change** runs.
+- **FileList** — the files in **Path** that match **Pattern** (`*.txt;*.md`;
+  `*.*` is everything), by name (VB's FileListBox; `File1`, …). **FileName**
+  is the selected file; `listCount` and `item(i)` read the list. A classic
+  pair: `Dir1_Change() { File1.path = Dir1.path }`.
+- **Shape** — a rectangle, square, oval, circle, rounded rectangle or
+  rounded square, with FillStyle (Transparent or Solid), FillColor,
+  BorderColor, BorderStyle and BorderWidth (`Shape1`, …).
+- **Line** — a line across its rectangle: horizontal, vertical, or either
+  diagonal (**Direction**), with BorderColor and BorderWidth (`Line1`, …).
+
+Shape and Line only draw: they have no events and never take the focus.
 
 Controls are named automatically. Names start with a capital letter because
 that is how code will reach them later (`Button1_Click`).
@@ -447,6 +491,28 @@ form and controls, Wrench's classes (every control type, `Form`, `MsgBox`,
 to see its properties, methods and events with a description; double-click
 one to type it into the code.
 
+## Drawing
+
+A PictureBox draws what code tells it to, VB6-style:
+
+- `cls()` clears it; `line(x1, y1, x2, y2)` and `line(…, color)` draw a
+  line; `box(x, y, width, height)` an outline and `fillBox(x, y, width,
+  height, color)` a filled rectangle; `circle(x, y, radius)`, `circle(…,
+  color)` and `fillCircle(x, y, radius, color)`; `pset(x, y)` sets a pixel;
+  `print(text)` writes at **CurrentX**, **CurrentY** and moves down a line.
+- Coordinates are pixels from the PictureBox's top-left. Colours are
+  `Color` values (`Color.red`, `Color.rgb(0, 128, 255)`); without one, the
+  pen is **ForeColor**. **DrawWidth** is the pen's width.
+- What you draw stays until `cls()`. The **Paint** event runs when the box
+  first appears, when it is resized, and when code calls `refresh()` — the
+  place to redraw from scratch. A Timer that calls `Picture1.refresh()`
+  animates it.
+- What one handler draws appears together when the handler finishes (or
+  pauses in `Time.sleep`), so a repaint never flickers.
+- **Picture** shows a picture file behind the drawing.
+- `Now.hour`, `Now.minute`, `Now.second` (and `year`, `month`, `day`,
+  `weekday`) read the local date and time.
+
 ## Samples
 
 Title menu ▸ **New From Template…** opens a sample as a new project:
@@ -456,7 +522,10 @@ buttons), **Reaction Test** (key and mouse events with arguments) and
 **Countdown** (InputBox, a Timer, and a Yes/No MsgBox), **Print Demo**
 (`Me.printForm()` and a two-page `Printer` document) and **Address Book**
 (two forms and a module: a list, a card shown modally to add or edit a
-contact, and the contacts saved in Documents so they are there next run).
+contact, and the contacts saved in Documents so they are there next run),
+**Analog Clock** (a PictureBox's Paint draws the face, a Timer refreshes
+it) and **Tic-Tac-Toe** (Lines draw the grid inside a PictureBox board,
+nine Labels are the cells, a Shape frames the result).
 
 ## Panels
 
@@ -480,5 +549,5 @@ contact, and the contacts saved in Documents so they are there next run).
 
 ## Coming next
 
-Menus on your forms, containers you can draw into (and rows and columns
-that lay their controls out), and making a project into an app.
+Menus on your forms, rows and columns that lay their controls out, anchors
+for resizable forms, and making a project into an app.

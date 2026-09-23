@@ -68,6 +68,7 @@ export {
   codeFolding,
   foldKeymap,
   foldAll,
+  foldEffect,
   unfoldAll,
   foldedRanges,
 } from "@codemirror/language";

@@ -162,7 +162,7 @@ export type CodeEditorAction =
   | { readonly type: "previous-bookmark" }
   | { readonly type: "clear-bookmarks" }
   | { readonly type: "count-bookmarks" }
-  /** Fold every foldable range, or unfold everything. */
+  /** Fold every innermost foldable range, or unfold everything. */
   | { readonly type: "fold-all" }
   | { readonly type: "unfold-all" }
   | { readonly type: "open-search" }

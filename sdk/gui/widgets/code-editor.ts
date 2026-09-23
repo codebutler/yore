@@ -147,7 +147,9 @@ export class CodeEditor extends Widget {
     return this.#setState({ foldRanges: ranges });
   }
 
-  /** Fold every region `foldRanges` offers. */
+  /** Fold every innermost region `foldRanges` offers (one that holds no
+   *  other): members fold and the classes around them stay open, so the
+   *  text reads as its outline. */
   foldAll(): this {
     return this.#write({ type: "fold-all" });
   }

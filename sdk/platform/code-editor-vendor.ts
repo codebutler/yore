@@ -58,7 +58,7 @@ import {
   foldGutter,
   codeFolding,
   foldKeymap,
-  foldAll,
+  foldEffect,
   unfoldAll,
   tags,
   Tag,
@@ -401,7 +401,12 @@ const baseTheme = EditorView.theme({
   },
   // A documentation tip wraps; its detail paragraph is dimmer, and its link
   // is the one part of a tip that takes the pointer.
-  ".cm-data-tip.cm-data-tip-doc": { whiteSpace: "pre-wrap", padding: "3px 8px" },
+  // It takes the pointer, so the pointer can reach its link.
+  ".cm-data-tip.cm-data-tip-doc": {
+    whiteSpace: "pre-wrap",
+    padding: "3px 8px",
+    pointerEvents: "auto",
+  },
   ".cm-data-tip-detail": { color: "rgb(var(--c-fg) / 0.75)", marginTop: "2px" },
   ".cm-data-tip-link": {
     pointerEvents: "auto",
@@ -964,11 +969,17 @@ export function createCodeEditor({
       link.addEventListener("pointerdown", (event) => {
         event.preventDefault();
         event.stopPropagation();
-        leaveHover();
+        // Report first: ending the hover tells the app the tip is gone.
         onDataTipLink?.(line, col);
+        leaveHover();
       });
-      tipEl.appendChild(document.createElement("br"));
       tipEl.appendChild(link);
+      // Leaving the tip for anywhere but the text ends the hover; back over
+      // the text, the text's own pointer tracking takes over.
+      tipEl.addEventListener("mouseleave", (event) => {
+        const to = event.relatedTarget;
+        if (!(to instanceof Node) || !view.contentDOM.contains(to)) leaveHover();
+      });
     }
     tipEl.style.left = `${Math.round(at.left - box.left)}px`;
     tipEl.style.top = `${Math.round(at.bottom - box.top + 2)}px`;
@@ -1105,7 +1116,16 @@ export function createCodeEditor({
             );
             if (!inside) view.dispatch({ selection: { anchor: pos } });
           },
-          mouseleave: () => leaveHover(),
+          mouseleave: (event) => {
+            // Onto the tip (reaching for its link) is not leaving.
+            const to = event.relatedTarget;
+            if (tipEl && to instanceof Node && tipEl.contains(to)) {
+              if (hoverTimer) clearTimeout(hoverTimer);
+              hoverTimer = null;
+              return;
+            }
+            leaveHover();
+          },
           mousedown: (event) => {
             if (tipEl && event.target instanceof Node && tipEl.contains(event.target)) return;
             leaveHover();
@@ -1275,7 +1295,22 @@ export function createCodeEditor({
         else view.dispatch({});
       });
     },
-    foldAll: () => void foldAll(view),
+    /** Fold every innermost region (one that holds no other), so the
+     *  outline stays readable: members fold, their classes stay open. */
+    foldAll() {
+      const doc = view.state.doc;
+      const list = foldList ?? [];
+      const regions = [...new Set(list.map((r) => Math.floor(r.from)))]
+        .filter((n) => n >= 1 && n <= doc.lines)
+        .flatMap((n) => foldRangeAt(doc, list, n) ?? []);
+      const innermost = regions.filter(
+        (outer) =>
+          !regions.some(
+            (inner) => inner !== outer && inner.from >= outer.from && inner.to <= outer.to,
+          ),
+      );
+      if (innermost.length) view.dispatch({ effects: innermost.map((r) => foldEffect.of(r)) });
+    },
     unfoldAll: () => void unfoldAll(view),
     expressionAtCaret,
     /** Toggle a bookmark on the caret's line. */

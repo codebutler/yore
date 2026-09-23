@@ -68,7 +68,8 @@
     "foldKeymap",
     "foldAll",
     "unfoldAll",
-    "foldedRanges"
+    "foldedRanges",
+    "foldEffect"
   ],
   "tsNoCheck": true
 }

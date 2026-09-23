@@ -100,21 +100,70 @@ signature snapshot. The DSL lives in `js/wren/bindings/`; the plan is
    (`js/apps/help/wren-examples.test.ts`) an `implement(Desc, …)` of it.
 
 **The vocabulary** (`t.*`, `js/wren/bindings/types.ts`): `string int num bool
-any void bytes color path`, `enum([...])`, `list(of)`, `record({fields}?)`,
-`handle(ClassDesc)` (an instance proxy; identity survives), `value(ValueDesc)`
-(plain data, a class on the Wren side), `fn({params})` (a block the host
-calls back, `release()` when done), `oneOf(a, b)` (only where arity can't
-disambiguate, alternatives of different Wren classes), `optional(x)`
-(trailing params become shorter arity overloads; the host sees null),
-`default(x, v)`. `defineClass` (props/methods/events → `on<Event>(fn)`),
-`defineValue` (fields, `extends`), `defineEvent` (bus topic + payload) cover
-the rest.
+any void bytes color path`, `text` (any value, the host gets its text: a
+Wrench control's `text = 42` shows 42), `enum([...])`, `list(of)`,
+`record({fields}?)`, `handle(ClassDesc)` (an instance proxy; identity
+survives), `value(ValueDesc)` (plain data, a class on the Wren side),
+`fn({params})` (a block the host calls back, `release()` when done),
+`oneOf(a, b)` (only where arity can't disambiguate, alternatives of different
+Wren classes — handles of different classes count), `optional(x)` (trailing
+params become shorter arity overloads; the host sees null), `default(x, v)`.
+`classRef("Menu")` names a class inside its own descriptor (`Menu.add(item)`).
+`defineService` (methods, static `props`, `constants`), `defineClass`
+(props/methods/events → `on<Event>(fn)`, `constructors`), `defineValue`
+(fields and `fieldDocs`, `extends`, host `statics`, VM `constructors`,
+`props` and `methods`), `defineEvent` (bus topic + payload) cover the rest.
+
+**Where a member runs.** A member is the HOST's unless it says otherwise. A
+member with a `wren` body is answered in the VM — a value's constructor or
+copy (`Font.new`, `Font.withBold`), state only the VM holds
+(`PrintDocument.line`, a Wrench control's `tag`), a lifecycle written in Wren
+(`Form.showDialog`). It is still declared, so Help, completions, the
+snapshot (`(Wren)` instead of a host method) and the lint see it; the host
+implements nothing for it. `designOnly` props exist only for a designer's
+Properties grid (a Wrench form's BorderStyle): no Wren member at all.
+`internal` members (`name_`) are plumbing a fragment calls: emitted and
+dispatched, never documented. A descriptor's `wren` string is a FRAGMENT of
+Wren members emitted verbatim into its class (constructors a class builds
+itself, operators, helpers). Bodies rely on the storage emit-wren.ts
+documents: a class's `_id`, a value's `toMap_`/`setMap_(m)`.
+
+**Embedder-owned classes** (Wrench's controls, forms, menu items):
+`listeners: "vm"` keeps the on<Event> blocks in the VM (the fragment's
+`on_(event, fn)`; the embedder runs them in its own order), `idGetter: false`
+lets the fragment's `id_` run a preamble before every host member (a control
+loads its form), `construct: false` lets the fragment construct instances,
+and `createVM({ hosts: { classes, instances } })` resolves the embedder's
+own ids (`c_9f2`) on every call instead of minting handle ids. Register every
+such object with `Refs_.add(id, this)` so a handle the host sends back is the
+object code holds.
+
+**Design metadata** (`prop(type, description, { design })`): the Properties
+row's `label`, `row` (derived from the type when absent), `options` labels,
+`min`/`max`, `exclusive`, and the stored `default` (`NAME`: the object's
+name). `designRows`/`designProps` (`js/wren/bindings/model.ts`) read it;
+Wrench's `control()` derives a control type's rows, defaults and Events rows
+from it, so a Properties row cannot disagree with the setter's checks.
+
+**Add a Wrench control:** declare its class on `Control` or `VisualControl`
+(`js/wrench-runtime/model/control.ts`: shared prop groups, event groups,
+`made(type)` for `new()`) beside its `build`, and hand both to `control()`
+(`controls/types.ts`); register it in `CONTROL_TYPES`. `build` returns a
+`ControlInstance<typeof Desc>`: its stored values, and `members` for the
+class's own host methods and any prop its values do not answer (typed
+against the descriptor). Everything else — the Wren class, the host side
+(`control-host.ts`, shared by runtime.ts and test-run.ts), the Properties and
+Events rows, completions, Help's Wrench Object Model page, SIGNATURES.md and
+the round trip (`controls/descriptors.test.ts`) — follows.
 
 **Rules the lint enforces** (`js/wren/bindings/lint.ts`, run by
 `bindings.test.ts`): classes and events PascalCase, members and params
-lowerCamel with no trailing `_` or reserved word, every member described in
-one line, optionals trail, at most one `t.bytes` per member and never nested,
-enums of two or more, no two members with one Wren signature.
+lowerCamel with no trailing `_` or reserved word (an internal member's name
+ends in `_`; a VM method may be an operator), every member described in one
+line, a VM member has a body (a settable VM prop a setter), a class
+constructor has a body, a value's props and methods are VM members, design
+options match the enum, optionals trail, at most one `t.bytes` per member and
+never nested, enums of two or more, no two members with one Wren signature.
 
 **`js/wren/bindings/impl.typecheck.ts` is a gate, not dead code.** Nothing
 imports it; it exists so the strict typecheck compiles its `@ts-expect-error`
@@ -123,7 +172,8 @@ never checked). Removing its directives must produce ten errors; if it
 produces none, the pins have stopped working.
 
 **What the generated code guarantees:** arguments are checked in Wren with
-`Ensure` (same messages as the hand-written stdlib); the wire arg is a Map by
+`Ensure` (same messages as the hand-written stdlib; a setter's names its
+prop); the wire arg is a Map by
 param name to `<lowercased class>.<member>`; a `t.bytes` member rides
 `Host.callBin`; generated frames are library frames. Test doubles use
 `stub(Desc, { member })` (partial) or `implement` (full) through `bindHost`,

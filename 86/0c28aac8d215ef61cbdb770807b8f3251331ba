@@ -1,0 +1,19 @@
+blog/2026-09-23-help-learns-wren.md
+  s_07008e7ed7db11::t_d0999940d73d41 1-146
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "860c28aac8d215ef61cbdb770807b8f3251331ba",
+  "prompts": {},
+  "sessions": {
+    "s_07008e7ed7db11": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5bad972a-716d-4aad-935f-2d1ebe24f74b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

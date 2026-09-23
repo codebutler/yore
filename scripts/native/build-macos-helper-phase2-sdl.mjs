@@ -45,6 +45,8 @@ assert.equal(sdlBuild.deploymentTarget, "macOS 14.0 arm64");
 const clang = run(["/usr/bin/xcrun", "--find", "clang++"]);
 const sdk = run(["/usr/bin/xcrun", "--sdk", "macosx", "--show-sdk-path"]);
 const helper = resolve(outputDirectory, "YoreSDLHost");
+const catalogInputFixtureTest = resolve(outputDirectory, "desktop-catalog-input-fixture-test");
+const catalogCheckpointTest = resolve(outputDirectory, "desktop-catalog-checkpoint-test");
 const common = [
   "-std=c++20",
   "-Wall",
@@ -67,6 +69,9 @@ const command = [
   resolve(sources, "native-input-state.cc"),
   resolve(sources, "native-input-integration.cc"),
   resolve(sources, "native-input-sdl.cc"),
+  resolve(sources, "desktop-catalog-input-fixture.cc"),
+  resolve(sources, "desktop-catalog-input-sdl.cc"),
+  resolve(sources, "desktop-catalog-checkpoint.cc"),
   resolve(sources, "helper-process.cc"),
   resolve(sources, "phase2-presentation.cc"),
   resolve(sources, "phase2-pattern-helper.cc"),
@@ -82,6 +87,29 @@ const command = [
   helper,
 ];
 run(command);
+const catalogInputFixtureCommand = [
+  clang,
+  ...common,
+  resolve(sources, "desktop-catalog-input-fixture.cc"),
+  resolve(sources, "desktop-catalog-input-fixture-test.cc"),
+  "-o",
+  catalogInputFixtureTest,
+];
+run(catalogInputFixtureCommand);
+const catalogInputFixtureResult = JSON.parse(run([catalogInputFixtureTest]));
+assert.equal(catalogInputFixtureResult.classification, "desktop-catalog-input-fixture-pass");
+const catalogCheckpointCommand = [
+  clang,
+  ...common,
+  resolve(sources, "transport-core.cc"),
+  resolve(sources, "desktop-catalog-checkpoint.cc"),
+  resolve(sources, "desktop-catalog-checkpoint-test.cc"),
+  "-o",
+  catalogCheckpointTest,
+];
+run(catalogCheckpointCommand);
+const catalogCheckpointResult = JSON.parse(run([catalogCheckpointTest]));
+assert.equal(catalogCheckpointResult.classification, "desktop-catalog-checkpoint-pass");
 
 function dependencies(binary) {
   return run(["/usr/bin/otool", "-L", binary])
@@ -130,6 +158,14 @@ const sourceFiles = [
   "native-input-integration.cc",
   "native-input-sdl.h",
   "native-input-sdl.cc",
+  "desktop-catalog-input-fixture.h",
+  "desktop-catalog-input-fixture.cc",
+  "desktop-catalog-input-fixture-test.cc",
+  "desktop-catalog-input-sdl.h",
+  "desktop-catalog-input-sdl.cc",
+  "desktop-catalog-checkpoint.h",
+  "desktop-catalog-checkpoint.cc",
+  "desktop-catalog-checkpoint-test.cc",
   "phase2-pattern-addon.h",
   "phase2-pattern-addon.cc",
   "phase2-pattern-helper.h",
@@ -171,6 +207,15 @@ const evidence = {
       ),
       test: sha256(await readFile(resolve(repository, "scripts/native/test-calc-frame-queue.mjs"))),
     },
+  },
+  catalogInputFixture: {
+    result: catalogInputFixtureResult,
+    command: catalogInputFixtureCommand,
+  },
+  catalogCheckpoint: {
+    result: catalogCheckpointResult,
+    command: catalogCheckpointCommand,
+    integration: "source-wired-not-gui-verified",
   },
   preserved: {
     phase1ProtocolAssertions: phase1Build.protocolResult.assertions,

@@ -45,6 +45,7 @@ struct BgraSurfaceSessionOptions {
   bool injectInstallationFailure = false;
   bool occludedNoDraw = false;
   bool nativeInputFixture = false;
+  bool desktopCatalogInputFixture = false;
   BgraSessionFixture fixture;
 };
 
@@ -116,6 +117,10 @@ struct BgraSurfaceSessionResult {
   bool stopEventInjected = false;
   bool stopRequested = false;
   bool nativeInputFixtureInjected = false;
+  uint64_t desktopCatalogInputFixtureStages = 0;
+  uint64_t catalogCheckpointsReceived = 0;
+  uint64_t catalogCheckpointCaptures = 0;
+  uint64_t catalogCheckpointStaleCaptures = 0;
   bool resizeCommandQueued = false;
   bool resizeCommandAccepted = false;
   bool resizeGeometryObserved = false;

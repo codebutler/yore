@@ -44,6 +44,7 @@ enum class MainCommandKind {
   DiscardPrepared,
   ResizeWindow,
   CaptureView,
+  CaptureCheckpoint,
   SetOccluded,
   ClearImages,
 };
@@ -62,6 +63,23 @@ struct MainCommand {
   bool consumerReleaseRequiredOnDiscard = false;
 };
 
+/** Main-thread capture guard. The SDL owner calls this immediately before
+ * copying its window surface; queued helper state cannot substitute for the
+ * actually installed frame and currently published geometry. */
+inline bool MatchesExactCheckpointCapture(
+    const SurfaceIdentity *installedIdentity,
+    const FrameCommit *installedCommit,
+    uint64_t currentGeometryRevision,
+    const MainCommand &command) {
+  return command.kind == MainCommandKind::CaptureCheckpoint &&
+         installedIdentity && installedCommit &&
+         *installedIdentity == command.identity &&
+         installedCommit->surfaceGeneration ==
+             command.commit.surfaceGeneration &&
+         installedCommit->frameSequence == command.commit.frameSequence &&
+         currentGeometryRevision == command.identity.geometryRevision;
+}
+
 enum class SurfaceEventKind {
   Geometry,
   ResizeCommandAccepted,
@@ -73,6 +91,7 @@ enum class SurfaceEventKind {
   FrameInstallationFailed,
   ConsumerReleased,
   ViewCaptured,
+  CheckpointCaptured,
   InputFixtureInjected,
   ImagesCleared,
   Fatal,
@@ -132,8 +151,10 @@ public:
   bool QueueInput(input::integration::RawValue value);
   bool TakeInput(input::integration::RawValue *value);
   bool inputOverflowed() const;
-  bool RequestInputFixture();
-  bool TakeInputFixtureRequest();
+  /** Native-only fixture request. Token zero retains the original mechanics
+   * fixture; positive tokens identify a finite private acceptance stage. */
+  bool RequestInputFixture(uint64_t token = 0);
+  bool TakeInputFixtureRequest(uint64_t *token);
   void RequestStop(PresentationStopReason reason);
   bool StopRequested(PresentationStopReason *reason) const;
   void MarkStopping();
@@ -155,6 +176,7 @@ private:
   bool stopping_ = false;
   bool overflowed_ = false;
   bool inputFixtureRequested_ = false;
+  uint64_t inputFixtureToken_ = 0;
   PresentationStopReason stopReason_ = PresentationStopReason::None;
 };
 

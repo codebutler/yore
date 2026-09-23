@@ -1,5 +1,7 @@
 #include "phase2-pattern-helper.h"
 
+#include "desktop-catalog-checkpoint.h"
+#include "desktop-catalog-input-fixture.h"
 #include "helper-process.h"
 #include "native-input-integration.h"
 #include "native-input-state.h"
@@ -52,6 +54,37 @@ constexpr uint16_t kHelloAck = 2;
 constexpr uint16_t kHeartbeat = 3;
 constexpr uint16_t kShutdownRequest = 4;
 constexpr uint16_t kShutdownAck = 5;
+
+using CheckpointStage = acceptance::CatalogFixtureCheckpointStage;
+using CheckpointBarrier = acceptance::CatalogFixtureCheckpointBarrier;
+
+std::optional<CheckpointStage>
+CheckpointStageForInputStage(acceptance::CatalogInputStage stage) {
+  switch (stage) {
+  case acceptance::CatalogInputStage::ClickThenFocusLoss:
+    return CheckpointStage::FirstClick;
+  case acceptance::CatalogInputStage::RecoveredClickWheelAndHold:
+    return CheckpointStage::RecoveredClick;
+  case acceptance::CatalogInputStage::FreshClickAfterGeometryRecovery:
+    return CheckpointStage::FreshClickAfterRecovery;
+  case acceptance::CatalogInputStage::ReleaseAfterGeometryLoss:
+    return std::nullopt;
+  }
+  return std::nullopt;
+}
+
+size_t CheckpointIndex(CheckpointStage stage) {
+  switch (stage) {
+  case CheckpointStage::FirstClick:
+    return 0;
+  case CheckpointStage::RecoveredClick:
+    return 1;
+  case CheckpointStage::FreshClickAfterRecovery:
+    return 2;
+  }
+  return 3;
+}
+
 struct HelperPool {
   std::shared_ptr<PatternPool> pool;
   SurfaceGeometry geometry;
@@ -118,11 +151,12 @@ SurfaceOffer MakeOffer(uint64_t generation, const SurfaceGeometry &geometry) {
           kSlotCount};
 }
 
-wire::Error TryEnqueue(wire::BoundedWriteQueue *writes, uint64_t session,
+wire::Error TryEnqueue(const wire::Policy &policy,
+                       wire::BoundedWriteQueue *writes, uint64_t session,
                        uint64_t transportGeneration, uint64_t *nextSequence,
                        uint16_t kind, std::span<const uint8_t> payload,
                        std::vector<wire::OwnedDescriptor> descriptors = {}) {
-  wire::Header header{wire::Phase2PatternPolicy().version(),
+  wire::Header header{policy.version(),
                       kind,
                       0,
                       static_cast<uint32_t>(payload.size()),
@@ -132,8 +166,7 @@ wire::Error TryEnqueue(wire::BoundedWriteQueue *writes, uint64_t session,
   wire::Error error = wire::Error::IoError;
   std::vector<uint8_t> encoded;
   try {
-    encoded = wire::EncodeEnvelope(wire::Phase2PatternPolicy(), header, payload,
-                                   &error);
+    encoded = wire::EncodeEnvelope(policy, header, payload, &error);
   } catch (const std::bad_alloc &) {
     return wire::Error::QueueLimit;
   }
@@ -182,6 +215,10 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
     result.detail = "BGRA presentation bridge is unavailable";
     return result;
   }
+  if (options.nativeInputFixture && options.desktopCatalogInputFixture) {
+    result.detail = "Native input fixture modes are mutually exclusive";
+    return result;
+  }
   if (options.fixture.framesPerGeneration == 0 ||
       !options.fixture.resizeAfterFirstGeneration ||
       options.fixture.resizedLogicalWidth == 0 ||
@@ -199,9 +236,11 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
   if (!process::LaunchChild(
           bunPath, scriptPath, addonPath, options.childEvidence,
           options.childTerminalHoldMilliseconds,
-          options.nativeInputFixture
-              ? "YORE_NATIVE_HELPER_PHASE2_INPUT"
-              : "YORE_NATIVE_HELPER_PHASE2_PATTERN",
+          options.desktopCatalogInputFixture
+              ? "YORE_NATIVE_HELPER_PHASE2_DESKTOP_INPUT"
+              : (options.nativeInputFixture
+                     ? "YORE_NATIVE_HELPER_PHASE2_INPUT"
+                     : "YORE_NATIVE_HELPER_PHASE2_PATTERN"),
           &child, &result.detail))
     return result;
   result.childPid = child.pid;
@@ -211,9 +250,17 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
   const std::array<uint8_t, 16> nonce = RandomNonce();
   uint64_t nextSequence = 1;
   uint64_t lastInboundSequence = 0;
-  wire::BoundedWriteQueue writes(wire::Phase2PatternPolicy());
-  wire::ExactSocketReader reader(wire::Phase2PatternPolicy());
+  const wire::Policy &transportPolicy =
+      options.desktopCatalogInputFixture
+          ? wire::Phase2CatalogFixturePolicy()
+          : wire::Phase2PatternPolicy();
+  wire::BoundedWriteQueue writes(transportPolicy);
+  wire::ExactSocketReader reader(transportPolicy);
   input::HostInputCoordinator hostInput(session);
+  acceptance::DesktopCatalogInputFixture catalogInputFixture;
+  std::array<std::optional<CheckpointBarrier>, 3> checkpointBarriers;
+  std::optional<acceptance::CatalogFixtureFrameIdentity>
+      currentInstalledCheckpointFrame;
   HelperSurfaceState surfaces;
   std::map<uint64_t, std::unique_ptr<HelperPool>> pools;
   MonotonicGenerationSource generationSource;
@@ -249,6 +296,7 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
   bool liveIdleInvalidationQueued = false;
   bool inputFixtureRequested = false;
   bool inputFixtureFinished = false;
+  bool hostFocused = false;
   uint64_t liveIdlePresentedFramesStart = 0;
   uint64_t liveIdleVerifiedFramesStart = 0;
   std::optional<Clock::time_point> liveIdleStartedAt;
@@ -269,8 +317,9 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
   };
 
   auto queueControl = [&](uint16_t kind, std::span<const uint8_t> payload) {
-    wire::Error queued = TryEnqueue(&writes, session, transportGeneration,
-                                    &nextSequence, kind, payload);
+    wire::Error queued =
+        TryEnqueue(transportPolicy, &writes, session, transportGeneration,
+                   &nextSequence, kind, payload);
     if (queued != wire::Error::None) {
       fail("protocol-error", wire::ErrorName(queued));
       return false;
@@ -309,8 +358,11 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
     if (accepted == input::StateError::None ||
         accepted == input::StateError::Suppressed ||
         accepted == input::StateError::QueueFull ||
-        accepted == input::StateError::PressedStateChanged)
+        accepted == input::StateError::PressedStateChanged) {
+      if (raw.kind == input::integration::RawKind::Focus)
+        hostFocused = raw.focused;
       return true;
+    }
     fail("native-input-state", input::StateErrorName(accepted));
     return false;
   };
@@ -337,7 +389,7 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
       return;
     }
     wire::Error queued = TryEnqueue(
-        &writes, session, transportGeneration, &nextSequence,
+        transportPolicy, &writes, session, transportGeneration, &nextSequence,
         input::integration::kInputBatchMessageKind, payload);
     if (queued == wire::Error::QueueLimit)
       return;
@@ -461,7 +513,8 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
         return;
       }
       wire::Error queued =
-          TryEnqueue(&writes, session, transportGeneration, &nextSequence,
+          TryEnqueue(transportPolicy, &writes, session, transportGeneration,
+                     &nextSequence,
                      static_cast<uint16_t>(MessageKind::SurfaceOffer), payload,
                      std::move(descriptors));
       if (queued == wire::Error::QueueLimit)
@@ -500,8 +553,9 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
         fail("codec-error", CodecErrorName(codec));
         return;
       }
-      wire::Error queued = TryEnqueue(&writes, session, transportGeneration,
-                                      &nextSequence, kind, payload);
+      wire::Error queued =
+          TryEnqueue(transportPolicy, &writes, session, transportGeneration,
+                     &nextSequence, kind, payload);
       if (queued == wire::Error::QueueLimit)
         return;
       if (queued != wire::Error::None) {
@@ -690,6 +744,24 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
     }
     found->second->verifiedFrames++;
     result.verifiedFrames++;
+    if (options.desktopCatalogInputFixture) {
+      const acceptance::CatalogFixtureFrameIdentity identity{
+          commit.surfaceGeneration, found->second->geometry.revision,
+          commit.frameSequence};
+      for (auto &barrier : checkpointBarriers) {
+        if (!barrier || barrier->stale() || barrier->captureCompleted() ||
+            barrier->target() != acceptance::CatalogFixtureGeometryIdentity{
+                                     identity.generation, identity.revision})
+          continue;
+        const acceptance::CatalogFixtureCheckpointError observed =
+            barrier->ObserveCommitAccepted(identity);
+        if (observed != acceptance::CatalogFixtureCheckpointError::None) {
+          fail("catalog-checkpoint-state",
+               acceptance::CatalogFixtureCheckpointErrorName(observed));
+          return;
+        }
+      }
+    }
     if (found->second->retireRequested || found->second->retireIntent ||
         !latestGeometry || found->second->geometry.revision !=
                                latestGeometry->revision) {
@@ -838,6 +910,32 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
       }
       return;
     }
+    if (header.kind ==
+        acceptance::kCatalogFixtureCheckpointMessageKind) {
+      acceptance::CatalogFixtureCheckpoint checkpoint;
+      const acceptance::CatalogFixtureCheckpointError decoded =
+          acceptance::DecodeCatalogFixtureCheckpoint(
+              inbound.envelope.payload, options.desktopCatalogInputFixture,
+              &checkpoint);
+      const size_t index = CheckpointIndex(checkpoint.stage);
+      if (decoded != acceptance::CatalogFixtureCheckpointError::None ||
+          index >= checkpointBarriers.size() || !checkpointBarriers[index]) {
+        fail("catalog-checkpoint-codec",
+             decoded == acceptance::CatalogFixtureCheckpointError::None
+                 ? "checkpoint-stage-not-active"
+                 : acceptance::CatalogFixtureCheckpointErrorName(decoded));
+        return;
+      }
+      const acceptance::CatalogFixtureCheckpointError observed =
+          checkpointBarriers[index]->ObserveCheckpoint(checkpoint);
+      if (observed != acceptance::CatalogFixtureCheckpointError::None) {
+        fail("catalog-checkpoint-state",
+             acceptance::CatalogFixtureCheckpointErrorName(observed));
+        return;
+      }
+      result.catalogCheckpointsReceived++;
+      return;
+    }
     if (header.kind == static_cast<uint16_t>(MessageKind::FrameCommit)) {
       FrameCommit commit;
       CodecError decoded = DecodeFrameCommit(inbound.envelope.payload, &commit);
@@ -904,6 +1002,39 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
       return true;
     fail("presentation-queue", detail);
     return false;
+  };
+
+  auto scheduleCatalogCheckpointCapture = [&]() {
+    if (!options.desktopCatalogInputFixture || fatal)
+      return;
+    for (size_t index = 0; index < checkpointBarriers.size(); index++) {
+      auto &barrier = checkpointBarriers[index];
+      if (!barrier)
+        continue;
+      const std::optional<acceptance::CatalogFixtureFrameIdentity> identity =
+          barrier->PeekCapture();
+      if (!identity)
+        continue;
+      MainCommand capture;
+      capture.kind = MainCommandKind::CaptureCheckpoint;
+      capture.token = static_cast<uint64_t>(index + 1);
+      capture.commit.surfaceGeneration = identity->generation;
+      capture.commit.frameSequence = identity->sequence;
+      capture.identity = {identity->generation, identity->revision};
+      capture.path = viewPngPath + ".checkpoint-" +
+                     std::to_string(index + 1) + ".bmp";
+      if (!queueMain(std::move(capture),
+                     "Could not queue exact catalog checkpoint capture"))
+        return;
+      const acceptance::CatalogFixtureCheckpointError confirmed =
+          barrier->ConfirmCaptureQueued(*identity);
+      if (confirmed != acceptance::CatalogFixtureCheckpointError::None) {
+        fail("catalog-checkpoint-state",
+             acceptance::CatalogFixtureCheckpointErrorName(confirmed));
+        return;
+      }
+      return;
+    }
   };
 
   auto requestResize = [&]() {
@@ -1011,6 +1142,92 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
     presentationInFlight->consumerHeld = false;
   };
 
+  auto advanceCatalogInputFixture = [&]() {
+    if (!options.desktopCatalogInputFixture || fatal ||
+        catalogInputFixture.complete())
+      return;
+    const auto firstPool = initialGeneration ? pools.find(*initialGeneration)
+                                             : pools.end();
+    const bool initialPresented =
+        firstPool != pools.end() && firstPool->second->installedFrames > 0;
+    const bool replacementPresented =
+        initialGeneration && presentedGeneration &&
+        *presentedGeneration != *initialGeneration &&
+        pools.contains(*presentedGeneration) &&
+        pools.at(*presentedGeneration)->installedFrames > 0;
+    auto checkpointCaptured = [&](CheckpointStage stage) {
+      const size_t index = CheckpointIndex(stage);
+      return index < checkpointBarriers.size() && checkpointBarriers[index] &&
+             checkpointBarriers[index]->captureCompleted();
+    };
+    const acceptance::CatalogInputFacts facts{
+        initialPresented, replacementPresented, hostInput.live(), hostFocused,
+        result.resizeGeometryObserved,
+        checkpointCaptured(CheckpointStage::FirstClick),
+        checkpointCaptured(CheckpointStage::RecoveredClick),
+        checkpointCaptured(CheckpointStage::FreshClickAfterRecovery)};
+    const std::optional<acceptance::CatalogInputAction> action =
+        catalogInputFixture.Peek(facts);
+    if (!action)
+      return;
+    bool admitted = false;
+    switch (action->kind) {
+    case acceptance::CatalogInputActionKind::InjectStage:
+      if (const std::optional<CheckpointStage> checkpointStage =
+              CheckpointStageForInputStage(action->stage)) {
+        if (!currentInstalledCheckpointFrame) {
+          fail("catalog-checkpoint-state",
+               "No installed frame is available for catalog input stage");
+          return;
+        }
+        const size_t index = CheckpointIndex(*checkpointStage);
+        if (index >= checkpointBarriers.size() || checkpointBarriers[index]) {
+          fail("catalog-checkpoint-state",
+               "Catalog checkpoint stage was already initialized");
+          return;
+        }
+        const acceptance::CatalogFixtureGeometryIdentity target{
+            currentInstalledCheckpointFrame->generation,
+            currentInstalledCheckpointFrame->revision};
+        checkpointBarriers[index].emplace(*checkpointStage, target);
+        const acceptance::CatalogFixtureCheckpointError accepted =
+            checkpointBarriers[index]->ObserveCommitAccepted(
+                *currentInstalledCheckpointFrame);
+        const acceptance::CatalogFixtureCheckpointError installed =
+            checkpointBarriers[index]->ObserveInstalled(
+                *currentInstalledCheckpointFrame);
+        if (accepted != acceptance::CatalogFixtureCheckpointError::None ||
+            installed != acceptance::CatalogFixtureCheckpointError::None) {
+          fail("catalog-checkpoint-state", "Could not seed installed frame");
+          return;
+        }
+      }
+      admitted = options.presentation->RequestInputFixture(
+          static_cast<uint64_t>(action->stage));
+      if (!admitted)
+        fail("presentation-queue",
+             "Could not queue catalog synthetic input stage");
+      break;
+    case acceptance::CatalogInputActionKind::RequestResize:
+      admitted = requestResize();
+      break;
+    case acceptance::CatalogInputActionKind::Complete:
+      admitted = true;
+      break;
+    }
+    if (!admitted || fatal)
+      return;
+    std::string error;
+    if (!catalogInputFixture.Confirm(*action, &error)) {
+      fail("catalog-input-fixture", error);
+      return;
+    }
+    result.desktopCatalogInputFixtureStages =
+        catalogInputFixture.completedStages();
+    if (catalogInputFixture.complete())
+      result.nativeInputFixtureInjected = true;
+  };
+
   auto handleSurfaceEvent = [&](SurfaceEvent event) {
     result.displayTicks = std::max(result.displayTicks, event.displayTicks);
     result.resizeObservationPolls =
@@ -1059,6 +1276,54 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
       return;
     }
     if (event.kind == SurfaceEventKind::InputFixtureInjected) {
+      if (options.desktopCatalogInputFixture) {
+        if (event.token == 0 ||
+            event.token > static_cast<uint64_t>(
+                              acceptance::CatalogInputStage::
+                                  FreshClickAfterGeometryRecovery)) {
+          fail("catalog-input-fixture",
+               "Invalid catalog input stage completion token");
+          return;
+        }
+        std::string error;
+        if (!catalogInputFixture.ObserveStageComplete(
+                static_cast<acceptance::CatalogInputStage>(event.token),
+                result.framesPresented, &error)) {
+          fail("catalog-input-fixture", error);
+          return;
+        }
+        const auto completedInputStage =
+            static_cast<acceptance::CatalogInputStage>(event.token);
+        if (const std::optional<CheckpointStage> checkpointStage =
+                CheckpointStageForInputStage(completedInputStage)) {
+          const size_t index = CheckpointIndex(*checkpointStage);
+          if (index >= checkpointBarriers.size() ||
+              !checkpointBarriers[index]) {
+            fail("catalog-checkpoint-state",
+                 "Catalog checkpoint stage completion has no barrier");
+            return;
+          }
+          const acceptance::CatalogFixtureCheckpointError completed =
+              checkpointBarriers[index]->ObserveStageCompletion(
+                  *checkpointStage);
+          if (completed != acceptance::CatalogFixtureCheckpointError::None) {
+            fail("catalog-checkpoint-state",
+                 acceptance::CatalogFixtureCheckpointErrorName(completed));
+            return;
+          }
+        }
+        result.desktopCatalogInputFixtureStages =
+            catalogInputFixture.completedStages();
+        result.fixtureCaptureConfirmed =
+            result.fixtureCaptureConfirmed || event.fixtureCaptureConfirmed;
+        result.fixtureCaptureRefused =
+            result.fixtureCaptureRefused || event.fixtureCaptureRefused;
+        result.fixtureFinalButtonsReleased =
+            event.fixtureFinalButtonsReleased;
+        result.fixtureFinalCaptureReleased =
+            event.fixtureFinalCaptureReleased;
+        return;
+      }
       result.nativeInputFixtureInjected = true;
       result.ignoredEmulatedMouseEvents = event.ignoredEmulatedMouseEvents;
       result.ignoredBackgroundActivations =
@@ -1259,6 +1524,28 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
         return;
       }
       found->second->installedFrames++;
+      currentInstalledCheckpointFrame =
+          acceptance::CatalogFixtureFrameIdentity{
+              event.commit.surfaceGeneration,
+              event.identity.geometryRevision,
+              event.commit.frameSequence};
+      if (options.desktopCatalogInputFixture) {
+        for (auto &barrier : checkpointBarriers) {
+          if (!barrier || barrier->stale() || barrier->captureCompleted() ||
+              barrier->target() !=
+                  acceptance::CatalogFixtureGeometryIdentity{
+                      currentInstalledCheckpointFrame->generation,
+                      currentInstalledCheckpointFrame->revision})
+            continue;
+          const acceptance::CatalogFixtureCheckpointError installed =
+              barrier->ObserveInstalled(*currentInstalledCheckpointFrame);
+          if (installed != acceptance::CatalogFixtureCheckpointError::None) {
+            fail("catalog-checkpoint-state",
+                 acceptance::CatalogFixtureCheckpointErrorName(installed));
+            return;
+          }
+        }
+      }
       result.framesPresented++;
       result.maximumPresentationNanoseconds = std::max(
           result.maximumPresentationNanoseconds, event.presentationNanoseconds);
@@ -1278,8 +1565,10 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
               options.fixture.framesPerGeneration &&
           options.fixture.resizeAfterFirstGeneration &&
           result.resizeRequestAttempts == 0 &&
-          !options.nativeInputFixture)
+          !options.nativeInputFixture &&
+          !options.desktopCatalogInputFixture)
         requestResize();
+      advanceCatalogInputFixture();
       const bool presentsResizedSize =
           resizedGeometryReceived &&
           (options.fixture.captureLatestReplacementGeometry
@@ -1293,7 +1582,9 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
                          options.fixture.resizedLogicalHeight);
       if (presentsResizedSize && fixtureGeneration &&
           event.commit.surfaceGeneration == *fixtureGeneration &&
-          options.fixture.captureAfterSecondGeneration && !captureRequested) {
+          options.fixture.captureAfterSecondGeneration && !captureRequested &&
+          (!options.desktopCatalogInputFixture ||
+           catalogInputFixture.complete())) {
         if (options.fixture.invalidateAfterLiveIdle &&
             found->second->installedFrames ==
                 options.fixture.framesPerGeneration &&
@@ -1341,6 +1632,37 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
           }
         }
       }
+      return;
+    }
+    if (event.kind == SurfaceEventKind::CheckpointCaptured) {
+      if (event.token == 0 || event.token > checkpointBarriers.size() ||
+          !checkpointBarriers[event.token - 1]) {
+        fail("catalog-checkpoint-state",
+             "Unknown catalog checkpoint capture token");
+        return;
+      }
+      auto &barrier = *checkpointBarriers[event.token - 1];
+      const acceptance::CatalogFixtureFrameIdentity identity{
+          event.commit.surfaceGeneration, event.identity.geometryRevision,
+          event.commit.frameSequence};
+      const bool exactPixelsCaptured = event.detail.empty();
+      const acceptance::CatalogFixtureCheckpointError completed =
+          barrier.ConfirmCaptureResult(identity, exactPixelsCaptured);
+      if (completed == acceptance::CatalogFixtureCheckpointError::Stale &&
+          event.detail == "stale-installed-identity") {
+        result.catalogCheckpointStaleCaptures++;
+        return;
+      }
+      if (completed != acceptance::CatalogFixtureCheckpointError::None ||
+          !exactPixelsCaptured) {
+        fail("catalog-checkpoint-capture",
+             event.detail.empty()
+                 ? acceptance::CatalogFixtureCheckpointErrorName(completed)
+                 : event.detail);
+        return;
+      }
+      result.catalogCheckpointCaptures++;
+      advanceCatalogInputFixture();
       return;
     }
     if (event.kind == SurfaceEventKind::ViewCaptured) {
@@ -1441,6 +1763,19 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
     }
     if (options.presentation->overflowed())
       fail("presentation-queue", "Native presentation queue overflowed");
+    if (!fatal)
+      scheduleCatalogCheckpointCapture();
+    if (!fatal)
+      advanceCatalogInputFixture();
+    if (!fatal && options.desktopCatalogInputFixture &&
+        catalogInputFixture.complete() && !captureRequested) {
+      MainCommand capture;
+      capture.kind = MainCommandKind::CaptureView;
+      capture.path = viewPngPath;
+      if (queueMain(std::move(capture),
+                    "Could not queue completed catalog fixture capture"))
+        captureRequested = true;
+    }
     if (!fatal && options.nativeInputFixture && inputFixtureFinished &&
         hostInput.live() && options.fixture.resizeAfterFirstGeneration &&
         result.resizeRequestAttempts == 0)
@@ -1664,6 +1999,9 @@ RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
       result.sharedReadCompletions == expectedSharedReadCompletions &&
       result.installationFailures == 0 && expectedLiveIdleEvidence &&
       (!options.nativeInputFixture || result.nativeInputFixtureInjected) &&
+      (!options.desktopCatalogInputFixture ||
+       (result.nativeInputFixtureInjected &&
+        result.desktopCatalogInputFixtureStages == 4)) &&
       result.displayTicks > 0 && result.geometryChanges >= 2 &&
       result.initialScale > 0 && result.resizedScale > 0 &&
       (replacementRejected ||
@@ -1757,6 +2095,7 @@ void PrintPatternResult(const PatternResult &result) {
       "\"cleanEof\":%s,\"childStatus\":%d,"
       "\"lockRequiredCopyExercised\":%s,"
       "\"stopEventInjected\":%s,\"nativeInputFixtureInjected\":%s,"
+      "\"desktopCatalogInputFixtureStages\":%llu,"
       "\"ignoredEmulatedMouseEvents\":%llu,"
       "\"ignoredBackgroundActivations\":%llu,"
       "\"legitimateButtonEvents\":%llu,"
@@ -1831,6 +2170,8 @@ void PrintPatternResult(const PatternResult &result) {
       result.childStatus, result.lockRequiredCopyExercised ? "true" : "false",
       result.stopEventInjected ? "true" : "false",
       result.nativeInputFixtureInjected ? "true" : "false",
+      static_cast<unsigned long long>(
+          result.desktopCatalogInputFixtureStages),
       static_cast<unsigned long long>(result.ignoredEmulatedMouseEvents),
       static_cast<unsigned long long>(result.ignoredBackgroundActivations),
       static_cast<unsigned long long>(result.legitimateButtonEvents),

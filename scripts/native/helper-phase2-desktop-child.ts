@@ -23,6 +23,15 @@ import {
   type NativeDesktopSurfaceOffer,
 } from "./native-desktop-catalog-child.ts";
 import {
+  NATIVE_DESKTOP_ACCEPTANCE_POINTS,
+  appendNativeDesktopDisplayState,
+  catalogFixtureCheckpointForDisplays,
+  inspectNativeDesktopCalcAcceptance,
+  inspectNativeDesktopCalcDisplays,
+  verifyNativeDesktopInputAcceptance,
+  type NativeDesktopCalcAcceptanceState,
+} from "./native-desktop-input-acceptance.ts";
+import {
   acquireNativeDesktopFrame,
   completeNativeDesktopEntry,
   disposeNativeDesktopServices,
@@ -33,6 +42,13 @@ interface NativeDesktopSessionTransport extends NativeDesktopCatalogTransport {
   sendHelloAck(): void;
   sendHeartbeat(counter: bigint, monotonicNanoseconds: bigint): void;
   enableNativeInputObservations(): void;
+  commitCatalogFixtureCheckpoint(
+    stage: 1 | 2 | 4,
+    semanticState: 1 | 2 | 3,
+    generation: bigint,
+    geometryRevision: bigint,
+    sequence: bigint,
+  ): Readonly<{ accepted: boolean; reason?: "backpressured" }>;
   sendShutdownAck(heartbeat: bigint): void;
   status(): Readonly<{
     mappedBytes: bigint;
@@ -76,6 +92,7 @@ const canvasKitDirectory = resolve(resources, "canvaskit");
 const assetDirectory = resolve(resources, "assets");
 const maximumCanvasKitBytes = 96 * 1024 * 1024;
 const maximumSnapshotBytes = 48 * 1024 * 1024;
+const desktopInputAcceptance = process.env.YORE_NATIVE_HELPER_PHASE2_DESKTOP_INPUT === "1";
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 const catalogEventTypes = new Set([
   "surface-offer",
@@ -133,6 +150,8 @@ let liveCompositionEvidence: NativeDesktopCatalogChild["evidence"] | null = null
 let classification = "child-error";
 let hasRunError = false;
 let runError: unknown;
+const inputDisplayHistory: (readonly [string, string])[] = [];
+let latestInputAcceptance: NativeDesktopCalcAcceptanceState | null = null;
 
 try {
   const manifest = JSON.parse(
@@ -238,6 +257,10 @@ try {
         windows[0]?.setGeometry({ left: 20, top: 20 });
         windows[1]?.setGeometry({ left: 500, top: 20 });
       },
+      checkpoint: desktopInputAcceptance
+        ? (windows) =>
+            catalogFixtureCheckpointForDisplays(inspectNativeDesktopCalcDisplays(windows))
+        : undefined,
     },
   });
   resourcesTransferred = true;
@@ -292,6 +315,17 @@ try {
     lastSchedulerAt = now;
     child.flushPresentation();
 
+    if (desktopInputAcceptance && child.evidence.windows === 2) {
+      const inspected = child.inspectAcceptanceInputRoots(
+        NATIVE_DESKTOP_ACCEPTANCE_POINTS.map(({ name: point, x, y }) => ({ point, x, y })),
+      );
+      latestInputAcceptance = inspectNativeDesktopCalcAcceptance(
+        inspected.windows,
+        inspected.routes,
+      );
+      appendNativeDesktopDisplayState(inputDisplayHistory, latestInputAcceptance.displays);
+    }
+
     if (!done && helloAckSent && now >= nextHeartbeatAt) {
       heartbeat++;
       transport.sendHeartbeat(heartbeat, BigInt(Math.round(now * 1_000_000)));
@@ -302,6 +336,18 @@ try {
       assert.equal(status.mappedGenerations, 0, "Shutdown arrived with mapped generations");
       assert.equal(status.mappedBytes, 0n, "Shutdown arrived with mapped bytes");
       liveCompositionEvidence = child.evidence;
+      if (desktopInputAcceptance) {
+        assert.ok(latestInputAcceptance, "Native desktop input acceptance was never inspectable");
+        verifyNativeDesktopInputAcceptance(inputDisplayHistory);
+        assert.ok(
+          liveCompositionEvidence.pointerBatches > 0,
+          "Native desktop pointer observations never reached the value adapter",
+        );
+        assert.ok(
+          liveCompositionEvidence.wheelBatches > 0,
+          "Native desktop wheel observation never reached the value adapter",
+        );
+      }
       await child.dispose();
       transport.sendShutdownAck(heartbeat);
       classification = "graceful-native-catalog-shutdown";
@@ -314,6 +360,7 @@ try {
   }
   if (!done) throw new Error("Native desktop catalog child deadline expired");
 } catch (error) {
+  if (!liveCompositionEvidence && child) liveCompositionEvidence = child.evidence;
   hasRunError = true;
   runError = error;
 } finally {
@@ -345,6 +392,18 @@ try {
       directCalculatorImport: false,
       live: liveCompositionEvidence,
       final: finalCompositionEvidence,
+      inputAcceptance: desktopInputAcceptance
+        ? {
+            classification: "synthetic-sdl-to-real-controls",
+            displays: inputDisplayHistory,
+            controls: latestInputAcceptance?.controls ?? [],
+            routeReceipts: latestInputAcceptance?.routes ?? [],
+            focusLossRelease: "physical-state-release-under-current-host-epoch-no-activation",
+            geometryLossRelease: "physical-state-release-under-current-host-epoch-no-activation",
+            staleProtocolBatchCoverage: "pure-coordinator-tests-only",
+            wheel: "delivered-to-router-unhandled-by-calculator-no-scrolling-claim",
+          }
+        : null,
     },
     session: {
       helloReceived,

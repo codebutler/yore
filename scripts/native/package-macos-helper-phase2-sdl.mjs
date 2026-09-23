@@ -282,6 +282,11 @@ const evidence = {
           nativeDesktopCatalogChildSourceSha256: sha256(
             await readFile(resolve(repository, "scripts/native/native-desktop-catalog-child.ts")),
           ),
+          nativeDesktopInputAcceptanceSourceSha256: sha256(
+            await readFile(
+              resolve(repository, "scripts/native/native-desktop-input-acceptance.ts"),
+            ),
+          ),
           appCatalogSourceSha256: sha256(await readFile(resolve(repository, "js/app-catalog.ts"))),
         }
       : {}),

@@ -1,5 +1,6 @@
 #include "transport-core.h"
 
+#include "desktop-catalog-checkpoint.h"
 #include "native-input-integration.h"
 
 #include <algorithm>
@@ -46,7 +47,7 @@ constexpr std::array<MessageRule, 5> kPhase2Slice1Rules{{
 // low message kinds preserve the reviewed launch/heartbeat/shutdown contract
 // under protocol version 2; the high kinds are the complete two-generation
 // pattern-pool exchange. There is no runtime registration path.
-constexpr std::array<MessageRule, 18> kPhase2PatternRules{{
+constexpr std::array<MessageRule, 19> kPhase2CatalogFixtureRules{{
     {1, 24, 0, 0},        // Hello
     {2, 16, 0, 0},        // HelloAck
     {3, 16, 0, 0},        // Heartbeat
@@ -68,6 +69,12 @@ constexpr std::array<MessageRule, 18> kPhase2PatternRules{{
      0},
     {input::integration::kInputCommandMessageKind,
      input::kCoordinatorCommandBytes, 0, 0},
+    {yore::native::phase2::helper::acceptance::
+         kCatalogFixtureCheckpointMessageKind,
+     yore::native::phase2::helper::acceptance::kCatalogFixtureCheckpointBytes,
+     yore::native::phase2::helper::acceptance::
+         kCatalogFixtureCheckpointDescriptorCount,
+     0},
 }};
 
 ssize_t DefaultSendBytes(int descriptor, const void *bytes, size_t byteCount,
@@ -197,7 +204,15 @@ const Policy &Phase2Slice1Policy() {
 const Policy &Phase2PatternPolicy() {
   static const Policy policy(
       2, static_cast<uint32_t>(input::integration::kTransportBatchPayloadBytes),
-      16 * 1024, 64, 64 * 1024, 6, kPhase2PatternRules);
+      16 * 1024, 64, 64 * 1024, 6,
+      std::span<const MessageRule>(kPhase2CatalogFixtureRules).first(18));
+  return policy;
+}
+
+const Policy &Phase2CatalogFixturePolicy() {
+  static const Policy policy(
+      2, static_cast<uint32_t>(input::integration::kTransportBatchPayloadBytes),
+      16 * 1024, 64, 64 * 1024, 6, kPhase2CatalogFixtureRules);
   return policy;
 }
 

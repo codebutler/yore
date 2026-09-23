@@ -30,6 +30,7 @@ struct PatternSdlSurfaceOptions {
   bool injectQuitWhileInstallPending = false;
   bool injectSurfaceQueryFailure = false;
   bool supersedeFirstResizeRequest = false;
+  bool desktopCatalogInputFixture = false;
   StaleFrameFixturePhase staleFrameFixture = StaleFrameFixturePhase::None;
   DifferingGeometryFixture differingGeometryFixture =
       DifferingGeometryFixture::None;

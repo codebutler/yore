@@ -72,19 +72,22 @@ bool PatternPresentationBridge::inputOverflowed() const {
   return input_.overflowed();
 }
 
-bool PatternPresentationBridge::RequestInputFixture() {
+bool PatternPresentationBridge::RequestInputFixture(uint64_t token) {
   std::lock_guard<std::mutex> lock(mutex_);
   if (stopping_ || inputFixtureRequested_)
     return false;
   inputFixtureRequested_ = true;
+  inputFixtureToken_ = token;
   return true;
 }
 
-bool PatternPresentationBridge::TakeInputFixtureRequest() {
+bool PatternPresentationBridge::TakeInputFixtureRequest(uint64_t *token) {
   std::lock_guard<std::mutex> lock(mutex_);
-  if (!inputFixtureRequested_)
+  if (!token || !inputFixtureRequested_)
     return false;
+  *token = inputFixtureToken_;
   inputFixtureRequested_ = false;
+  inputFixtureToken_ = 0;
   return true;
 }
 

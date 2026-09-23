@@ -1,5 +1,6 @@
 #include "phase2-pattern-addon.h"
 
+#include "desktop-catalog-checkpoint.h"
 #include "native-input-integration.h"
 #include "native-input-state.h"
 #include "phase2-pattern.h"
@@ -31,6 +32,7 @@
 namespace yore::native::phase2::addon {
 
 namespace wire = yore::native::transport;
+namespace acceptance = yore::native::phase2::helper::acceptance;
 
 namespace {
 
@@ -56,6 +58,7 @@ struct ProducerPool {
   PatternPool pool;
   ProducerGeneration producer;
   bool accepted = false;
+  uint64_t lastAcceptedFrameSequence = 0;
   bool retireReadyPending = false;
   bool surfaceReleasedPending = false;
 };
@@ -68,6 +71,12 @@ struct RejectedProducer {
 };
 
 struct PatternTransportState {
+  explicit PatternTransportState(bool catalogFixture)
+      : catalogFixtureMode(catalogFixture),
+        policy(catalogFixture ? wire::Phase2CatalogFixturePolicy()
+                              : wire::Phase2PatternPolicy()),
+        reader(policy), writes(policy) {}
+
   int descriptor = -1;
   bool disposed = false;
   bool eof = false;
@@ -89,15 +98,18 @@ struct PatternTransportState {
   bool fixtureIdleBegun = false;
   bool fixtureInvalidationDelivered = false;
   bool inputObservationsEnabled = false;
+  bool catalogFixtureMode = false;
   uint64_t mappedBytes = 0;
   std::array<uint8_t, 16> nonce{};
-  wire::ExactSocketReader reader{wire::Phase2PatternPolicy()};
-  wire::BoundedWriteQueue writes{wire::Phase2PatternPolicy()};
+  const wire::Policy &policy;
+  wire::ExactSocketReader reader;
+  wire::BoundedWriteQueue writes;
   BoundedCommitQueue commits{kCommitQueueCapacity};
   BoundedProducerLifecycleQueue lifecycle{kLifecycleQueueCapacity};
   std::map<uint64_t, std::unique_ptr<ProducerPool>> pools;
   std::map<uint64_t, std::unique_ptr<RejectedProducer>> rejectedPools;
   std::unique_ptr<input::BunInputCoordinator> inputCoordinator;
+  acceptance::CatalogFixtureCheckpointOutbox checkpointOutbox;
 };
 
 void Throw(napi_env env, const char *code, const std::string &message) {
@@ -285,7 +297,7 @@ bool ValidateInbound(PatternTransportState *state, const wire::Header &header) {
 wire::Error TryEnqueue(PatternTransportState *state, uint16_t kind,
                        std::span<const uint8_t> payload,
                        std::vector<wire::OwnedDescriptor> descriptors = {}) {
-  wire::Header header{wire::Phase2PatternPolicy().version(),
+  wire::Header header{state->policy.version(),
                       kind,
                       0,
                       static_cast<uint32_t>(payload.size()),
@@ -295,8 +307,7 @@ wire::Error TryEnqueue(PatternTransportState *state, uint16_t kind,
   wire::Error error = wire::Error::IoError;
   std::vector<uint8_t> encoded;
   try {
-    encoded = wire::EncodeEnvelope(wire::Phase2PatternPolicy(), header, payload,
-                                   &error);
+    encoded = wire::EncodeEnvelope(state->policy, header, payload, &error);
   } catch (const std::bad_alloc &) {
     return wire::Error::QueueLimit;
   }
@@ -862,6 +873,17 @@ bool HandleEnvelope(napi_env env, PatternTransportState *state,
                         ? "Invalid surface retire"
                         : CodecErrorName(decoded)) != nullptr;
     if (found != state->pools.end()) {
+      if (state->catalogFixtureMode) {
+        const acceptance::CatalogFixtureCheckpointError retired =
+            state->checkpointOutbox.RetireTarget(
+                {retire.surfaceGeneration,
+                 found->second->pool.offer().geometryRevision});
+        if (retired != acceptance::CatalogFixtureCheckpointError::None &&
+            retired != acceptance::CatalogFixtureCheckpointError::Stale)
+          return Poison(env, state, "ERR_NATIVE_CATALOG_CHECKPOINT_STATE",
+                        acceptance::CatalogFixtureCheckpointErrorName(
+                            retired)) != nullptr;
+      }
       uint64_t releasedBytes = found->second->pool.mappedBytes();
       found->second->pool.Reset();
       state->mappedBytes -= releasedBytes;
@@ -1211,6 +1233,7 @@ napi_value CommitBgraFrame(napi_env env, napi_callback_info info) {
     return Poison(env, state, "ERR_NATIVE_PATTERN_STATE",
                   StateErrorName(published));
   }
+  found->second->lastAcceptedFrameSequence = sequence;
   if (!DrainPending(env, state))
     return nullptr;
   if (state->commitFault == CommitFaultMode::ResponsePropertyAfterPublish &&
@@ -1338,6 +1361,92 @@ napi_value ActivateInputGeometry(napi_env env, napi_callback_info info) {
   if (confirmed != input::StateError::None)
     return Poison(env, state, "ERR_NATIVE_INPUT_STATE",
                   input::StateErrorName(confirmed));
+  if (state->catalogFixtureMode) {
+    const acceptance::CatalogFixtureCheckpointError bound =
+        state->checkpointOutbox.BindTarget(
+            {surfaceGeneration, expectedRevision});
+    if (bound != acceptance::CatalogFixtureCheckpointError::None)
+      return Poison(env, state, "ERR_NATIVE_CATALOG_CHECKPOINT_STATE",
+                    acceptance::CatalogFixtureCheckpointErrorName(bound));
+  }
+  if (!FlushOrPoison(env, state))
+    return nullptr;
+  if (!SetBool(env, result, "accepted", true)) {
+    CloseState(state);
+    return nullptr;
+  }
+  return result;
+}
+
+napi_value CommitCatalogFixtureCheckpoint(napi_env env,
+                                          napi_callback_info info) {
+  napi_value arguments[5];
+  size_t count = 0;
+  PatternTransportState *state = Unwrap(env, info, 5, arguments, &count);
+  if (!state)
+    return nullptr;
+  uint32_t stage = 0;
+  uint32_t semanticState = 0;
+  uint64_t generation = 0;
+  uint64_t revision = 0;
+  uint64_t sequence = 0;
+  auto pool = state->pools.end();
+  if (!state->catalogFixtureMode || count != 5 ||
+      !ReadUint32(env, arguments[0], &stage) ||
+      !ReadUint32(env, arguments[1], &semanticState) ||
+      !ReadBigInt(env, arguments[2], &generation) ||
+      !ReadBigInt(env, arguments[3], &revision) ||
+      !ReadBigInt(env, arguments[4], &sequence) ||
+      (pool = state->pools.find(generation)) == state->pools.end() ||
+      !pool->second->accepted ||
+      pool->second->pool.offer().geometryRevision != revision ||
+      pool->second->lastAcceptedFrameSequence != sequence) {
+    Throw(env, "ERR_NATIVE_CATALOG_CHECKPOINT_ARGUMENT",
+          "Catalog checkpoint requires explicit fixture mode and the exact "
+          "latest accepted frame commit");
+    return nullptr;
+  }
+  napi_value result;
+  if (!Check(env, napi_create_object(env, &result),
+             "Could not allocate catalog checkpoint result"))
+    return nullptr;
+  const acceptance::CatalogFixtureCheckpoint checkpoint{
+      static_cast<acceptance::CatalogFixtureCheckpointStage>(stage),
+      static_cast<acceptance::CatalogFixtureSemanticState>(semanticState),
+      {generation, revision, sequence}};
+  acceptance::CatalogFixtureCheckpointError offered =
+      state->checkpointOutbox.Offer(checkpoint);
+  if (offered != acceptance::CatalogFixtureCheckpointError::None) {
+    Throw(env, "ERR_NATIVE_CATALOG_CHECKPOINT_STATE",
+          acceptance::CatalogFixtureCheckpointErrorName(offered));
+    return nullptr;
+  }
+  const acceptance::CatalogFixtureCheckpoint *pending =
+      state->checkpointOutbox.Peek();
+  if (pending) {
+    std::array<uint8_t, acceptance::kCatalogFixtureCheckpointBytes> payload{};
+    const acceptance::CatalogFixtureCheckpointError encoded =
+        acceptance::EncodeCatalogFixtureCheckpoint(*pending, &payload);
+    if (encoded != acceptance::CatalogFixtureCheckpointError::None)
+      return Poison(env, state, "ERR_NATIVE_CATALOG_CHECKPOINT_CODEC",
+                    acceptance::CatalogFixtureCheckpointErrorName(encoded));
+    const wire::Error queued = TryEnqueue(
+        state, acceptance::kCatalogFixtureCheckpointMessageKind, payload);
+    if (queued == wire::Error::QueueLimit) {
+      if (!SetBool(env, result, "accepted", false) ||
+          !SetString(env, result, "reason", "backpressured"))
+        return nullptr;
+      return result;
+    }
+    if (queued != wire::Error::None)
+      return Poison(env, state, "ERR_NATIVE_CATALOG_CHECKPOINT_TRANSPORT",
+                    wire::ErrorName(queued));
+    const acceptance::CatalogFixtureCheckpointError confirmed =
+        state->checkpointOutbox.ConfirmEnqueued(*pending);
+    if (confirmed != acceptance::CatalogFixtureCheckpointError::None)
+      return Poison(env, state, "ERR_NATIVE_CATALOG_CHECKPOINT_STATE",
+                    acceptance::CatalogFixtureCheckpointErrorName(confirmed));
+  }
   if (!FlushOrPoison(env, state))
     return nullptr;
   if (!SetBool(env, result, "accepted", true)) {
@@ -1481,8 +1590,13 @@ napi_value OpenPatternTransport(napi_env env, napi_callback_info,
   }
   const char *marker = std::getenv("YORE_NATIVE_HELPER_PHASE2_PATTERN");
   const char *inputMarker = std::getenv("YORE_NATIVE_HELPER_PHASE2_INPUT");
+  const char *catalogFixtureMarker =
+      std::getenv("YORE_NATIVE_HELPER_PHASE2_DESKTOP_INPUT");
+  const bool catalogFixtureMode =
+      catalogFixtureMarker && std::strcmp(catalogFixtureMarker, "1") == 0;
   if ((!marker || std::strcmp(marker, "1") != 0) &&
-      (!inputMarker || std::strcmp(inputMarker, "1") != 0)) {
+      (!inputMarker || std::strcmp(inputMarker, "1") != 0) &&
+      !catalogFixtureMode) {
     Throw(env, "ERR_NATIVE_PATTERN_LAUNCH",
           "Pattern helper launch marker is unavailable");
     return nullptr;
@@ -1513,7 +1627,8 @@ napi_value OpenPatternTransport(napi_env env, napi_callback_info,
     return nullptr;
   }
 
-  auto *state = new (std::nothrow) PatternTransportState();
+  auto *state =
+      new (std::nothrow) PatternTransportState(catalogFixtureMode);
   if (!state) {
     close(descriptor);
     Throw(env, "ERR_NATIVE_PATTERN_CAPACITY",
@@ -1553,6 +1668,9 @@ napi_value OpenPatternTransport(napi_env env, napi_callback_info,
        napi_default, nullptr},
       {"commitBgraFrame", nullptr, CommitBgraFrame, nullptr, nullptr, nullptr,
        napi_default, nullptr},
+      {"commitCatalogFixtureCheckpoint", nullptr,
+       CommitCatalogFixtureCheckpoint, nullptr, nullptr, nullptr, napi_default,
+       nullptr},
       {"enableNativeInputObservations", nullptr,
        EnableNativeInputObservations, nullptr, nullptr, nullptr, napi_default,
        nullptr},

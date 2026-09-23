@@ -2,6 +2,7 @@ import type { CanvasKit, Surface } from "../../vendor/canvaskit/canvaskit.cjs";
 import type { Dispose } from "../../sdk/gui/widget-kernel.ts";
 import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
+import type { DesktopInputFrameReceipt } from "../../sdk/platform/desktop-input-routing.ts";
 import type { SkiaText } from "../../sdk/platform/renderer/skia-text.ts";
 import {
   createSkiaDesktopEnvironment,
@@ -32,6 +33,7 @@ import { DesktopWindowSystem } from "../../js/window-manager/desktop-window-syst
 import {
   NativeDesktopFramePublisher,
   type NativeDesktopFrameIdentity,
+  type NativeDesktopPendingFrame,
 } from "./native-desktop-frame-publisher.ts";
 
 type RuntimeTimer = ReturnType<typeof setTimeout>;
@@ -84,6 +86,18 @@ export interface NativeDesktopCatalogTransport extends NativeDesktopTransport {
     height: number,
     rowBytes: number,
   ): Readonly<{ accepted: boolean; reason?: "backpressured" }>;
+  commitCatalogFixtureCheckpoint?(
+    stage: 1 | 2 | 4,
+    semanticState: 1 | 2 | 3,
+    generation: bigint,
+    geometryRevision: bigint,
+    sequence: bigint,
+  ): Readonly<{ accepted: boolean; reason?: "backpressured" }>;
+}
+
+export interface NativeDesktopCatalogCheckpointSemantic {
+  readonly stage: 1 | 2 | 4;
+  readonly semanticState: 1 | 2 | 3;
 }
 
 export interface NativeDesktopAllocatedSurface {
@@ -111,7 +125,14 @@ export interface NativeDesktopCatalogChildOptions {
     arrange?: (windows: readonly Window[]) => void;
     /** Private fault/acceptance seam; production callers omit it. */
     open?: (openCatalogApp: () => Promise<void>, index: number) => Promise<void>;
+    /** Synchronously snapshots closed semantic fixture state in the same
+     * postDraw callback as its immutable pixels. */
+    checkpoint?: (windows: readonly Window[]) => NativeDesktopCatalogCheckpointSemantic | null;
   }>;
+}
+
+interface PendingCatalogCheckpoint extends NativeDesktopCatalogCheckpointSemantic {
+  readonly frame: NativeDesktopPendingFrame;
 }
 
 interface AllocatedFrame {
@@ -285,6 +306,9 @@ export class NativeDesktopCatalogChild {
   #textTransferred = false;
   #servicesTransferred = false;
   #fixtureInstancesOpened = 0;
+  #capturedCheckpoint: PendingCatalogCheckpoint | null = null;
+  #pendingCheckpoint: PendingCatalogCheckpoint | null = null;
+  readonly #confirmedCheckpointStages = new Set<1 | 2 | 4>();
   #disposed = false;
 
   constructor(options: NativeDesktopCatalogChildOptions) {
@@ -357,6 +381,11 @@ export class NativeDesktopCatalogChild {
     this.#assertLive();
     if (this.#failed) return;
     try {
+      if (this.#pendingCheckpoint) {
+        if (!this.#flushCheckpoint()) return;
+        const identity = this.#activeIdentity;
+        if (identity && this.#publisher.takeRedraw(identity)) this.#host?.drawNow();
+      }
       const pending = this.#publisher.pending;
       if (!pending || !pending.receipt.current()) return;
       const result = this.#options.transport.commitBgraFrame(
@@ -372,13 +401,47 @@ export class NativeDesktopCatalogChild {
           throw new Error("Native desktop frame commit returned an unknown refusal");
         return;
       }
+      const capturedCheckpoint =
+        this.#capturedCheckpoint?.frame === pending ? this.#capturedCheckpoint : null;
+      if (this.#capturedCheckpoint && !capturedCheckpoint)
+        throw new Error("Native desktop checkpoint lost its immutable frame identity");
       const redraw = this.#publisher.confirmAccepted(pending);
+      this.#capturedCheckpoint = null;
+      if (capturedCheckpoint) {
+        if (this.#pendingCheckpoint)
+          throw new Error("Native desktop checkpoint queue exceeded its fixed capacity");
+        this.#pendingCheckpoint = capturedCheckpoint;
+        if (!this.#flushCheckpoint()) return;
+      }
       const identity = this.#activeIdentity;
       if (redraw && identity && this.#publisher.takeRedraw(identity)) this.#host?.drawNow();
     } catch (error) {
       void this.#fail(error);
       throw error;
     }
+  }
+
+  #flushCheckpoint(): boolean {
+    const checkpoint = this.#pendingCheckpoint;
+    if (!checkpoint) return true;
+    const transport = this.#options.transport;
+    if (!transport.commitCatalogFixtureCheckpoint)
+      throw new Error("Catalog fixture checkpoint transport operation is unavailable");
+    const result = transport.commitCatalogFixtureCheckpoint(
+      checkpoint.stage,
+      checkpoint.semanticState,
+      checkpoint.frame.generation,
+      checkpoint.frame.geometryRevision,
+      checkpoint.frame.sequence,
+    );
+    if (!result.accepted) {
+      if (result.reason !== "backpressured")
+        throw new Error("Catalog fixture checkpoint returned an unknown refusal");
+      return false;
+    }
+    this.#confirmedCheckpointStages.add(checkpoint.stage);
+    this.#pendingCheckpoint = null;
+    return true;
   }
 
   get failure(): unknown {
@@ -390,16 +453,23 @@ export class NativeDesktopCatalogChild {
   }
 
   get evidence() {
+    const inputDiagnostics = this.#adapter?.diagnostics();
     return Object.freeze({
       catalogSize: Object.keys(APPS).length,
       windows: this.#windows?.windows().length ?? 0,
       buttonCounts: this.#windows?.windows().map((window) => countKind(window, "button")) ?? [],
       roots: this.#host?.rootCount ?? 0,
       processes: this.#runtime?.listRunningProcesses() ?? [],
-      keyObservationsUnavailable: this.#adapter?.diagnostics().keyObservationsUnavailable ?? 0,
+      pointerBatches: inputDiagnostics?.pointerBatches ?? 0,
+      wheelBatches: inputDiagnostics?.wheelBatches ?? 0,
+      lastPointerMotion: inputDiagnostics?.lastPointerMotion ?? null,
+      lastWheelMotion: inputDiagnostics?.lastWheelMotion ?? null,
+      keyObservationsUnavailable: inputDiagnostics?.keyObservationsUnavailable ?? 0,
       currentCanvasKitBytes: this.#canvasKitBytes,
       peakCanvasKitBytes: this.#peakCanvasKitBytes,
       pendingSnapshotBytes: this.#publisher.pending?.pixels.byteLength ?? 0,
+      pendingCatalogCheckpoint: this.#pendingCheckpoint?.stage ?? null,
+      confirmedCatalogCheckpoints: this.#confirmedCheckpointStages.size,
       queuedEvents: this.#queue.length,
       retainedInputBatches: this.#precompositionBatches.length,
       surfaceFrames: this.#frames.size,
@@ -408,6 +478,52 @@ export class NativeDesktopCatalogChild {
       lateCleanupFailures: this.#lateCleanupFailures.length,
       failed: this.#failed,
       disposed: this.#disposed,
+    });
+  }
+
+  /** Private acceptance evidence only. Coordinates and app labels remain in
+   * the caller's finite fixture, outside generic composition and routing. */
+  inspectAcceptanceInputRoots(
+    points: readonly Readonly<{ point: string; x: number; y: number }>[],
+  ) {
+    this.#assertLive();
+    if (!this.#host || !this.#windows)
+      throw new Error("Native desktop acceptance composition is unavailable");
+    const snapshot = this.#host.inputRoots.snapshot();
+    const values = points.map(({ point, x, y }) => {
+      let selected: DesktopInputFrameReceipt | null = null;
+      let rootId: (typeof snapshot.roots)[number]["rootId"] | null = null;
+      let rootCurrent = false;
+      for (const root of snapshot.roots) {
+        const frame = root.measure();
+        if (
+          root.current() &&
+          frame.current() &&
+          frame.visible &&
+          x >= frame.rect.left &&
+          x < frame.rect.right &&
+          y >= frame.rect.top &&
+          y < frame.rect.bottom
+        ) {
+          selected = frame;
+          rootId = root.rootId;
+          rootCurrent = root.current();
+          break;
+        }
+      }
+      return Object.freeze({
+        point,
+        rootId,
+        snapshotCurrent: snapshot.current(),
+        rootCurrent,
+        frameCurrent: selected?.current() ?? false,
+        visible: selected?.visible ?? false,
+        rect: selected?.rect ?? null,
+      });
+    });
+    return Object.freeze({
+      windows: Object.freeze([...this.#windows.windows()]),
+      routes: Object.freeze(values),
     });
   }
 
@@ -448,6 +564,9 @@ export class NativeDesktopCatalogChild {
           failures.push(error);
         }
     this.#frames.clear();
+    this.#capturedCheckpoint = null;
+    this.#pendingCheckpoint = null;
+    this.#confirmedCheckpointStages.clear();
     this.#publisher.dispose();
     this.#releaseUntransferredService(this.#options.text, this.#textTransferred, failures);
     this.#releaseUntransferredService(this.#options.services, this.#servicesTransferred, failures);
@@ -527,6 +646,7 @@ export class NativeDesktopCatalogChild {
     }
     if (event.type === "retire-request" || event.type === "surface-retire") {
       this.#publisher.cancelGeneration(event.generation);
+      this.#cancelCheckpointGeneration(event.generation);
       if (this.#activeIdentity?.generation === event.generation) this.#activeIdentity = null;
       const frame = this.#frames.get(event.generation);
       if (frame && !frame.transferred) frame.dispose();
@@ -536,6 +656,7 @@ export class NativeDesktopCatalogChild {
       return;
     }
     if (event.type === "surface-rejected") {
+      this.#cancelCheckpointGeneration(event.generation);
       const frame = this.#frames.get(event.generation);
       if (frame && !frame.transferred) frame.dispose();
       this.#frames.delete(event.generation);
@@ -606,7 +727,11 @@ export class NativeDesktopCatalogChild {
       if (!identity || identity.receipt !== receipt || !receipt.current()) return;
       const frame = this.#frames.get(identity.generation);
       if (!frame || frame.disposed || !frame.transferred) return;
-      this.#publisher.captureDraw(
+      const semantic =
+        this.#windows && this.#options.fixture?.checkpoint
+          ? this.#options.fixture.checkpoint(this.#windows.windows())
+          : null;
+      const result = this.#publisher.captureDraw(
         identity,
         {
           width: frame.offer.width,
@@ -615,6 +740,16 @@ export class NativeDesktopCatalogChild {
         },
         frame.pixels,
       );
+      if (
+        result.status === "captured" &&
+        semantic &&
+        !this.#confirmedCheckpointStages.has(semantic.stage) &&
+        this.#pendingCheckpoint?.stage !== semantic.stage
+      ) {
+        if (this.#capturedCheckpoint)
+          throw new Error("Native desktop captured checkpoint capacity exceeded");
+        this.#capturedCheckpoint = Object.freeze({ ...semantic, frame: result.frame });
+      }
     };
     let host: SkiaDesktopEnvironment | null = null;
     let runtimeScheduler: RuntimeScheduler | null = null;
@@ -833,8 +968,20 @@ export class NativeDesktopCatalogChild {
       geometryRevision: observed.revision,
       receipt: binding.frame,
     });
-    this.#publisher.bind(identity);
+    const discarded = this.#publisher.bind(identity);
+    if (discarded && this.#capturedCheckpoint?.frame === discarded) this.#capturedCheckpoint = null;
+    if (
+      this.#pendingCheckpoint &&
+      (this.#pendingCheckpoint.frame.generation !== identity.generation ||
+        this.#pendingCheckpoint.frame.geometryRevision !== identity.geometryRevision)
+    )
+      this.#pendingCheckpoint = null;
     this.#activeIdentity = identity;
+  }
+
+  #cancelCheckpointGeneration(generation: bigint): void {
+    if (this.#capturedCheckpoint?.frame.generation === generation) this.#capturedCheckpoint = null;
+    if (this.#pendingCheckpoint?.frame.generation === generation) this.#pendingCheckpoint = null;
   }
 
   async #retryBlockedOffer(): Promise<boolean> {

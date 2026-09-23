@@ -257,6 +257,7 @@ function synchronize(
   revision: bigint,
   generation: bigint,
   token: bigint,
+  focused = true,
 ): void {
   adapter.consumeInputBatch(
     admitted(
@@ -264,7 +265,7 @@ function synchronize(
       {
         kind: 9,
         token,
-        focused: true,
+        focused,
         keyboardReleased: true,
         pointerButtons: 0,
         pressedStatePolicy: 1,
@@ -273,6 +274,26 @@ function synchronize(
       { kind: 10, token, ...geometry(revision, generation) },
     ),
   );
+}
+
+function pointerDown(x = 10, y = 12) {
+  return {
+    kind: 3,
+    pointerId: 1n,
+    phase: 2,
+    pointerType: 1,
+    button: 0,
+    capture: 3,
+    buttons: 1,
+    modifiers: 0,
+    x,
+    y,
+    deltaX: 0,
+    deltaY: 0,
+    pressure: 0,
+    primary: true,
+    sampleCount: 1,
+  } as const;
 }
 
 describe("native desktop value adapter", () => {
@@ -453,6 +474,20 @@ describe("native desktop value adapter", () => {
       lastPointerMotion: { deltaX: 3, deltaY: 4, sampleCount: 3 },
       lastWheelMotion: { sampleCount: 4 },
     });
+    host.dispose();
+  });
+
+  test("admitted focus gain reopens an exact live binding after an unfocused resync", () => {
+    const host = fixture();
+    observe(host.adapter, 1n);
+    install(host.adapter, 1n, 1n, host.order);
+    synchronize(host.adapter, 1n, 1n, 70n, false);
+    host.adapter.consumeInputBatch(admitted(pointerDown()));
+    expect(host.roots.pointers).toEqual([]);
+
+    host.adapter.consumeInputBatch(admitted({ kind: 6, focused: true }, pointerDown()));
+    expect(host.roots.pointers).toHaveLength(1);
+    expect(host.roots.pointers[0]).toMatchObject({ type: "down", button: 0, buttons: 1 });
     host.dispose();
   });
 

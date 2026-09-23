@@ -1,26 +1,27 @@
 #!/usr/bin/env bun
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
+import { selectVerifiedNativeDesktopPackage } from "./native-desktop-package-record.mjs";
+
 const packageDirectory = "/private/tmp/yore-native-helper-phase2-sdl";
-const reviewedBaselineBundle = resolve(
-  packageDirectory,
-  "YoreNativeHelperPhase2SDLCatalogSourceReview4.app",
-);
-const outputDirectory =
-  process.env.YORE_NATIVE_DESKTOP_OUTPUT ??
-  "/private/tmp/yore-native-desktop-catalog-sourcereview4";
-const bundle =
-  process.env.YORE_NATIVE_DESKTOP_BUNDLE ??
-  resolve(packageDirectory, "YoreNativeHelperPhase2SDLCatalogSourceReview4.app");
 const packageEvidencePath =
   process.env.YORE_NATIVE_DESKTOP_PACKAGE_EVIDENCE ??
   resolve(packageDirectory, "package-catalog.json");
-const helper = resolve(bundle, "Contents/MacOS/YoreSDLHost");
-const addon = resolve(bundle, "Contents/Resources/native/macos-helper-transport.node");
-const desktopChild = resolve(bundle, "Contents/Resources/runtime/helper-phase2-desktop-child.mjs");
+const packageSelection = await selectVerifiedNativeDesktopPackage({
+  packageEvidencePath,
+  ...(process.env.YORE_NATIVE_DESKTOP_BUNDLE
+    ? { bundleOverride: process.env.YORE_NATIVE_DESKTOP_BUNDLE }
+    : {}),
+});
+const desktopInputAcceptance = process.env.YORE_NATIVE_DESKTOP_INPUT_FIXTURE === "1";
+const { bundle, packaged, actual: bundledBinaryHashes } = packageSelection;
+const outputDirectory =
+  process.env.YORE_NATIVE_DESKTOP_OUTPUT ??
+  (await mkdtemp("/private/tmp/yore-native-desktop-catalog-"));
+const { helper } = packageSelection.paths;
 const childEvidencePath = resolve(outputDirectory, "desktop-child.json");
 const capturePath = resolve(outputDirectory, "desktop-native-surface.bmp");
 const handoffPath = resolve(outputDirectory, "desktop-handoff.json");
@@ -126,45 +127,24 @@ async function slotFiles() {
     .sort();
 }
 
-async function verifyPackage() {
-  const packaged = JSON.parse(await readFile(packageEvidencePath, "utf8"));
-  assert.equal(packaged.bundle, bundle, "Package record does not identify the selected bundle");
-  assert.equal(packaged.catalogBuild.outputs.length, 399);
-  const actual = {
-    helper: sha256(await readFile(helper)),
-    addon: sha256(await readFile(addon)),
-    desktopChild: sha256(await readFile(desktopChild)),
-  };
-  assert.deepEqual(actual, {
-    helper: packaged.hashes.helper,
-    addon: packaged.hashes.addon,
-    desktopChild: packaged.hashes.desktopChild,
-  });
-  for (const output of packaged.catalogBuild.outputs) {
-    assert.equal(
-      sha256(await readFile(resolve(bundle, "Contents/Resources/runtime", output.path))),
-      output.sha256,
-      `Packaged catalog output hash mismatch: ${output.path}`,
-    );
-  }
-  return { packaged, actual };
-}
-
-const { packaged, actual: bundledBinaryHashes } = await verifyPackage();
 const slotsBefore = await slotFiles();
-const processHandle = Bun.spawn(
-  [
-    helper,
-    "--phase2-desktop",
-    "--child-evidence",
-    childEvidencePath,
-    "--phase2-view-png",
-    capturePath,
-    "--deadline-ms",
-    "15000",
-  ],
-  { stdin: "ignore", stdout: "pipe", stderr: "pipe", env: process.env },
-);
+const helperArguments = [
+  helper,
+  "--phase2-desktop",
+  "--child-evidence",
+  childEvidencePath,
+  "--phase2-view-png",
+  capturePath,
+  "--deadline-ms",
+  "15000",
+];
+if (desktopInputAcceptance) helperArguments.push("--phase2-desktop-input-fixture");
+const processHandle = Bun.spawn(helperArguments, {
+  stdin: "ignore",
+  stdout: "pipe",
+  stderr: "pipe",
+  env: process.env,
+});
 const startedAt = performance.now();
 const scenario = {
   processHandle,
@@ -352,6 +332,13 @@ try {
   assert.equal(result.shutdownRequested, true);
   assert.equal(result.shutdownAck, true);
   assert.equal(result.cleanEof, true);
+  if (desktopInputAcceptance) {
+    assert.equal(result.nativeInputFixtureInjected, true);
+    assert.equal(result.desktopCatalogInputFixtureStages, 4);
+    assert.notEqual(result.fixtureCaptureConfirmed, result.fixtureCaptureRefused);
+    assert.equal(result.fixtureFinalButtonsReleased, true);
+    assert.equal(result.fixtureFinalCaptureReleased, true);
+  }
 
   assert.equal(child.classification, "graceful-native-catalog-shutdown");
   assert.equal(child.pid, scenario.childPid);
@@ -369,6 +356,33 @@ try {
   assert.equal(live.processes[0].id, "calc");
   assert.equal(live.processes[0].windowCount, 2);
   assert.equal(live.keyObservationsUnavailable, 0);
+  if (desktopInputAcceptance) {
+    assert.ok(live.pointerBatches > 0);
+    assert.ok(live.wheelBatches > 0);
+    assert.equal(child.catalog.inputAcceptance.classification, "synthetic-sdl-to-real-controls");
+    assert.deepEqual(child.catalog.inputAcceptance.displays, [
+      ["0", "0"],
+      ["7", "0"],
+      ["7", "8"],
+      ["7", "89"],
+    ]);
+    assert.equal(
+      child.catalog.inputAcceptance.focusLossRelease,
+      "physical-state-release-under-current-host-epoch-no-activation",
+    );
+    assert.equal(
+      child.catalog.inputAcceptance.geometryLossRelease,
+      "physical-state-release-under-current-host-epoch-no-activation",
+    );
+    assert.equal(
+      child.catalog.inputAcceptance.staleProtocolBatchCoverage,
+      "pure-coordinator-tests-only",
+    );
+    assert.equal(
+      child.catalog.inputAcceptance.wheel,
+      "delivered-to-router-unhandled-by-calculator-no-scrolling-claim",
+    );
+  } else assert.equal(child.catalog.inputAcceptance, null);
   assert.equal(live.failed, false);
   assert.equal(live.disposed, false);
   assert.ok(live.peakCanvasKitBytes <= child.memory.maximumCanvasKitBytes);
@@ -405,6 +419,9 @@ try {
     nativeDesktopCatalogChildSourceSha256: sha256(
       await readFile(resolve(import.meta.dir, "native-desktop-catalog-child.ts")),
     ),
+    nativeDesktopInputAcceptanceSourceSha256: sha256(
+      await readFile(resolve(import.meta.dir, "native-desktop-input-acceptance.ts")),
+    ),
   };
   assert.equal(sourceHashes.desktopEntrySourceSha256, packaged.inputs.desktopEntrySourceSha256);
   assert.equal(
@@ -415,10 +432,15 @@ try {
     sourceHashes.nativeDesktopCatalogChildSourceSha256,
     packaged.inputs.nativeDesktopCatalogChildSourceSha256,
   );
+  assert.equal(
+    sourceHashes.nativeDesktopInputAcceptanceSourceSha256,
+    packaged.inputs.nativeDesktopInputAcceptanceSourceSha256,
+  );
 
   evidence = {
     schema: 1,
     classification: "partial-native-catalog-desktop-sdl-pass",
+    inputAcceptance: desktopInputAcceptance ? "synthetic" : "not-requested",
     launchMode: "direct-bundle-main-executable",
     watchdogMilliseconds: lifetimeMilliseconds,
     helperPid: scenario.helperPid,
@@ -428,13 +450,9 @@ try {
     child,
     provenance: {
       selectedBundleMutatedDuringProbe: false,
-      reviewedBaselineBundle,
-      rebuiltFromReviewedBaseline: bundle !== reviewedBaselineBundle,
-      rebuildReason:
-        bundle === reviewedBaselineBundle
-          ? null
-          : "Runtime probe exposed missing ResyncComplete token serialization and premature rejection of an offer awaiting its newer geometry observation",
       packageEvidencePath,
+      packageRecordSha256: packageSelection.packageRecordSha256,
+      packageSelection: packageSelection.selection,
       bundle,
       packagedOutputCount: packaged.catalogBuild.outputs.length,
       bundledBinaryHashes,

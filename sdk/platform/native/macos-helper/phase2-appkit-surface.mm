@@ -509,6 +509,10 @@ void PatternAppKitSurface::DrainCommands() {
     case MainCommandKind::CaptureView:
       impl_->Capture(command.path);
       break;
+    case MainCommandKind::CaptureCheckpoint:
+      impl_->QueueFatal(
+          "Catalog checkpoint capture is unavailable in the AppKit baseline");
+      break;
     case MainCommandKind::SetOccluded:
       [impl_->window orderOut:nil];
       break;

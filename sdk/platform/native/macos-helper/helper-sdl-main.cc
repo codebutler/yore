@@ -32,6 +32,7 @@ struct Options {
   bool injectQuitWhileInstallPending = false;
   bool occludedNoDraw = false;
   bool nativeInputFixture = false;
+  bool desktopCatalogInputFixture = false;
   bool injectSurfaceQueryFailure = false;
   bool injectDifferingResizeSupersession = false;
   bool supersedeFirstResizeRequest = false;
@@ -88,6 +89,8 @@ bool ParseOptions(int argc, char **argv, Options *options, std::string *error) {
       options->occludedNoDraw = true;
     } else if (argument == "--phase2-native-input-fixture") {
       options->nativeInputFixture = true;
+    } else if (argument == "--phase2-desktop-input-fixture") {
+      options->desktopCatalogInputFixture = true;
     } else if (argument == "--phase2-inject-surface-query-failure") {
       options->injectSurfaceQueryFailure = true;
     } else if (argument ==
@@ -134,6 +137,14 @@ bool ParseOptions(int argc, char **argv, Options *options, std::string *error) {
   }
   if (options->childEvidence.empty()) {
     *error = "--child-evidence is required";
+    return false;
+  }
+  if (options->desktopCatalogInputFixture && !options->phase2Desktop) {
+    *error = "--phase2-desktop-input-fixture requires --phase2-desktop";
+    return false;
+  }
+  if (options->desktopCatalogInputFixture && options->nativeInputFixture) {
+    *error = "Only one native input fixture may be selected";
     return false;
   }
   return true;
@@ -256,6 +267,8 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
     surfaceOptions.initialLogicalWidth = 960;
     surfaceOptions.initialLogicalHeight = 640;
   }
+  surfaceOptions.desktopCatalogInputFixture =
+      state->options.desktopCatalogInputFixture;
   surfaceOptions.forceLockRequiredCopy = true;
   surfaceOptions.injectCloseWhilePreparePending =
       state->options.injectCloseWhilePreparePending;
@@ -292,6 +305,8 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
       options.injectInstallationFailure = raw->options.injectUpdateFailure;
       options.occludedNoDraw = raw->options.occludedNoDraw;
       options.nativeInputFixture = raw->options.nativeInputFixture;
+      options.desktopCatalogInputFixture =
+          raw->options.desktopCatalogInputFixture;
       if (raw->options.phase2Pattern) {
         yore::native::phase2::helper::PatternOptions pattern;
         static_cast<yore::native::phase2::helper::BgraSurfaceSessionOptions &>(

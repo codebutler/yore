@@ -78,6 +78,11 @@ pid_t SpawnChild(int childSocket, int parentSocket, const std::string &bunPath,
   for (char **entry = environ; *entry; entry++) {
     if (std::strncmp(*entry, "YORE_NATIVE_HELPER_PHASE1=", 26) != 0 &&
         std::strncmp(*entry, "YORE_NATIVE_HELPER_PHASE2_PATTERN=", 34) != 0 &&
+        std::strncmp(*entry, "YORE_NATIVE_HELPER_PHASE2_INPUT=",
+                     sizeof("YORE_NATIVE_HELPER_PHASE2_INPUT=") - 1) != 0 &&
+        std::strncmp(*entry, "YORE_NATIVE_HELPER_PHASE2_DESKTOP_INPUT=",
+                     sizeof("YORE_NATIVE_HELPER_PHASE2_DESKTOP_INPUT=") - 1) !=
+            0 &&
         std::strncmp(*entry, markerPrefix.c_str(), markerPrefix.size()) != 0)
       environmentValues.emplace_back(*entry);
   }

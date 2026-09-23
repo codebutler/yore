@@ -13,9 +13,16 @@ import { SkiaText } from "../../sdk/platform/renderer/skia-text.ts";
 import { themePalette } from "../../sdk/platform/theme-palette.ts";
 import { UiKeyboard } from "../../sdk/platform/ui-keyboard.ts";
 import { ManualUiScheduler } from "../../sdk/platform/ui-scheduler.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
 import { APPS } from "../../js/app-catalog.ts";
 import {
+  NATIVE_DESKTOP_ACCEPTANCE_POINTS,
+  inspectNativeDesktopCalcAcceptance,
+  inspectNativeDesktopCalcDisplays,
+} from "./native-desktop-input-acceptance.ts";
+import {
   NativeDesktopCatalogChild,
+  type NativeDesktopCatalogCheckpointSemantic,
   type NativeDesktopCatalogTransport,
   type NativeDesktopSurfaceOffer,
 } from "./native-desktop-catalog-child.ts";
@@ -47,12 +54,14 @@ class Transport implements NativeDesktopCatalogTransport {
   readonly activations: Array<readonly [bigint, bigint]> = [];
   readonly acknowledgements: bigint[] = [];
   readonly commits: Array<{ generation: bigint; sequence: bigint; pixels: Uint8Array }> = [];
+  readonly checkpoints: Array<readonly [number, number, bigint, bigint, bigint, boolean]> = [];
   rejectionBackpressure = 0;
   acceptHook: (() => void) | null = null;
   acceptThrows = false;
   acceptError: unknown = undefined;
   commitThrows = false;
   commitError: unknown = undefined;
+  checkpointBackpressure = 0;
 
   acceptSurface(generation: bigint) {
     this.acceptHook?.();
@@ -92,7 +101,30 @@ class Transport implements NativeDesktopCatalogTransport {
   ) {
     if (this.commitThrows) throw this.commitError;
     this.commits.push({ generation, sequence, pixels: pixels.slice() });
+    this.commands.push(`commit:${generation}:${sequence}`);
     return { accepted: true };
+  }
+  commitCatalogFixtureCheckpoint(
+    stage: 1 | 2 | 4,
+    semanticState: 1 | 2 | 3,
+    generation: bigint,
+    geometryRevision: bigint,
+    frameSequence: bigint,
+  ) {
+    const accepted = this.checkpointBackpressure === 0;
+    if (!accepted) this.checkpointBackpressure--;
+    this.checkpoints.push([
+      stage,
+      semanticState,
+      generation,
+      geometryRevision,
+      frameSequence,
+      accepted,
+    ]);
+    this.commands.push(
+      `checkpoint:${stage}:${semanticState}:${generation}:${geometryRevision}:${frameSequence}:${accepted}`,
+    );
+    return accepted ? { accepted: true } : { accepted: false, reason: "backpressured" as const };
   }
 }
 
@@ -153,10 +185,16 @@ interface HarnessOptions {
     attempt: number,
   ) => void | Promise<void>;
   readonly openFixture?: (openCatalogApp: () => Promise<void>, index: number) => Promise<void>;
+  readonly checkpoint?: (
+    windows: readonly Window[],
+  ) => NativeDesktopCatalogCheckpointSemantic | null;
+  readonly viewportWidth?: number;
+  readonly arrange?: (windows: readonly Window[]) => void;
   readonly onServiceDispose?: () => void;
 }
 
 async function harness(options: HarnessOptions = {}) {
+  const maximumWidth = options.viewportWidth ?? 700;
   const scheduler = new ManualUiScheduler();
   const keyboard = new UiKeyboard();
   const text = new SkiaText(kit, fonts);
@@ -170,8 +208,8 @@ async function harness(options: HarnessOptions = {}) {
     kit,
     scheduler,
     transport,
-    maximumCanvasKitBytes: 2 * 700 * 500 * 4,
-    maximumSnapshotBytes: 700 * 500 * 4,
+    maximumCanvasKitBytes: 2 * maximumWidth * 500 * 4,
+    maximumSnapshotBytes: maximumWidth * 500 * 4,
     text: {
       ownership: "owned",
       value: text,
@@ -248,10 +286,14 @@ async function harness(options: HarnessOptions = {}) {
       appId: "calc",
       instances: 2,
       arrange: (windows) => {
-        windows[0]?.setGeometry({ left: 20, top: 20 });
-        windows[1]?.setGeometry({ left: 350, top: 20 });
+        if (options.arrange) options.arrange(windows);
+        else {
+          windows[0]?.setGeometry({ left: 20, top: 20 });
+          windows[1]?.setGeometry({ left: 350, top: 20 });
+        }
       },
       open: options.openFixture,
+      checkpoint: options.checkpoint,
     },
   });
   return {
@@ -413,6 +455,120 @@ describe("native desktop catalog child composition", () => {
       queuedEvents: 0,
       runtimeScheduled: 0,
     });
+  });
+
+  test("production fixture coordinates remain inside real catalog controls and current root receipts", async () => {
+    const width = 960;
+    const fixture = await harness({
+      viewportWidth: width,
+      arrange: (windows) => {
+        windows[0]?.setGeometry({ left: 20, top: 20 });
+        windows[1]?.setGeometry({ left: 500, top: 20 });
+      },
+    });
+    fixture.child.enqueue([
+      offer(1n, 10n, width),
+      inputBatch({ kind: 1, ...geometryValue(10n, 0n, width) }),
+      liveHandshake(10n, 1n, width),
+    ]);
+    await fixture.child.drain();
+    fixture.child.advance(0);
+    fixture.child.flushPresentation();
+    const inspected = fixture.child.inspectAcceptanceInputRoots(
+      NATIVE_DESKTOP_ACCEPTANCE_POINTS.map(({ name: point, x, y }) => ({ point, x, y })),
+    );
+    const evidence = inspectNativeDesktopCalcAcceptance(inspected.windows, inspected.routes);
+    expect(evidence.controls.map(({ point }) => point)).toEqual([
+      "first-7",
+      "second-8",
+      "second-9",
+    ]);
+    const secondNine = evidence.controls.find(({ point }) => point === "second-9")!;
+    expect(secondNine.rect.left).toBeLessThan(620);
+    expect(secondNine.rect.right).toBeGreaterThan(620);
+    fixture.child.enqueue([
+      inputBatch(
+        {
+          kind: 3,
+          pointerId: 1n,
+          phase: 2,
+          pointerType: 1,
+          button: 0,
+          capture: 3,
+          buttons: 1,
+          modifiers: 0,
+          x: 50,
+          y: 151,
+          deltaX: 0,
+          deltaY: 0,
+          pressure: 0,
+          primary: true,
+          sampleCount: 1,
+        },
+        {
+          kind: 3,
+          pointerId: 1n,
+          phase: 3,
+          pointerType: 1,
+          button: 0,
+          capture: 1,
+          buttons: 0,
+          modifiers: 0,
+          x: 50,
+          y: 151,
+          deltaX: 0,
+          deltaY: 0,
+          pressure: 0,
+          primary: true,
+          sampleCount: 1,
+        },
+      ),
+    ]);
+    await fixture.child.drain();
+    fixture.child.advance(16);
+    fixture.child.flushPresentation();
+    expect(inspectNativeDesktopCalcDisplays(inspected.windows)).toEqual(["7", "0"]);
+    await fixture.child.dispose();
+    expect(fixture.counts().released).toBe(fixture.counts().allocated);
+  });
+
+  test("queues immutable checkpoint metadata only after its exact frame commit is accepted", async () => {
+    const fixture = await harness({
+      checkpoint: () => Object.freeze({ stage: 1, semanticState: 1 }),
+    });
+    fixture.transport.checkpointBackpressure = 1;
+    fixture.child.enqueue([
+      offer(1n, 10n),
+      inputBatch({ kind: 1, ...geometryValue(10n, 0n) }),
+      liveHandshake(10n, 1n),
+    ]);
+    await fixture.child.drain();
+    fixture.child.advance(0);
+    expect(fixture.transport.checkpoints).toEqual([]);
+    fixture.child.flushPresentation();
+    expect(fixture.transport.commits).toHaveLength(1);
+    expect(fixture.transport.checkpoints).toEqual([[1, 1, 1n, 10n, 1n, false]]);
+    expect(fixture.child.evidence).toMatchObject({
+      pendingCatalogCheckpoint: 1,
+      confirmedCatalogCheckpoints: 0,
+    });
+    fixture.child.flushPresentation();
+    expect(fixture.transport.commits).toHaveLength(1);
+    expect(fixture.transport.checkpoints).toEqual([
+      [1, 1, 1n, 10n, 1n, false],
+      [1, 1, 1n, 10n, 1n, true],
+    ]);
+    expect(fixture.child.evidence).toMatchObject({
+      pendingCatalogCheckpoint: null,
+      confirmedCatalogCheckpoints: 1,
+    });
+    expect(
+      fixture.transport.commands.findIndex((value) => value.startsWith("commit:")),
+    ).toBeLessThan(
+      fixture.transport.commands.findIndex((value) => value.startsWith("checkpoint:")),
+    );
+    await fixture.child.dispose();
+    expect(fixture.counts().released).toBe(fixture.counts().allocated);
   });
 
   test("does not accept a generation superseded while asynchronous font/catalog setup is pending", async () => {

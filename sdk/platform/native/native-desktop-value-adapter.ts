@@ -549,7 +549,7 @@ export class NativeDesktopValueAdapter {
           this.#invalidateAdmissions();
           this.#ensureRecovery();
           this.#captureRecovery(() => this.#windows.deactivateDesktop());
-        }
+        } else if (!this.#recovery && this.#binding?.current()) this.#admissionsLive = true;
         return;
       case 7:
         if (observation.capture === 5) this.#router.cancelPointer(pointerId(observation.pointerId));

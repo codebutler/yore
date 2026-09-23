@@ -1,5 +1,6 @@
 #include "phase2-sdl-surface.h"
 
+#include "desktop-catalog-input-sdl.h"
 #include "phase2-sdl-cocoa.h"
 
 #include "native-input-sdl.h"
@@ -192,6 +193,7 @@ struct PatternSdlSurface::Impl {
   int lastResizePixelWidth = 0;
   int lastResizePixelHeight = 0;
   SdlCocoaWindowState lastCocoaWindowState;
+  uint32_t catalogInputCompletionEvent = 0;
 
   uint64_t DisplayTicks() const { return iterations; }
 
@@ -1094,10 +1096,25 @@ struct PatternSdlSurface::Impl {
     bridge->QueueSupervisor(std::move(event));
   }
 
-  void Capture(const std::string &path) {
+  void Capture(const std::string &path, const MainCommand *checkpoint = nullptr) {
     SurfaceEvent event;
-    event.kind = SurfaceEventKind::ViewCaptured;
+    event.kind = checkpoint ? SurfaceEventKind::CheckpointCaptured
+                            : SurfaceEventKind::ViewCaptured;
     event.displayTicks = DisplayTicks();
+    if (checkpoint) {
+      event.token = checkpoint->token;
+      event.commit = checkpoint->commit;
+      event.identity = checkpoint->identity;
+      const bool exactCurrent = MatchesExactCheckpointCapture(
+          current ? &current->identity : nullptr,
+          current ? &current->commit : nullptr, lastGeometry.revision,
+          *checkpoint);
+      if (!exactCurrent) {
+        event.detail = "stale-installed-identity";
+        bridge->QueueSupervisor(std::move(event));
+        return;
+      }
+    }
     if (!current || path.rfind("/private/tmp/", 0) != 0) {
       event.detail = "invalid-sdl-capture-request";
       bridge->QueueSupervisor(std::move(event));
@@ -1293,6 +1310,9 @@ struct PatternSdlSurface::Impl {
       case MainCommandKind::CaptureView:
         Capture(command.path);
         break;
+      case MainCommandKind::CaptureCheckpoint:
+        Capture(command.path, &command);
+        break;
       case MainCommandKind::SetOccluded:
         if (!SDL_HideWindow(window))
           QueueFatal(std::string("SDL hide failed: ") + SDL_GetError());
@@ -1357,6 +1377,14 @@ PatternSdlSurface::Create(std::shared_ptr<PatternPresentationBridge> bridge,
     surface->Teardown();
     return nullptr;
   }
+  if (options.desktopCatalogInputFixture) {
+    surface->impl_->catalogInputCompletionEvent =
+        acceptance::RegisterDesktopCatalogInputCompletionEvent(error);
+    if (surface->impl_->catalogInputCompletionEvent == 0) {
+      surface->Teardown();
+      return nullptr;
+    }
+  }
   surface->impl_->PublishFocus(
       (SDL_GetWindowFlags(surface->impl_->window) & SDL_WINDOW_INPUT_FOCUS) !=
           0,
@@ -1368,6 +1396,47 @@ PatternSdlSurface::Create(std::shared_ptr<PatternPresentationBridge> bridge,
 void PatternSdlSurface::HandleEvent(const SDL_Event &event) {
   if (!impl_ || impl_->tornDown || !impl_->window)
     return;
+  acceptance::CatalogInputStage completedStage;
+  if (acceptance::DecodeDesktopCatalogInputCompletion(
+          event, impl_->catalogInputCompletionEvent, &completedStage)) {
+    const bool finalButtonsReleased = impl_->heldButtons == 0;
+    const bool finalCaptureReleased = !impl_->captureConfirmed;
+    bool validState = false;
+    switch (completedStage) {
+    case acceptance::CatalogInputStage::ClickThenFocusLoss:
+      validState = impl_->focused && finalButtonsReleased &&
+                   finalCaptureReleased;
+      break;
+    case acceptance::CatalogInputStage::RecoveredClickWheelAndHold:
+      validState = impl_->focused &&
+                   (impl_->heldButtons & SDL_BUTTON_LMASK) != 0;
+      break;
+    case acceptance::CatalogInputStage::ReleaseAfterGeometryLoss:
+    case acceptance::CatalogInputStage::FreshClickAfterGeometryRecovery:
+      validState = impl_->focused && finalButtonsReleased &&
+                   finalCaptureReleased;
+      break;
+    }
+    if (!validState) {
+      impl_->QueueFatal(
+          "SDL catalog input fixture adapter-state invariant failed");
+      return;
+    }
+    SurfaceEvent complete;
+    complete.kind = SurfaceEventKind::InputFixtureInjected;
+    complete.token = static_cast<uint64_t>(completedStage);
+    complete.displayTicks = impl_->DisplayTicks();
+    if (completedStage ==
+        acceptance::CatalogInputStage::RecoveredClickWheelAndHold) {
+      complete.fixtureCaptureConfirmed = impl_->captureConfirmed;
+      complete.fixtureCaptureRefused = !impl_->captureConfirmed;
+    }
+    complete.fixtureFinalButtonsReleased = finalButtonsReleased;
+    complete.fixtureFinalCaptureReleased = finalCaptureReleased;
+    if (!impl_->bridge->QueueSupervisor(std::move(complete)))
+      impl_->QueueFatal("SDL catalog input fixture completion queue overflow");
+    return;
+  }
   if (event.type == SDL_EVENT_QUIT) {
     impl_->bridge->RequestStop(PresentationStopReason::Quit);
     return;
@@ -1643,8 +1712,24 @@ void PatternSdlSurface::Iterate() {
   if (!impl_ || impl_->tornDown)
     return;
   impl_->iterations++;
-  if (impl_->bridge->TakeInputFixtureRequest())
-    impl_->InjectInputFixture();
+  uint64_t inputFixtureToken = 0;
+  if (impl_->bridge->TakeInputFixtureRequest(&inputFixtureToken)) {
+    if (inputFixtureToken == 0) {
+      impl_->InjectInputFixture();
+    } else if (!impl_->options.desktopCatalogInputFixture ||
+               inputFixtureToken > static_cast<uint64_t>(
+                                       acceptance::CatalogInputStage::
+                                           FreshClickAfterGeometryRecovery)) {
+      impl_->QueueFatal("Invalid SDL catalog input fixture request");
+    } else {
+      std::string error;
+      if (!acceptance::InjectDesktopCatalogInputStage(
+              impl_->window,
+              static_cast<acceptance::CatalogInputStage>(inputFixtureToken),
+              impl_->catalogInputCompletionEvent, &error))
+        impl_->QueueFatal(error);
+    }
+  }
   if (impl_->captureConfirmed &&
       (SDL_GetWindowFlags(impl_->window) & SDL_WINDOW_MOUSE_CAPTURE) == 0) {
     impl_->captureConfirmed = false;

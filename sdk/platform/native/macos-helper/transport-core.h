@@ -81,6 +81,7 @@ private:
   friend const Policy &Phase1Policy();
   friend const Policy &Phase2Slice1Policy();
   friend const Policy &Phase2PatternPolicy();
+  friend const Policy &Phase2CatalogFixturePolicy();
 
   uint16_t version_;
   uint32_t maximumPayloadBytes_;
@@ -94,6 +95,10 @@ private:
 const Policy &Phase1Policy();
 const Policy &Phase2Slice1Policy();
 const Policy &Phase2PatternPolicy();
+/** The ordinary phase-2 policy plus the single descriptor-free catalog
+ * acceptance checkpoint. Selected only by the explicit catalog fixture
+ * launch marker; it is not a runtime registration surface. */
+const Policy &Phase2CatalogFixturePolicy();
 
 struct Header {
   uint16_t version = 0;

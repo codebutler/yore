@@ -53,6 +53,29 @@ import {
   type ProcedureKind,
 } from "./code-model.ts";
 import { NAME_RE } from "./form-model.ts";
+import { editorHistory, type HistoryLabel, type HistoryTimeline } from "../../undo-history.ts";
+import type { CodeEditorCollaborationId } from "../../../sdk/platform/renderer/types.ts";
+
+/** A labeled undo history (the History panel's shape — WindowHistory). */
+export interface CodeHistory {
+  canUndo(): boolean;
+  canRedo(): boolean;
+  undo(): void;
+  redo(): void;
+  timeline(): HistoryTimeline;
+  jumpTo(position: number): void;
+  subscribe(fn: () => void): () => void;
+  record(label?: HistoryLabel): void;
+}
+
+/** The code editor bound to a shared text (a YoreLink session): the
+ *  registration, the text it holds now, and the undo that reverts only this
+ *  peer's typing. */
+export interface CodeCollaboration {
+  readonly id: CodeEditorCollaborationId;
+  text(): string;
+  readonly history: CodeHistory;
+}
 
 /** What a Code pane edits: a form's code (its store) or a module's. */
 export interface CodeSource {
@@ -62,6 +85,8 @@ export interface CodeSource {
   /** Objects whose events have handlers here (none for a module). */
   readonly eventObjects: ReadSignal<readonly EventObject[]>;
   readonly running: ReadSignal<boolean>;
+  /** Nothing may be typed (a YoreLink peer with no verified host). */
+  readonly readOnly: ReadSignal<boolean>;
   /** This file's completion symbols (the library scope is merged in). */
   readonly completion: ReadSignal<readonly CodeEditorCompletionSymbol[]>;
   /** Add Procedure's first choice: Method on a form, Static on a module. */
@@ -105,6 +130,12 @@ export interface CodeView {
   canRedo(): boolean;
   undo(): void;
   redo(): void;
+  /** The editor's named undo steps: CodeMirror's own, or — while bound to a
+   *  shared text — the session's per-peer undo. Changes when that swaps. */
+  readonly history: ReadSignal<CodeHistory>;
+  /** Bind to a shared text (null unbinds). Procedure View is closed while
+   *  bound: the shared text is the whole module. */
+  bindCollaboration(collaboration: CodeCollaboration | null): void;
   /** Type text at the caret (the Object Browser's double-click). */
   insert(text: string): void;
   /** The caret's line in the file (full-module numbering). */
@@ -137,6 +168,12 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
   const formName = store.className;
 
   const editor = new CodeEditor().grow().minH(0).language("wren").lineNumbers();
+  effect(() => void editor.readOnly(store.readOnly.get()));
+  // Solo, the History panel reads CodeMirror's own named steps; in a session
+  // the shared text's per-peer undo (bindCollaboration).
+  const collab = signal<CodeCollaboration | null>(null);
+  const solo = editorHistory(editor, () => collab.get() === null);
+  const history = computed<CodeHistory>(() => collab.get()?.history ?? solo);
 
   // ── Dropdowns ───────────────────────────────────────────────────────────
   const objectValue = signal<string>(GENERAL);
@@ -214,8 +251,9 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
       .tooltip(tip)
       .ariaLabel(tip)
       .bindActive(computed(() => mode.get() === value))
+      .bindDisabled(computed(() => value === "procedure" && collab.get() !== null))
       .onClick(() => setMode(value));
-  const readOnly = store.running;
+  const readOnly = computed(() => store.running.get() || store.readOnly.get());
   const bookmarkButton = (icon: string, tip: string, run: () => void) =>
     new ToolButton()
       .icon(icon)
@@ -233,7 +271,7 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     .onClick(() => void insertFromFile());
   async function insertFromFile(): Promise<void> {
     const text = await opts.pickText();
-    if (text === null || store.running.get()) return;
+    if (text === null || readOnly.get()) return;
     opts.onShow();
     editor.focus();
     editor.insertAtCursor(text);
@@ -271,12 +309,16 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
   }
 
   function show(text: string): void {
+    // A shared text drives the editor itself: a whole-document setValue
+    // would reach the other peers as delete-everything-and-retype.
+    if (untrack(() => collab.get())) return;
     if (editor.getValue() !== text) editor.setValue(text);
   }
 
   function setMode(next: CodeViewMode, at?: LineRange | null): void {
     const code = store.code.get();
     if (next === "procedure") {
+      if (untrack(() => collab.get())) return;
       const r = at ?? sliceRange();
       if (!r) return; // no procedure to show
       range = r;
@@ -296,6 +338,7 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
   }
 
   editor.onChange((text) => {
+    solo.changed();
     if (mode.get() === "module") {
       if (text === store.code.get()) return;
       lastSet = text;
@@ -493,12 +536,27 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     reveal,
     showHandler,
     setDiagnostics: (list) => diagnostics.set(list),
-    canUndo: () => editor.canUndo(),
-    canRedo: () => editor.canRedo(),
-    undo: () => void editor.undo(),
-    redo: () => void editor.redo(),
+    canUndo: () => history.get().canUndo(),
+    canRedo: () => history.get().canRedo(),
+    undo: () => history.get().undo(),
+    redo: () => history.get().redo(),
+    history,
+    bindCollaboration(next) {
+      if (next) {
+        if (mode.get() === "procedure") setMode("module");
+        // yCollab expects the editor to start from the shared text.
+        if (editor.getValue() !== next.text()) editor.setValue(next.text());
+        collab.set(next);
+        editor.collaboration(next.id);
+      } else {
+        editor.collaboration(null);
+        collab.set(null);
+        show(store.code.get());
+      }
+      solo.changed();
+    },
     insert(text) {
-      if (store.running.get()) return;
+      if (readOnly.get()) return;
       opts.onShow();
       editor.focus();
       editor.insertAtCursor(text);

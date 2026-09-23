@@ -1,10 +1,13 @@
 // Wrench menu model (F6) — pure, bun-tested, no DOM/VFS at load.
 //
-// A form's titlebar menu is a tree of MenuItemSpec (form-model.ts owns the
-// type and its serialization). Every operation here is `(doc, …) => doc` with
-// the same identity rule as the control edits: an item the operation did not
-// touch — and every subtree it did not reach into — is the SAME object, so the
-// Menu Editor's Tree keeps its rows.
+// A form's titlebar menu is a FLAT list of MenuItemSpec (form-model.ts owns
+// the type and its serialization), like the controls: an item's `parent` is
+// the item whose submenu it is in, and siblings keep the list's order. The
+// file and the shared YoreLink document hold the same flat list, so a peer
+// reordering one submenu and a peer renaming an item elsewhere never write
+// the same value. Every operation here is `(doc, …) => doc` with the control
+// edits' identity rule: an item the operation did not touch is the SAME
+// object, so the Menu Editor's Tree keeps its rows.
 //
 // Names are code names, unique across the project like controls' (a project
 // is one Wren module). A new item's name follows its text — "Open" under
@@ -16,17 +19,39 @@
 
 import {
   HANDLER_RE,
-  flatMenus,
+  menuParents,
   validateName,
   type FormDoc,
   type MenuItemSpec,
   type ProjectNames,
 } from "./form-model.ts";
 
-export { flatMenus };
-
 export function newMenuId(): string {
   return "mn_" + Math.random().toString(36).slice(2, 10);
+}
+
+/** The items of `parent`'s submenu (null = the top level), in order. */
+export function menuChildren(
+  menus: readonly MenuItemSpec[],
+  parent: string | null,
+): MenuItemSpec[] {
+  const up = menuParents(menus);
+  return menus.filter((m) => (up.get(m.id) ?? null) === parent);
+}
+
+/** One item and its submenu, for anything that draws the menu as a tree. */
+export interface MenuNode {
+  readonly item: MenuItemSpec;
+  readonly children: readonly MenuNode[];
+}
+
+export function menuTree(menus: readonly MenuItemSpec[]): MenuNode[] {
+  const up = menuParents(menus);
+  const build = (parent: string | null): MenuNode[] =>
+    menus
+      .filter((m) => (up.get(m.id) ?? null) === parent)
+      .map((item) => ({ item, children: item.separator ? [] : build(item.id) }));
+  return build(null);
 }
 
 /** Where an item sits: its parent's id (null = the top level) and index. */
@@ -38,87 +63,81 @@ export interface MenuPlace {
 }
 
 export function findMenu(menus: readonly MenuItemSpec[], id: string): MenuPlace | null {
-  const walk = (list: readonly MenuItemSpec[], parent: string | null): MenuPlace | null => {
-    for (let index = 0; index < list.length; index++) {
-      const item = list[index]!;
-      if (item.id === id) return { item, parent, index, siblings: list };
-      const inner = walk(item.children, item.id);
-      if (inner) return inner;
-    }
-    return null;
-  };
-  return walk(menus, null);
+  const item = menus.find((m) => m.id === id);
+  if (!item) return null;
+  const parent = menuParents(menus).get(id) ?? null;
+  const siblings = menuChildren(menus, parent);
+  return { item, parent, index: siblings.indexOf(item), siblings };
 }
 
 export function menuById(doc: FormDoc, id: string): MenuItemSpec | undefined {
-  return findMenu(doc.menus, id)?.item;
+  return doc.menus.find((m) => m.id === id);
 }
 
-/** The named items (separators are not objects), depth first. */
+/** The named items (separators are not objects). */
 export function namedMenus(menus: readonly MenuItemSpec[]): MenuItemSpec[] {
-  return flatMenus(menus).filter((m) => !m.separator);
+  return menus.filter((m) => !m.separator);
 }
 
-/** Whether `id` is `ancestor` or lies inside it. */
-function isWithin(menus: readonly MenuItemSpec[], id: string, ancestor: string): boolean {
-  const top = findMenu(menus, ancestor);
-  return !!top && (top.item.id === id || !!findMenu(top.item.children, id));
+/** The ids given plus every item in their submenus, at any depth. */
+export function menuWithDescendants(
+  menus: readonly MenuItemSpec[],
+  ids: Iterable<string>,
+): Set<string> {
+  const up = menuParents(menus);
+  const wanted = new Set(ids);
+  const out = new Set<string>();
+  for (const m of menus)
+    for (let at: string | null = m.id; at !== null; at = up.get(at) ?? null)
+      if (wanted.has(at)) {
+        out.add(m.id);
+        break;
+      }
+  return out;
 }
 
-// ── Tree surgery (identity-retaining) ─────────────────────────────────────
+// ── List surgery (identity-retaining) ─────────────────────────────────────
 
-/** `list` with `fn` applied to the item `id`, wherever it is. */
-function mapItem(
+/** `list` with `item` placed at `index` among `parent`'s other items. */
+function placeAmong(
   list: readonly MenuItemSpec[],
-  id: string,
-  fn: (item: MenuItemSpec) => MenuItemSpec,
-): readonly MenuItemSpec[] {
-  let changed = false;
-  const out = list.map((item) => {
-    if (item.id === id) {
-      const next = fn(item);
-      if (next !== item) changed = true;
-      return next;
-    }
-    const children = mapItem(item.children, id, fn);
-    if (children === item.children) return item;
-    changed = true;
-    return { ...item, children };
-  });
-  return changed ? out : list;
-}
-
-function without(list: readonly MenuItemSpec[], ids: ReadonlySet<string>): readonly MenuItemSpec[] {
-  let changed = false;
-  const out: MenuItemSpec[] = [];
-  for (const item of list) {
-    if (ids.has(item.id)) {
-      changed = true;
-      continue;
-    }
-    const children = without(item.children, ids);
-    if (children !== item.children) changed = true;
-    out.push(children === item.children ? item : { ...item, children });
-  }
-  return changed ? out : list;
-}
-
-function insertAt(
-  list: readonly MenuItemSpec[],
+  item: MenuItemSpec,
   parent: string | null,
   index: number,
-  items: readonly MenuItemSpec[],
-): readonly MenuItemSpec[] {
-  const place = (siblings: readonly MenuItemSpec[]) => {
-    const at = Math.max(0, Math.min(siblings.length, Math.trunc(index)));
-    return [...siblings.slice(0, at), ...items, ...siblings.slice(at)];
+): MenuItemSpec[] {
+  const rest = list.filter((m) => m.id !== item.id);
+  const siblings = menuChildren(rest, parent);
+  const at = Math.max(0, Math.min(siblings.length, Math.trunc(index)));
+  // Before the sibling now at `at`; else after the last sibling's submenu
+  // (or the owner's own place), so the list reads depth first.
+  const after = (id: string) => {
+    const inside = menuWithDescendants(rest, [id]);
+    let last = rest.findIndex((m) => m.id === id);
+    rest.forEach((m, i) => {
+      if (inside.has(m.id)) last = Math.max(last, i);
+    });
+    return last + 1;
   };
-  if (parent === null) return place(list);
-  return mapItem(list, parent, (p) => ({ ...p, children: place(p.children) }));
+  const pivot =
+    at < siblings.length
+      ? rest.indexOf(siblings[at]!)
+      : siblings.length
+        ? after(siblings[siblings.length - 1]!.id)
+        : parent === null
+          ? rest.length
+          : rest.findIndex((m) => m.id === parent) + 1;
+  return [...rest.slice(0, pivot), item, ...rest.slice(pivot)];
+}
+
+function withParent(item: MenuItemSpec, parent: string | null): MenuItemSpec {
+  if ((item.parent ?? null) === parent) return item;
+  const { parent: _was, ...rest } = item;
+  return parent === null ? rest : { ...rest, parent };
 }
 
 function withMenus(doc: FormDoc, menus: readonly MenuItemSpec[]): FormDoc {
-  return menus === doc.menus ? doc : { ...doc, menus };
+  if (menus.length === doc.menus.length && menus.every((m, i) => m === doc.menus[i])) return doc;
+  return { ...doc, menus };
 }
 
 // ── Naming ────────────────────────────────────────────────────────────────
@@ -206,6 +225,7 @@ export function addMenuItem(
       );
   const item: MenuItemSpec = {
     id,
+    ...(parent ? { parent: parent.id } : {}),
     name,
     text,
     checked: false,
@@ -215,17 +235,20 @@ export function addMenuItem(
     handler: null,
     tag: "",
     separator: options.separator === true,
-    children: [],
   };
   return {
-    doc: withMenus(doc, insertAt(doc.menus, parent?.id ?? null, options.index, [item])),
+    doc: withMenus(doc, placeAmong(doc.menus, item, parent?.id ?? null, options.index)),
     item,
   };
 }
 
 /** Deleting an item deletes its submenu. */
 export function deleteMenuItems(doc: FormDoc, ids: readonly string[]): FormDoc {
-  return withMenus(doc, without(doc.menus, new Set(ids)));
+  const gone = menuWithDescendants(doc.menus, ids);
+  return withMenus(
+    doc,
+    doc.menus.filter((m) => !gone.has(m.id)),
+  );
 }
 
 /** Move an item (with its submenu) to `index` among `parent`'s children, the
@@ -241,13 +264,13 @@ export function moveMenuItem(
   if (!from) return doc;
   if (parent !== null) {
     const target = menuById(doc, parent);
-    if (!target || target.separator || isWithin(doc.menus, parent, id)) return doc;
+    if (!target || target.separator || menuWithDescendants(doc.menus, [id]).has(parent))
+      return doc;
   }
-  const rest = without(doc.menus, new Set([id]));
-  const siblings = parent === null ? rest : (findMenu(rest, parent)?.item.children ?? []);
-  const at = Math.max(0, Math.min(siblings.length, Math.trunc(index)));
+  const rest = doc.menus.filter((m) => m.id !== id);
+  const at = Math.max(0, Math.min(menuChildren(rest, parent).length, Math.trunc(index)));
   if (from.parent === parent && from.index === at) return doc;
-  return withMenus(doc, insertAt(rest, parent, at, [from.item]));
+  return withMenus(doc, placeAmong(doc.menus, withParent(from.item, parent), parent, at));
 }
 
 export type MenuStep = "up" | "down" | "indent" | "outdent";
@@ -272,7 +295,7 @@ export function stepTarget(
     case "indent": {
       const above = place.siblings[place.index - 1];
       if (!above || above.separator) return null;
-      return { parent: above.id, index: above.children.length };
+      return { parent: above.id, index: menuChildren(doc.menus, above.id).length };
     }
     case "outdent": {
       if (place.parent === null) return null;
@@ -379,7 +402,7 @@ export function setMenuProp(
   if (MENU_PROP_KEYS.every((k) => next[k] === item[k])) return doc;
   return withMenus(
     doc,
-    mapItem(doc.menus, id, () => next),
+    doc.menus.map((m) => (m.id === id ? next : m)),
   );
 }
 

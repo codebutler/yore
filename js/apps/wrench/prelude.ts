@@ -88,12 +88,13 @@ export interface PreludeControl {
 }
 
 /** A form as the prelude needs it: its id, class name, controls, and its
- *  titlebar menu (the tree; separators are skipped). */
+ *  titlebar menu (flat; separators are skipped). */
 export interface PreludeForm {
   readonly id: string;
   readonly name: string;
   readonly controls: readonly PreludeControl[];
-  readonly menus: readonly MenuItemSpec[];
+  /** Absent: none (a form written before F6's menus, a test fixture). */
+  readonly menus?: readonly MenuItemSpec[];
 }
 
 /** A project's forms as the prelude needs them. */
@@ -108,9 +109,9 @@ export function preludeForms(forms: readonly { readonly id: string; readonly doc
   );
 }
 
-/** The named items of a menu tree, depth first (separators are no object). */
-export function menuObjects(menus: readonly MenuItemSpec[]): MenuItemSpec[] {
-  return menus.flatMap((m) => [...(m.separator ? [] : [m]), ...menuObjects(m.children)]);
+/** The named menu items (a separator is no object). */
+export function menuObjects(menus: readonly MenuItemSpec[] = []): MenuItemSpec[] {
+  return menus.filter((m) => !m.separator);
 }
 
 /** A Wren string literal. */

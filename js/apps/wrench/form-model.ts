@@ -112,13 +112,19 @@ export interface ControlSpec {
   readonly props: Readonly<Record<string, PropValue>>;
 }
 
-/** One item of the form's titlebar menu (F6). A tree: an item with
- *  `children` is a submenu. A separator is an item with `separator: true`
- *  and no name, caption or children — it is not an object code can reach.
- *  `id` is stable identity (the editor's selection, undo); `name` is the
- *  code-facing identifier, unique project-wide like a control's. */
+/** One item of the form's titlebar menu (F6). The menu is a flat list, like
+ *  the controls: an item names the item whose submenu it is in with
+ *  `parent` (absent = the top level), and siblings keep the list's order.
+ *  A flat list is also what the file and the shared YoreLink document hold,
+ *  so two peers editing different items never touch the same value. A
+ *  separator is an item with `separator: true` and no name or text; it is
+ *  not an object code can reach, and it holds no items. `id` is stable
+ *  identity (the editor's selection, undo); `name` is the code-facing
+ *  identifier, unique project-wide like a control's. */
 export interface MenuItemSpec {
   readonly id: string;
+  /** The item whose submenu this item is in; absent = the top level. */
+  readonly parent?: string;
   /** "" for a separator. */
   readonly name: string;
   /** What the menu shows. */
@@ -126,25 +132,24 @@ export interface MenuItemSpec {
   readonly checked: boolean;
   readonly enabled: boolean;
   /** Hidden items are left out of the titlebar menu; `popup` still shows
-   *  a hidden item's children. */
+   *  a hidden item's own items. */
   readonly visible: boolean;
   /** "Ctrl+S", "F5", "Ctrl+Shift+Z" (menu-model's parseShortcut); null = none. */
   readonly shortcut: string | null;
   /** A method on the form that handles this item's Click instead of
-   *  `<Name>_Click`, so several items can share one; it gets the item as
-   *  its `sender`. null = `<Name>_Click`. */
+   *  `<Name>_Click`, so several items can share one; it gets an event whose
+   *  `sender` is the item. null = `<Name>_Click`. */
   readonly handler: string | null;
   /** Free text for code (a recent file's path, say). */
   readonly tag: string;
   readonly separator: boolean;
-  readonly children: readonly MenuItemSpec[];
 }
 
 export interface FormDoc {
   readonly version: typeof FORM_VERSION;
   readonly form: FormSpec;
   readonly controls: readonly ControlSpec[];
-  /** The titlebar menu's top-level items, in order (F6). */
+  /** The titlebar menu's items (F6), flat; siblings in list order. */
   readonly menus: readonly MenuItemSpec[];
   /** The form's whole Wren module. */
   readonly code: string;
@@ -931,10 +936,12 @@ export function formRecord(doc: FormDoc): Record<string, unknown> {
 }
 
 /** One menu item in stable key order; optional fields only when set. */
-function menuRecord(m: MenuItemSpec): Record<string, unknown> {
-  if (m.separator) return { id: m.id, separator: true };
+export function menuRecord(m: MenuItemSpec): Record<string, unknown> {
+  const parent = m.parent ? { parent: m.parent } : {};
+  if (m.separator) return { id: m.id, ...parent, separator: true };
   return {
     id: m.id,
+    ...parent,
     name: m.name,
     text: m.text,
     checked: m.checked,
@@ -943,7 +950,6 @@ function menuRecord(m: MenuItemSpec): Record<string, unknown> {
     ...(m.shortcut ? { shortcut: m.shortcut } : {}),
     ...(m.handler ? { handler: m.handler } : {}),
     ...(m.tag ? { tag: m.tag } : {}),
-    ...(m.children.length ? { children: m.children.map(menuRecord) } : {}),
   };
 }
 
@@ -1023,9 +1029,11 @@ export const HANDLER_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 function parseMenuItem(raw: unknown, at: string): MenuItemSpec {
   if (!isRecord(raw)) throw new FormParseError(`${at} must be an object.`);
   const id = str(raw.id, `${at}.id`);
+  const parent = typeof raw.parent === "string" ? { parent: raw.parent } : {};
   if (raw.separator === true)
     return {
       id,
+      ...parent,
       name: "",
       text: "",
       checked: false,
@@ -1035,7 +1043,6 @@ function parseMenuItem(raw: unknown, at: string): MenuItemSpec {
       handler: null,
       tag: "",
       separator: true,
-      children: [],
     };
   const name = str(raw.name, `${at}.name`);
   if (!NAME_RE.test(name)) throw new FormParseError(`${at}.name "${name}" is not a valid name.`);
@@ -1043,10 +1050,9 @@ function parseMenuItem(raw: unknown, at: string): MenuItemSpec {
   const handler = text(raw.handler, `${at}.handler`);
   if (handler && !HANDLER_RE.test(handler))
     throw new FormParseError(`${at}.handler "${handler}" is not a method name.`);
-  const rawChildren = raw.children ?? [];
-  if (!Array.isArray(rawChildren)) throw new FormParseError(`${at}.children must be an array.`);
   return {
     id,
+    ...parent,
     name,
     text: text(raw.text, `${at}.text`),
     checked: raw.checked === true,
@@ -1056,13 +1062,30 @@ function parseMenuItem(raw: unknown, at: string): MenuItemSpec {
     handler: handler || null,
     tag: text(raw.tag, `${at}.tag`),
     separator: false,
-    children: rawChildren.map((child, i) => parseMenuItem(child, `${at}.children[${i}]`)),
   };
 }
 
-/** Every menu item, depth first (the tree's reading order). */
-export function flatMenus(menus: readonly MenuItemSpec[]): MenuItemSpec[] {
-  return menus.flatMap((m) => [m, ...flatMenus(m.children)]);
+/** Each menu item's parent id, or null (the top level): a parent that is
+ *  missing, a separator, the item itself, or part of a cycle is the top
+ *  level — as a control's container is (parentMap). */
+export function menuParents(menus: readonly MenuItemSpec[]): Map<string, string | null> {
+  const byId = new Map(menus.map((m) => [m.id, m]));
+  const parent = new Map<string, string | null>();
+  for (const m of menus) {
+    const up = m.parent === undefined ? undefined : byId.get(m.parent);
+    parent.set(m.id, up && up.id !== m.id && !up.separator ? up.id : null);
+  }
+  for (const m of menus) {
+    const seen = new Set<string>([m.id]);
+    for (let at = parent.get(m.id) ?? null; at !== null; at = parent.get(at) ?? null) {
+      if (seen.has(at)) {
+        parent.set(m.id, null);
+        break;
+      }
+      seen.add(at);
+    }
+  }
+  return parent;
 }
 
 /** Validates and migrates by `version`. An empty body is a blank Form1 (the
@@ -1136,7 +1159,15 @@ export function parseFormRecord(raw: Record<string, unknown>, at = ""): FormDoc 
   // Project version 5 added menus; older forms have none.
   const rawMenus = raw.menus ?? [];
   if (!Array.isArray(rawMenus)) throw new FormParseError(`${at}menus must be an array.`);
-  const menus = rawMenus.map((m, i) => parseMenuItem(m, `${at}menus[${i}]`));
+  const parsedMenus = rawMenus.map((m, i) => parseMenuItem(m, `${at}menus[${i}]`));
+  // A parent that is gone, a separator, or makes a cycle is dropped: the
+  // item moves to the top level (a peer deleted the submenu it was put in).
+  const menuUp = menuParents(parsedMenus);
+  const menus = parsedMenus.map((m) => {
+    if (m.parent === undefined || menuUp.get(m.id) === m.parent) return m;
+    const { parent: _dropped, ...rest } = m;
+    return rest;
+  });
   const code = raw.code === undefined ? defaultCode(form.name) : str(raw.code, "code");
   return { version: FORM_VERSION, form, controls, menus, code };
 }
@@ -1177,4 +1208,55 @@ export function selectionLabel(doc: FormDoc, selection: readonly string[]): stri
   }
   if (selected.length > 1) return `${selected.length} controls selected`;
   return `${doc.form.name} — ${doc.form.width} × ${doc.form.height}`;
+}
+
+// ── Structural sharing ──────────────────────────────────────────────────────
+// A document read back from somewhere else (a collaboration peer) is all
+// fresh objects. The stores key retained UI on identity (a control's
+// designer wrapper, a Properties push), so such a read is folded into the
+// current document keeping every object whose content did not change.
+
+export function sameRecord(a: object, b: object): boolean {
+  const ka = Object.keys(a);
+  const kb = Object.keys(b);
+  if (ka.length !== kb.length) return false;
+  const rb = b as Record<string, unknown>;
+  const ra = a as Record<string, unknown>;
+  return ka.every((k) => Object.prototype.hasOwnProperty.call(rb, k) && ra[k] === rb[k]);
+}
+
+function sameControl(a: ControlSpec, b: ControlSpec): boolean {
+  const { props: pa, ...ra } = a;
+  const { props: pb, ...rb } = b;
+  return sameRecord(ra, rb) && sameRecord(pa, pb);
+}
+
+export function shareForm(prev: FormDoc, next: FormDoc): FormDoc {
+  const form = sameRecord(prev.form, next.form) ? prev.form : next.form;
+  const before = new Map(prev.controls.map((c) => [c.id, c]));
+  const list = next.controls.map((c) => {
+    const was = before.get(c.id);
+    return was && sameControl(was, c) ? was : c;
+  });
+  const controls =
+    list.length === prev.controls.length && list.every((c, i) => c === prev.controls[i])
+      ? prev.controls
+      : list;
+  const menusBefore = new Map(prev.menus.map((m) => [m.id, m]));
+  const menuList = next.menus.map((m) => {
+    const was = menusBefore.get(m.id);
+    return was && sameRecord(was, m) ? was : m;
+  });
+  const menus =
+    menuList.length === prev.menus.length && menuList.every((m, i) => m === prev.menus[i])
+      ? prev.menus
+      : menuList;
+  if (
+    form === prev.form &&
+    controls === prev.controls &&
+    menus === prev.menus &&
+    next.code === prev.code
+  )
+    return prev;
+  return { ...next, form, controls, menus };
 }

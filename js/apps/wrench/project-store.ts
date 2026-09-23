@@ -36,11 +36,17 @@ import {
   serializeProject,
   setModuleCode as withModuleCode,
   setProjectInfo,
+  shareProject,
   type ModuleDoc,
   type ProjectDoc,
   type ProjectInfo,
 } from "./project-model.ts";
-import { createWrenchStore, type WrenchStore, type WrenchStoreOptions } from "./store.ts";
+import {
+  createWrenchStore,
+  type EditInfo,
+  type WrenchStore,
+  type WrenchStoreOptions,
+} from "./store.ts";
 
 /** A tab in the document well: a form's designer, or a form's or module's
  *  code. The id is `design:<formId>` or `code:<unitId>`. */
@@ -114,13 +120,28 @@ export interface ProjectStore {
   /** True while a Run is live: forms and the project's shape are locked;
    *  code (forms' and modules') stays editable for Edit and Continue. */
   readonly running: Signal<boolean>;
-  /** Replace the project wholesale (open, revert): not a user edit. */
+  /** True while nothing may be edited, code included (a YoreLink peer with
+   *  no verified host). */
+  readonly readOnly: Signal<boolean>;
+  /** Replace the project wholesale (open): not a user edit. */
   load(project: ProjectDoc): void;
+  /** Revert to ▸ / Restore a saved version: the window history (the active
+   *  form's) has just recorded the step, so that form takes its document as
+   *  the step's change; every other form that differs records a "Restore"
+   *  step of its own (undo is per form). Nothing is cleared. */
+  restore(project: ProjectDoc, label: string): void;
+  /** Take the project as the shared session now has it: every form store is
+   *  reconciled in place (store.applySynced), forms that arrived get stores,
+   *  forms that went drop theirs and their tabs. Nothing else is reset. */
+  applySynced(project: ProjectDoc, info?: { remote?: boolean }): void;
   snapshot(): ProjectDoc;
   serialize(): string;
-  /** Fires after every user-originated change, with the new project. */
-  onEdit(fn: (project: ProjectDoc) => void): () => void;
+  /** Fires after every change, with the new project and what kind it was
+   *  (store.ts EditInfo): a preview, or one from the shared session. */
+  onEdit(fn: (project: ProjectDoc, info: EditInfo) => void): () => void;
 }
+
+const READ_ONLY = "This copy is read only until the host is back.";
 
 export function createProjectStore(
   initial: ProjectDoc,
@@ -143,9 +164,13 @@ export function createProjectStore(
         lastForm.set(tab.unit);
     },
   };
-  const listeners = new Set<(project: ProjectDoc) => void>();
+  const listeners = new Set<(project: ProjectDoc, info: EditInfo) => void>();
   const unlistens = new Map<string, () => void>();
   const runningFlag = signal(false);
+  const readOnlyFlag = signal(false);
+  // While applySynced reconciles several form stores, their own edits are
+  // reported once, together.
+  let batching = false;
 
   function assemble(): ProjectDoc {
     return {
@@ -158,9 +183,9 @@ export function createProjectStore(
   // Reads every form store's document, so it follows each commit.
   const project = computed(assemble);
 
-  function emit(): void {
+  function emit(kind: EditInfo = {}): void {
     const next = untrack(assemble);
-    for (const fn of listeners) fn(next);
+    for (const fn of listeners) fn(next, kind);
   }
 
   function makeStore(id: string, doc: ProjectDoc["forms"][number]["doc"]): FormEntry {
@@ -171,9 +196,12 @@ export function createProjectStore(
       projectNames: () => projectNames(untrack(assemble), id),
     });
     store.running.set(runningFlag.get());
+    store.readOnly.set(readOnlyFlag.get());
     unlistens.set(
       id,
-      store.onEdit(() => emit()),
+      store.onEdit((_doc, kind) => {
+        if (!batching) emit(kind);
+      }),
     );
     return { id, store };
   }
@@ -226,6 +254,39 @@ export function createProjectStore(
 
   const followStore = createFollowStore(active);
 
+  /** Bring the forms, modules and info to `next` without a reset: a kept
+   *  form's store takes its document through `update`; new forms get stores;
+   *  gone forms and modules lose their stores and tabs. Reported once. */
+  function reconcile(
+    next: ProjectDoc,
+    update: (store: WrenchStore, doc: ProjectDoc["forms"][number]["doc"], id: string) => void,
+  ): void {
+    batching = true;
+    try {
+      const before = new Map(untrack(() => entries.get()).map((e) => [e.id, e]));
+      const kept: FormEntry[] = next.forms.map((f) => {
+        const had = before.get(f.id);
+        if (!had) return makeStore(f.id, f.doc);
+        update(had.store, f.doc, f.id);
+        return had;
+      });
+      for (const id of before.keys())
+        if (!next.forms.some((f) => f.id === id)) {
+          closeTabsOf(id);
+          dropStore(id);
+        }
+      for (const m of untrack(() => modules.get()))
+        if (!next.modules.some((n) => n.id === m.id)) closeTabsOf(m.id);
+      entries.set(kept);
+      if (!kept.some((e) => e.id === untrack(() => lastForm.get()))) lastForm.set(kept[0]!.id);
+      modules.set(next.modules);
+      info.set(next.project);
+      if (!untrack(() => tabs.get()).length) openInitialTabs(next);
+    } finally {
+      batching = false;
+    }
+  }
+
   function editProject(next: ProjectDoc): void {
     modules.set(next.modules);
     info.set(next.project);
@@ -260,7 +321,7 @@ export function createProjectStore(
     },
 
     addForm() {
-      if (runningFlag.get()) return "";
+      if (runningFlag.get() || readOnlyFlag.get()) return "";
       const { project: next, id } = addFormTo(untrack(assemble));
       const form = formById(next, id)!;
       entries.set([...entries.get(), makeStore(id, form.doc)]);
@@ -269,13 +330,14 @@ export function createProjectStore(
       return id;
     },
     addModule() {
-      if (runningFlag.get()) return "";
+      if (runningFlag.get() || readOnlyFlag.get()) return "";
       const { project: next, id } = addModuleTo(untrack(assemble));
       editProject(next);
       open({ id: codeTabId(id), kind: "code", unit: id });
       return id;
     },
     removeForm(formId) {
+      if (readOnlyFlag.get()) return READ_ONLY;
       if (runningFlag.get()) return "The program is running. End it to change the project.";
       if (entries.get().length <= 1) return "A project keeps at least one form.";
       const next = removeFormFrom(untrack(assemble), formId);
@@ -287,11 +349,12 @@ export function createProjectStore(
       return null;
     },
     removeModule(moduleId) {
-      if (runningFlag.get()) return;
+      if (runningFlag.get() || readOnlyFlag.get()) return;
       closeTabsOf(moduleId);
       editProject(removeModuleFrom(untrack(assemble), moduleId));
     },
     renameModule(moduleId, name) {
+      if (readOnlyFlag.get()) return READ_ONLY;
       if (runningFlag.get()) return "The program is running. End it to change the project.";
       try {
         const next = renameModuleIn(untrack(assemble), moduleId, name, options.reservedNames);
@@ -305,11 +368,13 @@ export function createProjectStore(
       computed(() => modules.get().find((m) => m.id === moduleId)?.code ?? ""),
     // Code stays editable while the program runs (Edit and Continue).
     setModuleCode(moduleId, code) {
+      if (readOnlyFlag.get()) return;
       const current = untrack(assemble);
       const next = withModuleCode(current, moduleId, code);
       if (next !== current) editProject(next);
     },
     addModuleProcedure(moduleId, kind, name, params = []) {
+      if (readOnlyFlag.get()) return null;
       const mod = moduleById(untrack(assemble), moduleId);
       if (!mod) return null;
       const edit = ensureMember(mod.code, mod.name, kind, name, params);
@@ -317,6 +382,7 @@ export function createProjectStore(
       return edit.caret;
     },
     setInfo(change) {
+      if (readOnlyFlag.get()) return;
       const current = untrack(assemble);
       const next = setProjectInfo(current, change);
       if (next !== current) editProject(next);
@@ -328,6 +394,20 @@ export function createProjectStore(
         runningFlag.set(on);
         for (const e of untrack(() => entries.get())) e.store.running.set(on);
       },
+    },
+    readOnly: {
+      get: () => readOnlyFlag.get(),
+      set(on) {
+        readOnlyFlag.set(on);
+        for (const e of untrack(() => entries.get())) e.store.readOnly.set(on);
+      },
+    },
+    applySynced(incoming, kind = {}) {
+      const current = untrack(assemble);
+      const next = shareProject(current, incoming);
+      if (next === current) return;
+      reconcile(next, (store, doc) => store.applySynced(doc, kind));
+      emit({ synced: true, ...kind });
     },
     load(next) {
       // Reconcile by id: a form that is still there keeps its store (and the
@@ -349,6 +429,16 @@ export function createProjectStore(
         tabs.set(left);
         if (!left.some((t) => t.id === activeTab.get())) activeTab.set(left[0]!.id);
       } else openInitialTabs(next);
+    },
+    restore(next, label) {
+      if (runningFlag.get() || readOnlyFlag.get()) return;
+      const recorded = untrack(() => activeForm.get());
+      reconcile(next, (store, doc, id) => {
+        if (store.doc.get() === doc) return;
+        if (id !== recorded) store.history.record(label);
+        store.restore(doc);
+      });
+      emit();
     },
     snapshot: () => untrack(assemble),
     serialize: () => serializeProject(untrack(assemble)),
@@ -391,6 +481,10 @@ export function createFollowStore(active: ReadSignal<WrenchStore>): WrenchStore 
       undo: () => now().history.undo(),
       redo: () => now().history.redo(),
       sync: () => now().history.sync(),
+      timeline: () => s().history.timeline(),
+      jumpTo: (position) => now().history.jumpTo(position),
+      subscribe: (fn) => now().history.subscribe(fn),
+      record: (label) => now().history.record(label),
     },
     editorEpoch: read((x) => x.editorEpoch),
     sections: read((x) => x.sections),
@@ -424,6 +518,14 @@ export function createFollowStore(active: ReadSignal<WrenchStore>): WrenchStore 
     format: (id) => now().format(id),
     formatEnabled: (id) => now().formatEnabled(id),
     nudge: (key) => now().nudge(key),
+    menus: read((x) => x.menus),
+    addMenu: (parent, index, separator) => now().addMenu(parent, index, separator),
+    deleteMenus: (ids) => now().deleteMenus(ids),
+    moveMenu: (id, parent, index) => now().moveMenu(id, parent, index),
+    stepMenu: (id, step) => now().stepMenu(id, step),
+    canStepMenu: (id, step) => now().canStepMenu(id, step),
+    setMenuProp: (id, key, value) => now().setMenuProp(id, key, value),
+    ensureMenuHandler: (id) => now().ensureMenuHandler(id),
     selectOnly: (id) => now().selectOnly(id),
     outline: read((x) => x.outline),
     renameObject: (id, name) => now().renameObject(id, name),
@@ -441,6 +543,10 @@ export function createFollowStore(active: ReadSignal<WrenchStore>): WrenchStore 
     setTabIndex: (id, index) => now().setTabIndex(id, index),
     addProcedure: (kind, name, params) => now().addProcedure(kind, name, params),
     running: write((x) => x.running),
+    readOnly: write((x) => x.readOnly),
+    applySynced: (doc, kind) => now().applySynced(doc, kind),
+    useSharedHistory: (history) => now().useSharedHistory(history),
+    restore: (doc) => now().restore(doc),
     onEdit: (fn) => now().onEdit(fn),
   };
 }

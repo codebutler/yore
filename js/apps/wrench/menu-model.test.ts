@@ -6,6 +6,8 @@ import {
   deleteMenuItems,
   findMenu,
   menuById,
+  menuChildren,
+  menuTree,
   moveMenuItem,
   namedMenus,
   parseShortcut,
@@ -28,7 +30,7 @@ import {
 function fileMenu(): FormDoc {
   let doc = blankForm();
   const add = (parent: string | null, text: string, id: string, separator = false) => {
-    const at = parent === null ? doc.menus.length : (menuById(doc, parent)?.children.length ?? 0);
+    const at = menuChildren(doc.menus, parent).length;
     doc = addMenuItem(doc, { parent, index: at, text, id, separator }).doc;
   };
   add(null, "&File", "m_file");
@@ -116,8 +118,7 @@ describe("tree edits", () => {
   test("untouched items keep their identity", () => {
     const doc = fileMenu();
     const next = setMenuProp(doc, "m_status", "checked", true);
-    expect(next.menus[0]).toBe(doc.menus[0]);
-    expect(next.menus[1]).not.toBe(doc.menus[1]);
+    expect(next.menus.filter((m, i) => m !== doc.menus[i]).map((m) => m.id)).toEqual(["m_status"]);
     expect(menuById(next, "m_status")?.checked).toBe(true);
     // No change, same document.
     expect(setMenuProp(next, "m_status", "checked", true)).toBe(next);
@@ -132,7 +133,7 @@ describe("tree edits", () => {
   test("move up / down / indent / outdent", () => {
     let doc = fileMenu();
     doc = stepMenuItem(doc, "m_open", "up");
-    expect(findMenu(doc.menus, "m_file")!.item.children.map((m) => m.id)).toEqual([
+    expect(menuChildren(doc.menus, "m_file").map((m) => m.id)).toEqual([
       "m_open",
       "m_new",
       "m_sep",
@@ -148,7 +149,7 @@ describe("tree edits", () => {
     doc = stepMenuItem(doc, "m_new", "outdent");
     expect(findMenu(doc.menus, "m_new")).toMatchObject({ parent: "m_file", index: 1 });
     doc = stepMenuItem(doc, "m_view", "up");
-    expect(doc.menus.map((m) => m.id)).toEqual(["m_view", "m_file"]);
+    expect(menuTree(doc.menus).map((n) => n.item.id)).toEqual(["m_view", "m_file"]);
     expect(stepTarget(doc, "m_view", "outdent")).toBeNull();
   });
 
@@ -223,18 +224,13 @@ describe("file format", () => {
     expect(parseProject(text)).toEqual(p);
     const json = JSON.parse(text);
     expect(json.version).toBe(5);
-    const file = json.forms[0].menus[0];
-    expect(Object.keys(file)).toEqual([
-      "id",
-      "name",
-      "text",
-      "checked",
-      "enabled",
-      "visible",
-      "children",
-    ]);
-    expect(file.children[2]).toEqual({ id: "m_sep", separator: true });
-    expect(file.children[3].shortcut).toBe("Ctrl+S");
+    // Flat, like the controls: an item names its submenu's owner.
+    const menus = json.forms[0].menus as Record<string, unknown>[];
+    expect(Object.keys(menus[0]!)).toEqual(["id", "name", "text", "checked", "enabled", "visible"]);
+    const byId = new Map(menus.map((m) => [m.id, m]));
+    expect(byId.get("m_new")?.parent).toBe("m_file");
+    expect(byId.get("m_sep")).toEqual({ id: "m_sep", parent: "m_file", separator: true });
+    expect(byId.get("m_save")?.shortcut).toBe("Ctrl+S");
   });
 
   test("a version-4 project opens with no menus and saves as version 5", () => {
@@ -253,5 +249,30 @@ describe("file format", () => {
     expect(() => parseProject(JSON.stringify(json))).toThrow(/named "Button1"/);
     json.forms[0].menus[1].name = "bad name";
     expect(() => parseProject(JSON.stringify(json))).toThrow(/not a valid name/);
+  });
+});
+
+describe("a flat list", () => {
+  test("a parent that is gone, a separator or a cycle puts the item at the top", () => {
+    const json = JSON.parse(serializeProject(replaceForm(blankProject(), "f_1", fileMenu())));
+    const menus = json.forms[0].menus as Record<string, unknown>[];
+    const item = (id: string) => menus.find((m) => m.id === id)!;
+    item("m_new").parent = "m_gone";
+    item("m_open").parent = "m_sep";
+    item("m_file").parent = "m_save";
+    const doc = parseProject(JSON.stringify(json)).forms[0]!.doc;
+    const top = menuTree(doc.menus).map((n) => n.item.id);
+    expect(top).toContain("m_new");
+    expect(top).toContain("m_open");
+    // A cycle (File in Save, Save in File) is broken at its first member.
+    expect(menuById(doc, "m_file")?.parent).toBeUndefined();
+  });
+
+  test("a move to an empty submenu lands after its owner in the list", () => {
+    const doc = moveMenuItem(fileMenu(), "m_status", "m_new", 0);
+    expect(findMenu(doc.menus, "m_status")).toMatchObject({ parent: "m_new", index: 0 });
+    expect(doc.menus.findIndex((m) => m.id === "m_status")).toBe(
+      doc.menus.findIndex((m) => m.id === "m_new") + 1,
+    );
   });
 });

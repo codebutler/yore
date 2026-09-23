@@ -25,10 +25,12 @@ import {
   RESERVED_NAMES,
   blankForm,
   defaultCode,
-  flatMenus,
+
   formRecord,
   parseForm,
   parseFormRecord,
+  sameRecord,
+  shareForm,
   type FormDoc,
   type ProjectNames,
 } from "./form-model.ts";
@@ -107,7 +109,7 @@ export function projectNames(p: ProjectDoc, owner: string | null = null): Projec
     if (f.id === owner) continue;
     out.set(f.doc.form.name, `the form ${f.doc.form.name}`);
     for (const c of f.doc.controls) out.set(c.name, `a control on ${f.doc.form.name}`);
-    for (const m of flatMenus(f.doc.menus))
+    for (const m of f.doc.menus)
       if (!m.separator) out.set(m.name, `a menu item on ${f.doc.form.name}`);
   }
   for (const m of p.modules) if (m.id !== owner) out.set(m.name, `the module ${m.name}`);
@@ -377,7 +379,7 @@ export function parseProject(text: string): ProjectDoc {
       claim(ids, c.id, "have the id");
       claim(names, c.name, "are named");
     }
-    for (const m of flatMenus(f.doc.menus)) {
+    for (const m of f.doc.menus) {
       claim(ids, m.id, "have the id");
       if (!m.separator) claim(names, m.name, "are named");
     }
@@ -417,4 +419,34 @@ export function projectFromRead(
     const message = err instanceof Error ? err.message : String(err);
     return { ok: false, message };
   }
+}
+
+// ── Structural sharing (see form-model's shareForm) ─────────────────────────
+
+/** `next` with every part equal to `prev`'s replaced by `prev`'s object;
+ *  `prev` itself when nothing changed. */
+export function shareProject(prev: ProjectDoc, next: ProjectDoc): ProjectDoc {
+  const project = sameRecord(prev.project, next.project) ? prev.project : next.project;
+  const oldForms = new Map(prev.forms.map((f) => [f.id, f]));
+  const formList = next.forms.map((f) => {
+    const was = oldForms.get(f.id);
+    if (!was) return f;
+    const doc = shareForm(was.doc, f.doc);
+    return doc === was.doc ? was : { id: f.id, doc };
+  });
+  const forms =
+    formList.length === prev.forms.length && formList.every((f, i) => f === prev.forms[i])
+      ? prev.forms
+      : formList;
+  const oldModules = new Map(prev.modules.map((m) => [m.id, m]));
+  const moduleList = next.modules.map((m) => {
+    const was = oldModules.get(m.id);
+    return was && sameRecord(was, m) ? was : m;
+  });
+  const modules =
+    moduleList.length === prev.modules.length && moduleList.every((m, i) => m === prev.modules[i])
+      ? prev.modules
+      : moduleList;
+  if (project === prev.project && forms === prev.forms && modules === prev.modules) return prev;
+  return { ...next, project, forms, modules };
 }

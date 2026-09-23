@@ -76,7 +76,7 @@ function buildToast(opts: { title?: string } = {}): {
     .color(fg())
     .border(fg(0.35))
     .shadow(rgb(0, 0, 0, 0.25), 2, 2, 0)
-    .mono()
+    .uiFont()
     .size(14)
     .lineHeight(1.35)
     .pointerEvents("auto")

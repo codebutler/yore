@@ -9,7 +9,7 @@ import {
 
 const families = [
   { value: "ui", label: "VT323" },
-  { value: "code", label: "Geist Mono" },
+  { value: "code", label: "Monaspace Krypton" },
 ];
 
 test("a font round-trips through its row value with a stable key order", () => {
@@ -32,7 +32,7 @@ test("summaries name the family label, size and style", () => {
       { family: "code", size: 12, bold: true, italic: true, underline: false },
       families,
     ),
-  ).toBe("Geist Mono, 12px, Bold Italic");
+  ).toBe("Monaspace Krypton, 12px, Bold Italic");
   expect(describePropertyFont(DEFAULT_PROPERTY_FONT, families)).toBe("Default, 14px");
   expect(describePropertyList("")).toBe("(0 items)");
   expect(describePropertyList("one")).toBe("(1 item)");

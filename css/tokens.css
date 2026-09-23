@@ -2,6 +2,11 @@
 @import "theme-colors.css";
 
 :root {
+  /* The system monospace stack — mirrors sdk/platform/font-assets.ts
+     MONO_FONT_STACK (sdk/platform/font-assets.test.ts fails when these
+     drift). The UI face stays VT323 (--font-ui, when set). */
+  --font-mono: 'Monaspace Krypton','Noto Sans Symbols',ui-monospace,monospace;
+
   /* Z-index layers — mirrors sdk/platform/z-bands.ts `Z_LAYERS` (the one
      table; sdk/platform/z-bands.test.ts fails when these drift).
      Taskbar sits ABOVE modals (start menu, context menus, toasts) so the

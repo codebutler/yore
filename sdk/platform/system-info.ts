@@ -102,3 +102,15 @@ export function isMobileUserAgent(): boolean {
   if (/iPhone|iPad|iPod|Android/i.test(browser.userAgent || "")) return true;
   return /Macintosh/.test(browser.userAgent || "") && (browser.maxTouchPoints ?? 0) > 1;
 }
+
+/** Whether the keyboard is an Apple one (⌘ is the accelerator): macOS and
+ *  iPadOS/iOS browsers. Shortcut hints spell keys for it ("⇧⌘Z"). */
+export function isApplePlatform(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const browser = navigator as unknown as ClientHintNavigator & {
+    userAgentData?: { platform?: string };
+    platform?: string;
+  };
+  const name = browser.userAgentData?.platform || browser.platform || browser.userAgent || "";
+  return /Mac|iPhone|iPad|iPod/i.test(name);
+}

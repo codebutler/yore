@@ -585,11 +585,15 @@ export class DockLayout extends Box {
     return this.#openPanel;
   }
 
-  /** Ready-made "View" entries: one checkable row per panel, then Reset. */
+  /** Ready-made "View" entries: one checkable row per registered panel
+   *  (checked while it is docked, tabbed, floating or auto-hidden; choosing it
+   *  toggles the panel), then Reset Layout. Built on each call, so a menu that
+   *  reads it on open — a Panels▾ toolbar button, a View submenu — is current. */
   viewMenuItems(): MenuItem[] {
     const value = this.value();
     const rows: MenuItem[] = [...this.#panels.values()].map(({ spec }) => ({
       label: spec.title,
+      ...(spec.icon ? { iconName: spec.icon } : {}),
       indicator: "check",
       current: isPanelOpen(value, spec.id),
       action: () => this.toggle(spec.id),

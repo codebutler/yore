@@ -109,7 +109,7 @@ export function buildChopperView(window: Window): ChopperView {
       .growAuto()
       .clip()
       .nowrap()
-      .mono()
+      .uiFont()
       .size(13)
       .color(accent(0.95))
       .textShadow(accent(0.4), 0, 0, 4);
@@ -147,7 +147,7 @@ export function buildChopperView(window: Window): ChopperView {
         .bg(transparent())
         .border(fg(0.2))
         .color(fg(0.95))
-        .mono()
+        .uiFont()
         .size(13)
         .align("left")
         .hover((style) => style.bg(accent(0.16)))
@@ -169,7 +169,7 @@ export function buildChopperView(window: Window): ChopperView {
       .padX(10)
       .bg(background(0.88))
       .border(fg(0.3))
-      .mono()
+      .uiFont()
       .color(fg(0.95))
       .hidden()
       .child(
@@ -199,7 +199,7 @@ export function buildChopperView(window: Window): ChopperView {
         .bg(transparent())
         .border(fg(0.25))
         .color(fg(0.95))
-        .mono()
+        .uiFont()
         .size(14)
         .align("left")
         .hover((style) => style.bg(accent(0.15)))
@@ -229,7 +229,7 @@ export function buildChopperView(window: Window): ChopperView {
       .items("center")
       .justify("center")
       .bg(background(0.7))
-      .mono()
+      .uiFont()
       .child(menuCard);
 
     const peers = new Box().h(120).scrollY().border(fg(0.15)).semantics({ role: "list" });
@@ -243,7 +243,7 @@ export function buildChopperView(window: Window): ChopperView {
         .bg(transparent())
         .border(fg(0.25))
         .color(fg(0.95))
-        .mono()
+        .uiFont()
         .size(14)
         .hover((style) => style.bg(accent(0.15)))
         .onClick(run);
@@ -303,7 +303,7 @@ export function buildChopperView(window: Window): ChopperView {
       .items("center")
       .justify("center")
       .bg(background(0.85))
-      .mono()
+      .uiFont()
       .hidden()
       .child(lobbyCard);
 
@@ -338,7 +338,7 @@ export function buildChopperView(window: Window): ChopperView {
       .gap(12)
       .bg(background(0.65))
       .backdropBlur(2)
-      .mono()
+      .uiFont()
       .color(fg(0.95))
       .cursor("pointer")
       .hidden()
@@ -410,7 +410,7 @@ export function buildChopperView(window: Window): ChopperView {
               .bg(transparent())
               .border(accent(0.5))
               .color(accent(0.95))
-              .mono()
+              .uiFont()
               .size(12)
               .onClick(() => onJoin(matchId)),
           ),
@@ -523,7 +523,7 @@ function resultButton(label: string): Button {
     .bg(background(0.7))
     .border(fg(0.4))
     .color(fg(0.95))
-    .mono()
+    .uiFont()
     .size(22)
     .letterSpacing(0.1)
     .hover((style) => style.bg(fg(0.15)));
@@ -538,7 +538,7 @@ function statRoot(label: string): Span {
     .inlineFlex()
     .items("center")
     .gap(6)
-    .mono()
+    .uiFont()
     .size(12)
     .color(fg(0.7))
     .letterSpacing(0.1)

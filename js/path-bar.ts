@@ -79,7 +79,7 @@ function initializePathBar(
   let highlightIndex = -1;
   let completionToken = 0;
 
-  root.flexRow().items("stretch").gap(6).growAuto().minW(0).mono();
+  root.flexRow().items("stretch").gap(6).growAuto().minW(0).uiFont();
 
   const navBox = new Box()
     .flexRow()

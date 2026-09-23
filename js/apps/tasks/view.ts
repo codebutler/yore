@@ -3,6 +3,7 @@ import { desktopEnvironment } from "../../ui-environment.ts";
 // style.css). The model stays in store.ts / dates.ts; this file bridges the
 // store's change callback to signals and renders fluent widgets against them.
 
+import { standardShortcut } from "../../../sdk/gui/shortcuts.ts";
 import { signal, computed } from "../../../sdk/gui/reactive.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import {
@@ -187,7 +188,7 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
     installAuxiliaryTitleMenu(cx.window, () => [
       {
         label: "Print…",
-        shortcut: "Ctrl+P",
+        shortcut: standardShortcut("print"),
         disabled: visible.get().length === 0,
         action: () => void cx.dispatch("print-list"),
       },

@@ -1,0 +1,133 @@
+// Keyboard shortcut hints — keymap chords as the text a tooltip or menu row
+// shows. A chord is the `cx.bindKeys` syntax: `[modifier+]*key`, modifiers
+// ctrl / meta / alt / shift / mod (mod = Ctrl, or ⌘ on a Mac).
+//
+// The desktop's platform decides the spelling: "Ctrl+Shift+Z" elsewhere,
+// "⇧⌘Z" on a Mac. The shell sets it once at boot (`setShortcutPlatform`,
+// from js/main.ts); DOM-free code and tests see "other" unless told.
+
+export type ShortcutPlatform = "mac" | "other";
+
+let platform: ShortcutPlatform = "other";
+
+/** Set once by the desktop at boot, from the browser's platform. */
+export function setShortcutPlatform(value: ShortcutPlatform): void {
+  platform = value;
+}
+
+export function shortcutPlatform(): ShortcutPlatform {
+  return platform;
+}
+
+export interface Chord {
+  key: string;
+  ctrl: boolean;
+  meta: boolean;
+  alt: boolean;
+  shift: boolean;
+  mod: boolean;
+}
+
+const MODIFIER_NAMES = new Set(["ctrl", "meta", "alt", "shift", "mod"]);
+
+/** Parse `[modifier+]*key`. If any `+`-separated prefix is NOT a known
+ *  modifier, the whole string is a literal key — so bindings for "+" or "-"
+ *  themselves work. */
+export function parseChord(chord: string): Chord {
+  const out: Chord = { key: chord, ctrl: false, meta: false, alt: false, shift: false, mod: false };
+  const parts = chord.toLowerCase().split("+");
+  if (parts.length > 1 && parts.slice(0, -1).every((p) => MODIFIER_NAMES.has(p))) {
+    for (const p of parts.slice(0, -1)) out[p as "ctrl" | "meta" | "alt" | "shift" | "mod"] = true;
+    out.key = parts[parts.length - 1] || "+"; // trailing "+" ("mod++") is the plus key
+  }
+  return out;
+}
+
+const KEY_NAMES: Readonly<Record<string, string>> = {
+  arrowup: "Up",
+  arrowdown: "Down",
+  arrowleft: "Left",
+  arrowright: "Right",
+  escape: "Esc",
+  " ": "Space",
+  pause: "Break",
+  cancel: "Break",
+  pageup: "PgUp",
+  pagedown: "PgDn",
+};
+
+const MAC_KEY_NAMES: Readonly<Record<string, string>> = {
+  arrowup: "↑",
+  arrowdown: "↓",
+  arrowleft: "←",
+  arrowright: "→",
+  escape: "⎋",
+  enter: "↩",
+  backspace: "⌫",
+  delete: "⌦",
+  tab: "⇥",
+};
+
+/** A keymap chord as display text: `"mod+shift+z"` is `"Ctrl+Shift+Z"`, or
+ *  `"⇧⌘Z"` on a Mac (modifiers in Apple's ⌃⌥⇧⌘ order, no separators). */
+export function formatShortcut(chord: string, on: ShortcutPlatform = platform): string {
+  const c = parseChord(chord);
+  const lower = c.key.toLowerCase();
+  const key =
+    (on === "mac" ? MAC_KEY_NAMES[lower] : undefined) ??
+    KEY_NAMES[lower] ??
+    (lower.length === 1 ? lower.toUpperCase() : lower[0].toUpperCase() + lower.slice(1));
+  if (on === "mac") {
+    return (
+      (c.ctrl ? "⌃" : "") +
+      (c.alt ? "⌥" : "") +
+      (c.shift ? "⇧" : "") +
+      (c.mod || c.meta ? "⌘" : "") +
+      key
+    );
+  }
+  const parts: string[] = [];
+  if (c.ctrl || c.mod) parts.push("Ctrl");
+  if (c.meta) parts.push("Meta");
+  if (c.alt) parts.push("Alt");
+  if (c.shift) parts.push("Shift");
+  parts.push(key);
+  return parts.join("+");
+}
+
+/** The desktop-wide editing commands' keys, where they differ by platform:
+ *  Redo is ⇧⌘Z on a Mac and Ctrl+Y elsewhere. Any app binding these keys
+ *  shows these hints (the document menu's Undo/Redo rows do). */
+const STANDARD_CHORDS: Readonly<Record<string, { mac: string; other: string }>> = {
+  undo: { mac: "mod+z", other: "mod+z" },
+  redo: { mac: "mod+shift+z", other: "mod+y" },
+  cut: { mac: "mod+x", other: "mod+x" },
+  copy: { mac: "mod+c", other: "mod+c" },
+  paste: { mac: "mod+v", other: "mod+v" },
+  "select-all": { mac: "mod+a", other: "mod+a" },
+  find: { mac: "mod+f", other: "mod+f" },
+  print: { mac: "mod+p", other: "mod+p" },
+};
+
+export type StandardCommand =
+  | "undo"
+  | "redo"
+  | "cut"
+  | "copy"
+  | "paste"
+  | "select-all"
+  | "find"
+  | "print";
+
+/** The chord for a standard editing command on this platform. */
+export function standardChord(command: StandardCommand, on: ShortcutPlatform = platform): string {
+  return STANDARD_CHORDS[command][on];
+}
+
+/** A standard editing command's hint on this platform ("⇧⌘Z", "Ctrl+Y"). */
+export function standardShortcut(
+  command: StandardCommand,
+  on: ShortcutPlatform = platform,
+): string {
+  return formatShortcut(standardChord(command, on), on);
+}

@@ -29,7 +29,8 @@ export const MARKDOWN_DOCUMENT_CSS = `
   img { vertical-align: -3px; height: 1.1em; width: auto; margin: 0 2px; }
   img[src$=".png"], img[src$=".webp"] { border-radius: 2px; }
   code {
-    font-family: 'Geist Mono', monospace;
+    font-family: var(--font-mono);
+    letter-spacing: 0;
     background: rgb(var(--c-accent) / 0.08);
     padding: 1px 6px;
     border-radius: 2px;

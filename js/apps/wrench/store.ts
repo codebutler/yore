@@ -34,6 +34,12 @@
 // Listeners learn which kind each change was (EditInfo): a Properties preview
 // is reported but is not shared until its commit.
 
+import {
+  shortcutPlatform,
+  standardChord,
+  type ShortcutPlatform,
+  type StandardCommand,
+} from "../../../sdk/gui/shortcuts.ts";
 import { computed, signal, type ReadSignal, type Signal } from "../../../sdk/gui/reactive.ts";
 import type {
   DesignChange,
@@ -470,6 +476,65 @@ const ARROWS: Readonly<Record<string, { dx: number; dy: number }>> = {
   ArrowUp: { dx: 0, dy: -1 },
   ArrowDown: { dx: 0, dy: 1 },
 };
+
+/** The key that runs each command, in the toolkit keymap's chord syntax
+ *  (`formatShortcut` turns it into "Shift+F5"). Tooltips and menu rows read
+ *  their hints from here; `wrenchKeyCommand` is what binds the keys, and a
+ *  test holds the two to each other. Where a command has two keys (F8 and
+ *  F11) this names the one the menus teach. */
+export const WRENCH_SHORTCUTS: Readonly<Partial<Record<WrenchKeyCommand["type"], string>>> = {
+  run: "f5",
+  restart: "shift+f5",
+  "view-code": "f7",
+  "view-object": "shift+f7",
+  "go-to-definition": "f12",
+  "debug-break": "ctrl+pause",
+  "debug-step-into": "f8",
+  "debug-step-over": "shift+f8",
+  "debug-step-out": "ctrl+shift+f8",
+  "debug-run-to-cursor": "ctrl+f8",
+  "debug-set-next": "ctrl+f9",
+  "debug-toggle-breakpoint": "f9",
+  "debug-clear-breakpoints": "ctrl+shift+f9",
+  "debug-quick-watch": "shift+f9",
+  duplicate: "mod+d",
+  "bring-front": "mod+j",
+  "send-back": "mod+k",
+  delete: "delete",
+};
+
+/** The desktop's standard editing commands, which Wrench binds as every app
+ *  does — their hints are the platform's (Redo is ⇧⌘Z on a Mac, Ctrl+Y
+ *  elsewhere; the mapper takes both). */
+const STANDARD_COMMANDS: readonly StandardCommand[] = [
+  "undo",
+  "redo",
+  "cut",
+  "copy",
+  "paste",
+  "select-all",
+  "print",
+];
+
+/** The chord for a command on this platform — a standard editing command's,
+ *  or Wrench's own from `WRENCH_SHORTCUTS` — or null. */
+export function wrenchShortcut(
+  command: string,
+  on: ShortcutPlatform = shortcutPlatform(),
+): string | null {
+  if ((STANDARD_COMMANDS as readonly string[]).includes(command))
+    return standardChord(command as StandardCommand, on);
+  // A Mac keyboard's Delete key is Backspace (⌫); the mapper takes both.
+  if (command === "delete" && on === "mac") return "backspace";
+  return Object.hasOwn(WRENCH_SHORTCUTS, command)
+    ? (WRENCH_SHORTCUTS[command as WrenchKeyCommand["type"]] ?? null)
+    : null;
+}
+
+/** Every command with a key hint (the round-trip test walks these). */
+export function wrenchShortcutCommands(): readonly string[] {
+  return [...STANDARD_COMMANDS, ...Object.keys(WRENCH_SHORTCUTS)];
+}
 
 /** Typing always wins: nothing here fires while a text field has the input —
  *  that is what keeps Delete, ⌘A and undo from reaching the designer while a

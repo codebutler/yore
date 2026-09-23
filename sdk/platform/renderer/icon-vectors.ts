@@ -5893,6 +5893,40 @@ export const ICON_VECTORS: Readonly<Record<string, IconVector>> = {
       },
     ],
   },
+  "img/icons/yore/menu-caret.svg": {
+    viewBox: [0.0, 0.0, 5.0, 3.0],
+    shapes: [
+      {
+        path: "M0 0h5v1H4v1H3v1H2V2H1V1H0z",
+        fill: "currentColor",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: false,
+        clips: [],
+      },
+    ],
+  },
+  "img/icons/yore/overflow.svg": {
+    viewBox: [0.0, 0.0, 24.0, 24.0],
+    shapes: [
+      {
+        path: "M3 4h2v2h-2z M5 6h2v2h-2z M7 8h2v2h-2z M9 10h2v2h-2z M7 12h2v2h-2z M5 14h2v2h-2z M3 16h2v2h-2z M11 4h2v2h-2z M13 6h2v2h-2z M15 8h2v2h-2z M17 10h2v2h-2z M15 12h2v2h-2z M13 14h2v2h-2z M11 16h2v2h-2z",
+        fill: "currentColor",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+    ],
+  },
   "img/icons/yore/paint-eraser.svg": {
     viewBox: [0.0, 0.0, 24.0, 24.0],
     shapes: [

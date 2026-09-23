@@ -64,7 +64,7 @@ export function initTaskbar(): Widget {
       { color: accentColor(0.05), position: px(1) },
       { color: accentColor(0.05), position: px(2) },
     ])
-    .mono()
+    .uiFont()
     .letterSpacing(0.05)
     .color(foregroundColor(0.85))
     .size(mobile ? 18 : 15);

@@ -13,7 +13,10 @@ import { CONTROL_TYPES } from "./controls/registry.ts";
 import { parseProject } from "./project-model.ts";
 import { preludeForms, preludeSource } from "./prelude.ts";
 
-const BOOT_BUDGET_MS = 100;
+// CI's xs runner is 2 vCPUs shared by `bun test --parallel=4`, so a boot
+// measures several times slower there (153 ms for a ~35 ms local boot). The
+// CI budget still catches a gross regression without flaking the gate.
+const BOOT_BUDGET_MS = process.env.CI ? 300 : 100;
 
 /** The biggest sample's prelude: every control type, its forms, its menus. */
 function library(): string {

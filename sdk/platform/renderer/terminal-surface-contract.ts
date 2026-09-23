@@ -1,7 +1,7 @@
 // Closed renderer contract for a byte-duplex terminal surface.
 
+/** A console always draws in the system monospace face (MONO_FONT_STACK). */
 export interface TerminalConsoleState {
-  readonly fontFamily: string;
   readonly fontSize: number;
   readonly cursorBlink: boolean;
   readonly convertEol: boolean;

@@ -18,6 +18,8 @@ import "./long-press.ts";
 import "./meta-tracker.ts";
 import "./bootstrap-ui.ts";
 import { installCursorPaths } from "../sdk/platform/cursor-paths.ts";
+import { isApplePlatform } from "../sdk/platform/system-info.ts";
+import { setShortcutPlatform } from "../sdk/gui/shortcuts.ts";
 import { installDocumentBaseSheets } from "../sdk/platform/renderer/base-styles.ts";
 import "./accent-prefs.ts";
 import "./canvas-grid.ts";
@@ -67,6 +69,8 @@ mountBootCurtain();
 // (inline `cursor: var(--cursor-X)` usages otherwise resolve against the
 // document base and drop the subpath). Best-effort + self-polling.
 installCursorPaths();
+// Shortcut hints spell keys for this keyboard ("⇧⌘Z" on a Mac).
+setShortcutPlatform(isApplePlatform() ? "mac" : "other");
 // The service worker (sw.js — the .ts transpiler + gh-pages cache-defeat +
 // isolation-header stamp) is registered by boot.js BEFORE this module is
 // imported: the whole js/ tree is TypeScript, so this file itself only parses

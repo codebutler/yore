@@ -11,6 +11,18 @@
     }
   },
   {
+    "path": "fonts/MonaspaceKryptonVar.woff2",
+    "sha256": "f1357532c080c3f976e35ec1d18a92b423d4261103acb7d2cdccffa03a989fad",
+    "names": {
+      "0": null,
+      "1": "Monaspace Krypton Var ExLight",
+      "5": "Version 1.400 (Monaspace Krypton Var)",
+      "13": "SIL Open Font License 1.1 https://github.com/githubnext/monaspace/blob/main/LICENSE",
+      "14": null,
+      "16": "Monaspace Krypton Var"
+    }
+  },
+  {
     "path": "fonts/gf-02.woff2",
     "sha256": "b2d0d68bd20395b32515f7b1df336afb144dde0654313a1b52e6df4c8496e207",
     "names": {

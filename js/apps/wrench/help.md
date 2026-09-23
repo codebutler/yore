@@ -180,13 +180,13 @@ selected control — or on the form itself when nothing is selected.
 ## Undo
 
 Every change — placing, moving, resizing, deleting, or setting a property —
-is one step. Use the toolbar's **Undo**/**Redo**, `Ctrl/⌘-Z` and
-`Ctrl/⌘-Shift-Z`, or the title menu. Keys you type into a property field
+is one step. Use **Undo**/**Redo** in the title menu, or `Ctrl/⌘-Z` and
+`Ctrl-Y` / `⌘-Shift-Z`. Keys you type into a property field
 stay in that field: `Delete`, `Ctrl/⌘-A` and undo never reach the form while
 you are editing text. **Revert to ▸** in the title menu goes back to an
 earlier saved version, as one undoable step.
 
-**History** (the clock button, or History in the title menu) opens the
+**History** in the title menu opens the
 History panel next to Properties. Every step has a name — "Add button1",
 "Move 3 controls", "Caption → OK", "Rename button1 → OK", "Align Lefts" —
 and clicking one jumps there; saved versions are listed above them. The
@@ -195,8 +195,10 @@ designer its form's steps (each form keeps its own history).
 
 ## Format
 
-The second toolbar (and **Format** in the title menu and the right-click
-menu) arranges the selection. Alignment and Make Same Size follow the
+The Design tab's toolbar groups these behind **Order▾**, **Align▾**, **Make
+Same Size▾**, **Spacing▾** and **Center in Form▾** (a button with a small
+arrow opens a menu), with **Lock Controls** beside them; the right-click menu
+and **Format** in the title menu have them too. They arrange the selection. Alignment and Make Same Size follow the
 **first** control you selected.
 
 - **Align** lefts, centers, rights, tops, middles or bottoms, or snap the
@@ -210,12 +212,9 @@ menu) arranges the selection. Alignment and Make Same Size follow the
   or resizing anything on the form (the Properties panel still works). It is
   saved with the project.
 
-**View ▸ Format Toolbar** in the title menu hides or shows the Format
-toolbar.
-
 ## Options
 
-**Options** (the gear on the toolbar, or the title menu) sets the grid size,
+**Options…** (in the title menu) sets the grid size,
 whether its dots are shown, whether controls snap to it, and whether the New
 Project dialog opens at startup; **Reset Layout** puts the panels back.
 Options apply to every Wrench window.
@@ -266,17 +265,31 @@ control is a member of its form, so the form's code reaches it as
 
 ## Toolbar
 
-Wrench has no menu bar. The first toolbar row starts with **New Project…**,
-then **Start** (F5),
-**End**, **Restart** (Shift+F5), **Apply Code Changes** and **Make App…**, the debugger's
-**Break**, **Step Into**, **Step Over**, **Step Out**, **Toggle Breakpoint** and
-**Quick Watch**, then **View Code** (F7) and **View
-Object** (Shift+F7), then **Undo**, **Redo**, **Cut**, **Copy**, **Paste**,
-**History**, **Duplicate**, **Delete**, **Bring to Front**, **Send to Back**, the
-**Toolbox**, **Outline** and **Properties** panel toggles, **Print…**
-(Ctrl/⌘+P), **Options** and **Help** — hover a button for its name. The Format toolbar sits under it.
-Start, End and Restart are also in the title menu, and every debugger
-command is in its **Debug** submenu.
+Wrench has no menu bar: the title menu (click the window's title) holds every
+command — New…, Undo/Redo/History, Start/End/Restart, Add Form/Module, Make
+App…, **Edit**, **Code**, **Debug**, **Format** and **View** submenus,
+Options…, Print…, YoreLink and **Wrench Help** — with each command's key.
+Hover a toolbar button for its name and key; a button with a small arrow in
+its corner opens a menu.
+
+- **The main toolbar** has only what applies to the whole project:
+  **Start** (F5; **Continue** in break mode), **End▾** (End, and Restart,
+  Shift+F5) and **Panels▾**. While a program runs, the debugger's **Break**,
+  **Step Into** (F8), **Step Over** (Shift+F8) and **Step Out**
+  (Ctrl+Shift+F8) appear beside them, and **Apply Code Changes** while code
+  edits have not reached the running program yet.
+- **A Design tab** has its own toolbar: **Tab Order**, **View Code** (F7),
+  **Order▾**, **Align▾**, **Make Same Size▾**, **Spacing▾**, **Center in
+  Form▾** and **Lock Controls**. Cut, Copy, Paste, Duplicate and Delete are on
+  the right-click menu (with Order, the Format menus, Tab Order and View
+  Code) and their keys.
+- **A Code tab** has its own toolbar: the object and procedure lists, **View
+  Object** (Shift+F7), **Toggle Breakpoint** (F9), **Quick Watch**
+  (Shift+F9, in break mode), **Go to Definition** (F12), **Collapse All**,
+  **Expand All**, **Add Procedure…**, **Insert File…** and **Bookmarks▾**.
+  Find is Ctrl/⌘+F (or the right-click menu).
+- A toolbar too narrow for its buttons moves the last ones into a **»**
+  menu.
 
 ## Code
 
@@ -791,7 +804,7 @@ note to drag around the form, and a list of dropped files.
 
 ## Printing
 
-- **Print…** (the printer toolbar button, Ctrl/⌘+P, or the title menu)
+- **Print…** (Ctrl/⌘+P, or the title menu)
   prints, for the **Range** **Current Module** (the form in front, or the
   module whose code is in front) or the whole **Project** (every form, then
   every module's code), any of **Form Image** (the form in its window frame, as the
@@ -837,7 +850,7 @@ note to drag around the form, and a list of dropped files.
 - A Button with **Default** is clicked by Enter (unless another button has
   the focus, or the caret is in a multi-line box); one with **Cancel** is
   clicked by Escape.
-- **Tab Order** (the numbered-list toolbar button) shows each control's
+- **Tab Order** (on the Design tab's toolbar) shows each control's
   place in the Tab order; click the controls in the order Tab should visit
   them, then press Escape. Setting **TabIndex** in Properties renumbers the
   rest, as VB6 does. The running form starts with the focus on the first
@@ -880,7 +893,7 @@ A PictureBox draws what code tells it to, VB6-style:
 
 ## Make App
 
-**Make App…** (toolbar, or the title menu) turns the project into an app of
+**Make App…** (in the title menu) turns the project into an app of
 its own: it launches from the Start menu straight into its startup form, with
 no Wrench window, no debugger and its own taskbar button, and quits when its
 last form closes.
@@ -905,8 +918,7 @@ last form closes.
 ## New Project
 
 The **New Project** dialog opens when Wrench starts with no drafts to bring
-back, from **New…** in the title menu, and from the **New Project…** button at
-the left of the toolbar. Its tabs:
+back, and from **New…** in the title menu. Its tabs:
 
 - **New** — **Blank Project**: one empty form.
 - **Examples** — the samples below, each a working program to run, read and
@@ -948,17 +960,19 @@ board is Buttons made in code with `Button.new()`, each with its own
 
 ## Panels
 
-- The **Project Explorer**, **Toolbox**, **Outline**, **Properties**,
-  **Immediate** and **Watches** toolbar buttons show or
-  hide those panels (**Locals** and **Call Stack** are in View in the title
-  menu, and open by themselves the first time the program stops); drag a panel's header to dock it elsewhere. **View ▸ Reset Layout**
-  in the title menu restores the default arrangement. The arrangement is
+- **Panels▾** on the toolbar lists every panel — Toolbox, Outline, Project,
+  Properties, Output, Immediate, Watches, Locals, Call Stack, History and the
+  Menu Editor — with a check by each one that is open; choose one to show or
+  hide it (**View** in the title menu has the same list). Locals and Call
+  Stack open by themselves the first time the program stops. Drag a panel's
+  header to dock it elsewhere. **Reset Layout** (at the bottom of Panels▾)
+  restores the default arrangement. The arrangement is
   remembered across sessions.
 
 ## Files
 
 - Make a new project from the desktop **New** menu, the **New Project**
-  dialog (**New…** in the title menu, the toolbar, or launching Wrench from
+  dialog (**New…** in the title menu, or launching Wrench from
   the Start menu).
 - New projects start as drafts and keep themselves around across reloads;
   rename a draft (or pick Save from the title menu) to file it under

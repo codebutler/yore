@@ -4,7 +4,7 @@
 import { describe, expect, test } from "bun:test";
 import { Y } from "../../../vendor/yjs/yjs.mjs";
 import { bindProjectSync } from "./collab-sync.ts";
-import { readProject, writeProject } from "./collab-model.ts";
+import { formTypes, readProject, writeProject } from "./collab-model.ts";
 import { blankProject, type ProjectDoc } from "./project-model.ts";
 import { createProjectStore, type ProjectStore } from "./project-store.ts";
 import type { WrenchStore } from "./store.ts";
@@ -142,6 +142,20 @@ describe("Wrench collaboration — sync", () => {
     peer.onEdit((_p, info) => seen.push(info));
     form(host).setCode(form(host).code.get() + "// x\n");
     expect(seen.at(-1)).toEqual({ synced: true, remote: true });
+  });
+
+  test("a keystroke a code editor writes into a Y.Text reaches the store after the editor's turn", async () => {
+    // The code editor's binding writes typing into the Y.Text from inside the
+    // editor's own update; the store takes it only once that update is done.
+    const { host, peer, hostDoc, hostSync } = session();
+    const text = hostSync.codeText("f_1")!;
+    const editor = {}; // stands in for y-codemirror's origin
+    hostDoc.transact(() => text.insert(text.length, "// typed\n"), editor);
+    expect(form(host).code.get()).not.toContain("// typed");
+    expect(form(peer).code.get()).toContain("// typed");
+    await Promise.resolve();
+    expect(form(host).code.get()).toContain("// typed");
+    converged(host, peer);
   });
 
   test("forms added and removed on one peer arrive on the other, tabs follow", () => {
@@ -343,5 +357,38 @@ describe("Wrench collaboration — the model", () => {
     const ydoc = new Y.Doc();
     writeProject(ydoc, null, store.snapshot());
     expect(readProject(ydoc)).toEqual(store.snapshot());
+  });
+
+  test("a field this module never names syncs, a nested map one entry at a time", () => {
+    // F11 adds a control group and per-event handler names to the file
+    // format. Nothing here lists fields, so such fields sync as they are;
+    // two peers setting different handlers of one control both stick.
+    const store = createProjectStore(blankProject());
+    const button = place(form(store), "button");
+    const base = store.snapshot();
+    const withFields = (handlers: Record<string, string>): ProjectDoc => ({
+      ...base,
+      forms: base.forms.map((f) => ({
+        id: f.id,
+        doc: {
+          ...f.doc,
+          controls: f.doc.controls.map((c) => Object.assign({}, c, { group: "Digits", handlers })),
+        },
+      })),
+    });
+    const a = new Y.Doc();
+    const b = new Y.Doc();
+    writeProject(a, null, base);
+    Y.applyUpdate(b, Y.encodeStateAsUpdate(a));
+    writeProject(a, base, withFields({ Click: "Digit_Click" }));
+    writeProject(b, base, withFields({ GotFocus: "Digit_Focus" }));
+    Y.applyUpdate(a, Y.encodeStateAsUpdate(b));
+    Y.applyUpdate(b, Y.encodeStateAsUpdate(a));
+    for (const doc of [a, b]) {
+      const fields = formTypes(doc, "f_1")!.controls.get(button.id)!.toJSON();
+      expect(fields.group).toBe("Digits");
+      expect(fields["handlers:Click"]).toBe("Digit_Click");
+      expect(fields["handlers:GotFocus"]).toBe("Digit_Focus");
+    }
   });
 });

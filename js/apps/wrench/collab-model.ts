@@ -10,7 +10,7 @@
 //   forms       Y.Map    form id → Y.Map {
 //                  spec:     Y.Map   the form's own properties (FormSpec)
 //                  controls: Y.Map   control id → Y.Map (one key per field;
-//                                    props as "p:<key>")
+//                                    props as "props:<key>")
 //                  order:    Y.Array control ids, the z-order
 //                  code:     Y.Text  the form's Wren module }
 //   moduleOrder Y.Array  module ids
@@ -40,8 +40,6 @@ import {
   parseFormRecord,
   type ControlSpec,
   type FormDoc,
-  type FormSpec,
-  type PropValue,
 } from "./form-model.ts";
 import {
   PROJECT_VERSION,
@@ -142,58 +140,68 @@ export function formIds(ydoc: Y.Doc): string[] {
 
 // ── Write ───────────────────────────────────────────────────────────────────
 
-const FORM_FIELDS: readonly (keyof FormSpec)[] = [
-  "name",
-  "caption",
-  "width",
-  "height",
-  "borderStyle",
-  "controlBox",
-  "minButton",
-  "maxButton",
-  "backColor",
-  "locked",
-  "startPosition",
-  "left",
-  "top",
-];
+// Fields are not listed here: whatever the file format gives a control or a
+// form syncs, so a field a later step adds (a control's group, its handler
+// names) needs nothing in this module. A top-level field is one map key; a
+// field holding a plain object (a control's `props`, a map of handler names)
+// is one key PER ENTRY — "props:caption" — so two peers changing different
+// entries of it merge. Reads go through the file parser, which decides what a
+// field means, fills defaults and drops what it does not know.
 
-const CONTROL_FIELDS = [
-  "type",
-  "name",
-  "x",
-  "y",
-  "width",
-  "height",
-  "tabIndex",
-  "locked",
-  "hidden",
-  "parent",
-] as const;
-type ControlField = (typeof CONTROL_FIELDS)[number];
+const SEP = ":";
 
-const PROP = "p:";
-
-function controlField(c: ControlSpec, field: ControlField): unknown {
-  // Optional flags are stored only when set, as in the file.
-  if (field === "locked" || field === "hidden") return c[field] === true ? true : undefined;
-  return c[field];
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function setOrDelete(map: Y.Map<unknown>, key: string, value: unknown): void {
-  if (value === undefined) map.delete(key);
-  else map.set(key, value);
+/** The keys a record is stored under, with their values. `id` is the key of
+ *  the map the record sits in, so it is not stored again. */
+function flatten(record: object): Map<string, unknown> {
+  const out = new Map<string, unknown>();
+  for (const [key, value] of Object.entries(record)) {
+    if (key === "id" || value === undefined) continue;
+    if (isPlainObject(value))
+      for (const [entry, v] of Object.entries(value)) {
+        if (v !== undefined) out.set(key + SEP + entry, v);
+      }
+    else out.set(key, value);
+  }
+  return out;
+}
+
+/** The inverse of flatten: "props:caption" → { props: { caption } }. */
+function unflatten(map: Field): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of map.entries()) {
+    const at = key.indexOf(SEP);
+    if (at < 0) out[key] = value;
+    else {
+      const field = key.slice(0, at);
+      const bag = isPlainObject(out[field]) ? out[field] : (out[field] = {});
+      (bag as Record<string, unknown>)[key.slice(at + 1)] = value;
+    }
+  }
+  return out;
+}
+
+/** Write what differs between `prev` and `next` (every key when `prev` is
+ *  undefined), deleting keys `next` no longer has. Values are JSON: an array
+ *  field is compared by content. */
+function writeRecord(map: Field, prev: object | undefined, next: object): void {
+  const before = prev ? flatten(prev) : new Map<string, unknown>();
+  const after = flatten(next);
+  for (const [key, value] of after)
+    if (!before.has(key) || !sameValue(before.get(key), value)) map.set(key, value);
+  for (const key of before.keys()) if (!after.has(key)) map.delete(key);
+}
+
+function sameValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  return typeof a === "object" && JSON.stringify(a) === JSON.stringify(b);
 }
 
 function writeControl(cy: Field, prev: ControlSpec | undefined, next: ControlSpec): void {
-  for (const field of CONTROL_FIELDS) {
-    const value = controlField(next, field);
-    if (!prev || controlField(prev, field) !== value) setOrDelete(cy, field, value);
-  }
-  for (const [key, value] of Object.entries(next.props))
-    if (!prev || prev.props[key] !== value) cy.set(PROP + key, value);
-  if (prev)
-    for (const key of Object.keys(prev.props)) if (!(key in next.props)) cy.delete(PROP + key);
+  writeRecord(cy, prev, next);
 }
 
 /** Turn the shared id list into `next` with the fewest moves, so a peer's
@@ -259,9 +267,7 @@ function writeForm(
   tight: boolean,
 ): void {
   const t = formTypes(ydoc, id)!;
-  if (!prev || prev.form !== next.form)
-    for (const field of FORM_FIELDS)
-      if (!prev || prev.form[field] !== next.form[field]) t.spec.set(field, next.form[field]);
+  if (!prev || prev.form !== next.form) writeRecord(t.spec, prev?.form, next.form);
   if (!prev || prev.controls !== next.controls) {
     const before = new Map((prev?.controls ?? []).map((c) => [c.id, c]));
     for (const c of next.controls) {
@@ -377,14 +383,7 @@ function orderedIds(arr: Y.Array<string>, existing: readonly string[]): string[]
 }
 
 function readControl(id: string, cy: Field): Record<string, unknown> {
-  const raw: Record<string, unknown> = { id };
-  const props: Record<string, PropValue> = {};
-  for (const [key, value] of cy.entries()) {
-    if (key.startsWith(PROP)) props[key.slice(PROP.length)] = value as PropValue;
-    else raw[key] = value;
-  }
-  raw.props = props;
-  return raw;
+  return { id, ...unflatten(cy) };
 }
 
 function readForm(ydoc: Y.Doc, id: string): FormDoc | null {
@@ -393,7 +392,7 @@ function readForm(ydoc: Y.Doc, id: string): FormDoc | null {
   const ids = orderedIds(t.order, [...t.controls.keys()]);
   return parseFormRecord(
     {
-      form: t.spec.toJSON(),
+      form: unflatten(t.spec),
       controls: ids.map((cid) => readControl(cid, t.controls.get(cid)!)),
       code: t.code.toString(),
     },

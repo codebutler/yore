@@ -61,6 +61,7 @@ export function bindProjectSync({ ydoc, project, role, onError }: ProjectSyncOpt
   /** The project as the Y.Doc holds it, as far as this peer knows. */
   let synced: ProjectDoc | null = null;
   let applying = false;
+  let disposed = false;
 
   function attachHistories(): void {
     const live = new Set(project.forms.get().map((f) => f.id));
@@ -80,6 +81,8 @@ export function bindProjectSync({ ydoc, project, role, onError }: ProjectSyncOpt
         captureTimeout: 0,
       });
       const history = createYHistory(um);
+      // The History panel says where the steps start over.
+      history.clear(role === "host" ? "Collaboration started" : "Joined collaboration");
       undo.set(id, { um, history });
       store.useSharedHistory(history);
     }
@@ -106,8 +109,31 @@ export function bindProjectSync({ ydoc, project, role, onError }: ProjectSyncOpt
     attachHistories();
   });
 
+  // A keystroke in a bound Code tab is written into its Y.Text from INSIDE
+  // CodeMirror's own update, before the editor reports the change. Applying
+  // it to the store right then pushes the editor's widget state while that
+  // state still holds the previous text, and the renderer "restores" it —
+  // the caret jumps to the start and typing comes out backwards (seen in
+  // the browser). So a local transaction that is neither ours nor an undo
+  // is applied once the editor's update has finished; one apply covers a
+  // burst. Remote updates and undo apply at once (undo's caller reads the
+  // result straight away).
+  let queued = false;
   function onTransaction(tr: Y.Transaction): void {
     if (tr.local && OWN_ORIGINS.has(tr.origin)) return;
+    if (tr.local && !(tr.origin instanceof Y.UndoManager)) {
+      if (queued) return;
+      queued = true;
+      queueMicrotask(() => {
+        queued = false;
+        if (!disposed) readAndApply(true);
+      });
+      return;
+    }
+    readAndApply(tr.local);
+  }
+
+  function readAndApply(local: boolean): void {
     let read: ProjectDoc | null;
     try {
       read = readProject(ydoc);
@@ -120,8 +146,8 @@ export function bindProjectSync({ ydoc, project, role, onError }: ProjectSyncOpt
     // keep this copy until the host puts one back.
     if (!read) return;
     const before = synced;
-    apply(read, !tr.local);
-    if (!tr.local && before) {
+    apply(read, !local);
+    if (!local && before) {
       const fixed = repairMerge(before, synced!, role === "host");
       if (fixed !== synced) {
         writeProject(ydoc, synced, fixed, ORIGIN_REPAIR);
@@ -145,6 +171,7 @@ export function bindProjectSync({ ydoc, project, role, onError }: ProjectSyncOpt
     codeText: (unit) => codeText(ydoc, unit),
     history: (formId) => undo.get(formId)?.history ?? null,
     dispose() {
+      disposed = true;
       ydoc.off("afterTransaction", onTransaction);
       offEdit();
       for (const { history, um } of undo.values()) {

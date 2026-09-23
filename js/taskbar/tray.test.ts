@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
 import type { Rect, WidgetId } from "../../sdk/platform/renderer/types.ts";
 import type { UiEnvironment } from "../../sdk/platform/ui-environment.ts";
-import { Box } from "../../sdk/gui/widgets/box.ts";
+import { Box } from "../../sdk/gui/toolkit.ts";
 import { installDesktopEnvironment } from "../ui-environment.ts";
 import { add, createTray, remove } from "./tray.ts";
 

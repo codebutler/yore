@@ -26,6 +26,7 @@ import {
   type WindowWobbleGesture,
 } from "../../sdk/platform/renderer/window-effects.ts";
 import { fxEnabled } from "../window-effects/prefs.ts";
+import { Z_LAYERS } from "../../sdk/platform/z-bands.ts";
 import { clearWindowPolicyState } from "./window-policy-state.ts";
 
 export const TOPIC_WINDOWS_CHANGED = "yore.windows.changed";
@@ -34,19 +35,9 @@ type WindowIdentity = WindowHandle | Window;
 function frameOf(value: WindowIdentity): WindowHandle {
   return nativeWindowHandle(value);
 }
-export const Z = Object.freeze({
-  background: 0,
-  desktop: 10,
-  sticky: 50,
-  windowBase: 100,
-  alwaysOnTop: 700,
-  modal: 800,
-  taskbar: 1000,
-  vignette: 1800,
-  dialog: 100500,
-  saver: 100600,
-  lock: 100700,
-});
+/** The desktop z table (sdk/platform/z-bands.ts), re-exported for window
+ *  policy callers. */
+export const Z = Z_LAYERS;
 let nextWin = Z.windowBase;
 export function nextWindowZ(): number {
   nextWin++;
@@ -62,7 +53,8 @@ export function nextStickyZ(): number {
 let nextAlwaysOnTop = Z.alwaysOnTop;
 export function nextAlwaysOnTopZ(): number {
   nextAlwaysOnTop++;
-  if (nextAlwaysOnTop >= Z.modal) nextAlwaysOnTop = Z.alwaysOnTop + 1;
+  // Wrap before the dock guides, so a drag compass always paints on top.
+  if (nextAlwaysOnTop >= Z.dockGuide) nextAlwaysOnTop = Z.alwaysOnTop + 1;
   return nextAlwaysOnTop;
 }
 
@@ -354,21 +346,21 @@ export function bringToFront(value: WindowIdentity): ReturnType<typeof applyFram
 }
 export const activateWindow = bringToFront;
 export function focusPrevious(): void {
+  // A closed window is still minimized=false while it fades out (and a hidden
+  // owned tool window stays that way until its owner returns); neither may be
+  // handed focus.
+  const eligible = (m: WindowHandle) => {
+    const state = frameStateFor(m);
+    return !state.pinned && !state.offDesktop && !state.minimized && !state.closed;
+  };
   for (let i = activeStack.length - 1; i >= 0; i--) {
     const m = activeStack[i];
-    if (
-      windows.has(m) &&
-      !frameStateFor(m).pinned &&
-      !frameStateFor(m).offDesktop &&
-      !frameStateFor(m).minimized
-    ) {
+    if (windows.has(m) && eligible(m)) {
       bringToFront(m);
       return;
     }
   }
-  const visible = listWindowHandles().filter(
-    (m) => !frameStateFor(m).pinned && !frameStateFor(m).offDesktop && !frameStateFor(m).minimized,
-  );
+  const visible = listWindowHandles().filter(eligible);
   visible.sort(
     (a, b) =>
       (semanticWindowForHandle(b)?.authoredGeometry().zIndex ?? 0) -

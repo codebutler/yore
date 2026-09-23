@@ -66,6 +66,10 @@ export interface SlideViewHandle {
   setLayerChip(text: string): void;
   setShareStatus(info: ShareStatusInfo): void;
   clearShareStatus(): void;
+  /** null hides the read-only / session banner; a string shows it. */
+  setBanner(text: string | null): void;
+  /** Tool and card-mutation buttons. Navigation, play, and present stay live. */
+  setAuthoringEnabled(enabled: boolean): void;
 }
 
 export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHandle {
@@ -76,10 +80,24 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
   const bgActive = signal(false);
   const cardLabel = signal("Card 1 of 1");
   const layerChip = signal("");
+  const bannerText = signal<string | null>(null);
+  const authoringButtons: ToolButton[] = [];
+
+  // Read-only / shared-session banner. Null hides it. Same narration as Text.
+  const banner = new Box()
+    .flexNone()
+    .padX(10)
+    .padY(4)
+    .bg(foregroundColor(0.06))
+    .borderBottom(foregroundColor(0.2))
+    .size(13)
+    .lineHeight(1.3)
+    .bindText(computed(() => bannerText.get() ?? ""))
+    .bindHidden(computed(() => bannerText.get() == null));
 
   // ── Authoring toolbar ─────────────────────────────────────────────────────
-  const toolButton = (t: { id: string; glyph: string; label: string }) =>
-    new ToolButton()
+  const toolButton = (t: { id: string; glyph: string; label: string }) => {
+    const button = new ToolButton()
       .icon(t.glyph)
       .tooltip(t.label)
       .selected(
@@ -87,11 +105,20 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
         (s) => s.bg(accentColor(0.25)),
       )
       .onClick(() => opts.onToolPick(t.id));
+    authoringButtons.push(button);
+    return button;
+  };
 
   const actionButton = (glyph: string, tip: string, fn: () => void) =>
     new ToolButton().icon(glyph).tooltip(tip).onClick(fn);
 
-  const clipartBtn = actionButton("images", "Insert Clipart", () => opts.onClipart());
+  const authoringAction = (glyph: string, tip: string, fn: () => void) => {
+    const button = actionButton(glyph, tip, fn);
+    authoringButtons.push(button);
+    return button;
+  };
+
+  const clipartBtn = authoringAction("images", "Insert Clipart", () => opts.onClipart());
   const bgToggleBtn = new ToolButton()
     .icon("section-copy")
     .tooltip("Edit Background")
@@ -109,10 +136,10 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
   toolbar.child(bgToggleBtn);
   toolbar.child(new ToolbarSeparator());
   toolbar
-    .child(actionButton("plus", "New Card", () => opts.onNewCard()))
-    .child(actionButton("section-plus", "New Background", () => opts.onNewBg()))
-    .child(actionButton("copy", "Duplicate Card", () => opts.onDupCard()))
-    .child(actionButton("trash", "Delete Card", () => opts.onDeleteCard()));
+    .child(authoringAction("plus", "New Card", () => opts.onNewCard()))
+    .child(authoringAction("section-plus", "New Background", () => opts.onNewBg()))
+    .child(authoringAction("copy", "Duplicate Card", () => opts.onDupCard()))
+    .child(authoringAction("trash", "Delete Card", () => opts.onDeleteCard()));
   toolbar.child(new ToolbarSeparator());
   toolbar
     .child(actionButton("play", "Play", () => opts.onPlay()))
@@ -142,8 +169,8 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
     .bindVisible(playActive);
 
   // ── Paint sub-toolbar (visible only while the Paint tool is active) ───────
-  const paintToolButton = (t: { id: string; glyph: string; label: string }) =>
-    new ToolButton()
+  const paintToolButton = (t: { id: string; glyph: string; label: string }) => {
+    const button = new ToolButton()
       .icon(t.glyph)
       .tooltip(t.label)
       .selected(
@@ -151,6 +178,9 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
         (s) => s.bg(accentColor(0.25)),
       )
       .onClick(() => opts.onPaintToolPick(t.id));
+    authoringButtons.push(button);
+    return button;
+  };
 
   // Parked host for the brush colour: slide-window.ts fills it with the
   // toolkit `ColorPicker` once the paint tools exist.
@@ -221,7 +251,7 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
     .fill()
     .bg(windowColor())
     .color(foregroundColor())
-    .children([toolbar, playBar, paintToolbar, stage, statusbar]);
+    .children([banner, toolbar, playBar, paintToolbar, stage, statusbar]);
   return {
     root,
     stageHost,
@@ -236,5 +266,9 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
     setLayerChip: (text) => layerChip.set(text),
     setShareStatus: (info) => shareStatus.show(info),
     clearShareStatus: () => shareStatus.clear(),
+    setBanner: (text) => bannerText.set(text),
+    setAuthoringEnabled: (enabled) => {
+      for (const button of authoringButtons) button.disabled(!enabled);
+    },
   };
 }

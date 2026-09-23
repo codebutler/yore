@@ -1,0 +1,46 @@
+// The desktop's stacking order — the ONE table of z-index bands.
+//
+// Everything that paints above something else takes its number from here:
+// the window manager's per-window counters, the window-frame renderer's
+// initial band, the toolkit's floating layers (menus, popovers, listboxes),
+// the renderer's popover portal, and vendor popup hosts. `css/tokens.css`
+// mirrors it as `--z-*` custom properties; `z-bands.test.ts` fails when the
+// two drift.
+//
+// Bands, bottom to top:
+//   background < desktop < sticky < windowBase < alwaysOnTop < dockGuide
+//   < modal < taskbar < vignette < curtain < dialog < saver < lock < menu
+//
+// Ordinary windows count up from `windowBase` and wrap before `alwaysOnTop`;
+// always-on-top windows count up from `alwaysOnTop` and wrap before
+// `dockGuide`, so the dock guide compass paints over every window — a
+// floating tool window included — while a drag is in progress, and still
+// under modals, the taskbar, dialogs, and menus.
+//
+// Pure data: no DOM, safe under `bun test`, importable from every layer.
+
+export const Z_LAYERS = Object.freeze({
+  background: 0,
+  desktop: 10,
+  sticky: 50,
+  windowBase: 100,
+  alwaysOnTop: 700,
+  /** DockLayout's drag guides (compass, drop tint, ghost). */
+  dockGuide: 790,
+  modal: 800,
+  taskbar: 1000,
+  vignette: 1800,
+  /** The boot curtain (js/boot-session.ts). */
+  curtain: 100000,
+  // Above the boot curtain; below menus opened from a modal dialog.
+  dialog: 100500,
+  // The screensaver and BSOD paint above an open dialog: a full-screen
+  // takeover always wins.
+  saver: 100600,
+  lock: 100700,
+  // Above every dialog host; shared by menus, standalone listboxes, and the
+  // retained popover portal.
+  menu: 110000,
+});
+
+export type ZLayer = keyof typeof Z_LAYERS;

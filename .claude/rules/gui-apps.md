@@ -269,7 +269,28 @@ unwound into stores — the audit that closed it is the reference for what
   current mode. Build a mode's default with the pure model ops
   (`pinPanel(dockLayout(…), "output")` for a panel that starts auto-hidden).
   Do not invent a mode to have one: Burst has none (its symbol-edit state
-  wants the same panels). `DockPanelFrame` is the titled frame around one dock
+  wants the same panels). **Floating tool windows (D2)** need one line in the
+  app's `index.ts` — `dock.floatHost(floatDockPanel)` (`js/gui-app.ts`; `sdk/gui`
+  cannot mount a window, so the shell supplies one). Then a panel dragged out
+  past the layout's edge, or floated from its header's right-click menu (Float /
+  Auto Hide / Close — `panelMenuItems(id)`), moves into a utility tool window
+  with the SAME live content re-parented in (the DOM renderer adopts the live
+  subtree across windows, so scroll, caret and half-typed input survive — it
+  is not rebuilt). Dragging the float's titlebar back over the layout shows the
+  compass; a drop docks it there, Escape cancels. The float's × and Escape dock
+  it where it floated from. Commands: `float(id, rect?)`, `dock(id)` (a float or
+  an auto-hidden panel), `isFloating(id)`; `show(id)` raises a float. Float
+  geometry is in the layout value (`floating`, per mode) and persists. The float
+  is OWNED by the layout's `Window` (typed `Window.owner`, never a title match):
+  stacked above it, hidden while it is minimized/hidden/off-desktop, destroyed
+  with it. A float reopened from a saved layout does not take the owner's
+  focus; a float the user just asked for does. Pinning, moving to another
+  edge, or closing a panel while its tool window is still opening wins over
+  that in-flight float. Without a float host there is no Float row and a drag released
+  outside the layout cancels, exactly as before. The drag guides are a
+  body-level surface in the `dockGuide` z-band (`sdk/platform/z-bands.ts` —
+  the ONE desktop z table; `css/tokens.css` mirrors it under test), so they
+  paint over floats. `DockPanelFrame` is the titled frame around one dock
   group — tabs on TOP: a lone panel gets a header band (icon, title, tools,
   pushpin, close), several get a `subtle` reorderable tab strip. It replaces
   hand-rolled panel header bands (Burst's old `sectionHead()`); `DockLayout`
@@ -362,8 +383,11 @@ unwound into stores — the audit that closed it is the reference for what
   settings-network's byte-diff), `PropertyGrid` (the two-column name/value
   inspector — `sections`/`bindSections` of `{ id, label?, header: "band" |
   "item", tools?, specs?, content? }` + `values`/`bindValues` (a key→value
-  record) in, immutable `{ key, value, phase: "preview" | "commit" | "cancel" }` edits
-  out. Shipped row kinds are `number`, `enum` and `color`; the union is
+  record) in, immutable `{ key, value, phase: "preview" | "commit" | "cancel" }`
+  edits out. `cancel` carries the value the gesture opened with, so a consumer
+  that has been applying previews can restore it; only editors that can be
+  abandoned (the color popover's Escape or click-away) ever emit it. Shipped
+  row kinds are `number`, `enum` and `color`; the union is
   additive (Wrench's Properties window grows it with text/boolean/readonly/
   font/list plus per-spec category+description). Structure rebuilds only when
   the SECTIONS change, so a values-only push never rebuilds the row being

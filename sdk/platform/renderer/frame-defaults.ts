@@ -67,11 +67,26 @@ export const FRAME_CONTROL_PATHS = {
 } as const;
 export const FRAME_CONTROL_RULE = { inset: 2, thickness: 1, collapsedOffset: 2 } as const;
 
-const resizeGrip = (stroke: string, opacity: string) =>
-  `url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><path stroke='${stroke}' stroke-opacity='${opacity}' stroke-width='1' fill='none' d='M2 9 L9 2 M5 9 L9 5 M8 9 L9 8'/></svg>")`;
+/** The resize grip's three diagonal marks, centred in the handle: a
+ *  `size`-unit square, stroked `strokeWidth` wide in the scheme's colour.
+ *  Both renderers draw from this one description. */
+export const FRAME_RESIZE_GRIP_MARKS = {
+  size: 10,
+  path: "M2 9 L9 2 M5 9 L9 5 M8 9 L9 8",
+  strokeWidth: 1,
+  light: { rgb: [0x28, 0x48, 0x70], opacity: 0.6 },
+  dark: { rgb: [0xa0, 0xc8, 0xff], opacity: 0.5 },
+} as const;
 
-/** Diagonal grip marks for the resize handle. `light-dark()` picks the pair. */
+const resizeGrip = (scheme: "light" | "dark") => {
+  const marks = FRAME_RESIZE_GRIP_MARKS;
+  const { rgb, opacity } = marks[scheme];
+  const stroke = `%23${rgb.map((channel) => channel.toString(16).padStart(2, "0")).join("")}`;
+  return `url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${marks.size} ${marks.size}'><path stroke='${stroke}' stroke-opacity='${opacity}' stroke-width='${marks.strokeWidth}' fill='none' d='${marks.path}'/></svg>")`;
+};
+
+/** Diagonal grip marks for the DOM resize handle. `light-dark()` picks the pair. */
 export const FRAME_RESIZE_GRIP = {
-  light: resizeGrip("%23284870", "0.6"),
-  dark: resizeGrip("%23a0c8ff", "0.5"),
+  light: resizeGrip("light"),
+  dark: resizeGrip("dark"),
 } as const;

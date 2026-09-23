@@ -702,10 +702,11 @@ test("a sortable drag of a selected row moves its selected siblings as one block
   drag("C", "start", 70, 0);
   drag("C", "end", 45, 3);
   expect(moves).toEqual(["a[a,c]>f@2", "c[a,c]>f@0"]);
-  // A row that is not selected drags alone.
+  // A row that is not selected drags alone — and is selected as it goes.
   drag("D", "start", 90, 0);
   drag("D", "end", 25, 2);
   expect(moves.at(-1)).toBe("d[d]>f@0");
+  expect(values.get()).toEqual(["d"]);
   expect(vetted).toContain("a,c");
   mounted.dispose();
 });
@@ -767,4 +768,117 @@ test("rows written from an app effect realize the current selection, not the pre
     stop();
     mounted.dispose();
   }
+});
+
+test("a multi-select dnd drop onto a branch moves every selected row in one call", () => {
+  const list: TreeNode[] = [
+    {
+      id: "f",
+      label: "F",
+      children: [
+        { id: "a", label: "A" },
+        { id: "b", label: "B" },
+      ],
+    },
+    { id: "g", label: "G", children: [{ id: "g1", label: "G1", children: [] }] },
+    { id: "h", label: "H", children: [] },
+    { id: "x", label: "X" },
+  ];
+  const { renderer, tree, mounted, values, proposals, row, click } = multi(list, ["f", "g"]);
+  const moves: string[] = [];
+  tree.dnd().onMove((source, target, ids) => moves.push(`${source}[${ids.join(",")}]>${target}`));
+  // Rows F, A, B, G, G1, H, X are 20px tall from y=0.
+  const drag = (label: string, phase: "start" | "move" | "end", y: number, hitRows: number) => {
+    // Under the 4px threshold nothing is measured.
+    if (phase !== "start" && Math.abs(y - 30) >= 4) {
+      renderer.commandResults.push(rect(0, 200));
+      for (let i = 0; i < hitRows; i++) renderer.commandResults.push(rect(i * 20, 20));
+    }
+    renderer.emit({
+      type: "drag",
+      id: row(label).id,
+      phase,
+      pointerId: 1,
+      pointerType: "mouse",
+      startX: 5,
+      startY: 30,
+      clientX: 5,
+      clientY: y,
+      deltaX: 0,
+      deltaY: y - 30,
+      stepX: 0,
+      stepY: 0,
+      bounds: { left: 0, top: 0, right: 200, bottom: 20, width: 200, height: 20 },
+      modifiers: noMods,
+    });
+  };
+  // Picked X, then A, then G1: the drop reports them in TREE order.
+  values.set(["x", "a", "g1"]);
+  drag("A", "start", 30, 0);
+  drag("A", "move", 105, 6);
+  expect(row("H").state.paint.outline).toBeDefined();
+  drag("A", "end", 105, 6);
+  expect(moves).toEqual(["a[a,g1,x]>h"]);
+  expect(row("H").state.paint.outline).toBeUndefined();
+  // A selected branch carries its selected children; dropping into a dragged
+  // subtree lands nowhere.
+  values.set(["g", "g1"]);
+  drag("G", "start", 70, 0);
+  drag("G", "end", 90, 5);
+  expect(moves).toHaveLength(1);
+  drag("G", "start", 70, 0);
+  drag("G", "end", 105, 6);
+  expect(moves.at(-1)).toBe("g[g]>h");
+  // An unselected row is selected when the drag gets going, then moves alone.
+  const before = proposals.length;
+  drag("B", "start", 50, 0);
+  drag("B", "move", 32, 0);
+  expect(proposals.length).toBe(before);
+  drag("B", "move", 105, 6);
+  expect(values.get()).toEqual(["b"]);
+  drag("B", "end", 105, 6);
+  expect(moves.at(-1)).toBe("b[b]>h");
+  // A Ctrl-click on an unselected row still toggles (no press-time select).
+  click("X", { ctrl: true });
+  expect(values.get()).toEqual(["b", "x"]);
+  mounted.dispose();
+});
+
+test("single-select dnd reports the dragged row alone and never selects on drag", () => {
+  const { renderer, tree, mounted, row } = outline(nodes);
+  tree.expanded(["a", "c"]);
+  const moves: string[] = [];
+  const selected: string[] = [];
+  tree.onSelect((id) => selected.push(id));
+  tree.dnd().onMove((source, target, ids) => moves.push(`${source}[${ids.join(",")}]>${target}`));
+  // Rows A, A1, A2, B, C, C1 are 20px tall from y=0.
+  const emit = (label: string, phase: "start" | "move" | "end", y: number, hitRows: number) => {
+    if (phase !== "start") {
+      renderer.commandResults.push(rect(0, 200));
+      for (let i = 0; i < hitRows; i++) renderer.commandResults.push(rect(i * 20, 20));
+    }
+    renderer.emit({
+      type: "drag",
+      id: row(label).id,
+      phase,
+      pointerId: 1,
+      pointerType: "mouse",
+      startX: 5,
+      startY: 30,
+      clientX: 5,
+      clientY: y,
+      deltaX: 0,
+      deltaY: y - 30,
+      stepX: 0,
+      stepY: 0,
+      bounds: { left: 0, top: 0, right: 200, bottom: 20, width: 200, height: 20 },
+      modifiers: noMods,
+    });
+  };
+  emit("B", "start", 70, 0);
+  emit("B", "move", 90, 5);
+  emit("B", "end", 90, 5);
+  expect(moves).toEqual(["b[b]>c"]);
+  expect(selected).toEqual([]);
+  mounted.dispose();
 });

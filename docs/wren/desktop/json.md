@@ -41,12 +41,21 @@ var err = Fiber.new { JSON.parse("{\"a\": }") }.try()
 System.print(err) //> Invalid JSON: Unexpected "RIGHT_BRACE" at line 0, column 7
 ```
 
-This parser is forgiving in ways the JSON standard is not, and strict in one
-way it isn't:
+It follows the JSON standard (RFC 8259) exactly, accepting and rejecting the
+same text JavaScript's `JSON.parse` does. So items need commas between them
+and none after the last, nothing may follow the value but whitespace, and
+numbers may have an exponent but no leading `+`, leading zero or bare `.`.
+Strings take every JSON escape, including `\uXXXX`; a pair of them that
+makes up one character above U+FFFF (an emoji, say) becomes that character.
+A number too big for a [Num](help://wren:core:Num), like `1e999`, aborts.
 
-- A missing comma between items is accepted: `[1, 2 3]` reads as `[1, 2, 3]`.
-- Anything after the first complete value is ignored: `1 2` reads as `1`.
-- Numbers with an exponent, like `1e3`, are not supported and abort.
+```wren
+System.print(JSON.parse("[1.5e3, -0.25, 0]")) //> [1500, -0.25, 0]
+System.print(JSON.parse("\"caf\\u00e9 \\ud83d\\ude00\"")) //> café 😀
+System.print(Fiber.new { JSON.parse("[1, 2 3]") }.try()) //> Invalid JSON: Unexpected "NUMBER 3" at line 0, column 7
+System.print(Fiber.new { JSON.parse("[1, 2,]") }.try()) //> Invalid JSON: Unexpected "RIGHT_BRACKET" at line 0, column 7
+System.print(Fiber.new { JSON.parse("1 2") }.try()) //> Invalid JSON: Unexpected "NUMBER 2" at line 0, column 3
+```
 
 ### JSON.stringify(object)
 
@@ -60,12 +69,14 @@ System.print(JSON.stringify([1, "two", true, null])) //> [1,"two",true,null]
 System.print(JSON.stringify("say \"hi\"\n")) //> "say \"hi\"\n"
 ```
 
-Any other kind of value — a [Range](help://wren:core:Range), a function, an
-object of your own class — has no JSON form and comes back as `null`, with no
-error. Convert such values yourself first, for example a range with
+JSON has no `nan` or infinity, so those numbers are written as `null`, as
+JavaScript does. Any other kind of value — a
+[Range](help://wren:core:Range), a function, an object of your own class —
+has no JSON form and comes back as `null`, with no error. Convert such values yourself first, for example a range with
 `toList`.
 
 ```wren
+System.print(JSON.stringify([1 / 0, 0 / 0])) //> [null,null]
 System.print(JSON.stringify(1..3)) //> null
 System.print(JSON.stringify((1..3).toList)) //> [1,2,3]
 ```

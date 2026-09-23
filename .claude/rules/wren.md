@@ -119,7 +119,7 @@ enums of two or more, no two members with one Wren signature.
 **`js/wren/bindings/impl.typecheck.ts` is a gate, not dead code.** Nothing
 imports it; it exists so the strict typecheck compiles its `@ts-expect-error`
 pins (tests are excluded from `tsconfig.json`, so a pin in a `*.test.ts` is
-never checked). Removing its directives must produce nine errors; if it
+never checked). Removing its directives must produce ten errors; if it
 produces none, the pins have stopped working.
 
 **What the generated code guarantees:** arguments are checked in Wren with

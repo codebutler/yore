@@ -3,7 +3,8 @@
 Generated from the binding descriptors by `bun scripts/build-wren-signatures.mjs`;
 `bun run typecheck` fails when it is stale. Edit the descriptor, then regenerate —
 never this file. Each line is the canonical Wren signature, the host method it
-reaches, and its types. See `.claude/rules/wren.md` § Bindings.
+reaches (`(Wren)`: answered in the VM), and its types. See `.claude/rules/wren.md`
+§ Bindings.
 
 ## VFS (service)
 

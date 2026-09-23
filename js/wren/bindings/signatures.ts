@@ -4,12 +4,29 @@
 // one-liner. model.ts builds Help's member lists and Scribe's completions from
 // these; `signaturesMarkdown` is the committed docs/wren/SIGNATURES.md snapshot
 // (scripts/build-wren-signatures.mjs, checked in `bun run typecheck`).
+//
+// Internal members (plumbing, `name_`) and design-only props (no Wren
+// member) have no signature: nothing public names them.
 
-import type { AnyDesc, MethodDesc, ValueDesc } from "./define.ts";
+import {
+  ctorList,
+  type AnyDesc,
+  type ClassDesc,
+  type ConstDesc,
+  type MethodDesc,
+  type PropDesc,
+  type ValueDesc,
+} from "./define.ts";
 import { eventMethodName } from "./emit-wren.ts";
 import { typeLabel, type Params, type WrenType } from "./types.ts";
 
-export type SignatureKind = "method" | "getter" | "setter";
+export type SignatureKind =
+  | "constructor"
+  | "method"
+  | "getter"
+  | "setter"
+  | "operator"
+  | "constant";
 
 export interface BindingSignature {
   /** Canonical, e.g. `static read(_)`, `caption=(_)`, `count`. */
@@ -18,12 +35,18 @@ export interface BindingSignature {
   readonly display: string;
   readonly kind: SignatureKind;
   readonly isStatic: boolean;
-  /** The host method, or null for members answered in the VM (value fields). */
+  /** The host method, or null for members answered in the VM. */
   readonly wire: string | null;
   /** `read(path: path) → string`. */
   readonly typed: string;
   readonly description: string;
+  /** A property code cannot assign (its getter). */
+  readonly readOnly?: boolean;
+  /** A constant's Wren value, as source. */
+  readonly value?: string;
 }
+
+const OPERATOR = /^[^A-Za-z_]/;
 
 function arities(params: Params): string[][] {
   const names = Object.keys(params);
@@ -48,57 +71,117 @@ function methodSignatures(
   wire: string,
   isStatic: boolean,
 ): BindingSignature[] {
+  if (m.internal) return [];
+  const operator = OPERATOR.test(name);
   return arities(m.params).map((names) => ({
     signature: `${isStatic ? "static " : ""}${name}(${names.map(() => "_").join(",")})`,
     display: `${name}(${names.join(", ")})`,
-    kind: "method",
+    kind: operator ? "operator" : "method",
     isStatic,
-    wire,
+    wire: m.where === "host" ? wire : null,
     typed: `${name}(${typedParams(m.params, names)})${returns(m.returns)}`,
     description: m.description,
   }));
+}
+
+function propSignatures(
+  name: string,
+  p: PropDesc,
+  wire: string,
+  isStatic: boolean,
+): BindingSignature[] {
+  if (p.internal || p.where === "design") return [];
+  const prefix = isStatic ? "static " : "";
+  const host = p.where === "host";
+  const out: BindingSignature[] = [
+    {
+      signature: `${prefix}${name}`,
+      display: name,
+      kind: "getter",
+      isStatic,
+      wire: host ? wire : null,
+      typed: `${name}: ${typeLabel(p.type)}${p.readOnly ? " (read-only)" : ""}`,
+      description: p.description,
+      ...(p.readOnly ? { readOnly: true } : {}),
+    },
+  ];
+  if (!p.readOnly)
+    out.push({
+      signature: `${prefix}${name}=(_)`,
+      display: `${name}=(value)`,
+      kind: "setter",
+      isStatic,
+      wire: host ? `${wire}=` : null,
+      typed: `${name}=(value: ${typeLabel(p.type)})`,
+      description: p.description,
+    });
+  return out;
+}
+
+function ctorSignatures(ctors: ClassDesc["constructors"]): BindingSignature[] {
+  return Object.entries(ctors).flatMap(([name, entry]) =>
+    ctorList(entry).flatMap((c) =>
+      arities(c.params).map((names) => ({
+        signature: `static ${name}(${names.map(() => "_").join(",")})`,
+        display: `${name}(${names.join(", ")})`,
+        kind: "constructor" as const,
+        isStatic: true,
+        wire: null,
+        typed: `${name}(${typedParams(c.params, names)})`,
+        description: c.description,
+      })),
+    ),
+  );
+}
+
+function constSignature(name: string, c: ConstDesc): BindingSignature {
+  const value =
+    c.value === null
+      ? "null"
+      : typeof c.value === "string"
+        ? JSON.stringify(c.value)
+        : String(c.value);
+  return {
+    signature: `static ${name}`,
+    display: name,
+    kind: "constant",
+    isStatic: true,
+    wire: null,
+    typed: `${name} = ${value}`,
+    description: c.description,
+    readOnly: true,
+    value,
+  };
 }
 
 /** Every public member a descriptor puts on its Wren class, in emit order. */
 export function bindingSignatures(desc: AnyDesc): BindingSignature[] {
   switch (desc.kind) {
     case "service":
-      return Object.entries(desc.methods).flatMap(([name, m]) =>
-        methodSignatures(name, m, `${desc.wire}.${name}`, true),
-      );
+      return [
+        ...Object.entries(desc.constants).map(([name, c]) => constSignature(name, c)),
+        ...Object.entries(desc.props).flatMap(([name, p]) =>
+          propSignatures(name, p, `${desc.wire}.${name}`, true),
+        ),
+        ...Object.entries(desc.methods).flatMap(([name, m]) =>
+          methodSignatures(name, m, `${desc.wire}.${name}`, true),
+        ),
+      ];
     case "class": {
-      const out: BindingSignature[] = [];
-      for (const [name, p] of Object.entries(desc.props)) {
-        out.push({
-          signature: name,
-          display: name,
-          kind: "getter",
-          isStatic: false,
-          wire: `${desc.wire}.${name}`,
-          typed: `${name}: ${typeLabel(p.type)}${p.readOnly ? " (read-only)" : ""}`,
-          description: p.description,
-        });
-        if (!p.readOnly)
-          out.push({
-            signature: `${name}=(_)`,
-            display: `${name}=(value)`,
-            kind: "setter",
-            isStatic: false,
-            wire: `${desc.wire}.${name}=`,
-            typed: `${name}=(value: ${typeLabel(p.type)})`,
-            description: p.description,
-          });
-      }
+      const out: BindingSignature[] = [...ctorSignatures(desc.constructors)];
+      for (const [name, p] of Object.entries(desc.props))
+        out.push(...propSignatures(name, p, `${desc.wire}.${name}`, false));
       for (const [name, m] of Object.entries(desc.methods))
         out.push(...methodSignatures(name, m, `${desc.wire}.${name}`, false));
       for (const [name, e] of Object.entries(desc.events)) {
+        if (!e.subscribable) continue;
         const method = eventMethodName(name);
         out.push({
           signature: `${method}(_)`,
           display: `${method}(fn)`,
           kind: "method",
           isStatic: false,
-          wire: `${desc.wire}.${method}`,
+          wire: desc.listeners === "host" ? `${desc.wire}.${method}` : null,
           typed: `${method}(fn: Fn(${Object.keys(e.args).join(", ")}))`,
           description: e.description,
         });
@@ -107,10 +190,17 @@ export function bindingSignatures(desc: AnyDesc): BindingSignature[] {
     }
     case "value":
       return [
+        ...ctorSignatures(desc.constructors),
         ...Object.entries(desc.statics).flatMap(([name, m]) =>
           methodSignatures(name, m, `${desc.wire}.${name}`, true),
         ),
         ...fieldSignatures(desc),
+        ...Object.entries(desc.props).flatMap(([name, p]) =>
+          propSignatures(name, p, `${desc.wire}.${name}`, false),
+        ),
+        ...Object.entries(desc.methods).flatMap(([name, m]) =>
+          methodSignatures(name, m, `${desc.wire}.${name}`, false),
+        ),
       ];
     case "topic":
       return [];
@@ -125,7 +215,8 @@ function fieldSignatures(desc: ValueDesc): BindingSignature[] {
     isStatic: false,
     wire: null,
     typed: `${name}: ${typeLabel(f)}`,
-    description: "",
+    description: desc.fieldDocs[name] ?? "",
+    readOnly: true,
   }));
 }
 
@@ -145,7 +236,8 @@ function heading(desc: AnyDesc): string {
 /** docs/wren/SIGNATURES.md: one line per Wren member, grouped by class. A
  *  binding change shows up here as a one-line diff in review, and a
  *  removed or re-spelled member (which would break a user's droplet) is
- *  visible before it merges. */
+ *  visible before it merges. A member answered in the VM has no host
+ *  method: its line says `(Wren)`. */
 export function signaturesMarkdown(descs: readonly AnyDesc[]): string {
   const lines = [
     "# Wren binding signatures",
@@ -153,7 +245,8 @@ export function signaturesMarkdown(descs: readonly AnyDesc[]): string {
     "Generated from the binding descriptors by `bun scripts/build-wren-signatures.mjs`;",
     "`bun run typecheck` fails when it is stale. Edit the descriptor, then regenerate —",
     "never this file. Each line is the canonical Wren signature, the host method it",
-    "reaches, and its types. See `.claude/rules/wren.md` § Bindings.",
+    "reaches (`(Wren)`: answered in the VM), and its types. See `.claude/rules/wren.md`",
+    "§ Bindings.",
     "",
   ];
   for (const desc of descs) {
@@ -165,7 +258,11 @@ export function signaturesMarkdown(descs: readonly AnyDesc[]): string {
       continue;
     }
     for (const s of bindingSignatures(desc)) {
-      const wire = s.wire ? ` → \`${s.wire}\`` : "";
+      const wire = s.wire
+        ? ` → \`${s.wire}\``
+        : s.kind === "getter" && desc.kind === "value" && s.signature in desc.fields
+          ? ""
+          : " (Wren)";
       const said = s.description ? ` ${s.description}` : "";
       lines.push(`- \`${s.signature}\`${wire} — \`${s.typed}\`.${said}`);
     }

@@ -13,6 +13,7 @@ import { validateArgs } from "../../scripting/dictionary.ts";
 import {
   instanceClass,
   isA,
+  lineage,
   type AnyDesc,
   type ClassDesc,
   type EventDesc,
@@ -49,6 +50,16 @@ export interface BindContext {
   /** Classes to dispatch beyond those the services' types reach — a
    *  subclass only ever handed over as its parent type, say. */
   readonly classes?: readonly ClassDesc[];
+  /** Instances whose ids the EMBEDDER owns (Wrench's controls, forms and
+   *  menu items, named by the designer's ids and declared as Wren `var`s
+   *  before the host has built them). Looked up on every call, never
+   *  cached — the embedder may rebuild an object under the same id (a form
+   *  loaded again). `resolve` throws its own message for an id that names
+   *  nothing live. */
+  readonly instances?: {
+    resolve(id: string): Instance<ClassDesc> | undefined;
+    idOf(instance: object): string | undefined;
+  };
 }
 
 export interface HostBindings {
@@ -67,6 +78,16 @@ type ErasedInstance = {
   readonly methods: Record<string, ErasedMethod>;
   readonly wire?: (fire: Record<string, (args: Record<string, unknown>) => void>) => unknown;
 };
+
+/** Whether a value passes a type's wire check. */
+function validates(ty: WrenType, value: unknown): boolean {
+  try {
+    validateArgs({ args: { v: ty } }, { v: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /** A string as a Wren string literal (Wren interpolates `%(`, so escape `%`). */
 export function wrenLiteral(text: string): string {
@@ -135,6 +156,8 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   function intern(instance: object): WireRef {
     const cls = instanceClass(instance);
     if (!cls) throw new Error("wren bindings: not a bound instance (use implement()).");
+    const owned = ctx.instances?.idOf(instance);
+    if (owned !== undefined) return { __ref: [cls.name, owned] };
     let id = ids.get(instance);
     if (id === undefined) {
       id = `h${++nextId}`;
@@ -147,7 +170,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       };
       live.set(id, entry);
       const events = allEvents(cls);
-      if (events.size && entry.instance.wire) {
+      if (events.size && cls.listeners === "host" && entry.instance.wire) {
         const fire: Record<string, (args: Record<string, unknown>) => void> = {};
         for (const [name, e] of events) {
           fire[name] = (args) => {
@@ -164,18 +187,54 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
 
   function resolve(ref: unknown, expected: { readonly name: string }, ctxName: string) {
     const id = (ref as WireRef).__ref[1];
-    const entry = live.get(id);
+    const entry = live.get(id) ?? owned(id);
     if (!entry) throw new Error(`${ctxName}: ${expected.name} ${id} no longer exists.`);
     if (!isA(entry.cls, expected))
       throw new Error(`${ctxName}: expected ${expected.name}, got ${entry.cls.name}.`);
     return entry;
   }
 
+  /** An embedder-owned instance, as a (never cached) table entry. */
+  function owned(id: string) {
+    const instance = ctx.instances?.resolve(id);
+    const cls = instanceClass(instance);
+    if (!instance || !cls) return undefined;
+    // Its events are the VM's to deliver (listeners "vm"): nothing to keep.
+    return {
+      instance: instance as unknown as ErasedInstance,
+      cls,
+      subs: new Map<string, number[]>(),
+    };
+  }
+
   // ── Marshalling ────────────────────────────────────────────────────────
+
+  /** The alternative of a oneOf a value belongs to (host side: an instance
+   *  is its handle; wire side: a ref is). */
+  function alternative(ty: WrenType, value: unknown, wire: boolean): WrenType | undefined {
+    const alts = ty.anyOf ?? [];
+    const cls = wire ? null : instanceClass(value);
+    const isRef = wire && typeof value === "object" && value !== null && "__ref" in value;
+    return alts.find((a) => {
+      if (a.type === "handle") {
+        if (wire) return isRef && (value as WireRef).__ref[0] !== undefined && isRefOf(value, a);
+        return cls !== null && isA(cls, a.cls!);
+      }
+      return !isRef && !cls && validates(a, value);
+    });
+  }
+  function isRefOf(value: unknown, alt: WrenType): boolean {
+    const entry = live.get((value as WireRef).__ref[1]) ?? owned((value as WireRef).__ref[1]);
+    return entry !== undefined && isA(entry.cls, alt.cls!);
+  }
 
   function toWire(value: unknown, ty: WrenType): unknown {
     if (value == null) return null;
     switch (ty.type) {
+      case "oneOf": {
+        const alt = alternative(ty, value, false);
+        return alt ? toWire(value, alt) : value;
+      }
       case "handle":
         return intern(value as object);
       case "list":
@@ -197,8 +256,14 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   }
 
   function fromWire(value: unknown, ty: WrenType, where: string): unknown {
+    // Any value is taken as its text (null: "", unless null may mean none).
+    if (ty.type === "text") return value == null ? (ty.optional ? null : "") : String(value);
     if (value == null) return value;
     switch (ty.type) {
+      case "oneOf": {
+        const alt = alternative(ty, value, true);
+        return alt ? fromWire(value, alt, where) : value;
+      }
       case "handle":
         return resolve(value, ty.cls!, where).instance;
       case "fn":
@@ -228,7 +293,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       if (ty.default !== undefined && given[k] == null) delete given[k];
     const checked = validateArgs({ args: params }, given, where);
     for (const [k, ty] of Object.entries(params))
-      if (k in checked) checked[k] = fromWire(checked[k], ty, where);
+      if (k in checked || ty.type === "text") checked[k] = fromWire(checked[k], ty, where);
     return checked;
   }
 
@@ -268,13 +333,27 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   }
 
   function bindService(b: ServiceBinding): void {
-    const impl = b.impl as Record<string, ErasedMethod | undefined>;
+    const impl = b.impl as Record<string, ErasedMethod | undefined> & {
+      props?: ErasedInstance["props"];
+    };
     const members = b.desc.kind === "service" ? b.desc.methods : b.desc.statics;
     for (const [name, m] of Object.entries(members) as [string, MethodDesc][]) {
       const fn = impl[name];
-      // A stub leaves the member to whatever the VM already has.
-      if (!fn) continue;
+      // A stub leaves the member to whatever the VM already has; a VM
+      // member has no host side.
+      if (!fn || m.where !== "host") continue;
       register(`${b.desc.wire}.${name}`, m.params, m.returns, (_raw, a) => fn(a));
+    }
+    if (b.desc.kind !== "service") return;
+    for (const [name, p] of Object.entries(b.desc.props)) {
+      const accessor = impl.props?.[name];
+      if (!accessor || p.where !== "host") continue;
+      const wire = `${b.desc.wire}.${name}`;
+      register(wire, {}, p.type, () => accessor.get());
+      if (!p.readOnly)
+        register(`${wire}=`, { value: p.type }, { type: "void" }, async (_raw, a) => {
+          await accessor.set!(a.value);
+        });
     }
   }
 
@@ -285,6 +364,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       return resolve({ __ref: [c.name, id] }, c, where);
     };
     for (const [name, p] of Object.entries(c.props)) {
+      if (p.where !== "host") continue;
       const wire = `${c.wire}.${name}`;
       register(wire, {}, p.type, (raw) => self(raw, wire).instance.props[name]!.get());
       if (p.readOnly) continue;
@@ -294,10 +374,12 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       });
     }
     for (const [name, m] of Object.entries(c.methods) as [string, MethodDesc][]) {
+      if (m.where !== "host") continue;
       const wire = `${c.wire}.${name}`;
       register(wire, m.params, m.returns, (raw, a) => self(raw, wire).instance.methods[name]!(a));
     }
-    for (const name of Object.keys(c.events)) {
+    // Events the VM delivers itself (listeners "vm") have no host side.
+    for (const name of c.listeners === "host" ? Object.keys(c.events) : []) {
       const wire = `${c.wire}.${eventMethodName(name)}`;
       // The block stays in the VM; the host keeps its Callbacks_ id.
       register(wire, { fn: { type: "int" } }, { type: "void" }, (raw, a) => {
@@ -336,8 +418,6 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
 /** Events declared on a class and its ancestors. */
 function allEvents(cls: ClassDesc): Map<string, EventDesc> {
   const out = new Map<string, EventDesc>();
-  const chain: ClassDesc[] = [];
-  for (let c: ClassDesc | null = cls; c; c = c.extends) chain.unshift(c);
-  for (const c of chain) for (const [k, e] of Object.entries(c.events)) out.set(k, e);
+  for (const c of lineage(cls)) for (const [k, e] of Object.entries(c.events)) out.set(k, e);
   return out;
 }

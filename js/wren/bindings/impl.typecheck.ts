@@ -119,3 +119,26 @@ implement(Files, {
 // @ts-expect-error — a full implementation needs every member; `stub` is the partial one.
 implement(Files, { read: async ({ path }) => path });
 stub(Files, { read: async ({ path }) => path });
+
+// A VM member (a `wren` body) and a design-only prop have no host side, and
+// a class whose events the VM delivers takes no `wire`.
+const Node = defineClass("Node", {
+  description: "A node.",
+  listeners: "vm",
+  props: {
+    label: prop(t.text, "Its label."),
+    tag: prop(t.any, "Kept in the VM.", { wren: { get: "return _tag", set: "_tag = value" } }),
+    layout: prop(t.string, "Designer only.", { designOnly: true, design: { label: "Layout" } }),
+  },
+  methods: { hide: method({}, t.void, "Hides it, in Wren.", { wren: "_hidden = true" }) },
+  events: { Click: event({}, "Clicked.") },
+});
+implement(Node, { props: { label: { get: () => "x", set: (_v: string) => {} } }, methods: {} });
+implement(Node, {
+  props: {
+    label: { get: () => "x", set: (_v: string) => {} },
+    // @ts-expect-error — `tag` is answered in the VM: the host has no side of it.
+    tag: { get: () => null, set: () => {} },
+  },
+  methods: {},
+});

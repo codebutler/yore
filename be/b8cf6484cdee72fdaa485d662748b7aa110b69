@@ -1,0 +1,37 @@
+sdk/platform/renderer/browser-keyboard-composition.test.ts
+  s_8b3de3bc9292e2::t_ed34d3b2a49752 13,20-23,32-35,49-52,224,237,375,387-415,440,471,519
+  s_8b3de3bc9292e2::t_c514cdf1f296a8 476
+  s_8b3de3bc9292e2::t_935ea9fc6d5fc1 2,4-7,41,61-63,68-70,134-139
+  s_8b3de3bc9292e2::t_fb57ca08856df1 142-159
+  s_8b3de3bc9292e2::t_690f81de0110d2 140,212-223,225-236,238-246,368-374,376-386,416-439,441-470,472-475,477-479,494,507-515,520-522,527
+  s_8b3de3bc9292e2::t_1d72a3ccb593a5 89-131
+  s_4ec2b61f0aedd5::t_296fb0f3fd1f14 141
+sdk/platform/renderer/browser-keyboard-composition.ts
+  s_8b3de3bc9292e2::t_ed34d3b2a49752 45-49
+  s_8b3de3bc9292e2::t_7a36531fbd8709 55,58,60-62,65,67,123-128,204-209
+  s_4ec2b61f0aedd5::t_f39698ac5d50da 210-211
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "beb8cf6484cdee72fdaa485d662748b7aa110b69",
+  "prompts": {},
+  "sessions": {
+    "s_4ec2b61f0aedd5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0bcb2-e19a-7703-a0da-e08cf9458751",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_8b3de3bc9292e2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0bcb2-3161-7501-a7b0-66bb72f6cc40",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

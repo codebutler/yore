@@ -1,0 +1,57 @@
+js/wren/language/desktop.ts
+  s_7ad20ac49a08d3::t_cc5a85831790c9 1-22,29-48,53-57
+  s_7ad20ac49a08d3::t_b114399d9c9ec3 23-28,49-52
+js/wren/language/declaration-window.ts
+  s_7ad20ac49a08d3::t_2ee00ebab8fdd5 1-54,56-57,59-61,63-99
+  s_7ad20ac49a08d3::t_3fca5fe6ab55c2 55,58,62
+js/apps/wrench/index.ts
+  s_7ad20ac49a08d3::t_b114399d9c9ec3 49,267-270,284,1001-1004
+js/apps/slide/script-language.ts
+  s_7ad20ac49a08d3::t_24c0954d3875a9 1-86
+js/apps/wrench/code-view.ts
+  s_7ad20ac49a08d3::t_38e2ae6bc2763f 55
+js/wren/language/declaration-view.ts
+  s_7ad20ac49a08d3::t_24fa1481824080 1-121
+js/apps/slide/script-prelude.ts
+  s_7ad20ac49a08d3::t_24c0954d3875a9 6,10
+  s_7ad20ac49a08d3::t_b3637c2e5c5c55 1-5,7-9,11-30
+sdk/platform/code-editor-vendor.ts
+  s_7ad20ac49a08d3::t_de44ff4e6b9829 69,1098-1103
+js/apps/slide/script.ts
+  s_7ad20ac49a08d3::t_b3637c2e5c5c55 37
+js/apps/slide/script-language.test.ts
+  s_7ad20ac49a08d3::t_61944c9262808f 1-57
+js/apps/scribe/view.ts
+  s_7ad20ac49a08d3::t_41c89798d92228 61-66,219-220,344-351,353-361,368-379,392-402
+js/apps/wrench/view.ts
+  s_7ad20ac49a08d3::t_ff1cdc600882ba 98-102,1026
+js/apps/slide/slide-window.ts
+  s_7ad20ac49a08d3::t_312388ceda1c08 17
+  s_7ad20ac49a08d3::t_bdbbf94855b1fd 32-37,981,985-1015
+vendor/codemirror/SOURCE.md
+  s_7ad20ac49a08d3::t_e9ce3570c5d608 3
+vendor/codemirror/build.json
+  s_7ad20ac49a08d3::t_499e30114ef477 75-76
+vendor/codemirror/codemirror.d.mts
+  s_7ad20ac49a08d3::t_3a304929fd75d2 26
+vendor/codemirror/codemirror.mjs
+  s_7ad20ac49a08d3::t_b6554bd9680c06 11,31
+vendor/codemirror/entry.mjs
+  s_7ad20ac49a08d3::t_edcb9a9af530b8 43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "ff43f16e98c03fbcfe601e1ed013dde383ebe9de",
+  "prompts": {},
+  "sessions": {
+    "s_7ad20ac49a08d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "70273246-4ef3-4fa8-8eb0-4214ec79c2b8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

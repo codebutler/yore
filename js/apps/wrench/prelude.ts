@@ -8,27 +8,41 @@
 //
 // The prelude is LIBRARY code (createVM's `library` option): it compiles with
 // the stdlib bootstrap, so a failure inside a generated setter is attributed
-// to the library, never to a line of the user's form text. It declares:
+// to the library, never to a line of the user's code. It declares:
 //
-//   class WrenchHost_          the host bridge (wrench.get/set/call/…)
+//   class WrenchHost_          the host bridge (wrench.get/set/call/form/…)
+//   class WrenchForms_         every form instance by id, and which are loaded
 //   class Control              base of every control object (name, toString)
 //   class Label is Control …   one class per control type, plain type names
-//   class Form                 base of the user's `class Form1 is Form`
+//   class Form                 base of the user's `class Form1 is Form`, with
+//                              VB6's lifecycle: show([modal]) / hide / load /
+//                              close run Form_Load and Form_Unload in place
+//   class Forms                one static getter per form: `Forms.Detail`
 //   class MsgBox, InputBox,    the library classes (object-model.ts)
 //         Program, Screen,
 //         Keys, Modifiers,
 //         Mouse, Color, Align
-//   var Me = null              assigned by the boot source (below)
-//   var Button1 = Button.new_("c_9f2", "Button1")   one per control
+//   var Me = null              the form whose event is running
+//   var Button1 = Button.new_("c_9f2", "Button1", "f_1")   one per control
 //
+// A project is ONE Wren module (the VM's shim has no module loader), so every
+// control of every form is a module variable and names are project-wide.
 // Wren has no free functions — `MsgBox("hi")` does not compile — so the
-// dialogs are classes with a static `show`. Constructors are not inherited
-// either, so the user's form class is instantiated through a subclass the
-// boot source declares after the user's text: the text itself runs
-// unmodified and keeps its real line numbers. That subclass also carries
-// `raise_`, the one Wren-side dispatcher: assigning a property that VB6
-// raises an event for (Text1.text → Text1_Change) runs the handler right
-// there, inside the assignment, as VB6 does.
+// dialogs are classes with a static `show`; statics are not inherited either,
+// so a user's `Detail.show()` cannot exist and `Forms.Detail` is the form.
+// Constructors are not inherited, so each form class is instantiated through
+// a subclass the boot source declares after the user's text: the text itself
+// runs unmodified and keeps its real line numbers. That subclass also carries
+// `raise_`, the one Wren-side dispatcher: every event, a property assignment
+// VB6 raises an event for (Text1.text → Text1_Change), Form_Load inside
+// show(), and each event a modal form's loop pulls in.
+//
+// Modal forms: show(true) runs a message loop INSIDE the calling handler, as
+// VB6's does. Each turn is a host call (wrench.modalWait) that parks — like
+// MsgBox — until the host hands it the next event, which the loop dispatches
+// in place; the host routes every event there while the loop waits (the event
+// queue is blocked behind the caller). It returns when the modal form is
+// hidden or unloaded, and the caller's next line runs.
 
 import type { CodeEditorCompletionScope } from "../../../sdk/gui/toolkit.ts";
 import { CONTROL_TYPES, controlType } from "./controls/registry.ts";
@@ -63,8 +77,12 @@ export interface PreludeControl {
   readonly type: string;
 }
 
-/** The object id the host bridge uses for the form itself. */
-export const FORM_ID = "";
+/** A form as the prelude needs it: its id, class name, and controls. */
+export interface PreludeForm {
+  readonly id: string;
+  readonly name: string;
+  readonly controls: readonly PreludeControl[];
+}
 
 /** A Wren string literal. */
 export function wrenString(text: string): string {
@@ -92,13 +110,20 @@ export function wrenLiteral(value: unknown): string {
   return "null";
 }
 
-function accessors(props: readonly RuntimeProp[], target: string): string[] {
+/** Getters and setters over the host bridge. Every access names the form
+ *  (`fid_`) so the bridge can load it first: VB6 loads a form the first time
+ *  code touches it, Form_Load included. */
+function accessors(
+  props: readonly RuntimeProp[],
+  target: string,
+  skip: readonly string[] = [],
+): string[] {
   const lines: string[] = [];
   for (const p of props) {
-    if (p.key === "name") continue;
-    lines.push(`  ${p.key} { WrenchHost_.get(${target}, "${p.key}") }`);
+    if (p.key === "name" || skip.includes(p.key)) continue;
+    lines.push(`  ${p.key} { WrenchHost_.get(fid_, ${target}, "${p.key}") }`);
     if (!p.readOnly)
-      lines.push(`  ${p.key}=(value) { WrenchHost_.set(${target}, "${p.key}", value) }`);
+      lines.push(`  ${p.key}=(value) { WrenchHost_.set(fid_, ${target}, "${p.key}", value) }`);
   }
   return lines;
 }
@@ -106,8 +131,8 @@ function accessors(props: readonly RuntimeProp[], target: string): string[] {
 function methodLines(methods: readonly MethodSpec[], target: string): string[] {
   return methods.map((m) =>
     m.getter
-      ? `  ${m.name} { WrenchHost_.call(${target}, "${m.name}", []) }`
-      : `  ${m.name}(${m.params.join(", ")}) { WrenchHost_.call(${target}, "${m.name}", [${m.params.join(", ")}]) }`,
+      ? `  ${m.name} { WrenchHost_.call(fid_, ${target}, "${m.name}", []) }`
+      : `  ${m.name}(${m.params.join(", ")}) { WrenchHost_.call(fid_, ${target}, "${m.name}", [${m.params.join(", ")}]) }`,
   );
 }
 
@@ -116,7 +141,7 @@ function typeClass(type: string): string {
   const kind = controlType(type);
   return [
     `class ${kind.label} is Control {`,
-    `  construct new_(id, name) { super(id, name) }`,
+    `  construct new_(id, name, fid) { super(id, name, fid) }`,
     ...accessors(runtimeProps(kind.props), "id_"),
     ...methodLines(controlMethods(type), "id_"),
     `}`,
@@ -150,6 +175,7 @@ ${library("MsgBox")
   static show(prompt, title, buttons) { show(prompt, title, buttons, "") }
   static show(prompt, title, buttons, icon) {
     return Host.callJSON("wrench.msgbox", {
+      "form": Me == null ? null : Me.fid_,
       "prompt": prompt.toString,
       "title": title == null ? "" : title.toString,
       "buttons": buttons,
@@ -163,6 +189,7 @@ const INPUTBOX_SOURCE = `class InputBox {
   static show(prompt, title) { show(prompt, title, "") }
   static show(prompt, title, initial) {
     return Host.callJSON("wrench.inputbox", {
+      "form": Me == null ? null : Me.fid_,
       "prompt": prompt.toString,
       "title": title == null ? "" : title.toString,
       "initial": initial == null ? "" : initial.toString
@@ -196,53 +223,165 @@ ${library("Color")
   }
 }`;
 
-/** The whole prelude for one form's controls. Every registry type gets its
- *  class, used or not, so `is TextBox` checks work whatever is on the form. */
+const HOST_SOURCE = `class WrenchHost_ {
+  static get(fid, id, key) {
+    WrenchForms_.ensure_(fid)
+    return Host.callJSON("wrench.get", [id, key])
+  }
+  // A setter's host call answers with the handler VB6 would raise for the
+  // assignment (Text1_Change), or null; it runs in place, on the control's
+  // own form.
+  static set(fid, id, key, value) {
+    WrenchForms_.ensure_(fid)
+    var raise = Host.callJSON("wrench.set", [id, key, value])
+    if (raise != null) raiseIn_(WrenchForms_.byId_(fid), raise, [])
+    return value
+  }
+  static call(fid, id, name, args) {
+    WrenchForms_.ensure_(fid)
+    return Host.callJSON("wrench.call", [id, name, args])
+  }
+  static form_(fid, what) { Host.callJSON("wrench.form", [fid, what]) }
+  static form_(fid, what, arg) { Host.callJSON("wrench.form", [fid, what, arg]) }
+  // Me is the form whose event is running, for as long as it runs.
+  static raiseIn_(form, method, args) {
+    var outer = Me
+    Me = form
+    var result = form.raise_(method, args)
+    Me = outer
+    return result
+  }
+  static dispatch_(fid, method, args) { raiseIn_(WrenchForms_.byId_(fid), method, args) }
+  // A modal form's message loop: runs every event the host hands it, until
+  // the form is hidden or unloaded. [fid, null, _] is a click on a window's
+  // close button: that form unloads.
+  static loop_(form) {
+    while (true) {
+      var event = Host.callJSON("wrench.modalWait", form.fid_)
+      if (event == null) return
+      if (event[1] == null) {
+        WrenchForms_.byId_(event[0]).close()
+      } else {
+        dispatch_(event[0], event[1], event[2])
+      }
+    }
+  }
+}
+class WrenchForms_ {
+  static add_(fid, form) {
+    if (__byId == null) __byId = {}
+    if (__loaded == null) __loaded = {}
+    __byId[fid] = form
+    form.bind_(fid)
+  }
+  static byId_(fid) { __byId[fid] }
+  static loaded_(fid) { __loaded != null && __loaded.containsKey(fid) }
+  static loaded_(fid, on) {
+    if (on) {
+      __loaded[fid] = true
+    } else {
+      __loaded.remove(fid)
+    }
+  }
+  static ensure_(fid) {
+    if (!loaded_(fid)) byId_(fid).load()
+  }
+}`;
+
+const CONTROL_SOURCE = `class Control {
+  construct new_(id, name, fid) {
+    _id = id
+    _name = name
+    _fid = fid
+  }
+  id_ { _id }
+  fid_ { _fid }
+  name { _name }
+  toString { _name }
+}`;
+
+/** The form base: its properties over the bridge, and VB6's lifecycle in
+ *  Wren so Form_Load / Form_Unload run in place, inside show() and close(). */
+function formSource(): string {
+  return [
+    "class Form {",
+    "  construct new() {}",
+    "  bind_(fid) { _fid = fid }",
+    "  fid_ { _fid }",
+    '  name { WrenchHost_.get(_fid, _fid, "name") }',
+    ...accessors(FORM_RUNTIME_PROPS, "_fid", ["visible"]),
+    '  visible { WrenchForms_.loaded_(_fid) && WrenchHost_.form_(_fid, "visible") }',
+    "  visible=(value) {",
+    "    if (value == true) {",
+    "      show()",
+    "    } else {",
+    "      hide()",
+    "    }",
+    "    return value",
+    "  }",
+    "  load() {",
+    "    if (WrenchForms_.loaded_(_fid)) return",
+    "    WrenchForms_.loaded_(_fid, true)",
+    '    WrenchHost_.form_(_fid, "load")',
+    '    WrenchHost_.raiseIn_(this, "Form_Load", [])',
+    "  }",
+    "  show() { show(false) }",
+    "  show(modal) {",
+    "    load()",
+    // The form whose code asked owns a modal form's window (it sheets onto it).
+    '    WrenchHost_.form_(_fid, "show", [modal == true, Me == null ? null : Me.fid_])',
+    "    if (modal == true) WrenchHost_.loop_(this)",
+    "  }",
+    "  hide() {",
+    "    load()",
+    '    WrenchHost_.form_(_fid, "hide")',
+    "  }",
+    "  close() {",
+    "    if (!WrenchForms_.loaded_(_fid)) return",
+    '    WrenchHost_.raiseIn_(this, "Form_Unload", [])',
+    "    WrenchForms_.loaded_(_fid, false)",
+    '    WrenchHost_.form_(_fid, "unload")',
+    "  }",
+    "  raise_(method, args) { null }",
+    "  toString { name }",
+    "}",
+  ].join("\n");
+}
+
+/** `Forms.<Name>` — each form of the project, by its class name. */
+function formsClass(forms: readonly PreludeForm[]): string {
+  return [
+    "class Forms {",
+    ...forms.map((f) => `  static ${f.name} { WrenchForms_.byId_(${wrenString(f.id)}) }`),
+    "}",
+  ].join("\n");
+}
+
+/** The whole prelude for a project's forms. Every registry type gets its
+ *  class, used or not, so `is TextBox` checks work whatever is on a form. */
 export function preludeSource(
-  controls: readonly PreludeControl[],
+  forms: readonly PreludeForm[],
   types: readonly string[] = CONTROL_TYPES.map((t) => t.type),
 ): string {
   const parts = [
     "// Wrench run-time object model (generated).",
-    // A setter's host call answers with the handler VB6 would raise for the
-    // assignment (Text1_Change), or null; raise_ runs it in place.
-    `class WrenchHost_ {
-  static get(id, key) { Host.callJSON("wrench.get", [id, key]) }
-  static set(id, key, value) {
-    var raise = Host.callJSON("wrench.set", [id, key, value])
-    if (raise != null && Me != null) Me.raise_(raise, [])
-    return value
-  }
-  static call(id, name, args) { Host.callJSON("wrench.call", [id, name, args]) }
-}`,
-    `class Control {
-  construct new_(id, name) {
-    _id = id
-    _name = name
-  }
-  id_ { _id }
-  name { _name }
-  toString { _name }
-}`,
+    // First: the bridge below assigns it.
+    "var Me = null",
+    HOST_SOURCE,
+    CONTROL_SOURCE,
     ...types.map(typeClass),
-    [
-      "class Form {",
-      `  name { WrenchHost_.get(${wrenString(FORM_ID)}, "name") }`,
-      ...accessors(FORM_RUNTIME_PROPS, wrenString(FORM_ID)),
-      ...methodLines(FORM_METHODS, wrenString(FORM_ID)),
-      "  raise_(method, args) { null }",
-      "  toString { name }",
-      "}",
-    ].join("\n"),
+    formSource(),
+    formsClass(forms),
     MSGBOX_SOURCE,
     INPUTBOX_SOURCE,
     PROGRAM_SOURCE,
     COLOR_SOURCE,
     ...["Keys", "Modifiers", "Mouse", "Align"].map((name) => constantClass(library(name))),
-    "var Me = null",
-    ...controls.map(
-      (c) =>
-        `var ${c.name} = ${controlType(c.type).label}.new_(${wrenString(c.id)}, ${wrenString(c.name)})`,
+    ...forms.flatMap((f) =>
+      f.controls.map(
+        (c) =>
+          `var ${c.name} = ${controlType(c.type).label}.new_(${wrenString(c.id)}, ${wrenString(c.name)}, ${wrenString(f.id)})`,
+      ),
     ),
   ];
   return parts.join("\n") + "\n";
@@ -254,23 +393,28 @@ export interface BootHandler {
   readonly arity: number;
 }
 
-/** The class that instantiates the user's form, declared AFTER the user's
- *  text so the text runs as written; `super()` runs the user's own
- *  `construct new()` when there is one. `raise_` dispatches by name to the
- *  handlers that exist (a property assignment's event). */
-export function bootSource(
-  formName: string,
-  userConstructor: boolean,
-  handlers: readonly BootHandler[] = [],
-): string {
-  const runClass = `${formName}__Run_`;
+/** A form as the boot source instantiates it. */
+export interface BootForm {
+  readonly id: string;
+  readonly name: string;
+  /** The user's class declares `construct new()`: the boot class calls it. */
+  readonly userConstructor: boolean;
+  readonly handlers: readonly BootHandler[];
+}
+
+/** One form's run class, declared AFTER the user's text so the text runs as
+ *  written; `super()` runs the user's own `construct new()` when there is
+ *  one. `raise_` dispatches by name to the handlers that exist, passing the
+ *  first `arity` arguments (null past the event's own). */
+export function bootClassSource(form: BootForm): string {
+  const runClass = `${form.name}__Run_`;
   const lines = [
-    `class ${runClass} is ${formName} {`,
-    `  construct new() {${userConstructor ? " super() " : ""}}`,
+    `class ${runClass} is ${form.name} {`,
+    `  construct new() {${form.userConstructor ? " super() " : ""}}`,
   ];
-  if (handlers.length) {
+  if (form.handlers.length) {
     lines.push("  raise_(method, args) {");
-    for (const h of handlers) {
+    for (const h of form.handlers) {
       const args = Array.from(
         { length: h.arity },
         (_, i) => `args.count > ${i} ? args[${i}] : null`,
@@ -282,20 +426,39 @@ export function bootSource(
     }
     lines.push("    return null", "  }");
   }
-  lines.push("}", `Me = ${runClass}.new()`);
+  lines.push("}");
   return lines.join("\n");
 }
 
-/** The one-line dispatch for an event handler that declares `arity`
- *  parameters: the event's first `arity` arguments, null past its end. */
+/** Every form's run class, and one instance of each, registered by id. No
+ *  form is loaded yet: that is the startup's (or code's) show(). */
+export function bootSource(forms: readonly BootForm[]): string {
+  return [
+    ...forms.map(bootClassSource),
+    ...forms.map((f) => `WrenchForms_.add_(${wrenString(f.id)}, ${f.name}__Run_.new())`),
+  ].join("\n");
+}
+
+/** The startup object: show a form (by id), or run `Main.run()`. */
+export function startSource(startup: { readonly form: string } | "main"): string {
+  return startup === "main"
+    ? "Main.run()"
+    : `WrenchForms_.byId_(${wrenString(startup.form)}).show()`;
+}
+
+/** One event: its handler on its own form, with Me set to that form. */
 export function dispatchSource(
-  object: string,
-  event: string,
+  formId: string,
+  method: string,
   args: readonly unknown[] = [],
-  arity = args.length,
 ): string {
-  const list = Array.from({ length: arity }, (_, i) => wrenLiteral(args[i]));
-  return `Me.${handlerName(object, event)}(${list.join(", ")})`;
+  return `WrenchHost_.dispatch_(${wrenString(formId)}, ${wrenString(method)}, [${args.map(wrenLiteral).join(", ")}])`;
+}
+
+/** A click on a form window's close button while the program is idle:
+ *  Form_Unload, then the window goes. */
+export function closeFormSource(formId: string): string {
+  return `WrenchForms_.byId_(${wrenString(formId)}).close()`;
 }
 
 // ── Completion scope (the same model, as editor data) ─────────────────────
@@ -336,12 +499,15 @@ export interface UserMember {
   readonly params: readonly string[];
 }
 
-/** `Me` (the form's members plus the user's own), every control, the
- *  library classes, and a bare-word row per handler name — for
+/** `Me` (the form's members plus the user's own), every control of every
+ *  form, `Forms`, the library classes, and a bare-word row per handler name
+ *  of the form being edited (`controls`; none for a module) — for
  *  `CodeEditor.completions`. The caller merges the stdlib scope in. */
 export function completionSymbols(
   controls: readonly PreludeControl[],
   userMembers: readonly UserMember[] = [],
+  forms: readonly PreludeForm[] = [],
+  handlerControls: readonly PreludeControl[] | null = controls,
 ): CodeEditorCompletionScope["symbols"] {
   const own = userMembers
     .filter((m) => m.kind === "method" || m.kind === "getter")
@@ -367,7 +533,7 @@ export function completionSymbols(
   ];
   const seen = new Set(form.map((m) => m.name));
   const me = [...form, ...own.filter((m) => !seen.has(m.name) && seen.add(m.name))];
-  const handlers = eventObjects(controls).flatMap((o) =>
+  const handlers = (handlerControls ? eventObjects(handlerControls) : []).flatMap((o) =>
     o.events.map((event) => {
       const params = o.params?.[event] ?? [];
       return {
@@ -387,16 +553,34 @@ export function completionSymbols(
       info: "The running form: its properties, methods, and the ones your code declares.",
       members: me,
     },
-    ...controls.map((c) => {
-      const cls = controlClass(c.type);
-      return {
-        name: c.name,
-        kind: "object" as const,
-        detail: cls.name,
-        info: cls.description,
-        members: memberRows(cls.members),
-      };
-    }),
+    ...(forms.length
+      ? [
+          {
+            name: "Forms",
+            kind: "class" as const,
+            detail: "Forms",
+            info: "Every form of the project by name: Forms.Detail.show().",
+            members: forms.map((f) => ({
+              name: f.name,
+              kind: "property" as const,
+              detail: f.name,
+              info: `The form ${f.name}. Reading it (or anything on it) loads the form.`,
+            })),
+          },
+        ]
+      : []),
+    ...[...forms.flatMap((f) => f.controls), ...controls]
+      .filter((c, i, all) => all.findIndex((o) => o.name === c.name) === i)
+      .map((c) => {
+        const cls = controlClass(c.type);
+        return {
+          name: c.name,
+          kind: "object" as const,
+          detail: cls.name,
+          info: cls.description,
+          members: memberRows(cls.members),
+        };
+      }),
     ...LIBRARY_CLASSES.map((cls) => ({
       name: cls.name,
       kind: "class" as const,

@@ -6,88 +6,27 @@
 
 import { describe, expect, test } from "bun:test";
 import { readFileSync, readdirSync } from "node:fs";
-import { createTestVM } from "../../wren/test-vm.ts";
-import { CONTROL_TYPES, controlType, type PropValue } from "./controls/registry.ts";
-import { findClass, handlersFor, outline } from "./code-model.ts";
-import { parseForm, type FormDoc } from "./form-model.ts";
-import {
-  FORM_ID,
-  bootSource,
-  dispatchSource,
-  eventObjects,
-  preludeSource,
-  runtimeProps,
-} from "./prelude.ts";
-import { coerceRuntimeValue } from "./run-bridge.ts";
+import { parseProject, type ProjectDoc } from "./project-model.ts";
+import { startTestRun, type TestRunOptions } from "./test-run.ts";
+import type { FormDoc } from "./form-model.ts";
 
 const DIR = new URL("./samples/", import.meta.url);
-const TYPES = CONTROL_TYPES.map((t) => t.type);
 
-function load(file: string): FormDoc {
-  return parseForm(readFileSync(new URL(file, DIR), "utf8"));
+function loadProject(file: string): ProjectDoc {
+  return parseProject(readFileSync(new URL(file, DIR), "utf8"));
 }
 
-/** Boot a sample the way runtime.ts does, over an in-memory property store. */
-async function run(
-  doc: FormDoc,
-  answers: { inputbox?: (string | null)[]; msgbox?: string[] } = {},
-) {
-  const values = new Map<string, Record<string, PropValue>>();
-  for (const c of doc.controls) values.set(c.id, { ...c.props });
-  const byName = new Map(doc.controls.map((c) => [c.name, c]));
-  const messages: string[] = [];
-  const vm = await createTestVM({
-    stdlib: true,
-    library: preludeSource(doc.controls, TYPES),
-    methods: {
-      "wrench.get": (json) => {
-        const [id, key] = JSON.parse(json) as [string, string];
-        if (id === FORM_ID) return JSON.stringify(key === "name" ? doc.form.name : null);
-        return JSON.stringify(values.get(id)?.[key] ?? null);
-      },
-      "wrench.set": (json) => {
-        const [id, key, raw] = JSON.parse(json) as [string, string, unknown];
-        const control = doc.controls.find((c) => c.id === id)!;
-        const prop = runtimeProps(controlType(control.type).props).find((p) => p.key === key)!;
-        values.get(id)![key] = coerceRuntimeValue(control.name, prop, raw);
-        return "null";
-      },
-      "wrench.msgbox": (json) => {
-        messages.push((JSON.parse(json) as { prompt: string }).prompt);
-        return JSON.stringify(answers.msgbox?.shift() ?? "ok");
-      },
-      "wrench.inputbox": (json) => {
-        messages.push(`? ${(JSON.parse(json) as { prompt: string }).prompt}`);
-        return JSON.stringify(answers.inputbox?.shift() ?? null);
-      },
-    },
-  });
-  const handlers = handlersFor(outline(doc.code), doc.form.name, eventObjects(doc.controls));
-  expect(await vm.interpret(doc.code)).toBe(0);
-  const cls = findClass(outline(doc.code), doc.form.name)!;
-  const ctor = cls.members.some((m) => m.kind === "constructor" && m.name === "new");
-  const boot = [...handlers.values()].map((h) => ({
-    method: h.member.name,
-    arity: h.member.params.length,
-  }));
-  expect(await vm.interpret(bootSource(doc.form.name, ctor, boot))).toBe(0);
-  const fire = async (object: string, event: string, args: unknown[] = []) => {
-    const handler = handlers.get(`${object}_${event}`);
-    if (!handler) return;
-    expect(
-      await vm.interpret(dispatchSource(object, event, args, handler.member.params.length)),
-    ).toBe(0);
-  };
-  return {
-    vm,
-    messages,
-    fire,
-    get: (name: string, key: string) => values.get(byName.get(name)!.id)![key],
-    /** What the user typing / picking writes back. */
-    type: (name: string, key: string, value: PropValue) => {
-      values.get(byName.get(name)!.id)![key] = value;
-    },
-  };
+/** A one-form sample's form (the F4/F5 samples are version-2 files: they
+ *  also prove an old file still opens). */
+function load(file: string): FormDoc {
+  return loadProject(file).forms[0]!.doc;
+}
+
+/** Boot a sample the way runtime.ts does, over an in-memory host. */
+function run(doc: FormDoc | ProjectDoc, answers: TestRunOptions = {}) {
+  const project: ProjectDoc =
+    "forms" in doc ? doc : { ...parseProject(""), forms: [{ id: "f_1", doc }] };
+  return startTestRun(project, answers);
 }
 
 test("every sample parses, and its prelude and code compile", async () => {
@@ -126,7 +65,6 @@ describe("Hello", () => {
 describe("Tip Calculator", () => {
   test("the total follows the bill and tip, on load, on change and on Calculate", async () => {
     const sample = await run(load("tip-calculator.wrench"));
-    await sample.fire("Form", "Load");
     expect(sample.get("TotalLabel", "caption")).toBe("Total: $46.00");
     sample.type("BillText", "text", "100");
     await sample.fire("BillText", "Change");
@@ -145,7 +83,6 @@ describe("Tip Calculator", () => {
 describe("Stopwatch", () => {
   test("Start arms the Timer, each tick counts a tenth, Reset zeroes", async () => {
     const sample = await run(load("stopwatch.wrench"));
-    await sample.fire("Form", "Load");
     expect(sample.get("StartButton", "default")).toBe(true);
     expect(sample.get("ResetButton", "cancel")).toBe(true);
     await sample.fire("StartButton", "Click");
@@ -165,7 +102,6 @@ describe("Stopwatch", () => {
 describe("Reaction Test", () => {
   test("mouse and key events carry their arguments", async () => {
     const sample = await run(load("reaction-test.wrench"));
-    await sample.fire("Form", "Load");
     // Reacting before green is too soon.
     await sample.fire("StartButton", "Click");
     expect(sample.get("StartButton", "enabled")).toBe(false);

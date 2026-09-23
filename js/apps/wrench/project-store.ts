@@ -1,0 +1,444 @@
+// Wrench project store — everything about the PROJECT that is reviewable
+// without a widget: one form store (store.ts) per form, the modules' code,
+// the project's name/description/startup object, the document well's open
+// tabs, and which form the Properties/Outline/Toolbox/Color Palette panels
+// are showing. Headless-importable.
+//
+// Each form keeps its own WrenchStore — its own selection, designer items and
+// undo history — exactly as a one-form project did; the project assembles
+// their documents. The panels follow the ACTIVE form through `followStore`, a
+// WrenchStore whose every member reads the active form's store, so switching
+// forms needs no panel rebuild.
+//
+// Project-level changes (add / remove a form or module, rename a module,
+// Project Properties) are not undo steps — VB6's are not either; removing
+// asks first (index.ts). A project keeps at least one form, so the panels
+// always have a form to show; `Main.run()` can still be the startup object.
+
+import {
+  computed,
+  signal,
+  untrack,
+  type ReadSignal,
+  type Signal,
+} from "../../../sdk/gui/reactive.ts";
+import { ensureMember, type Caret, type ProcedureKind } from "./code-model.ts";
+import {
+  addForm as addFormTo,
+  addModule as addModuleTo,
+  formById,
+  moduleById,
+  projectNames,
+  removeForm as removeFormFrom,
+  removeModule as removeModuleFrom,
+  renameModule as renameModuleIn,
+  serializeProject,
+  setModuleCode as withModuleCode,
+  setProjectInfo,
+  type ModuleDoc,
+  type ProjectDoc,
+  type ProjectInfo,
+} from "./project-model.ts";
+import { createWrenchStore, type WrenchStore, type WrenchStoreOptions } from "./store.ts";
+
+/** A tab in the document well: a form's designer, or a form's or module's
+ *  code. The id is `design:<formId>` or `code:<unitId>`. */
+export interface ProjectTab {
+  readonly id: string;
+  readonly kind: "design" | "code";
+  /** The form or module it shows. */
+  readonly unit: string;
+}
+
+export function designTabId(formId: string): string {
+  return `design:${formId}`;
+}
+export function codeTabId(unitId: string): string {
+  return `code:${unitId}`;
+}
+export function parseTabId(id: string): ProjectTab | null {
+  const at = id.indexOf(":");
+  const kind = id.slice(0, at);
+  if (kind !== "design" && kind !== "code") return null;
+  return { id, kind, unit: id.slice(at + 1) };
+}
+
+export interface FormEntry {
+  readonly id: string;
+  readonly store: WrenchStore;
+}
+
+export interface ProjectStore {
+  /** The whole project, assembled from the form stores. */
+  readonly project: ReadSignal<ProjectDoc>;
+  readonly forms: ReadSignal<readonly FormEntry[]>;
+  readonly modules: ReadSignal<readonly ModuleDoc[]>;
+  readonly info: ReadSignal<ProjectInfo>;
+  storeOf(formId: string): WrenchStore | undefined;
+  /** The form the panels show: the last form whose tab was active. */
+  readonly activeForm: ReadSignal<string>;
+  /** The active form's store, and a store that always forwards to it. */
+  readonly active: ReadSignal<WrenchStore>;
+  readonly follow: WrenchStore;
+
+  // ── Document well ────────────────────────────────────────────────────
+  readonly tabs: ReadSignal<readonly ProjectTab[]>;
+  readonly activeTab: Signal<string | null>;
+  /** Open (or bring forward) a form's designer / a form's or module's code. */
+  openDesign(formId: string): void;
+  openCode(unitId: string): void;
+  closeTab(tabId: string): void;
+  /** Keep the tabs' order as the user dragged it. */
+  reorderTabs(ids: readonly string[]): void;
+
+  // ── Project edits ────────────────────────────────────────────────────
+  addForm(): string;
+  addModule(): string;
+  /** Refused (a message) when it is the project's last form. */
+  removeForm(formId: string): string | null;
+  removeModule(moduleId: string): void;
+  /** The message to show when the name is refused. */
+  renameModule(moduleId: string, name: string): string | null;
+  moduleCode(moduleId: string): ReadSignal<string>;
+  setModuleCode(moduleId: string, code: string): void;
+  /** Add Procedure on a module: find or insert a member on its class. */
+  addModuleProcedure(
+    moduleId: string,
+    kind: ProcedureKind,
+    name: string,
+    params?: readonly string[],
+  ): Caret | null;
+  setInfo(info: Partial<ProjectInfo>): void;
+
+  /** True while a Run is live: every form and module is read-only. */
+  readonly running: Signal<boolean>;
+  /** Replace the project wholesale (open, revert): not a user edit. */
+  load(project: ProjectDoc): void;
+  snapshot(): ProjectDoc;
+  serialize(): string;
+  /** Fires after every user-originated change, with the new project. */
+  onEdit(fn: (project: ProjectDoc) => void): () => void;
+}
+
+export function createProjectStore(
+  initial: ProjectDoc,
+  options: WrenchStoreOptions = {},
+): ProjectStore {
+  const entries = signal<readonly FormEntry[]>([]);
+  const modules = signal<readonly ModuleDoc[]>(initial.modules);
+  const info = signal<ProjectInfo>(initial.project);
+  const tabs = signal<readonly ProjectTab[]>([]);
+  const activeTabRaw = signal<string | null>(null);
+  const lastForm = signal<string>(initial.forms[0]?.id ?? "");
+  // The well writes this directly (a tab click): a form's tab also makes
+  // that form the one the panels keep showing behind a module's tab.
+  const activeTab: Signal<string | null> = {
+    get: () => activeTabRaw.get(),
+    set(id) {
+      activeTabRaw.set(id);
+      const tab = parseTabId(id ?? "");
+      if (tab && untrack(() => entries.get()).some((e) => e.id === tab.unit))
+        lastForm.set(tab.unit);
+    },
+  };
+  const listeners = new Set<(project: ProjectDoc) => void>();
+  const unlistens = new Map<string, () => void>();
+  const runningFlag = signal(false);
+
+  function assemble(): ProjectDoc {
+    return {
+      version: 3,
+      project: info.get(),
+      forms: entries.get().map((e) => ({ id: e.id, doc: e.store.doc.get() })),
+      modules: modules.get(),
+    };
+  }
+  // Reads every form store's document, so it follows each commit.
+  const project = computed(assemble);
+
+  function emit(): void {
+    const next = untrack(assemble);
+    for (const fn of listeners) fn(next);
+  }
+
+  function makeStore(id: string, doc: ProjectDoc["forms"][number]["doc"]): FormEntry {
+    const store = createWrenchStore(doc, {
+      ...options,
+      // A project is one Wren module: the other forms' names, their
+      // controls, and the modules are taken.
+      projectNames: () => projectNames(untrack(assemble), id),
+    });
+    store.running.set(runningFlag.get());
+    unlistens.set(
+      id,
+      store.onEdit(() => emit()),
+    );
+    return { id, store };
+  }
+
+  function dropStore(id: string): void {
+    unlistens.get(id)?.();
+    unlistens.delete(id);
+  }
+
+  entries.set(initial.forms.map((f) => makeStore(f.id, f.doc)));
+
+  /** Start with the startup form's designer open (or the first form's). */
+  function openInitialTabs(p: ProjectDoc): void {
+    const first = formById(p, p.project.startup) ?? p.forms[0];
+    if (!first) {
+      tabs.set([]);
+      activeTab.set(null);
+      return;
+    }
+    tabs.set([{ id: designTabId(first.id), kind: "design", unit: first.id }]);
+    activeTab.set(designTabId(first.id));
+    lastForm.set(first.id);
+  }
+  openInitialTabs(initial);
+
+  const storeOf = (formId: string) => entries.get().find((e) => e.id === formId)?.store;
+
+  // The panels' form: a form tab's form when one is active, else the last.
+  const activeForm = computed(() => {
+    const tab = parseTabId(activeTab.get() ?? "");
+    const ids = entries.get().map((e) => e.id);
+    if (tab && ids.includes(tab.unit)) return tab.unit;
+    const last = lastForm.get();
+    return ids.includes(last) ? last : (ids[0] ?? "");
+  });
+  const active = computed(() => storeOf(activeForm.get()) ?? entries.get()[0]!.store);
+
+  function open(tab: ProjectTab): void {
+    if (!tabs.get().some((t) => t.id === tab.id)) tabs.set([...tabs.get(), tab]);
+    activeTab.set(tab.id);
+    if (entries.get().some((e) => e.id === tab.unit)) lastForm.set(tab.unit);
+  }
+
+  function closeTabsOf(unit: string): void {
+    const left = tabs.get().filter((t) => t.unit !== unit);
+    if (left.length === tabs.get().length) return;
+    tabs.set(left);
+    if (!left.some((t) => t.id === activeTab.get())) activeTab.set(left.at(-1)?.id ?? null);
+  }
+
+  const followStore = createFollowStore(active);
+
+  function editProject(next: ProjectDoc): void {
+    modules.set(next.modules);
+    info.set(next.project);
+    emit();
+  }
+
+  return {
+    project,
+    forms: entries,
+    modules,
+    info,
+    storeOf,
+    activeForm,
+    active,
+    follow: followStore,
+
+    tabs,
+    activeTab,
+    openDesign: (formId) => open({ id: designTabId(formId), kind: "design", unit: formId }),
+    openCode: (unitId) => open({ id: codeTabId(unitId), kind: "code", unit: unitId }),
+    closeTab(tabId) {
+      const left = tabs.get().filter((t) => t.id !== tabId);
+      if (left.length === tabs.get().length) return;
+      const at = tabs.get().findIndex((t) => t.id === tabId);
+      tabs.set(left);
+      if (activeTab.get() === tabId) activeTab.set((left[at] ?? left[at - 1])?.id ?? null);
+    },
+    reorderTabs(ids) {
+      const byId = new Map(tabs.get().map((t) => [t.id, t]));
+      const next = ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []));
+      if (next.length === tabs.get().length) tabs.set(next);
+    },
+
+    addForm() {
+      if (runningFlag.get()) return "";
+      const { project: next, id } = addFormTo(untrack(assemble));
+      const form = formById(next, id)!;
+      entries.set([...entries.get(), makeStore(id, form.doc)]);
+      emit();
+      open({ id: designTabId(id), kind: "design", unit: id });
+      return id;
+    },
+    addModule() {
+      if (runningFlag.get()) return "";
+      const { project: next, id } = addModuleTo(untrack(assemble));
+      editProject(next);
+      open({ id: codeTabId(id), kind: "code", unit: id });
+      return id;
+    },
+    removeForm(formId) {
+      if (runningFlag.get()) return "The program is running. End it to change the project.";
+      if (entries.get().length <= 1) return "A project keeps at least one form.";
+      const next = removeFormFrom(untrack(assemble), formId);
+      closeTabsOf(formId);
+      dropStore(formId);
+      entries.set(entries.get().filter((e) => e.id !== formId));
+      if (lastForm.get() === formId) lastForm.set(entries.get()[0]!.id);
+      editProject(next);
+      return null;
+    },
+    removeModule(moduleId) {
+      if (runningFlag.get()) return;
+      closeTabsOf(moduleId);
+      editProject(removeModuleFrom(untrack(assemble), moduleId));
+    },
+    renameModule(moduleId, name) {
+      if (runningFlag.get()) return "The program is running. End it to change the project.";
+      try {
+        const next = renameModuleIn(untrack(assemble), moduleId, name, options.reservedNames);
+        if (next !== untrack(assemble)) editProject(next);
+        return null;
+      } catch (err) {
+        return (err as Error).message;
+      }
+    },
+    moduleCode: (moduleId) =>
+      computed(() => modules.get().find((m) => m.id === moduleId)?.code ?? ""),
+    setModuleCode(moduleId, code) {
+      if (runningFlag.get()) return;
+      const current = untrack(assemble);
+      const next = withModuleCode(current, moduleId, code);
+      if (next !== current) editProject(next);
+    },
+    addModuleProcedure(moduleId, kind, name, params = []) {
+      if (runningFlag.get()) return null;
+      const mod = moduleById(untrack(assemble), moduleId);
+      if (!mod) return null;
+      const edit = ensureMember(mod.code, mod.name, kind, name, params);
+      editProject(withModuleCode(untrack(assemble), moduleId, edit.source));
+      return edit.caret;
+    },
+    setInfo(change) {
+      const current = untrack(assemble);
+      const next = setProjectInfo(current, change);
+      if (next !== current) editProject(next);
+    },
+
+    running: {
+      get: () => runningFlag.get(),
+      set(on) {
+        runningFlag.set(on);
+        for (const e of untrack(() => entries.get())) e.store.running.set(on);
+      },
+    },
+    load(next) {
+      // Reconcile by id: a form that is still there keeps its store (and the
+      // designer bound to it); new forms get stores; gone ones drop theirs.
+      const before = new Map(untrack(() => entries.get()).map((e) => [e.id, e]));
+      const kept: FormEntry[] = next.forms.map((f) => {
+        const had = before.get(f.id);
+        if (!had) return makeStore(f.id, f.doc);
+        had.store.load(f.doc);
+        return had;
+      });
+      for (const id of before.keys()) if (!next.forms.some((f) => f.id === id)) dropStore(id);
+      entries.set(kept);
+      modules.set(next.modules);
+      info.set(next.project);
+      const units = new Set([...next.forms.map((f) => f.id), ...next.modules.map((m) => m.id)]);
+      const left = tabs.get().filter((t) => units.has(t.unit));
+      if (left.length) {
+        tabs.set(left);
+        if (!left.some((t) => t.id === activeTab.get())) activeTab.set(left[0]!.id);
+      } else openInitialTabs(next);
+    },
+    snapshot: () => untrack(assemble),
+    serialize: () => serializeProject(untrack(assemble)),
+    onEdit(fn) {
+      listeners.add(fn);
+      return () => {
+        listeners.delete(fn);
+      };
+    },
+  };
+}
+
+/** A WrenchStore that always means the active form's: every signal reads
+ *  (and every setter and command goes to) whichever store `active` holds
+ *  when it is read, so a panel bound once follows the form the user is
+ *  working on. */
+export function createFollowStore(active: ReadSignal<WrenchStore>): WrenchStore {
+  const s = () => active.get();
+  const read = <T>(pick: (store: WrenchStore) => ReadSignal<T>): ReadSignal<T> => ({
+    get: () => pick(s()).get(),
+  });
+  const write = <T>(pick: (store: WrenchStore) => Signal<T>): Signal<T> => ({
+    get: () => pick(s()).get(),
+    set: (value) => pick(untrack(s)).set(value),
+  });
+  const now = () => untrack(s);
+  return {
+    doc: read((x) => x.doc),
+    selection: write((x) => x.selection),
+    selected: read((x) => x.selected),
+    tool: write((x) => x.tool),
+    sticky: read((x) => x.sticky),
+    items: read((x) => x.items),
+    formSize: read((x) => x.formSize),
+    formName: read((x) => x.formName),
+    status: read((x) => x.status),
+    history: {
+      canUndo: () => now().history.canUndo(),
+      canRedo: () => now().history.canRedo(),
+      undo: () => now().history.undo(),
+      redo: () => now().history.redo(),
+      sync: () => now().history.sync(),
+    },
+    editorEpoch: read((x) => x.editorEpoch),
+    sections: read((x) => x.sections),
+    values: read((x) => x.values),
+    mixed: read((x) => x.mixed),
+    defaults: read((x) => x.defaults),
+    propertyKey: write((x) => x.propertyKey),
+    propertySpec: read((x) => x.propertySpec),
+    objects: read((x) => x.objects),
+    selectedObject: read((x) => x.selectedObject),
+    selectObject: (value) => now().selectObject(value),
+    editProperty: (edit) => now().editProperty(edit),
+    typeToEditKey: () => now().typeToEditKey(),
+    applyChange: (change) => now().applyChange(change),
+    resizeForm: (width, height) => now().resizeForm(width, height),
+    placeForm: (left, top) => now().placeForm(left, top),
+    lockTool: (type) => now().lockTool(type),
+    armCreate: (type, sticky) => now().armCreate(type, sticky),
+    pointerTool: () => now().pointerTool(),
+    deleteSelection: () => now().deleteSelection(),
+    selectAll: () => now().selectAll(),
+    selectionOrder: read((x) => x.selectionOrder),
+    clipboardVersion: read((x) => x.clipboardVersion),
+    copy: () => now().copy(),
+    cut: () => now().cut(),
+    paste: () => now().paste(),
+    canPaste: () => now().canPaste(),
+    duplicate: () => now().duplicate(),
+    bringToFront: () => now().bringToFront(),
+    sendToBack: () => now().sendToBack(),
+    format: (id) => now().format(id),
+    formatEnabled: (id) => now().formatEnabled(id),
+    nudge: (key) => now().nudge(key),
+    selectOnly: (id) => now().selectOnly(id),
+    outline: read((x) => x.outline),
+    renameObject: (id, name) => now().renameObject(id, name),
+    selectOutline: (ids, focus) => now().selectOutline(ids, focus),
+    placeInStack: (ids, index) => now().placeInStack(ids, index),
+    setDesignFlag: (id, flag, on) => now().setDesignFlag(id, flag, on),
+    load: (doc) => now().load(doc),
+    snapshot: () => now().snapshot(),
+    serialize: () => now().serialize(),
+    code: read((x) => x.code),
+    eventObjects: read((x) => x.eventObjects),
+    setCode: (code) => now().setCode(code),
+    ensureHandler: (object, event) => now().ensureHandler(object, event),
+    setTabIndex: (id, index) => now().setTabIndex(id, index),
+    addProcedure: (kind, name, params) => now().addProcedure(kind, name, params),
+    running: write((x) => x.running),
+    onEdit: (fn) => now().onEdit(fn),
+  };
+}

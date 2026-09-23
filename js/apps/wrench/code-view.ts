@@ -1,8 +1,9 @@
-// Wrench Code tab — UI only. The `Form1 [Code]` pane: VB6's Object and
-// Procedure dropdowns and the two view buttons above a `CodeEditor` over the
-// form's one Wren text. Full Module view (the default) edits the whole text,
-// with a rule above every procedure; Procedure View edits one member's lines
-// and splices them back. Every text edit goes to the store (store.setCode);
+// Wrench Code tab — UI only. A `Form1 [Code]` or `Module1 [Code]` pane: VB6's
+// Object and Procedure dropdowns and the two view buttons above a
+// `CodeEditor` over the file's one Wren text (a module has only (General)).
+// Full Module view (the default) edits the whole text, with a rule above
+// every procedure; Procedure View edits one member's lines and splices them
+// back. Every text edit goes to its source (a CodeSource's setCode);
 // the outline (code-model.ts) decides what the dropdowns and separators show.
 
 import {
@@ -43,11 +44,28 @@ import {
   spliceProcedure,
   type Caret,
   type LineRange,
+  type EventObject,
   type ProcedureKind,
 } from "./code-model.ts";
 import { NAME_RE } from "./form-model.ts";
-import { completionSymbols } from "./prelude.ts";
-import type { WrenchStore } from "./store.ts";
+
+/** What a Code pane edits: a form's code (its store) or a module's. */
+export interface CodeSource {
+  readonly code: ReadSignal<string>;
+  /** The class the Procedure dropdown lists: the form's, or the module's. */
+  readonly className: ReadSignal<string>;
+  /** Objects whose events have handlers here (none for a module). */
+  readonly eventObjects: ReadSignal<readonly EventObject[]>;
+  readonly running: ReadSignal<boolean>;
+  /** This file's completion symbols (the library scope is merged in). */
+  readonly completion: ReadSignal<readonly CodeEditorCompletionSymbol[]>;
+  /** Add Procedure's first choice: Method on a form, Static on a module. */
+  readonly procedureKind: ProcedureKind;
+  setCode(code: string): void;
+  /** Find or insert a handler; the caret for its body, or null. */
+  ensureHandler(object: string, event: string): Caret | null;
+  addProcedure(kind: ProcedureKind, name: string, params?: readonly string[]): Caret | null;
+}
 
 export type CodeViewMode = "module" | "procedure";
 
@@ -78,7 +96,7 @@ export interface CodeViewOpts {
   readonly pickText: () => Promise<string | null>;
 }
 
-export function buildCodeView(store: WrenchStore, opts: CodeViewOpts): CodeView {
+export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
   const mode = signal<CodeViewMode>("module");
   // Procedure View's buffer: the member's lines in the full text.
   let range: LineRange | null = null;
@@ -88,7 +106,7 @@ export function buildCodeView(store: WrenchStore, opts: CodeViewOpts): CodeView 
   const caretLine = signal(1);
 
   const tree = computed(() => outline(store.code.get()));
-  const formName = store.formName;
+  const formName = store.className;
 
   const editor = new CodeEditor().grow().minH(0).language("wren").lineNumbers();
 
@@ -285,18 +303,10 @@ export function buildCodeView(store: WrenchStore, opts: CodeViewOpts): CodeView 
     editor.readOnly(store.running.get());
   });
 
-  // Completion: Me (with the form's own methods), the controls, Wrench's
-  // library classes, handler names, then the Wren stdlib and scriptable apps.
-  const ownMembers = computed(
-    () => tree.get().classes.find((c) => c.name === formName.get())?.members ?? [],
-  );
+  // Completion: the file's own scope (Me, every control, Forms, Wrench's
+  // library classes, handler names), then the Wren stdlib and scriptable apps.
   effect(() => {
-    editor.completions({
-      symbols: [
-        ...completionSymbols(store.doc.get().controls, ownMembers.get()),
-        ...opts.libraryScope.get(),
-      ],
-    });
+    editor.completions({ symbols: [...store.completion.get(), ...opts.libraryScope.get()] });
   });
 
   // Separators and marks are full-module lines; Procedure View shifts them.
@@ -352,7 +362,7 @@ export function buildCodeView(store: WrenchStore, opts: CodeViewOpts): CodeView 
 
   async function openAddProcedure(): Promise<void> {
     const name = new Input().value("").placeholder("Name").w(220);
-    const kind = signal<ProcedureKind>("method");
+    const kind = signal<ProcedureKind>(store.procedureKind);
     const body = new Box()
       .flexCol()
       .gap(10)

@@ -1,17 +1,19 @@
-// Wrench IDE body — the toolkit tree for ONE designer window: an icon toolbar
+// Wrench IDE body — the toolkit tree for ONE project window: an icon toolbar
 // and a Format toolbar (no menubar — the window's titlebar document menu is
-// Wrench's only menu), a DockLayout with the Toolbox and Outline (left),
-// Properties and Color Palette (right) panels around a DocumentTabs center holding the
-// `Form1 [Design]` tab (a DesignSurface hosting REAL retained control widgets
-// under its capture layer, on an Artboard), and a status bar reading out the
-// selection's name + geometry. F4 adds the `Form1 [Code]` tab (code-view.ts),
-// the Output panel (a Console), and Run / End / Restart on the first toolbar
-// row; while a Run is live the designer is read-only and says so.
-// Format and edit commands come from one table
-// (format.ts) whether they are reached from a toolbar, the designer's
+// Wrench's only menu), a DockLayout with the Toolbox and Outline (left), the
+// Project Explorer, Properties, Color Palette and Form Layout (right) and the
+// Output / Immediate / Watches / Object Browser group (bottom) around a
+// DocumentTabs well: a `Form1 [Design]` tab per open form (a DesignSurface
+// hosting REAL retained control widgets under its capture layer, framed, on
+// an Artboard), a `[Code]` tab per open form or module (code-view.ts), and a
+// status bar reading out the selection's name + geometry. The panels act on
+// the ACTIVE form (the project store's follow store); every designer and
+// code pane is bound to its own form or module. While a Run is live the
+// designers are read-only and say so. Format and edit commands come from one
+// table (format.ts) whether they are reached from a toolbar, the designer's
 // right-click menu, or the document menu.
-// UI-only: every gesture and grid edit is a value event the store commits to
-// form-model; file lifecycle lives in index.ts.
+// UI-only: every gesture and grid edit is a value event the stores commit to
+// form-model / project-model; file lifecycle lives in index.ts.
 
 import {
   Artboard,
@@ -25,6 +27,7 @@ import {
   DesignSurface,
   DockLayout,
   DocumentTabs,
+  EmptyState,
   Label,
   PropertyGrid,
   Segmented,
@@ -57,13 +60,17 @@ import {
   windowColor as bgWindow,
   type CodeEditorCompletionSymbol,
   type CodeEditorDiagnostic,
+  type DesignItem,
   type DesignSize,
+  type DesignTool,
   type DocumentTab,
   type ReadSignal,
   type Signal,
   type TreeNode,
+  type Widget,
   type Window,
 } from "../../../sdk/gui/toolkit.ts";
+import { root as reactiveRoot } from "../../../sdk/gui/reactive.ts";
 import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import {
@@ -75,12 +82,14 @@ import {
 import { snapStep, type WrenchSettings } from "./settings.ts";
 import { HEX_COLOR } from "./controls/appearance.ts";
 import { CONTROL_TYPES, controlType } from "./controls/registry.ts";
-import { FORM_MIN, GRID, controlById, type OutlineEntry } from "./form-model.ts";
+import { FORM_MIN, GRID, controlById, type FormDoc, type OutlineEntry } from "./form-model.ts";
 import { formFrameLook } from "./form-chrome.ts";
 import { wrenchKeyCommand, type WrenchDesignItem, type WrenchStore } from "./store.ts";
 import { specsFor } from "./props.ts";
-import { buildCodeView, type CodeView } from "./code-view.ts";
-import { FORM_OBJECT } from "./code-model.ts";
+import { buildCodeView, type CodeSource, type CodeView } from "./code-view.ts";
+import { FORM_OBJECT, outline as outlineOf } from "./code-model.ts";
+import { completionSymbols } from "./prelude.ts";
+import { parseTabId, type ProjectStore } from "./project-store.ts";
 import type { RunOutput, RunState } from "./runtime.ts";
 import { buildObjectBrowser } from "./object-browser.ts";
 import { tabOrder } from "./form-model.ts";
@@ -113,15 +122,23 @@ export interface WrenchViewOpts {
   onWatchesChanged: () => void;
   /** Insert File: pick a file and read its text; null when cancelled. */
   pickText: () => Promise<string | null>;
+  /** The project's name, or its file's (the Explorer's root row). */
+  projectTitle: ReadSignal<string>;
+  /** Project Properties (the sheet lives in index.ts). */
+  onProjectProperties: () => void;
+  /** Remove a form or module (index.ts asks first). */
+  onRemove: (unit: string) => void;
+  /** The desktop's size, for Form Layout's picture of it. */
+  screenSize: () => DesignSize;
 }
 
 export interface WrenchViewHandle {
   root: Window;
   dock: DockLayout;
-  surface: DesignSurface;
+  /** The active form's designer surface, while its Design tab is built. */
+  surface(): DesignSurface | null;
   tabs: DocumentTabs;
   grid: PropertyGrid;
-  code: CodeView;
   /** Output panel: one line (errors carry their clickable source line). */
   output(entry: RunOutput): void;
   clearOutput(): void;
@@ -130,10 +147,10 @@ export interface WrenchViewHandle {
   /** Watches: the expressions, and their values once evaluated. */
   watchExpressions(): readonly string[];
   setWatchValues(values: readonly string[]): void;
-  /** Editor marks (live compile checks, a Run's errors). */
-  setDiagnostics(list: readonly CodeEditorDiagnostic[]): void;
-  /** Show Code: the Code tab at a line. */
-  showCode(line: number): void;
+  /** Editor marks per form/module id (live compile checks, a Run's errors). */
+  setDiagnostics(byUnit: ReadonlyMap<string, readonly CodeEditorDiagnostic[]>): void;
+  /** Show Code: that form's or module's Code tab at a line. */
+  showCode(unit: string, line: number): void;
   /** Undo for the titlebar document menu. The Code tab uses the editor's
    *  history; the designer uses the model's. */
   history: {
@@ -148,11 +165,12 @@ export interface WrenchViewHandle {
   dispose(): void;
 }
 
-/** Toolbox left with the Outline under it, Properties right, VB6-style; all
- *  closable and back from View. The Color Palette starts closed, as VB6's
- *  does, and opens under Properties. The bottom group — Output, Immediate,
- *  Watches, Object Browser — starts closed under the document well; the
- *  first Run opens Output and Immediate. */
+/** Toolbox left with the Outline under it; Project Explorer, Properties and
+ *  Form Layout down the right, VB6-style; all closable and back from View.
+ *  The Color Palette starts closed, as VB6's does, and opens under
+ *  Properties. The bottom group — Output, Immediate, Watches, Object
+ *  Browser — starts closed under the document well; the first Run opens
+ *  Output and Immediate. */
 const WRENCH_DEFAULT_LAYOUT = ["palette", "output", "immediate", "watches", "browser"].reduce(
   (layout, panel) => closePanel(layout, panel),
   dockLayout(
@@ -166,7 +184,16 @@ const WRENCH_DEFAULT_LAYOUT = ["palette", "output", "immediate", "watches", "bro
           // A center split: the center flexes (1) and the bottom group is px.
           [1, 200],
         ),
-        dockSplit("y", [dockTabs(["properties"]), dockTabs(["palette"])], [3, 2]),
+        dockSplit(
+          "y",
+          [
+            dockTabs(["explorer"]),
+            dockTabs(["properties"]),
+            dockTabs(["palette"]),
+            dockTabs(["layout"]),
+          ],
+          [2, 4, 2, 2],
+        ),
       ],
       [160, 1, 260],
     ),
@@ -178,10 +205,11 @@ const OUTLINE_FORM = "*form";
 
 const FORMAT_GROUPS: readonly FormatGroup[] = ["align", "size", "hspace", "vspace", "center"];
 
-function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
+function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const window = cx.window;
-  // The document well's active tab: "design" or "code".
-  const activeTab = signal<string | null>("design");
+  // The panels (Toolbox, Properties, Outline, Color Palette, the edit and
+  // Format commands) act on the ACTIVE form: this store follows it.
+  const store = project.follow;
   const running = computed(() => {
     const state = opts.runState.get();
     return state === "starting" || state === "running";
@@ -201,7 +229,7 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
   // editor's own history; in the designer, the model's. The document menu
   // reads the same object (wired in index.ts); it must not call the model
   // history directly or a Code-tab Undo rewinds a hidden design change.
-  const codeActive = () => activeTab.get() === "code";
+  const codeActive = () => parseTabId(project.activeTab.get() ?? "")?.kind === "code";
   let history!: WrenchViewHandle["history"];
   cx.action("undo", () => history.undo());
   cx.action("redo", () => history.redo());
@@ -218,8 +246,16 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
   });
   cx.action("end", () => opts.onEnd());
   cx.action("restart", () => opts.onRestart());
-  cx.action("view-code", () => openCode());
-  cx.action("view-object", () => activeTab.set("design"));
+  // F7 / Shift+F7: the code or the designer of what is in front (a module
+  // has no designer: its form-less View Object shows the active form's).
+  cx.action("view-code", () => {
+    const unit = activeUnit() ?? project.activeForm.get();
+    if (unit) project.openCode(unit);
+  });
+  cx.action("view-object", () => project.openDesign(project.activeForm.get()));
+  cx.action("add-form", () => void project.addForm());
+  cx.action("add-module", () => void project.addModule());
+  cx.action("project-explorer", () => void dock.show("explorer").activatePanel("explorer"));
   cx.action("object-browser", () => void dock.show("browser").activatePanel("browser"));
   cx.action("tab-order", () => tabOrderMode.set(!tabOrderMode.get()));
   for (const command of FORMAT_COMMANDS)
@@ -395,136 +431,161 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
   );
   const outline = new Box().flexCol().grow().minH(0).child(outlineTree);
 
-  // ── Designer: DesignSurface over real, inert control widgets ──────────────
-  // While an Artboard handle drags, the form follows it live; the commit is
-  // one undo step and a cancel puts the stored size back.
-  const resizing = signal<DesignSize | null>(null);
-  const formSize = computed(() => resizing.get() ?? store.formSize.get());
-  const surface = new DesignSurface()
-    .minItemSize(10)
-    .bindSize(formSize)
-    .bindSelection(store.selection)
-    .bindTool(store.tool)
-    .bindItems(store.items, (item: WrenchDesignItem) => {
-      const kind = controlType(item.control.type);
-      const instance = kind.build("design", item.control.props);
-      // Push live prop edits (the Properties window) into the retained widget.
-      effect(() => {
-        const control = controlById(store.doc.get(), item.id);
-        if (!control) return;
-        for (const [key, value] of Object.entries(control.props)) instance.set(key, value);
-      });
-      return instance.widget;
-    })
-    .onChange((change) => store.applyChange(change));
-  // ── Tab Order view: every control wears its place in the Tab order; clicking
-  // controls in turn numbers them from 0 (each click is one undo step, and
-  // VB6's renumbering keeps the rest in order). The overlay takes the
-  // pointer, so the form cannot be edited by accident; Esc or the toolbar
-  // button leaves the mode. ────────────────────────────────────────────────
-  effect(() => {
-    const on = tabOrderMode.get() && !running.get();
-    untrack(() => {
-      if (!on) {
-        surface.overlay(null);
-        return;
-      }
-      store.pointerTool();
-      store.selection.set([]);
-      let next = 0;
-      const layer = new Box().cursor("pointer").ariaLabel("Tab order");
-      layer.onClick((event) => {
-        const bounds = layer.measure();
-        const x = event.x - bounds.left;
-        const y = event.y - bounds.top;
-        const hit = [...store.doc.get().controls]
-          .reverse()
-          .find((c) => x >= c.x && y >= c.y && x <= c.x + c.width && y <= c.y + c.height);
-        if (!hit) return;
-        store.setTabIndex(hit.id, next);
-        next = Math.min(next + 1, store.doc.get().controls.length - 1);
-      });
-      layer.own(
-        effect(() => {
-          const doc = store.doc.get();
-          const old = [...layer.childNodes];
-          layer.replaceChildren(
-            tabOrder(doc).map((c) =>
-              new Badge(String(c.tabIndex))
-                .absolute()
-                .left(c.x)
-                .top(c.y)
-                .rounded(0)
-                .padX(5)
-                .padY(1)
-                .size(16)
-                .lineHeight(1)
-                .weight(700)
-                .bg(accent())
-                .color(bgWindow())
-                .noPointer(),
-            ),
-          );
-          for (const node of old) node.dispose();
-        }),
-      );
-      surface.overlay(layer);
-    });
-  });
-
-  // The form paints the window colour (or its own BackColor).
-  effect(() => {
-    const color = store.doc.get().form.backColor;
-    // A file can carry a colour hexColor refuses. Paint the theme instead of
-    // throwing out of this effect, which would leave the artboard blank.
-    surface.bg(color && HEX_COLOR.test(color) ? hexColor(color) : bgWindow());
-  });
-
-  // The form wears the window frame it will run in — the system's own
-  // titlebar, buttons and edges, tracking Caption / BorderStyle / ControlBox /
-  // MinButton / MaxButton — as the WinForms designer draws it. Width/Height
-  // stay the client area; the frame is drawn around it. A press on its
-  // titlebar selects the form.
-  const frame = new WindowFramePreview(surface)
-    .bindLook(computed(() => formFrameLook(store.doc.get().form)))
-    .bindClientSize(formSize)
-    .onTitlebarPress(() => store.selectObject(""));
-
-  // The framed form on Brush's sunken client area, a grid cell in from its
-  // top-left so the frame never touches the bevel. The right/bottom/corner
-  // handles sit on the frame's outer edge and resize the client area. A form
-  // paints the window colour, so the backdrop gets a workspace tint.
-  const stage = new Artboard()
-    .surfaceMargin(GRID)
-    .surface(frame)
-    .bindSize(formSize)
-    .bindSurfaceInsets(frame.insets)
-    .onSurfaceResize(({ width, height, phase }) => {
-      if (phase === "preview") {
-        resizing.set({ width, height });
-        return;
-      }
-      resizing.set(null);
-      if (phase === "commit") store.resizeForm(width, height);
-    })
-    .bg(fg(0.16));
-  // Options ▸ grid size / show grid / snap reach both the surface and the
-  // form's own resize handles.
-  effect(() => {
-    const settings = opts.settings.get();
-    surface.grid(settings.gridSize).showGrid(settings.showGrid).snap(settings.snapToGrid);
-    stage.resizable({ snap: snapStep(settings), min: FORM_MIN });
-  });
-
-  // ── Right-click: VB6's designer menu over the same commands ───────────────
+  // ── Designers: one per open form tab — a DesignSurface over real, inert
+  // control widgets, bound to THAT form's store (its selection, tool and
+  // items), framed and on an Artboard. Built when its tab first shows and
+  // disposed with the tab. While an Artboard handle drags, the form follows
+  // it live; the commit is one undo step and a cancel puts the stored size
+  // back. ─────────────────────────────────────────────────────────────────
   // Popups ride the window's own environment (the owner the menu belongs to).
   const environment = () => window.requireEnvironment();
-  surface.onContextMenu((sample) => {
-    // A right-click on an unselected control selects it first; on the bare
-    // form it leaves the selection alone (Paste lands on the form).
-    if (sample.itemId) store.selectOnly(sample.itemId);
-    openContextMenu(sample.x, sample.y, designerMenuItems(), environment());
-  });
+  const designers = new Map<string, DesignSurface>();
+  function buildDesigner(formId: string, form: WrenchStore): Artboard {
+    const resizing = signal<DesignSize | null>(null);
+    const formSize = computed(() => resizing.get() ?? form.formSize.get());
+    const surface = new DesignSurface()
+      .minItemSize(10)
+      .bindSize(formSize)
+      .bindSelection(form.selection)
+      .bindTool(form.tool)
+      .bindItems(form.items, (item: WrenchDesignItem) => {
+        const kind = controlType(item.control.type);
+        const instance = kind.build("design", item.control.props);
+        // Push live prop edits (the Properties window) into the retained widget.
+        effect(() => {
+          const control = controlById(form.doc.get(), item.id);
+          if (!control) return;
+          for (const [key, value] of Object.entries(control.props)) instance.set(key, value);
+        });
+        return instance.widget;
+      })
+      .onChange((change) => form.applyChange(change));
+    // ── Tab Order view: every control wears its place in the Tab order; clicking
+    // controls in turn numbers them from 0 (each click is one undo step, and
+    // VB6's renumbering keeps the rest in order). The overlay takes the
+    // pointer, so the form cannot be edited by accident; Esc or the toolbar
+    // button leaves the mode. ────────────────────────────────────────────────
+    effect(() => {
+      // Only the form in front numbers its controls.
+      const on = tabOrderMode.get() && !running.get() && project.activeForm.get() === formId;
+      untrack(() => {
+        if (!on) {
+          surface.overlay(null);
+          return;
+        }
+        form.pointerTool();
+        form.selection.set([]);
+        let next = 0;
+        const layer = new Box().cursor("pointer").ariaLabel("Tab order");
+        layer.onClick((event) => {
+          const bounds = layer.measure();
+          const x = event.x - bounds.left;
+          const y = event.y - bounds.top;
+          const hit = [...form.doc.get().controls]
+            .reverse()
+            .find((c) => x >= c.x && y >= c.y && x <= c.x + c.width && y <= c.y + c.height);
+          if (!hit) return;
+          form.setTabIndex(hit.id, next);
+          next = Math.min(next + 1, form.doc.get().controls.length - 1);
+        });
+        layer.own(
+          effect(() => {
+            const doc = form.doc.get();
+            const old = [...layer.childNodes];
+            layer.replaceChildren(
+              tabOrder(doc).map((c) =>
+                new Badge(String(c.tabIndex))
+                  .absolute()
+                  .left(c.x)
+                  .top(c.y)
+                  .rounded(0)
+                  .padX(5)
+                  .padY(1)
+                  .size(16)
+                  .lineHeight(1)
+                  .weight(700)
+                  .bg(accent())
+                  .color(bgWindow())
+                  .noPointer(),
+              ),
+            );
+            for (const node of old) node.dispose();
+          }),
+        );
+        surface.overlay(layer);
+      });
+    });
+
+    // The form paints the window colour (or its own BackColor).
+    effect(() => {
+      const color = form.doc.get().form.backColor;
+      // A file can carry a colour hexColor refuses. Paint the theme instead of
+      // throwing out of this effect, which would leave the artboard blank.
+      surface.bg(color && HEX_COLOR.test(color) ? hexColor(color) : bgWindow());
+    });
+
+    // The form wears the window frame it will run in — the system's own
+    // titlebar, buttons and edges, tracking Caption / BorderStyle / ControlBox /
+    // MinButton / MaxButton — as the WinForms designer draws it. Width/Height
+    // stay the client area; the frame is drawn around it. A press on its
+    // titlebar selects the form.
+    const frame = new WindowFramePreview(surface)
+      .bindLook(computed(() => formFrameLook(form.doc.get().form)))
+      .bindClientSize(formSize)
+      .onTitlebarPress(() => form.selectObject(""));
+
+    // The framed form on Brush's sunken client area, a grid cell in from its
+    // top-left so the frame never touches the bevel. The right/bottom/corner
+    // handles sit on the frame's outer edge and resize the client area. A form
+    // paints the window colour, so the backdrop gets a workspace tint.
+    const stage = new Artboard()
+      .surfaceMargin(GRID)
+      .surface(frame)
+      .bindSize(formSize)
+      .bindSurfaceInsets(frame.insets)
+      .onSurfaceResize(({ width, height, phase }) => {
+        if (phase === "preview") {
+          resizing.set({ width, height });
+          return;
+        }
+        resizing.set(null);
+        if (phase === "commit") form.resizeForm(width, height);
+      })
+      .bg(fg(0.16));
+    // Options ▸ grid size / show grid / snap reach both the surface and the
+    // form's own resize handles.
+    effect(() => {
+      const settings = opts.settings.get();
+      surface.grid(settings.gridSize).showGrid(settings.showGrid).snap(settings.snapToGrid);
+      stage.resizable({ snap: snapStep(settings), min: FORM_MIN });
+    });
+
+    // ── Right-click: VB6's designer menu over the same commands ───────────────
+    surface.onContextMenu((sample) => {
+      // A right-click on an unselected control selects it first; on the bare
+      // form it leaves the selection alone (Paste lands on the form).
+      if (sample.itemId) form.selectOnly(sample.itemId);
+      openContextMenu(sample.x, sample.y, designerMenuItems(), environment());
+    });
+    // Double-click a control (or the form) → its default event's handler,
+    // created when missing (VB6). The form's default event is Load.
+    surface.onActivate((id) => {
+      if (id === null) {
+        showHandler(formId, FORM_OBJECT, "Load");
+        return;
+      }
+      const control = controlById(form.doc.get(), id);
+      const event = control ? controlType(control.type).events[0] : undefined;
+      if (control && event) showHandler(formId, control.name, event.name);
+    });
+    // Read-only while the program runs.
+    stage.bindInert(running);
+    designers.set(formId, surface);
+    stage.own(() => {
+      if (designers.get(formId) === surface) designers.delete(formId);
+    });
+    return stage;
+  }
 
   // ── Color Palette: one docked ColorPickerPanel over the selection's
   // ForeColor or BackColor. The form has no ForeColor, so that choice is
@@ -627,70 +688,167 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     .ariaLabel("Color Palette")
     .children([paletteChooser, paletteHost]);
 
-  // ── Center: the document well (one tab in F1/F2; [Code] arrives with F4) ──
-  const designTab: DocumentTab = {
-    id: "design",
-    title: computed(() => `${store.formName.get()} [Design]`),
-    icon: "wrench",
-    closable: false,
-  };
-  const codeTab: DocumentTab = {
-    id: "code",
-    title: computed(() => `${store.formName.get()} [Code]`),
-    icon: "script",
-    closable: true,
-  };
-  const codeOpen = signal(false);
-  const tabList = computed<readonly DocumentTab[]>(() =>
-    codeOpen.get() ? [designTab, codeTab] : [designTab],
+  // ── Center: the document well — a Design and a Code tab per form, a Code
+  // tab per module, as the project store lists them. Each pane is built the
+  // first time its tab shows (under its own reactive root: DocumentTabs calls
+  // the factory from inside its own effect) and disposed when it closes. ───
+  const codeViews = new Map<string, CodeView>();
+  /** Each unit's marks (live checks, a Run's errors), kept while its Code
+   *  tab is closed so it shows them when it opens. */
+  const unitDiagnostics = signal<ReadonlyMap<string, readonly CodeEditorDiagnostic[]>>(new Map());
+  const projectForms = computed(() =>
+    project.project
+      .get()
+      .forms.map((f) => ({ id: f.id, name: f.doc.form.name, controls: f.doc.controls })),
   );
-  const code = buildCodeView(store, {
-    libraryScope: opts.libraryScope,
-    window,
-    onShow: () => openCode(),
-    pickText: opts.pickText,
-  });
-  function openCode(): void {
-    codeOpen.set(true);
-    activeTab.set("code");
+  const moduleName = (id: string) =>
+    computed(() => project.modules.get().find((m) => m.id === id)?.name ?? "");
+  const unitName = (id: string) => project.storeOf(id)?.formName.get() ?? moduleName(id).get();
+
+  function formSource(form: WrenchStore): CodeSource {
+    return {
+      code: form.code,
+      className: form.formName,
+      eventObjects: form.eventObjects,
+      running: form.running,
+      completion: computed(() => {
+        const own =
+          outlineOf(form.code.get()).classes.find((c) => c.name === form.formName.get())?.members ??
+          [];
+        return completionSymbols(form.doc.get().controls, own, projectForms.get());
+      }),
+      procedureKind: "method",
+      setCode: (code) => form.setCode(code),
+      ensureHandler: (object, event) => form.ensureHandler(object, event),
+      addProcedure: (kind, name, params) => form.addProcedure(kind, name, params),
+    };
   }
+  function moduleSource(id: string): CodeSource {
+    return {
+      code: project.moduleCode(id),
+      className: moduleName(id),
+      eventObjects: { get: () => [] },
+      running: project.running,
+      completion: computed(() => completionSymbols([], [], projectForms.get(), null)),
+      procedureKind: "static",
+      setCode: (code) => project.setModuleCode(id, code),
+      ensureHandler: () => null,
+      addProcedure: (kind, name, params) => project.addModuleProcedure(id, kind, name, params),
+    };
+  }
+  function buildCode(unit: string): CodeView {
+    const form = project.storeOf(unit);
+    const code = buildCodeView(form ? formSource(form) : moduleSource(unit), {
+      libraryScope: opts.libraryScope,
+      window,
+      onShow: () => project.openCode(unit),
+      pickText: opts.pickText,
+    });
+    effect(() => code.setDiagnostics(unitDiagnostics.get().get(unit) ?? []));
+    codeViews.set(unit, code);
+    code.pane.own(() => {
+      if (codeViews.get(unit) === code) codeViews.delete(unit);
+    });
+    return code;
+  }
+  /** The unit's Code tab, open and in front, with its editor. */
+  function openCode(unit: string): CodeView | null {
+    project.openCode(unit);
+    return codeViews.get(unit) ?? null;
+  }
+  function showHandler(formId: string, object: string, event: string): void {
+    openCode(formId)?.showHandler(object, event);
+  }
+  const activeTabInfo = computed(() => parseTabId(project.activeTab.get() ?? ""));
+  /** The unit the well is showing (a form or module id), if any. */
+  const activeUnit = () => activeTabInfo.get()?.unit ?? null;
   history = {
-    canUndo: () => (codeActive() ? code.canUndo() : store.history.canUndo()),
-    canRedo: () => (codeActive() ? code.canRedo() : store.history.canRedo()),
-    undo: () => (codeActive() ? code.undo() : void store.history.undo()),
-    redo: () => (codeActive() ? code.redo() : void store.history.redo()),
+    canUndo: () => {
+      const unit = codeActive() ? activeUnit() : null;
+      return unit ? (codeViews.get(unit)?.canUndo() ?? false) : store.history.canUndo();
+    },
+    canRedo: () => {
+      const unit = codeActive() ? activeUnit() : null;
+      return unit ? (codeViews.get(unit)?.canRedo() ?? false) : store.history.canRedo();
+    },
+    undo: () => {
+      const unit = codeActive() ? activeUnit() : null;
+      if (unit) codeViews.get(unit)?.undo();
+      else store.history.undo();
+    },
+    redo: () => {
+      const unit = codeActive() ? activeUnit() : null;
+      if (unit) codeViews.get(unit)?.redo();
+      else store.history.redo();
+    },
   };
+
+  // One DocumentTab object per tab id, so the strip retains its rows.
+  const tabObjects = new Map<string, DocumentTab>();
+  const tabList = computed<readonly DocumentTab[]>(() =>
+    project.tabs.get().map((tab) => {
+      let entry = tabObjects.get(tab.id);
+      if (!entry) {
+        const isModule = !project.storeOf(tab.unit);
+        entry = {
+          id: tab.id,
+          title: computed(
+            () => `${unitName(tab.unit)} [${tab.kind === "design" ? "Design" : "Code"}]`,
+          ),
+          icon: tab.kind === "design" ? "wrench" : isModule ? "file-text" : "script",
+          closable: true,
+        };
+        tabObjects.set(tab.id, entry);
+      }
+      return entry;
+    }),
+  );
   const tabs = new DocumentTabs()
     .grow()
     .minH(0)
     .bindTabs(tabList)
-    .bindActive(activeTab)
-    .pane((tab) => (tab.id === "code" ? code.pane : stage))
+    .bindActive(project.activeTab)
+    .pane((tab) =>
+      untrack(() =>
+        reactiveRoot((dispose) => {
+          const info = parseTabId(tab.id)!;
+          const form = project.storeOf(info.unit);
+          const pane: Widget =
+            info.kind === "design" && form
+              ? buildDesigner(info.unit, form)
+              : buildCode(info.unit).pane;
+          pane.own(dispose);
+          return pane;
+        }),
+      ),
+    )
+    .emptyState(
+      new EmptyState("Open a form or a module from the Project Explorer (double-click it)."),
+    )
     .onClose((id) => {
-      if (id !== "code") return;
-      codeOpen.set(false);
-      activeTab.set("design");
+      project.closeTab(id);
+      tabObjects.delete(id);
+    })
+    .onReorder((source, target, after) => {
+      const ids = project.tabs.get().map((t) => t.id);
+      const from = ids.indexOf(source);
+      if (from < 0) return;
+      ids.splice(from, 1);
+      const to = ids.indexOf(target);
+      if (to < 0) return;
+      ids.splice(after ? to + 1 : to, 0, source);
+      project.reorderTabs(ids);
     });
-
-  // Double-click a control (or the form) → its default event's handler,
-  // created when missing (VB6). The form's default event is Load.
-  surface.onActivate((id) => {
-    if (id === null) {
-      code.showHandler(FORM_OBJECT, "Load");
-      return;
-    }
-    const control = controlById(store.doc.get(), id);
-    const event = control ? controlType(control.type).events[0] : undefined;
-    if (control && event) code.showHandler(control.name, event.name);
-  });
 
   // ── Output: System.print, compile and runtime errors (click → the line) ──
   const output = new Console({ prompt: false })
     .grow()
     .minH(0)
     .onLinkActivate((entry) => {
-      const line = Number(entry.link);
-      if (line > 0) code.reveal({ line, col: 1 });
+      const link = entry.link ?? "";
+      const at = link.lastIndexOf(":");
+      const line = Number(link.slice(at + 1));
+      if (at > 0 && line > 0) showCodeAt(link.slice(0, at), line);
     });
 
   // ── Immediate: System.print, plus a line of Wren run in the running
@@ -750,8 +908,309 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     .ariaLabel("Watches")
     .children([watchInput, watchList]);
 
+  // ── Project Explorer: the project, its forms and its modules as a Tree
+  // (VB6's Project window). A double-click (or Enter) opens a form's designer
+  // or a module's code; F2 renames (a form's class, a module's class line
+  // follow); the play toggle marks the startup form. Its buttons and
+  // right-click menu act on the selected row. ─────────────────────────────
+  const EXPLORER_ROOT = "*project";
+  const FORMS_FOLDER = "*forms";
+  const MODULES_FOLDER = "*modules";
+  const explorerNodes = computed((): TreeNode[] => {
+    const p = project.project.get();
+    return [
+      {
+        id: EXPLORER_ROOT,
+        label: opts.projectTitle.get(),
+        icon: "wrench",
+        renamable: false,
+        children: [
+          {
+            id: FORMS_FOLDER,
+            label: "Forms",
+            icon: "folder",
+            renamable: false,
+            children: p.forms.map((f) => ({
+              id: f.id,
+              label: f.doc.form.name,
+              icon: "window-frame",
+              toggles: [
+                {
+                  id: "startup",
+                  icon: "play",
+                  label: "Startup form",
+                  on: p.project.startup === f.id,
+                },
+              ],
+            })),
+          },
+          ...(p.modules.length
+            ? [
+                {
+                  id: MODULES_FOLDER,
+                  label: "Modules",
+                  icon: "folder",
+                  renamable: false,
+                  children: p.modules.map((m) => ({
+                    id: m.id,
+                    label: m.name,
+                    icon: "file-text",
+                  })),
+                },
+              ]
+            : []),
+        ],
+      },
+    ];
+  });
+  // The row the Explorer's commands act on: a form or a module.
+  const explorerPick = signal<string | null>(null);
+  const isUnit = (id: string | null): id is string =>
+    id !== null && !id.startsWith("*") && !!unitName(id);
+  const pickedUnit = (): string | null => {
+    const picked = explorerPick.get();
+    return isUnit(picked) ? picked : activeUnit();
+  };
+  const isForm = (id: string | null) => id !== null && !!project.storeOf(id);
+  function renameUnit(id: string, name: string): void {
+    const form = project.storeOf(id);
+    const message = form ? form.renameObject("", name) : project.renameModule(id, name);
+    if (message) opts.onRejected(message);
+  }
+  const explorerTree = new Tree()
+    .expanded([EXPLORER_ROOT, FORMS_FOLDER, MODULES_FOLDER])
+    .grow()
+    .minH(0)
+    .ariaLabel("Project Explorer")
+    .onSelect((id) => explorerPick.set(id))
+    .onActivate((id) => {
+      if (isForm(id)) project.openDesign(id);
+      else if (isUnit(id)) project.openCode(id);
+    })
+    .onRename((id, name) => {
+      if (isUnit(id)) renameUnit(id, name);
+    })
+    .onRowToggle((id, toggle, on) => {
+      if (toggle === "startup" && on) project.setInfo({ startup: id });
+    })
+    .onKeys((key, preventDefault) => {
+      const unit = explorerPick.get();
+      if ((key === "Delete" || key === "Backspace") && isUnit(unit)) {
+        preventDefault();
+        opts.onRemove(unit);
+      }
+    })
+    .onContext((detail) => {
+      if (detail.kind === "root") return;
+      explorerPick.set(detail.id);
+      openContextMenu(detail.x, detail.y, explorerMenuItems(detail.id), environment());
+    });
+  // The row of whatever the well shows, unless the user picked another.
+  explorerTree.own(
+    effect(() => {
+      const nodes = explorerNodes.get();
+      const unit = activeUnit();
+      untrack(() => {
+        explorerTree.nodes(nodes);
+        if (unit) {
+          explorerPick.set(unit);
+          explorerTree.value(unit);
+        }
+      });
+    }),
+  );
+  function explorerMenuItems(id: string): MenuItem[] {
+    const unit = isUnit(id) ? id : null;
+    const form = unit !== null && isForm(unit);
+    const name = unit ? unitName(unit) : "";
+    return [
+      ...(unit
+        ? [
+            {
+              label: "View Code",
+              iconName: "script",
+              action: () => project.openCode(unit),
+            },
+            ...(form
+              ? [
+                  {
+                    label: "View Object",
+                    iconName: "wrench",
+                    action: () => project.openDesign(unit),
+                  },
+                ]
+              : []),
+            { separator: true },
+          ]
+        : []),
+      { label: "Add Form", iconName: "window-frame", action: () => cx.dispatch("add-form") },
+      { label: "Add Module", iconName: "file-text", action: () => cx.dispatch("add-module") },
+      ...(unit
+        ? [
+            { separator: true },
+            {
+              label: "Rename",
+              iconName: "pencil",
+              action: () => void explorerTree.beginRename(unit),
+            },
+            { label: `Remove ${name}`, iconName: "delete", action: () => opts.onRemove(unit) },
+            ...(form
+              ? [
+                  {
+                    label: "Set as Startup",
+                    iconName: "play",
+                    indicator: "check" as const,
+                    current: project.info.get().startup === unit,
+                    action: () => project.setInfo({ startup: unit }),
+                  },
+                ]
+              : []),
+          ]
+        : []),
+      { separator: true },
+      { label: "Project Properties…", iconName: "settings-cog", action: opts.onProjectProperties },
+    ];
+  }
+  const explorerTool = (icon: string, tip: string, run: () => void) =>
+    new ToolButton().icon(icon).tooltip(tip).ariaLabel(tip).onClick(run);
+  const explorerPanel = new Box()
+    .flexCol()
+    .grow()
+    .minH(0)
+    .ariaLabel("Project")
+    .children([
+      new Toolbar().flexNone().children([
+        explorerTool("script", "View Code", () => {
+          const unit = pickedUnit();
+          if (unit) project.openCode(unit);
+        }).bindDisabled(computed(() => !isUnit(pickedUnit()))),
+        explorerTool("wrench", "View Object", () => {
+          const unit = pickedUnit();
+          if (isForm(unit)) project.openDesign(unit!);
+        }).bindDisabled(computed(() => !isForm(pickedUnit()))),
+        new ToolbarSeparator(),
+        explorerTool("window-frame", "Add Form", () => cx.dispatch("add-form")),
+        explorerTool("file-text", "Add Module", () => cx.dispatch("add-module")),
+        explorerTool("delete", "Remove", () => {
+          const unit = pickedUnit();
+          if (unit) opts.onRemove(unit);
+        }).bindDisabled(computed(() => !isUnit(pickedUnit()))),
+      ]),
+      explorerTree,
+    ]);
+
+  // ── Form Layout: a picture of the desktop with each form's window where it
+  // will open (VB6's Form Layout window). A Manual form sits at its Left/Top,
+  // a Center Screen form in the middle, and a Windows Default one — placed
+  // by the desktop's own cascade, which Wrench cannot know ahead of time — at
+  // the top left, dimmed. Dragging a form (on the shared DesignSurface) makes
+  // it Manual at that spot: one undo step on that form. Sizes are the forms'
+  // client areas, to scale; the window frame is left out. ──────────────────
+  const screen = opts.screenSize();
+  // The picture is ~220px wide whatever the desktop is.
+  const scale = Math.max(1, screen.width / 220);
+  interface LayoutItem extends DesignItem {
+    formId: string;
+  }
+  const layoutRetained = new Map<string, LayoutItem>();
+  const layoutRect = (f: FormDoc["form"], index: number) => {
+    const w = f.width / scale;
+    const h = f.height / scale;
+    if (f.startPosition === "manual") return { x: f.left / scale, y: f.top / scale, w, h };
+    if (f.startPosition === "center")
+      return { x: (screen.width / scale - w) / 2, y: (screen.height / scale - h) / 2, w, h };
+    return { x: 4 + index * 4, y: 4 + index * 4, w, h };
+  };
+  const layoutItems = computed<readonly LayoutItem[]>(() => {
+    const forms = project.project.get().forms;
+    const live = new Set(forms.map((f) => f.id));
+    for (const id of layoutRetained.keys()) if (!live.has(id)) layoutRetained.delete(id);
+    return forms.map((f, index) => {
+      const r = layoutRect(f.doc.form, index);
+      let item = layoutRetained.get(f.id);
+      if (!item) {
+        item = { id: f.id, formId: f.id, x: 0, y: 0, width: 1, height: 1, resizable: false };
+        layoutRetained.set(f.id, item);
+      }
+      item.x = Math.round(r.x);
+      item.y = Math.round(r.y);
+      item.width = Math.max(4, Math.round(r.w));
+      item.height = Math.max(4, Math.round(r.h));
+      return item;
+    });
+  });
+  // The picked form is the active one; picking another opens its designer.
+  const layoutSelection: Signal<string[]> = {
+    get: () => [project.activeForm.get()],
+    set(ids) {
+      const id = ids[0];
+      if (id && id !== project.activeForm.get()) project.openDesign(id);
+    },
+  };
+  const layoutSurface = new DesignSurface()
+    .minItemSize(4)
+    .grid(1)
+    .snap(false)
+    .showGrid(false)
+    .bindSize(
+      signal({
+        width: Math.round(screen.width / scale),
+        height: Math.round(screen.height / scale),
+      }),
+    )
+    .bindSelection(layoutSelection)
+    .bindTool(signal<DesignTool>({ kind: "pointer" }))
+    .bindItems(layoutItems, (item: LayoutItem) => {
+      const form = project.storeOf(item.formId);
+      const caption = computed(() => form?.doc.get().form.caption ?? "");
+      return new Box()
+        .fill()
+        .bg(bgWindow())
+        .border(fg(0.5))
+        .bindOpacity(computed(() => (form?.doc.get().form.startPosition === "default" ? 0.55 : 1)))
+        .clip()
+        .child(new Label().bindText(caption).size(10).padX(2).ellipsis().bg(accent(0.25)));
+    })
+    .onChange((change) => {
+      if (change.type !== "move") return;
+      for (const id of change.ids) {
+        const item = layoutRetained.get(id);
+        const form = project.storeOf(id);
+        if (!item || !form) continue;
+        form.placeForm((item.x + change.dx) * scale, (item.y + change.dy) * scale);
+      }
+    })
+    .bg(accent(0.18));
+  const layoutReadout = computed(() => {
+    const f = store.doc.get().form;
+    const where =
+      f.startPosition === "manual"
+        ? `Manual at ${f.left}, ${f.top}`
+        : f.startPosition === "center"
+          ? "Center Screen"
+          : "Windows Default";
+    return `${f.name}: ${where}`;
+  });
+  const layoutPanel = new Box()
+    .flexCol()
+    .gap(6)
+    .p(6)
+    .grow()
+    .minH(0)
+    .scrollY()
+    .ariaLabel("Form Layout")
+    .children([
+      new Box().flexNone().border(fg(0.35)).child(layoutSurface),
+      new Label().bindText(layoutReadout).size(12).color(fg(0.7)).ellipsis(),
+      new Label("Drag a form to where its window should open.").size(12).color(fg(0.55)),
+    ]);
+
   // ── Object Browser ────────────────────────────────────────────────────
-  const browser = buildObjectBrowser(opts.browserLibraries, (text) => code.insert(text));
+  // A double-click types into the code in front (or the active form's).
+  const browser = buildObjectBrowser(opts.browserLibraries, (text) => {
+    const unit = codeActive() ? activeUnit() : project.activeForm.get();
+    if (unit) openCode(unit)?.insert(text);
+  });
 
   const dock = new DockLayout({ persistKey: "wrench.dock", defaultLayout: WRENCH_DEFAULT_LAYOUT })
     .panel({
@@ -770,6 +1229,20 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
       icon: "bulletlist",
       minWidth: 120,
       content: () => outline,
+    })
+    .panel({
+      id: "explorer",
+      title: "Project",
+      icon: "folder",
+      minWidth: 160,
+      content: () => explorerPanel,
+    })
+    .panel({
+      id: "layout",
+      title: "Form Layout",
+      icon: "monitor",
+      minWidth: 160,
+      content: () => layoutPanel,
     })
     .panel({
       id: "properties",
@@ -832,10 +1305,10 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     ),
     new ToolbarSeparator(),
     tool("script", "View Code (F7)", () => cx.dispatch("view-code")).bindActive(
-      computed(() => activeTab.get() === "code"),
+      computed(() => activeTabInfo.get()?.kind === "code"),
     ),
     tool("wrench", "View Object (Shift+F7)", () => cx.dispatch("view-object")).bindActive(
-      computed(() => activeTab.get() === "design"),
+      computed(() => activeTabInfo.get()?.kind === "design"),
     ),
     tool("numbered-list", "Tab Order", () => cx.dispatch("tab-order"))
       .bindActive(tabOrderMode)
@@ -864,6 +1337,9 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
       noSelection,
     ),
     new ToolbarSeparator(),
+    tool("folder", "Project Explorer", () => dock.toggle("explorer")).bindActive(
+      dock.isVisible("explorer"),
+    ),
     tool("toolcase", "Toolbox", () => dock.toggle("toolbox")).bindActive(dock.isVisible("toolbox")),
     tool("bulletlist", "Outline", () => dock.toggle("outline")).bindActive(
       dock.isVisible("outline"),
@@ -873,6 +1349,9 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     ),
     tool("colors-swatch", "Color Palette", () => dock.toggle("palette")).bindActive(
       dock.isVisible("palette"),
+    ),
+    tool("monitor", "Form Layout", () => dock.toggle("layout")).bindActive(
+      dock.isVisible("layout"),
     ),
     tool("enter-key", "Immediate", () => dock.toggle("immediate")).bindActive(
       dock.isVisible("immediate"),
@@ -1009,11 +1488,12 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     .padX(10)
     .padY(4)
     .size(13)
-    .text("Running — the form and its code are read-only. End the program to edit.")
+    .text("Running — the forms and their code are read-only. End the program to edit.")
     .bindVisible(running);
-  stage.bindInert(running);
   toolbox.bindInert(running);
   outline.bindInert(running);
+  explorerPanel.bindInert(running);
+  layoutPanel.bindInert(running);
   const runBadge = new Label()
     .bindText(
       computed(() => {
@@ -1027,19 +1507,21 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
   statusbar.child(runBadge);
   window.flexCol().fill().bg(bgWindow()).color(fg());
   const root = window.children([toolbar, formatToolbar, lockout, dock, statusbar]);
+  function showCodeAt(unit: string, line: number): void {
+    openCode(unit)?.reveal({ line, col: 1 });
+  }
   return {
     root,
     dock,
-    surface,
+    surface: () => designers.get(project.activeForm.get()) ?? null,
     tabs,
     grid,
-    code,
     formatMenuItems,
     output(entry: RunOutput) {
       output.appendEntries({
         kind: entry.kind,
         text: entry.text,
-        ...(entry.line !== undefined ? { link: String(entry.line) } : {}),
+        ...(entry.line !== undefined && entry.unit ? { link: `${entry.unit}:${entry.line}` } : {}),
       });
     },
     clearOutput() {
@@ -1052,20 +1534,18 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     setWatchValues(values: readonly string[]) {
       watchValues.set(values);
     },
-    setDiagnostics(list: readonly CodeEditorDiagnostic[]) {
-      code.setDiagnostics(list);
+    setDiagnostics(byUnit: ReadonlyMap<string, readonly CodeEditorDiagnostic[]>) {
+      unitDiagnostics.set(byUnit);
     },
-    showCode(line: number) {
-      code.reveal({ line, col: 1 });
-    },
+    showCode: showCodeAt,
     history,
   };
 }
 
 export function buildWrenchView(
   window: Window,
-  store: WrenchStore,
+  project: ProjectStore,
   opts: WrenchViewOpts,
 ): WrenchViewHandle {
-  return mountView(window, (cx) => wrenchView(cx, store, opts));
+  return mountView(window, (cx) => wrenchView(cx, project, opts));
 }

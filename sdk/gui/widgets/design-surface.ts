@@ -6,6 +6,7 @@ import {
   clampMove,
   hitHandle,
   marqueeHits,
+  onSurface,
   snap,
   type DesignItem,
   type DesignSize,
@@ -87,6 +88,7 @@ export class DesignSurface extends Box {
   #itemsView = new Box().absolute().inset(0);
   #chrome = new Box().absolute().inset(0).z(1).noPointer();
   #capture = new Box().absolute().inset(0).z(2).touchAction("none");
+  #overlay: Widget | null = null;
   #gesture: Gesture | null = null;
   #interactPress = false;
   #change: ((change: DesignChange) => void)[] = [];
@@ -266,14 +268,25 @@ export class DesignSurface extends Box {
     return this;
   }
 
+  /** A layer above the artboard's own chrome and capture layer, filling the
+   *  surface — for a designer MODE that takes over the pointer (a tab-order
+   *  view numbering the items). While it is set, it receives every press;
+   *  the caller maps positions to items itself. `null` removes it (the
+   *  widget is disposed). */
+  overlay(widget: Widget | null): this {
+    if (this.#overlay === widget) return this;
+    this.#overlay?.dispose();
+    this.#overlay = widget;
+    if (widget) this.child(widget.absolute().inset(0).z(3));
+    return this;
+  }
+
   #contains(item: DesignRect, x: number, y: number): boolean {
     return x >= item.x && y >= item.y && x <= item.x + item.width && y <= item.y + item.height;
   }
   #hit(x: number, y: number): DesignItem | undefined {
     // Ignore nonselectable content, including full-surface decoration layers.
-    return [...this.#items]
-      .reverse()
-      .find((item) => this.#contains(item, x, y) && item.selectable !== false);
+    return [...this.#items].reverse().find((item) => this.#contains(item, x, y) && onSurface(item));
   }
   #bounds(): DesignRect {
     return { x: 0, y: 0, ...this.#size };
@@ -295,7 +308,10 @@ export class DesignSurface extends Box {
     for (const [item, wrapper] of this.#retained) {
       const active = this.#tool.kind === "interact" && this.#tool.id === item.id;
       perfPhase("inert-policy", () =>
-        wrapper.inert(!active).pointerEvents(active ? "auto" : "none"),
+        wrapper
+          .inert(!active)
+          .pointerEvents(active ? "auto" : "none")
+          .hidden(item.hidden === true),
       );
       this.#position(wrapper, this.#preview(item));
     }
@@ -315,7 +331,9 @@ export class DesignSurface extends Box {
   #buildChrome(): void {
     while (this.#chrome.childNodes.length) this.#chrome.childNodes[0].dispose();
     if (this.#tool.kind === "interact") return;
-    const selected = this.#items.filter((item) => this.#selection.get().includes(item.id));
+    const selected = this.#items.filter(
+      (item) => this.#selection.get().includes(item.id) && item.hidden !== true,
+    );
     for (const item of selected) {
       const rect = this.#preview(item);
       this.#chrome.child(
@@ -385,12 +403,17 @@ export class DesignSurface extends Box {
     if (this.#tool.kind === "interact") return;
     if (event.phase === "down") {
       if (event.button !== 0 || this.#gesture) return;
-      this.focus();
+      // Take keyboard focus without scrolling: on a surface taller than its
+      // scroller (a stack on an Artboard), a focus scroll would move the
+      // surface under the pointer between the press and the gesture.
+      this.focus(true);
       const bounds = this.measure();
       const x = event.clientX - bounds.left,
         y = event.clientY - bounds.top;
       const selection = [...this.#selection.get()];
-      const selected = this.#items.filter((item) => selection.includes(item.id));
+      const selected = this.#items.filter(
+        (item) => selection.includes(item.id) && item.hidden !== true,
+      );
       const single = selected.length === 1 ? selected[0] : undefined;
       const handle =
         single && !single.locked && single.resizable !== false
@@ -426,8 +449,7 @@ export class DesignSurface extends Box {
         top: bounds.top,
         originals: this.#items
           .filter(
-            (item) =>
-              this.#selection.get().includes(item.id) && !item.locked && item.selectable !== false,
+            (item) => this.#selection.get().includes(item.id) && !item.locked && onSurface(item),
           )
           .map((item) => ({ ...item })),
         selection: event.modifiers.shift ? selection : [],

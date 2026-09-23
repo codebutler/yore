@@ -70,9 +70,14 @@ export type WrenVM = {
    * `wrenReplaceMethods`: instances keep their fields, static fields keep
    * their values, and a call already running finishes its old body. Waits
    * for every earlier interpret to settle. Its error records are returned,
-   * not sent to `onError`.
+   * not sent to `onError`. `library`: the class is embedder glue (see
+   * InterpretOptions.library) and compiles in the bootstrap's range.
    */
-  hotSwap(source: string, className: string): Promise<WrenHotSwapResult>;
+  hotSwap(
+    source: string,
+    className: string,
+    opts?: { library?: boolean },
+  ): Promise<WrenHotSwapResult>;
   /** False after dispose, or after a worker dies on its own. */
   alive(): boolean;
   /** Worker: terminates immediately. Main: frees after the current host call. */

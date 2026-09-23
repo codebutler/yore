@@ -5,7 +5,14 @@
 import { Select, foregroundColor, inputColor } from "../../../../sdk/gui/toolkit.ts";
 import { appearance } from "./appearance.ts";
 import { controlInstance, listItems } from "./instance.ts";
-import { COMMON_PROPS, LIST_SPECS, commonDefaults, type ControlType } from "./types.ts";
+import {
+  COMMON_PROPS,
+  INPUT_EVENTS,
+  LIST_METHODS,
+  LIST_SPECS,
+  commonDefaults,
+  type ControlType,
+} from "./types.ts";
 
 export const combobox: ControlType = {
   type: "combobox",
@@ -16,9 +23,16 @@ export const combobox: ControlType = {
   minSize: { width: 40, height: 20 },
   props: [...COMMON_PROPS, ...LIST_SPECS],
   events: [
-    { name: "Change", params: [] },
-    { name: "Click", params: [] },
+    { name: "Change", params: [], description: "The user picked an item." },
+    {
+      name: "Click",
+      params: [],
+      description: "An item was picked (by the user, or by setting ListIndex in code).",
+    },
+    ...INPUT_EVENTS,
   ],
+  methods: LIST_METHODS,
+  firesOnSet: [{ prop: "listIndex", event: "Click" }],
   visual: true,
   defaultProps: (name) => ({ ...commonDefaults(name), list: "", listIndex: -1, sorted: false }),
   build: (_mode, props) => {

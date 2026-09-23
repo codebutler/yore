@@ -27,6 +27,7 @@ import {
   Decoration,
   gutter as markerGutter,
   GutterMarker,
+  ViewPlugin,
   search,
   searchKeymap,
   openSearchPanel,
@@ -71,6 +72,7 @@ import type { StreamParser, StringStream } from "@codemirror/language";
 import type { CompletionContext, CompletionResult } from "@codemirror/autocomplete";
 import type { MarkdownParser } from "@lezer/markdown";
 import type { Extension } from "@codemirror/state";
+import type { DecorationSet } from "@codemirror/view";
 import type {
   CodeEditorCompletionScope,
   CodeEditorDiagnostic,
@@ -353,12 +355,25 @@ const baseTheme = EditorView.theme({
     marginLeft: "1em",
     color: "rgb(var(--c-fg) / 0.5)",
   },
+  // A highlighted row's documentation (a completion option's `info`).
+  ".cm-tooltip.cm-completionInfo": {
+    padding: "4px 8px",
+    maxWidth: "22em",
+    whiteSpace: "pre-wrap",
+    lineHeight: "1.2",
+  },
   // Lint. CM draws its squiggle and gutter dot from inline SVG data URLs with
   // #d11 / #d70 baked into the markup, and a data URL can't read a CSS
   // custom property — so replace both with token-driven CSS rather than
   // trying to recolor them.
   // Procedure separators: an inset rule, so a separated line keeps its height.
   ".cm-line.cm-separator": { boxShadow: "inset 0 1px 0 rgb(var(--c-fg) / 0.22)" },
+  // Bookmarks: a tinted line with an accent bar at its left edge. Drawn as a
+  // background so it composes with a separator's inset rule.
+  ".cm-line.cm-bookmark": {
+    backgroundImage:
+      "linear-gradient(to right, rgb(var(--c-accent)) 0 3px, rgb(var(--c-accent) / 0.12) 3px)",
+  },
   ".cm-lintRange": { backgroundImage: "none" },
   ".cm-lintRange-error": { textDecoration: "underline wavy rgb(var(--c-warn))" },
   ".cm-lintRange-warning": { textDecoration: "underline wavy rgb(var(--c-accent))" },
@@ -457,6 +472,7 @@ function completionOptions(scope: CodeEditorCompletionScope) {
     label: symbol.name,
     type: COMPLETION_TYPE[symbol.kind],
     detail: symbol.detail,
+    ...(symbol.info ? { info: symbol.info } : {}),
   }));
 }
 
@@ -633,6 +649,41 @@ export function createCodeEditor({
     return Decoration.set(lines.map((n) => separatorMark.range(v.state.doc.line(n).from)));
   });
 
+  // Bookmarks: line-start marks the editor keeps in step with every edit (a
+  // ViewPlugin maps them before decorations are read, so they never point at
+  // a stale offset). Replacing the whole document (setValue) clears them —
+  // the lines they marked are gone.
+  let bookmarkSet: DecorationSet = Decoration.none;
+  const bookmarkMark = Decoration.line({ class: "cm-bookmark" });
+  const bookmarkPlugin = ViewPlugin.define(
+    () => ({
+      update(u: { docChanged: boolean; changes: Parameters<DecorationSet["map"]>[0] }) {
+        if (!u.docChanged) return;
+        bookmarkSet = suppress ? Decoration.none : bookmarkSet.map(u.changes);
+      },
+    }),
+    { decorations: () => bookmarkSet },
+  );
+  function bookmarkStarts(): number[] {
+    const starts = new Set<number>();
+    const doc = view.state.doc;
+    bookmarkSet.between(0, doc.length, (from: number) => {
+      starts.add(doc.lineAt(from).from);
+    });
+    return [...starts].sort((a, b) => a - b);
+  }
+  function setBookmarks(starts: readonly number[]): void {
+    bookmarkSet = Decoration.set(
+      starts.map((from) => bookmarkMark.range(from)),
+      true,
+    );
+    view.dispatch({});
+  }
+  function jumpTo(from: number): void {
+    view.dispatch({ selection: { anchor: from }, scrollIntoView: true });
+    view.focus();
+  }
+
   function completionSource(context: CompletionContext): CompletionResult | null {
     if (!scope || scope.symbols.length === 0) return null;
     const line = context.state.doc.lineAt(context.pos);
@@ -650,6 +701,7 @@ export function createCodeEditor({
           label: m.name,
           type: COMPLETION_TYPE[m.kind],
           detail: m.detail,
+          ...(m.info ? { info: m.info } : {}),
         })),
         validFor: /^\w*$/,
       };
@@ -708,6 +760,7 @@ export function createCodeEditor({
         executionCompartment.of([]),
         lintGutterCompartment.of(lintStrip(diagnostics.length > 0)),
         separatorDecorations,
+        bookmarkPlugin,
         gutterCompartment.of(gutter(showLineNumbers)),
         EditorView.lineWrapping,
         // Tab-routing instrument (see sdk/platform/tab-routing-debug.ts): logs
@@ -835,6 +888,26 @@ export function createCodeEditor({
       currentLine = line;
       applyExecutionLine();
     },
+    /** Toggle a bookmark on the caret's line. */
+    toggleBookmark() {
+      const line = view.state.doc.lineAt(view.state.selection.main.head).from;
+      const starts = bookmarkStarts();
+      setBookmarks(starts.includes(line) ? starts.filter((s) => s !== line) : [...starts, line]);
+    },
+    /** Move the caret to the next (or previous) bookmark, wrapping around. */
+    gotoBookmark(forward: boolean) {
+      const starts = bookmarkStarts();
+      if (!starts.length) return;
+      const here = view.state.doc.lineAt(view.state.selection.main.head).from;
+      const next = forward
+        ? (starts.find((s) => s > here) ?? starts[0]!)
+        : ([...starts].reverse().find((s) => s < here) ?? starts[starts.length - 1]!);
+      jumpTo(next);
+    },
+    clearBookmarks() {
+      if (bookmarkSet.size) setBookmarks([]);
+    },
+    bookmarkCount: () => bookmarkStarts().length,
     openSearch: () => openSearchPanel(view),
     findNext: () => findNext(view),
     findPrevious: () => findPrevious(view),

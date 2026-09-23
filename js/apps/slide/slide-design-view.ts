@@ -1,14 +1,17 @@
-// The author stack is app composition: layers are ordinary DesignSurface items.
+// The author stack is app composition: layers are ordinary DesignSurface items,
+// on the shared Artboard (sunken scrollable backdrop, stack-size handles).
 import {
-  Box,
+  Artboard,
   DesignSurface,
   SlideObjectView,
   SlidePaintLayer,
   signal,
   computed,
+  effect,
   foregroundColor,
   inputColor,
   rgbColor,
+  type ArtboardResize,
   type DesignTool,
   type DesignSize,
   type SlideLayer,
@@ -17,6 +20,7 @@ import {
   type ReadSignal,
 } from "../../../sdk/gui/toolkit.ts";
 import type { SlideDesignItem } from "./slide-adapter.ts";
+import { STACK_MAX, STACK_MIN, STACK_SNAP } from "./slide-model.ts";
 
 import { perfPhase, perfTrace } from "../../../sdk/platform/perf-debug.ts";
 
@@ -28,7 +32,12 @@ interface AuthorState {
   readonly paintTool: SlidePaintTool;
   readonly paintColor: string;
   readonly paintSize: number;
+  /** Stack-size handles. Off for a read-only YoreLink peer. */
+  readonly resizable: boolean;
 }
+
+/** The card's distance from the backdrop's bevel (the old stage padding). */
+const CARD_MARGIN = 20;
 
 export function buildSlideDesignView(playActive: ReadSignal<boolean>) {
   const state = signal<AuthorState>({
@@ -39,15 +48,25 @@ export function buildSlideDesignView(playActive: ReadSignal<boolean>) {
     paintTool: "pencil",
     paintColor: "#000000",
     paintSize: 1,
+    resizable: true,
   });
   const selection = signal<string[]>([]);
   let paintChanged: (layer: SlideLayer, paint: string) => void = () => {};
   let textEdited: (layer: SlideLayer, edit: SlideTextEdit) => void = () => {};
+  let stackResized: (change: ArtboardResize) => void = () => {};
+  const size = computed(() => state.get().size);
   const surface = new DesignSurface()
     .grid(1)
     .showGrid(false)
     .minItemSize(10)
-    .bindSize(computed(() => state.get().size))
+    .bindSize(size)
+    // The card face and its edge. The ring and drop shadow are paint only,
+    // so the card's box stays exactly the stack size the handles sit on.
+    .bg(inputColor())
+    .shadows([
+      { color: foregroundColor(0.3), offsetX: 0, offsetY: 0, blur: 0, spread: 1, inset: false },
+      { color: rgbColor(0, 0, 0, 0.2), offsetX: 0, offsetY: 4, blur: 12, spread: 0, inset: false },
+    ])
     .bindSelection(selection)
     .bindTool(computed(() => state.get().tool))
     .bindItems(
@@ -94,24 +113,22 @@ export function buildSlideDesignView(playActive: ReadSignal<boolean>) {
         );
       },
     );
-  const frame = new Box()
-    .relative()
-    .shrink(0)
-    .bg(inputColor())
-    .border(foregroundColor(0.3))
-    .shadow(rgbColor(0, 0, 0, 0.2), 0, 4, 12)
-    .child(surface);
-  const root = new Box()
-    .grow()
-    .minH(0)
-    .overflow("auto")
-    .flexRow()
-    .items("center")
-    .justify("center")
-    .bg(foregroundColor(0.06))
-    .p(20)
-    .child(frame)
+  // The handles propose a stack size: the Artboard's dashed outline previews
+  // it, and slide-window.ts applies a commit to the stack as one undo step.
+  const root = new Artboard()
+    .surfaceMargin(CARD_MARGIN)
+    .surface(surface)
+    .bindSize(size)
+    .onSurfaceResize((change) => stackResized(change))
     .bindVisible(computed(() => !playActive.get()));
+  const resizable = computed(() => state.get().resizable);
+  root.own(
+    effect(() => {
+      root.resizable(
+        resizable.get() ? { snap: STACK_SNAP, min: STACK_MIN, max: STACK_MAX } : false,
+      );
+    }),
+  );
   return {
     root,
     surface,
@@ -131,6 +148,9 @@ export function buildSlideDesignView(playActive: ReadSignal<boolean>) {
     },
     onTextEdit: (fn: (layer: SlideLayer, edit: SlideTextEdit) => void) => {
       textEdited = fn;
+    },
+    onStackResize: (fn: (change: ArtboardResize) => void) => {
+      stackResized = fn;
     },
   };
 }

@@ -1,0 +1,63 @@
+import { expect, test } from "bun:test";
+import {
+  LIBRARY_CLASSES,
+  PRELUDE_CLASS_NAMES,
+  browserLibraries,
+  controlClass,
+  wrenchClasses,
+} from "./object-model.ts";
+import { RESERVED_NAMES } from "./form-model.ts";
+
+test("every class and member is documented", () => {
+  for (const cls of wrenchClasses()) {
+    expect(cls.description.length).toBeGreaterThan(0);
+    for (const m of cls.members) expect(`${cls.name}.${m.name}:${m.description}`).not.toMatch(/:$/);
+  }
+});
+
+test("a control class lists its props, methods and events with arguments", () => {
+  const text = controlClass("textbox", "NameText");
+  const names = text.members.map((m) => `${m.kind}:${m.signature}`);
+  expect(names).toContain("property:text");
+  expect(names).toContain("method:move(left, top, width, height)");
+  expect(names).toContain("event:NameText_KeyDown(keyCode, shift)");
+  // Components have no geometry methods.
+  expect(controlClass("timer").members.some((m) => m.name === "move")).toBe(false);
+  expect(controlClass("timer").group).toBe("component");
+});
+
+test("the prelude's classes are reserved names", () => {
+  for (const name of PRELUDE_CLASS_NAMES) expect(RESERVED_NAMES.has(name)).toBe(true);
+  expect(LIBRARY_CLASSES.map((c) => c.name)).toEqual([
+    "MsgBox",
+    "InputBox",
+    "Program",
+    "Screen",
+    "Keys",
+    "Modifiers",
+    "Mouse",
+    "Color",
+    "Align",
+  ]);
+});
+
+test("the Object Browser's libraries: project, Wrench, Wren, apps", () => {
+  const libs = browserLibraries(
+    { formName: "Form1", controls: [{ name: "Go", type: "button" }] },
+    [
+      { name: "Time", members: [{ name: "sleep", kind: "method", detail: "static sleep(ms)" }] },
+      {
+        name: "Mail",
+        detail: "Mail",
+        members: [{ name: "send", kind: "method", detail: "Send a message." }],
+      },
+    ],
+    new Set(["Mail"]),
+  );
+  expect(libs.map((l) => l.id)).toEqual(["project", "wrench", "wren", "apps"]);
+  expect(libs[0]!.classes.map((c) => c.name)).toEqual(["Me", "Go"]);
+  expect(libs[2]!.classes.map((c) => c.name)).toEqual(["Time"]);
+  const send = libs[3]!.classes[0]!.members[0]!;
+  // A registry description becomes the member's description, not its signature.
+  expect([send.signature, send.description]).toEqual(["send", "Send a message."]);
+});

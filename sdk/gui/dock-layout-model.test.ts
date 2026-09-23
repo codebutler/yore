@@ -264,6 +264,22 @@ describe("close / show", () => {
     expect((nodeAt(shown.root, [1]) as DockTabs).panels).toEqual(["a", "b", "c"]);
   });
 
+  test("a whole tab group closed one by one: any member reopens where the group was", () => {
+    const value = dockLayout(
+      dockSplit("y", [dockCenter(), dockTabs(["out", "imm", "watch"])], [1, 200]),
+    );
+    const closed = ["out", "imm", "watch"].reduce((v, p) => closePanel(v, p), value);
+    expect(shape(closed)).toBe("C");
+    // "out" and "imm" were closed as tabs beside a mate that is now closed too.
+    for (const first of ["out", "imm", "watch"]) {
+      const shown = showPanel(closed, first);
+      expect(shape(shown)).toEqual({ y: ["C", first] });
+      expect((shown.root as DockSplit).sizes).toEqual([1, 200]);
+      const next = showPanel(shown, first === "out" ? "imm" : "out");
+      expect(panelsIn((next.root as DockSplit).children[1]!).length).toBe(2);
+    }
+  });
+
   test("a pixel slot beside the center comes back at its width", () => {
     const value = dockLayout(dockSplit("x", [dockCenter(), dockTabs(["a"])], [1, 333]));
     const shown = showPanel(closePanel(value, "a"), "a");

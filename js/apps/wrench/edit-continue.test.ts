@@ -2,7 +2,13 @@ import { describe, expect, test } from "bun:test";
 import { createVM } from "../../wren/index.ts";
 import { CONTROL_TYPES } from "./controls/registry.ts";
 import { planSwap, restartReason } from "./edit-continue.ts";
-import { bootSource, dispatchSource, preludeSource } from "./prelude.ts";
+import {
+  bootSource,
+  dispatchSource,
+  preludeSource,
+  runClassName,
+  runClassSource,
+} from "./prelude.ts";
 
 const LIVE = `// Hello
 class Form1 is Form {
@@ -159,6 +165,43 @@ var Greeting = "hi"
         line: 5,
       });
       expect((await click()).text).toBe("hello 1\n");
+    } finally {
+      vm.dispose();
+    }
+  });
+
+  test("a new handler reaches raise_ once the boot class is re-swapped", async () => {
+    const out: string[] = [];
+    const vm = await createVM({
+      thread: "worker",
+      stdlib: true,
+      library: preludeSource(CONTROLS, TYPES),
+      write: (text) => out.push(text),
+    });
+    try {
+      expect(await vm.interpret(FORM)).toBe(0);
+      const boot = [{ method: "Button1_Click", arity: 0 }];
+      expect(await vm.interpret(bootSource("Form1", false, boot), { library: true })).toBe(0);
+      const code = FORM.replace(
+        "\n}\nvar Greeting",
+        '\n  Button1_DblClick() {\n    System.print("double")\n  }\n}\nvar Greeting',
+      );
+      const plan = planSwap(FORM, code, "Form1");
+      if (plan.kind !== "swap") throw new Error(plan.kind);
+      expect(await vm.hotSwap(plan.source, "Form1")).toEqual({ status: "ok" });
+      const raise = 'System.print(Me.raise_("Button1_DblClick", []))';
+      out.length = 0;
+      expect(await vm.interpret(raise, { library: true })).toBe(0);
+      expect(out.join("")).toBe("null\n"); // the old table does not know it
+      const table = [...boot, { method: "Button1_DblClick", arity: 0 }];
+      expect(
+        await vm.hotSwap(runClassSource("Form1", false, table, true), runClassName("Form1"), {
+          library: true,
+        }),
+      ).toEqual({ status: "ok" });
+      out.length = 0;
+      expect(await vm.interpret(raise, { library: true })).toBe(0);
+      expect(out.join("")).toBe("double\nnull\n");
     } finally {
       vm.dispose();
     }

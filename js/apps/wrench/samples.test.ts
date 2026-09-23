@@ -28,7 +28,10 @@ function load(file: string): FormDoc {
 }
 
 /** Boot a sample the way runtime.ts does, over an in-memory property store. */
-async function run(doc: FormDoc) {
+async function run(
+  doc: FormDoc,
+  answers: { inputbox?: (string | null)[]; msgbox?: string[] } = {},
+) {
   const values = new Map<string, Record<string, PropValue>>();
   for (const c of doc.controls) values.set(c.id, { ...c.props });
   const byName = new Map(doc.controls.map((c) => [c.name, c]));
@@ -51,7 +54,11 @@ async function run(doc: FormDoc) {
       },
       "wrench.msgbox": (json) => {
         messages.push((JSON.parse(json) as { prompt: string }).prompt);
-        return "null";
+        return JSON.stringify(answers.msgbox?.shift() ?? "ok");
+      },
+      "wrench.inputbox": (json) => {
+        messages.push(`? ${(JSON.parse(json) as { prompt: string }).prompt}`);
+        return JSON.stringify(answers.inputbox?.shift() ?? null);
       },
     },
   });
@@ -59,10 +66,19 @@ async function run(doc: FormDoc) {
   expect(await vm.interpret(doc.code)).toBe(0);
   const cls = findClass(outline(doc.code), doc.form.name)!;
   const ctor = cls.members.some((m) => m.kind === "constructor" && m.name === "new");
-  expect(await vm.interpret(bootSource(doc.form.name, ctor), { library: true })).toBe(0);
-  const fire = async (object: string, event: string) => {
-    if (!handlers.has(`${object}_${event}`)) return;
-    expect(await vm.interpret(dispatchSource(object, event), { library: true })).toBe(0);
+  const boot = [...handlers.values()].map((h) => ({
+    method: h.member.name,
+    arity: h.member.params.length,
+  }));
+  expect(await vm.interpret(bootSource(doc.form.name, ctor, boot), { library: true })).toBe(0);
+  const fire = async (object: string, event: string, args: unknown[] = []) => {
+    const handler = handlers.get(`${object}_${event}`);
+    if (!handler) return;
+    expect(
+      await vm.interpret(dispatchSource(object, event, args, handler.member.params.length), {
+        library: true,
+      }),
+    ).toBe(0);
   };
   return {
     vm,
@@ -78,7 +94,16 @@ async function run(doc: FormDoc) {
 
 test("every sample parses, and its prelude and code compile", async () => {
   const files = readdirSync(DIR).filter((f) => f.endsWith(".wrench"));
-  expect(files.sort()).toEqual(["hello.wrench", "tip-calculator.wrench"]);
+  expect(files.sort()).toEqual([
+    "countdown.wrench",
+    "hello.wrench",
+    "reaction-test.wrench",
+    "stopwatch.wrench",
+    "tip-calculator.wrench",
+  ]);
+  // The gallery lists exactly the committed samples.
+  const { SAMPLES } = await import("./sample-catalog.ts");
+  expect(SAMPLES.map((s) => s.file).sort()).toEqual(files.sort());
   for (const file of files) {
     const doc = load(file);
     const sample = await run(doc);
@@ -114,6 +139,82 @@ describe("Tip Calculator", () => {
     sample.type("TipText", "text", "lots");
     await sample.fire("TipText", "Change");
     expect(sample.get("TotalLabel", "caption")).toBe("Enter a bill and a tip.");
+    expect(sample.vm.errors()).toEqual([]);
+    sample.vm.dispose();
+  });
+});
+
+describe("Stopwatch", () => {
+  test("Start arms the Timer, each tick counts a tenth, Reset zeroes", async () => {
+    const sample = await run(load("stopwatch.wrench"));
+    await sample.fire("Form", "Load");
+    expect(sample.get("StartButton", "default")).toBe(true);
+    expect(sample.get("ResetButton", "cancel")).toBe(true);
+    await sample.fire("StartButton", "Click");
+    expect(sample.get("Tick", "enabled")).toBe(true);
+    expect(sample.get("StartButton", "caption")).toBe("&Stop");
+    for (let i = 0; i < 12; i++) await sample.fire("Tick", "Timer");
+    expect(sample.get("Display", "caption")).toBe("1.2");
+    await sample.fire("StartButton", "Click");
+    expect(sample.get("Tick", "enabled")).toBe(false);
+    await sample.fire("ResetButton", "Click");
+    expect(sample.get("Display", "caption")).toBe("0.0");
+    expect(sample.vm.errors()).toEqual([]);
+    sample.vm.dispose();
+  });
+});
+
+describe("Reaction Test", () => {
+  test("mouse and key events carry their arguments", async () => {
+    const sample = await run(load("reaction-test.wrench"));
+    await sample.fire("Form", "Load");
+    // Reacting before green is too soon.
+    await sample.fire("StartButton", "Click");
+    expect(sample.get("StartButton", "enabled")).toBe(false);
+    await sample.fire("Light", "MouseDown", [1, 0, 12, 34]);
+    expect(sample.get("Result", "caption")).toBe("Too soon!");
+    // Green, then a click: the handler saw x/y.
+    await sample.fire("StartButton", "Click");
+    await sample.fire("Delay", "Timer");
+    expect(sample.get("Light", "backColor")).toBe("#00ff00");
+    await sample.fire("Light", "MouseDown", [1, 0, 12, 34]);
+    expect(String(sample.get("Result", "caption"))).toMatch(/^\d+ ms \(click at 12, 34\)$/);
+    // Green, then Space (keyCode 32) through Form_KeyDown; other keys do nothing.
+    await sample.fire("StartButton", "Click");
+    await sample.fire("Delay", "Timer");
+    await sample.fire("Form", "KeyDown", [65, 0]);
+    expect(sample.get("Light", "backColor")).toBe("#00ff00");
+    await sample.fire("Form", "KeyDown", [32, 0]);
+    expect(String(sample.get("Result", "caption"))).toMatch(/ms \(Space\)$/);
+    expect(sample.get("StartButton", "enabled")).toBe(true);
+    expect(sample.vm.errors()).toEqual([]);
+    sample.vm.dispose();
+  });
+});
+
+describe("Countdown", () => {
+  test("InputBox sets the count, the Timer counts down, MsgBox answers go again", async () => {
+    const sample = await run(load("countdown.wrench"), {
+      inputbox: ["2", "abc", null],
+      msgbox: ["yes"],
+    });
+    await sample.fire("StartButton", "Click");
+    expect(sample.get("Display", "caption")).toBe("2");
+    expect(sample.get("Tick", "enabled")).toBe(true);
+    await sample.fire("Tick", "Timer");
+    expect(sample.get("Display", "caption")).toBe("1");
+    // Time's up → MsgBox (answered Yes) → asks again (answered "abc") → warns.
+    await sample.fire("Tick", "Timer");
+    expect(sample.get("Tick", "enabled")).toBe(false);
+    expect(sample.messages).toEqual([
+      "? How many seconds?",
+      "Time's up! Again?",
+      "? How many seconds?",
+      '"abc" is not a number of seconds.',
+    ]);
+    // Cancel (null) does nothing.
+    await sample.fire("StartButton", "Click");
+    expect(sample.get("Tick", "enabled")).toBe(false);
     expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
   });

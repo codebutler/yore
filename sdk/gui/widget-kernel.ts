@@ -4,7 +4,7 @@
 // ordering live here. This module has no DOM imports and no renderer-shaped
 // string protocol.
 
-import { perfPhase } from "../platform/perf-debug.ts";
+import { flagLog, perfPhase } from "../platform/perf-debug.ts";
 import type { UiEnvironment } from "../platform/ui-environment.ts";
 import type { KeyInput } from "../platform/keyboard.ts";
 import { keyDbg, tabDbg } from "../platform/tab-routing-debug.ts";
@@ -132,6 +132,9 @@ export type {
   FileDragSource,
   FileDropTarget,
 } from "../platform/renderer/types.ts";
+
+// Shared with the Tree's selection trace (sdk/gui/widgets/tree.ts).
+const SELECT_DEBUG = "yore.tree.selectDebug";
 
 export type WidgetLifecycle = "detached" | "mounted" | "disposed";
 
@@ -1546,6 +1549,15 @@ export class WidgetNode {
     if (this._root?.updateSliderState(this, area, changes)) return this;
     if (this._root?.updateCheckState(this, area, changes)) return this;
     merge(this.state[area], changes);
+    if (area === "semantics" && "selected" in changes)
+      flagLog(
+        SELECT_DEBUG,
+        "tree-select",
+        "queue selected",
+        this.id,
+        changes.selected,
+        this._root ? "mounted" : "no root",
+      );
     this._root?.queue({ type: area, id: this.id, changes } as RenderPatch);
     this._root?.checkEligibilityChanged(this, area, changes);
     return this;
@@ -1659,11 +1671,7 @@ export class WidgetNode {
   }
 
   #queueChildren(reconcileChecks = true): void {
-    this._root?.queue({
-      type: "children",
-      id: this.id,
-      children: this.childNodes.map((child) => child.snapshot()),
-    });
+    this._root?.queueChildren(this);
     if (reconcileChecks) {
       this._root?.updateCheckMembership();
       this._root?.updateSliderMembership();
@@ -1673,6 +1681,7 @@ export class WidgetNode {
 
 class MountedRoot<TTarget, TTree> implements RootKeyRoute {
   static readonly MAX_FLUSH_GENERATIONS = 100;
+  #childrenSources = new Map<WidgetId, WidgetNode>();
   #tree!: TTree;
   #started = false;
   #stopped = false;
@@ -2676,9 +2685,25 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         });
   }
 
+  /** Queue `parent`'s child list. The snapshots are taken again at flush:
+   *  a renderer re-applies every child's state from them, and one captured
+   *  now would undo a state write made later in the same batch whose patch
+   *  was coalesced into an earlier slot (a Tree row's `selected`, set by an
+   *  effect that runs after the rows were re-parented). */
+  queueChildren(parent: WidgetNode): void {
+    if (this.#stopped) return;
+    this.#childrenSources.set(parent.id, parent);
+    this.queue({
+      type: "children",
+      id: parent.id,
+      children: parent.childNodes.map((child) => child.snapshot()),
+    });
+  }
+
   queue(patch: RenderPatch): void {
     if (this.#stopped) return;
     if (patch.type === "dispose") {
+      this.#childrenSources.delete(patch.id);
       this.#buttonStates.delete(patch.id);
       this.#buttonKeyOperations.delete(patch.id);
       for (const key of this.#coalesced.keys()) {
@@ -2749,12 +2774,32 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         }
         const coalesced = this.#coalesced;
         const ordered = this.#ordered;
+        for (const [key, patch] of coalesced) {
+          if (patch.type !== "children") continue;
+          const parent = this.#childrenSources.get(patch.id);
+          this.#childrenSources.delete(patch.id);
+          // A parent that has since left this root keeps what it queued.
+          if (!parent || parent._root !== this || parent.lifecycle === "disposed") continue;
+          coalesced.set(key, {
+            type: "children",
+            id: patch.id,
+            children: parent.childNodes.map((child) => child.snapshot()),
+          });
+        }
         this.#coalesced = new Map();
         this.#ordered = [];
         // The detached batch is handed to the renderer exactly once. If apply
         // throws, it may be partially realized and is deliberately not replayed;
         // independently queued reentrant work remains in the fresh queues.
-        this.renderer.apply(this.#tree, [...coalesced.values(), ...ordered]);
+        const batch = [...coalesced.values(), ...ordered];
+        const selected = batch.flatMap((patch) =>
+          patch.type === "semantics" && "selected" in patch.changes
+            ? [`${patch.id}=${patch.changes.selected}`]
+            : [],
+        );
+        if (selected.length)
+          flagLog(SELECT_DEBUG, "tree-select", "apply batch", selected.join(" "));
+        this.renderer.apply(this.#tree, batch);
       }
     } finally {
       this.#flushing = false;

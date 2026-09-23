@@ -29,6 +29,34 @@ const sharedCheckExecutor = {
 } as const;
 
 describe("widget kernel", () => {
+  test("a children patch realizes the children as they are at flush, not when it was queued", () => {
+    // A renderer re-applies every child's state from a children snapshot, so a
+    // snapshot taken before a later state write would undo that write when a
+    // child's earlier-queued state patch is applied first (Tree rows written
+    // from an app effect showed the previous selection).
+    const renderer = new RecordingRenderer();
+    const parent = new WidgetNode("column");
+    const child = new WidgetNode("row");
+    parent.append(child).mount(renderer, "window");
+    renderer.batches.length = 0;
+    child.semantics({ label: "row" });
+    parent.replaceChildren([child]);
+    child.semantics({ selected: true });
+    parent.flush();
+    const realized = new Map<WidgetId, boolean | undefined>();
+    const realize = (snapshot: RenderSnapshot): void => {
+      realized.set(snapshot.id, snapshot.state.semantics.selected);
+      for (const next of snapshot.children) realize(next);
+    };
+    for (const batch of renderer.batches)
+      for (const patch of batch) {
+        if (patch.type === "semantics" && "selected" in patch.changes)
+          realized.set(patch.id, patch.changes.selected);
+        if (patch.type === "children") for (const next of patch.children) realize(next);
+      }
+    expect(realized.get(child.id)).toBe(true);
+  });
+
   test("Grid auto-fill admission is atomic before detached or mounted layout mutation", () => {
     const root = new WidgetNode("column").layout({
       mode: "grid",

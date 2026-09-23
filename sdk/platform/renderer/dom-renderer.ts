@@ -1,4 +1,4 @@
-import { perfPhase } from "../perf-debug.ts";
+import { flagLog, perfPhase } from "../perf-debug.ts";
 import { PROGRESS_DEFAULTS, PROGRESS_INDETERMINATE_RECIPE } from "./progress-defaults.ts";
 import type { UiEnvironmentServices } from "../ui-environment.ts";
 import { cssCursor } from "./css-cursor.ts";
@@ -2935,7 +2935,18 @@ function applySemantics(
   if ("expanded" in changes) setAttribute(element, "aria-expanded", changes.expanded?.toString());
   if ("pressed" in changes) setAttribute(element, "aria-pressed", changes.pressed?.toString());
   if ("checked" in changes) setAttribute(element, "aria-checked", changes.checked?.toString());
-  if ("selected" in changes) setAttribute(element, "aria-selected", changes.selected?.toString());
+  if ("selected" in changes) {
+    flagLog(
+      "yore.tree.selectDebug",
+      "tree-select",
+      "write aria-selected",
+      element.getAttribute("aria-label"),
+      changes.selected,
+    );
+    setAttribute(element, "aria-selected", changes.selected?.toString());
+  }
+  if ("multiselectable" in changes)
+    setAttribute(element, "aria-multiselectable", changes.multiselectable?.toString());
   if ("current" in changes) setAttribute(element, "aria-current", changes.current?.toString());
   if ("hidden" in changes) setAttribute(element, "aria-hidden", changes.hidden?.toString());
   if ("live" in changes) setAttribute(element, "aria-live", changes.live);

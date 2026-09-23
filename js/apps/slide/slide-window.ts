@@ -34,6 +34,7 @@ import {
   duplicateCard as modelDuplicateCard,
   newObject,
   parseStack,
+  resizeStack,
   serializeStack,
   TRANSITIONS,
 } from "./model.ts";
@@ -164,6 +165,66 @@ function recordBody(stack: SlideStack) {
   return { type: "slide", creator: "slide", body: serializeStack(stack) };
 }
 
+/** Card-label menu. Navigation stays available to a read-only peer. Assigning
+ *  a background and changing the entering transition write the shared deck, so
+ *  those rows are disabled and their actions no-op while `editable` is false
+ *  — including a session that drops after the menu has already opened. */
+export function jumpMenuItems(
+  stack: SlideStack,
+  editable: () => boolean,
+  commands: {
+    goto: (index: number) => void;
+    assignBackground: (bgId: string) => void;
+    setTransition: (id: string) => void;
+  },
+): MenuItem[] {
+  const items: MenuItem[] = stack.cards.map((card, index) => {
+    const firstText = card.objects.find((object) => object.kind === "text" && object.content);
+    const hint = firstText ? ` — ${truncate(firstText.content!, 30)}` : "";
+    return {
+      label: `Card ${index + 1}${hint}`,
+      indicator: "radio" as const,
+      current: index === stack.current,
+      action: () => commands.goto(index),
+    };
+  });
+  if (stack.backgrounds.length > 1) {
+    const currentCard = stack.cards[stack.current];
+    const backgroundItems: MenuItem[] = stack.backgrounds.map((background, index) => {
+      const count = stack.cards.filter((card) => card.bgId === background.id).length;
+      return {
+        label: `Background ${index + 1} (${count} card${count === 1 ? "" : "s"})`,
+        indicator: "radio" as const,
+        current: background.id === currentCard?.bgId,
+        disabled: !editable(),
+        action: () => {
+          if (!editable()) return;
+          commands.assignBackground(background.id);
+        },
+      };
+    });
+    items.push({ separator: true });
+    items.push({ label: `Background of Card ${stack.current + 1}`, items: backgroundItems });
+  }
+  const currentCard = stack.cards[stack.current];
+  const transitionItems: MenuItem[] = TRANSITIONS.map((transition) => ({
+    label: transition.label,
+    indicator: "radio" as const,
+    current: (currentCard?.transition || "none") === transition.id,
+    disabled: !editable(),
+    action: () => {
+      if (!editable()) return;
+      commands.setTransition(transition.id);
+    },
+  }));
+  items.push({ separator: true });
+  items.push({
+    label: `Transition entering Card ${stack.current + 1}`,
+    items: transitionItems,
+  });
+  return items;
+}
+
 export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
   const author = entry.view.author;
   const itemsOf = createSlideItemsOf();
@@ -256,6 +317,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
           | "fill",
         paintColor,
         paintSize,
+        resizable: authorEditable,
       });
     }
     entry.view.setActiveTool(tool);
@@ -507,6 +569,19 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       if (finishingStroke) return;
       changed();
     });
+    // Stack Info ▸ Resize, on the Artboard's handles. The dashed outline is
+    // the preview; the status bar reads the proposed size out while a drag
+    // runs. A commit is one undo step and reaches YoreLink peers through the
+    // stack's meta; objects keep their coordinates and clip at the new edge.
+    author.onStackResize((change) => {
+      entry.view.setSizeReadout(
+        change.phase === "preview" ? `${change.width} × ${change.height}` : null,
+      );
+      if (change.phase !== "commit" || !authorEditable || !entry.stack || entry.playState) return;
+      endTextEdit();
+      endPainting();
+      if (resizeStack(entry.stack, change.width, change.height)) changed();
+    });
   }
 
   async function insertImage(layer: SlideLayer, x: number, y: number): Promise<void> {
@@ -571,53 +646,23 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
   function openJumpMenu(bounds: { left: number; bottom: number }): void {
     const stack = entry.stack;
     if (!stack) return;
-    const items: MenuItem[] = stack.cards.map((card, index) => {
-      const firstText = card.objects.find((object) => object.kind === "text" && object.content);
-      const hint = firstText ? ` — ${truncate(firstText.content!, 30)}` : "";
-      return {
-        label: `Card ${index + 1}${hint}`,
-        indicator: "radio" as const,
-        current: index === stack.current,
-        action: () => gotoCard(index),
-      };
-    });
-    if (stack.backgrounds.length > 1) {
-      const currentCard = stack.cards[stack.current];
-      const backgroundItems: MenuItem[] = stack.backgrounds.map((background, index) => {
-        const count = stack.cards.filter((card) => card.bgId === background.id).length;
-        return {
-          label: `Background ${index + 1} (${count} card${count === 1 ? "" : "s"})`,
-          indicator: "radio" as const,
-          current: background.id === currentCard.bgId,
-          action: () => {
-            assignBg(stack, stack.current, background.id);
-            gotoCard(stack.current);
-          },
-        };
-      });
-      items.push({ separator: true });
-      items.push({ label: `Background of Card ${stack.current + 1}`, items: backgroundItems });
-    }
     const currentCard = stack.cards[stack.current];
-    const transitionItems: MenuItem[] = TRANSITIONS.map((transition) => ({
-      label: transition.label,
-      indicator: "radio" as const,
-      current: (currentCard.transition || "none") === transition.id,
-      action: () => {
-        currentCard.transition = transition.id;
-        scheduleSave();
-      },
-    }));
-    items.push({ separator: true });
-    items.push({
-      label: `Transition entering Card ${stack.current + 1}`,
-      items: transitionItems,
-    });
     openMenu(
       {
         x: bounds.left,
         y: bounds.bottom,
-        items,
+        items: jumpMenuItems(stack, () => authorEditable, {
+          goto: (index) => gotoCard(index),
+          assignBackground: (bgId) => {
+            assignBg(stack, stack.current, bgId);
+            gotoCard(stack.current);
+          },
+          setTransition: (id) => {
+            if (!currentCard) return;
+            currentCard.transition = id;
+            scheduleSave();
+          },
+        }),
       },
       desktopEnvironment(),
     );

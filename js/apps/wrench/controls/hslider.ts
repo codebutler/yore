@@ -6,6 +6,7 @@ import { appearance } from "./appearance.ts";
 import { controlInstance } from "./instance.ts";
 import {
   COMMON_PROPS,
+  INPUT_EVENTS,
   commonDefaults,
   numberSpec,
   type ControlType,
@@ -45,9 +46,15 @@ export const hslider: ControlType = {
   minSize: { width: 30, height: 14 },
   props: [...COMMON_PROPS, ...SLIDER_PROPS],
   events: [
-    { name: "Change", params: [] },
-    { name: "Scroll", params: [] },
+    {
+      name: "Change",
+      params: [],
+      description: "The value settled (a drag released, a key pressed, or Value set in code).",
+    },
+    { name: "Scroll", params: [], description: "The thumb is being dragged." },
+    ...INPUT_EVENTS,
   ],
+  firesOnSet: [{ prop: "value", event: "Change" }],
   visual: true,
   defaultProps: (name) => ({
     ...commonDefaults(name),

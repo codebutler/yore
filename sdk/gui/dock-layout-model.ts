@@ -604,15 +604,67 @@ export function closePanel(value: DockLayoutValue, panel: string): DockLayoutVal
   });
 }
 
-/** Dock `panel` (currently out of the tree) where it last sat; failing that
- *  where the default layout puts it; failing that on the right edge. */
+/** Where `panel` last sat, then — when that was a tab beside a panel that is
+ *  itself out of the tree — where THAT panel last sat, and so on. Closing a
+ *  whole tab group one panel at a time leaves every anchor but the last
+ *  pointing at a closed neighbour; following the chain reopens any of them
+ *  where the group was. */
+function anchorChain(value: DockLayoutValue, panel: string): DockAnchor[] {
+  const out: DockAnchor[] = [];
+  const seen = new Set([panel]);
+  let anchor: DockAnchor | undefined = value.lastPosition[panel];
+  while (anchor) {
+    out.push(anchor);
+    if (anchor.kind !== "tab" || seen.has(anchor.beside)) break;
+    seen.add(anchor.beside);
+    anchor = value.lastPosition[anchor.beside];
+  }
+  return out;
+}
+
+/** The panels that shared `panel`'s tab group when they were closed: its
+ *  component over tab anchors (either direction) in `lastPosition`,
+ *  `panel` excluded. */
+function tabMates(value: DockLayoutValue, panel: string): string[] {
+  const edges = new Map<string, Set<string>>();
+  const link = (a: string, b: string) => {
+    if (!edges.has(a)) edges.set(a, new Set());
+    edges.get(a)!.add(b);
+  };
+  for (const [id, anchor] of Object.entries(value.lastPosition))
+    if (anchor.kind === "tab") {
+      link(id, anchor.beside);
+      link(anchor.beside, id);
+    }
+  const seen = new Set([panel]);
+  const queue = [panel];
+  while (queue.length)
+    for (const next of edges.get(queue.shift()!) ?? [])
+      if (!seen.has(next)) {
+        seen.add(next);
+        queue.push(next);
+      }
+  seen.delete(panel);
+  return [...seen];
+}
+
+/** Dock `panel` (currently out of the tree) where it last sat (following a
+ *  closed tab-mate's own anchor); failing that where the default layout puts
+ *  it; failing that on the right edge. */
 function redock(
   value: DockLayoutValue,
   panel: string,
   defaultLayout: DockLayoutValue | undefined,
 ): DockLayoutValue {
+  // Its own anchor first (the exact tab index); then a tab-mate that is
+  // already back (join its group); then the chain of closed mates' anchors.
+  const mates = tabMates(value, panel);
+  const mate = mates.find((id) => pathOfPanel(value.root, id)) ?? null;
+  const [own, ...chain] = anchorChain(value, panel);
   const anchors = [
-    value.lastPosition[panel],
+    own,
+    ...(mate ? [{ kind: "tab" as const, beside: mate, index: Number.MAX_SAFE_INTEGER }] : []),
+    ...chain,
     defaultLayout ? anchorOf(defaultLayout.root, panel) : null,
   ];
   let root: DockTree | null = null;
@@ -621,13 +673,22 @@ function redock(
     if (root) break;
   }
   root ??= insertBeside(value.root, [], "right", dockTabs([panel]), {});
+  // Its closed tab-mates now reopen beside it: the anchors that tied them to
+  // this panel's old place are gone with it.
+  let lastPosition = forget(value.lastPosition, panel);
+  for (const id of mates)
+    if (value.hidden.includes(id))
+      lastPosition = {
+        ...lastPosition,
+        [id]: { kind: "tab", beside: panel, index: Number.MAX_SAFE_INTEGER },
+      };
   return normalize({
     ...value,
     root,
     hidden: value.hidden.filter((id) => id !== panel),
     autoHide: unstrip(value, panel),
     floating: unfloat(value, panel),
-    lastPosition: forget(value.lastPosition, panel),
+    lastPosition,
   });
 }
 

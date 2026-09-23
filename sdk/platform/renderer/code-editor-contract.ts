@@ -19,6 +19,8 @@ export interface CodeEditorCompletionMember {
   readonly name: string;
   readonly kind: "property" | "method" | "event";
   readonly detail?: string;
+  /** Documentation shown beside the list while this row is highlighted. */
+  readonly info?: string;
 }
 
 /** A top-level completable name — what an editor offers on a bare word. */
@@ -26,6 +28,8 @@ export interface CodeEditorCompletionSymbol {
   readonly name: string;
   readonly kind: "object" | "class" | "function";
   readonly detail?: string;
+  /** Documentation shown beside the list while this row is highlighted. */
+  readonly info?: string;
   readonly members: readonly CodeEditorCompletionMember[];
 }
 
@@ -91,6 +95,13 @@ export type CodeEditorAction =
   /** Put the caret at a 1-based line/column (clamped) and scroll it into
    *  view. Applied once the editor exists if it has not mounted yet. */
   | { readonly type: "set-selection"; readonly line: number; readonly col: number }
+  /** Bookmarks live with the editor's text and follow its edits; replacing
+   *  the whole document clears them. */
+  | { readonly type: "toggle-bookmark" }
+  | { readonly type: "next-bookmark" }
+  | { readonly type: "previous-bookmark" }
+  | { readonly type: "clear-bookmarks" }
+  | { readonly type: "count-bookmarks" }
   | { readonly type: "open-search" }
   | { readonly type: "find-next" }
   | { readonly type: "find-previous" };
@@ -98,4 +109,5 @@ export type CodeEditorAction =
 export type CodeEditorResult =
   | { readonly type: "string"; readonly value: string }
   | { readonly type: "boolean"; readonly value: boolean }
+  | { readonly type: "number"; readonly value: number }
   | { readonly type: "selection"; readonly value: CodeEditorSelection };

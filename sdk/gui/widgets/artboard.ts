@@ -187,8 +187,11 @@ export class Artboard extends Box {
     return { width: left + size.width + right, height: top + size.height + bottom };
   }
 
-  /** Show resize handles; `false` removes them. */
+  /** Show resize handles; `false` removes them. An in-progress drag is
+   *  cancelled first: disposing the handle mid-gesture would leave the drag
+   *  set, and every handle created afterwards would ignore pointer-down. */
   resizable(options: ArtboardResizeOptions | false = {}): this {
+    this.#cancelDrag();
     for (const { widget } of this.#handles.splice(0)) widget.dispose();
     if (options === false) return this;
     this.#resize = { ...options, snap: Math.max(1, options.snap ?? 1) };
@@ -238,6 +241,17 @@ export class Artboard extends Box {
     const { snap, min, max } = this.#resize;
     const snapped = Math.round(value / snap) * snap;
     return Math.max(axis(min, key, 1), Math.min(axis(max, key, Infinity), snapped));
+  }
+
+  /** Drop a gesture whose handle is about to go away. Same report as a lost
+   *  pointer: the size the drag started from, phase `cancel`. */
+  #cancelDrag(): void {
+    const drag = this.#drag;
+    if (!drag) return;
+    this.#drag = null;
+    this.#outline.setHidden(true);
+    for (const handle of this.#handles) handle.widget.opacity(0);
+    this.#onResize?.({ width: drag.start.width, height: drag.start.height, phase: "cancel" });
   }
 
   #wire(edge: ArtboardEdge, widget: Box): void {

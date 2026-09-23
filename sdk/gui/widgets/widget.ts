@@ -52,6 +52,22 @@ export type PointerPressSample = PointerSample &
     preventDefault(): void;
     consume(): void;
   };
+/** One key stroke on this widget or a descendant, as values: which key,
+ *  its legacy numeric code (0 when the platform has none), and the
+ *  modifiers held. `inText` is true while a text field has the input. */
+export interface KeyStrokeSample {
+  readonly kind: "down" | "up";
+  readonly key: string;
+  readonly code: string;
+  readonly keyCode: number;
+  readonly repeat: boolean;
+  readonly composing: boolean;
+  readonly inText: boolean;
+  readonly shift: boolean;
+  readonly ctrl: boolean;
+  readonly alt: boolean;
+  readonly meta: boolean;
+}
 export type WheelSample = Extract<WidgetEvent, { type: "wheel" }>;
 export type ResizeSample = Extract<WidgetEvent, { type: "resize" }>;
 export type DragSample = Extract<WidgetEvent, { type: "drag" }>;
@@ -1612,6 +1628,31 @@ export class Widget extends WidgetNode {
 
   onPointer(handler: (sample: PointerSample) => WidgetEventResponse | void): this {
     return this.onPointerEvent(handler);
+  }
+
+  /** Key strokes on this widget or anything inside it (keys bubble from the
+   *  focused widget), as immutable values. Return a response to consume. */
+  onKeyStroke(handler: (sample: KeyStrokeSample) => WidgetEventResponse | void): this {
+    return this.onKeyEvent((event) =>
+      handler({
+        kind: event.kind,
+        key: event.key,
+        code: event.code,
+        keyCode: event.keyCode ?? 0,
+        repeat: event.repeat,
+        composing: event.composing,
+        inText: event.inText ?? false,
+        shift: event.modifiers.shift,
+        ctrl: event.modifiers.ctrl,
+        alt: event.modifiers.alt,
+        meta: event.modifiers.meta,
+      }),
+    );
+  }
+
+  /** Focus entering (true) or leaving (false) this widget or a descendant. */
+  onFocusChange(handler: (focused: boolean) => void): this {
+    return this.onFocusEvent((event) => handler(event.focused));
   }
 
   /** Report entry and exit without exposing the renderer's native event. */

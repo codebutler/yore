@@ -26,9 +26,9 @@ const evaluate = (fn, ...args) =>
   ab("eval", `(${fn.toString()})(...${JSON.stringify(args)})`).result;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function until(what, fn, ...args) {
-  for (let i = 0; i < 60; i++) {
-    const value = evaluate(fn, ...args);
+async function until(what, fn, ms = 15000) {
+  for (let i = 0; i < ms / 250; i++) {
+    const value = evaluate(fn);
     if (value) return value;
     await sleep(250);
   }
@@ -132,6 +132,9 @@ async function click(label) {
 }
 
 const results = [];
+// Page-side copies of the text probes, for the inline waits below (an
+// evaluated function cannot see this script's own functions).
+ab("eval", `window.__smokeRunText = ${runText}; window.__smokeDialogText = ${dialogText}; true`);
 
 await start("hello.wrench");
 evaluate(focusField, 0);
@@ -154,6 +157,55 @@ ab("keyboard", "type", "20");
 await click("Calculate");
 assert.match(evaluate(runText), /Total: \$120\.00/, "Calculate recomputes");
 results.push("tip-calculator: $46.00 on load, $115.00 on change, $120.00 on Calculate");
+
+await start("stopwatch.wrench");
+ab("press", "Enter"); // the Default button: Start
+await sleep(1500);
+const ticked = evaluate(runText);
+assert.match(ticked, /\b[1-9]\.\d\b|\b0\.[1-9]\b/, `the Timer ticks: ${ticked}`);
+ab("press", "Escape"); // the Cancel button: Reset — and Start again is Stop
+await sleep(400);
+results.push("stopwatch: Enter (Default) starts the Timer, it ticks, Escape (Cancel) resets");
+
+await start("reaction-test.wrench");
+ab("press", "Alt+s"); // the & access key on &Start
+await until("green", () => /Now!/.test(window.__smokeRunText()));
+const light = evaluate(() => {
+  const win = document.querySelector('.yore-window[name^="wrench-run"]');
+  const hits = [];
+  const walk = (node) => {
+    for (const child of node.children ?? []) {
+      if ((child.textContent ?? "").trim().startsWith("Now!") && child.children.length === 0)
+        hits.push(child);
+      walk(child);
+      if (child.shadowRoot) walk(child.shadowRoot);
+    }
+  };
+  walk(win);
+  const r = hits[0].getBoundingClientRect();
+  return [Math.round(r.left + 5), Math.round(r.top + 5)];
+});
+ab("mouse", "move", String(light[0]), String(light[1]));
+ab("mouse", "down");
+ab("mouse", "up");
+await until("a result", () => /ms \(click at \d+, \d+\)/.test(window.__smokeRunText()));
+results.push("reaction-test: Alt+S starts, MouseDown(button, shift, x, y) times the click");
+
+await start("countdown.wrench");
+ab("press", "Enter");
+await until("the InputBox sheet", () => /How many seconds/.test(window.__smokeDialogText()));
+ab("press", "Backspace");
+ab("keyboard", "type", "1");
+ab("press", "Enter");
+await until("time's up", () => /Time's up/.test(window.__smokeDialogText()), 8000);
+ab("press", "Escape"); // No
+await sleep(500);
+assert.equal(
+  evaluate(() => !!document.querySelector(".yore-dialog")),
+  false,
+  "No closes it",
+);
+results.push("countdown: InputBox → Timer counts down → MsgBox Yes/No");
 
 evaluate(killWrench);
 for (const line of results) console.log(`PASS ${line}`);

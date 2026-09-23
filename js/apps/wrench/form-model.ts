@@ -9,7 +9,7 @@
 //               "borderStyle": "sizable", "controlBox": true, "minButton": true,
 //               "maxButton": true, "backColor": null, "locked": false },
 //     "controls": [ { "id", "type", "name", "x", "y", "width", "height",
-//                     "tabIndex", "props": { … } } ],
+//                     "tabIndex", "locked"?, "hidden"?, "props": { … } } ],
 //     "code": "class Form1 is Form {\n}\n" }
 //
 // Every edit operation is `(doc, …) => doc`: the result is a new document, but
@@ -17,6 +17,7 @@
 // store can hand identity-retained rows to `each()` / `DesignSurface`.
 
 import { controlType, CONTROL_TYPES } from "./controls/registry.ts";
+import { PRELUDE_CLASS_NAMES } from "./object-model.ts";
 
 /** 2: frame fields (borderStyle, controlBox, minButton, maxButton). 1 is still
  *  read: it carried `resizable` instead, and an older Wrench would treat a
@@ -79,6 +80,12 @@ export interface ControlSpec {
   readonly width: number;
   readonly height: number;
   readonly tabIndex: number;
+  /** Design time only: the designer will not move or resize this control
+   *  (the Outline's per-row lock; Format ▸ Lock Controls locks them all). */
+  readonly locked?: boolean;
+  /** Design time only: not drawn on the designer and not selectable there
+   *  (the Outline's eye). The run-time `visible` property is separate. */
+  readonly hidden?: boolean;
   readonly props: Readonly<Record<string, PropValue>>;
 }
 
@@ -139,19 +146,18 @@ export function nextName(type: string, controls: readonly ControlSpec[]): string
   }
 }
 
+const NO_NAMES: ReadonlySet<string> = new Set();
+
 /** Names code already uses at run time: the prelude's classes (every control
  *  type's plain name, `Form`, `Control`, the VB dialogs), `Me`, and the Wren
  *  core and stdlib classes. A control or form named one of these would
  *  collide with that declaration when the form runs. */
 export const RESERVED_NAMES: ReadonlySet<string> = new Set([
   ...CONTROL_TYPES.map((t) => t.label),
-  "Form",
-  "Control",
+  ...PRELUDE_CLASS_NAMES,
   "FormObject",
   "WrenchHost_",
   "Me",
-  "MsgBox",
-  "InputBox",
   // Wren core
   "Bool",
   "Class",
@@ -197,10 +203,13 @@ export function validateName(
   controls: readonly ControlSpec[],
   selfId: string | null = null,
   formName: string | null = null,
+  reserved: ReadonlySet<string> = NO_NAMES,
 ): string | null {
   if (!NAME_RE.test(name))
     return "Names start with a capital letter and use only letters, digits, and underscores.";
   if (RESERVED_NAMES.has(name)) return `${name} is already a name in Wren code.`;
+  if (reserved.has(name))
+    return `${name} is the scripting class of an app (${name}.<verb>), so code could not reach a control by that name.`;
   if (formName !== null && name === formName) return `${name} is the form's name.`;
   if (controls.some((c) => c.name === name && c.id !== selfId))
     return `There is already a control named ${name}.`;
@@ -208,15 +217,24 @@ export function validateName(
 }
 
 /** Rename the form (its class in code follows through the store). */
-export function renameForm(doc: FormDoc, name: string): FormDoc {
+export function renameForm(
+  doc: FormDoc,
+  name: string,
+  reserved: ReadonlySet<string> = NO_NAMES,
+): FormDoc {
   if (name === doc.form.name) return doc;
-  const reason = validateName(name, doc.controls);
+  const reason = validateName(name, doc.controls, null, null, reserved);
   if (reason) throw new Error(reason);
   return { ...doc, form: { ...doc.form, name } };
 }
 
-export function renameControl(doc: FormDoc, id: string, name: string): FormDoc {
-  const reason = validateName(name, doc.controls, id, doc.form.name);
+export function renameControl(
+  doc: FormDoc,
+  id: string,
+  name: string,
+  reserved: ReadonlySet<string> = NO_NAMES,
+): FormDoc {
+  const reason = validateName(name, doc.controls, id, doc.form.name, reserved);
   if (reason) throw new Error(reason);
   return mapControl(doc, id, (c) => (c.name === name ? c : { ...c, name }));
 }
@@ -245,6 +263,34 @@ function mapControl(doc: FormDoc, id: string, fn: (c: ControlSpec) => ControlSpe
     return next;
   });
   return changed ? { ...doc, controls } : doc;
+}
+
+/** The controls in Tab order (TabIndex, then z-order for ties). */
+export function tabOrder(doc: FormDoc): ControlSpec[] {
+  return doc.controls
+    .map((c, z) => ({ c, z }))
+    .sort((a, b) => a.c.tabIndex - b.c.tabIndex || a.z - b.z)
+    .map(({ c }) => c);
+}
+
+/** Give one control a place in the Tab order and renumber every control
+ *  0…n-1 around it, as VB6 does when TabIndex is set. Components (Timer)
+ *  take part too: VB6 numbers them, and the runtime skips what cannot take
+ *  the focus. */
+export function setTabIndex(doc: FormDoc, id: string, index: number): FormDoc {
+  const ordered = tabOrder(doc);
+  const at = ordered.findIndex((c) => c.id === id);
+  if (at < 0) return doc;
+  const [moved] = ordered.splice(at, 1);
+  ordered.splice(Math.max(0, Math.min(Math.round(index), ordered.length)), 0, moved!);
+  const next = new Map(ordered.map((c, i) => [c.id, i]));
+  if (doc.controls.every((c) => c.tabIndex === next.get(c.id))) return doc;
+  return {
+    ...doc,
+    controls: doc.controls.map((c) =>
+      c.tabIndex === next.get(c.id) ? c : { ...c, tabIndex: next.get(c.id)! },
+    ),
+  };
 }
 
 export function controlById(doc: FormDoc, id: string): ControlSpec | undefined {
@@ -370,23 +416,87 @@ export function setCode(doc: FormDoc, code: string): FormDoc {
 // Array order is z-order (last = frontmost). TabIndex is independent of it,
 // as in VB6, so neither operation touches it.
 
-function reorder(doc: FormDoc, ids: readonly string[], front: boolean): FormDoc {
+/** Moves the controls so they sit at `index` in the stack of the controls
+ *  that are NOT moving, keeping their relative order. Out-of-range indexes
+ *  clamp to the bottom (0) or top (the rest's length). */
+export function placeInStack(doc: FormDoc, ids: readonly string[], index: number): FormDoc {
   const wanted = new Set(ids);
   const moving = doc.controls.filter((c) => wanted.has(c.id));
   if (!moving.length) return doc;
   const rest = doc.controls.filter((c) => !wanted.has(c.id));
-  const controls = front ? [...rest, ...moving] : [...moving, ...rest];
+  const at = Math.max(0, Math.min(rest.length, Math.trunc(index)));
+  const controls = [...rest.slice(0, at), ...moving, ...rest.slice(at)];
   return controls.every((c, i) => c === doc.controls[i]) ? doc : { ...doc, controls };
 }
 
 /** Moves the controls to the top of the stack, keeping their relative order. */
 export function bringToFront(doc: FormDoc, ids: readonly string[]): FormDoc {
-  return reorder(doc, ids, true);
+  return placeInStack(doc, ids, doc.controls.length);
 }
 
 /** Moves the controls to the bottom of the stack, keeping their relative order. */
 export function sendToBack(doc: FormDoc, ids: readonly string[]): FormDoc {
-  return reorder(doc, ids, false);
+  return placeInStack(doc, ids, 0);
+}
+
+// ── Design-time flags (the Outline's lock and eye) ────────────────────────
+
+export type DesignFlag = "locked" | "hidden";
+
+export function setDesignFlag(doc: FormDoc, id: string, flag: DesignFlag, on: boolean): FormDoc {
+  return mapControl(doc, id, (c) => {
+    if ((c[flag] === true) === on) return c;
+    const { [flag]: _was, ...rest } = c;
+    return on ? { ...rest, [flag]: true } : rest;
+  });
+}
+
+/** Whether the designer may move or resize the control. */
+export function isLocked(doc: FormDoc, control: ControlSpec): boolean {
+  return doc.form.locked || control.locked === true;
+}
+
+// ── Outline ───────────────────────────────────────────────────────────────
+
+export interface OutlineEntry {
+  readonly control: ControlSpec;
+  readonly children: readonly OutlineEntry[];
+}
+
+/** The form's controls as a tree, each level in z-order (bottom first,
+ *  topmost last — the array's order, so a row's index is its stack
+ *  position). `parentOf` names a control's container; a missing or unknown
+ *  parent, or one that would make a cycle, puts the control at the top
+ *  level. Every control appears exactly once. */
+export function outlineTree(
+  controls: readonly ControlSpec[],
+  parentOf: (control: ControlSpec) => string | null = () => null,
+): OutlineEntry[] {
+  const byId = new Map(controls.map((c) => [c.id, c]));
+  const parent = new Map<string, string | null>();
+  for (const control of controls) {
+    let up = parentOf(control);
+    if (up !== null && (!byId.has(up) || up === control.id)) up = null;
+    parent.set(control.id, up);
+  }
+  // A cycle (A in B, B in A) has no root: lift the first member it reaches.
+  for (const control of controls) {
+    const seen = new Set<string>([control.id]);
+    let cursor = parent.get(control.id) ?? null;
+    while (cursor !== null) {
+      if (seen.has(cursor)) {
+        parent.set(control.id, null);
+        break;
+      }
+      seen.add(cursor);
+      cursor = parent.get(cursor) ?? null;
+    }
+  }
+  const build = (container: string | null): OutlineEntry[] =>
+    controls
+      .filter((c) => parent.get(c.id) === container)
+      .map((control) => ({ control, children: build(control.id) }));
+  return build(null);
 }
 
 /** Writes new geometry for several controls at once (a Format command's
@@ -470,6 +580,9 @@ export function serializeForm(doc: FormDoc): string {
       width: c.width,
       height: c.height,
       tabIndex: c.tabIndex,
+      // Written only when set, so a project that never used them is unchanged.
+      ...(c.locked ? { locked: true } : {}),
+      ...(c.hidden ? { hidden: true } : {}),
       props: orderedProps(c.props),
     })),
     code: doc.code,
@@ -531,6 +644,8 @@ function parseControl(raw: unknown, index: number): ControlSpec {
     width: num(raw.width, `${at}.width`),
     height: num(raw.height, `${at}.height`),
     tabIndex: typeof raw.tabIndex === "number" ? raw.tabIndex : index,
+    ...(raw.locked === true ? { locked: true } : {}),
+    ...(raw.hidden === true ? { hidden: true } : {}),
     props: { ...kind.defaultProps(name), ...props },
   };
 }

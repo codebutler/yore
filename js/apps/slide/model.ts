@@ -170,6 +170,18 @@ export function newObject(kind: string, props = {}) {
 
 // Background of the currently-visible card. Always returns a bg
 // (parseStack guarantees at least one bg + every card has a valid bgId).
+// Resize the whole stack. Objects keep their coordinates; whatever now falls
+// outside the card is clipped, as it always was, and comes back if the card
+// grows again. Returns false when the size is unchanged.
+export function resizeStack(stack: SlideStack, width: number, height: number): boolean {
+  const w = Math.round(width);
+  const h = Math.round(height);
+  if (!(w > 0 && h > 0) || (w === stack.width && h === stack.height)) return false;
+  stack.width = w;
+  stack.height = h;
+  return true;
+}
+
 export function currentBg(stack: SlideStack): SlideBackground {
   const card = stack.cards[stack.current];
   return stack.backgrounds.find((b) => b.id === card.bgId) ?? stack.backgrounds[0];

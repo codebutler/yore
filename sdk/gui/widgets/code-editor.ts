@@ -156,6 +156,32 @@ export class CodeEditor extends Widget {
     return this.#write({ type: "redo" });
   }
 
+  /** Bookmarks — marks on lines that follow the text as it is edited
+   *  (replacing the whole document clears them). Toggle acts on the caret's
+   *  line; next/previous move the caret, wrapping around. */
+  toggleBookmark(): this {
+    return this.#write({ type: "toggle-bookmark" });
+  }
+
+  nextBookmark(): this {
+    return this.#write({ type: "next-bookmark" });
+  }
+
+  previousBookmark(): this {
+    return this.#write({ type: "previous-bookmark" });
+  }
+
+  clearBookmarks(): this {
+    return this.#write({ type: "clear-bookmarks" });
+  }
+
+  bookmarkCount(): number {
+    if (this.lifecycle !== "mounted") return 0;
+    const result = this.#result({ type: "count-bookmarks" });
+    if (result.type !== "number") throw new Error("renderer returned no bookmark count");
+    return result.value;
+  }
+
   /** Open the in-editor find/replace panel (also bound to mod+f inside the
    * editor). For an app's Edit ▸ Find menu item. */
   openSearch(): this {

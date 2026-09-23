@@ -12,20 +12,33 @@
 import type { Widget } from "../../../../sdk/gui/toolkit.ts";
 import type { ControlInstance, PropValue } from "./types.ts";
 
+/** What a control's `wire` may hand back: its click action (access keys,
+ *  the Default/Cancel buttons) and the widget that takes the focus when it
+ *  is not the outer one (TextBox's field inside its host). */
+export interface ControlHooks {
+  activate?(): void;
+  focusTarget?(): Widget | null;
+}
+
+export type ControlFire = (
+  event: string,
+  args?: PropValue[],
+  changes?: Record<string, PropValue>,
+) => void;
+
 export function controlInstance(
   widget: Widget,
   props: Readonly<Record<string, PropValue>>,
   paint: (values: Readonly<Record<string, PropValue>>) => void,
-  wire?: (
-    fire: (event: string, args?: PropValue[], changes?: Record<string, PropValue>) => void,
-  ) => void,
+  wire?: (fire: ControlFire) => ControlHooks | void,
 ): ControlInstance {
   const values: Record<string, PropValue> = { ...props };
   const handlers = new Map<string, (args: PropValue[]) => void>();
-  wire?.((event, args = [], changes) => {
-    if (changes) Object.assign(values, changes);
-    handlers.get(event)?.(args);
-  });
+  const hooks =
+    wire?.((event, args = [], changes) => {
+      if (changes) Object.assign(values, changes);
+      handlers.get(event)?.(args);
+    }) ?? {};
   paint(values);
   return {
     widget,
@@ -38,6 +51,10 @@ export function controlInstance(
     on: (event, fire) => {
       handlers.set(event, fire);
     },
+    focus: () => {
+      (hooks.focusTarget?.() ?? widget).focus();
+    },
+    activate: () => hooks.activate?.(),
     dispose: () => widget.dispose(),
   };
 }

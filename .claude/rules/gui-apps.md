@@ -144,11 +144,23 @@ unwound into stores — the audit that closed it is the reference for what
   `noPointer()` only affects pointers and does not stop Tab or programmatic
   focus. Popover uses inert while awaiting placement and during dismissal.
 
+- **`Widget.onKeyStroke(sample)` / `onFocusChange(focused)`** report key
+  strokes and focus changes on a widget OR anything inside it (keys and focus
+  bubble from the focused widget) as immutable values: `kind`, `key`,
+  `code`, `keyCode` (0 when the platform has none), `repeat`, `composing`,
+  `inText` and the four modifiers. Return a response (`{ type: "consume" }`)
+  to stop the key. Wrench's running form wires every control's host box with
+  them to raise `KeyDown(keyCode, shift)`, `GotFocus`…; `Window` is a widget,
+  so `window.onKeyStroke` hears every key in its content. `Window.onKey`
+  stays the frame-level keymap hook.
+
 - **`DesignSurface`** hosts real inert widgets on a retained artboard, with
   selection, marquee, eight-handle resize, grid snapping and immutable
   gesture proposals. `grid(step)` + `showGrid(on)` + `snap(on)` are
   independent (dots can show while gestures land on any pixel; Alt always
-  bypasses snap). It has no surface grip — a host that lets the user resize
+  bypasses snap). A `hidden` item is not drawn, hit, swept by the marquee,
+  given chrome or moved by a gesture, yet stays in the selection another view
+  (an outline) put it in. It has no surface grip — a host that lets the user resize
   the artboard puts it in an `Artboard`. The app commits document changes; `interact` routes
   input to exactly one child. `SlideObjectView` and `SlidePaintLayer` are
   its first content capabilities and Slide's only author view: the old
@@ -158,6 +170,10 @@ unwound into stores — the audit that closed it is the reference for what
   `SlideObjectView.bindEditing(signal)` edits a text object in place while it
   is the `interact` item (the artboard un-clips; the item's own presses never
   dismiss); the result arrives as an `onTextEdit` value.
+  `overlay(widget | null)` puts a layer above the chrome and capture layers,
+  filling the surface, for a designer MODE that takes the pointer (Wrench's
+  Tab Order view: numbered badges, clicks renumber). The caller maps press
+  positions to items itself; replacing or clearing the overlay disposes it.
 
 - **A Window IS its content root — style it in one chain.** `cx.window` is an
   ordinary widget for composition: `window.flexCol().fill().bg(windowColor())
@@ -279,7 +295,7 @@ unwound into stores — the audit that closed it is the reference for what
     right/bottom/corner handles that appear when the pointer comes within 28px,
     and `.onSurfaceResize(({ width, height, phase }) => …)` reports `preview`
     (a dashed outline shows the proposal), `commit` (possibly the unchanged
-    size) and `cancel` (the starting size, on a lost pointer). Proposals snap,
+    size) and `cancel` (the starting size, on a lost pointer or when the handles are removed mid-drag). Proposals snap,
     then clamp. **The widget never resizes itself:** apply a commit by writing
     the size signal and recording your own undo. It self-grows like
     `SplitView`. It is a `Box`, so a host whose surface paints the window
@@ -289,8 +305,10 @@ unwound into stores — the audit that closed it is the reference for what
     bottom }>)` declares a decoration the surface draws around its bound size
     (a window frame around a form): size, snap, limits and reports stay the
     INNER box's, while the stage, the drag outline and the handles grow to the
-    decoration's outer edge. Slide's centred, non-resizable card on a padded, dimmed stage is a
-    different presentation and does not use it. **Burst** hosts its
+    decoration's outer edge. Slide's author card sits in one at
+    `surfaceMargin(20)`; its handles are HyperCard's Stack Info ▸ Resize
+    (`snap: 10`, 160×120 to 1920×1200), off for a read-only YoreLink peer, and
+    the status bar reads the proposed size out while a drag runs. **Burst** hosts its
     `VectorCanvas` on one too: the model owns `doc.width/height`, a handle
     commit goes through Burst's `commitDoc` (one undo step, anchored top-left
     so objects keep their coordinates), the status bar reads the proposal out
@@ -345,6 +363,11 @@ unwound into stores — the audit that closed it is the reference for what
   sizes AND visibility under `yore-dock.<key>`. Panel content is built once,
   lazily, and RE-PARENTED on a re-dock — never rebuilt — so give `content` a
   widget that fills (`.grow().minH(0)`) and keep its state inside it.
+  A default layout may close a whole tab group (`closePanel` each member):
+  reopening any member puts it where the group was, and its closed tab-mates
+  join it as tabs when they reopen (Wrench's Output / Immediate / Watches /
+  Object Browser group). In a split that holds the center, a non-center
+  child's size is PIXELS (`[1, 200]`), not a weight.
   **Auto-hide (D1)** comes free with every DockLayout: each header's pushpin
   pins its panel to the edge strip it sits nearest (`pin(id, side?)` /
   `unpin(id)` from code); the strip tab slides it out on hover (after a pause,
@@ -403,7 +426,38 @@ unwound into stores — the audit that closed it is the reference for what
   Right expands or enters the first child, Left collapses or climbs to the
   parent, Enter does what a click does; an `onKeys` callback that calls
   `preventDefault` still wins, and a consumed arrow never reaches
-  `Window.onKey`),
+  `Window.onKey`; a row click focuses the tree. `onRename(fn)` turns on
+  inline rename — F2 on the selected row, a double-click, or
+  `beginRename(id)` — and reports a changed, trimmed name as a REQUEST (the
+  row keeps the node's label until `nodes()` changes it, so a refused name
+  needs no undo); `renamable: false` opts a node out. `TreeNode.toggles` are
+  closed on/off row buttons (`{ id, icon, offIcon?, label, on }` →
+  `onRowToggle(id, toggle, on)`, which never selects the row); `muted` dims a
+  row. `sortable(accept)` + `onReorder({ id, ids, parent, index })` drags a
+  row between its siblings (an insertion line; the lower half of an open
+  branch lands as its first child; `index` counts the siblings once every
+  moving row is out) — distinct from `dnd()`/`onMove`, which drops INTO a
+  branch. **Multi-select is opt-in** (`multiSelect()`; single-select stays
+  the default and ignores modifiers): the selection is the APP's — show it
+  with `values(ids)`/`bindValues(signal)`, take proposals from
+  `onSelectionChange({ values, focus, anchor })` (`onSelect` is not
+  reported). Click selects one, Ctrl/Cmd-click toggles, Shift-click takes
+  the VISIBLE range from the anchor (Ctrl/Cmd+Shift adds it),
+  Shift+arrows/Home/End/PageUp/PageDown extend, Ctrl/Cmd+arrows move the
+  focus row alone, Space toggles; Enter is left to `onKeys`/the window.
+  `values` keeps picking order (kept rows first, new ones appended, a range
+  from the anchor), so a "first picked is the reference" model works. The
+  focus row carries the dashed ring (not the tree), selected rows the
+  `.selected` wash, the tree `aria-multiselectable`. A sortable drag of a
+  selected row moves its selected SIBLINGS as one block (`ids`, tree order);
+  selected rows under other parents stay put. `localStorage
+  ["yore.tree.selectDebug"]="1"` traces a selection from the values through
+  the rows to the renderer's `aria-selected` write. Driving `nodes()`/
+  `value()`/`values()` from an app `effect` is fine: rows build under their
+  own root, and the kernel re-snapshots a queued child list at flush, so the
+  row states written after re-parenting are what paints. Wrench's Outline is
+  the consumer — multi-select, mirrored with the designer, block drag =
+  `placeInStack(ids, index)`),
   `Toolbar`/`ToolButton` (+ `.icon()`), `StatusToggle` (statusbar icon
   toggle), `Spacer`, `Tabs`, `TabbedPane` (a `Tabs` strip built from a spec
   array — trailing per-tab widget for badges — plus `.pane(value, widget)`,
@@ -632,7 +686,14 @@ unwound into stores — the audit that closed it is the reference for what
   lines that get a thin rule above them (Wrench's procedure separators in Full
   Module view; empty draws nothing) — and `.setSelection({ line, col })` puts
   the caret there and scrolls it into view (jump-to-handler, jump-to-error;
-  queued until the editor has mounted). Scribe is
+  queued until the editor has mounted). Completion symbols and members may
+  carry `info` (documentation shown beside the list for the highlighted row;
+  Wrench's object model supplies it). **Bookmarks** are editor-owned line
+  marks: `toggleBookmark()` (the caret's line), `nextBookmark()` /
+  `previousBookmark()` (wrapping), `clearBookmarks()`, `bookmarkCount()`.
+  They follow the text through edits; replacing the whole document clears
+  them. They draw as a tinted line with an accent bar, not a gutter glyph
+  (the vendored CodeMirror bundle exports no gutter API). Scribe is
   the reference consumer: its scope comes from the scripting Dictionary plus
   the Wren stdlib's own parsed source, and Run's errors become gutter marks
   that clear on the next edit. `.breakpoints(lines | null)` + `.executionLine(line | null)` are the debugger's closed values the same way: `null` breakpoints (the default) means no breakpoint gutter at all, so other editors stay pixel-identical; a gutter click reports `.onToggleBreakpoint(line)` and the app owns the set (Scribe is the first consumer). **Tab is editing input here, not traversal**:

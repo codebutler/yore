@@ -7,7 +7,7 @@ import { Slider, transparentColor, foregroundColor } from "../../../../sdk/gui/t
 import { appearance } from "./appearance.ts";
 import { SLIDER_PROPS, wireSliderEvents } from "./hslider.ts";
 import { controlInstance } from "./instance.ts";
-import { COMMON_PROPS, commonDefaults, type ControlType } from "./types.ts";
+import { COMMON_PROPS, INPUT_EVENTS, commonDefaults, type ControlType } from "./types.ts";
 
 export const vslider: ControlType = {
   type: "vslider",
@@ -18,9 +18,15 @@ export const vslider: ControlType = {
   minSize: { width: 14, height: 30 },
   props: [...COMMON_PROPS, ...SLIDER_PROPS],
   events: [
-    { name: "Change", params: [] },
-    { name: "Scroll", params: [] },
+    {
+      name: "Change",
+      params: [],
+      description: "The value settled (a drag released, a key pressed, or Value set in code).",
+    },
+    { name: "Scroll", params: [], description: "The thumb is being dragged." },
+    ...INPUT_EVENTS,
   ],
+  firesOnSet: [{ prop: "value", event: "Change" }],
   visual: true,
   defaultProps: (name) => ({
     ...commonDefaults(name),

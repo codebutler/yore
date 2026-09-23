@@ -170,7 +170,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
           }),
         );
       },
-      async hotSwap(source, className) {
+      async hotSwap(source, className, swapOpts) {
         const text = withoutShebang(String(source ?? ""));
         const temp = `${className}__Swap${++swapSerial}`;
         const renamed = renameClassDeclaration(text, className, temp);
@@ -186,8 +186,8 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
         // that program's line range: a frame in a swapped method reports the
         // caller's line exactly as the original did. The range grows if the
         // edit made the program longer.
-        const padStart = offset;
-        nextPad = Math.max(nextPad, padStart + lineCount(text));
+        const padStart = swapOpts?.library ? 0 : offset;
+        if (!swapOpts?.library) nextPad = Math.max(nextPad, padStart + lineCount(text));
         const records: SwapErrorRecord[] = [];
         captured = records;
         let rc: number;

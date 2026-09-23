@@ -35,7 +35,14 @@ import {
   type DesignItem,
 } from "../../../sdk/gui/design-surface-geom.ts";
 import { controlType } from "./controls/registry.ts";
-import { applyRects, isLocked, setFormProp, type FormDoc } from "./form-model.ts";
+import {
+  applyRects,
+  frameSize,
+  isLocked,
+  parentMap,
+  setFormProp,
+  type FormDoc,
+} from "./form-model.ts";
 
 export type FormatCommandId =
   | "align-left"
@@ -197,6 +204,15 @@ function itemsFor(doc: FormDoc, ids: readonly string[]): DesignItem[] {
   return out;
 }
 
+/** The one container every selected control sits in (null = the form), or
+ *  undefined when they are in different ones: aligning across two frames
+ *  would compare coordinates in two different frames. */
+function sharedParent(doc: FormDoc, ids: readonly string[]): string | null | undefined {
+  const parents = parentMap(doc.controls);
+  const homes = new Set(ids.filter((id) => parents.has(id)).map((id) => parents.get(id) ?? null));
+  return homes.size === 1 ? [...homes][0]! : homes.size === 0 ? null : undefined;
+}
+
 /** Whether the command can do anything for this selection (toolbar/menu
  *  enablement). A per-control lock does not count toward the minimum — the
  *  geometry helpers skip it, so counting it would enable a no-op. The form
@@ -205,6 +221,7 @@ export function formatEnabled(doc: FormDoc, ids: readonly string[], id: FormatCo
   const command = formatCommand(id);
   if (command.group === "lock") return true;
   if (doc.form.locked) return false;
+  if (sharedParent(doc, ids) === undefined) return false;
   const editable = itemsFor(doc, ids).filter((item) => item.locked !== true).length;
   return editable >= command.minSelection;
 }
@@ -221,7 +238,9 @@ export function applyFormat(
   if (!formatEnabled(doc, ids, id)) return doc;
   const items = itemsFor(doc, ids);
   const step = grid > 0 ? grid : 1;
-  const form = { x: 0, y: 0, width: doc.form.width, height: doc.form.height };
+  // Center in Form centres in the controls' container (VB6's frame).
+  const frame = frameSize(doc, sharedParent(doc, ids) ?? null);
+  const form = { x: 0, y: 0, width: frame.width, height: frame.height };
   const run = (): DesignItem[] => {
     switch (id) {
       case "align-left":
@@ -290,7 +309,10 @@ export function nudgeControls(
 ): FormDoc {
   const items = itemsFor(doc, ids);
   if (!items.length || doc.form.locked) return doc;
-  const bounds = { x: 0, y: 0, width: doc.form.width, height: doc.form.height };
+  // A rigid group moves inside its container; across containers each
+  // control is still clamped to its own (applyRects).
+  const frame = frameSize(doc, sharedParent(doc, ids) ?? null);
+  const bounds = { x: 0, y: 0, width: frame.width, height: frame.height };
   const moved = nudge(items, key.dx, key.dy, {
     ctrl: key.ctrl,
     shift: key.shift,

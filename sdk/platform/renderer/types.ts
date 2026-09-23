@@ -171,6 +171,8 @@ export type {
   CodeEditorCompletionSymbol,
   CodeEditorDataTip,
   CodeEditorDiagnostic,
+  CodeEditorHistory,
+  CodeEditorHistoryStep,
   CodeEditorHover,
   CodeEditorLanguage,
   CodeEditorResult,

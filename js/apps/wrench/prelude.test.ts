@@ -91,7 +91,7 @@ describe("prelude source", () => {
 
   test("completion scope: Me, controls with members, VB dialogs", () => {
     const symbols = completionSymbols(CONTROLS, [], FORMS);
-    expect(symbols.map((s) => s.name).slice(0, 18)).toEqual([
+    expect(symbols.map((s) => s.name).slice(0, 19)).toEqual([
       "Me",
       "Forms",
       "Button1",
@@ -103,6 +103,7 @@ describe("prelude source", () => {
       "Program",
       "Printer",
       "Screen",
+      "Now",
       "Keys",
       "Modifiers",
       "Mouse",

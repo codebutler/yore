@@ -3,7 +3,7 @@
 // The `.wrench` file IS the project (one userFS record, so multi-form never
 // collides with one-window-per-inode):
 //
-//   { "version": 3,
+//   { "version": 4,
 //     "project": { "name": "", "description": "", "startup": "f_1" },
 //     "forms":   [ { "id": "f_1", "form": { … }, "controls": [ … ], "code": "…" } ],
 //     "modules": [ { "id": "m_1", "name": "Module1", "code": "class Module1 {\n}\n" } ] }
@@ -20,6 +20,7 @@
 import { findClass, outline, renameFormClass } from "./code-model.ts";
 import {
   FormParseError,
+  adoptIntoFrames,
   NAME_RE,
   RESERVED_NAMES,
   blankForm,
@@ -31,7 +32,9 @@ import {
   type ProjectNames,
 } from "./form-model.ts";
 
-export const PROJECT_VERSION = 3 as const;
+/** 4: controls can sit inside containers (`parent`). 3 is still read: its
+ *  controls drawn over a GroupBox are adopted into it (adoptIntoFrames). */
+export const PROJECT_VERSION = 4 as const;
 /** The startup object that runs `Main.run()` from a module instead of
  *  showing a form. Form ids start `f_`, so this can never be one. */
 export const STARTUP_MAIN = "Main.run()";
@@ -326,10 +329,10 @@ export function parseProject(text: string): ProjectDoc {
   }
   if (!isRecord(raw)) throw new FormParseError("Not a Wrench project: the body is not an object.");
   if (raw.version === 1 || raw.version === 2) {
-    const doc = parseForm(text);
+    const doc = adoptIntoFrames(parseForm(text));
     return { ...blankProject(), forms: [{ id: "f_1", doc }] };
   }
-  if (raw.version !== PROJECT_VERSION)
+  if (raw.version !== 3 && raw.version !== PROJECT_VERSION)
     throw new FormParseError(
       `Unsupported Wrench project version ${String(raw.version)} (this Wrench reads version ${PROJECT_VERSION}).`,
     );
@@ -341,7 +344,8 @@ export function parseProject(text: string): ProjectDoc {
   const forms: ProjectForm[] = rawForms.map((entry: unknown, i) => {
     const at = `forms[${i}].`;
     if (!isRecord(entry)) throw new FormParseError(`forms[${i}] must be an object.`);
-    return { id: str(entry.id, `${at}id`), doc: parseFormRecord(entry, at) };
+    const doc = parseFormRecord(entry, at);
+    return { id: str(entry.id, `${at}id`), doc: raw.version === 3 ? adoptIntoFrames(doc) : doc };
   });
   const modules: ModuleDoc[] = rawModules.map((entry: unknown, i) => {
     const at = `modules[${i}]`;

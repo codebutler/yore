@@ -7,6 +7,7 @@ import type {
   CodeEditorCompletionScope,
   CodeEditorDataTip,
   CodeEditorDiagnostic,
+  CodeEditorHistory,
   CodeEditorHover,
   CodeEditorLanguage,
   CodeEditorResult,
@@ -178,6 +179,21 @@ export class CodeEditor extends Widget {
     const result = this.#result({ type: "can-redo" });
     if (result.type !== "boolean") throw new Error("renderer returned no code-editor redo state");
     return result.value;
+  }
+
+  /** The undo history's step names — applied events oldest first, undone
+   *  events next-redo first. Changes arrive with `onChange`. */
+  history(): CodeEditorHistory {
+    if (this.lifecycle !== "mounted") return { undo: [], redo: [] };
+    const result = this.#result({ type: "read-history" });
+    if (result.type !== "history") throw new Error("renderer returned no code-editor history");
+    return result.value;
+  }
+
+  /** Name the undo step of the next document change the program makes
+   *  (`setValue` of a restored version, say). Typing names its own steps. */
+  labelNextEdit(label: string): this {
+    return this.#write({ type: "label-next-edit", label });
   }
 
   undo(): this {

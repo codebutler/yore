@@ -4,7 +4,8 @@
 // exactly on a control it duplicates — an offset of one grid step, measured
 // after clamping, so the paste is visible. The payload holds plain
 // ControlSpecs, so it can move between two open projects (the app keeps ONE
-// clipboard for all its windows).
+// clipboard for all its windows). A container is copied with everything
+// inside it; a paste lands in the selected container, or on the form.
 
 import { controlType } from "./controls/registry.ts";
 import {
@@ -12,6 +13,8 @@ import {
   applyRects,
   newControlId,
   nextName,
+  settleExclusive,
+  withDescendants,
   type ControlSpec,
   type FormDoc,
 } from "./form-model.ts";
@@ -21,9 +24,10 @@ export interface ClipboardPayload {
   readonly controls: readonly ControlSpec[];
 }
 
-/** The selected controls, in z-order; null when nothing is selected. */
+/** The selected controls and everything inside them, in z-order; null when
+ *  nothing is selected. */
 export function copyControls(doc: FormDoc, ids: readonly string[]): ClipboardPayload | null {
-  const wanted = new Set(ids);
+  const wanted = new Set(withDescendants(doc.controls, ids));
   const controls = doc.controls.filter((c) => wanted.has(c.id));
   return controls.length ? { kind: "wrench-controls", controls } : null;
 }
@@ -60,7 +64,9 @@ function clampDrafts(doc: FormDoc, drafts: readonly ControlSpec[]): ControlSpec[
 }
 
 function overlaps(doc: FormDoc, placed: readonly ControlSpec[]): boolean {
-  return placed.some((p) => doc.controls.some((c) => c.type === p.type && coincides(c, p)));
+  return placed.some((p) =>
+    doc.controls.some((c) => c.type === p.type && c.parent === p.parent && coincides(c, p)),
+  );
 }
 
 /**
@@ -103,6 +109,7 @@ export function pasteControls(
   payload: ClipboardPayload,
   grid = GRID,
   elsewhere: ReadonlySet<string> = new Set(),
+  into: string | null = null,
 ): { doc: FormDoc; ids: string[] } {
   const sources = payload.controls.filter((c) => {
     try {
@@ -114,23 +121,44 @@ export function pasteControls(
   });
   if (!sources.length) return { doc, ids: [] };
   const step = grid > 0 ? grid : 1;
-  const placed = cascade(doc, sources, step);
+  const copied = new Set(sources.map((c) => c.id));
+  const isRoot = (c: ControlSpec) => c.parent === undefined || !copied.has(c.parent);
+  // The copies' outermost controls land in `into`; what was inside them
+  // stays inside their copies, where it was.
+  const home = (c: ControlSpec): ControlSpec => {
+    const { parent: _was, ...rest } = c;
+    return into ? { ...rest, parent: into } : rest;
+  };
+  const roots = cascade(doc, sources.filter(isRoot).map(home), step);
+  const placed = new Map(sources.filter(isRoot).map((c, i) => [c.id, roots[i]!]));
+  const ids = new Map(sources.map((c) => [c.id, newControlId()]));
   const pasted: ControlSpec[] = [];
   // A copy lands visible and movable: the Outline's lock and eye belong to
   // the control they were set on.
-  for (const { locked: _locked, hidden: _hidden, ...source } of placed) {
+  for (const original of sources) {
+    const { locked: _locked, hidden: _hidden, ...source } = placed.get(original.id) ?? original;
     const name = pasteName(source, [...doc.controls, ...pasted], doc.form.name, elsewhere);
+    const parent = isRoot(original) ? source.parent : ids.get(original.parent!);
+    const { parent: _old, ...rest } = source;
     pasted.push({
-      ...source,
-      id: newControlId(),
+      ...rest,
+      ...(parent ? { parent } : {}),
+      id: ids.get(original.id)!,
       name,
       tabIndex: doc.controls.length + pasted.length,
       props: { ...source.props },
     });
   }
   // Clamp each copy into THIS form (the payload may come from a larger one).
-  const next = applyRects({ ...doc, controls: [...doc.controls, ...pasted] }, pasted);
-  return { doc: next, ids: pasted.map((c) => c.id) };
+  const next = settleExclusive(
+    applyRects({ ...doc, controls: [...doc.controls, ...pasted] }, pasted),
+    pasted.map((c) => c.id),
+  );
+  // Select the outermost copies (their children come along with them).
+  return {
+    doc: next,
+    ids: sources.filter(isRoot).map((c) => ids.get(c.id)!),
+  };
 }
 
 /** Copy + paste in one step (Duplicate). */
@@ -141,5 +169,8 @@ export function duplicateControls(
   elsewhere: ReadonlySet<string> = new Set(),
 ): { doc: FormDoc; ids: string[] } {
   const payload = copyControls(doc, ids);
-  return payload ? pasteControls(doc, payload, grid, elsewhere) : { doc, ids: [] };
+  if (!payload) return { doc, ids: [] };
+  // The copy lands next to its original, in the same container.
+  const first = doc.controls.find((c) => ids.includes(c.id));
+  return pasteControls(doc, payload, grid, elsewhere, first?.parent ?? null);
 }

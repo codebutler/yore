@@ -31,7 +31,7 @@ import {
 import { HEX_COLOR, appearance } from "./controls/appearance.ts";
 import { controlType } from "./controls/registry.ts";
 import { formFrameLook } from "./form-chrome.ts";
-import type { FormDoc } from "./form-model.ts";
+import { parentMap, type FormDoc } from "./form-model.ts";
 import { formAsText, type PrintWhat, type PrinterDoc } from "./print-model.ts";
 
 function heading(text: string): Heading {
@@ -52,20 +52,28 @@ function formImage(doc: FormDoc): Widget {
         : bgWindow(),
     )
     .color(fg());
+  // Each control in its container's box, in that container's frame.
+  const parents = parentMap(doc.controls);
+  const boxes = new Map<string, Box>();
   doc.controls.forEach((control, z) => {
-    const instance = controlType(control.type).build("design", control.props);
+    const kind = controlType(control.type);
+    const instance = kind.build("design", control.props);
     form.own(() => instance.dispose());
-    form.child(
-      new Box()
-        .absolute()
-        .left(control.x)
-        .top(control.y)
-        .w(control.width)
-        .h(control.height)
-        .z(z)
-        .child(instance.widget),
-    );
+    const box = new Box()
+      .absolute()
+      .left(control.x)
+      .top(control.y)
+      .w(control.width)
+      .h(control.height)
+      .z(z)
+      .child(instance.widget);
+    if (kind.container) box.overflow("hidden");
+    boxes.set(control.id, box);
   });
+  for (const control of doc.controls) {
+    const parent = parents.get(control.id) ?? null;
+    (parent ? boxes.get(parent)! : form).child(boxes.get(control.id)!);
+  }
   const frame = new WindowFramePreview(form)
     .bindLook(signal(formFrameLook(doc.form)))
     .bindClientSize(signal({ width: doc.form.width, height: doc.form.height }));

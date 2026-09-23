@@ -14,6 +14,7 @@ import {
   type DockLayoutValue,
   type DockTree,
 } from "../dock-layout-model.ts";
+import { computed, signal } from "../reactive.ts";
 import { Box } from "./box.ts";
 import {
   DOCK_DEFAULT_MODE,
@@ -1463,4 +1464,41 @@ test("a kept tab strip keeps following its active tab across renders", () => {
     expect(tab(active === "props" ? "Properties" : "Layers").state.semantics.selected).toBe(true);
     expect(tab(other === "props" ? "Properties" : "Layers").state.semantics.selected).toBe(false);
   }
+});
+
+test("lazily built content keeps reacting after a float and a re-dock", async () => {
+  // The content's own reactive state is created inside the content thunk,
+  // which the layout calls during a render. It must outlive that render.
+  const count = signal(0);
+  let label: Box | null = null;
+  const env = recordingEnvironment();
+  const dock = new DockLayout({ defaultLayout: burstDefault() })
+    .panel({ id: "props", title: "Properties", content: () => new Box() })
+    .panel({
+      id: "layers",
+      title: "Layers",
+      content: () => {
+        label = new Box();
+        label.bindText(computed(() => `steps ${count.get()}`));
+        return label;
+      },
+    })
+    .center(new Box());
+  const owner = new Window({ frame: { name: "owner" } }).child(dock);
+  env.environment.mount(owner);
+  dock.floatHost(floatHost(env).host);
+  count.set(1);
+  expect(label!.state.content.text).toBe("steps 1");
+  dock.float("layers", floatRect);
+  await settle();
+  count.set(2);
+  expect(label!.state.content.text).toBe("steps 2");
+  dock.dock("layers");
+  await settle();
+  count.set(3);
+  expect(label!.state.content.text).toBe("steps 3");
+  dock.reset();
+  dock.show("layers");
+  count.set(4);
+  expect(label!.state.content.text).toBe("steps 4");
 });

@@ -102,7 +102,7 @@ import { eventInText, wordAtPoint } from "../dom.ts";
 import { tabDbg } from "../tab-routing-debug.ts";
 import { installDomStyles } from "./dom-styles.ts";
 import { layeredBaseSheets } from "./app-styles.ts";
-import { shouldRouteAtRoot } from "./event-routing.ts";
+import { clickRouteIndex, shouldRouteAtRoot } from "./event-routing.ts";
 import {
   applyWindowFrameDetach,
   applyWindowFrameOwner,
@@ -4182,6 +4182,26 @@ function eventAttachment(tree: DomTree, event: Event): Attachment | null {
   return null;
 }
 
+function clickAttachment(tree: DomTree, event: Event): Attachment | null {
+  const nodes: (Attachment | null)[] = [];
+  for (const value of event.composedPath()) {
+    if (!(value instanceof Element)) continue;
+    const id = tree.elements.get(value);
+    if (id !== undefined) nodes.push(tree.attachments.get(id) ?? null);
+  }
+  const index = clickRouteIndex(
+    nodes.map((node) =>
+      node
+        ? {
+            press: Boolean(node.interactions.press),
+            check: node.kind === "checkbox" || node.kind === "radio",
+          }
+        : null,
+    ),
+  );
+  return index >= 0 ? (nodes[index] ?? null) : null;
+}
+
 function interactionAttachment(
   tree: DomTree,
   event: Event,
@@ -4382,7 +4402,9 @@ function installEventRouting(
     // compound button is commonly clicked through its text/icon child; using
     // that leaf attachment made the parent handler receive the child's bounds
     // and mis-anchored menus even though retained bubbling found the handler.
-    const target = interactionAttachment(tree, event, "press") ?? eventAttachment(tree, event);
+    // A check control is its own owner: inside a pressable ancestor (a form
+    // hearing its own Click) the ancestor must not take its activation.
+    const target = clickAttachment(tree, event);
     if (!target) return;
     // A Surface owns the backdrop press, but its panel is a normal semantic
     // child. Keep the interaction target (and its bounds) for compatibility,
@@ -5369,6 +5391,11 @@ export class DomWidgetRenderer
             tree.reducedMotion = this.preferences!.read().reducedMotion;
             projectProgressMotion(attachment.element, tree.reducedMotion);
             if (tree.portalRoot) projectProgressMotion(tree.portalRoot, tree.reducedMotion);
+            // A canvas scene resolves its theme colours when it paints, so a
+            // light/dark or accent flip repaints every scene in the tree.
+            for (const { element } of tree.attachments.values())
+              if (element instanceof HTMLCanvasElement && hostedScenes.get(element))
+                drawCanvas(element, hostedScenes.get(element));
           }),
         );
       }

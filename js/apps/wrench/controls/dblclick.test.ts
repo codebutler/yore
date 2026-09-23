@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../../../sdk/gui/widget-kernel.ts";
 import { image } from "./image.ts";
 import { listbox } from "./listbox.ts";
+import { picturebox } from "./picturebox.ts";
 
 const bounds = { left: 0, top: 0, right: 40, bottom: 16, width: 40, height: 16 };
 const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
@@ -36,6 +37,32 @@ test("ListBox emits Click on a row and DblClick on the second press", () => {
     press(renderer, row!.id, 2);
     expect(events).toEqual(["Click", "Click", "DblClick"]);
     expect(instance.get("listIndex")).toBe(0);
+  } finally {
+    mounted.dispose();
+  }
+});
+
+test("a disabled PictureBox takes no Click or DblClick; enabling it does", () => {
+  const instance = picturebox.build("run", {
+    ...picturebox.defaultProps("Picture1"),
+    enabled: false,
+  });
+  const events: string[] = [];
+  instance.on("Click", () => events.push("Click"));
+  instance.on("DblClick", () => events.push("DblClick"));
+  const renderer = new RecordingRenderer();
+  const mounted = instance.widget.mount(renderer, null);
+  try {
+    expect(instance.widget.state.semantics.inert).toBe(true);
+    press(renderer, instance.widget.id, 1);
+    press(renderer, instance.widget.id, 2);
+    expect(events).toEqual([]);
+    instance.set("enabled", true);
+    mounted.flush();
+    expect(instance.widget.state.semantics.inert).toBe(false);
+    press(renderer, instance.widget.id, 1);
+    press(renderer, instance.widget.id, 2);
+    expect(events).toEqual(["Click", "Click", "DblClick"]);
   } finally {
     mounted.dispose();
   }

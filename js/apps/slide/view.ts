@@ -52,6 +52,8 @@ export interface SlideViewOpts {
   onPaintToolPick: (tool: string) => void;
   onPaintSize: (size: number) => void;
   onShareStatusClick: () => void;
+  /** The document's History panel. */
+  onHistory: () => void;
 }
 
 export interface SlideViewHandle {
@@ -181,6 +183,8 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
   toolbar
     .child(actionButton("play", "Play", () => opts.onPlay()))
     .child(actionButton("expand", "Present (Fullscreen)", () => opts.onPresent()))
+    .child(new ToolbarSeparator())
+    .child(actionButton("clock", "History", () => opts.onHistory()))
     .bindVisible(computed(() => !playActive.get()));
 
   // ── Play bar (visible only during a windowed Play run) ────────────────────

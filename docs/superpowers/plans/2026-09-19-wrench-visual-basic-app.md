@@ -1312,3 +1312,88 @@ after F4, break-mode editing with F18.
   break-mode edit gap showed up in verification).
 - **DockLayout** (shared toolkit fix): each render runs in its own reactive
   scope — tab strips of kept frames had stopped following their active tab.
+
+### F8 decisions (2026-09-23, Wrench F8 — the plan was silent or overridden)
+
+Shipped as two stacked PRs: (a) parenting + PictureBox/Shape/Line/FileList/
+DirList + Analog Clock and Tic-Tac-Toe; (b) Row/Column + anchors + the
+resizable demo.
+
+- **File format 4:** `ControlSpec.parent` (a container control's id on the
+  same form), written only when set; x/y are then relative to that
+  container's top-left (VB6's Left/Top inside a Frame). A parent that is not
+  a container, is missing, or makes a cycle is dropped at parse. **Version
+  1–3 files adopt** the controls drawn over a GroupBox: a control lies in
+  the topmost container beneath it in z-order that wholly holds it (F3's
+  GroupBox was drawn over, never into). No shipped sample had a GroupBox, so
+  the F4/F5 (v2) and F7 (v3) samples still open unchanged.
+- **Containers are GroupBox and PictureBox** (`ControlType.container`).
+- **One flat DesignSurface, nested wrappers.** A nested DesignSurface per
+  container was rejected: the outer capture layer sits above every item, so
+  an inner surface would never receive a pointer. Items carry `parent` and
+  `container`; a child's wrapper sits in its container's wrapper (drawn
+  above it, clipped, moving and hiding with it). Hits are innermost; a
+  create over a container, and a move dropped on one, carry `parent` with
+  the geometry in the new container's frame. A move that stays put omits
+  `parent`, so Slide receives exactly the old change shapes.
+- **Marquee** sweeps only the form's own controls; a control inside a
+  container is selected by clicking it (VB6 needed Ctrl-drag for that).
+- **Z-order is per container:** `placeInStack`/Bring to Front/Send to Back
+  reorder among siblings; the array stays the one z-order record. A control
+  dropped into a container lands on top of its children.
+- **Paste** with one container selected goes inside it (VB6); otherwise the
+  form. Duplicate stays in the original's container. Copy/Cut/Delete take a
+  container's contents.
+- **Format** commands are enabled only when the selection shares one
+  container (aligning across two frames compares two coordinate systems);
+  Center in Form centres in that container; nudges clamp to it.
+- **TabIndex stays form-wide** (VB6). Tab moves through the DOM, which now
+  nests hosts inside their containers, so a container's children are visited
+  together, in TabIndex order among themselves.
+- **Run time:** a disabled container makes its contents inert (VB6: the
+  children do not grey out, they just stop responding); hiding hides them
+  (they sit in its host); the focus skips controls in a hidden/disabled
+  container. Input bubbles out through containers once: the innermost host
+  claims it, so a GroupBox never hears its children's keys or presses.
+- **RadioButton sets are per container** (`PropSpec.exclusive: "container"`;
+  Button Default/Cancel stay per form, `exclusive: true`). A RadioButton
+  dropped or pasted into a set that already has a choice lets go of its own.
+- **PictureBox:** a closed drawing reducer (`controls/drawing.ts`) over
+  the toolkit Canvas: `cls`, `line` (4/5 args), `box`, `fillBox`, `circle`
+  (3/4), `fillCircle`, `pset` (2/3), `print` (moves CurrentY down a line),
+  CurrentX/CurrentY, DrawWidth, Picture (an Image behind the drawing),
+  BorderStyle. **Paint** runs when the box is first laid out, on resize,
+  and on `refresh()`; it coalesces like Timer. What is drawn persists
+  (VB6's AutoRedraw on). **Double-buffered:** each graphics call is its own
+  host call from the worker, and committing per call showed a clock face
+  cleared and rebuilt line by line every second; the scene commits 16 ms
+  after the calls pause, or every 100 ms during a long loop.
+- **`ControlInstance.call`** is the generic seam for a type's own methods
+  (a PictureBox's `line`, a FileList's `item`); the runtime routes
+  `refresh()` through it. Lists keep the runtime's `listCall`.
+- **Shape:** six shapes; FillStyle is Transparent/Solid only — VB6's six
+  hatch styles have no closed canvas primitive and are a gap. **Line** is a
+  control with a rectangle plus **Direction** (horizontal, vertical, either
+  diagonal), not free X1/Y1/X2/Y2: it is placed and sized like any control.
+  Neither has events (VB6's have none either).
+- **FileList/DirList** over the VFS (lazy import, so the registry stays
+  headless-importable). No DriveList: drives are mounts, and DirList's
+  root row is `/`. FileList: Path, Pattern (`;`-separated wildcards,
+  case-insensitive), ListIndex, FileName (setting it selects that file),
+  `listCount`, `item(i)`, Click/DblClick/PathChange. DirList: Path,
+  Change (on double-click into a folder), Click.
+- **`Now`** (library class, reserved name): `Now.year/month/day/weekday/
+  hour/minute/second`, the local date and time. The stdlib's `Time.now` is
+  epoch milliseconds with no time zone, so a clock could not show local
+  time without it.
+- **Toolbox order** is VB6's: PictureBox first; DirList, FileList, Shape,
+  Line after Timer.
+- **Two shared fixes found by F8's browser checks** (each its own commit):
+  the DOM renderer routed a click from the nearest press owner, so a
+  CheckBox/RadioButton inside any Box with `onClick` (every run form, since
+  F5's Form_Click) never toggled — run-time check controls had been dead
+  since F5; and canvas scenes resolved theme colours only when they
+  painted, so a light/dark flip left Shapes and Lines in the old theme.
+- **Samples:** Analog Clock (Paint + Timer + `Now`) and Tic-Tac-Toe (Lines
+  and nine Labels inside a PictureBox board, a Shape that turns red on a
+  win) — version-4 files, bun fixtures, and in the browser smoke.

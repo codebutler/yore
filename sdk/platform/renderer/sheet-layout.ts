@@ -23,6 +23,19 @@ const clamp = (value: number, low: number, high: number): number =>
   Math.min(Math.max(value, low), Math.max(low, high));
 
 /**
+ * Shrink-to-fit sheets hide the titlebar after the frame height has already
+ * been frozen to the pre-hide measurement. That leftover band shows up as
+ * blank space under the buttons. Use the shorter content height. Never grow
+ * a sheet that was already content-sized, and ignore a measurement that
+ * hasn't landed yet.
+ */
+export function fittedSheetFrameHeight(locked: number, content: number): number | null {
+  if (!Number.isFinite(locked) || !Number.isFinite(content)) return null;
+  if (!(content > 1) || content >= locked - 0.5) return null;
+  return Math.ceil(content);
+}
+
+/**
  * Place a sheet directly below its parent's titlebar. When the sheet would
  * leave the working area, move the parent so the two windows remain attached
  * and fully visible as one unit.

@@ -22,6 +22,7 @@ import {
   dockSplit,
   dockTabs,
   StatusBar,
+  ToolButton,
   ShareStatus,
   ToolPalette,
   VectorCanvas,
@@ -226,8 +227,16 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
   const status = new Label().bindText(statusText);
   const coords = new Label().bindText(coordsText).mL(autoLength()).tabularNums().selectable();
   const shareStatus = new ShareStatus().onClick(() => opts.onShareStatusClick());
+  // Panels▾: Burst has no toolbar, so the dock's panel checklist sits at the
+  // status bar's trailing edge (the document menu's View has it too).
+  const panels = new ToolButton()
+    .icon("sidebar")
+    .tooltip("Panels")
+    .ariaLabel("Panels")
+    .menu(() => dock.viewMenuItems())
+    .mL(6);
   const statusbar = new StatusBar().items("center").child(status).child(coords);
-  statusbar.child(shareStatus);
+  statusbar.child(shareStatus).child(panels);
 
   const root = window;
   root.flexCol().fill().bg(bgWindow()).color(fg()).children([banner, dock, statusbar]);

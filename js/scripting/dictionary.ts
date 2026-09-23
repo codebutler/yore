@@ -180,8 +180,11 @@ export function listEventTopics(apps: AppsMap) {
 // ── Validation ──────────────────────────────────────────────────────────
 
 function typeMatches(spec: TypeSpec, value: unknown): boolean {
-  if (value == null) return !!spec.optional || spec.type === "any";
+  // `text` (a Wren binding kind) takes any value as its text, null included.
+  if (value == null) return !!spec.optional || spec.type === "any" || spec.type === "text";
   switch (spec.type) {
+    case "text":
+      return true;
     case "string":
     case "path":
     case "color":

@@ -13,28 +13,17 @@ import {
 import { HEX_COLOR } from "./appearance.ts";
 import { controlInstance } from "./instance.ts";
 import { lineScene, shapeScene, type LineLook, type ShapeLook } from "./shape-geom.ts";
-import {
-  COMMON_PROPS,
-  numberSpec,
-  type ControlType,
-  type PropSpec,
-  type PropValue,
-} from "./types.ts";
-
-/** A Shape or Line has only these of the common props (VB6's set). */
-const GRAPHIC_KEYS = ["name", "left", "top", "width", "height", "visible", "tag", "group"];
-const graphicProps = (): PropSpec[] => COMMON_PROPS.filter((p) => GRAPHIC_KEYS.includes(p.key));
+import { defineClass, type ClassDesc } from "../../wren/bindings/define.ts";
+import { Control, colorProp, enumProp, made, numProp } from "../model/control.ts";
+import { control, type PropValue } from "./types.ts";
 
 function color(value: PropValue, fallback: ThemeColor): ThemeColor {
   return typeof value === "string" && HEX_COLOR.test(value) ? hexColor(value) : fallback;
 }
 
-function colorSpec(key: string, label: string, description: string): PropSpec {
-  return { key, label, kind: "color", theme: true, description };
-}
-
-/** A canvas that repaints `scene(size)` at its own size. */
-function drawn(
+/** A canvas that repaints `scene(size)` at its own size. A Shape or Line
+ *  has only Control's props (VB6's set for graphical controls). */
+function drawn<D extends ClassDesc>(
   props: Readonly<Record<string, PropValue>>,
   scene: (
     values: Readonly<Record<string, PropValue>>,
@@ -51,76 +40,53 @@ function drawn(
     size = { width: Math.max(1, Math.round(width)), height: Math.max(1, Math.round(height)) };
     repaint();
   });
-  return controlInstance(canvas, props, (values) => {
+  return controlInstance<D>(canvas, props, (values) => {
     current = { ...values };
     repaint();
   });
 }
 
-export const shape: ControlType = {
+export const Shape = defineClass("Shape", {
+  description:
+    "A drawn figure — rectangle, square, oval, circle, rounded — with a fill and an outline.",
+  extends: Control,
+  constructors: { new: made("shape", "Shape") },
+  props: {
+    shape: enumProp("Shape", "The figure drawn in the control's rectangle.", [
+      ["rectangle", "0 - Rectangle"],
+      ["square", "1 - Square"],
+      ["oval", "2 - Oval"],
+      ["circle", "3 - Circle"],
+      ["roundedRectangle", "4 - Rounded Rectangle"],
+      ["roundedSquare", "5 - Rounded Square"],
+    ]),
+    fillStyle: enumProp("FillStyle", "Whether the inside is filled with FillColor.", [
+      ["transparent", "1 - Transparent"],
+      ["solid", "0 - Solid"],
+    ]),
+    fillColor: colorProp("FillColor", "The inside's colour when FillStyle is Solid."),
+    borderColor: colorProp("BorderColor", "The outline's colour."),
+    borderStyle: enumProp(
+      "BorderStyle",
+      "Whether the outline is drawn.",
+      [
+        ["transparent", "0 - Transparent"],
+        ["solid", "1 - Solid"],
+      ],
+      "solid",
+    ),
+    borderWidth: numProp("BorderWidth", "The outline's width, in pixels.", 1, { min: 1, max: 50 }),
+  },
+});
+
+export const shape = control(Shape, {
   type: "shape",
-  label: "Shape",
   icon: "wrench-shape",
   namePrefix: "Shape",
   defaultSize: { width: 80, height: 60 },
   minSize: { width: 4, height: 4 },
-  props: [
-    ...graphicProps(),
-    {
-      key: "shape",
-      label: "Shape",
-      kind: "enum",
-      description: "The figure drawn in the control's rectangle.",
-      options: [
-        { value: "rectangle", label: "0 - Rectangle" },
-        { value: "square", label: "1 - Square" },
-        { value: "oval", label: "2 - Oval" },
-        { value: "circle", label: "3 - Circle" },
-        { value: "roundedRectangle", label: "4 - Rounded Rectangle" },
-        { value: "roundedSquare", label: "5 - Rounded Square" },
-      ],
-    },
-    {
-      key: "fillStyle",
-      label: "FillStyle",
-      kind: "enum",
-      description: "Whether the inside is filled with FillColor.",
-      options: [
-        { value: "transparent", label: "1 - Transparent" },
-        { value: "solid", label: "0 - Solid" },
-      ],
-    },
-    colorSpec("fillColor", "FillColor", "The inside's colour when FillStyle is Solid."),
-    colorSpec("borderColor", "BorderColor", "The outline's colour."),
-    {
-      key: "borderStyle",
-      label: "BorderStyle",
-      kind: "enum",
-      description: "Whether the outline is drawn.",
-      options: [
-        { value: "transparent", label: "0 - Transparent" },
-        { value: "solid", label: "1 - Solid" },
-      ],
-    },
-    numberSpec("borderWidth", "BorderWidth", "The outline's width, in pixels.", {
-      min: 1,
-      max: 50,
-    }),
-  ],
-  events: [],
-  defaultProps: () => ({
-    visible: true,
-    tag: "",
-    group: "",
-    shape: "rectangle",
-    fillStyle: "transparent",
-    fillColor: null,
-    borderColor: null,
-    borderStyle: "solid",
-    borderWidth: 1,
-  }),
   build: (_mode, props) =>
-    drawn(props, (v, width, height) => {
+    drawn<typeof Shape>(props, (v, width, height) => {
       const look: ShapeLook = {
         shape: String(v.shape ?? "rectangle") as ShapeLook["shape"],
         fill: v.fillStyle === "solid" ? color(v.fillColor ?? null, foregroundColor()) : null,
@@ -130,43 +96,32 @@ export const shape: ControlType = {
       };
       return shapeScene(look, width, height);
     }),
-};
+});
 
-export const line: ControlType = {
+export const Line = defineClass("Line", {
+  description: "A drawn line across the control's rectangle: horizontal, vertical or diagonal.",
+  extends: Control,
+  constructors: { new: made("line", "Line") },
+  props: {
+    direction: enumProp("Direction", "Which way the line crosses the control's rectangle.", [
+      ["horizontal", "Horizontal"],
+      ["vertical", "Vertical"],
+      ["down", "Diagonal down (top left to bottom right)"],
+      ["up", "Diagonal up (bottom left to top right)"],
+    ]),
+    borderColor: colorProp("BorderColor", "The line's colour."),
+    borderWidth: numProp("BorderWidth", "The line's width, in pixels.", 1, { min: 1, max: 50 }),
+  },
+});
+
+export const line = control(Line, {
   type: "line",
-  label: "Line",
   icon: "wrench-line",
   namePrefix: "Line",
   defaultSize: { width: 100, height: 10 },
   minSize: { width: 2, height: 2 },
-  props: [
-    ...graphicProps(),
-    {
-      key: "direction",
-      label: "Direction",
-      kind: "enum",
-      description: "Which way the line crosses the control's rectangle.",
-      options: [
-        { value: "horizontal", label: "Horizontal" },
-        { value: "vertical", label: "Vertical" },
-        { value: "down", label: "Diagonal down (top left to bottom right)" },
-        { value: "up", label: "Diagonal up (bottom left to top right)" },
-      ],
-    },
-    colorSpec("borderColor", "BorderColor", "The line's colour."),
-    numberSpec("borderWidth", "BorderWidth", "The line's width, in pixels.", { min: 1, max: 50 }),
-  ],
-  events: [],
-  defaultProps: () => ({
-    visible: true,
-    tag: "",
-    group: "",
-    direction: "horizontal",
-    borderColor: null,
-    borderWidth: 1,
-  }),
   build: (_mode, props) =>
-    drawn(props, (v, width, height) => {
+    drawn<typeof Line>(props, (v, width, height) => {
       const look: LineLook = {
         direction: String(v.direction ?? "horizontal") as LineLook["direction"],
         color: color(v.borderColor ?? null, foregroundColor()),
@@ -174,4 +129,4 @@ export const line: ControlType = {
       };
       return lineScene(look, width, height);
     }),
-};
+});

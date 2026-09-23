@@ -4,6 +4,7 @@
 import type { CanvasSurfaceAction, CanvasSurfaceState, RenderResult, ThemeColor } from "./types.ts";
 import type { CanvasImage } from "./canvas-values-contract.ts";
 import { registerCanvasWorkerTransfer } from "../canvas.ts";
+import { MONO_FONT_STACK } from "../font-assets.ts";
 import {
   HOST_PRESENTED_EVENT,
   hostsEnabled,
@@ -178,7 +179,7 @@ export class DomCanvasSurface {
         const context = this.#ensureNativeContext();
         const family =
           action.family === "mono"
-            ? "'Geist Mono', monospace"
+            ? MONO_FONT_STACK
             : action.family === "display"
               ? "'VT323', monospace"
               : "system-ui, sans-serif";

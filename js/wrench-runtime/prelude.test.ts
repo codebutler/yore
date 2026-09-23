@@ -11,17 +11,13 @@ import {
   eventSource,
   eventTuple,
   preludeSource,
-  runtimeProps,
   startSource,
   type BootHandler,
 } from "./prelude.ts";
-import { textbox } from "./controls/textbox.ts";
-import { listOp, listStateOf } from "./run-bridge.ts";
-import { printerDocument, type PrinterDoc } from "./print-model.ts";
-import { stub } from "../wren/bindings/define.ts";
-import { Printer } from "./model/printer.ts";
+import { addControl, setCode } from "./form-model.ts";
+import { blankProject, replaceForm, type ProjectDoc } from "./project-model.ts";
+import { startTestRun } from "./test-run.ts";
 
-const TYPES = CONTROL_TYPES.map((t) => t.type);
 const CONTROLS = [
   { id: "c_btn", name: "Button1", type: "button" },
   { id: "c_txt", name: "Text1", type: "textbox" },
@@ -34,19 +30,24 @@ const FORMS = [{ id: "f_1", name: "Form1", controls: CONTROLS }];
 function boot1(userConstructor = false, handlers: BootHandler[] = []): string {
   return bootSource([{ id: "f_1", name: "Form1", userConstructor, handlers }]);
 }
-/** Load + show Form1 (the startup form). */
-const START = startSource({ form: "f_1" });
-/** Host methods the form lifecycle needs, for tests that are not about it. */
-const LIFECYCLE = {
-  "wrench.form": () => "null",
-};
+
+/** Form1 with Button1, Text1, Label1 and List1, running `code` — booted the
+ *  way runtime.ts boots it, over test-run's host (the real controls). */
+function project(code: string): ProjectDoc {
+  let p = blankProject();
+  let doc = p.forms[0]!.doc;
+  for (const c of CONTROLS) doc = addControl(doc, c.type, { rect: { x: 10, y: 10 }, id: c.id }).doc;
+  p = replaceForm(p, "f_1", setCode(doc, code));
+  return p;
+}
 
 describe("prelude source", () => {
   test("one class per type (plain names) and one variable per control", () => {
-    const src = preludeSource(FORMS, TYPES);
-    for (const kind of CONTROL_TYPES) expect(src).toContain(`class ${kind.label} is Control {`);
-    expect(src).toContain('var Button1 = Button.new_("c_btn", "Button1", "f_1")');
-    expect(src).toContain('var Text1 = TextBox.new_("c_txt", "Text1", "f_1")');
+    const src = preludeSource(FORMS);
+    for (const kind of CONTROL_TYPES)
+      expect(src).toMatch(new RegExp(`class ${kind.label} is (Visual)?Control \\{`));
+    expect(src).toContain('var Button1 = Button.new_("c_btn").bind_("Button1", "f_1")');
+    expect(src).toContain('var Text1 = TextBox.new_("c_txt").bind_("Text1", "f_1")');
     // `this` is the form: there is no Me.
     expect(src).not.toMatch(/\bvar Me\b/);
     expect(src).toContain("class Form {");
@@ -56,34 +57,36 @@ describe("prelude source", () => {
     expect(src).toContain('class Forms {\n  static Form1 { WrenchForms_.byId_("f_1") }\n}');
   });
 
-  test("accessors come from the registry's PropSpecs (one source)", () => {
-    const src = preludeSource(FORMS, TYPES);
-    const classOf = (name: string) =>
-      src.slice(
-        src.indexOf(`class ${name} is`),
-        src.indexOf("}\nclass", src.indexOf(`class ${name} is`)),
-      );
+  test("accessors come from the descriptors (one source)", () => {
+    const src = preludeSource(FORMS);
+    const classOf = (name: string) => {
+      const at = src.indexOf(`class ${name} `);
+      return src.slice(at, src.indexOf("\n}\n", at));
+    };
     const textboxClass = classOf("TextBox");
-    for (const prop of runtimeProps(textbox.props)) {
-      if (prop.key === "name" || prop.key === "tag" || prop.key === "font") continue;
-      expect(textboxClass).toContain(`  ${prop.key} { WrenchHost_.get(fid_, id_, "${prop.key}") }`);
-      expect(textboxClass).toContain(`  ${prop.key}=(value) {`);
-    }
-    // Tag holds any value: it lives on Control, not over the bridge.
-    expect(textboxClass).not.toContain('"tag"');
-    // The Font row is one Font value, on Control (every control with text).
+    // A generated accessor over the generic bridge; the setter checks nothing
+    // for text (any value is taken as its text).
+    expect(textboxClass).toContain('  text { Host.callJSON("textbox.text", {"self": id_}) }');
+    expect(textboxClass).toContain("  text=(value) {");
+    expect(textboxClass).toContain('if (!["left", "right", "center"].contains(value))');
+    // Tag holds any value: a VM member on Control, not over the bridge.
+    expect(textboxClass).not.toContain("tag");
+    expect(classOf("Control")).toContain("  tag {");
+    // The Font row is one Font value, on VisualControl.
     expect(textboxClass).not.toContain("fontBold");
-    expect(src).toMatch(/ {2}font \{ Font\.fromMap_\(WrenchHost_\.get\(/);
+    expect(classOf("VisualControl")).toContain(
+      'Refs_.value(Font, Host.callJSON("visualcontrol.font"',
+    );
     // A list's items are a live sequence; its selection is null-able.
     const listClass = classOf("ListBox");
     expect(listClass).toContain("  items { WrenchItems_.new_(this) }");
     expect(listClass).toContain(
-      '  selectedIndex { WrenchHost_.call(fid_, id_, "selectedIndex", []) }',
+      '  selectedIndex { Host.callJSON("listbox.selectedIndex", {"self": id_}) }',
     );
     expect(listClass).not.toContain("addItem");
-    // bringToFront / sendToBack; no zOrder, and refresh only on a PictureBox.
-    expect(textboxClass).toContain("bringToFront()");
-    expect(textboxClass).not.toContain("zOrder");
+    // bringToFront / sendToBack on Control; no zOrder, and refresh only on a PictureBox.
+    expect(classOf("Control")).toContain("bringToFront()");
+    expect(src).not.toContain("zOrder");
     expect(textboxClass).not.toContain("refresh()");
     expect(classOf("PictureBox")).toContain("refresh()");
     // Every event can take a closure.
@@ -99,15 +102,14 @@ describe("prelude source", () => {
     ).toContain("construct new() { super() }");
     const click = { method: "Button1_Click", listen: false, sender: "c_btn" };
     expect(eventSource("f_1", click, { type: "Click" })).toBe(
-      'WrenchHost_.run_("f_1", "Button1_Click", "c_btn", false, {"type": "Click"})',
+      'WrenchHost_.run_("f_1", "Button1_Click", false, {"type": "Click", "sender": {"__ref": ["Control", "c_btn"]}})',
     );
     expect(eventTuple("f_1", click, { type: "Click" })).toEqual([
       "f_1",
       "event",
       "Button1_Click",
-      "c_btn",
       false,
-      { type: "Click" },
+      { type: "Click", sender: controlArg("c_btn") },
     ]);
     // F17: a drag event is a map the dispatcher turns into a DragEvent.
     expect(
@@ -125,7 +127,7 @@ describe("prelude source", () => {
         },
       ),
     ).toBe(
-      'WrenchHost_.run_("f_1", null, "c_2", true, {"drag_": "drop", "serial": 1, "source": {"control_": "c_1"}, "target": {"control_": "c_2"}, "x": 3, "y": 4, "paths": ["/a", "/b"]})',
+      'WrenchHost_.run_("f_1", null, true, {"drag_": "drop", "serial": 1, "source": {"__ref": ["Control", "c_1"]}, "target": {"__ref": ["Control", "c_2"]}, "x": 3, "y": 4, "paths": ["/a", "/b"]})',
     );
     expect(startSource({ form: "f_2" })).toBe('WrenchForms_.byId_("f_2").show()');
     expect(startSource("main")).toBe("Main.run()");
@@ -159,53 +161,10 @@ describe("prelude source", () => {
   });
 });
 
-/** Host methods for a prelude run: props in `store` ("id/key"), list ops on
- *  List1 over run-bridge's listOp, every other call recorded. */
-function host(store: Record<string, unknown>, calls: unknown[]) {
-  return {
-    ...LIFECYCLE,
-    "wrench.get": (json: string) => {
-      const [id, key] = JSON.parse(json) as [string, string];
-      return JSON.stringify(store[`${id}/${key}`] ?? null);
-    },
-    "wrench.set": (json: string) => {
-      const [id, key, value] = JSON.parse(json) as [string, string, unknown];
-      store[`${id}/${key}`] = value;
-      return "null";
-    },
-    "wrench.call": (json: string) => {
-      const [id, name, args] = JSON.parse(json) as [string, string, unknown[]];
-      if (name.startsWith("items.") || name.startsWith("selected")) {
-        const out = listOp(
-          "List1",
-          listStateOf({ get: (key) => store[`${id}/${key}`] ?? null }),
-          name,
-          args,
-        );
-        store[`${id}/items`] = out.state.items.join("\n");
-        store[`${id}/selectedIndex`] = out.state.selectedIndex;
-        return JSON.stringify(out.result ?? null);
-      }
-      calls.push([id, name, args]);
-      return "null";
-    },
-  };
-}
-
 describe("prelude executed on the real VM", () => {
   test("handlers read and write props through the host bridge; this is the form", async () => {
-    const store: Record<string, unknown> = {
-      "c_txt/text": "World",
-      "c_lbl/text": "Label1",
-      "f_1/name": "Form1",
-    };
-    const calls: unknown[] = [];
-    const vm = await createTestVM({
-      stdlib: true,
-      library: preludeSource(FORMS, TYPES),
-      methods: host(store, calls),
-    });
-    const user = `class Form1 is Form {
+    const run = await startTestRun(
+      project(`class Form1 is Form {
   Button1_Click(e) {
     Label1.text = "Hello, " + Text1.text
     System.print([this.name, name, e.type, e.sender.name])
@@ -213,37 +172,24 @@ describe("prelude executed on the real VM", () => {
     System.print(_clicks)
   }
 }
-`;
-    expect(await vm.interpret(user)).toBe(0);
-    const click = [{ method: "Button1_Click", arity: 1 }];
-    expect(await vm.interpret(boot1(false, click), { library: true })).toBe(0);
-    expect(await vm.interpret(START, { library: true })).toBe(0);
-    const route = { method: "Button1_Click", listen: false, sender: "c_btn" };
-    for (let i = 0; i < 2; i++)
-      expect(
-        await vm.interpret(eventSource("f_1", route, { type: "Click" }), { library: true }),
-      ).toBe(0);
-    expect(vm.errors()).toEqual([]);
-    expect(store["c_lbl/text"]).toBe("Hello, World");
+`),
+    );
+    run.type("Text1", "text", "World");
+    for (let i = 0; i < 2; i++) expect(await run.fire("Button1", "Click")).toBe(0);
+    expect(run.vm.errors()).toEqual([]);
+    expect(run.get("Label1", "text")).toBe("Hello, World");
     // Form fields persist on the one form instance across events.
-    expect(vm.output()).toBe(
+    expect(run.vm.output()).toBe(
       "[Form1, Form1, Click, Button1]\n1\n[Form1, Form1, Click, Button1]\n2\n",
     );
-    vm.dispose();
+    run.vm.dispose();
   });
 
   test("items is a live sequence; the selection is null for none; tag holds any value", async () => {
-    const store: Record<string, unknown> = { "c_lst/items": "", "c_lst/tag": "start" };
-    const vm = await createTestVM({
-      stdlib: true,
-      library: preludeSource(FORMS, TYPES),
-      methods: host(store, []),
-    });
-    expect(await vm.interpret(`class Form1 is Form {}`)).toBe(0);
-    expect(await vm.interpret(boot1(), { library: true })).toBe(0);
-    expect(await vm.interpret(START, { library: true })).toBe(0);
+    const run = await startTestRun(project(`class Form1 is Form {}`));
+    run.type("List1", "tag", "start");
     expect(
-      await vm.interpret(`System.print([List1.items.count, List1.selectedIndex, List1.selected])
+      await run.vm.interpret(`System.print([List1.items.count, List1.selectedIndex, List1.selected])
 List1.items = ["pear", "fig"]
 List1.items.add("apple")
 List1.items.insert(0, 7)
@@ -260,7 +206,7 @@ System.print(List1.tag)
 List1.tag = {"row": 2}
 System.print(List1.tag["row"])`),
     ).toBe(0);
-    expect(vm.output()).toBe(
+    expect(run.vm.output()).toBe(
       [
         "[0, null, null]",
         "[4, 7, 2]",
@@ -278,117 +224,104 @@ System.print(List1.tag["row"])`),
         "",
       ].join("\n"),
     );
-    expect(store["c_lst/items"]).toBe("pear\nfig\napple");
+    expect(run.get("List1", "items")).toBe("pear\nfig\napple");
     // A bad index is the program's error, on its own line.
-    expect(await vm.interpret(`List1.items[9]`)).toBe(2);
-    expect(vm.errors().at(0)?.message).toContain("9 is not an index of the list (0 to 2)");
-    vm.dispose();
+    expect(await run.vm.interpret(`List1.items[9]`)).toBe(2);
+    expect(run.vm.errors().at(0)?.message).toContain("9 is not an index of the list (0 to 2)");
+    run.vm.dispose();
   });
 
   test("a user constructor runs; an error in a handler blames the handler line", async () => {
-    const vm = await createTestVM({
-      stdlib: true,
-      library: preludeSource(FORMS, TYPES),
-      methods: LIFECYCLE,
-    });
-    const user = `class Form1 is Form {
+    const run = await startTestRun(
+      project(`class Form1 is Form {
   construct new() {
     _ready = "yes"
   }
-  Button1_Click() {
+  Form_Click() {
     System.print(_ready)
     Fiber.abort("nope")
   }
 }
-`;
-    expect(await vm.interpret(user)).toBe(0);
-    expect(
-      await vm.interpret(boot1(true, [{ method: "Button1_Click", arity: 0 }]), { library: true }),
-    ).toBe(0);
-    expect(await vm.interpret(START, { library: true })).toBe(0);
-    const route = { method: "Button1_Click", listen: false, sender: null };
-    expect(
-      await vm.interpret(eventSource("f_1", route, { type: "Click" }), { library: true }),
-    ).toBe(2);
-    expect(vm.output()).toBe("yes\n");
-    const frames = vm.errors().filter((e) => e.type === 2);
-    expect(frames[0]).toEqual({ type: 2, module: "main", line: 7, message: "Button1_Click()" });
-    vm.dispose();
+`),
+    );
+    expect(await run.fire("Form", "Click")).toBe(2);
+    expect(run.vm.output()).toBe("yes\n");
+    const frames = run.vm.errors().filter((e) => e.type === 2);
+    expect(frames[0]).toEqual({ type: 2, module: "main", line: 7, message: "Form_Click()" });
+    run.vm.dispose();
   });
 
   test("an unknown control is a compile error at the user's line", async () => {
-    const vm = await createTestVM({ stdlib: true, library: preludeSource(FORMS, TYPES) });
+    const vm = await createTestVM({ stdlib: true, library: preludeSource(FORMS) });
     const rc = await vm.interpret(`class Form1 is Form {\n  x() {\n    Text9.text = "a"\n  }\n}\n`);
     expect(rc).toBe(1);
     expect(vm.errors()[0]).toMatchObject({ type: 0, module: "main", line: 3 });
     vm.dispose();
   });
+
+  test("a wrong value is the program's error, named by the property", async () => {
+    const run = await startTestRun(project(`class Form1 is Form {}`));
+    expect(await run.vm.interpret(`Text1.width = "wide"`)).toBe(2);
+    expect(run.vm.errors().at(0)?.message).toBe("Expected 'Num' argument for 'width'");
+    run.vm.reset();
+    expect(await run.vm.interpret(`Label1.alignment = "middle"`)).toBe(2);
+    expect(run.vm.errors().at(0)?.message).toBe(
+      "Expected one of 'left', 'right', 'center' for 'alignment'",
+    );
+    run.vm.reset();
+    expect(await run.vm.interpret(`Label1.foreColor = "red"`)).toBe(2);
+    expect(run.vm.errors().at(0)?.message).toBe(
+      'Label1.foreColor must be a colour like "#336699".',
+    );
+    // Any value is a text property's text; a colour may be the theme's.
+    run.vm.reset();
+    expect(
+      await run.vm.interpret(`Label1.text = 42
+Label1.foreColor = "#AABBCC"
+Label1.backColor = null
+System.print([Label1.text, Label1.foreColor, Label1.backColor])`),
+    ).toBe(0);
+    expect(run.vm.output()).toBe("[42, #aabbcc, null]\n");
+    run.vm.dispose();
+  });
 });
 
 describe("events and library classes (real VM)", () => {
   test("a handler of any arity: the Event if it takes one, nothing if not", async () => {
-    const store: Record<string, unknown> = {};
-    const vm = await createTestVM({
-      stdlib: true,
-      library: preludeSource(FORMS, TYPES),
-      methods: host(store, []),
-    });
-    expect(
-      await vm.interpret(`class Form1 is Form {
-  Text1_KeyDown(e) { System.print([e.type, e.key, e.ctrl]) }
+    const run = await startTestRun(
+      project(`class Form1 is Form {
+  Text1_KeyDown(e) { System.print([e.type, e.key, e.ctrl, e is KeyEvent, e.sender == Text1]) }
   Label1_Click() { System.print("label") }
 }
 `),
-    ).toBe(0);
-    expect(
-      await vm.interpret(
-        boot1(false, [
-          { method: "Text1_KeyDown", arity: 1 },
-          { method: "Label1_Click", arity: 0 },
-        ]),
-        { library: true },
-      ),
-    ).toBe(0);
-    const key = { method: "Text1_KeyDown", listen: false, sender: "c_txt" };
-    const data = { type: "KeyDown", key: "Enter", ctrl: true } as const;
-    expect(await vm.interpret(eventSource("f_1", key, data as never), { library: true })).toBe(0);
-    const label = { method: "Label1_Click", listen: false, sender: "c_lbl" };
-    expect(
-      await vm.interpret(eventSource("f_1", label, { type: "Click" }), { library: true }),
-    ).toBe(0);
-    expect(vm.output()).toBe("[KeyDown, Enter, true]\nlabel\n");
+    );
+    expect(await run.fire("Text1", "KeyDown", { key: "Enter", ctrl: true })).toBe(0);
+    expect(await run.fire("Label1", "Click")).toBe(0);
+    expect(run.vm.errors()).toEqual([]);
+    expect(run.vm.output()).toBe("[KeyDown, Enter, true, true, true]\nlabel\n");
     // A `%` or a quote in a key reaches Wren as written.
+    const key = { method: "Text1_KeyDown", listen: false, sender: "c_txt" };
     expect(eventSource("f_1", key, { type: "KeyDown", key: 'a"%' } as never)).toContain(
       '"key": "a\\"\\%"',
     );
-    vm.dispose();
+    run.vm.dispose();
   });
 
   test("assigning Text raises nothing (M1.2)", async () => {
-    const store: Record<string, unknown> = { "c_txt/text": "a" };
-    const vm = await createTestVM({
-      stdlib: true,
-      library: preludeSource(FORMS, TYPES),
-      methods: host(store, []),
-    });
-    expect(
-      await vm.interpret(`class Form1 is Form {
+    const run = await startTestRun(
+      project(`class Form1 is Form {
   Text1_Change() { System.print("change") }
 }
 `),
-    ).toBe(0);
-    expect(
-      await vm.interpret(boot1(false, [{ method: "Text1_Change", arity: 0 }]), { library: true }),
-    ).toBe(0);
-    expect(await vm.interpret(START, { library: true })).toBe(0);
-    expect(await vm.interpret(`Text1.text = "b"`)).toBe(0);
-    expect(vm.output()).toBe("");
-    expect(store["c_txt/text"]).toBe("b");
-    vm.dispose();
+    );
+    expect(await run.vm.interpret(`Text1.text = "b"`)).toBe(0);
+    expect(run.vm.output()).toBe("");
+    expect(run.get("Text1", "text")).toBe("b");
+    run.vm.dispose();
   });
 
   test("library classes: Color.rgb, Align", async () => {
-    const vm = await createTestVM({ stdlib: true, library: preludeSource(FORMS, TYPES) });
+    const vm = await createTestVM({ stdlib: true, library: preludeSource(FORMS) });
     expect(
       await vm.interpret(
         `System.print([Color.red, Color.rgb(255, 128.4, -3), Color.theme, Align.center].join(","))`,
@@ -400,39 +333,10 @@ describe("events and library classes (real VM)", () => {
 });
 
 describe("M1.13: PrintDocument, Printer.print and printForm (real VM)", () => {
-  // Printer.print runs the same checks runtime.ts does and records the
-  // finished document instead of printing it.
-  async function printerVM() {
-    const sent: PrinterDoc[] = [];
-    const calls: unknown[] = [];
-    const vm = await createTestVM({
-      stdlib: true,
-      library: preludeSource(FORMS, TYPES),
-      methods: {
-        ...LIFECYCLE,
-        "wrench.call": (json) => {
-          calls.push(JSON.parse(json));
-          return "null";
-        },
-      },
-      hosts: {
-        bindings: [
-          stub(Printer, {
-            print: ({ doc, options }) => {
-              const printed = printerDocument(doc, options ?? null);
-              if (printed) sent.push(printed);
-            },
-          }),
-        ],
-      },
-    });
-    return { vm, sent, calls };
-  }
-
   test("a document is built line by line, each line keeping its Font", async () => {
-    const { vm, sent } = await printerVM();
+    const run = await startTestRun(project(`class Form1 is Form {}`));
     expect(
-      await vm.interpret(`var doc = PrintDocument.new()
+      await run.vm.interpret(`var doc = PrintDocument.new()
 doc.font = Font.new("", 20).withBold(true)
 doc.line("Invoice")
 doc.font = Font.new("", 14)
@@ -445,8 +349,9 @@ doc.line("page two\nand three")
 System.print([doc.pageCount, doc.font])
 Printer.print(doc, {"orientation": "landscape"})`),
     ).toBe(0);
-    expect(vm.errors()).toEqual([]);
-    expect(vm.output()).toBe("1\n[2, code 14px]\n");
+    expect(run.vm.errors()).toEqual([]);
+    expect(run.vm.output()).toBe("1\n[2, code 14px]\n");
+    const sent = run.printed;
     expect(sent).toHaveLength(1);
     expect(sent[0]!.orientation).toBe("landscape");
     expect(sent[0]!.pages.map((page) => page.map((line) => line.text))).toEqual([
@@ -455,32 +360,29 @@ Printer.print(doc, {"orientation": "landscape"})`),
     ]);
     expect(sent[0]!.pages[0]![0]!.font).toMatchObject({ fontBold: true, fontSize: 20 });
     expect(sent[0]!.pages[1]![0]!.font.fontName).toBe("code");
-    vm.dispose();
+    run.vm.dispose();
   });
 
   test("a bad value is a runtime error in the program", async () => {
-    const { vm, sent } = await printerVM();
-    expect(await vm.interpret(`PrintDocument.new().font = "big"`)).toBe(2);
-    expect(await vm.interpret(`Printer.print("not a document")`)).toBe(2);
+    const run = await startTestRun(project(`class Form1 is Form {}`));
+    expect(await run.vm.interpret(`PrintDocument.new().font = "big"`)).toBe(2);
+    expect(await run.vm.interpret(`Printer.print("not a document")`)).toBe(2);
     const doc = `var d = PrintDocument.new()
 d.font = Font.new("Arial", 12)
 d.line("x")
 Printer.print(d)`;
-    expect(await vm.interpret(doc)).toBe(2);
-    expect(vm.errors().map((e) => e.message)).toContain(
+    expect(await run.vm.interpret(doc)).toBe(2);
+    expect(run.vm.errors().map((e) => e.message)).toContain(
       'Printer.print: the font must be one of "", "display", "code", "classic-mono", "serif", "workbench", "technical", "chat", "handwriting".',
     );
-    expect(sent).toEqual([]);
-    vm.dispose();
+    expect(run.printed).toEqual([]);
+    run.vm.dispose();
   });
 
   test("this.printForm() reaches the host as a form method", async () => {
-    const { vm, calls } = await printerVM();
-    expect(await vm.interpret(`class Form1 is Form {}`)).toBe(0);
-    expect(await vm.interpret(boot1(), { library: true })).toBe(0);
-    expect(await vm.interpret(START, { library: true })).toBe(0);
-    expect(await vm.interpret(`Forms.Form1.printForm()`)).toBe(0);
-    expect(calls).toEqual([["f_1", "printForm", []]]);
-    vm.dispose();
+    const run = await startTestRun(project(`class Form1 is Form {}`));
+    expect(await run.vm.interpret(`Forms.Form1.printForm()`)).toBe(0);
+    expect(run.calls).toEqual([["f_1", "printForm", []]]);
+    run.vm.dispose();
   });
 });

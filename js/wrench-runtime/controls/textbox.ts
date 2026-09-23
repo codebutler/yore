@@ -3,67 +3,55 @@
 // place (and its retained wrapper) when the property flips.
 
 import { Box, Input, TextArea, foregroundColor, inputColor } from "../../../sdk/gui/toolkit.ts";
+import { NAME, defineClass } from "../../wren/bindings/define.ts";
+import {
+  INPUT_EVENTS,
+  VisualControl,
+  boolProp,
+  enumProp,
+  made,
+  numProp,
+  textProp,
+  wrenchEvent,
+} from "../model/control.ts";
+import { Event } from "../model/events.ts";
 import { appearance } from "./appearance.ts";
 import { controlInstance } from "./instance.ts";
 import { applyTextKey, textKeyDefault } from "./text-keys.ts";
-import {
-  COMMON_PROPS,
-  INPUT_EVENTS,
-  alignmentSpec,
-  booleanSpec,
-  commonDefaults,
-  numberSpec,
-  type ControlType,
-  type PropValue,
-} from "./types.ts";
+import { ALIGNMENT, control, type PropValue } from "./types.ts";
 
-export const textbox: ControlType = {
+export const TextBox = defineClass("TextBox", {
+  description: "An editable text field (one line, or several).",
+  extends: VisualControl,
+  constructors: { new: made("textbox", "TextBox") },
+  props: {
+    text: textProp("Text", "The text in the box.", { multiline: true, default: NAME }),
+    alignment: enumProp("Alignment", "How the text is aligned inside the box.", ALIGNMENT),
+    multiline: boolProp("MultiLine", "Whether the box holds several lines."),
+    password: boolProp(
+      "PasswordChar",
+      "Whether typed characters are hidden behind dots (a password field).",
+    ),
+    locked: boolProp("Locked", "Whether the text can be read but not edited."),
+    maxLength: numProp("MaxLength", "The most characters allowed; 0 is no limit.", 0, { min: 0 }),
+  },
+  events: {
+    Change: wrenchEvent(
+      Event,
+      "The user changed the text (typing, pasting, cutting). Setting text from code raises nothing.",
+    ),
+    Click: wrenchEvent(Event, "The user clicked in the box."),
+    DblClick: wrenchEvent(Event, "The user double-clicked in the box."),
+    ...INPUT_EVENTS,
+  },
+});
+
+export const textbox = control(TextBox, {
   type: "textbox",
-  label: "TextBox",
   icon: "text-box",
   namePrefix: "Text",
   defaultSize: { width: 120, height: 26 },
   minSize: { width: 20, height: 18 },
-  props: [
-    ...COMMON_PROPS,
-    {
-      key: "text",
-      label: "Text",
-      kind: "multiline",
-      description: "The text in the box.",
-    },
-    alignmentSpec("How the text is aligned inside the box."),
-    booleanSpec("multiline", "MultiLine", "Whether the box holds several lines."),
-    booleanSpec(
-      "password",
-      "PasswordChar",
-      "Whether typed characters are hidden behind dots (a password field).",
-    ),
-    booleanSpec("locked", "Locked", "Whether the text can be read but not edited."),
-    numberSpec("maxLength", "MaxLength", "The most characters allowed; 0 is no limit.", {
-      min: 0,
-    }),
-  ],
-  events: [
-    {
-      name: "Change",
-      params: [],
-      description:
-        "The user changed the text (typing, pasting, cutting). Setting text from code raises nothing.",
-    },
-    { name: "Click", params: [], description: "The user clicked in the box." },
-    { name: "DblClick", params: [], description: "The user double-clicked in the box." },
-    ...INPUT_EVENTS,
-  ],
-  defaultProps: (name) => ({
-    ...commonDefaults(name),
-    text: name,
-    alignment: "left",
-    multiline: false,
-    password: false,
-    locked: false,
-    maxLength: 0,
-  }),
   build: (_mode, props) => {
     const host = new Box().fill().flexCol();
     let field: Input | TextArea | null = null;
@@ -86,7 +74,7 @@ export const textbox: ControlType = {
       field = next;
       multiline = lines;
     };
-    return controlInstance(
+    return controlInstance<typeof TextBox>(
       host,
       props,
       (values) => {
@@ -107,7 +95,7 @@ export const textbox: ControlType = {
         look!(values);
       },
       (emit) => {
-        fire = (event, changes) => emit(event, [], changes);
+        fire = emit;
         return {
           focusTarget: () => field,
           keyDefault: (sample) => textKeyDefault(sample, multiline === true),
@@ -129,4 +117,4 @@ export const textbox: ControlType = {
       },
     );
   },
-};
+});

@@ -15,6 +15,7 @@
 import { FONT_FAMILIES } from "../font-families.ts";
 import { controlType, type PropValue } from "./controls/registry.ts";
 import type { FormDoc } from "./form-model.ts";
+import type { PrintDocumentValue, PrintOptionsValue } from "./model/printer.ts";
 
 // ── Page setup ─────────────────────────────────────────────────────────────
 
@@ -167,36 +168,26 @@ export function printerFontOf(value: unknown, what: string): PrinterFont {
 }
 
 /** Printer.print(doc[, options]) (M1.13): a PrintDocument's value — its
- *  pages of lines, each with its font — and the options, checked and made
- *  into what the view prints. The options' orientation and margin win over
+ *  pages of lines, each with its font — and the options (both checked by
+ *  the descriptor) made into what the view prints. The options' orientation and margin win over
  *  Print Setup's `setup`. A trailing page nothing was written on (a
  *  `pageBreak()` last) is not sent as a blank sheet; a document with nothing
  *  on it at all is null. A bad value is the program's error, with its line. */
 export function printerDocument(
-  value: unknown,
-  options: unknown,
+  doc: PrintDocumentValue,
+  options: PrintOptionsValue | null,
   setup: PageSetup = DEFAULT_PAGE_SETUP,
 ): PrinterDoc | null {
-  const what = "Printer.print";
-  const raw = (value ?? {}) as { pages?: unknown };
-  if (!Array.isArray(raw.pages)) throw new Error(`${what} takes a PrintDocument.`);
-  const pages = raw.pages.map((page) => {
-    if (!Array.isArray(page)) throw new Error(`${what} takes a PrintDocument.`);
-    return page.map((line: unknown): PrinterLine => {
-      const l = (line ?? {}) as { text?: unknown; font?: unknown };
-      return { text: String(l.text ?? ""), font: printerFontOf(l.font, what) };
-    });
-  });
-  const opts = (options ?? {}) as { orientation?: unknown; margin?: unknown };
-  if (opts.orientation !== undefined && !isOrientation(opts.orientation))
-    throw new Error(`${what}: orientation must be "portrait" or "landscape".`);
-  if (opts.margin !== undefined && !isMargin(opts.margin))
-    throw new Error(`${what}: margin must be "normal", "narrow" or "none".`);
+  const pages = doc.pages_.map((page) =>
+    page.map(
+      (line): PrinterLine => ({ text: line.text, font: printerFontOf(line.font, "Printer.print") }),
+    ),
+  );
   while (pages.length > 1 && pages[pages.length - 1]!.length === 0) pages.pop();
   if (pages.every((page) => page.length === 0)) return null;
   return {
     pages,
-    orientation: isOrientation(opts.orientation) ? opts.orientation : setup.orientation,
-    margin: isMargin(opts.margin) ? opts.margin : setup.margin,
+    orientation: options?.orientation ?? setup.orientation,
+    margin: options?.margin ?? setup.margin,
   };
 }

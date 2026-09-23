@@ -10,7 +10,7 @@ export function checkboxFixture() {
     .bg({ rgb: [255, 255, 255], opacity: 1 })
     .paint({
       typography: {
-        family: "mono",
+        family: "ui",
         size: 14,
         letterSpacing: 0,
         lineHeight: { unit: "px", value: 18 },

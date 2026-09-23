@@ -67,6 +67,7 @@ import {
   htmlLanguage,
 } from "../../vendor/codemirror/codemirror.mjs";
 import { tabDbg } from "./tab-routing-debug.ts";
+import { MONO_FONT_STACK } from "./font-assets.ts";
 import {
   EMPTY_CODE_EDITOR_HISTORY,
   PROGRAM_EDIT_EVENT,
@@ -213,7 +214,10 @@ const baseTheme = EditorView.theme({
   },
   "&.cm-focused": { outline: "none" },
   ".cm-scroller": {
-    fontFamily: "'Geist Mono', monospace",
+    fontFamily: MONO_FONT_STACK,
+    // Untracked: the desktop's inherited letter-spacing would turn off the
+    // font's contextual alternates (Monaspace's texture healing).
+    letterSpacing: "0",
     fontSize: "13px",
     lineHeight: "1.5",
     overflow: "auto",

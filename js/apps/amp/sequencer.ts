@@ -139,7 +139,7 @@ export function mountSequencer(host: Box): SequencerHandle {
     .clip()
     .borderRight(accent(0.25))
     .bg(accent(0.06))
-    .mono()
+    .uiFont()
     .size(12)
     .child(labelsInner);
   const canvas = new Canvas();

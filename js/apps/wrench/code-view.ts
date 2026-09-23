@@ -13,6 +13,7 @@
 // follow the text as it is edited), the line a stopped program resumes at,
 // and data tips while it is stopped.
 
+import { standardShortcut } from "../../../sdk/gui/shortcuts.ts";
 import {
   Box,
   CodeEditor,
@@ -146,6 +147,9 @@ export interface CodeView {
   /** Go to Definition of the expression at the caret; false when it is not
    *  the project's own code. */
   goToDefinition(): boolean;
+  /** The editor's own commands — Find, folding, procedures, bookmarks — as
+   *  menu rows (the document menu's Code). */
+  menuItems(): MenuItem[];
 }
 
 export interface CodeViewOpts {
@@ -165,6 +169,11 @@ export interface CodeViewOpts {
   readonly goTo: (target: CodeTarget) => void;
   /** Open Help at the page for a class (a hover's Open in Help). */
   readonly openHelp: (className: string) => void;
+  /** Run one of the IDE's commands (View Object, the debugger's) — the same
+   *  actions its keys and menus run. */
+  readonly command: (name: string) => void;
+  /** A command's key, as the toolbar's tooltip shows it ("F9"), or null. */
+  readonly shortcut: (name: string) => string | null;
 }
 
 export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
@@ -281,23 +290,86 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     .tooltip("Add Procedure…")
     .ariaLabel("Add Procedure")
     .onClick(() => void openAddProcedure());
+  // The IDE's commands that act on this file: View Object and the
+  // debugger's, run through the IDE's own actions.
+  const ideButton = (icon: string, tip: string, command: string) =>
+    new ToolButton()
+      .icon(icon)
+      .tooltip(tip)
+      .ariaLabel(tip)
+      .shortcut(opts.shortcut(command))
+      .onClick(() => opts.command(command));
+  const paused = store.debug?.paused;
   const header = new Toolbar()
     .flexNone()
+    .ariaLabel("Code")
     .children([
       objectSelect,
       procedureSelect,
       new Spacer(),
+      ideButton("wrench", "View Object", "view-object"),
+      new ToolbarSeparator(),
+      ideButton("circle", "Toggle Breakpoint", "debug-toggle-breakpoint"),
+      ideButton("search", "Quick Watch", "debug-quick-watch").bindDisabled(
+        computed(() => !paused?.get()),
+      ),
+      ideButton("arrow-right", "Go to Definition", "go-to-definition"),
+      new ToolbarSeparator(),
       editorButton("minus-box", "Collapse All", () => editor.foldAll()),
       editorButton("plus-box", "Expand All", () => editor.unfoldAll()),
       new ToolbarSeparator(),
       addProcedure,
       insertFile,
-      new ToolbarSeparator(),
-      editorButton("bookmark", "Toggle Bookmark", () => editor.toggleBookmark()),
-      editorButton("chevron-down", "Next Bookmark", () => editor.nextBookmark()),
-      editorButton("chevron-up", "Previous Bookmark", () => editor.previousBookmark()),
-      editorButton("close", "Clear All Bookmarks", () => editor.clearBookmarks()),
+      new ToolButton()
+        .icon("bookmark")
+        .tooltip("Bookmarks")
+        .ariaLabel("Bookmarks")
+        .menu(() => bookmarkMenuItems()),
     ]);
+  function menuItems(): MenuItem[] {
+    const edit = (label: string, iconName: string, run: () => void, disabled = false) => ({
+      label,
+      iconName,
+      disabled,
+      action: () => {
+        run();
+        editor.focus();
+      },
+    });
+    return [
+      { ...edit("Find…", "search", () => editor.openSearch()), shortcut: standardShortcut("find") },
+      edit("Collapse All", "minus-box", () => editor.foldAll()),
+      edit("Expand All", "plus-box", () => editor.unfoldAll()),
+      { separator: true },
+      edit("Add Procedure…", "plus", () => void openAddProcedure(), readOnly.get()),
+      edit("Insert File…", "file-text", () => void insertFromFile(), readOnly.get()),
+      { separator: true },
+      { label: "Bookmarks", iconName: "bookmark", items: bookmarkMenuItems },
+    ];
+  }
+  function bookmarkMenuItems(): MenuItem[] {
+    const row = (label: string, iconName: string, run: () => void): MenuItem => ({
+      label,
+      iconName,
+      action: () => {
+        run();
+        editor.focus();
+      },
+    });
+    const none = editor.bookmarkCount() === 0;
+    return [
+      row("Toggle Bookmark", "bookmark", () => editor.toggleBookmark()),
+      { ...row("Next Bookmark", "chevron-down", () => editor.nextBookmark()), disabled: none },
+      {
+        ...row("Previous Bookmark", "chevron-up", () => editor.previousBookmark()),
+        disabled: none,
+      },
+      {
+        ...row("Clear All Bookmarks", "close", () => editor.clearBookmarks()),
+        disabled: none,
+      },
+    ];
+  }
 
   // ── Text ⇄ store ────────────────────────────────────────────────────────
   function show(text: string): void {
@@ -413,6 +485,10 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     if (target) opts.goTo(target);
     return target !== null;
   }
+  const shortcutOf = (command: string) => {
+    const shortcut = opts.shortcut(command);
+    return shortcut ? { shortcut } : {};
+  };
   // The editor has already moved the caret to the pressed place.
   editor.onRightClick((sample) => {
     const target = definitionAtCaret();
@@ -420,8 +496,9 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     const doc = expression ? docFor(expression) : null;
     const items: MenuItem[] = [
       {
-        label: "Go to Definition (F12)",
+        label: "Go to Definition",
         iconName: "arrow-right",
+        ...shortcutOf("go-to-definition"),
         disabled: target === null,
         action: () => {
           if (target) opts.goTo(target);
@@ -439,8 +516,9 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
       ...(debug
         ? [
             {
-              label: "Toggle Breakpoint (F9)",
+              label: "Toggle Breakpoint",
               iconName: "circle",
+              ...shortcutOf("debug-toggle-breakpoint"),
               action: () => debug.toggle(caretLine.get()),
             },
           ]
@@ -449,6 +527,13 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
         label: "Toggle Bookmark",
         iconName: "bookmark",
         action: () => void editor.toggleBookmark(),
+      },
+      { separator: true },
+      {
+        label: "Find…",
+        iconName: "search",
+        shortcut: standardShortcut("find"),
+        action: () => void editor.openSearch(),
       },
     ];
     openContextMenu(sample.x, sample.y, items, opts.window.requireEnvironment());
@@ -551,5 +636,6 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     caretLine: () => caretLine.get(),
     expression: () => editor.expressionAtCaret(),
     goToDefinition,
+    menuItems,
   };
 }

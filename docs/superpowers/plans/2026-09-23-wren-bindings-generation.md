@@ -652,3 +652,52 @@ The PoC does not cover: `t.handle`/`t.value` marshalling, `t.fn` callback
 tables, `t.oneOf`, services (statics), or the Properties-grid metadata. None
 of those is a feasibility question; each is the same string emission and
 mapped-type shape as what is proven.
+
+## 11. Phase 2 as built
+
+Phase 2 landed on `wrench-integration` after M1 (#1096). What changed from
+§8's sketch, for phase 3's owner:
+
+- **Every Wrench class is a descriptor**: the Event family
+  (`js/wrench-runtime/model/events.ts`), `Control` and `VisualControl`
+  (`model/control.ts`, with the shared prop and event groups), one class per
+  control type beside its `build` (`controls/*.ts`, through `control()` in
+  `controls/types.ts`), `Form`, `Menu`, `Program`, `Screen`, `Color`,
+  `Align`, `PrintDocument` and `Printer`. `WRENCH_DESCRIPTORS`
+  (`model/index.ts`) is the list; the prelude emits it and keeps only the
+  glue no descriptor describes (the event loop's Wren side, the modal loop,
+  `WrenchItems_`, `WrenchDrag_`, `Forms`, one `var` per control).
+- **DSL additions it took** (all generic, each with a Wrench consumer): VM
+  members (a `wren` body; `designOnly` props; `internal` members), value and
+  class constructors, service static props and constants, class/value/
+  service fragments, `design` metadata with `NAME` defaults, `t.text`,
+  `oneOf` of handles, `classRef`, `fieldDocs`, `listeners: "vm"`,
+  `idGetter`/`construct` knobs, and `BindContext.instances` (embedder-owned
+  ids resolved on every call). Font and PrintDocument (M1's phase-0 gap) are
+  descriptors now; `font.wren` is gone.
+- **Deleted**: runtime.ts's `wrench.get/set/call/menu/program/group`
+  switches and `coerceRuntimeValue`; test-run.ts's hand host (it now builds
+  the real controls and answers them with the same `control-host.ts` as
+  runtime.ts); object-model.ts's hand class data; `FORM_PROPS`'s hand rows;
+  `COMMON_PROPS`, `VISUAL_METHODS`, `MethodSpec` and every control's hand
+  `props`/`events`/`defaultProps`; the hand Event/Control/Form/Menu/Program/
+  Screen/Color/PrintDocument Wren.
+- **Derived**: the Properties rows and their defaults (identical to before,
+  key for key and pixel for pixel), the Events rows, completions and hover
+  docs, Help's Wrench Object Model, the collab repair's text-follows-name
+  keys, SIGNATURES.md, and a round trip per control type
+  (`controls/descriptors.test.ts`).
+- **Kept on purpose**: the list operations stay one internal `listOp_` over
+  `list-ops.ts` (a live `Sequence` with subscripts is not a descriptor
+  shape); `wrench.create/place/listen/form/modalWait/prevent/makeMenu` stay
+  hand host methods (they are the run's machinery, not an object's API).
+- **Behavior**: every sample runs as before (samples.test.ts and the
+  browser smoke). Setters now validate from the descriptor (an enum's
+  options, a number, a colour) with the stdlib's `Ensure` messages naming the
+  property; text props still take any value as its text. New arities:
+  `move(left, top, width)` and `popup(menu, x)` (trailing optionals).
+
+**Phase 3 (M2)** is now an emitter/prelude change: replace the per-control
+module `var`s with per-form getters (`button1 { Refs_.get(...) }` on the
+form's boot class, or generated members on a per-form class), and filter
+`completionSymbols` per form. The control descriptors do not change.

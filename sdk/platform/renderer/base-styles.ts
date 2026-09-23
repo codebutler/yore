@@ -2,7 +2,7 @@ import { SLIDER_DEFAULTS } from "./slider-defaults.ts";
 import { PROGRESS_INDETERMINATE_RECIPE } from "./progress-defaults.ts";
 import { CHECK_CONTROL_DEFAULTS } from "./check-control-defaults.ts";
 import { GLYPH_DEFAULTS, GLYPH_BADGE_ASSETS, GLYPH_SYNC_PERIOD_MS } from "./glyph-layout.ts";
-import { ICON_LAYOUT_DEFAULTS } from "./widget-defaults.ts";
+import { ICON_LAYOUT_DEFAULTS, MENU_CARET } from "./widget-defaults.ts";
 import { ICON_ASSETS, LUMINANCE_ICONS } from "./icon-assets.ts";
 // Toolkit-owned base layer — the reset/utility-class library (base.css), the
 // .px-* glyph library (icons.css), and the custom webkit scrollbar look
@@ -1149,6 +1149,31 @@ const ICONS_CSS = `
 .px-icon-lg {
   width: 22px;
   height: 22px;
+}
+
+/* Menu caret — an icon-only tool button whose press opens a menu
+   (aria-haspopup, from ToolButton.menu()) draws a small down-arrow in its
+   bottom-right corner (clear of the centred icon), in the button's own
+   colour, so hover/disabled follow the button. The open menu holds the
+   button down. */
+[data-yore-recipe="tool-button"][aria-haspopup="menu"] { position: relative; }
+[data-yore-recipe="tool-button"][aria-haspopup="menu"]:has(> .px-icon)::after {
+  content: "";
+  position: absolute;
+  right: ${MENU_CARET.right}px;
+  bottom: ${MENU_CARET.bottom}px;
+  width: ${MENU_CARET.width}px;
+  height: ${MENU_CARET.height}px;
+  background-color: currentColor;
+  mask: url(../${ICON_ASSETS[MENU_CARET.icon]}) center/contain no-repeat;
+  -webkit-mask: url(../${ICON_ASSETS[MENU_CARET.icon]}) center/contain no-repeat;
+  pointer-events: none;
+}
+/* !important: the icon face's transparent background/border are authored
+   inline (ToolButton.icon()), as the disabled-icon rule also overrides. */
+[data-yore-recipe="tool-button"][aria-haspopup="menu"][aria-expanded="true"] {
+  background: rgb(var(--c-accent) / 0.22) !important;
+  border-color: rgb(var(--c-accent) / 0.7) !important;
 }
 
 ${Object.entries(ICON_ASSETS)

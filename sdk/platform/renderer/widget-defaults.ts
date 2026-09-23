@@ -70,7 +70,7 @@ export const TOOL_BUTTON_DEFAULTS = {
     background: { token: "button" },
     foreground: { token: "foreground", opacity: 0.9 },
     typography: {
-      family: "mono",
+      family: "ui",
       align: "center",
       size: 14,
       letterSpacing: 0.04,
@@ -94,6 +94,31 @@ export const TOOL_BUTTON_DEFAULTS = {
     radialGradient: undefined,
   },
 } as const satisfies WidgetRecipeDefaults;
+
+/** The caret an icon-only tool button draws when pressing it opens a menu
+ *  (`semantics.hasPopup`): the `menu-caret` sprite at its native pixel size,
+ *  in the bottom-right corner of the button's padding box (inside its
+ *  border), in the button's own colour. On the 24×22 icon face that corner is
+ *  clear of the centred 14px icon. Both renderers draw it from these numbers;
+ *  the widget never does. */
+export const MENU_CARET = {
+  icon: "menu-caret",
+  width: 5,
+  height: 3,
+  right: 0,
+  bottom: 0,
+} as const;
+
+/** Whether a node is an icon-only tool button that opens a menu — the case
+ *  that draws `MENU_CARET`. A labeled menu button (a menubar item) says
+ *  "menu" with its own trailing affordance. */
+export function drawsMenuCaret(
+  recipe: string | undefined,
+  hasPopup: string | undefined,
+  directIconChild: boolean,
+): boolean {
+  return recipe === "tool-button" && hasPopup === "menu" && directIconChild;
+}
 
 export const TINT_BUTTON_DEFAULTS = {
   layout: {
@@ -297,7 +322,7 @@ export const TAB_DEFAULTS = {
     outline: "none",
     background: { token: "accent", opacity: 0.04 },
     foreground: { token: "foreground", opacity: 0.65 },
-    typography: { family: "mono", align: "center", size: 14, nowrap: true },
+    typography: { family: "ui", align: "center", size: 14, nowrap: true },
     cursor: "pointer",
     states: {
       hover: { foreground: { token: "foreground", opacity: 0.9 } },
@@ -337,7 +362,7 @@ export const TAB_SUBTLE_DEFAULTS = {
     border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.25 } },
     background: { token: "accent", opacity: 0.03 },
     foreground: { token: "foreground", opacity: 0.6 },
-    typography: { family: "mono", align: "center", size: 13, nowrap: true },
+    typography: { family: "ui", align: "center", size: 13, nowrap: true },
   },
   semanticSelected: {
     ...TAB_DEFAULTS.semanticSelected,

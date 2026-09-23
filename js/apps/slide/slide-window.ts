@@ -4,6 +4,7 @@ import { desktopEnvironment } from "../../ui-environment.ts";
 // never reaches through the widget for a DOM node.  The renderer turns the
 // value document into the visible card surface and reports semantic events.
 
+import { formatShortcut, standardShortcut } from "../../../sdk/gui/shortcuts.ts";
 import {
   Box,
   Button,
@@ -739,7 +740,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       { label: "New Card", disabled: !editable, action: () => newCard() },
       {
         label: "Duplicate Card",
-        shortcut: "Ctrl+D",
+        shortcut: formatShortcut("mod+d"),
         disabled: !editable,
         action: () => duplicateCard(),
       },
@@ -763,13 +764,13 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
         items: [
           {
             label: "Undo",
-            shortcut: "Ctrl+Z",
+            shortcut: standardShortcut("undo"),
             disabled: !canHistory || !history.canUndo(),
             action: () => history?.undo(),
           },
           {
             label: "Redo",
-            shortcut: "Ctrl+Y",
+            shortcut: standardShortcut("redo"),
             disabled: !canHistory || !history.canRedo(),
             action: () => history?.redo(),
           },

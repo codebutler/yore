@@ -183,7 +183,7 @@ function solitaireView(cx: ViewCx, opts: SolitaireViewOpts): SolitaireViewBody {
     .bg(bgWindow())
     .border(accent(0.4))
     .shadow(rgb(0, 0, 0, 0.25), 0, 4, 12)
-    .mono()
+    .uiFont()
     .size(15)
     .color(fg())
     .bindVisible(statsVisible)

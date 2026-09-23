@@ -40,7 +40,7 @@ function loadToolkit() {
   return (toolkitPromise ??= import("../sdk/gui/toolkit.ts"));
 }
 
-function formatSize(bytes: number | undefined) {
+export function formatSize(bytes: number | undefined) {
   if (!bytes) return "0 B";
   if (bytes < 1024) return bytes + " B";
   if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
@@ -136,6 +136,20 @@ async function buildPreview(tk: Toolkit, panel: BoxWidget, entryId: string, vid:
     return;
   }
   panel.child(note(tk, "No preview for this file type."));
+}
+
+/** One version's preview — an image, a line diff against the current
+ *  content, or a note — for a surface of its own (the History panel). */
+export async function buildVersionPreview(entryId: string, vid: number) {
+  const tk = await loadToolkit();
+  const panel = new tk.Box().flexCol();
+  try {
+    await buildPreview(tk, panel, entryId, vid);
+  } catch (err) {
+    console.error("[version-history] preview failed:", err);
+    panel.child(new tk.Label().text("Preview failed."));
+  }
+  return panel;
 }
 
 // `parent` is the window the history was opened from (a Filer folder window),

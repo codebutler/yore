@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { toolLabel, pathLabel, TOOLS, SIZES, TOOL_KEYS } from "./brush-model.ts";
+import { toolLabel, toolStepLabel, pathLabel, TOOLS, SIZES, TOOL_KEYS } from "./brush-model.ts";
 
 test("toolLabel maps known tools and falls back", () => {
   expect(toolLabel("pencil")).toBe("Pencil");
@@ -23,4 +23,12 @@ test("catalogs are internally consistent", () => {
   // Sizes ascend.
   const sizes = SIZES.map((s) => s.size);
   expect(sizes).toEqual([...sizes].sort((a, b) => a - b));
+});
+
+test("toolStepLabel names a history step after the tool, with its icon", () => {
+  expect(toolStepLabel("pencil")).toEqual({ label: "Pencil stroke", icon: "pencil-hn" });
+  expect(toolStepLabel("eraser").label).toBe("Eraser stroke");
+  expect(toolStepLabel("fill")).toEqual({ label: "Fill", icon: "fill-half" });
+  expect(toolStepLabel("rect").label).toBe("Rectangle");
+  expect(toolStepLabel("bogus")).toEqual({ label: "Brush" });
 });

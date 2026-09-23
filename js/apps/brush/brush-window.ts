@@ -20,7 +20,7 @@ import type {
   CanvasImage,
   CanvasPixels,
 } from "../../../sdk/platform/renderer/canvas-values-contract.ts";
-import { createHistory, historyKeydown } from "../../undo-history.ts";
+import { createHistory, historyKeydown, type HistoryLabel } from "../../undo-history.ts";
 import { markDocumentEdited, type DocWin } from "../../document-window.ts";
 import { readById, writeById, isWritablePath } from "../../vfs/index.ts";
 import { activateWindow } from "../../window-manager/index.ts";
@@ -30,6 +30,7 @@ import type { BrushViewHandle } from "./view.ts";
 import type { BrushShareState } from "./share.ts";
 import {
   toolLabel,
+  toolStepLabel,
   SAVE_DEBOUNCE_MS,
   UNDO_LIMIT,
   SHARE_W,
@@ -120,7 +121,7 @@ export interface BrushDriver {
   flushSave(): Promise<unknown> | void;
   scheduleSave(): void;
   loadInto(): Promise<void>;
-  pushUndo(): void;
+  pushUndo(label?: HistoryLabel): void;
   /** PNG data URL of the current base canvas (collab baseline + exports).
    *  Async: the bitmap is snapshotted at call time, encoded off a Blob. */
   snapshot(): Promise<string>;
@@ -186,20 +187,25 @@ export function createBrushDriver(wrap: Artboard, entry: BrushEntry): BrushDrive
     for (const canvas of [base, preview, cursors]) canvas.w(w).h(h);
   }
 
-  function resizeCanvas(w: number, h: number): void {
+  function resizeCanvas(w: number, h: number, reason: HistoryLabel = "Resize canvas"): void {
+    // Undo snapshots are whole bitmaps of one size, so a real size change
+    // starts the history over (the panel shows `reason` where it now
+    // starts). A same-size reload keeps it — a restored version stays one
+    // undoable step.
+    const resized = w !== baseEditor.width || h !== baseEditor.height;
     // Guarded per-dimension writes (a canvas dimension write CLEARS the
     // bitmap, so a same-size write must stay a no-op — the classic guards).
     baseEditor.resize(w, h);
     previewEditor.resize(w, h);
     cursors.setBacking(w, h);
     setCanvasBox(w, h);
-    entry.history?.clear();
+    if (resized) entry.history?.clear(reason);
     artSize.set({ width: w, height: h });
   }
 
   function preserveResize(w: number, h: number): void {
     if (entry.readOnly) return;
-    pushUndo();
+    pushUndo("Resize canvas");
     const stash = baseEditor.readPixels();
     resizeCanvas(w, h);
     baseEditor.fill(entry.bg);
@@ -224,7 +230,7 @@ export function createBrushDriver(wrap: Artboard, entry: BrushEntry): BrushDrive
       return; // same silence as the classic img.onerror path
     }
     try {
-      resizeCanvas(img.width, img.height);
+      resizeCanvas(img.width, img.height, "Reload");
       baseEditor.fill(entry.bg);
       baseEditor.blitImage(img, 0, 0);
     } catch (err) {
@@ -268,13 +274,13 @@ export function createBrushDriver(wrap: Artboard, entry: BrushEntry): BrushDrive
   }
 
   // ── undo ────────────────────────────────────────────────────────────────
-  function pushUndo(): void {
-    entry.history?.record();
+  function pushUndo(label?: HistoryLabel): void {
+    entry.history?.record(label);
     scheduleSave();
   }
   function clearAll(): void {
     if (entry.readOnly) return;
-    pushUndo();
+    pushUndo("Clear image");
     baseEditor.fill(entry.bg);
     if (entry.share && entry.shareMod) {
       entry.shareMod.broadcastStroke(entry, {
@@ -327,13 +333,13 @@ export function createBrushDriver(wrap: Artboard, entry: BrushEntry): BrushDrive
       return;
     }
     if (entry.tool === "fill") {
-      pushUndo();
+      pushUndo(toolStepLabel("fill"));
       baseEditor.floodFill(x, y, color);
       entry.drawing = false;
       if (entry.share) broadcastDraft({ tool: "fill", color, size: 1, point: { x, y } });
       return;
     }
-    pushUndo();
+    pushUndo(toolStepLabel(entry.tool));
     if (entry.tool === "pencil" || entry.tool === "brush" || entry.tool === "eraser") {
       const size = entry.tool === "pencil" ? 1 : entry.size;
       const c = entry.tool === "eraser" ? entry.bg : color;

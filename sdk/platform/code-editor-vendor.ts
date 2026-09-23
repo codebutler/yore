@@ -61,6 +61,13 @@ import {
   htmlLanguage,
 } from "../../vendor/codemirror/codemirror.mjs";
 import { tabDbg } from "./tab-routing-debug.ts";
+import {
+  EMPTY_CODE_EDITOR_HISTORY,
+  PROGRAM_EDIT_EVENT,
+  codeEditorEditLabel,
+  trackCodeEditorHistory,
+  type CodeEditorHistory,
+} from "./code-editor-history.ts";
 // Type-only imports straight from the real (already-vendored, same-version —
 // see vendor/codemirror/SOURCE.md) npm packages: the vendored bundle's
 // codemirror.d.mts type sibling only re-exports the symbols code-editor.ts
@@ -632,6 +639,9 @@ export function createCodeEditor({
   };
   // setValue marks the transaction so loading a file doesn't look like typing.
   let suppress = false;
+  // Step names for the History panel (see code-editor-history.ts).
+  let historyNames: CodeEditorHistory = EMPTY_CODE_EDITOR_HISTORY;
+  let pendingEditLabel: string | null = null;
   let destroyed = false;
   // The live completion vocabulary. Held in a closure the source reads on
   // every keystroke, so replacing it never reconfigures the editor.
@@ -794,6 +804,22 @@ export function createCodeEditor({
         collabCompartment.of([]),
         ...extensions,
         EditorView.updateListener.of((u) => {
+          // Shadow CodeMirror's history with step names before anyone hears
+          // about the change, so a reader of history() sees this update.
+          const undid = u.transactions.some((tr) => tr.isUserEvent("undo"));
+          const redid = u.transactions.some((tr) => tr.isUserEvent("redo"));
+          let named: string | null = null;
+          for (const tr of u.transactions) {
+            named = codeEditorEditLabel((event) => tr.isUserEvent(event)) ?? named;
+          }
+          const nextHistory = trackCodeEditorHistory(historyNames, {
+            undoDepth: undoDepth(u.state),
+            redoDepth: redoDepth(u.state),
+            direction: undid ? "undo" : redid ? "redo" : null,
+            label: pendingEditLabel ?? named ?? "Edit",
+          });
+          if (u.docChanged) pendingEditLabel = null;
+          historyNames = nextHistory;
           if (u.docChanged && !suppress) {
             // Local user edit = a transaction with a CM "input", "delete",
             // "undo", or "redo" userEvent. Remote applies from y-codemirror's
@@ -853,7 +879,13 @@ export function createCodeEditor({
     getValue: () => view.state.doc.toString(),
     setValue(text: string) {
       suppress = true;
-      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
+      view.dispatch({
+        changes: { from: 0, to: view.state.doc.length, insert: text },
+        // A named replace (labelNextEdit) is an undo step of its own.
+        ...(pendingEditLabel ? { userEvent: PROGRAM_EDIT_EVENT } : {}),
+      });
+      // A replace that changed nothing must not name the next keystroke.
+      pendingEditLabel = null;
       suppress = false;
     },
     focus: () => view.focus(),
@@ -920,6 +952,13 @@ export function createCodeEditor({
       view.dispatch({ effects: collabCompartment.reconfigure((ext ?? []) as Extension) }),
     // CM history queries / commands surfaced for the document-window menu
     // (Undo / Redo items) and any app that wants menu-driven history.
+    /** The undo history's step names (the History panel). */
+    history: (): CodeEditorHistory => historyNames,
+    /** Name the next document change's history step (a whole-document
+     *  replace the program makes, like restoring a saved version). */
+    labelNextEdit: (label: string) => {
+      pendingEditLabel = label;
+    },
     canUndo: () => undoDepth(view.state) > 0,
     canRedo: () => redoDepth(view.state) > 0,
     undo: () => undo({ state: view.state, dispatch: (tr) => view.dispatch(tr) }),

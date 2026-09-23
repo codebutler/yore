@@ -1,8 +1,19 @@
 import { expect, test } from "bun:test";
 import { signal } from "../../../sdk/gui/reactive.ts";
-import type { DesignChange, Slide, SlideTextEdit } from "../../../sdk/gui/toolkit.ts";
+import type {
+  ArtboardResize,
+  DesignChange,
+  Slide,
+  SlideTextEdit,
+} from "../../../sdk/gui/toolkit.ts";
 import { slideObjectSurfaceId } from "./slide-adapter.ts";
-import { createSlideDriver, type SlideEntry, type SlideWin } from "./slide-window.ts";
+import {
+  createSlideDriver,
+  jumpMenuItems,
+  type SlideEntry,
+  type SlideWin,
+} from "./slide-window.ts";
+import type { MenuItem } from "../../../sdk/gui/menu.ts";
 import type { SlideDesignView } from "./slide-design-view.ts";
 import type { SlideStack } from "./slide-types.ts";
 import type { SlideViewHandle } from "./view.ts";
@@ -73,6 +84,7 @@ function authorDouble(stack: () => SlideStack) {
       textEdited = fn;
     },
     onPaintChange() {},
+    onStackResize() {},
   };
   return {
     author: author as unknown as SlideDesignView,
@@ -97,6 +109,7 @@ function entryFor(stack: SlideStack, author: SlideDesignView): SlideEntry {
     setBgActive() {},
     setCardLabel() {},
     setLayerChip() {},
+    setSizeReadout() {},
     setAuthoringEnabled() {},
     setBanner() {},
     stageHost: {},
@@ -231,9 +244,12 @@ test("undo keeps the selection when the object is still there", async () => {
 function recordingAuthor() {
   const selection = signal<string[]>([]);
   let onChange: ((change: DesignChange) => void) | null = null;
+  let onResize: ((change: ArtboardResize) => void) | null = null;
   const updates: {
     tool: { kind: string; token?: string; id?: string };
     items: { kind?: string; locked?: boolean }[];
+    size: { width: number; height: number };
+    resizable: boolean;
   }[] = [];
   const surface = {
     onChange(fn: (change: DesignChange) => void) {
@@ -257,10 +273,16 @@ function recordingAuthor() {
     },
     onTextEdit() {},
     onPaintChange() {},
+    onStackResize(fn: (change: ArtboardResize) => void) {
+      onResize = fn;
+    },
   };
   return {
     author: author as unknown as SlideDesignView,
     updates,
+    resize(change: ArtboardResize) {
+      onResize?.(change);
+    },
     emit(change: DesignChange) {
       onChange?.(change);
     },
@@ -319,4 +341,110 @@ test("a peer cannot author until a verified host is connected", async () => {
   driver.setTool("text");
   expect(entry.stack!.cards).toHaveLength(1);
   expect(author.updates.at(-1)!.tool).toEqual({ kind: "pointer" });
+});
+
+test("the stack-size handles resize the stack once, on commit, for authors only", async () => {
+  const entry = entryFor(deck(), null as unknown as SlideDesignView);
+  const author = recordingAuthor();
+  const readouts: (string | null)[] = [];
+  let pushes = 0;
+  let sharing = true;
+  entry.view = {
+    ...entry.view,
+    author: author.author,
+    setSizeReadout(text: string | null) {
+      readouts.push(text);
+    },
+  } as SlideViewHandle;
+  entry.shareMod = {
+    isSharing: () => sharing,
+    pushLocal: () => void pushes++,
+  } as unknown as SlideEntry["shareMod"];
+  const driver = createSlideDriver(chainHost(), entry);
+  await driver.ready;
+  entry.stack = deck();
+  entry.history!.sync();
+  driver.gotoCard(0);
+  expect(author.updates.at(-1)!.resizable).toBe(true);
+  pushes = 0;
+
+  // Preview and cancel leave the stack alone; the readout follows the drag.
+  author.resize({ width: 700, height: 400, phase: "preview" });
+  author.resize({ width: 640, height: 400, phase: "cancel" });
+  expect([entry.stack.width, entry.stack.height]).toEqual([640, 400]);
+  expect(readouts).toEqual(["700 × 400", null]);
+  expect(pushes).toBe(0);
+
+  // A commit is the new size on the stack and on the surface, published once;
+  // the object keeps its coordinates.
+  author.resize({ width: 320, height: 200, phase: "preview" });
+  author.resize({ width: 320, height: 200, phase: "commit" });
+  expect([entry.stack.width, entry.stack.height]).toEqual([320, 200]);
+  expect(author.updates.at(-1)!.size).toEqual({ width: 320, height: 200 });
+  expect(entry.stack.cards[0].objects[0]).toMatchObject({ x: 1, y: 2, w: 80, h: 24 });
+  expect(readouts.at(-1)).toBeNull();
+  expect(pushes).toBe(1);
+
+  // One history step: undo puts the old size back. (History is off while a
+  // YoreLink session runs, as for every other edit.)
+  sharing = false;
+  entry.history!.commit();
+  expect(entry.history!.undo()).toBe(true);
+  expect([entry.stack.width, entry.stack.height]).toEqual([640, 400]);
+
+  // A read-only peer has no handles, and a stray commit does nothing.
+  driver.setAuthorEditable(false);
+  expect(author.updates.at(-1)!.resizable).toBe(false);
+  author.resize({ width: 500, height: 300, phase: "commit" });
+  expect([entry.stack.width, entry.stack.height]).toEqual([640, 400]);
+});
+
+function rows(items: MenuItem[] | undefined, label: string): MenuItem[] {
+  const row = items?.find((item) => item.label === label);
+  if (!row || !Array.isArray(row.items)) throw new Error(`missing submenu ${label}`);
+  return row.items;
+}
+
+test("a read-only peer can jump cards but not change background or transition", () => {
+  const stack = deck();
+  stack.backgrounds.push({ id: "bg-two", objects: [] });
+  stack.cards.push({ id: "card-two", bgId: "bg-two", transition: "wipe", objects: [] });
+  const gotos: number[] = [];
+  const assigned: string[] = [];
+  const transitions: string[] = [];
+  let editable = false;
+  const commands = {
+    goto: (index: number) => gotos.push(index),
+    assignBackground: (bgId: string) => assigned.push(bgId),
+    setTransition: (id: string) => transitions.push(id),
+  };
+  const locked = jumpMenuItems(stack, () => editable, commands);
+  locked[1].action?.();
+  expect(gotos).toEqual([1]);
+  const backgrounds = rows(locked, "Background of Card 1");
+  const entering = rows(locked, "Transition entering Card 1");
+  expect(backgrounds.every((item) => item.disabled)).toBe(true);
+  expect(entering.every((item) => item.disabled)).toBe(true);
+  backgrounds[1].action?.();
+  entering[1].action?.();
+  expect(assigned).toEqual([]);
+  expect(transitions).toEqual([]);
+
+  // Opened while authoring, then the host drops before the click.
+  editable = true;
+  const open = jumpMenuItems(stack, () => editable, commands);
+  const openBackgrounds = rows(open, "Background of Card 1");
+  const openTransitions = rows(open, "Transition entering Card 1");
+  expect(openBackgrounds[0].disabled).toBe(false);
+  editable = false;
+  openBackgrounds[1].action?.();
+  openTransitions.find((item) => item.label === "Dissolve")?.action?.();
+  expect(assigned).toEqual([]);
+  expect(transitions).toEqual([]);
+
+  editable = true;
+  openBackgrounds[1].action?.();
+  openTransitions.find((item) => item.label === "Dissolve")?.action?.();
+  expect(assigned).toEqual(["bg-two"]);
+  expect(transitions).toEqual(["dissolve"]);
 });

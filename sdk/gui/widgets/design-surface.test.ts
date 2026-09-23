@@ -372,3 +372,11 @@ test("hidden items are not drawn, hit, swept or moved, yet stay selectable from 
   expect(s.changes).toEqual([{ type: "move", ids: ["under"], dx: 20, dy: 20 }]);
   s.mounted.dispose();
 });
+
+test("a press focuses the surface without scrolling it", () => {
+  const s = setup();
+  s.pointer("down", 150, 120);
+  s.pointer("up", 150, 120);
+  const focus = s.renderer.commands.find((command) => command.type === "focus");
+  expect(focus).toMatchObject({ type: "focus", id: s.surface.id, preventScroll: true });
+});

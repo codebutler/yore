@@ -138,6 +138,26 @@ test("edges choose the handles; resizable(false) removes them", () => {
   expect(board.childNodes).toHaveLength(2);
 });
 
+test("removing the handles cancels an in-progress drag so the next ones work", () => {
+  const { handles, outline, changes, pointer, board } = setup();
+  pointer(handles[2].id, "down", 0, 0);
+  pointer(handles[2].id, "move", 40, 30);
+  expect(outline.state.layout.hidden).toBe(false);
+  board.resizable(false);
+  expect(changes.at(-1)).toEqual({ width: 200, height: 100, phase: "cancel" });
+  expect(outline.state.layout.hidden).toBe(true);
+  expect(board.childNodes).toHaveLength(2);
+
+  board.resizable();
+  const corner = board.childNodes[4];
+  pointer(corner.id, "down", 0, 0);
+  pointer(corner.id, "move", 20, 10);
+  pointer(corner.id, "up", 20, 10);
+  expect(changes.filter((change) => change.phase === "commit")).toEqual([
+    { width: 220, height: 110, phase: "commit" },
+  ]);
+});
+
 test("surface insets make room for a decoration; handles and outline sit on its outer edge", () => {
   const { handles, outline, stage, changes, pointer, board } = setup({ snap: 10 });
   const insets = signal({ left: 1, top: 21, right: 1, bottom: 0 });

@@ -36,6 +36,12 @@ function opts(): SlideViewOpts {
   };
 }
 
+function palette(nodes: WidgetNode[]): WidgetNode | undefined {
+  return nodes.find(
+    (node) => node.state.semantics.role === "toolbar" && node.state.semantics.label === "Tools",
+  );
+}
+
 function byTip(nodes: WidgetNode[], tip: string): WidgetNode | undefined {
   return nodes.find((node) => node.state.content.tooltip === tip);
 }
@@ -51,6 +57,7 @@ test("the read-only banner and authoring buttons follow the session gate", () =>
   let nodes = descendants(view.root);
   const banner = nodes.find((node) => node.state.content.text === "");
   expect(banner?.state.layout.hidden).toBe(true);
+  expect(palette(nodes)?.state.semantics.inert).not.toBe(true);
   expect(byTip(nodes, "Text")?.state.control.enabled).not.toBe(false);
   expect(byTip(nodes, "New Card")?.state.control.enabled).not.toBe(false);
   expect(byTip(nodes, "Play")?.state.control.enabled).not.toBe(false);
@@ -61,11 +68,12 @@ test("the read-only banner and authoring buttons follow the session gate", () =>
   nodes = descendants(view.root);
   const shown = nodes.find((node) => node.state.content.text === "Connecting to host…");
   expect(shown?.state.layout.hidden).toBe(false);
-  for (const tip of ["New Card", "Delete Card"]) {
+  // The ToolPalette (tools, Insert Clipart, paint options) goes inert as a
+  // whole; the toolbar's card commands are disabled buttons.
+  expect(palette(nodes)?.state.semantics.inert).toBe(true);
+  for (const tip of ["New Card", "New Background", "Duplicate Card", "Delete Card"]) {
     expect(byTip(nodes, tip)?.state.control.enabled).toBe(false);
   }
-  // The authoring tools live in the shared ToolPalette, which is made inert
-  // (no pointer, focus or AT) rather than disabling each tool.
   for (const tip of ["Pointer", "Text", "Insert Clipart", "Pencil"]) {
     expect(inertAncestor(byTip(nodes, tip))).toBe(true);
   }
@@ -83,6 +91,7 @@ test("the read-only banner and authoring buttons follow the session gate", () =>
   view.setAuthoringEnabled(true);
   nodes = descendants(view.root);
   expect(nodes.find((node) => node.state.content.text === "Connecting to host…")).toBeUndefined();
+  expect(palette(nodes)?.state.semantics.inert).toBe(false);
   expect(byTip(nodes, "Text")?.state.control.enabled).not.toBe(false);
   expect(byTip(nodes, "New Card")?.state.control.enabled).not.toBe(false);
 });

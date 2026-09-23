@@ -389,7 +389,10 @@ export class DesignSurface extends Box {
     if (this.#tool.kind === "interact") return;
     if (event.phase === "down") {
       if (event.button !== 0 || this.#gesture) return;
-      this.focus();
+      // Take keyboard focus without scrolling: on a surface taller than its
+      // scroller (a stack on an Artboard), a focus scroll would move the
+      // surface under the pointer between the press and the gesture.
+      this.focus(true);
       const bounds = this.measure();
       const x = event.clientX - bounds.left,
         y = event.clientY - bounds.top;

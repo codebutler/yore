@@ -13,6 +13,12 @@ export const UNDO_MAX = 100;
 export const DEFAULT_W = 640;
 export const DEFAULT_H = 400;
 
+// Stack size bounds for the author view's resize handles (HyperCard's Stack
+// Info ▸ Resize). Proposals snap to the desktop's 10px cell.
+export const STACK_MIN = { width: 160, height: 120 };
+export const STACK_MAX = { width: 1920, height: 1200 };
+export const STACK_SNAP = 10;
+
 export interface ToolSpec {
   id: string;
   glyph: string;

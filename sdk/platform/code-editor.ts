@@ -22,6 +22,7 @@ export interface CodeEditorCallbacks {
   readonly onToggleBreakpoint: (line: number) => void;
   readonly onBreakpointsMoved: (lines: readonly number[]) => void;
   readonly onHover: (hover: CodeEditorHover | null) => void;
+  readonly onDataTipLink: (line: number, col: number) => void;
 }
 
 function selection(handle: CodeEditorHandle | null): CodeEditorSelection {
@@ -89,6 +90,7 @@ export class CodeEditorSurface {
     }
     if (state.dataTips !== previous.dataTips) handle.setDataTips(state.dataTips);
     if (state.dataTip !== previous.dataTip) handle.setDataTip(state.dataTip);
+    if (state.foldRanges !== previous.foldRanges) handle.setFoldRanges(state.foldRanges);
     if (state.collaboration !== previous.collaboration) {
       handle.setCollab(
         state.collaboration ? [...codeEditorCollaborationExtensions(state.collaboration)] : null,
@@ -136,6 +138,12 @@ export class CodeEditorSurface {
         return null;
       case "count-bookmarks":
         return { type: "number", value: handle?.bookmarkCount() ?? 0 };
+      case "fold-all":
+        handle?.foldAll();
+        return null;
+      case "unfold-all":
+        handle?.unfoldAll();
+        return null;
       case "open-search":
       case "find-next":
       case "find-previous":
@@ -233,6 +241,8 @@ export class CodeEditorSurface {
         },
         dataTips: state.dataTips,
         onHover: (hover) => this.callbacks.onHover(hover),
+        onDataTipLink: (line, col) => this.callbacks.onDataTipLink(line, col),
+        foldRanges: state.foldRanges,
         onChange: (document) => {
           this.#state = { ...this.#state, document };
           this.callbacks.onChange(document, userEdit);

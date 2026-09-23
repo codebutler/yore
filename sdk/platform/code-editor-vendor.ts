@@ -54,6 +54,12 @@ import {
   HighlightStyle,
   bracketMatching,
   indentOnInput,
+  foldService,
+  foldGutter,
+  codeFolding,
+  foldKeymap,
+  foldAll,
+  unfoldAll,
   tags,
   Tag,
   parseMixed,
@@ -84,6 +90,7 @@ import type {
   CodeEditorCompletionScope,
   CodeEditorDataTip,
   CodeEditorDiagnostic,
+  CodeEditorFoldRange,
   CodeEditorHover,
 } from "./renderer/code-editor-contract.ts";
 
@@ -392,6 +399,50 @@ const baseTheme = EditorView.theme({
     overflow: "hidden",
     textOverflow: "ellipsis",
   },
+  // A documentation tip wraps; its detail paragraph is dimmer, and its link
+  // is the one part of a tip that takes the pointer.
+  ".cm-data-tip.cm-data-tip-doc": { whiteSpace: "pre-wrap", padding: "3px 8px" },
+  ".cm-data-tip-detail": { color: "rgb(var(--c-fg) / 0.75)", marginTop: "2px" },
+  ".cm-data-tip-link": {
+    pointerEvents: "auto",
+    display: "inline-block",
+    marginTop: "3px",
+    color: "rgb(var(--c-accent))",
+    textDecoration: "underline",
+    cursor: "var(--cursor-pointer)",
+  },
+  // Fold gutter (opt-in via CodeEditor.foldRanges()): a drawn chevron, not a
+  // glyph character — down while open, right while folded.
+  ".cm-foldGutter .cm-gutterElement": {
+    width: "12px",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    cursor: "var(--cursor-pointer)",
+  },
+  ".cm-fold-marker": {
+    width: "6px",
+    height: "6px",
+    borderRight: "1.5px solid rgb(var(--c-fg) / 0.45)",
+    borderBottom: "1.5px solid rgb(var(--c-fg) / 0.45)",
+    transform: "translateY(-2px) rotate(45deg)",
+  },
+  ".cm-fold-marker.cm-fold-closed": { transform: "translateX(-1px) rotate(-45deg)" },
+  ".cm-foldGutter .cm-gutterElement:hover .cm-fold-marker": {
+    borderColor: "rgb(var(--c-accent))",
+  },
+  // The folded text's stand-in: three drawn dots in a bordered pill.
+  ".cm-foldPlaceholder": {
+    display: "inline-block",
+    width: "18px",
+    height: "0.9em",
+    margin: "0 2px",
+    verticalAlign: "middle",
+    border: "1px solid rgb(var(--c-fg) / 0.35)",
+    background:
+      "radial-gradient(circle, rgb(var(--c-fg) / 0.7) 1px, transparent 1.5px) 1px 50% / 5px 5px repeat-x",
+    cursor: "var(--cursor-pointer)",
+  },
   // Bookmarks: a tinted line with an accent bar at its left edge. Drawn as a
   // background so it composes with a separator's inset rule.
   ".cm-line.cm-bookmark": {
@@ -526,6 +577,30 @@ export function expressionAt(text: string, index: number): { start: number; end:
   return { start, end };
 }
 
+/** The fold a line offers: the region of `ranges` that starts on `line`
+ *  (the longest, when several do), from the end of that line to the end of
+ *  its last line — or to just before that line's closing bracket, so a
+ *  member folds to `foo() {…}`. Null when the line starts no region or the
+ *  region is one line. Lines are 1-based and clamped. Exported for tests. */
+export function foldRangeAt(
+  doc: { readonly lines: number; line(n: number): { from: number; to: number; text: string } },
+  ranges: readonly CodeEditorFoldRange[],
+  line: number,
+): { from: number; to: number } | null {
+  let last = 0;
+  for (const r of ranges) {
+    if (Math.floor(r.from) !== line) continue;
+    last = Math.max(last, Math.min(Math.floor(r.to), doc.lines));
+  }
+  if (last <= line) return null;
+  const from = doc.line(line).to;
+  const end = doc.line(last);
+  const trimmed = end.text.trimEnd();
+  const closing = /[}\])]$/.test(trimmed) && trimmed.trim().length === 1;
+  const to = closing ? end.from + trimmed.length - 1 : end.to;
+  return to > from ? { from, to } : null;
+}
+
 /** Breakpoint lines after an edit: each marked line's start mapped through
  *  the change. A line whose whole text was deleted loses its mark; marks
  *  that land on one line become one. Null when nothing moved. Exported for
@@ -650,6 +725,8 @@ export function createCodeEditor({
   onBreakpointsMoved,
   dataTips = false,
   onHover,
+  onDataTipLink,
+  foldRanges = null,
   extensions = [],
 }: {
   parent: HTMLElement;
@@ -670,6 +747,8 @@ export function createCodeEditor({
   onBreakpointsMoved?: (lines: readonly number[]) => void;
   dataTips?: boolean;
   onHover?: (hover: CodeEditorHover | null) => void;
+  onDataTipLink?: (line: number, col: number) => void;
+  foldRanges?: readonly CodeEditorFoldRange[] | null;
   extensions?: Extension[];
 }) {
   const langCompartment = new Compartment();
@@ -718,6 +797,43 @@ export function createCodeEditor({
       ),
     ];
   };
+  // Folding over the app's ranges. The gutter is only installed while there
+  // are ranges (null = no gutter), so an editor that never folds stays
+  // pixel-identical. The service reads the live list; a new list flags the
+  // gutter to recompute its markers on the next update.
+  const foldCompartment = new Compartment();
+  let foldList: readonly CodeEditorFoldRange[] | null = foldRanges;
+  let foldListChanged = false;
+  const folding = () =>
+    foldList
+      ? [
+          foldService.of((state: EditorState, lineStart: number) =>
+            foldList ? foldRangeAt(state.doc, foldList, state.doc.lineAt(lineStart).number) : null,
+          ),
+          codeFolding({
+            placeholderDOM(_view: EditorView, onclick: (event: Event) => void) {
+              const pill = document.createElement("span");
+              pill.className = "cm-foldPlaceholder";
+              pill.setAttribute("aria-label", "folded code");
+              pill.onclick = onclick;
+              return pill;
+            },
+          }),
+          foldGutter({
+            markerDOM(open: boolean) {
+              const mark = document.createElement("span");
+              mark.className = open ? "cm-fold-marker" : "cm-fold-marker cm-fold-closed";
+              return mark;
+            },
+            foldingChanged: () => {
+              if (!foldListChanged) return false;
+              foldListChanged = false;
+              return true;
+            },
+          }),
+          keymap.of(foldKeymap),
+        ]
+      : [];
   // setValue marks the transaction so loading a file doesn't look like typing.
   let suppress = false;
   // Step names for the History panel (see code-editor-history.ts).
@@ -830,6 +946,30 @@ export function createCodeEditor({
     tipEl = document.createElement("div");
     tipEl.className = "cm-data-tip";
     tipEl.textContent = tip.text;
+    if (tip.detail || tip.link) tipEl.classList.add("cm-data-tip-doc");
+    if (tip.detail) {
+      const detail = document.createElement("div");
+      detail.className = "cm-data-tip-detail";
+      detail.textContent = tip.detail;
+      tipEl.appendChild(detail);
+    }
+    if (tip.link) {
+      const { line, col } = tip;
+      const link = document.createElement("div");
+      link.className = "cm-data-tip-link";
+      link.setAttribute("role", "link");
+      link.textContent = tip.link;
+      // pointerdown, not click: the editor's own mousedown observer hides
+      // the tip before a click could land.
+      link.addEventListener("pointerdown", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        leaveHover();
+        onDataTipLink?.(line, col);
+      });
+      tipEl.appendChild(document.createElement("br"));
+      tipEl.appendChild(link);
+    }
     tipEl.style.left = `${Math.round(at.left - box.left)}px`;
     tipEl.style.top = `${Math.round(at.bottom - box.top + 2)}px`;
     view.dom.appendChild(tipEl);
@@ -930,6 +1070,7 @@ export function createCodeEditor({
         separatorDecorations,
         bookmarkPlugin,
         gutterCompartment.of(gutter(showLineNumbers)),
+        foldCompartment.of(folding()),
         EditorView.lineWrapping,
         // Tab-routing instrument (see sdk/platform/tab-routing-debug.ts): logs
         // whether a Tab press survived the window-capture broker and reached
@@ -940,6 +1081,12 @@ export function createCodeEditor({
         EditorView.domEventObservers({
           mousemove: (event) => {
             if (!hoverOn) return;
+            // Resting on the tip itself (reaching for its link) keeps it.
+            if (tipEl && event.target instanceof Node && tipEl.contains(event.target)) {
+              if (hoverTimer) clearTimeout(hoverTimer);
+              hoverTimer = null;
+              return;
+            }
             if (hoverTimer) clearTimeout(hoverTimer);
             const { clientX, clientY } = event;
             hoverTimer = setTimeout(() => {
@@ -948,7 +1095,10 @@ export function createCodeEditor({
             }, 350);
           },
           mouseleave: () => leaveHover(),
-          mousedown: () => leaveHover(),
+          mousedown: (event) => {
+            if (tipEl && event.target instanceof Node && tipEl.contains(event.target)) return;
+            leaveHover();
+          },
           scroll: () => leaveHover(),
         }),
         EditorView.domEventObservers({
@@ -1102,6 +1252,20 @@ export function createCodeEditor({
       if (!on) leaveHover();
     },
     setDataTip: showTip,
+    setFoldRanges(ranges: readonly CodeEditorFoldRange[] | null) {
+      const hadGutter = foldList !== null;
+      foldList = ranges;
+      foldListChanged = true;
+      // Deferred like diagnostics: the usual caller reacts to an edit.
+      queueMicrotask(() => {
+        if (destroyed) return;
+        if (hadGutter !== (ranges !== null))
+          view.dispatch({ effects: foldCompartment.reconfigure(folding()) });
+        else view.dispatch({});
+      });
+    },
+    foldAll: () => void foldAll(view),
+    unfoldAll: () => void unfoldAll(view),
     expressionAtCaret,
     /** Toggle a bookmark on the caret's line. */
     toggleBookmark() {

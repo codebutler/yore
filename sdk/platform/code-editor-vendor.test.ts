@@ -66,3 +66,24 @@ test("breakpoints follow inserted and deleted lines", () => {
   // Deleting the marked line drops the mark.
   expect(edit(doc, [2, 4], { from: 2, to: 4 })).toEqual([3]);
 });
+
+import { foldRangeAt } from "./code-editor-vendor.ts";
+
+test("a fold runs from the end of its first line to its last line", () => {
+  const doc = EditorState.create({
+    doc: "class A {\n  foo() {\n    x\n  }\n  bar() { 1 }\n  baz() {\n    y\n    z }\n}",
+  }).doc;
+  // Member ending in a lone `}`: the bracket stays visible (`foo() {…}`).
+  const foo = foldRangeAt(doc, [{ from: 2, to: 4 }], 2)!;
+  expect(doc.sliceString(foo.from, foo.to)).toBe("\n    x\n  ");
+  // A last line with code before its bracket folds whole.
+  const baz = foldRangeAt(doc, [{ from: 6, to: 8 }], 6)!;
+  expect(doc.sliceString(baz.from, baz.to)).toBe("\n    y\n    z }");
+  // One-line regions fold nothing; lines that start no region fold nothing.
+  expect(foldRangeAt(doc, [{ from: 5, to: 5 }], 5)).toBeNull();
+  expect(foldRangeAt(doc, [{ from: 2, to: 4 }], 3)).toBeNull();
+  // The longest region starting on a line wins; past-the-end clamps.
+  const all = foldRangeAt(doc, [{ from: 1, to: 4 }, { from: 1, to: 99 }], 1)!;
+  expect(doc.sliceString(all.to, all.to + 1)).toBe("}");
+  expect(all.to).toBe(doc.length - 1);
+});

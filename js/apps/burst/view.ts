@@ -1,8 +1,8 @@
-// Burst body view — the toolkit tree for one Burst window. Properties and
-// Layers are DockLayout panels the user can re-dock, tab, auto-hide to an edge
-// strip (the header pushpin), close and reopen (View, in the document menu);
-// the tool palette is fixed chrome beside the canvas inside the dock's
-// center, not a panel. Burst uses no named dock modes: symbol editing wants
+// Burst body view — the toolkit tree for one Burst window. Tools, Properties
+// and Layers are DockLayout panels the user can re-dock, tab, auto-hide to an
+// edge strip (the header pushpin), float, close and reopen (View, in the
+// document menu) — a tool palette is a dock panel in an app that already has
+// dock panels. Burst uses no named dock modes: symbol editing wants
 // the same two panels as the document, so a second arrangement would only be
 // a demo. The document sits on the toolkit `Artboard` (Brush's sunken,
 // scrolling client area with right/bottom/corner handles); its size is the
@@ -50,15 +50,24 @@ const TOOLS: ToolPaletteTool[] = [
   { id: "slice", icon: "scissors", label: "Slice (web export region)" },
 ];
 
-// Today's arrangement: a 200px rail right of the canvas, Properties over
-// Layers. Properties used to be content-sized; a dock slot cannot be, so the
-// 1:2 weights put the Layers band where it sat (y=171 of 514) for an empty
-// selection at the default window size. The boundary is now a divider.
+// Today's arrangement: the tool palette in a narrow left column (its 2-up
+// grid plus the palette's 6px margin each side), and a 200px rail right of
+// the canvas, Properties over Layers. Properties used to be content-sized; a
+// dock slot cannot be, so the 1:2 weights put the Layers band where it sat
+// (y=171 of 514) for an empty selection at the default window size. The
+// boundary is now a divider. A layout stored before Tools was a panel gets it
+// back here: DockLayout reconciles a newly declared panel into its default
+// spot.
+const TOOLS_COLUMN_PX = 88;
 const BURST_DEFAULT_LAYOUT = dockLayout(
   dockSplit(
     "x",
-    [dockCenter(), dockSplit("y", [dockTabs(["props"]), dockTabs(["layers"])], [1, 2])],
-    [1, 200],
+    [
+      dockTabs(["tools"]),
+      dockCenter(),
+      dockSplit("y", [dockTabs(["props"]), dockTabs(["layers"])], [1, 2]),
+    ],
+    [TOOLS_COLUMN_PX, 1, 200],
   ),
 );
 
@@ -105,8 +114,9 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
   const editName = signal("");
   const docSize = signal({ width: 480, height: 320 });
 
-  // ── Left tool palette: the tools, then Place image + Snap ─────────────────
+  // ── Tool palette (the Tools panel): the tools, then Place image + Snap ────
   const toolbox = new ToolPalette({
+    label: "Tools",
     groups: [
       TOOLS,
       [
@@ -129,7 +139,10 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
     ],
     value: activeTool,
     onPick: (tool) => opts.onToolPick(tool),
-  }).m(6);
+  })
+    .m(6)
+    .grow()
+    .minH(0);
 
   // ── Symbol-edit banner ────────────────────────────────────────────────────
   const banner = new Box()
@@ -152,7 +165,7 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
     )
     .bindVisible(computed(() => Boolean(editName.get())));
 
-  // ── Center (tool strip + canvas) and the dockable panels ────────────────
+  // ── Center (the artboard) and the dockable panels ─────────────────────────
   const canvas = new VectorCanvas();
   const host = () => new Box().flexCol().items("stretch").grow().minH(0);
   const propsHost = host();
@@ -170,18 +183,13 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
     .bindSize(docSize)
     .onSurfaceResize((change) => opts.onDocResize(change));
 
-  // flexRow() sets align-items:center — force stretch so the toolbox and the
-  // artboard fill the full center height.
-  const workArea = new Box()
-    .flexRow()
-    .items("stretch")
-    .grow()
-    .minW(0)
-    .minH(0)
-    .child(toolbox)
-    .child(artboard);
-
   const dock = new DockLayout({ persistKey: "burst.dock", defaultLayout: BURST_DEFAULT_LAYOUT })
+    .panel({
+      id: "tools",
+      title: "Tools",
+      minWidth: TOOLS_COLUMN_PX,
+      content: () => new Box().flexCol().grow().minH(0).child(toolbox),
+    })
     .panel({ id: "props", title: "Properties", minWidth: 150, content: () => propsHost })
     .panel({
       id: "layers",
@@ -190,7 +198,7 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
       content: () => layersHost,
       headerTools: () => [layerToolsHost],
     })
-    .center(workArea)
+    .center(artboard)
     .grow()
     .minW(0)
     .minH(0);

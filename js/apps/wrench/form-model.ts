@@ -53,6 +53,16 @@ export function isFormBorderStyle(value: unknown): value is FormBorderStyle {
   return FORM_BORDER_STYLES.includes(value as FormBorderStyle);
 }
 
+/** Where the run window opens (VB6 StartUpPosition): "center" the screen,
+ *  "manual" at the form's Left/Top (Form Layout's drag), or the desktop's
+ *  own "default" cascade. */
+export type FormStartPosition = "manual" | "center" | "default";
+export const FORM_START_POSITIONS: readonly FormStartPosition[] = ["manual", "center", "default"];
+
+export function isFormStartPosition(value: unknown): value is FormStartPosition {
+  return FORM_START_POSITIONS.includes(value as FormStartPosition);
+}
+
 export interface FormSpec {
   readonly name: string;
   readonly caption: string;
@@ -69,6 +79,12 @@ export interface FormSpec {
   readonly backColor: string | null;
   /** Format ▸ Lock Controls: the designer will not move or resize controls. */
   readonly locked: boolean;
+  /** Where the run window opens; Left/Top apply when it is "manual". */
+  readonly startPosition: FormStartPosition;
+  /** The run window's frame position on the desktop, px (StartUpPosition
+   *  manual; Form Layout writes them). */
+  readonly left: number;
+  readonly top: number;
 }
 
 export interface ControlSpec {
@@ -126,6 +142,9 @@ export function blankForm(): FormDoc {
       maxButton: true,
       backColor: null,
       locked: false,
+      startPosition: "center",
+      left: 0,
+      top: 0,
     },
     controls: [],
     code: defaultCode("Form1"),
@@ -137,9 +156,13 @@ export function blankForm(): FormDoc {
 /** `Button1`, `Button2`, … — the first free ordinal for the type's prefix,
  *  counting every existing name (any type) so two types sharing a prefix
  *  can never collide. */
-export function nextName(type: string, controls: readonly ControlSpec[]): string {
+export function nextName(
+  type: string,
+  controls: readonly Pick<ControlSpec, "name">[],
+  elsewhere: Iterable<string> = [],
+): string {
   const prefix = controlType(type).namePrefix;
-  const taken = new Set(controls.map((c) => c.name));
+  const taken = new Set([...controls.map((c) => c.name), ...elsewhere]);
   for (let n = 1; ; n++) {
     const name = `${prefix}${n}`;
     if (!taken.has(name)) return name;
@@ -147,6 +170,7 @@ export function nextName(type: string, controls: readonly ControlSpec[]): string
 }
 
 const NO_NAMES: ReadonlySet<string> = new Set();
+const NOWHERE: ReadonlyMap<string, string> = new Map();
 
 /** Names code already uses at run time: the prelude's classes (every control
  *  type's plain name, `Form`, `Control`, the VB dialogs), `Me`, and the Wren
@@ -197,6 +221,11 @@ export const RESERVED_NAMES: ReadonlySet<string> = new Set([
   "Win",
 ]);
 
+/** Names the rest of a project already uses → what uses each ("a control on
+ *  Form2", "the module Store"). A project compiles into ONE Wren module, so a
+ *  control, form, or module class name is one module-level name everywhere. */
+export type ProjectNames = ReadonlyMap<string, string>;
+
 /** A readable reason the name is unusable, or null when it is fine. */
 export function validateName(
   name: string,
@@ -204,6 +233,7 @@ export function validateName(
   selfId: string | null = null,
   formName: string | null = null,
   reserved: ReadonlySet<string> = NO_NAMES,
+  elsewhere: ProjectNames = NOWHERE,
 ): string | null {
   if (!NAME_RE.test(name))
     return "Names start with a capital letter and use only letters, digits, and underscores.";
@@ -213,6 +243,8 @@ export function validateName(
   if (formName !== null && name === formName) return `${name} is the form's name.`;
   if (controls.some((c) => c.name === name && c.id !== selfId))
     return `There is already a control named ${name}.`;
+  const other = elsewhere.get(name);
+  if (other) return `${name} is already ${other} in this project.`;
   return null;
 }
 
@@ -221,9 +253,10 @@ export function renameForm(
   doc: FormDoc,
   name: string,
   reserved: ReadonlySet<string> = NO_NAMES,
+  elsewhere: ProjectNames = NOWHERE,
 ): FormDoc {
   if (name === doc.form.name) return doc;
-  const reason = validateName(name, doc.controls, null, null, reserved);
+  const reason = validateName(name, doc.controls, null, null, reserved, elsewhere);
   if (reason) throw new Error(reason);
   return { ...doc, form: { ...doc.form, name } };
 }
@@ -233,8 +266,9 @@ export function renameControl(
   id: string,
   name: string,
   reserved: ReadonlySet<string> = NO_NAMES,
+  elsewhere: ProjectNames = NOWHERE,
 ): FormDoc {
-  const reason = validateName(name, doc.controls, id, doc.form.name, reserved);
+  const reason = validateName(name, doc.controls, id, doc.form.name, reserved, elsewhere);
   if (reason) throw new Error(reason);
   return mapControl(doc, id, (c) => (c.name === name ? c : { ...c, name }));
 }
@@ -307,6 +341,8 @@ export interface AddControlOptions {
   /** Omit width/height (a click-to-place) to take the type's default size. */
   readonly rect: { x: number; y: number; width?: number; height?: number };
   readonly id?: string;
+  /** Names other forms and modules of the project already use. */
+  readonly taken?: Iterable<string>;
 }
 
 /** Appends a control of `type` on top (last = frontmost), named by `nextName`,
@@ -318,7 +354,7 @@ export function addControl(
   options: AddControlOptions,
 ): { doc: FormDoc; control: ControlSpec } {
   const kind = controlType(type);
-  const name = nextName(type, doc.controls);
+  const name = nextName(type, doc.controls, options.taken);
   const rect = clampRect(
     {
       x: options.rect.x,
@@ -554,11 +590,10 @@ function orderedProps(props: Readonly<Record<string, PropValue>>): Record<string
   return out;
 }
 
-/** Stable key order (so version-history diffs are line-clean), two-space
- *  indent, trailing newline. */
-export function serializeForm(doc: FormDoc): string {
-  const ordered = {
-    version: doc.version,
+/** The form as a plain object in stable key order (so version-history diffs
+ *  are line-clean). A project file (project-model.ts) writes one per form. */
+export function formRecord(doc: FormDoc): Record<string, unknown> {
+  return {
     form: {
       name: doc.form.name,
       caption: doc.form.caption,
@@ -570,6 +605,9 @@ export function serializeForm(doc: FormDoc): string {
       maxButton: doc.form.maxButton,
       backColor: doc.form.backColor,
       locked: doc.form.locked,
+      startPosition: doc.form.startPosition,
+      left: doc.form.left,
+      top: doc.form.top,
     },
     controls: doc.controls.map((c) => ({
       id: c.id,
@@ -587,7 +625,13 @@ export function serializeForm(doc: FormDoc): string {
     })),
     code: doc.code,
   };
-  return JSON.stringify(ordered, null, 2) + "\n";
+}
+
+/** A version-2 single-form body: stable key order, two-space indent,
+ *  trailing newline. Wrench now saves projects (project-model.ts); this is
+ *  the format old files carry, kept for the migration tests. */
+export function serializeForm(doc: FormDoc): string {
+  return JSON.stringify({ version: doc.version, ...formRecord(doc) }, null, 2) + "\n";
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -668,7 +712,14 @@ export function parseForm(text: string): FormDoc {
     throw new FormParseError(
       `Unsupported Wrench project version ${String(version)} (this Wrench reads version ${FORM_VERSION}).`,
     );
-  if (!isRecord(raw.form)) throw new FormParseError("form must be an object.");
+  return parseFormRecord(raw);
+}
+
+/** One form's fields (`form`, `controls`, `code`) off a parsed record — a
+ *  version 1/2 body, or one entry of a project's `forms`. `at` prefixes the
+ *  error paths ("forms[1].") so a project error says which form. */
+export function parseFormRecord(raw: Record<string, unknown>, at = ""): FormDoc {
+  if (!isRecord(raw.form)) throw new FormParseError(`${at}form must be an object.`);
   const blank = blankForm().form;
   const form: FormSpec = {
     name: str(raw.form.name ?? blank.name, "form.name"),
@@ -686,6 +737,12 @@ export function parseForm(text: string): FormDoc {
     maxButton: raw.form.maxButton !== false,
     backColor: formBackColor(raw.form.backColor),
     locked: raw.form.locked === true,
+    // Files from before Form Layout opened centred (F4's run window).
+    startPosition: isFormStartPosition(raw.form.startPosition)
+      ? raw.form.startPosition
+      : blank.startPosition,
+    left: typeof raw.form.left === "number" && Number.isFinite(raw.form.left) ? raw.form.left : 0,
+    top: typeof raw.form.top === "number" && Number.isFinite(raw.form.top) ? raw.form.top : 0,
   };
   if (!NAME_RE.test(form.name))
     throw new FormParseError(`form.name "${form.name}" is not a valid name.`);

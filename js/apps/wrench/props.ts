@@ -21,6 +21,7 @@ import { controlType, type PropSpec, type PropValue } from "./controls/registry.
 import {
   blankForm,
   isFormBorderStyle,
+  isFormStartPosition,
   renameControl,
   renameForm,
   resizeControl,
@@ -29,6 +30,7 @@ import {
   setTabIndex,
   type ControlSpec,
   type FormDoc,
+  type ProjectNames,
 } from "./form-model.ts";
 
 /** The form's own rows. Its name is read-only until the Code tab (F4) can
@@ -100,6 +102,34 @@ export const FORM_PROPS: readonly PropSpec[] = [
     kind: "color",
     theme: true,
     description: "Background colour of the form. Theme follows the desktop's light/dark palette.",
+  },
+  {
+    key: "startPosition",
+    label: "StartUpPosition",
+    kind: "enum",
+    description:
+      "Where the form's window opens when it is shown: at Left/Top (Manual — drag it in Form Layout), centred on the screen, or where the desktop puts new windows.",
+    options: [
+      { value: "manual", label: "0 - Manual" },
+      { value: "center", label: "2 - Center Screen" },
+      { value: "default", label: "3 - Windows Default" },
+    ],
+  },
+  {
+    key: "left",
+    label: "Left",
+    kind: "number",
+    min: 0,
+    description:
+      "Where the window's left edge opens on the desktop, in pixels. Setting it makes StartUpPosition Manual.",
+  },
+  {
+    key: "top",
+    label: "Top",
+    kind: "number",
+    min: 0,
+    description:
+      "Where the window's top edge opens on the desktop, in pixels. Setting it makes StartUpPosition Manual.",
   },
 ];
 
@@ -189,6 +219,12 @@ export function readProp(doc: FormDoc, control: ControlSpec | null, key: string)
         return form.maxButton;
       case "backColor":
         return form.backColor;
+      case "startPosition":
+        return form.startPosition;
+      case "left":
+        return form.left;
+      case "top":
+        return form.top;
       default:
         return null;
     }
@@ -332,6 +368,7 @@ export function applyPropertyEdit(
   value: GridValue,
   phase: "preview" | "commit" = "commit",
   reserved?: ReadonlySet<string>,
+  elsewhere?: ProjectNames,
 ): FormDoc {
   const specs = specsFor(doc, ids);
   const spec = specs.find((p) => p.key === key);
@@ -341,7 +378,7 @@ export function applyPropertyEdit(
   if (!controls.length) {
     switch (key) {
       case "name":
-        return renameForm(doc, String(next), reserved);
+        return renameForm(doc, String(next), reserved, elsewhere);
       case "caption":
         return setFormProp(doc, "caption", String(next));
       case "width":
@@ -356,6 +393,16 @@ export function applyPropertyEdit(
         return setFormProp(doc, key, next === true);
       case "backColor":
         return setFormProp(doc, "backColor", next === null ? null : String(next));
+      case "startPosition":
+        return isFormStartPosition(next) ? setFormProp(doc, "startPosition", next) : doc;
+      case "left":
+      case "top":
+        // A position only means something under Manual (VB6 switches it too).
+        return setFormProp(
+          setFormProp(doc, key, Math.max(0, Math.round(Number(next)))),
+          "startPosition",
+          "manual",
+        );
       default:
         return doc;
     }
@@ -364,7 +411,7 @@ export function applyPropertyEdit(
   for (const control of controls) {
     switch (key) {
       case "name":
-        out = renameControl(out, control.id, String(next), reserved);
+        out = renameControl(out, control.id, String(next), reserved, elsewhere);
         break;
       case "left":
         out = resizeControl(out, control.id, { ...control, x: Number(next) });

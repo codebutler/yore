@@ -35,10 +35,12 @@ export function pasteName(
   control: Pick<ControlSpec, "name" | "type">,
   taken: readonly Pick<ControlSpec, "name">[],
   formName: string,
+  elsewhere: ReadonlySet<string> = new Set(),
 ): string {
   const names = new Set(taken.map((c) => c.name));
-  if (control.name !== formName && !names.has(control.name)) return control.name;
-  return nextName(control.type, taken as readonly ControlSpec[]);
+  if (control.name !== formName && !names.has(control.name) && !elsewhere.has(control.name))
+    return control.name;
+  return nextName(control.type, taken, elsewhere);
 }
 
 function coincides(a: ControlSpec, b: ControlSpec): boolean {
@@ -100,6 +102,7 @@ export function pasteControls(
   doc: FormDoc,
   payload: ClipboardPayload,
   grid = GRID,
+  elsewhere: ReadonlySet<string> = new Set(),
 ): { doc: FormDoc; ids: string[] } {
   const sources = payload.controls.filter((c) => {
     try {
@@ -116,7 +119,7 @@ export function pasteControls(
   // A copy lands visible and movable: the Outline's lock and eye belong to
   // the control they were set on.
   for (const { locked: _locked, hidden: _hidden, ...source } of placed) {
-    const name = pasteName(source, [...doc.controls, ...pasted], doc.form.name);
+    const name = pasteName(source, [...doc.controls, ...pasted], doc.form.name, elsewhere);
     pasted.push({
       ...source,
       id: newControlId(),
@@ -135,7 +138,8 @@ export function duplicateControls(
   doc: FormDoc,
   ids: readonly string[],
   grid = GRID,
+  elsewhere: ReadonlySet<string> = new Set(),
 ): { doc: FormDoc; ids: string[] } {
   const payload = copyControls(doc, ids);
-  return payload ? pasteControls(doc, payload, grid) : { doc, ids: [] };
+  return payload ? pasteControls(doc, payload, grid, elsewhere) : { doc, ids: [] };
 }

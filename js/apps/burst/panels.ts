@@ -7,7 +7,7 @@
 // band is the toolkit's `DockPanelFrame`, not something this file draws.
 //
 // Properties renders through the toolkit's `PropertyGrid` (roadmap I8): each
-// render describes the selection as `PropertySection[]` (caption bands, typed
+// render describes the selection as `PropertySection[]` (categories, typed
 // rows, and the widgets a row cannot express — align bars, style chips) plus a
 // values record, and the grid reports edits back as `{ key, value, phase }`.
 // This file keeps a per-key applier table alongside, so the grid never holds a
@@ -52,6 +52,8 @@ import {
   type SelectOption,
 } from "../../../sdk/gui/toolkit.ts";
 import {
+  clampDocSize,
+  DOC_MIN_SIZE,
   convertFill,
   addEffect,
   removeEffect,
@@ -155,7 +157,6 @@ interface PropApplier {
 interface DraftSection {
   id: string;
   label?: string;
-  header?: "band" | "item";
   tools?: Widget[];
   specs: PropertySpec[];
   content: Widget[];
@@ -174,11 +175,12 @@ class PropsSink {
   readonly values: Record<string, PropertyValue> = {};
   readonly appliers = new Map<string, PropApplier>();
 
-  section(label?: string, opts: { header?: "band" | "item"; tools?: Widget[] } = {}): this {
+  /** `id` names the category across renders, so one the user collapsed stays
+   *  collapsed while the selection changes; it defaults to the label. */
+  section(label?: string, opts: { id?: string; tools?: Widget[] } = {}): this {
     this.sections.push({
-      id: `s${this.sections.length}`,
+      id: opts.id ?? label ?? `s${this.sections.length}`,
       label,
-      header: opts.header,
       tools: opts.tools,
       specs: [],
       content: [],
@@ -385,12 +387,12 @@ function buildSymbolButton(sink: PropsSink, isInstance: boolean, cb: BurstPanels
 
 function buildDocSection(sink: PropsSink, doc: BurstDoc, cb: BurstPanelsCallbacks): void {
   sink.section("Document");
-  sink.num("doc.width", "Width", doc.width, (n) => (doc.width = Math.max(1, Math.round(n))), {
-    min: 1,
+  sink.num("doc.width", "Width", doc.width, (n) => (doc.width = clampDocSize(n)), {
+    min: DOC_MIN_SIZE,
     step: 10,
   });
-  sink.num("doc.height", "Height", doc.height, (n) => (doc.height = Math.max(1, Math.round(n))), {
-    min: 1,
+  sink.num("doc.height", "Height", doc.height, (n) => (doc.height = clampDocSize(n)), {
+    min: DOC_MIN_SIZE,
     step: 10,
   });
   sink.choice(
@@ -586,7 +588,12 @@ function buildEffectsSection(sink: PropsSink, obj: BurstObj, cb: BurstPanelsCall
     (v) => {
       if (v) cb.commit(() => addEffect(asModelArg<Parameters<typeof addEffect>[0]>(obj), v));
     },
-  ).minW(72);
+  )
+    // Compact enough to ride on the grid's 20px category row.
+    .minW(72)
+    .h(18)
+    .padY(0)
+    .lineHeight("16px");
   sink.section("Effects", { tools: [addSelect] });
 
   (obj.effects || []).forEach((fx, i) => {
@@ -608,7 +615,7 @@ function buildEffectsSection(sink: PropsSink, obj: BurstObj, cb: BurstPanelsCall
           cb.commit(() => removeEffect(asModelArg<Parameters<typeof removeEffect>[0]>(obj), i)),
         ),
       );
-    sink.section(fxLabel(fx.type), { header: "item", tools: [tools] });
+    sink.section(fxLabel(fx.type), { id: `fx.${i}`, tools: [tools] });
     buildEffectParams(sink, fx, i);
   });
 }
@@ -677,7 +684,7 @@ function describeProps(
   buildEffectsSection(sink, obj, cb);
   buildStylesSection(sink, obj, doc, cb);
   buildSymbolButton(sink, obj.kind === "instance", cb);
-  sink.section();
+  sink.section("Object");
   sink.num(
     "obj.rotation",
     "Rotation",
@@ -810,7 +817,7 @@ export function createPanelsView(cb: BurstPanelsCallbacks): BurstPanelsHandle {
     .child(iconButton("plus", "New layer", () => cb.addLayer()))
     .child(iconButton("trash", "Delete layer", () => cb.deleteLayer()));
 
-  const props = new Box().flexCol().grow().minH(0).scrollY().bg(bgButton()).child(grid);
+  const props = new Box().flexCol().grow().minH(0).child(grid);
   const layers = new Box().flexCol().grow().minH(0).scrollY().bg(bgButton()).child(layersBody);
 
   return {

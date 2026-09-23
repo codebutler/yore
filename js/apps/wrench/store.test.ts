@@ -454,12 +454,21 @@ describe("wrenchKeyCommand", () => {
     expect(wrenchKeyCommand({ ...base, key: "ArrowUp", inLocalControl: true })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: "c", meta: true, inText: true })).toBeNull();
   });
+  test("a local control that owns only some keys still passes undo and redo", () => {
+    expect(wrenchKeyCommand({ ...base, key: "z", ctrl: true, inLocalControl: true })).toEqual({
+      type: "undo",
+    });
+    expect(wrenchKeyCommand({ ...base, key: "y", meta: true, inLocalControl: true })).toEqual({
+      type: "redo",
+    });
+  });
   test("typing wins: nothing fires from a text field or a local control", () => {
     expect(wrenchKeyCommand({ ...base, key: "Delete", inText: true })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: "a", meta: true, inText: true })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: "z", meta: true, inText: true })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: "G", inText: true })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: "Delete", inLocalControl: true })).toBeNull();
+    expect(wrenchKeyCommand({ ...base, key: "a", meta: true, inLocalControl: true })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: "G", alt: true })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: " " })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: "F9" })).toBeNull();

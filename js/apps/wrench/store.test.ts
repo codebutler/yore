@@ -770,4 +770,55 @@ describe("named history steps", () => {
     store.history.undo();
     expect(store.doc.get().controls).toHaveLength(1);
   });
+
+  test("menu edits are named History steps; undo and redo them", () => {
+    const store = createWrenchStore(blankForm());
+    const file = store.addMenu(null, 0)!;
+    store.setMenuProp(file, "text", "File");
+    const open = store.addMenu(file, 0)!;
+    store.setMenuProp(open, "text", "Open");
+    store.setMenuProp(open, "shortcut", "ctrl+o");
+    store.setMenuProp(open, "checked", true);
+    const sep = store.addMenu(file, 1, true)!;
+    store.stepMenu(sep, "up");
+    store.deleteMenus([sep]);
+    expect(store.history.timeline().steps.map((s) => s.label)).toEqual([
+      "Add menu item NewItem",
+      "NewItem Text → File",
+      "Add menu item FileNewItem",
+      "FileNewItem Text → Open",
+      "FileOpen Shortcut → Ctrl+O",
+      "FileOpen Checked → true",
+      "Add separator",
+      "Move up separator",
+      "Delete separator",
+    ]);
+    expect(store.doc.get().menus.map((m) => m.name)).toEqual(["File", "FileOpen"]);
+    store.history.undo(); // the delete
+    expect(store.doc.get().menus.map((m) => m.separator)).toEqual([false, true, false]);
+    store.history.undo(); // the move up
+    expect(store.doc.get().menus.map((m) => m.separator)).toEqual([false, false, true]);
+    store.history.redo();
+    store.history.redo();
+    expect(store.doc.get().menus).toHaveLength(2);
+    // A refused value is a message, not a step.
+    expect(store.setMenuProp(open, "shortcut", "Q")).toMatch(/Ctrl or Alt/);
+    expect(store.history.timeline().steps).toHaveLength(9);
+  });
+
+  test("renaming a menu item renames its handler; a control can't take its name", () => {
+    let doc = blankForm();
+    doc = { ...doc, code: "class Form1 is Form {\n  Item_Click(event) {\n  }\n}\n" };
+    const store = createWrenchStore(doc);
+    const id = store.addMenu(null, 0)!;
+    store.setMenuProp(id, "name", "Item");
+    store.setMenuProp(id, "name", "Quit");
+    expect(store.doc.get().code).toContain("Quit_Click(event)");
+    store.applyChange({ type: "create", token: "button", x: 10, y: 10, dragged: false });
+    const button = store.doc.get().controls[0]!.id;
+    expect(store.renameObject(button, "Quit")).toMatch(/menu item/);
+    // Its handler is found or created with the event parameter.
+    expect(store.ensureMenuHandler(id)).not.toBeNull();
+    expect(store.doc.get().code.match(/Quit_Click/g)).toHaveLength(1);
+  });
 });

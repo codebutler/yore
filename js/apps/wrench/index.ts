@@ -335,6 +335,12 @@ export function create() {
         action: () => void entryOf(win)?.store.addModule(),
       },
       {
+        // The form's titlebar menu (F6): the Menu Editor panel.
+        label: "Menu Editor",
+        iconName: "menu",
+        action: () => entryOf(win)?.view.dock.show("menus"),
+      },
+      {
         label: "Project Properties…",
         iconName: "settings-cog",
         disabled: isRunning(entryOf(win)),
@@ -612,9 +618,11 @@ export function create() {
         browserLibraries(
           {
             title: title.get(),
-            forms: store.project
-              .get()
-              .forms.map((f) => ({ name: f.doc.form.name, controls: f.doc.controls })),
+            forms: store.project.get().forms.map((f) => ({
+              name: f.doc.form.name,
+              controls: f.doc.controls,
+              menus: f.doc.menus.filter((m) => !m.separator),
+            })),
           },
           libraryScope.get(),
           appClasses,

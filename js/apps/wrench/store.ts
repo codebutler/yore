@@ -1256,7 +1256,9 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       } catch (err) {
         return (err as Error).message;
       }
-      const shown = key === "name" ? String(value) : JSON.stringify(value);
+      // As stored (a shortcut normalized), not as typed.
+      const stored = menuById(next, id)?.[key] ?? value;
+      const shown = stored === "" || stored === null ? "(none)" : String(stored);
       recordMenu(
         next,
         key === "name"

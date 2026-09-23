@@ -1,0 +1,45 @@
+js/apps/sheet/view.test.ts
+  s_1b02de27e06940::t_3d1a2cb37fd3ac 1-93
+js/apps/sheet/index.ts
+  s_1b02de27e06940::t_139537b4a74fc2 151-156
+js/apps/sheet/sheet-window.ts
+  s_1b02de27e06940::t_6b8e0d21f2f278 20-26,390
+  s_1b02de27e06940::t_7075aa29e571c9 12
+  s_1b02de27e06940::t_a66d810bbbce63 94-95,333-389,391-412,563-572,630
+  s_1b02de27e06940::t_2a7f0ed14a0dbb 19
+sdk/platform/sheet-surface.ts
+  s_1b02de27e06940::t_b178a624c003b4 549-571
+  s_1b02de27e06940::t_078b44a12b4bdf 502-505
+js/apps/sheet/formula.ts
+  s_1b02de27e06940::t_5e4629404aee0d 105-109,719-723,737-738
+  s_1b02de27e06940::t_3653b076d72829 10,20-21,23,25,50-51,71-74,100-104,204-207,257,336
+  s_1b02de27e06940::t_674c379fb85ccd 16,629-718,724-736,739-740
+  s_1b02de27e06940::t_2cd8d0b83e64aa 337,741
+js/apps/sheet/structure.ts
+  s_1b02de27e06940::t_6b8e0d21f2f278 96-117,125-147
+  s_1b02de27e06940::t_5e4629404aee0d 118-124
+  s_1b02de27e06940::t_0822ed64b4c2fa 1-42,45-95
+  s_1b02de27e06940::t_8481b4fda2305b 43-44
+js/apps/sheet/structure.test.ts
+  s_1b02de27e06940::t_ba90ec5ff1761f 1-103,105-108
+  s_1b02de27e06940::t_5e4629404aee0d 104
+js/apps/sheet/view.ts
+  s_1b02de27e06940::t_6b8e0d21f2f278 29,132-134
+  s_1b02de27e06940::t_1f752c83ba05f9 3,54-55,131,135
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "9e47b083b8aece51110c1f96627188b196322106",
+  "prompts": {},
+  "sessions": {
+    "s_1b02de27e06940": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "faefbabc-a02a-4543-bf7c-b7b85cdda69c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

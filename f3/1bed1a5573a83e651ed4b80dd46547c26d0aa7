@@ -1,0 +1,22 @@
+sdk/gui/widgets/dock-layout.ts
+  s_c8d5fac6cf44c6::t_1f9cd601e65dfc 57-65,805-814
+sdk/gui/widgets/dock-layout.test.ts
+  s_c8d5fac6cf44c6::t_5957a04be03ad5 17,1439-1474
+  s_c8d5fac6cf44c6::t_c55feb2033001f 1475
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "f31bed1a5573a83e651ed4b80dd46547c26d0aa7",
+  "prompts": {},
+  "sessions": {
+    "s_c8d5fac6cf44c6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "060695d1-f01b-44d5-9922-89ebd4300b6c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

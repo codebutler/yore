@@ -66,7 +66,7 @@ describe("blankForm / parse / serialize", () => {
       startPosition: "center",
       left: 0,
       top: 0,
-      acceptFiles: false,
+      allowDrop: false,
     });
     expect(doc.controls).toEqual([]);
     expect(doc.code).toBe("class Form1 is Form {\n}\n");
@@ -125,11 +125,10 @@ describe("blankForm / parse / serialize", () => {
       "fontBold",
       "fontItalic",
       "fontUnderline",
-      "acceptFiles",
+      "allowDrop",
       "cancel",
       "default",
-      "dragIcon",
-      "dragMode",
+      "draggable",
     ]);
   });
 

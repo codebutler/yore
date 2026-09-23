@@ -140,7 +140,7 @@ is scheduled below and detailed in the parity checklist.
 | Print | **F13** |
 | Data binding, OLE container | **F16** |
 | ActiveX → UserControls + control packs | **F15** |
-| Drag and drop (`Drag*` + Filer file drops) | **F17**. Appearance, RightToLeft, help files, ScaleMode/twips, and `Link*` dropped 2026-09-23 |
+| Drag and drop (`Draggable`/`AllowDrop`, data-carrying drags, Filer file drops) | **F17** — the modern shape, not VB6's `DragMode`/`Drag` (2026-09-23). Appearance, RightToLeft, help files, ScaleMode/twips, and `Link*` dropped 2026-09-23 |
 | Collaboration (YoreLink) | **F19** |
 | Slide handles / Burst panels onto the new widgets | roadmap **I8** (Burst), **I14** (Slide) |
 
@@ -676,7 +676,23 @@ surfaced through Components.
 **F16 — Data + OLE.** Data control and bound controls over VFS table sources;
 OLE container over Quick Look renderers.
 
-**F17 — Drag and drop (trimmed 2026-09-23).** Only what the system already has an API for: `DragMode`/`DragIcon` + `DragDrop`/`DragOver` events on the kernel's drag events, and VFS file drops onto controls and forms from Filer on the kernel's `file-drop` event. **Dropped** (no system API): Flat/3D `Appearance`, `RightToLeft`, `HelpFile`/`HelpContextID`/What's This, ScaleMode/twips, `Link*` DDE.
+**F17 — Drag and drop (trimmed 2026-09-23; modern shape, not VB6's).** Only what
+the system already has an API for, in today's shape rather than VB6's:
+`Draggable` and `AllowDrop` properties (AllowDrop on the form too); a drag
+carries **data** — `DragStart(e)` on the source sets `e.data`; the target
+(innermost AllowDrop control under the pointer, else the form) gets
+`DragOver(e)` with `e.state` enter/over/leave and may refuse
+(`e.accepted = false`), then `Drop(e)` with the data, source and position;
+`DragEnd(e)` tells the source whether and where it was dropped. Filer's
+files arrive through the same `Drop(e)`, the list of VFS paths as `e.data`
+and no source. One `DragEvent` per handler; named handlers today, the
+same event objects when F11's closure wiring lands. Built on the kernel's
+pointer events (see the Decisions log for why not its captured `drag`) and
+its `file-drop` event, which now carries the drop point. **Not built** (VB6
+shapes a modern API does better): `DragMode`, `DragIcon`, the `Drag` method,
+`DragDrop(Source, X, Y)`. **Dropped** (no system API): Flat/3D `Appearance`,
+`RightToLeft`, `HelpFile`/`HelpContextID`/What's This, ScaleMode/twips,
+`Link*` DDE.
 
 **F18 — Debugger.** Needs Track W2. Debug menu, gutter breakpoints, stepping,
 Locals, Call Stack, Quick Watch, data tips; Break (Ctrl+Break) and the runtime
@@ -1437,3 +1453,4 @@ resizable demo.
 
 2026-09-22: MDI dropped entirely (Eric) — no `MDIForm`/`MDIChild`, no Tabbed/MDI IDE option, no Window menu; F14 removed. The unused `mdi-area-geom` leaf (#1014) is deleted.
 2026-09-23: F17 trimmed to what has a system API (Eric) — drag and drop (kernel drag events) + Filer file drops (kernel `file-drop`); Appearance, RightToLeft, help files, ScaleMode and `Link*` dropped.
+2026-09-23: F17 takes the modern shape, not VB6's (Eric: no VB6 nostalgia where a clearly better way exists). VB6's `DragMode`/`DragIcon`/`Drag` method and `DragDrop(Source, X, Y)` were built first and deleted. Instead: `Draggable` + `AllowDrop` (WinForms/WPF/HTML's opt-ins — a target that never asked for drops is transparent to them, so a Label over the form no longer swallows a drop), a drag that carries **data** set in `DragStart`, `DragOver` that can refuse, `Drop`, and `DragEnd` with `dropped`/`target` so "move" is the source's own business. Filer's files come through the same `Drop` as a list of paths. Kept from VB6 only where it is the better design: one `DragOver` event with a `state` (enter/over/leave) rather than three events, since every handler we wrote switched on it anyway. Where the data lives: on the Wren side (`WrenchDrag_`, keyed by a per-drag serial), so it can be any Wren value — a JSON bridge would have limited it to scalars — and a refused target's `Drop` never runs regardless of the host's timing. Refusal is still reported to the host (one call per DragOver) only to dim the outline. A file drag has no `DragOver`: the kernel's `file-drop-over` answer is synchronous and the program runs in a worker, so `AllowDrop` alone decides. Mechanism: `Draggable` rides the kernel's bubbled pointer events, not its `drag` event — `drag` pointer-captures the control's host at pointerdown, and capture retargets the click (measured in Chromium: the capturing host got the click, the ListBox row under it never did), so a draggable ListBox or Button would stop clicking. A press drags only after moving 4px (a click stays a click). The kernel's `file-drop` event gained the drop point (`onDrop(paths, point)`), generically, for `e.x`/`e.y`. `SelectList` gained opt-in `selectOnPress` (Wrench's ListBox uses it) so a drag carries the row it started on — desktop list boxes, and VB6's ListBox Click, pick on the press.

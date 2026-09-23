@@ -1,15 +1,17 @@
 import { describe, expect, test } from "bun:test";
 import {
-  dragActionOf,
   dragBeginSteps,
   dragEndSteps,
   dragMoveSteps,
+  dragSourceOf,
+  dropTargetOf,
   ghostOrigin,
+  pastThreshold,
   pointerDragAction,
 } from "./drag-session.ts";
 
-describe("DragOver / DragDrop steps", () => {
-  test("a drag that starts over a control enters it; off the form, nothing", () => {
+describe("DragOver / Drop steps", () => {
+  test("a drag that starts over a target enters it; over nothing, no event", () => {
     expect(dragBeginSteps("c_1")).toEqual([{ event: "DragOver", target: "c_1", state: "enter" }]);
     expect(dragBeginSteps("")).toEqual([{ event: "DragOver", target: "", state: "enter" }]);
     expect(dragBeginSteps(null)).toEqual([]);
@@ -30,8 +32,8 @@ describe("DragOver / DragDrop steps", () => {
     expect(dragMoveSteps(null, null)).toEqual([]);
   });
 
-  test("a drop is DragDrop on what is under it (no leave); a cancel leaves it", () => {
-    expect(dragEndSteps("c_2", true)).toEqual([{ event: "DragDrop", target: "c_2" }]);
+  test("a drop is Drop on the target (no leave); a cancel leaves it", () => {
+    expect(dragEndSteps("c_2", true)).toEqual([{ event: "Drop", target: "c_2" }]);
     expect(dragEndSteps("c_2", false)).toEqual([
       { event: "DragOver", target: "c_2", state: "leave" },
     ]);
@@ -39,37 +41,39 @@ describe("DragOver / DragDrop steps", () => {
   });
 });
 
-describe("pointer reports during a Manual drag", () => {
-  test("held: moves follow, the release drops, a buttonless move means it was let go elsewhere", () => {
-    expect(pointerDragAction(true, "move", 1)).toBe("move");
-    expect(pointerDragAction(true, "up", 0)).toBe("drop");
-    expect(pointerDragAction(true, "move", 0)).toBe("cancel");
+describe("sources and targets", () => {
+  // c_in sits in the GroupBox c_box, on the form.
+  const parents: Record<string, string | null> = { c_in: "c_box", c_box: null, c_x: null };
+  const parentOf = (id: string) => parents[id] ?? null;
+
+  test("the press drags the pressed control, or the nearest draggable container", () => {
+    expect(dragSourceOf("c_in", parentOf, (id) => id === "c_in")).toBe("c_in");
+    expect(dragSourceOf("c_in", parentOf, (id) => id === "c_box")).toBe("c_box");
+    expect(dragSourceOf("c_in", parentOf, () => false)).toBe(null);
   });
 
-  test("not held (drag() outside a press): it follows until the next click lets go", () => {
-    expect(pointerDragAction(false, "move", 0)).toBe("move");
-    expect(pointerDragAction(false, "down", 1)).toBe("none");
-    expect(pointerDragAction(false, "up", 0)).toBe("drop");
+  test("the target is the innermost control that allows drops, else the form if it does", () => {
+    const chain = ["c_in", "c_box", ""];
+    expect(dropTargetOf(chain, (id) => id === "c_in" || id === "")).toBe("c_in");
+    expect(dropTargetOf(chain, (id) => id === "c_box")).toBe("c_box");
+    expect(dropTargetOf(chain, (id) => id === "")).toBe("");
+    expect(dropTargetOf(chain, () => false)).toBe(null);
+    expect(dropTargetOf([], () => true)).toBe(null);
   });
 });
 
-test("drag(action): none is begin; anything but a Drag action is a readable error", () => {
-  expect(dragActionOf("List1", undefined)).toBe("begin");
-  expect(dragActionOf("List1", null)).toBe("begin");
-  expect(dragActionOf("List1", "end")).toBe("end");
-  expect(dragActionOf("List1", "cancel")).toBe("cancel");
-  expect(() => dragActionOf("List1", 1)).toThrow(
-    "List1.drag takes Drag.begin, Drag.end or Drag.cancel.",
-  );
+test("a press drags only once it moves 4px", () => {
+  expect(pastThreshold({ x: 10, y: 10 }, { x: 12, y: 12 })).toBe(false);
+  expect(pastThreshold({ x: 10, y: 10 }, { x: 14, y: 10 })).toBe(true);
 });
 
-test("the ghost keeps the grab point; a DragIcon centres on the pointer", () => {
-  const size = { width: 100, height: 40 };
-  expect(ghostOrigin({ x: 200, y: 150 }, { x: 10, y: 5 }, size, false)).toEqual({
-    left: 190,
-    top: 145,
-  });
-  expect(ghostOrigin({ x: 200, y: 150 }, { x: 10, y: 5 }, { width: 32, height: 32 }, true)).toEqual(
-    { left: 184, top: 134 },
-  );
+test("pointer reports during a drag: moves follow, the release drops, a buttonless move cancels", () => {
+  expect(pointerDragAction("move", 1)).toBe("move");
+  expect(pointerDragAction("up", 0)).toBe("drop");
+  expect(pointerDragAction("move", 0)).toBe("cancel");
+  expect(pointerDragAction("down", 1)).toBe("none");
+});
+
+test("the outline keeps the spot the control was held by", () => {
+  expect(ghostOrigin({ x: 200, y: 150 }, { x: 10, y: 5 })).toEqual({ left: 190, top: 145 });
 });

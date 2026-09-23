@@ -44,10 +44,13 @@ export const listbox: ControlType = {
     const items = signal<readonly SelectListItem[]>([]);
     const current = signal<string | null>(null);
     let fire: ((event: string, changes?: Record<string, PropValue>) => void) | null = null;
-    // Picking a row (pointer or arrow keys) selects it and is VB6's Click;
+    // Picking a row (pressing it, or the arrow keys) selects it and is VB6's Click;
     // the picked index is written back as the live ListIndex.
     const widget = new SelectList(items, current, {
       empty: "",
+      // Picked on the press, as a desktop list box is (and VB6's Click is):
+      // a drag that starts on a row carries that row (F17).
+      selectOnPress: true,
       onChange: (id) => {
         if (mode !== "run") return;
         current.set(id);

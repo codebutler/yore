@@ -23,8 +23,8 @@
 
 import {
   Box,
-  Image,
   PrintHost,
+  accentColor,
   foregroundColor as fg,
   hexColor,
   transparentColor,
@@ -60,7 +60,7 @@ export interface RunControl {
 
 /** One input on a control or the form, as values. `x`/`y` are relative to
  *  the control (or form) it landed on; `clientX`/`clientY` are the same
- *  point in the page's coordinates (what `hitTest` and `localPoint` take). */
+ *  point in the page's coordinates (what `pointChain` and `localPoint` take). */
 export type RunInput =
   | { readonly type: "key"; readonly sample: KeyStrokeSample }
   | { readonly type: "focus"; readonly focused: boolean }
@@ -77,14 +77,6 @@ export type RunInput =
       readonly clientX: number;
       readonly clientY: number;
     }
-  /** A press-and-drag on a control whose DragMode is Automatic (the pointer
-   *  is captured by the control until it is released). */
-  | {
-      readonly type: "drag";
-      readonly phase: "start" | "move" | "end" | "cancel";
-      readonly clientX: number;
-      readonly clientY: number;
-    }
   /** Files from Filer dropped on a control (or the form) that accepts them. */
   | {
       readonly type: "files";
@@ -95,14 +87,15 @@ export type RunInput =
   | { readonly type: "click" }
   | { readonly type: "dblclick" };
 
-/** What follows the pointer while a control is dragged, in page coordinates:
- *  an outline of the control, or its DragIcon (a picture path). */
+/** The outline that follows the pointer while a control is dragged, in page
+ *  coordinates. `over` says what it is over: something that takes it
+ *  (accent), nothing, or a target that refused it (dim). */
 export interface DragGhost {
   readonly left: number;
   readonly top: number;
   readonly width: number;
   readonly height: number;
-  readonly icon: string;
+  readonly over: "target" | "none";
 }
 
 export interface RunView {
@@ -127,20 +120,18 @@ export interface RunView {
   reachable(id: string): boolean;
   /** Give the form itself the focus (no control can take it). */
   focusForm(): void;
-  /** The control a drop at this page point lands on: the innermost visible
-   *  one (topmost among siblings) that can take drops, "" for the form's
-   *  own background, null outside the form. */
-  hitTest(clientX: number, clientY: number): string | null;
+  /** What is under this page point, innermost first: the visible controls
+   *  (topmost among siblings, then the container around it…) and "" for the
+   *  form. Empty outside the form. */
+  pointChain(clientX: number, clientY: number): string[];
   /** A page point relative to a control's (or, for "", the form's) top-left. */
   localPoint(id: string, clientX: number, clientY: number): { x: number; y: number };
   /** Where a control (or the form, "") is on the page, when it is on screen. */
   bounds(id: string): { left: number; top: number; width: number; height: number } | null;
   /** Show the drag ghost there, or hide it. */
   setDragGhost(ghost: DragGhost | null): void;
-  /** DragMode Automatic: pressing the control starts a drag ("drag" input). */
-  setAutoDrag(id: string, on: boolean): void;
-  /** AcceptFiles: files from Filer can be dropped on the control ("" = the form). */
-  setAcceptFiles(id: string, on: boolean): void;
+  /** AllowDrop: files from Filer can be dropped on the control ("" = the form). */
+  setFileDrop(id: string, on: boolean): void;
   /** zOrder: 0 in front of every control, 1 behind them all. */
   setZ(id: string, position: 0 | 1): void;
   setFormSize(width: number, height: number): void;
@@ -192,9 +183,6 @@ export function buildRunView(doc: FormDoc): RunView {
   let back = -1;
   /** Each placed control's z-index (document order, then zOrder calls). */
   const zs = new Map<string, number>();
-  /** Controls with DragMode Automatic, and the hosts that report drags. */
-  const autoDrag = new Set<string>();
-  const dragWired = new Set<string>();
 
   // Input bubbles from a control out through the containers around it: the
   // innermost host claims it for the rest of this dispatch, so a GroupBox
@@ -308,7 +296,7 @@ export function buildRunView(doc: FormDoc): RunView {
       if (claim(`f:${focused}`)) emit(spec.id, { type: "focus", focused });
     });
     wire(host, spec.id, () => true);
-    if (spec.props.acceptFiles === true) dropTarget(host, spec.id, true);
+    if (spec.props.allowDrop === true) dropTarget(host, spec.id, true);
     // A container clips what is drawn into it.
     if (kind.container) host.overflow("hidden");
     hosts.set(spec.id, host);
@@ -362,27 +350,11 @@ export function buildRunView(doc: FormDoc): RunView {
   form.onDoubleClick((event) => {
     if (own(event.id)) emit("", { type: "dblclick" });
   });
-  if (doc.form.acceptFiles) dropTarget(form, "", true);
+  if (doc.form.allowDrop) dropTarget(form, "", true);
   // What follows the pointer while a control is dragged: over every control,
   // never in the pointer's way (the drop is hit-tested under it).
-  const ghostIcon = new Image().fill().fit("contain");
-  const ghost = new Box().absolute().z(1_000_000).noPointer().hidden(true).child(ghostIcon);
+  const ghost = new Box().absolute().z(1_000_000).noPointer().hidden(true).boxBorder();
   form.child(ghost);
-  let ghostPath: string | null = null;
-  let ghostLoad = 0;
-  function showIcon(path: string): void {
-    if (path === ghostPath) return;
-    ghostPath = path;
-    const at = ++ghostLoad;
-    ghostIcon.source(null);
-    if (!path) return;
-    void import("../../vfs/index.ts")
-      .then((vfs) => vfs.readURL(path))
-      .then((url) => {
-        if (at === ghostLoad) ghostIcon.source(url ?? null);
-      })
-      .catch(() => undefined);
-  }
   function measured(
     widget: Box,
   ): { left: number; top: number; width: number; height: number } | null {
@@ -398,17 +370,6 @@ export function buildRunView(doc: FormDoc): RunView {
     x: number,
     y: number,
   ) => r !== null && x >= r.left && x < r.left + r.width && y >= r.top && y < r.top + r.height;
-  /** A control a drop can land on: shown, with the drag events (not a Shape
-   *  or Line, which a drop passes through as VB6's windowless ones do). */
-  function droppable(id: string): boolean {
-    const c = controls.get(id);
-    return (
-      !!c &&
-      c.visible &&
-      hosts.has(id) &&
-      controlType(c.spec.type).events.some((e) => e.name === "DragDrop")
-    );
-  }
   // PrintForm prints `sheet`, not the form: a printed subtree's root flows to
   // its content's height, and the form's content is all absolutely placed —
   // printed itself it would collapse to nothing. The sheet wraps the
@@ -535,11 +496,11 @@ export function buildRunView(doc: FormDoc): RunView {
     focusForm() {
       form.focus();
     },
-    hitTest(clientX, clientY) {
-      if (!inside(measured(form), clientX, clientY)) return null;
+    pointChain(clientX, clientY) {
+      if (!inside(measured(form), clientX, clientY)) return [];
       // Down from the form: the topmost sibling under the point, then into it
       // when it is a container.
-      let found = "";
+      const chain = [""];
       let within: string | null = null;
       for (;;) {
         let best: string | null = null;
@@ -549,10 +510,9 @@ export function buildRunView(doc: FormDoc): RunView {
           if (!inside(measured(hosts.get(id)!), clientX, clientY)) continue;
           if (best === null || zs.get(id)! > zs.get(best)!) best = id;
         }
-        if (best === null) return found;
-        // A Shape or Line is not a target, and nothing sits inside it.
-        if (droppable(best)) found = best;
-        if (!controlType(controls.get(best)!.spec.type).container) return found;
+        if (best === null) return chain;
+        chain.unshift(best);
+        if (!controlType(controls.get(best)!.spec.type).container) return chain;
         within = best;
       }
     },
@@ -573,40 +533,16 @@ export function buildRunView(doc: FormDoc): RunView {
         ghost.hidden(true);
         return;
       }
-      showIcon(next.icon);
       ghost
         .left(Math.round(next.left - at.left))
         .top(Math.round(next.top - at.top))
         .w(next.width)
         .h(next.height)
-        .boxBorder()
-        // An outline when there is no DragIcon (VB6's grey drag rectangle).
-        .border(fg(next.icon ? 0 : 0.8), 2, "dashed")
+        // Accent over something that takes it; dim otherwise.
+        .border(next.over === "target" ? accentColor(0.9) : fg(0.45), 2, "dashed")
         .hidden(false);
     },
-    setAutoDrag(id, on) {
-      const host = hosts.get(id);
-      if (!host) return;
-      if (on) autoDrag.add(id);
-      else autoDrag.delete(id);
-      // Wired once, the first time the control goes Automatic; the handler
-      // then checks the live DragMode (switched back to Manual, it ignores
-      // the press and the control keeps its own mouse behaviour).
-      if (!on || dragWired.has(id)) return;
-      dragWired.add(id);
-      host.onDrag((event) => {
-        if (!autoDrag.has(id)) return { type: "ignored" };
-        emit(id, {
-          type: "drag",
-          phase: event.phase,
-          clientX: event.clientX,
-          clientY: event.clientY,
-        });
-        // No focus or text selection from the press that starts it.
-        return event.phase === "start" ? { type: "prevent-default" } : { type: "consume" };
-      });
-    },
-    setAcceptFiles(id, on) {
+    setFileDrop(id, on) {
       const target = id === "" ? form : hosts.get(id);
       if (target) dropTarget(target, id, on);
     },

@@ -122,11 +122,11 @@ export const FORM_PROPS: readonly PropSpec[] = [
     ],
   },
   {
-    key: "acceptFiles",
-    label: "AcceptFiles",
+    key: "allowDrop",
+    label: "AllowDrop",
     kind: "boolean",
     description:
-      "Whether files dragged from Filer can be dropped on the running form: each drop raises Form_FilesDropped with their paths. A control with its own AcceptFiles on takes the drops that land on it.",
+      "Whether things can be dropped on the running form: dragged controls and files from Filer raise Form_DragOver and Form_Drop. A control with its own AllowDrop on takes what lands on it.",
   },
   {
     key: "left",
@@ -321,8 +321,8 @@ export function readProp(doc: FormDoc, control: ControlSpec | null, key: string)
         return form.left;
       case "top":
         return form.top;
-      case "acceptFiles":
-        return form.acceptFiles;
+      case "allowDrop":
+        return form.allowDrop;
       default:
         return null;
     }
@@ -496,7 +496,7 @@ export function applyPropertyEdit(
       case "controlBox":
       case "minButton":
       case "maxButton":
-      case "acceptFiles":
+      case "allowDrop":
         return setFormProp(doc, key, next === true);
       case "backColor":
         return setFormProp(doc, "backColor", next === null ? null : String(next));

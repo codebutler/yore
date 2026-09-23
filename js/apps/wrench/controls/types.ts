@@ -151,9 +151,8 @@ export function commonDefaults(_name: string): Record<string, PropValue> {
     fontBold: false,
     fontItalic: false,
     fontUnderline: false,
-    dragMode: "manual",
-    dragIcon: "",
-    acceptFiles: false,
+    draggable: false,
+    allowDrop: false,
   };
 }
 
@@ -257,35 +256,24 @@ export const COMMON_PROPS: readonly PropSpec[] = [
   ...dragSpecs(),
 ];
 
-/** Drag and drop (F17): how a control starts a drag, what follows the
- *  pointer while it does, and whether files dropped from Filer land on it.
+/** Drag and drop (F17). A drag carries data from a `draggable` control to
+ *  one whose `allowDrop` is on; Filer's files drop on the same targets.
  *  Row, Column, Shape and Line pick these by key like the rest. */
 function dragSpecs(): PropSpec[] {
   return [
     {
-      key: "dragMode",
-      label: "DragMode",
-      kind: "enum",
-      description:
-        "Manual: the control drags only when code calls its drag() method (usually in MouseDown). Automatic: pressing the control starts a drag at once, and it raises no Click or Mouse events of its own.",
-      options: [
-        { value: "manual", label: "0 - Manual" },
-        { value: "automatic", label: "1 - Automatic" },
-      ],
-    },
-    {
-      key: "dragIcon",
-      label: "DragIcon",
-      kind: "path",
-      description:
-        "A picture that follows the pointer while the control is dragged. Empty shows an outline of the control instead.",
-    },
-    {
-      key: "acceptFiles",
-      label: "AcceptFiles",
+      key: "draggable",
+      label: "Draggable",
       kind: "boolean",
       description:
-        "Whether files dragged from Filer can be dropped on the control at run time: each drop raises FilesDropped with their paths.",
+        "Whether the user can drag the control at run time: press and move it. DragStart lets code say what the drag carries (e.data); DragEnd says where it went.",
+    },
+    {
+      key: "allowDrop",
+      label: "AllowDrop",
+      kind: "boolean",
+      description:
+        "Whether things can be dropped on the control at run time: dragged controls (DragOver, then Drop) and files from Filer (Drop, with e.paths).",
     },
   ];
 }
@@ -319,24 +307,36 @@ export const KEY_EVENTS: readonly EventSpec[] = [
   },
 ];
 
-/** DragDrop, DragOver and FilesDropped for a control or the form (F17).
- *  Every control with mouse events is a place something can be dropped. */
+/** The drag and drop events of a control or the form (F17). Each handler
+ *  gets one DragEvent `e`. */
 export function dragEvents(what: "control" | "form"): EventSpec[] {
-  return [
-    {
-      name: "DragDrop",
-      params: ["source", "x", "y"],
-      description: `A dragged control was dropped on the ${what}. \`source\` is that control; x and y are where, from the ${what}'s top-left.`,
-    },
+  const target: EventSpec[] = [
     {
       name: "DragOver",
-      params: ["source", "x", "y", "state"],
-      description: `A dragged control is over the ${what}. \`state\` is Drag.enter as it arrives, Drag.over as it moves, and Drag.leave as it goes.`,
+      params: ["e"],
+      description: `A drag is over the ${what} (AllowDrop). e.state is "enter", "over" or "leave"; call e.accept() to take the drop here.`,
     },
     {
-      name: "FilesDropped",
-      params: ["paths", "x", "y"],
-      description: `Files were dropped on the ${what} from Filer (AcceptFiles must be on). \`paths\` is a list of their full paths.`,
+      name: "Drop",
+      params: ["e"],
+      description: `Something was dropped on the ${what} (AllowDrop): e.data is what the drag carried (the dragged control, unless its DragStart set other data), or e.paths the files from Filer; e.x and e.y say where.`,
+    },
+  ];
+  // A form is never dragged itself.
+  if (what === "form") return target;
+  return [
+    {
+      name: "DragStart",
+      params: ["e"],
+      description:
+        "The user started dragging the control (Draggable). Set e.data to what the drag carries; e.preventDefault() stops it.",
+    },
+    ...target,
+    {
+      name: "DragEnd",
+      params: ["e"],
+      description:
+        "A drag of the control ended. e.dropped says whether something took it, e.target what (the control or form it was dropped on).",
     },
   ];
 }
@@ -435,18 +435,6 @@ export const VISUAL_METHODS: readonly MethodSpec[] = [
     name: "refresh",
     params: [],
     description: "Repaints the control (it already repaints on every change).",
-  },
-  {
-    name: "drag",
-    params: [],
-    description:
-      "Starts dragging the control (DragMode Manual); call it in MouseDown. Releasing the button drops it: DragDrop runs on whatever is under the pointer.",
-  },
-  {
-    name: "drag",
-    params: ["action"],
-    description:
-      "Drag.begin starts a drag, Drag.end drops it where the pointer is now, Drag.cancel stops it without a drop.",
   },
 ];
 

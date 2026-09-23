@@ -14,7 +14,7 @@
     "startPosition": "center",
     "left": 0,
     "top": 0,
-    "acceptFiles": true
+    "allowDrop": true
   },
   "controls": [
     {
@@ -39,10 +39,9 @@
         "fontBold": false,
         "fontItalic": false,
         "fontUnderline": false,
-        "acceptFiles": false,
         "alignment": "left",
-        "dragIcon": "",
-        "dragMode": "manual",
+        "allowDrop": false,
+        "draggable": false,
         "useMnemonic": true
       }
     },
@@ -67,9 +66,8 @@
         "fontBold": false,
         "fontItalic": false,
         "fontUnderline": false,
-        "acceptFiles": false,
-        "dragIcon": "",
-        "dragMode": "manual",
+        "allowDrop": true,
+        "draggable": true,
         "list": "Apple\nBanana\nCherry\nGrape\nMango\nPear",
         "listIndex": -1,
         "sorted": false
@@ -97,10 +95,9 @@
         "fontBold": false,
         "fontItalic": false,
         "fontUnderline": false,
-        "acceptFiles": false,
         "alignment": "left",
-        "dragIcon": "",
-        "dragMode": "manual",
+        "allowDrop": false,
+        "draggable": false,
         "useMnemonic": true
       }
     },
@@ -125,9 +122,8 @@
         "fontBold": false,
         "fontItalic": false,
         "fontUnderline": false,
-        "acceptFiles": false,
-        "dragIcon": "",
-        "dragMode": "manual",
+        "allowDrop": true,
+        "draggable": true,
         "list": "",
         "listIndex": -1,
         "sorted": false
@@ -155,10 +151,9 @@
         "fontBold": false,
         "fontItalic": false,
         "fontUnderline": false,
-        "acceptFiles": false,
         "alignment": "left",
-        "dragIcon": "",
-        "dragMode": "manual",
+        "allowDrop": false,
+        "draggable": false,
         "useMnemonic": true
       }
     },
@@ -183,9 +178,8 @@
         "fontBold": false,
         "fontItalic": false,
         "fontUnderline": false,
-        "acceptFiles": true,
-        "dragIcon": "",
-        "dragMode": "manual",
+        "allowDrop": true,
+        "draggable": false,
         "list": "",
         "listIndex": -1,
         "sorted": false
@@ -213,10 +207,9 @@
         "fontBold": false,
         "fontItalic": false,
         "fontUnderline": false,
-        "acceptFiles": false,
         "alignment": "center",
-        "dragIcon": "",
-        "dragMode": "automatic",
+        "allowDrop": false,
+        "draggable": true,
         "useMnemonic": true
       }
     },
@@ -230,7 +223,7 @@
       "height": 40,
       "tabIndex": 7,
       "props": {
-        "caption": "Pick a fruit, then drag it to the other list. Drag the note anywhere. Drop files from Filer on the form.",
+        "caption": "Drag fruit from one list to the other. Drag the note anywhere. Drop files from Filer on the form.",
         "enabled": true,
         "visible": true,
         "toolTip": "",
@@ -242,10 +235,9 @@
         "fontBold": false,
         "fontItalic": false,
         "fontUnderline": false,
-        "acceptFiles": false,
         "alignment": "left",
-        "dragIcon": "",
-        "dragMode": "manual",
+        "allowDrop": false,
+        "draggable": false,
         "useMnemonic": true
       }
     },
@@ -271,13 +263,12 @@
         "fontBold": false,
         "fontItalic": false,
         "fontUnderline": false,
-        "acceptFiles": false,
         "alignment": "left",
-        "dragIcon": "",
-        "dragMode": "manual",
+        "allowDrop": false,
+        "draggable": false,
         "useMnemonic": true
       }
     }
   ],
-  "code": "class Form1 is Form {\n  // Manual DragMode: a list starts dragging its picked item from MouseDown.\n  Fruit_MouseDown(button, shift, x, y) { startDrag_(Fruit, button) }\n  Basket_MouseDown(button, shift, x, y) { startDrag_(Basket, button) }\n\n  startDrag_(list, button) {\n    if (button == Mouse.left && list.listIndex >= 0) list.drag()\n  }\n\n  Fruit_DragOver(source, x, y, state) { hover_(Fruit, source, state) }\n  Basket_DragOver(source, x, y, state) { hover_(Basket, source, state) }\n\n  // Light up a list while something it can take is over it.\n  hover_(list, source, state) {\n    if (!(source is ListBox) || source == list) return\n    if (state == Drag.enter) {\n      list.backColor = \"#fff3b0\"\n      Status.caption = \"Drop %(source.item(source.listIndex)) in %(list.name)\"\n    } else if (state == Drag.leave) {\n      list.backColor = Color.theme\n      Status.caption = \"\"\n    }\n  }\n\n  Fruit_DragDrop(source, x, y) { moveItem_(source, Fruit) }\n  Basket_DragDrop(source, x, y) { moveItem_(source, Basket) }\n\n  moveItem_(from, to) {\n    to.backColor = Color.theme\n    if (!(from is ListBox) || from == to || from.listIndex < 0) return\n    var item = from.item(from.listIndex)\n    to.addItem(item)\n    from.removeItem(from.listIndex)\n    Status.caption = \"Moved %(item) to %(to.name)\"\n  }\n\n  // The note (DragMode Automatic) lands where it is dropped on the form.\n  Form_DragDrop(source, x, y) {\n    if (source == Sticker) Sticker.move(x - Sticker.width / 2, y - Sticker.height / 2)\n  }\n\n  // AcceptFiles is on for the form and the Files list: either takes a drop.\n  Form_FilesDropped(paths, x, y) { addFiles_(paths) }\n  Files_FilesDropped(paths, x, y) { addFiles_(paths) }\n\n  addFiles_(paths) {\n    for (path in paths) Files.addItem(path)\n    Status.caption = paths.count == 1 ? \"1 file dropped\" : \"%(paths.count) files dropped\"\n  }\n}\n"
+  "code": "class Form1 is Form {\n  // Fruit and Basket are Draggable and AllowDrop: a drag carries the item\n  // picked in one to the other. The helpers serve both lists through\n  // e.sender, the list the event is on.\n  Fruit_DragStart(e) { pick_(e) }\n  Basket_DragStart(e) { pick_(e) }\n\n  pick_(e) {\n    var list = e.sender\n    if (list.listIndex < 0) return e.preventDefault()\n    e.data = list.item(list.listIndex)\n    _from = list\n  }\n\n  // A list takes fruit from the other list — not the note, not its own.\n  Fruit_DragOver(e) { hover_(e) }\n  Basket_DragOver(e) { hover_(e) }\n\n  hover_(e) {\n    var list = e.sender\n    if (e.data is String && list != _from) {\n      e.accept()\n      if (e.state == \"enter\") {\n        list.backColor = \"#fff3b0\"\n        Status.caption = \"Drop %(e.data) in %(list.name)\"\n      }\n    }\n    if (e.state == \"leave\") {\n      list.backColor = Color.theme\n      Status.caption = \"\"\n    }\n  }\n\n  Fruit_Drop(e) { take_(e) }\n  Basket_Drop(e) { take_(e) }\n\n  take_(e) {\n    var list = e.sender\n    list.backColor = Color.theme\n    // Files from Filer go to the file list wherever they land.\n    if (e.paths != null) return addFiles_(e.paths)\n    list.addItem(e.data)\n    Status.caption = \"Moved %(e.data) to %(list.name)\"\n  }\n\n  // The list it came from lets go of it once it has landed.\n  Fruit_DragEnd(e) { letGo_(e) }\n  Basket_DragEnd(e) { letGo_(e) }\n\n  letGo_(e) {\n    if (e.dropped) e.sender.removeItem(e.sender.listIndex)\n  }\n\n  // The note (a Draggable Label, so its data is the Label itself) lands\n  // where it is dropped on the form; x and y are from the form's top-left.\n  Form_DragOver(e) {\n    if (e.data == Sticker) e.accept()\n  }\n\n  Form_Drop(e) {\n    if (e.paths != null) {\n      addFiles_(e.paths)\n    } else {\n      Sticker.move(e.x - Sticker.width / 2, e.y - Sticker.height / 2)\n    }\n  }\n\n  // The Files list takes files only: its DragOver accepts no dragged control.\n  Files_DragOver(e) {}\n  Files_Drop(e) { addFiles_(e.paths) }\n\n  addFiles_(paths) {\n    for (path in paths) Files.addItem(path)\n    Status.caption = paths.count == 1 ? \"1 file dropped\" : \"%(paths.count) files dropped\"\n  }\n}\n"
 }

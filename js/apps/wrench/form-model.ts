@@ -88,8 +88,8 @@ export interface FormSpec {
    *  manual; Form Layout writes them). */
   readonly left: number;
   readonly top: number;
-  /** Files dragged from Filer can be dropped on the running form (F17). */
-  readonly acceptFiles: boolean;
+  /** Dragged controls and Filer's files can be dropped on the running form (F17). */
+  readonly allowDrop: boolean;
 }
 
 export interface ControlSpec {
@@ -154,7 +154,7 @@ export function blankForm(): FormDoc {
       startPosition: "center",
       left: 0,
       top: 0,
-      acceptFiles: false,
+      allowDrop: false,
     },
     controls: [],
     code: defaultCode("Form1"),
@@ -882,7 +882,7 @@ export function formRecord(doc: FormDoc): Record<string, unknown> {
       left: doc.form.left,
       top: doc.form.top,
       // Written only when on, so a project that never used it is unchanged.
-      ...(doc.form.acceptFiles ? { acceptFiles: true } : {}),
+      ...(doc.form.allowDrop ? { allowDrop: true } : {}),
     },
     controls: doc.controls.map((c) => ({
       id: c.id,
@@ -1020,7 +1020,7 @@ export function parseFormRecord(raw: Record<string, unknown>, at = ""): FormDoc 
       : blank.startPosition,
     left: typeof raw.form.left === "number" && Number.isFinite(raw.form.left) ? raw.form.left : 0,
     top: typeof raw.form.top === "number" && Number.isFinite(raw.form.top) ? raw.form.top : 0,
-    acceptFiles: raw.form.acceptFiles === true,
+    allowDrop: raw.form.allowDrop === true,
   };
   if (!NAME_RE.test(form.name))
     throw new FormParseError(`form.name "${form.name}" is not a valid name.`);

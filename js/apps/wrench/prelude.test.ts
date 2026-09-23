@@ -85,12 +85,22 @@ describe("prelude source", () => {
     expect(dispatchSource("f_1", "Button1_Click")).toBe(
       'WrenchHost_.dispatch_("f_1", "Button1_Click", [])',
     );
-    // F17: a list stays a list; a control argument is the marker dispatch_ resolves.
-    expect(dispatchSource("f_1", "List2_DragDrop", [controlArg("c_1"), 3, 4])).toBe(
-      'WrenchHost_.dispatch_("f_1", "List2_DragDrop", [{"control_": "c_1"}, 3, 4])',
-    );
-    expect(dispatchSource("f_1", "Form_FilesDropped", [["/a", "/b"], 0, 0])).toBe(
-      'WrenchHost_.dispatch_("f_1", "Form_FilesDropped", [["/a", "/b"], 0, 0])',
+    // F17: lists and maps become Wren lists and maps; a drag event is a map
+    // the dispatcher turns into a DragEvent.
+    expect(
+      dispatchSource("f_1", "List2_Drop", [
+        {
+          drag_: "drop",
+          serial: 1,
+          source: controlArg("c_1"),
+          target: controlArg("c_2"),
+          x: 3,
+          y: 4,
+          paths: ["/a", "/b"],
+        },
+      ]),
+    ).toBe(
+      'WrenchHost_.dispatch_("f_1", "List2_Drop", [{"drag_": "drop", "serial": 1, "source": {"control_": "c_1"}, "target": {"control_": "c_2"}, "x": 3, "y": 4, "paths": ["/a", "/b"]}])',
     );
     expect(startSource({ form: "f_2" })).toBe('WrenchForms_.byId_("f_2").show()');
     expect(startSource("main")).toBe("Main.run()");
@@ -117,7 +127,7 @@ describe("prelude source", () => {
       "Mouse",
       "Color",
       "Align",
-      "Drag",
+      "DragEvent",
       "Form_Load",
       "Form_Unload",
     ]);

@@ -52,6 +52,9 @@ export interface TestRun {
   readonly calls: unknown[][];
   /** Documents Printer.endDoc() sent. */
   readonly printed: PrinterDoc[];
+  /** What the Wren side told the host about drags (F17): ["cancel", serial]
+   *  from DragStart's e.cancel(), ["accept", serial, accepted] after DragOver. */
+  readonly drags: unknown[][];
   /** Each PictureBox's drawing, by control name. */
   readonly drawings: ReadonlyMap<string, Drawing>;
   /** Run one event (on the form a control belongs to, or `Form` of a form
@@ -101,6 +104,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   const files = opts.files ?? new Map<string, string>();
   const pending: (ModalEvent | (() => void))[] = [];
   const calls: unknown[][] = [];
+  const drags: unknown[][] = [];
   const printed: PrinterDoc[] = [];
   const drawings = new Map<string, Drawing>();
   // The Printer runs on the runtime's own reducer; endDoc keeps the document.
@@ -163,8 +167,8 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
         return handlers.get(formId)!.has(method) ? method : null;
       }),
       "wrench.call": json((id: string, name: string, args: unknown[]) => {
-        // Focus, geometry and drags are the run window's business; nothing to model.
-        if (["setFocus", "move", "zOrder", "refresh", "drag"].includes(name)) return null;
+        // Focus and geometry are the run window's business; nothing to model.
+        if (["setFocus", "move", "zOrder", "refresh"].includes(name)) return null;
         if (forms.has(id)) {
           calls.push([id, name, args ?? []]);
           return null;
@@ -224,6 +228,14 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       // The modal loop: the next queued event, or null once the form is gone
       // (or nothing is queued — a test that forgets to close its dialog ends
       // the loop instead of hanging).
+      "wrench.dragCancel": json((serial: unknown) => {
+        drags.push(["cancel", serial]);
+        return null;
+      }),
+      "wrench.dragAccept": json((serial: unknown, accepted: unknown) => {
+        drags.push(["accept", serial, accepted]);
+        return null;
+      }),
       "wrench.modalWait": json((id: string) => {
         while (typeof pending[0] === "function") (pending.shift() as () => void)();
         return visible.has(id) ? (pending.shift() ?? null) : null;
@@ -302,6 +314,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     vm,
     messages,
     calls,
+    drags,
     printed,
     drawings,
     async fire(object, event, args = [], form) {

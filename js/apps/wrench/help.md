@@ -511,39 +511,56 @@ class Book is Form {
 
 ## Drag and drop
 
-A control can be dragged onto another control or the form, as in VB6.
+Two properties turn it on, on any control and (AllowDrop) on the form:
+**Draggable** — the user can drag the control — and **AllowDrop** — things
+can be dropped on it. A drag carries **data**: whatever the source's
+`DragStart` puts in `e.data`.
 
-- **DragMode** says how a drag starts. **Manual** (the default): the control
-  drags only when code calls its `drag()` method, usually in its MouseDown:
-  `List1_MouseDown(button, shift, x, y) { List1.drag() }`. **Automatic**:
-  pressing the control starts a drag at once, and the control raises no
-  Click or Mouse events of its own (a plain click on it is a drop on
-  itself).
-- While it drags, a dashed outline of the control follows the pointer — or
-  its **DragIcon**, a picture path, drawn 32×32 under the pointer.
-- The control under the pointer hears `DragOver(source, x, y, state)`:
-  `state` is `Drag.enter` as the drag arrives, `Drag.over` as it moves and
-  `Drag.leave` as it goes. Letting go raises `DragDrop(source, x, y)` on the
-  control (or the form) under the pointer. `source` is the dragged control's
-  object — `source.name`, `source is ListBox`, `source.item(source.listIndex)`
-  — and `x`/`y` are pixels from the target's top-left. The form's own
-  `Form_DragDrop` / `Form_DragOver` hear drops on its background; a Shape or
-  Line lets a drop through to what is under it.
-- `drag(Drag.end)` drops it where the pointer is now; `drag(Drag.cancel)`
-  stops without a drop (what it was over hears `Drag.leave`). `drag()`
-  called when no mouse button is down makes a drag that follows the pointer
-  until the next click.
-- Mouse events stop while a drag runs, and a drag stays on its own form: a
-  control on another form is not a target.
+```wren
+Fruit_DragStart(e) { e.data = Fruit.item(Fruit.listIndex) }
+Basket_DragOver(e) { e.accepted = e.source is ListBox }
+Basket_Drop(e)     { Basket.addItem(e.data) }
+Fruit_DragEnd(e) {
+  if (e.dropped) Fruit.removeItem(Fruit.listIndex)
+}
+```
 
-**Files from Filer.** Turn on **AcceptFiles** (a form property, and one on
-each control) and files dragged from Filer can be dropped there while the
-program runs: `FilesDropped(paths, x, y)` gets the list of their full paths.
-A control whose AcceptFiles is on takes the drops that land on it; drops
-anywhere else go to the form, if it accepts them. Files dragged in from
-outside the browser are not accepted (they have no path here yet).
+- A press on a Draggable control drags once it moves a few pixels, so a
+  plain click stays a click. A dashed outline of the control follows the
+  pointer: accent while it is over something that takes it, dim otherwise.
+  Mouse events stop while it drags. (A ListBox picks the row you press, so
+  the row a drag starts on is `listIndex` in DragStart.)
+- Every handler gets one **DragEvent** `e`: `e.source` (the control
+  dragged), `e.data`, `e.x`/`e.y` (pixels from the top-left of the control
+  or form the event is on).
+- **DragStart(e)** on the source: set `e.data`; `e.cancel()` does not drag.
+- **DragOver(e)** on the target — the innermost control under the pointer
+  whose AllowDrop is on, else the form if its own is: `e.state` is
+  `"enter"`, `"over"` or `"leave"`. Set `e.accepted = false` to refuse: the
+  outline dims, and letting go there drops nothing.
+- **Drop(e)** on the target when the button comes up over it.
+  `e.target` is the control or form it landed on.
+- **DragEnd(e)** on the source, always last: `e.dropped` says whether a Drop
+  took it and `e.target` where — the place to remove what moved.
+- A drag stays on its own form: a control on another form is not a target.
 
-The **Drag and Drop** sample shows all three: two lists that trade fruit, a
+**Files from Filer.** Drag files from Filer onto an AllowDrop control or
+form while the program runs and it gets **Drop(e)** with `e.data` the list
+of their full paths and `e.source` null:
+
+```wren
+Form_Drop(e) {
+  if (e.source == null) {
+    for (path in e.data) Files.addItem(path)
+  }
+}
+```
+
+A file drag has no DragOver (the browser asks at once whether a place takes
+files, before any code could run): AllowDrop alone decides. Files dragged
+in from outside the browser are not taken (they have no path here yet).
+
+The **Drag and Drop** sample shows all of it: two lists that trade fruit, a
 note to drag around the form, and a list of dropped files.
 
 ## Timer and CommonDialog

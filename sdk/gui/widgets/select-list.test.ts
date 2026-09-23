@@ -131,3 +131,70 @@ test("PageDown pages by the rows that fit in the scrolling viewport", () => {
   expect(changes).toEqual(["a", "c"]);
   mounted.dispose();
 });
+
+test("selectOnPress picks the row on pointer-down; its click only reports a double-click", () => {
+  const items = signal<readonly SelectListItem[]>([
+    { id: "a", label: "A" },
+    { id: "b", label: "B" },
+  ]);
+  const current = signal<string | null>(null);
+  const changes: string[] = [];
+  const doubles: string[] = [];
+  const list = new SelectList(items, current, {
+    selectOnPress: true,
+    onChange: (id) => {
+      changes.push(id);
+      current.set(id);
+    },
+    onDblClick: (id) => doubles.push(id),
+  });
+  const renderer = new RecordingRenderer();
+  const mounted = list.mount(renderer, "window");
+  const row = list.childNodes[1]!;
+  const bounds = { left: 0, top: 16, right: 40, bottom: 32, width: 40, height: 16 };
+  const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
+  const pointer = (phase: "down" | "up", button = 0) =>
+    renderer.emit({
+      type: "pointer",
+      id: row.id,
+      phase,
+      pointerId: 1,
+      pointerType: "mouse",
+      primary: true,
+      button,
+      buttons: phase === "down" ? 1 : 0,
+      clientX: 4,
+      clientY: 20,
+      movementX: 0,
+      movementY: 0,
+      pressure: phase === "down" ? 0.5 : 0,
+      bounds,
+      modifiers,
+    });
+  const click = (clickCount: number) =>
+    renderer.emit({
+      type: "press",
+      id: row.id,
+      button: 0,
+      clientX: 4,
+      clientY: 20,
+      clickCount,
+      bounds,
+      modifiers,
+    });
+  pointer("down");
+  // Picked before the button comes up (a drag starting here carries "b").
+  expect(changes).toEqual(["b"]);
+  pointer("up");
+  click(1);
+  expect(changes).toEqual(["b"]);
+  pointer("down");
+  pointer("up");
+  click(2);
+  expect(changes).toEqual(["b", "b"]);
+  expect(doubles).toEqual(["b"]);
+  // A secondary button does not pick.
+  pointer("down", 2);
+  expect(changes).toEqual(["b", "b"]);
+  mounted.dispose();
+});

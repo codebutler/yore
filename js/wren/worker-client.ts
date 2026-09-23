@@ -1,5 +1,6 @@
 import { createModuleWorker } from "../make-worker.ts";
 import {
+  ABORT,
   CONTROL_BYTES,
   RESUME,
   RESUME_CODES,
@@ -7,14 +8,22 @@ import {
   PAUSE,
   type RawDebugPause,
 } from "./debug-protocol.ts";
-import { errorMessage, type VMHost, type WrenDebugger, type WrenEngine } from "./types.ts";
+import {
+  errorMessage,
+  type VMHost,
+  type WrenDebugger,
+  type WrenEngine,
+  type WrenWatchdog,
+  type WrenWatchdogOptions,
+} from "./types.ts";
+import { createWatchdog, DEFAULT_BUDGET_MS } from "./watchdog.ts";
+import { transferableBytes, type Request, type Response } from "./worker-protocol.ts";
 
 export type ClientDebug = {
   /** Bootstrap line count (source-lines.ts). */
   offset: number;
   onPause(pause: RawDebugPause): void;
 };
-import { transferableBytes, type Request, type Response } from "./worker-protocol.ts";
 
 // Main-backend IDs are nonnegative C table slots. Worker IDs occupy a
 // separate range; their local C slot is always 0 and never crosses the API.
@@ -25,6 +34,7 @@ export async function createWorkerVM(
   bootstrap: string,
   onDeath: () => void,
   debug?: ClientDebug,
+  watchdogOpts?: WrenWatchdogOptions,
 ): Promise<WrenEngine> {
   // GitHub Pages serves the worker script through sw.js. Chromium blocks that
   // reconstructed top-level module worker (ERR_BLOCKED_BY_RESPONSE); the Blob
@@ -35,15 +45,28 @@ export async function createWorkerVM(
   let death: Error | null = null;
   type Settled = { result: number; detail?: string };
   const pending = new Map<number, { resolve: (s: Settled) => void; reject: (e: Error) => void }>();
-  // Stops block the worker, so the debugger talks to it through shared memory.
-  const control = debug ? new SharedArrayBuffer(CONTROL_BYTES) : null;
+  // Stops block the worker and a runaway script never reads its messages, so
+  // the debugger and the watchdog talk to it through shared memory.
+  const control = debug || watchdogOpts ? new SharedArrayBuffer(CONTROL_BYTES) : null;
   const words = control ? new Int32Array(control) : null;
   let paused = false;
+  // Interprets whose clock runs (not init: the bootstrap is ours, not the
+  // caller's). Library dispatch counts: a Bus handler can spin too.
+  const timed = new Set<number>();
+  const clock =
+    watchdogOpts && words
+      ? createWatchdog({
+          budgetMs: watchdogOpts.budgetMs ?? DEFAULT_BUDGET_MS,
+          onNotResponding: () => watchdogOpts.onNotResponding(watchdogControl!),
+          onResponding: () => watchdogOpts.onResponding?.(),
+        })
+      : null;
 
   function die(error: Error) {
     if (!worker) return;
     alive = false;
     paused = false;
+    clock?.dispose();
     death = error;
     worker.terminate();
     worker = null;
@@ -69,6 +92,8 @@ export async function createWorkerVM(
   }
 
   async function call(message: Extract<Response, { type: "call" | "callBin" }>) {
+    // The worker is parked until the reply: control is back with the page.
+    clock?.parked();
     try {
       const result =
         message.type === "call"
@@ -78,11 +103,13 @@ export async function createWorkerVM(
       // detach the host's result buffer after its consumer has been killed).
       if (!worker) return;
       const reply: Request = { type: "reply", id: message.id, result };
+      clock?.unparked();
       worker.postMessage(reply, typeof result === "string" ? [] : [result.buffer]);
     } catch (error) {
       if (!worker) return;
       try {
         const reply: Request = { type: "reply", id: message.id, error: errorMessage(error) };
+        clock?.unparked();
         worker.postMessage(reply);
       } catch (error) {
         die(new Error(errorMessage(error)));
@@ -106,11 +133,13 @@ export async function createWorkerVM(
           break;
         case "paused":
           paused = true;
+          clock?.debugPaused(true);
           debug?.onPause(data.pause);
           break;
         case "result": {
           const job = pending.get(data.id);
           pending.delete(data.id);
+          if (timed.delete(data.id)) clock?.interpretSettled();
           if ("error" in data) job?.reject(new Error(data.error));
           else job?.resolve({ result: data.result, detail: data.detail });
           break;
@@ -133,6 +162,7 @@ export async function createWorkerVM(
         resume(action) {
           if (!paused || !worker) return;
           paused = false;
+          clock?.debugPaused(false);
           Atomics.store(words, RESUME, RESUME_CODES[action]);
           Atomics.notify(words, RESUME);
         },
@@ -140,17 +170,35 @@ export async function createWorkerVM(
       }
     : undefined;
 
+  const watchdogControl: WrenWatchdog | undefined =
+    clock && words
+      ? {
+          end() {
+            if (!clock.notResponding() || !worker) return;
+            Atomics.store(words, ABORT, 1);
+          },
+          wait: () => clock.wait(),
+          notResponding: () => clock.notResponding(),
+        }
+      : undefined;
+
   const vm: WrenEngine = {
     id: nextVMId--,
     interpret: (source, opts) => {
-      if (opts?.debug && !control) return Promise.reject(new Error("wren: VM has no debugger"));
-      return request({
+      if (opts?.debug && !debug) return Promise.reject(new Error("wren: VM has no debugger"));
+      const id = nextRequest++;
+      const done = request({
         type: "interpret",
-        id: nextRequest++,
+        id,
         source,
         debug: opts?.debug,
         ...(opts?.debugOffset !== undefined ? { debugOffset: opts.debugOffset } : {}),
       });
+      if (clock && worker) {
+        timed.add(id);
+        clock.interpretStarted();
+      }
+      return done;
     },
     replaceMethods: (target, source) =>
       settle({ type: "replace", id: nextRequest++, target, source }).then((settled) => ({
@@ -160,13 +208,16 @@ export async function createWorkerVM(
     alive: () => alive,
     dispose: () => die(new Error("wren: VM disposed")),
     ...(debuggerControl ? { debugger: debuggerControl } : {}),
+    ...(watchdogControl ? { watchdog: watchdogControl } : {}),
   };
   try {
     await request({
       type: "init",
       id: nextRequest++,
       bootstrap,
-      ...(control && debug ? { debug: { control, offset: debug.offset } } : {}),
+      ...(control ? { control } : {}),
+      ...(debug ? { debug: { offset: debug.offset } } : {}),
+      ...(watchdogOpts ? { watchdog: true } : {}),
     });
     return vm;
   } catch (error) {

@@ -7,7 +7,10 @@ export type Request =
       type: "init";
       id: number;
       bootstrap: string;
-      debug?: { control: SharedArrayBuffer; offset: number };
+      /** The control block (debug-protocol.ts), present with debug or watchdog. */
+      control?: SharedArrayBuffer;
+      debug?: { offset: number };
+      watchdog?: boolean;
     }
   | { type: "interpret"; id: number; source: string; debug?: boolean; debugOffset?: number }
   | { type: "replace"; id: number; target: string; source: string }

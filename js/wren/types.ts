@@ -54,6 +54,7 @@ export type WrenEngine = {
   alive(): boolean;
   dispose(): void;
   debugger?: WrenDebugger;
+  watchdog?: WrenWatchdog;
 };
 
 export type WrenVM = {
@@ -78,6 +79,36 @@ export type WrenVM = {
   dispose(): void;
   /** Present when created with `debug`. */
   debugger?: WrenDebugger;
+  /** Present when created with `watchdog`. */
+  watchdog?: WrenWatchdog;
+};
+
+/** The answers to "not responding" (Wrench W3), as Windows offers them. */
+export type WrenWatchdogControl = {
+  /** Abort the running interpret with a runtime error (WATCHDOG_MESSAGE).
+   *  The VM stays usable: its variables survive and the next interpret runs.
+   *  Takes effect at the VM's next check, within microseconds of compute; a
+   *  script parked in a host call is ended when that call returns. */
+  end(): void;
+  /** Give the script another budget; "not responding" returns if it still
+   *  has not yielded by then. */
+  wait(): void;
+};
+
+export type WrenWatchdog = WrenWatchdogControl & {
+  /** True from onNotResponding until the script yields, finishes, or Wait. */
+  notResponding(): boolean;
+};
+
+export type WrenWatchdogOptions = {
+  /** How long an interpret may compute without yielding to the page (finishing,
+   *  calling a host method, stopping in the debugger). Default 5000 ms. */
+  budgetMs?: number;
+  /** The budget ran out. Show End / Wait; the script keeps running meanwhile. */
+  onNotResponding(control: WrenWatchdogControl): void;
+  /** The not-responding spell is over: the script yielded or finished, on its
+   *  own or after End. Dismiss whatever onNotResponding showed. */
+  onResponding?(): void;
 };
 
 /** One frame of a stopped program, innermost first. */
@@ -132,6 +163,9 @@ export type VMOptions = {
   binMethods?: Record<string, (arg: Uint8Array) => unknown>;
   /** Worker only: a stopped program blocks its thread. Called on each stop. */
   debug?: { onPause(pause: WrenDebugPause): void };
+  /** Worker only: report a script that computes too long without yielding.
+   *  Applies to every interpret on the VM (runs, REPL lines, Bus dispatch). */
+  watchdog?: WrenWatchdogOptions;
 };
 
 export type VMHost = {

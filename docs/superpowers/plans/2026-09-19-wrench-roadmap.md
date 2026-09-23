@@ -67,7 +67,7 @@ first fork change (codebutler/wren#1).
 | **W0** | Run the Wren wasm under `bun test` (glue is `MODULARIZE`/ES6 with `FILESYSTEM=0` — likely only a loader shim). Unlocks executed tests for every Wren-side library (prelude, stdlib). | the existing `js/wren/stdlib/*.wren` get their first executed tests |
 | **W1** | **Worker-hosted VM, one worker per VM.** `js/wren/` gains a worker backend behind the same `createVM` surface; host calls cross by message, blocking ones through the SAB/`Atomics.wait` pattern the WASI bridge already uses. Each VM owns its worker, so `Atomics.wait` inside a blocking host call waits only that VM. A looping script no longer freezes the desktop, and one VM's modal dialog no longer stalls any other VM. | **Scribe** (an infinite loop stays killable), then droplets, Slide |
 | **W2** (PR open) | **Debug hook** in the fork: per-line callback (`wrenSetLineHook`; the interpreter loop is compiled twice, so no hook = the old loop), compiler-recorded local-name tables, fiber stack walk. A stop blocks the worker on `Atomics.wait` (W1); no ASYNCIFY needed. See `docs/wren-debugger.md`. | **Scribe** gets breakpoints, step, locals first |
-| **W3** | **Watchdog** on W2's hook: instruction budget / wall clock → "not responding: End / Wait". | Scribe, droplets |
+| **W3** (PR open) | **Watchdog**: a page-side budget of compute without yielding → "Not Responding: End / Wait". End goes through the fork's interrupt hook (`wrenSetInterruptHook`, a safepoint every N loop iterations and calls, within noise) rather than W2's line hook (+62–107% if armed for every run). See `docs/wren-watchdog.md`. | Scribe, droplets (now on workers) |
 
 W0 and W1 stand on their own merits and can start any time; W2 gates Wrench
 F18; W3 rides on W2.

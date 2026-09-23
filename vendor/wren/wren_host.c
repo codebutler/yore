@@ -7,8 +7,8 @@
 //   wren_vm_replace_methods(id, target, source) -> int (WrenReplaceResult)
 //   wren_vm_replace_detail()      -> const char* (what the last replace named)
 //
-// plus a debugger surface (wren_debug_*) over the fork's line hook, at the end
-// of this file.
+// plus a debugger surface (wren_debug_*) over the fork's line hook and a
+// watchdog (wren_watchdog_*) over its interrupt hook, at the end of this file.
 //
 // Each VM is an independent WrenVM with its own modules, variables and heap
 // objects, so VMs never share state. Interpreting more source into the same
@@ -171,6 +171,48 @@ void wren_vm_free(int id) {
   wrenFreeVM(g_vms[id]);
   g_vms[id] = NULL;
   debug_reset(id);
+}
+
+// ── Watchdog (js/wren/watchdog.ts) ───────────────────────────────────────
+// The page decides when a program has run too long and asks to end it; the VM
+// only has to notice. The fork's interrupt hook runs every WATCHDOG_INTERVAL
+// loop iterations and calls, in the plain loop and the debugger's hooked one,
+// so even `while (true) {}` reaches it. host_watchdog_poll reads the page's
+// request from shared memory; on one, the running fiber is aborted with
+// WATCHDOG_MESSAGE. The request stays up until the next interpret starts, and
+// while it is up every check aborts: a fiber that caught the abort
+// (Fiber.try) is aborted at its own next loop iteration or call, and so on
+// out to the root fiber, however the script nests them.
+EM_JS(int, host_watchdog_poll, (int id), {
+  return globalThis.__wrenHosts.watchdogPoll(id);
+});
+
+#define WATCHDOG_INTERVAL 4096
+static bool g_ending[MAX_VMS];
+// Must match WATCHDOG_MESSAGE in js/wren/debug-protocol.ts.
+#define WATCHDOG_MESSAGE "Ended: the script was not responding."
+
+static void watchdogInterrupt(WrenVM* vm) {
+  int id = (int)(intptr_t)wrenGetUserData(vm);
+  if (!host_watchdog_poll(id)) {
+    if (g_ending[id]) wrenSetInterruptHook(vm, watchdogInterrupt, WATCHDOG_INTERVAL);
+    g_ending[id] = false;
+    return;
+  }
+  // Check at every loop iteration and call until the interpret is over.
+  if (!g_ending[id]) wrenSetInterruptHook(vm, watchdogInterrupt, 1);
+  g_ending[id] = true;
+  wrenEnsureSlots(vm, 1);
+  wrenSetSlotString(vm, 0, WATCHDOG_MESSAGE);
+  wrenAbortFiber(vm, 0);
+}
+
+// Called once per VM that has a watchdog. VMs without one never call out.
+EMSCRIPTEN_KEEPALIVE
+void wren_watchdog_enable(int id) {
+  if (id < 0 || id >= MAX_VMS || g_vms[id] == NULL) return;
+  g_ending[id] = false;
+  wrenSetInterruptHook(g_vms[id], watchdogInterrupt, WATCHDOG_INTERVAL);
 }
 
 // ── Debugging (js/wren/debug-engine.ts) ───────────────────────────────────

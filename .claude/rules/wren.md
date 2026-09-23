@@ -32,7 +32,9 @@ Wine:
 
 - **Fork (VM):** compiler, interpreter, core library, public C API
   (`wren.h`) — including the debugger surface: `wrenSetLineHook`, the
-  compiler-recorded variable names, and the stack/variable inspection calls.
+  compiler-recorded variable names, and the stack/variable inspection calls;
+  and `wrenSetInterruptHook`, the safepoint every N loop iterations and calls
+  that the watchdog ends runaway scripts from (`docs/wren-watchdog.md`).
   The interpreter loop lives in `src/vm/wren_interpreter.inc` and is compiled
   twice (plain and hooked) so a VM without a hook pays nothing for it.
 - **pc bridge (`vendor/wren/wren_host.c`):** the multi-VM table, the

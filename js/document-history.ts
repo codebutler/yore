@@ -22,7 +22,7 @@ import {
   type HistoryTimeline,
   type Window,
 } from "../sdk/gui/toolkit.ts";
-import { signal } from "../sdk/gui/reactive.ts";
+import { root, signal } from "../sdk/gui/reactive.ts";
 import { followById } from "./follow-by-id.ts";
 import { readLocalStorage } from "../sdk/platform/storage.ts";
 import { floatDockPanel } from "./gui-app.ts";
@@ -61,6 +61,16 @@ const VERSION_REFRESH_MS = 400;
  *  window's history (and a swap of it), lists the file's saved versions,
  *  previews and restores them. Disposing the widget tears it all down. */
 export function buildDocumentHistoryPanel(win: Window): HistoryPanel {
+  // Its own reactive scope, released with the widget: the caller may be a
+  // menu action (no owner) or a render pass (an owner that re-runs).
+  return root((dispose) => {
+    const panel = wirePanel(win);
+    panel.own(dispose);
+    return panel;
+  });
+}
+
+function wirePanel(win: Window): HistoryPanel {
   const timeline = signal<HistoryTimeline>(EMPTY_HISTORY_TIMELINE);
   const versions = signal<readonly HistoryPanelVersion[]>([]);
   const selectedVersion = signal<number | null>(null);

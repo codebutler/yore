@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import type { KeyInput } from "../../platform/keyboard.ts";
 import { RecordingRenderer, WidgetNode } from "../widget-kernel.ts";
+import { Button } from "./button.ts";
 import { DataTable } from "./data-table.ts";
 
 interface Row {
@@ -396,5 +397,36 @@ test("DataTable with no row actions leaves the keys to the browser", () => {
     expect(press(value).response).toEqual({ type: "ignored" });
   // A read-only table is still one Tab stop, but shows no row cursor.
   expect(bodyRow(1).state.paint.outline).toBeUndefined();
+  mounted.dispose();
+});
+
+test("DataTable keeps the keys when a refresh disposes a focused cell widget", () => {
+  // Internals' Processes table: a Quit button per row, data re-set every second.
+  const table = new DataTable<Row>()
+    .columns([
+      { id: "name", header: "Name", accessor: (row) => row.name },
+      { id: "act", header: "", accessor: () => "", cell: () => new Button("Quit") },
+    ])
+    .data(letters);
+  const renderer = new RecordingRenderer();
+  const before = new WidgetNode("button");
+  const mounted = new WidgetNode("column").append(before).append(table).mount(renderer, "window");
+  mounted.selectInputLead(true);
+  const inputs = renderer.mounts[0].inputs;
+  const focusIds = () => renderer.commands.filter((c) => c.type === "focus").map((c) => c.id);
+  const quit = () =>
+    table.childNodes[0]!.childNodes[1]!.childNodes[0]!.childNodes[1]!.childNodes[0]!;
+  inputs.observeFocus({ id: table.id, focused: true });
+  inputs.key(key("Tab"));
+  const first = quit();
+  expect(focusIds().at(-1)).toBe(first.id);
+  inputs.observeFocus({ id: first.id, focused: true });
+  table.data(letters.map((row) => ({ ...row })));
+  expect(focusIds().at(-1)).toBe(table.id);
+  // A refresh while the table itself (not a cell) holds focus issues nothing.
+  inputs.observeFocus({ id: table.id, focused: true });
+  const count = focusIds().length;
+  table.refresh();
+  expect(focusIds().length).toBe(count);
   mounted.dispose();
 });

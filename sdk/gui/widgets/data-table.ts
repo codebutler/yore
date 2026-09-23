@@ -1,6 +1,6 @@
 // Semantic DataTable widget.
 
-import type { WidgetEventResponse } from "../../platform/renderer/types.ts";
+import type { WidgetEventResponse, WidgetId } from "../../platform/renderer/types.ts";
 import {
   listNavigationIndex,
   listNavigationKey,
@@ -88,6 +88,9 @@ export class DataTable<T = unknown> extends Box {
   #keyCallbacks: Array<(key: string, preventDefault: () => void) => void> = [];
   #multi = false;
   #focused = false;
+  /** A focused widget inside a cell (Internals' Quit button). Every render
+   *  rebuilds the rows, so a refresh would drop its focus to the page. */
+  #focusedCell: WidgetId | null = null;
   #head: TableHead | null = null;
   #rowWidgets: TableRow[] = [];
   #ringed: TableRow | null = null;
@@ -121,9 +124,11 @@ export class DataTable<T = unknown> extends Box {
         return this.#navigate(event) ? { type: "consume" } : undefined;
       })
       .onFocusEvent((event) => {
-        if (event.id !== this.id) return;
-        this.#focused = event.focused;
-        this.#paintCursor();
+        if (event.id === this.id) {
+          this.#focused = event.focused;
+          this.#paintCursor();
+        } else if (event.focused) this.#focusedCell = event.id;
+        else if (this.#focusedCell === event.id) this.#focusedCell = null;
       })
       .onContextPress((event) => {
         if (!this.#onEmptyContextMenu) return;
@@ -276,6 +281,10 @@ export class DataTable<T = unknown> extends Box {
   }
 
   #render(): void {
+    // A rebuild disposes a focused cell widget: keep the keys in the table
+    // (one Tab from there reaches the rebuilt widget) instead of the page.
+    const refocus = this.#focusedCell !== null;
+    this.#focusedCell = null;
     this.#renderedTable?.dispose();
     this.#renderedTable = null;
     this.#columnCells.clear();
@@ -364,6 +373,7 @@ export class DataTable<T = unknown> extends Box {
       .children([head, body]);
     this.replaceChildren([this.#renderedTable]);
     this.#paintCursor();
+    if (refocus) this.focus(true);
   }
 
   // ── Keyboard ─────────────────────────────────────────────────────────────

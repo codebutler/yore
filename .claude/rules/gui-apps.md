@@ -433,7 +433,9 @@ unwound into stores — the audit that closed it is the reference for what
   back to `onRowClick`; a table with no row actions (Internals) leaves the
   keys to the browser, which scrolls it. `onKeys(cb(key, preventDefault))`
   runs first and wins, and a key the table uses never reaches
-  `Window.onKey`),
+  `Window.onKey`. Every render rebuilds the rows, so when one disposes a
+  focused cell widget (Internals' per-row Quit button) focus returns to the
+  table rather than the page),
   `IconGrid`/`IconGridLabel` (the icon-tile grid CONTAINER and its label — shell-migration epic #420,
   picker-family PR-A1: wraps `js/icon-tile.js`'s container-level behaviors —
   `wireGridDeselect`/`wireMarquee`/`arrowKeyTileNav` — plus its shared

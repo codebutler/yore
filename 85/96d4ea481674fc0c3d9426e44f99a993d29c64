@@ -1,0 +1,38 @@
+js/code-editor-commands.ts
+  s_7ad20ac49a08d3::t_1bc68714e0465b 1-7,9-30,46-47
+  s_7ad20ac49a08d3::t_6a3938dc76565a 8,31-45
+js/apps/wrench/code-view.ts
+  s_7ad20ac49a08d3::t_7f5ceaf62c529b 63,291,296
+js/wren/code-outline-view.ts
+  s_7ad20ac49a08d3::t_1bc68714e0465b 1-6,9-19,25,27-34,36-37,39-42,46-50
+  s_7ad20ac49a08d3::t_ab86d2924be4c8 7-8,20-24,26,35,38,43-45
+js/apps/scribe/view.ts
+  s_7ad20ac49a08d3::t_091bf9fc6f6af7 60,62-63,78-80,193-198,200-201,203,218-219,310-314,324-327,329-372,374,376-382,384-386,397,451-456,474-513,515,579
+  s_7ad20ac49a08d3::t_7c17cf87961158 373,375
+  s_7ad20ac49a08d3::t_6991c00f25fd88 61,383
+  s_7ad20ac49a08d3::t_6a3938dc76565a 458,461-466,576
+  s_7ad20ac49a08d3::t_9923a638c6abaf 457,459
+js/apps/wrench/view.ts
+  s_7ad20ac49a08d3::t_7f5ceaf62c529b 100,1074-1081,1083,1085-1091
+js/apps/scribe/index.ts
+  s_7ad20ac49a08d3::t_7c17cf87961158 61,226-227
+  s_7ad20ac49a08d3::t_6a3938dc76565a 45,68-69,87-88,129-130,214,316-319
+js/apps/scribe/store.ts
+  s_7ad20ac49a08d3::t_7c17cf87961158 330-344
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "8596d4ea481674fc0c3d9426e44f99a993d29c64",
+  "prompts": {},
+  "sessions": {
+    "s_7ad20ac49a08d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "70273246-4ef3-4fa8-8eb0-4214ec79c2b8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

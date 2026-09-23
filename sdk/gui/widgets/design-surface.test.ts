@@ -475,6 +475,24 @@ describe("nested items", () => {
     s.mounted.dispose();
   });
 
+  test("a selection across containers drags by the delta each frame allows", () => {
+    const narrow = { id: "frame", x: 0, y: 0, width: 100, height: 80, container: true };
+    const edge = { id: "child", x: 70, y: 10, width: 20, height: 20, parent: "frame" };
+    const loose = { id: "loose", x: 160, y: 10, width: 30, height: 20 };
+    const s = setup([narrow, edge, loose]);
+    s.pointer("down", 80, 20);
+    s.pointer("up", 80, 20);
+    s.pointer("down", 165, 15, true);
+    s.pointer("up", 165, 15, true);
+    expect(s.selection.get()).toEqual(["child", "loose"]);
+    // 20px right would leave the child, which only has 10px. Both still move.
+    s.pointer("down", 80, 20);
+    s.pointer("move", 100, 20);
+    s.pointer("up", 100, 20);
+    expect(s.changes.at(-1)).toEqual({ type: "move", ids: ["child", "loose"], dx: 10, dy: 0 });
+    s.mounted.dispose();
+  });
+
   test("a container moving carries its selected child once", () => {
     const s = setup([frame, child, loose]);
     s.selection.set(["frame", "child"]);

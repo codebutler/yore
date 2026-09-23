@@ -5,6 +5,7 @@ import {
   absoluteRect,
   applyResize,
   clampMove,
+  clampSharedDelta,
   dropTarget,
   hitHandle,
   hitItem,
@@ -593,43 +594,64 @@ export class DesignSurface extends Box {
       const anchor = gesture.originals[0];
       // Items that share a container may leave it: the innermost container
       // under the pointer that is not moving becomes their parent, and the
-      // proposal is in its frame. A selection across containers stays put.
+      // proposal is in its frame. A selection across containers keeps each
+      // item in its own parent, and the delta is one each of those frames allows.
       const from = this.#parents.get(anchor.id) ?? null;
       const shared = gesture.originals.every(
         (item) => (this.#parents.get(item.id) ?? null) === from,
       );
-      const over = shared
-        ? (dropTarget(
+      if (!shared) {
+        const proposedX = dx ? snap(anchor.x + dx, grid) - anchor.x : 0;
+        const proposedY = dy ? snap(anchor.y + dy, grid) - anchor.y : 0;
+        const clamped = clampSharedDelta(
+          gesture.originals.map((item) => ({
+            item,
+            bounds: this.#frameOf(this.#parents.get(item.id) ?? null),
+          })),
+          proposedX,
+          proposedY,
+        );
+        gesture.shift = { x: 0, y: 0 };
+        gesture.target = null;
+        gesture.change = {
+          type: "move",
+          ids: gesture.originals.map((item) => item.id),
+          dx: clamped.dx,
+          dy: clamped.dy,
+        };
+      } else {
+        const over =
+          dropTarget(
             this.#items,
             gesture.origin.x + dx,
             gesture.origin.y + dy,
             new Set(gesture.originals.map((item) => item.id)),
-          )?.id ?? null)
-        : from;
-      const old = this.#originOf(from);
-      const next = this.#originOf(over);
-      const shift = { x: next.x - old.x, y: next.y - old.y };
-      const framed = gesture.originals.map((item) => ({
-        ...item,
-        x: item.x - shift.x,
-        y: item.y - shift.y,
-      }));
-      const start = framed[0]!;
-      const moved = clampMove(
-        framed,
-        dx || over !== from ? snap(start.x + dx, grid) - start.x : 0,
-        dy || over !== from ? snap(start.y + dy, grid) - start.y : 0,
-        this.#frameOf(over),
-      );
-      gesture.shift = { x: -shift.x, y: -shift.y };
-      gesture.target = over !== from ? over : null;
-      gesture.change = {
-        type: "move",
-        ids: gesture.originals.map((item) => item.id),
-        dx: moved[0].x - anchor.x,
-        dy: moved[0].y - anchor.y,
-        ...(over !== from ? { parent: over } : {}),
-      };
+          )?.id ?? null;
+        const old = this.#originOf(from);
+        const next = this.#originOf(over);
+        const shift = { x: next.x - old.x, y: next.y - old.y };
+        const framed = gesture.originals.map((item) => ({
+          ...item,
+          x: item.x - shift.x,
+          y: item.y - shift.y,
+        }));
+        const start = framed[0]!;
+        const moved = clampMove(
+          framed,
+          dx || over !== from ? snap(start.x + dx, grid) - start.x : 0,
+          dy || over !== from ? snap(start.y + dy, grid) - start.y : 0,
+          this.#frameOf(over),
+        );
+        gesture.shift = { x: -shift.x, y: -shift.y };
+        gesture.target = over !== from ? over : null;
+        gesture.change = {
+          type: "move",
+          ids: gesture.originals.map((item) => item.id),
+          dx: moved[0].x - anchor.x,
+          dy: moved[0].y - anchor.y,
+          ...(over !== from ? { parent: over } : {}),
+        };
+      }
     } else if (operation.kind === "resize" && gesture.originals[0]) {
       const rect = applyResize(operation.handle, gesture.originals[0], dx, dy, {
         min: this.#minimum,

@@ -242,6 +242,42 @@ function union(items: readonly DesignRect[]): DesignRect {
   };
 }
 
+/** One uniform delta every item can take inside its own frame. Items that do
+ *  not share a parent cannot be unioned: their x/y belong to unrelated
+ *  frames, and one shared bounds freezes or mis-clamps the group. The result
+ *  is the intersection of each item's allowable delta. An axis an item is too
+ *  large for, or whose ranges do not overlap, freezes for the whole selection. */
+export function clampSharedDelta(
+  placed: readonly { readonly item: DesignItem; readonly bounds: DesignRect }[],
+  dx: number,
+  dy: number,
+): { dx: number; dy: number } {
+  const movable = placed.filter((entry) => editable(entry.item));
+  if (!movable.length || (!dx && !dy)) return { dx: 0, dy: 0 };
+  let minX = -Infinity;
+  let maxX = Infinity;
+  let minY = -Infinity;
+  let maxY = Infinity;
+  let freezeX = false;
+  let freezeY = false;
+  for (const { item, bounds } of movable) {
+    if (item.width > bounds.width) freezeX = true;
+    else {
+      minX = Math.max(minX, bounds.x - item.x);
+      maxX = Math.min(maxX, bounds.x + bounds.width - item.x - item.width);
+    }
+    if (item.height > bounds.height) freezeY = true;
+    else {
+      minY = Math.max(minY, bounds.y - item.y);
+      maxY = Math.min(maxY, bounds.y + bounds.height - item.y - item.height);
+    }
+  }
+  return {
+    dx: freezeX || minX > maxX ? 0 : clamp(dx, minX, maxX),
+    dy: freezeY || minY > maxY ? 0 : clamp(dy, minY, maxY),
+  };
+}
+
 /** One uniform delta clamps the selection union, never individual items.
  * An oversized union cannot fit: freeze that axis, preserving its geometry. */
 export function clampMove<T extends DesignItem>(

@@ -10,6 +10,7 @@ import {
   applyResize,
   marqueeHits,
   clampMove,
+  clampSharedDelta,
   nudge,
   alignLeft,
   alignRight,
@@ -213,6 +214,52 @@ test("multi-move clamps the union with a single delta and skips ineligible entri
   });
   const edge = item("edge", { x: 160 });
   expect(clampMove([edge], 10, 0, bounds)[0]).toBe(edge);
+});
+
+test("a shared delta across frames uses each item's own bounds", () => {
+  const child = item("child", { x: 70, y: 10, width: 20, height: 20 });
+  const loose = item("loose", { x: 160, y: 10, width: 30, height: 20 });
+  const frame = { x: 0, y: 0, width: 100, height: 80 };
+  // Unioned into the frame, the loose item's x makes the box wider than the
+  // frame, which would freeze the drag. Each frame still has 10px of room.
+  expect(
+    clampSharedDelta(
+      [
+        { item: child, bounds: frame },
+        { item: loose, bounds },
+      ],
+      20,
+      0,
+    ),
+  ).toEqual({ dx: 10, dy: 0 });
+  expect(
+    clampSharedDelta(
+      [
+        { item: child, bounds: frame },
+        { item: loose, bounds },
+      ],
+      -20,
+      0,
+    ),
+  ).toEqual({ dx: -20, dy: 0 });
+  // No common delta: one item must move right to re-enter, the other is flush.
+  expect(
+    clampSharedDelta(
+      [
+        { item: item("out", { x: -10, width: 20 }), bounds: frame },
+        { item: item("stuck", { x: 170, width: 30 }), bounds },
+      ],
+      5,
+      0,
+    ),
+  ).toEqual({ dx: 0, dy: 0 });
+  expect(clampSharedDelta([{ item: item("wide", { width: 300 }), bounds: frame }], 10, 4)).toEqual({
+    dx: 0,
+    dy: 4,
+  });
+  const locked = item("locked", { locked: true, x: 400 });
+  expect(clampSharedDelta([{ item: locked, bounds: frame }], 10, 0)).toEqual({ dx: 0, dy: 0 });
+  expect(clampSharedDelta([{ item: child, bounds: frame }], 0, 0)).toEqual({ dx: 0, dy: 0 });
 });
 
 test("nudge uses grid steps, Ctrl pixels and Shift sizing without snapping the original offset", () => {

@@ -32,6 +32,7 @@ function run(doc: FormDoc | ProjectDoc, answers: TestRunOptions = {}) {
 test("every sample parses, and its prelude and code compile", async () => {
   const files = readdirSync(DIR).filter((f) => f.endsWith(".wrench"));
   expect(files.sort()).toEqual([
+    "address-book.wrench",
     "countdown.wrench",
     "hello.wrench",
     "reaction-test.wrench",
@@ -42,8 +43,7 @@ test("every sample parses, and its prelude and code compile", async () => {
   const { SAMPLES } = await import("./sample-catalog.ts");
   expect(SAMPLES.map((s) => s.file).sort()).toEqual(files.sort());
   for (const file of files) {
-    const doc = load(file);
-    const sample = await run(doc);
+    const sample = await run(loadProject(file));
     expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
   }
@@ -151,5 +151,69 @@ describe("Countdown", () => {
     expect(sample.get("Tick", "enabled")).toBe(false);
     expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
+  });
+});
+
+describe("Address Book", () => {
+  const FILE = "/Home/Documents/Address Book.json";
+
+  test("two forms and a module; Add shows the card modally; contacts persist across runs", async () => {
+    const project = loadProject("address-book.wrench");
+    expect(project.version).toBe(3);
+    expect(project.forms.map((f) => f.doc.form.name)).toEqual(["Book", "Card"]);
+    expect(project.modules.map((m) => m.name)).toEqual(["Contacts"]);
+    const files = new Map<string, string>();
+    const first = await run(project, { files });
+    expect(first.shown()).toEqual(["Book"]);
+    expect(first.get("Status", "caption")).toBe("0 contacts");
+    // Add: the card opens modally; the user types and presses OK.
+    const add = (name: string, phone: string) => {
+      first.modalDo(() => {
+        first.type("NameText", "text", name);
+        first.type("PhoneText", "text", phone);
+      });
+      first.modal("OkButton", "Click");
+      return first.fire("AddButton", "Click");
+    };
+    expect(await add("Grace Hopper", "555-0100")).toBe(0);
+    expect(await add("Ada Lovelace", "555-0199")).toBe(0);
+    expect(first.shown()).toEqual(["Book"]);
+    // Sorted by the module; saved to Documents.
+    expect(first.get("Names", "list")).toBe("Ada Lovelace\nGrace Hopper");
+    expect(first.get("Status", "caption")).toBe("2 contacts");
+    expect(JSON.parse(files.get(FILE)!)).toEqual([
+      { name: "Ada Lovelace", phone: "555-0199", email: "" },
+      { name: "Grace Hopper", phone: "555-0100", email: "" },
+    ]);
+    // A card with no name is refused, then cancelled: nothing changes.
+    first.modal("OkButton", "Click");
+    first.modal("CancelButton", "Click");
+    await first.fire("AddButton", "Click");
+    expect(first.messages).toContain("A contact needs a name.");
+    expect(first.get("Status", "caption")).toBe("2 contacts");
+    expect(first.vm.errors()).toEqual([]);
+    first.vm.dispose();
+
+    // A new run reads the file back; Edit and Delete work on the selection.
+    const second = await run(project, { files, msgbox: ["yes"] });
+    expect(second.get("Names", "list")).toBe("Ada Lovelace\nGrace Hopper");
+    second.type("Names", "listIndex", 1);
+    second.modalDo(() => second.type("EmailText", "text", "grace@navy.mil"));
+    second.modal("OkButton", "Click");
+    await second.fire("EditButton", "Click");
+    expect(JSON.parse(files.get(FILE)!)[1]).toEqual({
+      name: "Grace Hopper",
+      phone: "555-0100",
+      email: "grace@navy.mil",
+    });
+    second.type("Names", "listIndex", 0);
+    await second.fire("DeleteButton", "Click");
+    expect(second.messages).toContain("Delete Ada Lovelace?");
+    expect(second.get("Names", "list")).toBe("Grace Hopper");
+    expect(JSON.parse(files.get(FILE)!).map((c: { name: string }) => c.name)).toEqual([
+      "Grace Hopper",
+    ]);
+    expect(second.vm.errors()).toEqual([]);
+    second.vm.dispose();
   });
 });

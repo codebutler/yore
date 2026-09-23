@@ -44,4 +44,11 @@ export const SAMPLES: readonly SampleEntry[] = [
       "InputBox asks for seconds, a Timer counts down, and a MsgBox with an icon says time's up.",
     icon: "bomb",
   },
+  {
+    file: "address-book.wrench",
+    title: "Address Book",
+    description:
+      "Two forms and a module: a list of contacts, a card to edit one (shown modally), saved in Documents.",
+    icon: "book",
+  },
 ];

@@ -46,6 +46,9 @@ export interface TestRun {
   modal(object: string, event: string, args?: unknown[], form?: string): void;
   /** Queue a click on a form window's close button for the modal loop. */
   modalClose(form: string): void;
+  /** Queue something the user does while a modal form waits (typing into
+   *  it): it runs when the loop next asks for an event. */
+  modalDo(action: () => void): void;
   /** A control's current value. */
   get(name: string, key: string): PropValue;
   /** What the user typing / picking writes back. */
@@ -80,7 +83,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   const msgbox = [...(opts.msgbox ?? [])];
   const inputbox = [...(opts.inputbox ?? [])];
   const files = opts.files ?? new Map<string, string>();
-  const pending: ModalEvent[] = [];
+  const pending: (ModalEvent | (() => void))[] = [];
 
   function formOf(name: string): string {
     const f = p.forms.find((x) => x.doc.form.name === name);
@@ -129,6 +132,8 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
         return handlers.get(formId)!.has(method) ? method : null;
       }),
       "wrench.call": json((id: string, name: string, args: unknown[]) => {
+        // Focus and geometry are the run window's business; nothing to model.
+        if (["setFocus", "move", "zOrder", "refresh"].includes(name)) return null;
         const state = values.get(id)!;
         const out = listCall(
           owner.get(id)!.control.name,
@@ -168,9 +173,10 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       // The modal loop: the next queued event, or null once the form is gone
       // (or nothing is queued — a test that forgets to close its dialog ends
       // the loop instead of hanging).
-      "wrench.modalWait": json((id: string) =>
-        visible.has(id) ? (pending.shift() ?? null) : null,
-      ),
+      "wrench.modalWait": json((id: string) => {
+        while (typeof pending[0] === "function") (pending.shift() as () => void)();
+        return visible.has(id) ? (pending.shift() ?? null) : null;
+      }),
       "wrench.msgbox": (arg: string) => {
         messages.push((JSON.parse(arg) as { prompt: string }).prompt);
         return JSON.stringify(msgbox.shift() ?? "ok");
@@ -239,6 +245,9 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     },
     modalClose(form) {
       pending.push([formOf(form), null, []]);
+    },
+    modalDo(action) {
+      pending.push(action);
     },
     get: (name, key) => values.get(byName.get(name)!.id)![key] ?? null,
     type(name, key, value) {

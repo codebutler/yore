@@ -269,14 +269,19 @@ export class SceneLayout {
                       node.state.control.progress == null,
                     )
                   : undefined;
+        // A menu button holds down while its menu is open (the DOM draws the
+        // same from aria-expanded).
+        const held =
+          node.state.semantics.pressed === true ||
+          (node.state.semantics.hasPopup === "menu" && node.state.semantics.expanded === true);
         const resolved = resolveWidgetStyle(
           node.state.layout,
           node.state.paint,
           {
             ...interaction,
             enabled: node.state.control.enabled,
-            selected: node.state.semantics.selected || node.state.semantics.pressed === true,
-            semanticPressed: node.state.semantics.pressed === true,
+            selected: node.state.semantics.selected || held,
+            semanticPressed: held,
             semanticSelected: node.state.semantics.selected === true,
             firstSibling: siblingIndex === 0,
             lastSibling: siblingIndex === siblings.length - 1,

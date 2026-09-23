@@ -26,6 +26,7 @@ import { desktopEnvironment } from "./ui-environment.ts";
 // the app to push updates here — followById on the app side keeps the
 // label fresh, and pathFor keeps menu actions correct.
 
+import { standardShortcut } from "../sdk/gui/shortcuts.ts";
 import {
   stat as vfsStat,
   mkdir as vfsMkdir,
@@ -249,8 +250,18 @@ export async function openDocumentMenu(
   const history = getWindowHistory(win);
   if (history) {
     items.push(
-      { label: "Undo", disabled: !history.canUndo(), action: () => history.undo() },
-      { label: "Redo", disabled: !history.canRedo(), action: () => history.redo() },
+      {
+        label: "Undo",
+        shortcut: standardShortcut("undo"),
+        disabled: !history.canUndo(),
+        action: () => history.undo(),
+      },
+      {
+        label: "Redo",
+        shortcut: standardShortcut("redo"),
+        disabled: !history.canRedo(),
+        action: () => history.redo(),
+      },
     );
     // History — the shared History panel, for any history that names its
     // steps (createHistory() does). Loaded on first use.

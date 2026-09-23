@@ -576,7 +576,7 @@ const MODEL_SECTIONS: readonly { kind: ObjectModelMember["kind"]; title: string 
 ];
 
 /** One Wrench class: its description, then properties / methods / events /
- *  constants as tables. Events show the handler you write (`Button1_KeyDown(e)`). */
+ *  constants as tables. Events show the handler you write (`button1_KeyDown(e)`). */
 export function modelClassMarkdown(cls: ObjectModelClass, opts: { footer?: string } = {}): string {
   const lines = [`# ${cls.name}`, "", cls.description, ""];
   for (const section of MODEL_SECTIONS) {

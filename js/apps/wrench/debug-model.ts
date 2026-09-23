@@ -71,13 +71,13 @@ export interface StackRow {
   readonly frame: number | null;
 }
 
-/** "Button1_Click()" → "Button1_Click"; "(script)" stays. */
+/** "button1_Click()" → "button1_Click"; "(script)" stays. */
 function procedureName(fn: string): string {
   return fn.startsWith("(") ? fn : fn.replace(/\(.*\)$/, "");
 }
 
 /** How a frame reads in the Call Stack and the error sheet:
- *  `Form1.Button1_Click` (line 12), `Contacts (top level)`. */
+ *  `Form1.button1_Click` (line 12), `Contacts (top level)`. */
 export function frameLabel(frame: RunFrame, unitName: (unit: string) => string): string {
   if (frame.library || !frame.unit) return "[Library code]";
   const name = unitName(frame.unit);

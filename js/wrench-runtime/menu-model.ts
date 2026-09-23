@@ -9,10 +9,10 @@
 // edits' identity rule: an item the operation did not touch is the SAME
 // object, so the Menu Editor's Tree keeps its rows.
 //
-// Names are code names, unique across the project like controls' (a project
-// is one Wren module). A new item's name follows its text — "Open" under
-// "File" is `FileOpen` — until the user renames it; a separator has no name
-// and is not an object code can reach.
+// Names are code names, unique on their form like controls' (M2: each is a
+// getter on the form's run class). A new item's name follows its text —
+// "Open" under "File" is `fileOpen` — until the user renames it; a separator
+// has no name and is not an object code can reach.
 //
 // Shortcuts are plain text ("Ctrl+S", "F5", "Ctrl+Shift+Z") validated and
 // normalized here, and matched against the toolkit's key stroke values.
@@ -20,10 +20,9 @@
 import {
   HANDLER_RE,
   menuParents,
-  validateName,
+  validateControlName,
   type FormDoc,
   type MenuItemSpec,
-  type ProjectNames,
 } from "./form-model.ts";
 
 export function newMenuId(): string {
@@ -153,39 +152,24 @@ export function textWord(text: string): string {
   return /^[0-9]/.test(word) ? `Item${word}` : word;
 }
 
-/** The name an item's text suggests: top-level "File" → `File`; "Open"
- *  under an item named `File` → `FileOpen`. Text with no letters is
- *  `Item`. */
+/** The name an item's text suggests: top-level "File" → `file`; "Open"
+ *  under an item named `file` → `fileOpen`. Text with no letters is
+ *  `item`. */
 export function suggestedMenuName(text: string, parentName: string | null): string {
   const word = textWord(text) || "Item";
-  return parentName ? `${parentName}${word}` : word;
+  return parentName ? `${parentName}${word}` : word[0]!.toLowerCase() + word.slice(1);
 }
 
 /** A readable reason the name cannot name a menu item, or null. Checked
- *  against the form's name, its controls, its other menu items, and the
- *  names the rest of the project uses. */
-export function validateMenuName(
-  doc: FormDoc,
-  id: string | null,
-  name: string,
-  reserved?: ReadonlySet<string>,
-  elsewhere: ProjectNames = new Map(),
-): string | null {
-  const ownMenus = new Map(elsewhere);
-  for (const m of namedMenus(doc.menus))
-    if (m.id !== id) ownMenus.set(m.name, `a menu item on ${doc.form.name}`);
-  return validateName(name, doc.controls, null, doc.form.name, reserved, ownMenus);
+ *  against the form's controls, its other menu items and its code's
+ *  members (names belong to the form). */
+export function validateMenuName(doc: FormDoc, id: string | null, name: string): string | null {
+  return validateControlName(doc, name, id);
 }
 
-/** `base`, else `base2`, `base3`… — the first name nothing uses. */
-export function freeMenuName(
-  doc: FormDoc,
-  base: string,
-  reserved?: ReadonlySet<string>,
-  elsewhere?: ProjectNames,
-  self: string | null = null,
-): string {
-  const ok = (name: string) => validateMenuName(doc, self, name, reserved, elsewhere) === null;
+/** `base`, else `base2`, `base3`… — the first name the form can take. */
+export function freeMenuName(doc: FormDoc, base: string, self: string | null = null): string {
+  const ok = (name: string) => validateMenuName(doc, self, name) === null;
   if (ok(base)) return base;
   for (let n = 2; ; n++) if (ok(`${base}${n}`)) return `${base}${n}`;
 }
@@ -200,8 +184,6 @@ export interface AddMenuOptions {
   readonly separator?: boolean;
   readonly text?: string;
   readonly id?: string;
-  readonly reserved?: ReadonlySet<string>;
-  readonly elsewhere?: ProjectNames;
 }
 
 export const NEW_ITEM_TEXT = "New Item";
@@ -217,12 +199,7 @@ export function addMenuItem(
   const text = options.separator ? "" : (options.text ?? NEW_ITEM_TEXT);
   const name = options.separator
     ? ""
-    : freeMenuName(
-        doc,
-        suggestedMenuName(text, parent?.name ?? null),
-        options.reserved,
-        options.elsewhere,
-      );
+    : freeMenuName(doc, suggestedMenuName(text, parent?.name ?? null));
   const item: MenuItemSpec = {
     id,
     ...(parent ? { parent: parent.id } : {}),
@@ -330,11 +307,6 @@ export const MENU_PROP_KEYS: readonly MenuPropKey[] = [
   "tag",
 ];
 
-export interface MenuPropContext {
-  readonly reserved?: ReadonlySet<string>;
-  readonly elsewhere?: ProjectNames;
-}
-
 /** Set one property. Throws with a readable reason when the value is
  *  refused. Changing the text of an item whose name still follows its
  *  text (the suggested name) renames it too, as far as the new name is
@@ -344,7 +316,6 @@ export function setMenuProp(
   id: string,
   key: MenuPropKey,
   value: string | boolean | null,
-  context: MenuPropContext = {},
 ): FormDoc {
   const place = findMenu(doc.menus, id);
   if (!place) return doc;
@@ -355,7 +326,7 @@ export function setMenuProp(
   switch (key) {
     case "name": {
       if (text === item.name) return doc;
-      const reason = validateMenuName(doc, id, text, context.reserved, context.elsewhere);
+      const reason = validateMenuName(doc, id, text);
       if (reason) throw new Error(reason);
       change = { name: text };
       break;
@@ -367,13 +338,7 @@ export function setMenuProp(
       const followed =
         item.name.startsWith(suggested) && /^[0-9]*$/.test(item.name.slice(suggested.length));
       if (followed) {
-        const name = freeMenuName(
-          doc,
-          suggestedMenuName(text, parentName),
-          context.reserved,
-          context.elsewhere,
-          id,
-        );
+        const name = freeMenuName(doc, suggestedMenuName(text, parentName), id);
         if (name !== item.name) change = { text, name };
       }
       break;

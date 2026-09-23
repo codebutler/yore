@@ -955,13 +955,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         const own =
           outlineOf(form.code.get()).classes.find((c) => c.name === form.formName.get())?.members ??
           [];
-        return completionSymbols(
-          form.doc.get().controls,
-          own,
-          projectForms.get(),
-          form.doc.get().controls,
-          form.doc.get().menus,
-        );
+        return completionSymbols(form.doc.get(), own, projectForms.get());
       }),
       procedureKind: "method",
       setCode: (code) => form.setCode(code),
@@ -995,7 +989,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       eventObjects: { get: () => [] },
       running: project.running,
       readOnly: project.readOnly,
-      completion: computed(() => completionSymbols([], [], projectForms.get(), null)),
+      completion: computed(() => completionSymbols(null, [], projectForms.get())),
       procedureKind: "static",
       setCode: (code) => project.setModuleCode(id, code),
       ensureHandler: () => null,
@@ -1236,7 +1230,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // ── Immediate: System.print, plus a line of Wren run in the running
   // program between events (a bare expression prints its value). ──────────
   const immediate = new Console({
-    prompt: { placeholder: "Wren to run in the running program — e.g. Text1.text" },
+    prompt: { placeholder: "Wren to run in the running program — e.g. Forms.Form1.text1.text" },
   })
     .grow()
     .minH(0)

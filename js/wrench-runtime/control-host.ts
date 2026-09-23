@@ -34,7 +34,7 @@ import { printerFontOf } from "./print-model.ts";
 /** What a running control needs from the form it is on (or from the
  *  test host standing in for one). */
 export interface ControlBacking {
-  /** How an error names the control (`Text1`, or `TextBox` for one code made). */
+  /** How an error names the control (`text1`, or `TextBox` for one code made). */
   name(): string;
   rect(): Rect;
   setRect(rect: Rect): void;

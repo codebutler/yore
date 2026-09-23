@@ -1,6 +1,6 @@
 // Font — a font as one immutable value: face, size (pixels) and three
-// styles. Wrench controls read and set it (`Title.font =
-// Title.font.withBold(true)`); Dialog.pickFont returns one; PrintDocument
+// styles. Wrench controls read and set it (`title.font =
+// title.font.withBold(true)`); Dialog.pickFont returns one; PrintDocument
 // lines carry one. Built in the VM (constructors and `with…` copies are VM
 // members); crosses the wire as a Map. Immutable, so `x.font.withBold(true)`
 // can never be mistaken for changing x's font in place. Descriptor only

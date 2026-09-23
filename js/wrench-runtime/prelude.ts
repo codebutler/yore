@@ -10,8 +10,8 @@
 // the same descriptors (object-model.ts, this module's completionSymbols,
 // controls/types.ts). What is left here is the glue no descriptor
 // describes: the event loop's Wren side, the modal loop, the live items
-// sequence, one drag's state, the project's forms and one variable per
-// control and menu item.
+// sequence, one drag's state, the project's forms, and every control and
+// menu item the designer drew.
 //
 // The prelude is LIBRARY code (createVM's `library` option): it compiles with
 // the stdlib bootstrap, so a failure inside a generated setter is attributed
@@ -22,19 +22,24 @@
 //                              menu dispatchers, a block's delivery, the
 //                              dialog message loop, placing a control
 //   class WrenchItems_         a list's live items (over its listOp_)
-//   class WrenchForms_         every form instance by id, and which are loaded
+//   class WrenchForms_         every form instance by id, which are loaded,
+//                              and the designer's controls and menu items
 //   class WrenchListeners_     on<Event> blocks of a control or form
 //   class WrenchDrag_          one drag's state (F17)
 //   class Forms                one static getter per form: `Forms.Detail`
-//   var Button1 = Button.new_("c_9f2").bind_("Button1", "f_1")   one per control
-//   var FileOpen = Menu.new_("m_3", "FileOpen", "f_1")             one per menu item
+//   WrenchForms_.keep_("c_9f2", Button.new_("c_9f2").bind_("button1", "f_1"))
+//   WrenchForms_.keep_("m_3", Menu.new_("m_3", "fileOpen", "f_1"))
 //
 // Every control, form and menu item is registered with the bindings'
 // `Refs_` under its host id, so a handle the host sends back (an event's
 // sender, `this.controls`, a Menu's items) is the same object code holds.
 //
-// A project is ONE Wren module (the VM's shim has no module loader), so every
-// control of every form is a module variable and names are project-wide.
+// A project is ONE Wren module (the VM's shim has no module loader), but
+// controls and menu items belong to their form (M2): each is a GETTER on the
+// form's run class (bootClassSource: `button1 { WrenchForms_.own_("c_9f2") }`).
+// Inside a method Wren compiles a lowercase bare name to a send to `this`,
+// so the form's own code says `button1.text`; anything else says
+// `Forms.Main.button1`. Two forms may each have a `button1`.
 // Statics are not inherited, so a user's `Detail.show()` cannot exist and
 // `Forms.Detail` is the form.
 // Constructors are not inherited, so each form class is instantiated through
@@ -46,7 +51,7 @@
 // and for key and mouse events `e.key`, `e.button`, `e.x`, the modifiers and
 // `e.preventDefault()`); a handler that declares no parameter just ignores
 // it. An event runs the form's method for it — the one the designer picked
-// in Events, else the default `Button1_Click` — and then a closure code gave
+// in Events, else the default `button1_Click` — and then a closure code gave
 // with `b.onClick {|e| … }`: both, in that order, with the same Event. The
 // host decides which exist; the prelude only calls them. Events come from the
 // user only: code setting a property raises nothing.
@@ -63,14 +68,20 @@
 // It returns when the dialog unloads — with what it passed to close(result),
 // or null when the user closed its window.
 
-import type { CodeEditorCompletionScope } from "../../sdk/gui/toolkit.ts";
+import type {
+  CodeEditorCompletionMember,
+  CodeEditorCompletionScope,
+} from "../../sdk/gui/toolkit.ts";
 import type { FormDoc, MenuItemSpec } from "./form-model.ts";
 import { CONTROL_TYPES, controlType } from "./controls/registry.ts";
 import { eventSpecs } from "./controls/types.ts";
 import {
   FORM_OBJECT,
+  findClass,
   handlerName,
+  outline,
   unknownHandlers,
+  unknownSends,
   type EventObject,
   type HandlerWarning,
 } from "./code-model.ts";
@@ -271,7 +282,7 @@ const HOST_SOURCE = `class WrenchHost_ {
       }
     }
   }
-  // Put a control on a form (or in its container), from this.add / Group1.add.
+  // Put a control on a form (or in its container), from this.add / group1.add.
   static place_(control, fid, parent) {
     WrenchForms_.ensure_(fid)
     Host.callJSON("wrench.place", [control.id_, fid, parent])
@@ -331,6 +342,13 @@ class WrenchItemsWalk_ {
   value_ { _list[_at] }
 }
 class WrenchForms_ {
+  // The designer's controls and menu items by id: a form's run class
+  // answers each one's getter from here.
+  static keep_(id, object) {
+    if (__own == null) __own = {}
+    __own[id] = object
+  }
+  static own_(id) { __own[id] }
   static add_(fid, form) {
     if (__byId == null) __byId = {}
     if (__loaded == null) __loaded = {}
@@ -435,13 +453,13 @@ export function preludeSource(forms: readonly PreludeForm[]): string {
     ...forms.flatMap((f) =>
       f.controls.map(
         (c) =>
-          `var ${c.name} = ${controlType(c.type).label}.new_(${wrenString(c.id)}).bind_(${wrenString(c.name)}, ${wrenString(f.id)})`,
+          `WrenchForms_.keep_(${wrenString(c.id)}, ${controlType(c.type).label}.new_(${wrenString(c.id)}).bind_(${wrenString(c.name)}, ${wrenString(f.id)}))`,
       ),
     ),
     ...forms.flatMap((f) =>
       menuObjects(f.menus).map(
         (m) =>
-          `var ${m.name} = Menu.new_(${wrenString(m.id)}, ${wrenString(m.name)}, ${wrenString(f.id)})`,
+          `WrenchForms_.keep_(${wrenString(m.id)}, Menu.new_(${wrenString(m.id)}, ${wrenString(m.name)}, ${wrenString(f.id)}))`,
       ),
     ),
   ];
@@ -473,6 +491,19 @@ export interface BootForm {
   /** The user's class declares `construct new()`: the boot class calls it. */
   readonly userConstructor: boolean;
   readonly handlers: readonly BootHandler[];
+  /** The form's controls and named menu items: one getter each. */
+  readonly objects: readonly { readonly id: string; readonly name: string }[];
+}
+
+/** A form's controls and named menu items, as its run class's getters. */
+export function formObjects(form: {
+  readonly controls: readonly { readonly id: string; readonly name: string }[];
+  readonly menus?: readonly MenuItemSpec[];
+}): { id: string; name: string }[] {
+  return [
+    ...form.controls.map((c) => ({ id: c.id, name: c.name })),
+    ...menuObjects(form.menus).map((m) => ({ id: m.id, name: m.name })),
+  ];
 }
 
 /** The boot subclass's name. */
@@ -482,15 +513,18 @@ export function runClassName(formName: string): string {
 
 /** One form's run class, declared AFTER the user's text so the text runs as
  *  written; `super()` runs the user's own `construct new()` when there is
- *  one. `raise_` dispatches by name to the handlers that exist, passing the
- *  first `arity` arguments (null past the event's own). Edit and Continue
- *  re-swaps it (WrenVM.hotSwap) when the form's handler set changes, with
- *  `alwaysRaise` so a later swap with no handlers never removes raise_. */
+ *  one. It has a getter per control and menu item (`button1`), so the form's
+ *  code reaches them as members of `this`. `raise_` dispatches by name to
+ *  the handlers that exist, passing the first `arity` arguments (null past
+ *  the event's own). Edit and Continue re-swaps it (WrenVM.hotSwap) when the
+ *  form's handler set changes, with `alwaysRaise` so a later swap with no
+ *  handlers never removes raise_. */
 export function bootClassSource(form: BootForm, alwaysRaise = false): string {
   const runClass = runClassName(form.name);
   const lines = [
     `class ${runClass} is ${form.name} {`,
     `  construct new() {${form.userConstructor ? " super() " : ""}}`,
+    ...form.objects.map((o) => `  ${o.name} { WrenchForms_.own_(${wrenString(o.id)}) }`),
   ];
   if (form.handlers.length || alwaysRaise) {
     lines.push("  raise_(method, args) {");
@@ -499,7 +533,8 @@ export function bootClassSource(form: BootForm, alwaysRaise = false): string {
         { length: h.arity },
         (_, i) => `args.count > ${i} ? args[${i}] : null`,
       );
-      // `this.` is required: a capitalised bare name is a module variable.
+      // `this.` is required: a capitalised bare name (`Form_Load`) is a
+      // module variable.
       lines.push(
         `    if (method == ${wrenString(h.method)}) return this.${h.method}(${args.join(", ")})`,
       );
@@ -628,17 +663,45 @@ export interface UserMember {
 
 const isControlClass = (name: string) => CONTROL_TYPES.some((t) => t.desc.name === name);
 
-/** `this` (the form's members plus the user's own), every control and menu
- *  item of every form, `Forms`, the library classes, and a bare-word row per
- *  handler name of the form being edited (`controls` and `menus`; none for a
- *  module) — for `CodeEditor.completions`. The caller merges the stdlib scope
- *  in. */
+/** The form being edited, as completion needs it. */
+export interface CompletionForm {
+  readonly controls: readonly PreludeControl[];
+  readonly menus?: readonly MenuItemSpec[];
+}
+
+/** A form's controls and menu items as members of the form (`this.button1`,
+ *  `Forms.Main.button1`). */
+function objectMembers(form: CompletionForm): CodeEditorCompletionMember[] {
+  return [
+    ...form.controls.map((c) => {
+      const desc = controlType(c.type).desc;
+      return {
+        name: c.name,
+        kind: "property" as const,
+        detail: `${c.name}: ${desc.name}`,
+        info: desc.description,
+      };
+    }),
+    ...menuObjects(form.menus).map((m) => ({
+      name: m.name,
+      kind: "property" as const,
+      detail: `${m.name}: Menu`,
+      info: `A menu item of the form's titlebar menu (${m.text.replace(/&/g, "")}).`,
+    })),
+  ];
+}
+
+/** Completion for one file. `here` is the form being edited (null: a
+ *  module): `this` is it — the form's members, its controls and menu items
+ *  (M2: they are the form's), and the user's own — and each of its controls
+ *  and items is a bare word too, with a handler-name row per event. Every
+ *  form is `Forms.<Name>`, and `<Name>.` lists that form's members and
+ *  controls (so `Forms.Main.button1` completes). Then the library classes.
+ *  The caller merges the stdlib scope in. */
 export function completionSymbols(
-  controls: readonly PreludeControl[],
+  here: CompletionForm | null,
   userMembers: readonly UserMember[] = [],
   forms: readonly PreludeForm[] = [],
-  handlerControls: readonly PreludeControl[] | null = controls,
-  menus: readonly MenuItemSpec[] = [],
 ): CodeEditorCompletionScope["symbols"] {
   const own = userMembers
     .filter((m) => m.kind === "method" || m.kind === "getter")
@@ -649,9 +712,11 @@ export function completionSymbols(
       info: "Declared in this form's code.",
     }));
   const form = completionMembers(inheritedSignatures(Form));
-  const seen = new Set(form.map((m) => m.name));
-  const me = [...form, ...own.filter((m) => !seen.has(m.name) && seen.add(m.name))];
-  const handlers = (handlerControls ? eventObjects(handlerControls, menus) : []).flatMap((o) =>
+  const merged = (...lists: (readonly CodeEditorCompletionMember[])[]) => {
+    const seen = new Set<string>();
+    return lists.flat().filter((m) => !seen.has(m.name) && seen.add(m.name));
+  };
+  const handlers = (here ? eventObjects(here.controls, here.menus) : []).flatMap((o) =>
     o.events.map((event) => {
       const params = o.params?.[event] ?? [];
       return {
@@ -672,20 +737,24 @@ export function completionSymbols(
       d !== Form && d.name !== "Control" && d.name !== "VisualControl" && !isControlClass(d.name),
   );
   return [
-    {
-      name: "this",
-      kind: "object",
-      detail: "this form",
-      info: "The form whose code this is: its properties, methods, and the ones your code declares.",
-      members: me,
-    },
+    ...(here
+      ? [
+          {
+            name: "this",
+            kind: "object" as const,
+            detail: "this form",
+            info: "The form whose code this is: its properties, methods, controls, and the members your code declares.",
+            members: merged(objectMembers(here), form, own),
+          },
+        ]
+      : []),
     ...(forms.length
       ? [
           {
             name: "Forms",
             kind: "class" as const,
             detail: "Forms",
-            info: "Every form of the project by name: Forms.Detail.show().",
+            info: "Every form of the project by name: Forms.Detail.show(), Forms.Detail.button1.",
             members: forms.map((f) => ({
               name: f.name,
               kind: "property" as const,
@@ -693,29 +762,32 @@ export function completionSymbols(
               info: `The form ${f.name}. Reading it (or anything on it) loads the form.`,
             })),
           },
+          ...forms.map((f) => ({
+            name: f.name,
+            kind: "object" as const,
+            detail: `Forms.${f.name}`,
+            info: `The form ${f.name}: its properties, methods, controls and menu items.`,
+            members: merged(objectMembers(f), form),
+          })),
         ]
       : []),
-    ...[...forms.flatMap((f) => f.controls), ...controls]
-      .filter((c, i, all) => all.findIndex((o) => o.name === c.name) === i)
-      .map((c) => {
-        const desc = controlType(c.type).desc;
-        return {
-          name: c.name,
-          kind: "object" as const,
-          detail: desc.name,
-          info: desc.description,
-          members: instance(desc),
-        };
-      }),
-    ...[...forms.flatMap((f) => menuObjects(f.menus)), ...menuObjects(menus)]
-      .filter((m, i, all) => all.findIndex((o) => o.name === m.name) === i)
-      .map((m) => ({
-        name: m.name,
+    ...(here?.controls ?? []).map((c) => {
+      const desc = controlType(c.type).desc;
+      return {
+        name: c.name,
         kind: "object" as const,
-        detail: "Menu",
-        info: `A menu item of the form's titlebar menu. Its Click handler is ${m.name}_Click(e) — e.sender is the item — or the method named in its Handler property.`,
-        members: instance(Menu),
-      })),
+        detail: desc.name,
+        info: desc.description,
+        members: instance(desc),
+      };
+    }),
+    ...menuObjects(here?.menus).map((m) => ({
+      name: m.name,
+      kind: "object" as const,
+      detail: "Menu",
+      info: `A menu item of the form's titlebar menu. Its Click handler is ${m.name}_Click(e) — e.sender is the item — or the method named in its Handler property.`,
+      members: instance(Menu),
+    })),
     ...library.map((desc) => ({
       name: desc.name,
       kind: "class" as const,
@@ -768,7 +840,55 @@ export function handlerWarnings(form: {
     // A menu item with its own Handler still is an object on the form.
     ...menuObjects(form.menus).map((m) => ({ name: m.name, events: ["Click"] })),
   ];
-  return unknownHandlers(form.code, form.name, objects, EVENT_NAMES, assigned);
+  return [
+    ...unknownHandlers(form.code, form.name, objects, EVENT_NAMES, assigned),
+    ...hiddenMembers(form),
+    ...unknownSends(
+      form.code,
+      form.name,
+      new Set([
+        ...FORM_MEMBER_NAMES,
+        ...formObjects(form).map((o) => o.name),
+        ...(findClass(outline(form.code), form.name)?.members ?? []).map((m) =>
+          m.name.replace(/=$/, ""),
+        ),
+      ]),
+    ),
+  ].sort((a, b) => a.line - b.line);
+}
+
+/** What every form answers on `this`: Form's members and Object's. A
+ *  control named one would hide it (the run class's getter wins). */
+export const FORM_MEMBER_NAMES: ReadonlySet<string> = new Set([
+  ...completionMembers(inheritedSignatures(Form)).map((m) => m.name),
+  "type",
+  "toString",
+]);
+
+/** Members of the form's class named like one of its controls or menu items:
+ *  the run class's getter for the control wins, so the member never runs. */
+function hiddenMembers(form: {
+  readonly name: string;
+  readonly code: string;
+  readonly controls: readonly PreludeControl[];
+  readonly menus?: readonly MenuItemSpec[];
+}): HandlerWarning[] {
+  const cls = findClass(outline(form.code), form.name);
+  if (!cls) return [];
+  const controls = new Set(form.controls.map((c) => c.name));
+  const items = new Set(menuObjects(form.menus).map((m) => m.name));
+  return cls.members.flatMap((m) => {
+    if (m.kind === "static" || m.kind === "constructor") return [];
+    const name = m.name.replace(/=$/, "");
+    const what = controls.has(name) ? "a control" : items.has(name) ? "a menu item" : null;
+    if (!what) return [];
+    return [
+      {
+        line: m.startLine,
+        message: `${name} is ${what} on ${form.name}; this member is hidden by it and never runs.`,
+      },
+    ];
+  });
 }
 
 /** Events every object can handle: the form's, then each control's, then

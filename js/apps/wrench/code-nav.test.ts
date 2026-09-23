@@ -12,8 +12,8 @@ const FORM1 = `class Form1 is Form {
     return bill + tip
   }
 
-  Command1_Click() {
-    Label1.text = total(1, 2).toString
+  button1_Click() {
+    label1.text = total(1, 2).toString
     this.total(1, 2)
     Module1.helper
     Forms.Form2.greet()
@@ -63,7 +63,7 @@ describe("Go to Definition", () => {
     expect(definitionOf("Forms.Form2", "f1", units)).toEqual({ unit: "f2", line: 1, col: 7 });
   });
   test("controls, library classes and unknown names have no definition", () => {
-    expect(definitionOf("Label1.text", "f1", units)).toBeNull();
+    expect(definitionOf("label1.text", "f1", units)).toBeNull();
     expect(definitionOf("System.print", "f1", units)).toBeNull();
     expect(definitionOf("nope", "f1", units)).toBeNull();
     expect(definitionOf("this.nope", "f1", units)).toBeNull();
@@ -71,11 +71,8 @@ describe("Go to Definition", () => {
 });
 
 describe("hover docs", () => {
-  const symbols = completionSymbols(
-    [{ name: "Label1", type: "label" }],
-    [],
-    [{ id: "f1", name: "Form1", controls: [{ name: "Label1", type: "label" }] }],
-  );
+  const controls = [{ id: "c_l", name: "label1", type: "label" }];
+  const symbols = completionSymbols({ controls }, [], [{ id: "f1", name: "Form1", controls }]);
 
   test("the user's own member shows its signature and // comment", () => {
     expect(hoverDoc("total", "f1", units, symbols)).toEqual({
@@ -89,13 +86,16 @@ describe("hover docs", () => {
   });
 
   test("a control's member is answered from the object model, with its Help page", () => {
-    const doc = hoverDoc("Label1.text", "f1", units, symbols)!;
+    const doc = hoverDoc("label1.text", "f1", units, symbols)!;
     expect(doc.text).toBe("Label.text: text");
     expect(doc.detail).toBeTruthy();
     expect(doc.helpClass).toBe("Label");
-    const control = hoverDoc("Label1", "f1", units, symbols)!;
-    expect(control.text).toBe("Label1: Label");
+    const control = hoverDoc("label1", "f1", units, symbols)!;
+    expect(control.text).toBe("label1: Label");
     expect(control.helpClass).toBe("Label");
+    // A control is a member of its form (M2), inside it and from anywhere.
+    expect(hoverDoc("this.label1", "f1", units, symbols)!.text).toBe("Form.label1: Label");
+    expect(hoverDoc("Forms.Form1.label1", "f1", units, symbols)!.text).toBe("Form1.label1: Label");
   });
 
   test("this is the form", () => {
@@ -138,6 +138,6 @@ describe("hover docs", () => {
 
   test("unknown names say nothing", () => {
     expect(hoverDoc("nope", "f1", units, symbols)).toBeNull();
-    expect(hoverDoc("Label1.nope", "f1", units, symbols)).toBeNull();
+    expect(hoverDoc("label1.nope", "f1", units, symbols)).toBeNull();
   });
 });

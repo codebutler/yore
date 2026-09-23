@@ -195,9 +195,9 @@ export interface WrenchStoreOptions {
   /** Names code already means something else by, beyond the fixed list in
    *  form-model (the scripting system's per-app classes: Text, Mail…). */
   readonly reservedNames?: ReadonlySet<string>;
-  /** Names the rest of the project uses (other forms, their controls,
-   *  modules): a project is one Wren module, so a name is project-wide.
-   *  Read at edit time. */
+  /** The project's other form and module class names (a project is one
+   *  Wren module, so those are project-wide; controls and menu items belong
+   *  to their form). Read at edit time. */
   readonly projectNames?: () => ProjectNames;
 }
 
@@ -561,17 +561,9 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
   const gridStep = options.grid ?? (() => GRID);
   const snapOn = options.snap ?? (() => true);
   const reservedNames = options.reservedNames;
-  /** Names the rest of the project uses — what a menu item checks against
-   *  (menu-model adds the form's own items and controls itself). */
-  const projectElsewhere = (): ProjectNames => options.projectNames?.() ?? new Map();
-  /** …plus this form's menu items: what a control's name checks against. */
-  const elsewhere = (): ProjectNames => {
-    const out = new Map(projectElsewhere());
-    const d = doc.get();
-    for (const m of namedMenus(d.menus)) out.set(m.name, `a menu item on ${d.form.name}`);
-    return out;
-  };
-  const taken = (): ReadonlySet<string> => new Set(elsewhere().keys());
+  /** The project's other form and module names: what renaming the form
+   *  checks against (controls and menu items check only their form). */
+  const elsewhere = (): ProjectNames => options.projectNames?.() ?? new Map();
   const doc = signal<FormDoc>(initial);
   const selection = signal<string[]>([]);
   const tool = signal<DesignTool>({ kind: "pointer" });
@@ -699,7 +691,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
     commit(next);
   }
 
-  /** "Button1", or "3 controls". */
+  /** "button1", or "3 controls". */
   function namesOf(ids: readonly string[], d: FormDoc = doc.get()): string {
     if (ids.length === 1) return controlIn(d, ids[0]!)?.name ?? "control";
     return `${ids.length} controls`;
@@ -903,7 +895,6 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       const current = doc.get();
       if (change.type === "create") {
         const added = addControl(current, change.token, {
-          taken: taken(),
           parent: change.parent ?? null,
           rect: change.dragged
             ? { x: change.x, y: change.y, width: change.width, height: change.height }
@@ -1019,11 +1010,11 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       // VB6 pastes into the selected container (a Frame), else the form.
       const [only, ...more] = selected.get();
       const into = only && !more.length && isContainerType(only.type) ? only.id : null;
-      const pasted = pasteControls(doc.get(), payload, gridStep(), taken(), into);
+      const pasted = pasteControls(doc.get(), payload, gridStep(), into);
       return recordAndSelect(pasted.doc, pasted.ids, "Paste");
     },
     duplicate() {
-      const out = duplicateControls(doc.get(), selectedIds.get(), gridStep(), taken());
+      const out = duplicateControls(doc.get(), selectedIds.get(), gridStep());
       return recordAndSelect(out.doc, out.ids, "Duplicate");
     },
     bringToFront() {
@@ -1247,8 +1238,6 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
         parent,
         index,
         separator,
-        reserved: reservedNames,
-        elsewhere: projectElsewhere(),
       });
       const label = separator ? "Add separator" : `Add menu item ${added.item.name}`;
       return recordMenu(added.doc, label) ? added.item.id : null;
@@ -1275,10 +1264,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       if (!item) return null;
       let next: FormDoc;
       try {
-        next = setMenuPropIn(doc.get(), id, key, value, {
-          reserved: reservedNames,
-          elsewhere: projectElsewhere(),
-        });
+        next = setMenuPropIn(doc.get(), id, key, value);
       } catch (err) {
         return (err as Error).message;
       }

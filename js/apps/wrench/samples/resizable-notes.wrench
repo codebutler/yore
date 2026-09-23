@@ -1,5 +1,5 @@
 {
-  "version": 5,
+  "version": 6,
   "project": {
     "name": "",
     "description": "",
@@ -28,7 +28,7 @@
         {
           "id": "c_tools",
           "type": "row",
-          "name": "Tools",
+          "name": "tools",
           "x": 10,
           "y": 10,
           "width": 460,
@@ -53,7 +53,7 @@
         {
           "id": "c_new",
           "type": "button",
-          "name": "NewButton",
+          "name": "newButton",
           "x": 0,
           "y": 0,
           "width": 70,
@@ -83,7 +83,7 @@
         {
           "id": "c_upper",
           "type": "button",
-          "name": "UpperButton",
+          "name": "upperButton",
           "x": 0,
           "y": 0,
           "width": 70,
@@ -113,7 +113,7 @@
         {
           "id": "c_lower",
           "type": "button",
-          "name": "LowerButton",
+          "name": "lowerButton",
           "x": 0,
           "y": 0,
           "width": 70,
@@ -143,7 +143,7 @@
         {
           "id": "c_count",
           "type": "label",
-          "name": "Count",
+          "name": "count",
           "x": 0,
           "y": 0,
           "width": 100,
@@ -175,7 +175,7 @@
         {
           "id": "c_body",
           "type": "textbox",
-          "name": "Body",
+          "name": "body",
           "x": 10,
           "y": 54,
           "width": 350,
@@ -208,7 +208,7 @@
         {
           "id": "c_side",
           "type": "column",
-          "name": "Side",
+          "name": "side",
           "x": 370,
           "y": 54,
           "width": 100,
@@ -233,7 +233,7 @@
         {
           "id": "c_histlabel",
           "type": "label",
-          "name": "HistoryLabel",
+          "name": "historyLabel",
           "x": 0,
           "y": 0,
           "width": 100,
@@ -263,7 +263,7 @@
         {
           "id": "c_history",
           "type": "listbox",
-          "name": "History",
+          "name": "history",
           "x": 0,
           "y": 0,
           "width": 100,
@@ -293,7 +293,7 @@
         {
           "id": "c_clear",
           "type": "button",
-          "name": "ClearButton",
+          "name": "clearButton",
           "x": 0,
           "y": 0,
           "width": 100,
@@ -323,7 +323,7 @@
         {
           "id": "c_size",
           "type": "label",
-          "name": "SizeLabel",
+          "name": "sizeLabel",
           "x": 10,
           "y": 288,
           "width": 200,
@@ -353,7 +353,7 @@
         {
           "id": "c_ok",
           "type": "button",
-          "name": "OkButton",
+          "name": "okButton",
           "x": 390,
           "y": 284,
           "width": 80,
@@ -384,7 +384,7 @@
       "menus": [
         {
           "id": "mn_file",
-          "name": "File",
+          "name": "file",
           "text": "File",
           "checked": false,
           "enabled": true,
@@ -393,7 +393,7 @@
         {
           "id": "mn_new",
           "parent": "mn_file",
-          "name": "FileNew",
+          "name": "fileNew",
           "text": "New",
           "checked": false,
           "enabled": true,
@@ -402,7 +402,7 @@
         {
           "id": "mn_open",
           "parent": "mn_file",
-          "name": "FileOpen",
+          "name": "fileOpen",
           "text": "Open…",
           "checked": false,
           "enabled": true,
@@ -412,7 +412,7 @@
         {
           "id": "mn_save",
           "parent": "mn_file",
-          "name": "FileSave",
+          "name": "fileSave",
           "text": "Save",
           "checked": false,
           "enabled": true,
@@ -427,7 +427,7 @@
         {
           "id": "mn_recent",
           "parent": "mn_file",
-          "name": "FileRecent",
+          "name": "fileRecent",
           "text": "Recent",
           "checked": false,
           "enabled": false,
@@ -441,7 +441,7 @@
         {
           "id": "mn_exit",
           "parent": "mn_file",
-          "name": "FileExit",
+          "name": "fileExit",
           "text": "Exit",
           "checked": false,
           "enabled": true,
@@ -449,7 +449,7 @@
         },
         {
           "id": "mn_view",
-          "name": "View",
+          "name": "view",
           "text": "View",
           "checked": false,
           "enabled": true,
@@ -458,7 +458,7 @@
         {
           "id": "mn_words",
           "parent": "mn_view",
-          "name": "ViewWordCount",
+          "name": "viewWordCount",
           "text": "Word Count",
           "checked": true,
           "enabled": true,
@@ -466,7 +466,7 @@
         },
         {
           "id": "mn_edit",
-          "name": "Edit",
+          "name": "edit",
           "text": "Edit",
           "checked": false,
           "enabled": true,
@@ -475,7 +475,7 @@
         {
           "id": "mn_upper",
           "parent": "mn_edit",
-          "name": "EditUpper",
+          "name": "editUpper",
           "text": "UPPERCASE",
           "checked": false,
           "enabled": true,
@@ -486,7 +486,7 @@
         {
           "id": "mn_lower",
           "parent": "mn_edit",
-          "name": "EditLower",
+          "name": "editLower",
           "text": "lowercase",
           "checked": false,
           "enabled": true,
@@ -502,14 +502,14 @@
         {
           "id": "mn_clear",
           "parent": "mn_edit",
-          "name": "EditClearHistory",
+          "name": "editClearHistory",
           "text": "Clear History",
           "checked": false,
           "enabled": true,
           "visible": true
         }
       ],
-      "code": "class Notes is Form {\n  Form_Load() {\n    Body.text = \"Resize this window. The toolbar stretches, the notes grow, the History column and the OK button keep to their edges. The title's menu has File and View; right-click the form for Edit.\"\n    _path = \"/Home/Documents/Notes.txt\"\n    countWords_()\n  }\n\n  // Runs when the form first shows and whenever its window is resized.\n  Form_Resize() {\n    SizeLabel.text = \"%(this.width) x %(this.height)\"\n  }\n\n  // Change hears the user typing; code that sets Body.text calls\n  // countWords_() itself (setting a property raises no event).\n  Body_Change() { countWords_() }\n\n  countWords_() {\n    var words = Body.text.split(\" \").where {|w| w != \"\" }.count\n    Count.text = \"%(words) words\"\n  }\n\n  NewButton_Click() {\n    Body.text = \"\"\n    countWords_()\n    History.items.add(\"New\")\n  }\n\n  UpperButton_Click() {\n    Body.text = convert_(Body.text, 97, 122, -32)\n    History.items.add(\"UPPER\")\n  }\n\n  LowerButton_Click() {\n    Body.text = convert_(Body.text, 65, 90, 32)\n    History.items.add(\"lower\")\n  }\n\n  ClearButton_Click() {\n    History.items.clear()\n  }\n\n  OkButton_Click() {\n    this.close()\n  }\n\n  // ── The titlebar menu (File, View) and a popup (Edit) ──────────────────\n\n  FileNew_Click() {\n    this.NewButton_Click()\n  }\n\n  FileOpen_Click() {\n    var path = Dialog.openFile({\"folder\": \"/Home/Documents\", \"title\": \"Open\"})\n    if (path == null) return\n    Body.text = VFS.read(path)\n    countWords_()\n    remember_(path)\n  }\n\n  FileSave_Click() {\n    VFS.write(_path, Body.text)\n    remember_(_path)\n    History.items.add(\"Saved\")\n  }\n\n  FileExit_Click() {\n    this.close()\n  }\n\n  // A checked item: e.sender is the item that was picked.\n  ViewWordCount_Click(e) {\n    e.sender.checked = !e.sender.checked\n    Count.visible = e.sender.checked\n  }\n\n  // UPPERCASE and lowercase share this handler (their Handler property);\n  // each item's Tag says which it is.\n  Convert_Click(e) {\n    if (e.sender.tag == \"upper\") {\n      this.UpperButton_Click()\n    } else {\n      this.LowerButton_Click()\n    }\n  }\n\n  EditClearHistory_Click() {\n    this.ClearButton_Click()\n  }\n\n  // Edit is a hidden top-level item: it pops up here, not in the title's menu.\n  Form_MouseUp(e) {\n    if (e.button == \"right\") this.popup(Edit)\n  }\n\n  // Each file opened or saved goes to the top of File > Recent, as an item\n  // made in code whose function opens it again.\n  remember_(path) {\n    _path = path\n    for (item in FileRecent.items) {\n      if (item.tag == path) FileRecent.remove(item)\n    }\n    var item = Menu.new(path) {|e|\n      _path = e.sender.tag\n      Body.text = VFS.read(_path)\n      countWords_()\n    }\n    item.tag = path\n    FileRecent.add(item, 0)\n    FileRecent.enabled = true\n  }\n\n  // Shift the letters between two code points (Wren strings have no case).\n  convert_(text, from, to, by) {\n    return text.codePoints.map {|c| String.fromCodePoint(c >= from && c <= to ? c + by : c) }.join()\n  }\n}\n"
+      "code": "class Notes is Form {\n  Form_Load() {\n    body.text = \"Resize this window. The toolbar stretches, the notes grow, the History column and the OK button keep to their edges. The title's menu has File and View; right-click the form for Edit.\"\n    _path = \"/Home/Documents/Notes.txt\"\n    countWords_()\n  }\n\n  // Runs when the form first shows and whenever its window is resized.\n  Form_Resize() {\n    sizeLabel.text = \"%(this.width) x %(this.height)\"\n  }\n\n  // Change hears the user typing; code that sets Body.text calls\n  // countWords_() itself (setting a property raises no event).\n  body_Change() { countWords_() }\n\n  countWords_() {\n    var words = body.text.split(\" \").where {|w| w != \"\" }.count\n    count.text = \"%(words) words\"\n  }\n\n  newButton_Click() {\n    body.text = \"\"\n    countWords_()\n    history.items.add(\"New\")\n  }\n\n  upperButton_Click() {\n    body.text = convert_(body.text, 97, 122, -32)\n    history.items.add(\"UPPER\")\n  }\n\n  lowerButton_Click() {\n    body.text = convert_(body.text, 65, 90, 32)\n    history.items.add(\"lower\")\n  }\n\n  clearButton_Click() {\n    history.items.clear()\n  }\n\n  okButton_Click() {\n    this.close()\n  }\n\n  // ── The titlebar menu (File, View) and a popup (Edit) ──────────────────\n\n  fileNew_Click() {\n    this.newButton_Click()\n  }\n\n  fileOpen_Click() {\n    var path = Dialog.openFile({\"folder\": \"/Home/Documents\", \"title\": \"Open\"})\n    if (path == null) return\n    body.text = VFS.read(path)\n    countWords_()\n    remember_(path)\n  }\n\n  fileSave_Click() {\n    VFS.write(_path, body.text)\n    remember_(_path)\n    history.items.add(\"Saved\")\n  }\n\n  fileExit_Click() {\n    this.close()\n  }\n\n  // A checked item: e.sender is the item that was picked.\n  viewWordCount_Click(e) {\n    e.sender.checked = !e.sender.checked\n    count.visible = e.sender.checked\n  }\n\n  // UPPERCASE and lowercase share this handler (their Handler property);\n  // each item's Tag says which it is.\n  Convert_Click(e) {\n    if (e.sender.tag == \"upper\") {\n      this.upperButton_Click()\n    } else {\n      this.lowerButton_Click()\n    }\n  }\n\n  editClearHistory_Click() {\n    this.clearButton_Click()\n  }\n\n  // Edit is a hidden top-level item: it pops up here, not in the title's menu.\n  Form_MouseUp(e) {\n    if (e.button == \"right\") this.popup(edit)\n  }\n\n  // Each file opened or saved goes to the top of File > Recent, as an item\n  // made in code whose function opens it again.\n  remember_(path) {\n    _path = path\n    for (item in fileRecent.items) {\n      if (item.tag == path) fileRecent.remove(item)\n    }\n    var item = Menu.new(path) {|e|\n      _path = e.sender.tag\n      body.text = VFS.read(_path)\n      countWords_()\n    }\n    item.tag = path\n    fileRecent.add(item, 0)\n    fileRecent.enabled = true\n  }\n\n  // Shift the letters between two code points (Wren strings have no case).\n  convert_(text, from, to, by) {\n    return text.codePoints.map {|c| String.fromCodePoint(c >= from && c <= to ? c + by : c) }.join()\n  }\n}\n"
     }
   ],
   "modules": []

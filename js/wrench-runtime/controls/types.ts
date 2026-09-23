@@ -126,7 +126,7 @@ export type ControlMode = "design" | "run";
 
 /** Where a control is built. `group` names its set of exclusive options (a
  *  RadioButton's native group): one per container on a running form;
- *  `name` is how its own errors name it (a list's `List1.items[]: …`). */
+ *  `name` is how its own errors name it (a list's `list1.items[]: …`). */
 export interface BuildContext {
   readonly group?: string;
   readonly name?: string;

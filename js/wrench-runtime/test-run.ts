@@ -27,6 +27,7 @@ import { controlHost } from "./control-host.ts";
 import { findClass, handlerName, outline } from "./code-model.ts";
 import {
   bootSource,
+  formObjects,
   eventSource,
   eventTuple,
   menuClickSource,
@@ -143,7 +144,10 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
         visible: c.props.visible !== false,
         formId: f.id,
       });
-      byName.set(c.name, c);
+      // Names belong to their form (M2): `Form2.button1` names that form's;
+      // a bare name, the first form's that has one.
+      byName.set(`${f.doc.form.name}.${c.name}`, c);
+      if (!byName.has(c.name)) byName.set(c.name, c);
     }
   const forms = new Map(p.forms.map((f) => [f.id, f]));
   // Every instance method of each form's class (runtime.ts's handlerTable).
@@ -512,6 +516,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     return {
       id: f.id,
       name: f.doc.form.name,
+      objects: formObjects(f.doc),
       userConstructor: !!cls?.members.some(
         (m) => m.kind === "constructor" && m.name === "new" && !m.params.length,
       ),

@@ -18,7 +18,8 @@
 // store can hand identity-retained rows to `each()` / `DesignSurface`.
 
 import { controlType, CONTROL_TYPES } from "./controls/registry.ts";
-import { PRELUDE_CLASS_NAMES } from "./prelude.ts";
+import { FORM_MEMBER_NAMES, PRELUDE_CLASS_NAMES } from "./prelude.ts";
+import { WREN_KEYWORDS, findClass, outline } from "./code-model.ts";
 import { anchoredRect, flowOf, parseAnchor, type FlowProps } from "./layout.ts";
 
 /** The desktop's cell size — VB's dotted grid, in pixels (no twips). */
@@ -29,10 +30,16 @@ export const SAVE_DEBOUNCE_MS = 400;
 export const FORM_MIN = { width: 100, height: 60 } as const;
 export const DEFAULT_FORM_SIZE = { width: 480, height: 320 } as const;
 
-/** Inside a Wren method a lowercase bare identifier is a getter send to
- *  `this`; a capitalized one resolves as a module variable — which is how
- *  `Text1` reaches the control object. So names must start uppercase. */
-export const NAME_RE = /^[A-Z][A-Za-z0-9_]*$/;
+/** Forms and modules are classes: `class Main is Form`, `Forms.Main`,
+ *  `Contacts.load()`. A capitalised name is a module-level name in Wren. */
+export const CLASS_NAME_RE = /^[A-Z][A-Za-z0-9_]*$/;
+
+/** Controls and menu items belong to their form (M2): inside the form's code
+ *  a lowercase bare name is a send to `this`, and the form's run class has
+ *  one getter per control (`button1`), so `button1.text` reaches it; from
+ *  anywhere else it is `Forms.Main.button1`. So their names start
+ *  lowercase. A trailing `_` marks Wrench's own members (`raise_`, `id_`). */
+export const CONTROL_NAME_RE = /^[a-z][A-Za-z0-9_]*$/;
 
 export type PropValue = string | number | boolean | null;
 
@@ -123,7 +130,7 @@ export interface ControlSpec {
  *  separator is an item with `separator: true` and no name or text; it is
  *  not an object code can reach, and it holds no items. `id` is stable
  *  identity (the editor's selection, undo); `name` is the code-facing
- *  identifier, unique project-wide like a control's. */
+ *  identifier, unique on its form like a control's (`fileOpen`). */
 export interface MenuItemSpec {
   readonly id: string;
   /** The item whose submenu this item is in; absent = the top level. */
@@ -198,19 +205,60 @@ export function blankForm(): FormDoc {
 
 // ── Naming ────────────────────────────────────────────────────────────────
 
-/** `Button1`, `Button2`, … — the first free ordinal for the type's prefix,
- *  counting every existing name (any type) so two types sharing a prefix
- *  can never collide. */
-export function nextName(
-  type: string,
-  controls: readonly Pick<ControlSpec, "name">[],
-  elsewhere: Iterable<string> = [],
-): string {
+/** The members the form's own code declares on its class (a setter by its
+ *  bare name). */
+export function formCodeMembers(doc: Pick<FormDoc, "form" | "code">): Set<string> {
+  const cls = findClass(outline(doc.code), doc.form.name);
+  return new Set(cls?.members.map((m) => m.name.replace(/=$/, "")) ?? []);
+}
+
+/** Why `name` has the wrong shape for a control or menu item, or null. */
+export function controlNameShape(name: string): string | null {
+  if (!CONTROL_NAME_RE.test(name) || name.endsWith("_"))
+    return "Control and menu item names start with a lowercase letter and use only letters, digits, and underscores (not ending in one).";
+  if (WREN_KEYWORDS.has(name)) return `${name} is a word Wren reserves.`;
+  if (FORM_MEMBER_NAMES.has(name))
+    return `${name} is already a member of every form (this.${name}), so code could not reach a control by that name.`;
+  return null;
+}
+
+/** A readable reason `name` cannot name a control or menu item on the form,
+ *  or null when it is fine. Names belong to their form: another form may
+ *  have a `button1` of its own. `selfId` is the control or item being
+ *  renamed (it may keep its own name). `members`: the form code's members,
+ *  when the caller already has them. */
+export function validateControlName(
+  doc: FormDoc,
+  name: string,
+  selfId: string | null = null,
+  members: ReadonlySet<string> = formCodeMembers(doc),
+): string | null {
+  const shape = controlNameShape(name);
+  if (shape) return shape;
+  if (doc.controls.some((c) => c.name === name && c.id !== selfId))
+    return `There is already a control named ${name} on ${doc.form.name}.`;
+  if (doc.menus.some((m) => !m.separator && m.name === name && m.id !== selfId))
+    return `There is already a menu item named ${name} on ${doc.form.name}.`;
+  if (members.has(name)) return `${doc.form.name}'s code already declares a member named ${name}.`;
+  return null;
+}
+
+/** A control type's name stem: its prefix, lowercase-first (`Button` →
+ *  `button`, `HSlider` → `hSlider`). */
+export function nameStem(type: string): string {
   const prefix = controlType(type).namePrefix;
-  const taken = new Set([...controls.map((c) => c.name), ...elsewhere]);
+  return prefix[0]!.toLowerCase() + prefix.slice(1);
+}
+
+/** `button1`, `button2`, … — the first ordinal for the type's stem the form
+ *  can take (another type sharing the stem, a menu item or a member of the
+ *  form's code already using a name skips it). */
+export function nextName(type: string, doc: FormDoc): string {
+  const stem = nameStem(type);
+  const members = formCodeMembers(doc);
   for (let n = 1; ; n++) {
-    const name = `${prefix}${n}`;
-    if (!taken.has(name)) return name;
+    const name = `${stem}${n}`;
+    if (validateControlName(doc, name, null, members) === null) return name;
   }
 }
 
@@ -271,28 +319,26 @@ export const RESERVED_NAMES: ReadonlySet<string> = new Set([
   "Win",
 ]);
 
-/** Names the rest of a project already uses → what uses each ("a control on
- *  Form2", "the module Store"). A project compiles into ONE Wren module, so a
- *  control, form, or module class name is one module-level name everywhere. */
+/** Names the rest of a project already uses → what uses each ("the form
+ *  Detail", "the module Store"). A project compiles into ONE Wren module, so
+ *  form and module class names are unique across it. (Controls and menu
+ *  items belong to their form and are checked there.) */
 export type ProjectNames = ReadonlyMap<string, string>;
 
-/** A readable reason the name is unusable, or null when it is fine. */
-export function validateName(
+/** A readable reason `name` cannot name a form or module class, or null.
+ *  `reserved`: the scripting system's per-app classes (Text, Mail…);
+ *  `elsewhere`: the project's other forms and modules. */
+export function validateClassName(
   name: string,
-  controls: readonly ControlSpec[],
-  selfId: string | null = null,
-  formName: string | null = null,
   reserved: ReadonlySet<string> = NO_NAMES,
   elsewhere: ProjectNames = NOWHERE,
+  what = "a form",
 ): string | null {
-  if (!NAME_RE.test(name))
-    return "Names start with a capital letter and use only letters, digits, and underscores.";
+  if (!CLASS_NAME_RE.test(name))
+    return "Form and module names start with a capital letter and use only letters, digits, and underscores.";
   if (RESERVED_NAMES.has(name)) return `${name} is already a name in Wren code.`;
   if (reserved.has(name))
-    return `${name} is the scripting class of an app (${name}.<verb>), so code could not reach a control by that name.`;
-  if (formName !== null && name === formName) return `${name} is the form's name.`;
-  if (controls.some((c) => c.name === name && c.id !== selfId))
-    return `There is already a control named ${name}.`;
+    return `${name} is the scripting class of an app (${name}.<verb>), so it can't name ${what}.`;
   const other = elsewhere.get(name);
   if (other) return `${name} is already ${other} in this project.`;
   return null;
@@ -306,19 +352,13 @@ export function renameForm(
   elsewhere: ProjectNames = NOWHERE,
 ): FormDoc {
   if (name === doc.form.name) return doc;
-  const reason = validateName(name, doc.controls, null, null, reserved, elsewhere);
+  const reason = validateClassName(name, reserved, elsewhere);
   if (reason) throw new Error(reason);
   return { ...doc, form: { ...doc.form, name } };
 }
 
-export function renameControl(
-  doc: FormDoc,
-  id: string,
-  name: string,
-  reserved: ReadonlySet<string> = NO_NAMES,
-  elsewhere: ProjectNames = NOWHERE,
-): FormDoc {
-  const reason = validateName(name, doc.controls, id, doc.form.name, reserved, elsewhere);
+export function renameControl(doc: FormDoc, id: string, name: string): FormDoc {
+  const reason = validateControlName(doc, name, id);
   if (reason) throw new Error(reason);
   return mapControl(doc, id, (c) => (c.name === name ? c : { ...c, name }));
 }
@@ -618,8 +658,6 @@ export interface AddControlOptions {
   /** The container it is drawn into (null/absent = the form); `rect` is in
    *  that container's frame. */
   readonly parent?: string | null;
-  /** Names other forms and modules of the project already use. */
-  readonly taken?: Iterable<string>;
 }
 
 /** Appends a control of `type` on top (last = frontmost), named by `nextName`,
@@ -631,7 +669,7 @@ export function addControl(
   options: AddControlOptions,
 ): { doc: FormDoc; control: ControlSpec } {
   const kind = controlType(type);
-  const name = nextName(type, doc.controls, options.taken);
+  const name = nextName(type, doc);
   const into = options.parent ? controlById(doc, options.parent) : undefined;
   const parent = into && isContainerType(into.type) ? into.id : null;
   const rect = clampRect(
@@ -1045,6 +1083,8 @@ function parseControl(raw: unknown, index: number): ControlSpec {
   for (const [key, value] of Object.entries(rawProps))
     props[key] = propValue(value, `${at}.props.${key}`);
   const name = str(raw.name, `${at}.name`);
+  const shape = controlNameShape(name);
+  if (shape) throw new FormParseError(`${at}.name "${name}": ${shape}`);
   return {
     id: str(raw.id, `${at}.id`),
     type,
@@ -1081,7 +1121,8 @@ function parseMenuItem(raw: unknown, at: string): MenuItemSpec {
       separator: true,
     };
   const name = str(raw.name, `${at}.name`);
-  if (!NAME_RE.test(name)) throw new FormParseError(`${at}.name "${name}" is not a valid name.`);
+  const shape = controlNameShape(name);
+  if (shape) throw new FormParseError(`${at}.name "${name}": ${shape}`);
   const text = (value: unknown, what: string) => (value == null ? "" : str(value, what));
   const handler = text(raw.handler, `${at}.handler`);
   if (handler && !HANDLER_RE.test(handler))
@@ -1149,7 +1190,7 @@ export function parseFormRecord(raw: Record<string, unknown>, at = ""): FormDoc 
     top: typeof raw.form.top === "number" && Number.isFinite(raw.form.top) ? raw.form.top : 0,
     allowDrop: raw.form.allowDrop === true,
   };
-  if (!NAME_RE.test(form.name))
+  if (!CLASS_NAME_RE.test(form.name))
     throw new FormParseError(`form.name "${form.name}" is not a valid name.`);
   const rawControls = raw.controls ?? [];
   if (!Array.isArray(rawControls)) throw new FormParseError("controls must be an array.");

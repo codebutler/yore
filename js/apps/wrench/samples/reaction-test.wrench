@@ -1,5 +1,5 @@
 {
-  "version": 5,
+  "version": 6,
   "project": {
     "name": "",
     "description": "",
@@ -28,7 +28,7 @@
         {
           "id": "c_prompt",
           "type": "label",
-          "name": "Prompt",
+          "name": "prompt",
           "x": 20,
           "y": 12,
           "width": 280,
@@ -57,7 +57,7 @@
         {
           "id": "c_light",
           "type": "label",
-          "name": "Light",
+          "name": "light",
           "x": 20,
           "y": 40,
           "width": 280,
@@ -86,7 +86,7 @@
         {
           "id": "c_startbutton",
           "type": "button",
-          "name": "StartButton",
+          "name": "startButton",
           "x": 20,
           "y": 144,
           "width": 100,
@@ -115,7 +115,7 @@
         {
           "id": "c_result",
           "type": "label",
-          "name": "Result",
+          "name": "result",
           "x": 130,
           "y": 150,
           "width": 170,
@@ -143,7 +143,7 @@
         }
       ],
       "menus": [],
-      "code": "// Key and mouse handlers get one event: Light_MouseDown reads which button\n// and where on the light you clicked (e.button, e.x, e.y); Form_KeyDown hears\n// every key in the window (e.key is \" \" for Space).\nclass Form1 is Form {\n  Form_Load() {\n    _state = \"idle\"\n    _seed = 1\n  }\n\n  StartButton_Click() {\n    _state = \"waiting\"\n    StartButton.enabled = false\n    Result.text = \"\"\n    Light.backColor = Color.red\n    Light.text = \"Wait for green...\"\n    _seed = (_seed * 7919 + (System.clock * 1000).floor) % 10007\n    _delay = Timer.after(1000 + _seed % 2000) { go() }\n  }\n\n  go() {\n    _state = \"go\"\n    _started = System.clock\n    Light.backColor = Color.green\n    Light.text = \"Now! Click, or press Space\"\n  }\n\n  Light_MouseDown(e) {\n    react(\"%(e.button) click at %(e.x), %(e.y)\")\n  }\n\n  Form_KeyDown(e) {\n    if (e.key == \" \") react(\"Space\")\n  }\n\n  react(how) {\n    if (_state == \"waiting\") {\n      _delay.cancel()\n      finish(\"Too soon!\")\n      return\n    }\n    if (_state != \"go\") return\n    var ms = ((System.clock - _started) * 1000).round\n    finish(\"%(ms) ms (%(how))\")\n  }\n\n  finish(text) {\n    _state = \"idle\"\n    Result.text = text\n    Light.backColor = Color.rgb(128, 128, 128)\n    Light.text = \"Click Start\"\n    StartButton.enabled = true\n  }\n}\n"
+      "code": "// Key and mouse handlers get one event: Light_MouseDown reads which button\n// and where on the light you clicked (e.button, e.x, e.y); Form_KeyDown hears\n// every key in the window (e.key is \" \" for Space).\nclass Form1 is Form {\n  Form_Load() {\n    _state = \"idle\"\n    _seed = 1\n  }\n\n  startButton_Click() {\n    _state = \"waiting\"\n    startButton.enabled = false\n    result.text = \"\"\n    light.backColor = Color.red\n    light.text = \"Wait for green...\"\n    _seed = (_seed * 7919 + (System.clock * 1000).floor) % 10007\n    _delay = Timer.after(1000 + _seed % 2000) { go() }\n  }\n\n  go() {\n    _state = \"go\"\n    _started = System.clock\n    light.backColor = Color.green\n    light.text = \"Now! Click, or press Space\"\n  }\n\n  light_MouseDown(e) {\n    react(\"%(e.button) click at %(e.x), %(e.y)\")\n  }\n\n  Form_KeyDown(e) {\n    if (e.key == \" \") react(\"Space\")\n  }\n\n  react(how) {\n    if (_state == \"waiting\") {\n      _delay.cancel()\n      finish(\"Too soon!\")\n      return\n    }\n    if (_state != \"go\") return\n    var ms = ((System.clock - _started) * 1000).round\n    finish(\"%(ms) ms (%(how))\")\n  }\n\n  finish(text) {\n    _state = \"idle\"\n    result.text = text\n    light.backColor = Color.rgb(128, 128, 128)\n    light.text = \"Click Start\"\n    startButton.enabled = true\n  }\n}\n"
     }
   ],
   "modules": []

@@ -131,6 +131,7 @@ import {
   FORM_EVENTS,
   bootClassSource,
   bootSource,
+  formObjects,
   eventSource,
   eventTuple,
   type EventData,
@@ -235,7 +236,7 @@ export interface RunCallbacks {
 export interface RunFrame {
   /** Its index in the VM's stack (what evaluate and children take). */
   readonly index: number;
-  /** Wren's name for the function: "Button1_Click()", "(script)". */
+  /** Wren's name for the function: "button1_Click()", "(script)". */
   readonly function: string;
   /** The form or module (id) the frame runs in; null for library code. */
   readonly unit: string | null;
@@ -1949,8 +1950,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   }
 
   // ── Immediate + Watches ────────────────────────────────────────────────
-  // Between events they run at the project's top level: controls and menu
-  // items by name, a form as Forms.<Name> (there is no `this` out there).
+  // Between events they run at the project's top level: a form as
+  // Forms.<Name>, its controls and menu items as Forms.<Name>.button1 (there
+  // is no `this` out there, and controls belong to their form).
   // In break mode they run in the selected frame, `this` included.
 
   function evaluate(line: string, frame = 0): void {
@@ -2128,6 +2130,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
               name: f.form.name,
               userConstructor: userConstructors.get(f.id) === true,
               handlers: [...f.handlers].map(([method, arity]) => ({ method, arity })),
+              objects: formObjects(f.doc),
             },
             true,
           ),
@@ -2205,7 +2208,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     };
   }
 
-  /** "Button1_Click() in Form1", for the error sheet. */
+  /** "button1_Click() in Form1", for the error sheet. */
   function whereStopped(p: RunPause): string {
     const frame = p.frames.find((f) => !f.library);
     if (!frame) return "the program";
@@ -2346,6 +2349,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         name: doc.form.name,
         userConstructor,
         handlers: [...forms.get(id)!.handlers].map(([method, arity]) => ({ method, arity })),
+        objects: formObjects(doc),
       });
     }
     const startup = project.project.startup;

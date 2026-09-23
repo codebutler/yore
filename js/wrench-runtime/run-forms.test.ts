@@ -18,16 +18,13 @@ function withButton(doc: FormDoc, id: string): FormDoc {
   return addControl(doc, "button", { rect: { x: 10, y: 10 }, id }).doc;
 }
 
-/** Form1 (Button1) and Form2 (Button2), with the code given. */
+/** Form1 and Form2, each with a control named button1 (names belong to
+ *  their form, M2), with the code given. */
 function project(code1: string, code2: string, module = ""): ProjectDoc {
   let p = blankProject();
   p = addForm(p, "f_2").project;
   p = replaceForm(p, "f_1", setCode(withButton(p.forms[0]!.doc, "c_1"), code1));
-  const two = addControl(p.forms[1]!.doc, "button", {
-    rect: { x: 10, y: 10 },
-    id: "c_2",
-    taken: ["Button1"],
-  });
+  const two = addControl(p.forms[1]!.doc, "button", { rect: { x: 10, y: 10 }, id: "c_2" });
   p = replaceForm(p, "f_2", setCode(two.doc, code2));
   if (module) p = setModuleCode(addModule(p, "m_1").project, "m_1", module);
   return p;
@@ -39,25 +36,25 @@ describe("forms in one run", () => {
       project(
         `class Form1 is Form {
   Form_Load() { System.print("load 1") }
-  Button1_Click() { Forms.Form2.show() }
+  button1_Click() { Forms.Form2.show() }
 }
 `,
         `class Form2 is Form {
   Form_Load() { System.print("load 2") }
   Form_Unload() { System.print("unload 2") }
-  Button2_Click() { this.hide() }
+  button1_Click() { this.hide() }
 }
 `,
       ),
     );
     expect(run.shown()).toEqual(["Form1"]);
-    await run.fire("Button1", "Click");
+    await run.fire("button1", "Click");
     expect(run.shown()).toEqual(["Form1", "Form2"]);
-    await run.fire("Button2", "Click");
+    await run.fire("Form2.button1", "Click");
     // Hidden, still loaded: showing again does not run Form_Load again.
     expect(run.shown()).toEqual(["Form1"]);
     expect(run.loaded()).toEqual(["Form1", "Form2"]);
-    await run.fire("Button1", "Click");
+    await run.fire("button1", "Click");
     expect(run.vm.interpret("Forms.Form2.close()")).resolves.toBe(0);
     await Bun.sleep(0);
     expect(run.loaded()).toEqual(["Form1"]);
@@ -70,7 +67,7 @@ describe("forms in one run", () => {
     const run = await startTestRun(
       project(
         `class Form1 is Form {
-  Button1_Click() {
+  button1_Click() {
     System.print([this.name, WrenchHost_.current_])
     Forms.Form2.show()
     System.print([name, WrenchHost_.current_])
@@ -83,7 +80,7 @@ describe("forms in one run", () => {
 `,
       ),
     );
-    await run.fire("Button1", "Click");
+    await run.fire("button1", "Click");
     expect(run.vm.output()).toBe("[Form1, f_1]\n[in Form2, f_2]\n[Form1, f_1]\n");
     run.vm.dispose();
   });
@@ -92,22 +89,23 @@ describe("forms in one run", () => {
     const run = await startTestRun(
       project(
         `class Form1 is Form {
-  Button1_Click() {
-    Button2.text = "set from Form1"
+  button1_Click() {
+    Forms.Form2.button1.text = "set from Form1"
     System.print(Forms.Form2.visible)
   }
 }
 `,
         `class Form2 is Form {
-  Form_Load() { Button2.text = "loaded" }
+  Form_Load() { button1.text = "loaded" }
 }
 `,
       ),
     );
     expect(run.loaded()).toEqual(["Form1"]);
-    await run.fire("Button1", "Click");
+    await run.fire("button1", "Click");
     expect(run.loaded()).toEqual(["Form1", "Form2"]);
-    expect(run.get("Button2", "text")).toBe("set from Form1");
+    expect(run.get("Form2.button1", "text")).toBe("set from Form1");
+    expect(run.get("Form1.button1", "text")).toBe("button1");
     expect(run.vm.output()).toBe("false\n");
     run.vm.dispose();
   });
@@ -116,7 +114,7 @@ describe("forms in one run", () => {
     const run = await startTestRun(
       project(
         `class Form1 is Form {
-  Button1_Click() {
+  button1_Click() {
     System.print("before")
     var answer = Forms.Form2.showDialog("hello")
     System.print("after: %(answer)")
@@ -124,18 +122,18 @@ describe("forms in one run", () => {
 }
 `,
         `class Form2 is Form {
-  Form_Load(arg) { Button2.text = arg }
-  Button2_Click() {
-    System.print("in dialog: " + Button2.text)
-    close(Button2.text + "!")
+  Form_Load(arg) { button1.text = arg }
+  button1_Click() {
+    System.print("in dialog: " + button1.text)
+    close(button1.text + "!")
   }
 }
 `,
       ),
     );
-    // The user clicks the dialog's button while Button1_Click waits in showDialog.
-    run.modal("Button2", "Click");
-    await run.fire("Button1", "Click");
+    // The user clicks the dialog's button while button1_Click waits in showDialog.
+    run.modal("Form2.button1", "Click");
+    await run.fire("button1", "Click");
     expect(run.vm.output()).toBe("before\nin dialog: hello\nafter: hello!\n");
     // A dialog unloads: the next showDialog loads it fresh.
     expect(run.loaded()).toEqual(["Form1"]);
@@ -147,7 +145,7 @@ describe("forms in one run", () => {
     const run = await startTestRun(
       project(
         `class Form1 is Form {
-  Button1_Click() {
+  button1_Click() {
     System.print(Forms.Form2.showDialog())
   }
 }
@@ -159,7 +157,7 @@ describe("forms in one run", () => {
       ),
     );
     run.modalClose("Form2");
-    await run.fire("Button1", "Click");
+    await run.fire("button1", "Click");
     expect(run.vm.output()).toBe("unload Unload\nnull\n");
     expect(run.loaded()).toEqual(["Form1"]);
     run.vm.dispose();
@@ -169,7 +167,7 @@ describe("forms in one run", () => {
     const run = await startTestRun(
       project(
         `class Form1 is Form {
-  Button1_Click() {
+  button1_Click() {
     Forms.Form2.load()
     Forms.Form2.showDialog()
   }
@@ -187,7 +185,7 @@ describe("forms in one run", () => {
 `,
       ),
     );
-    expect(await run.fire("Button1", "Click")).toBe(2);
+    expect(await run.fire("button1", "Click")).toBe(2);
     expect(
       run.vm
         .errors()
@@ -204,21 +202,21 @@ describe("forms in one run", () => {
   test("setting a control on another form loads it but raises nothing (M1.2)", async () => {
     let p = project(
       `class Form1 is Form {
-  Button1_Click() {
-    Text1.text = "x"
+  button1_Click() {
+    Forms.Form2.text1.text = "x"
     System.print("back in " + name)
   }
 }
 `,
       `class Form2 is Form {
-  Text1_Change() { System.print("change on " + name) }
+  text1_Change() { System.print("change on " + name) }
 }
 `,
     );
     const two = addControl(p.forms[1]!.doc, "textbox", { rect: { x: 10, y: 50 }, id: "c_t" });
     p = replaceForm(p, "f_2", two.doc);
     const run = await startTestRun(p);
-    await run.fire("Button1", "Click");
+    await run.fire("button1", "Click");
     expect(run.vm.output()).toBe("back in Form1\n");
     expect(run.loaded()).toEqual(["Form1", "Form2"]);
     run.vm.dispose();

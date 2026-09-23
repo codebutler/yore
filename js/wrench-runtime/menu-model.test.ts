@@ -51,66 +51,59 @@ describe("naming", () => {
     expect(textWord("status bar")).toBe("StatusBar");
     expect(textWord("1 notes.txt")).toBe("Item1NotesTxt");
     expect(textWord("…")).toBe("");
-    expect(suggestedMenuName("Open", "File")).toBe("FileOpen");
-    expect(suggestedMenuName("", null)).toBe("Item");
+    expect(suggestedMenuName("Open", "file")).toBe("fileOpen");
+    expect(suggestedMenuName("&File", null)).toBe("file");
+    expect(suggestedMenuName("", null)).toBe("item");
   });
 
   test("new items are named from their text and parent; separators have none", () => {
     const doc = fileMenu();
     expect(names(doc)).toEqual([
-      "File",
-      "FileNew",
-      "FileOpen",
-      "FileSaveAs",
-      "View",
-      "ViewStatusBar",
+      "file",
+      "fileNew",
+      "fileOpen",
+      "fileSaveAs",
+      "view",
+      "viewStatusBar",
     ]);
     expect(menuById(doc, "m_sep")).toMatchObject({ separator: true, name: "", text: "" });
   });
 
-  test("a taken name gets a number — controls, the form and other forms count", () => {
+  test("a taken name gets a number — the form's controls, items and code members count", () => {
     let doc = addControl(blankForm(), "button", { rect: { x: 0, y: 0 }, id: "c_1" }).doc;
-    doc = addMenuItem(doc, { parent: null, index: 0, text: "Button1" }).doc;
-    doc = addMenuItem(doc, { parent: null, index: 1, text: "Form1" }).doc;
-    doc = addMenuItem(doc, {
-      parent: null,
-      index: 2,
-      text: "Help",
-      elsewhere: new Map([["Help", "the module Help"]]),
-    }).doc;
-    expect(names(doc)).toEqual(["Button12", "Form12", "Help2"]);
+    doc = { ...doc, code: "class Form1 is Form {\n  help() {}\n}\n" };
+    doc = addMenuItem(doc, { parent: null, index: 0, text: "button1" }).doc;
+    doc = addMenuItem(doc, { parent: null, index: 1, text: "Help" }).doc;
+    doc = addMenuItem(doc, { parent: null, index: 2, text: "Help" }).doc;
+    expect(names(doc)).toEqual(["button12", "help2", "help3"]);
   });
 
-  test("a name the program already means something by is skipped", () => {
-    const doc = addMenuItem(blankForm(), { parent: null, index: 0, text: "Form" }).doc;
-    expect(names(doc)).toEqual(["Form2"]);
+  test("a name every form already answers is skipped", () => {
+    const doc = addMenuItem(blankForm(), { parent: null, index: 0, text: "Show" }).doc;
+    expect(names(doc)).toEqual(["show2"]);
   });
 
-  test("renaming validates project-wide", () => {
+  test("renaming validates on the form (names belong to it)", () => {
     const doc = fileMenu();
-    expect(() => setMenuProp(doc, "m_new", "name", "FileOpen")).toThrow(/menu item/);
-    expect(() => setMenuProp(doc, "m_new", "name", "lower")).toThrow(/capital/);
-    expect(() =>
-      setMenuProp(doc, "m_new", "name", "Other", {
-        elsewhere: new Map([["Other", "a control on Form2"]]),
-      }),
-    ).toThrow(/Form2/);
-    expect(menuById(setMenuProp(doc, "m_new", "name", "NewDoc"), "m_new")?.name).toBe("NewDoc");
+    expect(() => setMenuProp(doc, "m_new", "name", "fileOpen")).toThrow(/menu item/);
+    expect(() => setMenuProp(doc, "m_new", "name", "Upper")).toThrow(/lowercase/);
+    expect(() => setMenuProp(doc, "m_new", "name", "close")).toThrow(/every form/);
+    expect(() => setMenuProp(doc, "m_new", "name", "while")).toThrow(/reserves/);
+    expect(menuById(setMenuProp(doc, "m_new", "name", "newDoc"), "m_new")?.name).toBe("newDoc");
   });
 
   test("the name follows the text until the user renames it", () => {
     let doc = setMenuProp(fileMenu(), "m_open", "text", "Open Recent");
-    expect(menuById(doc, "m_open")).toMatchObject({ text: "Open Recent", name: "FileOpenRecent" });
-    doc = setMenuProp(doc, "m_open", "name", "Recent");
+    expect(menuById(doc, "m_open")).toMatchObject({ text: "Open Recent", name: "fileOpenRecent" });
+    doc = setMenuProp(doc, "m_open", "name", "recent");
     doc = setMenuProp(doc, "m_open", "text", "Recent Files");
-    expect(menuById(doc, "m_open")?.name).toBe("Recent");
+    expect(menuById(doc, "m_open")?.name).toBe("recent");
   });
 
-  test("project names include every form's menu items", () => {
+  test("menu items are not project names: they belong to their form", () => {
     let p = blankProject();
     p = replaceForm(p, "f_1", fileMenu());
-    expect(projectNames(p).get("FileSaveAs")).toBe("a menu item on Form1");
-    expect(projectNames(p, "f_1").has("FileSaveAs")).toBe(false);
+    expect(projectNames(p).has("fileSaveAs")).toBe(false);
   });
 });
 
@@ -126,7 +119,7 @@ describe("tree edits", () => {
 
   test("delete takes the submenu with it", () => {
     const doc = deleteMenuItems(fileMenu(), ["m_file"]);
-    expect(names(doc)).toEqual(["View", "ViewStatusBar"]);
+    expect(names(doc)).toEqual(["view", "viewStatusBar"]);
     expect(findMenu(doc.menus, "m_new")).toBeNull();
   });
 
@@ -232,13 +225,13 @@ describe("file format", () => {
     expect(byId.get("m_save")?.shortcut).toBe("Ctrl+S");
   });
 
-  test("a menu name used twice in a project is refused", () => {
+  test("a menu name used twice on a form is refused", () => {
     const doc = addControl(fileMenu(), "button", { rect: { x: 0, y: 0 }, id: "c_1" }).doc;
     const json = JSON.parse(serializeProject(replaceForm(blankProject(), "f_1", doc)));
-    json.forms[0].menus[1].name = "Button1";
-    expect(() => parseProject(JSON.stringify(json))).toThrow(/named "Button1"/);
+    json.forms[0].menus[1].name = "button1";
+    expect(() => parseProject(JSON.stringify(json))).toThrow(/named "button1"/);
     json.forms[0].menus[1].name = "bad name";
-    expect(() => parseProject(JSON.stringify(json))).toThrow(/not a valid name/);
+    expect(() => parseProject(JSON.stringify(json))).toThrow(/start with a lowercase letter/);
   });
 });
 

@@ -74,12 +74,12 @@ describe("valuesFor", () => {
   test("reads spec fields and props, null colours as blank", () => {
     const { values, mixed } = valuesFor(doc(), ["c_a"]);
     expect(values).toMatchObject({
-      name: "Button1",
+      name: "button1",
       left: 40,
       top: 60,
       width: 100,
       height: 30,
-      text: "Button1",
+      text: "button1",
       enabled: true,
       backColor: "",
       font: '{"family":"","size":14,"bold":false,"italic":false,"underline":false}',
@@ -98,7 +98,7 @@ describe("valuesFor", () => {
     const { values, mixed } = valuesFor(doc(), ["c_a", "c_c"]);
     expect([...mixed].sort()).toEqual(["left", "tabIndex", "text", "top"]);
     expect(values.enabled).toBe(true);
-    expect(values.text).toBe("Button1");
+    expect(values.text).toBe("button1");
   });
 });
 
@@ -110,8 +110,8 @@ describe("applyPropertyEdit", () => {
     expect(controlById(d, "c_a")?.x).toBe(55);
     d = applyPropertyEdit(d, ["c_a"], "width", 5);
     expect(controlById(d, "c_a")?.width).toBe(20); // registry minimum
-    d = applyPropertyEdit(d, ["c_a"], "name", "Go1");
-    expect(controlById(d, "c_a")?.name).toBe("Go1");
+    d = applyPropertyEdit(d, ["c_a"], "name", "go1");
+    expect(controlById(d, "c_a")?.name).toBe("go1");
     d = applyPropertyEdit(d, ["c_a"], "enabled", false);
     expect(controlById(d, "c_a")?.props.enabled).toBe(false);
     d = applyPropertyEdit(d, ["c_a"], "backColor", "#336699");
@@ -136,17 +136,18 @@ describe("applyPropertyEdit", () => {
     const d = applyPropertyEdit(doc(), ["c_a", "c_c"], "text", "Same");
     expect(controlById(d, "c_a")?.props.text).toBe("Same");
     expect(controlById(d, "c_c")?.props.text).toBe("Same");
-    expect(controlById(d, "c_b")?.props.text).toBe("Label1");
+    expect(controlById(d, "c_b")?.props.text).toBe("label1");
   });
 
   test("bad names, colours, enum values and read-only rows throw the message to show", () => {
-    expect(() => applyPropertyEdit(doc(), ["c_a"], "name", "label")).toThrow(/capital letter/);
-    expect(() => applyPropertyEdit(doc(), ["c_a"], "name", "Label1")).toThrow(/already a control/);
+    expect(() => applyPropertyEdit(doc(), ["c_a"], "name", "Label")).toThrow(/lowercase letter/);
+    expect(() => applyPropertyEdit(doc(), ["c_a"], "name", "label1")).toThrow(/already a control/);
     expect(() => applyPropertyEdit(doc(), ["c_a"], "backColor", "red")).toThrow(PropertyEditError);
     expect(() => applyPropertyEdit(doc(), ["c_b"], "alignment", "diagonal")).toThrow(/no option/);
     expect(applyPropertyEdit(doc(), [], "name", "Main").form.name).toBe("Main");
-    expect(() => applyPropertyEdit(doc(), [], "name", "Button1")).toThrow(/already a control/);
-    expect(() => applyPropertyEdit(doc(), ["c_a"], "name", "TextBox")).toThrow(/already a name/);
+    expect(() => applyPropertyEdit(doc(), [], "name", "button1")).toThrow(/capital letter/);
+    expect(() => applyPropertyEdit(doc(), [], "name", "TextBox")).toThrow(/already a name/);
+    expect(() => applyPropertyEdit(doc(), ["c_a"], "name", "show")).toThrow(/every form/);
     expect(() => applyPropertyEdit(doc(), ["c_a"], "left", "abc")).toThrow(/must be a number/);
     // An unknown key is a no-op, never a throw.
     const d = doc();
@@ -173,7 +174,7 @@ describe("applyPropertyEdit", () => {
 
   test("an unchanged edit keeps the document identity", () => {
     const d = doc();
-    expect(applyPropertyEdit(d, ["c_a"], "text", "Button1")).toBe(d);
+    expect(applyPropertyEdit(d, ["c_a"], "text", "button1")).toBe(d);
     expect(applyPropertyEdit(d, [], "width", 480)).toBe(d);
   });
 });
@@ -298,7 +299,7 @@ describe("Events rows (F11)", () => {
     d = addControl(d, "label", { rect: { x: 0, y: 40 }, id: "l1" }).doc;
     return setCode(
       d,
-      "class Form1 is Form {\n  digitClick(e) {\n  }\n  Button1_Click() {\n  }\n}\n",
+      "class Form1 is Form {\n  digitClick(e) {\n  }\n  button1_Click() {\n  }\n}\n",
     );
   }
 
@@ -310,7 +311,7 @@ describe("Events rows (F11)", () => {
     const options = (events.specs![0] as { options: { value: string; label: string }[] }).options;
     expect(options.map((o) => o.label)).toEqual([
       "(default)",
-      "Button1_Click",
+      "button1_Click",
       "digitClick",
       "New handler…",
     ]);

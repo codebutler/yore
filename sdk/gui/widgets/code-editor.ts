@@ -160,7 +160,7 @@ export class CodeEditor extends Widget {
   }
 
   /** The selected text when it is on one line, else the expression at the
-   *  caret ("Text1.text"); "" when there is none. For a Quick Watch. */
+   *  caret ("text1.text"); "" when there is none. For a Quick Watch. */
   expressionAtCaret(): string {
     if (this.lifecycle !== "mounted") return "";
     const result = this.#result({ type: "read-expression" });

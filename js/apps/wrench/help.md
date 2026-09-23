@@ -25,14 +25,14 @@ modules of code, and save the whole project as one `.wrench` file.
 - **Cut**, **Copy**, **Paste** and **Duplicate** (`Ctrl/⌘-X`, `C`, `V`, `D`)
   work on the selection. Paste works across projects: copy in one Wrench
   window, paste in another. A pasted control keeps its name when that name
-  is free, and takes the next number otherwise (`Button1` → `Button2`); a
+  is free, and takes the next number otherwise (`button1` → `button2`); a
   paste that would land exactly on its original is nudged down and right.
 - **Bring to Front** (`Ctrl/⌘-J`) and **Send to Back** (`Ctrl/⌘-K`) change
   which controls draw on top.
 - **Right-click** a control (or the form) for Cut, Copy, Paste, Duplicate,
   Delete, Bring to Front, Send to Back, the Format commands and Properties.
 - The status bar reads out the selection's name and geometry
-  (`Button1 — 40, 60 × 100 × 30`) or the form's size.
+  (`button1 — 40, 60 × 100 × 30`) or the form's size.
 
 ### Containers
 
@@ -163,8 +163,11 @@ selected control — or on the form itself when nothing is selected.
   back.
 - Setting a RadioButton's **Value** clears the others in its container (the
   form, or the GroupBox/PictureBox it sits in).
-- Names start with a capital letter and use letters, digits and underscores,
-  and each name must be unique; Wrench says why when it refuses one.
+- A control's (or menu item's) name starts with a lowercase letter and uses
+  letters, digits and underscores. It belongs to its form: it must be unique
+  on that form, and can't be one of the form's own members (`text`, `show`)
+  or a method your code declares on the form. Another form may use the same
+  name. Wrench says why when it refuses one.
 - **Group** puts the control in a named set that code gets back as a list:
   `this.group("digits")` (see [Shared handlers and groups](#shared-handlers-and-groups)).
 - Under the properties, **Events** lists the control's events. Each says
@@ -184,8 +187,8 @@ you are editing text. **Revert to ▸** in the title menu goes back to an
 earlier saved version, as one undoable step.
 
 **History** (the clock button, or History in the title menu) opens the
-History panel next to Properties. Every step has a name — "Add Button1",
-"Move 3 controls", "Caption → OK", "Rename Button1 → OK", "Align Lefts" —
+History panel next to Properties. Every step has a name — "Add button1",
+"Move 3 controls", "Caption → OK", "Rename button1 → OK", "Align Lefts" —
 and clicking one jumps there; saved versions are listed above them. The
 panel follows the tab in front: a Code tab shows its typing steps, a
 designer its form's steps (each form keeps its own history).
@@ -219,46 +222,47 @@ Options apply to every Wrench window.
 
 ## Controls
 
-- **Label** — static text (`Label1`, `Label2`, …).
+- **Label** — static text (`label1`, `label2`, …).
 - **TextBox** — a text field; MultiLine, PasswordChar, Locked, MaxLength
-  and Alignment (`Text1`, …).
+  and Alignment (`text1`, …).
 - **PictureBox** — a picture, a drawing surface and a container
-  (`Picture1`, …). See *Drawing* below.
+  (`picture1`, …). See *Drawing* below.
 - **GroupBox** — a captioned frame that holds related controls (VB's Frame;
-  `Group1`, …).
-- **Button** — a push button (`Button1`, `Button2`, …).
-- **CheckBox** — an on/off option (`Check1`, …).
-- **RadioButton** — one of a set of choices (VB's OptionButton; `Radio1`, …).
+  `group1`, …).
+- **Button** — a push button (`button1`, `button2`, …).
+- **CheckBox** — an on/off option (`check1`, …).
+- **RadioButton** — one of a set of choices (VB's OptionButton; `radio1`, …).
   The RadioButtons in one container are one set.
-- **ComboBox** — a drop-down list (`Combo1`, …).
-- **ListBox** — a list of items (`List1`, …).
+- **ComboBox** — a drop-down list (`combo1`, …).
+- **ListBox** — a list of items (`list1`, …).
 - **HSlider** — a horizontal slider with Min, Max and Value (VB's
-  HScrollBar; `HSlider1`, …).
-- **VSlider** — the same slider standing up (VB's VScrollBar; `VSlider1`,
+  HScrollBar; `hSlider1`, …).
+- **VSlider** — the same slider standing up (VB's VScrollBar; `vSlider1`,
   …). Min is at the bottom and Max at the top, like a volume fader; the
   Up and Right arrow keys raise the value.
-- **Image** — a picture from a file (`Image1`, …); **Stretch** fills the
+- **Image** — a picture from a file (`image1`, …); **Stretch** fills the
   control instead of fitting inside it.
-- **ProgressBar** — a bar from Min to Max (`Progress1`, …).
+- **ProgressBar** — a bar from Min to Max (`progress1`, …).
 - **DirList** — the folders from `/` down to **Path**, and the folders
-  inside it (VB's DirListBox; `Dir1`, …). Double-click a folder to open it:
+  inside it (VB's DirListBox; `dir1`, …). Double-click a folder to open it:
   **Path** changes and **Change** runs.
 - **FileList** — the files in **Path** that match **Pattern** (`*.txt;*.md`;
-  `*.*` is everything), by name (VB's FileListBox; `File1`, …). `selected`
+  `*.*` is everything), by name (VB's FileListBox; `file1`, …). `selected`
   is the selected file's name (`null` when none) and `items` the list. A
-  classic pair: `Dir1_Change() { File1.path = Dir1.path }`.
+  classic pair: `dir1_Change() { file1.path = dir1.path }`.
 - **Shape** — a rectangle, square, oval, circle, rounded rectangle or
   rounded square, with FillStyle (Transparent or Solid), FillColor,
-  BorderColor, BorderStyle and BorderWidth (`Shape1`, …).
+  BorderColor, BorderStyle and BorderWidth (`shape1`, …).
 - **Line** — a line across its rectangle: horizontal, vertical, or either
-  diagonal (**Direction**), with BorderColor and BorderWidth (`Line1`, …).
+  diagonal (**Direction**), with BorderColor and BorderWidth (`line1`, …).
 - **Row** and **Column** — boxes that lay their controls out in a line (see
-  *Rows and columns*; `Row1`, `Column1`, …).
+  *Rows and columns*; `row1`, `column1`, …).
 
 Shape and Line only draw: they have no events and never take the focus.
 
-Controls are named automatically. Names start with a capital letter because
-that is how code will reach them later (`Button1_Click`).
+Controls are named automatically, starting with a lowercase letter: a
+control is a member of its form, so the form's code reaches it as
+`button1` and its handler is `button1_Click`.
 
 ## Toolbar
 
@@ -280,8 +284,8 @@ Each form has one Wren text, shown in the **Form1 [Code]** tab:
 
 ```wren
 class Form1 is Form {
-  HelloButton_Click() {
-    Greeting.text = "Hello, " + NameText.text
+  helloButton_Click() {
+    greeting.text = "Hello, " + nameText.text
     Dialog.alert("Hello!")
   }
 }
@@ -292,8 +296,8 @@ class Form1 is Form {
   A handler is a method named `Control_Event` on the form's class; the form's
   own events are `Form_Load`, `Form_Unload`, `Form_Resize`, `Form_Click`,
   `Form_KeyDown` and friends.
-- **Every event is one object.** A handler may take it — `Text1_KeyDown(e)`
-  — or leave it out, `Button1_Click()`. `e.sender` is the control (or form)
+- **Every event is one object.** A handler may take it — `text1_KeyDown(e)`
+  — or leave it out, `button1_Click()`. `e.sender` is the control (or form)
   it happened to and `e.type` its name (`"Click"`). Key events are a
   **KeyEvent**: `e.key` (`"Enter"`, `"a"`, `"ArrowUp"`), `e.repeat`, and
   `e.shift`, `e.ctrl`, `e.alt`, `e.meta` as true/false. Mouse events are a
@@ -319,10 +323,10 @@ class Form1 is Form {
 - Controls also have `GotFocus`/`LostFocus`, `MouseMove`/`MouseUp`/`KeyUp`,
   and (where it means something) `DblClick`.
 - **Events come from the user.** Setting a property from code raises
-  nothing: `Text1.text = "x"` does not run `Text1_Change`, and
-  `List1.selectedIndex = 2` does not run `List1_Click`. Code that fills a
+  nothing: `text1.text = "x"` does not run `text1_Change`, and
+  `list1.selectedIndex = 2` does not run `list1_Click`. Code that fills a
   form never trips its own handlers; if it should do what a handler does,
-  call the handler (`this.Text1_Change()`).
+  call the handler (`this.text1_Change()`).
 - The two dropdowns above the code are **Object** and **Procedure**. They
   follow the caret; choosing an event jumps to its handler (creating it). A
   mark shows which events already have one. **(General)** lists every other
@@ -345,22 +349,22 @@ class Form1 is Form {
 - **Add Procedure** (the + button) adds a method, getter, setter or static
   method to the form's class.
 - A method with a handler's name that no control or event matches (a typo,
-  `Buton1_Click`, or a control renamed since) is marked with a warning: it
+  `buton1_Click`, or a control renamed since) is marked with a warning: it
   would never run.
-- Controls are objects named after them: `Text1.text`, `Check1.value`,
-  `HSlider1.value`. Every property in the Properties window is readable and
+- Controls are objects named after them: `text1.text`, `check1.value`,
+  `hSlider1.value`. Every property in the Properties window is readable and
   writable from code. **`text`** is what a control shows — a Button's face,
   a Label, a TextBox's contents, a GroupBox's title, the form's title. The
   Font row is one **`font`**, a [Font](help://wren:desktop:Font) value:
-  `Title.font = Title.font.withSize(24).withBold(true)`. **`tag`** holds any
+  `title.font = title.font.withSize(24).withBold(true)`. **`tag`** holds any
   value you like (a Map, a number, an object). `this` is the running form
   (`this.text = "Hi"`, `this.close()`).
-- Methods: `Text1.setFocus()`, `Button1.move(left, top)` (or with width and
-  height), `Button1.bringToFront()` and `sendToBack()`.
-- **Lists.** A ListBox or ComboBox's `items` is a live list: `List1.items.add("x")`,
+- Methods: `text1.setFocus()`, `button1.move(left, top)` (or with width and
+  height), `button1.bringToFront()` and `sendToBack()`.
+- **Lists.** A ListBox or ComboBox's `items` is a live list: `list1.items.add("x")`,
   `insert(index, text)`, `removeAt(index)`, `clear()`, `count`, `items[i]`,
-  `indexOf(text)`, and `for (item in List1.items)`. Assign a whole list with
-  `List1.items = ["a", "b"]`. `selectedIndex` is the selected row's index
+  `indexOf(text)`, and `for (item in list1.items)`. Assign a whole list with
+  `list1.items = ["a", "b"]`. `selectedIndex` is the selected row's index
   and `selected` its text — both **`null`** when nothing is selected.
 - **Dialogs** are the desktop's [Dialog](help://wren:desktop:Dialog), shown
   as sheets on the running form: `Dialog.alert(text)`, `Dialog.confirm(text)`
@@ -384,12 +388,13 @@ class Form1 is Form {
   `Screen.height` are the desktop's size. `Color.red`, `Color.rgb(255, 128,
   0)` and `Color.theme` are values for colour properties; `Align.center` for
   Alignment.
-- **Calling your own handler** from code needs `this.`:
-  `this.StartButton_Click()`. A capitalised bare name means a variable in
-  Wren, so `StartButton_Click()` alone does not compile.
-- Typing `Text1.` lists that control's properties and methods, with a line
+- **Calling your own handler** from code is an ordinary call:
+  `startButton_Click()` (or `this.startButton_Click()`). The form's own
+  handlers start with a capital (`Form_Load`), and a capitalised bare name
+  means a variable in Wren, so those need `this.`: `this.Form_Load()`.
+- Typing `text1.` lists that control's properties and methods, with a line
   of help beside the one highlighted; `this.` lists the form's and your own
-  methods; the start of a handler name (`Button1_K`) offers the events.
+  methods; the start of a handler name (`button1_K`) offers the events.
   Mistakes are marked as you type.
 - **Bookmarks**: the bookmark buttons above the code toggle one on the
   caret's line, jump to the next or previous (wrapping around), and clear
@@ -404,13 +409,13 @@ handler does, so `e.sender` says which control:
 
 ```wren
 digitClick(e) {
-  Display.text = Display.text + e.sender.text
+  display.text = display.text + e.sender.text
 }
 ```
 
 - Drag and drop events give a **DragEvent**, which is an Event too
   (`e.data`, `e.accept()`, `e.paths` …): a shared `anyDrop(e)` or
-  `List2.onDrop {|e| … }` works like a `List2_Drop(e)` handler.
+  `list2.onDrop {|e| … }` works like a `list2_Drop(e)` handler.
 - Controls without a pick keep their default `Name_Event` handler.
 - **Group** (a property) collects controls into a list:
   `this.group("digits")` is every control on the form whose Group is
@@ -430,7 +435,7 @@ Form_Load() {
     b.move(10 + i * 30, 50, 28, 28)
     b.text = (i + 1).toString
     b.group = "keys"
-    b.onClick {|e| Display.text = Display.text + e.sender.text }
+    b.onClick {|e| display.text = display.text + e.sender.text }
     this.add(b)
   }
 }
@@ -451,9 +456,9 @@ Form_Load() {
   in a variable, a List or a Group.
 - Controls made in code go away when their form is closed (unloaded).
 - **Insert File** (the page button) types a file's text in at the caret.
-- Renaming a control renames its handlers (`Button1_Click` becomes
-  `Go_Click`); renaming the form renames its class. Other uses of the old
-  name in your code are marked, not rewritten.
+- Renaming a control renames its handlers on its form (`button1_Click`
+  becomes `go_Click`); renaming the form renames its class. Other uses of the
+  old name in your code are marked, not rewritten.
 - Undo in the Code tab undoes your typing; in the designer it undoes form
   edits.
 
@@ -474,9 +479,9 @@ file.
   Properties and Outline work on the form you last had in front.
 - **Renaming** a form renames its class line; renaming a module renames its
   class (`class Module1` becomes `class Store`). A project is compiled as one
-  piece of Wren, so every form, control and module name is used once in the
-  whole project: two forms can't both have a `Button1` (a new control takes
-  the next free number).
+  piece of Wren, so every form and module name is used once in the whole
+  project. Controls and menu items belong to their form: two forms can each
+  have a `button1`.
 - **Removing** a form or module asks first, and can't be undone. A project
   keeps at least one form.
 - **Project Properties…** sets the project's **Name** (what `Program.title`
@@ -492,7 +497,7 @@ file.
 
 ```wren
 class Book is Form {
-  AddButton_Click() {
+  addButton_Click() {
     var blank = {"name": "", "phone": "", "email": ""}
     // Opens Card as a dialog and waits for its answer.
     var contact = Forms.Card.showDialog({"contact": blank, "title": "New Contact"})
@@ -501,9 +506,9 @@ class Book is Form {
 }
 
 class Card is Form {
-  Form_Load(arg) { NameText.text = arg["contact"]["name"] }
-  OkButton_Click() { close({"name": NameText.text}) }
-  CancelButton_Click() { close() }
+  Form_Load(arg) { nameText.text = arg["contact"]["name"] }
+  okButton_Click() { close({"name": nameText.text}) }
+  cancelButton_Click() { close() }
 }
 ```
 
@@ -523,9 +528,24 @@ class Card is Form {
   `hide()`; `showDialog()` on a form that is already loaded is an error.
 - Using any control or property of a form that isn't loaded loads it first,
   `Form_Load` included, as VB does.
-- Controls are reached by name from anywhere: `Text1` is the same control in
-  every form's code and every module. `this` is the form whose code is
+- A control belongs to its form. Inside that form's code it is a member of
+  the form: `nameText.text`, or `this.nameText.text`. Anywhere else — another
+  form, a module, the Immediate window — it is `Forms.<Name>.<control>`:
+  `Forms.Card.nameText.text = "Ada"`. `this` is the form whose code is
   running.
+
+  ```wren
+  class Main is Form {
+    saveButton_Click() {
+      status.text = "Saved"                    // this form's control
+      Forms.Log.entries.items.add("saved")     // another form's
+    }
+  }
+  ```
+
+- A name no control, menu item or member of the form answers (a typo, or a
+  control renamed since) is marked with a warning as you type; it fails when
+  the line runs.
 - A module's classes (`class Contacts`, with `static` methods) are shared by
   every form. The whole project compiles together, so any file can use a
   class declared in another.
@@ -545,7 +565,7 @@ button, or **Menu Editor** in the title's menu):
 - The grid below sets the selected item's **Text**, **(Name)**, **Checked**,
   **Enabled**, **Visible**, **Shortcut** (`Ctrl+S`, `Ctrl+Shift+Z`, `Alt+X`,
   `F5` — Ctrl means ⌘ on a Mac), **Handler** and **Tag**.
-- A new item's name follows its text — "Open" under File is `FileOpen` —
+- A new item's name follows its text — "Open" under File is `fileOpen` —
   until you rename it.
 
 Every change is one step in **History**, so Undo takes it back. The Outline
@@ -559,9 +579,9 @@ title to see the menu; click an item to open its handler in the code.
 An item's Click handler is `<Name>_Click(e)`; `e.sender` is the item:
 
 ```wren
-ViewWordCount_Click(e) {
+viewWordCount_Click(e) {
   e.sender.checked = !e.sender.checked
-  Count.visible = e.sender.checked
+  count.visible = e.sender.checked
 }
 ```
 
@@ -570,7 +590,7 @@ serves them all — `e.sender.tag` tells them apart. An item can also take a
 function, which runs after its handler:
 
 ```wren
-FileExit.onClick {|e| this.close() }
+fileExit.onClick {|e| this.close() }
 ```
 
 Code can set `text`, `checked`, `enabled`, `visible`, `shortcut` and `tag`;
@@ -612,18 +632,21 @@ right-click.
   just that handler (Output says "Ended (not responding)") and the form keeps
   running; **Wait** gives it more time.
 - `System.print` writes to the **Immediate** window. Its command line runs a
-  line of Wren inside the running program, between events: `Text1.text =
-  "hi"` changes the live form, and a bare expression (`List1.listCount`)
-  prints its value. It runs at the program's top level: `this` means
-  nothing there, so reach a form as `Forms.Form1` or a control by name.
+  line of Wren inside the running program, between events:
+  `Forms.Form1.text1.text = "hi"` changes the live form, and a bare
+  expression (`Forms.Form1.list1.items.count`) prints its value. It runs at
+  the program's top level: `this` means nothing there, so reach a form as
+  `Forms.Form1` and its controls through it. In break mode it runs in the
+  stopped method, where the form's controls are members again.
 - The **Output** panel logs each run. A run-time error stops the program on
   the line that failed and asks **End**, **Debug** or **Continue**: Debug
   is break mode on that line (see Debugging), Continue lets the error end
   the handler and keeps the program running, End ends it. The error shows
   in Output with its line (click it to jump).
-- **Watches**: add a Wren expression (`Text1.text.count`) and it is
-  re-read after every event while the program runs, and at every stop in
-  break mode. A mistake shows `<error>`.
+- **Watches**: add a Wren expression (`Forms.Form1.text1.text.count`) and
+  it is re-read after every event while the program runs, and at every stop
+  in break mode (where the stopped form's controls are members: `text1`). A
+  mistake shows `<error>`.
 - **Edit and Continue.** While a program runs, the form and its controls
   are locked, but the code is not: change a handler and the next event runs
   the new code. The running form keeps its state — what you typed into it,
@@ -680,13 +703,13 @@ right-click.
   (the prelude's and Wren's own code show as one `[Library code]` row);
   pick one to see its line and its variables in Locals.
 - **Looking at values.** Rest the pointer on a name in the code (`title`,
-  `Text1.text`, `_count`) to see its value; **Quick Watch** (Shift+F9)
+  `text1.text`, `_count`) to see its value; **Quick Watch** (Shift+F9)
   shows the expression at the caret with its fields, and **Add Watch**
   (Enter) keeps it in Watches. The Immediate window runs lines in the
   stopped procedure: `count = 0` changes its variable.
 - **Evaluating runs code.** A data tip, Quick Watch, a watch or an
   Immediate line that calls a method or reads a property really calls it —
-  `Text1.text` asks the form, and `list.removeAt(0)` removes an item. Code
+  `text1.text` asks the form, and `list.removeAt(0)` removes an item. Code
   that never returns is stopped after a few million steps.
 - **Editing in break mode.** Edit the code while stopped and it applies the
   same way it does while running: the stopped procedure goes on with the
@@ -705,16 +728,16 @@ too). A drag carries **data**: the dragged control itself, unless its
 `DragStart` puts something else in `e.data`.
 
 ```wren
-Fruit_DragStart(e) {
-  if (Fruit.selected == null) return e.preventDefault()
-  e.data = Fruit.selected
+fruit_DragStart(e) {
+  if (fruit.selected == null) return e.preventDefault()
+  e.data = fruit.selected
 }
-Basket_DragOver(e) {
+basket_DragOver(e) {
   if (e.data is String) e.accept()
 }
-Basket_Drop(e) { Basket.items.add(e.data) }
-Fruit_DragEnd(e) {
-  if (e.dropped) Fruit.items.removeAt(Fruit.selectedIndex)
+basket_Drop(e) { basket.items.add(e.data) }
+fruit_DragEnd(e) {
+  if (e.dropped) fruit.items.removeAt(fruit.selectedIndex)
 }
 ```
 
@@ -816,7 +839,7 @@ note to drag around the form, and a list of dropped files.
 
 ## Where to look things up
 
-Typing `Text1.` lists what code can use there, with a line of help, and
+Typing `text1.` lists what code can use there, with a line of help, and
 hovering a name in the code describes it (see Code). The Outline lists
 your own classes and methods.
 
@@ -841,7 +864,7 @@ A PictureBox draws what code tells it to, VB6-style:
   pen is **ForeColor**. **DrawWidth** is the pen's width.
 - What you draw stays until `cls()`. The **Paint** event runs when the box
   first appears, when it is resized, and when code calls `refresh()` — the
-  place to redraw from scratch. `Timer.every(50) { Picture1.refresh() }`
+  place to redraw from scratch. `Timer.every(50) { picture1.refresh() }`
   animates it.
 - What one handler draws appears together when the handler finishes (or
   pauses in `Time.sleep`), so a repaint never flickers.
@@ -969,11 +992,12 @@ is saved.
   - *Different properties of one control* both stick.
   - *The same property* — one value wins, the same one on both screens.
   - *Two renames of one control* — one name wins, and its handlers
-    (`Cancel_Click`) come out clean.
+    (`cancel_Click`) come out clean.
   - *A container deleted while someone adds to it* — the delete wins; a
     control the other person put in it lands on the form where it was.
-  - *Two new controls taking the same name* — the host keeps one and
-    renames the other (`Button2`).
+  - *Two new controls taking the same name on one form* — the host keeps
+    one and renames the other (`button2`). On two different forms, both
+    keep it: names belong to their form.
   - *Typing in the same procedure* — both people's typing is kept, letter
     by letter. Check the result: the live compile check marks anything
     that no longer makes sense.

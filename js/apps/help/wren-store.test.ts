@@ -115,8 +115,8 @@ describe("Wren section", () => {
   test("Wrench events are documented with their event object", async () => {
     const button = await loadMarkdown("wren:model:wrench:Button", apps, emptyIndex, wren);
     expect(button).toContain("## Events");
-    expect(button).toContain("`Button1_KeyDown(e)`");
-    expect(button).toContain("`Button1_MouseDown(e)`");
+    expect(button).toContain("`button1_KeyDown(e)`");
+    expect(button).toContain("`button1_MouseDown(e)`");
     expect(button).toContain("| `Button.new()` |");
     expect(button).toContain("| Property | Description |");
     const key = await loadMarkdown("wren:model:wrench:KeyEvent", apps, emptyIndex, wren);

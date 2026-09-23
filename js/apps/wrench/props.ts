@@ -451,7 +451,7 @@ export function applyPropertyEdit(
   for (const control of controls) {
     switch (key) {
       case "name":
-        out = renameControl(out, control.id, String(next), reserved, elsewhere);
+        out = renameControl(out, control.id, String(next));
         break;
       case "left":
         out = resizeControl(out, control.id, { ...control, x: Number(next) });

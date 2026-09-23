@@ -1,97 +1,109 @@
-// The samples gallery ("New From Template…") — pure data. Each entry is a
-// committed project under samples/, compiled and exercised by
-// samples.test.ts and run in the browser by scripts/e2e/wrench-samples-smoke.mjs.
+// What the New Project dialog offers — pure data. The New tab's templates,
+// then the Examples tab's samples: each sample is a committed project under
+// samples/, compiled and exercised by samples.test.ts and run in the browser
+// by scripts/e2e/wrench-samples-smoke.mjs. Opening either kind makes a new
+// draft; the shipped file is only ever read.
+
+export interface TemplateEntry {
+  readonly id: string;
+  readonly title: string;
+  /** One line, shown under the grid while the tile is selected. */
+  readonly description: string;
+  /** An ICON_ASSETS name, used by no other entry. */
+  readonly icon: string;
+}
 
 export interface SampleEntry {
   /** File under samples/. */
   readonly file: string;
   readonly title: string;
+  /** One line, shown under the grid while the tile is selected. */
   readonly description: string;
+  /** An ICON_ASSETS name, used by no other entry. */
   readonly icon: string;
 }
+
+/** The New tab. Only what exists: a blank project (one empty Form1). */
+export const TEMPLATES: readonly TemplateEntry[] = [
+  {
+    id: "blank",
+    title: "Blank Project",
+    description: "One empty form, ready for controls and code.",
+    icon: "plus-box",
+  },
+];
 
 export const SAMPLES: readonly SampleEntry[] = [
   {
     file: "hello.wrench",
     title: "Hello",
-    description:
-      "A TextBox, a Button and a Label: type a name, click, get a greeting and a Dialog.alert.",
+    description: "Type a name, click the button, get a greeting and an alert.",
     icon: "message",
   },
   {
     file: "bill-splitter.wrench",
     title: "Bill Splitter",
-    description:
-      "Who owes what: people, shared and uneven items, tax and tip, split to the cent in a Bill module; Rows and Columns, Dialog.saveFile/openFile and the clipboard.",
+    description: "Split a bill to the cent — shared items, tax and tip, saved to a file.",
     icon: "calculator",
   },
   {
     file: "stopwatch.wrench",
     title: "Stopwatch",
-    description: "Timer.every ticks a display; Start/Stop and Reset buttons, with access keys.",
-    icon: "clock",
+    description: "Timer.every ticks a display; Start/Stop and Reset with access keys.",
+    icon: "alarm-clock",
   },
   {
     file: "reaction-test.wrench",
     title: "Reaction Test",
-    description:
-      "Key and mouse events with arguments: wait for green, then click or press Space as fast as you can.",
+    description: "Wait for green, then click or press Space as fast as you can.",
     icon: "target",
   },
   {
     file: "countdown.wrench",
     title: "Countdown",
-    description:
-      "Dialog.prompt asks for seconds, Timer.every counts down, and Dialog.show asks whether to go again.",
+    description: "Ask for seconds, count them down, then ask whether to go again.",
     icon: "bomb",
   },
   {
     file: "print-demo.wrench",
     title: "Print Demo",
-    description:
-      "this.printForm() prints the form as it looks; a PrintDocument sent with Printer.print is the list on two pages.",
+    description: "Print the form as it looks, or a two-page list through the Printer.",
     icon: "printer",
   },
   {
     file: "address-book.wrench",
     title: "Address Book",
-    description:
-      "Two forms and a module: a list of contacts, a card to edit one (shown modally), saved in Documents.",
-    icon: "book",
+    description: "Two forms and a module: a contact list and a modal card to edit one.",
+    icon: "contact",
   },
   {
     file: "analog-clock.wrench",
     title: "Analog Clock",
-    description:
-      "A PictureBox's Paint event draws the face and hands; a Timer refreshes it every second.",
+    description: "A PictureBox's Paint event draws the face; a Timer moves the hands.",
     icon: "clock",
   },
   {
     file: "tic-tac-toe.wrench",
     title: "Tic-Tac-Toe",
-    description:
-      "Lines draw the grid inside a PictureBox board; nine Labels are the cells; a Shape frames the result.",
+    description: "Lines draw the board, nine Labels are the cells, a Shape marks the win.",
     icon: "grid-2x2",
   },
   {
     file: "resizable-notes.wrench",
     title: "Resizable Notes",
-    description:
-      "Resize the window: a Row toolbar stretches, anchored notes grow, a Column keeps to the right edge, Form_Resize reports the size, and the title's menu (File, View) and a right-click Edit menu drive it.",
-    icon: "expand",
+    description: "Anchors, a Row and a Column keep the layout right as the window resizes.",
+    icon: "note",
   },
   {
     file: "minesweeper.wrench",
     title: "Minesweeper",
-    description:
-      "The board is made at run time — Button.new() per square, each with its own onClick closure; three level buttons share one handler and form a Group.",
+    description: "The board is built at run time: one Button.new() per square.",
     icon: "flag",
   },
   {
     file: "drag-and-drop.wrench",
     title: "Drag and Drop",
-    description:
-      "Drag fruit between two lists (DragOver lights the target), drag a note across the form, and drop files from Filer to list their paths.",
+    description: "Drag fruit between lists, a note across the form, files in from Filer.",
     icon: "square-dashed-cursor",
   },
 ];

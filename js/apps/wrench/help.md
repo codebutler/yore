@@ -213,8 +213,9 @@ toolbar.
 ## Options
 
 **Options** (the gear on the toolbar, or the title menu) sets the grid size,
-whether its dots are shown, and whether controls snap to it; **Reset Layout**
-puts the panels back. Options apply to every Wrench window.
+whether its dots are shown, whether controls snap to it, and whether the New
+Project dialog opens at startup; **Reset Layout** puts the panels back.
+Options apply to every Wrench window.
 
 ## Controls
 
@@ -261,7 +262,8 @@ that is how code will reach them later (`Button1_Click`).
 
 ## Toolbar
 
-Wrench has no menu bar. The first toolbar row starts with **Start** (F5),
+Wrench has no menu bar. The first toolbar row starts with **New Project…**,
+then **Start** (F5),
 **End**, **Restart** (Shift+F5), **Apply Code Changes** and **Make App…**, the debugger's
 **Break**, **Step Into**, **Step Over**, **Step Out**, **Toggle Breakpoint** and
 **Quick Watch**, then **View Code** (F7) and **View
@@ -871,9 +873,32 @@ last form closes.
   **End** or **Continue** (no Debug). A project that doesn't compile says why
   and doesn't open.
 
+## New Project
+
+The **New Project** dialog opens when Wrench starts with no drafts to bring
+back, from **New…** in the title menu, and from the **New Project…** button at
+the left of the toolbar. Its tabs:
+
+- **New** — **Blank Project**: one empty form.
+- **Examples** — the samples below, each a working program to run, read and
+  change. Opening one makes a new draft that starts as a copy; the sample
+  itself never changes.
+- **Existing** — browse for a saved project. Double-click a folder to go into
+  it (the arrow goes up), a project to open it.
+- **Recent** — projects you opened or saved lately.
+
+Double-click a tile, or pick one and press **Open** or Enter; the arrow keys
+move between tiles. The line under the grid says what the selected tile is.
+**Help** opens this page.
+
+**Show this dialog at startup** (also in **Options**) decides whether a
+plain launch asks at all; off, Wrench opens a blank project straight away.
+Cancel at startup opens a blank project too — Wrench never starts with no
+window.
+
 ## Samples
 
-Title menu ▸ **New From Template…** opens a sample as a new project:
+The **Examples** tab opens a sample as a new project:
 **Hello** (a greeting and a Dialog), **Bill Splitter** (people, line items
 and shared items, tax and tip, split to the cent; saved and opened with
 `Dialog.saveFile`/`openFile`), **Stopwatch** (`Timer.every`; Enter and
@@ -903,13 +928,14 @@ board is Buttons made in code with `Button.new()`, each with its own
 
 ## Files
 
-- Make a new project from the desktop **New** menu, **New** in the title
-  menu, or by launching Wrench from the Start menu.
+- Make a new project from the desktop **New** menu, the **New Project**
+  dialog (**New…** in the title menu, the toolbar, or launching Wrench from
+  the Start menu).
 - New projects start as drafts and keep themselves around across reloads;
   rename a draft (or pick Save from the title menu) to file it under
   `Documents/Wrench`.
 - The title menu (click the filename in the title bar) is Wrench's only
-  menu: New, Open, Save, rename, recent files, Revert, Debug, Format, View,
+  menu: New…, Open, Save, rename, recent files, Revert, Debug, Format, View,
   Options, Print… and Print Setup…. Edits save automatically.
 
 ## Working together (YoreLink)

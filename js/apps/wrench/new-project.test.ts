@@ -1,0 +1,43 @@
+import { expect, test } from "bun:test";
+import { ICON_ASSETS } from "../../../sdk/platform/renderer/icon-assets.ts";
+import { SAMPLES, TEMPLATES } from "./sample-catalog.ts";
+import { existingStartFolder, parentFolder, recentRows } from "./new-project.ts";
+
+test("recentRows keeps paths once, newest first, and splits name from folder", () => {
+  expect(
+    recentRows([
+      "/Home/Documents/Bills.wrench",
+      "/Home/Documents/Bills.wrench",
+      42,
+      "relative.wrench",
+      "/Top.wrench",
+    ]),
+  ).toEqual([
+    { path: "/Home/Documents/Bills.wrench", name: "Bills", folder: "/Home/Documents" },
+    { path: "/Top.wrench", name: "Top", folder: "/" },
+  ]);
+  expect(recentRows(null)).toEqual([]);
+  expect(recentRows("nope")).toEqual([]);
+});
+
+test("Existing starts beside the newest recent, else in Documents", () => {
+  expect(existingStartFolder([])).toBe("/Home/Documents");
+  expect(existingStartFolder(recentRows(["/Home/Projects/A.wrench"]))).toBe("/Home/Projects");
+});
+
+test("parentFolder climbs to the root and stops", () => {
+  expect(parentFolder("/Home/Documents")).toBe("/Home");
+  expect(parentFolder("/Home")).toBe("/");
+  expect(parentFolder("/")).toBeNull();
+});
+
+test("every New Project tile has its own real icon and a one-line description", () => {
+  const entries = [...TEMPLATES, ...SAMPLES];
+  const icons = entries.map((e) => e.icon);
+  expect(new Set(icons).size).toBe(icons.length);
+  for (const entry of entries) {
+    expect(Object.keys(ICON_ASSETS)).toContain(entry.icon);
+    expect(entry.description).not.toContain("\n");
+    expect(entry.description.length).toBeLessThanOrEqual(80);
+  }
+});

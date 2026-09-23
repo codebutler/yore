@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { addControl, blankForm, controlById, setCode, type FormDoc } from "../../wrench-runtime/form-model.ts";
+import {
+  addControl,
+  blankForm,
+  controlById,
+  setCode,
+  type FormDoc,
+} from "../../wrench-runtime/form-model.ts";
 import {
   FORM_PROPS,
   NEW_HANDLER,

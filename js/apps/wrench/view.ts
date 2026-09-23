@@ -87,7 +87,7 @@ import { CONTROL_TYPES, controlType } from "../../wrench-runtime/controls/regist
 import { FORM_MIN, GRID, controlById, type OutlineEntry } from "../../wrench-runtime/form-model.ts";
 import { formFrameLook } from "../../wrench-runtime/form-chrome.ts";
 import { wrenchKeyCommand, type WrenchDesignItem, type WrenchStore } from "./store.ts";
-import { NEW_HANDLER, eventOfKey, specsFor } from "./props.ts";
+import { NEW_HANDLER, eventOfKey } from "./props.ts";
 import {
   buildCodeView,
   type CodeCollaboration,

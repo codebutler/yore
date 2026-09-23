@@ -1,0 +1,247 @@
+.claude/rules/workers.md
+  s_8f6b4017387f28::t_3bb0771ea5bb93 106,112-141
+blog/2026-09-20-the-canvas-that-ate-the-card.md
+  s_8f6b4017387f28::t_d83d9b225b45a0 1-186
+blog/2026-09-22-column-view.md
+  s_8f6b4017387f28::t_631af058e54c36 1-130
+blog/2026-09-22-cyber-fx.md
+  s_8f6b4017387f28::t_a7d90b20d3a01e 1-195
+blog/2026-09-22-one-jelly-for-the-whole-cluster.md
+  s_8f6b4017387f28::t_9f53cca36c48e5 1-125
+blog/2026-09-22-the-click-that-closed-the-menu.md
+  s_8f6b4017387f28::t_fffc83d7a63724 1-53
+blog/2026-09-22-the-window-becomes-the-dust.md
+  s_8f6b4017387f28::t_5786344c2998a3 1-170
+blog/2026-09-23-slide-peers-stay-read-only.md
+  s_8f6b4017387f28::t_9286c045f62089 1-61
+blog/feed.xml
+  s_8f6b4017387f28::t_1e63c1e99ee482 8-128,145-159,177-226,245-261,279-344
+css/boot-session.css
+  s_8f6b4017387f28::t_269e2fa524ff64 26-68
+css/main.css
+  s_8f6b4017387f28::t_19109c13e4bab5 37
+css/yore-ambience.css
+  s_8f6b4017387f28::t_82b5855e81ad62 1-40
+docs/repros/html-canvas-descendant-geometry.html
+  s_8f6b4017387f28::t_62b722512fc23a 1-78
+docs/repros/html-canvas-interleaved.html
+  s_8f6b4017387f28::t_3a5b789c27c1ee 1-133
+docs/superpowers/plans/2026-09-19-wrench-vb6-parity.md
+  s_8f6b4017387f28::t_3a5a52c7777a6d 83
+docs/superpowers/plans/2026-09-19-wrench-visual-basic-app.md
+  s_8f6b4017387f28::t_2892342919ad4a 631-642,696-736,956-961
+docs/superpowers/plans/2026-09-22-cyber-fx.md
+  s_8f6b4017387f28::t_5ae37100d1cee1 1-989
+docs/superpowers/specs/2026-09-22-cyber-fx-design.md
+  s_8f6b4017387f28::t_f3bb1b980f2458 1-260
+img/icons/manifest.json
+  s_8f6b4017387f28::t_2a4745a21dd8f9 2007
+img/icons/yore/view-columns.svg
+  s_8f6b4017387f28::t_65cf651f9a361e 1-4
+js/anim-speed.test.ts
+  s_8f6b4017387f28::t_65d84fa0f4abf2 1-26
+js/anim-speed.ts
+  s_8f6b4017387f28::t_825f09324b3d20 20,53-55,57
+js/app-registry.ts
+  s_8f6b4017387f28::t_0254951132d6fe 331,443
+js/apps/burst/panels.test.ts
+  s_8f6b4017387f28::t_e7a57dca19133d 1-112
+js/apps/burst/panels.ts
+  s_8f6b4017387f28::t_f9c703c35a7bdb 15,828-836,839-841
+js/apps/filer/filer-window.ts
+  s_8f6b4017387f28::t_7ee52b71c638b7 208-212,246-279
+js/apps/filer/view.ts
+  s_8f6b4017387f28::t_e4afc0781ab7a2 26,28-30,102
+js/apps/help/sdk-index.json
+  s_8f6b4017387f28::t_20f6e951b437a7 168-179,186,296,383-388,393-400,450-451,784-785,1068,1203,1422-1433,2474-2479,3079-3108,4330-4331
+js/apps/hud-grid/help.md
+  s_8f6b4017387f28::t_653c398211aa47 1-12
+js/apps/hud-grid/index.ts
+  s_8f6b4017387f28::t_e74901a3b50033 1-162
+js/apps/hud-grid/layer.test.ts
+  s_8f6b4017387f28::t_0a2cf5a233ff33 1-27
+js/apps/hud-grid/layer.ts
+  s_8f6b4017387f28::t_5b4df15b628f52 1-70
+js/apps/hud-grid/manifest.ts
+  s_8f6b4017387f28::t_236d8f8a04f7be 1-7
+js/apps/scribe/errors-vm.test.ts
+  s_8f6b4017387f28::t_078ca5a2808fba 49
+js/apps/settings-display/manifest.ts
+  s_8f6b4017387f28::t_e0340dd33a72c7 31-33
+js/apps/settings-display/view.ts
+  s_8f6b4017387f28::t_fd45c1cb7cd6fd 32,41-42,47,137-138,143-144,222-250,286
+js/apps/sheet/view.ts
+  s_8f6b4017387f28::t_02929d1390e5ae 110-111,117-118,120,146-147,149,159
+js/boot-readout.test.ts
+  s_8f6b4017387f28::t_9cf55d4b8bbab8 1-20
+js/boot-readout.ts
+  s_8f6b4017387f28::t_3b2a521acd9fec 1-39
+js/boot-session.ts
+  s_8f6b4017387f28::t_1fcb49d89ce293 33,36-38,47,75-80,94-97,101-108,603-616
+js/cyber-fx/cues.test.ts
+  s_8f6b4017387f28::t_0b5ed306d574c9 1-18
+js/cyber-fx/cues.ts
+  s_8f6b4017387f28::t_7ff3b87082fcf3 1-29
+js/cyber-fx/index.ts
+  s_8f6b4017387f28::t_3dd29a000ff46b 1-38
+js/cyber-fx/sounds.ts
+  s_8f6b4017387f28::t_d95a0ab1274fbd 1-43
+js/cyber-fx/throttle.test.ts
+  s_8f6b4017387f28::t_c75d1ceafac7ce 1-31
+js/cyber-fx/throttle.ts
+  s_8f6b4017387f28::t_9a8e9bc1b8c9a4 1-31
+js/file-picker.ts
+  s_8f6b4017387f28::t_506449ddd7af10 31,60,94,96,307,357-358,361,467-468,478
+js/folder-view.test.ts
+  s_8f6b4017387f28::t_5409a0b5827c93 1-64
+js/folder-view.ts
+  s_8f6b4017387f28::t_8eb4ac32408b67 2-3,11,22-32,51,54,56,59,72,78-83,91,101-227,255,269,285-286,323-351,361,373-378,380-394,410,413-422,431,501-505,679-684,687-691,711,742-1157,1161,1166,1168-1185,1187,1195,1211,1223,1233,1247,1253-1254
+js/linux/wl-resize.test.ts
+  s_8f6b4017387f28::t_4697f0da7ec23d 71-97
+js/main.ts
+  s_8f6b4017387f28::t_cec594d190bdcf 29,41-46,87-89,92,101,103,110,116,152,165,186-188,196-197
+js/taskbar/start-menu.ts
+  s_8f6b4017387f28::t_dd5b4ce391c54d 35,49-50,176-178,845,899-909
+js/taskbar/task-buttons.ts
+  s_8f6b4017387f28::t_dc8f71d7ec5faa 246-248
+js/taskbar/tray.test.ts
+  s_8f6b4017387f28::t_5afc10ff75ccbe 1-78
+js/taskbar/tray.ts
+  s_8f6b4017387f28::t_6c3844d8ad0826 185-191
+js/virtual-desktops.ts
+  s_8f6b4017387f28::t_525d29fc38cefb 281-283
+js/window-actions.ts
+  s_8f6b4017387f28::t_3cc0935ab72357 18,46-49,126-130,134,145-148,394
+js/window-effects/prefs.test.ts
+  s_8f6b4017387f28::t_ddb2dcab562ce4 13-22,64,91-103,110-132
+js/window-effects/prefs.ts
+  s_8f6b4017387f28::t_5c76c9f5813fd5 12-19,26-28,35,39-45,50,72-81,92,97-98,120
+js/window-effects/wobbly-model.test.ts
+  s_8f6b4017387f28::t_0b751c9b5a541f 6,11,144-176
+js/window-manager/cluster.ts
+  s_8f6b4017387f28::t_3411695748925e 7,262-266,280-283,298
+js/window-manager/index.ts
+  s_8f6b4017387f28::t_ad729bb8f223a8 69-76,477-479,481,483
+js/wren/stdlib.test.ts
+  s_8f6b4017387f28::t_6702763e237daf 96-97,102,107-111
+js/wren/stdlib/ensure.wren
+  s_8f6b4017387f28::t_32cb7a8b4c288a 9-12
+scripts/render-calc.mjs
+  s_8f6b4017387f28::t_af4d50667bc185 35-41
+scripts/renderer/single-window-policy.test.ts
+  s_8f6b4017387f28::t_bcbdba2d35e6c2 2,4,15-20
+scripts/typecheck.mjs
+  s_8f6b4017387f28::t_92d4c27ec57219 12,83-87
+sdk/gui/widgets/color-picker.test.ts
+  s_8f6b4017387f28::t_8e25c4f68eedbd 277-321
+sdk/gui/widgets/color-picker.ts
+  s_8f6b4017387f28::t_597031e1fe9c9d 37-39,65,102,151-156,169-185
+sdk/gui/widgets/dock-layout.test.ts
+  s_8f6b4017387f28::t_cf5b9040ea0a26 105-117,120,368-460,605,650-658,710,764-808,859,875-886,895,905
+sdk/gui/widgets/dock-layout.ts
+  s_8f6b4017387f28::t_948e0a76a38a0c 360-362,990-1000,1092-1095,1177-1179,1185,1187,1193-1194,1208-1209,1334-1339,1353,1356,1365-1376
+sdk/platform/audio.ts
+  s_8f6b4017387f28::t_a7095e1353ca92 53-56,70-75,78-83,86-89,115-133
+sdk/platform/compositor.test.ts
+  s_8f6b4017387f28::t_9137b9385d6c14 25-26,32,38-45,50-64
+sdk/platform/compositor.ts
+  s_8f6b4017387f28::t_e6fbb12f1ab898 31-32,37-38,120-123,586-589,612-615,719-720,799-868,870-889,893-895,897-903,905,910-911,913-916,921,923-933,936-941,1668
+sdk/platform/dev-hooks.ts
+  s_8f6b4017387f28::t_d1e3f2ae92cbff 15-22
+sdk/platform/hosted-canvas-clip.test.ts
+  s_8f6b4017387f28::t_ac899627ee1792 4-5,8-9,184-232
+sdk/platform/hosted-canvas-clip.ts
+  s_8f6b4017387f28::t_62dd0b1565b0f6 2,93-140
+sdk/platform/renderer/boot-curtain.ts
+  s_8f6b4017387f28::t_e757139b03f3bc 3-5,41-42,47-145
+sdk/platform/renderer/dialog-host.ts
+  s_8f6b4017387f28::t_ebdcc421d497e4 15,306-320
+sdk/platform/renderer/dom-window-effects.ts
+  s_8f6b4017387f28::t_20091dce0b2852 20,25-26,34-35,59-61,105-113,119-285,292-297,301,304-306,327,333,351,360,421-424,518-526,529,573-579,581
+sdk/platform/renderer/icon-assets.ts
+  s_8f6b4017387f28::t_6dc4f78291999a 149
+sdk/platform/renderer/icon-vectors.ts
+  s_8f6b4017387f28::t_25a3e532f870dc 6164-6192
+sdk/platform/renderer/plain-equal.test.ts
+  s_8f6b4017387f28::t_17bb7952c9a3e3 1-33
+sdk/platform/renderer/plain-equal.ts
+  s_8f6b4017387f28::t_02e49291b44cb3 1-45
+sdk/platform/renderer/scene-layout.test.ts
+  s_8f6b4017387f28::t_05cb3f8afe14af 12,524-594
+sdk/platform/renderer/scene-layout.ts
+  s_8f6b4017387f28::t_047c914f64a02a 13,25-31,68-80,84-92,122-169,185-201,416-418,453-473,476-480,491-494,496,695-696
+sdk/platform/renderer/screen-ambience.ts
+  s_8f6b4017387f28::t_c1217d6c0475dd 1-31
+sdk/platform/renderer/sheet-layout.test.ts
+  s_8f6b4017387f28::t_c30356ff1d9b57 2-10
+sdk/platform/renderer/sheet-layout.ts
+  s_8f6b4017387f28::t_894ad848ac748c 25-37
+sdk/platform/renderer/skia-paragraph.test.ts
+  s_8f6b4017387f28::t_61a38f0a28b830 214-258
+sdk/platform/renderer/skia-paragraph.ts
+  s_8f6b4017387f28::t_97c8e459243b6c 19-28,35,204-222,268
+sdk/platform/renderer/window-effects-contract.test.ts
+  s_8f6b4017387f28::t_cbb255a9f6c1c2 23,63
+sdk/platform/renderer/window-effects-contract.ts
+  s_8f6b4017387f28::t_9e609c9edde10b 43-44,46-52,87-92,94-97,100-106,109
+sdk/platform/renderer/window-effects-crt-math.test.ts
+  s_8f6b4017387f28::t_cb3efb05f4b5a2 1-17
+sdk/platform/renderer/window-effects-crt-math.ts
+  s_8f6b4017387f28::t_ef5e547d7aaf51 1-33
+sdk/platform/renderer/window-effects-dissolve.test.ts
+  s_8f6b4017387f28::t_18c3ff2b623d67 2,68-102
+sdk/platform/renderer/window-effects-dissolve.ts
+  s_8f6b4017387f28::t_12a8fe9194115d 44-49,53-56,58-66,142-143,165-167,188-204,227,265-269,279-290,301-302,384-387,401,403-447,449-453,480-482,484-520,624-633,641-643
+sdk/platform/renderer/window-effects-dust.ts
+  s_8f6b4017387f28::t_60ecf1f15d6e59 3-11,13-20,29,31-34,36-40,45,50,56-58,62,75-82,87-89,91,94,97-106,108-109,118-120
+sdk/platform/renderer/window-effects-interlace.ts
+  s_8f6b4017387f28::t_1d62b3881cc996 1-53
+sdk/platform/renderer/window-effects-reveal.test.ts
+  s_8f6b4017387f28::t_3ec84105cdd42e 3-10,55-92
+sdk/platform/renderer/window-effects-wipe.ts
+  s_8f6b4017387f28::t_630779fba58413 1-51
+sdk/platform/renderer/window-effects-wobbly-model.ts
+  s_8f6b4017387f28::t_8af5bc50be21b6 241-276,278,281
+sdk/platform/renderer/window-effects-wobbly.ts
+  s_8f6b4017387f28::t_b50dfffa95d1d7 39,43,179-185,194-203,217-240,265,275-276,278,280,303-339,341,347,351-353,355,361-364,366,370-405,410,414-418,421,431-434,444,472-477,480-483,486,491-512,519-537,539-540,542,553-554,557,587-591,593-596,599-600,605
+sdk/platform/renderer/window-frame-renderer.ts
+  s_8f6b4017387f28::t_ae13efae5e0fd6 824-825,828-834,848-854,1189,1191,1193-1203,1214,1232-1235,1239
+sdk/platform/renderer/yoga-layout.test.ts
+  s_8f6b4017387f28::t_e88bd484aafa08 396-429
+sdk/platform/renderer/yoga-layout.ts
+  s_8f6b4017387f28::t_005df8c6bdfd73 18,164-173,181-205
+sdk/platform/sheet-surface.ts
+  s_8f6b4017387f28::t_6e4d58083b52c4 52-53,56-57
+sdk/platform/text-scramble.test.ts
+  s_8f6b4017387f28::t_fe0be1aa98ddc5 1-22
+sdk/platform/text-scramble.ts
+  s_8f6b4017387f28::t_96462f35c8eb1e 1-16
+sdk/platform/vendors/wayland/compositor.ts
+  s_8f6b4017387f28::t_344df9a892184c 46,175-182,358,361,422-423,447-448,595-636,732-734,741-743,760-810,860-863,1003-1009,1421-1433
+sdk/platform/vendors/wayland/resize.ts
+  s_8f6b4017387f28::t_c5b6942d7450dd 17-18,27-28,35-36,48-54
+sdk/platform/window.ts
+  s_8f6b4017387f28::t_98987f3545b2b0 677-702
+vendor/greenfield/SOURCE.md
+  s_8f6b4017387f28::t_fd0f81fd1fc820 77-95
+vendor/greenfield/greenfield.d.mts
+  s_8f6b4017387f28::t_0d4f54185036e5 62-67,86-90
+vendor/greenfield/greenfield.mjs
+  s_8f6b4017387f28::t_396e230c391ccb 13068-13074,19669-19675,19677-19678,19685,19825-19831,20248-20265,20921,20925-20927,20993-21005
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "80fb90d9ead455723b6a954d57023dc0536fe534",
+  "prompts": {},
+  "sessions": {
+    "s_8f6b4017387f28": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f22482e8-c6a5-4e2e-9bab-85aa6befe929",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -44,6 +44,7 @@ import type * as Share from "./share.ts";
 import { getWindowInstance, setWindowInstance } from "../../window-manager/window-instance.ts";
 import { setWindowHistory, setWindowRevert } from "../../window-manager/window-policy-state.ts";
 import { installAuxiliaryTitleMenu, type DocumentCfg } from "../../document-window.ts";
+import { DOC_MAX_SIZE, DOC_MIN_SIZE } from "./model.ts";
 
 // burst-window.ts's `BurstShareModule`/`BurstEntry` and share.ts's own
 // module-namespace/`BurstShareEntry` are each narrower, independently-typed
@@ -178,6 +179,9 @@ export function create() {
       onPlace: () => getEntry()?.driver?.placeImage(),
       onExitSymbol: () => getEntry()?.driver?.exitSymbolEdit(),
       onShareStatusClick: () => getEntry()?.shareInfo?.toggle(),
+      onDocResize: (change) => getEntry()?.driver?.resizeDoc(change),
+      docMin: DOC_MIN_SIZE,
+      docMax: DOC_MAX_SIZE,
     };
   }
 

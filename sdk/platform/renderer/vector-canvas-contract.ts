@@ -182,6 +182,10 @@ export interface VectorCanvasState {
   readonly overlay: readonly VectorCanvasNode[];
   readonly cursor?: "default" | "crosshair";
   readonly textEditor?: VectorCanvasTextEditor;
+  /** `checker` (default): the artwork at its own size on a transparency
+   *  checkerboard, flush at the widget's top-left — the host supplies any
+   *  backdrop and scrolling (Burst hosts it on an `Artboard`). `plain`: no
+   *  checkerboard, stretched to the widget. */
   readonly appearance?: "plain" | "checker";
 }
 

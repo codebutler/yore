@@ -26,7 +26,6 @@ import {
   Segmented,
   Select,
   Spacer,
-  SplitView,
   StatusBar,
   Toolbar,
   ToolButton,
@@ -46,7 +45,6 @@ import {
   effect,
   signal,
   untrack,
-  buttonColor as bgButton,
   foregroundColor as fg,
   hexColor,
   windowColor as bgWindow,
@@ -214,7 +212,8 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     .grow()
     .minH(0);
 
-  // ── Properties: object selector, view toggle, grid, description strip ─────
+  // ── Properties: the object list over the grid (which owns its own
+  // description pane and column splitter) ────────────────────────────────
   const objectSelect = new Select()
     .bindOptions(store.objects)
     .bindValue(store.selectedObject)
@@ -222,10 +221,11 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     .flexNone()
     .marginX(6)
     .marginY(6);
-  const grid = new PropertyGrid()
+  const grid = new PropertyGrid({ persistKey: "wrench.properties" })
     .pickPath((key, current) => opts.pickPath(key, current))
     .bindSections(store.sections)
     .bindValues(store.values)
+    .bindDefaults(store.defaults)
     .bindMixed(store.mixed)
     .bindSelectedKey(store.propertyKey)
     .onEdit((edit) => {
@@ -240,41 +240,16 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
       });
     }),
   );
-  const gridScroll = new Box().flexCol().grow().minH(0).scrollY().child(grid);
-  const descriptionTitle = new Label()
-    .weight(700)
-    .size(13)
-    .bindText(computed(() => store.propertySpec.get()?.label ?? ""));
-  const descriptionBody = new Label()
-    .size(12)
-    .color(fg(0.75))
-    .lineHeight(1.3)
-    .bindText(computed(() => store.propertySpec.get()?.description ?? ""));
-  const description = new Box()
-    .flexCol()
-    .gap(2)
-    .padX(8)
-    .padY(6)
-    .minH(0)
-    .overflow("auto")
-    .bg(bgButton())
-    .ariaLabel("Property description")
-    .children([descriptionTitle, descriptionBody]);
-  const propertiesSplit = new SplitView(gridScroll, description, {
-    axis: "y",
-    mode: "px",
-    fixedPane: "b",
-    defaultPx: 72,
-    min: 40,
-    max: 200,
-    persistKey: "wrench.properties.description",
-  });
+  // Read-only while the program runs, like the designer and the code: inert
+  // (no focus, no pointer, no edits) and dimmed so it reads as locked.
   const properties = new Box()
     .flexCol()
     .grow()
     .minH(0)
     .ariaLabel("Properties")
-    .children([objectSelect, propertiesSplit]);
+    .bindInert(running)
+    .bindOpacity(computed(() => (running.get() ? 0.5 : 1)))
+    .children([objectSelect, grid]);
 
   // ── Designer: DesignSurface over real, inert control widgets ──────────────
   // While an Artboard handle drags, the form follows it live; the commit is

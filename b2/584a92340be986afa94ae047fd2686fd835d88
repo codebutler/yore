@@ -1,0 +1,19 @@
+js/wrench-runtime/runtime.ts
+  s_fc97920f8ef980::t_cf329d7937546b 1316-1318
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "b2584a92340be986afa94ae047fd2686fd835d88",
+  "prompts": {},
+  "sessions": {
+    "s_fc97920f8ef980": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6fec5add-2959-454c-a0ff-5825a9a07c7f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

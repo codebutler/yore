@@ -821,7 +821,16 @@ export class DomWindowFrameAttachment {
   private resizeMetrics: {
     minWidth: number;
     minHeight: number;
+    maxWidth: number;
+    maxHeight: number;
     aspect: { ratio: number; chromeWidth: number; chromeHeight: number } | null;
+  } | null = null;
+  /** Guest content-box limits (xdg min/max). 0 on an axis means unbounded. */
+  private contentSizeLimits: {
+    minWidth: number;
+    minHeight: number;
+    maxWidth: number;
+    maxHeight: number;
   } | null = null;
   private frameProjectionIssuedRevision = 0;
   private frameProjectionAcceptedRevision = 0;
@@ -836,6 +845,13 @@ export class DomWindowFrameAttachment {
     private readonly eventSink: WindowFrameEventSink,
   ) {
     ensureFrameStyles();
+    (
+      element as HTMLElement & {
+        setContentSizeLimits?: (limits: DomWindowFrameAttachment["contentSizeLimits"]) => void;
+      }
+    ).setContentSizeLimits = (limits) => {
+      this.contentSizeLimits = limits;
+    };
     element.classList.add("yore-window", "fade-in", "grid-highlight");
     element.setAttribute("name", options.name);
     element.setAttribute("label", options.label ?? options.name);
@@ -1170,10 +1186,21 @@ export class DomWindowFrameAttachment {
       const pointer = event as PointerEvent;
       this.resize = { x: pointer.clientX, y: pointer.clientY, frame: layoutFrameOf(this.element) };
       const content = this.measureContentMin();
-      const minWidth =
+      let minWidth =
         this.options.minWidth === "content" ? content.width : (this.options.minWidth ?? 220);
-      const minHeight =
+      let minHeight =
         this.options.minHeight === "content" ? content.height : (this.options.minHeight ?? 60);
+      let maxWidth = Number.POSITIVE_INFINITY;
+      let maxHeight = Number.POSITIVE_INFINITY;
+      const limits = this.contentSizeLimits;
+      if (limits) {
+        const chromeWidth = this.resize.frame.width - (this.bodyHost?.offsetWidth ?? 0);
+        const chromeHeight = this.resize.frame.height - (this.bodyHost?.offsetHeight ?? 0);
+        if (limits.minWidth > 0) minWidth = Math.max(minWidth, limits.minWidth + chromeWidth);
+        if (limits.minHeight > 0) minHeight = Math.max(minHeight, limits.minHeight + chromeHeight);
+        if (limits.maxWidth > 0) maxWidth = limits.maxWidth + chromeWidth;
+        if (limits.maxHeight > 0) maxHeight = limits.maxHeight + chromeHeight;
+      }
       let aspect: { ratio: number; chromeWidth: number; chromeHeight: number } | null = null;
       if (this.options.aspectBody && !this.options.resizeY) {
         const [width, height] = this.options.aspectBody.split("/").map(Number);
@@ -1184,7 +1211,7 @@ export class DomWindowFrameAttachment {
             chromeHeight: this.resize.frame.height - (this.bodyHost?.offsetHeight ?? 0),
           };
       }
-      this.resizeMetrics = { minWidth, minHeight, aspect };
+      this.resizeMetrics = { minWidth, minHeight, maxWidth, maxHeight, aspect };
       this.eventSink({ type: "resize-start", gesture: { frame: this.resize.frame } });
       handle.setPointerCapture?.(pointer.pointerId);
       event.preventDefault();
@@ -1202,11 +1229,14 @@ export class DomWindowFrameAttachment {
       const dy = cell
         ? snapWithElastic(pointer.clientY - this.resize.y, cell).eased
         : pointer.clientY - this.resize.y;
-      const width = Math.max(metrics.minWidth, this.resize.frame.width + dx);
+      const width = Math.min(
+        metrics.maxWidth,
+        Math.max(metrics.minWidth, this.resize.frame.width + dx),
+      );
       const height = metrics.aspect
         ? Math.round((width - metrics.aspect.chromeWidth) * metrics.aspect.ratio) +
           metrics.aspect.chromeHeight
-        : Math.max(metrics.minHeight, this.resize.frame.height + dy);
+        : Math.min(metrics.maxHeight, Math.max(metrics.minHeight, this.resize.frame.height + dy));
       setGeometry(this.element, { width, height });
       if (this.options.resizeY && this.bodyHost)
         this.bodyHost.style.height = `${height - (this.titlebar?.offsetHeight ?? 0)}px`;

@@ -1,0 +1,133 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Interleaved DOM and canvas: painter order</title>
+<!-- Standalone: no Yore or Slide imports. Open with CanvasDrawElement enabled.
+     Use real --force-device-scale-factor=2 for HiDPI, not device emulation.
+     __repaint(), __draw(x), __results() are deterministic inspection hooks.
+     ?kind=2d|worker|webgl|webgl-greenfield|2d-desync|pixelated, ?late=1.
+     Chrome 153 (2026-09-20): "raw" (the DOM snapshot alone) matches "native"
+     for every kind EXCEPT pixelated. That is geometry luck: these canvases sit
+     at their paint layer's origin with backing = CSS box x dpr. A scaled or
+     offset canvas is mis-drawn by drawElementImage; see
+     html-canvas-descendant-geometry.html. "nested" (layoutsubtree on the
+     descendant canvas) changes nothing. "clear-blit" is main's compositor
+     post-pass: it erases the DOM overlapping the canvas box. "hide-blit" is
+     the compositor since #1017's fix: correct everywhere except [100,80],
+     where the red stripe covers "DOM above" (the documented limitation). -->
+<style>
+  body { margin: 20px; background: #ddd; font: 16px sans-serif; }
+  main { display: flex; flex-wrap: wrap; gap: 20px; }
+  section { width: 300px; }
+  h2 { font-size: 17px; }
+  .host, .scene { width: 300px; height: 180px; display: block; }
+  .scene { position: relative; background: white; color: black; }
+  .below { position: absolute; left: 20px; top: 20px; width: 200px; height: 120px; background: #ff0; }
+  .paint { position: absolute; inset: 0; width: 300px; height: 180px; }
+  .above { position: absolute; left: 90px; top: 60px; width: 180px; height: 40px; background: #0f0; }
+  .label { position: absolute; left: 20px; bottom: 8px; }
+  pre { white-space: pre-wrap; }
+</style>
+<h1>DOM → transparent canvas → DOM → empty canvas</h1>
+<p>Expected: yellow below, half-red stripe, green foreground, visible text. No black or holes.</p>
+<main></main>
+<pre id="report"></pre>
+<script type="module">
+  const dpr = devicePixelRatio;
+  const modes = ['native', 'raw', 'clear-blit', 'source-over', 'opaque-only', 'nested', 'hide-blit'];
+  const records = [];
+  const params = new URLSearchParams(location.search);
+  const kind = params.get('kind') || '2d';
+  // late=1: present the canvas, wait two frames (a non-preserved WebGL buffer
+  // is discarded after presentation), THEN ask the hosts to repaint.
+  const late = params.get('late') === '1';
+  // pixelated: a 30x18 backing store stretched 10x with image-rendering:
+  // pixelated. Nearest-neighbour vs bilinear is visible at the stripe edge.
+  const px = kind === 'pixelated' ? 10 : 0;
+  const workerURL = URL.createObjectURL(new Blob([`let ctx; onmessage = ({data}) => {
+    if (data.canvas) ctx = data.canvas.getContext('2d');
+    const d = data.dpr; ctx.clearRect(0,0,300*d,180*d);
+    ctx.fillStyle='rgba(255,0,0,.5)'; ctx.fillRect(data.x*d,0,100*d,150*d);
+    requestAnimationFrame(() => postMessage('committed'));
+  };`], {type:'text/javascript'}));
+  for (const mode of modes) {
+    const section = document.createElement('section');
+    section.innerHTML = `<h2>${mode}</h2>`;
+    const scene = document.createElement('div');
+    scene.className = 'scene';
+    scene.innerHTML = '<div class="below">DOM below</div><canvas class="paint"></canvas><div class="above">DOM above</div><canvas class="paint"></canvas><span class="label">Text must survive empty canvas</span>';
+    const canvases = [...scene.querySelectorAll('canvas')];
+    for (const c of canvases) {
+      c.width = px ? 30 : 300 * dpr; c.height = px ? 18 : 180 * dpr;
+      if (px) c.style.imageRendering = 'pixelated';
+      if (mode === 'nested') c.setAttribute('layoutsubtree', '');
+      // The compositor's shipped pass: hide from the snapshot, blit on top.
+      if (mode === 'hide-blit') c.style.maskImage = 'linear-gradient(transparent, transparent)';
+    }
+    const host = mode === 'native' ? null : document.createElement('canvas');
+    if (host) {
+      host.className = 'host'; host.setAttribute('layoutsubtree', '');
+      host.width = 300 * dpr; host.height = 180 * dpr;
+      host.append(scene); section.append(host);
+    } else section.append(scene);
+    document.querySelector('main').append(section);
+    const record = { mode, host, scene, canvases, paints: 0, errors: [] };
+    records.push(record);
+    if (kind === 'worker') {
+      record.worker = new Worker(workerURL);
+      record.worker.onmessage = () => host?.requestPaint();
+      const canvas = canvases[0].transferControlToOffscreen();
+      record.worker.postMessage({canvas, dpr, x:60}, [canvas]);
+    } else if (kind === 'webgl') record.gl = canvases[0].getContext('webgl');
+    // Greenfield's (Linux app) exact context attributes.
+    else if (kind === 'webgl-greenfield') record.gl = canvases[0].getContext('webgl', {
+      antialias: false, depth: false, alpha: true, premultipliedAlpha: false,
+      preserveDrawingBuffer: false, desynchronized: true });
+    else if (kind === '2d-desync') record.ctx2d = canvases[0].getContext('2d', { desynchronized: true });
+    if (host) host.onpaint = () => {
+      record.paints++;
+      const ctx = host.getContext('2d'); ctx.reset();
+      try {
+        ctx.drawElementImage(scene, 0, 0);
+        if (mode === 'clear-blit') ctx.clearRect(0, 0, host.width, host.height);
+        if (mode === 'hide-blit') {
+          const o = host.getBoundingClientRect();
+          for (const c of canvases) {
+            const b = c.getBoundingClientRect();
+            ctx.imageSmoothingEnabled = getComputedStyle(c).imageRendering !== 'pixelated';
+            ctx.drawImage(c, (b.left-o.left)*dpr, (b.top-o.top)*dpr, b.width*dpr, b.height*dpr);
+          }
+        } else if (['clear-blit', 'source-over', 'opaque-only'].includes(mode)) {
+          // Neither fixture canvas promises opacity, so opaque-only clears none.
+          for (const c of canvases) ctx.drawImage(c, 0, 0);
+        }
+      } catch (e) { record.errors.push(String(e)); }
+    };
+  }
+  window.__repaint = () => records.forEach(r => r.host?.requestPaint());
+  window.__draw = (x = 60) => {
+    for (const r of records) {
+      if (r.worker) { r.worker.postMessage({dpr,x}); continue; }
+      if (r.gl) {
+        const gl = r.gl; gl.disable(gl.SCISSOR_TEST); gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.enable(gl.SCISSOR_TEST); gl.scissor(x*dpr,30*dpr,100*dpr,150*dpr);
+        gl.clearColor(.5,0,0,.5); gl.clear(gl.COLOR_BUFFER_BIT); continue;
+      }
+      const ctx = r.canvases[0].getContext('2d');
+      if (px) {
+        ctx.clearRect(0, 0, 30, 18);
+        ctx.fillStyle = 'rgba(255,0,0,.5)'; ctx.fillRect(x/px, 0, 100/px, 150/px); continue;
+      }
+      ctx.clearRect(0, 0, 300*dpr, 180*dpr);
+      ctx.fillStyle = 'rgba(255,0,0,.5)'; ctx.fillRect(x*dpr, 0, 100*dpr, 150*dpr);
+    }
+    if (late) requestAnimationFrame(() => requestAnimationFrame(__repaint));
+    else __repaint();
+  };
+  window.__results = () => records.map(r => ({
+    mode: r.mode, paints: r.paints, errors: r.errors,
+    pixels: r.host ? [[30,40], [70,40], [100,80], [250,120], [59,40], [61,40]].map(([x,y]) =>
+      [...r.host.getContext('2d').getImageData(x*dpr,y*dpr,1,1).data]) : null,
+  }));
+  __draw();
+  setTimeout(() => document.querySelector('#report').textContent = JSON.stringify({ dpr, results: __results() }, null, 2), 500);
+</script>

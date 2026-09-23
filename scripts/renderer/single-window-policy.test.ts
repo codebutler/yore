@@ -1,29 +1,23 @@
 import { compareCalculatorGeometry } from "./compare-calculator-geometry.mjs";
-import { renderCalculatorScenario } from "../render-calc.mjs";
+import { loadCalculatorHost, renderCalculatorScenario } from "../render-calc.mjs";
 import domGeometry from "./fixtures/calculator-dom.json";
-import { expect, setDefaultTimeout, test } from "bun:test";
+import { beforeAll, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PNG } from "pngjs";
-
-// Real CanvasKit software rendering, one shared kit per file. Measured on a
-// loaded laptop (load avg ~35) at up to 4.3s for the heaviest case; the
-// 2-vCPU CI runner took 5-13s for the same tests and tripped bun's 5s default
-// on main and on every open PR (Sep 22). The cost is the assertion's own
-// raster work, so the timeout covers it rather than the test shrinking.
-setDefaultTimeout(30_000);
 
 // Scenarios run in this process and reuse one compiled CanvasKit. Spawning a
 // fresh `bun` per scenario cold-started the renderer at 2–4s and tripped bun's
 // 5s default whenever the runner was busy: the child was killed and `status`
 // came back null. Sharing the host removes that race; the assertions are unchanged.
 //
-// It removed the per-scenario spawn, not the cost: whichever test runs first
-// still pays the module graph plus CanvasKit's wasm compile. In a 2-vCPU
-// container (bun 1.3.11) that first test took 5.6-8.3s and the operations
-// scenario 2.7-4.3s, so bun's 5s default kept failing them on CI. File-scoped.
-setDefaultTimeout(60_000);
+// The shared host's one-time cost (CanvasKit's wasm compile plus the font
+// reads) is paid here, not inside the first scenario: on CI's 2-vCPU runner
+// the warm scenarios take ~2.5s, and cold start on top pushed whichever ran
+// first past 5s. Only this hook gets the long timeout.
+beforeAll(() => loadCalculatorHost(), 60_000);
+
 test("isolated host handles real frame-control clicks and renders visibility transitions", async () => {
   const out = mkdtempSync(join(tmpdir(), "yore-frame-policy-"));
   try {

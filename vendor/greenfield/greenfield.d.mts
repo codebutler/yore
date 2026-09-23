@@ -59,6 +59,12 @@ export interface UserShellApiEvents {
   // (xdg_toplevel.resize). `edges` is the xdg resize-edge bitmask (top=1, bottom=2,
   // left=4, right=8); the shell follows the pointer + configureSurfaceSize.
   surfaceResizeRequested?: (compositorSurface: CompositorSurface, edges: number) => void;
+  // A toplevel's committed xdg_toplevel.set_min_size / set_max_size changed. Sizes are
+  // window-geometry pixels; 0 means unbounded on that axis.
+  surfaceSizeLimitsUpdated?: (
+    compositorSurface: CompositorSurface,
+    limits: { minWidth: number; minHeight: number; maxWidth: number; maxHeight: number },
+  ) => void;
   notify?: (variant: "warn" | "info" | "error", message: string) => void;
   sceneRefreshed?: (sceneId: string) => void;
 }
@@ -77,6 +83,11 @@ export interface UserShellApiActions {
   destroyScene(sceneId: string): void;
   closeClient(applicationClient: Pick<CompositorClient, "id">): void;
   activateSurface(compositorSurface: CompositorSurface): void;
+  /**
+   * Focus moved to something the compositor does not own: dismiss popup grabs, send
+   * wl_keyboard.leave, and clear the focused toplevel's activated state.
+   */
+  deactivateSurfaces(): void;
   requestSurfaceClose(compositorSurface: CompositorSurface): void;
   pointerMotion(compositorSurface: CompositorSurface, x: number, y: number): void;
   pointerLeave(compositorSurface: CompositorSurface): void;

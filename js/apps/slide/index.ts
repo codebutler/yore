@@ -35,6 +35,7 @@ import {
   slideWindowInstanceKey,
 } from "./slide-window.ts";
 import { pathLabel } from "./slide-model.ts";
+import { peerReadOnlyBanner, peerSessionEditable } from "./collab-gate.ts";
 import type { SlideShareEntry } from "./share.ts";
 import type * as ShareModule from "./share.ts";
 import type { DocumentCfg } from "../../document-window.ts";
@@ -42,8 +43,8 @@ import type { DocumentCfg } from "../../document-window.ts";
 // The full status payload from share.ts's hooks.onStatus, forwarded
 // verbatim to the statusbar chip + share-info dialog (never destructure-
 // and-rebuild — see .claude/rules/yorelink.md); mirrors yorelink-doc.ts's own
-// (unexported) YoreLinkStatus shape. Only `role`/`hostDocName` are read
-// directly here, to retitle a peer window to the host's document name.
+// (unexported) YoreLinkStatus shape. A peer reads `state` as well: authoring
+// stays off until that state is `connected` (issue #1038).
 interface SlideShareStatus {
   state: string;
   memberCount: number;
@@ -229,12 +230,18 @@ export function create() {
     entry.shareInfo?.update(s);
     if (s.role !== "peer") return;
     if (s.hostDocName) entry.win.title(s.hostDocName);
+    // Hosts stay editable for the whole session. A peer authors only while a
+    // verified host is connected; connecting and disconnected are read-only.
+    entry.driver?.setAuthorEditable(peerSessionEditable(s.state));
+    entry.view.setBanner(peerReadOnlyBanner(s.state));
   }
 
   function onShareStopped(entry: SlideEntry): void {
     entry.shareInfo?.close();
     entry.shareInfo = null;
     entry.view.clearShareStatus();
+    entry.view.setBanner(null);
+    if (!entry.isPeer) entry.driver?.setAuthorEditable(true);
   }
 
   // Peer flow: join an existing stack in a fresh transient window (no file, no
@@ -248,7 +255,7 @@ export function create() {
         title: "slide-peer:" + (descriptor.hostPubkey?.slice(0, 8) || "session"),
         label: "Connecting…",
         minimized: true,
-        width: 800, // 640 card + its 20px stage padding + the tool palette
+        width: 800, // 640 card + its 20px Artboard margin + the tool palette
         height: 540,
         isolated: true,
       },
@@ -262,6 +269,10 @@ export function create() {
     const mountedWin = win;
     const entry = newEntry(null, mountedWin, view);
     entry.isPeer = true;
+    // Read-only before the first status. The driver keeps the surface locked
+    // until onShareStatus sees `connected`.
+    entry.view.setBanner(peerReadOnlyBanner("connecting"));
+    entry.view.setAuthoringEnabled(false);
     setWindowInstance(mountedWin, slideWindowInstanceKey, entry);
     entryRef = entry;
     entry.ready = attachDriver(entry)
@@ -372,7 +383,7 @@ export function create() {
         label: pathLabel(startPath),
         document: slideDocumentCfg,
         minimized: true,
-        width: 800, // 640 card + its 20px stage padding + the tool palette
+        width: 800, // 640 card + its 20px Artboard margin + the tool palette
         height: 540,
         isolated: true,
       },

@@ -674,6 +674,32 @@ export class WindowHandle {
     (this.win as HTMLElement & { setTitle?: (value: string) => void }).setTitle?.(title);
   }
 
+  /**
+   * Guest content-box size limits for the resize grip (xdg_toplevel min/max).
+   * A 0 on an axis means unbounded. The frame adds its own chrome on top.
+   */
+  setContentSizeLimits(
+    limits: {
+      minWidth: number;
+      minHeight: number;
+      maxWidth: number;
+      maxHeight: number;
+    } | null,
+  ): void {
+    (
+      this.win as HTMLElement & {
+        setContentSizeLimits?: (
+          value: {
+            minWidth: number;
+            minHeight: number;
+            maxWidth: number;
+            maxHeight: number;
+          } | null,
+        ) => void;
+      }
+    ).setContentSizeLimits?.(limits);
+  }
+
   /** Toggle the guest-client decoration mode used by Wayland surfaces. */
   setClientDecorated(on: boolean): void {
     this.win.classList.toggle("wl-csd", on);

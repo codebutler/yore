@@ -103,12 +103,41 @@ Not presented also covers a window on another virtual desktop and one that is
 opaque. Opacity is derived and conservative (`hostOpaque` in
 `sdk/platform/compositor.ts`; geometry in `renderer/occlusion.ts`): full
 composite alpha, an opaque solid background, square corners, and no descendant
-canvas, because every canvas box is punched out and blitted with its own
-alpha. A canvas that truly presents only opaque pixels (a WebGL context made
+canvas, because every canvas is drawn with its own alpha (see below). A canvas that truly presents only opaque pixels (a WebGL context made
 with `alpha: false`, an emulator framebuffer) says so with `Canvas.opaque()`.
 It is a promise: a false claim freezes windows that are still visible. Inactive windows composite at 0.92, so in practice only the active
 window occludes. A surface shown only in a taskbar thumbnail gets callbacks on
 every other display frame.
+
+### How the compositor draws a canvas inside a window (and its known gap)
+
+Chrome 153's `drawElementImage` cannot draw a descendant `<canvas>` at its CSS
+box. It paints the bitmap at one bitmap pixel per device pixel, from the origin
+of the canvas's paint layer, clipped to the box. Only a canvas whose backing is
+exactly box × dpr and that sits at its layer origin comes out right. So
+`paintDescendantCanvases` hides every descendant canvas of a hosted window from
+the window's DOM snapshot with an inline `mask-image`. The compositor sets that
+mask on the canvases it enumerates and removes it when they leave the window or
+the host goes away. The mask keeps layout, hit-testing, computed opacity and
+worker transfer intact. The compositor then draws each bitmap itself, source-over
+in DOM order. The blit is snapped to device pixels, carries the product of the
+canvas's and its ancestors' computed opacity, and respects visibility and
+`image-rendering`.
+
+**Known limitation:** the blits land on top of the whole snapshot, so DOM that
+CSS stacks *above* a canvas is covered wherever that canvas has non-transparent
+pixels (a Slide background-layer stroke paints over background objects and card
+text). DOM *below* a canvas is always kept.
+
+The blit also does not apply ancestor transforms, filters, masks, clip-paths or
+rounded clips (overflow clips are applied). Opacity is applied per canvas rather
+than to the flattened group, so a canvas overlapping other content inside a
+translucent ancestor blends slightly differently.
+
+`docs/repros/html-canvas-descendant-geometry.html` shows every row at
+`40,20 200x120` once Chromium draws descendant canvases correctly. At that
+point, delete the mask and the blit outright and let the snapshot own painter
+order. `docs/repros/html-canvas-interleaved.html` compares the alternatives.
 
 Never fix a stale worker canvas with a compositor-side pump — that is the
 idle every-frame repaint loop PR #978 removed. `js/apps/teapot/` is the

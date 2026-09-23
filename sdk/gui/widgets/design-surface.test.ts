@@ -358,3 +358,42 @@ test("an overlay sits above capture, takes the pointer, and is disposed when rep
   expect(s.surface.childNodes.length).toBe(4);
   s.mounted.dispose();
 });
+
+test("hidden items are not drawn, hit, swept or moved, yet stay selectable from outside", () => {
+  const under = { id: "under", x: 20, y: 20, width: 80, height: 60 };
+  const hid = { ...under, id: "hid", hidden: true };
+  const s = setup([under, hid]);
+  const wrappers = s.surface.childNodes[1].childNodes;
+  expect(wrappers.map((node) => node.state.layout.hidden === true)).toEqual([false, true]);
+  // The hidden item is on top, but the click reaches the one beneath it.
+  s.pointer("down", 50, 45);
+  s.pointer("up", 50, 45);
+  expect(s.selection.get()).toEqual(["under"]);
+  // A marquee over both sweeps only the drawn one.
+  s.pointer("down", 5, 5);
+  s.pointer("up", 190, 140);
+  expect(s.selection.get()).toEqual(["under"]);
+  // Another view selects it: an items publish keeps it, and no chrome shows.
+  s.selection.set(["hid"]);
+  s.items.set([under, hid]);
+  expect(s.selection.get()).toEqual(["hid"]);
+  const chrome = s.surface.childNodes[2];
+  expect(chrome.childNodes).toHaveLength(0);
+  // Dragging the drawn one with both selected leaves the hidden one alone.
+  s.selection.set(["under", "hid"]);
+  // The drawn one is the only selection on the surface: box + eight handles.
+  expect(chrome.childNodes).toHaveLength(9);
+  s.pointer("down", 50, 45);
+  s.pointer("move", 70, 65);
+  s.pointer("up", 70, 65);
+  expect(s.changes).toEqual([{ type: "move", ids: ["under"], dx: 20, dy: 20 }]);
+  s.mounted.dispose();
+});
+
+test("a press focuses the surface without scrolling it", () => {
+  const s = setup();
+  s.pointer("down", 150, 120);
+  s.pointer("up", 150, 120);
+  const focus = s.renderer.commands.find((command) => command.type === "focus");
+  expect(focus).toMatchObject({ type: "focus", id: s.surface.id, preventScroll: true });
+});

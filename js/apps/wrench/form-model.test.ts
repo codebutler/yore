@@ -25,6 +25,11 @@ import {
   type FormDoc,
   setTabIndex,
   tabOrder,
+  isLocked,
+  outlineTree,
+  placeInStack,
+  setDesignFlag,
+  type OutlineEntry,
 } from "./form-model.ts";
 import { CONTROL_TYPES, controlType } from "./controls/registry.ts";
 
@@ -458,5 +463,76 @@ describe("F5 names and tab order", () => {
     expect(doc.controls.map((ctl) => ctl.tabIndex)).toEqual([1, 2, 0]);
     expect(setTabIndex(doc, c!, 0)).toBe(doc);
     expect(tabOrder(setTabIndex(doc, c!, 99)).at(-1)!.id).toBe(c);
+  });
+});
+
+describe("outline, stack placement, design-time flags", () => {
+  function three(): FormDoc {
+    return addControl(twoControls(), "button", { rect: { x: 0, y: 0 }, id: "c_c" }).doc;
+  }
+
+  test("placeInStack moves to an index among the others, keeping tabIndex", () => {
+    const doc = three();
+    const mid = placeInStack(doc, ["c_c"], 1);
+    expect(mid.controls.map((c) => c.id)).toEqual(["c_a", "c_c", "c_b"]);
+    expect(mid.controls.map((c) => c.tabIndex)).toEqual([0, 2, 1]);
+    expect(mid.controls[0]).toBe(doc.controls[0]!);
+    expect(placeInStack(doc, ["c_a"], 99).controls.map((c) => c.id)).toEqual(["c_b", "c_c", "c_a"]);
+    expect(placeInStack(doc, ["c_c"], -4).controls.map((c) => c.id)).toEqual(["c_c", "c_a", "c_b"]);
+    expect(placeInStack(doc, ["c_b"], 1)).toBe(doc); // already there
+    expect(placeInStack(doc, ["nope"], 0)).toBe(doc);
+  });
+
+  test("outlineTree is z-order at every level and nests through parentOf", () => {
+    const doc = three();
+    const flat = outlineTree(doc.controls);
+    expect(flat.map((e) => e.control.id)).toEqual(["c_a", "c_b", "c_c"]);
+    expect(flat.every((e) => e.children.length === 0)).toBe(true);
+    expect(flat[0]!.control).toBe(doc.controls[0]!);
+    // F8 containers: c_a holds c_c; the child keeps its own stack order.
+    const nested = outlineTree(doc.controls, (c) => (c.id === "c_c" ? "c_a" : null));
+    expect(nested.map((e) => e.control.id)).toEqual(["c_a", "c_b"]);
+    expect(nested[0]!.children.map((e) => e.control.id)).toEqual(["c_c"]);
+  });
+
+  test("outlineTree lifts unknown parents, self-parents and cycles to the top", () => {
+    const doc = three();
+    const parents: Record<string, string> = { c_a: "c_b", c_b: "c_a", c_c: "gone" };
+    const tree = outlineTree(doc.controls, (c) => parents[c.id] ?? null);
+    const ids = (entries: readonly OutlineEntry[]): string[] =>
+      entries.flatMap((e) => [e.control.id, ...ids(e.children)]);
+    expect(ids(tree).sort()).toEqual(["c_a", "c_b", "c_c"]);
+    expect(tree.map((e) => e.control.id)).toContain("c_c");
+    expect(outlineTree(doc.controls, (c) => c.id).map((e) => e.control.id)).toEqual([
+      "c_a",
+      "c_b",
+      "c_c",
+    ]);
+  });
+
+  test("lock and hide are per control, round-trip, and are omitted when off", () => {
+    const doc = twoControls();
+    const locked = setDesignFlag(doc, "c_a", "locked", true);
+    expect(locked.controls[0]!.locked).toBe(true);
+    expect(locked.controls[1]).toBe(doc.controls[1]!);
+    expect(setDesignFlag(locked, "c_a", "locked", true)).toBe(locked);
+    expect(isLocked(locked, locked.controls[0]!)).toBe(true);
+    expect(isLocked(locked, locked.controls[1]!)).toBe(false);
+    expect(isLocked(setFormProp(doc, "locked", true), doc.controls[1]!)).toBe(true);
+    const hidden = setDesignFlag(locked, "c_b", "hidden", true);
+    const text = serializeForm(hidden);
+    expect(parseForm(text).controls.map((c) => [c.locked, c.hidden])).toEqual([
+      [true, undefined],
+      [undefined, true],
+    ]);
+    const cleared = setDesignFlag(
+      setDesignFlag(hidden, "c_a", "locked", false),
+      "c_b",
+      "hidden",
+      false,
+    );
+    expect("locked" in cleared.controls[0]!).toBe(false);
+    expect(serializeForm(cleared)).toBe(serializeForm(doc));
+    expect(serializeForm(doc)).not.toMatch(/"(locked|hidden)": (true|false),\n\s+"props"/);
   });
 });

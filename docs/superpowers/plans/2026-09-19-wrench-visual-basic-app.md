@@ -630,6 +630,18 @@ module. Format migration `version: 2 → 3` (frame chrome already took version 2
 move/visible/enabled; OptionButtons group per container); PictureBox (container
 + closed drawing scene + `Paint`); Shape; Line; VFS-backed FileList/DirList.
 The vertical `Slider` orientation it needs landed with VSlider (I13).
+**Layout containers (added 2026-09-22):** `Row` and `Column` controls — working
+names, not VB6's, rename freely — whose children *flow* instead of sitting at
+x/y. Container props: spacing, padding, main/cross alignment. Per-child size
+policy: fixed / fill / grow (weight). Designer: dragging into a box shows an
+insertion line and inserts at that index; dragging within reorders; a flowed
+child's X/Y are disabled and its W/H apply only under `fixed`. Nesting: boxes in
+boxes and in GroupBox/PictureBox (needs this phase's real parenting). Run time
+maps onto the toolkit's existing row/column `Box` layout — no new layout
+engine. `DesignSurface` gains a generic *flow mode* for editing inside a box
+(own commit, Slide unaffected). **Anchors** for absolutely placed children
+(pin to any of the form's four edges) so resizable forms behave without boxes.
+A `Grid` container can follow on the same pattern later.
 
 **F9 — removed** (2026-09-22; see the Decisions log).
 
@@ -682,6 +694,47 @@ same `ShareStatus` spine as Text.
 
 **Still deferred (small, unscheduled):** editable ComboBox style, Quick Info /
 Parameter Info, Go to Definition.
+
+## Edit and Continue (added 2026-09-22)
+
+VB6-style hot code editing, possible because the Wren VM is our fork
+(`codebutler/wren`).
+
+- **Fork API (generic, embedder-agnostic):** replace a live class's method
+  bodies with those of a freshly compiled class. Wrench recompiles the edited
+  form class into the *same* module under a temporary name (so it sees the same
+  control/module variables), then transplants its method closures into the live
+  class. Instance fields and runtime state are untouched.
+- **Mode 1: edit while running.** Change a handler; the next event runs the new
+  body. Needs only the swap API + the dispatcher. Lands right after F4.
+- **Mode 2: edit in break mode.** Paused at a breakpoint (W2's debug hook),
+  edit, Continue; the frame on the stack finishes its old body, later calls use
+  the new one. Lands with F18.
+- **Restart-required edits:** adding/removing instance fields, renaming the
+  form class, or changing a method's arity show "This edit requires a restart"
+  with End + Run (VB6's "requires the project to reset"). A compile error swaps
+  nothing: the line is marked and the program keeps running the old code.
+
+## Samples
+
+Every sample is a committed `.wrench` project **and** an acceptance fixture:
+`bun test` loads and compiles each one (prelude + form code through the W0
+harness), and a browser smoke runs each and asserts its visible result, so a
+regression breaks a sample loudly. Each phase's PR ships the samples its
+features unlock; F5's New From Template gallery lists them.
+
+| Phase | Samples | Exercises |
+|---|---|---|
+| F4 | Hello, Tip Calculator | Label/TextBox/Button, `MsgBox`, property get/set |
+| F5 | Stopwatch, Reaction Test, Countdown | Timer, key/mouse events, `InputBox` |
+| F7 | Address Book | list form + detail form, `show`/`hide`, VFS persistence |
+| F8 | Analog Clock, Tic-Tac-Toe, a resizable form using Row/Column + anchors | PictureBox drawing, Shape, Line, layout containers |
+| F11 | Minesweeper | control arrays, shared handlers |
+| any | File Renamer, Quick Note | Wren stdlib into VFS and other apps |
+
+**Shipping:** after F10 (Make App), three or four samples (Stopwatch, Analog
+Clock, Minesweeper, Address Book) are made into real Start-menu apps — launch
+straight into run mode, no IDE — proving Wrench builds real apps.
 
 ## Acceptance matrix
 
@@ -736,8 +789,9 @@ in the app), `check-widget-docs` (both widgets named in `gui-apps.md`),
 
 Name **Wrench** · code = one Wren text per form, Full Module default · type
 `wrench` / `.wrench`, pure JSON · Make App generalizes droplets · dock-group
-tabs on top · Toolbox is a closable dock panel (Burst's tool strip stays fixed
-chrome) · `DesignSurface` is proven on **Slide first** · no BASIC dialect ·
+tabs on top · Toolbox is a closable dock panel (Burst's tool palette is a dock
+panel (2026-09-22, Eric); Brush and Slide keep fixed palettes unless they gain
+other panels) · `DesignSurface` is proven on **Slide first** · no BASIC dialect ·
 no-referent VB6 properties omitted · `codebutler/wren`
 fork approved · multi-file tabbed windows dropped · first step: roadmap **I1**.
 
@@ -1006,3 +1060,28 @@ These supersede the plan text above where they conflict.
 - **Wren gotcha, documented not worked around:** a handler called from code
   needs `this.`/`Me.` (`this.StartButton_Click()`); a capitalised bare name
   is a module variable in Wren.
+
+2026-09-22: layout containers (`Row`/`Column`, working names) + anchors join
+F8 · a Samples section: every sample is an acceptance fixture; four ship as
+Make App apps after F10.
+2026-09-22: Edit and Continue: a fork method-swap API; edit-while-running
+after F4, break-mode editing with F18.
+
+### Outline panel decisions (2026-09-22)
+
+- **Order is the stack, bottom first, topmost last** — the model's array
+  order, so a row's index is its z-position and a drag is `placeInStack`
+  (the op `bringToFront`/`sendToBack` now share). VB6 had no outline to copy.
+- **Lock and eye are per control, design-time only** (`ControlSpec.locked` /
+  `hidden`, written only when true, so older projects are byte-identical).
+  F3's Lock Controls stays form-wide and is the form row's lock; a control is
+  locked when either is set. Hidden ≠ the run-time `Visible` property:
+  `DesignItem.hidden` keeps it off the surface (no draw, hit, marquee or
+  gesture) while the Outline can still select it for Properties. Select All
+  skips hidden controls; a paste drops both flags.
+- **Nesting** comes from `outlineTree(controls, parentOf)`; F8 passes its
+  parent accessor. Today every control is a child of the form row.
+- **Single-select**: the toolkit `Tree` has no multi-select; a designer
+  multi-selection highlights no row.
+- **Keys**: the Outline owns its plain keys (arrows walk, F2 renames, Delete
+  deletes the selected control); undo/redo chords still reach the designer.

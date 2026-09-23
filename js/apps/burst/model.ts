@@ -40,6 +40,13 @@ export type {
 export const DOC_VERSION = 1;
 
 export const DEFAULT_WIDTH = 480;
+/** The document size the Artboard's handles and the Width/Height rows allow. */
+export const DOC_MIN_SIZE = 16;
+export const DOC_MAX_SIZE = 8192;
+
+export function clampDocSize(n: number): number {
+  return Math.max(DOC_MIN_SIZE, Math.min(DOC_MAX_SIZE, Math.round(n)));
+}
 export const DEFAULT_HEIGHT = 360;
 
 /**

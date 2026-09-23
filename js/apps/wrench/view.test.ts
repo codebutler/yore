@@ -278,10 +278,9 @@ test("dispose empties the window and leaves the frame mounted", () => {
 import { Input, MenuButton, Select, TextArea } from "../../../sdk/gui/toolkit.ts";
 
 function gridEditor(s: ReturnType<typeof setup>, label: string): WidgetNode | undefined {
-  const rows = descendants(s.view.grid).filter(
-    (n) => n.childNodes.length > 1 && n.childNodes[0]?.state.content.text === label,
+  const row = descendants(s.view.grid).find(
+    (n) => n.state.semantics.role === "row" && n.state.semantics.label === label,
   );
-  const row = rows[0];
   if (!row) return undefined;
   return descendants(row).find(
     (n) => n instanceof Input || n instanceof TextArea || n instanceof Select,
@@ -597,4 +596,20 @@ test("Run, End and Restart lead the first toolbar; a live Run locks the designer
   expect(texts(s.view.root).some((t) => t.startsWith("Running — the form"))).toBe(true);
   s.key("F5", { shift: true });
   expect(s.calls).toContain("restart");
+});
+
+test("the Properties panel goes inert and dim while the program runs, and back on End", () => {
+  const s = setup();
+  const panel = descendants(s.view.root).find(
+    (n) => n.state.semantics.label === "Properties" && n.childNodes.includes(s.view.grid),
+  )!;
+  expect(panel.state.semantics.inert).not.toBe(true);
+  expect(panel.state.paint.opacity).toBe(1);
+  s.runState.set("running");
+  expect(panel.state.semantics.inert).toBe(true);
+  expect(panel.state.paint.opacity).toBe(0.5);
+  s.runState.set("ended");
+  expect(panel.state.semantics.inert).not.toBe(true);
+  expect(panel.state.paint.opacity).toBe(1);
+  s.view.dispose();
 });

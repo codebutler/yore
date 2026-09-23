@@ -328,6 +328,7 @@ import { manifest as teapotManifest } from "./apps/teapot/manifest.ts";
 
 // ── Wallpapers (ambient full-screen visual) ──────────────────────────
 import { manifest as matrixManifest } from "./apps/matrix/manifest.ts";
+import { manifest as hudGridManifest } from "./apps/hud-grid/manifest.ts";
 import { manifest as conwayManifest } from "./apps/conway/manifest.ts";
 import { manifest as snowManifest } from "./apps/snow/manifest.ts";
 import { manifest as sonarManifest } from "./apps/sonar/manifest.ts";
@@ -439,6 +440,7 @@ export const APPS: Record<string, AppManifest> = {
 
   // Wallpapers
   matrix: matrixManifest,
+  "hud-grid": hudGridManifest,
   conway: conwayManifest,
   snow: snowManifest,
   sonar: sonarManifest,

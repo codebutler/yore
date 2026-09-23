@@ -454,12 +454,21 @@ describe("wrenchKeyCommand", () => {
     expect(wrenchKeyCommand({ ...base, key: "ArrowUp", inLocalControl: true })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: "c", meta: true, inText: true })).toBeNull();
   });
+  test("a local control that owns only some keys still passes undo and redo", () => {
+    expect(wrenchKeyCommand({ ...base, key: "z", ctrl: true, inLocalControl: true })).toEqual({
+      type: "undo",
+    });
+    expect(wrenchKeyCommand({ ...base, key: "y", meta: true, inLocalControl: true })).toEqual({
+      type: "redo",
+    });
+  });
   test("typing wins: nothing fires from a text field or a local control", () => {
     expect(wrenchKeyCommand({ ...base, key: "Delete", inText: true })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: "a", meta: true, inText: true })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: "z", meta: true, inText: true })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: "G", inText: true })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: "Delete", inLocalControl: true })).toBeNull();
+    expect(wrenchKeyCommand({ ...base, key: "a", meta: true, inLocalControl: true })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: "G", alt: true })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: " " })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: "F9" })).toBeNull();
@@ -521,5 +530,91 @@ describe("code (F4)", () => {
     store.running.set(false);
     store.setCode("// yes");
     expect(store.code.get()).toBe("// yes");
+  });
+});
+
+describe("Outline panel", () => {
+  function three() {
+    let doc = seeded();
+    doc = addControl(doc, "label", { rect: { x: 200, y: 60 }, id: "c_b" }).doc;
+    doc = addControl(doc, "button", { rect: { x: 40, y: 160 }, id: "c_c" }).doc;
+    return createWrenchStore(doc);
+  }
+
+  test("the outline follows the document in z-order", () => {
+    const store = three();
+    expect(store.outline.get().map((e) => e.control.name)).toEqual([
+      "Button1",
+      "Label1",
+      "Button2",
+    ]);
+    store.selection.set(["c_a"]);
+    store.bringToFront();
+    expect(store.outline.get().map((e) => e.control.id)).toEqual(["c_b", "c_c", "c_a"]);
+  });
+
+  test("rename goes through the (Name) funnel: handlers follow, one undo step, same refusals", () => {
+    const store = three();
+    store.ensureHandler("Button1", "Click");
+    expect(store.renameObject("c_a", "Go")).toBeNull();
+    expect(store.doc.get().controls[0]!.name).toBe("Go");
+    expect(store.code.get()).toContain("  Go_Click() {");
+    // Not bound to the selection: nothing was selected.
+    expect(store.selection.get()).toEqual([]);
+    expect(store.renameObject("c_b", "Go")).toBe("There is already a control named Go.");
+    expect(store.renameObject("c_b", "label")).toMatch(/capital letter/);
+    expect(store.renameObject("c_b", "Form1")).toBe("Form1 is the form's name.");
+    expect(store.renameObject("", "Main")).toBeNull();
+    expect(store.code.get()).toStartWith("class Main is Form {");
+    store.history.undo();
+    expect(store.doc.get().form.name).toBe("Form1");
+    store.history.undo();
+    expect(store.doc.get().controls[0]!.name).toBe("Button1");
+    expect(store.code.get()).toContain("  Button1_Click() {");
+    expect(store.history.canUndo()).toBe(false);
+  });
+
+  test("placeInStack is one step and keeps tabIndex", () => {
+    const store = three();
+    expect(store.placeInStack("c_c", 0)).toBe(true);
+    expect(store.doc.get().controls.map((c) => c.id)).toEqual(["c_c", "c_a", "c_b"]);
+    expect(store.doc.get().controls.map((c) => c.tabIndex)).toEqual([2, 0, 1]);
+    expect(store.placeInStack("c_c", 0)).toBe(false);
+    store.history.undo();
+    expect(store.doc.get().controls.map((c) => c.id)).toEqual(["c_a", "c_b", "c_c"]);
+  });
+
+  test("lock and hide reach the design items; select all skips hidden controls", () => {
+    const store = three();
+    const [a, b] = store.items.get();
+    expect(store.setDesignFlag("c_a", "locked", true)).toBe(true);
+    expect(store.setDesignFlag("c_b", "hidden", true)).toBe(true);
+    expect(store.items.get()[0]).toBe(a!);
+    expect(a).toMatchObject({ locked: true, hidden: false });
+    expect(b).toMatchObject({ locked: false, hidden: true });
+    // A locked control does not nudge; the others do.
+    store.selection.set(["c_a", "c_c"]);
+    store.nudge({ dx: 1, dy: 0, ctrl: false, shift: false });
+    expect(store.doc.get().controls.map((c) => c.x)).toEqual([40, 200, 50]);
+    store.selectAll();
+    expect(store.selection.get()).toEqual(["c_a", "c_c"]);
+    store.history.undo();
+    store.history.undo();
+    expect(b).toMatchObject({ hidden: false });
+    store.history.undo();
+    expect(a).toMatchObject({ locked: false });
+  });
+
+  test("a live Run refuses outline edits without leaving an undo step", () => {
+    const store = three();
+    store.running.set(true);
+    const before = store.doc.get();
+    expect(store.renameObject("c_a", "Go")).toMatch(/running/);
+    expect(store.placeInStack("c_a", 2)).toBe(false);
+    expect(store.setDesignFlag("c_a", "hidden", true)).toBe(false);
+    store.selection.set(["c_a"]);
+    store.bringToFront();
+    expect(store.doc.get()).toBe(before);
+    expect(store.history.canUndo()).toBe(false);
   });
 });

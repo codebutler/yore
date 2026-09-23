@@ -282,9 +282,11 @@ function writePaint(item: SlideDesignItem & { kind: "paint" }, paint: string | u
 export function createSlideItemsOf(): (
   stack: SlideStack,
   layer: SlideLayer,
+  options?: { readonly locked?: boolean },
 ) => readonly SlideDesignItem[] {
   let previous = new Map<string, { key: string; item: SlideDesignItem }>();
-  return (stack, layer) => {
+  return (stack, layer, options) => {
+    const locked = options?.locked === true;
     const document = mapSlideDocument(stack);
     // current can sit past the last card. Paint and objects must come from
     // the same clamped card; an unclamped lookup falls back to card 0.
@@ -342,6 +344,9 @@ export function createSlideItemsOf(): (
             width: object.width,
             height: object.height,
             selectable: itemLayer === layer,
+            // A read-only peer locks every object. Omitting the field while
+            // editing keeps the identity key stable for the unlocked path.
+            ...(locked ? { locked: true } : {}),
             kind: "object",
             layer: itemLayer,
             object,

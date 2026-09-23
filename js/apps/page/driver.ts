@@ -14,7 +14,7 @@
 // find panel and float popover, which used to be styled from here too, are
 // toolkit widgets now (find.ts / float.ts) and carry their own fluent styles.
 
-import { createHistory } from "../../undo-history.ts";
+import { createHistory, type HistoryLabel } from "../../undo-history.ts";
 import { markDocumentEdited, type DocWin } from "../../document-window.ts";
 import { setDocumentContext } from "../../awareness-state.ts";
 import { readById, writeById, isWritablePath } from "../../vfs/index.ts";
@@ -36,6 +36,8 @@ import { isWindowDocumentEdited } from "../../window-manager/window-policy-state
 import {
   SAVE_DEBOUNCE_MS,
   countDoc,
+  pageFormatLabel,
+  pageInputLabel,
   pathLabel,
   readTimeLabel,
   sanitizeLinkUrl as modelSanitizeLinkUrl,
@@ -92,7 +94,7 @@ export interface PageEntry {
   // Consumed by share.ts / find.ts / float.ts:
   collabRead: () => string;
   collabWrite: (html: string) => void;
-  scheduleSaveOnFind?: () => void;
+  scheduleSaveOnFind?: (label?: string) => void;
   scheduleSaveOnFloat?: () => void;
 }
 
@@ -173,21 +175,35 @@ export function createPageDriver(entry: PageEntry): PageDriver {
     );
   }
 
-  function scheduleSave(): void {
+  // `label` names the history step this change records (the History panel).
+  function scheduleSave(label?: HistoryLabel): void {
     if (entry.shareMod?.isSharing(entry)) entry.shareMod.pushLocal(entry);
-    entry.history?.commit();
+    entry.history?.commit(label);
     if (entry.saveTimer) clearTimeout(entry.saveTimer);
     entry.saveTimer = setTimeout(() => flushSave(), SAVE_DEBOUNCE_MS);
   }
 
   // ── formatting ────────────────────────────────────────────────────────────
+  // Formatting reaches the save funnel through the editor's own input event;
+  // name the step here in case that event carries no recognisable type.
+  const nameNext = (command: string) => entry.history?.labelNext(pageFormatLabel(command));
   function exec(cmd: RichTextFormatCommand): void {
+    if (cmd !== "undo" && cmd !== "redo") nameNext(cmd);
     surface.format(cmd);
     refreshActiveState();
   }
-  const formatBlock = (tag: string) => surface.format("formatBlock", "<" + tag + ">");
-  const fontName = (name: string) => surface.format("fontName", name);
-  const fontSize = (size: string) => surface.format("fontSize", size);
+  const formatBlock = (tag: string) => {
+    nameNext("formatBlock");
+    surface.format("formatBlock", "<" + tag + ">");
+  };
+  const fontName = (name: string) => {
+    nameNext("fontName");
+    surface.format("fontName", name);
+  };
+  const fontSize = (size: string) => {
+    nameNext("fontSize");
+    surface.format("fontSize", size);
+  };
   // The color popover is a focusable body-mounted panel, so opening it moves
   // focus out of the contenteditable — which is exactly how a browser drops
   // the selection `foreColor` needs. Save the range as the popover opens and
@@ -200,6 +216,7 @@ export function createPageDriver(entry: PageEntry): PageDriver {
   const setColor = (value: string) => {
     surface.focus();
     if (colorRange) surface.select(colorRange);
+    nameNext("foreColor");
     surface.format("foreColor", value);
   };
 
@@ -222,7 +239,7 @@ export function createPageDriver(entry: PageEntry): PageDriver {
     if (!markup) return;
     surface.focus();
     surface.insertInline(markup, saved ?? undefined);
-    scheduleSave();
+    scheduleSave("Insert Fancy Text");
     updateStatus();
   }
 
@@ -239,7 +256,7 @@ export function createPageDriver(entry: PageEntry): PageDriver {
       ` class="clipart" data-clipart-id="${attrEsc(result.id)}">`;
     surface.focus();
     surface.insertInline(markup, saved ?? undefined);
-    scheduleSave();
+    scheduleSave("Insert Clipart");
     updateStatus();
   }
 
@@ -307,7 +324,7 @@ export function createPageDriver(entry: PageEntry): PageDriver {
     const range = anchor ? { from: anchor.from, to: anchor.to } : (saved ?? { from: end, to: end });
     if (anchor && removeRequested) {
       surface.setLink(range, { href: null });
-      scheduleSave();
+      scheduleSave("Remove Link");
       return;
     }
     const url = sanitizeLinkUrl(urlInput.getValue());
@@ -319,7 +336,7 @@ export function createPageDriver(entry: PageEntry): PageDriver {
     surface.focus();
     if (saved) surface.select(saved);
     surface.setLink(range, { href: url, text });
-    scheduleSave();
+    scheduleSave("Link");
     updateStatus();
   }
 
@@ -359,9 +376,9 @@ export function createPageDriver(entry: PageEntry): PageDriver {
   }
 
   // ── surface events ────────────────────────────────────────────────────────
-  surface.onInput(() => {
+  surface.onInput((sample) => {
     markDocumentEdited(entry.win);
-    scheduleSave();
+    scheduleSave(pageInputLabel(sample.inputType) ?? undefined);
     updateStatus();
     publishAwareness();
   });
@@ -382,7 +399,7 @@ export function createPageDriver(entry: PageEntry): PageDriver {
       const selected = surface.selectedEmbed();
       if (selected) {
         surface.removeEmbed(selected.id);
-        scheduleSave();
+        scheduleSave(selected.kind === "clipart" ? "Delete Clipart" : "Delete Fancy Text");
         updateStatus();
         void import("./float.ts").then((m) => m.hideFloatPopover(entry));
         return { type: "prevent-default" };
@@ -410,7 +427,7 @@ export function createPageDriver(entry: PageEntry): PageDriver {
     // schedule the save/status the way the old paste handler did explicitly.
     // (It also did not call markDocumentEdited; that stays as it was.)
     queueMicrotask(() => {
-      scheduleSave();
+      scheduleSave("Paste");
       updateStatus();
     });
     return { insertHtml: sample.html };
@@ -447,7 +464,7 @@ export function createPageDriver(entry: PageEntry): PageDriver {
       if (!markup) return;
       const replaced = surface.replaceEmbed(e.id, markup);
       if (replaced) surface.setEmbedSelected(replaced);
-      scheduleSave();
+      scheduleSave("Edit Fancy Text");
       updateStatus();
       return;
     }
@@ -463,12 +480,12 @@ export function createPageDriver(entry: PageEntry): PageDriver {
   });
 
   // Save hooks the find/float helpers call after their own mutations.
-  entry.scheduleSaveOnFind = () => {
-    scheduleSave();
+  entry.scheduleSaveOnFind = (label) => {
+    scheduleSave(label);
     updateStatus();
   };
   entry.scheduleSaveOnFloat = () => {
-    scheduleSave();
+    scheduleSave("Wrap");
     updateStatus();
   };
   entry.collabRead = () => surface.getHtml();

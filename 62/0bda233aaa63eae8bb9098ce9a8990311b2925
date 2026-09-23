@@ -1,0 +1,19 @@
+blog/2026-09-23-the-buttons-that-were-never-wired.md
+  s_1b02de27e06940::t_94337598e18271 1-171
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "620bda233aaa63eae8bb9098ce9a8990311b2925",
+  "prompts": {},
+  "sessions": {
+    "s_1b02de27e06940": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "faefbabc-a02a-4543-bf7c-b7b85cdda69c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

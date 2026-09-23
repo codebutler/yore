@@ -1,0 +1,19 @@
+js/apps/wrench/samples/bill-splitter.wrench
+  s_fc97920f8ef980::t_24799beac2d333 936,944,948
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "b17ef49b323851a6a35b06147eeb413d18262123",
+  "prompts": {},
+  "sessions": {
+    "s_fc97920f8ef980": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6fec5add-2959-454c-a0ff-5825a9a07c7f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

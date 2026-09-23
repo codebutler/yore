@@ -933,7 +933,7 @@
           "name": "TipAfterTax",
           "x": 0,
           "y": 0,
-          "width": 200,
+          "width": 130,
           "height": 24,
           "tabIndex": 30,
           "parent": "c_taxrow",
@@ -941,11 +941,11 @@
             "Click": "settingsChanged"
           },
           "props": {
-            "text": "Tip on the total after tax",
+            "text": "&After tax",
             "value": false,
             "enabled": true,
             "visible": true,
-            "toolTip": "",
+            "toolTip": "Tip on the total after tax, not just the items",
             "tag": "",
             "group": "",
             "foreColor": null,

@@ -112,10 +112,39 @@ export interface ControlSpec {
   readonly props: Readonly<Record<string, PropValue>>;
 }
 
+/** One item of the form's titlebar menu (F6). A tree: an item with
+ *  `children` is a submenu. A separator is an item with `separator: true`
+ *  and no name, caption or children — it is not an object code can reach.
+ *  `id` is stable identity (the editor's selection, undo); `name` is the
+ *  code-facing identifier, unique project-wide like a control's. */
+export interface MenuItemSpec {
+  readonly id: string;
+  /** "" for a separator. */
+  readonly name: string;
+  readonly caption: string;
+  readonly checked: boolean;
+  readonly enabled: boolean;
+  /** Hidden items are left out of the titlebar menu; `popup` still shows
+   *  a hidden item's children. */
+  readonly visible: boolean;
+  /** "Ctrl+S", "F5", "Ctrl+Shift+Z" (menu-model's parseShortcut); null = none. */
+  readonly shortcut: string | null;
+  /** A method on the form that handles this item's Click instead of
+   *  `<Name>_Click`, so several items can share one; it gets the item as
+   *  its `sender`. null = `<Name>_Click`. */
+  readonly handler: string | null;
+  /** Free text for code (a recent file's path, say). */
+  readonly tag: string;
+  readonly separator: boolean;
+  readonly children: readonly MenuItemSpec[];
+}
+
 export interface FormDoc {
   readonly version: typeof FORM_VERSION;
   readonly form: FormSpec;
   readonly controls: readonly ControlSpec[];
+  /** The titlebar menu's top-level items, in order (F6). */
+  readonly menus: readonly MenuItemSpec[];
   /** The form's whole Wren module. */
   readonly code: string;
 }
@@ -154,6 +183,7 @@ export function blankForm(): FormDoc {
       top: 0,
     },
     controls: [],
+    menus: [],
     code: defaultCode("Form1"),
   };
 }
@@ -894,7 +924,25 @@ export function formRecord(doc: FormDoc): Record<string, unknown> {
       ...(c.parent ? { parent: c.parent } : {}),
       props: orderedProps(c.props),
     })),
+    menus: doc.menus.map(menuRecord),
     code: doc.code,
+  };
+}
+
+/** One menu item in stable key order; optional fields only when set. */
+function menuRecord(m: MenuItemSpec): Record<string, unknown> {
+  if (m.separator) return { id: m.id, separator: true };
+  return {
+    id: m.id,
+    name: m.name,
+    caption: m.caption,
+    checked: m.checked,
+    enabled: m.enabled,
+    visible: m.visible,
+    ...(m.shortcut ? { shortcut: m.shortcut } : {}),
+    ...(m.handler ? { handler: m.handler } : {}),
+    ...(m.tag ? { tag: m.tag } : {}),
+    ...(m.children.length ? { children: m.children.map(menuRecord) } : {}),
   };
 }
 
@@ -902,7 +950,9 @@ export function formRecord(doc: FormDoc): Record<string, unknown> {
  *  trailing newline. Wrench now saves projects (project-model.ts); this is
  *  the format old files carry, kept for the migration tests. */
 export function serializeForm(doc: FormDoc): string {
-  return JSON.stringify({ version: doc.version, ...formRecord(doc) }, null, 2) + "\n";
+  // Version 2 had no menus (project version 5 added them).
+  const { menus: _menus, ...record } = formRecord(doc);
+  return JSON.stringify({ version: doc.version, ...record }, null, 2) + "\n";
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -964,6 +1014,54 @@ function parseControl(raw: unknown, index: number): ControlSpec {
     ...(typeof raw.parent === "string" ? { parent: raw.parent } : {}),
     props: { ...kind.defaultProps(name), ...props },
   };
+}
+
+/** A method name a menu item's Handler may name. */
+export const HANDLER_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+function parseMenuItem(raw: unknown, at: string): MenuItemSpec {
+  if (!isRecord(raw)) throw new FormParseError(`${at} must be an object.`);
+  const id = str(raw.id, `${at}.id`);
+  if (raw.separator === true)
+    return {
+      id,
+      name: "",
+      caption: "",
+      checked: false,
+      enabled: true,
+      visible: true,
+      shortcut: null,
+      handler: null,
+      tag: "",
+      separator: true,
+      children: [],
+    };
+  const name = str(raw.name, `${at}.name`);
+  if (!NAME_RE.test(name)) throw new FormParseError(`${at}.name "${name}" is not a valid name.`);
+  const text = (value: unknown, what: string) => (value == null ? "" : str(value, what));
+  const handler = text(raw.handler, `${at}.handler`);
+  if (handler && !HANDLER_RE.test(handler))
+    throw new FormParseError(`${at}.handler "${handler}" is not a method name.`);
+  const rawChildren = raw.children ?? [];
+  if (!Array.isArray(rawChildren)) throw new FormParseError(`${at}.children must be an array.`);
+  return {
+    id,
+    name,
+    caption: text(raw.caption, `${at}.caption`),
+    checked: raw.checked === true,
+    enabled: raw.enabled !== false,
+    visible: raw.visible !== false,
+    shortcut: text(raw.shortcut, `${at}.shortcut`) || null,
+    handler: handler || null,
+    tag: text(raw.tag, `${at}.tag`),
+    separator: false,
+    children: rawChildren.map((child, i) => parseMenuItem(child, `${at}.children[${i}]`)),
+  };
+}
+
+/** Every menu item, depth first (the tree's reading order). */
+export function flatMenus(menus: readonly MenuItemSpec[]): MenuItemSpec[] {
+  return menus.flatMap((m) => [m, ...flatMenus(m.children)]);
 }
 
 /** Validates and migrates by `version`. An empty body is a blank Form1 (the
@@ -1034,8 +1132,12 @@ export function parseFormRecord(raw: Record<string, unknown>, at = ""): FormDoc 
     const { parent: _dropped, ...rest } = c;
     return rest;
   });
+  // Project version 5 added menus; older forms have none.
+  const rawMenus = raw.menus ?? [];
+  if (!Array.isArray(rawMenus)) throw new FormParseError(`${at}menus must be an array.`);
+  const menus = rawMenus.map((m, i) => parseMenuItem(m, `${at}menus[${i}]`));
   const code = raw.code === undefined ? defaultCode(form.name) : str(raw.code, "code");
-  return { version: FORM_VERSION, form, controls, code };
+  return { version: FORM_VERSION, form, controls, menus, code };
 }
 
 /**

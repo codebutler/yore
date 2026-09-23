@@ -3,7 +3,7 @@
 // The `.wrench` file IS the project (one userFS record, so multi-form never
 // collides with one-window-per-inode):
 //
-//   { "version": 4,
+//   { "version": 5,
 //     "project": { "name": "", "description": "", "startup": "f_1" },
 //     "forms":   [ { "id": "f_1", "form": { … }, "controls": [ … ], "code": "…" } ],
 //     "modules": [ { "id": "m_1", "name": "Module1", "code": "class Module1 {\n}\n" } ] }
@@ -25,6 +25,7 @@ import {
   RESERVED_NAMES,
   blankForm,
   defaultCode,
+  flatMenus,
   formRecord,
   parseForm,
   parseFormRecord,
@@ -32,9 +33,10 @@ import {
   type ProjectNames,
 } from "./form-model.ts";
 
-/** 4: controls can sit inside containers (`parent`). 3 is still read: its
- *  controls drawn over a GroupBox are adopted into it (adoptIntoFrames). */
-export const PROJECT_VERSION = 4 as const;
+/** 5: forms carry a titlebar menu (`menus`, F6). 4 (containers: `parent`)
+ *  is read as a form with no menus. 3 is still read too: its controls drawn
+ *  over a GroupBox are adopted into it (adoptIntoFrames). */
+export const PROJECT_VERSION = 5 as const;
 /** The startup object that runs `Main.run()` from a module instead of
  *  showing a form. Form ids start `f_`, so this can never be one. */
 export const STARTUP_MAIN = "Main.run()";
@@ -105,6 +107,8 @@ export function projectNames(p: ProjectDoc, owner: string | null = null): Projec
     if (f.id === owner) continue;
     out.set(f.doc.form.name, `the form ${f.doc.form.name}`);
     for (const c of f.doc.controls) out.set(c.name, `a control on ${f.doc.form.name}`);
+    for (const m of flatMenus(f.doc.menus))
+      if (!m.separator) out.set(m.name, `a menu item on ${f.doc.form.name}`);
   }
   for (const m of p.modules) if (m.id !== owner) out.set(m.name, `the module ${m.name}`);
   return out;
@@ -332,7 +336,7 @@ export function parseProject(text: string): ProjectDoc {
     const doc = adoptIntoFrames(parseForm(text));
     return { ...blankProject(), forms: [{ id: "f_1", doc }] };
   }
-  if (raw.version !== 3 && raw.version !== PROJECT_VERSION)
+  if (raw.version !== 3 && raw.version !== 4 && raw.version !== PROJECT_VERSION)
     throw new FormParseError(
       `Unsupported Wrench project version ${String(raw.version)} (this Wrench reads version ${PROJECT_VERSION}).`,
     );
@@ -372,6 +376,10 @@ export function parseProject(text: string): ProjectDoc {
     for (const c of f.doc.controls) {
       claim(ids, c.id, "have the id");
       claim(names, c.name, "are named");
+    }
+    for (const m of flatMenus(f.doc.menus)) {
+      claim(ids, m.id, "have the id");
+      if (!m.separator) claim(names, m.name, "are named");
     }
   }
   for (const m of modules) {

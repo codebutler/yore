@@ -24,11 +24,12 @@ Starts watching the folder at `path`. `handlers` is a
 [Map](help://wren:core:Map) from event name to a function that takes one
 parameter:
 
-- `"onAdd"` — a file or folder was created in the folder.
+- `"onAdd"` — a file or folder was created in the folder, or put back there
+  from the Trash.
 - `"onChange"` — a file in the folder was saved, changed, renamed, or moved
-  in or out. Moving an item to the Trash counts as a change: `onChange` runs
-  with its old path.
-- `"onRemove"` — a file or folder in the folder was deleted for good.
+  in or out.
+- `"onRemove"` — a file or folder in the folder was moved to the Trash or
+  deleted. For a move to the Trash it runs with the item's old path.
 
 Give only the ones you need. Each function receives the event's payload, a
 map with the item's `path` and `id`. These are the `vfs.*` topics described

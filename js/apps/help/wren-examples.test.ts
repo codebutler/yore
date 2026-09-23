@@ -80,7 +80,15 @@ function fakeDesktop() {
     ["/Home/Documents/hello.txt", "Hello from the VFS"],
     ["/Home/Documents/todo.txt", "water the plants\nfeed the cat"],
   ]);
-  const folders = new Set(["/Home", "/Home/Documents", "/Home/Desktop"]);
+  // Binary files (VFS.readBlob / writeBin). cat.png is just a PNG signature
+  // and an IHDR chunk header — enough for examples that look at bytes.
+  const binaries = new Map<string, Uint8Array>([
+    [
+      "/Home/Pictures/cat.png",
+      new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]),
+    ],
+  ]);
+  const folders = new Set(["/Home", "/Home/Documents", "/Home/Desktop", "/Home/Pictures"]);
   let clipboard = "copied text";
   const window = {
     id: "w_1",
@@ -112,13 +120,13 @@ function fakeDesktop() {
     },
     "vfs.list": (j) => {
       const dir = JSON.parse(j) as string;
-      const entries = [...folders, ...files.keys()]
+      const entries = [...folders, ...files.keys(), ...binaries.keys()]
         .filter((p) => parent(p) === dir && p !== dir)
         .sort()
         .map((p) => ({
           path: p,
           name: p.slice(p.lastIndexOf("/") + 1),
-          type: folders.has(p) ? "folder" : "txt",
+          type: folders.has(p) ? "folder" : binaries.has(p) ? "file" : "txt",
           id: "i_" + p.length,
         }));
       return ok(entries);
@@ -126,11 +134,12 @@ function fakeDesktop() {
     "vfs.stat": (j) => {
       const path = JSON.parse(j) as string;
       if (folders.has(path)) return ok({ path, type: "folder", id: "d_1" });
+      if (binaries.has(path)) return ok({ path, type: "file", id: "b_1" });
       return ok(files.has(path) ? { path, type: "txt", id: "f_1" } : null);
     },
     "vfs.exists": (j) => {
       const path = JSON.parse(j) as string;
-      return ok(folders.has(path) || files.has(path));
+      return ok(folders.has(path) || files.has(path) || binaries.has(path));
     },
     "vfs.mkdir": (j) => {
       folders.add(JSON.parse(j) as string);
@@ -194,7 +203,28 @@ function fakeDesktop() {
       return known(id) ? ok(null) : appErr("UNKNOWN_APP", `no app "${id}"`);
     };
   }
-  return methods;
+  const text = new TextDecoder();
+  const binMethods: Record<string, (arg: Uint8Array) => unknown> = {
+    "vfs.readBlob": (arg) => {
+      const path = text.decode(arg);
+      const bytes =
+        binaries.get(path) ?? (files.has(path) ? new TextEncoder().encode(files.get(path)) : null);
+      if (!bytes) throw Object.assign(new Error(`ENOENT: ${path}`), { code: "ENOENT" });
+      return bytes;
+    },
+    "vfs.writeBin": (arg) => {
+      const nl = arg.indexOf(0x0a);
+      const path = JSON.parse(text.decode(arg.subarray(0, nl))) as string;
+      if (!path.startsWith("/Home/"))
+        throw Object.assign(new Error(`Cannot write ${path} (read-only mount)`), {
+          code: "EROFS",
+        });
+      files.delete(path);
+      binaries.set(path, arg.slice(nl + 1));
+      return JSON.stringify({ path, id: "b_" + binaries.size });
+    },
+  };
+  return { methods, binMethods };
 }
 
 // ── The run ─────────────────────────────────────────────────────────────
@@ -212,7 +242,7 @@ describe("Wren examples in docs/wren run in Scribe's VM", () => {
 
   for (const ex of examples) {
     test(`${ex.file}:${ex.line}`, async () => {
-      const vm = await createTestVM({ stdlib: true, methods: fakeDesktop() });
+      const vm = await createTestVM({ stdlib: true, ...fakeDesktop() });
       try {
         const rc = await vm.interpret(ex.source);
         // Bus handlers and parked fibers finish on later turns.

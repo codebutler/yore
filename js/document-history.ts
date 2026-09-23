@@ -28,7 +28,8 @@ import { floatDockPanel } from "./gui-app.ts";
 import { listVersionsById } from "./vfs/index.ts";
 import { buildVersionPreview, formatSize } from "./version-history.ts";
 import { restoreDocumentVersion } from "./document-window.ts";
-import { activateWindow } from "./window-manager/index.ts";
+import { activateWindow, workingArea } from "./window-manager/index.ts";
+import { historyFloatRect } from "./history-float-placement.ts";
 import { semanticWindowHandle } from "./window-manager/semantic-window.ts";
 import {
   getWindowHistory,
@@ -180,11 +181,6 @@ export function hasDocumentHistory(win: Window): boolean {
   return !!getWindowHistory(win)?.timeline;
 }
 
-const FLOAT_WIDTH = 250;
-const FLOAT_GAP = 8;
-// Room for a few steps, a few versions, and a preview.
-const FLOAT_MIN_HEIGHT = 440;
-
 /** Show the History panel for a document window: the app's own host when it
  *  docks one, otherwise a floating tool window owned by the document window
  *  (raised if it is already open). */
@@ -209,14 +205,7 @@ export async function openDocumentHistory(win: Window): Promise<void> {
 }
 
 async function openFloat(owner: Window): Promise<Window | null> {
-  const frame = owner.frame();
-  const height = Math.max(frame.height, FLOAT_MIN_HEIGHT);
-  const rect = {
-    x: frame.left + frame.width + FLOAT_GAP,
-    y: frame.top,
-    width: FLOAT_WIDTH,
-    height,
-  };
+  const rect = historyFloatRect(owner.frame(), workingArea());
   let panel: HistoryPanel | null = null;
   let tool: Window | null = null;
   const close = () => {

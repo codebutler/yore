@@ -6,6 +6,10 @@ import { createCanvasUiEnvironment } from "/sdk/platform/renderer/canvas-ui-envi
 import { CORE_FONT_ASSETS, CORE_FONT_FACES } from "/sdk/platform/font-assets.ts";
 import { Glyph } from "/sdk/gui/widgets/glyph.ts";
 import { Window } from "/sdk/gui/widgets/window.ts";
+import { Box } from "/sdk/gui/widgets/box.ts";
+import { WindowFramePreview } from "/sdk/gui/widgets/window-frame-preview.ts";
+import { windowFrameNode } from "/sdk/gui/internal/window-frame/frame-node.ts";
+import { signal } from "/sdk/gui/reactive.ts";
 import { Engine } from "/js/apps/calc/engine.ts";
 import { CALC_FRAME_OPTIONS, mountCalc } from "/js/apps/calc/view.ts";
 import { SingleWindowPolicy } from "/scripts/renderer/single-window-policy.ts";
@@ -336,6 +340,43 @@ export async function mountCanvasSliderFixture(vertical = false) {
       environment.dispose();
       canvas.remove();
       return this.cursorState();
+    },
+  };
+}
+
+/** A resizable window whose body holds a `WindowFramePreview` (a designer's
+ *  picture of a sizable window), so both frames' resize grips paint on the
+ *  canvas renderer. */
+/** Resize grips on the canvas renderer: a live window's frame (left canvas)
+ *  and a `WindowFramePreview`, a designer's picture of a sizable window
+ *  (right canvas). The frame node is mounted directly: a canvas host takes
+ *  one root. */
+export async function mountCanvasWindowFrameFixture() {
+  const { kit, fonts } = await loadCanvasAssets();
+  const host = (left, width, height) => {
+    const canvas = document.createElement("canvas");
+    canvas.style.cssText = `position:fixed;left:${left}px;top:20px;width:${width}px;height:${height}px;z-index:2147483647;background:#fff`;
+    document.body.append(canvas);
+    return {
+      canvas,
+      environment: createCanvasUiEnvironment(canvas, { kit, fonts, presentation: "software" }),
+    };
+  };
+  const live = host(20, 220, 160);
+  const window = new Window({ frame: { name: "Grip", width: 200, height: 140 } });
+  window.child(new Box().h(100));
+  const frame = windowFrameNode(window).w(200);
+  live.environment.mount(frame);
+  new SingleWindowPolicy(window).restore();
+  const designer = host(260, 220, 160);
+  const preview = new WindowFramePreview(new Box())
+    .bindLook(signal({ title: "Form1" }))
+    .bindClientSize(signal({ width: 160, height: 90 }));
+  designer.environment.mount(new Box().p(12).child(preview));
+  return {
+    hide() {
+      live.canvas.style.display = "none";
+      designer.canvas.style.display = "none";
     },
   };
 }

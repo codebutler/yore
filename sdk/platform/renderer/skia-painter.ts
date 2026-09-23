@@ -13,7 +13,12 @@ import {
 import { SkiaIcons } from "./skia-icons.ts";
 import { roundedBox, paddingBoxRect, type RoundedBox } from "./box-geometry.ts";
 import type { Canvas, CanvasKit, Image, Paint } from "../../../vendor/canvaskit/canvaskit.cjs";
-import { FRAME_EDGE, FRAME_CONTROL_PATHS, FRAME_CONTROL_RULE } from "./frame-defaults.ts";
+import {
+  FRAME_CONTROL_PATHS,
+  FRAME_CONTROL_RULE,
+  FRAME_EDGE,
+  FRAME_RESIZE_GRIP_MARKS,
+} from "./frame-defaults.ts";
 import type {
   BorderState,
   Rect,
@@ -75,6 +80,36 @@ export class SkiaPainter {
     readonly rasterScale: () => number = () => 1,
   ) {
     this.#icons = new SkiaIcons(kit);
+  }
+
+  /** The grip marks every realized `window-resize` part carries — the DOM
+   *  renderer paints the same `FRAME_RESIZE_GRIP_MARKS` as a centred,
+   *  contain-fitted background image. */
+  #resizeGrip(canvas: Canvas, rect: Rect, paint: Paint): void {
+    const marks = FRAME_RESIZE_GRIP_MARKS;
+    const extent = Math.min(rect.width, rect.height);
+    if (extent <= 0) return;
+    const path = this.kit.Path.MakeFromSVGString(marks.path);
+    if (!path) throw new Error("Invalid resize grip path");
+    const { rgb, opacity } = marks[this.colorScheme()];
+    canvas.save();
+    try {
+      canvas.translate(
+        rect.left + (rect.width - extent) / 2,
+        rect.top + (rect.height - extent) / 2,
+      );
+      canvas.scale(extent / marks.size, extent / marks.size);
+      paint.setColor(this.kit.Color(rgb[0], rgb[1], rgb[2], opacity));
+      paint.setStyle(this.kit.PaintStyle.Stroke);
+      paint.setStrokeWidth(marks.strokeWidth);
+      paint.setAntiAlias(true);
+      canvas.drawPath(path, paint);
+    } finally {
+      paint.setAntiAlias(false);
+      paint.setStyle(this.kit.PaintStyle.Fill);
+      canvas.restore();
+      path.delete();
+    }
   }
 
   #themePalette(): ThemePalette {
@@ -1091,6 +1126,7 @@ export class SkiaPainter {
                 );
             }
           }
+          if (node.kind === "window-resize") this.#resizeGrip(canvas, rect, paint);
           if (node.kind === "application-window" && !item.frameCollapsed) {
             const directBodies = node.children
               .map((child) => scene.get(child))

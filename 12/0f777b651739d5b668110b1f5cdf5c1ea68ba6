@@ -1,0 +1,28 @@
+sdk/platform/ui-keyboard.ts
+  s_8b3de3bc9292e2::t_7e72cdaac82508 217
+  s_8b3de3bc9292e2::t_515cbd6c70f886 149-153,306-308
+  s_8b3de3bc9292e2::t_e38d6e0f3fb0b3 11,20,24,26,41,201-206,209-216,218-219,221-228,230,233,235-236,360-387,419,421-422,435,437-438,445,448,463-466
+sdk/platform/ui-keyboard-sequence.test.ts
+  s_8b3de3bc9292e2::t_515cbd6c70f886 316-345,462
+  s_8b3de3bc9292e2::t_7e72cdaac82508 350,410,476
+  s_8b3de3bc9292e2::t_33471fc6656c88 2-7,199-315,346-349,351-409,411-461,463-475,477-484
+  s_8b3de3bc9292e2::t_47936f4368e93d 485
+sdk/platform/keyboard.ts
+  s_8b3de3bc9292e2::t_e38d6e0f3fb0b3 44-45,56-66
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "120f777b651739d5b668110b1f5cdf5c1ea68ba6",
+  "prompts": {},
+  "sessions": {
+    "s_8b3de3bc9292e2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0bcb2-3161-7501-a7b0-66bb72f6cc40",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

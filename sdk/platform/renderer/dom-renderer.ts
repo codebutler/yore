@@ -5385,6 +5385,11 @@ export class DomWidgetRenderer
             tree.reducedMotion = this.preferences!.read().reducedMotion;
             projectProgressMotion(attachment.element, tree.reducedMotion);
             if (tree.portalRoot) projectProgressMotion(tree.portalRoot, tree.reducedMotion);
+            // A canvas scene resolves its theme colours when it paints, so a
+            // light/dark or accent flip repaints every scene in the tree.
+            for (const { element } of tree.attachments.values())
+              if (element instanceof HTMLCanvasElement && hostedScenes.get(element))
+                drawCanvas(element, hostedScenes.get(element));
           }),
         );
       }

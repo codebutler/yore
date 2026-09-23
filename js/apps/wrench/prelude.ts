@@ -16,6 +16,7 @@
 //   class Form                 base of the user's `class Form1 is Form`
 //   class MsgBox, InputBox,    the library classes (object-model.ts)
 //         Program, Screen,
+//         Printer,
 //         Keys, Modifiers,
 //         Mouse, Color, Align
 //   var Me = null              assigned by the boot source (below)
@@ -46,6 +47,7 @@ import {
   type RuntimeProp,
 } from "./object-model.ts";
 import type { MethodSpec } from "./controls/registry.ts";
+import { PRINTER_PROPS } from "./print-model.ts";
 
 export {
   FORM_EVENTS,
@@ -181,6 +183,23 @@ class Screen {
   static height { Host.callJSON("wrench.program", "screenHeight") }
 }`;
 
+const PRINTER_SOURCE = `class Printer {
+  static print() { print("") }
+  static print(text) { Host.callJSON("wrench.printer", ["print", text.toString]) }
+  static newPage() { Host.callJSON("wrench.printer", ["newPage"]) }
+  static endDoc() { Host.callJSON("wrench.printer", ["endDoc"]) }
+  static killDoc() { Host.callJSON("wrench.printer", ["killDoc"]) }
+  static page { Host.callJSON("wrench.printer", ["get", "page"]) }
+${PRINTER_PROPS.map(
+  (key) =>
+    `  static ${key} { Host.callJSON("wrench.printer", ["get", "${key}"]) }\n` +
+    `  static ${key}=(value) {\n` +
+    `    Host.callJSON("wrench.printer", ["set", "${key}", value])\n` +
+    `    return value\n` +
+    `  }`,
+).join("\n")}
+}`;
+
 const COLOR_SOURCE = `class Color {
 ${library("Color")
   .members.filter((m) => m.kind === "constant")
@@ -237,6 +256,7 @@ export function preludeSource(
     MSGBOX_SOURCE,
     INPUTBOX_SOURCE,
     PROGRAM_SOURCE,
+    PRINTER_SOURCE,
     COLOR_SOURCE,
     ...["Keys", "Modifiers", "Mouse", "Align"].map((name) => constantClass(library(name))),
     "var Me = null",

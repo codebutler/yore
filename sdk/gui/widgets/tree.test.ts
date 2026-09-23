@@ -255,17 +255,34 @@ test("F2 renames the selected row; Enter reports a changed name and refocuses th
 });
 
 test("Escape, an unchanged name and an opted-out row report nothing", () => {
-  const { tree, mounted, inputs, renames, field } = outline(flat);
+  const { tree, mounted, inputs, renames, field, renderer } = outline(flat);
   expect(tree.beginRename("x")).toBe(true);
   expect(tree.beginRename("y")).toBe(false); // one at a time
   inputs.observeFocus({ id: field("X")!.id, focused: true });
   inputs.key(key("Escape"));
   expect(field("X")).toBeUndefined();
+  const focused = renderer.commands.filter((c) => c.type === "focus").map((c) => c.id);
+  expect(focused.at(-1)).toBe(tree.id);
   tree.beginRename("x");
   inputs.observeFocus({ id: field("X")!.id, focused: true });
   inputs.key(key("Enter"));
   expect(tree.beginRename("z")).toBe(false);
   expect(renames).toEqual([]);
+  mounted.dispose();
+});
+
+test("a click-away blur commits the name without stealing focus", () => {
+  const { tree, mounted, inputs, renames, field, renderer } = outline(flat);
+  tree.beginRename("x");
+  const input = field("X")!;
+  inputs.observeFocus({ id: input.id, focused: true });
+  (input as unknown as Input).value("  Xen ");
+  const before = renderer.commands.filter((c) => c.type === "focus").length;
+  inputs.observeFocus({ id: input.id, focused: false });
+  expect(renames).toEqual(["x=Xen"]);
+  expect(field("X")).toBeUndefined();
+  const after = renderer.commands.filter((c) => c.type === "focus").slice(before);
+  expect(after).toEqual([]);
   mounted.dispose();
 });
 

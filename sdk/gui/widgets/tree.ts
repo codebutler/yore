@@ -187,8 +187,10 @@ class TreeRow extends Box {
   }
 
   /** Swap the label for a text field (the IconGridLabel recipe). `finish`
-   *  receives the trimmed text on commit, or null when cancelled/unchanged. */
-  beginRename(finish: (next: string | null) => void): void {
+   *  receives the trimmed text on commit, or null when cancelled/unchanged.
+   *  `refocus` is true for Enter and Escape; a click-away blur leaves focus
+   *  where the user put it. */
+  beginRename(finish: (next: string | null, refocus: boolean) => void): void {
     if (this.#rename || this.lifecycle === "disposed") return;
     const original = this.#node.label;
     const index = this.childNodes.indexOf(this.#label);
@@ -209,7 +211,7 @@ class TreeRow extends Box {
     this.remove(this.#label);
     this.insert(input, index);
     let done = false;
-    const end = (commit: boolean) => {
+    const end = (commit: boolean, refocus: boolean) => {
       if (done) return;
       done = true;
       const next = input.getValue().trim();
@@ -217,12 +219,12 @@ class TreeRow extends Box {
       if (input.parent === this) this.remove(input);
       input.dispose();
       if (this.lifecycle !== "disposed") this.insert(this.#label, index);
-      finish(commit && next && next !== original ? next : null);
+      finish(commit && next && next !== original ? next : null, refocus);
     };
     input
-      .onEnter(() => end(true))
-      .onEscape(() => end(false))
-      .onBlurValue(() => end(true));
+      .onEnter(() => end(true, true))
+      .onEscape(() => end(false, true))
+      .onBlurValue(() => end(true, false));
     input.focus().setTextSelection({ start: 0, end: original.length });
   }
 
@@ -382,8 +384,10 @@ export class Tree extends Widget {
     const row = this.#rows.get(id);
     if (!node || node.renamable === false || !row || !this.#visibleRows.includes(row)) return false;
     this.#reveal(id);
-    row.beginRename((name) => {
-      if (row.lifecycle !== "disposed" && this.lifecycle !== "disposed") this.focus();
+    row.beginRename((name, refocus) => {
+      // Enter and Escape return the keys to the tree. A click-away blur must
+      // not: the control the user clicked already holds focus.
+      if (refocus && row.lifecycle !== "disposed" && this.lifecycle !== "disposed") this.focus();
       if (name === null) return;
       for (const callback of this.#renameCallbacks) callback(id, name);
     });

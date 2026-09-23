@@ -40,7 +40,7 @@ import {
 import { alertDialog, confirmDialog, customDialog } from "../../dialog.ts";
 import { viewport } from "../../../sdk/platform/viewport.ts";
 import { storage } from "../../app-state.ts";
-import { computed, signal, type Signal } from "../../../sdk/gui/reactive.ts";
+import { computed, effect, signal, type Signal } from "../../../sdk/gui/reactive.ts";
 import { Label, type CodeEditorCompletionSymbol } from "../../../sdk/gui/toolkit.ts";
 import { APPS } from "../../app-registry.ts";
 import { createWrenChecker } from "../../wren/compile-check.ts";
@@ -74,6 +74,7 @@ import {
   locateLine,
   projectFromRead,
   projectSource,
+  serializeProject,
   type ProjectDoc,
   type SourceUnit,
 } from "./project-model.ts";
@@ -341,6 +342,15 @@ export function create() {
         action: () => {
           const entry = entryOf(win);
           if (entry) void openProjectProperties(entry);
+        },
+      },
+      {
+        label: "Make App…",
+        iconName: "app",
+        disabled: isRunning(entryOf(win)) || !!entryOf(win)?.isPeer,
+        action: () => {
+          const entry = entryOf(win);
+          if (entry) void openMakeApp(entry);
         },
       },
       { separator: true },
@@ -627,6 +637,10 @@ export function create() {
         const entry = entryOf();
         if (entry) void openProjectProperties(entry);
       },
+      onMakeApp: () => {
+        const entry = entryOf();
+        if (entry) void openMakeApp(entry);
+      },
       onRemove: (unit) => {
         const entry = entryOf();
         if (entry) void removeUnit(entry, unit);
@@ -875,6 +889,76 @@ export function create() {
       parent: entry.win,
     });
     if (ok === true) entry.store.setInfo(dialog.value());
+  }
+
+  /** Make App (F10): package the project as a made app — a droplet the
+   *  Start menu launches straight into run mode. Re-making the same project
+   *  updates that app in place; Uninstall is the droplet removal path. The
+   *  name and icon are project properties (one undo step when they change). */
+  async function openMakeApp(entry: WrenchEntry): Promise<void> {
+    if (isRunning(entry) || entry.isPeer) return;
+    const [{ makeAppBody }, droplets, { madeAppNameProblem }] = await Promise.all([
+      import("./make-app-view.ts"),
+      import("../../scripting/droplets.ts"),
+      import("../../scripting/droplet-manifest.ts"),
+    ]);
+    const made = await droplets.madeAppFor(entry.id);
+    const project = entry.store.snapshot();
+    const fileTitle = pathLabel(entry.path).replace(/\.wrench$/i, "");
+    // Every other app's label is taken; this app's own is not.
+    const taken = Object.values(APPS as Record<string, { label?: string }>)
+      .map((a) => a.label ?? "")
+      .filter((label) => label && label !== made?.name);
+    const dialog = makeAppBody(
+      {
+        name: made?.name ?? (project.project.name || fileTitle),
+        icon: project.project.icon,
+        startMenu: made?.startMenu ?? true,
+        desktop: made?.desktop ?? false,
+      },
+      { updating: !!made, validate: (name) => madeAppNameProblem(name, taken) },
+    );
+    const pending = customDialog({
+      title: "Make App",
+      body: dialog.body,
+      okLabel: made ? "Update" : "Make",
+      cancelLabel: "Cancel",
+      extraButtons: made ? [{ label: "Uninstall", value: "uninstall" }] : [],
+      parent: entry.win,
+    });
+    const gate = effect(() => pending.primary.setEnabled(dialog.problem.get() === null));
+    const choice = await pending;
+    gate();
+    try {
+      if (choice === "uninstall") {
+        await droplets.uninstallMadeApp(entry.id);
+        entry.view.output({ kind: "info", text: `// Uninstalled ${made?.name ?? "the app"}.` });
+        return;
+      }
+      if (choice !== true) return;
+      const picked = dialog.value();
+      const icon = picked.icon === "wrench" ? "" : picked.icon;
+      // The name and icon are the project's own; the app is built from the
+      // project as it is now, saved or not.
+      entry.store.setInfo({ name: picked.name === fileTitle ? "" : picked.name, icon });
+      const { updated } = await droplets.makeApp({
+        sourceId: entry.id,
+        name: picked.name,
+        body: serializeProject(entry.store.snapshot()),
+        icon,
+        startMenu: picked.startMenu,
+        desktop: picked.desktop,
+      });
+      entry.view.output({
+        kind: "info",
+        text: `// ${updated ? "Updated" : "Made"} the app ${picked.name}.`,
+      });
+    } catch (error) {
+      await alertDialog(error instanceof Error ? error.message : String(error), {
+        title: "Make App",
+        parent: entry.win,
+      });
+    }
   }
 
   /** Remove a form or module from the project, after asking (VB6 asks too;

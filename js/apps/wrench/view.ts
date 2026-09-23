@@ -161,6 +161,8 @@ export interface WrenchViewOpts {
   projectTitle: ReadSignal<string>;
   /** Project Properties (the sheet lives in index.ts). */
   onProjectProperties: () => void;
+  /** Make App (F10; the dialog lives in index.ts). */
+  onMakeApp: () => void;
   /** Remove a form or module (index.ts asks first). */
   onRemove: (unit: string) => void;
   /** The desktop's size, for Form Layout's picture of it. */
@@ -1650,6 +1652,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     tool("zap", "Apply Code Changes", () => cx.dispatch("apply-code")).bindDisabled(
       computed(() => !codePending.get()),
     ),
+    // Make App (F10): the project becomes a Start-menu app that runs with no IDE.
+    tool("app", "Make App…", () => opts.onMakeApp()).bindDisabled(running),
     new ToolbarSeparator(),
     // The debugger: Break, the three steps, a breakpoint on the caret's line
     // and Quick Watch. Continue is the Start button in break mode.

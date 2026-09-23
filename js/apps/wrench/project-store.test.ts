@@ -89,6 +89,7 @@ describe("project store", () => {
       name: "Demo",
       description: "",
       startup: STARTUP_MAIN,
+      icon: "",
     });
   });
 

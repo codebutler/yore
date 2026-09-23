@@ -5,7 +5,7 @@
 //
 // Shape (top-level types):
 //
-//   info        Y.Map    name, description, startup
+//   info        Y.Map    name, description, startup, icon
 //   formOrder   Y.Array  form ids, the Project Explorer's order
 //   forms       Y.Map    form id → Y.Map {
 //                  spec:     Y.Map   the form's own properties (FormSpec)
@@ -318,7 +318,7 @@ export function writeProject(
   const tight = origin === ORIGIN_REPAIR;
   ydoc.transact(() => {
     if (!prev || prev.project !== next.project)
-      for (const key of ["name", "description", "startup"] as const)
+      for (const key of ["name", "description", "startup", "icon"] as const)
         if (!prev || prev.project[key] !== next.project[key]) r.info.set(key, next.project[key]);
 
     const forms = new Map((prev?.forms ?? []).map((f) => [f.id, f.doc]));
@@ -425,6 +425,7 @@ export function readProject(ydoc: Y.Doc): ProjectDoc | null {
     description: text("description"),
     startup:
       startup === STARTUP_MAIN || forms.some((f) => f.id === startup) ? startup : forms[0]!.id,
+    icon: text("icon"),
   };
   return { version: PROJECT_VERSION, project, forms, modules };
 }

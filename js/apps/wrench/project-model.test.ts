@@ -105,6 +105,14 @@ describe("blank project / parse / serialize", () => {
     expect(parseProject(main).project.startup).toBe(STARTUP_MAIN);
   });
 
+  test("the made app's icon round-trips, and a project without one writes no key", () => {
+    const p = twoForms();
+    expect(JSON.parse(serializeProject(p)).project).not.toHaveProperty("icon");
+    const withIcon = setProjectInfo(p, { icon: "clock" });
+    expect(parseProject(serializeProject(withIcon)).project.icon).toBe("clock");
+    expect(setProjectInfo(withIcon, { icon: "clock" })).toBe(withIcon);
+  });
+
   test("projectFromRead never turns a failed read into a blank project", () => {
     expect(projectFromRead({ ok: false, error: new Error("disk gone") })).toEqual({
       ok: false,

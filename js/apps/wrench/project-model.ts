@@ -48,6 +48,8 @@ export interface ProjectInfo {
   readonly description: string;
   /** A form id, or STARTUP_MAIN. */
   readonly startup: string;
+  /** The made app's icon (F10): a bare icon name; "" = Wrench's own. */
+  readonly icon: string;
 }
 
 export interface ProjectForm {
@@ -83,7 +85,7 @@ export function moduleCode(name: string): string {
 export function blankProject(formId = "f_1"): ProjectDoc {
   return {
     version: PROJECT_VERSION,
-    project: { name: "", description: "", startup: formId },
+    project: { name: "", description: "", startup: formId, icon: "" },
     forms: [{ id: formId, doc: blankForm() }],
     modules: [],
   };
@@ -220,7 +222,8 @@ export function setProjectInfo(p: ProjectDoc, info: Partial<ProjectInfo>): Proje
   if (
     next.name === p.project.name &&
     next.description === p.project.description &&
-    next.startup === p.project.startup
+    next.startup === p.project.startup &&
+    next.icon === p.project.icon
   )
     return p;
   return { ...p, project: next };
@@ -302,6 +305,7 @@ export function serializeProject(p: ProjectDoc): string {
       name: p.project.name,
       description: p.project.description,
       startup: p.project.startup,
+      ...(p.project.icon ? { icon: p.project.icon } : {}),
     },
     forms: p.forms.map((f) => ({ id: f.id, ...formRecord(f.doc) })),
     modules: p.modules.map((m) => ({ id: m.id, name: m.name, code: m.code })),
@@ -389,6 +393,7 @@ export function parseProject(text: string): ProjectDoc {
       startup === STARTUP_MAIN || forms.some((f) => f.id === startup)
         ? startup
         : (forms[0]?.id ?? STARTUP_MAIN),
+    icon: typeof info.icon === "string" ? info.icon : "",
   };
   return { version: PROJECT_VERSION, project, forms, modules };
 }

@@ -3,7 +3,7 @@
 // Index carries keywords and members, and full-text search finds them.
 
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { APPS } from "../../app-registry.ts";
 import {
@@ -146,5 +146,34 @@ describe("Wren section", () => {
     expect(links.get("Fiber")).toBe("wren:core:Fiber");
     expect(links.get("VFS")).toBe("wren:desktop:VFS");
     expect(links.get("MsgBox")).toBe("wren:model:wrench:MsgBox");
+  });
+
+  test("every help:// link in the section resolves to a page", async () => {
+    const leaves = new Set(outline.leaves.map((l) => l.id));
+    const walk = (dir: string): string[] =>
+      readdirSync(join(ROOT, dir)).flatMap((name) => {
+        const path = `${dir}/${name}`;
+        return statSync(join(ROOT, path)).isDirectory()
+          ? walk(path)
+          : path.endsWith(".md")
+            ? [path]
+            : [];
+      });
+    const sources: [string, string][] = [];
+    // SOURCE.md is the authors' notes (link patterns, not links); not a page.
+    const pages = walk("docs/wren").filter((p) => !p.endsWith("/SOURCE.md"));
+    for (const path of [...pages, "js/apps/scribe/help.md", "js/apps/wrench/help.md"])
+      sources.push([path, readFileSync(join(ROOT, path), "utf8")]);
+    for (const leaf of wrenLeaves)
+      sources.push([leaf.id, await loadMarkdown(leaf.id, apps, emptyIndex, wren)]);
+    const broken: string[] = [];
+    let checked = 0;
+    for (const [where, md] of sources)
+      for (const m of md.matchAll(/help:\/\/([^)\s"'>]+)/g)) {
+        checked++;
+        if (!leaves.has(m[1]!)) broken.push(`${where} → ${m[1]}`);
+      }
+    expect(broken).toEqual([]);
+    expect(checked).toBeGreaterThan(200);
   });
 });

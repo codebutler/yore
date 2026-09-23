@@ -56,4 +56,4 @@ section names a member that does not exist.
 
 **Links** between Help pages use `help://` values: `help://wren:guide:<slug>`,
 `help://wren:core:<Class>`, `help://wren:desktop:<Class>`,
-`help://wren:wrench:<Class>`, `help://scripting-ref`.
+`help://wren:model:wrench:<Class>`, `help://scripting-ref`.

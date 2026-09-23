@@ -1,0 +1,21 @@
+js/wren/bindings/bindings.test.ts
+  s_5da00582324b6e::t_680deceebf939f 118-121
+js/wrench-runtime/prelude-boot.test.ts
+  s_5da00582324b6e::t_14c82c88d8591c 16-19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "42585643ea799eafe966848eb13950f97bc42657",
+  "prompts": {},
+  "sessions": {
+    "s_5da00582324b6e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ced13643-58e6-4911-b5a1-6eff1b66734b",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

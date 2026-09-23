@@ -38,7 +38,7 @@ import { pathLabel } from "./slide-model.ts";
 import { peerReadOnlyBanner, peerSessionEditable } from "./collab-gate.ts";
 import type { SlideShareEntry } from "./share.ts";
 import type * as ShareModule from "./share.ts";
-import type { DocumentCfg } from "../../document-window.ts";
+import { showDocumentHistory, type DocumentCfg } from "../../document-window.ts";
 
 // The full status payload from share.ts's hooks.onStatus, forwarded
 // verbatim to the statusbar chip + share-info dialog (never destructure-
@@ -196,6 +196,10 @@ export function create() {
       onPaintToolPick: (t) => getEntry()?.driver?.setPaintTool(t),
       onPaintSize: (s) => getEntry()?.driver?.setPaintSize(s),
       onShareStatusClick: () => getEntry()?.shareInfo?.toggle(),
+      onHistory: () => {
+        const e = getEntry();
+        if (e) showDocumentHistory(e.win);
+      },
     };
   }
 

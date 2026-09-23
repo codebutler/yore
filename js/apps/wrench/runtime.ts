@@ -91,6 +91,7 @@ import {
 } from "./prelude.ts";
 import {
   accessKeyOf,
+  canActivateControl,
   coerceRuntimeValue,
   errorReports,
   keyArgs,
@@ -101,6 +102,7 @@ import {
   msgBoxIcon,
   msgBoxPlan,
   msgBoxResult,
+  nowPart,
   type ErrorReport,
 } from "./run-bridge.ts";
 import {
@@ -117,6 +119,7 @@ import {
 } from "./print-model.ts";
 import { buildRunView, type RunControl, type RunInput, type RunView } from "./run-view.ts";
 import { colorBody, fontBody, messageBody } from "./run-dialogs.ts";
+import { now as wallClock } from "../../time.ts";
 import { planSwap, restartReason } from "./edit-continue.ts";
 import type { FormDoc, FormSpec } from "./form-model.ts";
 import {
@@ -228,7 +231,7 @@ const APP = "wrench";
 /** A Form_Unload may not hold a closing window's VM forever. */
 const UNLOAD_LIMIT_MS = 2000;
 /** Events that coalesce while queued: only the newest arguments run. */
-const COALESCE = new Set(["MouseMove", "Timer"]);
+const COALESCE = new Set(["MouseMove", "Timer", "Paint"]);
 
 /** One form of the running project. */
 interface RunForm {
@@ -656,6 +659,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
     }
     const before = c.instance.get(key);
     c.instance.set(key, value);
+    if (key === "enabled") owner.view?.setEnabled(id, value !== false);
     if (key === "enabled" && value === false) moveFocusFrom(owner, c);
     if (value === true && kind.props.some((p) => p.key === key && p.exclusive))
       clearOthers(owner, c, key);
@@ -667,12 +671,20 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
     return owner.handlers.has(method) ? method : null;
   }
 
-  /** One control of a type on a form may hold an exclusive boolean
-   *  (RadioButton Value, Button Default/Cancel): the others let go without
-   *  raising anything. */
+  /** One control of a type may hold an exclusive boolean — per form
+   *  (Button Default/Cancel) or per container (RadioButton Value): the
+   *  others let go without raising anything. */
   function clearOthers(f: RunForm, c: RunControl, key: string): void {
-    for (const other of f.view?.controls.values() ?? [])
-      if (other.spec.type === c.spec.type && other.spec.id !== c.spec.id)
+    const view = f.view;
+    if (!view) return;
+    const scope = controlType(c.spec.type).props.find((p) => p.key === key)?.exclusive;
+    const home = view.parentOf(c.spec.id);
+    for (const other of view.controls.values())
+      if (
+        other.spec.type === c.spec.type &&
+        other.spec.id !== c.spec.id &&
+        (scope !== "container" || view.parentOf(other.spec.id) === home)
+      )
         other.instance.set(key, false);
   }
 
@@ -720,6 +732,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
         return null;
       }
       case "refresh":
+        // A PictureBox repaints: its Paint event runs.
+        i.call?.("refresh", []);
         return null;
       case "showOpen":
       case "showSave":
@@ -731,6 +745,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
     }
     if (!kind.methods?.some((m) => m.name === name))
       throw new Error(`${c.spec.name} has no method ${name}.`);
+    if (i.call) return i.call(name, args);
     const out = listCall(
       c.spec.name,
       {
@@ -963,6 +978,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
           throw new Error(`Printer has no member ${op}.`);
       }
     }),
+    "wrench.now": json((part: string) => nowPart(part, wallClock().getTime())),
     "wrench.program": json((what: string) => {
       switch (what) {
         case "title":
@@ -1236,14 +1252,17 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
     }
     return null;
   }
+  /** Visible, enabled, and not inside a hidden or disabled container. */
+  function activatable(c: RunControl): boolean {
+    return canActivateControl({
+      visible: c.visible,
+      enabled: c.instance.get("enabled"),
+      reachable: formOfControl.get(c.spec.id)?.view?.reachable(c.spec.id) ?? true,
+    });
+  }
   function canFocus(c: RunControl): boolean {
     const kind = controlType(c.spec.type);
-    return (
-      kind.visual &&
-      c.visible &&
-      c.instance.get("enabled") !== false &&
-      kind.events.some((e) => e.name === "GotFocus")
-    );
+    return kind.visual && activatable(c) && kind.events.some((e) => e.name === "GotFocus");
   }
 
   function onWindowKey(f: RunForm, sample: KeyStrokeSample): boolean {
@@ -1256,7 +1275,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
     const letter = accessKeyOf(sample);
     if (letter) {
       const target = f.accessKeys.get(letter);
-      if (!target || !target.visible || target.instance.get("enabled") === false) return false;
+      if (!target || !activatable(target)) return false;
       if (controlType(target.spec.type).accessKeyFocusesNext)
         nextFocusable(f, target)?.instance.focus();
       else target.instance.activate();
@@ -1277,7 +1296,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
   function pressFlag(f: RunForm, flag: "default" | "cancel"): boolean {
     for (const c of f.view?.controls.values() ?? []) {
       if (c.instance.get(flag) !== true) continue;
-      if (!c.visible || c.instance.get("enabled") === false) return false;
+      if (!activatable(c)) return false;
       c.instance.activate();
       return true;
     }

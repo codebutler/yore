@@ -656,3 +656,55 @@ describe("Outline panel", () => {
     expect(store.history.canUndo()).toBe(false);
   });
 });
+
+describe("containers (F8)", () => {
+  function framed(): FormDoc {
+    return addControl(blankForm(), "groupbox", {
+      rect: { x: 100, y: 50, width: 200, height: 150 },
+      id: "g",
+    }).doc;
+  }
+
+  test("design items carry parent/container; draw-into and drag-out are one step each", () => {
+    const store = createWrenchStore(framed());
+    expect(store.items.get()[0]).toMatchObject({ id: "g", container: true });
+    store.applyChange({
+      type: "create",
+      token: "radio",
+      x: 10,
+      y: 20,
+      width: 100,
+      height: 24,
+      dragged: true,
+      parent: "g",
+    });
+    const radio = store.doc.get().controls[1]!;
+    expect(radio).toMatchObject({ parent: "g", x: 10, y: 20 });
+    expect(store.items.get()[1]).toMatchObject({ parent: "g" });
+    store.applyChange({ type: "move", ids: [radio.id], dx: 100, dy: 50, parent: null });
+    expect(store.doc.get().controls.at(-1)).toMatchObject({ x: 110, y: 70 });
+    expect(store.doc.get().controls.at(-1)!.parent).toBeUndefined();
+    expect(store.items.get().find((i) => i.id === radio.id)!.parent).toBeUndefined();
+    store.history.undo();
+    expect(store.doc.get().controls[1]!.parent).toBe("g");
+  });
+
+  test("paste lands in the one selected container; the Outline nests and reparents", () => {
+    const store = createWrenchStore(
+      addControl(framed(), "button", { rect: { x: 350, y: 10 }, id: "b" }).doc,
+    );
+    store.selection.set(["b"]);
+    store.copy();
+    store.selection.set(["g"]);
+    store.paste();
+    const pasted = store.doc.get().controls.at(-1)!;
+    expect(pasted.parent).toBe("g");
+    expect(store.outline.get().map((e) => e.control.id)).toEqual(["g", "b"]);
+    expect(store.outline.get()[0]!.children.map((e) => e.control.id)).toEqual([pasted.id]);
+    // Outline drag of Button1 into the GroupBox keeps it where it is on the form, clamped.
+    expect(store.placeInStack(["b"], 0, "g")).toBe(true);
+    const moved = store.doc.get().controls.find((c) => c.id === "b")!;
+    expect(moved.parent).toBe("g");
+    expect(store.outline.get()[0]!.children.map((e) => e.control.id)).toEqual(["b", pasted.id]);
+  });
+});

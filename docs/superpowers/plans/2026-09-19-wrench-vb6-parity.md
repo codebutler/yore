@@ -160,18 +160,18 @@ have a natural Yore meaning.
 | CommandButton | ✔ | F1 | `Button`; `default`/`cancel` (Enter/Escape) F5 |
 | TextBox | ◐ (Text only) | F3 | `Input`/`TextArea`: multiline, password, maxLength, locked, alignment, selStart/selLength/selText |
 | CheckBox | ◐ (Click only on check) | F3 | `Checkbox`; Click on every change; tri-state |
-| OptionButton | ◐ | F3 | `Radio`; grouped per container from F8 |
-| Frame | ◐ (no children) | F3 visual, **F8** container | `Fieldset`+`Legend` |
+| OptionButton | ◐ | F3 | `Radio`; grouped per container from F8 (landed) |
+| Frame | ◐ (no children) | F3 visual, **F8** container (landed) | `Fieldset`+`Legend` |
 | ListBox | ◐ | F3 | `SelectList`; sorted, multiSelect, itemData F5 |
 | ComboBox | ✘ (raises nothing) | F3 | `Select`; editable style deferred (needs a combo widget) |
 | HScrollBar / VScrollBar | ✔ | F3 / I13 | `Slider`; VSlider is `Slider().vertical()` (I13; min at the bottom, VB6's is at the top) |
 | Timer | ✔ | F5 | non-visual |
-| PictureBox | ✘ (empty box) | **F8** | container + closed `Canvas` scene: `cls/line/circle/pset/print`, `picture` |
+| PictureBox | ✘ (empty box) | **F8** | container + closed `Canvas` scene: `cls/line/circle/pset/print`, `picture` — landed F8: plus `box`/`fillBox`/`fillCircle`, CurrentX/Y, DrawWidth, `Paint` (first show, resize, `refresh()`), double-buffered |
 | Image | ✘ | F3 | `Image`, `stretch` |
-| Shape (6 shapes × 8 fill styles) | ✔ | **F8** | `VectorCanvas` scene; rectangle/oval/rounded may use `Box` |
-| Line | ✘ | F8 | `VectorCanvas` |
+| Shape (6 shapes × 8 fill styles) | ✔ | **F8** | `VectorCanvas` scene; rectangle/oval/rounded may use `Box` — landed F8 on `Canvas` scenes: 6 shapes, FillStyle Transparent/Solid only (the 6 hatch styles are a gap) |
+| Line | ✘ | F8 | `VectorCanvas` — landed F8 on `Canvas`: a rectangle + Direction (horizontal/vertical/two diagonals), not free X1/Y1/X2/Y2 |
 | Menu | ◐ (design only; never renders at run) | **F6** | see §9 |
-| DriveListBox / DirListBox / FileListBox | ✘ | **F8** | VFS-backed: one `FileList` control (path, pattern) + `DirList`; drives = mounts |
+| DriveListBox / DirListBox / FileListBox | ✘ | **F8** | VFS-backed: one `FileList` control (path, pattern) + `DirList`; drives = mounts — landed F8 (no DriveList: DirList's root row is `/`) |
 | CommonDialog | ✘ | F5 | non-visual: `showOpen/showSave` → `pickPath`, `showColor`, `showFont` |
 | Data | ✘ | **F16** | recordset over a VFS table source (CSV, Sheet document, JSON array, net-web kv): `DataSource`/`DataField` on bound controls, MoveFirst/Next/Previous/Last, AddNew/Update/Delete, `Reposition`/`Validate` events |
 | OLE container | ✘ | **F16** | embeds any VFS document through the Quick Look preview renderers; double-click = open in its app. OLE *Automation* already exists: `App.tell` cross-app verbs |

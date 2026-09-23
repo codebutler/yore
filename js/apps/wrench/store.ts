@@ -61,13 +61,17 @@ import {
 } from "./format.ts";
 import {
   GRID,
+  absoluteRect,
   addControl,
   bringToFront,
   deleteControls,
+  isContainerType,
   isLocked,
   moveControls,
   outlineTree,
+  parentMap,
   placeInStack,
+  reparentControls,
   setDesignFlag,
   resizeControl,
   selectionLabel,
@@ -245,8 +249,10 @@ export interface WrenchStore {
    *  the form it is selected alone, otherwise it drops out of `ids`. */
   selectOutline(ids: readonly string[], focus: string): void;
   /** Move controls, as one block keeping their relative order, to `index`
-   *  among the others (0 = bottom); one step. */
-  placeInStack(ids: readonly string[], index: number): boolean;
+   *  among their container's other controls (0 = bottom); one step. With
+   *  `parent` ("" = the form) they first move into that container, keeping
+   *  where they are on the form as far as it fits. */
+  placeInStack(ids: readonly string[], index: number, parent?: string): boolean;
   /** The Outline's per-control lock / eye; one step. */
   setDesignFlag(id: string, flag: DesignFlag, on: boolean): boolean;
   /** Replace the document wholesale (open, revert); clears the selection and
@@ -393,7 +399,10 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
 
   function syncItems(next: FormDoc): void {
     const keep = new Set<string>();
+    const parents = parentMap(next.controls);
     const list = next.controls.map((control) => {
+      const parent = parents.get(control.id) ?? undefined;
+      const container = isContainerType(control.type);
       keep.add(control.id);
       const min = controlType(control.type).minSize;
       let item = retained.get(control.id);
@@ -410,6 +419,8 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
           resizable: controlType(control.type).visual,
           locked: isLocked(next, control),
           hidden: control.hidden === true,
+          ...(parent ? { parent } : {}),
+          ...(container ? { container } : {}),
           control,
         };
         retained.set(control.id, item);
@@ -420,6 +431,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
         item.height = control.height;
         item.locked = isLocked(next, control);
         item.hidden = control.hidden === true;
+        item.parent = parent;
         item.control = control;
       }
       return item;
@@ -628,6 +640,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       if (change.type === "create") {
         const added = addControl(current, change.token, {
           taken: taken(),
+          parent: change.parent ?? null,
           rect: change.dragged
             ? { x: change.x, y: change.y, width: change.width, height: change.height }
             : { x: change.x, y: change.y },
@@ -636,7 +649,12 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
         selection.set([added.control.id]);
         if (!sticky.get()) tool.set({ kind: "pointer" });
       } else if (change.type === "move") {
-        record(moveControls(current, change.ids, change.dx, change.dy));
+        // Dropped into (or out of) a container: its frame, and on top there.
+        record(
+          change.parent !== undefined
+            ? reparentControls(current, change.ids, change.parent, change.dx, change.dy)
+            : moveControls(current, change.ids, change.dx, change.dy),
+        );
       } else if (change.type === "resize") {
         record(resizeControl(current, change.id, change));
       }
@@ -706,7 +724,10 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
     paste() {
       const payload = clipboard.get();
       if (!payload) return false;
-      const pasted = pasteControls(doc.get(), payload, gridStep(), taken());
+      // VB6 pastes into the selected container (a Frame), else the form.
+      const [only, ...more] = selected.get();
+      const into = only && !more.length && isContainerType(only.type) ? only.id : null;
+      const pasted = pasteControls(doc.get(), payload, gridStep(), taken(), into);
       return recordAndSelect(pasted.doc, pasted.ids);
     },
     duplicate() {
@@ -742,7 +763,11 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
     selectOnly(id) {
       if (!selection.get().includes(id)) selection.set([id]);
     },
-    outline: computed(() => outlineTree(doc.get().controls)),
+    outline: computed(() => {
+      const controls = doc.get().controls;
+      const parents = parentMap(controls);
+      return outlineTree(controls, (c) => parents.get(c.id) ?? null);
+    }),
     renameObject(id, name) {
       if (running.get()) return "The program is running. End it to edit the form.";
       // A Properties preview in flight is not part of this step.
@@ -772,8 +797,30 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       const live = new Set(doc.get().controls.map((c) => c.id));
       selection.set(ids.filter((id) => live.has(id)));
     },
-    placeInStack(ids, index) {
-      const next = placeInStack(doc.get(), ids, index);
+    placeInStack(ids, index, parent) {
+      let base = doc.get();
+      if (parent !== undefined) {
+        const target = parent === "" ? null : parent;
+        const parents = parentMap(base.controls);
+        const moving = ids.filter((id) => (parents.get(id) ?? null) !== target);
+        if (moving.length) {
+          // Keep each control where it is on the form: shift it by the old
+          // container's origin minus the new one's.
+          const origin = (id: string | null) => (id ? absoluteRect(base, id) : null);
+          const from = origin(parents.get(moving[0]!) ?? null);
+          const to = origin(target);
+          const moved = reparentControls(
+            base,
+            moving,
+            target,
+            (from?.x ?? 0) - (to?.x ?? 0),
+            (from?.y ?? 0) - (to?.y ?? 0),
+          );
+          if (moved === base) return false;
+          base = moved;
+        }
+      }
+      const next = placeInStack(base, ids, index);
       if (next === doc.get() || running.get()) return false;
       record(next);
       return true;

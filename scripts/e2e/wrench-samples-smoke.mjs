@@ -356,5 +356,20 @@ const resized = await until("Form_Resize after the drag", () =>
 );
 results.push(`resizable-notes: Form_Resize reads 480 x 320, then ${resized} after a window drag`);
 
+// ── F11: controls made at run time, shared handlers, groups ─────────────
+await start("minesweeper.wrench");
+assert.match(evaluate(runText), /Mines: 10/, "a Beginner game");
+// The board's squares are Buttons Form_Load made with Button.new(): 26 px
+// apart from (10, 80). The first click is never a mine.
+await clickAt(10 + 4 * 26 + 13, 80 + 4 * 26 + 13);
+await sleep(600);
+assert.doesNotMatch(evaluate(runText), /Boom/, "the first click is safe");
+// Expert shares levelClick with the other level buttons: 15 × 15, 40 mines.
+await click("Expert");
+await until("the Expert board", () => /Mines: 40/.test(window.__smokeRunText()));
+results.push(
+  "minesweeper: a run-time Button.new() board opens safely; Expert (a shared handler) makes 15 x 15",
+);
+
 evaluate(killWrench);
 for (const line of results) console.log(`PASS ${line}`);

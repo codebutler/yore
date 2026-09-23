@@ -574,6 +574,10 @@ function wobble(
   windows: readonly WindowHandle[],
   grab: { readonly x: number; readonly y: number } | null,
 ) {
+  // beginWobble answers null when hosts are off, but only once it has the
+  // elements. A closed host has nothing to look up, and a handle that was
+  // never realized has no element — so decline before native().
+  if (!windowEffectsCompositor.hostsEnabled()) return null;
   return beginWobble(windows.map(native), grab);
 }
 

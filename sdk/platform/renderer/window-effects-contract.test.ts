@@ -20,7 +20,7 @@ describe("window-effects platform seam", () => {
     // a later suite must not throw on a handle that was never realized.
     installDomWindowEffects();
     expect(windowEffects().hostsEnabled()).toBe(false);
-    expect(windowEffects().wobble({} as never, null)).toBeNull();
+    expect(windowEffects().wobble([{} as never], null)).toBeNull();
   });
 
   test("the DOM renderer installs the real effects host", () => {

@@ -40,6 +40,11 @@ function byTip(nodes: WidgetNode[], tip: string): WidgetNode | undefined {
   return nodes.find((node) => node.state.content.tooltip === tip);
 }
 
+function inertAncestor(node: WidgetNode | undefined): boolean {
+  for (let at = node; at; at = at.parent ?? undefined) if (at.state.semantics.inert) return true;
+  return false;
+}
+
 test("the read-only banner and authoring buttons follow the session gate", () => {
   const renderer = new RecordingRenderer();
   const view = buildSlideView(recordingWindow(renderer), opts());
@@ -56,8 +61,13 @@ test("the read-only banner and authoring buttons follow the session gate", () =>
   nodes = descendants(view.root);
   const shown = nodes.find((node) => node.state.content.text === "Connecting to host…");
   expect(shown?.state.layout.hidden).toBe(false);
-  for (const tip of ["Pointer", "Text", "Insert Clipart", "New Card", "Delete Card", "Pencil"]) {
+  for (const tip of ["New Card", "Delete Card"]) {
     expect(byTip(nodes, tip)?.state.control.enabled).toBe(false);
+  }
+  // The authoring tools live in the shared ToolPalette, which is made inert
+  // (no pointer, focus or AT) rather than disabling each tool.
+  for (const tip of ["Pointer", "Text", "Insert Clipart", "Pencil"]) {
+    expect(inertAncestor(byTip(nodes, tip))).toBe(true);
   }
   for (const tip of [
     "Play",

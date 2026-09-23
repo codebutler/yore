@@ -1,0 +1,19 @@
+blog/2026-09-23-wrench-menus-in-the-titlebar.md
+  s_8c888c9cbb1ddb::t_5a54979b0382b7 1-205
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "4680d8cc60efd2c3160fc9a17a8661588a0079b0",
+  "prompts": {},
+  "sessions": {
+    "s_8c888c9cbb1ddb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "38965a71-5896-4e27-b8e6-2addd65271f0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1,0 +1,49 @@
+sdk/platform/renderer/skia-desktop-environment.test.ts
+  s_8b3de3bc9292e2::t_973b1f6e01c548 69,118
+  s_8b3de3bc9292e2::t_b258a8dd0ef6d6 803,816-817,828
+  s_8b3de3bc9292e2::t_9a6ac53cb2a528 932-940,942-943,996-1004,1006-1007
+  s_8b3de3bc9292e2::t_41bb6e7342b2d5 526
+  s_8b3de3bc9292e2::t_35df5034bf0d72 537,573-607,631-650,842-883
+  s_8b3de3bc9292e2::t_ea2dfb0889572f 454-458,460,462-463,469-475
+  s_8b3de3bc9292e2::t_bc3b962c47664e 694-728
+  s_8b3de3bc9292e2::t_473951db4de118 39,86-87,104-112
+  s_8b3de3bc9292e2::t_097947a5d0f2a5 124-162,478,492-503,509-515,519-521,523-525,527-528,532,536
+  s_8b3de3bc9292e2::t_2ff4c34d63d19c 466
+  s_8b3de3bc9292e2::t_47cd7443733ec7 539-572,608-630,651-693,729-800,823-827,830-841
+  s_8b3de3bc9292e2::t_2857c90148731a 801-802,804-815,818,822,829
+  s_8b3de3bc9292e2::t_16ad774dcc0636 819-821
+  s_933b3a080cf777::t_9b5875a4233185 538
+js/desktop-runtime-skia.test.ts
+  s_8b3de3bc9292e2::t_006e5743df6488 126-130
+sdk/platform/renderer/skia-desktop-environment.ts
+  s_8b3de3bc9292e2::t_86a9f7d8c8557f 132-170,173-190,192,199-204,208-213,215-223,227,229-230,234-248,337-338,356-357,360-361,391,408-409,414,418-427,432,434,436-439,442-450,487-497,499-512,515-562
+  s_8b3de3bc9292e2::t_a0ee4e25986883 17,20-52,54,56-58,65-67
+  s_8b3de3bc9292e2::t_e8bc5426ecb75d 81-126
+  s_8b3de3bc9292e2::t_618b095af79e54 498
+  s_8b3de3bc9292e2::t_bc3b962c47664e 513-514,566-567
+  s_933b3a080cf777::t_20c40f2ecb8596 563
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "09ac395965d79a3314717144ae8db650faf996b7",
+  "prompts": {},
+  "sessions": {
+    "s_8b3de3bc9292e2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0bcb2-3161-7501-a7b0-66bb72f6cc40",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_933b3a080cf777": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "88eeb02b-3be1-446c-abbd-5e3412e6d6bb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

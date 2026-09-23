@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { addControl, blankForm, type FormDoc } from "./form-model.ts";
+import { addControl, blankForm, setCode, type FormDoc } from "./form-model.ts";
 import { createWrenchStore, memoryClipboard } from "./store.ts";
 
 function seeded(): FormDoc {
@@ -263,7 +263,8 @@ describe("Properties window signals", () => {
     const [a, b] = store.doc.get().controls.map((c) => c.id);
     store.selection.set([a!]);
     const first = store.sections.get();
-    expect(first).toHaveLength(1);
+    // Properties, then Events.
+    expect(first).toHaveLength(2);
     expect(first[0]?.specs?.[0]?.label).toBe("(Name)");
     store.selection.set([b!]);
     expect(store.sections.get()).toBe(first); // same type → same sections object
@@ -769,5 +770,47 @@ describe("named history steps", () => {
     ]);
     store.history.undo();
     expect(store.doc.get().controls).toHaveLength(1);
+  });
+});
+
+describe("shared handlers in the designer (F11)", () => {
+  function two() {
+    let doc = blankForm();
+    doc = addControl(doc, "button", { rect: { x: 0, y: 0 }, id: "b1" }).doc;
+    return addControl(doc, "label", { rect: { x: 0, y: 40 }, id: "l1" }).doc;
+  }
+
+  test("New handler… hands every selected control's event to a new method(e), one step", () => {
+    const store = createWrenchStore(two());
+    store.selection.set(["b1", "l1"]);
+    const out = store.newHandler("Click", "keyClick");
+    expect("caret" in out).toBe(true);
+    expect(store.doc.get().controls.map((c) => c.handlers)).toEqual([
+      { Click: "keyClick" },
+      { Click: "keyClick" },
+    ]);
+    expect(store.doc.get().code).toContain("keyClick(e) {");
+    expect(store.values.get()["on:Click"]).toBe("keyClick");
+    expect(store.newHandler("Click", "not ok")).toEqual({
+      error: "not ok is not a method name: letters, digits and underscores.",
+    });
+    // Undo takes the assignment back; the stub stays (code is the editor's).
+    store.history.undo();
+    expect(store.doc.get().controls[0]!.handlers).toBeUndefined();
+  });
+
+  test("double-click on a control with a shared Click opens that method", () => {
+    const store = createWrenchStore(
+      setCode(two(), "class Form1 is Form {\n  shared(e) {\n    System.print(e)\n  }\n}\n"),
+    );
+    store.selection.set(["l1"]);
+    // Only a method the form has is offered.
+    expect(store.editProperty({ key: "on:Click", value: "nope", phase: "commit" })).toContain(
+      "no option",
+    );
+    expect(store.editProperty({ key: "on:Click", value: "shared", phase: "commit" })).toBeNull();
+    const caret = store.ensureHandler("Label1", "Click");
+    expect(caret?.line).toBe(3);
+    expect(store.doc.get().code).not.toContain("Label1_Click");
   });
 });

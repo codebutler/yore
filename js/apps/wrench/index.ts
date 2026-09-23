@@ -37,7 +37,7 @@ import {
   type DocWin,
   type DocumentCfg,
 } from "../../document-window.ts";
-import { alertDialog, confirmDialog, customDialog } from "../../dialog.ts";
+import { alertDialog, confirmDialog, customDialog, promptDialog } from "../../dialog.ts";
 import { viewport } from "../../../sdk/platform/viewport.ts";
 import { storage } from "../../app-state.ts";
 import { computed, signal, type Signal } from "../../../sdk/gui/reactive.ts";
@@ -697,6 +697,17 @@ export function create() {
       },
       onHelp: () => void openHelp(),
       onRejected: (message) => void alertDialog(message, { title: "Wrench" }),
+      promptHandlerName: (event, suggestion) =>
+        promptDialog(
+          `A method of the form that handles ${event}. It gets one Event: e.sender is the control.`,
+          {
+            title: "New Handler",
+            defaultValue: suggestion,
+            okLabel: "Create",
+            trim: true,
+            parent: winOf(),
+          },
+        ),
       pickPath: (_key, current) => pickPicture(current, winOf()),
       onOptions: () => {
         const win = winOf();

@@ -94,7 +94,7 @@ import { CONTROL_TYPES, controlType } from "./controls/registry.ts";
 import { FORM_MIN, GRID, controlById, type FormDoc, type OutlineEntry } from "./form-model.ts";
 import { formFrameLook } from "./form-chrome.ts";
 import { wrenchKeyCommand, type WrenchDesignItem, type WrenchStore } from "./store.ts";
-import { specsFor } from "./props.ts";
+import { NEW_HANDLER, eventOfKey, specsFor } from "./props.ts";
 import {
   buildCodeView,
   type CodeCollaboration,
@@ -125,6 +125,8 @@ export interface WrenchViewOpts {
   onHelp: () => void;
   /** A property value was refused (a bad name, a bad colour); show why. */
   onRejected: (message: string) => void;
+  /** Events ▸ New handler…: the new method's name, or null (Cancel). */
+  promptHandlerName: (event: string, suggestion: string) => Promise<string | null>;
   /** A Path row's "…": open the file picker; null when cancelled. */
   pickPath: (key: string, current: string) => Promise<string | null>;
   /** Tools ▸ Options (the dialog lives in index.ts). */
@@ -510,9 +512,27 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .bindMixed(store.mixed)
     .bindSelectedKey(store.propertyKey)
     .onEdit((edit) => {
+      // Events ▸ New handler…: ask for the method's name, hand the event to
+      // it, and open its stub.
+      const event = eventOfKey(edit.key);
+      if (event && edit.value === NEW_HANDLER) {
+        store.editProperty({ ...edit, phase: "cancel" });
+        if (edit.phase === "commit") void newHandler(event);
+        return;
+      }
       const message = store.editProperty(edit);
       if (message) opts.onRejected(message);
     });
+  const lowerFirst = (name: string) => name.slice(0, 1).toLowerCase() + name.slice(1);
+  async function newHandler(event: string): Promise<void> {
+    const [first] = store.selected.get();
+    const suggestion = first ? `${lowerFirst(first.name)}${event}` : `on${event}`;
+    const name = await opts.promptHandlerName(event, suggestion);
+    if (!name) return;
+    const out = store.newHandler(event, name);
+    if ("error" in out) opts.onRejected(out.error);
+    else openCode(project.activeForm.get())?.reveal(out.caret);
+  }
   grid.own(
     effect(() => {
       const epoch = store.editorEpoch.get();

@@ -93,6 +93,7 @@ import {
   setCode as withCode,
   setTabIndex as setTabIndexIn,
   setFormProp,
+  setHandler,
   shareForm,
   type ControlSpec,
   type DesignFlag,
@@ -112,6 +113,8 @@ import {
 } from "./props.ts";
 
 export const UNDO_MAX = 100;
+/** A shared handler's one parameter: the Event (`digitClick(e)`). */
+export const SHARED_PARAM = "e";
 const PREVIEW: EditInfo = { preview: true };
 /** The Object selector's value while several controls are selected. */
 export const MULTI_OBJECT = "*multi";
@@ -302,6 +305,10 @@ export interface WrenchStore {
   /** Find or insert `<Object>_<Event>()`; the caret for its body, or null
    *  while the document is read-only. */
   ensureHandler(object: string, event: string): Caret | null;
+  /** Events row ▸ New handler…: hand `event` of every selected control to a
+   *  new method `name(e)` (one step), and write its stub. The caret for its
+   *  body, or the message to show when refused. */
+  newHandler(event: string, name: string): { caret: Caret } | { error: string };
   /** Tab-order view: give a control the next place in the Tab order (one
    *  undo step). */
   setTabIndex(id: string, index: number): boolean;
@@ -1098,6 +1105,14 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
     ensureHandler(object, event) {
       if (readOnly.get()) return null;
       const d = doc.get();
+      // A control whose event is handed to a shared handler opens THAT
+      // method (inserting it when it is not written yet).
+      const shared = d.controls.find((c) => c.name === object)?.handlers?.[event];
+      if (shared) {
+        const edit = ensureMember(d.code, d.form.name, "method", shared, [SHARED_PARAM]);
+        commit(withCode(d, edit.source));
+        return edit.caret;
+      }
       const target = eventObjects(d.controls).find((o) => o.name === object);
       const params = target?.params?.[event] ?? [];
       const edit = ensureHandlerIn(d.code, d.form.name, object, event, params);
@@ -1109,6 +1124,23 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       if (next === doc.get()) return false;
       record(next, `Tab Order ${namesOf([id])} → ${index}`);
       return true;
+    },
+    newHandler(event, name) {
+      if (readOnly.get() || running.get())
+        return { error: "The program is running. End it to edit the form." };
+      dropPreview();
+      let next: FormDoc;
+      try {
+        next = setHandler(doc.get(), selectedIds.get(), event, name);
+      } catch (err) {
+        return { error: (err as Error).message };
+      }
+      record(next, `${event} → ${name}`);
+      // The stub is code (outside the model's undo, like a double-click's).
+      const d = doc.get();
+      const edit = ensureMember(d.code, d.form.name, "method", name, [SHARED_PARAM]);
+      commit(withCode(d, edit.source));
+      return { caret: edit.caret };
     },
     addProcedure(kind, name, params = []) {
       if (readOnly.get()) return null;

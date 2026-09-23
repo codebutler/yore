@@ -28,6 +28,7 @@ import {
   setFormProp,
   setProp,
   setTabIndex,
+  setHandler,
   type ControlSpec,
   type FormDoc,
   type ProjectNames,
@@ -38,6 +39,7 @@ import {
   parentOf,
 } from "./form-model.ts";
 import { ANCHOR_OPTIONS, DEFAULT_ANCHOR, flowedSizeKeys, sizingOf } from "./layout.ts";
+import { findClass, outline } from "./code-model.ts";
 
 /** The form's own rows. Its name is read-only until the Code tab (F4) can
  *  rename the `class Form1 is Form` shell to match. */
@@ -198,7 +200,7 @@ export function specsFor(doc: FormDoc, ids: readonly string[]): readonly PropSpe
     const keys = new Set(controlType(type).props.map((p) => p.key));
     specs = specs.filter((p) => keys.has(p.key));
   }
-  specs = placementSpecs(doc, controls, specs);
+  specs = [...placementSpecs(doc, controls, specs), ...eventSpecs(doc, controls)];
   return controls.length > 1 ? specs.filter((p) => p.key !== "name") : specs;
 }
 
@@ -232,10 +234,60 @@ function placementSpecs(
   return flowed.length ? specs : [...specs, ANCHOR_SPEC];
 }
 
+// ── Events rows (F11) ───────────────────────────────────────────────────
+// One row per event the selection shares: which method handles it. Blank is
+// the default `<Name>_<Event>` handler; a method picked here gets one Event
+// (e.sender …), so any controls — of any types — can share it. Picking for a
+// multi-selection hands every selected control's event to the method.
+
+/** An Events row's key: "on:Click". */
+export const EVENT_KEY = "on:";
+/** The Events rows' "New handler…" choice (the view asks for a name). */
+export const NEW_HANDLER = "*new";
+
+/** The event an Events row stands for, or null for any other row. */
+export function eventOfKey(key: string): string | null {
+  return key.startsWith(EVENT_KEY) ? key.slice(EVENT_KEY.length) : null;
+}
+
+/** Methods an event can be handed to: the form class's instance methods,
+ *  plus any name a control already names (kept visible when its method was
+ *  deleted or is not written yet). Sorted. */
+export function handlerChoices(doc: FormDoc): string[] {
+  const names = new Set<string>();
+  for (const m of findClass(outline(doc.code), doc.form.name)?.members ?? [])
+    if (m.kind === "method") names.add(m.name);
+  for (const c of doc.controls)
+    for (const method of Object.values(c.handlers ?? {})) names.add(method);
+  return [...names].sort((a, b) => a.localeCompare(b));
+}
+
+function eventSpecs(doc: FormDoc, controls: readonly ControlSpec[]): PropSpec[] {
+  const [first, ...rest] = controls;
+  if (!first) return [];
+  const shared = controlType(first.type).events.filter((e) =>
+    rest.every((c) => controlType(c.type).events.some((o) => o.name === e.name)),
+  );
+  const choices = handlerChoices(doc);
+  return shared.map((e) => ({
+    key: EVENT_KEY + e.name,
+    label: e.name,
+    kind: "enum" as const,
+    description: `Which method handles ${e.name}. (default) is the control's own <Name>_${e.name}(${e.params.join(", ")}). A method picked here gets one Event — e.sender, and for key and mouse events e.key, e.x, e.shift … — so several controls can share it. It runs for the user only, never when code sets a property.`,
+    options: [
+      { value: "", label: "(default)" },
+      ...choices.map((name) => ({ value: name, label: name })),
+      { value: NEW_HANDLER, label: "New handler…" },
+    ],
+  }));
+}
+
 /** Changes exactly when `sectionsFor` would produce a different list. */
 export function sectionsSignature(doc: FormDoc, ids: readonly string[]): string {
   const controls = selectedControls(doc, ids);
   if (!controls.length) return "form";
+  // The Events rows offer the form's methods.
+  const choices = handlerChoices(doc).join(",");
   const types = [...new Set(controls.map((c) => c.type))].sort();
   // Where each sits decides the placement rows (and which are read-only).
   const placement = controls
@@ -246,7 +298,7 @@ export function sectionsSignature(doc: FormDoc, ids: readonly string[]): string 
     })
     .sort()
     .join("");
-  return `${types.join("+")}|${controls.length > 1 ? "multi" : "one"}|${placement}`;
+  return `${types.join("+")}|${controls.length > 1 ? "multi" : "one"}|${placement}|${choices}`;
 }
 
 function gridSpec(spec: PropSpec): GridSpec {
@@ -278,7 +330,13 @@ function byLabel(a: PropSpec, b: PropSpec): number {
 
 /** One flush alphabetical list (VB6's default view), `(Name)` pinned first. */
 export function sectionsFor(specs: readonly PropSpec[]): PropertySection[] {
-  return [{ id: "all", specs: [...specs].sort(byLabel).map(gridSpec) }];
+  const props = specs.filter((s) => eventOfKey(s.key) === null);
+  const events = specs.filter((s) => eventOfKey(s.key) !== null);
+  return [
+    { id: "all", specs: [...props].sort(byLabel).map(gridSpec) },
+    // Below the properties, in the registry's order (the default event first).
+    ...(events.length ? [{ id: "events", label: "Events", specs: events.map(gridSpec) }] : []),
+  ];
 }
 
 /** A stored value as the grid shows it: null (theme) colours are "". */
@@ -318,6 +376,8 @@ export function readProp(doc: FormDoc, control: ControlSpec | null, key: string)
         return null;
     }
   }
+  const event = eventOfKey(key);
+  if (event !== null) return control.handlers?.[event] ?? "";
   switch (key) {
     case "font":
       // The Font row stands for five stored props; it reads them as one value.
@@ -346,6 +406,8 @@ export function readProp(doc: FormDoc, control: ControlSpec | null, key: string)
       return Number(control.props.weight ?? 1);
     case "anchor":
       return typeof control.props.anchor === "string" ? control.props.anchor : DEFAULT_ANCHOR;
+    case "group":
+      return typeof control.props.group === "string" ? control.props.group : "";
     default:
       return control.props[key] ?? null;
   }
@@ -395,8 +457,10 @@ export function defaultsFor(doc: FormDoc, ids: readonly string[]): GridValues {
     return out;
   }
   const kind = controlType(control.type);
+  // A fresh control has every event on its default handler.
+  const { handlers: _handlers, ...plain } = control;
   const fresh: ControlSpec = {
-    ...control,
+    ...plain,
     width: kind.defaultSize.width,
     height: kind.defaultSize.height,
     props: kind.defaultProps(control.name),
@@ -503,6 +567,16 @@ export function applyPropertyEdit(
       default:
         return doc;
     }
+  }
+  const event = eventOfKey(key);
+  if (event !== null) {
+    if (next === NEW_HANDLER) throw new PropertyEditError("Name the new handler first.");
+    return setHandler(
+      doc,
+      controls.map((c) => c.id),
+      event,
+      next === "" ? null : String(next),
+    );
   }
   let out = doc;
   for (const control of controls) {

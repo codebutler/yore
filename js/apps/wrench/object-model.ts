@@ -470,6 +470,30 @@ export const LIBRARY_CLASSES: readonly ModelClass[] = [
     ]),
   },
   {
+    name: "Now",
+    group: "library",
+    description: "The local date and time, read afresh each time.",
+    members: statics(
+      (
+        [
+          ["year", "The year (2003)."],
+          ["month", "The month, 1 (January) to 12."],
+          ["day", "The day of the month, 1 to 31."],
+          ["weekday", "The day of the week, 1 (Sunday) to 7 (Saturday)."],
+          ["hour", "The hour, 0 to 23."],
+          ["minute", "The minute, 0 to 59."],
+          ["second", "The second, 0 to 59."],
+        ] as const
+      ).map(([name, description]) => ({
+        name,
+        kind: "property" as const,
+        signature: name,
+        readOnly: true,
+        description,
+      })),
+    ),
+  },
+  {
     name: "Keys",
     group: "library",
     description:

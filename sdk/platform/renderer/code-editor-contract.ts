@@ -7,6 +7,19 @@ export type CodeEditorCollaborationId = string & {
   readonly __codeEditorCollaborationId: unique symbol;
 };
 
+/** One named step of the editor's undo history (the History panel). */
+export interface CodeEditorHistoryStep {
+  readonly id: number;
+  readonly label: string;
+}
+
+export interface CodeEditorHistory {
+  /** Applied events, oldest first. */
+  readonly undo: readonly CodeEditorHistoryStep[];
+  /** Undone events, the next redo first. */
+  readonly redo: readonly CodeEditorHistoryStep[];
+}
+
 export interface CodeEditorSelection {
   readonly line: number;
   readonly col: number;
@@ -114,6 +127,10 @@ export type CodeEditorAction =
   | { readonly type: "append-line"; readonly text: string }
   | { readonly type: "replace-all"; readonly text: string }
   | { readonly type: "can-undo" }
+  /** The undo history's step names, applied and undone (History panel). */
+  | { readonly type: "read-history" }
+  /** Name the history step of the next document change. */
+  | { readonly type: "label-next-edit"; readonly label: string }
   | { readonly type: "can-redo" }
   | { readonly type: "undo" }
   | { readonly type: "redo" }
@@ -136,4 +153,5 @@ export type CodeEditorResult =
   | { readonly type: "string"; readonly value: string }
   | { readonly type: "boolean"; readonly value: boolean }
   | { readonly type: "number"; readonly value: number }
-  | { readonly type: "selection"; readonly value: CodeEditorSelection };
+  | { readonly type: "selection"; readonly value: CodeEditorSelection }
+  | { readonly type: "history"; readonly value: CodeEditorHistory };

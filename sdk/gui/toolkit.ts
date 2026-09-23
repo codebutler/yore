@@ -160,6 +160,20 @@ export {
   type ToolPaletteTool,
   type ToolPaletteToggle,
 } from "./widgets/tool-palette.ts";
+export {
+  HISTORY_BASE_LABEL,
+  HistoryPanel,
+  type HistoryPanelOptions,
+  type HistoryPanelVersion,
+} from "./widgets/history-panel.ts";
+export {
+  EMPTY_HISTORY_TIMELINE,
+  UNLABELED_HISTORY_STEP,
+  historyLabelParts,
+  type HistoryLabel,
+  type HistoryTimeline,
+  type HistoryTimelineStep,
+} from "./history-timeline.ts";
 export { Paragraph as Para, Paragraph } from "./widgets/paragraph.ts";
 export { SearchField } from "./widgets/search-field.ts";
 export { SectionHeader } from "./widgets/section-header.ts";
@@ -337,6 +351,8 @@ export type {
   CodeEditorCompletionSymbol,
   CodeEditorDataTip,
   CodeEditorDiagnostic,
+  CodeEditorHistory,
+  CodeEditorHistoryStep,
   CodeEditorHover,
   CodeEditorLanguage,
   CodeEditorSelection,

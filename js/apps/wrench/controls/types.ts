@@ -13,8 +13,10 @@ interface PropSpecBase {
   /** Shown in the Properties window's description pane. */
   readonly description: string;
   /** A boolean only one control of the type may hold: setting it true on one
-   *  clears it on the others (RadioButton Value, Button Default/Cancel). */
-  readonly exclusive?: boolean;
+   *  clears it on the others — on the whole form (`true`: Button Default /
+   *  Cancel), or in the same container (`"container"`: RadioButton Value,
+   *  one set per GroupBox/PictureBox, as VB6 groups OptionButtons). */
+  readonly exclusive?: boolean | "container";
 }
 
 /** Drives the Properties pane (F2) AND the generated Wren object (F4). F3
@@ -82,10 +84,20 @@ export interface ControlInstance {
   /** Do what a click does (access keys, the Default/Cancel buttons). A
    *  control with no click action ignores it. */
   activate(): void;
+  /** One of the type's own methods (a PictureBox's `line`), run on the live
+   *  control; absent when the type's methods are the runtime's business (a
+   *  list's addItem). Throws a readable error for bad arguments. */
+  call?(name: string, args: readonly unknown[]): PropValue;
   dispose(): void;
 }
 
 export type ControlMode = "design" | "run";
+
+/** Where a control is built. `group` names its set of exclusive options (a
+ *  RadioButton's native group): one per container on a running form. */
+export interface BuildContext {
+  readonly group?: string;
+}
 
 export interface ControlType {
   readonly type: string;
@@ -106,11 +118,19 @@ export interface ControlType {
   readonly accessKeyFocusesNext?: boolean;
   /** Properties whose assignment from code raises an event (VB6's rule). */
   readonly firesOnSet?: readonly SetEvent[];
+  /** Other controls can be drawn into it and dropped onto it (GroupBox,
+   *  PictureBox): they become its children — placed in its frame, moving,
+   *  hiding and disabling with it, and grouping RadioButtons per container. */
+  readonly container?: boolean;
   /** false → a component with no run-time widget (Timer, CommonDialog):
    *  the designer shows a fixed-size tile, the running form shows nothing. */
   readonly visual: boolean;
   defaultProps(name: string): Record<string, PropValue>;
-  build(mode: ControlMode, props: Readonly<Record<string, PropValue>>): ControlInstance;
+  build(
+    mode: ControlMode,
+    props: Readonly<Record<string, PropValue>>,
+    context?: BuildContext,
+  ): ControlInstance;
 }
 
 /** The keys every visual control stores in its `props` record, with their

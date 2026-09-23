@@ -55,6 +55,7 @@ import {
   setWindowHistory,
   setWindowRevert,
 } from "../../window-manager/window-policy-state.ts";
+import { editorHistory } from "../../undo-history.ts";
 import { buildTextView, type TextViewHandle, type TextViewOpts } from "./view.ts";
 import {
   SAVE_DEBOUNCE_MS,
@@ -87,6 +88,8 @@ interface TextEntry {
   previewTimer: ReturnType<typeof setTimeout> | null;
   unfollow: (() => void) | null;
   shareInfo: ReturnType<typeof makeShareInfo> | null;
+  /** CodeMirror's own undo stack, named, for the document menu + History. */
+  history?: ReturnType<typeof editorHistory>;
 }
 
 const textWindowInstanceKey = createWindowInstanceKey<TextEntry>("text");
@@ -339,6 +342,7 @@ export function create() {
       onChange: () => {
         const e = getEntry();
         if (!e) return;
+        e.history?.changed();
         scheduleSave(e);
         updateStatus(e);
         schedulePreview(e);
@@ -370,19 +374,12 @@ export function create() {
     // Seed the editor's language/read-only for the loaded file.
     entry.view.editor.language(languageForPath(entry.path));
 
-    // Document menu Undo/Redo route through the window history policy. Disabled during a
-    // share session — Y.UndoManager owns undo then (reachable via Mod-Z), and a
-    // whole-doc CM undo would clobber remote peers.
-    setWindowHistory(entry.win, {
-      canUndo: () => !isSharing(entry) && entry.view.editor.canUndo(),
-      canRedo: () => !isSharing(entry) && entry.view.editor.canRedo(),
-      undo: () => {
-        if (!isSharing(entry)) entry.view.editor.undo();
-      },
-      redo: () => {
-        if (!isSharing(entry)) entry.view.editor.redo();
-      },
-    });
+    // Document menu Undo/Redo and the History panel route through the window
+    // history policy, over CodeMirror's own (named) undo stack. Disabled during
+    // a share session — Y.UndoManager owns undo then (reachable via Mod-Z), and
+    // a whole-doc CM undo would clobber remote peers.
+    entry.history = editorHistory(entry.view.editor, () => !isSharing(entry));
+    setWindowHistory(entry.win, entry.history);
 
     // Document menu "Revert to ▸" (VFS version history). Disabled while collab
     // is live. setValue suppresses onChange, so applying the restored body
@@ -393,6 +390,8 @@ export function create() {
       apply: async () => {
         const body = await readFileBody(entry.id, entry.path);
         entry.view.editor.setValue(body);
+        // setValue suppresses onChange — tell the History panel directly.
+        entry.history?.changed();
         updateStatus(entry);
         renderPreview(entry);
       },

@@ -1,0 +1,33 @@
+js/font-families.ts
+  s_fc97920f8ef980::t_4d175be0b416eb 1-18
+js/wren/dialog-bodies.ts
+  s_fc97920f8ef980::t_4d175be0b416eb 1-72
+js/wren/local-date.ts
+  s_fc97920f8ef980::t_4d175be0b416eb 1-32
+js/wren/stdlib/font.wren
+  s_fc97920f8ef980::t_4d175be0b416eb 1-72
+js/wren/dialog-host.ts
+  s_fc97920f8ef980::t_4d175be0b416eb 1-179
+js/wren/stdlib-files.ts
+  s_fc97920f8ef980::t_64a7184b8254fd 11
+js/wren/stdlib/dialog.wren
+  s_fc97920f8ef980::t_707ac4d853a4e9 3-4,8-15,18-20,22-23,26-28,30-31,34-36,38-43,46-51,53-68,71-129
+js/wren/stdlib/time.wren
+  s_fc97920f8ef980::t_af3128e8ea7624 3-5,14-57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "510342d52d6f01f340de1caa883c2b5b2df9e994",
+  "prompts": {},
+  "sessions": {
+    "s_fc97920f8ef980": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6fec5add-2959-454c-a0ff-5825a9a07c7f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

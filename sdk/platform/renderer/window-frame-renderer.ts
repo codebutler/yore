@@ -772,7 +772,9 @@ function paintBodyBottomEdge(body: HTMLElement, hidden: boolean): void {
   body.style.setProperty("--yore-frame-edge-width", hidden ? "0px" : `${FRAME_EDGE.width}px`);
 }
 
-function paintResizeGrip(handle: HTMLElement): void {
+/** The grip marks on every realized `window-resize` part — a live frame's
+ *  handle and a `WindowFramePreview`'s alike. */
+export function paintResizeGrip(handle: HTMLElement): void {
   handle.style.backgroundRepeat = "no-repeat";
   handle.style.backgroundPosition = "center";
   handle.style.backgroundImage = `light-dark(${FRAME_RESIZE_GRIP.light}, ${FRAME_RESIZE_GRIP.dark})`;
@@ -967,7 +969,6 @@ export class DomWindowFrameAttachment {
       if (this.options.mobile) this.bodyHost.setAttribute("mobile", "");
       paintBodyBottomEdge(this.bodyHost, frameHidesBodyEdge(this.element, this.options));
     }
-    if (this.resizeHandle) paintResizeGrip(this.resizeHandle);
     if (!this.options.noActivate) {
       this.listen(this.element, "pointerdown", (event) => {
         const target = event.target as Element;

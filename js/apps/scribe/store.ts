@@ -1,10 +1,16 @@
-// Scribe's pure layout/path helpers and Wren error presentation.
+// Scribe's pure layout/path helpers and per-window run state. Wren error
+// presentation and diagnostic ownership live in js/wren/diagnostics.ts.
 // Dictionary groups and completions live in js/scripting/dictionary-model.ts.
 
 import type { createVM } from "../../wren/index.ts";
 import { needsMore, buildInterpretSource } from "../../wren/repl.ts";
-import { USER_MODULE } from "../../wren/source-lines.ts";
-import type { CodeEditorDiagnostic, ConsoleEntryKind } from "../../../sdk/gui/toolkit.ts";
+import type { ConsoleEntryKind } from "../../../sdk/gui/toolkit.ts";
+import {
+  createLiveDiagnostics,
+  createWrenErrorPrinter,
+  wrenErrorsToDiagnostics,
+  type WrenErrorRecord,
+} from "../../wren/diagnostics.ts";
 
 export const SPLIT_MIN = 0.2;
 export const SPLIT_MAX = 0.85;
@@ -22,188 +28,6 @@ export function pathLabel(path: string | null | undefined): string {
   return base || "Scribe";
 }
 
-// ── Run errors → editor diagnostics (roadmap I1b) ────────────────────────
-// Wren reports through the embedder's errorFn, which js/wren/index.ts
-// surfaces verbatim as (type, module, line, message) — there is no text to
-// re-parse. The three WrenErrorType values are:
-//
-//   0 COMPILE      module + line + message, one record per error
-//   1 RUNTIME      module "" and line -1: the message, with no location yet
-//   2 STACK_TRACE  module + line + the FRAME's function name as `message`,
-//                  innermost first, following the runtime record
-//
-// So a compile error maps straight across, while a runtime error has to
-// borrow its line from the stack. createVM labels each frame's module
-// (js/wren/source-lines.ts): the user's source is "main", the stdlib/host
-// bootstrap is "stdlib". The innermost "main" frame is where the user's code
-// was when it failed — the failing line itself, or the call into the library
-// that raised (`VFS.read` rejecting, `App.launch(42)` failing validation).
-
-export const WREN_ERROR_COMPILE = 0;
-export const WREN_ERROR_RUNTIME = 1;
-export const WREN_ERROR_STACK_TRACE = 2;
-
-/** One record exactly as `createVM({ onError })` delivers it. */
-export interface WrenErrorRecord {
-  readonly type: number;
-  readonly module: string;
-  readonly line: number;
-  readonly message: string;
-}
-
-function isUserFrame(record: WrenErrorRecord): boolean {
-  return record.type === WREN_ERROR_STACK_TRACE && record.module === USER_MODULE && record.line > 0;
-}
-
-/**
- * Map one Run's error records onto editor diagnostics.
- *
- * A runtime error is attributed to its innermost user frame. One with no
- * user frame at all (raised entirely inside library glue) gets no mark —
- * never a guessed line.
- */
-export function wrenErrorsToDiagnostics(
-  records: readonly WrenErrorRecord[],
-): CodeEditorDiagnostic[] {
-  const out: CodeEditorDiagnostic[] = [];
-  for (let i = 0; i < records.length; i++) {
-    const rec = records[i]!;
-    if (rec.type === WREN_ERROR_COMPILE) {
-      if (rec.line > 0) out.push({ line: rec.line, message: rec.message, severity: "error" });
-      continue;
-    }
-    if (rec.type !== WREN_ERROR_RUNTIME) continue;
-
-    for (let j = i + 1; j < records.length && records[j]!.type === WREN_ERROR_STACK_TRACE; j++) {
-      if (!isUserFrame(records[j]!)) continue;
-      out.push({ line: records[j]!.line, message: rec.message, severity: "error" });
-      break;
-    }
-  }
-  return out;
-}
-
-/**
- * Format Wren's error records for the REPL transcript, streaming.
- *
- * A runtime error's record carries no location at all (module "", line -1) —
- * the line lives on the stack frames that follow it, innermost first. The
- * message is held back, with any library frames ahead of it, until the first
- * user frame supplies its line, so the transcript's `main:N:` names the same
- * line the editor marks. Compile errors print straight through; each frame
- * prints under its own module (`stdlib:13: checked_(_)`).
- *
- * Returns a push/flush pair rather than a whole-list function so the caller
- * can keep interleaving these with the script's own `System.print` output.
- * `flush()` releases a runtime error that never got a user frame, unlabelled.
- * Bus dispatch interprets library code after Run/REPL have already flushed, so
- * that path must flush again when its interpret settles — otherwise a
- * library-only failure stays buffered and prints on the next Run.
- */
-export function createWrenErrorPrinter(): {
-  push(record: WrenErrorRecord): string[];
-  flush(): string[];
-} {
-  let pending: string | null = null;
-  let held: string[] = [];
-  const at = (module: string, line: number, message: string) => `${module}:${line}: ${message}`;
-  function release(): string[] {
-    const out = pending === null ? held : [pending, ...held];
-    pending = null;
-    held = [];
-    return out;
-  }
-  return {
-    push(record: WrenErrorRecord): string[] {
-      if (record.type === WREN_ERROR_RUNTIME) {
-        const out = release();
-        pending = record.message;
-        return out;
-      }
-      if (record.type === WREN_ERROR_STACK_TRACE) {
-        const frame = at(record.module, record.line, record.message);
-        if (pending === null) return [frame];
-        if (!isUserFrame(record)) {
-          held.push(frame);
-          return [];
-        }
-        const out = [at(record.module, record.line, pending), ...held, frame];
-        pending = null;
-        held = [];
-        return out;
-      }
-      return [...release(), at(record.module, record.line, record.message)];
-    },
-    flush: release,
-  };
-}
-
-/**
- * Diagnostic ownership: edits invalidate every older result and clear marks.
- * Run cancels checks and owns marks until the next edit. A run of an older
- * revision may still print its output, but cannot mark the edited document.
- * Checks resume on edits, even while an older run is suspended.
- */
-export function createScribeDiagnostics(opts: {
-  checker: {
-    checkWren(source: string): Promise<{ line: number; message: string }[]>;
-    cancel(): void;
-    dispose(): void;
-  };
-  publish(diagnostics: readonly CodeEditorDiagnostic[]): void;
-  onFailure(error: unknown): void;
-  delay?: number;
-}) {
-  let revision = 0;
-  let disposed = false;
-  let checking = false;
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  function invalidate() {
-    revision++;
-    if (timer !== null) clearTimeout(timer);
-    timer = null;
-    if (checking) opts.checker.cancel();
-    checking = false;
-    opts.publish([]);
-  }
-  return {
-    edit(source: string) {
-      if (disposed) return;
-      invalidate();
-      const current = revision;
-      timer = setTimeout(() => {
-        timer = null;
-        checking = true;
-        void opts.checker.checkWren(source).then(
-          (diagnostics) => {
-            if (disposed || current !== revision) return;
-            checking = false;
-            opts.publish(diagnostics.map((d) => ({ ...d, severity: "error" })));
-          },
-          (error: unknown) => {
-            if (disposed || current !== revision) return;
-            checking = false;
-            opts.onFailure(error);
-          },
-        );
-      }, opts.delay ?? 350);
-    },
-    beginRun(): number {
-      invalidate();
-      return revision;
-    },
-    finishRun(token: number, diagnostics: readonly CodeEditorDiagnostic[]) {
-      if (!disposed && token === revision) opts.publish(diagnostics);
-    },
-    dispose() {
-      disposed = true;
-      revision++;
-      if (timer !== null) clearTimeout(timer);
-      opts.checker.dispose();
-    },
-  };
-}
-
 // Per-window execution state. The lifecycle owns the VM lifetime; the view
 // only dispatches actions and presents these values. Runtime import is lazy
 // so path/diagnostic helpers remain importable headlessly.
@@ -213,7 +37,7 @@ export function createScribeDiagnostics(opts: {
 // close bump it, and every callback or await that outlives its VM checks it
 // before touching the view — late output, a late startup result, or the
 // rejection of an interrupted interpret belong to a VM that no longer exists.
-// The compile checks (createScribeDiagnostics) run in their own scratch
+// The compile checks (createLiveDiagnostics) run in their own scratch
 // workers and are unaffected by either lifecycle.
 type WrenVM = Awaited<ReturnType<typeof createVM>>;
 export interface ScribeRuntimeState {
@@ -223,7 +47,7 @@ export interface ScribeRuntimeState {
   replBuffer: string;
   replCounter: number;
   runErrors: WrenErrorRecord[] | null;
-  diagnostics: ReturnType<typeof createScribeDiagnostics>;
+  diagnostics: ReturnType<typeof createLiveDiagnostics>;
   errorPrinter: ReturnType<typeof createWrenErrorPrinter>;
   view: {
     getEditorValue(): string;

@@ -44,8 +44,6 @@ import { mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
 import { buildScribeView, type ScribeView } from "./view.ts";
 import {
   pathLabel,
-  createScribeDiagnostics,
-  createWrenErrorPrinter,
   type ScribeRuntimeState,
   runEditor,
   stopVM,
@@ -53,6 +51,7 @@ import {
   resetVM,
   submitReplLine,
 } from "./store.ts";
+import { createLiveDiagnostics, createWrenErrorPrinter } from "../../wren/diagnostics.ts";
 import {
   createWindowInstanceKey,
   getWindowInstance,
@@ -235,7 +234,7 @@ export function create() {
       unfollow: null,
       ready: null,
       runErrors: null,
-      diagnostics: createScribeDiagnostics({
+      diagnostics: createLiveDiagnostics({
         checker: createWrenChecker(loadStdlibSource),
         publish: (list) => view.setDiagnostics(list),
         onFailure: (error) => console.warn("[scribe] compile check unavailable:", error),

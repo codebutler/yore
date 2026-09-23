@@ -9,7 +9,7 @@ import {
   transparentColor,
 } from "../../../../sdk/gui/toolkit.ts";
 import { appearance } from "./appearance.ts";
-import { controlInstance } from "./instance.ts";
+import { controlInstance, dimmed } from "./instance.ts";
 import { COMMON_PROPS, captionSpec, commonDefaults, type ControlType } from "./types.ts";
 
 export const groupbox: ControlType = {
@@ -23,7 +23,7 @@ export const groupbox: ControlType = {
   events: [],
   visual: true,
   defaultProps: (name) => ({ ...commonDefaults(name), caption: name }),
-  build: (mode, props) => {
+  build: (_mode, props) => {
     const legend = new Legend().padX(4);
     const widget = new Fieldset()
       .fill()
@@ -39,9 +39,7 @@ export const groupbox: ControlType = {
     });
     return controlInstance(widget, props, (values) => {
       legend.text(String(values.caption ?? ""));
-      widget.opacity(
-        mode === "run" && values.visible === false ? 0 : values.enabled === false ? 0.5 : 1,
-      );
+      widget.opacity(dimmed(values));
       look(values);
     });
   },

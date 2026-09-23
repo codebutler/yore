@@ -84,8 +84,8 @@ front-end stays possible without being designed for now.
   as Wrench work.
 - **The document is the project, in one file.** v1 holds one form; F7 grows
   it to `forms[]` + `modules[]` in the same record, so multi-form never
-  collides with the one-window-per-inode document machinery (a `.vbp` plus
-  loose `.frm` files would).
+  collides with the one-window-per-inode document machinery (a project of
+  loose files would).
 - **Pixels, 10px snap grid** (the desktop's cell size; VB's dotted grid). No
   twips.
 - **Theme-first colors.** `BackColor`/`ForeColor` default to "theme" so a form
@@ -118,9 +118,11 @@ front-end stays possible without being designed for now.
   (Scribe's REPL, droplets, Slide buttons). That conflicts with the worker
   rule for work that can block the main thread. The code tab can land with
   I1; Run stays gated on W1. W3's watchdog rides on W2 after that.
-- **Renaming a control does not rewrite code** (VB6 behavior). Its old
-  handlers stay in the text as ordinary methods that no event reaches; the
-  Procedure dropdown lists them under `(General)`.
+- **Renaming a control renames its handlers** (overridden for F4, 2026-09-22 —
+  was "does not rewrite code", VB6's behavior). Every `Old_<Event>` method
+  declaration on the form's class becomes `New_<Event>`; other references to
+  the old name are left for the live diagnostics to mark. Renaming the form
+  renames its class line.
 
 ## No non-goals
 
@@ -137,9 +139,7 @@ plan. Each item is scheduled below and detailed in the parity checklist.
 | Print | **F13** |
 | Data binding, OLE container | **F16** |
 | ActiveX → UserControls + control packs | **F15** |
-| `.frx`, VB6 export | **F9** (import *and* export) |
 | Twips / ScaleMode, Flat/3D Appearance, RightToLeft, Help context ids, Drag*/Link* | **F17** fidelity pass |
-| VB string/math library | **F5** (`Vb` Wren module) |
 | Collaboration (YoreLink) | **F19** |
 | Slide handles / Burst panels onto the new widgets | roadmap **I8** (Burst), **I14** (Slide) |
 
@@ -148,17 +148,7 @@ A real BASIC dialect stays rejected (decided 2026-09-19): Wren only.
 Three VB6 properties have no referent on any modern platform — `Palette`,
 `PaletteMode` (256-color hardware palettes) and `NegotiatePosition` (OLE
 in-place menu merging). They are **omitted** from Properties and the object
-model. `.frm` import stores their raw values in `vbPassthrough`, an object
-on the form and on each control (`Record<string, string>`: keys are the
-`.frm` property names, values are the raw right-hand side, including any
-other no-referent keys the importer does not understand). `parseForm`
-migration: a document whose form or control omits the field receives
-`vbPassthrough: {}` there. Keys inside the object are preserved verbatim;
-`parseForm` does not treat them as control types and does not reject them.
-`serializeForm` always emits the field, keys sorted, including `{}`, so an
-export has the bytes to write back and version-history diffs stay stable.
-Designer edits never read or write it. F9's exporter emits one `.frm` line
-per entry and emits nothing the map does not hold.
+model.
 
 **No dead UI** still holds: a menu item, toolbar button, or Options checkbox
 appears in the phase that makes it work, not before.
@@ -177,15 +167,13 @@ string field):
     "caption": "Form1",
     "width": 480, "height": 320,  // client area, px
     "resizable": true,
-    "backColor": null,             // null = theme
-    "vbPassthrough": {}            // raw .frm keys; see above
+    "backColor": null              // null = theme
   },
   "controls": [
     { "id": "c_9f2", "type": "button", "name": "Command1",
       "x": 40, "y": 60, "width": 100, "height": 30,
       "tabIndex": 0,
-      "props": { "caption": "Command1", "enabled": true, "visible": true },
-      "vbPassthrough": {} }
+      "props": { "caption": "Command1", "enabled": true, "visible": true } }
   ],
   "code": "class Form1 is Form {\n  construct new() {\n    super()\n  }\n}\n"
 }
@@ -229,24 +217,23 @@ interface ControlInstance {
 }
 ```
 
-Wrench type names are plain (override 2 and F3's decisions); the VB6 class
-column is what F9's `.frm` import maps through `migrateControlType`.
+Wrench type names are plain (override 2 and F3's decisions).
 
-| Phase | Wrench type (id · default names) | VB6 class | Toolkit widget | Default event |
-|---|---|---|---|---|
-| F1 | Label (`label` · `Label1`) | Label | `Label` | `Click` |
-| F1 | Button (`button` · `Button1`) | CommandButton | `Button` | `Click` |
-| F3 | TextBox (`textbox` · `Text1`; + MultiLine) | TextBox | `Input` / `TextArea` | `Change` |
-| F3 | GroupBox (`groupbox` · `Group1`) | Frame | `Fieldset` + `Legend` (visual only) | — |
-| F3 | CheckBox (`checkbox` · `Check1`) | CheckBox | `Checkbox` | `Click` |
-| F3 | RadioButton (`radio` · `Radio1`) | OptionButton | `Radio` (one group per form in v1) | `Click` |
-| F3 | ComboBox (`combobox` · `Combo1`) | ComboBox | `Select` | `Change` |
-| F3 | ListBox (`listbox` · `List1`) | ListBox | `SelectList` | `Click` |
-| F3 | HSlider (`hslider` · `HSlider1`) | HScrollBar | `Slider` | `Change` |
-| F3 (I13) | VSlider (`vslider` · `VSlider1`) | VScrollBar | `Slider().vertical()` (min at the bottom — see Decisions log) | `Change` |
-| F3 | Image (`image` · `Image1`) | Image | `Image` (VFS path via `pickPath`) | `Click` |
-| F3 | ProgressBar (`progressbar` · `Progress1`) | ProgressBar (MSComctl) | `Progress` | — |
-| F5 | Timer | Timer | none; design tile is `Icon` in a `Box` | `Timer` |
+| Phase | Wrench type (id · default names) | Toolkit widget | Default event |
+|---|---|---|---|
+| F1 | Label (`label` · `Label1`) | `Label` | `Click` |
+| F1 | Button (`button` · `Button1`) | `Button` | `Click` |
+| F3 | TextBox (`textbox` · `Text1`; + MultiLine) | `Input` / `TextArea` | `Change` |
+| F3 | GroupBox (`groupbox` · `Group1`) | `Fieldset` + `Legend` (visual only) | — |
+| F3 | CheckBox (`checkbox` · `Check1`) | `Checkbox` | `Click` |
+| F3 | RadioButton (`radio` · `Radio1`) | `Radio` (one group per form in v1) | `Click` |
+| F3 | ComboBox (`combobox` · `Combo1`) | `Select` | `Change` |
+| F3 | ListBox (`listbox` · `List1`) | `SelectList` | `Click` |
+| F3 | HSlider (`hslider` · `HSlider1`) | `Slider` | `Change` |
+| F3 (I13) | VSlider (`vslider` · `VSlider1`) | `Slider().vertical()` (min at the bottom — see Decisions log) | `Change` |
+| F3 | Image (`image` · `Image1`) | `Image` (VFS path via `pickPath`) | `Click` |
+| F3 | ProgressBar (`progressbar` · `Progress1`) | `Progress` | — |
+| F5 | Timer | none; design tile is `Icon` in a `Box` | `Timer` |
 
 Common props on every visual control: `name`, `left`/`top`/`width`/`height`
 (aliases of the geometry fields), `enabled`, `visible`, `tabIndex`, `toolTip`
@@ -321,7 +308,6 @@ Two-column name/value grid over a typed spec.
 interface PropMeta {
   key: string;
   label: string;
-  category: string;       // Categorized mode; Alphabetic ignores it
   description: string;    // the description pane
 }
 type PropSpec =
@@ -347,10 +333,10 @@ new PropertyGrid()
   dragging a number or a color previews; blur/Enter commits one undo step.
 - Multi-selection shows the intersection of specs; differing values render as
   `MIXED` (blank) and an edit applies to all.
-- `category` and `description` live on `PropMeta`, so every `PropSpec`
-  variant carries them. The grid offers Alphabetic / Categorized
-  (collapsible) and a description pane under a splitter, and keeps the same
-  property selected when the object changes.
+- Every spec also carries a `description`; Wrench shows one flat
+  alphabetical list (`(Name)` first) and a description pane under a
+  splitter, and keeps the same property selected when the object changes.
+  (The Alphabetic/Categorized toggle was removed 2026-09-22 — Decisions log.)
 - Editors are existing widgets (`Input`, `Checkbox`, `Select`) plus a new
   `ColorPicker` popover (swatch grid, Theme-token tab, hex field) shared with
   the Color Palette panel.
@@ -468,89 +454,80 @@ before Wrench exists (roadmap Track I):
 
 ## Runtime
 
-`js/apps/wrench/runtime.ts` (orchestration) + `prelude.ts` (pure Wren source
-generation, bun-tested as strings).
+`js/apps/wrench/runtime.ts` (orchestration), `run-view.ts` (the run window's
+widgets), `run-bridge.ts` (pure coercion, list methods and error attribution)
+and `prelude.ts` (pure Wren source generation, bun-tested as strings AND
+executed on the real VM under `bun test`). *As landed in F4.*
 
 1. **Run** snapshots the current model (unsaved edits included), then mounts a
-   second window: `mountToolkitWindow({ app: "wrench", title: form.caption,
-   width, height, noResize: !form.resizable, … }, (win) => buildRunView(win,
-   snapshot))` — Slide's peer window is the precedent for a data-built
-   transient window. `buildRunView` calls the same `buildControl(spec, "run")`
-   the designer uses, placed with `absolute()`.
-   **Sizing:** `form.width/height` are the *client area*, but window
-   `width`/`height` are frame dimensions (Slide's Play mode adds `+16`/`+44`
-   by hand; `exactInitialSize` only disables grid rounding, and `aspectBody`
-   locks a ratio — neither sizes the body). Do not copy Slide's magic numbers.
-   F4 adds a body-sized mount option (or a `Window` command that sets the
-   content size) in `js/gui-app.ts`/`app-mount.ts`, and the fidelity check
-   asserts the run window's content box equals `form.width × form.height`.
-2. **VM:** one `createVM` per run (`js/wren/index.ts`) with the standard
-   stdlib plus Wrench host methods. The generated prelude defines a `Control`
-   class over `Host.callJSON("wrench.get" | "wrench.set" | "wrench.call", json)`
-   and one module variable per control and for the form. `Host.call` accepts
-   only strings (`vendor/wren/wren_host.c`); `Host.callJSON` (`js/wren/stdlib/host.wren`)
-   stringifies the argument before that foreign call and parses the result, so
-   `wrench.get` / `wrench.set` / `wrench.call` receive the JSON payload:
+   second window with `mountToolkitWindow({ app: "wrench", label:
+   form.caption, contentWidth: form.width, contentHeight: form.height,
+   noResize: !form.resizable, … })`. The body-sized mount (I10) is the whole
+   sizing story: no frame arithmetic. Verified: the run window's body measures
+   exactly `form.width × form.height`. `buildRunView` calls the same
+   `controlType(type).build("run", props)` the designer uses, placed with
+   `absolute()` in z-order; run-time `Visible` hides the host box.
+2. **VM:** one worker-hosted `createVM({ thread: "worker", stdlib: true,
+   library: prelude })` per run (W1), so a runaway loop never freezes the
+   desktop and End terminates it. The prelude is **library** source (a new
+   `createVM` option): it compiles with the stdlib bootstrap, so its frames
+   are library frames and never take the blame for a user line
+   (`js/wren/source-lines.ts`). It declares `WrenchHost_` over
+   `Host.callJSON("wrench.get" | "wrench.set" | "wrench.call", …)`, a
+   `Control` base, **one class per control type under its plain name**
+   (`Button`, `TextBox`, …) whose getters/setters come from that type's
+   `PropSpec[]` (the Font row as its five stored props), `Form`, `MsgBox` and
+   `InputBox` (static `show`: Wren has no free functions, so `MsgBox("hi")`
+   does not compile), `var Me = null`, and one variable per control:
 
    ```wren
-   var Command1 = Control.new("c_9f2")
-   var Text1    = Control.new("c_a01")
-   var Me       = FormObject.new()
+   var Button1 = Button.new_("c_9f2", "Button1")
+   var Text1   = TextBox.new_("c_a01", "Text1")
    ```
 
-   Property getters/setters are generated from each control's `PropSpec[]`, so
-   the Properties pane and the object model cannot disagree. Values cross the
-   string bridge as JSON. Methods beyond props: `setFocus()`,
-   `List.addItem/removeItem/clear`, `Me.close()`, `Me.caption=`.
-   VB-flavored dialogs are classes with static methods. Wren cannot call a
-   module variable as `MsgBox(text)` (a function value needs `.call(...)`, and
-   a class is not invoked that way), so the prelude defines `MsgBox.show(text)`
-   → `Dialog.alert` and `InputBox.show(prompt)` → `Dialog.prompt`. F5 extends
-   `MsgBox.show` with buttons, icons, and results.
-3. **Compile:** after the prelude, interpret the form's text as-is, then
-   `Me = Form1.new()`. `Form` is the prelude's base class (caption, show/hide,
-   close, …) and defines `construct new()`. Wren does not inherit constructors:
-   a `class Form1 is Form` with no `construct new()` makes `Form1.new()` fail
-   because the Form1 metaclass does not implement `new()`. Every generated or
-   recovered form class — blank drafts, `ensureHandler`'s recreated shell, F9
-   imports — therefore contains:
-
-   ```wren
-   construct new() {
-     super()
-   }
-   ```
-
-   A compile error blocks Run (VB6 behavior) and is reported at its real line.
-   The user's text is interpreted unmodified, so the constructor lives in the
-   stored source and the only line offset is none.
-   **Dispatch — the one narrow seam:** `fire(control, event, args)` where
-   `args` is that event's parameter list in stub order. `Click` has zero
-   parameters; `MouseDown` is `(button, shift, x, y)` (parity § events). If
-   `handlersFor` has no `<Control>_<Event>` the JS side no-ops without touching
-   the VM; otherwise it interprets one call with one Wren literal per argument:
-
-   `vm.interpret("Me.Command1_MouseDown(" + args.map(encodeWrenLiteral).join(", ") + ")")`
-
-   `encodeWrenLiteral` emits `1`, `"x"`, `true`, or `null`. The handler's arity
-   matches the stub `ensureHandler` inserted. Fires are serialized through a
-   pending chain (Slide's `createScriptSession` pattern): a handler suspended
-   in `MsgBox.show` cannot be re-entered; later events queue, Timer ticks
-   coalesce.
-4. **Lifecycle events:** `Form_Load` after mount, `Form_Unload` on close
-   (before VM dispose; dispose chains after the last pending run). These
-   names are the `Form` object, the same strings `handlersFor` and
-   `ensureHandler` use. They do not incorporate `form.name`, so a form
-   named `Form1` still runs `Form_Load`, never `Form1_Load`.
-5. **Timers** go through `getProc("wrench").setInterval` so `killApp` /
-   `maybeQuit` sweep them even if Stop never runs.
-6. **Errors:** `onError` → Output line with the real source line; the outline
-   names the procedure; clicking jumps the editor there. The failing handler
-   aborts; the run continues (F4 adds the End / Continue / Show Code dialog).
-7. **Stop** = close the run window = dispose VM + timers + instances. Closing
-   the designer window stops its run first. Only one run per designer window.
-8. Design-window state is untouched by a run: the runtime works on the
-   snapshot and its own widget instances.
+   The same specs feed `completionSymbols` (the editor's `Text1.` list). List
+   controls add `addItem/removeItem/clear/listCount`; `Me.close()`,
+   `Me.caption=`, `Me.width=`/`height=` (the run window follows). Setters
+   coerce per spec kind and a bad value is a Wren runtime error at the user's
+   line. `MsgBox.show`/`InputBox.show` and the stdlib's `Dialog.*`, reached
+   from a run, are **sheets on the run window**; `Time.sleep` rides
+   `getProc("wrench")` timers.
+3. **Compile:** interpret the form's text exactly as stored. A compile error
+   ends the run before any window exists; the FIRST error is reported and
+   marked (Wren's cascade after it is noise), and the caret lands on it.
+   **Constructors are not inherited in Wren**, so `Form1.new()` fails when the
+   class declares none. Instead of writing constructor boilerplate into every
+   form, the runtime's boot source declares a one-line subclass AFTER the
+   user's text: `class Form1__Run_ is Form1 { construct new() {} }` (with
+   `super()` when the user wrote `construct new()`), then
+   `Me = Form1__Run_.new()`. The stored text stays exactly what the user
+   wrote, with real line numbers.
+   **Dispatch — the one narrow seam:** `fire(object, event)`. No
+   `<Object>_<Event>` in `handlersFor` → the VM is never touched. Otherwise
+   one interpret of `Me.Button1_Click()` joins a promise chain: a handler
+   parked in `MsgBox.show` or `Time.sleep` is never re-entered and later
+   events wait their turn (verified: three quick clicks on a sleeping handler
+   print start/end pairs in order). Its own `(script)` frame never takes the
+   blame for an error. F4 events carry no arguments.
+4. **Lifecycle events:** `Form_Load` after mount, `Form_Unload` when the run
+   window closes while the VM is idle (bounded to 2 s; a busy VM ends at once
+   — waiting on a parked handler could be forever). `Me.close()` queues
+   Unload behind the running handler. The names are the `Form` object, never
+   `Form1_Load`.
+5. **Timers** (every `Time.sleep`) go through `getProc("wrench")` and the run
+   registers a teardown there, so `killApp` / `maybeQuit` sweep a run even if
+   End never runs.
+6. **Errors:** an Output line with the real source line (click → the editor
+   there) and a gutter mark, then the **End / Continue / Show Code** sheet on
+   the run window. Continue keeps running; Show Code ends the run (the code is
+   read-only while it runs) and puts the caret on the line.
+7. **End** = dispose the VM (rejections from the interrupted interpret are the
+   run ending, never an unhandled error) + timers + widgets + window.
+   Restart = End, then Start. Closing the designer window ends its run; only
+   one run per designer window (a second Start raises it).
+8. Design-window state is untouched by a run, and read-only during it: the
+   store refuses every edit, the designer and Toolbox are inert, the code
+   editor is read-only, and a notice says so.
 
 ## App lifecycle
 
@@ -611,7 +588,7 @@ CommandButton; place / select / move / resize / delete; form resize; save,
 reopen, drafts, rename-follow. Properties pane is a read-only name + geometry
 readout in the status bar. *Ships: a designer that round-trips files.*
 
-**F2 — Properties.** `PropertyGrid` widget (Alphabetic/Categorized,
+**F2 — Properties.** `PropertyGrid` widget (alphabetical list,
 description pane, sticky property, type-to-edit from the designer); Object selector; per-control and
 form specs; multi-select editing; name validation; model-level undo/redo;
 `_revert`. *Ships: forms that look the way you set them.*
@@ -632,8 +609,8 @@ Code). *Ships: the Outcome above.*
 diagnostics wiring (the `CodeEditor` capabilities themselves land in roadmap
 I1a/I1b on Scribe; the syntax check in I2), bookmarks, Insert File; Timer, CommonDialog; key/mouse/focus events; `default`/
 `cancel` buttons, `&` access keys; list methods, `setFocus`, `move`, `zOrder`;
-tab-order overlay; `MsgBox.show` with buttons/icons/results, `InputBox.show`, `App`,
-`Screen`, `Vb`/`Key` constants; **Immediate window** (print sink + REPL into
+tab-order overlay; `MsgBox.show` with buttons/icons/results (plain Wren values), `InputBox.show`, `App`,
+`Screen`, `Key` constants; **Immediate window** (print sink + REPL into
 the run VM), **Watches**, **Object Browser** (hoists Scribe's dictionary
 builder to `js/scripting/`); samples gallery.
 
@@ -644,7 +621,7 @@ menubar; run-time menubar; `Name_Click`; `PopupMenu`.
 Explorer panel; Add/Remove Form and Module; startup object (form or
 `Main.run()`); Project Properties; `Show([modal])`/`Hide`/`Close` across
 forms; Form Layout panel; one `DocumentTabs` tab pair per form + one per
-module. Format migration `version: 1 → 2`.
+module. Format migration `version: 2 → 3` (frame chrome already took version 2).
 
 **F8 — Containers + graphics.** Real parenting in the model and in
 `DesignSurface` (nested surfaces; draw-into, drag-into/out-of; children follow
@@ -652,17 +629,7 @@ move/visible/enabled; OptionButtons group per container); PictureBox (container
 + closed drawing scene + `Paint`); Shape; Line; VFS-backed FileList/DirList.
 The vertical `Slider` orientation it needs landed with VSlider (I13).
 
-**F9 — VB6 `.frm` import.** Pure, bun-tested parser for the design block
-(nested `Begin…End`, twips ÷ 15, `&H…&` colors with system colors → theme
-tokens, fractional font sizes, unknown controls → placeholders); original code
-imported as a comment block. Must load real VB6 files — the reference's own
-loader cannot. VB's class names map to Wrench's types through
-`form-model.ts`'s `migrateControlType` alias table (bun-tested): CommandButton
-→ `button`, TextBox → `textbox`, Frame → `groupbox`, CheckBox → `checkbox`,
-OptionButton → `radio`, ComboBox → `combobox`, ListBox → `listbox`,
-HScrollBar → `hslider`, Image → `image`, ProgressBar → `progressbar`, Label →
-`label`. VScrollBar gets `vslider` when that control exists; until then it
-imports as a placeholder.
+**F9 — removed** (2026-09-22; see the Decisions log).
 
 **F10 — Make App.** **Generalize droplets** (decided 2026-09-19): extend
 `js/scripting/droplets.ts` so a droplet is a Wren script *or* a Wrench
@@ -769,7 +736,7 @@ Name **Wrench** · code = one Wren text per form, Full Module default · type
 `wrench` / `.wrench`, pure JSON · Make App generalizes droplets · dock-group
 tabs on top · Toolbox is a closable dock panel (Burst's tool strip stays fixed
 chrome) · `DesignSurface` is proven on **Slide first** · no BASIC dialect ·
-no-referent VB6 properties omitted, pass-through on import · `codebutler/wren`
+no-referent VB6 properties omitted · `codebutler/wren`
 fork approved · multi-file tabbed windows dropped · first step: roadmap **I1**.
 
 ### Overrides (Eric, 2026-09-22, after F1 / #1035)
@@ -787,8 +754,9 @@ These supersede the plan text above where they conflict.
 2. **`CommandButton` is renamed `Button`** — module `controls/button.ts`,
    Toolbox label, icon, default names `Button1`, `Button2`, …. The stored type
    id was already `"button"`; `parseForm` migrates the spelled-out
-   `CommandButton`/`commandButton`/`command-button` names, and F9's `.frm`
-   import maps VB's `CommandButton` to `Button` through the same table.
+   `CommandButton`/`commandButton`/`command-button` names. (That alias
+   table was deleted on 2026-09-22: no saved Wrench file ever stored
+   anything but `"button"`, and `.frm` import is gone.)
 3. **The form canvas frame and the Toolbox are not restyled in F2.** The
    form-inside-the-window with its resize grip should look and behave like
    Brush's canvas, and tool palettes should be consistent across Brush,
@@ -861,28 +829,73 @@ These supersede the plan text above where they conflict.
   (override 3). DesignSurface's own surface grip is deleted; the form's size
   commits through `store.resizeForm` as one undo step.
 
-### I13 decisions (2026-09-22, vertical `Slider` + VSlider)
+### 2026-09-22 — VB6 .frm/.frx import and export dropped entirely (Eric)
 
-- **Orientation is declared state.** `Slider.vertical()` /
-  `.orientation("vertical")` sets `ControlState.orientation` and
-  `aria-orientation` together. Renderers realize a genuinely vertical
-  control — the DOM renderer a native range in vertical writing mode, the
-  Skia renderer transposed track/thumb geometry and pointer fraction — never
-  a rotated horizontal one.
-- **Min is at the bottom** (a fader), and keys are the same in both axes:
-  Up/Right increase, Down/Left decrease, PageUp/PageDown, Home/End. There is
-  **no `inverted` flag**: nothing needs top-is-min yet, and a native range
-  with min at the top moves its thumb with the arrow keys (Up decreases),
-  which would split the key contract per orientation. VB6's VScrollBar has
-  Min at the top; Wrench's VSlider deliberately does not follow it. An
-  `inverted` flag comes with a caller that needs top-is-min, with keys that
-  follow it.
-- **No wheel.** The horizontal Slider takes no wheel input in either
-  renderer (Chromium's native range ignores it), so the vertical one does
-  not either.
-- **VSlider** mirrors HSlider: the same Min/Max/Value/SmallChange/LargeChange
-  props (`SLIDER_PROPS`), `Change` default event, `Scroll` on drag, default
-  20 × 120, min 14 × 30, icon `wrench-vslider` (HSlider's transposed).
-  LargeChange is stored but, as on HSlider, not yet wired: the toolkit's
-  Page step is a tenth of the range.
+- No `.frm`/`.frx` import or export and no `.vbp`. The F9 phase is removed
+  (the other phases keep their numbers). `form-model.ts`'s VB6 class-name
+  alias table (`migrateControlType`) is deleted with it; no saved Wrench file
+  ever stored a type other than the registry ids.
+- **Wren only.** Wrench's code language is Wren, with no VB-language
+  compatibility of any kind: no VB syntax, no VB code import or translation,
+  no VB-compat shims. Struck with it: the `Vb` string/math/constant module,
+  `Vb.*` MsgBox button/result constants, and `DoEvents`. `MsgBox` and
+  `InputBox` stay, as plain Wren classes (`MsgBox.show(text)`).
 
+### 2026-09-22 — Properties is one alphabetical list (Eric)
+
+- The Alphabetic / Categorized toggle is removed: its buttons were large for
+  what they did. Properties shows one flat alphabetical list, `(Name)` pinned
+  first (VB6's default view); the description strip stays. The categorized
+  mode went with it — PropertyGrid's `collapsible` sections (no other
+  consumer) and every spec's `category` metadata (nothing else read it).
+
+### F4 decisions (2026-09-22, Wrench F4 — the plan was silent or overridden)
+
+- **Control renames rename handlers** (the brief overrode "renaming does not
+  rewrite code"). Declarations only: `Old_Event` methods on the form's class
+  become `New_Event`; calls and `Old.text` references stay, and the live
+  check marks them. The form's `(Name)` is editable and renames its class.
+  Undo/redo of a rename carries the handlers back, around the live code.
+- **Code is outside the model's undo.** The code editor keeps CodeMirror's
+  history; a model undo restores form and controls around the LIVE code.
+  Toolbar/menu Undo follows the active tab (Code tab → the editor's undo),
+  keys follow focus. A handler stub or a rename is not a model step.
+- **No constructor boilerplate.** Wren does not inherit constructors; the
+  runtime instantiates the user's form through a boot subclass declared after
+  their text (§ Runtime 3), so new forms stay `class Form1 is Form {}`.
+- **`MsgBox.show` / `InputBox.show`**, not `MsgBox(...)` (Wren cannot call a
+  class). `InputBox.show` returns `null` on Cancel (parity doc). Both, and the
+  stdlib's `Dialog.*` from a run, are sheets on the run window. A sheet makes
+  the run window modal, so clicks cannot even reach it while a MsgBox is up;
+  serialization is proven with a sleeping handler instead.
+- **Runtime error sheet**: Continue keeps the run; **Show Code ends the run**
+  (code is read-only while running, so staying in break mode would not let
+  you fix anything until F18's debugger) and jumps to the line.
+- **Compile errors**: the first is reported and marked, not Wren's cascade.
+- **End never waits**: it disposes the worker even with a handler parked in a
+  dialog or looping. Closing the run window runs `Form_Unload` only if the VM
+  is idle (2 s cap).
+- **Output** is a closed-by-default dock panel under the document well that
+  the first Start opens (no DockLayout run mode: the arrangement the user
+  edits in is the one they run in; named modes stay available for F5).
+- **Title suffix** (`[run]`) is not added: the document title is the file
+  label that document-window machinery owns. The status bar reads
+  Design/Starting…/Running and a notice spans the IDE while running.
+- **Dropdown marks**: a handled event carries a check icon (Select options
+  have no bold; icons, never glyph characters).
+- **Line numbers** show in both views; Procedure View numbers from 1 (the
+  editor has no line offset), while diagnostics are shifted into it.
+- **Reserved names** (`RESERVED_NAMES`): every control type's class name,
+  the prelude's classes, `Me`, Wren core and stdlib classes. Classes the
+  scripting system synthesizes per app (`Text`, `Mail`, …) are not in the
+  list; a control named like one fails at Start with "Could not start the
+  Wren VM" (F5 should reject it at rename time).
+- **Timer is F5**, as planned; F4 proves timer hygiene with `Time.sleep`
+  loops in `Form_Load` (swept by End, the run window's ×, and `killApp`).
+- **Samples** (Samples plan): `js/apps/wrench/samples/*.wrench`, each a bun
+  fixture (`samples.test.ts`, real VM) and a browser smoke
+  (`scripts/e2e/wrench-samples-smoke.mjs`, agent-browser).
+- **Slider LargeChange** is `Slider.pageStep`; on the DOM renderer a
+  declared page step runs PageUp/PageDown through the shared key policy (a
+  native range has no page size). **Enabled = false** no longer loses to an
+  inline opacity of 1: controls with a native disabled look set no opacity.

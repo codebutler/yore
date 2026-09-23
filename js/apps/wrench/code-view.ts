@@ -1,0 +1,376 @@
+// Wrench Code tab — UI only. The `Form1 [Code]` pane: VB6's Object and
+// Procedure dropdowns and the two view buttons above a `CodeEditor` over the
+// form's one Wren text. Full Module view (the default) edits the whole text,
+// with a rule above every procedure; Procedure View edits one member's lines
+// and splices them back. Every text edit goes to the store (store.setCode);
+// the outline (code-model.ts) decides what the dropdowns and separators show.
+
+import {
+  Box,
+  CodeEditor,
+  FormRow,
+  Input,
+  Label,
+  Segmented,
+  Select,
+  Spacer,
+  Toolbar,
+  ToolButton,
+  ToolbarSeparator,
+  computed,
+  effect,
+  signal,
+  untrack,
+  inputColor as bgInput,
+  foregroundColor as fg,
+  type CodeEditorCompletionSymbol,
+  type CodeEditorDiagnostic,
+  type ReadSignal,
+  type Window,
+} from "../../../sdk/gui/toolkit.ts";
+import { customDialog } from "../../dialog.ts";
+import {
+  DECLARATIONS,
+  GENERAL,
+  dropdownsAt,
+  generalMemberBySignature,
+  memberAt,
+  objectOptions,
+  outline,
+  procedureOptions,
+  separatorLines,
+  sliceProcedure,
+  spliceProcedure,
+  type Caret,
+  type LineRange,
+  type ProcedureKind,
+} from "./code-model.ts";
+import { NAME_RE } from "./form-model.ts";
+import { completionSymbols } from "./prelude.ts";
+import type { WrenchStore } from "./store.ts";
+
+export type CodeViewMode = "module" | "procedure";
+
+export interface CodeView {
+  readonly pane: Box;
+  readonly editor: CodeEditor;
+  /** Show the Code tab's editor at a caret (a handler body, an error line). */
+  reveal(caret: Caret): void;
+  /** Find or create a handler and put the caret in it. */
+  showHandler(object: string, event: string): void;
+  setDiagnostics(list: readonly CodeEditorDiagnostic[]): void;
+  canUndo(): boolean;
+  canRedo(): boolean;
+  undo(): void;
+  redo(): void;
+}
+
+export interface CodeViewOpts {
+  /** Stdlib/app completion symbols (loaded once, merged with the form's). */
+  readonly libraryScope: ReadSignal<readonly CodeEditorCompletionSymbol[]>;
+  /** The IDE window (Add Procedure's sheet parent). */
+  readonly window: Window;
+  /** The Code tab should become the active tab. */
+  readonly onShow: () => void;
+}
+
+export function buildCodeView(store: WrenchStore, opts: CodeViewOpts): CodeView {
+  const mode = signal<CodeViewMode>("module");
+  // Procedure View's buffer: the member's lines in the full text.
+  let range: LineRange | null = null;
+  // The last text this view put in the store, so an echo is not re-applied.
+  let lastSet: string | null = null;
+  const diagnostics = signal<readonly CodeEditorDiagnostic[]>([]);
+  const caretLine = signal(1);
+
+  const tree = computed(() => outline(store.code.get()));
+  const formName = store.formName;
+
+  const editor = new CodeEditor().grow().minH(0).language("wren").lineNumbers();
+
+  // ── Dropdowns ───────────────────────────────────────────────────────────
+  const objectValue = signal<string>(GENERAL);
+  const procedureValue = signal<string>(DECLARATIONS);
+  const objectSelect = new Select()
+    .bindOptions(computed(() => objectOptions(store.eventObjects.get()).map((o) => ({ ...o }))))
+    .bindValue(objectValue)
+    .onChange((object) => {
+      objectValue.set(object);
+      // VB6: choosing an object jumps to (or stubs) its default event.
+      if (object === GENERAL) {
+        procedureValue.set(DECLARATIONS);
+        reveal({ line: 1, col: 1 });
+        return;
+      }
+      const target = store.eventObjects.get().find((o) => o.name === object);
+      const event = target?.events[0];
+      if (event) showHandler(object, event);
+    })
+    .w(200)
+    .flexNone();
+  const procedureSelect = new Select()
+    .bindOptions(
+      computed(() =>
+        procedureOptions(
+          tree.get(),
+          formName.get(),
+          store.eventObjects.get(),
+          objectValue.get(),
+        ).map((o) => ({
+          value: o.value,
+          label: o.label,
+          // A handled event carries a mark (VB6 shows it in bold).
+          ...(o.defined ? { trailingIcon: "check" } : {}),
+        })),
+      ),
+    )
+    .bindValue(procedureValue)
+    .onChange((procedure) => {
+      procedureValue.set(procedure);
+      const object = objectValue.get();
+      if (object !== GENERAL) {
+        showHandler(object, procedure);
+        return;
+      }
+      if (procedure === DECLARATIONS) {
+        reveal({ line: 1, col: 1 });
+        return;
+      }
+      const member = generalMemberBySignature(tree.get(), formName.get(), procedure);
+      if (member) reveal({ line: member.startLine, col: 1 });
+    })
+    .w(200)
+    .flexNone();
+
+  // The dropdowns follow the caret (Full Module view; Procedure View shows
+  // one procedure, whose entry is already chosen).
+  effect(() => {
+    const line = caretLine.get();
+    const at = dropdownsAt(tree.get(), formName.get(), store.eventObjects.get(), line);
+    untrack(() => {
+      objectValue.set(at.object);
+      procedureValue.set(at.procedure);
+    });
+  });
+
+  // ── View buttons + Add Procedure ────────────────────────────────────────
+  const modeButton = (value: CodeViewMode, icon: string, tip: string) =>
+    new ToolButton()
+      .icon(icon)
+      .tooltip(tip)
+      .ariaLabel(tip)
+      .bindActive(computed(() => mode.get() === value))
+      .onClick(() => setMode(value));
+  const addProcedure = new ToolButton()
+    .icon("plus")
+    .tooltip("Add Procedure…")
+    .ariaLabel("Add Procedure")
+    .bindDisabled(store.running)
+    .onClick(() => void openAddProcedure());
+  const header = new Toolbar()
+    .flexNone()
+    .children([
+      objectSelect,
+      procedureSelect,
+      new Spacer(),
+      modeButton("procedure", "note", "Procedure View"),
+      modeButton("module", "article", "Full Module View"),
+      new ToolbarSeparator(),
+      addProcedure,
+    ]);
+
+  // ── Text ⇄ store ────────────────────────────────────────────────────────
+  function sliceRange(): LineRange | null {
+    // The procedure the caret is in (or the first one) becomes the buffer.
+    const hit = memberAt(tree.get(), caretLine.get());
+    if (hit) return { startLine: hit.member.startLine, endLine: hit.member.endLine };
+    const first = tree.get().classes.find((c) => c.name === formName.get())?.members[0];
+    return first ? { startLine: first.startLine, endLine: first.endLine } : null;
+  }
+
+  function show(text: string): void {
+    if (editor.getValue() !== text) editor.setValue(text);
+  }
+
+  function setMode(next: CodeViewMode, at?: LineRange | null): void {
+    const code = store.code.get();
+    if (next === "procedure") {
+      const r = at ?? sliceRange();
+      if (!r) return; // no procedure to show
+      range = r;
+      mode.set("procedure");
+      show(sliceProcedure(code, r));
+    } else {
+      // Leaving Procedure View keeps the caret on that procedure.
+      const from = range;
+      range = null;
+      mode.set("module");
+      show(code);
+      if (from) {
+        editor.setSelection({ line: from.startLine, col: 1 });
+        caretLine.set(from.startLine);
+      }
+    }
+  }
+
+  editor.onChange((text) => {
+    if (store.running.get()) return;
+    if (mode.get() === "module") {
+      if (text === store.code.get()) return;
+      lastSet = text;
+      store.setCode(text);
+      return;
+    }
+    if (!range) return;
+    const spliced = spliceProcedure(store.code.get(), range, text);
+    range = spliced.range;
+    if (spliced.source === store.code.get()) return;
+    lastSet = spliced.source;
+    store.setCode(spliced.source);
+  });
+  editor.onSelectionChange(({ line }) => {
+    caretLine.set(mode.get() === "procedure" && range ? range.startLine + line - 1 : line);
+  });
+
+  // An edit from elsewhere (a handler stub, a rename, an undo of one, a
+  // revert) reaches the editor. This view's own last edit is not echoed.
+  effect(() => {
+    const code = store.code.get();
+    untrack(() => {
+      if (code === lastSet) return;
+      lastSet = null;
+      if (mode.get() === "module") show(code);
+      else setMode("module");
+    });
+  });
+
+  effect(() => {
+    editor.readOnly(store.running.get());
+  });
+
+  // Completion: the form's objects + the Wren stdlib and scriptable apps.
+  effect(() => {
+    editor.completions({
+      symbols: [...completionSymbols(store.doc.get().controls), ...opts.libraryScope.get()],
+    });
+  });
+
+  // Separators and marks are full-module lines; Procedure View shifts them.
+  effect(() => {
+    const inModule = mode.get() === "module";
+    editor.separators(inModule ? separatorLines(tree.get(), store.code.get()) : []);
+    const list = diagnostics.get();
+    if (inModule || !range) {
+      editor.diagnostics(list);
+      return;
+    }
+    const r = range;
+    editor.diagnostics(
+      list
+        .filter((d) => d.line >= r.startLine && d.line <= r.endLine)
+        .map((d) => ({ ...d, line: d.line - r.startLine + 1 })),
+    );
+  });
+
+  // ── Navigation ──────────────────────────────────────────────────────────
+  function reveal(caret: Caret): void {
+    opts.onShow();
+    if (mode.get() === "procedure") {
+      const hit = memberAt(tree.get(), caret.line);
+      if (hit) {
+        setMode("procedure", { startLine: hit.member.startLine, endLine: hit.member.endLine });
+        editor.setSelection({ line: caret.line - hit.member.startLine + 1, col: caret.col });
+      } else {
+        setMode("module");
+        editor.setSelection(caret);
+      }
+    } else {
+      show(store.code.get());
+      editor.setSelection(caret);
+    }
+    caretLine.set(caret.line);
+    editor.focus();
+  }
+
+  function showHandler(object: string, event: string): void {
+    const caret = store.ensureHandler(object, event);
+    if (caret) reveal(caret);
+    else {
+      // Read-only while running: jump to an existing handler only.
+      const name = `${object}_${event}`;
+      const member = tree
+        .get()
+        .classes.find((c) => c.name === formName.get())
+        ?.members.find((m) => m.name === name);
+      if (member) reveal({ line: member.startLine, col: 1 });
+    }
+  }
+
+  async function openAddProcedure(): Promise<void> {
+    const name = new Input().value("").placeholder("Name").w(220);
+    const kind = signal<ProcedureKind>("method");
+    const body = new Box()
+      .flexCol()
+      .gap(10)
+      .children([
+        new FormRow("Name:", name, { labelWidth: 60 }),
+        new FormRow(
+          "Type:",
+          new Segmented<ProcedureKind>(
+            [
+              { value: "method", label: "Method" },
+              { value: "getter", label: "Getter" },
+              { value: "setter", label: "Setter" },
+              { value: "static", label: "Static" },
+            ],
+            kind,
+          ),
+          { labelWidth: 60 },
+        ),
+        new Label("Wren method names start with a lowercase letter.").size(12).color(fg(0.6)),
+      ]);
+    const ok = await customDialog({
+      title: "Add Procedure",
+      body,
+      okLabel: "OK",
+      cancelLabel: "Cancel",
+      parent: opts.window,
+    });
+    if (ok !== true) return;
+    const text = name.getValue().trim();
+    if (!/^[a-z_][A-Za-z0-9_]*$/.test(text) || NAME_RE.test(text)) {
+      await customDialog({
+        title: "Add Procedure",
+        body: new Label(`"${text}" is not a procedure name: start it with a lowercase letter.`),
+        okLabel: "OK",
+        cancel: false,
+        parent: opts.window,
+      });
+      return;
+    }
+    const k = kind.get();
+    const caret = store.addProcedure(k, text, k === "setter" ? ["value"] : []);
+    if (caret) reveal(caret);
+  }
+
+  const pane = new Box()
+    .flexCol()
+    .grow()
+    .minH(0)
+    .bg(bgInput())
+    .ariaLabel("Code")
+    .children([header, new Box().flexCol().grow().minH(0).clip().child(editor)]);
+  show(store.code.get());
+
+  return {
+    pane,
+    editor,
+    reveal,
+    showHandler,
+    setDiagnostics: (list) => diagnostics.set(list),
+    canUndo: () => editor.canUndo(),
+    canRedo: () => editor.canRedo(),
+    undo: () => void editor.undo(),
+    redo: () => void editor.redo(),
+  };
+}

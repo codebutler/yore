@@ -4,7 +4,11 @@
 
 import { describe, expect, test } from "bun:test";
 import { createTestVM, tick, type TestVM } from "../../wren/test-vm.ts";
-import { createWrenErrorPrinter, wrenErrorsToDiagnostics, type WrenErrorRecord } from "./store.ts";
+import {
+  createWrenErrorPrinter,
+  wrenErrorsToDiagnostics,
+  type WrenErrorRecord,
+} from "../../wren/diagnostics.ts";
 
 function printed(records: readonly WrenErrorRecord[]): string[] {
   const p = createWrenErrorPrinter();

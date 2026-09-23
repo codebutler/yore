@@ -21,14 +21,12 @@ export const image: ControlType = {
       key: "picture",
       label: "Picture",
       kind: "path",
-      category: "Appearance",
       description:
         "The picture to show: type a file path, or browse for one with the button beside it.",
     },
     booleanSpec(
       "stretch",
       "Stretch",
-      "Appearance",
       "Whether the picture is stretched to fill the control, or fitted inside it.",
     ),
   ],
@@ -74,11 +72,14 @@ export const image: ControlType = {
         // Design time outlines an empty Image so it can be found and grabbed.
         widget
           .boxBorder()
-          .border(foregroundColor(mode === "design" && !path ? 0.35 : 0), 1, "dashed")
-          .opacity(mode === "run" && values.visible === false ? 0 : 1);
+          .border(foregroundColor(mode === "design" && !path ? 0.35 : 0), 1, "dashed");
+        if (mode === "run") widget.inert(values.enabled === false);
         look(values);
       },
-      (fire) => widget.onClick(() => fire("Click")),
+      (fire) => {
+        widget.onClick(() => fire("Click"));
+        widget.onDoubleClick(() => fire("DblClick"));
+      },
     );
   },
 };

@@ -278,8 +278,12 @@ unwound into stores — the audit that closed it is the reference for what
     the size signal and recording your own undo. It self-grows like
     `SplitView`. It is a `Box`, so a host whose surface paints the window
     colour tints the backdrop with `.bg(…)` to keep the edge visible.
-    `surfaceMargin(px)` sets the gap between the bevel and the surface
-    (default 1, Brush's). Slide's author card sits in one at
+    `.surfaceMargin(px)` moves the surface off the bevel (default 1px, Brush's;
+    Wrench uses one grid cell). `.bindSurfaceInsets(signal<{ left, top, right,
+    bottom }>)` declares a decoration the surface draws around its bound size
+    (a window frame around a form): size, snap, limits and reports stay the
+    INNER box's, while the stage, the drag outline and the handles grow to the
+    decoration's outer edge. Slide's author card sits in one at
     `surfaceMargin(20)`; its handles are HyperCard's Stack Info ▸ Resize
     (`snap: 10`, 160×120 to 1920×1200), off for a read-only YoreLink peer, and
     the status bar reads the proposed size out while a drag runs.
@@ -294,6 +298,25 @@ unwound into stores — the audit that closed it is the reference for what
     DesignSurface no longer has a surface grip of its own (`surfaceResizable`
     and the `resizeSurface` change are gone): the Artboard's handles are the
     one surface-resize implementation.
+  - **`WindowFramePreview`** (`sdk/gui/widgets/window-frame-preview.ts`) — a
+    PICTURE of an application window's frame around one client widget, for
+    designers. The titlebar, caption buttons and grip are built by the same
+    `buildWindowChrome` real windows use, the box wears `FRAME_DEFAULTS` and
+    the bottom rule is `FRAME_EDGE`, so a chrome/theme change reaches both —
+    never hand-roll a titlebar lookalike. `.bindLook(signal<WindowFrameLook>)`
+    takes a closed value (`title`, `active?`, `border?: "sizable" | "fixed" |
+    "dialog" | "tool" | "none"`, `utility?`, `close?`/`minimize?`/`maximize?`/
+    `collapse?`); a title-only change retitles in place, anything else rebuilds
+    the chrome while the client subtree stays live. `.bindClientSize(signal)`
+    is the BODY size (the frame is drawn around it); `.insets` is a signal of
+    the frame's metrics — feed it to `Artboard.bindSurfaceInsets`.
+    `windowFrameFlags(look)` returns the mount flags (`noResize`, `noTitlebar`,
+    `noClose`, …) for the same look: mount the real window with them so the
+    two cannot disagree (Wrench's run window does, via `form-chrome.ts`). It
+    registers with nothing (no window manager, taskbar, focus or stacking);
+    its buttons are inert and its titlebar does not drag — a titlebar press is
+    reported by `.onTitlebarPress(fn)` (Wrench selects the form). No caption
+    icon: Yore's frame shows one only for document windows.
 
 - **`SplitView` stays the default for every ordinary app; `DockLayout` is
   reserved for IDE-class tool apps where rearranging panels is part of the
@@ -412,7 +435,8 @@ unwound into stores — the audit that closed it is the reference for what
   `aria-orientation`, realized natively in both renderers (DOM: a vertical
   writing-mode range; Skia: transposed geometry), never by rotating a
   horizontal one. Keys are axis-independent: Up/Right increase, Down/Left
-  decrease, PageUp/PageDown a tenth of the range, Home/End. No wheel, no
+  decrease, PageUp/PageDown a tenth of the range unless `.pageStep(n)`
+  declares a page (a scroll bar's LargeChange), Home/End. No wheel, no
   `inverted` flag yet — add one with a caller that needs top-is-min. Wrench's
   VSlider is the first vertical consumer),
   `Progress` (+ `.chunky()`),
@@ -435,7 +459,9 @@ unwound into stores — the audit that closed it is the reference for what
   primitives + `Table` family (see "Apps are DOM-free" above),
   `Checkbox(label?)` (labeled = the clickable label+input+span row),
   `Button.tint()` (the settings panels' tinted secondary face),
-  `Console` (typed immutable output entries, batched appends, virtualised long
+  `Console` (typed immutable output entries — an entry with a `link` value is
+  clickable and reported through `onLinkActivate` (Wrench's Output errors jump
+  to their line) — batched appends, virtualised long
   transcripts, optional prompt, submission value events, get/set history with
   draft preservation, clear/focus commands; Scribe and droplets are the first
   consumers — evaluation and persistence stay in the application),
@@ -469,10 +495,9 @@ unwound into stores — the audit that closed it is the reference for what
   "…" that calls the grid's `pickPath(key, current)` handler when one is
   set). The popover rows preview while open, commit on OK, and report
   `cancel` with the opening value on Escape/Cancel/click-away — the colour
-  row's gesture. Values stay scalars; the union is additive. Every spec may carry
-  `category`/`description`, which the grid ignores — Alphabetic/Categorized
-  and a description strip are APP composition over the same specs (Wrench's
-  `props.ts`). The grid owns what that composition needs: `bindSelectedKey`
+  row's gesture. Values stay scalars; the union is additive. Every spec may carry a
+  `description`, which the grid ignores — a description strip is APP
+  composition over the same specs (Wrench's `props.ts`). The grid owns what that composition needs: `bindSelectedKey`
   (the row the user is on; kept across a sections rebuild when the key
   survives — the "sticky property"; opt-in, so a grid that never binds it —
   Burst's — keeps its rows untouched. Rows select on pointer-DOWN, never with
@@ -480,8 +505,7 @@ unwound into stores — the audit that closed it is the reference for what
   target and starves a checkbox inside it of its own toggle), `focusRow(key, typed?)` (type-to-edit
   from a designer: seeds a text-shaped editor and previews once),
   `bindMixed(keys)` (a multi-selection's differing values render blank; an
-  edit still emits so the app applies it to all), and `collapsible` sections
-  whose folded state survives rebuilds. Structure rebuilds only when the
+  edit still emits so the app applies it to all). Structure rebuilds only when the
   SECTIONS change, so a values-only push never rebuilds the row being dragged
   — keep the sections signal independent of the document (key it on the
   selected TYPES, not the selected objects). `content`/`tools` are the
@@ -576,7 +600,11 @@ unwound into stores — the audit that closed it is the reference for what
   from that symbol's `members`) and a list of 1-BASED-line markers, and the
   renderer does the converting, clamping and drawing — no app parsing runs
   inside it. An empty diagnostics list clears the marks AND removes the lint
-  gutter, so an editor that never diagnoses stays pixel-identical. Scribe is
+  gutter, so an editor that never diagnoses stays pixel-identical. `.separators(lines)` is the same kind of closed value — 1-based
+  lines that get a thin rule above them (Wrench's procedure separators in Full
+  Module view; empty draws nothing) — and `.setSelection({ line, col })` puts
+  the caret there and scrolls it into view (jump-to-handler, jump-to-error;
+  queued until the editor has mounted). Scribe is
   the reference consumer: its scope comes from the scripting Dictionary plus
   the Wren stdlib's own parsed source, and Run's errors become gutter marks
   that clear on the next edit. **Tab is editing input here, not traversal**:

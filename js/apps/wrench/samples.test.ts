@@ -1,0 +1,120 @@
+// Every sample under samples/ is a committed project AND an acceptance
+// fixture: it must parse, its generated prelude and form text must compile on
+// the real Wren VM, and its handlers must do what the sample promises. The
+// host here is an in-memory stand-in for runtime.ts's bridge (same prelude,
+// same coercion), so what is asserted is the Wren the user would run.
+
+import { describe, expect, test } from "bun:test";
+import { readFileSync, readdirSync } from "node:fs";
+import { createTestVM } from "../../wren/test-vm.ts";
+import { CONTROL_TYPES, controlType, type PropValue } from "./controls/registry.ts";
+import { findClass, handlersFor, outline } from "./code-model.ts";
+import { parseForm, type FormDoc } from "./form-model.ts";
+import {
+  FORM_ID,
+  bootSource,
+  dispatchSource,
+  eventObjects,
+  preludeSource,
+  runtimeProps,
+} from "./prelude.ts";
+import { coerceRuntimeValue } from "./run-bridge.ts";
+
+const DIR = new URL("./samples/", import.meta.url);
+const TYPES = CONTROL_TYPES.map((t) => t.type);
+
+function load(file: string): FormDoc {
+  return parseForm(readFileSync(new URL(file, DIR), "utf8"));
+}
+
+/** Boot a sample the way runtime.ts does, over an in-memory property store. */
+async function run(doc: FormDoc) {
+  const values = new Map<string, Record<string, PropValue>>();
+  for (const c of doc.controls) values.set(c.id, { ...c.props });
+  const byName = new Map(doc.controls.map((c) => [c.name, c]));
+  const messages: string[] = [];
+  const vm = await createTestVM({
+    stdlib: true,
+    library: preludeSource(doc.controls, TYPES),
+    methods: {
+      "wrench.get": (json) => {
+        const [id, key] = JSON.parse(json) as [string, string];
+        if (id === FORM_ID) return JSON.stringify(key === "name" ? doc.form.name : null);
+        return JSON.stringify(values.get(id)?.[key] ?? null);
+      },
+      "wrench.set": (json) => {
+        const [id, key, raw] = JSON.parse(json) as [string, string, unknown];
+        const control = doc.controls.find((c) => c.id === id)!;
+        const prop = runtimeProps(controlType(control.type).props).find((p) => p.key === key)!;
+        values.get(id)![key] = coerceRuntimeValue(control.name, prop, raw);
+        return "null";
+      },
+      "wrench.msgbox": (json) => {
+        messages.push((JSON.parse(json) as { prompt: string }).prompt);
+        return "null";
+      },
+    },
+  });
+  const handlers = handlersFor(outline(doc.code), doc.form.name, eventObjects(doc.controls));
+  expect(await vm.interpret(doc.code)).toBe(0);
+  const cls = findClass(outline(doc.code), doc.form.name)!;
+  const ctor = cls.members.some((m) => m.kind === "constructor" && m.name === "new");
+  expect(await vm.interpret(bootSource(doc.form.name, ctor))).toBe(0);
+  const fire = async (object: string, event: string) => {
+    if (!handlers.has(`${object}_${event}`)) return;
+    expect(await vm.interpret(dispatchSource(object, event))).toBe(0);
+  };
+  return {
+    vm,
+    messages,
+    fire,
+    get: (name: string, key: string) => values.get(byName.get(name)!.id)![key],
+    /** What the user typing / picking writes back. */
+    type: (name: string, key: string, value: PropValue) => {
+      values.get(byName.get(name)!.id)![key] = value;
+    },
+  };
+}
+
+test("every sample parses, and its prelude and code compile", async () => {
+  const files = readdirSync(DIR).filter((f) => f.endsWith(".wrench"));
+  expect(files.sort()).toEqual(["hello.wrench", "tip-calculator.wrench"]);
+  for (const file of files) {
+    const doc = load(file);
+    const sample = await run(doc);
+    expect(sample.vm.errors()).toEqual([]);
+    sample.vm.dispose();
+  }
+});
+
+describe("Hello", () => {
+  test("Label + TextBox + Button; a click greets in the label and a MsgBox", async () => {
+    const doc = load("hello.wrench");
+    expect(doc.controls.map((c) => c.type)).toEqual(["label", "textbox", "button"]);
+    const sample = await run(doc);
+    sample.type("NameText", "text", "Ada");
+    await sample.fire("HelloButton", "Click");
+    expect(sample.get("Greeting", "caption")).toBe("Hello, Ada!");
+    expect(sample.messages).toEqual(["Hello, Ada!"]);
+    sample.vm.dispose();
+  });
+});
+
+describe("Tip Calculator", () => {
+  test("the total follows the bill and tip, on load, on change and on Calculate", async () => {
+    const sample = await run(load("tip-calculator.wrench"));
+    await sample.fire("Form", "Load");
+    expect(sample.get("TotalLabel", "caption")).toBe("Total: $46.00");
+    sample.type("BillText", "text", "100");
+    await sample.fire("BillText", "Change");
+    expect(sample.get("TotalLabel", "caption")).toBe("Total: $115.00");
+    sample.type("TipText", "text", "20.5");
+    await sample.fire("CalcButton", "Click");
+    expect(sample.get("TotalLabel", "caption")).toBe("Total: $120.50");
+    sample.type("TipText", "text", "lots");
+    await sample.fire("TipText", "Change");
+    expect(sample.get("TotalLabel", "caption")).toBe("Enter a bill and a tip.");
+    expect(sample.vm.errors()).toEqual([]);
+    sample.vm.dispose();
+  });
+});

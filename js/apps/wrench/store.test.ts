@@ -261,18 +261,10 @@ describe("Properties window signals", () => {
       dragged: false,
     });
     const [a, b] = store.doc.get().controls.map((c) => c.id);
-    // VB6 opens the Properties window Alphabetic.
-    expect(store.propsView.get()).toBe("alphabetic");
-    store.propsView.set("categorized");
     store.selection.set([a!]);
     const first = store.sections.get();
-    expect(first.map((s) => s.label)).toEqual([
-      "Appearance",
-      "Behavior",
-      "Font",
-      "Misc",
-      "Position",
-    ]);
+    expect(first).toHaveLength(1);
+    expect(first[0]?.specs?.[0]?.label).toBe("(Name)");
     store.selection.set([b!]);
     expect(store.sections.get()).toBe(first); // same type → same sections object
     expect(store.values.get().left).toBe(200);
@@ -283,7 +275,6 @@ describe("Properties window signals", () => {
     expect(store.objects.get()[0]).toEqual({ value: "*multi", label: "(2 controls)" });
     store.selectObject("*multi");
     expect(store.selection.get()).toHaveLength(2);
-    store.propsView.set("alphabetic");
     expect(store.sections.get()[0]?.specs?.[0]?.label).toBe("BackColor"); // (Name) dropped for multi
     store.selectObject(a!);
     expect(store.selection.get()).toEqual([a]);
@@ -416,6 +407,14 @@ describe("edit and format commands", () => {
 
 describe("wrenchKeyCommand", () => {
   const base = { ctrl: false, meta: false, alt: false, shift: false, inText: false };
+  test("VB6 function keys work even while typing", () => {
+    expect(wrenchKeyCommand({ ...base, key: "F5", inText: true })).toEqual({ type: "run" });
+    expect(wrenchKeyCommand({ ...base, key: "F5", shift: true })).toEqual({ type: "restart" });
+    expect(wrenchKeyCommand({ ...base, key: "F7" })).toEqual({ type: "view-code" });
+    expect(wrenchKeyCommand({ ...base, key: "F7", shift: true })).toEqual({ type: "view-object" });
+    expect(wrenchKeyCommand({ ...base, key: "F5", ctrl: true })).toBeNull();
+  });
+
   test("designer keys, undo/redo chords, and type-to-edit", () => {
     expect(wrenchKeyCommand({ ...base, key: "Delete" })).toEqual({ type: "delete" });
     expect(wrenchKeyCommand({ ...base, key: "Backspace" })).toEqual({ type: "delete" });
@@ -463,7 +462,64 @@ describe("wrenchKeyCommand", () => {
     expect(wrenchKeyCommand({ ...base, key: "Delete", inLocalControl: true })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: "G", alt: true })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: " " })).toBeNull();
-    expect(wrenchKeyCommand({ ...base, key: "F5" })).toBeNull();
+    expect(wrenchKeyCommand({ ...base, key: "F9" })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: "q", meta: true })).toBeNull();
+  });
+});
+
+describe("code (F4)", () => {
+  function withButton() {
+    const store = createWrenchStore(
+      addControl(blankForm(), "button", { rect: { x: 10, y: 10 }, id: "c_b" }).doc,
+    );
+    store.selection.set(["c_b"]);
+    return store;
+  }
+
+  test("ensureHandler inserts once and returns the caret; code edits are not model undo steps", () => {
+    const store = withButton();
+    const caret = store.ensureHandler("Button1", "Click");
+    expect(caret).toEqual({ line: 3, col: 5 });
+    expect(store.code.get()).toContain("Button1_Click() {");
+    expect(store.ensureHandler("Button1", "Click")).toEqual(caret);
+    expect(store.history.canUndo()).toBe(false);
+    store.setCode(store.code.get().replace("    \n", '    System.print("hi")\n'));
+    expect(store.history.canUndo()).toBe(false);
+  });
+
+  test("renaming a control renames its handlers; undo restores the name around live code", () => {
+    const store = withButton();
+    store.ensureHandler("Button1", "Click");
+    store.editProperty({ key: "name", value: "Go", phase: "commit" });
+    expect(store.code.get()).toContain("  Go_Click() {");
+    store.setCode(store.code.get().replace("    \n", "    System.print(1)\n"));
+    store.history.undo();
+    expect(store.doc.get().controls[0]!.name).toBe("Button1");
+    // The typed line survives, and the handler follows the name back.
+    expect(store.code.get()).toContain("  Button1_Click() {\n    System.print(1)\n");
+    store.history.redo();
+    expect(store.code.get()).toContain("  Go_Click() {\n    System.print(1)\n");
+  });
+
+  test("renaming the form renames its class", () => {
+    const store = withButton();
+    store.selection.set([]);
+    store.editProperty({ key: "name", value: "Main", phase: "commit" });
+    expect(store.doc.get().form.name).toBe("Main");
+    expect(store.code.get()).toStartWith("class Main is Form {");
+  });
+
+  test("a live Run makes the document read-only", () => {
+    const store = withButton();
+    store.running.set(true);
+    const before = store.doc.get();
+    expect(store.editProperty({ key: "caption", value: "X", phase: "commit" })).toMatch(/running/);
+    store.deleteSelection();
+    store.setCode("// nope");
+    expect(store.ensureHandler("Button1", "Click")).toBeNull();
+    expect(store.doc.get()).toBe(before);
+    store.running.set(false);
+    store.setCode("// yes");
+    expect(store.code.get()).toBe("// yes");
   });
 });

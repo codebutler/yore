@@ -34,6 +34,7 @@ export class CodeEditorSurface {
   #mounting = false;
   #disposed = false;
   #focusWhenReady = false;
+  #selectionWhenReady: CodeEditorSelection | null = null;
   #searchWhenReady: PendingSearch[] = [];
 
   constructor(
@@ -71,6 +72,12 @@ export class CodeEditorSurface {
     ) {
       handle.setDiagnostics(state.diagnostics);
     }
+    if (
+      state.separators !== previous.separators &&
+      (state.separators.length > 0 || previous.separators.length > 0)
+    ) {
+      handle.setSeparators(state.separators);
+    }
     if (state.collaboration !== previous.collaboration) {
       handle.setCollab(
         state.collaboration ? [...codeEditorCollaborationExtensions(state.collaboration)] : null,
@@ -103,6 +110,10 @@ export class CodeEditorSurface {
       case "find-next":
       case "find-previous":
         deliverSearch(handle, action.type, this.#searchWhenReady);
+        return null;
+      case "set-selection":
+        if (handle) handle.setSelection(action.line, action.col);
+        else this.#selectionWhenReady = { line: action.line, col: action.col };
         return null;
       case "focus":
         if (handle) handle.focus();
@@ -182,6 +193,7 @@ export class CodeEditorSurface {
         lineNumbers: state.lineNumbers,
         completions: state.completions,
         diagnostics: state.diagnostics,
+        separators: state.separators,
         onChange: (document) => {
           this.#state = { ...this.#state, document };
           this.callbacks.onChange(document, userEdit);
@@ -203,6 +215,11 @@ export class CodeEditorSurface {
       this.update(latest);
       this.#observer.disconnect();
       if (this.#disposed) return;
+      if (this.#selectionWhenReady) {
+        const { line, col } = this.#selectionWhenReady;
+        this.#selectionWhenReady = null;
+        handle.setSelection(line, col);
+      }
       // Focus first. Search opens the find field and focuses it; running
       // that after a queued focus() would put the caret back in the document.
       // Immediate commands already keep caller order (focus, then Find).

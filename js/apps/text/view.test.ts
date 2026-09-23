@@ -54,6 +54,7 @@ test("Text retains its editor, sandboxed preview, status, and collaboration chro
     lineNumbers: false,
     completions: null,
     diagnostics: [],
+    separators: [],
     collaboration: null,
   });
   expect(preview?.state.content.webSandbox).toBe("");

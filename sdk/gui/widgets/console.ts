@@ -11,6 +11,9 @@ export type ConsoleEntryKind = "stdout" | "result" | "error" | "input" | "info";
 export interface ConsoleEntry {
   readonly kind: ConsoleEntryKind;
   readonly text: string;
+  /** An app-defined target (an error's source line, say). A linked entry is
+   *  clickable, and `onLinkActivate` reports the entry back. */
+  readonly link?: string;
 }
 export interface ConsoleSubmission {
   readonly line: string;
@@ -40,6 +43,7 @@ export class Console extends Box {
   readonly #promptLabel = new Span(">");
   readonly #subscribers: Array<(event: ConsoleSubmission) => void> = [];
   readonly #historySubscribers: Array<(history: readonly string[]) => void> = [];
+  readonly #linkSubscribers: Array<(entry: ConsoleEntry) => void> = [];
   readonly #options: ConsoleOptions;
   #virtual: VirtualList<ConsoleEntry> | null = null;
   #history: string[] = [];
@@ -154,7 +158,13 @@ export class Console extends Box {
 
   appendEntries(entry: ConsoleEntry | readonly ConsoleEntry[]): this {
     for (const item of "kind" in entry ? [entry] : entry) {
-      this.#pending.push(Object.freeze({ kind: item.kind, text: item.text }));
+      this.#pending.push(
+        Object.freeze(
+          item.link === undefined
+            ? { kind: item.kind, text: item.text }
+            : { kind: item.kind, text: item.text, link: item.link },
+        ),
+      );
     }
     this.#schedule();
     return this;
@@ -194,6 +204,12 @@ export class Console extends Box {
   }
 
   /** A busy evaluator can still receive/echo submissions without saving them. */
+  /** A linked entry (`ConsoleEntry.link`) was clicked. */
+  onLinkActivate(handler: (entry: ConsoleEntry) => void): this {
+    this.#linkSubscribers.push(handler);
+    return this;
+  }
+
   recordHistory(enabled: boolean): this {
     this.#recordHistory = enabled;
     return this;
@@ -327,6 +343,14 @@ export class Console extends Box {
     else if (entry.kind === "error") line.color(transcript ? accentColor() : warningColor());
     else if (entry.kind === "info") line.color(foregroundColor(0.55)).italic();
     else line.color(foregroundColor(transcript ? 0.9 : 0.95));
+    if (entry.link !== undefined) {
+      line
+        .cursor("pointer")
+        .hover((s) => s.underline())
+        .onClick(() => {
+          for (const fn of this.#linkSubscribers) fn(entry);
+        });
+    }
     let measured = 0;
     line.onResize(({ id, height }) => {
       if (id !== line.id || height <= 0 || height === measured) return;

@@ -3,17 +3,13 @@
 import { describe, expect, test } from "bun:test";
 import {
   wrenErrorsToDiagnostics,
-  createScribeDiagnostics,
+  createLiveDiagnostics,
   createWrenErrorPrinter,
   WREN_ERROR_COMPILE,
   WREN_ERROR_RUNTIME,
   WREN_ERROR_STACK_TRACE,
-  clampSplit,
-  pathLabel,
-  dropDeadVM,
-  SPLIT_MIN,
-  SPLIT_MAX,
-} from "./store.ts";
+} from "../../wren/diagnostics.ts";
+import { clampSplit, pathLabel, dropDeadVM, SPLIT_MIN, SPLIT_MAX } from "./store.ts";
 
 describe("dropDeadVM", () => {
   test("keeps a live handle and drops one whose worker has died", () => {
@@ -208,7 +204,7 @@ describe("compile / run diagnostic ownership", () => {
     let cancels = 0;
     let disposed = false;
     const failures: unknown[] = [];
-    const model = createScribeDiagnostics({
+    const model = createLiveDiagnostics({
       delay: 1,
       checker: {
         checkWren: (source) =>

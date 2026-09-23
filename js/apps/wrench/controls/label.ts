@@ -2,7 +2,7 @@
 
 import { Label, foregroundColor, transparentColor } from "../../../../sdk/gui/toolkit.ts";
 import { appearance } from "./appearance.ts";
-import { controlInstance } from "./instance.ts";
+import { controlInstance, dimmed } from "./instance.ts";
 import {
   COMMON_PROPS,
   alignmentSpec,
@@ -36,13 +36,12 @@ export const label: ControlType = {
       widget,
       props,
       (values) => {
-        // Design time shows every control (VB6 does); only a run hides `visible: false`.
-        const hidden = mode === "run" && values.visible === false;
         const align = values.alignment;
         widget
           .text(String(values.caption ?? ""))
           .textAlign(align === "center" || align === "right" ? align : "left")
-          .opacity(hidden ? 0 : values.enabled === false ? 0.5 : 1);
+          .opacity(dimmed(values));
+        if (mode === "run") widget.inert(values.enabled === false);
         look(values);
       },
       (fire) => widget.onClick(() => fire("Click")),

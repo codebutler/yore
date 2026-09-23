@@ -23,7 +23,6 @@ export type {
   ControlMode,
   ControlType,
   EventSpec,
-  PropCategory,
   PropSpec,
   PropValue,
 } from "./types.ts";

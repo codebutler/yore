@@ -6,13 +6,10 @@ import type { Widget } from "../../../../sdk/gui/toolkit.ts";
 
 export type PropValue = string | number | boolean | null;
 
-export type PropCategory = "Appearance" | "Behavior" | "Font" | "Misc" | "Position";
-
 interface PropSpecBase {
   readonly key: string;
   /** Row label, VB6-cased (`Caption`, `(Name)`). */
   readonly label: string;
-  readonly category: PropCategory;
   /** Shown in the Properties window's description pane. */
   readonly description: string;
 }
@@ -114,7 +111,6 @@ export const COMMON_PROPS: readonly PropSpec[] = [
     key: "name",
     label: "(Name)",
     kind: "text",
-    category: "Misc",
     description:
       "The identifier code uses for this control. Starts with a capital letter; letters, digits and underscores only.",
   },
@@ -122,21 +118,18 @@ export const COMMON_PROPS: readonly PropSpec[] = [
     key: "left",
     label: "Left",
     kind: "number",
-    category: "Position",
     description: "Distance from the left edge of the form, in pixels.",
   },
   {
     key: "top",
     label: "Top",
     kind: "number",
-    category: "Position",
     description: "Distance from the top edge of the form, in pixels.",
   },
   {
     key: "width",
     label: "Width",
     kind: "number",
-    category: "Position",
     min: 1,
     description: "Width of the control, in pixels.",
   },
@@ -144,7 +137,6 @@ export const COMMON_PROPS: readonly PropSpec[] = [
     key: "height",
     label: "Height",
     kind: "number",
-    category: "Position",
     min: 1,
     description: "Height of the control, in pixels.",
   },
@@ -152,21 +144,18 @@ export const COMMON_PROPS: readonly PropSpec[] = [
     key: "enabled",
     label: "Enabled",
     kind: "boolean",
-    category: "Behavior",
     description: "Whether the control responds to the user.",
   },
   {
     key: "visible",
     label: "Visible",
     kind: "boolean",
-    category: "Behavior",
     description: "Whether the control is shown at run time. The designer always shows it.",
   },
   {
     key: "tabIndex",
     label: "TabIndex",
     kind: "number",
-    category: "Behavior",
     min: 0,
     description: "The control's position in the form's Tab order.",
   },
@@ -174,14 +163,12 @@ export const COMMON_PROPS: readonly PropSpec[] = [
     key: "toolTip",
     label: "ToolTipText",
     kind: "text",
-    category: "Misc",
     description: "Text shown when the pointer rests on the control at run time.",
   },
   {
     key: "tag",
     label: "Tag",
     kind: "text",
-    category: "Misc",
     description: "Any text you want to keep with the control; code can read it.",
   },
   {
@@ -189,7 +176,6 @@ export const COMMON_PROPS: readonly PropSpec[] = [
     label: "ForeColor",
     kind: "color",
     theme: true,
-    category: "Appearance",
     description: "Text colour. Theme follows the desktop's light/dark palette.",
   },
   {
@@ -197,14 +183,12 @@ export const COMMON_PROPS: readonly PropSpec[] = [
     label: "BackColor",
     kind: "color",
     theme: true,
-    category: "Appearance",
     description: "Background colour. Theme follows the desktop's light/dark palette.",
   },
   {
     key: "font",
     label: "Font",
     kind: "font",
-    category: "Font",
     description: "The face, size and style (bold, italic, underline) of the control's text.",
   },
 ];
@@ -216,7 +200,6 @@ export function captionSpec(description: string, multiline = false): PropSpec {
     key: "caption",
     label: "Caption",
     kind: multiline ? "multiline" : "text",
-    category: "Appearance",
     description,
   };
 }
@@ -224,20 +207,14 @@ export function captionSpec(description: string, multiline = false): PropSpec {
 export function numberSpec(
   key: string,
   label: string,
-  category: PropCategory,
   description: string,
   bounds: { min?: number; max?: number } = {},
 ): PropSpec {
-  return { key, label, kind: "number", category, description, ...bounds };
+  return { key, label, kind: "number", description, ...bounds };
 }
 
-export function booleanSpec(
-  key: string,
-  label: string,
-  category: PropCategory,
-  description: string,
-): PropSpec {
-  return { key, label, kind: "boolean", category, description };
+export function booleanSpec(key: string, label: string, description: string): PropSpec {
+  return { key, label, kind: "boolean", description };
 }
 
 export function alignmentSpec(description: string): PropSpec {
@@ -245,7 +222,6 @@ export function alignmentSpec(description: string): PropSpec {
     key: "alignment",
     label: "Alignment",
     kind: "enum",
-    category: "Appearance",
     description,
     options: [
       { value: "left", label: "0 - Left Justify" },
@@ -260,15 +236,13 @@ export const LIST_SPECS: readonly PropSpec[] = [
     key: "list",
     label: "List",
     kind: "list",
-    category: "Misc",
     description: "The items the control shows, one per line.",
   },
   numberSpec(
     "listIndex",
     "ListIndex",
-    "Misc",
     "Which item is selected, counting from 0; -1 selects none.",
     { min: -1 },
   ),
-  booleanSpec("sorted", "Sorted", "Behavior", "Whether the items are shown in alphabetical order."),
+  booleanSpec("sorted", "Sorted", "Whether the items are shown in alphabetical order."),
 ];

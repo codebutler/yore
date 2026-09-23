@@ -623,6 +623,12 @@ export function dispatchSource(
   return `WrenchHost_.dispatch_(${wrenString(formId)}, ${wrenString(method)}, [${args.map(wrenLiteral).join(", ")}])`;
 }
 
+/** A menu item picked on form `formId`: its closure, else `method` (the
+ *  handler the host found on the item's form, or null). */
+export function menuClickSource(formId: string, itemId: string, method: string | null): string {
+  return `WrenchHost_.menuClick_(${wrenString(formId)}, ${wrenString(itemId)}, ${method === null ? "null" : wrenString(method)})`;
+}
+
 /** A click on a form window's close button while the program is idle:
  *  Form_Unload, then the window goes. */
 export function closeFormSource(formId: string): string {

@@ -12,6 +12,7 @@ import {
   bootSource,
   dispatchSource,
   eventObjects,
+  menuClickSource,
   preludeForms,
   preludeSource,
   runtimeProps,
@@ -31,6 +32,7 @@ import {
 } from "./print-model.ts";
 import type { ControlSpec } from "./form-model.ts";
 import { EMPTY_DRAWING, drawCall, penOf, type Drawing } from "./controls/drawing.ts";
+import { createRunMenus, menuHandlers, menuMethod } from "./run-menus.ts";
 
 const TYPES = CONTROL_TYPES.map((t) => t.type);
 
@@ -70,6 +72,14 @@ export interface TestRun {
   get(name: string, key: string): PropValue;
   /** What the user typing / picking writes back. */
   type(name: string, key: string, value: PropValue): void;
+  /** Pick a menu item (by name) on its form, the way a titlebar click or
+   *  its shortcut does; returns the interpret's result code. */
+  menu(name: string): Promise<number>;
+  /** The rows the titlebar menu of `form` (the first form when none is
+   *  named) would show now, or the last popup's. */
+  menuRows(form?: string): import("../../../sdk/gui/menu.ts").MenuItem[];
+  /** Every popup code asked for: [form id, item ids, x, y]. */
+  readonly popups: unknown[][];
   /** Names of the forms whose windows are showing. */
   shown(): string[];
   loaded(): string[];
@@ -93,6 +103,11 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       handlersFor(outline(f.doc.code), f.doc.form.name, eventObjects(f.doc.controls)),
     ]),
   );
+  // Menu items' handlers (`<Name>_Click`, or their Handler method), as the
+  // runtime's handler table adds them.
+  const menuMethods = new Map(p.forms.map((f) => [f.id, menuHandlers(f.doc, outline(f.doc.code))]));
+  const runMenus = createRunMenus(p.forms);
+  const popups: unknown[][] = [];
   const loaded = new Set<string>();
   const visible = new Set<string>();
   const captions = new Map(p.forms.map((f) => [f.id, f.doc.form.caption]));
@@ -201,6 +216,39 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
         state.listIndex = out.state.listIndex;
         return out.result;
       }),
+      "wrench.menu": json((op: string, ...args: unknown[]) => {
+        const id = String(args[0] ?? "");
+        switch (op) {
+          case "new":
+            return runMenus.create(id);
+          case "get":
+            return runMenus.get(id, args[1] as Parameters<typeof runMenus.get>[1]);
+          case "set":
+            runMenus.set(id, args[1] as Parameters<typeof runMenus.set>[1], args[2]);
+            return null;
+          case "items":
+            return runMenus.items(id);
+          case "add":
+            runMenus.add(id, String(args[1]), typeof args[2] === "number" ? args[2] : null);
+            return null;
+          case "remove":
+            runMenus.remove(id, String(args[1]));
+            return null;
+          case "clear":
+            runMenus.clear(id);
+            return null;
+          case "popup":
+            popups.push([
+              id,
+              typeof args[1] === "string" ? runMenus.items(args[1]) : args[1],
+              args[2],
+              args[3],
+            ]);
+            return null;
+          default:
+            throw new Error(`Menu has no ${op}`);
+        }
+      }),
       "wrench.form": json((id: string, what: string) => {
         switch (what) {
           case "load":
@@ -278,10 +326,13 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       userConstructor: !!cls?.members.some(
         (m) => m.kind === "constructor" && m.name === "new" && !m.params.length,
       ),
-      handlers: [...handlers.get(f.id)!.values()].map((h) => ({
-        method: h.member.name,
-        arity: h.member.params.length,
-      })),
+      handlers: [
+        ...[...handlers.get(f.id)!.values()].map((h) => ({
+          method: h.member.name,
+          arity: h.member.params.length,
+        })),
+        ...[...menuMethods.get(f.id)!].map(([method, arity]) => ({ method, arity })),
+      ],
     };
   });
   if ((await vm.interpret(bootSource(boot), { library: true })) !== 0)
@@ -323,6 +374,26 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     get: (name, key) => values.get(byName.get(name)!.id)![key] ?? null,
     type(name, key, value) {
       values.get(byName.get(name)!.id)![key] = value;
+    },
+    popups,
+    async menu(name) {
+      const found = p.forms.flatMap((f) => f.doc.menus.map((m) => ({ f, m })));
+      const hit = found.find(({ m }) => m.name === name);
+      // A code-made item is picked by its text in the last popup.
+      const last = popups.at(-1);
+      const item = hit
+        ? runMenus.item(hit.m.id)!
+        : ((last?.[1] as string[] | undefined) ?? [])
+            .map((id) => runMenus.item(id)!)
+            .find((m) => m.text === name);
+      if (!item) throw new Error(`no menu item ${name}`);
+      const formId = item.formId ?? (last?.[0] as string);
+      const method = item.formId ? menuMethod(item, menuMethods.get(formId)!) : null;
+      return vm.interpret(menuClickSource(formId, item.id, method), { library: true });
+    },
+    menuRows(form) {
+      const formId = form !== undefined ? formOf(form) : p.forms[0]!.id;
+      return runMenus.rows(runMenus.top(formId), () => {});
     },
     shown: () => p.forms.filter((f) => visible.has(f.id)).map((f) => f.doc.form.name),
     loaded: () => p.forms.filter((f) => loaded.has(f.id)).map((f) => f.doc.form.name),

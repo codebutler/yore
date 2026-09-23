@@ -115,6 +115,9 @@ export interface SlideDriver {
   newBackground(): void;
   duplicateCard(): void;
   deleteCard(): void;
+  /** New / Duplicate / Delete Card as menu rows — the titlebar menu's Card
+   *  submenu (the card's right-click menu shows the same rows). */
+  cardMenuItems(): MenuItem[];
   prev(): void;
   next(): void;
   setTool(tool: string): void;
@@ -543,6 +546,11 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
         event.preventDefault();
         return true;
       }
+      if (command.type === "duplicate-card") {
+        duplicateCard();
+        event.preventDefault();
+        return true;
+      }
       const layer = entry.editLayer === "bg" ? "background" : "card";
       const target = layerOf(entry, layer);
       // Selection holds DesignSurface keys (layer, index, id), not model ids.
@@ -725,6 +733,53 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     labelNext("Duplicate Card");
     gotoCard(entry.stack.current);
   }
+  function cardMenuItems(): MenuItem[] {
+    const editable = !!entry.stack && authorEditable && !entry.playState && !presentationActive;
+    return [
+      { label: "New Card", disabled: !editable, action: () => newCard() },
+      {
+        label: "Duplicate Card",
+        shortcut: "Ctrl+D",
+        disabled: !editable,
+        action: () => duplicateCard(),
+      },
+      {
+        label: "Delete Card",
+        disabled: !editable || (entry.stack?.cards.length ?? 0) <= 1,
+        action: () => deleteCard(),
+      },
+    ];
+  }
+  // The card's right-click menu: undo/redo and the card commands, which are
+  // not toolbar buttons (gui-apps.md's toolbar rule).
+  author.surface.onContextMenu((sample) => {
+    if (!entry.stack || entry.playState || presentationActive || editingId) return;
+    const history = entry.history;
+    const canHistory = authorEditable && !!history;
+    openMenu(
+      {
+        x: sample.x,
+        y: sample.y,
+        items: [
+          {
+            label: "Undo",
+            shortcut: "Ctrl+Z",
+            disabled: !canHistory || !history.canUndo(),
+            action: () => history?.undo(),
+          },
+          {
+            label: "Redo",
+            shortcut: "Ctrl+Y",
+            disabled: !canHistory || !history.canRedo(),
+            action: () => history?.redo(),
+          },
+          { separator: true },
+          ...cardMenuItems(),
+        ],
+      },
+      desktopEnvironment(),
+    );
+  });
   function deleteCard(): void {
     if (!entry.stack || !authorEditable) return;
     if (entry.stack.cards.length <= 1) return;
@@ -1094,6 +1149,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     newBackground,
     duplicateCard,
     deleteCard,
+    cardMenuItems,
     prev: () => gotoCard((entry.stack?.current ?? 0) - 1),
     next: () => gotoCard((entry.stack?.current ?? 0) + 1),
     setTool,

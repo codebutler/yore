@@ -29,7 +29,6 @@ export interface BuddyListCallbacks {
   onOpenIm: (pubkey: string) => void;
   onOpenRoom: (slug: string) => void;
   onOpenJoinChat: () => void;
-  onOpenPrefs: () => void;
   onOpenGetInfo: (pubkey: string) => void;
   onWarn: (pubkey: string) => void;
   onAddBuddy: (pubkey: string, screenName: string) => void;
@@ -400,7 +399,8 @@ function buddyListView(cx: ViewCx, window: Window, opts: BuddyListOpts): Interna
     )
     .child(footBtn("users", "Join a Chat", () => cb.onOpenJoinChat()))
     .child(footBtn("script", "Scripts", (b) => cb.onScriptsMenu(b)))
-    .child(footBtn("settings-cog", "Preferences", () => cb.onOpenPrefs()))
+    // Preferences is not a footer button (gui-apps.md's toolbar rule): the
+    // window's titlebar menu opens it (index.ts).
     .child(footBtn("logout", "Sign Off", () => cb.onSignOff()));
 
   const root = window;

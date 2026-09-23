@@ -40,7 +40,6 @@ export interface SlideViewOpts {
   onBgToggle: () => void;
   onNewCard: () => void;
   onNewBg: () => void;
-  onDupCard: () => void;
   onDeleteCard: () => void;
   onPlay: () => void;
   onPresent: () => void;
@@ -52,8 +51,6 @@ export interface SlideViewOpts {
   onPaintToolPick: (tool: string) => void;
   onPaintSize: (size: number) => void;
   onShareStatusClick: () => void;
-  /** The document's History panel. */
-  onHistory: () => void;
 }
 
 export interface SlideViewHandle {
@@ -177,14 +174,14 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
   toolbar
     .child(authoringAction("plus", "New Card", () => opts.onNewCard()))
     .child(authoringAction("section-plus", "New Background", () => opts.onNewBg()))
-    .child(authoringAction("copy", "Duplicate Card", () => opts.onDupCard()))
+    // Duplicate Card is not a toolbar button (gui-apps.md's toolbar rule):
+    // it lives in the card's right-click menu, the titlebar menu's Card
+    // submenu and on Ctrl/⌘+D, like Undo/Redo/History.
     .child(authoringAction("trash", "Delete Card", () => opts.onDeleteCard()));
   toolbar.child(new ToolbarSeparator());
   toolbar
     .child(actionButton("play", "Play", () => opts.onPlay()))
     .child(actionButton("expand", "Present (Fullscreen)", () => opts.onPresent()))
-    .child(new ToolbarSeparator())
-    .child(actionButton("clock", "History", () => opts.onHistory()))
     .bindVisible(computed(() => !playActive.get()));
 
   // ── Play bar (visible only during a windowed Play run) ────────────────────

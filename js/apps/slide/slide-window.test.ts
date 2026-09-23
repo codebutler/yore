@@ -66,6 +66,9 @@ function authorDouble(stack: () => SlideStack) {
     onDismiss() {
       return surface;
     },
+    onContextMenu() {
+      return surface;
+    },
     flush() {
       textEdited?.("card", {
         layer: "card",
@@ -260,6 +263,9 @@ function recordingAuthor() {
       return surface;
     },
     onDismiss() {
+      return surface;
+    },
+    onContextMenu() {
       return surface;
     },
     flush() {},

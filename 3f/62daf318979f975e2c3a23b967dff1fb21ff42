@@ -1,0 +1,26 @@
+js/apps/wrench/prelude.ts
+  s_6f9d603e8b561e::t_0ab619e3c8f121 393-394,414
+scripts/e2e/wrench-samples-smoke.mjs
+  s_6f9d603e8b561e::t_4a6db57b06e7b3 359-388
+js/apps/wrench/object-model.ts
+  s_6f9d603e8b561e::t_0ab619e3c8f121 582-587
+  s_6f9d603e8b561e::t_ee47a17d826b21 581
+js/apps/wrench/drag-drop.test.ts
+  s_6f9d603e8b561e::t_0ab619e3c8f121 46,69
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "3f62daf318979f975e2c3a23b967dff1fb21ff42",
+  "prompts": {},
+  "sessions": {
+    "s_6f9d603e8b561e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c65054ca-a022-45b2-b177-1502195780e6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

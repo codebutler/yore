@@ -1,0 +1,133 @@
+# Wren debugger (Wrench W2)
+
+Breakpoints, stepping, a call stack and locals for Wren programs running in a
+worker VM (`docs/wren-workers.md`). Scribe is the first consumer; Wrench's F18
+debugger builds on the same pieces.
+
+## Layers
+
+| Layer | Where | Owns |
+|---|---|---|
+| VM (fork) | `codebutler/wren` `src/include/wren.h` | the line hook, compiler-recorded variable names, stack/variable inspection |
+| bridge | `vendor/wren/wren_host.c` (`wren_debug_*`) | breakpoints, step state, the pause decision per line, value display |
+| worker | `js/wren/debug-engine.ts` | snapshot of a stop, blocking on `Atomics.wait`, breakpoint sync |
+| client | `js/wren/worker-client.ts`, `debug-protocol.ts` | the shared control block, the `WrenDebugger` handle |
+| API | `js/wren/index.ts` | `attributePause`: caller line numbers, library frames |
+
+### The fork's C API
+
+```c
+typedef void (*WrenLineHookFn)(WrenVM* vm, const char* module, int line);
+void wrenSetLineHook(WrenVM* vm, WrenLineHookFn hook);   // NULL = off
+
+int  wrenGetStackFrameCount(WrenVM* vm);
+bool wrenGetStackFrame(WrenVM* vm, int frame, WrenStackFrame* out); // module, function, line
+int  wrenGetFrameVariableCount(WrenVM* vm, int frame);
+const char* wrenGetFrameVariable(WrenVM* vm, int frame, int index, int slot);
+int  wrenGetModuleVariableCount(WrenVM* vm, const char* module);
+const char* wrenGetModuleVariableAt(WrenVM* vm, const char* module, int index, int slot);
+const char* wrenGetSlotClassName(WrenVM* vm, int slot);
+```
+
+The hook fires before the first instruction of a new line, on function entry,
+on every loop back-jump, and on a fiber switch. Returning to the rest of a line
+that already fired does not fire it again (Lua's rule), which is what makes
+Step Over and Step Out land on the next line rather than the call's own. The
+hook may `wrenAbortFiber`, which is the seam W3's watchdog needs. Frame and
+variable reads work inside the hook and inside foreign methods.
+
+Local names are recorded per `ObjFn` in `FnDebug.variables`: name, stack slot
+and the bytecode range where the local is in scope, plus captured-variable
+names. Visibility is computed from the frame's instruction offset, so a local
+appears from the line after its declaration and disappears at its block's end.
+
+### No hook, no cost
+
+The interpreter loop lives in `src/vm/wren_interpreter.inc` and is compiled
+twice: the plain loop (identical to the old one) and a hooked loop. The
+trampoline picks one; installing or removing a hook from a foreign method or
+from the hook itself hands execution to the other at the current instruction.
+Two cheaper-looking designs were measured first and rejected: a per-instruction
+`vm->lineHook` test (natively +1–24%) and a swapped computed-goto table (fine
+natively, +5–60% in wasm under V8).
+
+Measured with `node scripts/bench-wren-hook.mjs <baseline wren.mjs>` (node 26 /
+V8, fastest of 7, baseline = the pre-hook VM built with the same emcc 6.0.9):
+
+| program | baseline | hook off | hook on (no breakpoints) |
+|---|---:|---:|---:|
+| fib(25) | 15.3 ms | 13.8 ms (−10%) | 25.6 ms (+67%) |
+| 2M-iteration loop | 125.8 ms | 124.6 ms (−1%) | 202.7 ms (+61%) |
+| 600K method calls | 33.4 ms | 32.6 ms (−2%) | 63.2 ms (+89%) |
+| strings (toString/join/split) | 55.7 ms | 56.2 ms (+1%) | 56.7 ms (+2%) |
+
+Natively (the fork's `test/benchmark` suite, same method) every benchmark is
+within ±2% of `main` except map_numeric at −5%; run-to-run noise on this host
+is about ±2%. "Hook off" being slightly faster is code layout, not a win.
+Bun (JavaScriptCore) timings swing 2–3× between runs of the *same* wasm, so
+they are not usable for this comparison. "Hook on" is the cost of a debugged
+Scribe Run; REPL lines and library dispatch never install the hook.
+
+## Stops, pause and stepping
+
+A stop happens only on lines of the caller's own source (module `main`, past the
+bootstrap's line count — `source-lines.ts`). Stdlib and core lines run through,
+so Step Into from a line that calls library code lands on the next user line,
+including user callbacks the library invokes.
+
+A stop blocks the worker thread in `Atomics.wait`. A blocked (or looping)
+worker cannot receive messages, so everything the client sends goes through a
+`SharedArrayBuffer` control block (`debug-protocol.ts`): the resume word, a
+pause flag, and a versioned breakpoint list. The hook polls it every 1024
+lines while running and on every resume, so Pause and breakpoint edits reach a
+runaway loop within microseconds. Stop needs none of this: disposing the VM
+terminates its worker, stopped or not.
+
+Snapshots carry each frame's function, module, line and variables, plus the
+script's own top-level variables. Values are formatted in C without running
+Wren code (no `toString`): numbers like Wren's own, strings quoted and cut at
+200 bytes, lists one level deep (20 items), maps as a count, instances as
+`instance of Name`, classes by name.
+
+## Scribe
+
+- Breakpoint gutter via `CodeEditor.breakpoints(lines)` /
+  `onToggleBreakpoint(line)`; the stopped line via `executionLine(line)`.
+- Toolbar: Continue, Pause, Step Over, Step Into, Step Out, next to Run/Stop.
+- Call Stack (library frames collapsed to `[library code]`) over Locals
+  (the selected frame's locals, then globals), in a SplitView beside the
+  editor that opens at the first stop.
+
+## Gaps
+
+- **Breakpoints stay on their line number when lines are inserted above
+  them.** The editor reports clicks and the app owns the set; nothing maps
+  breakpoints through edits yet.
+- Only editor Runs are debugged. Code defined by a Run and later called from
+  the REPL or a Bus handler does not stop.
+- Map entries, instance fields and nested list items beyond one level are not
+  expandable. The VM API has no field-name table (fields are compiled to
+  indices) and no map iteration by index; both are small fork additions.
+- Returning to a fiber after `Fiber.yield` re-reports the caller's line once.
+- Scribe has no keyboard shortcuts for stepping: plain F-keys do not reach
+  the keymap while the editor has focus.
+- Frames are capped at 256 per snapshot.
+
+## For W3 and F18
+
+- **W3 (watchdog):** arm the hook for every run and count lines or wall clock
+  in `wren_host.c`'s hook (it already polls every 1024 lines); on budget,
+  either stop with a new reason ("not responding: End / Wait") or
+  `wrenAbortFiber`. The hook-on cost above is the budget's price.
+- **F18 (Wrench debugger):** needs breakpoints that follow edits, Run To
+  Cursor (a one-shot breakpoint), Set Next Statement (a new fork API to move
+  the innermost frame's ip within its function, only between statements),
+  Quick Watch / data tips (evaluate an expression in a stopped frame — needs a
+  fork API to compile against a frame's locals), and field/map expansion.
+- **Edit and Continue** (replace a class's method bodies from a freshly
+  compiled class) looks straightforward on these structures: method bodies are
+  closures in the class's method table, and each `ObjFn` carries its own line
+  and variable tables, so a replaced method simply brings its debug info with
+  it. Frames already running the old closure keep it until they return. The
+  real constraints are elsewhere: field layout must not change, and a changed
+  method signature is a new symbol, not a replacement.

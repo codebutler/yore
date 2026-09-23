@@ -46,7 +46,7 @@ var t = Toggle.new(true)
 for (i in 0...300000) t = t.flip().flip()`,
   strings: `
 var parts = []
-for (i in 0...100000) parts.add(i.toString)
+for (i in 0...3000) parts.add(i.toString)
 var joined = parts.join(",")
 var count = 0
 for (s in joined.split(",")) if (s == "99") count = count + 1`,

@@ -155,3 +155,6 @@ Follow-ups/limits:
   added. Scripts flooding `System.print` can still overload host output/UI work.
 - Stop discards variables/classes and bus subscriptions in that VM. It leaves
   the editor document and other windows' VMs intact.
+
+Debugging worker VMs (breakpoints, stepping, locals; Wrench W2) is described in
+`docs/wren-debugger.md`.

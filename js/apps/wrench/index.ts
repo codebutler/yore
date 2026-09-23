@@ -8,7 +8,7 @@
 import {
   stat as vfsStat,
   readById,
-  writeById,
+  patchById,
   write as vfsWrite,
   mkdir as vfsMkdir,
   readBlob as vfsReadBlob,
@@ -40,23 +40,23 @@ import {
 import { alertDialog, confirmDialog, customDialog, promptDialog } from "../../dialog.ts";
 import { viewport } from "../../../sdk/platform/viewport.ts";
 import { storage } from "../../app-state.ts";
-import { computed, signal, type Signal } from "../../../sdk/gui/reactive.ts";
+import { computed, effect, signal, type Signal } from "../../../sdk/gui/reactive.ts";
 import { Label, type CodeEditorCompletionSymbol } from "../../../sdk/gui/toolkit.ts";
 import { APPS } from "../../app-registry.ts";
 import { createWrenChecker } from "../../wren/compile-check.ts";
 import { createLiveDiagnostics } from "../../wren/diagnostics.ts";
 import { buildCompletionScope, type AppsRegistry } from "../../scripting/dictionary-model.ts";
 import { scriptClassFor } from "../../scripting/dictionary.ts";
-import { browserLibraries } from "./object-model.ts";
-import { CONTROL_TYPES } from "./controls/registry.ts";
-import { preludeForms, preludeSource } from "./prelude.ts";
+import { browserLibraries } from "../../wrench-runtime/object-model.ts";
+import { CONTROL_TYPES } from "../../wrench-runtime/controls/registry.ts";
+import { preludeForms, preludeSource } from "../../wrench-runtime/prelude.ts";
 import {
   startRun,
   type RunDiagnostic,
   type RunHandle,
   type RunPause,
   type RunState,
-} from "./runtime.ts";
+} from "../../wrench-runtime/runtime.ts";
 import { createBreakpointStore, type BreakpointStore } from "./debug-model.ts";
 import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
 import {
@@ -68,18 +68,23 @@ import { setWindowHistory, setWindowRevert } from "../../window-manager/window-p
 import { buildWrenchView, type WrenchViewHandle, type WrenchViewOpts } from "./view.ts";
 import { memoryClipboard } from "./store.ts";
 import { createProjectStore, type ProjectStore } from "./project-store.ts";
-import { DEFAULT_PRINT_WHAT, printsSomething, type PrintWhat } from "./print-model.ts";
+import {
+  DEFAULT_PRINT_WHAT,
+  printsSomething,
+  type PrintWhat,
+} from "../../wrench-runtime/print-model.ts";
 import {
   blankProject,
   locateLine,
   projectFromRead,
   projectSource,
+  serializeProject,
   type ProjectDoc,
   type SourceUnit,
-} from "./project-model.ts";
+} from "../../wrench-runtime/project-model.ts";
 import type { CodeEditorDiagnostic } from "../../../sdk/gui/toolkit.ts";
 import { SETTINGS_KEY, normalizeSettings, type WrenchSettings } from "./settings.ts";
-import { SAVE_DEBOUNCE_MS, pathLabel } from "./form-model.ts";
+import { SAVE_DEBOUNCE_MS, pathLabel } from "../../wrench-runtime/form-model.ts";
 
 type WinHandle = DocWin;
 
@@ -347,6 +352,15 @@ export function create() {
         action: () => {
           const entry = entryOf(win);
           if (entry) void openProjectProperties(entry);
+        },
+      },
+      {
+        label: "Make App…",
+        iconName: "app",
+        disabled: isRunning(entryOf(win)) || !!entryOf(win)?.isPeer,
+        action: () => {
+          const entry = entryOf(win);
+          if (entry) void openMakeApp(entry);
         },
       },
       { separator: true },
@@ -633,6 +647,10 @@ export function create() {
         const entry = entryOf();
         if (entry) void openProjectProperties(entry);
       },
+      onMakeApp: () => {
+        const entry = entryOf();
+        if (entry) void openMakeApp(entry);
+      },
       onRemove: (unit) => {
         const entry = entryOf();
         if (entry) void removeUnit(entry, unit);
@@ -892,6 +910,76 @@ export function create() {
       parent: entry.win,
     });
     if (ok === true) entry.store.setInfo(dialog.value());
+  }
+
+  /** Make App (F10): package the project as a made app — a droplet the
+   *  Start menu launches straight into run mode. Re-making the same project
+   *  updates that app in place; Uninstall is the droplet removal path. The
+   *  name and icon are project properties (one undo step when they change). */
+  async function openMakeApp(entry: WrenchEntry): Promise<void> {
+    if (isRunning(entry) || entry.isPeer) return;
+    const [{ makeAppBody }, droplets, { madeAppNameProblem }] = await Promise.all([
+      import("./make-app-view.ts"),
+      import("../../scripting/droplets.ts"),
+      import("../../scripting/droplet-manifest.ts"),
+    ]);
+    const made = await droplets.madeAppFor(entry.id);
+    const project = entry.store.snapshot();
+    const fileTitle = pathLabel(entry.path).replace(/\.wrench$/i, "");
+    // Every other app's label is taken; this app's own is not.
+    const taken = Object.values(APPS as Record<string, { label?: string }>)
+      .map((a) => a.label ?? "")
+      .filter((label) => label && label !== made?.name);
+    const dialog = makeAppBody(
+      {
+        name: made?.name ?? (project.project.name || fileTitle),
+        icon: project.project.icon || made?.icon || "",
+        startMenu: made?.startMenu ?? true,
+        desktop: made?.desktop ?? false,
+      },
+      { updating: !!made, validate: (name) => madeAppNameProblem(name, taken) },
+    );
+    const pending = customDialog({
+      title: "Make App",
+      body: dialog.body,
+      okLabel: made ? "Update" : "Make",
+      cancelLabel: "Cancel",
+      extraButtons: made ? [{ label: "Uninstall", value: "uninstall" }] : [],
+      parent: entry.win,
+    });
+    const gate = effect(() => pending.primary.setEnabled(dialog.problem.get() === null));
+    const choice = await pending;
+    gate();
+    try {
+      if (choice === "uninstall") {
+        await droplets.uninstallMadeApp(entry.id);
+        entry.view.output({ kind: "info", text: `// Uninstalled ${made?.name ?? "the app"}.` });
+        return;
+      }
+      if (choice !== true) return;
+      const picked = dialog.value();
+      const icon = picked.icon === "wrench" ? "" : picked.icon;
+      // The name and icon are the project's own; the app is built from the
+      // project as it is now, saved or not.
+      entry.store.setInfo({ name: picked.name === fileTitle ? "" : picked.name, icon });
+      const { updated } = await droplets.makeApp({
+        sourceId: entry.id,
+        name: picked.name,
+        body: serializeProject(entry.store.snapshot()),
+        icon,
+        startMenu: picked.startMenu,
+        desktop: picked.desktop,
+      });
+      entry.view.output({
+        kind: "info",
+        text: `// ${updated ? "Updated" : "Made"} the app ${picked.name}.`,
+      });
+    } catch (error) {
+      await alertDialog(error instanceof Error ? error.message : String(error), {
+        title: "Make App",
+        parent: entry.win,
+      });
+    }
   }
 
   /** Remove a form or module from the project, after asking (VB6 asks too;
@@ -1264,6 +1352,8 @@ export function create() {
         projectName: () => projectTitle(entry.store.snapshot(), entry.path),
       },
       {
+        app: "wrench",
+        mode: "ide",
         title,
         path: folder,
         page: settings.get().page,
@@ -1396,11 +1486,11 @@ export function create() {
     }
     // A peer's window has no file: the host owns (and saves) the project.
     if (entry.isPeer || !isWritablePath(entry.path)) return;
-    return writeById(entry.id, { ...WRENCH_RECORD, body: entry.store.serialize() }).catch(
-      (e: unknown) => {
-        console.error("[wrench] save failed:", e);
-      },
-    ) as Promise<void>;
+    // The body only: a made app opened on its own file keeps its launch stamp
+    // (creator), icon and Start-menu choice (F10).
+    return patchById(entry.id, { body: entry.store.serialize() }).catch((e: unknown) => {
+      console.error("[wrench] save failed:", e);
+    }) as Promise<void>;
   }
 
   // ── Lifecycle ────────────────────────────────────────────────────────────

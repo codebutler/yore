@@ -38,6 +38,7 @@ export const ICON_ASSETS = {
   "checkbox-on": "img/icons/pixelarticons/checkbox-on.svg",
   checklist: "img/icons/pixelarticons/v1/checklist.svg",
   clock: "img/icons/pixelarticons/clock.svg",
+  "alarm-clock": "img/icons/pixelarticons/alarm-clock.svg",
   "calendar-2": "img/icons/pixelarticons/calendar-2.svg",
   calendar: "img/icons/pixelarticons/calendar.svg",
   "calendar-weeks": "img/icons/pixelarticons/calendar-weeks.svg",

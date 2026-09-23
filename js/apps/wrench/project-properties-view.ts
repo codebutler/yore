@@ -13,7 +13,12 @@ import {
   signal,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
-import { STARTUP_MAIN, hasMainRun, type ProjectDoc, type ProjectInfo } from "./project-model.ts";
+import {
+  STARTUP_MAIN,
+  hasMainRun,
+  type ProjectDoc,
+  type ProjectInfo,
+} from "../../wrench-runtime/project-model.ts";
 
 export interface ProjectPropertiesBody {
   readonly body: Widget;

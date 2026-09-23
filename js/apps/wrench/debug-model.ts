@@ -12,7 +12,7 @@
 import { signal, type ReadSignal } from "../../../sdk/gui/reactive.ts";
 import type { TreeNode } from "../../../sdk/gui/toolkit.ts";
 import type { WrenDebugVariable, WrenValueRef } from "../../wren/index.ts";
-import type { RunFrame, RunPause } from "./runtime.ts";
+import type { RunFrame, RunPause } from "../../wrench-runtime/runtime.ts";
 
 export type BreakpointMap = ReadonlyMap<string, readonly number[]>;
 

@@ -79,8 +79,33 @@ within ±2% of `main` except map_numeric at −5%; run-to-run noise on this host
 is about ±2%. "Hook off" being slightly faster is code layout, not a win.
 Bun (JavaScriptCore) timings swing 2–3× between runs of the *same* wasm, so
 they are not usable for this comparison. "Hook on" is the cost of a debugged
-Scribe Run, and of every Wrench run (its events are debugged glue); REPL
-lines and undebugged library dispatch never install the hook.
+interpret *while something can stop it*; REPL lines and undebugged library
+dispatch never install the hook.
+
+### Armed is not hooked
+
+A debugged ("armed") interpret does not install the line hook up front. The
+bridge (`wren_host.c`) installs it only while there is something to stop for:
+a breakpoint, a step in progress, a pending Break, or a Debug-then-step from
+an error stop. Stop-on-errors uses the fork's error hook, which costs nothing
+and is set for every armed interpret. While an armed interpret runs unhooked,
+the interrupt hook (every 4096 loop iterations and calls, shared with the
+watchdog) polls the control block; a Break or a new breakpoint installs the
+line hook mid-run, and the fork switches loops at the current instruction. A
+Continue that leaves nothing to stop for, or a poll that finds the last
+breakpoint gone, removes it again.
+
+`bench-wren-hook.mjs` reports it as the "armed" column (no breakpoints) next
+to "hook on" (a breakpoint on a line that never runs). Node 26 / V8, fastest
+of 7–9, against the build before the change:
+
+| program | armed, before | armed, after | hook on |
+|---|---:|---:|---:|
+| fib(25) | +44% | −0.2% | +73% |
+| 2M-iteration loop | +67% | −0.6% | +69% |
+| 3M-iteration tight loop | +72% | −0.5% | +87% |
+| 600K method calls | +95% | −0.5% | +95% |
+| strings (toString/join/split) | +0.3% | −1.7% | +1.4% |
 
 ## Stops, pause and stepping
 
@@ -175,11 +200,13 @@ as debugged library interprets with `stopOnErrors`; Immediate lines and
 Watches between events are not debugged. Breakpoints are per file and map to
 the program's lines through `projectSource` and every Edit and Continue swap
 window, so a call that was already running when its method was swapped still
-stops in its old body. The IDE side is `js/apps/wrench/runtime.ts` (`RunDebug`),
+stops in its old body. The IDE side is `js/wrench-runtime/runtime.ts` (`RunDebug`),
 `debug-model.ts` (breakpoint store, stack rows, Locals nodes) and
-`debug-view.ts`. Every Wrench run arms the line hook (the "hook on" column
-above: +60–90% on call- and loop-heavy code), as VB6's IDE runs were always
-debuggable; a made app (F10) must not. `CodeEditor` maps breakpoint marks through edits
+`debug-view.ts`. Every Wrench run is armed, as VB6's IDE runs were always
+debuggable, but it pays the line hook only while a breakpoint is set, a step
+runs or Break was pressed ("Armed is not hooked" above). A made app (F10,
+`RunInfo.mode: "app"`) has no debugger at all: its VM is created without a
+debug engine. `CodeEditor` maps breakpoint marks through edits
 (`onBreakpointsMoved`) and reports hovers for data tips (`dataTips`,
 `onHoverExpression`, `dataTip`).
 
@@ -274,7 +301,7 @@ It refuses, changing nothing, with `SUPERCLASS_CHANGED`, `FIELDS_CHANGED`,
 
 ### Wrench
 
-`js/apps/wrench/edit-continue.ts` plans an apply (the form's class alone,
+`js/wrench-runtime/edit-continue.ts` plans an apply (the form's class alone,
 padded to its own lines; edits outside it, or a renamed class, need a
 restart). `RunHandle.applyCode` joins the run's dispatch chain, so it waits
 for the running handler, coalesces, reads the latest code when it runs, and

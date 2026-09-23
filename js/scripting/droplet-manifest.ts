@@ -1,7 +1,9 @@
 // Pure droplet helpers — naming, id mapping, and handler detection for
-// Wren droplets (a `.wren` file in /Home/Library/Scripts/Droplets/ that
-// the registry surfaces as a launchable pseudo-app — see issue #60 and
-// docs/cross-app-scripting.md §17).
+// droplets: a file in /Home/Library/Scripts/Droplets/ that the registry
+// surfaces as a launchable pseudo-app — see issue #60 and
+// docs/cross-app-scripting.md §17. A droplet is a Wren script (`.wren`) or a
+// Wrench project (`.wrench`, written by Wrench's Make App, F10); both take
+// the same registration path, Start-menu/Filer story and removal path.
 //
 // LEAF MODULE: no vfs/registry/DOM imports, so it loads headless under
 // `bun test`. The runtime side (registration, VM, console window) lives
@@ -11,11 +13,26 @@ export const DROPLETS_DIR = "/Home/Library/Scripts/Droplets";
 
 export const DROPLET_ID_PREFIX = "droplet:";
 
-// "AutoOrganize.wren" → "AutoOrganize". Non-.wren names pass through
-// unchanged (callers filter on extension before registering).
+export type DropletKind = "wren" | "wrench";
+
+// "AutoOrganize.wren" → "AutoOrganize", "Stopwatch.wrench" → "Stopwatch".
+// Other names pass through unchanged (callers filter with dropletKind).
 export function dropletStem(name: unknown) {
   const base = String(name || "");
-  return base.toLowerCase().endsWith(".wren") ? base.slice(0, -5) : base;
+  const lower = base.toLowerCase();
+  if (lower.endsWith(".wrench")) return base.slice(0, -7);
+  if (lower.endsWith(".wren")) return base.slice(0, -5);
+  return base;
+}
+
+/** Which kind of droplet a Droplets-folder entry is, or null for anything
+ *  else (a folder, a note). */
+export function dropletKind(entry: { type?: string; name?: string } | null): DropletKind | null {
+  if (!entry) return null;
+  const name = (entry.name || "").toLowerCase();
+  if (entry.type === "wrench" || name.endsWith(".wrench")) return "wrench";
+  if (entry.type === "wren" || name.endsWith(".wren")) return "wren";
+  return null;
 }
 
 // Registry id for a droplet. The colon can't collide with regular app
@@ -32,9 +49,10 @@ export function isDropletId(id: string) {
 
 // True for a VFS entry that should ROUTE to the droplet runner on
 // open/drop: either the registry's synthesized .app entry for a droplet,
-// or a .wren record whose creator was stamped to its droplet id by
-// "Save as Droplet". A plain .wren with creator "scribe" stays an
-// editor document (double-click → Scribe) even inside the Droplets dir.
+// or a .wren / .wrench record whose creator was stamped to its droplet id
+// by Scribe's "Save as Droplet" or Wrench's "Make App". A plain file with
+// creator "scribe" / "wrench" stays an editor document (double-click opens
+// the editor) even inside the Droplets dir.
 interface DropletEntry {
   path?: string;
   type?: string;
@@ -45,18 +63,129 @@ interface DropletEntry {
 }
 
 export function isDropletEntry(entry: DropletEntry) {
-  if (!entry) return false;
-  if (entry.appId && isDropletId(entry.appId)) return true;
-  if (entry.type === "wren" && entry.creator && isDropletId(entry.creator)) return true;
-  return false;
+  return dropletIdForEntry(entry) !== null;
 }
 
 // The droplet id an entry routes to, or null.
 export function dropletIdForEntry(entry: DropletEntry) {
   if (!entry) return null;
   if (entry.appId && isDropletId(entry.appId)) return entry.appId;
-  if (entry.type === "wren" && entry.creator && isDropletId(entry.creator)) return entry.creator;
+  if (
+    (entry.type === "wren" || entry.type === "wrench") &&
+    entry.creator &&
+    isDropletId(entry.creator)
+  )
+    return entry.creator;
   return null;
+}
+
+// ── Registration ─────────────────────────────────────────────────────
+
+/** Whether a Droplets-folder entry registers as a droplet. Every Wren script
+ *  does (Scribe's behaviour since #60). A Wrench project does only once Make
+ *  App stamped it: a plain project saved into the folder stays a document. */
+export function isRegistrableDroplet(entry: { type?: string; name?: string; creator?: unknown }) {
+  const kind = dropletKind(entry);
+  if (kind === "wren") return true;
+  return kind === "wrench" && typeof entry.creator === "string" && isDropletId(entry.creator);
+}
+
+/** The fields of a Droplets-folder record registration reads. A made app's
+ *  record carries its launcher icon and whether it is a Start-menu app. */
+export interface DropletRecord {
+  id?: unknown;
+  name?: string;
+  type?: string;
+  icon?: unknown;
+  startMenu?: unknown;
+}
+
+/** The registry row a droplet file becomes (everything but its module).
+ *  A Wren script is listed only under Start ▸ Droplets (category
+ *  "droplet"); a made app is a real Start-menu app (category "app", so it
+ *  shows at /Apps/<Name>.app) unless Make App was told not to. `hidden`
+ *  (an ad-hoc Run of a file outside the folder) keeps it out of both. */
+export function dropletRegistration(entry: DropletRecord, hidden: boolean) {
+  const kind = dropletKind(entry);
+  const label = dropletStem(entry.name);
+  if (kind === "wrench") {
+    const icon = typeof entry.icon === "string" && entry.icon ? entry.icon : MADE_APP_ICON;
+    return {
+      kind,
+      label,
+      category: hidden ? "shell" : entry.startMenu === false ? "droplet" : "app",
+      icon,
+      fileIcon: icon,
+      description: `Made with Wrench (${entry.name})`,
+    } as const;
+  }
+  return {
+    kind: "wren" as const,
+    label,
+    category: hidden ? "shell" : "droplet",
+    icon: "px-script",
+    fileIcon: "px-script",
+    description: `Wren droplet (${entry.name})`,
+  } as const;
+}
+
+// ── Made apps (Wrench's Make App, F10) ──────────────────────────────
+
+/** A made app with no icon of its own wears Wrench's. */
+export const MADE_APP_ICON = "px-wrench";
+
+/** The launcher class for a project's bare icon name ("" = Wrench's). */
+export function madeAppIcon(icon: string): string {
+  return icon ? `px-${icon}` : MADE_APP_ICON;
+}
+
+/** Why `name` cannot be a made app's name, or null when it can. It becomes
+ *  the file name, the Start-menu label and the registry id, so it must be a
+ *  plain file name that no other app already uses (`takenLabels`: every
+ *  registered app's label except this made app's own). */
+export function madeAppNameProblem(name: string, takenLabels: readonly string[]): string | null {
+  const trimmed = name.trim();
+  if (!trimmed) return "Give the app a name.";
+  if (/[/\\:]/.test(trimmed)) return "An app name cannot contain / \\ or :.";
+  if (trimmed.startsWith(".")) return "An app name cannot start with a dot.";
+  if (trimmed.length > 64) return "Keep the name under 64 characters.";
+  const lower = trimmed.toLowerCase();
+  if (takenLabels.some((label) => label.toLowerCase() === lower))
+    return `There is already an app called ${trimmed}.`;
+  return null;
+}
+
+/** The Droplets-folder file a project was made into, found by the source
+ *  project's inode (the record's `madeFrom`), or null before its first Make.
+ *  A made app opened in Wrench on its own file (its project is gone) is its
+ *  own source: Make App updates it in place. */
+export function findMadeApp<T extends { id?: unknown; madeFrom?: unknown; type?: string }>(
+  entries: readonly T[],
+  sourceId: string,
+): T | null {
+  return (
+    entries.find((e) => e.type === "wrench" && (e.madeFrom === sourceId || e.id === sourceId)) ??
+    null
+  );
+}
+
+/** The record Make App writes: the project snapshot as the body, stamped to
+ *  its droplet id so opening it launches it, plus what registration reads. */
+export function madeAppRecord(opts: {
+  body: string;
+  stem: string;
+  icon: string;
+  startMenu: boolean;
+  sourceId: string;
+}) {
+  return {
+    type: "wrench",
+    creator: dropletIdForStem(opts.stem),
+    body: opts.body,
+    icon: madeAppIcon(opts.icon),
+    startMenu: opts.startMenu,
+    madeFrom: opts.sourceId,
+  };
 }
 
 // Scan the script source for the standard event handlers the runner

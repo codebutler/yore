@@ -52,9 +52,9 @@ import {
   type Caret,
   type EventObject,
   type ProcedureKind,
-} from "./code-model.ts";
-import { eventObjects } from "./prelude.ts";
-import { controlType, type PropSpec } from "./controls/registry.ts";
+} from "../../wrench-runtime/code-model.ts";
+import { eventObjects } from "../../wrench-runtime/prelude.ts";
+import { controlType, type PropSpec } from "../../wrench-runtime/controls/registry.ts";
 import {
   copyControls,
   duplicateControls,
@@ -101,7 +101,7 @@ import {
   type MenuItemSpec,
   type OutlineEntry,
   type ProjectNames,
-} from "./form-model.ts";
+} from "../../wrench-runtime/form-model.ts";
 import {
   addMenuItem,
   deleteMenuItems,
@@ -114,8 +114,8 @@ import {
   stepTarget,
   type MenuPropKey,
   type MenuStep,
-} from "./menu-model.ts";
-import { flexOf, flowedSizeKeys } from "./layout.ts";
+} from "../../wrench-runtime/menu-model.ts";
+import { flexOf, flowedSizeKeys } from "../../wrench-runtime/layout.ts";
 import {
   applyPropertyEdit,
   defaultsFor,

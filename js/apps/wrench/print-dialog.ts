@@ -14,7 +14,13 @@ import {
   foregroundColor as fg,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
-import { MARGINS, isMargin, isOrientation, type PageSetup, type PrintWhat } from "./print-model.ts";
+import {
+  MARGINS,
+  isMargin,
+  isOrientation,
+  type PageSetup,
+  type PrintWhat,
+} from "../../wrench-runtime/print-model.ts";
 
 export interface DialogBody<T> {
   readonly body: Widget;

@@ -4,7 +4,25 @@
 import { Slider, transparentColor, foregroundColor } from "../../../../sdk/gui/toolkit.ts";
 import { appearance } from "./appearance.ts";
 import { controlInstance } from "./instance.ts";
-import { COMMON_PROPS, commonDefaults, numberSpec, type ControlType } from "./types.ts";
+import {
+  COMMON_PROPS,
+  commonDefaults,
+  numberSpec,
+  type ControlType,
+  type PropValue,
+} from "./types.ts";
+
+/** Scroll is the provisional stream (a drag, and each key). Change is the
+ *  commit: once when the drag is released, and once after each key. Change
+ *  is the default event, so a `*_Change` handler has to see that commit.
+ *  Both write the position back, so `Value` reads what the user sees. */
+export function wireSliderEvents(
+  widget: Slider,
+  fire: (event: string, args?: PropValue[], changes?: Record<string, PropValue>) => void,
+): void {
+  widget.onInput((value) => fire("Scroll", [], { value }));
+  widget.onChangeEvent((event) => fire("Change", [], { value: Number(event.value) }));
+}
 
 export const SLIDER_PROPS = [
   numberSpec("value", "Value", "The current position, between Min and Max."),
@@ -58,10 +76,7 @@ export const hslider: ControlType = {
           .control({ enabled: values.enabled !== false });
         look(values);
       },
-      (fire) => {
-        widget.onInput((value) => fire("Scroll", [], { value }));
-        widget.onChangeEvent((event) => fire("Change", [], { value: Number(event.value) }));
-      },
+      (fire) => wireSliderEvents(widget, fire),
     );
   },
 };

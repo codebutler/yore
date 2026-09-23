@@ -93,9 +93,15 @@ each one has to invent.
 | F2 Properties | specs per control, model undo, type-to-edit | I8 |
 | F3 Controls + Format | control modules, Format menu, Options | I9, I13 |
 | F4 Code + Run | `prelude`, `runtime`, Object/Procedure dropdowns | I1, I10, W1 |
-| F5 Depth + tools | events/methods, `MsgBox.show`, Watches | I1, I2, I3, I4 |
+| F5 Depth + tools | events/methods, `MsgBox.show`, Watches (several APIs replaced by M1) | I1, I2, I3, I4 |
 | F6 Menus · F7 Projects · F8 Containers + graphics · F10 Make App (F9 removed) | as planned | I11 for run-mode layout |
-| F11 Control arrays · F12 Groups/References/Components/Add-Ins · F15 UserControls · F16 Data + OLE · F17 Drag and drop · F19 Collaboration | as planned | — |
+| F11 Shared handlers + run-time controls (no control arrays) · F17 Drag and drop (`draggable` + data-carrying `dragOver`/`drop`) · F19 Collaboration | as planned (redirected 2026-09-23) | — |
+| F12 Libraries: `import` other projects, auto-discovered Toolbox packs, `wrench.*` verbs on the system's scripting (no groups/References/Components/Add-In Manager) | Wren module loader in pc's bridge (`vendor/wren/wren_host.c`) | — |
+| F15 UserControls + Make Component from selection | as planned | — |
+| F16 Reactive data binding (code + bindings, no Data control) + Document view (replaces OLE) | as planned | — |
+| **M1** Runtime language API (§ Modernization), incl. M1.0 delete format migration, Bill Splitter sample | stdlib `Dialog`/`Date` additions | — |
+| **M2** Per-form control names | — | — |
+| **M3** Designer (M3a parallel-safe, M3b after M1) | `CodeEditor.foldRanges` (CodeMirror re-vendor) + design-time hover | I1 |
 | F13 Print | `PrintForm`, `Printer` | I15 |
 | F14 MDI | **dropped** (Eric, 2026-09-22) | — |
 | F18 Debugger | Debug menu, Locals, Call Stack | W2 (+W1) |
@@ -105,3 +111,35 @@ each one has to invent.
 Every row's proving app shipped on the shared piece with a clean
 reference-render comparison; the replaced hand-rolled code is gone; four gates
 green; one blog post per session in the same PR as that session's code.
+
+## Modernization order (decided 2026-09-23)
+
+Principle and details: [the Wrench plan § Modernization](./2026-09-19-wrench-visual-basic-app.md#modernization-m-phases-decided-2026-09-23).
+Standing rules: no invisible form controls; no backwards compatibility (no
+migration, no shims; old APIs are deleted and samples/help/tests rewritten).
+
+1. **Now, in flight:** F6, F11, F17 (building their APIs in the target shape),
+   F19 (#1084).
+2. **F10 (Make App)** starts after F19 (#1084) merges. It moves `prelude.ts`,
+   `runtime.ts`, `run-view.ts` and the control registry to
+   `js/wrench-runtime/` — the very files M1 and M2 rewrite. **Recommendation:**
+   if #1084 merges before F6/F11/F17 all land, run F10 then, so M1 edits the
+   moved files; otherwise hold F10 until M2 has merged. Never run F10
+   concurrently with M1 or M2.
+3. **M1** after F6, F11 and F17 land (and F10, per step 2).
+4. **M3a** may run beside M1. **M3b** after M1.
+5. **M2** after M1 (it rewrites the same prelude/runtime, and needs M1.8's
+   `this`).
+6. **F12, F15, F16** after M2 (imports, components and bindings build on
+   per-form names and the M1 API).
+
+### Files each phase touches (for scheduling)
+
+Paths are under `js/apps/wrench/` unless given in full.
+
+| Phase | Touches | Overlaps |
+|---|---|---|
+| **M1** | `prelude.ts`, `object-model.ts`, `runtime.ts`, `run-bridge.ts`, `run-dialogs.ts`, `run-view.ts`, `test-run.ts`, `code-model.ts` (handler diagnostic), `form-model.ts` + `project-model.ts` (M1.0 deletes the upgrade paths; `items`/`text` shapes), `props.ts` (form `text`, list rows, `visual` check), `store.ts` (`visual` check only), `print-model.ts`, `print-view.ts`, `controls/{types,registry,button,label,checkbox,radio,groupbox,textbox,listbox,combobox,filelists,hslider,vslider,picturebox}.ts`; **deletes** `controls/{timer,common-dialog,component}.ts`; `samples/*.wrench` (all rewritten; Tip Calculator → Bill Splitter), `sample-catalog.ts`, `samples.test.ts`, the model/prelude/runtime tests, `help.md`; shared: `js/wren/stdlib/{dialog,time}.wren`, `js/wren/stdlib.ts`, Help ▸ Wren reference pages + `js/apps/help/wren-examples.test.ts`, `scripts/e2e/wrench-samples-smoke.mjs`; possibly a small `Input`/`TextArea` command in `sdk/gui` for M1.7's re-applied keys | F10 (moves prelude/runtime/run-view/registry) |
+| **M2** | `prelude.ts`, `object-model.ts` (completion per form), `form-model.ts` (`NAME_RE`, `nextName`, reserved set), `project-model.ts`, `project-store.ts`, `store.ts`, `props.ts` (name validation), `runtime.ts`, `code-model.ts` (stub names), `project-properties-view.ts`, samples, `help.md`, F19's collaboration files (#1084: per-form name check) | M1 (all of it — run after), F10 |
+| **M3a** | `view.ts` (Form Layout, Color Palette, Object Browser panels + toolbar), `code-view.ts` (Procedure View UI), `store.ts` (`debugKey` only), `object-browser.ts` (deleted), `options-view.ts`, `settings.ts`, `sdk/gui/widgets/code-editor.ts` + `sdk/platform/code-editor.ts` (`foldRanges`, design-time hover), `vendor/codemirror/`, `help.md`, `.claude/rules/gui-apps.md` | M1 only in `store.ts` and `help.md`, different regions — safe in parallel |
+| **M3b** | `props.ts` (enum labels, window switches, StartUpPosition), `form-model.ts`, `project-model.ts`, `form-chrome.ts`, `runtime.ts` (Remember position at mount), `controls/{types,flowboxes,picturebox,shapes}.ts` (enum labels), `code-model.ts` (delete `sliceProcedure`/`spliceProcedure`) | M1 (same files — run after, or fold into M1) |

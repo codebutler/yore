@@ -172,6 +172,54 @@ button's tooltip (`.tooltip("…")`, a `tip:` option, or a
 an app-level exemption list (games) and a per-button allowlist for domain
 commands. Menu rows are not scanned — that is where the commands belong.
 
+**Global vs. per-tab.** An app whose window hosts different kinds of document
+(Wrench's Design and Code tabs) keeps its main toolbar for commands that apply
+whatever is in front (Wrench: Start, End▾, Panels▾, the debugger while a
+program runs) and gives each tab its own toolbar above its content for the
+commands that only apply there. Commands that only matter in one state show
+only then (`bindVisible`) — Wrench's Break/Step buttons exist while a program
+runs, Apply Code Changes while edits are pending. Prefer a standard key over a
+button: Cut/Copy/Paste/Duplicate/Delete live on the right-click menu and their
+keys, not on a tab toolbar either.
+
+**Menu buttons — the caret standard.** A toolbar icon button that opens a menu
+is `new ToolButton().icon(name).tooltip(label).ariaLabel(label).menu(() =>
+items)`. Setting the menu is what marks it (`semantics.hasPopup: "menu"`), and
+the renderer — DOM and Skia, from the shared `MENU_CARET` geometry — draws the
+small down-arrow (`img/icons/yore/menu-caret.svg`) in the button's corner. No
+label, and an app never draws a caret itself. The items are read
+on every open, so checkmarks and enablement are current; the button stays held
+down while its menu is open; click, Enter, Space and Down open it. Group many
+related commands behind a few menu buttons instead of a row of icons (Wrench's
+Order▾/Align▾/Size▾/Spacing▾/Center▾, End▾ with Restart, the Code tab's
+Bookmarks▾). A labeled menubar item is `MenuButton` (Flash, Retro).
+
+**Panels▾.** An app with a `DockLayout` offers one Panels▾ menu button whose
+menu is `dock.viewMenuItems()` — one checkable row per registered panel
+(checked while open; choosing it toggles the panel) plus Reset Layout — never a
+toggle button per panel. Burst, which has no toolbar, puts it at its status
+bar's trailing edge.
+
+**Overflow.** `Toolbar` handles a narrow window itself: trailing buttons move
+into a » menu button (the caret standard) and come back when there is room.
+Only `ToolButton`s (a row, or a submenu if the button has a menu) and
+`ToolbarSeparator`s overflow; another widget (a `Select`) stops it, and a
+`Spacer` is skipped. The overflowed buttons are held, not hidden, so an app's
+own `bindVisible` keeps working, and choosing a row presses the real button.
+Nothing to write in the app. `localStorage["yore.toolbar.overflowDebug"]="1"`
+traces each reflow (`[toolbar-overflow]`).
+
+**Shortcut hints.** Every toolbar tooltip and menu row names its key —
+`ToolButton.shortcut(hint)` reads "Start (F5)"; a menu row takes `shortcut:`.
+Derive the hint, never hand-write it: `cx.shortcut(action)` for a
+`cx.bindKeys` keymap, `formatShortcut(chord)` for a chord from an app's own
+table (Wrench's `WRENCH_SHORTCUTS`, tested against its key mapper), and
+`standardShortcut("undo" | "redo" | "cut" | "copy" | "paste" | "select-all" |
+"find" | "print")` for the shared editing commands (`sdk/gui/shortcuts.ts`).
+They spell keys for the platform — "Ctrl+Shift+F8" elsewhere, "⌃⇧F8" and
+"⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y elsewhere); `js/main.ts` sets the
+platform at boot. The document menu's Undo/Redo rows use them.
+
 ## Widgets: use the defaults, grow the toolkit
 
 - **`Widget.inert(on = true)` / `bindInert(signal)` exclude the whole subtree
@@ -421,7 +469,8 @@ commands. Menu rows are not scanned — that is where the commands belong.
   (five zones over a group, four around the center, four outer edges), tabs
   panels together, closes and reopens them. Commands: `show`/`close`/`toggle`/
   `activatePanel`/`reset`, `isVisible(id)` (a signal), and `viewMenuItems()`
-  (ready-made View rows + Reset Layout). `persistKey` stores arrangement,
+  (ready-made View rows + Reset Layout — the menu of the app's Panels▾ button,
+  see "Menu buttons"). `persistKey` stores arrangement,
   sizes AND visibility under `yore-dock.<key>`. Panel content is built once,
   lazily (in its own reactive root, so its computeds and effects outlive the
   render pass that built it), and RE-PARENTED on a re-dock — never rebuilt — so give `content` a
@@ -534,7 +583,9 @@ commands. Menu rows are not scanned — that is where the commands belong.
   row states written after re-parenting are what paints. Wrench's Outline is
   the consumer — multi-select, mirrored with the designer, block drag =
   `placeInStack(ids, index)`),
-  `Toolbar`/`ToolButton` (+ `.icon()`), `StatusToggle` (statusbar icon
+  `Toolbar` (overflows into a » menu by itself)/`ToolButton` (+ `.icon()`,
+  `.menu(fn)` — a menu button whose caret the renderer draws — and
+  `.shortcut(hint)`; see "Toolbars carry tools"), `StatusToggle` (statusbar icon
   toggle), `Spacer`, `Tabs`, `TabbedPane` (a `Tabs` strip built from a spec
   array — trailing per-tab widget for badges — plus `.pane(value, widget)`,
   which binds that pane's visibility AND parents it into **`TabbedPane.panes`**,
@@ -747,10 +798,10 @@ commands. Menu rows are not scanned — that is where the commands belong.
   contained `<yore-share-status>` — `.show(info)`/`.clear()`; the owning app
   attaches `.onClick` to toggle its share-info dialog; every document editor's
   collab UI — Text now, Page/Sheet/Brush next), `IconButton` (icon-only toolbar affordance, no yore-toolbar
-  dependency), `MenuButton` (a classic menubar item — a real `<button>` that
-  resolves `.menu(fn)` (the imperative item source, re-evaluated on every open)
-  and opens the toolkit's own `openMenu` (`sdk/gui/surface.ts`) anchored to
-  itself; no longer wraps the retired `<yore-menu-button>` custom element —
+  dependency), `MenuButton` (a classic LABELED menubar item — `ToolButton.menu()` plus a
+  trailing chevron; `.menu(fn)` is the imperative item source, re-evaluated on
+  every open, and opens the toolkit's own `openMenu` (`sdk/gui/menu.ts`)
+  anchored to itself; no longer wraps the retired `<yore-menu-button>` custom element —
   drop these in a `Toolbar` for a Win32 File/Emulation/Help menubar — retro),
   `LabeledToolButton` (its vertical icon-over-label counterpart
   — archiver's Open/Extract/View/Up strip + machines' manager toolbar), `ToolbarSeparator` (1px rule), `CodeEditor` (CodeMirror wrapper,

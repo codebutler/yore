@@ -107,8 +107,10 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
     const help = expression ? (service.hover(unit, expression, caret)?.help ?? null) : null;
     const items: MenuItem[] = [
       {
-        label: "Go to Definition (F12)",
+        label: "Go to Definition",
         iconName: "arrow-right",
+        // Every Wren editor binds F12 to it (Wrench, Scribe, Slide).
+        shortcut: "F12",
         disabled: definition === null,
         action: () => {
           if (definition) opts.goTo(definition);

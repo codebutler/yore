@@ -1366,6 +1366,9 @@ export interface SemanticsState {
   readonly disabled?: boolean;
   readonly busy?: boolean;
   readonly expanded?: boolean;
+  /** Pressing this control opens a menu (`aria-haspopup`). A tool button
+   *  with it draws the menu caret; the widget never draws one itself. */
+  readonly hasPopup?: "menu";
   readonly pressed?: boolean;
   readonly checked?: boolean;
   readonly selected?: boolean;

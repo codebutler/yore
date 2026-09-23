@@ -34,7 +34,6 @@ import { peerReadOnlyBanner, peerSessionEditable } from "../../yorelink/collab-g
 import {
   isDraftPath,
   markDocumentEdited,
-  showDocumentHistory,
   type DocWin,
   type DocumentCfg,
 } from "../../document-window.ts";
@@ -66,7 +65,8 @@ import {
 } from "../../window-manager/window-instance.ts";
 import { setWindowHistory, setWindowRevert } from "../../window-manager/window-policy-state.ts";
 import { buildWrenchView, type WrenchViewHandle, type WrenchViewOpts } from "./view.ts";
-import { memoryClipboard } from "./store.ts";
+import { memoryClipboard, wrenchShortcut } from "./store.ts";
+import { formatShortcut } from "../../../sdk/gui/view.ts";
 import { createProjectStore, type ProjectStore } from "./project-store.ts";
 import {
   DEFAULT_PRINT_WHAT,
@@ -191,7 +191,12 @@ const wrenchWindowInstanceKey = createWindowInstanceKey<WrenchEntry>("wrench");
 const APPLY_DELAY_MS = 800;
 
 const WRENCH_RECORD = { type: "wrench", creator: "wrench" } as const;
-const FORMAT_TOOLBAR_KEY = "yore.wrench.formatToolbar";
+
+/** A menu row's key hint, from the table the key mapper is tested against. */
+function keyOf(command: string): { shortcut?: string } {
+  const chord = wrenchShortcut(command);
+  return chord ? { shortcut: formatShortcut(chord) } : {};
+}
 
 function readSettings(): WrenchSettings {
   try {
@@ -262,7 +267,6 @@ export function create() {
     storage.set(SETTINGS_KEY, JSON.stringify(next));
   }
   let printWhat: PrintWhat = DEFAULT_PRINT_WHAT;
-  const formatToolbar = signal(storage.getBool(FORMAT_TOOLBAR_KEY, true));
   // The Wren library (core, desktop library, scriptable apps) the language
   // service's hover, completion and declarations read — shared with every
   // Wren editor (js/wren/language/desktop.ts) — and the stdlib source the
@@ -300,6 +304,7 @@ export function create() {
       {
         label: "Start",
         iconName: "play",
+        ...keyOf("run"),
         disabled: isRunning(entryOf(win)),
         action: () => {
           const entry = entryOf(win);
@@ -315,6 +320,7 @@ export function create() {
       {
         label: "Restart",
         iconName: "reload",
+        ...keyOf("restart"),
         disabled: !isRunning(entryOf(win)),
         action: () => {
           const entry = entryOf(win);
@@ -361,25 +367,20 @@ export function create() {
       },
       { separator: true },
       // VB6's Debug menu (F18), as a submenu of the one document menu.
+      { label: "Edit", items: () => entryOf(win)?.view.editMenuItems() ?? [] },
+      { label: "Code", items: () => entryOf(win)?.view.codeMenuItems() ?? [] },
       { label: "Debug", items: () => entryOf(win)?.view.debugMenuItems() ?? [] },
       { label: "Format", items: () => entryOf(win)?.view.formatMenuItems() ?? [] },
-      {
-        label: "View",
-        items: () => [
-          ...(entryOf(win)?.view.dock.viewMenuItems() ?? []),
-          { separator: true },
-          {
-            label: "Format Toolbar",
-            indicator: "check",
-            current: formatToolbar.get(),
-            action: () => setFormatToolbar(!formatToolbar.get()),
-          },
-        ],
-      },
-      { label: "Options…", action: () => void openOptions(win) },
+      { label: "View", items: () => entryOf(win)?.view.viewMenuItems() ?? [] },
+      { label: "Options…", iconName: "gear", action: () => void openOptions(win) },
       { separator: true },
       // VB6's File ▸ Print / Print Setup, as rows of the one document menu.
-      { label: "Print…", iconName: "printer", action: () => void openPrint(win) },
+      {
+        label: "Print…",
+        iconName: "printer",
+        ...keyOf("print"),
+        action: () => void openPrint(win),
+      },
       { label: "Print Setup…", action: () => void openPrintSetup(win) },
       { separator: true },
       {
@@ -390,6 +391,8 @@ export function create() {
           if (entry) void onShareClick(entry);
         },
       },
+      { separator: true },
+      { label: "Wrench Help", iconName: "book", action: () => void openHelp() },
     ],
     // The document menu's New… is the New Project dialog, a sheet here.
     newDocument: (win: WinHandle) => void newProjectFromDialog(win),
@@ -681,10 +684,6 @@ export function create() {
         const entry = entryOf();
         if (entry) void openProjectProperties(entry);
       },
-      onMakeApp: () => {
-        const entry = entryOf();
-        if (entry) void openMakeApp(entry);
-      },
       onRemove: (unit) => {
         const entry = entryOf();
         if (entry) void removeUnit(entry, unit);
@@ -752,8 +751,6 @@ export function create() {
         const entry = entryOf();
         if (entry) void restart(entry);
       },
-      onHelp: () => void openHelp(),
-      onNewProject: () => void newProjectFromDialog(winOf()),
       onHelpClass: (help) => void openHelp(help),
       onRejected: (message) => void alertDialog(message, { title: "Wrench" }),
       promptHandlerName: (event, suggestion) =>
@@ -777,23 +774,13 @@ export function create() {
         if (win) void openPrint(win);
       },
       settings,
-      formatToolbar,
       historyPanel: (window) => buildDocumentHistoryPanel(window),
-      onHistory: () => {
-        const win = winOf();
-        if (win) showDocumentHistory(win);
-      },
       onWindowHistory: (history) => {
         const win = winOf();
         if (win) setWindowHistory(win, history);
       },
       onShareStatusClick: () => entryOf()?.shareInfo?.toggle(),
     };
-  }
-
-  function setFormatToolbar(on: boolean): void {
-    formatToolbar.set(on);
-    storage.setBool(FORMAT_TOOLBAR_KEY, on);
   }
 
   /** Insert File: a text file's contents, or null when cancelled/unreadable. */
@@ -885,7 +872,7 @@ export function create() {
     return openProject(target);
   }
 
-  /** New Project… from the document menu or the toolbar. */
+  /** New Project… from the document menu. */
   async function newProjectFromDialog(parent: WinHandle | null): Promise<void> {
     const result = await askNewProject(parent);
     if (result.action === "help") void openHelp();

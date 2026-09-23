@@ -53,6 +53,7 @@ import { destroyWindowGroup, setWindowDirty } from "./window-actions.ts";
 import { followById } from "./follow-by-id.ts";
 import { getInstanceWindow } from "./app-mount.ts";
 import { buildExportMenuItem } from "./doc-export.ts";
+import { openEach } from "./document-restore.ts";
 import { readLocalStorage, writeLocalStorage } from "../sdk/platform/storage.ts";
 import {
   getWindowHistory,
@@ -91,6 +92,8 @@ export interface DocumentCfg {
   fileIcon?: string;
   folderIcon?: string;
   draftBody?: unknown | (() => unknown);
+  /** Open `path` in a window. Resolving `false` reports that no window
+   *  opened (restoreDrafts then does not count it). */
   open: (path: string) => unknown;
   exporter?: ExporterCfg;
   extraMenuItems?: (win: DocWin) => MenuItem[];
@@ -542,7 +545,8 @@ export function isDraftPath(documentCfg: DocumentCfg, path: string | null): path
 }
 
 // Open every persisted draft for this app as its own window. Returns the
-// number of drafts opened (0 if the drafts dir doesn't exist or is empty).
+// number of drafts whose window actually opened (0 if the drafts dir doesn't
+// exist or is empty, or every open failed or resolved `false`).
 // Used by app show() at cold launch — the app then only createDraft's if
 // the return value is 0.
 // A draft that survived a tab/system restart wasn't necessarily
@@ -572,7 +576,7 @@ export async function restoreDrafts(documentCfg: DocumentCfg) {
     return 0;
   }
   const defaultBody = defaultDraftBody(documentCfg);
-  let opened = 0;
+  const paths: string[] = [];
   for (const e of entries) {
     if (e.type === "folder") continue;
     const path = `${dir}/${e.name}`;
@@ -588,10 +592,12 @@ export async function restoreDrafts(documentCfg: DocumentCfg) {
       // delete" which matches today's behavior.
       console.warn("[document] restoreDrafts read failed:", err);
     }
-    documentCfg.open(path);
-    opened++;
+    paths.push(path);
   }
-  return opened;
+  // Await the opens and count only the ones that mounted a window: a draft the
+  // app could not load (its open resolves `false`) must not stop the caller
+  // from creating a fresh draft.
+  return openEach(paths, documentCfg.open);
 }
 
 // Wire the draft-close prompt + delete action onto a yore-window. When the

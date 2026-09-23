@@ -217,7 +217,7 @@ shortcut, separator via `-`); Menu Editor dialog with the VB6 list + ←→↑�
 indent/reorder, Next/Insert/Delete; live menubar on the design form (click an
 item → its `Click` handler); run time renders a `Toolbar` of `MenuButton`s;
 `Name_Click` events; `checked`/`enabled`/`visible` settable from code;
-`PopupMenu(menu)` via `openContextMenu`. `WindowList` dropped with MDI. `HelpContextID` with F17. **Omitted:** `NegotiatePosition`.
+`PopupMenu(menu)` via `openContextMenu`. `WindowList` dropped with MDI. `HelpContextID` dropped with the F17 trim. **Omitted:** `NegotiatePosition`.
 
 ## 10. Library surface for handlers
 

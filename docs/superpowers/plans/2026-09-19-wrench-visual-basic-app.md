@@ -140,7 +140,7 @@ is scheduled below and detailed in the parity checklist.
 | Print | **F13** |
 | Data binding, OLE container | **F16** |
 | ActiveX → UserControls + control packs | **F15** |
-| Flat/3D Appearance, RightToLeft, Help context ids, Drag* | **F17** fidelity pass. ScaleMode/twips and `Link*` dropped 2026-09-23 |
+| Drag and drop (`Drag*` + Filer file drops) | **F17**. Appearance, RightToLeft, help files, ScaleMode/twips, and `Link*` dropped 2026-09-23 |
 | Collaboration (YoreLink) | **F19** |
 | Slide handles / Burst panels onto the new widgets | roadmap **I8** (Burst), **I14** (Slide) |
 

@@ -95,7 +95,7 @@ each one has to invent.
 | F4 Code + Run | `prelude`, `runtime`, Object/Procedure dropdowns | I1, I10, W1 |
 | F5 Depth + tools | events/methods, `MsgBox.show`, Watches | I1, I2, I3, I4 |
 | F6 Menus · F7 Projects · F8 Containers + graphics · F10 Make App (F9 removed) | as planned | I11 for run-mode layout |
-| F11 Control arrays · F12 Groups/References/Components/Add-Ins · F15 UserControls · F16 Data + OLE · F17 Fidelity · F19 Collaboration | as planned | — |
+| F11 Control arrays · F12 Groups/References/Components/Add-Ins · F15 UserControls · F16 Data + OLE · F17 Drag and drop · F19 Collaboration | as planned | — |
 | F13 Print | `PrintForm`, `Printer` | I15 |
 | F14 MDI | **dropped** (Eric, 2026-09-22) | — |
 | F18 Debugger | Debug menu, Locals, Call Stack | W2 (+W1) |

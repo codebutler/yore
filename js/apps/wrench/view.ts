@@ -2,7 +2,7 @@
 // and a Format toolbar (no menubar — the window's titlebar document menu is
 // Wrench's only menu), a DockLayout with the Toolbox and Outline (left), the
 // Project Explorer and Properties (right) and the
-// Output / Immediate / Watches / Object Browser group (bottom) around a
+// Output / Immediate / Watches / Locals / Call Stack group (bottom) around a
 // DocumentTabs well: a `Form1 [Design]` tab per open form (a DesignSurface
 // hosting REAL retained control widgets under its capture layer, framed, on
 // an Artboard), a `[Code]` tab per open form or module (code-view.ts), and a
@@ -95,6 +95,7 @@ import {
   type CodeView,
 } from "./code-view.ts";
 import { FORM_OBJECT, outline as outlineOf } from "./code-model.ts";
+import type { CodeUnit } from "./code-nav.ts";
 import { completionSymbols } from "./prelude.ts";
 import { parseTabId, type ProjectStore } from "./project-store.ts";
 import type { RunOutput, RunPause, RunState } from "./runtime.ts";
@@ -106,15 +107,15 @@ import type {
 } from "../../wren/index.ts";
 import { firstUserFrame, type BreakpointMap, type BreakpointStore } from "./debug-model.ts";
 import { buildCallStackPanel, buildLocalsPanel, openQuickWatch } from "./debug-view.ts";
-import { buildObjectBrowser } from "./object-browser.ts";
 import type { PrintWhat } from "./print-model.ts";
 import { printJob } from "./print-view.ts";
 import { tabOrder } from "./form-model.ts";
 import { absoluteRect, hitItem } from "../../../sdk/gui/design-surface-geom.ts";
-import type { BrowserLibrary } from "./object-model.ts";
 
 export interface WrenchViewOpts {
   onHelp: () => void;
+  /** Help at one page (a code hover's Open in Help). */
+  onHelpTopic: (topic: string) => void;
   /** A property value was refused (a bad name, a bad colour); show why. */
   onRejected: (message: string) => void;
   /** A Path row's "…": open the file picker; null when cancelled. */
@@ -141,8 +142,6 @@ export interface WrenchViewOpts {
   onRestart: () => void;
   /** Stdlib + scriptable-app completion symbols, loaded once. */
   libraryScope: ReadSignal<readonly CodeEditorCompletionSymbol[]>;
-  /** The Object Browser's libraries (this project, Wrench, Wren, apps). */
-  browserLibraries: ReadSignal<readonly BrowserLibrary[]>;
   /** The Immediate window's command line: one line of Wren. */
   onImmediate: (line: string) => void;
   /** Watches changed (added or removed): re-evaluate them. */
@@ -240,7 +239,6 @@ const WRENCH_DEFAULT_LAYOUT = [
   "watches",
   "locals",
   "callstack",
-  "browser",
 ].reduce(
   (layout, panel) => closePanel(layout, panel),
   dockLayout(
@@ -250,10 +248,7 @@ const WRENCH_DEFAULT_LAYOUT = [
         dockSplit("y", [dockTabs(["toolbox"]), dockTabs(["outline"])], [1, 1]),
         dockSplit(
           "y",
-          [
-            dockCenter(),
-            dockTabs(["output", "immediate", "watches", "locals", "callstack", "browser"]),
-          ],
+          [dockCenter(), dockTabs(["output", "immediate", "watches", "locals", "callstack"])],
           // A center split: the center flexes (1) and the bottom group is px.
           [1, 200],
         ),
@@ -343,7 +338,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   cx.action("add-form", () => void project.addForm());
   cx.action("add-module", () => void project.addModule());
   cx.action("project-explorer", () => void dock.show("explorer").activatePanel("explorer"));
-  cx.action("object-browser", () => void dock.show("browser").activatePanel("browser"));
+  // F12: the member or class the caret is on, in the project's own code.
+  cx.action("go-to-definition", () => void codeCaret()?.view.goToDefinition());
   cx.action("tab-order", () => tabOrderMode.set(!tabOrderMode.get()));
 
   // ── Debugger (F18) ──────────────────────────────────────────────────────
@@ -648,7 +644,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       );
     }),
   );
-  const outline = new Box().flexCol().grow().minH(0).child(outlineTree);
 
   // ── Designers: one per open form tab — a DesignSurface over real, inert
   // control widgets, bound to THAT form's store (its selection, tool and
@@ -856,7 +851,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       breakpoints: computed(() => bp.lines.get().get(unit) ?? []),
       toggle: (line) => bp.toggle(unit, line),
       set: (lines) => bp.set(unit, lines),
-      shift: (after, delta) => bp.shift(unit, after, delta),
       executionLine: computed(() => {
         const pause = opts.pause.get();
         return pause && pause.unit === unit ? pause.line : null;
@@ -884,6 +878,14 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       debug: codeDebug(id),
     };
   }
+  /** Every form's and module's code, for hover docs and Go to Definition. */
+  const codeUnits = computed((): readonly CodeUnit[] => {
+    const p = project.project.get();
+    return [
+      ...p.forms.map((f) => ({ id: f.id, className: f.doc.form.name, source: f.doc.code })),
+      ...p.modules.map((m) => ({ id: m.id, className: m.name, source: m.code })),
+    ];
+  });
   function buildCode(unit: string): CodeView {
     const form = project.storeOf(unit);
     const code = buildCodeView(form ? formSource(form, unit) : moduleSource(unit), {
@@ -891,6 +893,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       window,
       onShow: () => project.openCode(unit),
       pickText: opts.pickText,
+      unit,
+      units: codeUnits,
+      goTo: (target) => openCode(target.unit)?.reveal({ line: target.line, col: target.col }),
+      openHelp: opts.onHelpTopic,
     });
     effect(() => code.setDiagnostics(unitDiagnostics.get().get(unit) ?? []));
     codeViews.set(unit, code);
@@ -924,6 +930,91 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const activeTabInfo = computed(() => parseTabId(project.activeTab.get() ?? ""));
   /** The unit the well is showing (a form or module id), if any. */
   const activeUnit = () => activeTabInfo.get()?.unit ?? null;
+
+  // In front of a Code tab the Outline lists that file's classes and
+  // members instead (code-model's outline): a click puts the caret on the
+  // member, a double-click or Enter goes there. The row the caret is in is
+  // the selected one.
+  const codeOutlineUnit = computed(() => {
+    const tab = activeTabInfo.get();
+    return tab?.kind === "code" ? tab.unit : null;
+  });
+  const codeOutline = computed(() => {
+    const unit = codeOutlineUnit.get();
+    if (!unit) return null;
+    const source = project.storeOf(unit)?.code.get() ?? project.moduleCode(unit).get();
+    const rows = new Map<string, number>();
+    const nodes = outlineOf(source).classes.map(
+      (cls): TreeNode => ({
+        id: `c:${cls.name}:${cls.startLine}`,
+        label: cls.name,
+        icon: "script",
+        children: cls.members.map((m) => {
+          const id = `m:${cls.name}:${m.signature}:${m.startLine}`;
+          rows.set(id, m.startLine);
+          return {
+            id,
+            label: m.kind === "static" ? `static ${m.signature}` : m.signature,
+            icon: m.kind === "getter" || m.kind === "setter" ? "settings-cog" : "zap",
+          };
+        }),
+      }),
+    );
+    for (const node of nodes) rows.set(node.id, Number(node.id.split(":").pop()));
+    return { unit, nodes, rows };
+  });
+  const codeOutlineTree = new Tree()
+    .ariaLabel("Code Outline")
+    .onSelect((id) => {
+      const o = codeOutline.get();
+      const line = o?.rows.get(id);
+      if (o && line) codeViews.get(o.unit)?.reveal({ line, col: 1 }, false);
+    })
+    .onActivate((id) => {
+      const o = codeOutline.get();
+      const line = o?.rows.get(id);
+      if (o && line) openCode(o.unit)?.reveal({ line, col: 1 });
+    });
+  codeOutlineTree.own(
+    effect(() => {
+      const o = codeOutline.get();
+      codeViewsChanged.get();
+      const caret = o ? (codeViews.get(o.unit)?.caretLine() ?? 0) : 0;
+      untrack(() => {
+        if (!o) return;
+        // The innermost row whose lines hold the caret.
+        let at: string | null = null;
+        const tree = outlineOf(
+          project.storeOf(o.unit)?.code.get() ?? project.moduleCode(o.unit).get(),
+        );
+        for (const cls of tree.classes) {
+          if (caret < cls.startLine || caret > cls.endLine) continue;
+          at = `c:${cls.name}:${cls.startLine}`;
+          const m = cls.members.find((x) => caret >= x.startLine && caret <= x.endLine);
+          if (m) at = `m:${cls.name}:${m.signature}:${m.startLine}`;
+        }
+        codeOutlineTree
+          .nodes(o.nodes)
+          .expanded(o.nodes.map((n) => n.id))
+          .value(at);
+      });
+    }),
+  );
+  const inCode = computed(() => codeOutlineUnit.get() !== null);
+  const outline = new Box()
+    .flexCol()
+    .grow()
+    .minH(0)
+    .children([
+      new Box()
+        .flexCol()
+        .grow()
+        .minH(0)
+        .bindVisible(computed(() => !inCode.get()))
+        .bindInert(locked)
+        .child(outlineTree),
+      new Box().flexCol().grow().minH(0).bindVisible(inCode).child(codeOutlineTree),
+    ]);
   // The window's history: the Code tab in front has its editor's (named
   // typing steps, or the session's per-peer undo); otherwise the active
   // form's model history. The document menu, the History panel and the
@@ -1285,13 +1376,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       explorerTree,
     ]);
 
-  // ── Object Browser ────────────────────────────────────────────────────
-  // A double-click types into the code in front (or the active form's).
-  const browser = buildObjectBrowser(opts.browserLibraries, (text) => {
-    const unit = codeActive() ? activeUnit() : project.activeForm.get();
-    if (unit) openCode(unit)?.insert(text);
-  });
-
   // ── Locals + Call Stack. Built here, not in the panels' content factories:
   // DockLayout calls those from inside its own render, which would own (and
   // later dispose) their bindings. ──────────────────────────────────────
@@ -1371,13 +1455,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       icon: "blocks",
       minWidth: 200,
       content: () => callStackPanel,
-    })
-    .panel({
-      id: "browser",
-      title: "Object Browser",
-      icon: "library",
-      minWidth: 280,
-      content: () => browser.root.grow().minH(0),
     })
     .panel({
       id: "history",
@@ -1484,9 +1561,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       dock.isVisible("immediate"),
     ),
     tool("eye", "Watches", () => dock.toggle("watches")).bindActive(dock.isVisible("watches")),
-    tool("library", "Object Browser", () => dock.toggle("browser")).bindActive(
-      dock.isVisible("browser"),
-    ),
     new ToolbarSeparator(),
     tool("printer", "Print… (Ctrl/⌘+P)", () => cx.dispatch("print")),
     tool("gear", "Options", () => cx.dispatch("options")),
@@ -1571,7 +1645,18 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     if (!command) return;
     // The designer's keys belong to the designer; in the Code tab only the
     // IDE-wide ones (Run, views, undo) apply.
-    const global = ["run", "restart", "view-code", "view-object", "undo", "redo", "print"];
+    const global = [
+      "run",
+      "restart",
+      "view-code",
+      "view-object",
+      "undo",
+      "redo",
+      "print",
+      "go-to-definition",
+    ];
+    // F12 means something only in the code.
+    if (command.type === "go-to-definition" && !codeActive()) return;
     if (codeActive() && !global.includes(command.type) && !command.type.startsWith("debug-"))
       return;
     if (command.type === "type") {
@@ -1626,7 +1711,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     )
     .bindVisible(running);
   toolbox.bindInert(locked);
-  outline.bindInert(locked);
   const runBadge = new Label()
     .bindText(
       computed(() => {

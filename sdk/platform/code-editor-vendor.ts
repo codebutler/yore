@@ -1094,6 +1094,17 @@ export function createCodeEditor({
               if (!destroyed) hoverAt(clientX, clientY);
             }, 350);
           },
+          // A right-click outside the selection moves the caret there first,
+          // so a context menu acts on what was clicked (as VS Code does).
+          contextmenu: (event) => {
+            leaveHover();
+            const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
+            if (pos === null) return;
+            const inside = view.state.selection.ranges.some(
+              (r) => !r.empty && pos >= r.from && pos <= r.to,
+            );
+            if (!inside) view.dispatch({ selection: { anchor: pos } });
+          },
           mouseleave: () => leaveHover(),
           mousedown: (event) => {
             if (tipEl && event.target instanceof Node && tipEl.contains(event.target)) return;

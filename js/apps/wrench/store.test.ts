@@ -430,6 +430,15 @@ describe("wrenchKeyCommand", () => {
     expect(key("Cancel", { ctrl: true })).toBe("debug-break");
     expect(key("Pause", { ctrl: true })).toBe("debug-break");
     expect(key("F8", { alt: true })).toBeUndefined();
+    // VS / VS Code's steps, as extras beside VB's.
+    expect(key("F10")).toBe("debug-step-over");
+    expect(key("F11")).toBe("debug-step-into");
+    expect(key("F11", { shift: true })).toBe("debug-step-out");
+    expect(key("F10", { inText: true })).toBe("debug-step-over");
+    expect(key("F11", { ctrl: true })).toBeUndefined();
+    expect(key("F12")).toBe("go-to-definition");
+    expect(key("F12", { inText: true })).toBe("go-to-definition");
+    expect(key("F12", { shift: true })).toBeUndefined();
   });
 
   test("Ctrl/⌘+P is Print…, even while typing", () => {
@@ -497,7 +506,7 @@ describe("wrenchKeyCommand", () => {
     expect(wrenchKeyCommand({ ...base, key: "a", meta: true, inLocalControl: true })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: "G", alt: true })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: " " })).toBeNull();
-    expect(wrenchKeyCommand({ ...base, key: "F10" })).toBeNull();
+    expect(wrenchKeyCommand({ ...base, key: "F10", ctrl: true })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: "q", meta: true })).toBeNull();
   });
 });

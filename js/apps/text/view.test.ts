@@ -60,6 +60,8 @@ test("Text retains its editor, sandboxed preview, status, and collaboration chro
     executionLine: null,
     dataTips: false,
     dataTip: null,
+    // …and never folds: no fold gutter.
+    foldRanges: null,
     collaboration: null,
   });
   expect(preview?.state.content.webSandbox).toBe("");

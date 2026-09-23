@@ -83,7 +83,14 @@ test("a fold runs from the end of its first line to its last line", () => {
   expect(foldRangeAt(doc, [{ from: 5, to: 5 }], 5)).toBeNull();
   expect(foldRangeAt(doc, [{ from: 2, to: 4 }], 3)).toBeNull();
   // The longest region starting on a line wins; past-the-end clamps.
-  const all = foldRangeAt(doc, [{ from: 1, to: 4 }, { from: 1, to: 99 }], 1)!;
+  const all = foldRangeAt(
+    doc,
+    [
+      { from: 1, to: 4 },
+      { from: 1, to: 99 },
+    ],
+    1,
+  )!;
   expect(doc.sliceString(all.to, all.to + 1)).toBe("}");
   expect(all.to).toBe(doc.length - 1);
 });

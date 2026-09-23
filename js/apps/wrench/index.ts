@@ -46,7 +46,6 @@ import { createWrenChecker } from "../../wren/compile-check.ts";
 import { createLiveDiagnostics } from "../../wren/diagnostics.ts";
 import { buildCompletionScope, type AppsRegistry } from "../../scripting/dictionary-model.ts";
 import { scriptClassFor } from "../../scripting/dictionary.ts";
-import { browserLibraries } from "./object-model.ts";
 import { CONTROL_TYPES } from "./controls/registry.ts";
 import { preludeSource } from "./prelude.ts";
 import {
@@ -258,7 +257,7 @@ export function create() {
     return (stdlibSource ||= import("../../wren/stdlib.ts").then((m) => m.loadStdlibSource()));
   }
   // The scripting system's per-app classes (Text, Mail…): a control may not
-  // take one's name, and the Object Browser files them under Apps.
+  // take one's name.
   const appClasses: ReadonlySet<string> = new Set(
     Object.keys(APPS).flatMap((id) => {
       if (!(APPS as AppsRegistry)[id]?.verbs) return [];
@@ -609,18 +608,6 @@ export function create() {
         if (entry) void applyCode(entry, true);
       },
       libraryScope,
-      browserLibraries: computed(() =>
-        browserLibraries(
-          {
-            title: title.get(),
-            forms: store.project
-              .get()
-              .forms.map((f) => ({ name: f.doc.form.name, controls: f.doc.controls })),
-          },
-          libraryScope.get(),
-          appClasses,
-        ),
-      ),
       projectTitle: title,
       onProjectProperties: () => {
         const entry = entryOf();
@@ -694,6 +681,7 @@ export function create() {
         if (entry) void restart(entry);
       },
       onHelp: () => void openHelp(),
+      onHelpTopic: (topic) => void openHelp(topic),
       onRejected: (message) => void alertDialog(message, { title: "Wrench" }),
       pickPath: (_key, current) => pickPicture(current, winOf()),
       onOptions: () => {
@@ -850,11 +838,12 @@ export function create() {
     storage.set(SETTINGS_KEY, JSON.stringify(next));
   }
 
-  async function openHelp(): Promise<void> {
+  /** Wrench's help page, or one page of the Help ▸ Wren references. */
+  async function openHelp(topic?: string): Promise<void> {
     const help = (await loadAppModule("help")) as {
-      show?: (opts: { app: string }) => Promise<void>;
+      show?: (opts: { app?: string; topic?: string }) => Promise<void>;
     } | null;
-    await help?.show?.({ app: "wrench" });
+    await help?.show?.(topic ? { topic } : { app: "wrench" });
   }
 
   /** Project Properties — a sheet on the IDE window; OK applies it. */

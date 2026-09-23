@@ -377,6 +377,7 @@ export type WrenchKeyCommand =
   | { type: "bring-front" }
   | { type: "send-back" }
   | { type: "print" }
+  | { type: "go-to-definition" }
   | { type: DebugCommand }
   | ({ type: "nudge" } & NudgeKey)
   /** A printable key with nothing focused that wants it: type-to-edit. */
@@ -397,7 +398,11 @@ export type DebugCommand =
 /** VB6's debugging keys: F8 Step Into, Shift+F8 Step Over, Ctrl+Shift+F8
  *  Step Out, Ctrl+F8 Run To Cursor, F9 Toggle Breakpoint, Ctrl+Shift+F9
  *  Clear All Breakpoints, Ctrl+F9 Set Next Statement, Shift+F9 Quick Watch,
- *  Ctrl+Break Break. They work from anywhere, the code editor included. */
+ *  Ctrl+Break Break. They work from anywhere, the code editor included.
+ *  VS / VS Code's steps work too — F10 Step Over, F11 Step Into, Shift+F11
+ *  Step Out — but only as extras: F11 is the browser's full-screen key and
+ *  F10/F11 are macOS system keys, so they may never arrive, and the menus
+ *  and tooltips name the F8 keys. */
 function debugKey(event: WrenchKey): DebugCommand | null {
   if (event.alt || event.meta) return null;
   const { ctrl, shift } = event;
@@ -408,6 +413,8 @@ function debugKey(event: WrenchKey): DebugCommand | null {
     if (ctrl) return "debug-run-to-cursor";
     return shift ? "debug-step-over" : "debug-step-into";
   }
+  if (!ctrl && event.key === "F10" && !shift) return "debug-step-over";
+  if (!ctrl && event.key === "F11") return shift ? "debug-step-out" : "debug-step-into";
   if (event.key === "F9") {
     if (ctrl && shift) return "debug-clear-breakpoints";
     if (ctrl) return "debug-set-next";
@@ -434,8 +441,9 @@ export function wrenchKeyCommand(event: WrenchKey): WrenchKeyCommand | null {
   if (!event.ctrl && !event.meta && !event.alt) {
     if (event.key === "F5") return { type: event.shift ? "restart" : "run" };
     if (event.key === "F7") return { type: event.shift ? "view-object" : "view-code" };
-    // (VB6's F2 Object Browser is not bound: F2 is the desktop's own Run…
-    // shortcut, and an app must not take a system key.)
+    // F12 Go to Definition (VS / VS Code; VB6 had Shift+F2, and F2 is the
+    // desktop's).
+    if (event.key === "F12" && !event.shift) return { type: "go-to-definition" };
   }
   const debug = debugKey(event);
   if (debug) return { type: debug };

@@ -10,6 +10,7 @@ import { createTestVM, type TestVM } from "../wren/test-vm.ts";
 import { stub } from "../wren/bindings/define.ts";
 import { wrenLiteral } from "../wren/bindings/dispatch.ts";
 import { VFS } from "../wren/stdlib/vfs.ts";
+import { Clipboard } from "../wren/stdlib/clipboard.ts";
 import { Dialog } from "../wren/stdlib/dialog.ts";
 import { dateHost } from "../wren/stdlib/date.host.ts";
 import { createTimers } from "../wren/stdlib/timer.host.ts";
@@ -55,6 +56,8 @@ export interface TestRun {
   readonly vm: TestVM;
   /** Every Dialog's message ("? message" for a prompt), in order. */
   readonly messages: string[];
+  /** What Clipboard.write put on the clipboard (Clipboard.read reads it). */
+  readonly clipboard: { text: string };
   /** Form method calls that reached the host ([form id, name, args]). */
   readonly calls: unknown[][];
   /** Documents Printer.print sent. */
@@ -167,6 +170,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   const titles = new Map(p.forms.map((f) => [f.id, f.doc.form.text]));
   const messages: string[] = [];
   const answers = [...(opts.answers ?? [])];
+  const clipboard = { text: "" };
   const files = opts.files ?? new Map<string, string>();
   const pending: (ModalEvent | (() => void))[] = [];
   const calls: unknown[][] = [];
@@ -443,6 +447,10 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
             return { path, id: "v_1" };
           },
         }),
+        stub(Clipboard, {
+          read: () => clipboard.text,
+          write: ({ text }) => void (clipboard.text = text),
+        }),
         stub(Dialog, {
           alert: ({ message }) => void messages.push(message),
           confirm: ({ message }) => {
@@ -532,6 +540,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   return {
     vm,
     messages,
+    clipboard,
     calls,
     drags,
     printed,

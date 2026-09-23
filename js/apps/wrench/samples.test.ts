@@ -33,6 +33,7 @@ test("every sample parses, and its prelude and code compile", async () => {
   expect(files.sort()).toEqual([
     "address-book.wrench",
     "analog-clock.wrench",
+    "bill-splitter.wrench",
     "countdown.wrench",
     "drag-and-drop.wrench",
     "hello.wrench",
@@ -62,6 +63,88 @@ describe("Hello", () => {
     await sample.fire("HelloButton", "Click");
     expect(sample.get("Greeting", "text")).toBe("Hello, Ada!");
     expect(sample.messages).toEqual(["Hello, Ada!"]);
+    sample.vm.dispose();
+  });
+});
+
+describe("Bill Splitter", () => {
+  test("people, items, tax and tip; totals add up; save, new, open, copy", async () => {
+    const files = new Map<string, string>();
+    const PATH = "/Home/Documents/Dinner.json";
+    const sample = await run(loadProject("bill-splitter.wrench"), {
+      files,
+      answers: [PATH, "New Bill", PATH],
+    });
+    const totals = () => String(sample.get("Totals", "items")).split("\n");
+    const cents = (row: string) => Math.round(Number(row.replace(/^.*\$/, "")) * 100);
+    const grand = () => cents(String(sample.get("Summary", "text")));
+    // The example dinner: three people, three items, 8.875% tax, 18% tip.
+    expect(totals()).toEqual(["Ada: $30.45", "Grace: $30.45", "Linus: $24.74"]);
+    expect(sample.get("Summary", "text")).toBe(
+      "Items $67.50  ·  Tax $5.99  ·  Tip $12.15  ·  Total $85.64",
+    );
+    expect(totals().reduce((a, r) => a + cents(r), 0)).toBe(grand());
+
+    // Enter in the name box adds a person, and preventDefault keeps the
+    // Enter out of the text (the held key's serial is reported).
+    sample.type("PersonName", "text", "Katherine");
+    await sample.fire("PersonName", "KeyDown", { key: "Enter", serial: 41 });
+    expect(sample.prevented).toEqual([41]);
+    expect(totals()).toHaveLength(4);
+    expect(sample.get("PersonName", "text")).toBe("");
+
+    // A shared cake, then a fixed split that doesn't add up is refused.
+    sample.type("ItemName", "text", "Cake");
+    sample.type("ItemAmount", "text", "12");
+    await sample.fire("AddItemButton", "Click");
+    expect(String(sample.get("Items", "items")).split("\n").at(-1)).toBe(
+      "Cake — $12.00 — everyone",
+    );
+    sample.type("ItemName", "text", "Cab");
+    sample.type("ItemAmount", "text", "20");
+    sample.type("SplitMode", "selectedIndex", 3);
+    await sample.fire("SplitMode", "Change");
+    expect(sample.get("SplitParts", "enabled")).toBe(true);
+    sample.type("SplitParts", "text", "5, 5, 5, 4");
+    await sample.fire("AddItemButton", "Click");
+    expect(sample.get("Status", "text")).toBe(
+      "Fixed amounts for Cab add up to $19.00, not $20.00.",
+    );
+    sample.type("SplitParts", "text", "5, 5, 5, 5");
+    await sample.fire("AddItemButton", "Click");
+    expect(sample.get("Status", "text")).toBe("");
+
+    // 20% after tax: one shared handler hears the radio and the check box.
+    sample.type("Tip18", "value", false);
+    sample.type("Tip20", "value", true);
+    await sample.fire("Tip20", "Click");
+    sample.type("TipAfterTax", "value", true);
+    await sample.fire("TipAfterTax", "Click");
+    expect(String(sample.get("Summary", "text"))).toContain("Items $99.50");
+    // 20% of 99.50 + 8.83 tax = 21.666 → $21.67.
+    expect(String(sample.get("Summary", "text"))).toContain("Tip $21.67");
+    expect(totals().reduce((a, r) => a + cents(r), 0)).toBe(grand());
+
+    // Copy, save, start over, open it again.
+    await sample.fire("CopyButton", "Click");
+    expect(sample.clipboard.text.split("\n").at(-1)).toBe(
+      `Total ${String(sample.get("Summary", "text")).replace(/^.*Total /, "")}`,
+    );
+    const before = totals();
+    await sample.fire("SaveButton", "Click");
+    expect(JSON.parse(files.get(PATH)!).people).toEqual(["Ada", "Grace", "Linus", "Katherine"]);
+    await sample.fire("NewButton", "Click");
+    expect(sample.get("Totals", "items")).toBe("");
+    expect(sample.get("Status", "text")).toBe("Add the people who are paying.");
+    await sample.fire("OpenButton", "Click");
+    expect(totals()).toEqual(before);
+    expect(sample.get("Tip20", "value")).toBe(true);
+    expect(sample.get("TipAfterTax", "value")).toBe(true);
+    expect(sample.get("Status", "text")).toBe(`Opened ${PATH}.`);
+    expect(sample.messages).toContain(
+      "Start a new bill? This one is not kept unless you saved it.",
+    );
+    expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
   });
 });

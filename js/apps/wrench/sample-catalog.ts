@@ -19,6 +19,13 @@ export const SAMPLES: readonly SampleEntry[] = [
     icon: "message",
   },
   {
+    file: "bill-splitter.wrench",
+    title: "Bill Splitter",
+    description:
+      "Who owes what: people, shared and uneven items, tax and tip, split to the cent in a Bill module; Rows and Columns, Dialog.saveFile/openFile and the clipboard.",
+    icon: "calculator",
+  },
+  {
     file: "stopwatch.wrench",
     title: "Stopwatch",
     description: "Timer.every ticks a display; Start/Stop and Reset buttons, with access keys.",

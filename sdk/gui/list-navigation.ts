@@ -18,7 +18,8 @@ export interface ListNavigationSample {
 }
 
 /** Whether the key is a plain press this policy owns. A chord belongs to the
- *  window's shortcuts, and Shift+arrow is left for a future range selection. */
+ *  window's shortcuts. A multi-select list reads Shift (extend the range) and
+ *  Ctrl/Cmd (move focus only) itself, then asks here with them stripped. */
 export function listNavigationKey(sample: ListNavigationSample): ListNavigationKey | null {
   const { shift, alt, ctrl, meta } = sample.modifiers;
   if (shift || alt || ctrl || meta) return null;

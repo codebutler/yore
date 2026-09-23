@@ -576,12 +576,38 @@ describe("Outline panel", () => {
 
   test("placeInStack is one step and keeps tabIndex", () => {
     const store = three();
-    expect(store.placeInStack("c_c", 0)).toBe(true);
+    expect(store.placeInStack(["c_c"], 0)).toBe(true);
     expect(store.doc.get().controls.map((c) => c.id)).toEqual(["c_c", "c_a", "c_b"]);
     expect(store.doc.get().controls.map((c) => c.tabIndex)).toEqual([2, 0, 1]);
-    expect(store.placeInStack("c_c", 0)).toBe(false);
+    expect(store.placeInStack(["c_c"], 0)).toBe(false);
     store.history.undo();
     expect(store.doc.get().controls.map((c) => c.id)).toEqual(["c_a", "c_b", "c_c"]);
+  });
+
+  test("placeInStack moves a block as one step, keeping its order", () => {
+    const store = three();
+    // The Outline hands its block in tree order; the index counts the rest.
+    expect(store.placeInStack(["c_a", "c_b"], 1)).toBe(true);
+    expect(store.doc.get().controls.map((c) => c.id)).toEqual(["c_c", "c_a", "c_b"]);
+    store.history.undo();
+    expect(store.doc.get().controls.map((c) => c.id)).toEqual(["c_a", "c_b", "c_c"]);
+    expect(store.history.canUndo()).toBe(false);
+  });
+
+  test("selectOutline keeps the form apart from controls", () => {
+    const store = three();
+    store.selectOutline(["c_b", "c_a"], "c_a");
+    // Picking order survives (Format's reference is the first).
+    expect(store.selectionOrder.get()).toEqual(["c_b", "c_a"]);
+    // A range that swept the form row drops it.
+    store.selectOutline(["", "c_a", "c_b"], "c_b");
+    expect(store.selection.get()).toEqual(["c_a", "c_b"]);
+    // Acting on the form row selects it alone.
+    store.selectOutline(["c_a", "c_b", ""], "");
+    expect(store.selection.get()).toEqual([]);
+    expect(store.selectedObject.get()).toBe("");
+    store.selectOutline(["c_a", "gone"], "c_a");
+    expect(store.selection.get()).toEqual(["c_a"]);
   });
 
   test("lock and hide reach the design items; select all skips hidden controls", () => {
@@ -610,7 +636,7 @@ describe("Outline panel", () => {
     store.running.set(true);
     const before = store.doc.get();
     expect(store.renameObject("c_a", "Go")).toMatch(/running/);
-    expect(store.placeInStack("c_a", 2)).toBe(false);
+    expect(store.placeInStack(["c_a"], 2)).toBe(false);
     expect(store.setDesignFlag("c_a", "hidden", true)).toBe(false);
     store.selection.set(["c_a"]);
     store.bringToFront();

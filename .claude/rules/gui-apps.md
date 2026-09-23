@@ -414,11 +414,31 @@ unwound into stores — the audit that closed it is the reference for what
   needs no undo); `renamable: false` opts a node out. `TreeNode.toggles` are
   closed on/off row buttons (`{ id, icon, offIcon?, label, on }` →
   `onRowToggle(id, toggle, on)`, which never selects the row); `muted` dims a
-  row. `sortable(accept)` + `onReorder({ id, parent, index })` drags a row
-  between its siblings (an insertion line; the lower half of an open branch
-  lands as its first child) — distinct from `dnd()`/`onMove`, which drops
-  INTO a branch. Driving `nodes()`/`value()` from an app `effect` is fine:
-  rows build under their own root. Wrench's Outline is the consumer),
+  row. `sortable(accept)` + `onReorder({ id, ids, parent, index })` drags a
+  row between its siblings (an insertion line; the lower half of an open
+  branch lands as its first child; `index` counts the siblings once every
+  moving row is out) — distinct from `dnd()`/`onMove`, which drops INTO a
+  branch. **Multi-select is opt-in** (`multiSelect()`; single-select stays
+  the default and ignores modifiers): the selection is the APP's — show it
+  with `values(ids)`/`bindValues(signal)`, take proposals from
+  `onSelectionChange({ values, focus, anchor })` (`onSelect` is not
+  reported). Click selects one, Ctrl/Cmd-click toggles, Shift-click takes
+  the VISIBLE range from the anchor (Ctrl/Cmd+Shift adds it),
+  Shift+arrows/Home/End/PageUp/PageDown extend, Ctrl/Cmd+arrows move the
+  focus row alone, Space toggles; Enter is left to `onKeys`/the window.
+  `values` keeps picking order (kept rows first, new ones appended, a range
+  from the anchor), so a "first picked is the reference" model works. The
+  focus row carries the dashed ring (not the tree), selected rows the
+  `.selected` wash, the tree `aria-multiselectable`. A sortable drag of a
+  selected row moves its selected SIBLINGS as one block (`ids`, tree order);
+  selected rows under other parents stay put. `localStorage
+  ["yore.tree.selectDebug"]="1"` traces a selection from the values through
+  the rows to the renderer's `aria-selected` write. Driving `nodes()`/
+  `value()`/`values()` from an app `effect` is fine: rows build under their
+  own root, and the kernel re-snapshots a queued child list at flush, so the
+  row states written after re-parenting are what paints. Wrench's Outline is
+  the consumer — multi-select, mirrored with the designer, block drag =
+  `placeInStack(ids, index)`),
   `Toolbar`/`ToolButton` (+ `.icon()`), `StatusToggle` (statusbar icon
   toggle), `Spacer`, `Tabs`, `TabbedPane` (a `Tabs` strip built from a spec
   array — trailing per-tab widget for badges — plus `.pane(value, widget)`,

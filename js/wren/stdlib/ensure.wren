@@ -39,12 +39,14 @@ class Ensure {
     if (!(v is Num) || !v.isInteger) argumentError("Expected integer (Num) argument for '%(name)'")
   }
 
+  // "Positive" is strictly greater than zero; `!(v > 0)` also turns away
+  // nan, which compares false with everything.
   static positiveNum(v, name) {
-    if (!(v is Num) || v < 0) argumentError("Expected positive 'Num' argument for '%(name)'")
+    if (!(v is Num) || !(v > 0)) argumentError("Expected positive 'Num' argument for '%(name)'")
   }
 
   static positiveInt(v, name) {
-    if (!(v is Num) || !v.isInteger || v < 0) argumentError("Expected positive integer (Num) argument for '%(name)'")
+    if (!(v is Num) || !v.isInteger || !(v > 0)) argumentError("Expected positive integer (Num) argument for '%(name)'")
   }
 
   static fn(v, arity, name) {

@@ -106,9 +106,9 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     expect(errs.slice(1)).toEqual([
       { type: 2, module: "stdlib", line: 480, message: "raise()" },
       { type: 2, module: "stdlib", line: 491, message: "argumentError(_)" },
-      { type: 2, module: "stdlib", line: 516, message: "type(_,_,_)" },
+      { type: 2, module: "stdlib", line: 518, message: "type(_,_,_)" },
       { type: 2, module: "stdlib", line: 495, message: "num(_,_)" },
-      { type: 2, module: "stdlib", line: 665, message: "sleep(_)" },
+      { type: 2, module: "stdlib", line: 667, message: "sleep(_)" },
       { type: 2, module: "main", line: 1, message: "(script)" },
     ]);
     vm.dispose();

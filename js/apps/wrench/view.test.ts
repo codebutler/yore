@@ -55,6 +55,7 @@ function setup() {
   const store = project.storeOf("f_1")!;
   const view = buildWrenchView(window, project, {
     onHelp: () => calls.push("help"),
+    onNewProject: () => calls.push("new-project"),
     onRejected: (message) => calls.push(`rejected:${message}`),
     promptHandlerName: async () => null,
     pickPath: async () => null,
@@ -571,11 +572,11 @@ test("document undo follows the Code tab instead of the form history", () => {
   s.view.dispose();
 });
 
-test("Run, End and Restart lead the first toolbar; a live Run locks the designer", () => {
+test("New Project, then Run, End and Restart lead the first toolbar; a live Run locks the designer", () => {
   const s = setup();
   const buttons = descendants(s.view.root).filter((n) => n.kind === "button");
   const tips = buttons.map((n) => n.state.content.tooltip).filter(Boolean);
-  expect(tips.slice(0, 3)).toEqual(["Start (F5)", "End", "Restart (Shift+F5)"]);
+  expect(tips.slice(0, 4)).toEqual(["New Project…", "Start (F5)", "End", "Restart (Shift+F5)"]);
   const button = (tip: string) => buttons.find((n) => n.state.content.tooltip === tip)!;
   expect(button("Start (F5)").state.control.enabled).not.toBe(false);
   expect(button("End").state.control.enabled).toBe(false);

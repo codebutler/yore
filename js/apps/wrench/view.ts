@@ -117,6 +117,8 @@ import { absoluteRect, hitItem } from "../../../sdk/gui/design-surface-geom.ts";
 
 export interface WrenchViewOpts {
   onHelp: () => void;
+  /** New Project… (the dialog lives in index.ts). */
+  onNewProject: () => void;
   /** Help at a class's page (a code hover's Open in Help). */
   onHelpClass: (className: string) => void;
   /** A property value was refused (a bad name, a bad colour); show why. */
@@ -1610,13 +1612,16 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .minW(0)
     .minH(0);
 
-  // ── Toolbars — direct buttons, no dropdowns. Document verbs (New, Open,
-  // Save As, Revert…) live in the titlebar's document menu. ────────────────
+  // ── Toolbars — direct buttons, no dropdowns. Document verbs (Open, Save
+  // As, Revert…) live in the titlebar's document menu; New Project leads the
+  // toolbar too, as VB6's Standard toolbar did. ──────────────────────────
   const tool = (icon: string, tip: string, run: () => void) =>
     new ToolButton().icon(icon).tooltip(tip).ariaLabel(tip).onClick(run);
   const noSelection = computed(() => store.selected.get().length === 0);
   const toolbar = new Toolbar().flexNone().children([
-    // Run first (VB6's Standard toolbar puts Start/End/Restart up front).
+    tool("plus-box", "New Project…", () => opts.onNewProject()),
+    new ToolbarSeparator(),
+    // Then Run (VB6's Standard toolbar puts Start/End/Restart up front).
     tool("play", "Start (F5)", () => cx.dispatch("run"))
       .bindTooltip(computed(() => (paused.get() ? "Continue (F5)" : "Start (F5)")))
       .bindDisabled(computed(() => running.get() && !paused.get())),

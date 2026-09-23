@@ -6065,7 +6065,13 @@ export class DomWidgetRenderer
         const text = textControl(control);
         if (!text) throw new Error("text selection requires a text control");
         // Focus remains valid for non-text input types (e.g. a dialog's color field).
-        if (!supportsTextSelection(text.type)) return { type: "none" };
+        // A number field has no ranges, but it can still select ALL of its
+        // text — which is what "go into this field and retype it" asks for.
+        if (!supportsTextSelection(text.type)) {
+          const { start, end } = command.selection;
+          if (start === 0 && end >= text.value.length && text.value.length > 0) text.select();
+          return { type: "none" };
+        }
         text.setSelectionRange(
           command.selection.start,
           command.selection.end,

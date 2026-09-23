@@ -1,0 +1,43 @@
+sdk/platform/code-editor-vendor.ts
+  s_7ad20ac49a08d3::t_697d688fef9cc3 68,673-674
+sdk/platform/renderer/code-editor-contract.ts
+  s_7ad20ac49a08d3::t_697d688fef9cc3 5
+js/apps/text/text-model.test.ts
+  s_7ad20ac49a08d3::t_c9fc017ef6f58b 32-33
+js/apps/text/text-model.ts
+  s_7ad20ac49a08d3::t_c9fc017ef6f58b 45-46,49-52
+package.json
+  s_7ad20ac49a08d3::t_ad72205bdf5994 28
+bun.lock
+  s_7ad20ac49a08d3::t_13f86768fa17bb 13,67-68,91-92
+vendor/codemirror/LICENSE
+  s_7ad20ac49a08d3::t_6f152fbc065566 233-259
+vendor/codemirror/SOURCE.md
+  s_7ad20ac49a08d3::t_cf36c7f590cc9d 1,3,18
+vendor/codemirror/build.json
+  s_7ad20ac49a08d3::t_e1d1254bc81adc 12,50-51
+vendor/codemirror/codemirror.d.mts
+  s_7ad20ac49a08d3::t_ec4859534a010f 59
+vendor/codemirror/codemirror.mjs
+  s_7ad20ac49a08d3::t_27bd4bf18bb2b0 30-31
+vendor/codemirror/entry.mjs
+  s_7ad20ac49a08d3::t_0915e3389d49da 79
+vendor/package.json
+  s_7ad20ac49a08d3::t_cbe3b6f5a6ca98 12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "3a9d8c261f4f8e457e7d34f20dc12fd936c5eef3",
+  "prompts": {},
+  "sessions": {
+    "s_7ad20ac49a08d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "70273246-4ef3-4fa8-8eb0-4214ec79c2b8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

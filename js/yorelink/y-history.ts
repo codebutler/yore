@@ -4,7 +4,8 @@
 // other peers did since. A Y.UndoManager undoes only this peer's own
 // transactions (its tracked origins), leaving everyone else's edits in place.
 //
-// The surface matches the labeled snapshot history the History panel reads:
+// The surface matches js/undo-history.ts's labeled history, which the History
+// panel (js/document-history.ts) reads through setWindowHistory:
 // record(label) names the step the next tracked transaction creates, the
 // label travels with the step across undo and redo (on the stack item's
 // `meta`), and timeline() / jumpTo(n) / subscribe() / clear(reason) behave
@@ -13,65 +14,51 @@
 // Pure over the Yjs bundle (no DOM), so it runs under `bun test`.
 
 import type { Y } from "../../vendor/yjs/yjs.mjs";
-
-/** A step's name: a label, or a label with an icon. */
-export type YHistoryLabel = string | { readonly label: string; readonly icon?: string };
-
-export interface YHistoryStep {
-  /** Stable while the step moves between the undo and redo sides. */
-  readonly id: number;
-  readonly label: string;
-  readonly icon?: string;
-}
-
-/** The value the History panel renders — the same shape as the snapshot
- *  history's timeline(). */
-export interface YHistoryTimeline {
-  readonly steps: readonly YHistoryStep[];
-  readonly position: number;
-  readonly enabled: boolean;
-  readonly reset: YHistoryStep | null;
-  readonly dropped: number;
-  readonly startedAt?: number;
-}
-
-/** Shown for a step recorded without a name (the snapshot history's too). */
-export const UNLABELED_STEP = "Edit";
+import {
+  UNLABELED_HISTORY_STEP,
+  historyLabelParts,
+  type HistoryLabel,
+  type HistoryTimeline,
+  type HistoryTimelineStep,
+} from "../../sdk/gui/history-timeline.ts";
 
 const META = "yore.history.step";
-let nextStepId = 1;
+// Step ids never collide with the snapshot history's (both only grow; this
+// counter starts far above anything a session reaches there).
+let nextStepId = 1_000_000_000;
 
-function parts(label: YHistoryLabel | null | undefined): { label: string; icon?: string } | null {
-  if (label == null) return null;
-  if (typeof label === "string") return label ? { label } : null;
-  return label.label ? label : null;
-}
-
-function stepOf(item: { meta: Map<unknown, unknown> }): YHistoryStep {
-  const step = item.meta.get(META) as YHistoryStep | undefined;
-  return step ?? { id: 0, label: UNLABELED_STEP };
+function stepOf(item: { meta: Map<unknown, unknown> }): HistoryTimelineStep {
+  const step = item.meta.get(META) as HistoryTimelineStep | undefined;
+  return step ?? { id: 0, label: UNLABELED_HISTORY_STEP };
 }
 
 export interface YHistory {
   /** Name the step the next tracked transaction records. */
-  record(label?: YHistoryLabel): void;
+  record(label?: HistoryLabel): void;
   undo(): boolean;
   redo(): boolean;
   jumpTo(position: number): boolean;
   canUndo(): boolean;
   canRedo(): boolean;
-  timeline(): YHistoryTimeline;
+  timeline(): HistoryTimeline;
   subscribe(fn: () => void): () => void;
   /** Drop every step; `reason` says why where they now start. */
-  clear(reason?: YHistoryLabel): void;
+  clear(reason?: HistoryLabel): void;
   sync(): void;
   /** Detach from the manager (the owner destroys the manager itself). */
   dispose(): void;
 }
 
-export function createYHistory(um: Y.UndoManager): YHistory {
-  let pending: { label: string; icon?: string } | null = null;
-  let reset: YHistoryStep | null = null;
+export function createYHistory(
+  um: Y.UndoManager,
+  opts: {
+    /** What an unnamed step is called (a code editor's keystrokes: "Typing"). */
+    readonly defaultLabel?: string;
+  } = {},
+): YHistory {
+  const unnamed = opts.defaultLabel ?? UNLABELED_HISTORY_STEP;
+  let pending: { readonly label: string; readonly icon?: string } | null = null;
+  let reset: HistoryTimelineStep | null = null;
   let startedAt = Date.now();
   const listeners = new Set<() => void>();
   const notify = () => {
@@ -87,7 +74,7 @@ export function createYHistory(um: Y.UndoManager): YHistory {
     } else {
       event.stackItem.meta.set(META, {
         id: nextStepId++,
-        label: pending?.label ?? UNLABELED_STEP,
+        label: pending?.label ?? unnamed,
         ...(pending?.icon ? { icon: pending.icon } : {}),
       });
       pending = null;
@@ -108,7 +95,7 @@ export function createYHistory(um: Y.UndoManager): YHistory {
 
   return {
     record(label) {
-      pending = parts(label);
+      pending = historyLabelParts(label);
     },
     undo: () => um.undo() !== null,
     redo: () => um.redo() !== null,
@@ -133,7 +120,7 @@ export function createYHistory(um: Y.UndoManager): YHistory {
       um.clear();
       pending = null;
       startedAt = Date.now();
-      const why = parts(reason);
+      const why = historyLabelParts(reason);
       if (why) reset = { id: nextStepId++, ...why };
       notify();
     },

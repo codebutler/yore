@@ -42,7 +42,8 @@ import type {
   DesignTool,
 } from "../../../sdk/gui/design-surface-geom.ts";
 import type { PropertyEdit, PropertySection, PropertyValues } from "../../../sdk/gui/toolkit.ts";
-import { createHistory } from "../../undo-history.ts";
+import { createHistory, type HistoryLabel, type HistoryTimeline } from "../../undo-history.ts";
+import { FORMAT_COMMANDS } from "./format.ts";
 import {
   ensureHandler as ensureHandlerIn,
   ensureMember,
@@ -126,6 +127,10 @@ export interface WrenchDesignItem extends DesignItem {
   control: ControlSpec;
 }
 
+/** The form's undo history, named steps included (the History panel reads
+ *  it through setWindowHistory). Solo it is a snapshot history; in a
+ *  YoreLink session a Y.UndoManager-backed one (useSharedHistory) — the same
+ *  object either way, so the panel follows the swap. */
 export interface WrenchHistory {
   canUndo(): boolean;
   canRedo(): boolean;
@@ -133,6 +138,12 @@ export interface WrenchHistory {
   redo(): boolean;
   /** Adopt the current document as the baseline (after load/revert). */
   sync(): void;
+  timeline(): HistoryTimeline;
+  /** Apply exactly `position` steps. */
+  jumpTo(position: number): void;
+  subscribe(fn: () => void): () => void;
+  /** Record one step BEFORE a change the shared chrome makes (Restore). */
+  record(label?: HistoryLabel): void;
 }
 
 /** Where Copy puts controls and Paste reads them. The app owns ONE for all
@@ -276,6 +287,10 @@ export interface WrenchStore {
   /** Replace the document wholesale (open, revert); clears the selection and
    *  does NOT count as a user edit. */
   load(doc: FormDoc): void;
+  /** Revert to ▸ / the History panel's Restore: take `doc` as the change of
+   *  the step the chrome has just recorded — no step of its own, and the
+   *  history is kept (load would clear it). */
+  restore(doc: FormDoc): void;
   snapshot(): FormDoc;
   serialize(): string;
   // ── Code (F4) ────────────────────────────────────────────────────────
@@ -328,11 +343,14 @@ export interface EditInfo {
 /** The history a live session undoes through (js/yorelink/y-history.ts). */
 export interface SharedHistory {
   /** Name the next step (called just before the change is published). */
-  record(label?: string): void;
+  record(label?: HistoryLabel): void;
   undo(): boolean;
   redo(): boolean;
   canUndo(): boolean;
   canRedo(): boolean;
+  timeline(): HistoryTimeline;
+  jumpTo(position: number): boolean;
+  subscribe(fn: () => void): () => void;
 }
 
 export interface WrenchKey {
@@ -420,6 +438,23 @@ export function wrenchKeyCommand(event: WrenchKey): WrenchKeyCommand | null {
 /** `next` with its code following any name change since `prev`: handlers of
  *  a renamed control, and the class line of a renamed form. An edit that set
  *  its own code is left alone. */
+/** A Properties commit's step name: "Caption → OK" (an enum shows its
+ *  option's label; long or multi-line text is cut short). */
+export function propertyStepName(spec: PropSpec | undefined, value: unknown): string {
+  if (!spec) return "Edit";
+  let shown =
+    spec.kind === "enum"
+      ? (spec.options.find((o) => o.value === String(value))?.label ?? String(value))
+      : spec.kind === "boolean"
+        ? value
+          ? "True"
+          : "False"
+        : String(value ?? "");
+  shown = shown.replace(/\s+/g, " ").trim();
+  if (shown.length > 24) shown = shown.slice(0, 23) + "…";
+  return `${spec.label} → ${shown || "(none)"}`;
+}
+
 export function followNames(prev: FormDoc, next: FormDoc): FormDoc {
   if (next === prev || next.code !== prev.code) return next;
   let code = next.code;
@@ -549,13 +584,30 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
   });
   history.sync();
 
-  /** Record the current document as the state an undo returns to, then apply. */
-  function record(next: FormDoc): void {
+  // The History panel subscribes once; the engine under it may change.
+  const historyListeners = new Set<() => void>();
+  const notifyHistory = () => {
+    for (const fn of [...historyListeners]) fn();
+  };
+  history.subscribe(() => {
+    if (!shared) notifyHistory();
+  });
+  let unsubscribeShared: (() => void) | null = null;
+
+  /** Record the current document as the state an undo returns to, then
+   *  apply. `label` names the step in the History panel. */
+  function record(next: FormDoc, label: HistoryLabel): void {
     // A Run refuses the commit; recording first would leave a phantom step.
     if (next === doc.get() || running.get() || readOnly.get()) return;
-    if (shared) shared.record();
-    else history.record();
+    if (shared) shared.record(label);
+    else history.record(label);
     commit(next);
+  }
+
+  /** "Button1", or "3 controls". */
+  function namesOf(ids: readonly string[], d: FormDoc = doc.get()): string {
+    if (ids.length === 1) return controlIn(d, ids[0]!)?.name ?? "control";
+    return `${ids.length} controls`;
   }
 
   const selected = computed(() => {
@@ -569,9 +621,9 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
   });
 
   /** Record `next` as one step and select `ids` (paste, duplicate). */
-  function recordAndSelect(next: FormDoc, ids: string[]): boolean {
+  function recordAndSelect(next: FormDoc, ids: string[], verb: string): boolean {
     if (next === doc.get()) return false;
-    record(next);
+    record(next, `${verb} ${namesOf(ids, next)}`);
     selection.set(ids);
     return true;
   }
@@ -660,6 +712,20 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       undo: () => historyStep(() => (shared ? shared.undo() : history.undo())),
       redo: () => historyStep(() => (shared ? shared.redo() : history.redo())),
       sync: () => history.sync(),
+      timeline: () => (shared ? shared.timeline() : history.timeline()),
+      jumpTo(position) {
+        historyStep(() => (shared ? shared.jumpTo(position) : history.jumpTo(position)));
+      },
+      subscribe(fn) {
+        historyListeners.add(fn);
+        return () => {
+          historyListeners.delete(fn);
+        };
+      },
+      record(label) {
+        if (shared) shared.record(label);
+        else history.record(label);
+      },
     },
 
     sections,
@@ -714,7 +780,13 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       }
       // One step: rewind to where the gesture started, record, land the value.
       commit(base, PREVIEW);
-      record(next);
+      record(
+        next,
+        propertyStepName(
+          specsFor(base, ids).find((p) => p.key === key),
+          value,
+        ),
+      );
       return null;
     },
     typeToEditKey() {
@@ -736,6 +808,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
           change.index === undefined
             ? added.doc
             : placeInStack(added.doc, [added.control.id], change.index),
+          `Add ${added.control.name}`,
         );
         selection.set([added.control.id]);
         if (!sticky.get()) tool.set({ kind: "pointer" });
@@ -763,7 +836,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
           );
         // Into (or within) a Row/Column: its place among the controls there.
         if (change.index !== undefined) next = placeInStack(next, change.ids, change.index);
-        record(next);
+        record(next, `Move ${namesOf(change.ids)}`);
       } else if (change.type === "resize") {
         // A control in a Row/Column keeps its (meaningless) Left/Top.
         const control = controlIn(current, change.id);
@@ -775,11 +848,15 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
               ? { ...change, x: control.x, y: control.y }
               : change,
           ),
+          `Resize ${namesOf([change.id])}`,
         );
       }
     },
     resizeForm(width, height) {
-      record(setFormProp(setFormProp(doc.get(), "width", width), "height", height));
+      record(
+        setFormProp(setFormProp(doc.get(), "width", width), "height", height),
+        `Resize ${doc.get().form.name}`,
+      );
     },
     placeForm(left, top) {
       const at = (n: number) => Math.max(0, Math.round(n));
@@ -789,6 +866,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
           "startPosition",
           "manual",
         ),
+        `Move ${doc.get().form.name}`,
       );
     },
     armCreate(type, keep = false) {
@@ -808,7 +886,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
     deleteSelection() {
       const ids = selectedIds.get();
       if (!ids.length) return;
-      record(deleteControls(doc.get(), ids));
+      record(deleteControls(doc.get(), ids), `Delete ${namesOf(ids)}`);
       selection.set([]);
     },
     selectAll() {
@@ -835,7 +913,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       const payload = copyControls(doc.get(), ids);
       if (!payload) return false;
       clipboard.set(payload);
-      record(deleteControls(doc.get(), ids));
+      record(deleteControls(doc.get(), ids), `Cut ${namesOf(ids)}`);
       selection.set([]);
       return true;
     },
@@ -847,28 +925,28 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       const [only, ...more] = selected.get();
       const into = only && !more.length && isContainerType(only.type) ? only.id : null;
       const pasted = pasteControls(doc.get(), payload, gridStep(), taken(), into);
-      return recordAndSelect(pasted.doc, pasted.ids);
+      return recordAndSelect(pasted.doc, pasted.ids, "Paste");
     },
     duplicate() {
       const out = duplicateControls(doc.get(), selectedIds.get(), gridStep(), taken());
-      return recordAndSelect(out.doc, out.ids);
+      return recordAndSelect(out.doc, out.ids, "Duplicate");
     },
     bringToFront() {
       const next = bringToFront(doc.get(), selectedIds.get());
       if (next === doc.get()) return false;
-      record(next);
+      record(next, `Bring ${namesOf(selectedIds.get())} to Front`);
       return true;
     },
     sendToBack() {
       const next = sendToBack(doc.get(), selectedIds.get());
       if (next === doc.get()) return false;
-      record(next);
+      record(next, `Send ${namesOf(selectedIds.get())} to Back`);
       return true;
     },
     format(id) {
       const next = applyFormat(doc.get(), selectionOrder.get(), id, gridStep());
       if (next === doc.get()) return false;
-      record(next);
+      record(next, FORMAT_COMMANDS.find((c) => c.id === id)?.tooltip ?? "Format");
       return true;
     },
     formatEnabled: (id) => formatEnabled(doc.get(), selectionOrder.get(), id),
@@ -876,7 +954,10 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       const ids = selectionOrder.get();
       if (!ids.length) return false;
       // A held arrow is many steps, like any key repeat in VB6.
-      record(nudgeControls(doc.get(), ids, snapOn() ? key : { ...key, ctrl: true }, gridStep()));
+      record(
+        nudgeControls(doc.get(), ids, snapOn() ? key : { ...key, ctrl: true }, gridStep()),
+        `Nudge ${namesOf(ids)}`,
+      );
       return true;
     },
     selectOnly(id) {
@@ -906,7 +987,8 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       } catch (err) {
         return (err as Error).message;
       }
-      record(next);
+      const old = id ? controlIn(doc.get(), id)?.name : doc.get().form.name;
+      record(next, `Rename ${old} → ${name}`);
       return null;
     },
     selectOutline(ids, focus) {
@@ -946,13 +1028,18 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       }
       const next = placeInStack(base, ids, index);
       if (next === doc.get() || running.get()) return false;
-      record(next);
+      const into = parent ? controlIn(doc.get(), parent)?.name : doc.get().form.name;
+      record(
+        next,
+        base !== doc.get() ? `Move ${namesOf(ids)} into ${into}` : `Reorder ${namesOf(ids)}`,
+      );
       return true;
     },
     setDesignFlag(id, flag, on) {
       const next = setDesignFlag(doc.get(), id, flag, on);
       if (next === doc.get() || running.get()) return false;
-      record(next);
+      const verb = flag === "locked" ? (on ? "Lock" : "Unlock") : on ? "Hide" : "Show";
+      record(next, `${verb} ${namesOf([id])}`);
       return true;
     },
     load(next) {
@@ -983,7 +1070,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
     setTabIndex(id, index) {
       const next = setTabIndexIn(doc.get(), id, index);
       if (next === doc.get()) return false;
-      record(next);
+      record(next, `Tab Order ${namesOf([id])} → ${index}`);
       return true;
     },
     addProcedure(kind, name, params = []) {
@@ -1015,10 +1102,22 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
     },
     useSharedHistory(next) {
       dropPreview();
+      unsubscribeShared?.();
+      unsubscribeShared = next ? next.subscribe(notifyHistory) : null;
       shared = next;
-      history.clear();
+      // The old steps would restore documents from before the switch.
+      history.clear(next ? "Collaboration started" : "Collaboration ended");
       history.sync();
       editorEpoch.set(editorEpoch.get() + 1);
+      notifyHistory();
+    },
+    restore(next) {
+      // The chrome recorded the Restore step already (restoreDocumentVersion):
+      // apply it as that step's change — no second step, and no clear().
+      if (readOnly.get() || running.get()) return;
+      editBase = null;
+      if (next === doc.get()) return;
+      publish(next, {});
     },
     snapshot: () => doc.get(),
     serialize: () => serializeForm(doc.get()),

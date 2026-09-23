@@ -123,8 +123,13 @@ export interface ProjectStore {
   /** True while nothing may be edited, code included (a YoreLink peer with
    *  no verified host). */
   readonly readOnly: Signal<boolean>;
-  /** Replace the project wholesale (open, revert): not a user edit. */
+  /** Replace the project wholesale (open): not a user edit. */
   load(project: ProjectDoc): void;
+  /** Revert to ▸ / Restore a saved version: the window history (the active
+   *  form's) has just recorded the step, so that form takes its document as
+   *  the step's change; every other form that differs records a "Restore"
+   *  step of its own (undo is per form). Nothing is cleared. */
+  restore(project: ProjectDoc, label: string): void;
   /** Take the project as the shared session now has it: every form store is
    *  reconciled in place (store.applySynced), forms that arrived get stores,
    *  forms that went drop theirs and their tabs. Nothing else is reset. */
@@ -249,6 +254,39 @@ export function createProjectStore(
 
   const followStore = createFollowStore(active);
 
+  /** Bring the forms, modules and info to `next` without a reset: a kept
+   *  form's store takes its document through `update`; new forms get stores;
+   *  gone forms and modules lose their stores and tabs. Reported once. */
+  function reconcile(
+    next: ProjectDoc,
+    update: (store: WrenchStore, doc: ProjectDoc["forms"][number]["doc"], id: string) => void,
+  ): void {
+    batching = true;
+    try {
+      const before = new Map(untrack(() => entries.get()).map((e) => [e.id, e]));
+      const kept: FormEntry[] = next.forms.map((f) => {
+        const had = before.get(f.id);
+        if (!had) return makeStore(f.id, f.doc);
+        update(had.store, f.doc, f.id);
+        return had;
+      });
+      for (const id of before.keys())
+        if (!next.forms.some((f) => f.id === id)) {
+          closeTabsOf(id);
+          dropStore(id);
+        }
+      for (const m of untrack(() => modules.get()))
+        if (!next.modules.some((n) => n.id === m.id)) closeTabsOf(m.id);
+      entries.set(kept);
+      if (!kept.some((e) => e.id === untrack(() => lastForm.get()))) lastForm.set(kept[0]!.id);
+      modules.set(next.modules);
+      info.set(next.project);
+      if (!untrack(() => tabs.get()).length) openInitialTabs(next);
+    } finally {
+      batching = false;
+    }
+  }
+
   function editProject(next: ProjectDoc): void {
     modules.set(next.modules);
     info.set(next.project);
@@ -368,30 +406,7 @@ export function createProjectStore(
       const current = untrack(assemble);
       const next = shareProject(current, incoming);
       if (next === current) return;
-      batching = true;
-      try {
-        const before = new Map(untrack(() => entries.get()).map((e) => [e.id, e]));
-        const kept: FormEntry[] = next.forms.map((f) => {
-          const had = before.get(f.id);
-          if (!had) return makeStore(f.id, f.doc);
-          had.store.applySynced(f.doc, kind);
-          return had;
-        });
-        for (const id of before.keys())
-          if (!next.forms.some((f) => f.id === id)) {
-            closeTabsOf(id);
-            dropStore(id);
-          }
-        for (const m of modules.get())
-          if (!next.modules.some((n) => n.id === m.id)) closeTabsOf(m.id);
-        entries.set(kept);
-        if (!kept.some((e) => e.id === lastForm.get())) lastForm.set(kept[0]!.id);
-        modules.set(next.modules);
-        info.set(next.project);
-        if (!tabs.get().length) openInitialTabs(next);
-      } finally {
-        batching = false;
-      }
+      reconcile(next, (store, doc) => store.applySynced(doc, kind));
       emit({ synced: true, ...kind });
     },
     load(next) {
@@ -414,6 +429,16 @@ export function createProjectStore(
         tabs.set(left);
         if (!left.some((t) => t.id === activeTab.get())) activeTab.set(left[0]!.id);
       } else openInitialTabs(next);
+    },
+    restore(next, label) {
+      if (runningFlag.get() || readOnlyFlag.get()) return;
+      const recorded = untrack(() => activeForm.get());
+      reconcile(next, (store, doc, id) => {
+        if (store.doc.get() === doc) return;
+        if (id !== recorded) store.history.record(label);
+        store.restore(doc);
+      });
+      emit();
     },
     snapshot: () => untrack(assemble),
     serialize: () => serializeProject(untrack(assemble)),
@@ -456,6 +481,10 @@ export function createFollowStore(active: ReadSignal<WrenchStore>): WrenchStore 
       undo: () => now().history.undo(),
       redo: () => now().history.redo(),
       sync: () => now().history.sync(),
+      timeline: () => s().history.timeline(),
+      jumpTo: (position) => now().history.jumpTo(position),
+      subscribe: (fn) => now().history.subscribe(fn),
+      record: (label) => now().history.record(label),
     },
     editorEpoch: read((x) => x.editorEpoch),
     sections: read((x) => x.sections),
@@ -509,6 +538,7 @@ export function createFollowStore(active: ReadSignal<WrenchStore>): WrenchStore 
     readOnly: write((x) => x.readOnly),
     applySynced: (doc, kind) => now().applySynced(doc, kind),
     useSharedHistory: (history) => now().useSharedHistory(history),
+    restore: (doc) => now().restore(doc),
     onEdit: (fn) => now().onEdit(fn),
   };
 }

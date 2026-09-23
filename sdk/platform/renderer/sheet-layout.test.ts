@@ -1,5 +1,13 @@
 import { expect, test } from "bun:test";
-import { sheetGlueRects, sheetLayout } from "./sheet-layout.ts";
+import { fittedSheetFrameHeight, sheetGlueRects, sheetLayout } from "./sheet-layout.ts";
+
+test("fitted sheet height drops a frozen titlebar and never grows", () => {
+  expect(fittedSheetFrameHeight(120, 99.2)).toBe(100);
+  expect(fittedSheetFrameHeight(100, 99.6)).toBe(null);
+  expect(fittedSheetFrameHeight(80, 120)).toBe(null);
+  expect(fittedSheetFrameHeight(80, 0)).toBe(null);
+  expect(fittedSheetFrameHeight(Number.NaN, 40)).toBe(null);
+});
 
 test("a large sheet moves its parent up and inward while staying attached", () => {
   expect(

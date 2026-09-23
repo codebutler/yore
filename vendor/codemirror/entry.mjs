@@ -62,6 +62,14 @@ export {
   HighlightStyle,
   bracketMatching,
   indentOnInput,
+  // Code folding over app-supplied ranges (CodeEditor.foldRanges).
+  foldService,
+  foldGutter,
+  codeFolding,
+  foldKeymap,
+  foldAll,
+  unfoldAll,
+  foldedRanges,
 } from "@codemirror/language";
 export { tags, Tag } from "@lezer/highlight";
 export { parseMixed } from "@lezer/common";

@@ -61,7 +61,14 @@
     "completionKeymap",
     "linter",
     "lintGutter",
-    "setDiagnostics"
+    "setDiagnostics",
+    "foldService",
+    "foldGutter",
+    "codeFolding",
+    "foldKeymap",
+    "foldAll",
+    "unfoldAll",
+    "foldedRanges"
   ],
   "tsNoCheck": true
 }

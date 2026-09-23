@@ -16,6 +16,8 @@ import {
   Console,
   type ConsoleEntryKind,
   StatusBar,
+  StatusToggle,
+  GhostButton,
   Spacer,
   SplitView,
   EmptyState,
@@ -190,17 +192,12 @@ function toolButton(icon: string, label: string, tip: string, onClick: () => voi
     .onClick(() => onClick());
 }
 
-function panelToggleButton(
-  icon: string,
-  label: string,
-  open: Signal<boolean>,
-  onClick: () => void,
-): ToolButton {
+function dictToggleButton(open: Signal<boolean>, onClick: () => void): ToolButton {
   return new ToolButton()
-    .child(new Icon(icon))
-    .child(new Span(label))
+    .child(new Icon("book"))
+    .child(new Span("Dictionary"))
     .bg(transparent())
-    .tooltip(`Toggle the ${label} panel`)
+    .tooltip("Toggle the Dictionary panel")
     .selected(open, (s) => s.bg(accent(0.15)).color(accent(1)))
     .onClick(() => onClick());
 }
@@ -394,7 +391,6 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   cx.action("debug-step-into", () => opts.onDebugResume("stepInto"));
   cx.action("debug-step-out", () => opts.onDebugResume("stepOut"));
   cx.action("clear-output", () => opts.onClearOutput());
-  cx.action("toggle-outline", () => outlineOpen.set(!outlineOpen.get()));
   cx.action("toggle-dictionary", () => {
     const opening = !dictOpen.get();
     dictOpen.set(opening);
@@ -448,22 +444,8 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
       ),
     )
     .child(new ToolbarSeparator())
-    .children(
-      foldCommands(editor).map((c) =>
-        debugButton(c.icon, c.label, () => {
-          c.run();
-          editor.focus();
-        }),
-      ),
-    )
-    .child(new ToolbarSeparator())
     .child(toolButton("trash", "Clear", "Clear the REPL output", () => cx.dispatch("clear-output")))
-    .child(
-      panelToggleButton("bulletlist", "Outline", outlineOpen, () => cx.dispatch("toggle-outline")),
-    )
-    .child(
-      panelToggleButton("book", "Dictionary", dictOpen, () => cx.dispatch("toggle-dictionary")),
-    );
+    .child(dictToggleButton(dictOpen, () => cx.dispatch("toggle-dictionary")));
 
   // CodeMirror's own baseTheme already sizes `.cm-editor` to fill its host
   // (checked against the classic before reaching for a toolkit-internal CSS escape
@@ -477,7 +459,28 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     .bg(bgWindow())
     .borderRight(fg(0.15))
     .clip()
-    .child(new SectionHeader("Outline").padX(10).padY(6).divider())
+    .child(
+      // Collapse All / Expand All fold the text the outline lists.
+      new Box()
+        .flexRow()
+        .items("center")
+        .flexNone()
+        .borderBottom(fg(0.15))
+        .child(new SectionHeader("Outline").grow().padX(10).padY(6))
+        .children(
+          foldCommands(editor).map((c) =>
+            new GhostButton()
+              .child(new Icon(c.icon).w(14).h(14))
+              .tooltip(c.label)
+              .ariaLabel(c.label)
+              .mR(4)
+              .onClick(() => {
+                c.run();
+                editor.focus();
+              }),
+          ),
+        ),
+    )
     .child(
       new Box()
         .grow()
@@ -563,7 +566,13 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     dividerHoverColor: accent(0.4),
   }).bindShowB(dictOpen, { persist: true });
 
+  const outlineToggle = new StatusToggle(outlineOpen, {
+    icon: "sidebar",
+    tipOn: "Hide the Outline",
+    tipOff: "Show the Outline",
+  }).mR(6);
   const statusBar = new StatusBar()
+    .child(outlineToggle)
     .child(new Span().bindText(vmLabel).bindForeground(computed(() => statusColor(vmState.get()))))
     .child(new Span("·").mL(8).mR(8).opacity(0.4))
     .child(new Span().bindText(statusLineText));

@@ -36,6 +36,21 @@ const outline = buildOutline(apps, emptyIndex, wren);
 const wrenLeaves = outline.leaves.filter((l) => l.id.startsWith("wren"));
 
 describe("Wren section", () => {
+  test("classTopic: the page another app asks for by class name", () => {
+    expect(wren.classTopic("VFS")).toBe("wren:desktop:VFS");
+    expect(wren.classTopic("Clipboard")).toBe("wren:desktop:Clipboard");
+    expect(wren.classTopic("App")).toBe("wren:desktop:App");
+    expect(wren.classTopic("Fiber")).toBe("wren:core:Fiber");
+    // A scriptable app's class is on the App Classes page.
+    expect(wren.classTopic("Calc")).toBe("wren:desktop-apps");
+    // An object model's class, read in that model or found without one.
+    expect(wren.classTopic("MsgBox", "wrench")).toBe("wren:model:wrench:MsgBox");
+    expect(wren.classTopic("MsgBox")).toBe("wren:model:wrench:MsgBox");
+    // Implementation classes and unknown names have no page.
+    expect(wren.classTopic("JSONParser")).toBeNull();
+    expect(wren.classTopic("Nope")).toBeNull();
+  });
+
   test("Contents: guide, core, desktop, Wrench's object model, license", () => {
     const node = outline.nodes.find((n) => n.id === "grp:wren")!;
     const labels = node.children!.map((c) => c.label);

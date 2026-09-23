@@ -145,6 +145,12 @@ export interface WrenCatalog {
   /** Inline-code token → page, for the section's own pages: `Fiber`,
    *  `VFS`, `MsgBox` link to their class pages. */
   linkMap(): Map<string, string>;
+  /** The page that documents Wren class `name` — what another app asks Help
+   *  for by class name. `objectModel` names the app whose object model the
+   *  class is read in (Wrench's `Clipboard` is its own, not the stdlib's);
+   *  its model wins, then the language's classes, a scriptable app's class
+   *  (the App Classes page), any other model. Null when no page covers it. */
+  classTopic(name: string, objectModel?: string): string | null;
   /** Markdown for a `wren…` value, or null when the value is not ours. */
   loadMarkdown(value: string): Promise<string | null>;
 }
@@ -227,8 +233,13 @@ export function createWrenCatalog(
     return { id: `grp:wren:model:${id}`, label: `${label} Object Model`, children };
   }
 
+  /** The scriptable apps' classes — the App Classes page's rows. */
+  function appClasses() {
+    return listDictionaries(apps).filter((d) => apps[d.appId]?.verbs);
+  }
+
   function appClassesMarkdown(): string {
-    const dictionaries = listDictionaries(apps).filter((d) => apps[d.appId]?.verbs);
+    const dictionaries = appClasses();
     const lines = [
       "# App Classes",
       "",
@@ -327,6 +338,16 @@ export function createWrenCatalog(
       for (const name of desktop.keys()) map.set(name, `wren:desktop:${name}`);
       for (const name of core.keys()) map.set(name, `wren:core:${name}`);
       return map;
+    },
+
+    classTopic(name, objectModel) {
+      const inModel = (id: string) => models.get(id)?.classes.some((c) => c.name === name);
+      if (objectModel && inModel(objectModel)) return `wren:model:${objectModel}:${name}`;
+      if (core.has(name)) return `wren:core:${name}`;
+      if (desktop.has(name)) return `wren:desktop:${name}`;
+      if (appClasses().some((d) => d.className === name)) return "wren:desktop-apps";
+      for (const id of models.keys()) if (inModel(id)) return `wren:model:${id}:${name}`;
+      return null;
     },
 
     indexEntries() {

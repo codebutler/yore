@@ -16,7 +16,7 @@ afterEach(() => setPersistentValueStore({ read: () => null, write: () => false }
 
 function recordingWindow(target = "test-window"): { root: Window; renderer: RecordingRenderer } {
   // Mounted in a recording UI environment: the view's popups (right-click
-  // menu, Color Palette) resolve their environment through the window.
+  // menu) resolve their environment through the window.
   const { environment, renderer } = recordingEnvironment();
   const root = new Window({ frame: { name: target, noTitlebar: true, noResize: true } });
   const mounted = environment.mount(root);
@@ -68,14 +68,13 @@ function setup() {
     onEnd: () => calls.push("end"),
     onRestart: () => calls.push("restart"),
     libraryScope: signal([]),
-    browserLibraries: signal([]),
+    onHelpTopic: (topic) => calls.push(`help:${topic}`),
     onImmediate: (line) => calls.push(`immediate:${line}`),
     onWatchesChanged: () => calls.push("watches"),
     pickText: async () => null,
     projectTitle: signal("Untitled"),
     onProjectProperties: () => calls.push("project-properties"),
     onRemove: (unit) => calls.push(`remove:${unit}`),
-    screenSize: () => ({ width: 1280, height: 800 }),
     historyPanel: () => new Box(),
     onHistory: () => calls.push("history"),
     onWindowHistory: (history) => installed.push(history),
@@ -480,71 +479,6 @@ test("toolbar buttons run their commands and track state", () => {
   s.view.dispose();
 });
 
-test("the Color Palette follows Theme and hides ForeColor on the form", async () => {
-  const s = setup();
-  const flush = () => Promise.resolve();
-  s.view.dock.show("palette");
-  await flush();
-  const hex = () => {
-    const input = descendants(s.view.root).find(
-      (n) => n instanceof Input && n.state.semantics.label === "Hex color",
-    );
-    return (input as Input).getValue();
-  };
-  const press = (node: WidgetNode) =>
-    s.renderer.emit({
-      type: "press",
-      id: node.id,
-      button: 0,
-      clientX: 1,
-      clientY: 1,
-      clickCount: 1,
-      bounds: { left: 0, top: 0, right: 20, bottom: 20, width: 20, height: 20 },
-      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
-    });
-  const labeled = (label: string) =>
-    descendants(s.view.root).find((n) => n.kind === "button" && n.state.content.text === label);
-  // The form has BackColor only. Theme is the window colour, not black.
-  expect(labeled("ForeColor")).toBeUndefined();
-  expect(labeled("BackColor")).toBeDefined();
-  expect(hex()).toBe("#f2f6fa");
-
-  s.store.armCreate("button");
-  s.pointer("down", 40, 60);
-  s.pointer("up", 40, 60);
-  // A Properties edit, undo, or redo must move the palette. Otherwise the
-  // stale swatch is what the next pick writes back.
-  s.store.editProperty({ key: "backColor", value: "#00ff00", phase: "commit" });
-  await flush();
-  expect(hex()).toBe("#00ff00");
-  expect(s.store.history.undo()).toBe(true);
-  await flush();
-  expect(s.store.doc.get().controls[0]?.props.backColor).toBeNull();
-  expect(hex()).toBe("#f2f6fa");
-  const fore = labeled("ForeColor");
-  expect(fore).toBeDefined();
-  press(fore!);
-  await flush();
-  // A theme ForeColor paints the desktop foreground, not #000000.
-  expect(hex()).toBe("#283c78");
-  const swatch = descendants(s.view.root).find(
-    (n) => n.kind === "button" && n.state.semantics.label === "#ff0000",
-  )!;
-  press(swatch);
-  await flush();
-  expect(s.store.doc.get().controls[0]?.props.foreColor).toBe("#ff0000");
-  expect(hex()).toBe("#ff0000");
-  press(
-    descendants(s.view.root).find(
-      (n) => n.kind === "button" && n.state.content.tooltip === "Back to the theme colour",
-    )!,
-  );
-  await flush();
-  expect(s.store.doc.get().controls[0]?.props.foreColor).toBeNull();
-  expect(hex()).toBe("#283c78");
-  s.view.dispose();
-});
-
 test("edit, z-order and Format toolbars; arrows nudge; the Format menu mirrors the toolbar", () => {
   const s = setup();
   const button = (tip: string) =>
@@ -720,5 +654,48 @@ test("the Properties panel goes inert and dim while the program runs, and back o
   s.runState.set("ended");
   expect(panel.state.semantics.inert).not.toBe(true);
   expect(panel.state.paint.opacity).toBe(1);
+  s.view.dispose();
+});
+
+test("F10, F11 and Shift+F11 step beside VB's F8 keys", () => {
+  const s = setup();
+  s.runState.set("running");
+  s.pause.set({ reason: "pause", unit: "f_1", line: 2, frames: [], globals: [] });
+  s.key("F10");
+  s.key("F11");
+  s.key("F11", { shift: true });
+  expect(s.calls.filter((c) => c.startsWith("resume:"))).toEqual([
+    "resume:stepOver",
+    "resume:stepInto",
+    "resume:stepOut",
+  ]);
+  s.view.dispose();
+});
+
+test("the Form Layout, Color Palette and Object Browser panels are gone", () => {
+  const s = setup();
+  const labels = s.view.dock.viewMenuItems().map((item) => ("label" in item ? item.label : ""));
+  for (const gone of ["Form Layout", "Color Palette", "Object Browser"])
+    expect(labels).not.toContain(gone);
+  expect(labels).toContain("Outline");
+  const tips = descendants(s.view.root)
+    .filter((n) => n.kind === "button")
+    .map((n) => n.state.content.tooltip);
+  for (const gone of ["Form Layout", "Color Palette", "Object Browser"])
+    expect(tips).not.toContain(gone);
+  s.view.dispose();
+});
+
+test("in front of a Code tab the Outline lists the file's classes and members", () => {
+  const s = setup();
+  s.store.setCode("class Form1 is Form {\n  total(a, b) {\n    return a + b\n  }\n}\n");
+  const codeOutline = () =>
+    descendants(s.view.root).find((n) => n.state.semantics.label === "Code Outline")!;
+  const shown = (n: WidgetNode | undefined): boolean =>
+    !!n && n.state.layout.hidden !== true && (!n.parent || shown(n.parent));
+  expect(shown(codeOutline())).toBe(false);
+  s.key("F7");
+  expect(shown(codeOutline())).toBe(true);
+  expect(texts(codeOutline())).toEqual(expect.arrayContaining(["Form1", "total(a, b)"]));
   s.view.dispose();
 });

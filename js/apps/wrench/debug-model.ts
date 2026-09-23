@@ -23,9 +23,6 @@ export interface BreakpointStore {
   toggle(unit: string, line: number): void;
   /** Replace one file's set (an edit moved them). */
   set(unit: string, lines: readonly number[]): void;
-  /** Lines after `after` move by `delta` (an edit in Procedure View grew or
-   *  shrank the procedure; the lines below it are not in the editor). */
-  shift(unit: string, after: number, delta: number): void;
   /** Forget a file (it was removed from the project). */
   drop(unit: string): void;
   clear(): void;
@@ -54,13 +51,6 @@ export function createBreakpointStore(): BreakpointStore {
       write(unit, current.includes(line) ? current.filter((n) => n !== line) : [...current, line]);
     },
     set: write,
-    shift(unit, after, delta) {
-      if (!delta) return;
-      write(
-        unit,
-        store.of(unit).map((n) => (n > after ? n + delta : n)),
-      );
-    },
     drop(unit) {
       write(unit, []);
     },

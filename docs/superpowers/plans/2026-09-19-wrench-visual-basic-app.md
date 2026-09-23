@@ -6,6 +6,7 @@
 **Depends on:** [DockLayout D0](./2026-09-19-dock-layout.md) and **DocumentTabs T0** (same doc) — both land first (decision, Eric, 2026-09-19); Wrench never builds its IDE on nested SplitViews.
 **Sequencing:** [wrench-roadmap.md](./2026-09-19-wrench-roadmap.md) — shared infrastructure lands first, each piece proven on an existing app (Scribe, Burst, Terminal, Slide…); the phases below start after that and mostly assemble.
 **Parity checklist:** [wrench-vb6-parity.md](./2026-09-19-wrench-vb6-parity.md) — every VB6 / AvaloniaVisualBasic6 feature mapped to a phase. Phases below are the summary; that file is the scope of record.
+**Modernization (decided 2026-09-23):** VB6 is copied only where its design is still the best one. See [§ Modernization](#modernization-m-phases-decided-2026-09-23) (M1 runtime API, M2 per-form names, M3 designer), which supersedes conflicting text below.
 **Name (decided 2026-09-19):** **Wrench** — label `Wrench`, id `wrench`, `js/apps/wrench/`, category `studio`. Documents are type `wrench`, extension `.wrench`.
 
 ## Outcome
@@ -111,6 +112,9 @@ front-end stays possible without being designed for now.
   with the user's class at compile time. `validateName` rejects that whole
   set — stdlib, prelude, the form class, and every other control name in the
   project — in addition to the regex.
+  **Superseded by M2** (2026-09-23): control names become lowercase-first and
+  per form (`button1`, reached as `this.button1` / `Forms.Main.button1`);
+  form names stay capitalized.
 - **Run interprets on a worker, one worker per VM** (roadmap **W1**). F4 does
   not ship a main-thread Run. Arbitrary Wren can loop, and `js/wren/index.ts`
   today serializes interprets across every VM, so a UI-thread handler — or one
@@ -183,7 +187,8 @@ string field):
 - `id` is stable identity (selection, `each()` retention, undo); `name` is the
   user-facing, code-facing identifier. Array order is z-order.
 - `js/apps/wrench/form-model.ts` — pure, bun-tested: `parseForm` (validate +
-  migrate by `version`, reject unknown control types with a readable error),
+  migrate by `version` — **superseded 2026-09-23: no migration; M1.0**, reject
+  unknown control types with a readable error),
   `serializeForm` (stable key order so version-history diffs are clean),
   `nextName(type, controls)` (`Command1`, `Command2`, …), `validateName`
   (regex plus the reserved-name set in § Locked product decisions),
@@ -606,7 +611,10 @@ has landed; there is no main-thread Run. Also: design-time lockout; Output
 pane; `Form_Load`/`Form_Unload`; runtime error dialog (End / Continue / Show
 Code). *Ships: the Outcome above.*
 
-**F5 — Object model depth + editor.** Wrench's completion scope and
+**F5 — Object model depth + editor.** *(M1 replaces several of its APIs:
+CommonDialog and Timer become code calls, `MsgBox`/`InputBox` fold into
+`Dialog`, `Keys`/`Modifiers`/`Mouse` give way to one event object; M3 removes
+the Object Browser.)* Wrench's completion scope and
 diagnostics wiring (the `CodeEditor` capabilities themselves land in roadmap
 I1a/I1b on Scribe; the syntax check in I2), bookmarks, Insert File; Timer, CommonDialog; key/mouse/focus events; `default`/
 `cancel` buttons, `&` access keys; list methods, `setFocus`, `move`, `zOrder`;
@@ -630,6 +638,8 @@ Explorer panel; Add/Remove Form and Module; startup object (form or
 `Main.run()`); Project Properties; `Show([modal])`/`Hide`/`Close` across
 forms; Form Layout panel; one `DocumentTabs` tab pair per form + one per
 module. Format migration `version: 2 → 3` (frame chrome already took version 2).
+*Superseded 2026-09-23: no format migration (M1.0); the loader reads only the
+current format.*
 
 **F8 — Containers + graphics.** Real parenting in the model and in
 `DesignSurface` (nested surfaces; draw-into, drag-into/out-of; children follow
@@ -668,23 +678,68 @@ handler picked in the Properties window's Events rows; it gets one `Event`
 `Button.new()` / `this.add(b)` / `b.remove()` and `b.onClick {|e| … }` make
 and wire controls at run time.
 
-**F12 — Project groups + References / Components / Add-Ins.** `projects[]`;
-References scopes completion and the Object Browser; Components manages
-Toolbox packs; the IDE publishes `wrench.*` scripting verbs and Add-In Manager
-loads Wren add-ins against them.
+**F12 — Libraries and extensions** (rewritten 2026-09-23). The VB6 dialogs
+go; each gets a direct modern shape.
+- **Projects import other projects as libraries.** There are no
+  `projects[]` groups. A library is an ordinary `.wrench` project, and its
+  modules and UserControls (F15) are imported with Wren's own
+  `import "<path>.wrench" for Contacts, AddressCard` (VFS path, relative to
+  the importing project allowed). The import lines in the code *are* the
+  references: they drive the compile, completion, Help links and the Toolbox.
+  **Dependency:** F7 recorded that the VM shim compiles everything into one
+  module, `main`, with no module loader. F12 needs Wren's `loadModuleFn`
+  implemented in pc's bridge (`vendor/wren/wren_host.c`, which is pc source)
+  to resolve a `.wrench` path. It also needs any C-API gap fixed
+  fork-first in `codebutler/wren`, per `.claude/rules/wren.md`. Line
+  attribution per imported file follows `locateLine`'s per-file map.
+- **No References dialog.** The per-app scripting classes (`Text`, `Mail`, …)
+  stay in scope everywhere, as today, and libraries are `import` lines.
+- **No Components dialog.** Toolbox packs are discovered automatically:
+  UserControls in `/Home/Library/Wrench/Controls/` and those exported by any
+  imported library appear in the Toolbox under their pack's name.
+- **No Add-In Manager.** The IDE publishes its `wrench.*` scripting verbs
+  (open project, add control, set property, insert code, run) on the
+  system's existing scripting mechanism (`App.tell` verbs). An "add-in" is
+  any droplet, Scribe script or folder action that calls them, installed and
+  started the way those already are.
 
 **F13 — Print.** Toolkit "print a widget subtree" capability on
 `sdk/platform/print.ts` (roadmap I15, proven on an existing app first);
-File ▸ Print / Print Setup; `PrintForm`; `Printer` object.
+File ▸ Print / Print Setup; `PrintForm`; `Printer` object. **Follow-up
+(M1.13):** `Printer` takes a `PrintDocument` value built in Wren
+(`Printer.print(doc)`) instead of the `print`/`newPage`/`endDoc`/`killDoc`
+stream; `printForm()` stays.
 
 **F14 — removed** (2026-09-22; see the Decisions log).
 
-**F15 — UserControls.** UserControl designer on `DesignSurface`; exposed
-properties/events/methods; packs under `/Home/Library/<App>/Controls/`,
-surfaced through Components.
+**F15 — UserControls** (kept; rewritten 2026-09-23). A UserControl
+designer on `DesignSurface` exposes properties, events and methods. Packs
+live in `/Home/Library/Wrench/Controls/` and are discovered automatically
+(no Components dialog, F12). New: **Make Component from selection.** You
+select controls in the designer and choose "Make Component…". The controls
+move into a new UserControl, along with the handler code that refers only to
+them, which becomes the component's class. You pick which of their
+properties the component exposes. The selection is replaced by one instance
+of the component, as one undo step. A UserControl is always visual (no
+invisible controls).
 
-**F16 — Data + OLE.** Data control and bound controls over VFS table sources;
-OLE container over Quick Look renderers.
+**F16 — Data binding and document view** (rewritten 2026-09-23; code and
+bindings, no Data control).
+- **Reactive data binding** replaces VB6's Data control, its record cursor
+  (MoveFirst/Next/…, AddNew/Update/Delete, `Reposition`/`Validate`) and
+  `DataSource`/`DataField`. A `Table` value opens a VFS table source (CSV, a
+  Sheet document, a JSON array, net-web kv) or wraps Wren data (a List of
+  Maps). It exposes its rows, reports changes, and has `save()`. Controls
+  bind to it in code: `names.bindItems(people, "name")` keeps a list's items
+  and selection in step with the rows, and
+  `emailText.bind("text", names, "selected.email")` is a two-way field
+  binding that follows the list's selection (master/detail with no cursor).
+  Validation is a `validate` block on the binding. Bindings are Wren values,
+  created and disposed with the form.
+- **Document view** control (replaces the OLE container): a visible
+  control that shows any VFS document through the Quick Look preview
+  renderers (`path` property). Double-clicking it opens the document in its
+  app. OLE *Automation* already exists as `App.tell` verbs.
 
 **F17 — Drag and drop (trimmed 2026-09-23; modern shape, not VB6's).** Only what
 the system already has an API for, in today's shape rather than VB6's:
@@ -714,7 +769,7 @@ error dialog's **Debug** button become real.
 same `ShareStatus` spine as Text.
 
 **Still deferred (small, unscheduled):** editable ComboBox style, Quick Info /
-Parameter Info, Go to Definition.
+Parameter Info. (Go to Definition and hover docs move into M3.)
 
 ## Edit and Continue (added 2026-09-22)
 
@@ -736,6 +791,635 @@ VB6-style hot code editing, possible because the Wren VM is our fork
   with End + Run (VB6's "requires the project to reset"). A compile error swaps
   nothing: the line is marked and the program keeps running the old code.
 
+## Modernization (M-phases, decided 2026-09-23)
+
+**Governing principle:** copy VB6 only where its design is still the best one.
+Where a clearly better modern shape exists, build that instead. This section
+supersedes any conflicting text above (Locked decisions, Runtime, the F-phase
+paragraphs, and the F3–F18 decisions below). The parity checklist marks every
+affected row as kept, replaced or dropped.
+
+**Rule: no invisible form controls.** Non-visual services are code APIs. A
+control is something the user sees on the running form; a timer, a file
+dialog or a data source is a Wren call. Timer and CommonDialog leave the
+Toolbox (M1.5, M1.6), and the component machinery goes with them (M1.6). No
+planned phase may add a new invisible control, and F16's data binding is code,
+not a Data control.
+
+**Order:** M1 → M2 → M3, starting after F6, F11 and F17 land (they are already
+building their new APIs in the target shape: an event object with its sender,
+`this`, `text`, user-input-only events). The roadmap has the file list per
+phase for scheduling.
+
+**No backwards compatibility (Eric, 2026-09-23).** Wrench is a new product
+with no installed base to protect. The M-phases do not auto-migrate saved projects, do not rewrite user
+code, and add no compatibility shims or deprecated aliases. An old API is
+deleted in the phase that replaces it. The committed samples, `help.md`, the
+Help ▸ Wren reference pages and the tests are rewritten to the new API in the
+same PR. M1.0 deletes the project-format migration code that already exists.
+
+### M1 — runtime language API
+
+Files: see the roadmap. Mostly `prelude.ts`, `object-model.ts`, `runtime.ts`,
+`run-bridge.ts`, `controls/*.ts`, the stdlib's `dialog.wren` and `time.wren`,
+`code-model.ts` (the handler diagnostic), and `form-model.ts`/`project-model.ts`
+(M1.0, and each stored shape M1 changes).
+
+**M1.0 — One project format; delete the upgrade paths.**
+- *Now:* the loader upgrades four generations of files. `parseProject`
+  (`project-model.ts:319-348`) turns a version 1/2 single-form body into a
+  project and runs `adoptIntoFrames` over version 3 forms (the F8 GroupBox
+  adoption, `form-model.ts:371` onward). `parseForm` (`form-model.ts:969-1038`)
+  upgrades version 1 in place (the missing `resizable` → a BorderStyle, and so
+  on). `serializeFormV2` (`form-model.ts:901-905`) exists only so tests can
+  write old files. `FORM_VERSION` (`form-model.ts:25-28`, still 2) and
+  `PROJECT_VERSION` (`project-model.ts:37`, 4) carry that history. Seven
+  samples (Hello, Tip Calculator, Stopwatch, Reaction Test, Countdown, Print
+  Demo and Address Book) are deliberately kept at versions 2 and 3 as
+  "an old file still opens" fixtures (F7/F8 decisions).
+- *New:* the loader accepts exactly the current shape. The version 1/2
+  single-form path, `adoptIntoFrames`, the version 1 upgrades,
+  `serializeFormV2`, `FORM_VERSION` (a single-form body is no longer a
+  format) and every migration test in `form-model.test.ts` /
+  `project-model.test.ts` are deleted. The old samples are re-saved in the
+  current format (Tip Calculator is deleted instead: Bill Splitter replaces
+  it). Optional fields that exist only so older files load
+  (`form.locked`, Outline's `locked`/`hidden`, a missing `startPosition` or
+  `anchor`) get their plain defaults from the current shape. They are no
+  longer described as compatibility.
+- *`version`: keep it, only to reject.* The body keeps one integer,
+  `version`. The parser compares it to the current constant and, on any
+  mismatch, fails with "This project was made by a different version of
+  Wrench and can't be opened." It never branches on it and never upgrades.
+  It is worth keeping for that one message: without it, a draft saved before
+  a shape change fails deep inside field validation with an error about some
+  property, which reads like corruption. A phase that changes the stored
+  shape changes the constant, and that is the only bookkeeping.
+
+**M1.1 — Closures beside handler stubs; unknown handlers diagnosed.**
+- *Now:* a handler is found only by name: `handlersFor`
+  (`code-model.ts:510-527`) matches `<Control>_<Event>` methods on the form's
+  class. A method whose control does not exist silently becomes a (General)
+  procedure (`generalMembers`, `:529`) and never fires. A typo'd or renamed
+  handler just stops working.
+- *New:* designer-generated stubs stay exactly as they are: double-clicking
+  a control still writes `Button1_Click()`. F11 adds closure wiring and shared
+  handlers that receive the sender. M1 makes closure wiring uniform: every
+  event has an `on<Event>` method taking a block, and the block gets the
+  event object (M1.7):
+
+  ```wren
+  Form_Load() {
+    for (b in [Digit1, Digit2, Digit3]) {
+      b.onClick { |e| Display.text = Display.text + e.sender.text }
+    }
+  }
+  ```
+
+  Both routes can coexist on one control (the stub runs first). The block is
+  held VM-side in a Map keyed by control and event, and the host fires it by
+  key, following F11's precedent: the host never holds a `Fn`.
+- *Diagnostic:* the live check warns (warning, not error: it might be a
+  deliberate helper) on a method named `<X>_<Event>` where `<Event>` is an
+  event name some control type has and `X` is neither a control on this form
+  nor `Form`. The message is "No control named X on Form1; this method never
+  runs". It also catches `Form1_Load`, the F4-documented trap, with "the
+  form's events are Form_Load".
+
+**M1.2 — Events fire for user input only.**
+- *Now:* setting a property from code raises its event inside the
+  assignment (F5 decision): `firesOnSet` (`controls/types.ts:68-74`, `:120`),
+  per type in `textbox.ts:56`, `checkbox.ts:36`, `radio.ts:43`,
+  `listbox.ts:40`, `combobox.ts:35`, `hslider.ts:57`, `vslider.ts:29`,
+  `label.ts:43` and `filelists.ts:86,197`. The host answers `wrench.set` with
+  a handler name (`runtime.ts:752-755`), and the prelude raises it in place
+  (`prelude.ts:257-265`, `raiseIn_`). Filling a form from code fires every
+  Change handler, which is VB6's most common source of re-entrancy bugs.
+- *New:* `Change`, `Click` and the rest fire only when the user caused them.
+  `Text1.text = "x"` sets the text and nothing runs. Code that wants the
+  handler's effect calls it: `Text1_Change()`. `firesOnSet`, `SetEvent`,
+  the `raise` answer from `wrench.set`, and its prelude branch are all
+  deleted. `WrenchHost_.set` becomes a plain host call.
+
+**M1.3 — Modal forms return a result.**
+- *Now:* `show(true)` runs the modal loop in the calling handler
+  (`prelude.ts:354-360`, `loop_` at `:281-294`; `FORM_METHODS`,
+  `object-model.ts:128-133`) and returns nothing. Address Book passes its
+  answer back through the Card form's `_ok` field and a `contact` getter read
+  after `show(true)`, which amounts to a global.
+- *New:* `show()` is always modeless. `showDialog()` is modal and returns
+  the value the dialog passes to `close(result)`, or null when the user
+  closes the window with × or Escape. `hide()` no longer ends a dialog.
+
+  ```wren
+  // Book
+  AddButton_Click() {
+    var contact = Forms.Card.showDialog({"name": "", "phone": "", "email": ""})
+    if (contact == null) return
+    Contacts.add(contact)
+  }
+  // Card
+  Form_Load(contact) { NameText.text = contact["name"] … }
+  OkButton_Click() { close({"name": NameText.text.trim(), …}) }
+  CancelButton_Click() { close() }
+  ```
+
+  `close(result)` unloads the dialog, as `close()` does today. Each
+  `showDialog(arg)` therefore loads it fresh and passes `arg` to
+  `Form_Load(arg)`: a dialog receives its input by value and returns its
+  output by value. A `Form_Load()` with no parameter still works, since
+  handlers match by name at any arity.
+
+**M1.4 — One dialog API: the stdlib's `Dialog`.**
+- *Now:* two APIs. Wrench's `MsgBox`/`InputBox` (`prelude.ts:170-200`;
+  `object-model.ts:267,316`; hosts at `runtime.ts:997-1030`) use string
+  constants for buttons, icons and results. The stdlib `Dialog`
+  (`js/wren/stdlib/dialog.wren:9-36`; hosts in `js/wren/stdlib.ts:287-297`,
+  overridden by Wrench as run-window sheets at `runtime.ts:1094-1105`) has
+  only `alert`/`confirm`/`prompt`.
+- *New:* only `Dialog`, extended (additively) in the shared stdlib. Wren has
+  no named arguments, so options go in a Map:
+
+  ```wren
+  Dialog.alert("Saved.")                                     // unchanged
+  if (Dialog.confirm("Delete %(name)?")) …                   // unchanged
+  var name = Dialog.prompt("Your name?", {"title": "Hello", "default": "Ann"})  // null on Cancel
+  // prompt(message, x) branches on `x is Map` (Wren overloads by arity only),
+  // so the old prompt(message, defaultString) keeps working for Scribe
+  var answer = Dialog.show("Save changes to Notes?", {
+    "title": "Notes",
+    "buttons": ["Save", "Don't Save", "Cancel"],   // first = default (Enter)
+    "icon": "warning"                              // info | warning | error | question
+  })
+  if (answer == "Save") save()                     // the label; null on Escape/×
+  ```
+
+  The result is the button's label (no constants to import). The existing
+  arities keep working, so Scribe, droplets and Slide are unaffected.
+  Everything Scribe can call gains the new forms.
+- *Shared-code note:* `dialog.wren` is consumed by Scribe, droplets, Slide
+  and Help's executed Wren examples (`js/apps/help/wren-examples.test.ts`).
+  Those examples must stay green, and the Help reference for `Dialog` gains
+  the new members.
+
+**M1.5 — No CommonDialog control; `Dialog` returns values.**
+- *Now:* an invisible component (`controls/common-dialog.ts`, 99 lines) with
+  `showOpen`/`showSave`/`showColor`/`showFont` that write their result into
+  the control's properties (`runtime.ts:823-830`, `891-956`).
+- *New:* stdlib calls that return the value:
+
+  ```wren
+  var path = Dialog.openFile({"filter": "image", "folder": "/Home/Pictures"})  // or Dialog.openFile()
+  var dest = Dialog.saveFile({"name": "Untitled.txt"})
+  var color = Dialog.pickColor("#336699")   // "#rrggbb" or null
+  var font = Dialog.pickFont(Label1.font)   // a Font (M1.15) or null
+  ```
+
+  The file dialogs are the desktop's `pickPath`, the colour dialog is
+  `ColorPickerPanel` in a sheet, and the font dialog is F5's font sheet.
+  These are shared stdlib additions, so Scribe gets them too. Inside a Wrench
+  run they are sheets on the dispatching form's window (M1.8).
+
+**M1.6 — `Timer.every` / `Timer.after`; the Timer control is removed.**
+- *Now:* an invisible component (`controls/timer.ts`) drawn as a 32×32
+  design tile. The runtime owns its clock (`scheduleTimer`,
+  `runtime.ts:957-973`; re-armed at `:751` and `:1411`), and the tick raises
+  `Timer1_Timer`.
+- *New:* `Timer` is a library class (it was the control's prelude class
+  name, so the name is already reserved):
+
+  ```wren
+  _tick = Timer.every(1000) { Clock.refresh() }   // a TimerHandle
+  Timer.after(500) { Status.text = "" }
+  _tick.interval = 250     // re-arms from now
+  _tick.enabled = false    // pauses; true resumes
+  _tick.cancel()           // gone for good
+  ```
+
+  `every(ms)` requires `ms > 0`. The block lives VM-side (a Map from handle id
+  to `Fn`), and the host schedules on the app's process record exactly as
+  `scheduleTimer` does now. End, the run window's ×, and `killApp` still
+  sweep every timer, and ticks still coalesce while one is queued. A timer
+  belongs to the form whose event created it (the host knows the dispatching
+  form, M1.8) and is cancelled when that form unloads. One created outside
+  any event (`Main.run()`) lives until End.
+- *Removed with it:* the component machinery, which has no other user once
+  CommonDialog is gone: `controls/component.ts` (`COMPONENT_PROPS`,
+  `COMPONENT_SIZE`, `componentInstance`, the tile), `ControlType.visual`
+  (`controls/types.ts:128-130`) and every check on it (`object-model.ts:106,620`,
+  `run-view.ts:228`, `runtime.ts:1332,1361`, `props.ts:210`, `store.ts:465`),
+  plus the fixed-size tile rendering in the designer and in Print's Form Image.
+  Every remaining control type is visual. Stopwatch, Countdown, Reaction Test
+  and Analog Clock are rewritten on `Timer.every`.
+
+**M1.7 — One event object for key and mouse events.**
+- *Now:* VB6's positional arguments (`controls/types.ts:256-304`;
+  `FORM_EVENTS`, `object-model.ts:~156-200`): `KeyDown(keyCode, shift)`,
+  `KeyPress(key)`, `MouseDown(button, shift, x, y)`, with `shift`/`button` as
+  bitmasks (`run-bridge.ts:150-190`) and the `Keys`/`Modifiers`/`Mouse`
+  constant classes (`object-model.ts:503-530`, `prelude.ts:414`). A handler
+  cannot cancel a key (F5 log: "a gap until someone needs it").
+- *New:* every event handler and `on<Event>` block may take one argument, an
+  event object:
+
+  ```wren
+  Text1_KeyDown(e) {
+    if (e.key == "Enter" && !e.shift) {
+      e.preventDefault()          // no newline
+      send()
+    }
+  }
+  Light_MouseDown(e) { react("%(e.button) click at %(e.x), %(e.y)") }
+  ```
+
+  Key events have `key` (the DOM `KeyboardEvent.key` string: `"a"`, `"A"`,
+  `"Enter"`, `"ArrowUp"`, and `" "` for Space), `ctrl`, `shift`, `alt`,
+  `meta` and `repeat`. Mouse events have `button` (`"left"`, `"right"` or
+  `"middle"`), `buttons` (a List of the ones held, for MouseMove), `x`, `y`
+  and the four modifiers. Every event has `sender` (from F11) and
+  `preventDefault()`. `KeyPress` merges into `KeyDown` (`e.key` is the
+  character for a printing key), and `KeyUp` stays.
+- *How `preventDefault()` can work with a worker VM:* the handler runs after
+  the DOM event has returned, so the browser default cannot be cancelled
+  afterwards. The runtime therefore **holds** a key on any control that has
+  a KeyDown handler or `onKeyDown` block: it consumes the keystroke
+  (`{ type: "consume" }`), dispatches the event, and when the handler
+  returns without `preventDefault()` it **re-applies the default itself**
+  through the control's semantic commands (TextBox inserts the character or
+  runs the editing key, Button activates, and so on). Keys on controls with
+  no handler are never held, so plain typing pays nothing. Keys that arrive
+  while one is held queue behind it in order. Mouse defaults (focus on
+  press) are applied immediately; `preventDefault()` on a mouse event only
+  stops the control's own click. If re-application turns out not to cover
+  some key on some control (IME composition, for one), that key is never
+  held, and the Help page lists it as a gap.
+- *Removed:* `Keys`, `Modifiers` and `Mouse`. Nothing else uses them once
+  the event object exists. `Color` and `Align` stay: they name values
+  rather than decode bitmasks.
+
+**M1.8 — `this`, not `Me`.**
+- *Now:* `var Me = null` (`prelude.ts:403`) is set around every dispatch
+  (`raiseIn_`, `:272-280`). It is also how `MsgBox`/`InputBox` pick the run
+  window to sheet onto (`:180`, `:194`) and how `show(true)` picks its owner
+  (`:358`). Inside a form's methods `Me` and `this` are the same object.
+- *New:* form code uses `this` (or bare getters: `width`, not `Me.width`).
+  Module code receives the form explicitly: `Contacts.fill(form)` or
+  `Main.run()` → `Forms.Main.show()`. The **host** tracks the dispatching
+  form (it already has the form id at `dispatch_`, at each modal-loop event,
+  in `Form_Load` inside `show`, and in each closure or timer fire). It uses
+  that form for dialog sheets, `showDialog` ownership and timer ownership, so
+  nothing Wren-side needs `Me`.
+
+**M1.9 — `text` everywhere; no `caption`.**
+- *Now:* Button, Label, CheckBox, RadioButton and GroupBox have `caption`
+  (`captionSpec`, `controls/types.ts:308-315`; uses at `button.ts:27`,
+  `label.ts:26`, `checkbox.ts:25`, `radio.ts:29`, `groupbox.ts:29`). The
+  form does too (`props.ts:52-57`, `object-model.ts:113`). TextBox and
+  ComboBox have `text`.
+- *New:* one property, `text`, on every control that shows text, and on the
+  form (its title). The Properties row is labelled `Text`, and type-to-edit
+  lands on it.
+
+**M1.10 — Lists are sequences; nothing selected is `null`.**
+- *Now:* `addItem`/`removeItem`/`clear`/`item`/`listCount`
+  (`LIST_METHODS`, `controls/types.ts:344-357`; `listCall`,
+  `run-bridge.ts:50-100`; `runtime.ts:834-848`), a newline-joined `list`,
+  and `listIndex` with −1 for none (`LIST_SPECS`, `:381-395`). FileList has
+  its own `listCount`/`item`.
+- *New:* `items` is a live sequence proxy (`WrenchItems_`, a `Sequence`
+  subclass). It supports `add`, `insert(i, x)`, `removeAt`, `clear`, `count`,
+  `[i]`, `[i]=`, `indexOf`, `for`, and every `Sequence` method (`map`,
+  `where`, `join`, `toList`). A core Wren `List` cannot be observed, which is
+  why this is a proxy. Each mutation is one host call, and the control
+  re-renders. `items = [...]` accepts any sequence. `selectedIndex` and
+  `selected` (the item) are `null` when nothing is selected, and setting
+  either to `null` clears the selection.
+
+  ```wren
+  Names.items = Contacts.all.map { |c| c["name"] }
+  var i = Names.selectedIndex
+  if (i == null) return
+  ```
+
+  Items stay strings (the rendered label). Keeping data per row is F16's
+  binding.
+
+**M1.11 — `refresh()`, `zOrder()` and `move()`.**
+- *Now:* `VISUAL_METHODS` (`controls/types.ts:359-379`, handled at
+  `runtime.ts:799-822`) gives every control `refresh()`, a no-op (it already
+  repaints) except on PictureBox, where it runs Paint. It also gives every
+  control `zOrder(0|1)` and `move(l, t[, w, h])`.
+- *New:* `refresh()` leaves `VISUAL_METHODS` and stays on **PictureBox
+  only**, where it means "run Paint now". `zOrder` becomes `bringToFront()`
+  / `sendToBack()`. **`move()` stays.** It is the one call that sets the
+  rect in a single step: one relayout, and one new resting place for anchors
+  (F8). Four property sets do four of each, with intermediate anchor
+  recomputes. WinForms' `SetBounds` keeps the same idea.
+
+**M1.12 — One date value instead of `Now`.**
+- *Now:* `Now.year` … `Now.second` are seven separate host calls
+  (`prelude.ts:202-218`, host `runtime.ts:1066`). Analog Clock reads
+  `Now.hour`, `Now.minute` and `Now.second` in a row, and a read that
+  straddles a second or minute boundary draws a torn time.
+- *New:* a stdlib `Date` value class (`js/wren/stdlib/time.wren`, beside
+  `Time.now`'s epoch milliseconds). The whole clock is read in one host call:
+
+  ```wren
+  var t = Date.now()             // local time
+  Hands.draw(t.hour, t.minute, t.second)
+  // fields: year month day weekday hour minute second millisecond epoch
+  Date.fromEpoch(Time.now)       // same shape from milliseconds
+  ```
+
+  `Date` is a stdlib name, so it becomes reserved everywhere, and Scribe and
+  droplets gain it.
+
+**M1.13 — Printer takes a document value.**
+- *Now:* a stateful stream (`prelude.ts:220-235`, host `runtime.ts:1032`,
+  reducer `print-model.ts`): `Printer.print(text)`, `newPage()`, `endDoc()`,
+  `killDoc()`, `page`, and five font keys that affect later lines. An
+  unfinished document is dropped when the program ends.
+- *New:* build a value in Wren with no host calls, then print it with one
+  call:
+
+  ```wren
+  var doc = PrintDocument.new()
+  doc.font = Font.new("serif", 18).withBold(true)
+  doc.line("Invoice")
+  doc.font = Font.new("serif", 12)
+  for (row in rows) doc.line(row)
+  doc.pageBreak()
+  doc.line("Page two")
+  Printer.print(doc, {"orientation": "landscape"})   // options optional; Print Setup's page otherwise
+  ```
+
+  `doc.pageCount` is the value that `page` used to track. `print-model.ts`
+  keeps its reducer, now fed one closed value. `printForm()` stays.
+
+**M1.14 — `tag` holds any Wren value at run time.**
+- *Now:* a text property (`controls/types.ts:228-233`), coerced to a String
+  on set (`run-bridge.ts:39`, the default branch).
+- *New:* the prelude's `Control` keeps `tag` in a Wren field, seeded from
+  the design-time text on first read. `Button1.tag = {"row": 2, "col": 3}`
+  stores the map itself, with no host round-trip. The Properties row stays
+  text (the initial value).
+
+**M1.15 — A `Font` value.** Decision: **do it.** It is clean, because the
+stored form does not change: the file keeps F3's five keys, and PropertyGrid
+already edits them as one value. `Dialog.pickFont` (M1.5) and
+`PrintDocument` (M1.13) need a font value anyway.
+- *Now:* five flat Wren properties, `fontName`, `fontSize`, `fontBold`,
+  `fontItalic` and `fontUnderline` (`FONT_KEYS`, `controls/types.ts:158-164`).
+- *New:* an immutable `Font` in the shared stdlib (`Dialog.pickFont`
+  returns one, so it cannot live in Wrench's prelude): `name`, `size`, `bold`, `italic`, `underline`,
+  plus `withSize`/`withBold`/…). `control.font` returns one, and
+  `control.font =` sets all five keys in one host call:
+
+  ```wren
+  Title.font = Title.font.withSize(24).withBold(true)
+  ```
+
+  Immutability follows .NET's `Font` and avoids the trap of
+  `x.font.bold = true` silently changing a copy.
+
+### M2 — per-form control names
+
+- *Now:* names are project-wide (F7 decision). Every control is a module
+  variable, `var Button1 = Button.new_(…)` (`prelude.ts:415-420`). Names must
+  match `NAME_RE = /^[A-Z][A-Za-z0-9_]*$/` (`form-model.ts:40`) and differ
+  from every control on every form (`project-model.ts:130-132`). Two forms
+  cannot both have `Button1`.
+- *New:* control names belong to their form. Code reaches a control as
+  `button1` (implicitly `this.button1`) inside the form, and as
+  `Forms.Main.button1` from anywhere else:
+
+  ```wren
+  class Main is Form {
+    button1_Click() {
+      status.text = "Saved"            // this form's control
+      Forms.Log.entries.items.add("saved")  // another form's
+    }
+  }
+  ```
+
+- *Mechanism:* controls become **getters on the form's boot subclass**
+  (`bootClassSource`, `prelude.ts:451-473`), not module variables. Wren
+  compiles a lowercase bare name inside a method to a send on `this`, which
+  resolves on the `Main__Run_` instance at run time. The user's `class Main
+  is Form` line is not rewritten, and `Forms.Main` already returns that
+  instance, so `Forms.Main.button1` needs nothing new. Edit and Continue
+  already re-swaps the boot class. Closures (M1.1), timers (M1.6) and
+  handlers are unaffected.
+- *Naming rule:* **control names are lowercase-first**,
+  `/^[a-z][A-Za-z0-9_]*$/`: `button1`, `text1`, `nameText`. A capitalised
+  name would compile as a module variable, so it cannot be a member. Form
+  names stay capitalised, because they are classes (`Forms.Main`). This
+  supersedes the naming bullet under Locked product decisions. Handler stubs
+  are `<name>_<Event>`: `button1_Click`. The form's own stay `Form_Load` and
+  so on (`Form` is not a control name).
+- *Reserved set per form:* the `Form` base's members (`show`, `text`,
+  `width`, `close`, …), the user's own members on that class, and the other
+  controls on that form. Module classes and stdlib names no longer collide
+  with a control name. `nextName` (`form-model.ts:166`) counts per form, and
+  the Properties/Explorer refusal "… is already a control on Form2" goes
+  away. `completionSymbols` (`prelude.ts:548-635`) becomes per form: the
+  form's controls under `this`, and each form's controls under
+  `Forms.<Name>.`.
+- *F19 (collaboration, #1084)* validates control names per form. Two peers
+  may add `button1` to different forms. On one form, the concurrent-add
+  rename rule applies per form. The shared Y.Doc schema's uniqueness check
+  moves from project to form.
+- *F7 naming decisions* ("Names are project-wide", and the upside that
+  `Text1` reaches its control from any form) are superseded.
+- *F11's* run-time `Button.new()` + `form.add(b)` names the control on
+  that form, and its `group` lists are per form.
+
+### M3 — designer
+
+- **Enum labels without VB's numbers.** `"2 - Sizable"` becomes `"Sizable"`
+  in `props.ts:79-83,119-121`, `controls/types.ts:337-339`,
+  `controls/flowboxes.ts:66-67`, `controls/picturebox.ts:57-58` and
+  `controls/shapes.ts:75-80,89-90,101-102`. The stored values are already
+  words.
+- **Window switches replace BorderStyle/ControlBox/MinButton/MaxButton.**
+  *Now:* `FormSpec` fields (`form-model.ts:76-86`), Properties rows
+  (`props.ts:72-104`), mapped to the toolkit look in
+  `form-chrome.ts:13-35` (ControlBox off hides every button; a fixed frame
+  never shows Maximize). *New:* five booleans, each doing exactly what it
+  says. They are `resizable`, `titlebar`, `closable`, `minimizable` and
+  `maximizable`. `maximizable` is a read-only row while `resizable` is off,
+  and every switch but `titlebar` is read-only while `titlebar` is off. `form-chrome.ts`
+  maps them onto `WindowFrameLook`. *Dropped:* the Fixed Dialog / Tool
+  Window looks as named choices. Their compact utility titlebar has no
+  switch; add one later only if a real form needs it.
+- **StartUpPosition: Center or Remember position.** *Now:*
+  Manual/Center Screen/Windows Default (`props.ts:112-122`) plus Left/Top
+  rows (`:123-138`) set by dragging in Form Layout. *New:* `center`
+  (default) or `remember`. `remember` opens centred the first time, then
+  wherever the user last left that form's window. The position is persisted
+  per project and form through the window system's geometry persistence,
+  which already wins over `contentWidth`/`contentHeight`, keyed by the
+  project's inode and the form's id; a made app (F10) keys by its app id.
+  Left/Top design rows go with Form Layout; code can still move a shown
+  window.
+- **Remove the Form Layout panel** (`view.ts:1459-1523`, toolbar
+  `:1671-1673`, `WRENCH_DEFAULT_LAYOUT` `:255`, `placeForm` in the store).
+  With only Center/Remember there is nothing to place.
+- **Remove the Color Palette panel** (`view.ts:1575`, toolbar `:1668-1670`,
+  layout `:226,254`). The Properties colour editor is the same
+  `ColorPickerPanel` one click away, and an always-on second copy earned
+  nothing. A persisted layout that names either panel reconciles without it,
+  as DockLayout already does for unknown ids.
+- **Remove Procedure View.** It covers the mode buttons and buffer in
+  `code-view.ts` (`:129`, `:199`, `:252`, `:286`, `:337-383`),
+  `sliceProcedure`/`spliceProcedure` (`code-model.ts:699-723`) and the
+  Options "default to Full Module" setting. Replace it with:
+  - **code folding.** The vendored CodeMirror bundle has no fold support
+    (`vendor/codemirror/codemirror.mjs` exports no `foldGutter`/`foldKeymap`),
+    so this is a toolkit addition. Re-vendor with `@codemirror/language`'s
+    folding (the I1a pattern), and add `CodeEditor.foldRanges([{ from, to }])`
+    as a closed value (1-based lines, like `diagnostics`). Wrench feeds it
+    from `outline()`'s member ranges, and Scribe can adopt it the same way.
+  - **the Outline panel in code mode.** When a Code tab is in front, the
+    Outline lists that file's classes and members from `outline(source)`,
+    and a click puts the caret on the member. The Object/Procedure dropdowns
+    stay.
+- **F10/F11 step keys alongside VB's F8 keys.** `debugKey`
+  (`store.ts:336-356`) adds F10 Step Over, F11 Step Into and Shift+F11 Step
+  Out (VS / VS Code). VB's F8 set stays. F11 is the browser's full-screen key
+  and F10/F11 are macOS system keys (Show Desktop), so these are extras:
+  nothing may depend on them arriving, and the toolbar tooltips name the F8
+  keys.
+- **Object Browser: remove it** (`object-browser.ts`, dock panel
+  `view.ts:1568`, toolbar `:1678-1680`, action `:341`). Its four libraries
+  are all covered elsewhere:
+  - **Wrench and Wren:** completion lists every member with its `info` line
+    (F5).
+  - **Browsing without typing:** Help ▸ Wren (#1077) ships generated
+    references for Wren core, the desktop stdlib and Wrench, with executed
+    examples, an index and search.
+  - **Apps (scripting verbs):** the same Help references, and completion
+    after `App.`.
+  - **This project:** the Outline panel (both modes).
+
+  M3 adds the two pieces still missing. **Hover docs** at design time reuse
+  the break-mode data-tip channel (`CodeEditor.dataTips`, `onHoverExpression`
+  → `dataTip`), answered from the object model's descriptions with an "Open
+  in Help" link. **Go to Definition** (F12 key and a right-click row) jumps
+  to a member of the user's own code through `outline()`. When both land,
+  the Object Browser is deleted in the same PR.
+- **Scheduling split.** **M3a** can run in parallel with M1: panels, Procedure
+  View's view half, keys, Object Browser, the toolkit folding addition, and
+  hover and definition. It touches only `view.ts`, `code-view.ts`,
+  `store.ts`, `object-browser.ts`, `options-view.ts`/`settings.ts`, the
+  `CodeEditor` widget and renderer, and `vendor/codemirror/`. **M3b** folds
+  into M1 or runs after M2 (M2 edits the same model files): enum labels, window switches,
+  StartUpPosition, and deleting `sliceProcedure`/`spliceProcedure`. These
+  touch `props.ts`, `form-model.ts`/`project-model.ts`, `form-chrome.ts`,
+  `controls/*.ts` and `code-model.ts`, all of which M1 also edits.
+
+### Bill Splitter sample (ships with M1; replaces Tip Calculator)
+
+Tip Calculator was a two-field demo. Bill Splitter keeps tip calculation as
+one feature of a program someone would actually use after a dinner out. It
+is written only in the modernized API and ships in M1's PR. That PR deletes
+`samples/tip-calculator.wrench`, its `sample-catalog.ts` entry, its
+`samples.test.ts` case, its smoke step and its `help.md` mention. It needs
+F11 (run-time controls), which lands before M1.
+
+**What it does**
+- **Line items with who had what.** Each item has a name and a price and is
+  assigned to the people who had it. An item assigned to everyone, or to
+  nobody, is **shared**: split evenly across everyone at the table.
+- **Uneven splits per item.** An item splits **evenly** among its people, **by
+  shares** (a 2:1 bottle of wine), or by **fixed amounts** that must add up
+  to the price. The dialog shows the difference until they do, and OK stays
+  disabled.
+- **Tax** is entered as a percent or as the amount printed on the receipt.
+- **Tip** comes from a preset (15, 18, 20 or 22 %) or a custom percent,
+  applied to the **pre-tax** or **post-tax** amount.
+- **Per-person totals that sum exactly to the bill.** Money is integer cents
+  throughout. The bill's tax and tip are each rounded once, as a receipt
+  does. Each amount (every item, the tax and the tip) is allocated to people
+  in proportion (items by their split, tax and tip by each person's pre-tax
+  subtotal) with the **largest-remainder method**: floor every share to
+  cents, then give the leftover cents one at a time to the largest
+  fractional remainders (ties go in table order). The per-person totals
+  therefore always add up to the bill total to the cent.
+- **Add and remove people.** Removing someone who is on items asks first
+  (`Dialog.show` with Remove / Cancel, listing the items). Their items then
+  fall back to the remaining people on each item, or become shared when
+  nobody is left.
+- **Copy Summary** puts a plain-text breakdown (items, tax, tip and each
+  person's total) on the clipboard (`Clipboard.write`).
+- **Save and Open** write and read a bill as JSON through
+  `Dialog.saveFile` / `Dialog.openFile` and `VFS`. **New** starts over after
+  a confirm when the bill has changes.
+
+**Layout: layout containers only, so it resizes cleanly.** The form is
+`resizable`. A Column fills it (anchored to all four edges) and holds:
+- a top Row: the bill's name TextBox (Grow), then New, Open, Save and Copy
+  Summary.
+- a middle Row (Fill) with three Columns:
+  - **People**: a ListBox (Fill), with Add and Remove below.
+  - **Items**: a ListBox (Fill, Grow weight 2) showing
+    `Pizza · $24.00 · Ann, Bo`, with Add, Edit and Remove below.
+  - **Totals**: a ListBox (Fill) with one line per person.
+- a bottom Row: Tax (a TextBox and a %/$ pair of RadioButtons in a GroupBox),
+  Tip (a ComboBox of presets plus Custom, and a custom % TextBox enabled only
+  for Custom), a Pre-tax / Post-tax GroupBox, and a Grow Label with
+  Subtotal · Tax · Tip · **Total** in a bold `Font`.
+
+**Forms and modules**
+- `Main`: the bill window above.
+- `ItemDialog`: opened with `Forms.ItemDialog.showDialog({"item": item,
+  "people": people})`. It returns the edited item through `close(item)`, or
+  null. Its Form_Load builds one run-time `CheckBox.new()` per person into a
+  Column, and in Shares/Amounts mode a `TextBox.new()` beside each (F11's
+  `form.add`). They are wired with closures (`box.onClick { |e| update() }`),
+  so there are no per-person handler stubs. Enter in the Price box moves to
+  the people list (`e.preventDefault()`, M1.7).
+- `Bill` module: the pure model, with no control references. It holds
+  people, items, tax, tip, the money parsing and formatting, `totals()` (the
+  allocation above), `summary()`, and `toJson()` / `fromJson()`.
+
+**Exercises:** `showDialog`/`close(result)`, `Dialog.show`/`prompt`/
+`openFile`/`saveFile`, `items` sequences and `selectedIndex == null`,
+`text`, closures and run-time controls, the event object, events that fire
+for user input only (recomputing never loops through Change), the `Font`
+value, `Clipboard` and `VFS`, and Row/Column + anchors.
+
+**Acceptance**
+- **bun fixture** (`samples.test.ts`, the real VM): it compiles, and `Bill`
+  is exercised directly.
+  - A known three-person bill gives exact totals: $85.40 of items, one
+    shared appetizer, one 2:1 bottle, 8.875 % tax, 18 % post-tax tip.
+  - Totals equal the bill total for 500 generated bills (random people,
+    items, splits and rounding cases).
+  - Fixed amounts that do not add up are refused.
+  - `fromJson(toJson(b))` round-trips.
+- **Browser smoke:** add three people and the known items, set the tax and
+  tip, and read the Totals list. Copy, then compare the clipboard with the
+  expected summary. Save, New, Open, and see the same totals. Drag the
+  window grip and measure that the three lists grew and the bottom row
+  stayed at the bottom.
+
+### What stays — VB6 got these right (recorded 2026-09-23)
+
+- The WYSIWYG designer, with **one control factory for design and run**.
+- The **property grid**.
+- **Double-click to create a handler stub**, and the **Object and Procedure
+  dropdowns** for discovering events.
+- **Load / Unload / Resize** lifecycle events.
+- **Blocking dialog calls** on the worker (`Dialog.*` and `showDialog`
+  return a value; no callbacks).
+- The **Immediate window**, **Watches**, and **Edit and Continue**.
+- **Default / Cancel buttons**, **`&` access keys**, and the **Tab Order
+  view**.
+- **Pixels** (no twips, no scale modes).
+- **Anchors** plus **Row/Column** layout.
+- **Session-only breakpoints**.
+
 ## Samples
 
 Every sample is a committed `.wrench` project **and** an acceptance fixture:
@@ -746,12 +1430,17 @@ features unlock; F5's New From Template gallery lists them.
 
 | Phase | Samples | Exercises |
 |---|---|---|
-| F4 | Hello, Tip Calculator | Label/TextBox/Button, `MsgBox`, property get/set |
+| F4 | Hello (Tip Calculator was replaced by Bill Splitter, M1) | Label/TextBox/Button, `MsgBox`, property get/set |
 | F5 | Stopwatch, Reaction Test, Countdown | Timer, key/mouse events, `InputBox` |
 | F7 | Address Book | list form + detail form, `show`/`hide`, VFS persistence |
 | F8 | Analog Clock, Tic-Tac-Toe, a resizable form using Row/Column + anchors | PictureBox drawing, Shape, Line, layout containers |
 | F11 | Minesweeper | controls made in code, closures, a shared handler, a Group |
+| M1 | **Bill Splitter** (§ Modernization) | the modernized API end to end: `showDialog` results, `Dialog.*`, `items`, closures and run-time controls, the event object, layout containers, `Clipboard`/`VFS` |
 | any | File Renamer, Quick Note | Wren stdlib into VFS and other apps |
+
+M1 rewrites every sample above to the modernized API in its own PR (no
+compatibility: `MsgBox`, `InputBox`, the Timer control and friends are gone),
+so the Exercises column names the F-phase feature, not today's spelling.
 
 **Shipping (changed 2026-09-23, Eric):** the samples are not pre-installed as
 apps — not in the Start menu, not on the Desktop. They stay in Wrench's New
@@ -764,7 +1453,7 @@ that way rather than shipping it.
 | Area | Check | How |
 |---|---|---|
 | Geometry | snap, clamp, 8-handle resize, min size, marquee, align | `bun test` geom |
-| Model | parse/serialize round-trip, migration, naming, identity retention | `bun test` |
+| Model | parse/serialize round-trip, other versions rejected (no migration, M1.0), naming, identity retention | `bun test` |
 | Code | tokenizer over strings/interpolation/nested comments/half-typed input; outline ranges; idempotent `ensureHandler`; deleted-class recovery; slice/splice round-trip | `bun test` |
 | Prelude | generated Wren per spec set (`Form` base, control objects) | `bun test` (strings; executed once W0 lands) |
 | Designer | every Toolbox control places, moves, resizes, deletes; multi-select; keyboard nudge; focus in a property field does not nudge | agent-browser |
@@ -1198,7 +1887,8 @@ after F4, break-mode editing with F18.
 - **File format 3:** `{ version: 3, project: { name, description, startup },
   forms: [{ id, form, controls, code }], modules: [{ id, name, code }] }`
   (`project-model.ts`). A form entry is form-model's record plus a stable id.
-  Version 1 and 2 files load as a one-form project whose form is the startup
+  *(Superseded 2026-09-23 by M1.0: the upgrade paths and old-version samples
+  below are deleted.)* Version 1 and 2 files load as a one-form project whose form is the startup
   object, and save back as version 3. The F4/F5 samples stay version 2 on
   purpose: they are the "an old file still opens" fixtures.
 - **Names are project-wide.** The VM's C shim compiles every interpret into
@@ -1346,7 +2036,8 @@ resizable demo.
 - **File format 4:** `ControlSpec.parent` (a container control's id on the
   same form), written only when set; x/y are then relative to that
   container's top-left (VB6's Left/Top inside a Frame). A parent that is not
-  a container, is missing, or makes a cycle is dropped at parse. **Version
+  a container, is missing, or makes a cycle is dropped at parse. *(Adoption
+  below superseded 2026-09-23 by M1.0.)* **Version
   1–3 files adopt** the controls drawn over a GroupBox: a control lies in
   the topmost container beneath it in z-order that wholly holds it (F3's
   GroupBox was drawn over, never into). No shipped sample had a GroupBox, so
@@ -1714,3 +2405,40 @@ resizable demo.
   form unloaded, `Program.end()`, End) quits the app; a compile error says
   why in an alert first. `System.print` has nowhere to go and is dropped.
   No scripting verbs yet (`registerDynamicApp` has no `verbs`).
+
+### 2026-09-23 — Full modernization (Eric)
+
+- Eric's decision, and the principle behind it: **don't implement things just
+  for VB6 nostalgia when there's a clearly better way.** Keep what VB6 got
+  right.
+- The runtime API (M1), control naming (M2) and the designer (M3) are
+  modernized as § Modernization lays out, and so are the rewritten F11, F12,
+  F15 and F16. § What stays records the VB6 designs that remain.
+- **No invisible form controls; non-visual services are code APIs**
+  (orchestrator amendment, same day). Timer and CommonDialog leave the
+  Toolbox and become `Timer.every`/`Timer.after` and `Dialog.openFile`/
+  `saveFile`/`pickColor`/`pickFont`. The component infrastructure
+  (`controls/component.ts`, the 32×32 design tile, `ControlType.visual`) is
+  deleted with them. No planned phase may add an invisible control, and F16
+  binds data in code with no Data control.
+- **No backwards compatibility** (Eric, same day): Wrench is a new product
+  with no installed base. Nothing is migrated, there are no code rewrites or compatibility
+  shims, and no deprecated aliases are kept. Replaced APIs are deleted, and
+  samples, help and tests are rewritten. M1.0 deletes the existing
+  version 1→2→3→4 upgrade paths. The loader reads only the current format,
+  and `version` is kept only to reject any other version with a clear error.
+  This supersedes every earlier format-migration line in this plan, which
+  stay in place marked as superseded: § Document model's "migrate by
+  `version`", F7's "version 2 → 3", F7's file format 3 bullet, and F8's
+  file format 4 adoption. It also covers the "older files load unchanged"
+  notes on optional fields (F3 Lock Controls, Outline lock/eye, F7
+  StartUpPosition, F8 Anchor): those fields keep their defaults, but not as
+  compatibility.
+- **Bill Splitter replaces Tip Calculator** (Eric, same day): a full sample
+  in the modernized API with line items, who-had-what, shares and fixed
+  amounts, tax, pre- or post-tax tip, and cent-exact rounding. It ships with
+  M1.
+- Order: M1 → M2 → M3, starting once F6, F11 and F17 land. M3a (designer
+  panels, keys, folding, Object Browser) may run beside M1, and M3b folds into
+  M1 or waits for M2. F10 runs after F19 (#1084) merges and never beside M1
+  or M2 (see the roadmap for that collision).

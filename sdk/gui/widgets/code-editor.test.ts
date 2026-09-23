@@ -221,3 +221,42 @@ test("completion rows may carry documentation", () => {
     },
   });
 });
+
+test("CodeEditor has no fold gutter by default; fold ranges are closed values", () => {
+  expect(new CodeEditor().snapshot()).toMatchObject({
+    state: { content: { codeEditor: { foldRanges: null } } },
+  });
+  const editor = new CodeEditor().foldRanges([{ from: 2, to: 6 }]);
+  expect(editor.snapshot()).toMatchObject({
+    state: { content: { codeEditor: { foldRanges: [{ from: 2, to: 6 }] } } },
+  });
+});
+
+test("CodeEditor routes fold-all and unfold-all", () => {
+  const renderer = new RecordingRenderer();
+  const editor = new CodeEditor();
+  editor.mount(renderer, "wrench");
+  editor.foldAll().unfoldAll();
+  expect(renderer.commands.map((c) => (c.type === "code-editor" ? c.action.type : c.type))).toEqual(
+    ["fold-all", "unfold-all"],
+  );
+});
+
+test("a data tip may carry a detail and a link; the link reports its place", () => {
+  const renderer = new RecordingRenderer();
+  const editor = new CodeEditor().dataTip({
+    line: 3,
+    col: 5,
+    text: "text",
+    detail: "The text in the box.",
+    link: "Open in Help",
+  });
+  const clicked: { line: number; col: number }[] = [];
+  editor.onDataTipLink((at) => clicked.push(at));
+  editor.mount(renderer, "wrench");
+  renderer.emit({ type: "code-editor-data-tip-link", id: editor.id, line: 3, col: 5 });
+  expect(clicked).toEqual([{ line: 3, col: 5 }]);
+  expect(editor.snapshot()).toMatchObject({
+    state: { content: { codeEditor: { dataTip: { link: "Open in Help" } } } },
+  });
+});

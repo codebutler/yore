@@ -43,6 +43,14 @@ export {
   HighlightStyle,
   bracketMatching,
   indentOnInput,
+  foldService,
+  foldGutter,
+  codeFolding,
+  foldKeymap,
+  foldAll,
+  foldEffect,
+  unfoldAll,
+  foldedRanges,
 } from "@codemirror/language";
 export { tags, Tag } from "@lezer/highlight";
 export { parseMixed } from "@lezer/common";

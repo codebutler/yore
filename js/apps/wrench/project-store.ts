@@ -1,7 +1,7 @@
 // Wrench project store — everything about the PROJECT that is reviewable
 // without a widget: one form store (store.ts) per form, the modules' code,
 // the project's name/description/startup object, the document well's open
-// tabs, and which form the Properties/Outline/Toolbox/Color Palette panels
+// tabs, and which form the Properties/Outline/Toolbox panels
 // are showing. Headless-importable.
 //
 // Each form keeps its own WrenchStore — its own selection, designer items and
@@ -500,7 +500,6 @@ export function createFollowStore(active: ReadSignal<WrenchStore>): WrenchStore 
     typeToEditKey: () => now().typeToEditKey(),
     applyChange: (change) => now().applyChange(change),
     resizeForm: (width, height) => now().resizeForm(width, height),
-    placeForm: (left, top) => now().placeForm(left, top),
     lockTool: (type) => now().lockTool(type),
     armCreate: (type, sticky) => now().armCreate(type, sticky),
     pointerTool: () => now().pointerTool(),

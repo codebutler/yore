@@ -12,7 +12,7 @@ import {
 import type { RunPause } from "../../wrench-runtime/runtime.ts";
 
 describe("breakpoints", () => {
-  test("toggle, move with an edit, shift below a procedure, drop", () => {
+  test("toggle, move with an edit, drop", () => {
     const bp = createBreakpointStore();
     bp.toggle("f1", 5);
     bp.toggle("f1", 3);
@@ -22,9 +22,6 @@ describe("breakpoints", () => {
     expect(bp.of("f1")).toEqual([3]);
     bp.set("f1", [4, 4, 9]);
     expect(bp.of("f1")).toEqual([4, 9]);
-    // An edit in Procedure View (lines 1–5) added two lines.
-    bp.shift("f1", 5, 2);
-    expect(bp.of("f1")).toEqual([4, 11]);
     bp.drop("f1");
     expect([...bp.lines.get().keys()]).toEqual(["m1"]);
     bp.clear();

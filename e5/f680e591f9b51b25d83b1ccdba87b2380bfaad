@@ -1,0 +1,112 @@
+sdk/platform/renderer/icon-vectors.ts
+  s_5ab373b32ac62a::t_3242a302147997 1470-1503
+js/wren/main.ts
+  s_5ab373b32ac62a::t_3242a302147997 3-4,6,12,35-43,74-80,115-119,123,129,131,134,136-142,163-164
+sdk/gui/widgets/code-editor.ts
+  s_5ab373b32ac62a::t_15fdb300ef0b92 106-107,112-113,219
+  s_5ab373b32ac62a::t_3242a302147997 25-26,101-105,108-111,215-218
+js/apps/scribe/view.ts
+  s_5ab373b32ac62a::t_3242a302147997 23-24,36,40-52,69-71,194-280,289-293,300-301,309-313,326,343-367,377-395,402,461-478
+sdk/platform/renderer/code-editor-contract.ts
+  s_5ab373b32ac62a::t_3242a302147997 63-70
+js/wren/index.ts
+  s_5ab373b32ac62a::t_3242a302147997 6-41,44-46,107,110-120,125-126,132
+.claude/rules/gui-apps.md
+  s_5ab373b32ac62a::t_3242a302147997 638
+CLAUDE.md
+  s_5ab373b32ac62a::t_3242a302147997 217
+js/wren/vm-worker.ts
+  s_5ab373b32ac62a::t_3242a302147997 54-57,61
+js/wren/debug.test.ts
+  s_5ab373b32ac62a::t_3242a302147997 1-388
+js/wren/worker-client.ts
+  s_5ab373b32ac62a::t_3242a302147997 1-16,27,29-32,37-40,45,102-105,124-137,140-143,146,149-154
+sdk/gui/widget-kernel.ts
+  s_5ab373b32ac62a::t_3242a302147997 365,688-692
+  s_5ab373b32ac62a::t_ed6027d52c2076 693-694
+js/apps/text/view.test.ts
+  s_5ab373b32ac62a::t_3242a302147997 58-60
+sdk/gui/widgets/console.ts
+  s_5ab373b32ac62a::t_3242a302147997 397-400,417-421
+js/apps/scribe/index.ts
+  s_5ab373b32ac62a::t_3242a302147997 53-55,210-212,243-244
+js/wren/worker-protocol.ts
+  s_5ab373b32ac62a::t_3242a302147997 3-4,6-12,22-24
+docs/wren-workers.md
+  s_5ab373b32ac62a::t_3242a302147997 28-33,158-160
+scripts/bench-wren-hook.mjs
+  s_5ab373b32ac62a::t_3242a302147997 1-116
+js/apps/scribe/store.ts
+  s_5ab373b32ac62a::t_3242a302147997 5,43-47,55-57,66-69,72-143,162-169,215-217,236-237,256-257
+js/wren/types.ts
+  s_5ab373b32ac62a::t_3242a302147997 1-8,12,17-52,71-72
+docs/superpowers/plans/2026-09-19-wrench-roadmap.md
+  s_5ab373b32ac62a::t_3242a302147997 60-63,69
+sdk/platform/renderer/dom-renderer.ts
+  s_5ab373b32ac62a::t_3242a302147997 3268-3270
+sdk/platform/renderer/types.ts
+  s_5ab373b32ac62a::t_3242a302147997 1405,1859
+js/wren/debug-protocol.ts
+  s_5ab373b32ac62a::t_3242a302147997 1-86
+.claude/rules/wren.md
+  s_5ab373b32ac62a::t_3242a302147997 1-59
+sdk/gui/widgets/code-editor.test.ts
+  s_5ab373b32ac62a::t_15fdb300ef0b92 158,160,162-164,169,172-174,176,181,183,187-188
+  s_5ab373b32ac62a::t_3242a302147997 159,161,165-168,170-171,175,177-180,182,184-186
+sdk/gui/widgets/console.test.ts
+  s_5ab373b32ac62a::t_3242a302147997 36-43,438,441-464
+sdk/platform/code-editor-vendor.ts
+  s_5ab373b32ac62a::t_3242a302147997 28-29,187-188,222-254,389-419,549-551,566-568,581-616,707-708,773-797,830-832,834-836
+  s_5ab373b32ac62a::t_15fdb300ef0b92 833,837
+sdk/platform/renderer/icon-assets.ts
+  s_5ab373b32ac62a::t_3242a302147997 224-225
+js/apps/scribe/store.test.ts
+  s_5ab373b32ac62a::t_f6effdf7143d48 12
+  s_5ab373b32ac62a::t_706710459e85bb 13-17
+  s_5ab373b32ac62a::t_3242a302147997 18-25,318-425
+blog/2026-09-23-a-debugger-that-costs-nothing-until-you-use-it.md
+  s_5ab373b32ac62a::t_3242a302147997 1-189
+sdk/platform/code-editor.ts
+  s_5ab373b32ac62a::t_3242a302147997 20,82-84,202-204
+  s_5ab373b32ac62a::t_15fdb300ef0b92 85
+docs/wren-debugger.md
+  s_5ab373b32ac62a::t_3242a302147997 1-138
+js/wren/debug-engine.ts
+  s_5ab373b32ac62a::t_3242a302147997 1-119
+js/wren/source-lines.ts
+  s_5ab373b32ac62a::t_3242a302147997 22-23
+vendor/codemirror/SOURCE.md
+  s_5ab373b32ac62a::t_4e771209e14c5f 3
+vendor/codemirror/build.json
+  s_5ab373b32ac62a::t_f5b38accf3b4f5 51-52
+vendor/codemirror/codemirror.d.mts
+  s_5ab373b32ac62a::t_1622180e4de11e 21-22
+vendor/codemirror/codemirror.mjs
+  s_5ab373b32ac62a::t_94a6e075aab532 18,31
+vendor/codemirror/entry.mjs
+  s_5ab373b32ac62a::t_26c7281f88c63d 36-38
+vendor/wren/SOURCE.md
+  s_5ab373b32ac62a::t_1b9323b2493951 3-6,11-14,17-20,24,28
+vendor/wren/build.sh
+  s_5ab373b32ac62a::t_459dd37595094b 2-8,26-27,51,71-72,88,109-111,117,123,126,130
+vendor/wren/wren.mjs
+  s_5ab373b32ac62a::t_bafc2792f61d5d 2-3
+vendor/wren/wren_host.c
+  s_5ab373b32ac62a::t_23b106f8ad78d8 8-10,28,30,143-144,150-439
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "e5f680e591f9b51b25d83b1ccdba87b2380bfaad",
+  "prompts": {},
+  "sessions": {
+    "s_5ab373b32ac62a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3600633b-e072-4225-b20a-a5ab4fa973ce",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

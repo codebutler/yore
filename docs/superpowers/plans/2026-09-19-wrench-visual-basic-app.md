@@ -1208,10 +1208,11 @@ already edits them as one value. `Dialog.pickFont` (M1.5) and
   timer stops at End. A tick that comes while the last is still queued is
   dropped. A tick while a dialog waits runs inside the dialog's loop.
 - *Held keys:* a control's KeyDown handler runs before the key's default,
-  which is replayed unless `preventDefault()` was called; IME composition and
-  auto-repeat bursts are not held. Enter/Escape press the Default/Cancel
-  button without moving the focus (`press()`); an access key still focuses
-  its button.
+  which is replayed unless `preventDefault()` was called. Navigation keys
+  (arrows, Home/End, Page Up/Down) and IME composition are not held: they
+  keep their native behaviour, and their KeyDown cannot prevent it. Enter/
+  Escape press the Default/Cancel button without moving the focus
+  (`press()`); an access key still focuses its button.
 - *Menus* run the item's named handler, then its closure — the same order as
   controls (the spec's "closure wins" was dropped for consistency).
 - *`showDialog`* refuses a form that is already loaded, and `hide()` on a

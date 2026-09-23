@@ -38,7 +38,6 @@ function recordingOpts(calls: string[]): SheetViewOpts {
     onClipart: () => calls.push("clipart"),
     onFancyText: () => calls.push("fancytext"),
     onShareStatusClick: () => calls.push("share"),
-    onHistory: () => calls.push("history"),
   };
 }
 

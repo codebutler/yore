@@ -95,7 +95,11 @@ editor's native commands, so formatted HTML reaches the clipboard exactly as
 it does for Ctrl+C), Paste, Select All, Bold, Italic and Link. Paste is the
 exception. A page is not allowed to ask the browser to paste
 (`execCommand("paste")` is refused), so the menu reads the system
-clipboard's *text*. Ctrl/⌘+V still gives the rich, sanitized paste.
+clipboard's *text*. The first version inserted that text as a single text
+node, so a two-line paste came out as one line: a bare `\n` in a
+contenteditable renders as a space. The surface now has a paste-shaped
+`pasteText` that turns each line break into a `<br>`. Ctrl/⌘+V still gives
+the rich, sanitized paste.
 
 ## The third bug
 

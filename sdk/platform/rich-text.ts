@@ -592,6 +592,28 @@ export class RichTextSurface {
     this.applyRange(range);
   }
 
+  /** Paste-shaped plain-text insert over `at`: each line break becomes a
+   *  `<br>` (a bare `\n` in a text node would render as a space), and the
+   *  caret lands after the text. Like `insertHtml`, it fires no `input`. */
+  pasteText(text: string, at: TextRange): void {
+    const frag = document.createDocumentFragment();
+    text
+      .replace(/\r\n?/g, "\n")
+      .split("\n")
+      .forEach((line, i) => {
+        if (i > 0) frag.appendChild(document.createElement("br"));
+        if (line) frag.appendChild(document.createTextNode(line));
+      });
+    const last = frag.lastChild;
+    const range = this.rangeFor(this.map(), at);
+    if (!range || !last) return;
+    range.deleteContents();
+    range.insertNode(frag);
+    range.setStartAfter(last);
+    range.collapse(true);
+    this.applyRange(range);
+  }
+
   /** Atomic-embed-shaped insert — `insertNodeAtRange`'s zero-width-space
    *  sandwich, so the caret can always be placed on either side of an
    *  otherwise unselectable inline object, with the caret left after it. */

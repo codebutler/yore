@@ -465,10 +465,8 @@ export function createPageDriver(entry: PageEntry): PageDriver {
       return;
     }
     const text = fromExternalLink(raw.trim()) ?? raw;
-    const from = Math.min(at.from, at.to);
     surface.focus();
-    surface.replaceRange({ from, to: Math.max(at.from, at.to) }, text);
-    surface.select({ from: from + text.length, to: from + text.length });
+    surface.pasteText(at, text);
     markDocumentEdited(entry.win);
     scheduleSave("Paste");
     updateStatus();

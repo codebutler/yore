@@ -152,6 +152,12 @@ export class RichTextEditor extends Widget {
     return this.#write({ type: "replace-range", range, text });
   }
 
+  /** Paste plain text over `range`, line breaks included, leaving the caret
+   *  after it. Fires no input event: the caller records the edit. */
+  pasteText(range: RichTextRange, text: string): this {
+    return this.#write({ type: "paste-text", range, text });
+  }
+
   selectedEmbed(): RichTextEmbedInfo | null {
     const result = this.#result({ type: "read-selected-embed" });
     if (result.type !== "embed") throw new Error("renderer returned no selected embed");

@@ -4079,6 +4079,9 @@ function richTextCommand(
     case "replace-range":
       surface.replaceRange(action.range, action.text);
       return { type: "none" };
+    case "paste-text":
+      surface.pasteText(action.text, action.range);
+      return { type: "none" };
     case "read-selected-embed": {
       const embed = surface.selectedEmbed();
       return {

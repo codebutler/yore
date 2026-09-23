@@ -141,5 +141,6 @@
       }
     }
   ],
+  "menus": [],
   "code": "class Form1 is Form {\n  // Me.printForm() prints the form as it looks right now.\n  PrintFormButton_Click() {\n    Me.printForm()\n    Status.caption = \"Sent the form to the printer.\"\n  }\n\n  // The Printer builds a document line by line; endDoc() prints it.\n  PrintListButton_Click() {\n    var items = NotesText.text.split(\"\\n\").map {|line| line.trim() }.where {|line| line != \"\" }.toList\n    Printer.fontSize = 28\n    Printer.fontBold = true\n    Printer.print(\"Shopping List\")\n    Printer.fontSize = 14\n    Printer.fontBold = false\n    Printer.print(\"%(items.count) items\")\n    Printer.print()\n    var n = 1\n    for (item in items) {\n      Printer.print(\"%(n). %(item)\")\n      n = n + 1\n    }\n    Printer.newPage()\n    Printer.fontName = \"code\"\n    Printer.fontItalic = true\n    Printer.print(\"Page %(Printer.page): the list as typed\")\n    Printer.fontItalic = false\n    Printer.print(NotesText.text)\n    Printer.fontName = \"\"\n    Printer.endDoc()\n    Status.caption = \"Printed %(items.count) items on 2 pages.\"\n  }\n}\n"
 }

@@ -957,9 +957,7 @@ export function menuRecord(m: MenuItemSpec): Record<string, unknown> {
  *  trailing newline. Wrench now saves projects (project-model.ts); this is
  *  the format old files carry, kept for the migration tests. */
 export function serializeForm(doc: FormDoc): string {
-  // Version 2 had no menus (project version 5 added them).
-  const { menus: _menus, ...record } = formRecord(doc);
-  return JSON.stringify({ version: doc.version, ...record }, null, 2) + "\n";
+  return JSON.stringify({ version: doc.version, ...formRecord(doc) }, null, 2) + "\n";
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -1156,7 +1154,6 @@ export function parseFormRecord(raw: Record<string, unknown>, at = ""): FormDoc 
     const { parent: _dropped, ...rest } = c;
     return rest;
   });
-  // Project version 5 added menus; older forms have none.
   const rawMenus = raw.menus ?? [];
   if (!Array.isArray(rawMenus)) throw new FormParseError(`${at}menus must be an array.`);
   const parsedMenus = rawMenus.map((m, i) => parseMenuItem(m, `${at}menus[${i}]`));

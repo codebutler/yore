@@ -345,6 +345,7 @@
           }
         }
       ],
+      "menus": [],
       "code": "class Notes is Form {\n  Form_Load() {\n    Body.text = \"Resize this window. The toolbar stretches, the notes grow, the History column and the OK button keep to their edges.\"\n  }\n\n  // Runs when the form first shows and whenever its window is resized.\n  Form_Resize() {\n    SizeLabel.caption = \"%(Me.width) x %(Me.height)\"\n  }\n\n  Body_Change() {\n    var words = Body.text.split(\" \").where {|w| w != \"\" }.count\n    Count.caption = \"%(words) words\"\n  }\n\n  NewButton_Click() {\n    Body.text = \"\"\n    History.addItem(\"New\")\n  }\n\n  UpperButton_Click() {\n    Body.text = convert_(Body.text, 97, 122, -32)\n    History.addItem(\"UPPER\")\n  }\n\n  LowerButton_Click() {\n    Body.text = convert_(Body.text, 65, 90, 32)\n    History.addItem(\"lower\")\n  }\n\n  ClearButton_Click() {\n    History.clear()\n  }\n\n  OkButton_Click() {\n    Me.close()\n  }\n\n  // Shift the letters between two code points (Wren strings have no case).\n  convert_(text, from, to, by) {\n    return text.codePoints.map {|c| String.fromCodePoint(c >= from && c <= to ? c + by : c) }.join()\n  }\n}\n"
     }
   ],

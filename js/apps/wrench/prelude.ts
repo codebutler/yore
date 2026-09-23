@@ -93,7 +93,7 @@ export interface PreludeForm {
   readonly id: string;
   readonly name: string;
   readonly controls: readonly PreludeControl[];
-  /** Absent: none (a form written before F6's menus, a test fixture). */
+  /** Absent: none (test fixtures). */
   readonly menus?: readonly MenuItemSpec[];
 }
 

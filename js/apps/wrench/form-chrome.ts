@@ -16,9 +16,12 @@ type FormChrome = Pick<
 >;
 
 /** ControlBox off takes every titlebar button away, as in VB6; MinButton and
- *  MaxButton then pick among what the border allows. */
-export function formFrameLook(form: FormChrome): WindowFrameLook {
+ *  MaxButton then pick among what the border allows. A form with menu items
+ *  (`hasMenu`) shows the titlebar menu's chevron: pc puts an app's menu in
+ *  its titlebar, never in a menubar. */
+export function formFrameLook(form: FormChrome, hasMenu = false): WindowFrameLook {
   return {
+    ...(hasMenu ? { titleMenu: true } : {}),
     title: form.caption,
     border: form.borderStyle,
     close: form.controlBox,

@@ -108,10 +108,9 @@ export interface FormTypes {
   readonly controls: Y.Map<Field>;
   readonly order: Y.Array<string>;
   readonly code: Y.Text;
-  /** The titlebar menu (F6). Null in a document written before menus
-   *  existed; the first menu edit adds them. */
-  readonly menus: Y.Map<Field> | null;
-  readonly menuOrder: Y.Array<string> | null;
+  /** The titlebar menu (F6). */
+  readonly menus: Y.Map<Field>;
+  readonly menuOrder: Y.Array<string>;
 }
 
 export function formTypes(ydoc: Y.Doc, formId: string): FormTypes | null {
@@ -121,30 +120,30 @@ export function formTypes(ydoc: Y.Doc, formId: string): FormTypes | null {
   const controls = fy.get("controls");
   const order = fy.get("order");
   const code = fy.get("code");
+  const menus = fy.get("menus");
+  const menuOrder = fy.get("menuOrder");
   if (
     !(spec instanceof Y.Map) ||
     !(controls instanceof Y.Map) ||
     !(order instanceof Y.Array) ||
-    !(code instanceof Y.Text)
+    !(code instanceof Y.Text) ||
+    !(menus instanceof Y.Map) ||
+    !(menuOrder instanceof Y.Array)
   )
     return null;
-  const menus = fy.get("menus");
-  const menuOrder = fy.get("menuOrder");
-  const hasMenus = menus instanceof Y.Map && menuOrder instanceof Y.Array;
   return {
     spec,
     controls: controls as Y.Map<Field>,
     order: order as Y.Array<string>,
     code,
-    menus: hasMenus ? (menus as Y.Map<Field>) : null,
-    menuOrder: hasMenus ? (menuOrder as Y.Array<string>) : null,
+    menus: menus as Y.Map<Field>,
+    menuOrder: menuOrder as Y.Array<string>,
   };
 }
 
 /** Every type a form's undo manager watches. */
 export function formScope(t: FormTypes): ConstructorParameters<typeof Y.UndoManager>[0] {
-  const menus = t.menus && t.menuOrder ? [t.menus, t.menuOrder] : [];
-  return [t.spec, t.controls, t.order, t.code, ...menus];
+  return [t.spec, t.controls, t.order, t.code, t.menus, t.menuOrder];
 }
 
 /** A form's or module's code text (the code editor binds to it). */
@@ -316,16 +315,7 @@ function writeForm(
       );
   }
   if (!prev || prev.menus !== next.menus) {
-    let menus = t.menus;
-    let menuOrder = t.menuOrder;
-    if (!menus || !menuOrder) {
-      // A document from before menus: add their types on the first edit.
-      const fy = roots(ydoc).forms.get(id)!;
-      menus = new Y.Map<Field>();
-      menuOrder = new Y.Array<string>();
-      fy.set("menus", menus);
-      fy.set("menuOrder", menuOrder);
-    }
+    const { menus, menuOrder } = t;
     const before = new Map((prev?.menus ?? []).map((m) => [m.id, m]));
     for (const m of next.menus) {
       const was = before.get(m.id);
@@ -451,12 +441,12 @@ function readForm(ydoc: Y.Doc, id: string): FormDoc | null {
   if (!t) return null;
   const ids = orderedIds(t.order, [...t.controls.keys()]);
   const menus = t.menus;
-  const menuIds = menus && t.menuOrder ? orderedIds(t.menuOrder, [...menus.keys()]) : [];
+  const menuIds = orderedIds(t.menuOrder, [...menus.keys()]);
   return parseFormRecord(
     {
       form: unflatten(t.spec),
       controls: ids.map((cid) => readControl(cid, t.controls.get(cid)!)),
-      menus: menuIds.map((mid) => readControl(mid, menus!.get(mid)!)),
+      menus: menuIds.map((mid) => readControl(mid, menus.get(mid)!)),
       code: t.code.toString(),
     },
     `forms[${id}].`,

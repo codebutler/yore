@@ -6,7 +6,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { readFileSync, readdirSync } from "node:fs";
-import { PROJECT_VERSION, parseProject, type ProjectDoc } from "./project-model.ts";
+import { parseProject, type ProjectDoc } from "./project-model.ts";
 import { startTestRun, type TestRunOptions } from "./test-run.ts";
 import type { FormDoc } from "./form-model.ts";
 
@@ -163,8 +163,8 @@ describe("Address Book", () => {
 
   test("two forms and a module; Add shows the card modally; contacts persist across runs", async () => {
     const project = loadProject("address-book.wrench");
-    // A version-3 file on disk (the "old project opens" fixture), read as the current version.
-    expect(project.version).toBe(PROJECT_VERSION);
+    // A version-3 file on disk (the "old project opens" fixture), read as 4.
+    expect(project.version).toBe(4);
     expect(project.forms.map((f) => f.doc.form.name)).toEqual(["Book", "Card"]);
     expect(project.modules.map((m) => m.name)).toEqual(["Contacts"]);
     const files = new Map<string, string>();
@@ -249,7 +249,7 @@ describe("Print Demo", () => {
 describe("Analog Clock", () => {
   test("Paint draws the face, 60 ticks and three hands at the time Now reads", async () => {
     const project = loadProject("analog-clock.wrench");
-    expect(project.version).toBe(PROJECT_VERSION);
+    expect(project.version).toBe(4);
     const sample = await run(project);
     const painted = await sample.fire("Face", "Paint");
     expect([painted, sample.vm.errors()]).toEqual([0, []]);

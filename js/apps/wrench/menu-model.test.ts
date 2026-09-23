@@ -223,7 +223,6 @@ describe("file format", () => {
     const text = serializeProject(p);
     expect(parseProject(text)).toEqual(p);
     const json = JSON.parse(text);
-    expect(json.version).toBe(5);
     // Flat, like the controls: an item names its submenu's owner.
     const menus = json.forms[0].menus as Record<string, unknown>[];
     expect(Object.keys(menus[0]!)).toEqual(["id", "name", "text", "checked", "enabled", "visible"]);
@@ -231,15 +230,6 @@ describe("file format", () => {
     expect(byId.get("m_new")?.parent).toBe("m_file");
     expect(byId.get("m_sep")).toEqual({ id: "m_sep", parent: "m_file", separator: true });
     expect(byId.get("m_save")?.shortcut).toBe("Ctrl+S");
-  });
-
-  test("a version-4 project opens with no menus and saves as version 5", () => {
-    const v5 = JSON.parse(serializeProject(blankProject()));
-    const v4 = { ...v5, version: 4, forms: [{ ...v5.forms[0], menus: undefined }] };
-    const p = parseProject(JSON.stringify(v4));
-    expect(p.version).toBe(5);
-    expect(p.forms[0]!.doc.menus).toEqual([]);
-    expect(JSON.parse(serializeProject(p))).toEqual(v5);
   });
 
   test("a menu name used twice in a project is refused", () => {

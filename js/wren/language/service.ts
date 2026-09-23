@@ -831,7 +831,10 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       if (!first) lines.push("");
       first = false;
       if (m.description) lines.push(...wrap(m.description, "  "));
-      if (m.typed) lines.push(`  // ${m.typed}`);
+      // A typed signature says more than the declaration; a bare
+      // "(read-only)" note rides on the declaration's line instead.
+      const readOnlyNote = m.typed === `${m.display} (read-only)`;
+      if (m.typed && !readOnlyNote) lines.push(`  // ${m.typed}`);
       at.set(id, lines.length + 1);
       const display =
         m.kind === "constructor"
@@ -839,7 +842,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
           : m.isStatic
             ? `static ${m.display.replace(/^static /, "")}`
             : m.display;
-      lines.push(`  ${display}`);
+      lines.push(`  ${display}${readOnlyNote ? " // read-only" : ""}`);
     }
     lines.push("}", "");
     const decl: Declaration = {

@@ -196,7 +196,7 @@ export function wrenchLanguageProvider(project: () => ProjectDoc): LanguageProvi
             name: c.name,
             type: { className: type },
             detail: `${c.name}: ${type}`,
-            description: `${controlClass(c.type).description} On ${f.doc.form.name}.`,
+            description: `${controlClass(c.type, c.name).description} On ${f.doc.form.name}.`,
             definition: { kind: "provider", ref: controlRef(f.id, c.id) },
           });
         }

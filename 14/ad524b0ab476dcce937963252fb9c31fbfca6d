@@ -1,0 +1,21 @@
+js/apps/wrench/runtime.ts
+  s_a89d1c6048c03c::t_d7f09a9e4a8c1a 31,498-499
+js/gui-app.ts
+  s_a89d1c6048c03c::t_d7f09a9e4a8c1a 448
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "14ad524b0ab476dcce937963252fb9c31fbfca6d",
+  "prompts": {},
+  "sessions": {
+    "s_a89d1c6048c03c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "528346e1-9731-4958-87bf-85e8d7ab38ab",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

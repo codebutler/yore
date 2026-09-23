@@ -58,6 +58,44 @@ Frame did in VB6. Containers can hold other containers.
 - A marquee drawn on the form selects the form's own controls; click to
   select one inside a container.
 
+### Rows and columns
+
+A **Row** lays the controls inside it out from left to right, a **Column**
+from top to bottom — you do not place them, the box does. Rows and columns
+can hold other rows, columns and containers.
+
+- Draw a control into a Row or Column, or drag one in: a line shows where
+  it will go among the others. Drag within the box to change the order;
+  drag out to place it on the form again.
+- The box's **Spacing** is the gap between its controls, **Padding** the
+  space inside its edges; **Justify** packs them at the start, centre or end
+  (or spreads them out), and **Align** places them across the box —
+  **Stretch** makes them all fill it.
+- Each control inside has **Sizing**: **Fixed** keeps its Width (in a Row)
+  or Height (in a Column); **Fill** takes the free space and stretches
+  across; **Grow** takes a share of the free space by its **Weight**.
+  **Left** and **Top** are read-only there (the box places it), and so is
+  any Width or Height its Sizing does not use.
+- The box is invisible when the program runs unless **BorderStyle** gives it
+  a border; the designer outlines it with a dashed line.
+
+### Anchors
+
+Every control that is not in a Row or Column has an **Anchor**: the edges of
+its container (the form, a GroupBox, a PictureBox) it keeps its distance to
+when that container changes size. The default is Top, Left — it stays put.
+
+- Right (or Bottom) keeps it that far from the right (or bottom) edge.
+- Left **and** Right stretches it with the container; Top and Bottom
+  likewise. All four edges make it grow in both directions.
+- None keeps its place relative to the middle.
+- Drag the form's resize handle in the designer to see the anchored
+  controls move with it; letting go keeps the result (one undo step).
+  Resizing a GroupBox or PictureBox does the same for what is inside.
+- At run time, resizing a sizable form's window moves them live, and
+  **Form_Resize** runs (also when the form first shows, and when code sets
+  `Me.width` / `Me.height`).
+
 ## Outline
 
 The **Outline** panel (under the Toolbox) lists the form and every control
@@ -204,6 +242,8 @@ puts the panels back. Options apply to every Wrench window.
   BorderColor, BorderStyle and BorderWidth (`Shape1`, …).
 - **Line** — a line across its rectangle: horizontal, vertical, or either
   diagonal (**Direction**), with BorderColor and BorderWidth (`Line1`, …).
+- **Row** and **Column** — boxes that lay their controls out in a line (see
+  *Rows and columns*; `Row1`, `Column1`, …).
 
 Shape and Line only draw: they have no events and never take the focus.
 
@@ -236,8 +276,8 @@ class Form1 is Form {
 - **Double-click** a control (or the form) to jump to its default event's
   handler; Wrench writes the empty handler for you when it is missing.
   A handler is a method named `Control_Event` on the form's class; the form's
-  own events are `Form_Load`, `Form_Unload`, `Form_Click`, `Form_KeyDown`
-  and friends.
+  own events are `Form_Load`, `Form_Unload`, `Form_Resize`, `Form_Click`,
+  `Form_KeyDown` and friends.
 - Some events come with **arguments**, and the stub Wrench writes declares
   them: `Text1_KeyDown(keyCode, shift)`, `Text1_KeyPress(key)`,
   `Image1_MouseDown(button, shift, x, y)`. `keyCode` compares with `Keys`
@@ -524,8 +564,10 @@ buttons), **Reaction Test** (key and mouse events with arguments) and
 (two forms and a module: a list, a card shown modally to add or edit a
 contact, and the contacts saved in Documents so they are there next run),
 **Analog Clock** (a PictureBox's Paint draws the face, a Timer refreshes
-it) and **Tic-Tac-Toe** (Lines draw the grid inside a PictureBox board,
-nine Labels are the cells, a Shape frames the result).
+it), **Tic-Tac-Toe** (Lines draw the grid inside a PictureBox board,
+nine Labels are the cells, a Shape frames the result) and **Resizable
+Notes** (resize the window: a Row toolbar stretches, the anchored notes
+grow, a Column keeps to the right edge, and Form_Resize reports the size).
 
 ## Panels
 
@@ -549,5 +591,4 @@ nine Labels are the cells, a Shape frames the result).
 
 ## Coming next
 
-Menus on your forms, rows and columns that lay their controls out, anchors
-for resizable forms, and making a project into an app.
+Menus on your forms, control arrays, and making a project into an app.

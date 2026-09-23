@@ -1313,7 +1313,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     enqueue(async () => {
       blocks.delete(id);
       if (state !== "running") return;
-      if (f && !f.view) return;
+      // A tick for a form that unloaded meanwhile does not run; letting a
+      // block go still does (its closure would otherwise stay in the VM).
+      if (op === "fire" && f && !f.view) return;
       current = f;
       runningHandler = f ? `${f.form.name}'s timer` : "a timer";
       try {

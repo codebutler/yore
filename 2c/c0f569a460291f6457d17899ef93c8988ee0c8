@@ -1,0 +1,19 @@
+docs/superpowers/plans/2026-09-23-wrench-app-coverage-gaps.md
+  s_fc97920f8ef980::t_f1a14035f5ada0 1-321
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "2cc0f569a460291f6457d17899ef93c8988ee0c8",
+  "prompts": {},
+  "sessions": {
+    "s_fc97920f8ef980": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6fec5add-2959-454c-a0ff-5825a9a07c7f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

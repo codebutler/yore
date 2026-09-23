@@ -228,7 +228,7 @@ const APP = "wrench";
 /** A Form_Unload may not hold a closing window's VM forever. */
 const UNLOAD_LIMIT_MS = 2000;
 /** Events that coalesce while queued: only the newest arguments run. */
-const COALESCE = new Set(["MouseMove", "Timer"]);
+const COALESCE = new Set(["MouseMove", "Timer", "Paint"]);
 
 /** One form of the running project. */
 interface RunForm {
@@ -729,6 +729,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
         return null;
       }
       case "refresh":
+        // A PictureBox repaints: its Paint event runs.
+        i.call?.("refresh", []);
         return null;
       case "showOpen":
       case "showSave":
@@ -740,6 +742,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
     }
     if (!kind.methods?.some((m) => m.name === name))
       throw new Error(`${c.spec.name} has no method ${name}.`);
+    if (i.call) return i.call(name, args);
     const out = listCall(
       c.spec.name,
       {

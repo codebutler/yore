@@ -360,6 +360,7 @@ describe("F3 controls", () => {
     for (const kind of CONTROL_TYPES)
       doc = addControl(doc, kind.type, { rect: { x: 0, y: 0 } }).doc;
     expect(doc.controls.map((c) => c.name)).toEqual([
+      "Picture1",
       "Label1",
       "Text1",
       "Group1",
@@ -373,6 +374,10 @@ describe("F3 controls", () => {
       "Image1",
       "Progress1",
       "Timer1",
+      "Dir1",
+      "File1",
+      "Shape1",
+      "Line1",
       "CommonDialog1",
     ]);
     for (const c of doc.controls) {
@@ -419,6 +424,7 @@ describe("presentation", () => {
 
   test("the registry ships the F1 + F3 controls in VB6's Toolbox order", () => {
     expect(CONTROL_TYPES.map((k) => k.type)).toEqual([
+      "picturebox",
       "label",
       "textbox",
       "groupbox",
@@ -432,6 +438,10 @@ describe("presentation", () => {
       "image",
       "progressbar",
       "timer",
+      "dirlist",
+      "filelist",
+      "shape",
+      "line",
       "commondialog",
     ]);
     // The default (double-click) event is VB6's for each control.
@@ -442,6 +452,9 @@ describe("presentation", () => {
       vslider: "Change",
       timer: "Timer",
       commondialog: undefined,
+      dirlist: "Change",
+      shape: undefined,
+      line: undefined,
     };
     for (const kind of CONTROL_TYPES) {
       const expected = kind.type in defaults ? defaults[kind.type] : "Click";

@@ -18,6 +18,9 @@ import { image } from "./image.ts";
 import { progressbar } from "./progressbar.ts";
 import { timer } from "./timer.ts";
 import { commonDialog } from "./common-dialog.ts";
+import { picturebox } from "./picturebox.ts";
+import { shape, line } from "./shapes.ts";
+import { dirlist, filelist } from "./filelists.ts";
 import type { ControlType } from "./types.ts";
 
 export type {
@@ -35,6 +38,7 @@ export { COMMON_PROPS, FONT_KEYS, VISUAL_METHODS, commonDefaults } from "./types
 
 /** Toolbox order — VB6's, for the controls Wrench has. */
 export const CONTROL_TYPES: readonly ControlType[] = [
+  picturebox,
   label,
   textbox,
   groupbox,
@@ -48,6 +52,10 @@ export const CONTROL_TYPES: readonly ControlType[] = [
   image,
   progressbar,
   timer,
+  dirlist,
+  filelist,
+  shape,
+  line,
   commonDialog,
 ];
 

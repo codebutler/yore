@@ -29,6 +29,7 @@ import {
   type PrinterDoc,
 } from "./print-model.ts";
 import type { ControlSpec } from "./form-model.ts";
+import { EMPTY_DRAWING, drawCall, penOf, type Drawing } from "./controls/drawing.ts";
 
 const TYPES = CONTROL_TYPES.map((t) => t.type);
 
@@ -51,6 +52,8 @@ export interface TestRun {
   readonly calls: unknown[][];
   /** Documents Printer.endDoc() sent. */
   readonly printed: PrinterDoc[];
+  /** Each PictureBox's drawing, by control name. */
+  readonly drawings: ReadonlyMap<string, Drawing>;
   /** Run one event (on the form a control belongs to, or `Form` of a form
    *  named `form` — the first form when none is named) the way runtime.ts
    *  does. The startup form's Form_Load has already run. */
@@ -99,6 +102,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   const pending: (ModalEvent | (() => void))[] = [];
   const calls: unknown[][] = [];
   const printed: PrinterDoc[] = [];
+  const drawings = new Map<string, Drawing>();
   // The Printer runs on the runtime's own reducer; endDoc keeps the document.
   let printer = printerInit();
 
@@ -153,6 +157,22 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
         if (["setFocus", "move", "zOrder", "refresh"].includes(name)) return null;
         if (forms.has(id)) {
           calls.push([id, name, args ?? []]);
+          return null;
+        }
+        // A PictureBox draws through the same reducer the control uses; the
+        // test reads the drawing (`drawings`) instead of pixels.
+        const { control } = owner.get(id)!;
+        if (control.type === "picturebox") {
+          calls.push([id, name, args ?? []]);
+          const next = drawCall(
+            drawings.get(control.name) ?? EMPTY_DRAWING,
+            name,
+            args ?? [],
+            penOf(values.get(id)!),
+          );
+          drawings.set(control.name, next);
+          values.get(id)!.currentX = next.currentX;
+          values.get(id)!.currentY = next.currentY;
           return null;
         }
         const state = values.get(id)!;
@@ -269,6 +289,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     messages,
     calls,
     printed,
+    drawings,
     async fire(object, event, args = [], form) {
       const formId = target(object, form);
       const method = handlerName(object, event);

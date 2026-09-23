@@ -84,6 +84,10 @@ export interface ControlInstance {
   /** Do what a click does (access keys, the Default/Cancel buttons). A
    *  control with no click action ignores it. */
   activate(): void;
+  /** One of the type's own methods (a PictureBox's `line`), run on the live
+   *  control; absent when the type's methods are the runtime's business (a
+   *  list's addItem). Throws a readable error for bad arguments. */
+  call?(name: string, args: readonly unknown[]): PropValue;
   dispose(): void;
 }
 

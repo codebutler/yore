@@ -1,0 +1,219 @@
+js/apps/wrench/sample-catalog.ts
+  s_fc97920f8ef980::t_815e3b5056bddd 45
+js/wrench-runtime/controls/label.ts
+  s_fc97920f8ef980::t_bac689ad53755c 12,26,30,34,37,47,63
+js/wrench-runtime/print-model.ts
+  s_fc97920f8ef980::t_bac689ad53755c 90
+js/wrench-runtime/runtime.ts
+  s_fc97920f8ef980::t_3a5abc6a0ca69b 437
+  s_fc97920f8ef980::t_bac689ad53755c 387,631,936-937,978-980,1062,1246,1248,1352,1442,1586,2011-2013,2015,2467
+  s_fc97920f8ef980::t_b5ed834ed1ea33 158-161,1019-1020,1022-1028,1097-1098,1100-1101,1112-1114,1116-1118,1122,1124-1131
+  s_fc97920f8ef980::t_82d3593f71d0c1 200
+  s_fc97920f8ef980::t_815e3b5056bddd 523,830,896,977,995
+  s_fc97920f8ef980::t_1e3e5e4e5cfdf4 907
+  s_fc97920f8ef980::t_4dd32c5dc4cbd9 1058
+  s_fc97920f8ef980::t_dae802dffcafef 122-128,1115,1119
+  s_fc97920f8ef980::t_e9b63129972fb9 23-25,132,137-138,162-166,435-436,438,442-444,452-453,502-503,667,696-697,706,719,739-740,744-748,750,754,770-778,781,809-814,817-824,826-827,906,908-916,972-974,1038,1120,1197,1357-1368,1622-1623,1625-1626,1631,1642,1646-1650,1653,1658,1663,1665,1669,1674,1681-1698,1700-1715,1730-1733,1735,1739-1752,1754,1756,1759,1802,1810,1892,1919,1975,1992-1997,2043-2046,2052-2086,2129,2137-2143,2172,2188-2190
+js/apps/wrench/props.test.ts
+  s_fc97920f8ef980::t_771389c62d7374 99
+  s_fc97920f8ef980::t_1e3e5e4e5cfdf4 222-224,262
+  s_fc97920f8ef980::t_f1dc6c5dc9f4bf 34,44,82,101,107-108,125-126,136-139,176,184-187,257,261,267
+js/apps/wrench/samples.test.ts
+  s_fc97920f8ef980::t_45397242f086c1 63,76,78,82,94-96,101-103,106,108-109,123,126,147,154-156,169-170,180-181,187-188,197,200,214,226,244,250,265,267-269,273,275,291,294-295,300-302,304,345,364,367,377-382,385-387,391,393,409,437-445,447,452,456-458,461,469,480-481,483,485-486
+js/wrench-runtime/controls/dblclick.test.ts
+  s_fc97920f8ef980::t_771389c62d7374 47
+  s_fc97920f8ef980::t_7c3352396ea313 63
+js/wrench-runtime/controls/picturebox.ts
+  s_fc97920f8ef980::t_17b4a9ca4a79ab 72-79,81
+js/wrench-runtime/run-view.ts
+  s_fc97920f8ef980::t_815e3b5056bddd 77,126,149,232
+js/wrench-runtime/drag-drop.test.ts
+  s_fc97920f8ef980::t_1e3e5e4e5cfdf4 158-166,199-206
+  s_fc97920f8ef980::t_37911f8f16ccf6 137
+  s_fc97920f8ef980::t_da9edb357e44ae 38-39,43,51,55,63-66,71-72,85,100-102,117-118,126-127,142,152,169,238-240,260-262
+  s_fc97920f8ef980::t_3009977b3b719c 175,192
+js/wrench-runtime/controls/listbox.ts
+  s_fc97920f8ef980::t_17b4a9ca4a79ab 33,38,40,46,55,58,61,73,75
+js/apps/wrench/samples/tic-tac-toe.wrench
+  s_fc97920f8ef980::t_c1b96125f4a461 13,147,177,207,237,267,297,327,357,387,437,466,487
+js/wrench-runtime/controls/combobox.ts
+  s_fc97920f8ef980::t_17b4a9ca4a79ab 29,33,35,43-44,53
+js/apps/wrench/store.ts
+  s_fc97920f8ef980::t_bac689ad53755c 524
+js/wrench-runtime/controls/registry.ts
+  s_fc97920f8ef980::t_dae802dffcafef 29
+js/wrench-runtime/project-model.ts
+  s_fc97920f8ef980::t_bac689ad53755c 165
+js/apps/wrench/code-nav.ts
+  s_fc97920f8ef980::t_96c71431776377 50,83,132,135,199,221,226
+js/apps/wrench/samples/print-demo.wrench
+  s_fc97920f8ef980::t_c1b96125f4a461 13,38,99,128,157,178
+js/apps/wrench/clipboard.test.ts
+  s_fc97920f8ef980::t_f1dc6c5dc9f4bf 31
+js/wrench-runtime/edit-continue.test.ts
+  s_fc97920f8ef980::t_5173fbf6598e2b 8,139
+  s_fc97920f8ef980::t_1e3e5e4e5cfdf4 126-133,273-282
+js/wrench-runtime/object-model.test.ts
+  s_fc97920f8ef980::t_ba6b8aac68ef2d 23-32,52-53
+js/apps/wrench/samples/analog-clock.wrench
+  s_fc97920f8ef980::t_c1b96125f4a461 13,70,107
+js/wrench-runtime/controls/mnemonic.ts
+  s_fc97920f8ef980::t_bac689ad53755c 1
+js/wrench-runtime/controls/flowboxes.ts
+  s_fc97920f8ef980::t_1e3e5e4e5cfdf4 90
+js/apps/wrench/samples/minesweeper.wrench
+  s_fc97920f8ef980::t_c1b96125f4a461 13,38,67,96,128,160,192,221,258
+js/wrench-runtime/form-model.test.ts
+  s_fc97920f8ef980::t_478ed7ad6f5eb4 451
+  s_fc97920f8ef980::t_f1dc6c5dc9f4bf 62,105,127,129,169,240,282-283,286-287
+js/wrench-runtime/run-bridge.test.ts
+  s_fc97920f8ef980::t_1a2f6678a628c9 6-7,9-15,44-83,86-100,127-129,131-132,140-191,193-212
+js/apps/wrench/samples/stopwatch.wrench
+  s_fc97920f8ef980::t_c1b96125f4a461 13,38,67,96,133
+js/apps/wrench/view.ts
+  s_fc97920f8ef980::t_bac689ad53755c 850
+js/apps/wrench/code-nav.test.ts
+  s_fc97920f8ef980::t_f1dc6c5dc9f4bf 16,66,92-93
+  s_fc97920f8ef980::t_8a6cc01d87f949 17,69
+  s_fc97920f8ef980::t_771389c62d7374 51,101-102
+js/wrench-runtime/print-model.test.ts
+  s_fc97920f8ef980::t_ba6b8aac68ef2d 23,25
+js/wrench-runtime/form-chrome.ts
+  s_fc97920f8ef980::t_bac689ad53755c 22
+  s_fc97920f8ef980::t_1e3e5e4e5cfdf4 13
+js/wrench-runtime/code-model.test.ts
+  s_fc97920f8ef980::t_7a7779f4761270 20
+  s_fc97920f8ef980::t_21a3566ec3c49a 295-322,325-329
+  s_fc97920f8ef980::t_f1dc6c5dc9f4bf 25,219,231
+  s_fc97920f8ef980::t_478ed7ad6f5eb4 173
+  s_fc97920f8ef980::t_1e3e5e4e5cfdf4 323-324
+js/wrench-runtime/controls/filelists.ts
+  s_fc97920f8ef980::t_17b4a9ca4a79ab 62,66,68-72,91,95,105,107-109,127,141,146-161,163
+js/wrench-runtime/run-forms.test.ts
+  s_fc97920f8ef980::t_8524c5551874b8 48,69,74,76,81,87,115,121-122,127,129-130,136,139-142,146,151,156,163,168-204,209,214,222
+  s_fc97920f8ef980::t_f1dc6c5dc9f4bf 96,102,110
+js/wrench-runtime/shared-handlers.test.ts
+  s_fc97920f8ef980::t_b4735b29e0eb3b 89-91
+  s_fc97920f8ef980::t_f1dc6c5dc9f4bf 22-24,34,44,186,190,207
+  s_fc97920f8ef980::t_f4f6fbdf26e7de 1-6,52,54-58,64-75,77,82-88,92-109,124,144-147,211,216,240,243-247,253,261,270,287
+  s_fc97920f8ef980::t_1e3e5e4e5cfdf4 254
+js/apps/wrench/samples/address-book.wrench
+  s_fc97920f8ef980::t_c1b96125f4a461 13,52,66,95,124,153,174,180,205,266,327,388,417,438
+js/wrench-runtime/test-run.ts
+  s_fc97920f8ef980::t_1e3e5e4e5cfdf4 73
+  s_fc97920f8ef980::t_815e3b5056bddd 77
+  s_fc97920f8ef980::t_3009977b3b719c 80
+  s_fc97920f8ef980::t_bac689ad53755c 3-5,15,22,51-52,69-72,74-75,79,129-130,137-143,145-146,156,166,193-194,208,219,221,249-257,260,378,470-471,475-477,480,483,486
+  s_fc97920f8ef980::t_dfdb5e07bd986a 25,264,282,284,297,299-301,305-306
+js/apps/wrench/view.test.ts
+  s_fc97920f8ef980::t_f1dc6c5dc9f4bf 347,366,380,385,395,403,405,429-431,438,440
+js/wrench-runtime/run-menus.test.ts
+  s_fc97920f8ef980::t_ba6b8aac68ef2d 130-131,174
+js/apps/wrench/samples/resizable-notes.wrench
+  s_fc97920f8ef980::t_c1b96125f4a461 13,64,94,124,154,244,288,304,333,363,512
+js/wrench-runtime/form-model.ts
+  s_fc97920f8ef980::t_bac689ad53755c 8,66-67,179,221-222,924,1131
+js/wrench-runtime/controls/checkbox.ts
+  s_fc97920f8ef980::t_bac689ad53755c 5,11,25,28,33,38,51,59-65,67-70
+js/apps/wrench/samples/hello.wrench
+  s_fc97920f8ef980::t_c1b96125f4a461 13,38,99,120
+js/wrench-runtime/controls/types.ts
+  s_fc97920f8ef980::t_dae802dffcafef 9-12,95
+  s_fc97920f8ef980::t_17b4a9ca4a79ab 118-120,128-131,437-439,442,444,448-450,453-454,456
+  s_fc97920f8ef980::t_815e3b5056bddd 181,187
+  s_fc97920f8ef980::t_bac689ad53755c 5,15,57-59,86-91,125-127,305-309,319-321,325-326,367-369,373-374,378-379,389-391,393-394
+  s_fc97920f8ef980::t_d580aecd606489 256-257
+js/apps/wrench/index.ts
+  s_fc97920f8ef980::t_2eaf20ea05c605 50,597-610
+js/apps/wrench/collab-sync.test.ts
+  s_fc97920f8ef980::t_f1dc6c5dc9f4bf 106-110,131,134-136,232,235,244,246,248,340
+js/wrench-runtime/controls/button.ts
+  s_fc97920f8ef980::t_bac689ad53755c 7,13,27,45,53,68,75-79,81-84
+js/wrench-runtime/object-model.ts
+  s_fc97920f8ef980::t_522ae9268e4a2e 993
+  s_fc97920f8ef980::t_55e2844c760668 12-13,140,143-152,154,159-160,171-176,189,283,324-325,327-337,348-350,354,359-360,364,369-370,487,494,504,506,508,511-526,528-529,532-557,559,561-575,581,584,586,588,591,593,595,598,600,602,609-616,623-630,925,968,972-979,995,1001-1002
+  s_fc97920f8ef980::t_6227d57a40a9c8 926-927
+  s_fc97920f8ef980::t_1e3e5e4e5cfdf4 141-142,177,530-531
+  s_fc97920f8ef980::t_d580aecd606489 252-257
+  s_fc97920f8ef980::t_dddc892b7cc00d 827,1005,1026-1057
+  s_fc97920f8ef980::t_bac689ad53755c 115
+  s_fc97920f8ef980::t_a4c3ac71ec0dcc 1058-1060
+js/apps/wrench/props.ts
+  s_fc97920f8ef980::t_bac689ad53755c 64-65,369-370,459,466,471,561-562,656,663
+js/wrench-runtime/controls/radio.ts
+  s_fc97920f8ef980::t_bac689ad53755c 9,15,29,39,41,45,67,77-82,84-87
+js/wrench-runtime/controls/instance.ts
+  s_fc97920f8ef980::t_dae802dffcafef 12-13,21-23,30,76-77,91-95
+  s_fc97920f8ef980::t_ad43cf1b7ad01a 96-97
+js/apps/wrench/samples/drag-and-drop.wrench
+  s_fc97920f8ef980::t_c1b96125f4a461 13,38,81,95,138,152,195,209,238,267,288
+js/apps/help/wren-ref.ts
+  s_fc97920f8ef980::t_522ae9268e4a2e 577,586,597-598
+js/wrench-runtime/prelude.ts
+  s_fc97920f8ef980::t_2eaf20ea05c605 73-78,1305-1333
+  s_fc97920f8ef980::t_d580aecd606489 235,670-683,724-728,730-736
+  s_fc97920f8ef980::t_e9b63129972fb9 13-14,16,22,26-28,34-35,46,48-55,57-67,201-202,238,293,307,370,373,382-388,390-400,402-409,412-418,421-423,427-431,448-452,455-465,469,527,549-550,596,737-742,751-769,779,783,795-798,823,825-827,845-847,851-853,855-856,858-877,893-896,898-904,915-924,934,962,974,1057-1066,1069-1080,1082-1096,1099-1111,1114-1123,1126-1127,1169,1176,1233,1235-1236,1334
+  s_fc97920f8ef980::t_1e3e5e4e5cfdf4 251-252
+  s_fc97920f8ef980::t_6227d57a40a9c8 237,244-250,253-265,477-526
+  s_fc97920f8ef980::t_3a5abc6a0ca69b 17-20,410,569,771-778,780,782,785-790,793,799-800,802-804,813
+  s_fc97920f8ef980::t_c2b6c81c65519e 1209-1215
+  s_fc97920f8ef980::t_99f5d0b1d15daf 234
+  s_fc97920f8ef980::t_2c98ad2ff720cc 794,805-811,814-822
+  s_fc97920f8ef980::t_14e2f37b2817ea 72,583,1335
+js/apps/wrench/store.test.ts
+  s_fc97920f8ef980::t_771389c62d7374 274,759
+  s_fc97920f8ef980::t_f1dc6c5dc9f4bf 193-194,196,199,201,207,213,216,289-291,301,304,561,749
+js/wrench-runtime/code-model.ts
+  s_fc97920f8ef980::t_a5739f2fdc3e84 540-579
+js/apps/wrench/samples/countdown.wrench
+  s_fc97920f8ef980::t_c1b96125f4a461 13,38,67,104
+js/wrench-runtime/controls/textbox.ts
+  s_fc97920f8ef980::t_1e3e5e4e5cfdf4 8,51-52,74-75,99-100,112-129
+js/wren/diagnostics.ts
+  s_fc97920f8ef980::t_a5739f2fdc3e84 137-139,146,153,158,168-171
+js/apps/help/wren-store.test.ts
+  s_fc97920f8ef980::t_522ae9268e4a2e 70-72,102,105-110
+js/apps/wrench/samples/reaction-test.wrench
+  s_fc97920f8ef980::t_c1b96125f4a461 13,38,67,96,125,162
+js/apps/wrench/code-view.ts
+  s_fc97920f8ef980::t_815e3b5056bddd 329
+js/wrench-runtime/controls/text-keys.test.ts
+  s_fc97920f8ef980::t_21a3566ec3c49a 1-44
+js/wrench-runtime/controls/groupbox.ts
+  s_fc97920f8ef980::t_1e3e5e4e5cfdf4 9
+  s_fc97920f8ef980::t_bac689ad53755c 18-19,26-27,46
+js/apps/wrench/collab-model.ts
+  s_fc97920f8ef980::t_bac689ad53755c 24,167,192,650,679,681,683
+js/wrench-runtime/run-bridge.ts
+  s_fc97920f8ef980::t_e2ca929b1e1b39 45-47,49-50,54-92,95,97-142,144-149,151-176,179,183,185-193
+  s_fc97920f8ef980::t_1e3e5e4e5cfdf4 184
+  s_fc97920f8ef980::t_815e3b5056bddd 11,194,204,233,235-240,244,247-258,261-281,285-299,302-331,334-360,375-376
+  s_fc97920f8ef980::t_2d0ab0ff7895ca 9,195
+js/wrench-runtime/prelude.test.ts
+  s_fc97920f8ef980::t_c44bd61f9815ad 11-12,19,56-57,59-60,67,72,74,78-79,82-84,88-95,98,105-107,109-117,119-121,131,133,140,142-149,154-159,162-163,167-199,201,204,211,214,216,223,226-227,232-246,250-289,314,333-335,339,341-344,346-347,349-355,357-360,364-367,372-381,383-387,389-391,395,399,402,478
+  s_fc97920f8ef980::t_1e3e5e4e5cfdf4 68-71,85-87,228-230,315-317,362
+  s_fc97920f8ef980::t_f1dc6c5dc9f4bf 215
+  s_fc97920f8ef980::t_689dee9327d44c 247-249,388
+js/wrench-runtime/controls/hslider.ts
+  s_fc97920f8ef980::t_3bbdb22ff13051 52
+js/wrench-runtime/controls/text-keys.ts
+  s_fc97920f8ef980::t_3533fa890d8e5d 1-70
+js/wrench-runtime/controls/vslider.ts
+  s_fc97920f8ef980::t_561f82764109c5 24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "a0c0c30ad99f3fac919a654846bf5906574ee8e1",
+  "prompts": {},
+  "sessions": {
+    "s_fc97920f8ef980": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6fec5add-2959-454c-a0ff-5825a9a07c7f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

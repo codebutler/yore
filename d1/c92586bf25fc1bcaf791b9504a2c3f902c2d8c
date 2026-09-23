@@ -1,0 +1,24 @@
+sdk/gui/widgets/tree.test.ts
+  s_79e06ae780ade5::t_45db7037592e31 305-312,314-320
+  s_79e06ae780ade5::t_4beef9092548c4 313
+sdk/gui/widgets/tree.ts
+  s_79e06ae780ade5::t_dd7d52719796e8 336,506-515,612-621,673
+.claude/rules/gui-apps.md
+  s_79e06ae780ade5::t_c0233c058f4536 433-436
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "d1c92586bf25fc1bcaf791b9504a2c3f902c2d8c",
+  "prompts": {},
+  "sessions": {
+    "s_79e06ae780ade5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "43aab052-0955-4418-a424-f86c246ce536",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

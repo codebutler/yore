@@ -116,6 +116,12 @@ lowerCamel with no trailing `_` or reserved word, every member described in
 one line, optionals trail, at most one `t.bytes` per member and never nested,
 enums of two or more, no two members with one Wren signature.
 
+**`js/wren/bindings/impl.typecheck.ts` is a gate, not dead code.** Nothing
+imports it; it exists so the strict typecheck compiles its `@ts-expect-error`
+pins (tests are excluded from `tsconfig.json`, so a pin in a `*.test.ts` is
+never checked). Removing its directives must produce nine errors; if it
+produces none, the pins have stopped working.
+
 **What the generated code guarantees:** arguments are checked in Wren with
 `Ensure` (same messages as the hand-written stdlib); the wire arg is a Map by
 param name to `<lowercased class>.<member>`; a `t.bytes` member rides

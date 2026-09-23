@@ -20,6 +20,8 @@ import {
   SplitView,
   EmptyState,
   CodeEditor,
+  DataTable,
+  ToolbarSeparator,
   accentColor as accent,
   foregroundColor as fg,
   warningColor as warn,
@@ -31,11 +33,23 @@ import {
   type CodeEditorDiagnostic,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
-import { signal, computed, type Signal } from "../../../sdk/gui/reactive.ts";
+import { signal, computed, effect, type Signal } from "../../../sdk/gui/reactive.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import type { ThemeColor } from "../../../sdk/platform/renderer/types.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { DICT_MIN_PX, DICT_DEFAULT_PX, SPLIT_MIN, SPLIT_MAX, SPLIT_DEFAULT } from "./store.ts";
+import {
+  DICT_MIN_PX,
+  DICT_DEFAULT_PX,
+  SPLIT_MIN,
+  SPLIT_MAX,
+  SPLIT_DEFAULT,
+  stackRows,
+  variableRows,
+  type ScribeDebugState,
+  type StackRow,
+  type VariableRow,
+} from "./store.ts";
+import type { WrenDebugAction, WrenDebugPause } from "../../wren/index.ts";
 import {
   buildDictionaryTree,
   type DictGroup,
@@ -52,6 +66,9 @@ export interface ScribeViewOpts {
   onReplSubmit(line: string): void;
   onEditorChange(value: string): void;
   onEditorUserEdit(): void;
+  onToggleBreakpoint(line: number): void;
+  onDebugResume(action: WrenDebugAction): void;
+  onDebugPause(): void;
 }
 
 // ── Dictionary panel ─────────────────────────────────────────────────────
@@ -174,6 +191,93 @@ function dictToggleButton(open: Signal<boolean>, onClick: () => void): ToolButto
     .onClick(() => onClick());
 }
 
+function debugButton(icon: string, tip: string, onClick: () => void): ToolButton {
+  return new ToolButton()
+    .child(new Icon(icon))
+    .tooltip(tip)
+    .semantics({ label: tip })
+    .onClick(() => onClick());
+}
+
+// ── Debugger pane: Call Stack over Locals ────────────────────────────────
+
+const DEBUG_MIN_PX = 220;
+const DEBUG_DEFAULT_PX = 300;
+
+function debugPaneView(
+  pause: Signal<WrenDebugPause | null>,
+  selectedFrame: Signal<number>,
+  running: () => boolean,
+): Widget {
+  const stack = new DataTable<StackRow>()
+    .columns([
+      { id: "function", header: "Function", accessor: (row) => row.label, width: 230 },
+      {
+        id: "line",
+        header: "Line",
+        accessor: (row) => row.line ?? "",
+        width: 56,
+        align: "right",
+      },
+    ])
+    .bindData(computed(() => (pause.get() ? stackRows(pause.get()!) : [])))
+    .rowClass((row) => (row.frame === selectedFrame.get() ? "is-selected" : null))
+    .configureRow((row, _index, widget) => {
+      if (row.frame < 0) widget.opacity(0.55);
+    })
+    .onRowClick((row) => {
+      if (row.frame >= 0) selectedFrame.set(row.frame);
+    });
+  const locals = new DataTable<VariableRow>()
+    .columns([
+      { id: "name", header: "Name", accessor: (row) => row.name, width: 72 },
+      { id: "value", header: "Value", accessor: (row) => row.value, width: 110 },
+      { id: "type", header: "Type", accessor: (row) => row.type, width: 60 },
+      { id: "scope", header: "Scope", accessor: (row) => row.scope, width: 52 },
+    ])
+    .bindData(
+      computed(() => {
+        const current = pause.get();
+        return current ? variableRows(current, selectedFrame.get()) : [];
+      }),
+    );
+  // rowClass is read at render time: repaint the highlight on a new selection.
+  effect(() => {
+    selectedFrame.get();
+    stack.refresh();
+  });
+  const section = (title: string, table: Widget) =>
+    new Box()
+      .flexCol()
+      .grow()
+      .minH(0)
+      .child(new SectionHeader(title).padX(10).padY(6).divider())
+      .child(new Box().grow().minH(0).scrollY().thinScrollbar().child(table));
+  const split = new SplitView(section("Call Stack", stack), section("Locals", locals), {
+    axis: "y",
+    mode: "ratio",
+    min: 0.15,
+    max: 0.85,
+    defaultRatio: 0.35,
+    persistKey: "scribe.debugSplit",
+    dividerPx: 5,
+    dividerColor: fg(0.15),
+    dividerHoverColor: accent(0.4),
+  });
+  // Values from the last stop stay readable while the program runs on, dimmed.
+  return new Box()
+    .flexCol()
+    .flexNone()
+    .w(DEBUG_DEFAULT_PX)
+    .minW(DEBUG_MIN_PX)
+    .maxW(percent(60))
+    .bg(bgWindow())
+    .borderLeft(fg(0.15))
+    .clip()
+    .bindOpacity(computed(() => (running() ? 0.55 : 1)))
+    .child(split.grow().minH(0));
+}
+
 // ── Assembly ─────────────────────────────────────────────────────────────
 
 function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
@@ -182,12 +286,19 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   const vmLabel = signal("VM idle");
   const vmState = signal<"running" | "error" | null>(null);
   const statusLineText = signal("Line 1, Col 1");
+  const debugState = signal<ScribeDebugState>("idle");
+  const pause = signal<WrenDebugPause | null>(null);
+  const selectedFrame = signal(0);
+  // Opens at the first stop of a Run and stays for its steps.
+  const debugOpen = signal(false);
 
   const editor = new CodeEditor()
     .grow()
     .minH(0)
     .language("wren")
     .lineNumbers()
+    .breakpoints([])
+    .onToggleBreakpoint((line) => opts.onToggleBreakpoint(line))
     .onChange((v) => opts.onEditorChange(v))
     .onUserEdit(() => opts.onEditorUserEdit())
     .onSelectionChange(({ line, col }) => statusLineText.set(`Line ${line}, Col ${col}`));
@@ -195,6 +306,11 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   cx.action("run", () => opts.onRun());
   cx.action("stop", () => opts.onStop());
   cx.action("reset-vm", () => opts.onResetVm());
+  cx.action("debug-continue", () => opts.onDebugResume("continue"));
+  cx.action("debug-pause", () => opts.onDebugPause());
+  cx.action("debug-step-over", () => opts.onDebugResume("stepOver"));
+  cx.action("debug-step-into", () => opts.onDebugResume("stepInto"));
+  cx.action("debug-step-out", () => opts.onDebugResume("stepOut"));
   cx.action("clear-output", () => opts.onClearOutput());
   cx.action("toggle-dictionary", () => {
     const opening = !dictOpen.get();
@@ -207,6 +323,7 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   });
   cx.bindKeys({ "mod+r": "run" });
 
+  const notPaused = computed(() => debugState.get() !== "paused");
   const toolbar = new Toolbar()
     .child(
       toolButton("play", "Run", "Run editor source (Ctrl-R)", () =>
@@ -223,6 +340,31 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
         cx.dispatch("reset-vm"),
       ).bindDisabled(busy),
     )
+    .child(new ToolbarSeparator())
+    .child(
+      debugButton("next", "Continue", () => cx.dispatch("debug-continue")).bindDisabled(notPaused),
+    )
+    .child(
+      debugButton("pause", "Pause", () => cx.dispatch("debug-pause")).bindDisabled(
+        computed(() => debugState.get() !== "running"),
+      ),
+    )
+    .child(
+      debugButton("redo", "Step Over", () => cx.dispatch("debug-step-over")).bindDisabled(
+        notPaused,
+      ),
+    )
+    .child(
+      debugButton("arrow-bar-down", "Step Into", () => cx.dispatch("debug-step-into")).bindDisabled(
+        notPaused,
+      ),
+    )
+    .child(
+      debugButton("arrow-bar-up", "Step Out", () => cx.dispatch("debug-step-out")).bindDisabled(
+        notPaused,
+      ),
+    )
+    .child(new ToolbarSeparator())
     .child(toolButton("trash", "Clear", "Clear the REPL output", () => cx.dispatch("clear-output")))
     .child(dictToggleButton(dictOpen, () => cx.dispatch("toggle-dictionary")));
 
@@ -232,13 +374,32 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   // the same rule); the CodeEditor widget's flex/min-height above is enough,
   // no extra wrapper needed.
   const editorPane = new Box().flexCol().grow().minH(60).clip().child(editor);
+  const editorArea = new SplitView(
+    editorPane,
+    debugPaneView(pause, selectedFrame, () => debugState.get() === "running"),
+    {
+      axis: "x",
+      mode: "px",
+      fixedPane: "b",
+      min: DEBUG_MIN_PX,
+      defaultPx: DEBUG_DEFAULT_PX,
+      persistKey: "scribe.debugWidth",
+      dividerPx: 5,
+      dividerColor: fg(0.15),
+      dividerHoverColor: accent(0.4),
+    },
+  )
+    .grow()
+    .minW(0)
+    .minH(60)
+    .bindShowB(debugOpen);
 
   const replPane = new Console({ prompt: { placeholder: "Type a Wren expression…" } })
     .minH(60)
     .borderTop(fg(0.15))
     .onSubmit(({ line }) => opts.onReplSubmit(line));
 
-  const verticalSplit = new SplitView(editorPane, replPane, {
+  const verticalSplit = new SplitView(editorArea, replPane, {
     axis: "y",
     mode: "ratio",
     min: SPLIT_MIN,
@@ -296,6 +457,24 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     },
     setDiagnostics(list: readonly CodeEditorDiagnostic[]) {
       editor.diagnostics(list);
+    },
+    setBreakpoints(lines: readonly number[]) {
+      editor.breakpoints(lines);
+    },
+    setDebugState(state: ScribeDebugState) {
+      debugState.set(state);
+      if (state === "idle") {
+        debugOpen.set(false);
+        pause.set(null);
+      }
+    },
+    showPause(next: WrenDebugPause | null) {
+      editor.executionLine(next ? next.line : null);
+      if (!next) return;
+      // The innermost frame is always the caller's own line.
+      selectedFrame.set(0);
+      pause.set(next);
+      debugOpen.set(true);
     },
     setVmBusy(value: boolean) {
       busy.set(value);

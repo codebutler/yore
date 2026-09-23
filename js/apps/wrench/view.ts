@@ -109,6 +109,12 @@ export interface WrenchViewOpts {
   formatToolbar: Signal<boolean>;
   /** This window's Run: "idle" before the first, then the runtime's states. */
   runState: ReadSignal<"idle" | RunState>;
+  /** The code the running program runs; null when nothing runs. */
+  /** The code the running program runs, per form or module id; null when
+   *  nothing runs. */
+  appliedCode: ReadSignal<ReadonlyMap<string, string> | null>;
+  /** Apply Code Changes: Edit and Continue now, not after the typing pause. */
+  onApplyCode: () => void;
   onRun: () => void;
   onEnd: () => void;
   onRestart: () => void;
@@ -246,6 +252,19 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   });
   cx.action("end", () => opts.onEnd());
   cx.action("restart", () => opts.onRestart());
+  // Edit and Continue: some file's code differs from what the program runs.
+  const codePending = computed(() => {
+    const applied = opts.appliedCode.get();
+    if (applied === null || !running.get()) return false;
+    const p = project.project.get();
+    return (
+      p.forms.some((f) => applied.get(f.id) !== f.doc.code) ||
+      p.modules.some((m) => applied.get(m.id) !== m.code)
+    );
+  });
+  cx.action("apply-code", () => {
+    if (codePending.get()) opts.onApplyCode();
+  });
   // F7 / Shift+F7: the code or the designer of what is in front (a module
   // has no designer: its form-less View Object shows the active form's).
   cx.action("view-code", () => {
@@ -1303,6 +1322,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     tool("reload", "Restart (Shift+F5)", () => cx.dispatch("restart")).bindDisabled(
       computed(() => !running.get()),
     ),
+    tool("zap", "Apply Code Changes", () => cx.dispatch("apply-code")).bindDisabled(
+      computed(() => !codePending.get()),
+    ),
     new ToolbarSeparator(),
     tool("script", "View Code (F7)", () => cx.dispatch("view-code")).bindActive(
       computed(() => activeTabInfo.get()?.kind === "code"),
@@ -1488,7 +1510,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .padX(10)
     .padY(4)
     .size(13)
-    .text("Running — the forms and their code are read-only. End the program to edit.")
+    .text(
+      "Running — the forms are locked until the program ends. Code edits apply to the running program.",
+    )
     .bindVisible(running);
   toolbox.bindInert(running);
   outline.bindInert(running);

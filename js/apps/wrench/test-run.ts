@@ -210,10 +210,11 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       })),
     };
   });
-  if ((await vm.interpret(bootSource(boot))) !== 0)
+  if ((await vm.interpret(bootSource(boot), { library: true })) !== 0)
     throw new Error(`boot failed: ${JSON.stringify(vm.errors())}`);
   const started = await vm.interpret(
     startSource(p.project.startup === STARTUP_MAIN ? "main" : { form: p.project.startup }),
+    { library: true },
   );
   if (started !== 0) throw new Error(`start failed: ${JSON.stringify(vm.errors())}`);
 
@@ -231,7 +232,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       const formId = target(object, form);
       const method = handlerName(object, event);
       if (!handlers.get(formId)!.has(method)) return 0;
-      return vm.interpret(dispatchSource(formId, method, args));
+      return vm.interpret(dispatchSource(formId, method, args), { library: true });
     },
     modal(object, event, args = [], form) {
       pending.push([target(object, form), handlerName(object, event), args]);

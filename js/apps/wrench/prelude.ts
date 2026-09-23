@@ -402,17 +402,24 @@ export interface BootForm {
   readonly handlers: readonly BootHandler[];
 }
 
+/** The boot subclass's name. */
+export function runClassName(formName: string): string {
+  return `${formName}__Run_`;
+}
+
 /** One form's run class, declared AFTER the user's text so the text runs as
  *  written; `super()` runs the user's own `construct new()` when there is
  *  one. `raise_` dispatches by name to the handlers that exist, passing the
- *  first `arity` arguments (null past the event's own). */
-export function bootClassSource(form: BootForm): string {
-  const runClass = `${form.name}__Run_`;
+ *  first `arity` arguments (null past the event's own). Edit and Continue
+ *  re-swaps it (WrenVM.hotSwap) when the form's handler set changes, with
+ *  `alwaysRaise` so a later swap with no handlers never removes raise_. */
+export function bootClassSource(form: BootForm, alwaysRaise = false): string {
+  const runClass = runClassName(form.name);
   const lines = [
     `class ${runClass} is ${form.name} {`,
     `  construct new() {${form.userConstructor ? " super() " : ""}}`,
   ];
-  if (form.handlers.length) {
+  if (form.handlers.length || alwaysRaise) {
     lines.push("  raise_(method, args) {");
     for (const h of form.handlers) {
       const args = Array.from(
@@ -434,7 +441,7 @@ export function bootClassSource(form: BootForm): string {
  *  form is loaded yet: that is the startup's (or code's) show(). */
 export function bootSource(forms: readonly BootForm[]): string {
   return [
-    ...forms.map(bootClassSource),
+    ...forms.map((f) => bootClassSource(f)),
     ...forms.map((f) => `WrenchForms_.add_(${wrenString(f.id)}, ${f.name}__Run_.new())`),
   ].join("\n");
 }

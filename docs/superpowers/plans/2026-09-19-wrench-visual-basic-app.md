@@ -1085,3 +1085,35 @@ after F4, break-mode editing with F18.
   multi-selection highlights no row.
 - **Keys**: the Outline owns its plain keys (arrows walk, F2 renames, Delete
   deletes the selected control); undo/redo chords still reach the designer.
+
+### Edit and Continue, mode 1 decisions (2026-09-22 — the plan was silent or overridden)
+
+- **Both triggers.** A typing pause (800 ms, longer than the live check's
+  350 ms) applies silently whenever it can; a compile error is left to the
+  live marks and a restart-required edit is noted once in Output, never a
+  sheet under your typing. The toolbar's **Apply Code Changes** (zap icon,
+  enabled only while the editor's text differs from what runs) applies at
+  once, reports a compile error in Output at its line, and asks "This edit
+  requires restarting the program: Restart / Keep Editing". It brings Output
+  in front of F5's Immediate window.
+- **Added methods apply; removed ones need a restart.** A new handler or
+  procedure is added to the live class (and the boot class's `raise_` table
+  is re-swapped, so a property-raised event reaches it). A removed method,
+  and therefore any change of arity, is `METHOD_REMOVED` → restart: keeping
+  the old body callable would run code the editor no longer shows.
+- **Fields match by name, in first-use order**, not by count (the fork now
+  records field names). Static fields keep their values across a swap.
+- **Only the form's class is live.** Any token change outside it (comments
+  and blank lines do not count) needs a restart; so does renaming the class.
+- **Show Code no longer ends the run** (F4 ended it because the code was
+  read-only while running).
+- **Designer edits stay locked** while running (VB6 too): the store accepts
+  a commit that changes only the code.
+- **Glue interprets are library code.** Boot, event dispatch, Form_Unload,
+  Immediate lines and Watches run with `{ library: true }` so the form's text
+  stays the source user lines are attributed to under W2's per-interpret
+  line ranges (they otherwise lost every handler's error line).
+- **Watchdog (W3)** is on for every run: "… is not responding" on the run
+  window after ~5 s; End aborts only the handler ("// Ended (not
+  responding) in Button1_Click") and the form keeps running. An apply queued
+  behind a spinning handler waits for it.

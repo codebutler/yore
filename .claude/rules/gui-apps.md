@@ -699,7 +699,7 @@ unwound into stores — the audit that closed it is the reference for what
   (the vendored CodeMirror bundle exports no gutter API). Scribe is
   the reference consumer: its scope comes from the scripting Dictionary plus
   the Wren stdlib's own parsed source, and Run's errors become gutter marks
-  that clear on the next edit. **Tab is editing input here, not traversal**:
+  that clear on the next edit. `.breakpoints(lines | null)` + `.executionLine(line | null)` are the debugger's closed values the same way: `null` breakpoints (the default) means no breakpoint gutter at all, so other editors stay pixel-identical; a gutter click reports `.onToggleBreakpoint(line)` and the app owns the set (Scribe is the first consumer). **Tab is editing input here, not traversal**:
   the widget declares `tabKey("input")` (a `Widget` method over the closed
   `ControlState.tabKey` property), so shared focus policy stands down for an
   unmodified Tab/Shift+Tab while it is focused and CodeMirror indents,

@@ -110,7 +110,8 @@ export interface ProjectStore {
   ): Caret | null;
   setInfo(info: Partial<ProjectInfo>): void;
 
-  /** True while a Run is live: every form and module is read-only. */
+  /** True while a Run is live: forms and the project's shape are locked;
+   *  code (forms' and modules') stays editable for Edit and Continue. */
   readonly running: Signal<boolean>;
   /** Replace the project wholesale (open, revert): not a user edit. */
   load(project: ProjectDoc): void;
@@ -301,14 +302,13 @@ export function createProjectStore(
     },
     moduleCode: (moduleId) =>
       computed(() => modules.get().find((m) => m.id === moduleId)?.code ?? ""),
+    // Code stays editable while the program runs (Edit and Continue).
     setModuleCode(moduleId, code) {
-      if (runningFlag.get()) return;
       const current = untrack(assemble);
       const next = withModuleCode(current, moduleId, code);
       if (next !== current) editProject(next);
     },
     addModuleProcedure(moduleId, kind, name, params = []) {
-      if (runningFlag.get()) return null;
       const mod = moduleById(untrack(assemble), moduleId);
       if (!mod) return null;
       const edit = ensureMember(mod.code, mod.name, kind, name, params);

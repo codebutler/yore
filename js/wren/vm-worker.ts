@@ -1,14 +1,14 @@
 // One module instance per worker/VM: a suspended dialog cannot stall another
 // VM, and even a tight wasm loop is killable by terminating this worker.
 import { createMainVM } from "./main.ts";
-import { errorMessage, type WrenVM } from "./types.ts";
+import { errorMessage, type WrenEngine } from "./types.ts";
 import { transferableBytes, type Request, type Response } from "./worker-protocol.ts";
 
 const scope = self as unknown as {
   postMessage(message: Response, transfer?: Transferable[]): void;
   onmessage: (event: MessageEvent<Request>) => void;
 };
-let vm: WrenVM | null = null;
+let vm: WrenEngine | null = null;
 let nextCall = 0;
 const pending = new Map<
   number,
@@ -41,6 +41,17 @@ scope.onmessage = ({ data }) => {
   void (async () => {
     try {
       let result = 0;
+      if (data.type === "replace") {
+        if (!vm) throw new Error("wren: worker not initialized");
+        const replaced = await vm.replaceMethods(data.target, data.source);
+        scope.postMessage({
+          type: "result",
+          id: data.id,
+          result: replaced.code,
+          detail: replaced.detail,
+        });
+        return;
+      }
       if (data.type === "init") {
         vm = await createMainVM(
           {
@@ -51,10 +62,20 @@ scope.onmessage = ({ data }) => {
             callBin: async (name, arg) => (await call(name, arg)) as Uint8Array,
           },
           data.bootstrap,
+          data.debug &&
+            data.control && {
+              control: data.control,
+              offset: data.debug.offset,
+              report: (pause) => scope.postMessage({ type: "paused", pause }),
+            },
+          data.watchdog && data.control ? { control: data.control } : undefined,
         );
       } else {
         if (!vm) throw new Error("wren: worker not initialized");
-        result = await vm.interpret(data.source);
+        result = await vm.interpret(data.source, {
+          debug: data.debug,
+          debugOffset: data.debugOffset,
+        });
       }
       scope.postMessage({ type: "result", id: data.id, result });
     } catch (error) {

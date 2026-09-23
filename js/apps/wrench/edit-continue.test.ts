@@ -1,0 +1,273 @@
+import { describe, expect, test } from "bun:test";
+import { createVM } from "../../wren/index.ts";
+import { CONTROL_TYPES } from "./controls/registry.ts";
+import { planSwap, restartReason } from "./edit-continue.ts";
+import {
+  bootClassSource,
+  bootSource,
+  dispatchSource,
+  preludeSource,
+  runClassName,
+  startSource,
+  type BootHandler,
+} from "./prelude.ts";
+
+const LIVE = `// Hello
+class Form1 is Form {
+  Button1_Click() {
+    MsgBox.show("hi")
+  }
+}
+var Greeting = "hi"
+`;
+
+describe("planSwap", () => {
+  test("unchanged text needs nothing", () => {
+    expect(planSwap(LIVE, LIVE, "Form1")).toEqual({ kind: "unchanged" });
+  });
+
+  test("a handler edit swaps the class alone, at its own lines", () => {
+    const code = LIVE.replace('"hi")', '"hello")');
+    const plan = planSwap(LIVE, code, "Form1");
+    expect(plan.kind).toBe("swap");
+    if (plan.kind !== "swap") return;
+    const lines = plan.source.split("\n");
+    expect(lines[0]).toBe("");
+    expect(lines[1]).toBe("class Form1 is Form {");
+    expect(lines[3]).toBe('    MsgBox.show("hello")');
+    expect(plan.source).not.toContain("Greeting");
+  });
+
+  test("comment and blank-line edits outside the class still swap", () => {
+    const code = `// Hello, edited\n\n${LIVE.slice(LIVE.indexOf("class")).replace("\nvar", "\n\n// note\nvar")}`;
+    expect(planSwap(LIVE, code, "Form1").kind).toBe("swap");
+  });
+
+  test("code outside the class needs a restart", () => {
+    const code = LIVE.replace('var Greeting = "hi"', 'var Greeting = "hello"');
+    expect(planSwap(LIVE, code, "Form1")).toEqual({
+      kind: "restart",
+      reason: "changes code outside class Form1",
+    });
+  });
+
+  test("a renamed class needs a restart", () => {
+    expect(planSwap(LIVE, LIVE.replace("class Form1", "class Form2"), "Form1")).toEqual({
+      kind: "restart",
+      reason: "removes or renames class Form1",
+    });
+  });
+
+  test("an unclosed class body is compiled, so the real error is reported", () => {
+    const code = LIVE.replace('MsgBox.show("hi")\n  }', 'MsgBox.show("hi")');
+    const plan = planSwap(LIVE, code, "Form1");
+    expect(plan.kind).toBe("swap");
+  });
+});
+
+describe("restartReason", () => {
+  test("reads as the rest of 'This edit …'", () => {
+    expect(
+      restartReason(
+        { status: "restart-required", reason: "fields-changed", detail: "_count" },
+        "Form1",
+      ),
+    ).toBe("adds, removes or reorders a field of Form1 (_count)");
+    expect(
+      restartReason(
+        { status: "restart-required", reason: "method-removed", detail: "Button1_Click()" },
+        "Form1",
+      ),
+    ).toBe("removes Button1_Click() or changes its parameters");
+    expect(
+      restartReason(
+        { status: "restart-required", reason: "superclass-changed", detail: null },
+        "Form1",
+      ),
+    ).toBe("changes what Form1 inherits from");
+  });
+});
+
+// ── Executed: a real form on the real VM (stdlib + generated prelude) ──────
+
+describe("Edit and Continue on the real VM", () => {
+  const TYPES = CONTROL_TYPES.map((t) => t.type);
+  const CONTROLS = [{ id: "c_btn", name: "Button1", type: "button" }];
+  const FORMS = [{ id: "f_1", name: "Form1", controls: CONTROLS }];
+  // The form lifecycle's host call (show() loads and shows the form).
+  const LIFECYCLE = { "wrench.form": () => "null" };
+  const boot = (handlers: BootHandler[] = [{ method: "Button1_Click", arity: 0 }]) =>
+    bootSource([{ id: "f_1", name: "Form1", userConstructor: false, handlers }]);
+  const FORM = `class Form1 is Form {
+  Button1_Click() {
+    _clicks = (_clicks || 0) + 1
+    System.print("hello %(_clicks)")
+  }
+}
+var Greeting = "hi"
+`;
+
+  async function running() {
+    const out: string[] = [];
+    const errors: string[] = [];
+    const vm = await createVM({
+      thread: "worker",
+      stdlib: true,
+      library: preludeSource(FORMS, TYPES),
+      methods: LIFECYCLE,
+      write: (text) => out.push(text),
+      onError: (type, module, line, message) => errors.push(`${type} ${module}:${line} ${message}`),
+    });
+    expect(await vm.interpret(FORM)).toBe(0);
+    expect(await vm.interpret(boot(), { library: true })).toBe(0);
+    expect(await vm.interpret(startSource({ form: "f_1" }), { library: true })).toBe(0);
+    const click = async () => {
+      out.length = 0;
+      const rc = await vm.interpret(dispatchSource("f_1", "Button1_Click"), { library: true });
+      return { rc, text: out.join("") };
+    };
+    return { vm, click, errors };
+  }
+
+  test("an edited handler runs next event, and Me keeps its fields", async () => {
+    const { vm, click } = await running();
+    try {
+      expect((await click()).text).toBe("hello 1\n");
+      const code = FORM.replace('"hello %(_clicks)"', '"goodbye %(_clicks)"');
+      const plan = planSwap(FORM, code, "Form1");
+      if (plan.kind !== "swap") throw new Error(plan.kind);
+      expect(await vm.hotSwap(plan.source, "Form1")).toEqual({ status: "ok" });
+      expect((await click()).text).toBe("goodbye 2\n");
+    } finally {
+      vm.dispose();
+    }
+  });
+
+  test("a runtime error in the edited handler names its form line", async () => {
+    const { vm, click, errors } = await running();
+    try {
+      const code = FORM.replace('System.print("hello %(_clicks)")', 'Fiber.abort("nope")');
+      const plan = planSwap(FORM, code, "Form1");
+      if (plan.kind !== "swap") throw new Error(plan.kind);
+      expect(await vm.hotSwap(plan.source, "Form1")).toEqual({ status: "ok" });
+      expect((await click()).rc).toBe(2);
+      expect(errors.filter((e) => e.startsWith("2 main:"))).toEqual(["2 main:4 Button1_Click()"]);
+    } finally {
+      vm.dispose();
+    }
+  });
+
+  test("a new field needs a restart; a compile error keeps the old handler", async () => {
+    const { vm, click } = await running();
+    try {
+      const field = FORM.replace("_clicks = (_clicks || 0) + 1", "_count = 1");
+      const plan = planSwap(FORM, field, "Form1");
+      if (plan.kind !== "swap") throw new Error(plan.kind);
+      const refused = await vm.hotSwap(plan.source, "Form1");
+      expect(refused).toMatchObject({ status: "restart-required", reason: "fields-changed" });
+      const broken = FORM.replace('"hello %(_clicks)")', '"hello %(_clicks)"');
+      const brokenPlan = planSwap(FORM, broken, "Form1");
+      if (brokenPlan.kind !== "swap") throw new Error(brokenPlan.kind);
+      expect(await vm.hotSwap(brokenPlan.source, "Form1")).toMatchObject({
+        status: "compile-error",
+        // Wren reports the missing ")" where it meets the handler's "}".
+        line: 5,
+      });
+      expect((await click()).text).toBe("hello 1\n");
+    } finally {
+      vm.dispose();
+    }
+  });
+
+  test("a new handler reaches raise_ once the boot class is re-swapped", async () => {
+    const out: string[] = [];
+    const vm = await createVM({
+      thread: "worker",
+      stdlib: true,
+      library: preludeSource(FORMS, TYPES),
+      methods: LIFECYCLE,
+      write: (text) => out.push(text),
+    });
+    try {
+      expect(await vm.interpret(FORM)).toBe(0);
+      const handlers = [{ method: "Button1_Click", arity: 0 }];
+      expect(await vm.interpret(boot(handlers), { library: true })).toBe(0);
+      const code = FORM.replace(
+        "\n}\nvar Greeting",
+        '\n  Button1_DblClick() {\n    System.print("double")\n  }\n}\nvar Greeting',
+      );
+      const plan = planSwap(FORM, code, "Form1");
+      if (plan.kind !== "swap") throw new Error(plan.kind);
+      expect(await vm.hotSwap(plan.source, "Form1")).toEqual({ status: "ok" });
+      const raise = 'System.print(WrenchForms_.byId_("f_1").raise_("Button1_DblClick", []))';
+      out.length = 0;
+      expect(await vm.interpret(raise, { library: true })).toBe(0);
+      expect(out.join("")).toBe("null\n"); // the old table does not know it
+      const table = [...handlers, { method: "Button1_DblClick", arity: 0 }];
+      const source = bootClassSource(
+        { id: "f_1", name: "Form1", userConstructor: false, handlers: table },
+        true,
+      );
+      expect(await vm.hotSwap(source, runClassName("Form1"), { library: true })).toEqual({
+        status: "ok",
+      });
+      out.length = 0;
+      expect(await vm.interpret(raise, { library: true })).toBe(0);
+      expect(out.join("")).toBe("double\nnull\n");
+    } finally {
+      vm.dispose();
+    }
+  });
+
+  test("two forms: an edit swaps only its own form's class, in its own lines", async () => {
+    const out: string[] = [];
+    const errors: { line: number; message: string }[] = [];
+    const TWO = [
+      ...FORMS,
+      { id: "f_2", name: "Form2", controls: [{ id: "c_b2", name: "Button2", type: "button" }] },
+    ];
+    const vm = await createVM({
+      thread: "worker",
+      stdlib: true,
+      library: preludeSource(TWO, TYPES),
+      methods: LIFECYCLE,
+      write: (text) => out.push(text),
+      onError: (type, module, line, message) => {
+        if (type === 2 && module === "main") errors.push({ line, message });
+      },
+    });
+    const FORM2 = `class Form2 is Form {
+  Button2_Click() {
+    System.print("two")
+  }
+}
+`;
+    try {
+      // The project's one text: Form1 at lines 1-7, Form2 at 8-12.
+      expect(await vm.interpret(FORM + FORM2)).toBe(0);
+      const click2 = [{ method: "Button2_Click", arity: 0 }];
+      expect(
+        await vm.interpret(
+          bootSource([
+            { id: "f_1", name: "Form1", userConstructor: false, handlers: [] },
+            { id: "f_2", name: "Form2", userConstructor: false, handlers: click2 },
+          ]),
+          { library: true },
+        ),
+      ).toBe(0);
+      const edited = FORM2.replace('System.print("two")', 'Fiber.abort("broken two")');
+      const plan = planSwap(FORM2, edited, "Form2");
+      if (plan.kind !== "swap") throw new Error(plan.kind);
+      // runtime.ts compiles a swap past the project's text: here, line 100.
+      const start = 100;
+      expect(await vm.hotSwap("\n".repeat(start - 1) + plan.source, "Form2")).toEqual({
+        status: "ok",
+      });
+      expect(await vm.interpret(dispatchSource("f_2", "Button2_Click"), { library: true })).toBe(2);
+      // Form2's line 3, in the swap's own range — never Form1's line 3.
+      expect(errors[0]).toEqual({ line: start + 2, message: "Button2_Click()" });
+    } finally {
+      vm.dispose();
+    }
+  });
+});

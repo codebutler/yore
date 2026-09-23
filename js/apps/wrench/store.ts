@@ -424,9 +424,13 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
   }
   syncItems(initial);
 
-  /** Publish a new document as a user edit (render, save, dirty). */
+  /** Publish a new document as a user edit (render, save, dirty). While the
+   *  program runs only the code may change (Edit and Continue); the form and
+   *  its controls stay as the program was started with them. */
   function commit(proposed: FormDoc): void {
-    if (running.get()) return;
+    const current = doc.get();
+    if (running.get() && (proposed.form !== current.form || proposed.controls !== current.controls))
+      return;
     const next = followNames(doc.get(), proposed);
     if (next === doc.get()) return;
     doc.set(next);
@@ -792,7 +796,6 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       commit(withCode(doc.get(), code));
     },
     ensureHandler(object, event) {
-      if (running.get()) return null;
       const d = doc.get();
       const target = eventObjects(d.controls).find((o) => o.name === object);
       const params = target?.params?.[event] ?? [];
@@ -807,7 +810,6 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       return true;
     },
     addProcedure(kind, name, params = []) {
-      if (running.get()) return null;
       const d = doc.get();
       const edit = ensureMember(d.code, d.form.name, kind, name, params);
       commit(withCode(d, edit.source));

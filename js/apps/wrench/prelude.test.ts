@@ -168,10 +168,10 @@ describe("prelude executed on the real VM", () => {
 `;
     expect(await vm.interpret(user)).toBe(0);
     const click = [{ method: "Button1_Click", arity: 0 }];
-    expect(await vm.interpret(boot1(false, click))).toBe(0);
-    expect(await vm.interpret(START)).toBe(0);
-    expect(await vm.interpret(dispatchSource("f_1", "Button1_Click"))).toBe(0);
-    expect(await vm.interpret(dispatchSource("f_1", "Button1_Click"))).toBe(0);
+    expect(await vm.interpret(boot1(false, click), { library: true })).toBe(0);
+    expect(await vm.interpret(START, { library: true })).toBe(0);
+    expect(await vm.interpret(dispatchSource("f_1", "Button1_Click"), { library: true })).toBe(0);
+    expect(await vm.interpret(dispatchSource("f_1", "Button1_Click"), { library: true })).toBe(0);
     expect(vm.errors()).toEqual([]);
     expect(store["c_lbl/caption"]).toBe("Hello, World");
     expect(calls).toContainEqual([
@@ -201,9 +201,11 @@ describe("prelude executed on the real VM", () => {
 }
 `;
     expect(await vm.interpret(user)).toBe(0);
-    expect(await vm.interpret(boot1(true, [{ method: "Button1_Click", arity: 0 }]))).toBe(0);
-    expect(await vm.interpret(START)).toBe(0);
-    expect(await vm.interpret(dispatchSource("f_1", "Button1_Click"))).toBe(2);
+    expect(
+      await vm.interpret(boot1(true, [{ method: "Button1_Click", arity: 0 }]), { library: true }),
+    ).toBe(0);
+    expect(await vm.interpret(START, { library: true })).toBe(0);
+    expect(await vm.interpret(dispatchSource("f_1", "Button1_Click"), { library: true })).toBe(2);
     expect(vm.output()).toBe("yes\n");
     const frames = vm.errors().filter((e) => e.type === 2);
     expect(frames[0]).toEqual({ type: 2, module: "main", line: 7, message: "Button1_Click()" });
@@ -243,8 +245,8 @@ describe("F5: arguments, raise-on-set, library classes (real VM)", () => {
       },
     });
     expect(await vm.interpret(user)).toBe(0);
-    expect(await vm.interpret(boot1(false, handlers))).toBe(0);
-    expect(await vm.interpret(START)).toBe(0);
+    expect(await vm.interpret(boot1(false, handlers), { library: true })).toBe(0);
+    expect(await vm.interpret(START, { library: true })).toBe(0);
     return { vm, store };
   }
 
@@ -262,11 +264,19 @@ describe("F5: arguments, raise-on-set, library classes (real VM)", () => {
         { method: "Label1_Click", arity: 1 },
       ],
     );
-    expect(await vm.interpret(dispatchSource("f_1", "Text1_KeyDown", [13, 2]))).toBe(0);
+    expect(
+      await vm.interpret(dispatchSource("f_1", "Text1_KeyDown", [13, 2]), { library: true }),
+    ).toBe(0);
     // A handler declaring fewer parameters takes the first ones…
-    expect(await vm.interpret(dispatchSource("f_1", "Button1_MouseDown", [1, 0, 5, 6]))).toBe(0);
+    expect(
+      await vm.interpret(dispatchSource("f_1", "Button1_MouseDown", [1, 0, 5, 6]), {
+        library: true,
+      }),
+    ).toBe(0);
     // …and one declaring more gets null past the event's own.
-    expect(await vm.interpret(dispatchSource("f_1", "Label1_Click", []))).toBe(0);
+    expect(await vm.interpret(dispatchSource("f_1", "Label1_Click", []), { library: true })).toBe(
+      0,
+    );
     expect(vm.output()).toBe("13 2\n1\nnull\n");
     expect(dispatchSource("f_1", "Text1_KeyPress", ['a"%'])).toBe(
       'WrenchHost_.dispatch_("f_1", "Text1_KeyPress", ["a\\"\\%"])',
@@ -291,7 +301,7 @@ describe("F5: arguments, raise-on-set, library classes (real VM)", () => {
         { method: "Button1_Click", arity: 0 },
       ],
     );
-    expect(await vm.interpret(dispatchSource("f_1", "Button1_Click"))).toBe(0);
+    expect(await vm.interpret(dispatchSource("f_1", "Button1_Click"), { library: true })).toBe(0);
     // The handler ran before the next statement; the unchanged value raised nothing.
     expect(vm.output()).toBe("[b]\n[b]\n");
     expect(store["c_lbl/caption"]).toBe("[b]");

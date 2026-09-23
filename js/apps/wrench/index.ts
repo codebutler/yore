@@ -25,7 +25,7 @@ import { alertDialog, confirmDialog, customDialog } from "../../dialog.ts";
 import { viewport } from "../../../sdk/platform/viewport.ts";
 import { storage } from "../../app-state.ts";
 import { computed, signal, type Signal } from "../../../sdk/gui/reactive.ts";
-import type { CodeEditorCompletionSymbol } from "../../../sdk/gui/toolkit.ts";
+import { Label, type CodeEditorCompletionSymbol } from "../../../sdk/gui/toolkit.ts";
 import { APPS } from "../../app-registry.ts";
 import { createWrenChecker } from "../../wren/compile-check.ts";
 import { createLiveDiagnostics } from "../../wren/diagnostics.ts";
@@ -73,6 +73,14 @@ interface WrenchEntry {
   /** This designer's one Run, while it lives. */
   run: RunHandle | null;
   runState: Signal<"idle" | RunState>;
+  /** The code the running program runs, per form and module id (null
+   *  when not running). The editor's code differs from it while an edit
+   *  waits to be applied. */
+  appliedCode: Signal<ReadonlyMap<string, string> | null>;
+  /** Edit and Continue's typing-pause apply. */
+  applyTimer: ReturnType<typeof setTimeout> | null;
+  /** The restart reason already reported in Output for a pause apply. */
+  restartNoted: string | null;
   /** Live compile checks while typing; a Run's marks between edits. They
    *  check the whole project as the one text it runs as (every module, then
    *  every form); `units` maps that text's lines back to each file. */
@@ -109,12 +117,39 @@ function combinedMarks(
   });
 }
 
+/** Every form's and module's code, by id. */
+function projectCode(project: ProjectDoc): Map<string, string> {
+  return new Map([
+    ...project.forms.map((f) => [f.id, f.doc.code] as const),
+    ...project.modules.map((m) => [m.id, m.code] as const),
+  ]);
+}
+
+/** One form's or module's code as the editor has it now. */
+function unitCode(entry: { store: ProjectStore }, unit: string): string {
+  return projectCode(entry.store.snapshot()).get(unit) ?? "";
+}
+
+/** Whether the program runs exactly the code the editors hold. */
+function runsCurrentCode(
+  entry: { store: ProjectStore },
+  applied: ReadonlyMap<string, string>,
+): boolean {
+  const now = projectCode(entry.store.snapshot());
+  return now.size === applied.size && [...now].every(([id, code]) => applied.get(id) === code);
+}
+
 /** The name the project runs under: its own, or its file's. */
 function projectTitle(project: ProjectDoc, path: string): string {
   return project.project.name || pathLabel(path).replace(/\.wrench$/i, "");
 }
 
 const wrenchWindowInstanceKey = createWindowInstanceKey<WrenchEntry>("wrench");
+
+/** Edit and Continue: how long typing must pause before an edit applies to
+ *  the running program. Longer than the live check's 350 ms, so a half-typed
+ *  line is usually already marked by the time it would be compiled. */
+const APPLY_DELAY_MS = 800;
 
 const WRENCH_RECORD = { type: "wrench", creator: "wrench" } as const;
 const FORMAT_TOOLBAR_KEY = "yore.wrench.formatToolbar";
@@ -384,6 +419,7 @@ export function create() {
     let winRef: WinHandle | null = null;
     let entryRef: WrenchEntry | null = null;
     const runState = cached?.runState ?? signal<"idle" | RunState>("idle");
+    const appliedCode = cached?.appliedCode ?? signal<ReadonlyMap<string, string> | null>(null);
     loadLibraryScope();
 
     const { win, value: view } = await mountToolkitInstanceWindow(
@@ -410,6 +446,7 @@ export function create() {
             runState,
             store,
             pathSignal,
+            appliedCode,
           ),
         ),
     );
@@ -430,6 +467,9 @@ export function create() {
         run: null,
         runState,
         units: [],
+        appliedCode,
+        applyTimer: null,
+        restartNoted: null,
         diagnostics: createLiveDiagnostics({
           // The checker declares the stdlib and the project's generated
           // object model, so `is Form`, every form's controls, `Forms` and
@@ -467,10 +507,16 @@ export function create() {
     runState: Signal<"idle" | RunState>,
     store: ProjectStore,
     path: Signal<string>,
+    appliedCode: Signal<ReadonlyMap<string, string> | null>,
   ): WrenchViewOpts {
     const title = computed(() => projectTitle(store.project.get(), path.get()));
     return {
       runState,
+      appliedCode,
+      onApplyCode: () => {
+        const entry = entryOf();
+        if (entry) void applyCode(entry, true);
+      },
       libraryScope,
       browserLibraries: computed(() =>
         browserLibraries(
@@ -672,6 +718,8 @@ export function create() {
       markDocumentEdited(entry.win);
       scheduleSave(entry);
       checkProject(entry, project);
+      // Edit and Continue: a code edit while running applies after a pause.
+      if (entry.run) scheduleApply(entry);
     });
     // Document menu Undo/Redo. The Code tab owns the editor's history; the
     // designer owns the model's. The view picks, so the menu matches the toolbar.
@@ -728,9 +776,11 @@ export function create() {
     entry.view.clearOutput();
     const token = entry.diagnostics.beginRun();
     entry.store.running.set(true);
+    const snapshot = entry.store.snapshot();
+    entry.appliedCode.set(projectCode(snapshot));
+    entry.restartNoted = null;
     let handle: RunHandle | null = null;
     const folder = entry.path.slice(0, entry.path.lastIndexOf("/")) || "/";
-    const snapshot = entry.store.snapshot();
     const title = projectTitle(snapshot, entry.path);
     // The run's marks are lines of this snapshot's files.
     const units = projectSource(snapshot).units;
@@ -748,10 +798,25 @@ export function create() {
           entry.runState.set(state);
           if (state !== "ended") return;
           entry.store.running.set(false);
-          if (entry.run === handle) entry.run = null;
+          if (entry.run !== handle) return;
+          entry.run = null;
+          entry.appliedCode.set(null);
+          if (entry.applyTimer) clearTimeout(entry.applyTimer);
+          entry.applyTimer = null;
         },
-        diagnostics: (list) => entry.diagnostics.finishRun(token, combinedMarks(units, list)),
+        // Marks belong to the text the program runs: the Run's own revision,
+        // or — after Edit and Continue — the current text once it is all
+        // applied.
+        diagnostics: (list) => {
+          const current = handle !== null && runsCurrentCode(entry, handle.appliedCode());
+          entry.diagnostics.finishRun(
+            current ? entry.diagnostics.revision() : token,
+            combinedMarks(current ? entry.units : units, list),
+          );
+        },
         showCode: (unit, line) => entry.view.showCode(unit, line),
+        code: (unit) => unitCode(entry, unit),
+        projectName: () => projectTitle(entry.store.snapshot(), entry.path),
       },
       { title, path: folder },
     );
@@ -777,6 +842,81 @@ export function create() {
       watching.delete(entry);
       if (again) refreshWatches(entry);
     });
+  }
+
+  // ── Edit and Continue ──────────────────────────────────────────────────
+  /** A code edit while running: apply once typing pauses. */
+  function scheduleApply(entry: WrenchEntry): void {
+    if (entry.applyTimer) clearTimeout(entry.applyTimer);
+    entry.applyTimer = setTimeout(() => {
+      entry.applyTimer = null;
+      void applyCode(entry, false);
+    }, APPLY_DELAY_MS);
+  }
+
+  /** Apply the editor's code to the running program. `explicit` is the
+   *  Apply Code Changes button: it reports a compile error in Output and asks
+   *  about a restart. A typing pause applies silently when it can, leaves
+   *  compile errors to the live marks, and notes a needed restart once. */
+  async function applyCode(entry: WrenchEntry, explicit: boolean): Promise<void> {
+    if (entry.applyTimer) clearTimeout(entry.applyTimer);
+    entry.applyTimer = null;
+    const run = entry.run;
+    if (!run) return;
+    const result = await run.applyCode();
+    if (entry.run !== run) return;
+    entry.appliedCode.set(run.appliedCode());
+    // The button's answer is in Output, which the Immediate window covers
+    // while the program runs; a typing pause leaves the panels alone.
+    if (explicit) entry.view.dock.show("output").activatePanel("output");
+    switch (result.status) {
+      case "applied":
+        entry.restartNoted = null;
+        return;
+      case "compile-error": {
+        const { unit, line, message } = result;
+        if (line !== null)
+          entry.diagnostics.finishRun(
+            entry.diagnostics.revision(),
+            combinedMarks(entry.units, [{ unit, line, message }]),
+          );
+        if (!explicit) return;
+        const name = entry.store.storeOf(unit)?.formName.get() ?? "";
+        entry.view.output({
+          kind: "error",
+          text: `Compile error${line !== null ? ` (${name}, line ${line})` : ""}: ${message} — the program keeps running the old code.`,
+          ...(line !== null ? { unit, line } : {}),
+        });
+        if (line !== null) entry.view.showCode(unit, line);
+        return;
+      }
+      case "restart-required": {
+        if (!explicit) {
+          if (entry.restartNoted === result.reason) return;
+          entry.restartNoted = result.reason;
+          entry.view.output({
+            kind: "info",
+            text: `// Not applied: this edit ${result.reason}. Apply Code Changes to restart.`,
+          });
+          return;
+        }
+        const choice = await customDialog({
+          title: "Edit and Continue",
+          body: new Label(
+            `This edit ${result.reason}.\n\nThis edit requires restarting the program.`,
+          )
+            .preWrap()
+            .maxW(420),
+          okLabel: "Restart",
+          cancelLabel: "Keep Editing",
+          parent: entry.win,
+        });
+        if (choice === true && entry.run === run) await restart(entry);
+        return;
+      }
+      default:
+        return;
+    }
   }
 
   async function restart(entry: WrenchEntry): Promise<void> {

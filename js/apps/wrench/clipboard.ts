@@ -113,7 +113,9 @@ export function pasteControls(
   const step = grid > 0 ? grid : 1;
   const placed = cascade(doc, sources, step);
   const pasted: ControlSpec[] = [];
-  for (const source of placed) {
+  // A copy lands visible and movable: the Outline's lock and eye belong to
+  // the control they were set on.
+  for (const { locked: _locked, hidden: _hidden, ...source } of placed) {
     const name = pasteName(source, [...doc.controls, ...pasted], doc.form.name);
     pasted.push({
       ...source,

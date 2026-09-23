@@ -35,7 +35,7 @@ import {
   type DesignItem,
 } from "../../../sdk/gui/design-surface-geom.ts";
 import { controlType } from "./controls/registry.ts";
-import { applyRects, setFormProp, type FormDoc } from "./form-model.ts";
+import { applyRects, isLocked, setFormProp, type FormDoc } from "./form-model.ts";
 
 export type FormatCommandId =
   | "align-left"
@@ -191,7 +191,7 @@ function itemsFor(doc: FormDoc, ids: readonly string[]): DesignItem[] {
       height: c.height,
       minWidth: min.width,
       minHeight: min.height,
-      locked: doc.form.locked,
+      locked: isLocked(doc, c),
     });
   }
   return out;

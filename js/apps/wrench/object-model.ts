@@ -171,7 +171,12 @@ export const FORM_METHODS: readonly MethodSpec[] = [
 
 /** A menu item's properties as code reads and sets them. */
 export const MENU_RUNTIME_PROPS: readonly RuntimeProp[] = [
-  { key: "name", kind: "string", readOnly: true, description: "The item's name (null if made in code)." },
+  {
+    key: "name",
+    kind: "string",
+    readOnly: true,
+    description: "The item's name (null if made in code).",
+  },
   { key: "text", kind: "string", readOnly: false, description: "What the menu shows." },
   {
     key: "checked",
@@ -183,14 +188,14 @@ export const MENU_RUNTIME_PROPS: readonly RuntimeProp[] = [
     key: "enabled",
     kind: "boolean",
     readOnly: false,
-    description: "Whether the item can be clicked (a disabled item is greyed, its shortcut ignored).",
+    description:
+      "Whether the item can be clicked (a disabled item is greyed, its shortcut ignored).",
   },
   {
     key: "visible",
     kind: "boolean",
     readOnly: false,
-    description:
-      "Whether the item is in the menu. popup still shows a hidden item's own items.",
+    description: "Whether the item is in the menu. popup still shows a hidden item's own items.",
   },
   {
     key: "shortcut",
@@ -270,7 +275,8 @@ export function menuClass(name?: string): ModelClass {
               name: "new",
               kind: "method" as const,
               signature: "new(text)",
-              description: "A new item made in code (Menu.new(\"Open\") {|event| … } handles its Click).",
+              description:
+                'A new item made in code (Menu.new("Open") {|event| … } handles its Click).',
               isStatic: true,
             },
           ]),

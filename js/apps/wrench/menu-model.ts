@@ -264,8 +264,7 @@ export function moveMenuItem(
   if (!from) return doc;
   if (parent !== null) {
     const target = menuById(doc, parent);
-    if (!target || target.separator || menuWithDescendants(doc.menus, [id]).has(parent))
-      return doc;
+    if (!target || target.separator || menuWithDescendants(doc.menus, [id]).has(parent)) return doc;
   }
   const rest = doc.menus.filter((m) => m.id !== id);
   const at = Math.max(0, Math.min(menuChildren(rest, parent).length, Math.trunc(index)));

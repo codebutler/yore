@@ -130,7 +130,11 @@ export function createRunMenus(forms: readonly { id: string; doc: FormDoc }[]): 
 
   /** Whether `id` is `ancestor` or inside its submenu. */
   function within(id: string, ancestor: string): boolean {
-    for (let at: string | null = id; at && !at.startsWith("top:"); at = items.get(at)?.place ?? null)
+    for (
+      let at: string | null = id;
+      at && !at.startsWith("top:");
+      at = items.get(at)?.place ?? null
+    )
       if (at === ancestor) return true;
     return false;
   }
@@ -216,7 +220,8 @@ export function createRunMenus(forms: readonly { id: string; doc: FormDoc }[]): 
     },
     clear(parentId) {
       const parent = must(parentId);
-      for (const id of [...parent.children]) {
+      // A copy: detach() edits the list.
+      for (const id of parent.children.slice()) {
         const child = items.get(id);
         if (child) detach(child);
       }
@@ -226,10 +231,15 @@ export function createRunMenus(forms: readonly { id: string; doc: FormDoc }[]): 
       if (!doc) return;
       // Code-made items placed in this form's menus fall out; its own
       // items are made afresh (a Menu object in Wren keeps its id).
-      for (const item of [...items.values()])
-        if (item.place && (item.place === topKey(formId) || items.get(item.place)?.formId === formId))
+      // Copies: the loops change `items`.
+      for (const item of Array.from(items.values()))
+        if (
+          item.place &&
+          (item.place === topKey(formId) || items.get(item.place)?.formId === formId)
+        )
           if (item.formId !== formId) detach(item);
-      for (const item of [...items.values()]) if (item.formId === formId) items.delete(item.id);
+      for (const item of Array.from(items.values()))
+        if (item.formId === formId) items.delete(item.id);
       seedForm(formId, doc.menus);
     },
     shortcutTarget(formId, stroke) {

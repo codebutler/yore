@@ -319,4 +319,50 @@ describe("Resizable Notes", () => {
     expect(sample.get("History", "list")).toBe("");
     sample.vm.dispose();
   });
+
+  test("menus: File (shortcuts, Recent made in code), a checked View item, a popup Edit", async () => {
+    const files = new Map([["/Home/Documents/Todo.txt", "buy milk"]]);
+    const project = loadProject("resizable-notes.wrench");
+    const sample = await run(project, { files, inputbox: ["/Home/Documents/Todo.txt"] });
+    const rows = () => sample.menuRows();
+    const sub = (label: string) =>
+      (rows().find((r) => r.label === label)!.items as () => ReturnType<typeof rows>)();
+    // Edit is hidden: only File and View are in the title's menu.
+    expect(rows().map((r) => r.label)).toEqual(["File", "View"]);
+    expect(sub("File").map((r) => (r.separator ? "-" : r.label))).toEqual([
+      "New",
+      "Open…",
+      "Save",
+      "-",
+      "Recent",
+      "-",
+      "Exit",
+    ]);
+    expect(sub("File")[1]!.shortcut).toBe("Ctrl+O");
+    expect(sub("File")[4]!.disabled).toBe(true);
+    // Open reads the file and adds it to Recent (an item made in code).
+    expect(await sample.menu("FileOpen")).toBe(0);
+    expect(sample.get("Body", "text")).toBe("buy milk");
+    const recent = sub("File").find((r) => r.label === "Recent")!;
+    expect((recent.items as () => ReturnType<typeof rows>)().map((r) => r.label)).toEqual([
+      "/Home/Documents/Todo.txt",
+    ]);
+    // Save writes it back.
+    sample.type("Body", "text", "buy milk and eggs");
+    expect(await sample.menu("FileSave")).toBe(0);
+    expect(files.get("/Home/Documents/Todo.txt")).toBe("buy milk and eggs");
+    // The checked View item hides the word count.
+    expect(sub("View")[0]).toMatchObject({ label: "Word Count", current: true });
+    expect(await sample.menu("ViewWordCount")).toBe(0);
+    expect(sample.get("Count", "visible")).toBe(false);
+    expect(sub("View")[0]!.current).toBeUndefined();
+    // Right-click pops up the hidden Edit menu; its two case items share one handler.
+    expect(await sample.fire("Form", "MouseUp", [2, 0, 10, 10])).toBe(0);
+    expect(sample.popups.at(-1)![1]).toEqual(["mn_upper", "mn_lower", "mn_sep3", "mn_clear"]);
+    expect(await sample.menu("EditUpper")).toBe(0);
+    expect(sample.get("Body", "text")).toBe("BUY MILK AND EGGS");
+    expect(await sample.menu("EditLower")).toBe(0);
+    expect(sample.get("Body", "text")).toBe("buy milk and eggs");
+    sample.vm.dispose();
+  });
 });

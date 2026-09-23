@@ -394,8 +394,7 @@ describe("Wrench collaboration — the model", () => {
 });
 
 describe("Wrench collaboration — menus (F6)", () => {
-  const menu = (s: WrenchStore, name: string) =>
-    s.doc.get().menus.find((m) => m.name === name)!;
+  const menu = (s: WrenchStore, name: string) => s.doc.get().menus.find((m) => m.name === name)!;
   /** File ▸ New, Open; View. */
   function fileMenu(s: WrenchStore) {
     const file = s.addMenu(null, 0)!;
@@ -412,12 +411,11 @@ describe("Wrench collaboration — menus (F6)", () => {
   test("a menu built on one peer arrives on the other, submenus included", () => {
     const { host, peer } = session();
     fileMenu(form(host));
-    expect(form(peer).doc.get().menus.map((m) => m.name)).toEqual([
-      "File",
-      "FileNew",
-      "FileOpen",
-      "View",
-    ]);
+    expect(
+      form(peer)
+        .doc.get()
+        .menus.map((m) => m.name),
+    ).toEqual(["File", "FileNew", "FileOpen", "View"]);
     expect(menu(form(peer), "FileOpen").parent).toBe(menu(form(peer), "File").id);
     converged(host, peer);
   });
@@ -460,7 +458,9 @@ describe("Wrench collaboration — menus (F6)", () => {
     form(host).addMenu(null, 0);
     form(peer).addMenu(null, 0);
     net.online();
-    const names = form(host).doc.get().menus.map((m) => m.name);
+    const names = form(host)
+      .doc.get()
+      .menus.map((m) => m.name);
     expect(new Set(names).size).toBe(2);
     converged(host, peer);
   });

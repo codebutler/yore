@@ -25,7 +25,6 @@ import {
   RESERVED_NAMES,
   blankForm,
   defaultCode,
-
   formRecord,
   parseForm,
   parseFormRecord,

@@ -345,8 +345,135 @@
           }
         }
       ],
-      "menus": [],
-      "code": "class Notes is Form {\n  Form_Load() {\n    Body.text = \"Resize this window. The toolbar stretches, the notes grow, the History column and the OK button keep to their edges.\"\n  }\n\n  // Runs when the form first shows and whenever its window is resized.\n  Form_Resize() {\n    SizeLabel.caption = \"%(Me.width) x %(Me.height)\"\n  }\n\n  Body_Change() {\n    var words = Body.text.split(\" \").where {|w| w != \"\" }.count\n    Count.caption = \"%(words) words\"\n  }\n\n  NewButton_Click() {\n    Body.text = \"\"\n    History.addItem(\"New\")\n  }\n\n  UpperButton_Click() {\n    Body.text = convert_(Body.text, 97, 122, -32)\n    History.addItem(\"UPPER\")\n  }\n\n  LowerButton_Click() {\n    Body.text = convert_(Body.text, 65, 90, 32)\n    History.addItem(\"lower\")\n  }\n\n  ClearButton_Click() {\n    History.clear()\n  }\n\n  OkButton_Click() {\n    Me.close()\n  }\n\n  // Shift the letters between two code points (Wren strings have no case).\n  convert_(text, from, to, by) {\n    return text.codePoints.map {|c| String.fromCodePoint(c >= from && c <= to ? c + by : c) }.join()\n  }\n}\n"
+      "menus": [
+        {
+          "id": "mn_file",
+          "name": "File",
+          "text": "File",
+          "checked": false,
+          "enabled": true,
+          "visible": true
+        },
+        {
+          "id": "mn_new",
+          "parent": "mn_file",
+          "name": "FileNew",
+          "text": "New",
+          "checked": false,
+          "enabled": true,
+          "visible": true
+        },
+        {
+          "id": "mn_open",
+          "parent": "mn_file",
+          "name": "FileOpen",
+          "text": "Open…",
+          "checked": false,
+          "enabled": true,
+          "visible": true,
+          "shortcut": "Ctrl+O"
+        },
+        {
+          "id": "mn_save",
+          "parent": "mn_file",
+          "name": "FileSave",
+          "text": "Save",
+          "checked": false,
+          "enabled": true,
+          "visible": true,
+          "shortcut": "Ctrl+S"
+        },
+        {
+          "id": "mn_sep1",
+          "parent": "mn_file",
+          "separator": true
+        },
+        {
+          "id": "mn_recent",
+          "parent": "mn_file",
+          "name": "FileRecent",
+          "text": "Recent",
+          "checked": false,
+          "enabled": false,
+          "visible": true
+        },
+        {
+          "id": "mn_sep2",
+          "parent": "mn_file",
+          "separator": true
+        },
+        {
+          "id": "mn_exit",
+          "parent": "mn_file",
+          "name": "FileExit",
+          "text": "Exit",
+          "checked": false,
+          "enabled": true,
+          "visible": true
+        },
+        {
+          "id": "mn_view",
+          "name": "View",
+          "text": "View",
+          "checked": false,
+          "enabled": true,
+          "visible": true
+        },
+        {
+          "id": "mn_words",
+          "parent": "mn_view",
+          "name": "ViewWordCount",
+          "text": "Word Count",
+          "checked": true,
+          "enabled": true,
+          "visible": true
+        },
+        {
+          "id": "mn_edit",
+          "name": "Edit",
+          "text": "Edit",
+          "checked": false,
+          "enabled": true,
+          "visible": false
+        },
+        {
+          "id": "mn_upper",
+          "parent": "mn_edit",
+          "name": "EditUpper",
+          "text": "UPPERCASE",
+          "checked": false,
+          "enabled": true,
+          "visible": true,
+          "handler": "Convert_Click",
+          "tag": "upper"
+        },
+        {
+          "id": "mn_lower",
+          "parent": "mn_edit",
+          "name": "EditLower",
+          "text": "lowercase",
+          "checked": false,
+          "enabled": true,
+          "visible": true,
+          "handler": "Convert_Click",
+          "tag": "lower"
+        },
+        {
+          "id": "mn_sep3",
+          "parent": "mn_edit",
+          "separator": true
+        },
+        {
+          "id": "mn_clear",
+          "parent": "mn_edit",
+          "name": "EditClearHistory",
+          "text": "Clear History",
+          "checked": false,
+          "enabled": true,
+          "visible": true
+        }
+      ],
+      "code": "class Notes is Form {\n  Form_Load() {\n    Body.text = \"Resize this window. The toolbar stretches, the notes grow, the History column and the OK button keep to their edges. The title's menu has File and View; right-click the form for Edit.\"\n    _path = \"/Home/Documents/Notes.txt\"\n  }\n\n  // Runs when the form first shows and whenever its window is resized.\n  Form_Resize() {\n    SizeLabel.caption = \"%(Me.width) x %(Me.height)\"\n  }\n\n  Body_Change() {\n    var words = Body.text.split(\" \").where {|w| w != \"\" }.count\n    Count.caption = \"%(words) words\"\n  }\n\n  NewButton_Click() {\n    Body.text = \"\"\n    History.addItem(\"New\")\n  }\n\n  UpperButton_Click() {\n    Body.text = convert_(Body.text, 97, 122, -32)\n    History.addItem(\"UPPER\")\n  }\n\n  LowerButton_Click() {\n    Body.text = convert_(Body.text, 65, 90, 32)\n    History.addItem(\"lower\")\n  }\n\n  ClearButton_Click() {\n    History.clear()\n  }\n\n  OkButton_Click() {\n    Me.close()\n  }\n\n  // ── The titlebar menu (File, View) and a popup (Edit) ──────────────────\n\n  FileNew_Click(event) {\n    this.NewButton_Click()\n  }\n\n  FileOpen_Click(event) {\n    var path = InputBox.show(\"Open which file?\", \"Open\", _path)\n    if (path == null || path == \"\") return\n    if (!VFS.exists(path)) {\n      MsgBox.show(\"There is no file at %(path).\")\n      return\n    }\n    Body.text = VFS.read(path)\n    remember_(path)\n  }\n\n  FileSave_Click(event) {\n    VFS.write(_path, Body.text)\n    remember_(_path)\n    History.addItem(\"Saved\")\n  }\n\n  FileExit_Click(event) {\n    this.close()\n  }\n\n  // A checked item: event.sender is the item that was picked.\n  ViewWordCount_Click(event) {\n    event.sender.checked = !event.sender.checked\n    Count.visible = event.sender.checked\n  }\n\n  // UPPERCASE and lowercase share this handler (their Handler property);\n  // each item's Tag says which it is.\n  Convert_Click(event) {\n    if (event.sender.tag == \"upper\") {\n      this.UpperButton_Click()\n    } else {\n      this.LowerButton_Click()\n    }\n  }\n\n  EditClearHistory_Click(event) {\n    this.ClearButton_Click()\n  }\n\n  // Edit is a hidden top-level item: it pops up here, not in the title's menu.\n  Form_MouseUp(button, shift, x, y) {\n    if (button == Mouse.right) this.popup(Edit)\n  }\n\n  // Each file opened or saved goes to the top of File > Recent, as an item\n  // made in code whose function opens it again.\n  remember_(path) {\n    _path = path\n    for (item in FileRecent.items) {\n      if (item.tag == path) FileRecent.remove(item)\n    }\n    var item = Menu.new(path) {|event|\n      _path = event.sender.tag\n      Body.text = VFS.read(_path)\n    }\n    item.tag = path\n    FileRecent.add(item, 0)\n    FileRecent.enabled = true\n  }\n\n  // Shift the letters between two code points (Wren strings have no case).\n  convert_(text, from, to, by) {\n    return text.codePoints.map {|c| String.fromCodePoint(c >= from && c <= to ? c + by : c) }.join()\n  }\n}\n"
     }
   ],
   "modules": []

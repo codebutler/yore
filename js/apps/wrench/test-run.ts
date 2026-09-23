@@ -5,6 +5,7 @@
 // loop. What a test asserts is the Wren the user would run; the windows are
 // just flags. Not imported by app code.
 
+import type { MenuItem } from "../../../sdk/gui/menu.ts";
 import { createTestVM, type TestVM } from "../../wren/test-vm.ts";
 import { CONTROL_TYPES, controlType, type PropValue } from "./controls/registry.ts";
 import { findClass, handlerName, handlersFor, outline } from "./code-model.ts";
@@ -77,7 +78,7 @@ export interface TestRun {
   menu(name: string): Promise<number>;
   /** The rows the titlebar menu of `form` (the first form when none is
    *  named) would show now, or the last popup's. */
-  menuRows(form?: string): import("../../../sdk/gui/menu.ts").MenuItem[];
+  menuRows(form?: string): MenuItem[];
   /** Every popup code asked for: [form id, item ids, x, y]. */
   readonly popups: unknown[][];
   /** Names of the forms whose windows are showing. */
@@ -140,10 +141,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
 
   const vm = await createTestVM({
     stdlib: true,
-    library: preludeSource(
-      preludeForms(p.forms),
-      TYPES,
-    ),
+    library: preludeSource(preludeForms(p.forms), TYPES),
     methods: {
       "wrench.get": json((id: string, key: string) => {
         const form = forms.get(id);

@@ -112,7 +112,12 @@ export function buildMenuEditor(store: WrenchStore, opts: MenuEditorOptions): Bo
     };
   };
   const nodes = computed(() => menuTree(menus.get()).map(toNode));
-  const parents = computed(() => menus.get().filter((m) => !m.separator).map((m) => m.id));
+  const parents = computed(() =>
+    menus
+      .get()
+      .filter((m) => !m.separator)
+      .map((m) => m.id),
+  );
 
   function focusAfter(id: string | null): void {
     if (id) selected.set(id);

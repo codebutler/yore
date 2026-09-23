@@ -106,6 +106,10 @@ export interface ControlType {
   readonly accessKeyFocusesNext?: boolean;
   /** Properties whose assignment from code raises an event (VB6's rule). */
   readonly firesOnSet?: readonly SetEvent[];
+  /** Other controls can be drawn into it and dropped onto it (GroupBox,
+   *  PictureBox): they become its children — placed in its frame, moving,
+   *  hiding and disabling with it, and grouping RadioButtons per container. */
+  readonly container?: boolean;
   /** false → a component with no run-time widget (Timer, CommonDialog):
    *  the designer shows a fixed-size tile, the running form shows nothing. */
   readonly visual: boolean;

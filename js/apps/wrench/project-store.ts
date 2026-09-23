@@ -24,6 +24,7 @@ import {
 } from "../../../sdk/gui/reactive.ts";
 import { ensureMember, type Caret, type ProcedureKind } from "./code-model.ts";
 import {
+  PROJECT_VERSION,
   addForm as addFormTo,
   addModule as addModuleTo,
   formById,
@@ -148,7 +149,7 @@ export function createProjectStore(
 
   function assemble(): ProjectDoc {
     return {
-      version: 3,
+      version: PROJECT_VERSION,
       project: info.get(),
       forms: entries.get().map((e) => ({ id: e.id, doc: e.store.doc.get() })),
       modules: modules.get(),

@@ -1,6 +1,6 @@
 // GroupBox — a captioned frame around related controls (VB6's Frame), on the
-// toolkit `Fieldset` + `Legend`. Visual only in v1: controls drawn over it are
-// not its children until F8 brings real containers.
+// toolkit `Fieldset` + `Legend`. A container (F8): controls drawn into it are
+// its children, and its RadioButtons are one set.
 
 import {
   Fieldset,
@@ -33,6 +33,7 @@ export const groupbox: ControlType = {
     ...MOUSE_EVENTS,
   ],
   visual: true,
+  container: true,
   defaultProps: (name) => ({ ...commonDefaults(name), caption: name }),
   build: (_mode, props) => {
     const legend = new Legend().padX(4);

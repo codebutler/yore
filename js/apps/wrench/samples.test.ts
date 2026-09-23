@@ -160,7 +160,8 @@ describe("Address Book", () => {
 
   test("two forms and a module; Add shows the card modally; contacts persist across runs", async () => {
     const project = loadProject("address-book.wrench");
-    expect(project.version).toBe(3);
+    // A version-3 file on disk (the "old project opens" fixture), read as 4.
+    expect(project.version).toBe(4);
     expect(project.forms.map((f) => f.doc.form.name)).toEqual(["Book", "Card"]);
     expect(project.modules.map((m) => m.name)).toEqual(["Contacts"]);
     const files = new Map<string, string>();

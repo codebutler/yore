@@ -127,7 +127,11 @@ describe("dropletKind", () => {
 
 describe("made apps route like droplets", () => {
   test("a wrench record stamped by Make App routes to its droplet id", () => {
-    const entry = { type: "wrench", creator: "droplet:Stopwatch", path: DROPLETS_DIR + "/Stopwatch.wrench" };
+    const entry = {
+      type: "wrench",
+      creator: "droplet:Stopwatch",
+      path: DROPLETS_DIR + "/Stopwatch.wrench",
+    };
     expect(isDropletEntry(entry)).toBe(true);
     expect(dropletIdForEntry(entry)).toBe("droplet:Stopwatch");
   });
@@ -149,11 +153,22 @@ describe("dropletRegistration", () => {
     });
   });
   test("a made app is a Start-menu app wearing its own icon", () => {
-    const row = dropletRegistration({ type: "wrench", name: "Clock.wrench", icon: "px-clock" }, false);
-    expect(row).toMatchObject({ kind: "wrench", label: "Clock", category: "app", icon: "px-clock" });
+    const row = dropletRegistration(
+      { type: "wrench", name: "Clock.wrench", icon: "px-clock" },
+      false,
+    );
+    expect(row).toMatchObject({
+      kind: "wrench",
+      label: "Clock",
+      category: "app",
+      icon: "px-clock",
+    });
   });
   test("made without the Start menu it stays in Droplets; unmarked it wears Wrench's icon", () => {
-    const row = dropletRegistration({ type: "wrench", name: "Clock.wrench", startMenu: false }, false);
+    const row = dropletRegistration(
+      { type: "wrench", name: "Clock.wrench", startMenu: false },
+      false,
+    );
     expect(row).toMatchObject({ category: "droplet", icon: MADE_APP_ICON });
   });
   test("an ad-hoc run is hidden either way", () => {

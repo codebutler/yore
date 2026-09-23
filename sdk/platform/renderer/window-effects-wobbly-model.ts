@@ -238,11 +238,47 @@ export function patchPoint(model: WobbleModel, u: number, v: number) {
  * is testable without a GL context.
  */
 export function evaluateMesh(model: WobbleModel, cols: number, rows: number, out: Float32Array) {
+  return evaluateSubMesh(model, { u0: 0, u1: 1, v0: 0, v1: 1 }, cols, rows, out);
+}
+
+/** A sub-rectangle of the patch's parameter space (0..1 on each axis). */
+export type PatchRange = { u0: number; u1: number; v0: number; v1: number };
+
+/**
+ * Where `rect` sits inside the lattice's rect, as a patch range. A docked
+ * window cluster wobbles as ONE lattice spanning the group's bounding box;
+ * each member samples its own slice of that patch, so the members bend
+ * together like a single sheet instead of each jiggling on its own.
+ */
+export function rangeWithin(outer: Rect, rect: Rect): PatchRange {
+  const w = outer.width > 0 ? outer.width : 1;
+  const h = outer.height > 0 ? outer.height : 1;
+  return {
+    u0: (rect.left - outer.left) / w,
+    u1: (rect.left + rect.width - outer.left) / w,
+    v0: (rect.top - outer.top) / h,
+    v1: (rect.top + rect.height - outer.top) / h,
+  };
+}
+
+/**
+ * `evaluateMesh` over a slice of the patch — the (cols+1)×(rows+1) mesh spans
+ * `range` instead of the whole unit square. A settled lattice is affine in
+ * (u, v), so a member's slice lands exactly on the member's own rect.
+ */
+export function evaluateSubMesh(
+  model: WobbleModel,
+  range: PatchRange,
+  cols: number,
+  rows: number,
+  out: Float32Array,
+) {
+  const { u0, u1, v0, v1 } = range;
   const bu: number[][] = [];
-  for (let c = 0; c <= cols; c++) bu.push(bernstein(c / cols));
+  for (let c = 0; c <= cols; c++) bu.push(bernstein(u0 + ((u1 - u0) * c) / cols));
   let k = 0;
   for (let r = 0; r <= rows; r++) {
-    const bv = bernstein(r / rows);
+    const bv = bernstein(v0 + ((v1 - v0) * r) / rows);
     for (let c = 0; c <= cols; c++) {
       const wu = bu[c] as number[];
       let x = 0;

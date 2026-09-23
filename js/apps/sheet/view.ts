@@ -107,13 +107,17 @@ export function buildSheetView(window: Window, opts: SheetViewOpts): SheetViewHa
     return b;
   };
 
-  // Cell-ref readout — the classic `.sheet-cellref` face.
+  // Cell-ref readout — the classic `.sheet-cellref` face. Flex centers the
+  // line box; a fixed height alone leaves the glyphs sitting on the top edge.
   const cellRef = new Label()
     .text("A1")
     .minW(48)
     .padX(6)
     .h(22)
+    .flexRow()
+    .justify("center")
     .align("center")
+    .lineHeight(1)
     .bg(bgWindow())
     .border(accentColor(0.4))
     .size(14);
@@ -139,7 +143,10 @@ export function buildSheetView(window: Window, opts: SheetViewOpts): SheetViewHa
   const fxLabel = new Label()
     .text("fx")
     .w(36)
+    .flexRow()
+    .justify("center")
     .align("center")
+    .lineHeight(1)
     .size(12)
     .italic()
     .color(foregroundColor(0.7))
@@ -149,6 +156,7 @@ export function buildSheetView(window: Window, opts: SheetViewOpts): SheetViewHa
     .growAuto()
     .minW(0)
     .h(22)
+    .lineHeight("22px")
     .border(transparent(), 0)
     .padX(6)
     .padY(0)

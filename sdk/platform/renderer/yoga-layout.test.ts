@@ -393,4 +393,38 @@ describe("retained Yoga layout", () => {
       resolveLayoutLength({ unit: "environment", name: "safe-area-inset-bottom" }, metrics, "y"),
     ).toBe(8);
   });
+  test("re-applying equal style leaves a measured leaf clean", () => {
+    const root = new YogaLayoutBox(),
+      leaf = new YogaLayoutBox();
+    let measured = 0;
+    try {
+      root.update({ mode: "column" }, {}, metrics);
+      leaf.update({ padding: { left: 2, right: 2, top: 0, bottom: 0 } }, {}, metrics);
+      root.children([leaf]);
+      leaf.measure(() => {
+        measured++;
+        return { width: 50, height: 10 };
+      });
+      root.calculate();
+      const first = measured;
+      // Equal values in fresh objects, and paint that differs only in colour.
+      leaf.update(
+        { padding: { left: 2, right: 2, top: 0, bottom: 0 } },
+        { background: { token: "accent" } },
+        { ...metrics },
+      );
+      root.calculate();
+      expect(measured).toBe(first);
+      // A border width is layout input and does apply.
+      leaf.update(
+        { padding: { left: 2, right: 2, top: 0, bottom: 0 } },
+        { border: { width: 3, color: { token: "fg" } } },
+        metrics,
+      );
+      root.calculate();
+      expect(leaf.bounds().width).toBe(50 + 4 + 6);
+    } finally {
+      root.dispose();
+    }
+  });
 });

@@ -20,7 +20,7 @@ describe("window-effects platform seam", () => {
     // a later suite must not throw on a handle that was never realized.
     installDomWindowEffects();
     expect(windowEffects().hostsEnabled()).toBe(false);
-    expect(windowEffects().wobble({} as never, null)).toBeNull();
+    expect(windowEffects().wobble([{} as never], null)).toBeNull();
   });
 
   test("the DOM renderer installs the real effects host", () => {
@@ -60,6 +60,7 @@ describe("window-effects platform seam", () => {
     const stamp = revealBody.indexOf("stampHostShadow");
     expect(stamp).toBeGreaterThan(revealBody.indexOf("stats.opaque === 0"));
     expect(stamp).toBeLessThan(revealBody.indexOf("runFade"));
+    expect(stamp).toBeLessThan(revealBody.indexOf("runInterlace"));
     expect(revealBody.slice(0, stamp)).not.toContain("shadow: true");
     const actions = readFileSync(new URL("../../../js/window-actions.ts", import.meta.url), "utf8");
     const showSingle = actions.slice(actions.indexOf("export function showSingleWindow"));

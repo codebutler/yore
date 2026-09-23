@@ -46,7 +46,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     const vm = await vmWith();
     expect(await vm.interpret('System.print("start")\nApp.launch(42)\n\n\n')).toBe(2);
     expect(marks(vm)).toEqual([2]);
-    expect(printed(vm.errors())[0]).toBe("main:2: [error object]");
+    expect(printed(vm.errors())[0]).toBe("main:2: Expected 'String' argument for 'id'");
     vm.dispose();
   });
 

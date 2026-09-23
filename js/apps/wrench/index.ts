@@ -841,11 +841,17 @@ export function create() {
         import("./new-project.ts"),
         import("../../document-window.ts"),
       ]);
+    // Only recents that still exist: opening a moved or deleted path would
+    // write a blank project there.
+    const rows = recentRows(documentRecents(wrenchDocumentCfg));
+    const present = await Promise.all(
+      rows.map((row) => vfsStat(row.path).then(Boolean, () => false)),
+    );
     let dialog: ReturnType<typeof customDialog> | null = null;
     const view = newProjectBody({
       templates: TEMPLATES,
       samples: SAMPLES,
-      recents: recentRows(documentRecents(wrenchDocumentCfg)),
+      recents: rows.filter((_, i) => present[i]),
       showAtStartup: settings.get().showNewProjectDialog,
       onOpen: () => dialog?.primary.accept(),
       onChoiceChange: (choice) => dialog?.primary.setEnabled(choice !== null),

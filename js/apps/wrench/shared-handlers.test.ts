@@ -1,13 +1,14 @@
 // F11 on the real Wren VM (over test-run's in-memory host): shared handlers
-// that get the sender, Groups as lists, and controls made at run time —
-// Button.new(), Me.add, remove(), on<Event> closures.
+// that get an Event (e.sender …), Groups as Lists, and controls made at run
+// time — Button.new(), this.add, remove(), on<Event> closures. Events on
+// those routes fire for the user only, never for code setting a property.
 
 import { describe, expect, test } from "bun:test";
 import { addControl, blankForm, setCode, setHandler, setProp, type FormDoc } from "./form-model.ts";
 import { blankProject, replaceForm } from "./project-model.ts";
 import { startTestRun } from "./test-run.ts";
 
-/** Button1, Button2, a Label1 display and a CheckBox, with `code`. */
+/** Button1 ("1"), Button2 ("2"), a Label1 display and a CheckBox. */
 function keypad(code: string): FormDoc {
   let doc = blankForm();
   doc = addControl(doc, "button", { rect: { x: 0, y: 0 }, id: "b1" }).doc;
@@ -23,11 +24,11 @@ function keypad(code: string): FormDoc {
 const run = (doc: FormDoc) => startTestRun(replaceForm(blankProject(), "f_1", doc));
 
 describe("shared handlers", () => {
-  test("controls of different types share one handler, which gets the sender", async () => {
+  test("controls of different types share one handler; it gets an Event with the sender", async () => {
     let doc = keypad(`class Form1 is Form {
-  digitClick(sender) {
-    Label1.caption = Label1.caption + sender.caption
-    System.print([sender.name, sender is Button, sender == Button2])
+  digitClick(e) {
+    Label1.caption = Label1.caption + e.sender.caption
+    System.print([e.type, e.sender.name, e.sender is Button, e.sender == Button2])
   }
 }
 `);
@@ -38,28 +39,36 @@ describe("shared handlers", () => {
     await sample.fire("Check1", "Click");
     expect(sample.get("Label1", "caption")).toBe("12Check1");
     expect(sample.vm.output()).toBe(
-      "[Button1, true, false]\n[Button2, true, true]\n[Check1, false, false]\n",
+      "[Click, Button1, true, false]\n[Click, Button2, true, true]\n[Click, Check1, false, false]\n",
     );
     expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
   });
 
-  test("a shared handler gets the event's own arguments after the sender", async () => {
+  test("mouse and key events carry x, y, button, key and the modifier booleans", async () => {
     let doc = keypad(`class Form1 is Form {
-  anyDown(sender, button, shift, x, y) { System.print([sender.name, button, x, y]) }
+  anyDown(e) { System.print([e.sender.name, e.button, e.x, e.y, e.shift, e.ctrl, e.alt, e.key]) }
+  anyKey(e) { System.print([e.type, e.key, e.keyCode, e.shift, e.ctrl, e.x]) }
 }
 `);
     doc = setHandler(doc, ["b1", "l1"], "MouseDown", "anyDown");
+    doc = setHandler(doc, ["b1"], "KeyDown", "anyKey");
+    doc = setHandler(doc, ["b1"], "KeyPress", "anyKey");
     const sample = await run(doc);
-    await sample.fire("Label1", "MouseDown", [2, 0, 5, 6]);
-    expect(sample.vm.output()).toBe("[Label1, 2, 5, 6]\n");
+    // Modifiers bits: shift 1, ctrl 2, alt 4 (what runtime.ts passes).
+    await sample.fire("Label1", "MouseDown", [2, 5, 7, 9]);
+    await sample.fire("Button1", "KeyDown", [65, 2, "a"]);
+    await sample.fire("Button1", "KeyPress", ["a"]);
+    expect(sample.vm.output()).toBe(
+      "[Label1, 2, 7, 9, true, false, true, null]\n[KeyDown, a, 65, false, true, null]\n[KeyPress, a, null, false, false, null]\n",
+    );
     sample.vm.dispose();
   });
 
   test("no assignment keeps the default <Name>_<Event> handler; assigned replaces it", async () => {
     let doc = keypad(`class Form1 is Form {
   Button1_Click() { System.print("default") }
-  shared(sender) { System.print("shared " + sender.name) }
+  shared(e) { System.print("shared " + e.sender.name) }
 }
 `);
     doc = setHandler(doc, ["b2"], "Click", "shared");
@@ -70,35 +79,41 @@ describe("shared handlers", () => {
     sample.vm.dispose();
   });
 
-  test("assigning a property raises the shared handler with its sender", async () => {
+  test("code setting a property never fires a shared handler (the default one keeps VB6's rule)", async () => {
     let doc = blankForm();
     doc = addControl(doc, "textbox", { rect: { x: 0, y: 0 }, id: "t1" }).doc;
     doc = addControl(doc, "textbox", { rect: { x: 0, y: 40 }, id: "t2" }).doc;
     doc = addControl(doc, "button", { rect: { x: 0, y: 80 }, id: "b" }).doc;
-    doc = setHandler(doc, ["t1", "t2"], "Change", "edited");
+    doc = setHandler(doc, ["t2"], "Change", "edited");
     doc = setCode(
       doc,
       `class Form1 is Form {
-  edited(sender) { System.print("changed " + sender.name) }
-  Button1_Click() { Text2.text = "hi" }
+  edited(e) { System.print("edited " + e.sender.name) }
+  Text1_Change() { System.print("Text1_Change") }
+  Button1_Click() {
+    Text1.text = "a"
+    Text2.text = "b"
+  }
 }
 `,
     );
     const sample = await run(doc);
     await sample.fire("Button1", "Click");
-    expect(sample.vm.output()).toBe("changed Text2\n");
+    expect(sample.vm.output()).toBe("Text1_Change\n");
+    // The user typing does reach it.
+    await sample.fire("Text2", "Change");
+    expect(sample.vm.output()).toBe("Text1_Change\nedited Text2\n");
     sample.vm.dispose();
   });
 });
 
 describe("groups", () => {
-  test("Me.group lists a Group's controls in Tab order; Me.controls lists all", async () => {
+  test("this.group is a List of the Group's controls in Tab order; controls lists all", async () => {
     let doc = keypad(`class Form1 is Form {
   Form_Load() {
-    System.print(Me.group("digits"))
-    System.print(Me.group("none"))
-    System.print(Me.controls.count)
-    for (b in Me.group("digits")) b.enabled = false
+    var digits = this.group("digits")
+    System.print([digits is List, digits, this.group("none"), this.controls.count])
+    for (b in digits) b.enabled = false
   }
 }
 `);
@@ -110,7 +125,7 @@ describe("groups", () => {
       controls: doc.controls.map((c) => (c.id === "b2" ? { ...c, tabIndex: 9 } : c)),
     };
     const sample = await run(doc);
-    expect(sample.vm.output()).toBe("[Button1, Button2]\n[]\n4\n");
+    expect(sample.vm.output()).toBe("[true, [Button1, Button2], [], 4]\n");
     expect(sample.get("Button1", "enabled")).toBe(false);
     expect(sample.get("Label1", "enabled")).toBe(true);
     sample.vm.dispose();
@@ -118,7 +133,7 @@ describe("groups", () => {
 });
 
 describe("controls made at run time", () => {
-  test("Button.new(), set it up, Me.add it; its closure gets the sender", async () => {
+  test("Button.new(), set it up, this.add it; its closure gets the Event", async () => {
     const sample = await run(
       keypad(`class Form1 is Form {
   Form_Load() {
@@ -128,11 +143,11 @@ describe("controls made at run time", () => {
       b.move(i * 40, 50, 30, 30)
       b.group = "made"
       var n = i
-      b.onClick {|sender| Label1.caption = "%(sender.caption) was %(n)" }
-      Me.add(b)
+      b.onClick {|e| Label1.caption = "%(e.sender.caption) was %(n)" }
+      this.add(b)
     }
-    System.print(Me.group("made"))
-    System.print(Me.group("made")[0].name)
+    System.print(this.group("made"))
+    System.print(this.group("made")[0].name)
   }
 }
 `),
@@ -142,7 +157,7 @@ describe("controls made at run time", () => {
     const made = sample.controls("Form1", "made");
     expect(made).toHaveLength(3);
     expect(sample.get(made[1]!, "left")).toBe(80);
-    // Visible straight away: no hidden template.
+    // Visible straight away: nothing is hidden by default.
     expect(sample.get(made[1]!, "visible")).toBe(true);
     await sample.fire(made[1]!, "Click");
     expect(sample.get("Label1", "caption")).toBe("#2 was 2");
@@ -150,24 +165,24 @@ describe("controls made at run time", () => {
   });
 
   test("on<Event> with a method name; null goes back; remove takes it off", async () => {
-    let doc = keypad(`class Form1 is Form {
+    const sample = await run(
+      keypad(`class Form1 is Form {
   Form_Load() {
     _b = Button.new()
     _b.onClick("pressed")
-    Me.add(_b)
+    this.add(_b)
   }
-  pressed(sender) { System.print("pressed " + sender.toString) }
+  pressed(e) { System.print("pressed " + e.sender.toString) }
   Button1_Click() { _b.onClick(null) }
   Button2_Click() {
     _b.remove()
-    System.print(Me.controls.count)
-    Me.add(_b)
-    System.print(Me.controls.count)
+    System.print(this.controls.count)
+    this.add(_b)
+    System.print(this.controls.count)
   }
 }
-`);
-    doc = setHandler(doc, [], "Click", null);
-    const sample = await run(doc);
+`),
+    );
     const [made] = sample.controls("Form1").filter((id) => id.startsWith("rt_"));
     await sample.fire(made!, "Click");
     await sample.fire("Button1", "Click");
@@ -181,14 +196,14 @@ describe("controls made at run time", () => {
   test("a closure on a designed control replaces its handler; a bad handler is an error", async () => {
     const sample = await run(
       keypad(`class Form1 is Form {
-  Form_Load() { Button1.onClick {|sender| System.print("closure") } }
+  Form_Load() { Button1.onClick {|e| System.print("closure " + e.sender.name) } }
   Button1_Click() { System.print("default") }
   Button2_Click() { Button1.onClick(42) }
 }
 `),
     );
     await sample.fire("Button1", "Click");
-    expect(sample.vm.output()).toBe("closure\n");
+    expect(sample.vm.output()).toBe("closure Button1\n");
     expect(await sample.fire("Button2", "Click")).toBe(2);
     expect(
       sample.vm

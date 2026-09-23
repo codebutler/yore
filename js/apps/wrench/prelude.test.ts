@@ -100,6 +100,7 @@ describe("prelude source", () => {
       "List1",
       "MsgBox",
       "InputBox",
+      "Event",
       "Program",
       "Printer",
       "Screen",
@@ -110,7 +111,6 @@ describe("prelude source", () => {
       "Color",
       "Align",
       "Form_Load",
-      "Form_Unload",
     ]);
     // Handlers complete as bare words, with their arguments in the detail.
     expect(symbols.find((s) => s.name === "Text1_KeyDown")?.detail).toBe(

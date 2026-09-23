@@ -40,6 +40,7 @@ test("the prelude's classes are reserved names", () => {
   expect(LIBRARY_CLASSES.map((c) => c.name)).toEqual([
     "MsgBox",
     "InputBox",
+    "Event",
     "Program",
     "Printer",
     "Screen",

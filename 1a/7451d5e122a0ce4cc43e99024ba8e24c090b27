@@ -1,0 +1,91 @@
+js/apps/wrench/code-view.ts
+  s_fc97920f8ef980::t_1490e5e3fc5e2d 2-14,40,54-61,109,126-129,140,142,146-148,160-167,245,255,257,290-291,296-299,312-314,316,325,335,337-338,340,344,347-351,356-451,453,455-456,458,548
+sdk/gui/widget-kernel.ts
+  s_fc97920f8ef980::t_1490e5e3fc5e2d 371,715-719
+  s_fc97920f8ef980::t_d082a460266ab5 720-721
+js/apps/wrench/object-model.ts
+  s_fc97920f8ef980::t_1490e5e3fc5e2d 4,136,884,987-988
+sdk/gui/widgets/code-editor.test.ts
+  s_fc97920f8ef980::t_1490e5e3fc5e2d 224-262
+docs/superpowers/plans/2026-09-19-wrench-visual-basic-app.md
+  s_fc97920f8ef980::t_1490e5e3fc5e2d 9,115-117,190-191,614-617,641-642,679-702,706-709,713-740,770,792-1420,1431,1436,1439-1444,1452,1885-1886,2034-2035,2364-2400
+js/apps/wrench/store.ts
+  s_fc97920f8ef980::t_1490e5e3fc5e2d 421,442-446,457-458,485-487
+sdk/platform/code-editor.ts
+  s_fc97920f8ef980::t_1490e5e3fc5e2d 25,93,141-146,244-245
+docs/superpowers/plans/2026-09-19-wrench-vb6-parity.md
+  s_fc97920f8ef980::t_1490e5e3fc5e2d 5,42,82,87-88,102-104,115-116,124,127-128,145,148,166,169,176-179,183-185,187,193-194,199-200,211-213,243-244,246,250,255-256,264-275
+js/apps/wrench/store.test.ts
+  s_fc97920f8ef980::t_1490e5e3fc5e2d 434-442,510
+sdk/platform/code-editor-vendor.test.ts
+  s_fc97920f8ef980::t_1490e5e3fc5e2d 69-96
+js/apps/wrench/help.md
+  s_fc97920f8ef980::t_1490e5e3fc5e2d 134-137,270,308-320,449,462-464,629-632,791,793-795,797,849
+js/apps/wrench/debug-model.test.ts
+  s_fc97920f8ef980::t_1490e5e3fc5e2d 15
+sdk/platform/renderer/types.ts
+  s_fc97920f8ef980::t_1490e5e3fc5e2d 174,1419,1888-1893
+  s_fc97920f8ef980::t_347feae091cfe2 1894
+.claude/rules/gui-apps.md
+  s_fc97920f8ef980::t_1490e5e3fc5e2d 390,409-410,640-641,735
+blog/2026-09-23-wrench-designer-reading-code.md
+  s_fc97920f8ef980::t_1490e5e3fc5e2d 1-223
+js/apps/wrench/code-nav.test.ts
+  s_fc97920f8ef980::t_1490e5e3fc5e2d 1-123
+js/apps/wrench/code-nav.ts
+  s_fc97920f8ef980::t_1490e5e3fc5e2d 1-228
+js/apps/wrench/index.ts
+  s_fc97920f8ef980::t_1490e5e3fc5e2d 260,688,856-857,859,861
+sdk/platform/renderer/icon-assets.ts
+  s_fc97920f8ef980::t_1490e5e3fc5e2d 251
+sdk/platform/renderer/icon-vectors.ts
+  s_fc97920f8ef980::t_1490e5e3fc5e2d 3727-3728,3731-3755
+  s_fc97920f8ef980::t_975d43c283c00b 3729-3730
+sdk/gui/toolkit.ts
+  s_fc97920f8ef980::t_1490e5e3fc5e2d 354
+sdk/platform/renderer/dom-renderer.ts
+  s_fc97920f8ef980::t_1490e5e3fc5e2d 3290-3292
+sdk/gui/widgets/code-editor.ts
+  s_fc97920f8ef980::t_1490e5e3fc5e2d 10,33,135-137,142-161,329-335
+js/apps/wrench/project-store.ts
+  s_fc97920f8ef980::t_1490e5e3fc5e2d 4
+docs/superpowers/plans/2026-09-19-wrench-roadmap.md
+  s_fc97920f8ef980::t_1490e5e3fc5e2d 96,98-104,114-148
+sdk/platform/code-editor-vendor.ts
+  s_fc97920f8ef980::t_1490e5e3fc5e2d 57-62,93,402-450,585-608,733-734,755-756,805-841,954-983,1084,1095-1100,1108-1132,1286-1314
+js/apps/text/view.test.ts
+  s_fc97920f8ef980::t_1490e5e3fc5e2d 63-64
+js/apps/wrench/view.test.ts
+  s_fc97920f8ef980::t_1490e5e3fc5e2d 19,71,653-695
+sdk/platform/renderer/code-editor-contract.ts
+  s_fc97920f8ef980::t_1490e5e3fc5e2d 71-83,124-127,165-167
+js/apps/wrench/view.ts
+  s_fc97920f8ef980::t_1490e5e3fc5e2d 4-5,87,99,120-121,235-237,257,300,372-373,1000-1007,1015-1018,1058-1142,1788-1799
+  s_fc97920f8ef980::t_619c324e6e4501 263-264
+vendor/codemirror/SOURCE.md
+  s_fc97920f8ef980::t_53ff1054e2d3f1 3
+vendor/codemirror/build.json
+  s_fc97920f8ef980::t_5e3b610152fe26 64-72
+vendor/codemirror/codemirror.d.mts
+  s_fc97920f8ef980::t_8b67167fbf9c58 46-53
+vendor/codemirror/codemirror.mjs
+  s_fc97920f8ef980::t_0d891659e71f7f 11,31
+vendor/codemirror/entry.mjs
+  s_fc97920f8ef980::t_a951f41bb198e9 65-73
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "1a7451d5e122a0ce4cc43e99024ba8e24c090b27",
+  "prompts": {},
+  "sessions": {
+    "s_fc97920f8ef980": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6fec5add-2959-454c-a0ff-5825a9a07c7f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

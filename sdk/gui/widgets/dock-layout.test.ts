@@ -1435,3 +1435,32 @@ test("the header menu offers Float only once a float host is set", () => {
     "Close",
   ]);
 });
+
+test("a kept tab strip keeps following its active tab across renders", () => {
+  const dock = new DockLayout({
+    defaultLayout: dockLayout(
+      dockSplit("x", [dockCenter(), dockTabs(["props", "layers"])], [1, 200]),
+    ),
+  })
+    .panel({ id: "props", title: "Properties", content: () => new Box() })
+    .panel({ id: "layers", title: "Layers", content: () => new Box() })
+    .center(new Box());
+  dock.mount(new RecordingRenderer(), "root");
+  const tab = (label: string) =>
+    findAll(
+      dock,
+      (node) => node.state.semantics.role === "tab" && node.state.semantics.label === label,
+    )[0]!;
+  const frame = frames(dock)[0]!;
+  // Each command is a render; the frame is kept (adopted), never rebuilt.
+  for (const [active, other] of [
+    ["layers", "props"],
+    ["props", "layers"],
+    ["layers", "props"],
+  ] as const) {
+    dock.activatePanel(active);
+    expect(frames(dock)[0]).toBe(frame);
+    expect(tab(active === "props" ? "Properties" : "Layers").state.semantics.selected).toBe(true);
+    expect(tab(other === "props" ? "Properties" : "Layers").state.semantics.selected).toBe(false);
+  }
+});

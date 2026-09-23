@@ -20,6 +20,7 @@
 //   class Forms                one static getter per form: `Forms.Detail`
 //   class MsgBox, InputBox,    the library classes (object-model.ts)
 //         Program, Screen,
+//         Printer,
 //         Keys, Modifiers,
 //         Mouse, Color, Align
 //   var Me = null              the form whose event is running
@@ -60,6 +61,7 @@ import {
   type RuntimeProp,
 } from "./object-model.ts";
 import type { MethodSpec } from "./controls/registry.ts";
+import { PRINTER_PROPS } from "./print-model.ts";
 
 export {
   FORM_EVENTS,
@@ -208,6 +210,23 @@ class Screen {
   static height { Host.callJSON("wrench.program", "screenHeight") }
 }`;
 
+const PRINTER_SOURCE = `class Printer {
+  static print() { print("") }
+  static print(text) { Host.callJSON("wrench.printer", ["print", text.toString]) }
+  static newPage() { Host.callJSON("wrench.printer", ["newPage"]) }
+  static endDoc() { Host.callJSON("wrench.printer", ["endDoc"]) }
+  static killDoc() { Host.callJSON("wrench.printer", ["killDoc"]) }
+  static page { Host.callJSON("wrench.printer", ["get", "page"]) }
+${PRINTER_PROPS.map(
+  (key) =>
+    `  static ${key} { Host.callJSON("wrench.printer", ["get", "${key}"]) }\n` +
+    `  static ${key}=(value) {\n` +
+    `    Host.callJSON("wrench.printer", ["set", "${key}", value])\n` +
+    `    return value\n` +
+    `  }`,
+).join("\n")}
+}`;
+
 const COLOR_SOURCE = `class Color {
 ${library("Color")
   .members.filter((m) => m.kind === "constant")
@@ -342,11 +361,19 @@ function formSource(): string {
     "    WrenchForms_.loaded_(_fid, false)",
     '    WrenchHost_.form_(_fid, "unload")',
     "  }",
+    // Every other Form method (printForm…) is a host call like a control's.
+    ...methodLines(
+      FORM_METHODS.filter((m) => !FORM_LIFECYCLE.includes(m.name)),
+      "_fid",
+    ),
     "  raise_(method, args) { null }",
     "  toString { name }",
     "}",
   ].join("\n");
 }
+
+/** Form methods the prelude writes by hand (formSource). */
+const FORM_LIFECYCLE: readonly string[] = ["show", "hide", "load", "close"];
 
 /** `Forms.<Name>` — each form of the project, by its class name. */
 function formsClass(forms: readonly PreludeForm[]): string {
@@ -375,6 +402,7 @@ export function preludeSource(
     MSGBOX_SOURCE,
     INPUTBOX_SOURCE,
     PROGRAM_SOURCE,
+    PRINTER_SOURCE,
     COLOR_SOURCE,
     ...["Keys", "Modifiers", "Mouse", "Align"].map((name) => constantClass(library(name))),
     ...forms.flatMap((f) =>

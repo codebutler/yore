@@ -45,6 +45,13 @@ export const SAMPLES: readonly SampleEntry[] = [
     icon: "bomb",
   },
   {
+    file: "print-demo.wrench",
+    title: "Print Demo",
+    description:
+      "Me.printForm() prints the form as it looks; the Printer object prints the list as a two-page document.",
+    icon: "printer",
+  },
+  {
     file: "address-book.wrench",
     title: "Address Book",
     description:

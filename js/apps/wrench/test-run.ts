@@ -19,6 +19,15 @@ import {
 } from "./prelude.ts";
 import { coerceRuntimeValue, listCall } from "./run-bridge.ts";
 import { STARTUP_MAIN, projectSource, type ProjectDoc } from "./project-model.ts";
+import {
+  printerEndDoc,
+  printerGet,
+  printerInit,
+  printerNewPage,
+  printerPrint,
+  printerSet,
+  type PrinterDoc,
+} from "./print-model.ts";
 import type { ControlSpec } from "./form-model.ts";
 
 const TYPES = CONTROL_TYPES.map((t) => t.type);
@@ -38,6 +47,10 @@ export interface TestRun {
   readonly vm: TestVM;
   /** Every MsgBox prompt ("? prompt" for an InputBox), in order. */
   readonly messages: string[];
+  /** Form method calls that reached the host ([form id, name, args]). */
+  readonly calls: unknown[][];
+  /** Documents Printer.endDoc() sent. */
+  readonly printed: PrinterDoc[];
   /** Run one event (on the form a control belongs to, or `Form` of a form
    *  named `form` — the first form when none is named) the way runtime.ts
    *  does. The startup form's Form_Load has already run. */
@@ -84,6 +97,10 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   const inputbox = [...(opts.inputbox ?? [])];
   const files = opts.files ?? new Map<string, string>();
   const pending: (ModalEvent | (() => void))[] = [];
+  const calls: unknown[][] = [];
+  const printed: PrinterDoc[] = [];
+  // The Printer runs on the runtime's own reducer; endDoc keeps the document.
+  let printer = printerInit();
 
   function formOf(name: string): string {
     const f = p.forms.find((x) => x.doc.form.name === name);
@@ -134,6 +151,10 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       "wrench.call": json((id: string, name: string, args: unknown[]) => {
         // Focus and geometry are the run window's business; nothing to model.
         if (["setFocus", "move", "zOrder", "refresh"].includes(name)) return null;
+        if (forms.has(id)) {
+          calls.push([id, name, args ?? []]);
+          return null;
+        }
         const state = values.get(id)!;
         const out = listCall(
           owner.get(id)!.control.name,
@@ -185,6 +206,18 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
         messages.push(`? ${(JSON.parse(arg) as { prompt: string }).prompt}`);
         return JSON.stringify(inputbox.shift() ?? null);
       },
+      "wrench.printer": json((op: string, key: unknown, value: unknown) => {
+        if (op === "print") printer = printerPrint(printer, String(key ?? ""));
+        else if (op === "newPage") printer = printerNewPage(printer);
+        else if (op === "get") return printerGet(printer, String(key));
+        else if (op === "set") printer = printerSet(printer, String(key), value);
+        else if (op === "endDoc") {
+          const { doc, next } = printerEndDoc(printer);
+          printer = next;
+          if (doc) printed.push(doc);
+        }
+        return null;
+      }),
       "vfs.exists": (arg: string) => JSON.stringify(files.has(JSON.parse(arg) as string)),
       "vfs.read": (arg: string) => {
         const path = JSON.parse(arg) as string;
@@ -234,6 +267,8 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   return {
     vm,
     messages,
+    calls,
+    printed,
     async fire(object, event, args = [], form) {
       const formId = target(object, form);
       const method = handlerName(object, event);

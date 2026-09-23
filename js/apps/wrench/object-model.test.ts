@@ -32,6 +32,7 @@ test("the prelude's classes are reserved names", () => {
     "MsgBox",
     "InputBox",
     "Program",
+    "Printer",
     "Screen",
     "Keys",
     "Modifiers",

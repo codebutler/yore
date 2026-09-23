@@ -102,6 +102,18 @@ import {
   msgBoxResult,
   type ErrorReport,
 } from "./run-bridge.ts";
+import {
+  DEFAULT_PAGE_SETUP,
+  printerEndDoc,
+  printerGet,
+  printerInit,
+  printerKillDoc,
+  printerNewPage,
+  printerPending,
+  printerPrint,
+  printerSet,
+  type PageSetup,
+} from "./print-model.ts";
 import { buildRunView, type RunControl, type RunInput, type RunView } from "./run-view.ts";
 import { colorBody, fontBody, messageBody } from "./run-dialogs.ts";
 import { planSwap, restartReason } from "./edit-continue.ts";
@@ -157,6 +169,8 @@ export interface RunInfo {
   readonly title: string;
   /** Program.path — the folder it is saved in. */
   readonly path: string;
+  /** Print Setup: the page PrintForm and the Printer start from. */
+  readonly page?: PageSetup;
 }
 
 /** What one Edit and Continue apply did. */
@@ -315,6 +329,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
     ...project.forms.map((f) => [f.id, f.doc.code] as const),
     ...project.modules.map((m) => [m.id, m.code] as const),
   ]);
+  // Print Setup's page: Me.printForm and the Printer start from it.
+  const page: PageSetup = info?.page ?? DEFAULT_PAGE_SETUP;
+  let printer = printerInit(page);
   let runningHandler: string | null = null;
   let applying: Promise<ApplyResult> | null = null;
   /** Lines each applied edit's class compiled at (see applyNow). */
@@ -334,6 +351,13 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
 
   function end(): void {
     if (state === "ended") return;
+    // VB6 sent an unfinished print job when the program ended; the run
+    // window that would print it is closing here, so say what was dropped.
+    if (printerPending(printer))
+      cb.output({
+        kind: "info",
+        text: "// Printer: the unfinished document was not printed (call Printer.endDoc()).",
+      });
     if (state === "running") cb.output({ kind: "info", text: "// Ended" });
     setState("ended");
     unregister();
@@ -652,6 +676,14 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
   }
 
   async function call(id: string, name: string, args: readonly unknown[]): Promise<PropValue> {
+    const form = forms.get(id);
+    if (form) {
+      if (name === "printForm") {
+        form.view?.printForm({ title: form.form.caption, ...page });
+        return null;
+      }
+      throw new Error(`${form.form.name} has no method ${name}.`);
+    }
     const owner = formOfControl.get(id);
     const c = control(id);
     const kind = controlType(c.spec.type);
@@ -895,6 +927,41 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
       });
       return JSON.stringify(answer);
     },
+    // The Printer object: a document built line by line, printed on endDoc.
+    "wrench.printer": json((op: string, key: unknown, value: unknown) => {
+      switch (op) {
+        case "print":
+          printer = printerPrint(printer, String(key ?? ""));
+          return null;
+        case "newPage":
+          printer = printerNewPage(printer);
+          return null;
+        case "endDoc": {
+          const { doc, next } = printerEndDoc(printer);
+          printer = next;
+          // Printed from a showing form's window (the current one first).
+          const host =
+            current?.win && current.view
+              ? current
+              : [...forms.values()].find((f) => f.win && f.view);
+          if (doc)
+            host?.view?.printDocument(doc, {
+              title: `${host.form.caption} — Printer`,
+            });
+          return null;
+        }
+        case "killDoc":
+          printer = printerKillDoc(printer);
+          return null;
+        case "get":
+          return printerGet(printer, String(key));
+        case "set":
+          printer = printerSet(printer, String(key), value);
+          return null;
+        default:
+          throw new Error(`Printer has no member ${op}.`);
+      }
+    }),
     "wrench.program": json((what: string) => {
       switch (what) {
         case "title":

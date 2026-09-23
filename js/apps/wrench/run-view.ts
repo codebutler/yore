@@ -16,16 +16,20 @@
 
 import {
   Box,
+  PrintHost,
   foregroundColor as fg,
   hexColor,
   transparentColor,
   windowColor as bgWindow,
   type KeyStrokeSample,
+  type PrintOptions,
   type Window,
 } from "../../../sdk/gui/toolkit.ts";
 import { HEX_COLOR } from "./controls/appearance.ts";
 import { controlType, type ControlInstance } from "./controls/registry.ts";
 import type { ControlSpec, FormDoc, Rect } from "./form-model.ts";
+import type { PrinterDoc } from "./print-model.ts";
+import { printerPages } from "./print-view.ts";
 
 export interface RunControl {
   /** The control as it was when Run began; `name`/`type`/`id` never change. */
@@ -71,6 +75,10 @@ export interface RunView {
   setZ(id: string, position: 0 | 1): void;
   setFormSize(width: number, height: number): void;
   setFormBackColor(color: string | null): void;
+  /** Me.printForm(): the client area as it looks now. */
+  printForm(options: PrintOptions): void;
+  /** Printer.endDoc(): print a finished Printer document. */
+  printDocument(doc: PrinterDoc, options: PrintOptions): void;
   /** Input on one control (id) or the form itself (id = ""). */
   onInput(fn: (id: string, input: RunInput) => void): void;
   /** Every key stroke in the window, after the focused control saw it. Return
@@ -169,6 +177,15 @@ export function buildRunView(doc: FormDoc): RunView {
   form.onDoubleClick((event) => {
     if (own(event.id)) emit("", { type: "dblclick" });
   });
+  // PrintForm prints `sheet`, not the form: a printed subtree's root flows to
+  // its content's height, and the form's content is all absolutely placed —
+  // printed itself it would collapse to nothing. The sheet wraps the
+  // fixed-size form, so the page gets the form at its own size.
+  const sheet = new Box().flexNone().child(form);
+  // The Printer's pages print from here and never show.
+  const printHost = new PrintHost();
+  // What a window holds while the form shows: moved as one between windows.
+  const content = new Box().flexCol().fill().children([sheet, printHost]);
   return {
     controls,
     form,
@@ -178,10 +195,10 @@ export function buildRunView(doc: FormDoc): RunView {
         if (window !== next) return;
         for (const fn of keys) if (fn(sample)) return { type: "consume" };
       });
-      next.flexCol().fill().bg(bgWindow()).color(fg()).child(form);
+      next.flexCol().fill().bg(bgWindow()).color(fg()).child(content);
     },
     detach() {
-      window?.remove(form);
+      window?.remove(content);
       window = null;
     },
     setRect(id, rect) {
@@ -210,6 +227,16 @@ export function buildRunView(doc: FormDoc): RunView {
     setFormBackColor(color) {
       form.bg(formPaint(color));
     },
+    printForm(options) {
+      sheet.print(options);
+    },
+    printDocument(doc, options) {
+      printHost.printContent(printerPages(doc), {
+        ...options,
+        orientation: doc.orientation,
+        margin: doc.margin,
+      });
+    },
     onInput(fn) {
       inputs.push(fn);
     },
@@ -217,10 +244,10 @@ export function buildRunView(doc: FormDoc): RunView {
       keys.push(fn);
     },
     dispose() {
-      window?.remove(form);
+      window?.remove(content);
       window = null;
       for (const control of controls.values()) control.instance.dispose();
-      form.dispose();
+      content.dispose();
     },
   };
 }

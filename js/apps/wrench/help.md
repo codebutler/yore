@@ -172,8 +172,8 @@ Wrench has no menu bar. The first toolbar row starts with **Start** (F5),
 **End**, **Restart** (Shift+F5) and **Apply Code Changes**, then **View Code** (F7) and **View
 Object** (Shift+F7), then **Undo**, **Redo**, **Cut**, **Copy**, **Paste**,
 **Duplicate**, **Delete**, **Bring to Front**, **Send to Back**, the
-**Toolbox**, **Outline**, **Properties** and **Color Palette** panel toggles, **Options**
-and **Help** — hover a button for its name. The Format toolbar sits under it.
+**Toolbox**, **Outline**, **Properties** and **Color Palette** panel toggles, **Print…**
+(Ctrl/⌘+P), **Options** and **Help** — hover a button for its name. The Format toolbar sits under it.
 Start, End and Restart are also in the title menu.
 
 ## Code
@@ -312,6 +312,43 @@ design time and are not shown when the program runs.
   `color`), `showFont()` sets `fontName`, `fontSize`, `fontBold`,
   `fontItalic` and `fontUnderline`. Each returns `null` when cancelled.
 
+## Printing
+
+- **Print…** (the printer toolbar button, Ctrl/⌘+P, or the title menu)
+  prints any of **Form Image** (the form in its window frame, as the
+  designer draws it but without the grid or handles), **Code** (the form's
+  code, as typed, in a monospace font that wraps at the page edge) and
+  **Form As Text** (every control's position and the properties you
+  changed). Each part starts on a new page; all of it is one print job.
+- **Print Setup…** in the title menu picks the page: **Portrait** or
+  **Landscape**, and **Normal**, **Narrow** or no margins. It applies to
+  everything Wrench prints, in every window. Paper size is chosen in the
+  browser's print dialog.
+- Printouts are always dark on white, whatever the desktop's theme.
+- From code, `Me.printForm()` prints the running form's client area as it
+  looks at that moment — typed text and all.
+- The **Printer** object builds a document and prints it on `endDoc()`:
+
+  ```wren
+  Printer.fontSize = 24
+  Printer.fontBold = true
+  Printer.print("Shopping List")
+  Printer.fontBold = false
+  Printer.print("Milk")
+  Printer.newPage()
+  Printer.print("Page %(Printer.page)")
+  Printer.endDoc()
+  ```
+
+  Each `print(text)` is one line (a `\n` inside starts another; `print()` is
+  a blank line) in the font set when it was printed: `fontName`, `fontSize`,
+  `fontBold`, `fontItalic`, `fontUnderline` (the same fonts as the Font
+  property; `"code"` is monospace). `orientation` and `margin` start from
+  Print Setup. `newPage()` starts the next page, `page` is the page being
+  written, `killDoc()` throws the document away. `endDoc()` with nothing
+  printed does nothing. A document that is never ended is not printed when
+  the program ends — Output says so.
+
 ## Keys, focus and Tab order
 
 - A **&** in a caption makes the next letter an access key: `&Save` shows
@@ -341,7 +378,8 @@ Title menu ▸ **New From Template…** opens a sample as a new project:
 **Hello** (a greeting), **Tip Calculator** (a total that follows what you
 type), **Stopwatch** (a Timer; Enter and Escape are its Default and Cancel
 buttons), **Reaction Test** (key and mouse events with arguments) and
-**Countdown** (InputBox, a Timer, and a Yes/No MsgBox).
+**Countdown** (InputBox, a Timer, and a Yes/No MsgBox) and **Print Demo**
+(`Me.printForm()` and a two-page `Printer` document).
 
 ## Panels
 
@@ -359,8 +397,8 @@ buttons), **Reaction Test** (key and mouse events with arguments) and
   rename a draft (or pick Save from the title menu) to file it under
   `Documents/Wrench`.
 - The title menu (click the filename in the title bar) is Wrench's only
-  menu: New, Open, Save, rename, recent files, Revert, Format, View and
-  Options. Edits save automatically.
+  menu: New, Open, Save, rename, recent files, Revert, Format, View,
+  Options, Print… and Print Setup…. Edits save automatically.
 
 ## Coming next
 

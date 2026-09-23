@@ -10,7 +10,9 @@
 //
 //   1. hide every element that is a sibling of the path,
 //   2. un-clamp the path (a window body is `overflow: hidden` with a fixed
-//      height — a tall subtree must be allowed to flow onto page 2),
+//      height — a tall subtree must be allowed to flow onto page 2) and drop
+//      its pseudo-element chrome (a window body's `::after` bottom rule,
+//      absolutely placed, would otherwise land at the foot of page 1),
 //   3. leave the target's own subtree alone apart from colour handling.
 //
 // Every rule carries `!important` on purpose: the toolkit resolves `.h()`,
@@ -179,6 +181,7 @@ html.${doc}, html.${doc} body {
 }
 html.${doc} .${path} > *:not(.${path}):not(.${target}) { display: none !important; }
 html.${doc} .${path} {${UNCLAMP}}
+html.${doc} .${path}::before, html.${doc} .${path}::after { display: none !important; }
 html.${doc} .${target} {${TARGET_RELEASE}${COLOR_EXACT}}
 html.${doc} .${target} * {${COLOR_EXACT}}
 html.${doc} .${PRINT_SNAPSHOT_CLASS} {
@@ -204,6 +207,7 @@ export function printSubtreeShadowCss(): string {
 :host(.${path}) > *:not(.${path}):not(.${target}) { display: none !important; }
 .${path} > *:not(.${path}):not(.${target}) { display: none !important; }
 .${path} {${UNCLAMP}}
+.${path}::before, .${path}::after { display: none !important; }
 .${target} {${TARGET_RELEASE}${COLOR_EXACT}}
 .${target} * {${COLOR_EXACT}}
 ${fragmentationCss(`.${target}`)}

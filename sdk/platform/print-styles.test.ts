@@ -60,6 +60,12 @@ describe("the subtree mask", () => {
     expect(shadow).toContain(rule);
   });
 
+  test("drops the path's pseudo-element chrome (a window body's bottom rule)", () => {
+    const rule = `.${PRINT_PATH_CLASS}::before, .${PRINT_PATH_CLASS}::after { display: none !important; }`;
+    expect(doc).toContain(`html.${PRINT_DOC_CLASS} .${PRINT_PATH_CLASS}::before`);
+    expect(shadow).toContain(rule);
+  });
+
   test("the shadow sheet also masks a shadow root's own top-level children", () => {
     // Their parent in the flattened tree is the HOST, which is marked outside.
     expect(shadow).toContain(`:host(.${PRINT_PATH_CLASS}) > *:not(.${PRINT_PATH_CLASS})`);

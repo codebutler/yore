@@ -14,6 +14,15 @@ import {
   type BootHandler,
 } from "./prelude.ts";
 import { textbox } from "./controls/textbox.ts";
+import {
+  printerEndDoc,
+  printerGet,
+  printerInit,
+  printerNewPage,
+  printerPrint,
+  printerSet,
+  type PrinterDoc,
+} from "./print-model.ts";
 
 const TYPES = CONTROL_TYPES.map((t) => t.type);
 const CONTROLS = [
@@ -82,7 +91,7 @@ describe("prelude source", () => {
 
   test("completion scope: Me, controls with members, VB dialogs", () => {
     const symbols = completionSymbols(CONTROLS, [], FORMS);
-    expect(symbols.map((s) => s.name).slice(0, 17)).toEqual([
+    expect(symbols.map((s) => s.name).slice(0, 18)).toEqual([
       "Me",
       "Forms",
       "Button1",
@@ -92,6 +101,7 @@ describe("prelude source", () => {
       "MsgBox",
       "InputBox",
       "Program",
+      "Printer",
       "Screen",
       "Keys",
       "Modifiers",
@@ -321,6 +331,88 @@ System.print(5 & Modifiers.shift != 0)`,
     expect(vm.output()).toBe(
       "13,65,48,123,2,2\n#ff0000,#ff8000,null,center\nyesNo,yes,question\ntrue\n",
     );
+    vm.dispose();
+  });
+});
+
+describe("F13: Printer and printForm (real VM)", () => {
+  // The host drives the same reducer runtime.ts does; endDoc records the
+  // finished document instead of printing it.
+  async function printerVM() {
+    let state = printerInit({ orientation: "portrait", margin: "normal" });
+    const sent: PrinterDoc[] = [];
+    const calls: unknown[] = [];
+    const vm = await createTestVM({
+      stdlib: true,
+      library: preludeSource(FORMS, TYPES),
+      methods: {
+        ...LIFECYCLE,
+        "wrench.printer": (json) => {
+          const [op, key, value] = JSON.parse(json) as [string, string?, unknown?];
+          if (op === "print") state = printerPrint(state, String(key));
+          else if (op === "newPage") state = printerNewPage(state);
+          else if (op === "get") return JSON.stringify(printerGet(state, String(key)));
+          else if (op === "set") state = printerSet(state, String(key), value);
+          else if (op === "endDoc") {
+            const { doc, next } = printerEndDoc(state);
+            state = next;
+            if (doc) sent.push(doc);
+          }
+          return "null";
+        },
+        "wrench.call": (json) => {
+          calls.push(JSON.parse(json));
+          return "null";
+        },
+      },
+    });
+    return { vm, sent, calls };
+  }
+
+  test("print / newPage / endDoc build a two-page document with per-line fonts", async () => {
+    const { vm, sent } = await printerVM();
+    expect(
+      await vm.interpret(`Printer.fontBold = true
+Printer.fontSize = 20
+Printer.print("Invoice")
+Printer.fontBold = false
+Printer.fontSize = 14
+Printer.print(3 * 4)
+Printer.print()
+System.print(Printer.page)
+Printer.newPage()
+Printer.orientation = "landscape"
+Printer.fontName = "code"
+Printer.print("page two")
+System.print([Printer.page, Printer.fontName, Printer.fontBold].join(","))
+Printer.endDoc()
+System.print(Printer.page)`),
+    ).toBe(0);
+    expect(vm.output()).toBe("1\n2,code,false\n1\n");
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.orientation).toBe("landscape");
+    expect(sent[0]!.pages.map((page) => page.map((line) => line.text))).toEqual([
+      ["Invoice", "12", ""],
+      ["page two"],
+    ]);
+    expect(sent[0]!.pages[0]![0]!.font).toMatchObject({ fontBold: true, fontSize: 20 });
+    expect(sent[0]!.pages[1]![0]!.font.fontName).toBe("code");
+    vm.dispose();
+  });
+
+  test("a bad Printer value is a runtime error in the program", async () => {
+    const { vm } = await printerVM();
+    expect(await vm.interpret(`Printer.fontSize = "big"`)).toBe(2);
+    vm.dispose();
+  });
+
+  test("Me.printForm() reaches the host as a form method", async () => {
+    const { vm, calls } = await printerVM();
+    expect(await vm.interpret(`class Form1 is Form {}`)).toBe(0);
+    expect(await vm.interpret(boot1(), { library: true })).toBe(0);
+    expect(await vm.interpret(START, { library: true })).toBe(0);
+    expect(await vm.interpret(`Forms.Form1.printForm()`)).toBe(0);
+    expect(calls).toEqual([["f_1", "printForm", []]]);
     vm.dispose();
   });
 });

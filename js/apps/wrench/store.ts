@@ -301,6 +301,7 @@ export type WrenchKeyCommand =
   | { type: "duplicate" }
   | { type: "bring-front" }
   | { type: "send-back" }
+  | { type: "print" }
   | ({ type: "nudge" } & NudgeKey)
   /** A printable key with nothing focused that wants it: type-to-edit. */
   | { type: "type"; text: string };
@@ -326,6 +327,10 @@ export function wrenchKeyCommand(event: WrenchKey): WrenchKeyCommand | null {
     // (VB6's F2 Object Browser is not bound: F2 is the desktop's own Run…
     // shortcut, and an app must not take a system key.)
   }
+  // Print… (Ctrl/⌘+P) from anywhere too: the browser's own print of the
+  // whole desktop is never what the user means in Wrench.
+  if ((event.ctrl || event.meta) && !event.alt && !event.shift && event.key.toLowerCase() === "p")
+    return { type: "print" };
   if (event.inText || event.alt) return null;
   const mod = event.ctrl || event.meta;
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;

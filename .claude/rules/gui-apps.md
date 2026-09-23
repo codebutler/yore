@@ -841,6 +841,18 @@ the two consumers.
   pixels and a list scrolled past its window all print as shown — and the live
   UI is untouched (the rules exist only inside `@media print`; measured at 0
   differing pixels across an apply/revert cycle, with focus preserved).
+- **Print-only documents go in a `PrintHost`.** Content composed only for
+  paper (a code listing, a report, Wrench's `Printer` pages) is built into a
+  `PrintHost` — a 0×0, clipped, inert box the app places anywhere in its
+  window — with `host.printContent(content, options)`. On screen nothing shows;
+  when printed the host is an ancestor of the target, so the shared sheet
+  un-clamps it and the content flows at page width. The last content stays
+  until the next print (the hold flag needs it) or `clearContent()`. Start a
+  later page with `widget.pageBreakBefore()` (a layout fragmentation hint,
+  `break-before: page`; nothing changes on screen) — on a child in BLOCK flow,
+  not a flex item. A monospace listing is `new CodeBlock(text).codeFont()
+  .preWrap()` (a `<pre>` that wraps at the page edge). Wrench's Print… and its
+  `Printer` object are the consumers.
 - **Choose the subtree, not the window.** Tasks prints its list, not its
   toolbar/filter tabs/status bar. An app may still hide one thing inside the
   printed subtree from a profile sheet it already owns (Page hides its find

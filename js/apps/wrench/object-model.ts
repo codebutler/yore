@@ -148,6 +148,12 @@ export const FORM_METHODS: readonly MethodSpec[] = [
     description:
       "Unloads the form: Form_Unload runs, then its window closes. When no form is left loaded the program ends.",
   },
+  {
+    name: "printForm",
+    params: [],
+    description:
+      "Prints the form's client area as it looks now — typed text, moved controls and all — using Print Setup's page.",
+  },
 ];
 
 /** The form's own events, in VB6's order (Load is the default). Key events
@@ -356,6 +362,89 @@ export const LIBRARY_CLASSES: readonly ModelClass[] = [
         kind: "method",
         signature: "beep()",
         description: "Plays the system beep.",
+      },
+    ]),
+  },
+  {
+    name: "Printer",
+    group: "library",
+    description:
+      'Builds a document line by line and prints it on endDoc(): `Printer.print("Total: %(total)")`, `Printer.newPage()`, `Printer.endDoc()`. Each line keeps the font it was printed in.',
+    members: statics([
+      {
+        name: "print",
+        kind: "method",
+        signature: "print(text)",
+        description: 'Adds one line (any value, as text; "\\n" starts another line).',
+      },
+      { name: "print", kind: "method", signature: "print()", description: "Adds a blank line." },
+      {
+        name: "newPage",
+        kind: "method",
+        signature: "newPage()",
+        description: "Starts the next page.",
+      },
+      {
+        name: "endDoc",
+        kind: "method",
+        signature: "endDoc()",
+        description:
+          "Prints the document and starts a new one (font and page setup stay). Does nothing if nothing was printed.",
+      },
+      {
+        name: "killDoc",
+        kind: "method",
+        signature: "killDoc()",
+        description: "Throws the document away without printing it.",
+      },
+      {
+        name: "page",
+        kind: "property",
+        signature: "page",
+        readOnly: true,
+        description: "The page being written, from 1.",
+      },
+      {
+        name: "fontName",
+        kind: "property",
+        signature: "fontName",
+        description: 'The font for the next lines ("" is the default face; "code" is monospace).',
+      },
+      {
+        name: "fontSize",
+        kind: "property",
+        signature: "fontSize",
+        description: "The font size for the next lines, in pixels.",
+      },
+      {
+        name: "fontBold",
+        kind: "property",
+        signature: "fontBold",
+        description: "Whether the next lines are bold.",
+      },
+      {
+        name: "fontItalic",
+        kind: "property",
+        signature: "fontItalic",
+        description: "Whether the next lines are italic.",
+      },
+      {
+        name: "fontUnderline",
+        kind: "property",
+        signature: "fontUnderline",
+        description: "Whether the next lines are underlined.",
+      },
+      {
+        name: "orientation",
+        kind: "property",
+        signature: "orientation",
+        description: '"portrait" or "landscape" (starts as Print Setup\'s).',
+      },
+      {
+        name: "margin",
+        kind: "property",
+        signature: "margin",
+        description: '"normal", "narrow" or "none" (starts as Print Setup\'s).',
       },
     ]),
   },

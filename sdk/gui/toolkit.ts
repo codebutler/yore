@@ -82,6 +82,7 @@ export { Canvas, type CanvasPointer, type CanvasSize } from "./widgets/canvas.ts
 export { VectorCanvas } from "./widgets/vector-canvas.ts";
 export { Checkbox } from "./widgets/checkbox.ts";
 export { CodeBlock } from "./widgets/code-block.ts";
+export { PrintHost } from "./widgets/print-host.ts";
 export {
   DataTable,
   type DataTableBackgroundContextMenuInfo,

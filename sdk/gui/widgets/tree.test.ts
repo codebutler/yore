@@ -302,6 +302,22 @@ test("a double-click renames; a single click only selects", () => {
   mounted.dispose();
 });
 
+test("onActivate takes the double-click (and Enter); F2 still renames", () => {
+  const { tree, mounted, row, press, field, inputs } = outline(flat);
+  const opened: string[] = [];
+  tree.onActivate((id) => opened.push(id));
+  press(row("X").id);
+  press(row("X").id, 2);
+  expect(opened).toEqual(["x"]);
+  expect(field("X")).toBeUndefined();
+  inputs.observeFocus({ id: tree.id, focused: true });
+  inputs.key(key("Enter"));
+  expect(opened).toEqual(["x", "x"]);
+  inputs.key(key("F2"));
+  expect(field("X")).toBeDefined();
+  mounted.dispose();
+});
+
 const layer = (): TreeNode => ({
   id: "x",
   label: "X",

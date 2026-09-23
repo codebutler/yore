@@ -91,6 +91,7 @@ import {
 } from "./prelude.ts";
 import {
   accessKeyOf,
+  canActivateControl,
   coerceRuntimeValue,
   errorReports,
   keyArgs,
@@ -1251,16 +1252,17 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
     }
     return null;
   }
+  /** Visible, enabled, and not inside a hidden or disabled container. */
+  function activatable(c: RunControl): boolean {
+    return canActivateControl({
+      visible: c.visible,
+      enabled: c.instance.get("enabled"),
+      reachable: formOfControl.get(c.spec.id)?.view?.reachable(c.spec.id) ?? true,
+    });
+  }
   function canFocus(c: RunControl): boolean {
     const kind = controlType(c.spec.type);
-    return (
-      kind.visual &&
-      c.visible &&
-      // Inside a hidden or disabled container it cannot be reached either.
-      (formOfControl.get(c.spec.id)?.view?.reachable(c.spec.id) ?? true) &&
-      c.instance.get("enabled") !== false &&
-      kind.events.some((e) => e.name === "GotFocus")
-    );
+    return kind.visual && activatable(c) && kind.events.some((e) => e.name === "GotFocus");
   }
 
   function onWindowKey(f: RunForm, sample: KeyStrokeSample): boolean {
@@ -1273,7 +1275,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
     const letter = accessKeyOf(sample);
     if (letter) {
       const target = f.accessKeys.get(letter);
-      if (!target || !target.visible || target.instance.get("enabled") === false) return false;
+      if (!target || !activatable(target)) return false;
       if (controlType(target.spec.type).accessKeyFocusesNext)
         nextFocusable(f, target)?.instance.focus();
       else target.instance.activate();
@@ -1294,7 +1296,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
   function pressFlag(f: RunForm, flag: "default" | "cancel"): boolean {
     for (const c of f.view?.controls.values() ?? []) {
       if (c.instance.get(flag) !== true) continue;
-      if (!c.visible || c.instance.get("enabled") === false) return false;
+      if (!activatable(c)) return false;
       c.instance.activate();
       return true;
     }

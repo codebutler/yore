@@ -43,6 +43,7 @@ import { setWindowHistory, setWindowRevert } from "../../window-manager/window-p
 import { buildWrenchView, type WrenchViewHandle, type WrenchViewOpts } from "./view.ts";
 import { createWrenchStore, memoryClipboard, type WrenchStore } from "./store.ts";
 import { SETTINGS_KEY, normalizeSettings, type WrenchSettings } from "./settings.ts";
+import { DEFAULT_PRINT_WHAT, printsSomething, type PrintWhat } from "./print-model.ts";
 import {
   SAVE_DEBOUNCE_MS,
   blankForm,
@@ -149,6 +150,7 @@ export function create() {
   // Format toolbar shows.
   const clipboard = memoryClipboard();
   const settings = signal<WrenchSettings>(readSettings());
+  let printWhat: PrintWhat = DEFAULT_PRINT_WHAT;
   const formatToolbar = signal(storage.getBool(FORMAT_TOOLBAR_KEY, true));
   // The Wren stdlib + scriptable apps, for the code editor's completion (and
   // the stdlib source the compile checks declare). Loaded once, on demand.
@@ -235,6 +237,10 @@ export function create() {
         ],
       },
       { label: "Options…", action: () => void openOptions(win) },
+      { separator: true },
+      // VB6's File ▸ Print / Print Setup, as rows of the one document menu.
+      { label: "Print…", iconName: "printer", action: () => void openPrint(win) },
+      { label: "Print Setup…", action: () => void openPrintSetup(win) },
       { separator: true },
       {
         label: "New From Template…",
@@ -444,6 +450,10 @@ export function create() {
         const win = winOf();
         if (win) void openOptions(win);
       },
+      onPrint: () => {
+        const win = winOf();
+        if (win) void openPrint(win);
+      },
       settings,
       formatToolbar,
     };
@@ -530,6 +540,52 @@ export function create() {
     });
     if (!ok) return;
     const next = normalizeSettings(dialog.value());
+    settings.set(next);
+    storage.set(SETTINGS_KEY, JSON.stringify(next));
+  }
+
+  /** Print…: Form Image / Code / Form As Text, one print job. The choice is
+   *  remembered for the session (every Wrench window). */
+  async function openPrint(win: WinHandle): Promise<void> {
+    const entry = entryOf(win);
+    if (!entry) return;
+    const { printDialogBody } = await import("./print-dialog.ts");
+    const page = settings.get().page;
+    const dialog = printDialogBody(printWhat, page);
+    const ok = await customDialog({
+      title: "Print",
+      body: dialog.body,
+      okLabel: "Print",
+      cancelLabel: "Cancel",
+      parent: win,
+    });
+    if (ok !== true) return;
+    printWhat = dialog.value();
+    if (!printsSomething(printWhat)) {
+      await alertDialog("Choose what to print: the form image, the code, or both.", {
+        title: "Print",
+        parent: win,
+      });
+      return;
+    }
+    const project = pathLabel(entry.path).replace(/\.wrench$/i, "");
+    entry.view.printProject(printWhat, project, { title: project, ...page });
+  }
+
+  /** Print Setup…: the page every Wrench printout uses (IDE-wide, stored with
+   *  the Options). */
+  async function openPrintSetup(win: WinHandle): Promise<void> {
+    const { printSetupBody } = await import("./print-dialog.ts");
+    const dialog = printSetupBody(settings.get().page);
+    const ok = await customDialog({
+      title: "Print Setup",
+      body: dialog.body,
+      okLabel: "OK",
+      cancelLabel: "Cancel",
+      parent: win,
+    });
+    if (ok !== true) return;
+    const next = normalizeSettings({ ...settings.get(), page: dialog.value() });
     settings.set(next);
     storage.set(SETTINGS_KEY, JSON.stringify(next));
   }
@@ -641,7 +697,7 @@ export function create() {
         code: () => entry.store.code.get(),
         projectName: () => pathLabel(entry.path),
       },
-      { title, path: folder },
+      { title, path: folder, page: settings.get().page },
     );
     // A run that ended before startRun returned (no class to run) is over.
     if (handle.state() !== "ended") entry.run = handle;

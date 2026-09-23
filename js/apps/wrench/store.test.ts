@@ -415,6 +415,15 @@ describe("wrenchKeyCommand", () => {
     expect(wrenchKeyCommand({ ...base, key: "F5", ctrl: true })).toBeNull();
   });
 
+  test("Ctrl/⌘+P is Print…, even while typing", () => {
+    expect(wrenchKeyCommand({ ...base, key: "p", ctrl: true, inText: true })).toEqual({
+      type: "print",
+    });
+    expect(wrenchKeyCommand({ ...base, key: "P", meta: true })).toEqual({ type: "print" });
+    expect(wrenchKeyCommand({ ...base, key: "p", ctrl: true, shift: true })).toBeNull();
+    expect(wrenchKeyCommand({ ...base, key: "p" })).toEqual({ type: "type", text: "p" });
+  });
+
   test("designer keys, undo/redo chords, and type-to-edit", () => {
     expect(wrenchKeyCommand({ ...base, key: "Delete" })).toEqual({ type: "delete" });
     expect(wrenchKeyCommand({ ...base, key: "Backspace" })).toEqual({ type: "delete" });

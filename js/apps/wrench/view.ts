@@ -394,9 +394,12 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     untrack(() => {
       if (!pause) return;
       selectedFrame.set(firstUserFrame(pause));
-      dock.show("locals");
-      dock.show("callstack");
-      dock.activatePanel("locals");
+      // Opened once, the first time the program stops; after that the user's
+      // choice of tab stands.
+      if (!dock.isVisible("locals").get() && !dock.isVisible("callstack").get()) {
+        dock.show("callstack");
+        dock.show("locals");
+      }
       if (pause.unit) openCode(pause.unit)?.reveal({ line: pause.line, col: 1 });
     });
   });
@@ -1434,6 +1437,19 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     if (unit) openCode(unit)?.insert(text);
   });
 
+  // ── Locals + Call Stack. Built here, not in the panels' content factories:
+  // DockLayout calls those from inside its own render, which would own (and
+  // later dispose) their bindings. ──────────────────────────────────────
+  const debugPanelOpts = {
+    pause: opts.pause,
+    frame: selectedFrame,
+    unitName,
+    children: (ref: WrenValueRef) => opts.debug.children(ref),
+    onFrame: (frame: number) => showFrame(frame),
+  };
+  const localsPanel = buildLocalsPanel(debugPanelOpts);
+  const callStackPanel = buildCallStackPanel(debugPanelOpts);
+
   const dock = new DockLayout({ persistKey: "wrench.dock", defaultLayout: WRENCH_DEFAULT_LAYOUT })
     .panel({
       id: "toolbox",
@@ -1499,28 +1515,14 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       title: "Locals",
       icon: "list-box",
       minWidth: 200,
-      content: () =>
-        buildLocalsPanel({
-          pause: opts.pause,
-          frame: selectedFrame,
-          unitName,
-          children: (ref) => opts.debug.children(ref),
-          onFrame: showFrame,
-        }),
+      content: () => localsPanel,
     })
     .panel({
       id: "callstack",
       title: "Call Stack",
       icon: "blocks",
       minWidth: 200,
-      content: () =>
-        buildCallStackPanel({
-          pause: opts.pause,
-          frame: selectedFrame,
-          unitName,
-          children: (ref) => opts.debug.children(ref),
-          onFrame: showFrame,
-        }),
+      content: () => callStackPanel,
     })
     .panel({
       id: "browser",

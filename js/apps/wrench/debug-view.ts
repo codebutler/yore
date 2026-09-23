@@ -210,7 +210,9 @@ function quickWatchBody(opts: QuickWatchOpts): { body: Box; input: Input } {
       const r = untrack(() => result.get());
       return r?.ok && r.ref ? ["r"] : [];
     },
-  ).h(160);
+  )
+    .flexNone()
+    .h(160);
   const body = new Box()
     .flexCol()
     .gap(8)

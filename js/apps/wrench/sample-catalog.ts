@@ -15,19 +15,20 @@ export const SAMPLES: readonly SampleEntry[] = [
     file: "hello.wrench",
     title: "Hello",
     description:
-      "A TextBox, a Button and a Label: type a name, click, get a greeting and a MsgBox.",
+      "A TextBox, a Button and a Label: type a name, click, get a greeting and a Dialog.alert.",
     icon: "message",
   },
   {
-    file: "tip-calculator.wrench",
-    title: "Tip Calculator",
-    description: "Change events recompute a tip and total as you type, from a bill and a slider.",
+    file: "bill-splitter.wrench",
+    title: "Bill Splitter",
+    description:
+      "Who owes what: people, shared and uneven items, tax and tip, split to the cent in a Bill module; Rows and Columns, Dialog.saveFile/openFile and the clipboard.",
     icon: "calculator",
   },
   {
     file: "stopwatch.wrench",
     title: "Stopwatch",
-    description: "A Timer ticks a display; Start/Stop and Reset buttons, with access keys.",
+    description: "Timer.every ticks a display; Start/Stop and Reset buttons, with access keys.",
     icon: "clock",
   },
   {
@@ -41,14 +42,14 @@ export const SAMPLES: readonly SampleEntry[] = [
     file: "countdown.wrench",
     title: "Countdown",
     description:
-      "InputBox asks for seconds, a Timer counts down, and a MsgBox with an icon says time's up.",
+      "Dialog.prompt asks for seconds, Timer.every counts down, and Dialog.show asks whether to go again.",
     icon: "bomb",
   },
   {
     file: "print-demo.wrench",
     title: "Print Demo",
     description:
-      "Me.printForm() prints the form as it looks; the Printer object prints the list as a two-page document.",
+      "this.printForm() prints the form as it looks; a PrintDocument sent with Printer.print is the list on two pages.",
     icon: "printer",
   },
   {

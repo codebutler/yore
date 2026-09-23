@@ -3,15 +3,16 @@ import {
   accessKeyOf,
   canActivateControl,
   coerceRuntimeValue,
+  buttonName,
+  buttonNames,
   errorReports,
-  keyArgs,
-  keyPressChar,
-  listCall,
-  modifierBits,
-  mouseButton,
-  msgBoxIcon,
-  msgBoxPlan,
-  msgBoxResult,
+  genericKeyDefault,
+  holdKey,
+  keyData,
+  listOp,
+  listStateOf,
+  mouseData,
+  windowKey,
 } from "./run-bridge.ts";
 
 const prop = (kind: "string" | "number" | "boolean" | "color") => ({
@@ -37,26 +38,63 @@ describe("coerceRuntimeValue", () => {
   });
 });
 
-describe("listCall", () => {
-  const state = { list: "pear\napple", listIndex: 1, sorted: true };
-  test("count, add, clear", () => {
-    expect(listCall("L", state, "listCount", []).result).toBe(2);
-    expect(listCall("L", state, "addItem", ["fig"]).state.list).toBe("pear\napple\nfig");
-    expect(listCall("L", state, "clear", []).state).toEqual({
-      list: "",
-      listIndex: -1,
+describe("listOp (M1.10)", () => {
+  const state = { items: ["apple", "pear"], selectedIndex: 1, sorted: true };
+  const plain = { items: ["a", "c"], selectedIndex: 1, sorted: false };
+  test("count, get, all, indexOf; a bad index or item is refused", () => {
+    expect(listOp("L", state, "items.count", []).result).toBe(2);
+    expect(listOp("L", state, "items.get", [0]).result).toBe("apple");
+    expect(listOp("L", state, "items.all", []).result).toEqual(["apple", "pear"]);
+    expect(listOp("L", state, "items.indexOf", ["pear"]).result).toBe(1);
+    expect(listOp("L", state, "items.indexOf", ["fig"]).result).toBe(-1);
+    expect(() => listOp("L", state, "items.get", [5])).toThrow(
+      "L.items[]: 5 is not an index of the list (0 to 1).",
+    );
+    expect(() => listOp("L", state, "items.get", [0.5])).toThrow("not an index");
+    expect(() => listOp("L", state, "items.add", ["a\nb"])).toThrow("an item is one line");
+    expect(() => listOp("L", state, "items.add", [3])).toThrow("an item is text");
+    expect(() => listOp("L", state, "nope", [])).toThrow("L has no nope.");
+  });
+  test("a sorted list keeps its order and the selection stays on its item", () => {
+    const added = listOp("L", state, "items.add", ["banana"]).state;
+    expect(added.items).toEqual(["apple", "banana", "pear"]);
+    expect(added.selectedIndex).toBe(2);
+    const removed = listOp("L", state, "items.removeAt", [0]);
+    expect(removed.result).toBe("apple");
+    expect(removed.state).toEqual({ items: ["pear"], selectedIndex: 0, sorted: true });
+    expect(listOp("L", state, "items.removeAt", [1]).state.selectedIndex).toBeNull();
+  });
+  test("insert, set, replace, clear in an unsorted list", () => {
+    const inserted = listOp("L", plain, "items.insert", [1, "b"]).state;
+    expect(inserted.items).toEqual(["a", "b", "c"]);
+    // The selection follows its item down.
+    expect(inserted.selectedIndex).toBe(2);
+    expect(listOp("L", plain, "items.insert", [2, "d"]).state.items).toEqual(["a", "c", "d"]);
+    expect(() => listOp("L", plain, "items.insert", [3, "x"])).toThrow("(0 to 2)");
+    expect(listOp("L", plain, "items.set", [0, "z"]).state.items).toEqual(["z", "c"]);
+    const replaced = listOp("L", plain, "items.replace", [["x", "y", "z"]]).state;
+    expect(replaced).toEqual({ items: ["x", "y", "z"], selectedIndex: null, sorted: false });
+    expect(listOp("L", plain, "items.clear", []).state).toEqual({
+      items: [],
+      selectedIndex: null,
+      sorted: false,
+    });
+  });
+  test("selectedIndex and selected are null for none", () => {
+    expect(listOp("L", plain, "selected", []).result).toBe("c");
+    const none = listOp("L", plain, "selectedIndex=", [null]).state;
+    expect([none.selectedIndex, listOp("L", none, "selected", []).result]).toEqual([null, null]);
+    expect(listOp("L", plain, "selected=", ["a"]).state.selectedIndex).toBe(0);
+    expect(() => listOp("L", plain, "selected=", ["q"])).toThrow('"q" is not in the list');
+    expect(() => listOp("L", plain, "selectedIndex=", [2])).toThrow("not an index");
+  });
+  test("a control's live values read as a list state", () => {
+    const values: Record<string, unknown> = { items: "b\na", sorted: true, selectedIndex: 7 };
+    expect(listStateOf({ get: (key) => values[key] ?? null })).toEqual({
+      items: ["a", "b"],
+      selectedIndex: null,
       sorted: true,
     });
-    expect(() => listCall("L", state, "addItem", ["a\nb"])).toThrow();
-    expect(() => listCall("L", state, "nope", [])).toThrow("L has no method nope.");
-  });
-  test("removeItem counts in display (sorted) order and keeps ListIndex on its item", () => {
-    // Display order is apple, pear; ListIndex 1 = pear.
-    const out = listCall("L", state, "removeItem", [0]);
-    expect(out.state.list).toBe("pear");
-    expect(out.state.listIndex).toBe(0);
-    expect(listCall("L", state, "removeItem", [1]).state.listIndex).toBe(-1);
-    expect(() => listCall("L", state, "removeItem", [5])).toThrow("no item 5");
   });
 });
 
@@ -83,27 +121,12 @@ describe("errorReports", () => {
   });
 });
 
-describe("F5 list methods", () => {
-  test("addItem at an index, item(index)", () => {
-    const state = { list: "a\nc", listIndex: 1, sorted: false };
-    const added = listCall("L", state, "addItem", ["b", 1]);
-    expect(added.state.list).toBe("a\nb\nc");
-    // The selection follows its item down.
-    expect(added.state.listIndex).toBe(2);
-    expect(listCall("L", added.state, "item", [1]).result).toBe("b");
-    expect(() => listCall("L", state, "addItem", ["x", 9])).toThrow("no place 9");
-    expect(() => listCall("L", state, "item", [5])).toThrow("no item 5");
-    // Sorted lists index in display order.
-    expect(listCall("L", { list: "b\na", listIndex: -1, sorted: true }, "item", [0]).result).toBe(
-      "a",
-    );
-  });
-});
-
-describe("event arguments", () => {
-  const key = (over: Partial<Parameters<typeof keyArgs>[0]> = {}) => ({
+describe("events (M1.7)", () => {
+  const key = (over: Partial<Parameters<typeof keyData>[0]> = {}) => ({
+    kind: "down" as const,
     key: "a",
-    keyCode: 65,
+    code: "KeyA",
+    repeat: false,
     shift: false,
     ctrl: false,
     alt: false,
@@ -111,20 +134,79 @@ describe("event arguments", () => {
     composing: false,
     ...over,
   });
-  test("KeyDown's keyCode and shift bits; KeyPress's character", () => {
-    expect(keyArgs(key({ shift: true, alt: true }))).toEqual([65, 5]);
-    expect(modifierBits({ shift: false, ctrl: true, alt: false })).toBe(2);
-    expect(keyPressChar(key())).toBe("a");
-    expect(keyPressChar(key({ key: "Enter", keyCode: 13 }))).toBe("\n");
-    expect(keyPressChar(key({ key: "ArrowLeft" }))).toBeNull();
-    expect(keyPressChar(key({ ctrl: true }))).toBeNull();
-    expect(keyPressChar(key({ composing: true }))).toBeNull();
+  test("a key stroke is KeyDown / KeyUp with the DOM key and the modifiers", () => {
+    expect(keyData(key({ shift: true, alt: true }))).toEqual({
+      type: "KeyDown",
+      key: "a",
+      repeat: false,
+      ctrl: false,
+      shift: true,
+      alt: true,
+      meta: false,
+    });
+    expect(keyData(key({ kind: "up", key: "Enter" }), 4)).toMatchObject({
+      type: "KeyUp",
+      key: "Enter",
+      serial: 4,
+    });
   });
-  test("mouse buttons use VB6's bits", () => {
-    expect(mouseButton("down", 0, 1)).toBe(1);
-    expect(mouseButton("up", 2, 0)).toBe(2);
-    expect(mouseButton("down", 1, 4)).toBe(4);
-    expect(mouseButton("move", 0, 3)).toBe(3);
+  test("mouse buttons are named; a move names none and lists the held ones", () => {
+    const pointer = {
+      phase: "down" as const,
+      button: 2,
+      buttons: 2,
+      x: 3,
+      y: 4,
+      shift: false,
+      ctrl: true,
+      alt: false,
+      meta: false,
+    };
+    expect(mouseData(pointer, 9)).toEqual({
+      type: "MouseDown",
+      button: "right",
+      buttons: ["right"],
+      x: 3,
+      y: 4,
+      ctrl: true,
+      shift: false,
+      alt: false,
+      meta: false,
+      serial: 9,
+    });
+    expect(mouseData({ ...pointer, phase: "move", buttons: 5 })).toMatchObject({
+      type: "MouseMove",
+      button: null,
+      buttons: ["left", "middle"],
+    });
+    expect([buttonName(0), buttonName(1), buttonName(2), buttonName(3)]).toEqual([
+      "left",
+      "middle",
+      "right",
+      null,
+    ]);
+    expect(buttonNames(7)).toEqual(["left", "right", "middle"]);
+  });
+  test("a held key: one with a default someone can re-apply, and a KeyDown to hear it", () => {
+    // A TextBox typing a character, heard by the TextBox's own KeyDown.
+    expect(holdKey(key(), "replay", true, false)).toBe(true);
+    // Plain typing that only the form listens to is not held (typing pays nothing).
+    expect(holdKey(key(), "replay", false, true)).toBe(false);
+    // Ctrl+S: Wrench's own window-level key (a menu shortcut) — held for either.
+    expect(holdKey(key({ key: "s", ctrl: true }), "none", false, true)).toBe(true);
+    expect(holdKey(key({ key: "s", ctrl: true }), "none", false, false)).toBe(false);
+    // Enter / Escape (Default / Cancel), F-keys, Alt+letter.
+    expect(holdKey(key({ key: "Enter" }), "none", false, true)).toBe(true);
+    expect(holdKey(key({ key: "F5" }), null, false, true)).toBe(true);
+    expect(holdKey(key({ key: "s", code: "KeyS", alt: true }), null, false, true)).toBe(true);
+    // Never: caret keys, a control's native-only key, composition, KeyUp.
+    expect(holdKey(key({ key: "ArrowLeft" }), "none", true, true)).toBe(false);
+    expect(holdKey(key({ key: "c", ctrl: true }), "native", true, true)).toBe(false);
+    expect(holdKey(key({ composing: true }), "replay", true, true)).toBe(false);
+    expect(holdKey(key({ kind: "up" }), "replay", true, true)).toBe(false);
+    expect(windowKey(key())).toBe(false);
+    expect(genericKeyDefault(key())).toBe("native");
+    expect(genericKeyDefault(key({ key: "Enter" }))).toBe("none");
   });
   test("keyboard activation needs the control and its containers", () => {
     const on = { visible: true, enabled: true, reachable: true };
@@ -142,25 +224,5 @@ describe("event arguments", () => {
     expect(accessKeyOf({ ...s, ctrl: true })).toBeNull();
     expect(accessKeyOf({ ...s, kind: "up" })).toBeNull();
     expect(accessKeyOf({ ...s, code: "Enter" })).toBeNull();
-  });
-});
-
-describe("MsgBox plans", () => {
-  test("button sets map onto OK / Cancel / extra buttons and back", () => {
-    const yesNo = msgBoxPlan("yesNo");
-    expect([yesNo.okLabel, yesNo.cancelLabel]).toEqual(["Yes", "No"]);
-    expect(msgBoxResult(yesNo, true)).toBe("yes");
-    expect(msgBoxResult(yesNo, false)).toBe("no");
-    const ync = msgBoxPlan("yesNoCancel");
-    expect(msgBoxResult(ync, "no")).toBe("no");
-    expect(msgBoxResult(ync, false)).toBe("cancel");
-    expect(msgBoxResult(msgBoxPlan(null), false)).toBe("ok");
-    expect(msgBoxResult(msgBoxPlan("abortRetryIgnore"), false)).toBe("abort");
-    expect(() => msgBoxPlan("maybe")).toThrow("not a button set");
-  });
-  test("icons are SVG glyph names", () => {
-    expect(msgBoxIcon("")).toBeNull();
-    expect(msgBoxIcon("question")).toBe("wrench-question");
-    expect(() => msgBoxIcon("smile")).toThrow("not an icon");
   });
 });

@@ -3,14 +3,15 @@
 // The `.wrench` file IS the project (one userFS record, so multi-form never
 // collides with one-window-per-inode):
 //
-//   { "version": 4,
+//   { "version": 5,
 //     "project": { "name": "", "description": "", "startup": "f_1" },
 //     "forms":   [ { "id": "f_1", "form": { … }, "controls": [ … ], "code": "…" } ],
 //     "modules": [ { "id": "m_1", "name": "Module1", "code": "class Module1 {\n}\n" } ] }
 //
 // A form entry is form-model's form record plus a stable `id`; a module is
 // code only. `startup` is a form id, or STARTUP_MAIN — run `Main.run()` from
-// a module. Version 1 and 2 files (one form) load as a one-form project.
+// a module. `version` is the one format there is: a file with any other
+// version is refused, never upgraded (Wrench keeps no backwards compatibility).
 //
 // The whole project compiles into ONE Wren module (the VM's C shim has no
 // module loader), so every control, form and module class name is one
@@ -20,13 +21,11 @@
 import { findClass, outline, renameFormClass } from "./code-model.ts";
 import {
   FormParseError,
-  adoptIntoFrames,
   NAME_RE,
   RESERVED_NAMES,
   blankForm,
   defaultCode,
   formRecord,
-  parseForm,
   parseFormRecord,
   sameRecord,
   shareForm,
@@ -34,9 +33,12 @@ import {
   type ProjectNames,
 } from "./form-model.ts";
 
-/** 4: controls can sit inside containers (`parent`). 3 is still read: its
- *  controls drawn over a GroupBox are adopted into it (adoptIntoFrames). */
-export const PROJECT_VERSION = 4 as const;
+/** The project format. A change to the stored shape changes this number; the
+ *  parser refuses every other one (it never branches on it). */
+export const PROJECT_VERSION = 5 as const;
+/** What opening a file of another format says. */
+export const WRONG_VERSION =
+  "This project was made by a different version of Wrench and can't be opened.";
 /** The startup object that runs `Main.run()` from a module instead of
  *  showing a form. Form ids start `f_`, so this can never be one. */
 export const STARTUP_MAIN = "Main.run()";
@@ -160,7 +162,7 @@ export function addForm(p: ProjectDoc, id = newFormId()): { project: ProjectDoc;
   const base = blankForm();
   const doc: FormDoc = {
     ...base,
-    form: { ...base.form, name, caption: name },
+    form: { ...base.form, name, text: name },
     code: defaultCode(name),
   };
   return { project: { ...p, forms: [...p.forms, { id, doc }] }, id };
@@ -324,9 +326,11 @@ function str(value: unknown, what: string): string {
   return value;
 }
 
-/** Validates and migrates. An empty body is a new project (the manifest's
- *  `defaultRecord` and the draft body both start empty); version 1 and 2
- *  files are one form, which becomes the startup form. */
+/** Validates. An empty body is a new project (the manifest's
+ *  `defaultRecord` and the draft body both start empty). A file of another
+ *  version is refused with one plain message: without it, a draft saved
+ *  before a shape change would fail deep in field validation and read like
+ *  corruption. */
 export function parseProject(text: string): ProjectDoc {
   if (!text.trim()) return blankProject();
   let raw: unknown;
@@ -336,14 +340,7 @@ export function parseProject(text: string): ProjectDoc {
     throw new FormParseError(`Not a Wrench project: ${(err as Error).message}`);
   }
   if (!isRecord(raw)) throw new FormParseError("Not a Wrench project: the body is not an object.");
-  if (raw.version === 1 || raw.version === 2) {
-    const doc = adoptIntoFrames(parseForm(text));
-    return { ...blankProject(), forms: [{ id: "f_1", doc }] };
-  }
-  if (raw.version !== 3 && raw.version !== PROJECT_VERSION)
-    throw new FormParseError(
-      `Unsupported Wrench project version ${String(raw.version)} (this Wrench reads version ${PROJECT_VERSION}).`,
-    );
+  if (raw.version !== PROJECT_VERSION) throw new FormParseError(WRONG_VERSION);
   const info = isRecord(raw.project) ? raw.project : {};
   const rawForms = raw.forms ?? [];
   const rawModules = raw.modules ?? [];
@@ -353,7 +350,7 @@ export function parseProject(text: string): ProjectDoc {
     const at = `forms[${i}].`;
     if (!isRecord(entry)) throw new FormParseError(`forms[${i}] must be an object.`);
     const doc = parseFormRecord(entry, at);
-    return { id: str(entry.id, `${at}id`), doc: raw.version === 3 ? adoptIntoFrames(doc) : doc };
+    return { id: str(entry.id, `${at}id`), doc };
   });
   const modules: ModuleDoc[] = rawModules.map((entry: unknown, i) => {
     const at = `modules[${i}]`;

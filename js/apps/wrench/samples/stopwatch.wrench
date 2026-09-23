@@ -1,112 +1,121 @@
 {
-  "version": 2,
-  "form": {
-    "name": "Form1",
-    "caption": "Stopwatch",
-    "width": 260,
-    "height": 150,
-    "borderStyle": "fixed",
-    "controlBox": true,
-    "minButton": true,
-    "maxButton": false,
-    "backColor": null,
-    "locked": false
+  "version": 5,
+  "project": {
+    "name": "",
+    "description": "",
+    "startup": "f_1"
   },
-  "controls": [
+  "forms": [
     {
-      "id": "c_display",
-      "type": "label",
-      "name": "Display",
-      "x": 20,
-      "y": 16,
-      "width": 220,
-      "height": 50,
-      "tabIndex": 0,
-      "props": {
-        "caption": "0.0",
-        "enabled": true,
-        "visible": true,
-        "toolTip": "",
-        "tag": "",
-        "foreColor": null,
+      "id": "f_1",
+      "form": {
+        "name": "Form1",
+        "text": "Stopwatch",
+        "width": 260,
+        "height": 150,
+        "borderStyle": "fixed",
+        "controlBox": true,
+        "minButton": true,
+        "maxButton": false,
         "backColor": null,
-        "fontName": "display",
-        "fontSize": 40,
-        "fontBold": false,
-        "fontItalic": false,
-        "fontUnderline": false,
-        "alignment": "center",
-        "useMnemonic": true
-      }
-    },
-    {
-      "id": "c_startbutton",
-      "type": "button",
-      "name": "StartButton",
-      "x": 20,
-      "y": 90,
-      "width": 100,
-      "height": 30,
-      "tabIndex": 1,
-      "props": {
-        "caption": "&Start",
-        "enabled": true,
-        "visible": true,
-        "toolTip": "",
-        "tag": "",
-        "foreColor": null,
-        "backColor": null,
-        "fontName": "",
-        "fontSize": 14,
-        "fontBold": false,
-        "fontItalic": false,
-        "fontUnderline": false,
-        "cancel": false,
-        "default": true
-      }
-    },
-    {
-      "id": "c_resetbutton",
-      "type": "button",
-      "name": "ResetButton",
-      "x": 140,
-      "y": 90,
-      "width": 100,
-      "height": 30,
-      "tabIndex": 2,
-      "props": {
-        "caption": "&Reset",
-        "enabled": true,
-        "visible": true,
-        "toolTip": "",
-        "tag": "",
-        "foreColor": null,
-        "backColor": null,
-        "fontName": "",
-        "fontSize": 14,
-        "fontBold": false,
-        "fontItalic": false,
-        "fontUnderline": false,
-        "cancel": true,
-        "default": false
-      }
-    },
-    {
-      "id": "c_tick",
-      "type": "timer",
-      "name": "Tick",
-      "x": 220,
-      "y": 118,
-      "width": 32,
-      "height": 32,
-      "tabIndex": 3,
-      "props": {
-        "enabled": false,
-        "tag": "",
-        "interval": 100
-      }
+        "locked": false,
+        "startPosition": "center",
+        "left": 0,
+        "top": 0,
+        "allowDrop": false
+      },
+      "controls": [
+        {
+          "id": "c_display",
+          "type": "label",
+          "name": "Display",
+          "x": 20,
+          "y": 16,
+          "width": 220,
+          "height": 50,
+          "tabIndex": 0,
+          "props": {
+            "text": "0.0",
+            "enabled": true,
+            "visible": true,
+            "toolTip": "",
+            "tag": "",
+            "group": "",
+            "foreColor": null,
+            "backColor": null,
+            "fontName": "display",
+            "fontSize": 40,
+            "fontBold": false,
+            "fontItalic": false,
+            "fontUnderline": false,
+            "alignment": "center",
+            "allowDrop": false,
+            "draggable": false,
+            "useMnemonic": true
+          }
+        },
+        {
+          "id": "c_startbutton",
+          "type": "button",
+          "name": "StartButton",
+          "x": 20,
+          "y": 90,
+          "width": 100,
+          "height": 30,
+          "tabIndex": 1,
+          "props": {
+            "text": "&Start",
+            "enabled": true,
+            "visible": true,
+            "toolTip": "",
+            "tag": "",
+            "group": "",
+            "foreColor": null,
+            "backColor": null,
+            "fontName": "",
+            "fontSize": 14,
+            "fontBold": false,
+            "fontItalic": false,
+            "fontUnderline": false,
+            "allowDrop": false,
+            "cancel": false,
+            "default": true,
+            "draggable": false
+          }
+        },
+        {
+          "id": "c_resetbutton",
+          "type": "button",
+          "name": "ResetButton",
+          "x": 140,
+          "y": 90,
+          "width": 100,
+          "height": 30,
+          "tabIndex": 2,
+          "props": {
+            "text": "&Reset",
+            "enabled": true,
+            "visible": true,
+            "toolTip": "",
+            "tag": "",
+            "group": "",
+            "foreColor": null,
+            "backColor": null,
+            "fontName": "",
+            "fontSize": 14,
+            "fontBold": false,
+            "fontItalic": false,
+            "fontUnderline": false,
+            "allowDrop": false,
+            "cancel": true,
+            "default": false,
+            "draggable": false
+          }
+        }
+      ],
+      "menus": [],
+      "code": "// Timer.every ticks ten times a second while the stopwatch runs. Enter is\n// Start/Stop (the Default button), Escape is Reset (the Cancel button), and\n// Alt+S / Alt+R are the access keys the & in each Text makes.\nclass Form1 is Form {\n  Form_Load() {\n    _tenths = 0\n    _tick = Timer.every(100) {\n      _tenths = _tenths + 1\n      showTime()\n    }\n    _tick.enabled = false\n  }\n\n  StartButton_Click() {\n    _tick.enabled = !_tick.enabled\n    StartButton.text = _tick.enabled ? \"&Stop\" : \"&Start\"\n  }\n\n  ResetButton_Click() {\n    _tenths = 0\n    showTime()\n  }\n\n  showTime() {\n    Display.text = \"%((_tenths / 10).floor).%(_tenths % 10)\"\n  }\n}\n"
     }
   ],
-  "menus": [],
-  "code": "// A Timer ticks ten times a second while it is enabled. Enter is Start/Stop\n// (the Default button), Escape is Reset (the Cancel button), and Alt+S / Alt+R\n// are the access keys the & in each caption makes.\nclass Form1 is Form {\n  Form_Load() {\n    _tenths = 0\n  }\n\n  StartButton_Click() {\n    Tick.enabled = !Tick.enabled\n    StartButton.caption = Tick.enabled ? \"&Stop\" : \"&Start\"\n  }\n\n  ResetButton_Click() {\n    _tenths = 0\n    showTime()\n  }\n\n  Tick_Timer() {\n    _tenths = _tenths + 1\n    showTime()\n  }\n\n  showTime() {\n    Display.caption = \"%((_tenths / 10).floor).%(_tenths % 10)\"\n  }\n}\n"
+  "modules": []
 }

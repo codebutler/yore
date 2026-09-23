@@ -41,7 +41,6 @@ export const image: ControlType = {
     { name: "DblClick", params: [], description: "The user double-clicked the picture." },
     ...MOUSE_EVENTS,
   ],
-  visual: true,
   defaultProps: (name) => ({ ...commonDefaults(name), picture: "", stretch: false }),
   build: (mode, props) => {
     const picture = new Image().fill();

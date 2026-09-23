@@ -354,6 +354,17 @@ function valueSource(v: ValueDesc): string {
   const lines = [`// ${v.name}: ${v.description}`, head];
   if (v.extends) lines.push(`  construct fromMap_(m) { super(m) }`);
   else lines.push(`  construct fromMap_(m) { _m = m }`, `  toMap_ { _m }`);
+  for (const [name, m] of Object.entries(v.statics)) {
+    lines.push(
+      ...methodLines(
+        v.name,
+        name,
+        m,
+        { wire: `${v.wire}.${name}`, lead: [], params: m.params, returns: m.returns },
+        true,
+      ),
+    );
+  }
   for (const [name, f] of Object.entries(v.fields)) {
     lines.push(
       `  // ${v.name}.${name}`,
@@ -413,6 +424,7 @@ export function reachable(descs: readonly AnyDesc[]): AnyDesc[] {
     if (d.kind === "value") {
       if (d.extends) visitDesc(d.extends);
       Object.values(d.fields).forEach(visitType);
+      Object.values(d.statics).forEach(visitMethod);
     }
     if (d.kind === "topic") Object.values(d.payload).forEach(visitType);
     out.push(d);

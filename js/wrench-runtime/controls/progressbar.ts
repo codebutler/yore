@@ -29,7 +29,6 @@ export const progressbar: ControlType = {
     { name: "Click", params: [], description: "The user clicked the bar." },
     ...MOUSE_EVENTS,
   ],
-  visual: true,
   defaultProps: (name) => ({ ...commonDefaults(name), value: 50, min: 0, max: 100 }),
   build: (_mode, props) => {
     const widget = new Progress(0, 1).chunky().fill().m(0);

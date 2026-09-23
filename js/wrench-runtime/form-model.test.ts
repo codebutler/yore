@@ -11,8 +11,7 @@ import {
   deleteControls,
   moveControls,
   nextName,
-  documentFromRead,
-  parseForm,
+  parseFormRecord,
   pathLabel,
   renameControl,
   resizeControl,
@@ -31,7 +30,6 @@ import {
   setDesignFlag,
   type OutlineEntry,
   absoluteRect,
-  adoptIntoFrames,
   parentOf,
   reparentControls,
   withDescendants,
@@ -41,6 +39,11 @@ import {
   setHandler,
 } from "./form-model.ts";
 import { CONTROL_TYPES, controlType } from "./controls/registry.ts";
+
+/** One form record's text back into a form (a project's `forms` entry). */
+function parseForm(text: string): FormDoc {
+  return parseFormRecord(JSON.parse(text) as Record<string, unknown>);
+}
 
 function twoControls(): FormDoc {
   const a = addControl(blankForm(), "button", { rect: { x: 40, y: 60 }, id: "c_a" });
@@ -56,7 +59,7 @@ describe("blankForm / parse / serialize", () => {
     const doc = blankForm();
     expect(doc.form).toEqual({
       name: "Form1",
-      caption: "Form1",
+      text: "Form1",
       width: 480,
       height: 320,
       borderStyle: "sizable",
@@ -74,22 +77,6 @@ describe("blankForm / parse / serialize", () => {
     expect(doc.code).toBe("class Form1 is Form {\n}\n");
   });
 
-  test("an empty body parses to the blank form (the manifest's defaultRecord starts empty)", () => {
-    expect(parseForm("")).toEqual(blankForm());
-    expect(parseForm("  \n")).toEqual(blankForm());
-  });
-
-  test("a failed read is not a blank project", () => {
-    const failed = documentFromRead({ ok: false, error: new Error("disk gone") });
-    expect(failed.ok).toBe(false);
-    if (!failed.ok) expect(failed.message).toBe("disk gone");
-    const empty = documentFromRead({ ok: true, text: "" });
-    expect(empty.ok).toBe(true);
-    if (empty.ok) expect(empty.doc).toEqual(blankForm());
-    const garbage = documentFromRead({ ok: true, text: "{" });
-    expect(garbage.ok).toBe(false);
-  });
-
   test("serialize → parse round-trips byte-identically", () => {
     const doc = twoControls();
     const text = serializeForm(doc);
@@ -101,7 +88,7 @@ describe("blankForm / parse / serialize", () => {
     const text = serializeForm(twoControls());
     expect(text.endsWith("}\n")).toBe(true);
     const keys = Object.keys(JSON.parse(text));
-    expect(keys).toEqual(["version", "form", "controls", "menus", "code"]);
+    expect(keys).toEqual(["form", "controls", "menus", "code"]);
     const control = JSON.parse(text).controls[0];
     expect(Object.keys(control)).toEqual([
       "id",
@@ -115,7 +102,7 @@ describe("blankForm / parse / serialize", () => {
       "props",
     ]);
     expect(Object.keys(control.props)).toEqual([
-      "caption",
+      "text",
       "enabled",
       "visible",
       "toolTip",
@@ -137,9 +124,9 @@ describe("blankForm / parse / serialize", () => {
 
   test("props serialize in a fixed order regardless of insertion order", () => {
     const doc = twoControls();
-    const reordered = setProp(setProp(doc, "c_a", "visible", false), "c_a", "caption", "Go");
+    const reordered = setProp(setProp(doc, "c_a", "visible", false), "c_a", "text", "Go");
     expect(Object.keys(JSON.parse(serializeForm(reordered)).controls[0].props).slice(0, 3)).toEqual(
-      ["caption", "enabled", "visible"],
+      ["text", "enabled", "visible"],
     );
   });
 
@@ -149,22 +136,15 @@ describe("blankForm / parse / serialize", () => {
     expect(() => parseForm(text)).toThrow(/Unknown control type "gizmo"/);
   });
 
-  test("bad JSON, non-objects, and foreign versions are rejected", () => {
-    expect(() => parseForm("{nope")).toThrow(/Not a Wrench project/);
-    expect(() => parseForm("[1]")).toThrow(/not an object/);
-    expect(() => parseForm('{"version": 3, "form": {}}')).toThrow(/version 3/);
-    expect(() => parseForm('{"version": 1, "form": {"name": "form1"}}')).toThrow(
-      /not a valid name/,
-    );
-    expect(() => parseForm('{"version": 1, "form": {}, "controls": {}}')).toThrow(
-      /must be an array/,
-    );
+  test("bad names and shapes are rejected", () => {
+    expect(() => parseForm('{"controls": []}')).toThrow(/form must be an object/);
+    expect(() => parseForm('{"form": {"name": "form1"}}')).toThrow(/not a valid name/);
+    expect(() => parseForm('{"form": {}, "controls": {}}')).toThrow(/must be an array/);
   });
 
   test("missing optional fields take defaults; unknown props survive", () => {
     const doc = parseForm(
       JSON.stringify({
-        version: 1,
         form: { width: 300, height: 200 },
         controls: [
           {
@@ -186,7 +166,7 @@ describe("blankForm / parse / serialize", () => {
     expect(doc.code).toBe("class Form1 is Form {\n}\n");
     expect(doc.controls[0]?.tabIndex).toBe(0);
     expect(doc.controls[0]?.props).toMatchObject({
-      caption: "Go",
+      text: "Go",
       enabled: true,
       visible: true,
       fontSize: 14,
@@ -197,7 +177,6 @@ describe("blankForm / parse / serialize", () => {
 
   test("duplicate control ids are rejected; form size floors at FORM_MIN", () => {
     const dup = JSON.stringify({
-      version: 1,
       form: {},
       controls: [
         { id: "x", type: "button", name: "A", x: 0, y: 0, width: 50, height: 25 },
@@ -205,36 +184,24 @@ describe("blankForm / parse / serialize", () => {
       ],
     });
     expect(() => parseForm(dup)).toThrow(/Duplicate control id/);
-    const tiny = parseForm(JSON.stringify({ version: 1, form: { width: 1, height: 1 } }));
+    const tiny = parseForm(JSON.stringify({ form: { width: 1, height: 1 } }));
     expect(tiny.form.width).toBe(FORM_MIN.width);
     expect(tiny.form.height).toBe(FORM_MIN.height);
-    const foreign = parseForm(
-      JSON.stringify({ version: 1, form: { backColor: "red" }, controls: [] }),
-    );
+    const foreign = parseForm(JSON.stringify({ form: { backColor: "red" }, controls: [] }));
     expect(foreign.form.backColor).toBeNull();
-    const painted = parseForm(
-      JSON.stringify({ version: 1, form: { backColor: "#112233" }, controls: [] }),
-    );
+    const painted = parseForm(JSON.stringify({ form: { backColor: "#112233" }, controls: [] }));
     expect(painted.form.backColor).toBe("#112233");
   });
 
-  test("a pre-BorderStyle file's resizable flag becomes the border; bad styles fall back", () => {
-    const load = (form: object) => parseForm(JSON.stringify({ version: 1, form })).form;
-    expect(load({ resizable: false }).borderStyle).toBe("fixed");
-    expect(load({ resizable: true }).borderStyle).toBe("sizable");
-    expect(load({ borderStyle: "dialog", resizable: true }).borderStyle).toBe("dialog");
+  test("a bad border style falls back to sizable; the buttons default on", () => {
+    const load = (form: object) => parseForm(JSON.stringify({ form })).form;
+    expect(load({ borderStyle: "dialog" }).borderStyle).toBe("dialog");
     expect(load({ borderStyle: "wobbly" }).borderStyle).toBe("sizable");
     expect(load({ controlBox: false, maxButton: false })).toMatchObject({
       controlBox: false,
       minButton: true,
       maxButton: false,
     });
-    const saved = JSON.parse(
-      serializeForm(parseForm(JSON.stringify({ version: 1, form: { resizable: false } }))),
-    );
-    expect(saved.version).toBe(2);
-    expect(saved.form.resizable).toBeUndefined();
-    expect(saved.form.borderStyle).toBe("fixed");
   });
 });
 
@@ -270,7 +237,7 @@ describe("edit operations", () => {
     const { doc, control } = addControl(blankForm(), "button", { rect: { x: 40, y: 60 } });
     expect(control.name).toBe("Button1");
     expect(control).toMatchObject({ x: 40, y: 60, width: 100, height: 30, tabIndex: 0 });
-    expect(control.props).toMatchObject({ caption: "Button1", enabled: true, visible: true });
+    expect(control.props).toMatchObject({ text: "Button1", enabled: true, visible: true });
     expect(doc.controls).toEqual([control]);
     expect(controlType("button").defaultSize).toEqual({ width: 100, height: 30 });
   });
@@ -312,12 +279,12 @@ describe("edit operations", () => {
 
   test("setProp / setCode / setFormProp are identity-preserving no-ops when unchanged", () => {
     const doc = twoControls();
-    expect(setProp(doc, "c_a", "caption", "Button1")).toBe(doc);
-    expect(setProp(doc, "c_a", "caption", "Go").controls[0]?.props.caption).toBe("Go");
+    expect(setProp(doc, "c_a", "text", "Button1")).toBe(doc);
+    expect(setProp(doc, "c_a", "text", "Go").controls[0]?.props.text).toBe("Go");
     expect(setCode(doc, doc.code)).toBe(doc);
     expect(setCode(doc, "x").code).toBe("x");
-    expect(setFormProp(doc, "caption", "Form1")).toBe(doc);
-    expect(setFormProp(doc, "caption", "Hello").form.caption).toBe("Hello");
+    expect(setFormProp(doc, "text", "Form1")).toBe(doc);
+    expect(setFormProp(doc, "text", "Hello").form.text).toBe("Hello");
   });
 
   test("shrinking the form floors at FORM_MIN and pulls controls back inside", () => {
@@ -353,12 +320,10 @@ describe("z-order, rects, lock", () => {
     expect(applyRects(doc, [{ ...doc.controls[0]! }])).toBe(doc);
   });
 
-  test("locked round-trips and old files load unlocked", () => {
+  test("locked round-trips; a record without it is unlocked", () => {
     const doc = setFormProp(blankForm(), "locked", true);
     expect(parseForm(serializeForm(doc)).form.locked).toBe(true);
-    const old = serializeForm(blankForm()).replace(',\n    "locked": false', "");
-    expect(old).not.toContain("locked");
-    expect(parseForm(old).form.locked).toBe(false);
+    expect(parseForm('{"form": {}}').form.locked).toBe(false);
   });
 });
 
@@ -381,14 +346,12 @@ describe("F3 controls", () => {
       "VSlider1",
       "Image1",
       "Progress1",
-      "Timer1",
       "Dir1",
       "File1",
       "Shape1",
       "Line1",
       "Row1",
       "Column1",
-      "CommonDialog1",
     ]);
     for (const c of doc.controls) {
       const kind = controlType(c.type);
@@ -447,14 +410,12 @@ describe("presentation", () => {
       "vslider",
       "image",
       "progressbar",
-      "timer",
       "dirlist",
       "filelist",
       "shape",
       "line",
       "row",
       "column",
-      "commondialog",
     ]);
     // The default (double-click) event is VB6's for each control.
     const defaults: Record<string, string | undefined> = {
@@ -462,8 +423,6 @@ describe("presentation", () => {
       combobox: "Change",
       hslider: "Change",
       vslider: "Change",
-      timer: "Timer",
-      commondialog: undefined,
       dirlist: "Change",
       shape: undefined,
       line: undefined,
@@ -483,7 +442,7 @@ describe("F5 names and tab order", () => {
     const doc = addControl(blankForm(), "button", { rect: { x: 0, y: 0 } }).doc;
     const id = doc.controls[0]!.id;
     expect(() => renameControl(doc, id, "Mail", new Set(["Mail"]))).toThrow("scripting class");
-    expect(() => renameControl(doc, id, "Keys")).toThrow("already a name");
+    expect(() => renameControl(doc, id, "KeyEvent")).toThrow("already a name");
     expect(renameControl(doc, id, "Mailer", new Set(["Mail"])).controls[0]!.name).toBe("Mailer");
   });
 
@@ -661,31 +620,6 @@ describe("containers (F8)", () => {
     bad.controls[1].parent = "c_b"; // a Button is not a container
     expect(parseForm(JSON.stringify(bad)).controls[1]!.parent).toBeUndefined();
   });
-
-  test("an old file adopts the controls drawn over a GroupBox", () => {
-    let doc = addControl(blankForm(), "groupbox", {
-      rect: { x: 100, y: 50, width: 200, height: 150 },
-      id: "g",
-    }).doc;
-    doc = addControl(doc, "radio", {
-      rect: { x: 110, y: 70, width: 100, height: 24 },
-      id: "in",
-    }).doc;
-    doc = addControl(doc, "radio", {
-      rect: { x: 10, y: 10, width: 100, height: 24 },
-      id: "out",
-    }).doc;
-    // Straddling the edge: not adopted.
-    doc = addControl(doc, "label", {
-      rect: { x: 250, y: 60, width: 100, height: 20 },
-      id: "edge",
-    }).doc;
-    const adopted = adoptIntoFrames(doc);
-    expect(controlById(adopted, "in")).toMatchObject({ parent: "g", x: 10, y: 20 });
-    expect(controlById(adopted, "out")!.parent).toBeUndefined();
-    expect(controlById(adopted, "edge")!.parent).toBeUndefined();
-    expect(adoptIntoFrames(adopted)).toBe(adopted);
-  });
 });
 
 test("a RadioButton dropped into a set that has a choice lets go of its own", () => {
@@ -750,7 +684,7 @@ describe("shared handlers", () => {
     let doc = blankForm();
     doc = addControl(doc, "button", { rect: { x: 0, y: 0 }, id: "b1" }).doc;
     doc = addControl(doc, "label", { rect: { x: 100, y: 0 }, id: "l1" }).doc;
-    return addControl(doc, "timer", { rect: { x: 200, y: 0 }, id: "t1" }).doc;
+    return addControl(doc, "line", { rect: { x: 200, y: 0 }, id: "t1" }).doc;
   }
 
   test("controls of different types share one handler; the default is <Name>_<Event>", () => {
@@ -763,7 +697,7 @@ describe("shared handlers", () => {
       method: "digitClick",
       shared: true,
     });
-    // A Timer has no Click: left alone.
+    // A Line has no Click: left alone.
     expect(controlById(doc, "t1")!.handlers).toBeUndefined();
     expect(handlerOf(controlById(doc, "b1")!, "GotFocus")).toEqual({
       method: "Button1_GotFocus",

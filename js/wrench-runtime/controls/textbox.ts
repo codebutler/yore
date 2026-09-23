@@ -5,6 +5,7 @@
 import { Box, Input, TextArea, foregroundColor, inputColor } from "../../../sdk/gui/toolkit.ts";
 import { appearance } from "./appearance.ts";
 import { controlInstance } from "./instance.ts";
+import { applyTextKey, textKeyDefault } from "./text-keys.ts";
 import {
   COMMON_PROPS,
   INPUT_EVENTS,
@@ -47,14 +48,13 @@ export const textbox: ControlType = {
     {
       name: "Change",
       params: [],
-      description: "The text changed (typed by the user, or set in code).",
+      description:
+        "The user changed the text (typing, pasting, cutting). Setting text from code raises nothing.",
     },
     { name: "Click", params: [], description: "The user clicked in the box." },
     { name: "DblClick", params: [], description: "The user double-clicked in the box." },
     ...INPUT_EVENTS,
   ],
-  firesOnSet: [{ prop: "text", event: "Change" }],
-  visual: true,
   defaultProps: (name) => ({
     ...commonDefaults(name),
     text: name,
@@ -70,6 +70,8 @@ export const textbox: ControlType = {
     let multiline: boolean | null = null;
     let look: ((values: Readonly<Record<string, PropValue>>) => void) | null = null;
     let fire: ((event: string, changes?: Record<string, PropValue>) => void) | null = null;
+    /** What a replayed key must respect (the field enforces it for typing). */
+    const live = { locked: false, maxLength: 0 };
     const build = (lines: boolean) => {
       field?.dispose();
       const next: Input | TextArea = lines
@@ -93,6 +95,8 @@ export const textbox: ControlType = {
         const input = field!;
         const align = values.alignment;
         const max = Number(values.maxLength);
+        live.locked = values.locked === true;
+        live.maxLength = max > 0 ? max : 0;
         input
           .value(String(values.text ?? ""))
           .textAlign(align === "center" || align === "right" ? align : "left")
@@ -104,7 +108,24 @@ export const textbox: ControlType = {
       },
       (emit) => {
         fire = (event, changes) => emit(event, [], changes);
-        return { focusTarget: () => field };
+        return {
+          focusTarget: () => field,
+          keyDefault: (sample) => textKeyDefault(sample, multiline === true),
+          applyKey: (sample) => {
+            const input = field;
+            if (!input || live.locked) return;
+            const was = input.getValue();
+            const edit = applyTextKey(sample.key, was, input.getSelection());
+            if (!edit) return;
+            if (
+              live.maxLength > 0 &&
+              edit.value.length > live.maxLength &&
+              edit.value.length > was.length
+            )
+              return;
+            input.editValue(edit.value, edit.caret);
+          },
+        };
       },
     );
   },

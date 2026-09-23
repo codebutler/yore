@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 5,
   "project": {
     "name": "Address Book",
     "description": "A list form and a detail form; contacts saved in Documents.",
@@ -10,7 +10,7 @@
       "id": "f_book",
       "form": {
         "name": "Book",
-        "caption": "Address Book",
+        "text": "Address Book",
         "width": 380,
         "height": 300,
         "borderStyle": "fixed",
@@ -21,7 +21,8 @@
         "locked": false,
         "startPosition": "center",
         "left": 0,
-        "top": 0
+        "top": 0,
+        "allowDrop": false
       },
       "controls": [
         {
@@ -38,6 +39,7 @@
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -45,8 +47,9 @@
             "fontBold": false,
             "fontItalic": false,
             "fontUnderline": false,
-            "list": "",
-            "listIndex": -1,
+            "allowDrop": false,
+            "draggable": false,
+            "items": "",
             "sorted": false
           }
         },
@@ -60,11 +63,12 @@
           "height": 30,
           "tabIndex": 1,
           "props": {
-            "caption": "&Add…",
+            "text": "&Add…",
             "enabled": true,
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -72,8 +76,10 @@
             "fontBold": false,
             "fontItalic": false,
             "fontUnderline": false,
+            "allowDrop": false,
             "cancel": false,
-            "default": true
+            "default": true,
+            "draggable": false
           }
         },
         {
@@ -86,11 +92,12 @@
           "height": 30,
           "tabIndex": 2,
           "props": {
-            "caption": "&Edit…",
+            "text": "&Edit…",
             "enabled": true,
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -98,8 +105,10 @@
             "fontBold": false,
             "fontItalic": false,
             "fontUnderline": false,
+            "allowDrop": false,
             "cancel": false,
-            "default": false
+            "default": false,
+            "draggable": false
           }
         },
         {
@@ -112,11 +121,12 @@
           "height": 30,
           "tabIndex": 3,
           "props": {
-            "caption": "&Delete",
+            "text": "&Delete",
             "enabled": true,
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -124,8 +134,10 @@
             "fontBold": false,
             "fontItalic": false,
             "fontUnderline": false,
+            "allowDrop": false,
             "cancel": false,
-            "default": false
+            "default": false,
+            "draggable": false
           }
         },
         {
@@ -138,11 +150,12 @@
           "height": 30,
           "tabIndex": 4,
           "props": {
-            "caption": "",
+            "text": "",
             "enabled": true,
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -151,18 +164,20 @@
             "fontItalic": false,
             "fontUnderline": false,
             "alignment": "left",
+            "allowDrop": false,
+            "draggable": false,
             "useMnemonic": true
           }
         }
       ],
       "menus": [],
-      "code": "class Book is Form {\n  Form_Load() {\n    Contacts.load()\n    refresh_()\n  }\n\n  // The list shows every contact's name, in the module's order.\n  refresh_() {\n    Names.clear()\n    for (contact in Contacts.all) Names.addItem(contact[\"name\"])\n    var count = Contacts.all.count\n    Status.caption = count == 1 ? \"1 contact\" : \"%(count) contacts\"\n  }\n\n  AddButton_Click() {\n    var card = Forms.Card\n    card.open({\"name\": \"\", \"phone\": \"\", \"email\": \"\"}, \"New Contact\")\n    // Modal: the next line runs once the card is hidden.\n    card.show(true)\n    if (!card.ok) return\n    Contacts.add(card.contact)\n    refresh_()\n  }\n\n  EditButton_Click() {\n    var index = Names.listIndex\n    if (index < 0) {\n      MsgBox.show(\"Pick a contact to edit.\", \"Address Book\")\n      return\n    }\n    var card = Forms.Card\n    card.open(Contacts.all[index], \"Edit Contact\")\n    card.show(true)\n    if (!card.ok) return\n    Contacts.replace(index, card.contact)\n    refresh_()\n  }\n\n  Names_DblClick() { this.EditButton_Click() }\n\n  DeleteButton_Click() {\n    var index = Names.listIndex\n    if (index < 0) return\n    var name = Contacts.all[index][\"name\"]\n    var answer = MsgBox.show(\"Delete %(name)?\", \"Address Book\", MsgBox.yesNo, MsgBox.question)\n    if (answer != MsgBox.yes) return\n    Contacts.removeAt(index)\n    refresh_()\n  }\n}\n"
+      "code": "class Book is Form {\n  Form_Load() {\n    Contacts.load()\n    refresh_()\n  }\n\n  // The list shows every contact's name, in the module's order.\n  refresh_() {\n    Names.items = Contacts.all.map {|contact| contact[\"name\"] }\n    var count = Contacts.all.count\n    Status.text = count == 1 ? \"1 contact\" : \"%(count) contacts\"\n  }\n\n  // The card is a dialog: showDialog waits for it and returns what it\n  // passed to close(result) — the contact, or null for Cancel.\n  AddButton_Click() {\n    var blank = {\"name\": \"\", \"phone\": \"\", \"email\": \"\"}\n    var contact = Forms.Card.showDialog({\"contact\": blank, \"title\": \"New Contact\"})\n    if (contact == null) return\n    Contacts.add(contact)\n    refresh_()\n  }\n\n  EditButton_Click() {\n    var index = Names.selectedIndex\n    if (index == null) {\n      Dialog.alert(\"Pick a contact to edit.\", {\"title\": \"Address Book\"})\n      return\n    }\n    var contact = Forms.Card.showDialog({\"contact\": Contacts.all[index], \"title\": \"Edit Contact\"})\n    if (contact == null) return\n    Contacts.replace(index, contact)\n    refresh_()\n  }\n\n  Names_DblClick() { this.EditButton_Click() }\n\n  DeleteButton_Click() {\n    var index = Names.selectedIndex\n    if (index == null) return\n    var name = Contacts.all[index][\"name\"]\n    var answer = Dialog.show(\"Delete %(name)?\", {\n      \"title\": \"Address Book\",\n      \"buttons\": [\"Delete\", \"Cancel\"],\n      \"icon\": \"question\"\n    })\n    if (answer != \"Delete\") return\n    Contacts.removeAt(index)\n    refresh_()\n  }\n}\n"
     },
     {
       "id": "f_card",
       "form": {
         "name": "Card",
-        "caption": "Contact",
+        "text": "Contact",
         "width": 330,
         "height": 190,
         "borderStyle": "dialog",
@@ -173,7 +188,8 @@
         "locked": false,
         "startPosition": "center",
         "left": 0,
-        "top": 0
+        "top": 0,
+        "allowDrop": false
       },
       "controls": [
         {
@@ -186,11 +202,12 @@
           "height": 26,
           "tabIndex": 0,
           "props": {
-            "caption": "&Name:",
+            "text": "&Name:",
             "enabled": true,
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -199,6 +216,8 @@
             "fontItalic": false,
             "fontUnderline": false,
             "alignment": "left",
+            "allowDrop": false,
+            "draggable": false,
             "useMnemonic": true
           }
         },
@@ -217,6 +236,7 @@
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -225,6 +245,8 @@
             "fontItalic": false,
             "fontUnderline": false,
             "alignment": "left",
+            "allowDrop": false,
+            "draggable": false,
             "locked": false,
             "maxLength": 0,
             "multiline": false,
@@ -241,11 +263,12 @@
           "height": 26,
           "tabIndex": 2,
           "props": {
-            "caption": "&Phone:",
+            "text": "&Phone:",
             "enabled": true,
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -254,6 +277,8 @@
             "fontItalic": false,
             "fontUnderline": false,
             "alignment": "left",
+            "allowDrop": false,
+            "draggable": false,
             "useMnemonic": true
           }
         },
@@ -272,6 +297,7 @@
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -280,6 +306,8 @@
             "fontItalic": false,
             "fontUnderline": false,
             "alignment": "left",
+            "allowDrop": false,
+            "draggable": false,
             "locked": false,
             "maxLength": 0,
             "multiline": false,
@@ -296,11 +324,12 @@
           "height": 26,
           "tabIndex": 4,
           "props": {
-            "caption": "E&mail:",
+            "text": "E&mail:",
             "enabled": true,
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -309,6 +338,8 @@
             "fontItalic": false,
             "fontUnderline": false,
             "alignment": "left",
+            "allowDrop": false,
+            "draggable": false,
             "useMnemonic": true
           }
         },
@@ -327,6 +358,7 @@
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -335,6 +367,8 @@
             "fontItalic": false,
             "fontUnderline": false,
             "alignment": "left",
+            "allowDrop": false,
+            "draggable": false,
             "locked": false,
             "maxLength": 0,
             "multiline": false,
@@ -351,11 +385,12 @@
           "height": 30,
           "tabIndex": 6,
           "props": {
-            "caption": "OK",
+            "text": "OK",
             "enabled": true,
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -363,8 +398,10 @@
             "fontBold": false,
             "fontItalic": false,
             "fontUnderline": false,
+            "allowDrop": false,
             "cancel": false,
-            "default": true
+            "default": true,
+            "draggable": false
           }
         },
         {
@@ -377,11 +414,12 @@
           "height": 30,
           "tabIndex": 7,
           "props": {
-            "caption": "Cancel",
+            "text": "Cancel",
             "enabled": true,
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -389,13 +427,15 @@
             "fontBold": false,
             "fontItalic": false,
             "fontUnderline": false,
+            "allowDrop": false,
             "cancel": true,
-            "default": false
+            "default": false,
+            "draggable": false
           }
         }
       ],
       "menus": [],
-      "code": "class Card is Form {\n  // Book fills the card in before showing it, and reads it back after.\n  open(contact, title) {\n    this.caption = title\n    NameText.text = contact[\"name\"]\n    PhoneText.text = contact[\"phone\"]\n    EmailText.text = contact[\"email\"]\n    _ok = false\n  }\n\n  ok { _ok }\n\n  contact {\n    return {\n      \"name\": NameText.text.trim(),\n      \"phone\": PhoneText.text.trim(),\n      \"email\": EmailText.text.trim()\n    }\n  }\n\n  OkButton_Click() {\n    if (NameText.text.trim() == \"\") {\n      MsgBox.show(\"A contact needs a name.\", \"Address Book\", MsgBox.ok, MsgBox.warning)\n      NameText.setFocus()\n      return\n    }\n    _ok = true\n    this.hide()\n  }\n\n  CancelButton_Click() {\n    _ok = false\n    this.hide()\n  }\n}\n"
+      "code": "class Card is Form {\n  // showDialog(arg) hands the card what to show; close(result) hands the\n  // edited contact back (close() alone is Cancel: null).\n  Form_Load(arg) {\n    this.text = arg[\"title\"]\n    NameText.text = arg[\"contact\"][\"name\"]\n    PhoneText.text = arg[\"contact\"][\"phone\"]\n    EmailText.text = arg[\"contact\"][\"email\"]\n  }\n\n  OkButton_Click() {\n    if (NameText.text.trim() == \"\") {\n      Dialog.show(\"A contact needs a name.\", {\"title\": \"Address Book\", \"icon\": \"warning\"})\n      NameText.setFocus()\n      return\n    }\n    close({\n      \"name\": NameText.text.trim(),\n      \"phone\": PhoneText.text.trim(),\n      \"email\": EmailText.text.trim()\n    })\n  }\n\n  CancelButton_Click() { close() }\n}\n"
     }
   ],
   "modules": [

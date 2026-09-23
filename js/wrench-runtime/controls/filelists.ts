@@ -17,7 +17,6 @@ import { controlInstance, dimmed } from "./instance.ts";
 import {
   COMMON_PROPS,
   INPUT_EVENTS,
-  numberSpec,
   commonDefaults,
   type ControlType,
   type PropSpec,
@@ -58,42 +57,24 @@ export const filelist: ControlType = {
       kind: "text",
       description: "Which files to list: wildcards separated by ; (*.txt;*.md). *.* lists all.",
     },
-    numberSpec(
-      "listIndex",
-      "ListIndex",
-      "Which file is selected, counting from 0; -1 selects none.",
-      {
-        min: -1,
-      },
-    ),
-    {
-      key: "fileName",
-      label: "FileName",
-      kind: "text",
-      description: "The selected file's name. Setting it selects that file.",
-    },
   ],
   events: [
-    { name: "Click", params: [], description: "A file was selected (by the user or by code)." },
+    { name: "Click", params: [], description: "The user selected a file." },
     { name: "DblClick", params: [], description: "The user double-clicked a file." },
-    { name: "PathChange", params: [], description: "Path changed." },
     ...INPUT_EVENTS,
   ],
+  list: "files",
   methods: [
-    { name: "listCount", params: [], getter: true, description: "How many files are listed." },
-    { name: "item", params: ["index"], description: "The name of the file at index (from 0)." },
+    {
+      name: "reload",
+      params: [],
+      description: "Reads the folder again (files added or removed since show up).",
+    },
   ],
-  firesOnSet: [
-    { prop: "path", event: "PathChange" },
-    { prop: "listIndex", event: "Click" },
-  ],
-  visual: true,
   defaultProps: (name) => ({
     ...commonDefaults(name),
     path: "/Home/Documents",
     pattern: "*.*",
-    listIndex: -1,
-    fileName: "",
   }),
   build: (mode, props) => {
     const items = signal<readonly SelectListItem[]>([]);
@@ -106,11 +87,11 @@ export const filelist: ControlType = {
       onChange: (id) => {
         if (mode !== "run") return;
         current.set(id);
-        fire?.("Click", { listIndex: Number(id), fileName: rows[Number(id)] ?? "" });
+        fire?.("Click", { selectedIndex: Number(id) });
       },
       onDblClick: (id) => {
         if (mode !== "run") return;
-        fire?.("DblClick", { listIndex: Number(id), fileName: rows[Number(id)] ?? "" });
+        fire?.("DblClick", { selectedIndex: Number(id) });
       },
     })
       .fill()
@@ -120,13 +101,11 @@ export const filelist: ControlType = {
     const look = appearance(widget, { foreground: foregroundColor(), background: inputColor() });
     let shown = "";
     let generation = 0;
-    let wanted: { index: number; name: string } = { index: -1, name: "" };
+    let wanted: number | null = null;
     const select = () => {
-      // FileName wins over ListIndex when it names a listed file.
-      const byName = wanted.name ? rows.indexOf(wanted.name) : -1;
-      const index = byName >= 0 ? byName : wanted.index < rows.length ? wanted.index : -1;
-      current.set(index >= 0 ? String(index) : null);
-      write?.({ listIndex: index, fileName: index >= 0 ? rows[index]! : "" });
+      const index = wanted !== null && wanted < rows.length ? wanted : null;
+      current.set(index !== null ? String(index) : null);
+      write?.({ selectedIndex: index });
     };
     const load = (path: string, pattern: string) => {
       const key = `${path}\n${pattern}`;
@@ -144,10 +123,7 @@ export const filelist: ControlType = {
       widget,
       props,
       (values) => {
-        wanted = {
-          index: Number(values.listIndex ?? -1),
-          name: typeof values.fileName === "string" ? values.fileName : "",
-        };
+        wanted = typeof values.selectedIndex === "number" ? values.selectedIndex : null;
         const path = String(values.path ?? "/");
         const pattern = String(values.pattern ?? "*.*");
         if (`${path}\n${pattern}` === shown) select();
@@ -161,19 +137,29 @@ export const filelist: ControlType = {
         write = record;
         return {
           call: (name, args, values) => {
-            if (name === "refresh") {
+            if (name === "reload") {
               shown = "";
               load(String(values.path ?? "/"), String(values.pattern ?? "*.*"));
               return {};
             }
-            if (name === "listCount") return { result: rows.length };
-            if (name === "item") {
-              const i = Number(args[0]);
-              if (!Number.isInteger(i) || i < 0 || i >= rows.length)
-                throw new Error(`item: index ${String(args[0])} is not in the list.`);
-              return { result: rows[i]! };
+            // The files are the folder's: code reads them and the selection.
+            const index = typeof values.selectedIndex === "number" ? values.selectedIndex : null;
+            if (name === "items.all") return { result: [...rows] };
+            if (name === "selectedIndex") return { result: index };
+            if (name === "selected") return { result: index === null ? null : rows[index]! };
+            if (name === "selectedIndex=" || name === "selected=") {
+              const at =
+                args[0] === null
+                  ? null
+                  : name === "selected="
+                    ? rows.indexOf(String(args[0]))
+                    : Number(args[0]);
+              if (at !== null && !(Number.isInteger(at) && at >= 0 && at < rows.length))
+                throw new Error(`${name.slice(0, -1)}: ${String(args[0])} is not a listed file.`);
+              current.set(at === null ? null : String(at));
+              return { changes: { selectedIndex: at } };
             }
-            throw new Error(`FileList has no method ${name}.`);
+            throw new Error(`FileList has no ${name}.`);
           },
         };
       },
@@ -194,8 +180,6 @@ export const dirlist: ControlType = {
     { name: "Click", params: [], description: "The user selected a folder." },
     ...INPUT_EVENTS,
   ],
-  firesOnSet: [{ prop: "path", event: "Change" }],
-  visual: true,
   defaultProps: (name) => ({ ...commonDefaults(name), path: "/Home" }),
   build: (mode, props) => {
     const items = signal<readonly SelectListItem[]>([]);

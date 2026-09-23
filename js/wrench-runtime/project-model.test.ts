@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { addControl, blankForm, serializeForm, setCode, setHandler } from "./form-model.ts";
+import { addControl, setHandler } from "./form-model.ts";
 import {
+  PROJECT_VERSION,
   STARTUP_MAIN,
+  WRONG_VERSION,
   addForm,
   addModule,
   blankProject,
@@ -35,7 +37,7 @@ function twoForms(): ProjectDoc {
 describe("blank project / parse / serialize", () => {
   test("a blank project is one Form1, the startup form", () => {
     const p = blankProject();
-    expect(p.version).toBe(4);
+    expect(p.version).toBe(PROJECT_VERSION);
     expect(p.forms.map((f) => f.doc.form.name)).toEqual(["Form1"]);
     expect(p.project.startup).toBe("f_1");
     expect(p.modules).toEqual([]);
@@ -53,36 +55,16 @@ describe("blank project / parse / serialize", () => {
     expect(Object.keys(json.modules[0])).toEqual(["id", "name", "code"]);
   });
 
-  test("version 2 (one form) migrates to a one-form project", () => {
-    const form = setCode(
-      addControl(blankForm(), "label", { rect: { x: 0, y: 0 }, id: "c_l" }).doc,
-      'class Form1 is Form {\n  Form_Load() { Label1.caption = "hi" }\n}\n',
-    );
-    const p = parseProject(serializeForm(form));
-    expect(p.version).toBe(4);
-    expect(p.forms).toHaveLength(1);
-    expect(p.forms[0]!.doc.controls.map((c) => c.id)).toEqual(["c_l"]);
-    expect(p.forms[0]!.doc.code).toContain("Form_Load");
-    expect(p.project.startup).toBe(p.forms[0]!.id);
-    // A version-2 file carried no start position: it opens centred, as F4 ran it.
-    expect(p.forms[0]!.doc.form.startPosition).toBe("center");
-    // Saved again, it is a version-4 project.
-    expect(JSON.parse(serializeProject(p)).version).toBe(4);
-  });
-
-  test("version 1 migrates too", () => {
-    const p = parseProject(
-      JSON.stringify({ version: 1, form: { name: "Main1", resizable: false } }),
-    );
-    expect(p.forms[0]!.doc.form.name).toBe("Main1");
-    expect(p.forms[0]!.doc.form.borderStyle).toBe("fixed");
+  test("a file of any other version is refused, never upgraded", () => {
+    for (const version of [1, 2, 3, PROJECT_VERSION + 1, "4", undefined])
+      expect(() => parseProject(JSON.stringify({ version, forms: [] }))).toThrow(WRONG_VERSION);
   });
 
   test("readable errors", () => {
     expect(() => parseProject("{nope")).toThrow(/Not a Wrench project/);
-    expect(() => parseProject('{"version": 5}')).toThrow(/version 5/);
-    expect(() => parseProject('{"version": 3, "forms": {}}')).toThrow(/forms must be an array/);
-    expect(() => parseProject('{"version": 3, "forms": [{"id": "f_1", "form": 1}]}')).toThrow(
+    const v = PROJECT_VERSION;
+    expect(() => parseProject(`{"version": ${v}, "forms": {}}`)).toThrow(/forms must be an array/);
+    expect(() => parseProject(`{"version": ${v}, "forms": [{"id": "f_1", "form": 1}]}`)).toThrow(
       /forms\[0\]\.form must be an object/,
     );
     const p = twoForms();
@@ -149,7 +131,7 @@ describe("forms and modules", () => {
     expect(renamed.modules[0]!.code).toBe("class Store {\n}\n");
     expect(validateModuleName(p, "m_1", "Button1")).toMatch(/a control on Form1/);
     expect(validateModuleName(p, "m_1", "Form2")).toMatch(/the form Form2/);
-    expect(validateModuleName(p, "m_1", "MsgBox")).toMatch(/already a name in Wren/);
+    expect(validateModuleName(p, "m_1", "Dialog")).toMatch(/already a name in Wren/);
     expect(validateModuleName(p, "m_1", "store")).toMatch(/capital letter/);
     expect(validateModuleName(p, "m_1", "Mail", new Set(["Mail"]))).toMatch(/scripting class/);
     expect(() => renameModule(p, "m_1", "Form1")).toThrow(/the form Form1/);
@@ -203,52 +185,6 @@ describe("one compile for the project", () => {
     // Past the end (an unterminated string): the last unit's last line.
     expect(locateLine(units, 99)).toEqual({ unit: units[2]!, line: 2 });
     expect(locateLine(units, 0)).toBeNull();
-  });
-});
-
-describe("version 4: containers", () => {
-  const v3 = JSON.stringify({
-    version: 3,
-    project: { name: "", description: "", startup: "f_1" },
-    forms: [
-      {
-        id: "f_1",
-        form: { name: "Form1", caption: "Form1", width: 480, height: 320 },
-        controls: [
-          {
-            id: "g",
-            type: "groupbox",
-            name: "Group1",
-            x: 20,
-            y: 20,
-            width: 200,
-            height: 120,
-            props: {},
-          },
-          {
-            id: "r",
-            type: "radio",
-            name: "Radio1",
-            x: 30,
-            y: 50,
-            width: 100,
-            height: 24,
-            props: {},
-          },
-        ],
-        code: "class Form1 is Form {\n}\n",
-      },
-    ],
-    modules: [],
-  });
-
-  test("a version 3 file opens, adopting controls drawn over a GroupBox", () => {
-    const p = parseProject(v3);
-    expect(p.version).toBe(4);
-    expect(p.forms[0]!.doc.controls[1]).toMatchObject({ parent: "g", x: 10, y: 30 });
-    // Saved back as version 4 and read again unchanged.
-    const again = parseProject(serializeProject(p));
-    expect(again.forms[0]!.doc.controls[1]).toMatchObject({ parent: "g", x: 10, y: 30 });
   });
 });
 

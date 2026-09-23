@@ -8,7 +8,6 @@ import { controlInstance, listItems } from "./instance.ts";
 import {
   COMMON_PROPS,
   INPUT_EVENTS,
-  LIST_METHODS,
   LIST_SPECS,
   commonDefaults,
   type ControlType,
@@ -27,14 +26,12 @@ export const combobox: ControlType = {
     {
       name: "Click",
       params: [],
-      description: "An item was picked (by the user, or by setting ListIndex in code).",
+      description: "The user picked an item (e.sender.selected is it).",
     },
     ...INPUT_EVENTS,
   ],
-  methods: LIST_METHODS,
-  firesOnSet: [{ prop: "listIndex", event: "Click" }],
-  visual: true,
-  defaultProps: (name) => ({ ...commonDefaults(name), list: "", listIndex: -1, sorted: false }),
+  list: "items",
+  defaultProps: (name) => ({ ...commonDefaults(name), items: "", sorted: false }),
   build: (_mode, props) => {
     const widget = new Select([]).fill().minW(0);
     const look = appearance(widget, { foreground: foregroundColor(), background: inputColor() });
@@ -42,8 +39,8 @@ export const combobox: ControlType = {
       widget,
       props,
       (values) => {
-        const list = listItems(values.list ?? "", values.sorted ?? false);
-        const index = Number(values.listIndex);
+        const list = listItems(values.items ?? "", values.sorted ?? false);
+        const index = typeof values.selectedIndex === "number" ? values.selectedIndex : -1;
         widget
           .options(list.map((label, i) => ({ value: String(i), label })))
           .value(index >= 0 && index < list.length ? String(index) : "")
@@ -52,7 +49,7 @@ export const combobox: ControlType = {
       },
       (fire) =>
         widget.onChange((value) => {
-          const changes = { listIndex: value === "" ? -1 : Number(value) };
+          const changes = { selectedIndex: value === "" ? null : Number(value) };
           fire("Change", [], changes);
           fire("Click");
         }),

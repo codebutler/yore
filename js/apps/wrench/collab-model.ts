@@ -21,7 +21,7 @@
 //   modules     Y.Map    module id → Y.Map { name, code: Y.Text }
 //
 // Every field is its own map key, so two peers changing DIFFERENT things
-// merge — one moves Button1 while the other sets its Caption, both stick.
+// merge — one moves Button1 while the other sets its Text, both stick.
 // The SAME field changed by two peers at once is last-writer-wins (Yjs picks
 // one deterministically, every peer agrees). Code is character-merged text.
 //
@@ -164,7 +164,7 @@ export function formIds(ydoc: Y.Doc): string[] {
 // form syncs, so a field a later step adds (a control's group, its handler
 // names) needs nothing in this module. A top-level field is one map key; a
 // field holding a plain object (a control's `props`, a map of handler names)
-// is one key PER ENTRY — "props:caption" — so two peers changing different
+// is one key PER ENTRY — "props:text" — so two peers changing different
 // entries of it merge. Reads go through the file parser, which decides what a
 // field means, fills defaults and drops what it does not know.
 
@@ -189,7 +189,7 @@ function flatten(record: object): Map<string, unknown> {
   return out;
 }
 
-/** The inverse of flatten: "props:caption" → { props: { caption } }. */
+/** The inverse of flatten: "props:text" → { props: { text } }. */
 function unflatten(map: Field): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [key, value] of map.entries()) {
@@ -647,7 +647,7 @@ export function uniqueNames(p: ProjectDoc): ProjectDoc {
       const formName = renamed.get(f.id);
       const controls = f.doc.controls.map((c) => {
         const name = renamed.get(c.id);
-        return name ? { ...c, name, props: renameCaption(c, name) } : c;
+        return name ? { ...c, name, props: renameText(c, name) } : c;
       });
       const menus = f.doc.menus.map((m) => {
         const name = renamed.get(m.id);
@@ -676,11 +676,11 @@ export function uniqueNames(p: ProjectDoc): ProjectDoc {
   };
 }
 
-/** A new control's caption is its name (Button3); follow the rename while
+/** A new control's text is its name (Button3); follow the rename while
  *  it still is. */
-function renameCaption(c: ControlSpec, name: string): ControlSpec["props"] {
+function renameText(c: ControlSpec, name: string): ControlSpec["props"] {
   const props = { ...c.props };
-  for (const key of ["caption", "text"]) if (props[key] === c.name) props[key] = name;
+  if (props.text === c.name) props.text = name;
   return props;
 }
 

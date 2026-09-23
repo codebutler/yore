@@ -847,7 +847,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     });
 
     // The form wears the window frame it will run in — the system's own
-    // titlebar, buttons and edges, tracking Caption / BorderStyle / ControlBox /
+    // titlebar, buttons and edges, tracking Text / BorderStyle / ControlBox /
     // MinButton / MaxButton — as the WinForms designer draws it. Width/Height
     // stay the client area; the frame is drawn around it. A press on its
     // titlebar selects the form.
@@ -1531,8 +1531,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       title: "Toolbox",
       icon: "toolcase",
       minWidth: 100,
-      // Fourteen tools (F5 added Timer and CommonDialog) outgrow a short
-      // Toolbox slot; the panel scrolls rather than painting over its
+      // A tool per control type outgrows a short Toolbox slot; the panel scrolls rather than painting over its
       // neighbour.
       content: () => new Box().flexCol().grow().minH(0).scrollY().child(toolbox),
     })

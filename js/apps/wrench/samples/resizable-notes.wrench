@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 5,
   "project": {
     "name": "",
     "description": "",
@@ -10,7 +10,7 @@
       "id": "f_1",
       "form": {
         "name": "Notes",
-        "caption": "Resizable Notes",
+        "text": "Resizable Notes",
         "width": 480,
         "height": 320,
         "borderStyle": "sizable",
@@ -21,7 +21,8 @@
         "locked": false,
         "startPosition": "center",
         "left": 0,
-        "top": 0
+        "top": 0,
+        "allowDrop": false
       },
       "controls": [
         {
@@ -37,10 +38,13 @@
             "enabled": true,
             "visible": true,
             "tag": "",
+            "group": "",
             "backColor": null,
             "align": "stretch",
+            "allowDrop": false,
             "anchor": "top left right",
             "borderStyle": "none",
+            "draggable": false,
             "justify": "start",
             "padding": 3,
             "spacing": 6
@@ -57,11 +61,12 @@
           "tabIndex": 1,
           "parent": "c_tools",
           "props": {
-            "caption": "&New",
+            "text": "&New",
             "enabled": true,
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -69,8 +74,10 @@
             "fontBold": false,
             "fontItalic": false,
             "fontUnderline": false,
+            "allowDrop": false,
             "cancel": false,
-            "default": false
+            "default": false,
+            "draggable": false
           }
         },
         {
@@ -84,11 +91,12 @@
           "tabIndex": 2,
           "parent": "c_tools",
           "props": {
-            "caption": "&UPPER",
+            "text": "&UPPER",
             "enabled": true,
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -96,8 +104,10 @@
             "fontBold": false,
             "fontItalic": false,
             "fontUnderline": false,
+            "allowDrop": false,
             "cancel": false,
-            "default": false
+            "default": false,
+            "draggable": false
           }
         },
         {
@@ -111,11 +121,12 @@
           "tabIndex": 3,
           "parent": "c_tools",
           "props": {
-            "caption": "&lower",
+            "text": "&lower",
             "enabled": true,
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -123,8 +134,10 @@
             "fontBold": false,
             "fontItalic": false,
             "fontUnderline": false,
+            "allowDrop": false,
             "cancel": false,
-            "default": false
+            "default": false,
+            "draggable": false
           }
         },
         {
@@ -138,11 +151,12 @@
           "tabIndex": 4,
           "parent": "c_tools",
           "props": {
-            "caption": "0 words",
+            "text": "0 words",
             "enabled": true,
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -151,6 +165,8 @@
             "fontItalic": false,
             "fontUnderline": false,
             "alignment": "right",
+            "allowDrop": false,
+            "draggable": false,
             "sizing": "grow",
             "useMnemonic": true,
             "weight": 1
@@ -171,6 +187,7 @@
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -179,7 +196,9 @@
             "fontItalic": false,
             "fontUnderline": false,
             "alignment": "left",
+            "allowDrop": false,
             "anchor": "top bottom left right",
+            "draggable": false,
             "locked": false,
             "maxLength": 0,
             "multiline": true,
@@ -199,10 +218,13 @@
             "enabled": true,
             "visible": true,
             "tag": "",
+            "group": "",
             "backColor": null,
             "align": "stretch",
+            "allowDrop": false,
             "anchor": "top bottom right",
             "borderStyle": "none",
+            "draggable": false,
             "justify": "start",
             "padding": 0,
             "spacing": 6
@@ -219,11 +241,12 @@
           "tabIndex": 7,
           "parent": "c_side",
           "props": {
-            "caption": "History",
+            "text": "History",
             "enabled": true,
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -232,6 +255,8 @@
             "fontItalic": false,
             "fontUnderline": false,
             "alignment": "left",
+            "allowDrop": false,
+            "draggable": false,
             "useMnemonic": true
           }
         },
@@ -250,6 +275,7 @@
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -257,8 +283,9 @@
             "fontBold": false,
             "fontItalic": false,
             "fontUnderline": false,
-            "list": "",
-            "listIndex": -1,
+            "allowDrop": false,
+            "draggable": false,
+            "items": "",
             "sizing": "fill",
             "sorted": false
           }
@@ -274,11 +301,12 @@
           "tabIndex": 9,
           "parent": "c_side",
           "props": {
-            "caption": "&Clear",
+            "text": "&Clear",
             "enabled": true,
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -286,8 +314,10 @@
             "fontBold": false,
             "fontItalic": false,
             "fontUnderline": false,
+            "allowDrop": false,
             "cancel": false,
-            "default": false
+            "default": false,
+            "draggable": false
           }
         },
         {
@@ -300,11 +330,12 @@
           "height": 22,
           "tabIndex": 10,
           "props": {
-            "caption": "",
+            "text": "",
             "enabled": true,
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -313,7 +344,9 @@
             "fontItalic": false,
             "fontUnderline": false,
             "alignment": "left",
+            "allowDrop": false,
             "anchor": "bottom left",
+            "draggable": false,
             "useMnemonic": true
           }
         },
@@ -327,11 +360,12 @@
           "height": 28,
           "tabIndex": 11,
           "props": {
-            "caption": "OK",
+            "text": "OK",
             "enabled": true,
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -339,9 +373,11 @@
             "fontBold": false,
             "fontItalic": false,
             "fontUnderline": false,
+            "allowDrop": false,
             "anchor": "bottom right",
             "cancel": false,
-            "default": false
+            "default": false,
+            "draggable": false
           }
         }
       ],
@@ -473,7 +509,7 @@
           "visible": true
         }
       ],
-      "code": "class Notes is Form {\n  Form_Load() {\n    Body.text = \"Resize this window. The toolbar stretches, the notes grow, the History column and the OK button keep to their edges. The title's menu has File and View; right-click the form for Edit.\"\n    _path = \"/Home/Documents/Notes.txt\"\n  }\n\n  // Runs when the form first shows and whenever its window is resized.\n  Form_Resize() {\n    SizeLabel.caption = \"%(Me.width) x %(Me.height)\"\n  }\n\n  Body_Change() {\n    var words = Body.text.split(\" \").where {|w| w != \"\" }.count\n    Count.caption = \"%(words) words\"\n  }\n\n  NewButton_Click() {\n    Body.text = \"\"\n    History.addItem(\"New\")\n  }\n\n  UpperButton_Click() {\n    Body.text = convert_(Body.text, 97, 122, -32)\n    History.addItem(\"UPPER\")\n  }\n\n  LowerButton_Click() {\n    Body.text = convert_(Body.text, 65, 90, 32)\n    History.addItem(\"lower\")\n  }\n\n  ClearButton_Click() {\n    History.clear()\n  }\n\n  OkButton_Click() {\n    Me.close()\n  }\n\n  // ── The titlebar menu (File, View) and a popup (Edit) ──────────────────\n\n  FileNew_Click(event) {\n    this.NewButton_Click()\n  }\n\n  FileOpen_Click(event) {\n    var path = InputBox.show(\"Open which file?\", \"Open\", _path)\n    if (path == null || path == \"\") return\n    if (!VFS.exists(path)) {\n      MsgBox.show(\"There is no file at %(path).\")\n      return\n    }\n    Body.text = VFS.read(path)\n    remember_(path)\n  }\n\n  FileSave_Click(event) {\n    VFS.write(_path, Body.text)\n    remember_(_path)\n    History.addItem(\"Saved\")\n  }\n\n  FileExit_Click(event) {\n    this.close()\n  }\n\n  // A checked item: event.sender is the item that was picked.\n  ViewWordCount_Click(event) {\n    event.sender.checked = !event.sender.checked\n    Count.visible = event.sender.checked\n  }\n\n  // UPPERCASE and lowercase share this handler (their Handler property);\n  // each item's Tag says which it is.\n  Convert_Click(event) {\n    if (event.sender.tag == \"upper\") {\n      this.UpperButton_Click()\n    } else {\n      this.LowerButton_Click()\n    }\n  }\n\n  EditClearHistory_Click(event) {\n    this.ClearButton_Click()\n  }\n\n  // Edit is a hidden top-level item: it pops up here, not in the title's menu.\n  Form_MouseUp(button, shift, x, y) {\n    if (button == Mouse.right) this.popup(Edit)\n  }\n\n  // Each file opened or saved goes to the top of File > Recent, as an item\n  // made in code whose function opens it again.\n  remember_(path) {\n    _path = path\n    for (item in FileRecent.items) {\n      if (item.tag == path) FileRecent.remove(item)\n    }\n    var item = Menu.new(path) {|event|\n      _path = event.sender.tag\n      Body.text = VFS.read(_path)\n    }\n    item.tag = path\n    FileRecent.add(item, 0)\n    FileRecent.enabled = true\n  }\n\n  // Shift the letters between two code points (Wren strings have no case).\n  convert_(text, from, to, by) {\n    return text.codePoints.map {|c| String.fromCodePoint(c >= from && c <= to ? c + by : c) }.join()\n  }\n}\n"
+      "code": "class Notes is Form {\n  Form_Load() {\n    Body.text = \"Resize this window. The toolbar stretches, the notes grow, the History column and the OK button keep to their edges. The title's menu has File and View; right-click the form for Edit.\"\n    _path = \"/Home/Documents/Notes.txt\"\n    countWords_()\n  }\n\n  // Runs when the form first shows and whenever its window is resized.\n  Form_Resize() {\n    SizeLabel.text = \"%(this.width) x %(this.height)\"\n  }\n\n  // Change hears the user typing; code that sets Body.text calls\n  // countWords_() itself (setting a property raises no event).\n  Body_Change() { countWords_() }\n\n  countWords_() {\n    var words = Body.text.split(\" \").where {|w| w != \"\" }.count\n    Count.text = \"%(words) words\"\n  }\n\n  NewButton_Click() {\n    Body.text = \"\"\n    countWords_()\n    History.items.add(\"New\")\n  }\n\n  UpperButton_Click() {\n    Body.text = convert_(Body.text, 97, 122, -32)\n    History.items.add(\"UPPER\")\n  }\n\n  LowerButton_Click() {\n    Body.text = convert_(Body.text, 65, 90, 32)\n    History.items.add(\"lower\")\n  }\n\n  ClearButton_Click() {\n    History.items.clear()\n  }\n\n  OkButton_Click() {\n    this.close()\n  }\n\n  // ── The titlebar menu (File, View) and a popup (Edit) ──────────────────\n\n  FileNew_Click() {\n    this.NewButton_Click()\n  }\n\n  FileOpen_Click() {\n    var path = Dialog.openFile({\"folder\": \"/Home/Documents\", \"title\": \"Open\"})\n    if (path == null) return\n    Body.text = VFS.read(path)\n    countWords_()\n    remember_(path)\n  }\n\n  FileSave_Click() {\n    VFS.write(_path, Body.text)\n    remember_(_path)\n    History.items.add(\"Saved\")\n  }\n\n  FileExit_Click() {\n    this.close()\n  }\n\n  // A checked item: e.sender is the item that was picked.\n  ViewWordCount_Click(e) {\n    e.sender.checked = !e.sender.checked\n    Count.visible = e.sender.checked\n  }\n\n  // UPPERCASE and lowercase share this handler (their Handler property);\n  // each item's Tag says which it is.\n  Convert_Click(e) {\n    if (e.sender.tag == \"upper\") {\n      this.UpperButton_Click()\n    } else {\n      this.LowerButton_Click()\n    }\n  }\n\n  EditClearHistory_Click() {\n    this.ClearButton_Click()\n  }\n\n  // Edit is a hidden top-level item: it pops up here, not in the title's menu.\n  Form_MouseUp(e) {\n    if (e.button == \"right\") this.popup(Edit)\n  }\n\n  // Each file opened or saved goes to the top of File > Recent, as an item\n  // made in code whose function opens it again.\n  remember_(path) {\n    _path = path\n    for (item in FileRecent.items) {\n      if (item.tag == path) FileRecent.remove(item)\n    }\n    var item = Menu.new(path) {|e|\n      _path = e.sender.tag\n      Body.text = VFS.read(_path)\n      countWords_()\n    }\n    item.tag = path\n    FileRecent.add(item, 0)\n    FileRecent.enabled = true\n  }\n\n  // Shift the letters between two code points (Wren strings have no case).\n  convert_(text, from, to, by) {\n    return text.codePoints.map {|c| String.fromCodePoint(c >= from && c <= to ? c + by : c) }.join()\n  }\n}\n"
     }
   ],
   "modules": []

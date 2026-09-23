@@ -192,7 +192,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
       { type: 2, module: "stdlib", line: 583, message: "argumentError(_)" },
       { type: 2, module: "stdlib", line: 610, message: "type(_,_,_)" },
       { type: 2, module: "stdlib", line: 587, message: "num(_,_)" },
-      { type: 2, module: "stdlib", line: 684, message: "sleep(_)" },
+      { type: 2, module: "stdlib", line: 723, message: "sleep(_)" },
       { type: 2, module: "main", line: 1, message: "(script)" },
     ]);
     vm.dispose();

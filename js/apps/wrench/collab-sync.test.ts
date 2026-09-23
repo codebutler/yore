@@ -103,11 +103,25 @@ describe("Wrench collaboration — sync", () => {
     const { host, peer } = session();
     const button = place(form(host), "button");
     form(host).selection.set([button.id]);
-    form(host).editProperty({ key: "caption", value: "Dra", phase: "preview" });
-    form(host).editProperty({ key: "caption", value: "Draft", phase: "preview" });
-    expect(control(form(peer), "Button1").props.caption).toBe("Button1");
-    form(host).editProperty({ key: "caption", value: "Done", phase: "commit" });
-    expect(control(form(peer), "Button1").props.caption).toBe("Done");
+    form(host).editProperty({ key: "text", value: "Dra", phase: "preview" });
+    form(host).editProperty({ key: "text", value: "Draft", phase: "preview" });
+    expect(control(form(peer), "Button1").props.text).toBe("Button1");
+    form(host).editProperty({ key: "text", value: "Done", phase: "commit" });
+    expect(control(form(peer), "Button1").props.text).toBe("Done");
+  });
+
+  test("drag and drop settings sync: a control's Draggable/AllowDrop and the form's AllowDrop (F17)", () => {
+    const { host, peer } = session();
+    const list = place(form(host), "listbox");
+    form(host).selection.set([list.id]);
+    form(host).editProperty({ key: "draggable", value: true, phase: "commit" });
+    form(host).editProperty({ key: "allowDrop", value: true, phase: "commit" });
+    expect(control(form(peer), "List1").props.draggable).toBe(true);
+    expect(control(form(peer), "List1").props.allowDrop).toBe(true);
+    form(peer).selection.set([]);
+    form(peer).editProperty({ key: "allowDrop", value: true, phase: "commit" });
+    expect(form(host).doc.get().form.allowDrop).toBe(true);
+    converged(host, peer);
   });
 
   test("drag and drop settings sync: a control's Draggable/AllowDrop and the form's AllowDrop (F17)", () => {
@@ -128,12 +142,12 @@ describe("Wrench collaboration — sync", () => {
     const { host, peer } = session();
     const button = place(form(host), "button");
     form(peer).selection.set([button.id]);
-    form(peer).editProperty({ key: "caption", value: "Draft", phase: "preview" });
+    form(peer).editProperty({ key: "text", value: "Draft", phase: "preview" });
     form(host).setCode(form(host).code.get() + "// host\n");
     expect(form(peer).code.get()).toContain("// host");
-    expect(control(form(peer), "Button1").props.caption).toBe("Draft");
-    form(peer).editProperty({ key: "caption", value: "Final", phase: "commit" });
-    expect(control(form(host), "Button1").props.caption).toBe("Final");
+    expect(control(form(peer), "Button1").props.text).toBe("Draft");
+    form(peer).editProperty({ key: "text", value: "Final", phase: "commit" });
+    expect(control(form(host), "Button1").props.text).toBe("Final");
     expect(form(host).code.get()).toContain("// host");
   });
 
@@ -229,10 +243,10 @@ describe("Wrench collaboration — conflicts", () => {
     net.offline();
     form(host).applyChange({ type: "move", ids: [button.id], dx: 30, dy: 0 });
     form(peer).selection.set([button.id]);
-    form(peer).editProperty({ key: "caption", value: "Go", phase: "commit" });
+    form(peer).editProperty({ key: "text", value: "Go", phase: "commit" });
     net.online();
     expect(control(form(host), "Button1").x).toBe(button.x + 30);
-    expect(control(form(host), "Button1").props.caption).toBe("Go");
+    expect(control(form(host), "Button1").props.text).toBe("Go");
     converged(host, peer);
   });
 
@@ -241,11 +255,11 @@ describe("Wrench collaboration — conflicts", () => {
     const button = place(form(host), "button");
     net.offline();
     form(host).selection.set([button.id]);
-    form(host).editProperty({ key: "caption", value: "Host", phase: "commit" });
+    form(host).editProperty({ key: "text", value: "Host", phase: "commit" });
     form(peer).selection.set([button.id]);
-    form(peer).editProperty({ key: "caption", value: "Peer", phase: "commit" });
+    form(peer).editProperty({ key: "text", value: "Peer", phase: "commit" });
     net.online();
-    expect(["Host", "Peer"]).toContain(control(form(host), "Button1").props.caption);
+    expect(["Host", "Peer"]).toContain(control(form(host), "Button1").props.text);
     converged(host, peer);
   });
 
@@ -337,7 +351,7 @@ describe("Wrench collaboration — conflicts", () => {
     expect(got).toEqual(["Button1", "Button2"]);
     expect(new Set(names(form(peer)))).toEqual(new Set(got));
     // The renamed control's caption followed its name.
-    for (const c of form(host).doc.get().controls) expect(c.props.caption).toBe(c.name);
+    for (const c of form(host).doc.get().controls) expect(c.props.text).toBe(c.name);
     converged(host, peer);
   });
 

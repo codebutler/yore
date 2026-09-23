@@ -17,11 +17,12 @@ import {
   sliceProcedure,
   spliceProcedure,
   tokenize,
+  unknownHandlers,
 } from "./code-model.ts";
 
 const FORM = `class Form1 is Form {
   Button1_Click() {
-    Label1.caption = "Hello, " + Text1.text
+    Label1.text = "Hello, " + Text1.text
   }
 
   greet(name) {
@@ -169,7 +170,7 @@ describe("handlers", () => {
   test("ensureHandler is idempotent and finds an existing handler's body", () => {
     const first = ensureHandler(FORM, "Form1", "Button1", "Click");
     expect(first.source).toBe(FORM);
-    expect(first.caret).toEqual({ line: 3, col: 44 });
+    expect(first.caret).toEqual({ line: 3, col: 41 });
     const stub = ensureHandler("class Form1 is Form {\n}\n", "Form1", "Button1", "Click");
     expect(ensureHandler(stub.source, "Form1", "Button1", "Click")).toEqual(stub);
   });
@@ -215,7 +216,7 @@ describe("renames", () => {
   test("renameHandlers renames the control's handler declarations only", () => {
     const src = `class Form1 is Form {
   Button1_Click() {
-    Button1.caption = "x"
+    Button1.text = "x"
     Button1_Click()
   }
   Button10_Click() {}
@@ -227,7 +228,7 @@ class Helper {
 `;
     expect(renameHandlers(src, "Form1", "Button1", "Go")).toBe(`class Form1 is Form {
   Go_Click() {
-    Button1.caption = "x"
+    Button1.text = "x"
     Button1_Click()
   }
   Button10_Click() {}
@@ -289,5 +290,40 @@ describe("Object / Procedure dropdowns", () => {
       procedure: "(Declarations)",
     });
     expect(generalMemberBySignature(o, "Form1", "greet(_)")?.startLine).toBe(6);
+  });
+});
+
+describe("unknown handlers (M1.1)", () => {
+  const code = `class Form1 is Form {
+  Button1_Click() {}
+  Buton1_Click() {}
+  Form1_Load() {}
+  Form_Load() {}
+  digit_Click() {}
+  Helper_Thing() {}
+  Shared_Click(e) {}
+}
+`;
+  const objects = [
+    { name: "Form", events: ["Load", "Click"] },
+    { name: "Button1", events: ["Click"] },
+  ];
+  test("a <X>_<Event> method whose X is on no form is a warning; the form's own name says Form_", () => {
+    const warnings = unknownHandlers(
+      code,
+      "Form1",
+      objects,
+      new Set(["Click", "Load"]),
+      new Set(["Shared_Click"]),
+    );
+    expect(warnings).toEqual([
+      { line: 3, message: "No control named Buton1 on Form1; this method never runs." },
+      {
+        line: 4,
+        message:
+          "The form's events are Form_Load, whatever the form is called; Form1_Load never runs.",
+      },
+      { line: 6, message: "No control named digit on Form1; this method never runs." },
+    ]);
   });
 });

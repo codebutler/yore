@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 5,
   "project": {
     "name": "",
     "description": "",
@@ -10,7 +10,7 @@
       "id": "f_1",
       "form": {
         "name": "Game",
-        "caption": "Tic-Tac-Toe",
+        "text": "Tic-Tac-Toe",
         "width": 300,
         "height": 380,
         "borderStyle": "fixed",
@@ -21,7 +21,8 @@
         "locked": false,
         "startPosition": "center",
         "left": 0,
-        "top": 0
+        "top": 0,
+        "allowDrop": false
       },
       "controls": [
         {
@@ -38,6 +39,7 @@
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -45,9 +47,11 @@
             "fontBold": false,
             "fontItalic": false,
             "fontUnderline": false,
+            "allowDrop": false,
             "borderStyle": "none",
             "currentX": 0,
             "currentY": 0,
+            "draggable": false,
             "drawWidth": 1,
             "picture": "",
             "stretch": false
@@ -66,6 +70,7 @@
           "props": {
             "visible": true,
             "tag": "",
+            "group": "",
             "borderColor": null,
             "borderWidth": 3,
             "direction": "vertical"
@@ -84,6 +89,7 @@
           "props": {
             "visible": true,
             "tag": "",
+            "group": "",
             "borderColor": null,
             "borderWidth": 3,
             "direction": "vertical"
@@ -102,6 +108,7 @@
           "props": {
             "visible": true,
             "tag": "",
+            "group": "",
             "borderColor": null,
             "borderWidth": 3,
             "direction": "horizontal"
@@ -120,6 +127,7 @@
           "props": {
             "visible": true,
             "tag": "",
+            "group": "",
             "borderColor": null,
             "borderWidth": 3,
             "direction": "horizontal"
@@ -136,11 +144,12 @@
           "tabIndex": 5,
           "parent": "c_board",
           "props": {
-            "caption": "",
+            "text": "",
             "enabled": true,
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "display",
@@ -149,6 +158,8 @@
             "fontItalic": false,
             "fontUnderline": false,
             "alignment": "center",
+            "allowDrop": false,
+            "draggable": false,
             "useMnemonic": true
           }
         },
@@ -163,11 +174,12 @@
           "tabIndex": 6,
           "parent": "c_board",
           "props": {
-            "caption": "",
+            "text": "",
             "enabled": true,
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "display",
@@ -176,6 +188,8 @@
             "fontItalic": false,
             "fontUnderline": false,
             "alignment": "center",
+            "allowDrop": false,
+            "draggable": false,
             "useMnemonic": true
           }
         },
@@ -190,11 +204,12 @@
           "tabIndex": 7,
           "parent": "c_board",
           "props": {
-            "caption": "",
+            "text": "",
             "enabled": true,
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "display",
@@ -203,6 +218,8 @@
             "fontItalic": false,
             "fontUnderline": false,
             "alignment": "center",
+            "allowDrop": false,
+            "draggable": false,
             "useMnemonic": true
           }
         },
@@ -217,11 +234,12 @@
           "tabIndex": 8,
           "parent": "c_board",
           "props": {
-            "caption": "",
+            "text": "",
             "enabled": true,
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "display",
@@ -230,6 +248,8 @@
             "fontItalic": false,
             "fontUnderline": false,
             "alignment": "center",
+            "allowDrop": false,
+            "draggable": false,
             "useMnemonic": true
           }
         },
@@ -244,11 +264,12 @@
           "tabIndex": 9,
           "parent": "c_board",
           "props": {
-            "caption": "",
+            "text": "",
             "enabled": true,
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "display",
@@ -257,6 +278,8 @@
             "fontItalic": false,
             "fontUnderline": false,
             "alignment": "center",
+            "allowDrop": false,
+            "draggable": false,
             "useMnemonic": true
           }
         },
@@ -271,11 +294,12 @@
           "tabIndex": 10,
           "parent": "c_board",
           "props": {
-            "caption": "",
+            "text": "",
             "enabled": true,
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "display",
@@ -284,6 +308,8 @@
             "fontItalic": false,
             "fontUnderline": false,
             "alignment": "center",
+            "allowDrop": false,
+            "draggable": false,
             "useMnemonic": true
           }
         },
@@ -298,11 +324,12 @@
           "tabIndex": 11,
           "parent": "c_board",
           "props": {
-            "caption": "",
+            "text": "",
             "enabled": true,
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "display",
@@ -311,6 +338,8 @@
             "fontItalic": false,
             "fontUnderline": false,
             "alignment": "center",
+            "allowDrop": false,
+            "draggable": false,
             "useMnemonic": true
           }
         },
@@ -325,11 +354,12 @@
           "tabIndex": 12,
           "parent": "c_board",
           "props": {
-            "caption": "",
+            "text": "",
             "enabled": true,
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "display",
@@ -338,6 +368,8 @@
             "fontItalic": false,
             "fontUnderline": false,
             "alignment": "center",
+            "allowDrop": false,
+            "draggable": false,
             "useMnemonic": true
           }
         },
@@ -352,11 +384,12 @@
           "tabIndex": 13,
           "parent": "c_board",
           "props": {
-            "caption": "",
+            "text": "",
             "enabled": true,
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "display",
@@ -365,6 +398,8 @@
             "fontItalic": false,
             "fontUnderline": false,
             "alignment": "center",
+            "allowDrop": false,
+            "draggable": false,
             "useMnemonic": true
           }
         },
@@ -380,6 +415,7 @@
           "props": {
             "visible": true,
             "tag": "",
+            "group": "",
             "borderColor": null,
             "borderStyle": "solid",
             "borderWidth": 2,
@@ -398,11 +434,12 @@
           "height": 24,
           "tabIndex": 15,
           "props": {
-            "caption": "X to move",
+            "text": "X to move",
             "enabled": true,
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -411,6 +448,8 @@
             "fontItalic": false,
             "fontUnderline": false,
             "alignment": "center",
+            "allowDrop": false,
+            "draggable": false,
             "useMnemonic": true
           }
         },
@@ -424,11 +463,12 @@
           "height": 30,
           "tabIndex": 16,
           "props": {
-            "caption": "&New Game",
+            "text": "&New Game",
             "enabled": true,
             "visible": true,
             "toolTip": "",
             "tag": "",
+            "group": "",
             "foreColor": null,
             "backColor": null,
             "fontName": "",
@@ -436,13 +476,15 @@
             "fontBold": false,
             "fontItalic": false,
             "fontUnderline": false,
+            "allowDrop": false,
             "cancel": false,
-            "default": false
+            "default": false,
+            "draggable": false
           }
         }
       ],
       "menus": [],
-      "code": "class Game is Form {\n  Form_Load() {\n    newGame_()\n  }\n\n  NewButton_Click() {\n    newGame_()\n  }\n\n  Cell0_Click() { play_(0) }\n  Cell1_Click() { play_(1) }\n  Cell2_Click() { play_(2) }\n  Cell3_Click() { play_(3) }\n  Cell4_Click() { play_(4) }\n  Cell5_Click() { play_(5) }\n  Cell6_Click() { play_(6) }\n  Cell7_Click() { play_(7) }\n  Cell8_Click() { play_(8) }\n\n  newGame_() {\n    _board = List.filled(9, \"\")\n    _turn = \"X\"\n    _over = false\n    for (cell in cells_) cell.caption = \"\"\n    Status.caption = \"X to move\"\n    Banner.borderColor = null\n  }\n\n  cells_ { [Cell0, Cell1, Cell2, Cell3, Cell4, Cell5, Cell6, Cell7, Cell8] }\n\n  play_(i) {\n    if (_over || _board[i] != \"\") return\n    _board[i] = _turn\n    cells_[i].caption = _turn\n    var won = winner_\n    if (won != null) {\n      Status.caption = \"%(won) wins!\"\n      Banner.borderColor = Color.red\n      _over = true\n    } else if (!_board.contains(\"\")) {\n      Status.caption = \"A draw.\"\n      _over = true\n    } else {\n      _turn = _turn == \"X\" ? \"O\" : \"X\"\n      Status.caption = \"%(_turn) to move\"\n    }\n  }\n\n  winner_ {\n    var lines = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]]\n    for (line in lines) {\n      var a = _board[line[0]]\n      if (a != \"\" && a == _board[line[1]] && a == _board[line[2]]) return a\n    }\n    return null\n  }\n}\n"
+      "code": "class Game is Form {\n  Form_Load() {\n    newGame_()\n  }\n\n  NewButton_Click() {\n    newGame_()\n  }\n\n  Cell0_Click() { play_(0) }\n  Cell1_Click() { play_(1) }\n  Cell2_Click() { play_(2) }\n  Cell3_Click() { play_(3) }\n  Cell4_Click() { play_(4) }\n  Cell5_Click() { play_(5) }\n  Cell6_Click() { play_(6) }\n  Cell7_Click() { play_(7) }\n  Cell8_Click() { play_(8) }\n\n  newGame_() {\n    _board = List.filled(9, \"\")\n    _turn = \"X\"\n    _over = false\n    for (cell in cells_) cell.text = \"\"\n    Status.text = \"X to move\"\n    Banner.borderColor = null\n  }\n\n  cells_ { [Cell0, Cell1, Cell2, Cell3, Cell4, Cell5, Cell6, Cell7, Cell8] }\n\n  play_(i) {\n    if (_over || _board[i] != \"\") return\n    _board[i] = _turn\n    cells_[i].text = _turn\n    var won = winner_\n    if (won != null) {\n      Status.text = \"%(won) wins!\"\n      Banner.borderColor = Color.red\n      _over = true\n    } else if (!_board.contains(\"\")) {\n      Status.text = \"A draw.\"\n      _over = true\n    } else {\n      _turn = _turn == \"X\" ? \"O\" : \"X\"\n      Status.text = \"%(_turn) to move\"\n    }\n  }\n\n  winner_ {\n    var lines = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]]\n    for (line in lines) {\n      var a = _board[line[0]]\n      if (a != \"\" && a == _board[line[1]] && a == _board[line[2]]) return a\n    }\n    return null\n  }\n}\n"
     }
   ],
   "modules": []

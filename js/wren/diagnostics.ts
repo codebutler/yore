@@ -134,23 +134,28 @@ export function createLiveDiagnostics(opts: {
   };
   publish(diagnostics: readonly CodeEditorDiagnostic[]): void;
   onFailure(error: unknown): void;
+  /** The embedder's own checks of the same text (warnings, say), run on
+   *  every edit without waiting for the compiler and shown beside its errors. */
+  lint?(source: string): readonly CodeEditorDiagnostic[];
   delay?: number;
 }) {
   let revision = 0;
   let disposed = false;
   let checking = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let lints: readonly CodeEditorDiagnostic[] = [];
   function invalidate() {
     revision++;
     if (timer !== null) clearTimeout(timer);
     timer = null;
     if (checking) opts.checker.cancel();
     checking = false;
-    opts.publish([]);
+    opts.publish(lints);
   }
   return {
     edit(source: string) {
       if (disposed) return;
+      lints = opts.lint?.(source) ?? [];
       invalidate();
       const current = revision;
       timer = setTimeout(() => {
@@ -160,7 +165,10 @@ export function createLiveDiagnostics(opts: {
           (diagnostics) => {
             if (disposed || current !== revision) return;
             checking = false;
-            opts.publish(diagnostics.map((d) => ({ ...d, severity: "error" })));
+            opts.publish([
+              ...diagnostics.map((d) => ({ ...d, severity: "error" as const })),
+              ...lints,
+            ]);
           },
           (error: unknown) => {
             if (disposed || current !== revision) return;

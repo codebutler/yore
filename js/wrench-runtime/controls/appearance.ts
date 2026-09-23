@@ -13,21 +13,6 @@ import type { PropValue } from "./types.ts";
 
 export const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 
-/** The faces the Font editor offers: the toolkit's semantic families (there
- *  is no arbitrary font-family), labelled by the face each one renders. "" is
- *  the window's own face. Stored as `fontName`. */
-export const FONT_FAMILIES: readonly { readonly value: string; readonly label: string }[] = [
-  { value: "", label: "VT323 (default)" },
-  { value: "display", label: "Bitcount" },
-  { value: "code", label: "Geist Mono" },
-  { value: "classic-mono", label: "Courier" },
-  { value: "serif", label: "Instrument Serif" },
-  { value: "workbench", label: "Workbench" },
-  { value: "technical", label: "Share Tech Mono" },
-  { value: "chat", label: "Cairo" },
-  { value: "handwriting", label: "Comic Neue" },
-];
-
 export interface AppearanceDefaults {
   /** The colours a null (theme) value falls back to. */
   readonly foreground: ThemeColor;

@@ -44,7 +44,7 @@ function down(renderer: RecordingRenderer, id: string): void {
 test("ListBox emits Click as a row is pressed and DblClick on the second press", () => {
   const instance = listbox.build("run", {
     ...listbox.defaultProps("List1"),
-    list: "Apple\nPear",
+    items: "Apple\nPear",
   });
   const events: string[] = [];
   instance.on("Click", () => events.push("Click"));
@@ -60,7 +60,7 @@ test("ListBox emits Click as a row is pressed and DblClick on the second press",
     down(renderer, row!.id);
     press(renderer, row!.id, 2);
     expect(events).toEqual(["Click", "Click", "DblClick"]);
-    expect(instance.get("listIndex")).toBe(0);
+    expect(instance.get("selectedIndex")).toBe(0);
   } finally {
     mounted.dispose();
   }

@@ -16,8 +16,6 @@ import { hslider } from "./hslider.ts";
 import { vslider } from "./vslider.ts";
 import { image } from "./image.ts";
 import { progressbar } from "./progressbar.ts";
-import { timer } from "./timer.ts";
-import { commonDialog } from "./common-dialog.ts";
 import { picturebox } from "./picturebox.ts";
 import { shape, line } from "./shapes.ts";
 import { dirlist, filelist } from "./filelists.ts";
@@ -26,6 +24,7 @@ import type { ControlType } from "./types.ts";
 
 export type {
   BuildContext,
+  CallResult,
   ControlInstance,
   ControlMode,
   ControlType,
@@ -33,7 +32,6 @@ export type {
   MethodSpec,
   PropSpec,
   PropValue,
-  SetEvent,
 } from "./types.ts";
 export { COMMON_PROPS, FONT_KEYS, VISUAL_METHODS, commonDefaults, dragEvents } from "./types.ts";
 
@@ -52,14 +50,12 @@ export const CONTROL_TYPES: readonly ControlType[] = [
   vslider,
   image,
   progressbar,
-  timer,
   dirlist,
   filelist,
   shape,
   line,
   row,
   column,
-  commonDialog,
 ];
 
 export function controlType(type: string): ControlType {

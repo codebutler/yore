@@ -10,10 +10,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import type { FormSpec } from "./form-model.ts";
 
-type FormChrome = Pick<
-  FormSpec,
-  "caption" | "borderStyle" | "controlBox" | "minButton" | "maxButton"
->;
+type FormChrome = Pick<FormSpec, "text" | "borderStyle" | "controlBox" | "minButton" | "maxButton">;
 
 /** ControlBox off takes every titlebar button away, as in VB6; MinButton and
  *  MaxButton then pick among what the border allows. A form with menu items
@@ -22,7 +19,7 @@ type FormChrome = Pick<
 export function formFrameLook(form: FormChrome, hasMenu = false): WindowFrameLook {
   return {
     ...(hasMenu ? { titleMenu: true } : {}),
-    title: form.caption,
+    title: form.text,
     border: form.borderStyle,
     close: form.controlBox,
     minimize: form.controlBox && form.minButton,

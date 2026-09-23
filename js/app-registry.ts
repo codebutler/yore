@@ -121,7 +121,7 @@
 //                 js/scripting/object-model-doc.ts): the classes the app's
 //                 own Wren programs are written against. Help renders it
 //                 under Wren ▸ "<Label> Object Model" without importing the
-//                 app (Wrench: forms, controls, MsgBox, Keys, …).
+//                 app (Wrench: forms, controls, events, Printer, …).
 //   proxy       — optional yore6 / guest-IPv6 gateway binding: eager
 //                 { identity, listen[], dns? } plus a lazy module thunk
 //                 exporting handleConnection (and optional listDnsNames).

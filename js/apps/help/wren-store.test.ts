@@ -56,20 +56,18 @@ describe("Wren section", () => {
       "Overview",
       "Form",
       "Controls",
-      "Components",
       "Menus",
       "Library",
     ]);
     const library = wrench.find((c) => c.label === "Library")!.children!.map((c) => c.label);
     for (const cls of [
-      "MsgBox",
-      "InputBox",
       "Printer",
+      "PrintDocument",
       "Program",
       "Screen",
-      "Keys",
-      "Modifiers",
-      "Mouse",
+      "Event",
+      "KeyEvent",
+      "MouseEvent",
       "Color",
       "Align",
       "DragEvent",
@@ -99,16 +97,19 @@ describe("Wren section", () => {
     expect(license).toContain("Robert Nystrom");
   });
 
-  test("Wrench events are documented with their arguments", async () => {
+  test("Wrench events are documented with their event object", async () => {
     const button = await loadMarkdown("wren:model:wrench:Button", apps, emptyIndex, wren);
     expect(button).toContain("## Events");
-    expect(button).toContain("`Button1_KeyDown(keyCode, shift)`");
-    expect(button).toContain("`Button1_MouseDown(button, shift, x, y)`");
+    expect(button).toContain("`Button1_KeyDown(e)`");
+    expect(button).toContain("`Button1_MouseDown(e)`");
+    expect(button).toContain("| `Button.new()` |");
+    expect(button).toContain("| Property | Description |");
+    const key = await loadMarkdown("wren:model:wrench:KeyEvent", apps, emptyIndex, wren);
+    expect(key).toContain("`key`");
     const form = await loadMarkdown("wren:model:wrench:Form", apps, emptyIndex, wren);
     expect(form).toContain("`Form_Load()`");
-    const msgbox = await loadMarkdown("wren:model:wrench:MsgBox", apps, emptyIndex, wren);
-    expect(msgbox).toContain("`MsgBox.show(prompt, title, buttons)`");
-    expect(msgbox).toContain('`MsgBox.yesNo` | `"yesNo"`');
+    const printer = await loadMarkdown("wren:model:wrench:Printer", apps, emptyIndex, wren);
+    expect(printer).toContain("`Printer.print(doc, options)`");
   });
 
   test("App Classes links every scriptable app to the Scripting Reference", async () => {
@@ -122,7 +123,7 @@ describe("Wren section", () => {
     const find = (q: string) => filterIndexEntries(entries, q);
     expect(find("interpolation").map((e) => e.value)).toContain("wren:guide:strings");
     expect(find("Fiber.yield").map((e) => e.value)).toContain("wren:core:Fiber");
-    expect(find("MsgBox").map((e) => e.value)).toContain("wren:model:wrench:MsgBox");
+    expect(find("PrintDocument").map((e) => e.value)).toContain("wren:model:wrench:PrintDocument");
     expect(find("abs (Num)").map((e) => e.value)).toEqual(["wren:core:Num"]);
     // Titles several pages share name their section.
     expect(find("Overview (Wrench Object Model)").map((e) => e.value)).toEqual([
@@ -140,14 +141,15 @@ describe("Wren section", () => {
     const hits = async (q: string) => (await search.search(q)).map((h) => h.value);
     expect(await hits("interpolation")).toContain("wren:guide:strings");
     expect((await hits("Fiber"))[0]).toBe("wren:core:Fiber");
-    expect(await hits("MsgBox")).toContain("wren:model:wrench:MsgBox");
+    expect(await hits("PrintDocument")).toContain("wren:model:wrench:PrintDocument");
   });
 
   test("class names cross-link inside the section", () => {
     const links = wren.linkMap();
     expect(links.get("Fiber")).toBe("wren:core:Fiber");
     expect(links.get("VFS")).toBe("wren:desktop:VFS");
-    expect(links.get("MsgBox")).toBe("wren:model:wrench:MsgBox");
+    expect(links.get("Printer")).toBe("wren:model:wrench:Printer");
+    expect(links.get("Timer")).toBe("wren:desktop:Timer");
   });
 
   test("every help:// link in the section resolves to a page", async () => {

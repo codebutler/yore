@@ -15,14 +15,14 @@
 //           size, where StartUpPosition puts it; hide() drops the window and
 //           keeps the controls; close() runs Form_Unload, then unloads. When
 //           no form is left loaded after a step, the program has ended.
-//   events  every control event goes through `fire`, with VB6's arguments
-//           (KeyDown(keyCode, shift), MouseDown(button, shift, x, y)…), on the
-//           form it belongs to. No handler → nothing touches the VM. Otherwise
+//   events  every control event goes through `fire`, with what its one Event
+//           carries (a KeyEvent's key and modifiers, a MouseEvent's button
+//           and x/y…), on the form it belongs to. No handler → nothing touches the VM. Otherwise
 //           the one-line dispatch joins a promise chain, so a handler parked
-//           in MsgBox is never re-entered and later events wait their turn.
-//           MouseMove and Timer COALESCE: while one is queued, a newer one
-//           only updates its arguments. A property assignment VB6 raises an
-//           event for runs that handler inside the assignment (prelude.ts).
+//           in a Dialog is never re-entered and later events wait their
+//           turn. MouseMove, Paint and Resize COALESCE: while one is queued,
+//           a newer one only updates it (and a Timer's tick waits once). Setting a property from
+//           code raises nothing (M1.2): events come from the user.
 //   drags   (F17) a Draggable control drags once it is pressed and moved a
 //           few pixels (the form's pointer reports, not the kernel's
 //           captured drag: capture takes a ListBox row's own click away).
@@ -37,11 +37,12 @@
 //           Mouse* event runs meanwhile, and only the source's own form is a
 //           target. Files from Filer dropped on an AllowDrop control or form
 //           raise Drop with e.paths (also its data).
-//   modal   show(true) runs a message loop in the calling handler: while it
+//   modal   showDialog(arg) runs a message loop in the calling handler: while it
 //           waits (wrench.modalWait) every event is handed to it instead of
 //           the chain, which is blocked behind that handler. The modal form's
 //           window is a sheet on the form that asked, and every other form
-//           is inert until it is hidden or unloaded.
+//           is inert until it closes (close(result) is showDialog's answer).
+//           A timer's tick that comes meanwhile runs in that loop too.
 //   edits   Edit and Continue: `applyCode` joins the same chain, so it waits
 //           for the running handler to return, then swaps each edited FORM
 //           class's method bodies into the live VM (edit-continue.ts plans
@@ -84,13 +85,17 @@
 //           return), close every window. Closing a form's window itself runs
 //           its Form_Unload first when the VM is idle.
 //
-// Per-form state (handlers, controls, timers, window) lives in one RunForm
+// Per-form state (handlers, controls, window) lives in one RunForm
 // each, so a hot swap of one form class can replace just that form's
 // handler table (`RunForm.handlers`).
 //
-// Every timer the run uses (Time.sleep, the Timer control) goes through
+// Every timer the run uses (Time.sleep, Timer.every/after) goes through
 // getProc(info.app), and the run registers a teardown there, so
-// killApp/maybeQuit sweep it even if End never runs.
+// killApp/maybeQuit sweep it even if End never runs. The stdlib's Dialog,
+// Timer and the Printer are the run's own implementations of their
+// descriptors (createVM `hosts`): a Dialog sheets onto the form whose code
+// asked; a timer belongs to the form that made it, stops when it unloads,
+// and ticks through the dispatch queue (or a dialog's loop) like an event.
 
 import type { KeyStrokeSample, Window } from "../../sdk/gui/toolkit.ts";
 import { Label } from "../../sdk/gui/toolkit.ts";
@@ -104,7 +109,7 @@ import { beep } from "../audio.ts";
 import { storage } from "../app-state.ts";
 import { formFrameFlags } from "./form-chrome.ts";
 import { destroyWindowGroup, showWindowGroup } from "../window-actions.ts";
-import { alertDialog, confirmDialog, customDialog, promptDialog } from "../dialog.ts";
+import { customDialog } from "../dialog.ts";
 import { buildInterpretSource } from "../wren/repl.ts";
 import type {
   WrenDebugAction,
@@ -119,15 +124,23 @@ import type {
 import { WATCHDOG_MESSAGE } from "../wren/debug-protocol.ts";
 import { notRespondingSheet } from "../wren/not-responding.ts";
 import type { WrenErrorRecord } from "../wren/diagnostics.ts";
-import { CONTROL_TYPES, FONT_KEYS, controlType, type PropValue } from "./controls/registry.ts";
+import {
+  CONTROL_TYPES,
+  FONT_KEYS,
+  controlType,
+  type CallResult,
+  type PropValue,
+} from "./controls/registry.ts";
 import { parseMnemonic } from "./controls/mnemonic.ts";
 import { FORM_OBJECT, findClass, handlerName, outline } from "./code-model.ts";
 import {
+  FORM_EVENTS,
   FORM_RUNTIME_PROPS,
   bootClassSource,
   bootSource,
   eventSource,
-  routeTuple,
+  eventTuple,
+  type EventData,
   type EventRoute,
   closeFormSource,
   runClassName,
@@ -139,7 +152,6 @@ import {
   preludeSource,
   runtimeProps,
   startSource,
-  wrenString,
   type BootForm,
   type RuntimeProp,
 } from "./prelude.ts";
@@ -148,32 +160,30 @@ import {
   canActivateControl,
   coerceRuntimeValue,
   errorReports,
-  keyArgs,
-  keyPressChar,
-  listCall,
-  modifierBits,
-  mouseButton,
-  msgBoxIcon,
-  msgBoxPlan,
-  msgBoxResult,
-  nowPart,
+  LIST_OPS,
+  listOp,
+  listStateOf,
+  type ListState,
+  genericKeyDefault,
+  holdKey,
+  keyData,
+  mouseData,
+  windowKey,
   type ErrorReport,
 } from "./run-bridge.ts";
 import {
   DEFAULT_PAGE_SETUP,
-  printerEndDoc,
-  printerGet,
-  printerInit,
-  printerKillDoc,
-  printerNewPage,
-  printerPending,
-  printerPrint,
-  printerSet,
+  printerDocument,
+  printerFontOf,
   type PageSetup,
 } from "./print-model.ts";
+import { dialogHost } from "../wren/stdlib/dialog.host.ts";
+import { createTimers } from "../wren/stdlib/timer.host.ts";
+import { implement } from "../wren/bindings/define.ts";
+import { wrenLiteral } from "../wren/bindings/dispatch.ts";
+import { desktopEnvironment } from "../ui-environment.ts";
+import { Printer } from "./model/printer.ts";
 import { buildRunView, type RunControl, type RunInput, type RunView } from "./run-view.ts";
-import { colorBody, fontBody, messageBody } from "./run-dialogs.ts";
-import { now as wallClock } from "../time.ts";
 import { planSwap, restartReason } from "./edit-continue.ts";
 import {
   dragBeginSteps,
@@ -186,7 +196,7 @@ import {
   pointerDragAction,
   type DragStep,
 } from "./drag-session.ts";
-import { HANDLER_RE, type ControlSpec, type FormDoc, type FormSpec } from "./form-model.ts";
+import { type ControlSpec, type FormDoc, type FormSpec } from "./form-model.ts";
 import {
   STARTUP_MAIN,
   hasMainRun,
@@ -366,14 +376,14 @@ let replSerial = 0;
 /** A Form_Unload may not hold a closing window's VM forever. */
 const UNLOAD_LIMIT_MS = 2000;
 /** Events that coalesce while queued: only the newest arguments run. */
-const COALESCE = new Set(["MouseMove", "Timer", "Paint", "Resize"]);
+const COALESCE = new Set(["MouseMove", "Paint", "Resize"]);
 
 /** One form of the running project. */
 interface RunForm {
   readonly id: string;
   /** The form as it was when Run began. */
   readonly doc: FormDoc;
-  /** Its live form-level properties (caption, size, BackColor). */
+  /** Its live form-level properties (text, size, BackColor). */
   readonly form: { -readonly [K in keyof FormSpec]: FormSpec[K] };
   /** Handler method name → how many parameters it declares. */
   handlers: Map<string, number>;
@@ -386,7 +396,7 @@ interface RunForm {
   dropping: boolean;
   /** Where its window was when it was last hidden: a later show puts it back. */
   lastFrame: { left: number; top: number } | null;
-  /** Shown with show(true) and not yet hidden. */
+  /** Shown with showDialog and not yet closed. */
   modal: boolean;
   /** The control holding the keyboard focus (from its focus reports). */
   focusedId: string | null;
@@ -395,8 +405,6 @@ interface RunForm {
   keyFrom: RunControl | null;
   /** Access keys: each control's `&` letter (first one wins, in Tab order). */
   readonly accessKeys: Map<string, RunControl>;
-  /** Timer controls: one pending timeout each. */
-  readonly timers: Map<string, { id: number | null }>;
   /** Where the pointer last was over the form, in form coordinates
    *  (`popup` with no position opens there). */
   pointer: { x: number; y: number } | null;
@@ -421,20 +429,16 @@ interface DragSession {
   accepted: boolean;
 }
 
-/** An event waiting for a modal form's message loop — [form, kind, name,
- *  sender, args] as the prelude's `run_` takes it (routeTuple) — or
- *  [form, null, …] for a click on a window's close button. */
-type ModalEvent = [
-  formId: string,
-  kind: string | null,
-  name: string | null,
-  sender: string | null,
-  event: string | null,
-  args: readonly unknown[],
-];
+/** An entry for a dialog's message loop (the prelude's loop_): [form,
+ *  kind, …] — "event" (eventTuple), "menu" [item, method], "close" (a
+ *  window's close button), "host" [step]. */
+type ModalEvent = [formId: string, kind: string, ...rest: unknown[]];
 
 interface ModalLoop {
   readonly formId: string;
+  /** The form whose handler is waiting in the loop (dialogs sheet onto it
+   *  between the loop's own events). */
+  readonly owner: RunForm | null;
   readonly queue: ModalEvent[];
   waiter: ((event: ModalEvent | null) => void) | null;
   done: boolean;
@@ -442,8 +446,8 @@ interface ModalLoop {
 
 /** The methods an event can reach on a form's class: name → how many
  *  parameters it declares. Every instance method, not only `<Name>_<Event>`
- *  ones: a shared handler (`digitClick(sender)`) is any method the designer
- *  or code hands an event to. The first declared of an overloaded name wins. */
+ *  ones: a shared handler (`digitClick(e)`) is any method the designer hands
+ *  an event to. The first declared of an overloaded name wins. */
 function handlerTable(doc: FormDoc, code: string): Map<string, number> {
   const out = new Map<string, number>();
   for (const m of findClass(outline(code), doc.form.name)?.members ?? [])
@@ -485,13 +489,14 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       focusedId: null,
       keyFrom: null,
       accessKeys: new Map(),
-      timers: new Map(),
       pointer: null,
     };
     forms.set(id, f);
     for (const c of doc.controls) formOfControl.set(c.id, f);
   }
   const modals: ModalLoop[] = [];
+  /** The coalescing key of a queued modal entry. */
+  const modalKeys = new WeakMap<ModalEvent, string>();
   /** The control being dragged, if any. */
   let drag: DragSession | null = null;
   /** The form whose press just ended a drag: the Click that same release
@@ -511,9 +516,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     ...project.forms.map((f) => [f.id, f.doc.code] as const),
     ...project.modules.map((m) => [m.id, m.code] as const),
   ]);
-  // Print Setup's page: Me.printForm and the Printer start from it.
+  // Print Setup's page: this.printForm and Printer.print start from it.
   const page: PageSetup = info.page ?? DEFAULT_PAGE_SETUP;
-  let printer = printerInit(page);
   let runningHandler: string | null = null;
   let applying: Promise<ApplyResult> | null = null;
   /** Lines each applied edit's class compiled at (see applyNow). */
@@ -533,13 +537,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
 
   function end(): void {
     if (state === "ended") return;
-    // VB6 sent an unfinished print job when the program ended; the run
-    // window that would print it is closing here, so say what was dropped.
-    if (printerPending(printer))
-      cb.output({
-        kind: "info",
-        text: "// Printer: the unfinished document was not printed (call Printer.endDoc()).",
-      });
     if (state === "running") cb.output({ kind: "info", text: "// Ended" });
     if (pause) {
       pause = null;
@@ -549,12 +546,13 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     unregister();
     for (const id of timers) proc.clearTimeout(id);
     timers.clear();
+    userTimers.cancelAll();
+    blocks.clear();
     for (const m of modals.splice(0)) m.waiter?.(null);
     drag = null;
     vm?.dispose();
     vm = null;
     for (const f of forms.values()) {
-      clearTimers(f);
       dropWindow(f);
       f.view?.dispose();
       f.view = null;
@@ -601,7 +599,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
 
   /** Mount a window around the form's live controls, where StartUpPosition
    *  (or the last hide) put it. A modal form is a sheet on the form that
-   *  asked, so that form is blocked the way a MsgBox blocks it. */
+   *  asked, so that form is blocked the way a Dialog blocks it. */
   async function showForm(f: RunForm, modal: boolean, ownerId: string | null): Promise<void> {
     loadForm(f);
     if (f.win) {
@@ -619,7 +617,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       {
         app: info.app,
         title: `wrench-run:${serial}:${f.id}`,
-        label: f.form.caption,
+        label: f.form.text,
         contentWidth: f.form.width,
         contentHeight: f.form.height,
         // The frame the designer drew around the form (form-chrome.ts).
@@ -655,7 +653,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     showWindowGroup(win);
     if (modal) {
       f.modal = true;
-      modals.push({ formId: f.id, queue: [], waiter: null, done: false });
+      modals.push({ formId: f.id, owner: owner ?? null, queue: [], waiter: null, done: false });
       applyModality();
     }
     // VB6 gives the first control in Tab order the focus when a form shows.
@@ -681,18 +679,21 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       destroyWindowGroup(win);
       f.dropping = false;
     }
-    finishModal(f);
   }
 
   function hideForm(f: RunForm): void {
+    if (f.modal)
+      throw new Error(`${f.form.name} is a dialog: it ends with close(result), not hide().`);
     dbg("hide", f.form.name);
     dropWindow(f);
   }
 
   function unloadForm(f: RunForm): void {
     dbg("unload", f.form.name);
-    clearTimers(f);
+    // Its timers stop with it (Timer.every/after made while it ran).
+    userTimers.cancelOwned(f.id);
     dropWindow(f);
+    finishModal(f);
     f.view?.dispose();
     f.view = null;
     f.focusedId = null;
@@ -705,7 +706,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     Object.assign(f.form, f.doc.form);
   }
 
-  /** The modal form is hidden or unloaded: its message loop returns. */
+  /** The dialog unloaded: its message loop returns. */
   function finishModal(f: RunForm): void {
     if (!f.modal) return;
     f.modal = false;
@@ -725,15 +726,22 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     for (const f of forms.values()) f.view?.form.inert(top !== undefined && top.formId !== f.id);
   }
 
+  /** The next entry for a dialog's loop. The form it belongs to is the one
+   *  whose event runs until the loop asks again (a dialog sheets onto it). */
   function modalWait(formId: string): Promise<ModalEvent | null> {
     const loop = modals.find((m) => m.formId === formId && !m.done);
     if (!loop) return Promise.resolve(null);
+    current = loop.owner;
+    const handOut = (event: ModalEvent | null) => {
+      if (event) current = forms.get(event[0]) ?? current;
+      return event;
+    };
     const next = loop.queue.shift();
-    if (next) return Promise.resolve(next);
+    if (next) return Promise.resolve(handOut(next));
     return new Promise((resolve) => {
       loop.waiter = (event) => {
         loop.waiter = null;
-        resolve(event);
+        resolve(handOut(event));
       };
     });
   }
@@ -749,20 +757,18 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     return modals.filter((m) => !m.done).at(-1);
   }
 
-  function deliverModal(loop: ModalLoop, event: ModalEvent, coalesce = false): void {
-    if (coalesce) {
-      const queued = loop.queue.find(
-        (e) =>
-          e[0] === event[0] &&
-          e[1] === event[1] &&
-          e[2] === event[2] &&
-          e[3] === event[3] &&
-          e[4] === event[4],
-      );
-      if (queued) {
-        queued[5] = event[5];
+  /** Hand an entry to a dialog's loop. `coalesce` names entries of which
+   *  only the newest runs (a MouseMove, a timer tick): one still queued with
+   *  the same key takes the new one's place. */
+  function deliverModal(loop: ModalLoop, event: ModalEvent, coalesce?: string): void {
+    if (coalesce !== undefined) {
+      const at = loop.queue.findIndex((e) => modalKeys.get(e) === coalesce);
+      if (at >= 0) {
+        modalKeys.set(event, coalesce);
+        loop.queue[at] = event;
         return;
       }
+      modalKeys.set(event, coalesce);
     }
     if (loop.waiter) loop.waiter(event);
     else loop.queue.push(event);
@@ -790,27 +796,28 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
    *  made at run time. */
   const nameOf = (c: RunControl) => c.spec.name || controlType(c.spec.type).label;
 
-  // ── Events → handlers (F11) ──────────────────────────────────────────────
-  // A control's event goes to a closure code gave it (on<Event> {…}), else a
-  // method code or the designer handed it to (shared: the sender first),
-  // else its default `<Name>_<Event>` handler. `routes` holds what code set
-  // at run time; the designer's choice is the spec's `handlers`.
-  const routes = new Map<string, Map<string, string | true>>();
+  // ── Events → handlers (F11, M1.1) ────────────────────────────────────────
+  // An event runs the form's method for it — the one the designer picked in
+  // Events (`spec.handlers`), else the default `<Name>_<Event>` — and then a
+  // closure code gave with on<Event> {…}: both, in that order. `listeners`
+  // holds which (control or form) id has a closure for which event.
+  const listeners = new Map<string, Set<string>>();
 
   function routeOf(f: RunForm, from: RunControl | null, event: string): EventRoute | null {
-    if (from) {
-      const id = from.spec.id;
-      const set = routes.get(id)?.get(event) ?? from.spec.handlers?.[event];
-      if (set === true) return { kind: "listener", event, sender: id };
-      if (typeof set === "string")
-        return f.handlers.has(set) ? { kind: "shared", method: set, sender: id, event } : null;
-      if (!from.spec.name) return null;
+    const id = from ? from.spec.id : f.id;
+    const listen = listeners.get(id)?.has(event) === true;
+    const picked = from?.spec.handlers?.[event];
+    let method: string | null = null;
+    if (picked !== undefined) method = f.handlers.has(picked) ? picked : null;
+    else if (!from || from.spec.name) {
+      const named = handlerName(from ? from.spec.name : FORM_OBJECT, event);
+      if (f.handlers.has(named)) method = named;
     }
-    const method = handlerName(from ? from.spec.name : FORM_OBJECT, event);
-    return f.handlers.has(method) ? { kind: "method", method } : null;
+    if (method === null && !listen) return null;
+    return { method, listen, sender: from ? from.spec.id : null };
   }
 
-  // ── Controls made at run time (Button.new(), Me.add, remove) ─────────────
+  // ── Controls made at run time (Button.new(), this.add, remove) ─────────────
   /** Controls on no form: made with new() and not yet added, or removed. */
   const loose = new Map<string, RunControl>();
   let madeSerial = 0;
@@ -847,9 +854,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     const from = formOfControl.get(id);
     if (from?.view?.controls.get(id)) {
       moveFocusFrom(from, c);
-      const slot = from.timers.get(id);
-      if (slot?.id != null) proc.clearTimeout(slot.id);
-      from.timers.delete(id);
       from.view.removeControl(id);
       formOfControl.delete(id);
       refreshAccessKeys(from);
@@ -876,7 +880,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     return null;
   }
 
-  /** `Me.group(name)` (name null: `Me.controls`): ids in Tab order. */
+  /** `this.group(name)` (name null: `this.controls`): ids in Tab order. */
   function groupOf(formId: string, name: string | null): string[] {
     const f = formById(formId);
     loadForm(f);
@@ -886,18 +890,17 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       .map((c) => c.spec.id);
   }
 
-  /** on<Event>: a closure (true), a method name, or null — back to the
-   *  designer's handler. */
-  function listen(id: string, event: string, handler: unknown): null {
-    const c = control(id);
-    if (!controlType(c.spec.type).events.some((e) => e.name === event))
-      throw new Error(`${nameOf(c)} has no ${event} event.`);
-    let slots = routes.get(id);
-    if (!slots) routes.set(id, (slots = new Map()));
-    if (handler === true) slots.set(event, true);
-    else if (typeof handler === "string" && HANDLER_RE.test(handler)) slots.set(event, handler);
-    else if (handler === null) slots.delete(event);
-    else throw new Error(`on${event} takes a function or a method name.`);
+  /** on<Event> {…} on a control or a form (id): a closure now listens
+   *  (true), or no longer does (false). */
+  function listen(id: string, event: string, on: unknown): null {
+    const f = forms.get(id);
+    const events = f ? FORM_EVENTS : controlType(control(id).spec.type).events;
+    if (!events.some((e) => e.name === event))
+      throw new Error(`${f ? f.form.name : nameOf(control(id))} has no ${event} event.`);
+    let set = listeners.get(id);
+    if (!set) listeners.set(id, (set = new Set()));
+    if (on === true) set.add(event);
+    else set.delete(event);
     return null;
   }
 
@@ -911,14 +914,14 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     return prop;
   }
 
-  function get(id: string, key: string): PropValue {
+  function get(id: string, key: string): PropValue | Record<string, PropValue> {
     const f = forms.get(id);
     if (f) {
       switch (key) {
         case "name":
           return f.form.name;
-        case "caption":
-          return f.form.caption;
+        case "text":
+          return f.form.text;
         case "width":
           return f.form.width;
         case "height":
@@ -948,24 +951,34 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         return c.spec.tabIndex;
       case "visible":
         return c.visible;
+      case "font":
+        return fontOf(c);
       default:
         return c.instance.get(key);
     }
   }
 
-  /** Assign a property. Returns the handler VB6 raises for the assignment
-   *  (the prelude runs it in place, on the control's form), or null. */
-  function set(
-    id: string,
-    key: string,
-    raw: unknown,
-  ): [string, string, string, string | null, string | null] | null {
+  /** A control's Font as the Font value's map (font.wren's fromMap_). */
+  function fontOf(c: RunControl): Record<string, PropValue> {
+    const read = (key: (typeof FONT_KEYS)[number]) => c.instance.get(key);
+    return {
+      name: String(read("fontName") ?? ""),
+      size: Number(read("fontSize") ?? 14),
+      bold: read("fontBold") === true,
+      italic: read("fontItalic") === true,
+      underline: read("fontUnderline") === true,
+    };
+  }
+
+  /** Assign a property. Nothing is raised: events come from the user only
+   *  (M1.2), so code that fills a form never runs a Change handler. */
+  function set(id: string, key: string, raw: unknown): null {
     const f = forms.get(id);
     if (f) {
-      const value = coerceRuntimeValue(f.form.name, propOf("Me", FORM_RUNTIME_PROPS, key), raw);
-      if (key === "caption") {
-        f.form.caption = String(value);
-        f.win?.title(f.form.caption);
+      const value = coerceRuntimeValue(f.form.name, propOf("Form", FORM_RUNTIME_PROPS, key), raw);
+      if (key === "text") {
+        f.form.text = String(value);
+        f.win?.title(f.form.text);
       } else if (key === "width" || key === "height") {
         const n = Math.max(key === "width" ? 100 : 60, Math.round(Number(value)));
         f.form[key] = n;
@@ -980,11 +993,17 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return null;
     }
     // A control made with new() and not yet added (or removed) is on no
-    // form: its values and rect wait for Me.add.
+    // form: its values and rect wait for this.add.
     const c = control(id);
     const owner = formOfControl.get(id)?.view?.controls.get(id) ? formOfControl.get(id) : undefined;
     const kind = controlType(c.spec.type);
     const props = runtimeProps(kind.props);
+    if (key === "font") {
+      propOf(nameOf(c), props, key);
+      const font = printerFontOf(raw, `${nameOf(c)}.font`);
+      for (const k of FONT_KEYS) c.instance.set(k, font[k]);
+      return null;
+    }
     const value = coerceRuntimeValue(nameOf(c), propOf(nameOf(c), props, key), raw);
     if (key === "left" || key === "top" || key === "width" || key === "height") {
       const n = Math.round(Number(value));
@@ -1004,8 +1023,16 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       if (owner && value !== true) moveFocusFrom(owner, c);
       return null;
     }
-    const before = c.instance.get(key);
+    // Sorted on or off from code: the selection stays on its item.
+    const chosen = kind.list === "items" && key === "sorted" ? listStateOf(c.instance) : null;
     c.instance.set(key, value);
+    if (chosen && chosen.selectedIndex !== null) {
+      const now = listStateOf(c.instance);
+      applyList(c.instance, {
+        ...now,
+        selectedIndex: now.items.indexOf(chosen.items[chosen.selectedIndex]!),
+      });
+    }
     if (!owner) return null;
     if (key === "spacing" || key === "padding" || key === "justify" || key === "align")
       owner.view?.setFlow(id);
@@ -1014,15 +1041,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     if (key === "enabled" && value === false) moveFocusFrom(owner, c);
     if (value === true && kind.props.some((p) => p.key === key && p.exclusive))
       clearOthers(owner, c, key);
-    if (kind.type === "timer" && (key === "interval" || key === "enabled")) scheduleTimer(owner, c);
-    if (before === value) return null;
-    const rule = kind.firesOnSet?.find((r) => r.prop === key);
-    if (!rule || (rule.when !== undefined && rule.when !== value)) return null;
-    // Only a default handler hears an assignment (VB6's rule, kept for the
-    // handlers written for it). A shared handler or a closure hears the
-    // USER only: an event never fires from code that sets a property.
-    const route = routeOf(owner, c, rule.event);
-    return route?.kind === "method" ? [owner.id, ...routeTuple(route)] : null;
+    return null;
   }
 
   /** One control of a type may hold an exclusive boolean — per form
@@ -1042,11 +1061,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         other.instance.set(key, false);
   }
 
-  async function call(id: string, name: string, args: readonly unknown[]): Promise<PropValue> {
+  async function call(id: string, name: string, args: readonly unknown[]): Promise<CallResult> {
     const form = forms.get(id);
     if (form) {
       if (name === "printForm") {
-        form.view?.printForm({ title: form.form.caption, ...page });
+        form.view?.printForm({ title: form.form.text, ...page });
         return null;
       }
       throw new Error(`${form.form.name} has no method ${name}.`);
@@ -1081,42 +1100,33 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         else c.rect = rect;
         return null;
       }
-      case "zOrder": {
-        const position = args.length ? Number(args[0]) : 0;
-        if (position !== 0 && position !== 1)
-          throw new Error(`${c.spec.name}.zOrder takes 0 (front) or 1 (back).`);
-        owner?.view?.setZ(id, position);
+      case "bringToFront":
+        owner?.view?.setZ(id, 0);
         return null;
-      }
-      case "refresh":
-        // A PictureBox repaints: its Paint event runs.
-        i.call?.("refresh", []);
+      case "sendToBack":
+        owner?.view?.setZ(id, 1);
         return null;
-
-      case "showOpen":
-      case "showSave":
-        return showFileDialog(owner!, c, name === "showSave");
-      case "showColor":
-        return showColorDialog(owner!, c);
-      case "showFont":
-        return showFontDialog(owner!, c);
+    }
+    // A list's items and selection (M1.10): a FileList answers from its
+    // folder; a ListBox or ComboBox from its live values.
+    if (kind.list && LIST_OPS.has(name)) {
+      if (kind.list === "files") return i.call?.(name, args) ?? null;
+      const before = listStateOf(i);
+      const out = listOp(nameOf(c), before, name, args);
+      if (out.state !== before) applyList(i, out.state);
+      return out.result as CallResult;
     }
     if (!kind.methods?.some((m) => m.name === name))
-      throw new Error(`${c.spec.name} has no method ${name}.`);
+      throw new Error(`${nameOf(c)} has no method ${name}.`);
     if (i.call) return i.call(name, args);
-    const out = listCall(
-      c.spec.name,
-      {
-        list: String(i.get("list") ?? ""),
-        listIndex: Number(i.get("listIndex") ?? -1),
-        sorted: i.get("sorted") === true,
-      },
-      name,
-      args,
-    );
-    if (out.state.list !== i.get("list")) i.set("list", out.state.list);
-    if (out.state.listIndex !== i.get("listIndex")) i.set("listIndex", out.state.listIndex);
-    return out.result;
+    throw new Error(`${nameOf(c)} has no method ${name}.`);
+  }
+
+  /** A list's new items and selection, written to its live values. */
+  function applyList(i: RunControl["instance"], next: ListState): void {
+    const items = next.items.join("\n");
+    if (i.get("items") !== items) i.set("items", items);
+    if (i.get("selectedIndex") !== next.selectedIndex) i.set("selectedIndex", next.selectedIndex);
   }
 
   /** A Menu's property or submenu, Menu.new, or a form's popup. */
@@ -1182,7 +1192,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     dbg("menu", f.form.name, item.name ?? item.text, method ?? "(closure or nothing)");
     const loop = activeModal();
     if (loop) {
-      deliverModal(loop, [target.id, "menu_", item.id, method, null, []]);
+      deliverModal(loop, [target.id, "menu", item.id, method]);
       return;
     }
     enqueue(async () => {
@@ -1231,100 +1241,93 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     const asked = typeof formId === "string" ? forms.get(formId)?.win : null;
     return asked ?? current?.win ?? [...forms.values()].find((f) => f.win)?.win ?? null;
   }
-  function captionFor(formId?: unknown): string {
+  function titleFor(formId?: unknown): string {
     const f = (typeof formId === "string" ? forms.get(formId) : null) ?? current;
-    return f?.form.caption ?? info.title ?? "Wrench";
+    return f?.form.text ?? info.title ?? "Wrench";
   }
 
-  // ── CommonDialog ─────────────────────────────────────────────────────────
-  const dialogTitle = (c: RunControl, fallback: string) => {
-    const t = String(c.instance.get("dialogTitle") ?? "");
-    return t || fallback;
-  };
+  // ── The stdlib's Dialog and Timer, the Printer (their descriptors) ──────
+  // A Dialog is a sheet on the form whose code asked, titled with its text.
+  const runDialogs = dialogHost({
+    parent: () => dialogParent(),
+    title: () => titleFor(),
+    environment: () => dialogParent()?.requireEnvironment() ?? desktopEnvironment(),
+  });
 
-  async function showFileDialog(f: RunForm, c: RunControl, save: boolean): Promise<PropValue> {
-    const { pickPath } = await import("../file-picker.ts");
-    const current = String(c.instance.get("fileName") ?? "");
-    const initDir = String(c.instance.get("initDir") ?? "");
-    const folder =
-      initDir || (current.includes("/") ? current.slice(0, current.lastIndexOf("/")) : "");
-    const filter = String(c.instance.get("filter") ?? "")
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
-    const picked = await pickPath({
-      title: dialogTitle(c, save ? "Save As" : "Open"),
-      mode: save ? "save" : "file",
-      startPath: folder || "/Home/Documents",
-      okLabel: save ? "Save" : "Open",
-      ...(filter.length && !save ? { accept: filter } : {}),
-      ...(save && current ? { defaultName: current.slice(current.lastIndexOf("/") + 1) } : {}),
-      parent: f.win ?? dialogParent(),
-    });
-    if (over() || picked === null) return null;
-    c.instance.set("fileName", picked);
-    return picked;
-  }
+  // Timers run on the app's process record and belong to the form whose
+  // code made them (the form whose event is running). A tick is the block
+  // called back on that form: deliverBlock queues it.
+  /** The form a block about to be delivered belongs to (a timer's owner). */
+  let blockForm: RunForm | null = null;
+  const userTimers = createTimers(
+    {
+      setTimeout: (fn, ms) => proc.setTimeout(fn, ms),
+      clearTimeout: (id) => proc.clearTimeout(id),
+    },
+    {
+      owner: () => current?.id ?? null,
+      tick: (t, fire) => {
+        blockForm = t.owner === null ? null : (forms.get(t.owner) ?? null);
+        try {
+          fire();
+        } finally {
+          blockForm = null;
+        }
+      },
+      debug: dbg,
+    },
+  );
 
-  async function showColorDialog(f: RunForm, c: RunControl): Promise<PropValue> {
-    const parent = f.win ?? dialogParent();
-    if (!parent) return null;
-    const start = String(c.instance.get("color") ?? "#000000");
-    const picker = colorBody(start, parent.requireEnvironment());
-    const ok = await customDialog({
-      title: dialogTitle(c, "Color"),
-      body: picker.body,
-      okLabel: "OK",
-      cancelLabel: "Cancel",
-      parent,
-    });
-    if (over() || ok !== true) return null;
-    c.instance.set("color", picker.value());
-    return picker.value();
-  }
+  const printerHost = implement(Printer, {
+    print: ({ doc, options }) => {
+      const printed = printerDocument(doc, options ?? null, page);
+      // Printed from a showing form's window (the current one first).
+      const host =
+        current?.win && current.view ? current : [...forms.values()].find((f) => f.win && f.view);
+      if (printed) host?.view?.printDocument(printed, { title: `${host.form.text} — Printer` });
+    },
+  });
 
-  async function showFontDialog(f: RunForm, c: RunControl): Promise<PropValue> {
-    const read = (key: (typeof FONT_KEYS)[number]) => c.instance.get(key);
-    const picker = fontBody({
-      fontName: String(read("fontName") ?? ""),
-      fontSize: Number(read("fontSize") ?? 14),
-      fontBold: read("fontBold") === true,
-      fontItalic: read("fontItalic") === true,
-      fontUnderline: read("fontUnderline") === true,
-    });
-    const ok = await customDialog({
-      title: dialogTitle(c, "Font"),
-      body: picker.body,
-      okLabel: "OK",
-      cancelLabel: "Cancel",
-      parent: f.win ?? dialogParent(),
-    });
-    if (over() || ok !== true) return null;
-    const chosen = picker.value();
-    for (const key of FONT_KEYS) c.instance.set(key, chosen[key]);
-    return true;
-  }
+  /** Blocks whose call is queued and not yet run: a tick waits once. */
+  const blocks = new Set<number>();
 
-  // ── Timer controls ───────────────────────────────────────────────────────
-  // One pending timeout per Timer; a tick re-arms itself. Setting Interval or
-  // Enabled re-arms from now, as VB6 does. Ticks stop when the form unloads.
-  function scheduleTimer(f: RunForm, c: RunControl): void {
-    let slot = f.timers.get(c.spec.id);
-    if (!slot) f.timers.set(c.spec.id, (slot = { id: null }));
-    if (slot.id !== null) proc.clearTimeout(slot.id);
-    slot.id = null;
-    const interval = Math.round(Number(c.instance.get("interval") ?? 0));
-    if (over() || c.instance.get("enabled") === false || !(interval > 0)) return;
-    const tick = () => {
-      if (!slot || over() || !f.view) return;
-      slot.id = proc.setTimeout(tick, interval);
-      fire(f, c, "Timer");
-    };
-    slot.id = proc.setTimeout(tick, interval);
-  }
-  function clearTimers(f: RunForm): void {
-    for (const t of f.timers.values()) if (t.id !== null) proc.clearTimeout(t.id);
-    f.timers.clear();
+  /** The host calls a Wren block back (a timer's tick) or lets it go. It
+   *  runs like an event on the form it belongs to: in the dispatch queue,
+   *  or — while a dialog waits — in the dialog's loop. */
+  function deliverBlock(op: "fire" | "release", id: number, json: string | null): void {
+    if (over()) return;
+    const f = blockForm ?? current;
+    const loop = activeModal();
+    if (loop) {
+      deliverModal(
+        loop,
+        [f?.id ?? loop.formId, "block", op, id, json],
+        op === "fire" ? `block:${id}` : undefined,
+      );
+      return;
+    }
+    const glue = `WrenchHost_.block_(${f ? wrenLiteral(f.id) : "null"}, "${op}", ${id}, ${json === null ? "null" : wrenLiteral(json)})`;
+    if (op === "fire") {
+      if (blocks.has(id)) return;
+      blocks.add(id);
+    }
+    enqueue(async () => {
+      blocks.delete(id);
+      if (state !== "running") return;
+      // A tick for a form that unloaded meanwhile does not run; letting a
+      // block go still does (its closure would otherwise stay in the VM).
+      if (op === "fire" && f && !f.view) return;
+      current = f;
+      runningHandler = f ? `${f.form.name}'s timer` : "a timer";
+      try {
+        const { rc, reports } = await interpret(glue, true);
+        if (rc !== 2) return;
+        const runtime = reports.find((r) => r.kind === "runtime");
+        if (runtime) await runtimeError(runtime, ` in ${runningHandler}`);
+      } finally {
+        runningHandler = null;
+      }
+    }, op === "fire");
   }
 
   const json =
@@ -1336,12 +1339,21 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       );
       return JSON.stringify(value ?? null);
     };
-  const title = (t: unknown, formId?: unknown) =>
-    typeof t === "string" && t ? t : captionFor(formId);
-
   const methods: Record<string, (arg: string) => unknown> = {
     "wrench.get": json((id: string, key: string) => get(id, key)),
     "wrench.set": json((id: string, key: string, value: unknown) => set(id, key, value)),
+    // A held key's KeyDown handler called preventDefault().
+    "wrench.prevent": json((serial: unknown) => {
+      if (typeof serial === "number") prevented.add(serial);
+      return null;
+    }),
+    // A dialog's loop reached host work queued behind its events.
+    "wrench.hostStep": json((id: unknown) => {
+      const step = typeof id === "number" ? hostSteps.get(id) : undefined;
+      hostSteps.delete(id as number);
+      step?.();
+      return null;
+    }),
     "wrench.call": json((id: string, name: string, args: unknown[]) => call(id, name, args ?? [])),
     "wrench.dragCancel": json((serial: unknown) => dragAnswer(serial, "cancel")),
     "wrench.dragAccept": json((serial: unknown, accepted: unknown) =>
@@ -1361,77 +1373,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     // A modal form's message loop asks for its next event.
     "wrench.modalWait": async (arg: string) =>
       JSON.stringify(await modalWait(String(JSON.parse(arg)))),
-    // MsgBox / InputBox are sheets on the form whose code asked.
-    "wrench.msgbox": async (arg: string) => {
-      const opts = JSON.parse(arg) as {
-        form: string | null;
-        prompt: string;
-        title: string;
-        buttons: unknown;
-        icon: unknown;
-      };
-      const plan = msgBoxPlan(opts.buttons);
-      const icon = msgBoxIcon(opts.icon);
-      const answer = await customDialog({
-        title: title(opts.title, opts.form),
-        body: messageBody(opts.prompt, icon),
-        okLabel: plan.okLabel,
-        ...(plan.cancelLabel ? { cancelLabel: plan.cancelLabel } : { cancel: false }),
-        extraButtons: plan.extras.map((e) => ({ label: e.label, value: e.value })),
-        parent: dialogParent(opts.form),
-      });
-      return JSON.stringify(msgBoxResult(plan, answer));
-    },
-    "wrench.inputbox": async (arg: string) => {
-      const opts = JSON.parse(arg) as {
-        form: string | null;
-        prompt: string;
-        title: string;
-        initial: string;
-      };
-      const answer = await promptDialog(opts.prompt, {
-        title: title(opts.title, opts.form),
-        defaultValue: opts.initial,
-        parent: dialogParent(opts.form),
-      });
-      return JSON.stringify(answer);
-    },
-    // The Printer object: a document built line by line, printed on endDoc.
-    "wrench.printer": json((op: string, key: unknown, value: unknown) => {
-      switch (op) {
-        case "print":
-          printer = printerPrint(printer, String(key ?? ""));
-          return null;
-        case "newPage":
-          printer = printerNewPage(printer);
-          return null;
-        case "endDoc": {
-          const { doc, next } = printerEndDoc(printer);
-          printer = next;
-          // Printed from a showing form's window (the current one first).
-          const host =
-            current?.win && current.view
-              ? current
-              : [...forms.values()].find((f) => f.win && f.view);
-          if (doc)
-            host?.view?.printDocument(doc, {
-              title: `${host.form.caption} — Printer`,
-            });
-          return null;
-        }
-        case "killDoc":
-          printer = printerKillDoc(printer);
-          return null;
-        case "get":
-          return printerGet(printer, String(key));
-        case "set":
-          printer = printerSet(printer, String(key), value);
-          return null;
-        default:
-          throw new Error(`Printer has no member ${op}.`);
-      }
-    }),
-    "wrench.now": json((part: string) => nowPart(part, wallClock().getTime())),
     "wrench.program": json((what: string) => {
       switch (what) {
         case "title":
@@ -1457,35 +1398,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     "wrench.watch": (arg: string) => {
       captured?.push(String(JSON.parse(arg)));
       return "null";
-    },
-    // The stdlib's Dialog, reached from a running form, sheets onto it too.
-    "dialog.alert": async (arg: string) => {
-      const { message, title: t } = JSON.parse(arg) as { message: string; title?: string };
-      await alertDialog(message, { title: title(t), parent: dialogParent() });
-      return "null";
-    },
-    "dialog.confirm": async (arg: string) => {
-      const { message, title: t } = JSON.parse(arg) as { message: string; title?: string };
-      return JSON.stringify(
-        !!(await confirmDialog(message, { title: title(t), parent: dialogParent() })),
-      );
-    },
-    "dialog.prompt": async (arg: string) => {
-      const {
-        message,
-        default: def,
-        title: t,
-      } = JSON.parse(arg) as {
-        message: string;
-        default?: string;
-        title?: string;
-      };
-      const answer = await promptDialog(message, {
-        title: title(t),
-        ...(def != null ? { defaultValue: def } : {}),
-        parent: dialogParent(),
-      });
-      return JSON.stringify(answer);
     },
     // Time.sleep through the app's process record, so killApp sweeps it.
     "time.sleep": async (arg: string) => {
@@ -1516,7 +1428,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return { rc, reports: errorReports(records, dispatch) };
     } catch (error) {
       // End disposes the VM, which rejects the interpret it interrupted
-      // (a runaway loop, a handler parked in MsgBox). That is the run ending,
+      // (a runaway loop, a handler parked in a Dialog). That is the run ending,
       // not an error.
       if (over()) return { rc: -1, reports: [] };
       throw error;
@@ -1559,7 +1471,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     }
     const loc = at ? ` at line ${at.line} of ${unitName(at.unit)}` : "";
     const choice = await customDialog({
-      title: `${captionFor()} — Run-time error`,
+      title: `${titleFor()} — Run-time error`,
       body: new Label(`${r.message}\n\nIn ${where.replace(/^ in /, "") || "the program"}${loc}.`)
         .preWrap()
         .maxW(420),
@@ -1595,15 +1507,16 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       });
   }
 
-  /** Queued coalescing events: form + method → the newest arguments. */
-  const coalesced = new Map<string, readonly unknown[]>();
+  /** Queued coalescing events: key → the newest data. */
+  const coalesced = new Map<string, EventData>();
 
-  /** Raise `event` on a control (`from`) or, with null, on the form. */
+  /** Raise `event` on a control (`from`) or, with null, on the form. `data`
+   *  is what its Event carries (at least its type). */
   function fire(
     f: RunForm,
     from: RunControl | null,
     event: string,
-    args: readonly unknown[] = [],
+    data: EventData = { type: event },
     /** Coalesce with an equal key still queued (DragOver's "over" moves,
      *  keyed per enter so an enter/leave never merges with them). */
     coalesceKey?: string,
@@ -1614,47 +1527,80 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       f.form.name,
       from ? nameOf(from) : FORM_OBJECT,
       event,
-      args,
+      data,
       route ?? "(no handler)",
     );
     if (!route || state !== "running" || !f.view) return;
-    const method = route.kind === "listener" ? `${nameOf(from!)}.on${event}` : route.method;
-    // A modal form's loop is waiting in a handler: the queue is blocked
-    // behind it, so the event goes to the loop.
+    const what = route.method ?? `${from ? nameOf(from) : FORM_OBJECT}.on${event}`;
+    const key = coalesceKey ?? `${f.id}:${from?.spec.id ?? ""}:${event}`;
+    const coalesce = coalesceKey !== undefined || COALESCE.has(event);
+    // A dialog's loop is waiting in a handler: the queue is blocked behind
+    // it, so the event goes to the loop.
     const loop = activeModal();
     if (loop) {
-      deliverModal(loop, [f.id, ...routeTuple(route), args], COALESCE.has(event));
+      deliverModal(loop, eventTuple(f.id, route, data), coalesce ? key : undefined);
       return;
     }
-    // Two senders of one shared handler coalesce apart.
-    const key = coalesceKey ?? `${f.id}:${method}:${from?.spec.id ?? ""}`;
-    const coalesce = coalesceKey !== undefined || COALESCE.has(event);
     if (coalesce) {
       const queued = coalesced.has(key);
-      coalesced.set(key, args);
+      coalesced.set(key, data);
       if (queued) return;
     }
     enqueue(async () => {
       if (state !== "running" || !f.view) return;
-      let now = args;
+      let now = data;
       if (coalesce) {
-        now = coalesced.get(key) ?? args;
+        now = coalesced.get(key) ?? data;
         coalesced.delete(key);
       }
       current = f;
-      runningHandler = `${f.form.name}.${method}`;
+      runningHandler = `${f.form.name}.${what}`;
       try {
         const { rc, reports } = await interpret(eventSource(f.id, route, now), true);
         if (rc !== 2) return;
         const runtime = reports.find((r) => r.kind === "runtime");
-        if (runtime) await runtimeError(runtime, ` in ${f.form.name}.${method}`);
+        if (runtime) await runtimeError(runtime, ` in ${runningHandler}`);
       } finally {
         runningHandler = null;
       }
     });
   }
 
+  /** Host work that must wait for the events queued before it (a held key's
+   *  default): after them in the chain — or, while a dialog waits, in its
+   *  loop, which calls back through wrench.hostStep. */
+  const hostSteps = new Map<number, () => void>();
+  let hostStepSerial = 0;
+  function afterEvents(f: RunForm, step: () => void): void {
+    const loop = activeModal();
+    if (loop) {
+      const id = ++hostStepSerial;
+      hostSteps.set(id, step);
+      deliverModal(loop, [f.id, "host", id]);
+      return;
+    }
+    enqueue(async () => {
+      if (state === "running") step();
+    });
+  }
+
   // ── Input → events, access keys, Default / Cancel ───────────────────────
+  /** One number per held key and per press a MouseDown handler hears, so
+   *  the Wren side can say which one preventDefault() was called on. */
+  let eventSerial = 0;
+  /** Held keys whose KeyDown handler called preventDefault(). */
+  const prevented = new Set<number>();
+  /** The press on each control ("" = the form) whose MouseDown has a handler,
+   *  until the click it makes: that Click carries it, and does not run when
+   *  the press's preventDefault() was called (the Wren side checks). */
+  const presses = new Map<string, number>();
+
+  /** A Click or DblClick, tied to the press that made it. */
+  function clickData(id: string, type: "Click" | "DblClick"): EventData {
+    const press = presses.get(id);
+    return press === undefined ? { type } : { type, press };
+  }
+
   function onInput(f: RunForm, id: string, input: RunInput): void {
     if (input.type !== "pointer" || input.phase !== "move")
       dbg("input", f.form.name, id || "(form)", input);
@@ -1669,34 +1615,36 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         else if (f.focusedId === c.spec.id) f.focusedId = null;
         fire(f, c, input.focused ? "GotFocus" : "LostFocus");
         return;
-      case "key": {
-        // The form sees every key (below); a control its own.
-        if (!c) return;
-        f.keyFrom = c;
-        keyEvents(f, c, input.sample);
+      case "key":
+        // The window's handler raises it (on this control, then the form)
+        // and decides whether to hold it.
+        if (c) f.keyFrom = c;
         return;
-      }
-      case "pointer":
+      case "pointer": {
         f.pointer = formPoint(f, id, input.x, input.y);
         if (pointerDuringDrag(f, input)) return;
         if (pressToDrag(f, c, input)) return;
-        fire(
-          f,
-          c,
-          input.phase === "down" ? "MouseDown" : input.phase === "up" ? "MouseUp" : "MouseMove",
-          [
-            mouseButton(input.phase, input.button, input.buttons),
-            modifierBits(input),
-            input.x,
-            input.y,
-          ],
-        );
+        let serial: number | undefined;
+        if (input.phase === "down") {
+          presses.delete(id);
+          if (routeOf(f, c, "MouseDown")) presses.set(id, (serial = ++eventSerial));
+        } else if (input.phase === "up") {
+          // The click (if any) arrives in the same turn as the release.
+          const press = presses.get(id);
+          if (press !== undefined)
+            later(0, () => {
+              if (presses.get(id) === press) presses.delete(id);
+            });
+        }
+        const data = mouseData(input, serial);
+        fire(f, c, data.type, data);
         return;
+      }
       case "click":
-        if (swallowClicks !== f) fire(f, null, "Click");
+        if (swallowClicks !== f) fire(f, null, "Click", clickData("", "Click"));
         return;
       case "dblclick":
-        if (swallowClicks !== f) fire(f, null, "DblClick");
+        if (swallowClicks !== f) fire(f, null, "DblClick", clickData("", "DblClick"));
         return;
     }
   }
@@ -1739,7 +1687,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       const on = controlOf(s.form, step.target);
       const object = on ? on.spec.id : FORM_OBJECT;
       if (step.event === "Drop") {
-        fire(s.form, on, "Drop", [dragArg(s, "drop", step.target)]);
+        fire(s.form, on, "Drop", dragArg(s, "drop", step.target));
         continue;
       }
       if (step.state !== "over") overSerial++;
@@ -1747,7 +1695,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         s.form,
         on,
         "DragOver",
-        [dragArg(s, "over", step.target, step.state)],
+        dragArg(s, "over", step.target, step.state),
         step.state === "over" ? `${s.form.id}:${object}:DragOver:${overSerial}` : undefined,
       );
     }
@@ -1829,7 +1777,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     s.accepted = takesUnasked(f, s.target);
     drag = s;
     dbg("drag begin", c.spec.name, s.serial);
-    fire(f, c, "DragStart", [dragArg(s, "start", null)]);
+    fire(f, c, "DragStart", dragArg(s, "start", null));
     showGhost(s);
     raiseSteps(s, dragBeginSteps(s.target));
   }
@@ -1856,7 +1804,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     s.form.view?.setDragGhost(null);
     dbg("drag end", s.source.spec.name, drop ? `drop on ${s.target ?? "(nothing)"}` : "cancel");
     raiseSteps(s, dragEndSteps(s.target, drop));
-    fire(s.form, s.source, "DragEnd", [dragArg(s, "end", null)]);
+    fire(s.form, s.source, "DragEnd", dragArg(s, "end", null));
   }
 
   /** The Wren side's answers: DragStart's preventDefault(), DragOver's
@@ -1912,7 +1860,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       y: at.y,
       paths: [...input.paths],
     };
-    fire(f, controlOf(f, id), "Drop", [arg]);
+    fire(f, controlOf(f, id), "Drop", arg);
   }
 
   /** A point on control `id` ("" = the form) in the form's coordinates. */
@@ -1929,14 +1877,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     return { x: px, y: py };
   }
 
-  function keyEvents(f: RunForm, from: RunControl | null, sample: KeyStrokeSample): void {
-    if (sample.kind === "down") {
-      // The key's name rides after keyCode and shift: a default handler
-      // declaring two never sees it; an Event reads it as e.key.
-      fire(f, from, "KeyDown", [...keyArgs(sample), sample.key]);
-      const ch = keyPressChar(sample);
-      if (ch !== null) fire(f, from, "KeyPress", [ch]);
-    } else fire(f, from, "KeyUp", [...keyArgs(sample), sample.key]);
+  /** A key on the control it came up through (if any), then on the form,
+   *  which hears every key in its window (VB6's KeyPreview, always on). */
+  function raiseKey(f: RunForm, from: RunControl | null, sample: KeyStrokeSample, serial?: number) {
+    const data = keyData(sample, serial);
+    if (from) fire(f, from, data.type, data);
+    fire(f, null, data.type, data);
   }
 
   /** VB6: disabling or hiding the focused control moves the focus to the
@@ -1950,11 +1896,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
 
   function collectAccessKeys(f: RunForm): void {
     for (const c of f.view?.controls.values() ?? []) {
-      if (!controlType(c.spec.type).visual) continue;
-      const caption = c.instance.get("caption");
-      if (typeof caption !== "string") continue;
+      if (!controlType(c.spec.type).mnemonic) continue;
+      const text = c.instance.get("text");
+      if (typeof text !== "string") continue;
       if (c.instance.get("useMnemonic") === false) continue;
-      const key = parseMnemonic(caption).key;
+      const key = parseMnemonic(text).key;
       if (key && !f.accessKeys.has(key)) f.accessKeys.set(key, c);
     }
   }
@@ -1979,15 +1925,53 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   }
   function canFocus(c: RunControl): boolean {
     const kind = controlType(c.spec.type);
-    return kind.visual && activatable(c) && kind.events.some((e) => e.name === "GotFocus");
+    return activatable(c) && kind.events.some((e) => e.name === "GotFocus");
   }
 
+  /** Every key stroke in a run window, after the focused control's host
+   *  reported which control it came up through. A KeyDown with a handler may
+   *  be HELD (run-bridge's holdKey): consumed now, and its default applied
+   *  only after the handlers ran without preventDefault(). */
   function onWindowKey(f: RunForm, sample: KeyStrokeSample): boolean {
     dbg("window key", f.form.name, sample);
     const from = f.keyFrom;
     f.keyFrom = null;
     if (state !== "running") return false;
-    // A menu item's shortcut clicks it (and the key goes no further).
+    if (sample.kind === "up") {
+      raiseKey(f, from, sample);
+      return false;
+    }
+    const own = from ? (from.instance.keyDefault?.(sample) ?? genericKeyDefault(sample)) : null;
+    const hold = holdKey(
+      sample,
+      own,
+      from !== null && routeOf(f, from, "KeyDown") !== null,
+      routeOf(f, null, "KeyDown") !== null,
+    );
+    if (!hold) {
+      raiseKey(f, from, sample);
+      return windowDefault(f, from, sample);
+    }
+    const serial = ++eventSerial;
+    dbg("hold", sample.key, serial);
+    raiseKey(f, from, sample, serial);
+    afterEvents(f, () => {
+      if (prevented.delete(serial)) {
+        dbg("prevented", sample.key, serial);
+        return;
+      }
+      if (own === "replay" && from && f.view?.controls.get(from.spec.id) === from)
+        from.instance.applyKey?.(sample);
+      else if (windowKey(sample)) windowDefault(f, from, sample);
+    });
+    return true;
+  }
+
+  /** What Wrench does with a key in a run window: a menu item's shortcut
+   *  clicks it; an access key presses its control; Enter presses the Default
+   *  button (unless a Button or a multi-line box has the focus) and Escape the
+   *  Cancel button. True when it did something (the key goes no further). */
+  function windowDefault(f: RunForm, from: RunControl | null, sample: KeyStrokeSample): boolean {
     if (sample.kind === "down" && !sample.repeat && !activeModalBlocks(f)) {
       const item = runMenus.shortcutTarget(f.id, sample);
       if (item) {
@@ -1995,8 +1979,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         return true;
       }
     }
-    // VB6's KeyPreview, always on: the form hears every key in its window.
-    keyEvents(f, null, sample);
     const letter = accessKeyOf(sample);
     if (letter) {
       const target = f.accessKeys.get(letter);
@@ -2022,17 +2004,17 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     for (const c of f.view?.controls.values() ?? []) {
       if (c.instance.get(flag) !== true) continue;
       if (!activatable(c)) return false;
-      c.instance.activate();
+      c.instance.press();
       return true;
     }
     return false;
   }
 
-  /** One control's own events (and a Timer's ticks) → its handlers. Run
+  /** One control's own events → its handlers. Run
    *  again when code adds the control to a form. */
   function wireControl(f: RunForm, c: RunControl): void {
     for (const event of controlType(c.spec.type).events)
-      c.instance.on(event.name, (args) => {
+      c.instance.on(event.name, () => {
         // The release that ended a drag is part of the drag, not a Click.
         if (
           (event.name === "Click" || event.name === "DblClick") &&
@@ -2040,9 +2022,14 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         )
           return;
         if (c.spec.type === "radio" && c.instance.get("value") === true) clearOthers(f, c, "value");
-        fire(f, c, event.name, args);
+        const name = event.name;
+        fire(
+          f,
+          c,
+          name,
+          name === "Click" || name === "DblClick" ? clickData(c.spec.id, name) : { type: name },
+        );
       });
-    if (c.spec.type === "timer") scheduleTimer(f, c);
   }
 
   function wireEvents(f: RunForm): void {
@@ -2069,7 +2056,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     if (state === "starting") end();
     else if (state === "running") {
       const loop = activeModal();
-      if (loop) deliverModal(loop, [f.id, null, null, null, null, []]);
+      if (loop) deliverModal(loop, [f.id, "close"]);
       else if (busy > 0) end();
       else
         enqueue(async () => {
@@ -2085,14 +2072,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   }
 
   // ── Immediate + Watches ────────────────────────────────────────────────
-  /** Between events `Me` is whatever the last event left; the Immediate
-   *  window and Watches mean the form in front of the program: the one whose
-   *  event ran last, else the first loaded one. */
-  async function bindMe(): Promise<void> {
-    const form =
-      current && current.view ? current : [...forms.values()].find((f) => f.view && f.win);
-    if (form) await interpret(`Me = WrenchForms_.byId_(${wrenString(form.id)})`, true, false);
-  }
+  // Between events they run at the project's top level: controls and menu
+  // items by name, a form as Forms.<Name> (there is no `this` out there).
+  // In break mode they run in the selected frame, `this` included.
 
   function evaluate(line: string, frame = 0): void {
     if (state !== "running") {
@@ -2107,7 +2089,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     const source = buildInterpretSource(line, ++replSerial);
     enqueue(async () => {
       if (state !== "running") return;
-      await bindMe();
       const { rc, reports } = await interpret(source, true, false);
       if (rc === 0) return;
       const first = reports[0];
@@ -2158,7 +2139,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       }
       const values: string[] = [];
       enqueue(async () => {
-        await bindMe();
         for (const expr of expressions) {
           if (state !== "running") break;
           captured = [];
@@ -2371,7 +2351,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     if (next.reason === "error" && !pause) {
       const loc = next.unit ? ` at line ${next.line} of ${unitName(next.unit)}` : "";
       const choice = await customDialog({
-        title: `${captionFor()} — Run-time error`,
+        title: `${titleFor()} — Run-time error`,
         body: new Label(`${next.message ?? "Error"}\n\nIn ${whereStopped(next)}${loc}.`)
           .preWrap()
           .maxW(420),
@@ -2513,6 +2493,13 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           CONTROL_TYPES.map((t) => t.type),
         ),
         methods,
+        hosts: {
+          bindings: [runDialogs, userTimers.binding, printerHost],
+          callbacks: {
+            fire: (id, json) => deliverBlock("fire", id, json),
+            release: (id) => deliverBlock("release", id, null),
+          },
+        },
         write: (text) => {
           const trimmed = text.replace(/\n$/, "");
           if (trimmed && state !== "ended") cb.print({ kind: "stdout", text: trimmed });

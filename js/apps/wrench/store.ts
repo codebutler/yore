@@ -471,6 +471,46 @@ const ARROWS: Readonly<Record<string, { dx: number; dy: number }>> = {
   ArrowDown: { dx: 0, dy: 1 },
 };
 
+/** The key that runs each command, in the toolkit keymap's chord syntax
+ *  (`formatShortcut` turns it into "Shift+F5"). Tooltips and menu rows read
+ *  their hints from here; `wrenchKeyCommand` is what binds the keys, and a
+ *  test holds the two to each other. Where a command has two keys (F8 and
+ *  F11) this names the one the menus teach. */
+export const WRENCH_SHORTCUTS: Readonly<Partial<Record<WrenchKeyCommand["type"], string>>> = {
+  run: "f5",
+  restart: "shift+f5",
+  "view-code": "f7",
+  "view-object": "shift+f7",
+  "go-to-definition": "f12",
+  "debug-break": "ctrl+pause",
+  "debug-step-into": "f8",
+  "debug-step-over": "shift+f8",
+  "debug-step-out": "ctrl+shift+f8",
+  "debug-run-to-cursor": "ctrl+f8",
+  "debug-set-next": "ctrl+f9",
+  "debug-toggle-breakpoint": "f9",
+  "debug-clear-breakpoints": "ctrl+shift+f9",
+  "debug-quick-watch": "shift+f9",
+  print: "mod+p",
+  undo: "mod+z",
+  redo: "mod+y",
+  cut: "mod+x",
+  copy: "mod+c",
+  paste: "mod+v",
+  duplicate: "mod+d",
+  "select-all": "mod+a",
+  "bring-front": "mod+j",
+  "send-back": "mod+k",
+  delete: "delete",
+};
+
+/** The chord for a command in `WRENCH_SHORTCUTS`, or null. */
+export function wrenchShortcut(command: string): string | null {
+  return Object.hasOwn(WRENCH_SHORTCUTS, command)
+    ? (WRENCH_SHORTCUTS[command as WrenchKeyCommand["type"]] ?? null)
+    : null;
+}
+
 /** Typing always wins: nothing here fires while a text field has the input —
  *  that is what keeps Delete, ⌘A and undo from reaching the designer while a
  *  property field is being edited. A control that owns only some keys (the

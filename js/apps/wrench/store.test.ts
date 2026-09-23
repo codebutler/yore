@@ -124,7 +124,7 @@ describe("createWrenchStore", () => {
 
 // ── F2: history, property edits, the Properties window signals, keys ──
 
-import { wrenchKeyCommand } from "./store.ts";
+import { WRENCH_SHORTCUTS, wrenchKeyCommand } from "./store.ts";
 
 describe("history", () => {
   test("one undo step per gesture kind; undo/redo restore through the edit funnel", () => {
@@ -889,5 +889,26 @@ describe("shared handlers in the designer (F11)", () => {
     const caret = store.ensureHandler("Label1", "Click");
     expect(caret?.line).toBe(3);
     expect(store.doc.get().code).not.toContain("Label1_Click");
+  });
+});
+
+describe("WRENCH_SHORTCUTS", () => {
+  // The hints the toolbars and menus show are the keys the mapper binds.
+  const KEY: Readonly<Record<string, string>> = { pause: "Pause", delete: "Delete" };
+  test("every hinted key runs its command", () => {
+    for (const [command, chord] of Object.entries(WRENCH_SHORTCUTS)) {
+      const parts = chord.split("+");
+      const name = parts.at(-1)!;
+      const key = KEY[name] ?? (/^f\d+$/.test(name) ? name.toUpperCase() : name);
+      const event = {
+        key,
+        ctrl: parts.includes("ctrl") || parts.includes("mod"),
+        meta: false,
+        alt: false,
+        shift: parts.includes("shift"),
+        inText: false,
+      };
+      expect([command, wrenchKeyCommand(event)?.type]).toEqual([command, command]);
+    }
   });
 });

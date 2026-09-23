@@ -1,17 +1,17 @@
-// A Wrench code editor's code intelligence — UI wiring only. Hover docs, Go
-// to Definition (F12 and the right-click menu) and completion all ask the
-// one Wren language service (js/wren/language/) about the same unit, so they
-// cannot disagree. Used by every Code tab and every declaration tab.
+// A Wren code editor's code intelligence — UI wiring only, for any app's
+// CodeEditor (Wrench's Code and declaration tabs; Scribe and Slide next).
+// Hover docs, Go to Definition (F12 and the right-click menu) and completion
+// all ask the one language service (./service.ts) about the same unit, so
+// they cannot disagree. The app says where a definition goes and how Help
+// opens; everything else is here.
 //
-// `localStorage["yore.wrench.navDebug"]="1"` traces what the editor asked
-// and where navigation went (`[wrench-nav]`); `yore.wren.langDebug` traces
-// the service's resolution itself (`[wren-lang]`).
+// `localStorage["yore.wren.langDebug"]="1"` traces what the editor asked and
+// what the service answered (`[wren-lang]`).
 
 import { effect, type CodeEditor, type Window } from "../../../sdk/gui/toolkit.ts";
 import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
-import type { WrenLanguageService } from "../../wren/language/service.ts";
-import type { Definition, HelpRef, Position } from "../../wren/language/types.ts";
-import { navDebug } from "./code-nav.ts";
+import { langDebug, type WrenLanguageService } from "./service.ts";
+import type { Definition, HelpRef, Position } from "./types.ts";
 
 /** A stopped program's side of hovering (break mode's data tips). */
 export interface HoverValues {
@@ -62,7 +62,7 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
     }
     const docTip = () => {
       const doc = service.hover(unit, hover.expression, hover);
-      navDebug("hover", { unit, expression: hover.expression, at: hover, doc });
+      langDebug("editor hover", { unit, expression: hover.expression, at: hover, doc });
       if (!doc) return;
       shownHelp = doc.help ?? null;
       editor.dataTip({
@@ -92,7 +92,7 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
   const definitionAtCaret = (): Definition | null => {
     const expression = editor.expressionAtCaret();
     const definition = expression ? service.definition(unit, expression, caret) : null;
-    navDebug("definition", { unit, expression, at: caret, definition });
+    langDebug("editor definition", { unit, expression, at: caret, definition });
     return definition;
   };
   function goToDefinition(): boolean {

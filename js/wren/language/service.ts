@@ -834,7 +834,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       // A typed signature says more than the declaration; a bare
       // "(read-only)" note rides on the declaration's line instead.
       const readOnlyNote = m.typed === `${m.display} (read-only)`;
-      if (m.typed && !readOnlyNote) lines.push(`  // ${m.typed}`);
+      if (m.typed && !readOnlyNote && m.typed !== m.display) lines.push(`  // ${m.typed}`);
       at.set(id, lines.length + 1);
       const display =
         m.kind === "constructor"

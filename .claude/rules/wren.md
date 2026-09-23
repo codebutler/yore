@@ -99,9 +99,12 @@ lookup, and never hand-builds a completion list.
   `this` per class) and `type` keys into its `types` table; the editor walks
   a dotted chain with `completionMembersAt` (`sdk/platform/renderer/
   code-editor-completion.ts`). Test a provider through that same function.
-- **UI wiring** is the app's: Wrench's `js/apps/wrench/code-language.ts` hooks
-  a `CodeEditor`'s hover, F12, right-click and completion to the service for
-  one unit — copy its shape. Wrench's provider is
+- **UI wiring** is shared too: `wireCodeLanguage(editor, { service, unit,
+  window, goTo, openHelp, values?, moreMenuItems? })` (`js/wren/language/
+  editor.ts`) hooks a `CodeEditor`'s hover, F12, right-click and completion
+  to the service for one unit. The app supplies only where a `Definition`
+  goes (`goTo`) and how Help opens; `values` lets a debugger's break-mode
+  data tips win over docs. Wrench's provider is
   `js/apps/wrench/language-provider.ts`; the matrix over its samples is
   `language-provider.test.ts`.
 - **Debug:** `localStorage["yore.wren.langDebug"]="1"` traces every resolve,

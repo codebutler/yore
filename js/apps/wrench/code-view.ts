@@ -53,7 +53,7 @@ import {
   type ProcedureKind,
 } from "../../wrench-runtime/code-model.ts";
 import { foldRegions } from "./code-nav.ts";
-import { wireCodeLanguage } from "./code-language.ts";
+import { wireCodeLanguage } from "../../wren/language/editor.ts";
 import type { WrenLanguageService } from "../../wren/language/service.ts";
 import type { Declaration, Definition, HelpRef } from "../../wren/language/types.ts";
 import { NAME_RE } from "../../wrench-runtime/form-model.ts";
@@ -340,7 +340,7 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     editor.breakpoints(null);
   }
 
-  // ── Hover, completion, Go to Definition (code-language.ts) ─────────────
+  // ── Hover, completion, Go to Definition (wren/language/editor.ts) ──────
   // Always on: at design time a hover answers from the language service; in
   // break mode the debugger's value wins and the docs are the fallback.
   const language = wireCodeLanguage(editor, {

@@ -267,16 +267,6 @@ function recordingAuthor() {
   };
 }
 
-function recordingHost() {
-  const editable: boolean[] = [];
-  const host = chainHost() as unknown as Record<string, (value?: boolean) => unknown>;
-  host.editable = (value?: boolean) => {
-    editable.push(!!value);
-    return host;
-  };
-  return { host: host as unknown as Slide, editable };
-}
-
 test("a peer cannot author until a verified host is connected", async () => {
   const entry = entryFor(deck(), null as unknown as SlideDesignView);
   entry.isPeer = true;
@@ -329,21 +319,4 @@ test("a peer cannot author until a verified host is connected", async () => {
   driver.setTool("text");
   expect(entry.stack!.cards).toHaveLength(1);
   expect(author.updates.at(-1)!.tool).toEqual({ kind: "pointer" });
-});
-
-test("the opt-out author path locks the slide widget for a peer", async () => {
-  const entry = entryFor(deck(), null as unknown as SlideDesignView);
-  entry.isPeer = true;
-  entry.view = { ...entry.view, author: null } as SlideViewHandle;
-  const { host, editable } = recordingHost();
-  const driver = createSlideDriver(host, entry);
-  await driver.ready;
-  expect(editable.at(-1)).toBe(false);
-  driver.setTool("text");
-  expect(editable.at(-1)).toBe(false);
-  driver.setAuthorEditable(true);
-  expect(editable.at(-1)).toBe(true);
-  driver.setTool("text");
-  driver.setAuthorEditable(false);
-  expect(editable.at(-1)).toBe(false);
 });

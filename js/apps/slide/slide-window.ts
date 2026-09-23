@@ -273,8 +273,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     if (!editable) {
       // Drop an open edit instead of publishing it into a read-only session.
       tool = "pointer";
-      selectedId = null;
-      author?.selection.set([]);
+      author.selection.set([]);
       abandonTextEdit();
     }
     sync();

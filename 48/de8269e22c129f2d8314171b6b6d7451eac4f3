@@ -1,0 +1,36 @@
+sdk/gui/widgets/toolbar.test.ts
+  s_4272a416155556::t_c9a9d8c84a721f 76-80,87,90,94,101-103,111,114,124,138,158-160
+js/apps/wrench/index.ts
+  s_4272a416155556::t_f17051d9940116 887
+js/apps/wrench/help.md
+  s_4272a416155556::t_f17051d9940116 892,946
+  s_4272a416155556::t_bdb1e428c26f6c 180-181,186,195-198,214,264-288,778,824,867,934-940
+.claude/rules/gui-apps.md
+  s_4272a416155556::t_5889545970c118 175-189,191-222,472-473,586-588,801-804
+  s_4272a416155556::t_050b7983e4e064 190
+sdk/gui/widgets/toolbar.ts
+  s_4272a416155556::t_c9a9d8c84a721f 34-38,55,60,81-96,125,135-136,141,157,162,172
+js/apps/page/index.ts
+  s_4272a416155556::t_22e5d634809cbe 14
+  s_4272a416155556::t_bc8b9e88f97fc7 133-137
+js/apps/slide/slide-window.ts
+  s_4272a416155556::t_22e5d634809cbe 7,743,767,773
+js/apps/tasks/view.ts
+  s_4272a416155556::t_22e5d634809cbe 6,191
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "48de8269e22c129f2d8314171b6b6d7451eac4f3",
+  "prompts": {},
+  "sessions": {
+    "s_4272a416155556": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a728005c-3638-4f4c-a87f-88ee820bbb8a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

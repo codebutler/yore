@@ -43,7 +43,10 @@ describe("blankForm / parse / serialize", () => {
       caption: "Form1",
       width: 480,
       height: 320,
-      resizable: true,
+      borderStyle: "sizable",
+      controlBox: true,
+      minButton: true,
+      maxButton: true,
       backColor: null,
       locked: false,
     });
@@ -153,7 +156,8 @@ describe("blankForm / parse / serialize", () => {
       }),
     );
     expect(doc.form.name).toBe("Form1");
-    expect(doc.form.resizable).toBe(true);
+    expect(doc.form.borderStyle).toBe("sizable");
+    expect(doc.form.controlBox).toBe(true);
     expect(doc.code).toBe("class Form1 is Form {\n}\n");
     expect(doc.controls[0]?.tabIndex).toBe(0);
     expect(doc.controls[0]?.props).toMatchObject({
@@ -187,6 +191,24 @@ describe("blankForm / parse / serialize", () => {
       JSON.stringify({ version: 1, form: { backColor: "#112233" }, controls: [] }),
     );
     expect(painted.form.backColor).toBe("#112233");
+  });
+
+  test("a pre-BorderStyle file's resizable flag becomes the border; bad styles fall back", () => {
+    const load = (form: object) => parseForm(JSON.stringify({ version: 1, form })).form;
+    expect(load({ resizable: false }).borderStyle).toBe("fixed");
+    expect(load({ resizable: true }).borderStyle).toBe("sizable");
+    expect(load({ borderStyle: "dialog", resizable: true }).borderStyle).toBe("dialog");
+    expect(load({ borderStyle: "wobbly" }).borderStyle).toBe("sizable");
+    expect(load({ controlBox: false, maxButton: false })).toMatchObject({
+      controlBox: false,
+      minButton: true,
+      maxButton: false,
+    });
+    const saved = JSON.parse(
+      serializeForm(parseForm(JSON.stringify({ version: 1, form: { resizable: false } }))),
+    );
+    expect(saved.form.resizable).toBeUndefined();
+    expect(saved.form.borderStyle).toBe("fixed");
   });
 });
 

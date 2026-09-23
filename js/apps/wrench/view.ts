@@ -27,6 +27,7 @@ import {
   ToolButton,
   ToolPalette,
   ToolbarSeparator,
+  WindowFramePreview,
   ColorPickerPanel,
   COLOR_PICKER_THEME_TOKENS,
   normalizeColorHex,
@@ -61,7 +62,8 @@ import {
 import { snapStep, type WrenchSettings } from "./settings.ts";
 import { HEX_COLOR } from "./controls/appearance.ts";
 import { CONTROL_TYPES, controlType } from "./controls/registry.ts";
-import { FORM_MIN, controlById } from "./form-model.ts";
+import { FORM_MIN, GRID, controlById } from "./form-model.ts";
+import { formFrameLook } from "./form-chrome.ts";
 import { wrenchKeyCommand, type WrenchDesignItem, type WrenchStore } from "./store.ts";
 import { specsFor } from "./props.ts";
 
@@ -247,13 +249,25 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     surface.bg(color && HEX_COLOR.test(color) ? hexColor(color) : bgWindow());
   });
 
-  // The form on Brush's sunken client area, with its right/bottom/corner
-  // handles. Brush's canvas contrasts because it paints white; a form paints
-  // the window colour, so the backdrop gets a workspace tint and the form a
-  // 1px edge (a spread shadow — no layout change), in both themes.
+  // The form wears the window frame it will run in — the system's own
+  // titlebar, buttons and edges, tracking Caption / BorderStyle / ControlBox /
+  // MinButton / MaxButton — as the WinForms designer draws it. Width/Height
+  // stay the client area; the frame is drawn around it. A press on its
+  // titlebar selects the form.
+  const frame = new WindowFramePreview(surface)
+    .bindLook(computed(() => formFrameLook(store.doc.get().form)))
+    .bindClientSize(formSize)
+    .onTitlebarPress(() => store.selectObject(""));
+
+  // The framed form on Brush's sunken client area, a grid cell in from its
+  // top-left so the frame never touches the bevel. The right/bottom/corner
+  // handles sit on the frame's outer edge and resize the client area. A form
+  // paints the window colour, so the backdrop gets a workspace tint.
   const stage = new Artboard()
-    .surface(surface)
+    .surfaceMargin(GRID)
+    .surface(frame)
     .bindSize(formSize)
+    .bindSurfaceInsets(frame.insets)
     .onSurfaceResize(({ width, height, phase }) => {
       if (phase === "preview") {
         resizing.set({ width, height });
@@ -263,7 +277,6 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
       if (phase === "commit") store.resizeForm(width, height);
     })
     .bg(fg(0.16));
-  surface.shadow(fg(0.45), 0, 0, 0, 1);
   // Options ▸ grid size / show grid / snap reach both the surface and the
   // form's own resize handles.
   effect(() => {

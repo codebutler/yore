@@ -19,6 +19,7 @@ import { formatPropertyFont, parsePropertyFont } from "../../../sdk/gui/property
 import { FONT_FAMILIES, HEX_COLOR } from "./controls/appearance.ts";
 import { controlType, type PropSpec, type PropValue } from "./controls/registry.ts";
 import {
+  isFormBorderStyle,
   renameControl,
   renameForm,
   resizeControl,
@@ -59,10 +60,37 @@ export const FORM_PROPS: readonly PropSpec[] = [
     description: "Height of the form's client area, in pixels.",
   },
   {
-    key: "resizable",
-    label: "Resizable",
+    key: "borderStyle",
+    label: "BorderStyle",
+    kind: "enum",
+    description:
+      "The form's window frame: whether it has a titlebar, can be resized, and which buttons it may show.",
+    options: [
+      { value: "none", label: "0 - None" },
+      { value: "fixed", label: "1 - Fixed Single" },
+      { value: "sizable", label: "2 - Sizable" },
+      { value: "dialog", label: "3 - Fixed Dialog" },
+      { value: "tool", label: "4 - Fixed ToolWindow" },
+    ],
+  },
+  {
+    key: "controlBox",
+    label: "ControlBox",
     kind: "boolean",
-    description: "Whether the user can resize the form's window at run time.",
+    description:
+      "Whether the form's titlebar has its close, minimize, maximize and roll-up buttons.",
+  },
+  {
+    key: "minButton",
+    label: "MinButton",
+    kind: "boolean",
+    description: "Whether the form has a Minimize button.",
+  },
+  {
+    key: "maxButton",
+    label: "MaxButton",
+    kind: "boolean",
+    description: "Whether the form has a Maximize button. A fixed frame never shows one.",
   },
   {
     key: "backColor",
@@ -149,8 +177,14 @@ export function readProp(doc: FormDoc, control: ControlSpec | null, key: string)
         return form.width;
       case "height":
         return form.height;
-      case "resizable":
-        return form.resizable;
+      case "borderStyle":
+        return form.borderStyle;
+      case "controlBox":
+        return form.controlBox;
+      case "minButton":
+        return form.minButton;
+      case "maxButton":
+        return form.maxButton;
       case "backColor":
         return form.backColor;
       default:
@@ -275,8 +309,12 @@ export function applyPropertyEdit(
         return setFormProp(doc, "width", Number(next));
       case "height":
         return setFormProp(doc, "height", Number(next));
-      case "resizable":
-        return setFormProp(doc, "resizable", next === true);
+      case "borderStyle":
+        return isFormBorderStyle(next) ? setFormProp(doc, "borderStyle", next) : doc;
+      case "controlBox":
+      case "minButton":
+      case "maxButton":
+        return setFormProp(doc, key, next === true);
       case "backColor":
         return setFormProp(doc, "backColor", next === null ? null : String(next));
       default:

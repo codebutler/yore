@@ -6,7 +6,8 @@
 //
 //   { "version": 1,
 //     "form": { "name": "Form1", "caption": "Form1", "width": 480, "height": 320,
-//               "resizable": true, "backColor": null, "locked": false },
+//               "borderStyle": "sizable", "controlBox": true, "minButton": true,
+//               "maxButton": true, "backColor": null, "locked": false },
 //     "controls": [ { "id", "type", "name", "x", "y", "width", "height",
 //                     "tabIndex", "props": { … } } ],
 //     "code": "class Form1 is Form {\n}\n" }
@@ -33,13 +34,33 @@ export const NAME_RE = /^[A-Z][A-Za-z0-9_]*$/;
 
 export type PropValue = string | number | boolean | null;
 
+/** VB6's form BorderStyle: 0 None, 1 Fixed Single, 2 Sizable, 3 Fixed
+ *  Dialog, 4 Fixed ToolWindow. */
+export type FormBorderStyle = "none" | "fixed" | "sizable" | "dialog" | "tool";
+export const FORM_BORDER_STYLES: readonly FormBorderStyle[] = [
+  "none",
+  "fixed",
+  "sizable",
+  "dialog",
+  "tool",
+];
+
+export function isFormBorderStyle(value: unknown): value is FormBorderStyle {
+  return FORM_BORDER_STYLES.includes(value as FormBorderStyle);
+}
+
 export interface FormSpec {
   readonly name: string;
   readonly caption: string;
   /** Client area, px. */
   readonly width: number;
   readonly height: number;
-  readonly resizable: boolean;
+  /** The run window's frame; the designer draws the same frame around the form. */
+  readonly borderStyle: FormBorderStyle;
+  /** Whether the titlebar has its buttons at all (VB6 ControlBox). */
+  readonly controlBox: boolean;
+  readonly minButton: boolean;
+  readonly maxButton: boolean;
   /** null = theme. */
   readonly backColor: string | null;
   /** Format ▸ Lock Controls: the designer will not move or resize controls. */
@@ -89,7 +110,10 @@ export function blankForm(): FormDoc {
       caption: "Form1",
       width: DEFAULT_FORM_SIZE.width,
       height: DEFAULT_FORM_SIZE.height,
-      resizable: true,
+      borderStyle: "sizable",
+      controlBox: true,
+      minButton: true,
+      maxButton: true,
       backColor: null,
       locked: false,
     },
@@ -414,7 +438,10 @@ export function serializeForm(doc: FormDoc): string {
       caption: doc.form.caption,
       width: doc.form.width,
       height: doc.form.height,
-      resizable: doc.form.resizable,
+      borderStyle: doc.form.borderStyle,
+      controlBox: doc.form.controlBox,
+      minButton: doc.form.minButton,
+      maxButton: doc.form.maxButton,
       backColor: doc.form.backColor,
       locked: doc.form.locked,
     },
@@ -516,7 +543,15 @@ export function parseForm(text: string): FormDoc {
     caption: str(raw.form.caption ?? blank.caption, "form.caption"),
     width: Math.max(FORM_MIN.width, num(raw.form.width ?? blank.width, "form.width")),
     height: Math.max(FORM_MIN.height, num(raw.form.height ?? blank.height, "form.height")),
-    resizable: raw.form.resizable === undefined ? blank.resizable : Boolean(raw.form.resizable),
+    // Files from before BorderStyle carried `resizable`; false was a fixed frame.
+    borderStyle: isFormBorderStyle(raw.form.borderStyle)
+      ? raw.form.borderStyle
+      : raw.form.resizable === false
+        ? "fixed"
+        : blank.borderStyle,
+    controlBox: raw.form.controlBox !== false,
+    minButton: raw.form.minButton !== false,
+    maxButton: raw.form.maxButton !== false,
     backColor: formBackColor(raw.form.backColor),
     locked: raw.form.locked === true,
   };

@@ -286,7 +286,15 @@ test("the Properties panel shows the form's rows, then a selected control's, wit
   expect(all).not.toContain("Alphabetic");
   expect(all).not.toContain("Categorized");
   expect(all).not.toContain("Appearance");
-  for (const label of ["(Name)", "Caption", "Resizable", "BackColor", "Width", "Height"])
+  for (const label of [
+    "(Name)",
+    "Caption",
+    "BorderStyle",
+    "ControlBox",
+    "BackColor",
+    "Width",
+    "Height",
+  ])
     expect(all).toContain(label);
   expect(
     descendants(s.view.root).some((n) => n instanceof Select && (n as Select).getValue() === ""),

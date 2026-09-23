@@ -30,6 +30,27 @@ export interface DesignItem extends DesignRect {
   parent?: string;
   /** Items can be drawn into this one and dropped onto it (a frame). */
   container?: boolean;
+  /** A container whose children FLOW (a row or column box) instead of
+   *  sitting at their x/y. Needs `container`. */
+  flow?: DesignFlow;
+  /** How a child of a flow container is sized along the flow: `grow` 0 keeps
+   *  its width (row) or height (column); more takes that share of the free
+   *  space. `stretch` fills the other axis. Ignored outside a flow. */
+  flex?: DesignFlex;
+}
+
+/** A flow container's layout — the toolkit's row/column box, closed. */
+export interface DesignFlow {
+  direction: "row" | "column";
+  gap: number;
+  padding: number;
+  justify: "start" | "center" | "end" | "between";
+  align: "start" | "center" | "end" | "stretch";
+}
+
+export interface DesignFlex {
+  grow: number;
+  stretch: boolean;
 }
 
 export type DesignTool =
@@ -41,10 +62,30 @@ export type DesignTool =
  *  none). A `create` or `move` that carries `parent` lands in that container
  *  (`null` = the surface): a create's rect and a move's dx/dy are then in the
  *  NEW parent's frame (new x = old x + dx). Without `parent`, nothing changes
- *  container — the shape a flat surface (Slide) always receives. */
+ *  container — the shape a flat surface (Slide) always receives.
+ *
+ *  Flow containers: a create or move into one carries `index`, the place
+ *  among its children (not counting the moving ones) — its x/y mean nothing
+ *  there. A move OUT of a flow carries `positions`: where each item lands in
+ *  the new frame, because its stored x/y never described where it was laid
+ *  out. A resize of a flowed item only means its width/height. */
 export type DesignChange =
-  | ({ type: "create"; token: string; dragged: boolean; parent?: string | null } & DesignRect)
-  | { type: "move"; ids: string[]; dx: number; dy: number; parent?: string | null }
+  | ({
+      type: "create";
+      token: string;
+      dragged: boolean;
+      parent?: string | null;
+      index?: number;
+    } & DesignRect)
+  | {
+      type: "move";
+      ids: string[];
+      dx: number;
+      dy: number;
+      parent?: string | null;
+      index?: number;
+      positions?: { id: string; x: number; y: number }[];
+    }
   | ({ type: "resize"; id: string } & DesignRect);
 
 export type DesignHandle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
@@ -531,4 +572,41 @@ export function dropTarget<T extends DesignItem>(
       (item) => !moved(item),
     ) ?? null
   );
+}
+
+/** Where a drop at `point` (in the flow container's frame) lands among its
+ *  children, laid out at `rects` in flow order: the number of children whose
+ *  middle along the flow lies before the point. */
+export function flowIndex(
+  rects: readonly DesignRect[],
+  direction: DesignFlow["direction"],
+  point: { x: number; y: number },
+): number {
+  const at = direction === "row" ? point.x : point.y;
+  return rects.filter((r) =>
+    direction === "row" ? r.x + r.width / 2 < at : r.y + r.height / 2 < at,
+  ).length;
+}
+
+/** The insertion line for `index`: halfway into the gap before that child
+ *  (or after the last), across the container's content, in its frame. */
+export function flowInsertion(
+  rects: readonly DesignRect[],
+  flow: DesignFlow,
+  container: DesignSize,
+  index: number,
+): DesignRect {
+  const row = flow.direction === "row";
+  const before = rects[index - 1];
+  const after = rects[index];
+  const main = after
+    ? (row ? after.x : after.y) - (before ? flow.gap / 2 : Math.min(flow.gap, flow.padding) / 2)
+    : before
+      ? (row ? before.x + before.width : before.y + before.height) + flow.gap / 2
+      : flow.padding;
+  const cross0 = flow.padding;
+  const crossSize = Math.max(0, (row ? container.height : container.width) - flow.padding * 2);
+  return row
+    ? { x: main - 1, y: cross0, width: 2, height: crossSize }
+    : { x: cross0, y: main - 1, width: crossSize, height: 2 };
 }

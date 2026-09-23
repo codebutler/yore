@@ -503,3 +503,144 @@ describe("nested items", () => {
     s.mounted.dispose();
   });
 });
+
+describe("flow containers", () => {
+  // A renderer that lays out: `measure` answers from rects set by widget id.
+  class LayoutRenderer extends RecordingRenderer {
+    readonly rects = new Map<
+      number,
+      { left: number; top: number; width: number; height: number }
+    >();
+    override command(
+      tree: Parameters<RecordingRenderer["command"]>[0],
+      command: Parameters<RecordingRenderer["command"]>[1],
+    ) {
+      if (command.type === "measure" && this.rects.has(command.id)) {
+        const r = this.rects.get(command.id)!;
+        return {
+          type: "rect" as const,
+          rect: { ...r, right: r.left + r.width, bottom: r.top + r.height },
+        };
+      }
+      return super.command(tree, command);
+    }
+  }
+  const row = {
+    id: "row",
+    x: 20,
+    y: 20,
+    width: 160,
+    height: 40,
+    container: true,
+    flow: {
+      direction: "row" as const,
+      gap: 10,
+      padding: 5,
+      justify: "start" as const,
+      align: "start" as const,
+    },
+  };
+  const a = { id: "a", x: 0, y: 0, width: 40, height: 30, parent: "row" };
+  const b = {
+    id: "b",
+    x: 0,
+    y: 0,
+    width: 40,
+    height: 30,
+    parent: "row",
+    flex: { grow: 2, stretch: true },
+  };
+
+  function flowSetup() {
+    const items = signal<readonly DesignItem[]>([row, a, b]);
+    const selection = signal<string[]>([]);
+    const tool = signal<DesignTool>({ kind: "pointer" });
+    const changes: DesignChange[] = [];
+    const surface = new DesignSurface()
+      .bindSize(signal({ width: 200, height: 150 }))
+      .grid(10)
+      .bindSelection(selection)
+      .bindTool(tool)
+      .bindItems(items, (item) => new Button(item.id))
+      .onChange((change) => changes.push(change));
+    const renderer = new LayoutRenderer();
+    const mounted = surface.mount(renderer, "test");
+    const rowWrapper = surface.childNodes[1].childNodes[0];
+    const layer = rowWrapper.childNodes[1];
+    const [wa, wb] = layer.childNodes;
+    renderer.rects.set(surface.id, { left: 0, top: 0, width: 200, height: 150 });
+    renderer.rects.set(rowWrapper.id, { left: 20, top: 20, width: 160, height: 40 });
+    renderer.rects.set(wa.id, { left: 25, top: 25, width: 40, height: 30 });
+    renderer.rects.set(wb.id, { left: 75, top: 25, width: 100, height: 30 });
+    const capture = surface.childNodes[3];
+    const pointer = (phase: "down" | "move" | "up", x: number, y: number) =>
+      renderer.emit({
+        type: "pointer",
+        id: capture.id,
+        phase,
+        pointerId: 1,
+        pointerType: "mouse",
+        primary: true,
+        button: 0,
+        buttons: phase === "up" ? 0 : 1,
+        clientX: x,
+        clientY: y,
+        pressure: 0.5,
+        bounds: { left: 0, top: 0, width: 200, height: 150, right: 200, bottom: 150 },
+        modifiers: { ctrl: false, meta: false, shift: false, alt: false },
+      });
+    return { items, selection, tool, changes, surface, layer, wa, wb, pointer, mounted };
+  }
+
+  test("children sit in a row box: fixed along the flow, or grown and stretched", () => {
+    const s = flowSetup();
+    expect(s.layer.state.layout.mode).toBe("row");
+    expect(s.layer.state.layout.gap).toBe(10);
+    expect(s.wa.state.layout.position).toBe("relative");
+    expect(s.wa.state.layout.width).toEqual({ unit: "px", value: 40 });
+    expect(s.wb.state.layout.grow).toBe(2);
+    expect(s.wb.state.layout.alignSelf).toBe("stretch");
+    s.mounted.dispose();
+  });
+
+  test("a click hits a flowed child where it was laid out", () => {
+    const s = flowSetup();
+    s.pointer("down", 120, 35);
+    s.pointer("up", 120, 35);
+    expect(s.selection.get()).toEqual(["b"]);
+    s.mounted.dispose();
+  });
+
+  test("dragging within the row reorders by index; dragging out gives positions", () => {
+    const s = flowSetup();
+    s.pointer("down", 40, 35);
+    s.pointer("move", 150, 35);
+    s.pointer("up", 150, 35);
+    expect(s.changes.at(-1)).toEqual({
+      type: "move",
+      ids: ["a"],
+      dx: 0,
+      dy: 0,
+      parent: "row",
+      index: 1,
+    });
+    s.pointer("down", 40, 35);
+    s.pointer("move", 40, 110);
+    s.pointer("up", 40, 110);
+    const out = s.changes.at(-1)!;
+    expect(out).toMatchObject({ type: "move", ids: ["a"], parent: null });
+    if (out.type !== "move") throw new Error("not a move");
+    // Laid out at 25,25; dragged 75 down, snapped to the grid.
+    expect(out.positions).toEqual([{ id: "a", x: 30, y: 100 }]);
+    s.mounted.dispose();
+  });
+
+  test("a create drawn in the row carries its place", () => {
+    const s = flowSetup();
+    s.tool.set({ kind: "create", token: "control" });
+    s.pointer("down", 180, 50);
+    s.pointer("up", 180, 50);
+    expect(s.changes.at(-1)).toMatchObject({ type: "create", parent: "row", index: 2 });
+    s.mounted.dispose();
+  });
+});

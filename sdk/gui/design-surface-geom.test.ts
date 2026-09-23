@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import {
   snap,
   absoluteRect,
+  flowIndex,
+  flowInsertion,
   dropTarget,
   hitItem,
   isWithin,
@@ -425,5 +427,45 @@ describe("nesting", () => {
     expect(dropTarget(items, 10, 10)).toBeNull();
     expect(dropTarget(items, 135, 95, new Set(["inner"]))?.id).toBe("frame");
     expect(dropTarget(items, 135, 95, new Set(["frame"]))).toBeNull();
+  });
+});
+
+describe("flow", () => {
+  const flow = {
+    direction: "row" as const,
+    gap: 10,
+    padding: 5,
+    justify: "start" as const,
+    align: "start" as const,
+  };
+  const rects = [
+    { x: 5, y: 5, width: 40, height: 20 },
+    { x: 55, y: 5, width: 40, height: 20 },
+    { x: 105, y: 5, width: 40, height: 20 },
+  ];
+  test("flowIndex counts the children whose middle is before the point", () => {
+    expect(flowIndex(rects, "row", { x: 0, y: 0 })).toBe(0);
+    expect(flowIndex(rects, "row", { x: 30, y: 0 })).toBe(1);
+    expect(flowIndex(rects, "row", { x: 80, y: 0 })).toBe(2);
+    expect(flowIndex(rects, "row", { x: 500, y: 0 })).toBe(3);
+    expect(flowIndex(rects, "column", { x: 0, y: 10 })).toBe(0);
+    expect(flowIndex([], "row", { x: 99, y: 0 })).toBe(0);
+  });
+  test("flowInsertion draws in the gap across the content", () => {
+    expect(flowInsertion(rects, flow, { width: 200, height: 30 }, 1)).toEqual({
+      x: 49,
+      y: 5,
+      width: 2,
+      height: 20,
+    });
+    expect(flowInsertion(rects, flow, { width: 200, height: 30 }, 3).x).toBe(149);
+    expect(
+      flowInsertion([], { ...flow, direction: "column" }, { width: 100, height: 80 }, 0),
+    ).toEqual({
+      x: 5,
+      y: 4,
+      width: 90,
+      height: 2,
+    });
   });
 });

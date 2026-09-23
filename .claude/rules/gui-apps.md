@@ -362,7 +362,11 @@ unwound into stores — the audit that closed it is the reference for what
   (ready-made View rows + Reset Layout). `persistKey` stores arrangement,
   sizes AND visibility under `yore-dock.<key>`. Panel content is built once,
   lazily, and RE-PARENTED on a re-dock — never rebuilt — so give `content` a
-  widget that fills (`.grow().minH(0)`) and keep its state inside it.
+  widget that fills (`.grow().minH(0)`) and keep its state inside it. (Each
+  render runs in a scope of its own, so bindings made while a frame or a
+  panel's content is built survive later renders; before F18 the render
+  effect owned them and disposed them on its next run, and a kept tab strip
+  stopped following its active tab.)
   A default layout may close a whole tab group (`closePanel` each member):
   reopening any member puts it where the group was, and its closed tab-mates
   join it as tabs when they reopen (Wrench's Output / Immediate / Watches /
@@ -705,7 +709,7 @@ unwound into stores — the audit that closed it is the reference for what
   (the vendored CodeMirror bundle exports no gutter API). Scribe is
   the reference consumer: its scope comes from the scripting Dictionary plus
   the Wren stdlib's own parsed source, and Run's errors become gutter marks
-  that clear on the next edit. `.breakpoints(lines | null)` + `.executionLine(line | null)` are the debugger's closed values the same way: `null` breakpoints (the default) means no breakpoint gutter at all, so other editors stay pixel-identical; a gutter click reports `.onToggleBreakpoint(line)` and the app owns the set (Scribe is the first consumer). **Tab is editing input here, not traversal**:
+  that clear on the next edit. `.breakpoints(lines | null)` + `.executionLine(line | null)` are the debugger's closed values the same way: `null` breakpoints (the default) means no breakpoint gutter at all, so other editors stay pixel-identical; a gutter click reports `.onToggleBreakpoint(line)` and the app owns the set (Scribe is the first consumer). Marks **follow the text**: an edit maps each marked line (a line inserted above moves it down; deleting a marked line drops it) and `.onBreakpointsMoved(lines)` reports the whole new set — store it, or the next push moves them back. **Data tips**: `.dataTips(true)` makes the editor report the expression the pointer rests on (`.onHoverExpression(({ expression, line, col }) | null)`, a dotted chain up to the hovered word; keywords, literals and comments excluded) and `.dataTip({ line, col, text } | null)` shows the app's answer under it — a tip for any other place is ignored. `.expressionAtCaret()` is the one-line selection or that same expression at the caret (Quick Watch). Wrench's debugger (F18) is the consumer. **Tab is editing input here, not traversal**:
   the widget declares `tabKey("input")` (a `Widget` method over the closed
   `ControlState.tabKey` property), so shared focus policy stands down for an
   unmodified Tab/Shift+Tab while it is focused and CodeMirror indents,

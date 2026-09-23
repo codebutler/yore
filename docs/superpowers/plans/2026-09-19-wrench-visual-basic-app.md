@@ -1253,3 +1253,61 @@ after F4, break-mode editing with F18.
   Contacts (JSON in `/Home/Documents/Address Book.json` through the stdlib's
   `VFS`); a bun fixture over the in-memory harness (`test-run.ts`, which now
   models forms, the modal loop and VFS) and in the browser smoke.
+
+### F18 decisions (2026-09-23, Wrench F18 Debugger + Edit and Continue mode 2 — the plan was silent or overridden)
+
+- **No Debug menu** (the no-menubar override): Break, Step Into, Step Over,
+  Step Out, Toggle Breakpoint and Quick Watch are toolbar buttons after
+  Apply Code Changes; Start becomes **Continue** in break mode; every
+  command (with Run To Cursor, Set Next Statement, Clear All Breakpoints) is
+  in a **Debug** submenu of the titlebar document menu. VB6's keys: F5, F8,
+  Shift+F8, Ctrl+Shift+F8, Ctrl+F8, F9, Ctrl+F9, Ctrl+Shift+F9, Shift+F9,
+  Ctrl+Break — they work with the code editor focused.
+- **Breakpoints are per file and per session**, held by the project window
+  (they survive End, Restart and closing a Code tab), **not saved** in the
+  `.wrench` file: VB6 kept them per session, and saving them would turn
+  every F9 into a document edit (dirty flag, undo step, save) of a file that
+  did not change. They follow edits (CodeEditor maps them; Procedure View
+  included) and are pushed to the running program at once. Pushed to the
+  file's original lines AND every Edit and Continue swap window, so a call
+  already running in a replaced body still stops.
+- **Every run is debuggable**: events, Form_Load/Unload, the boot and the
+  startup object run with the line hook armed (+60–90% on call- and
+  loop-heavy code, W2's measurement). Immediate lines and Watches between
+  events are not debugged (a watch must not stop the program). F10's made
+  apps must not arm it.
+- **Runtime errors stop at the failing line** (fork error hook,
+  `stopOnErrors`): the sheet is **End / Debug / Continue**. Debug is break
+  mode at the line with the stack intact; Continue lets the error end the
+  handler and the program keeps running (F4's Continue); the old Show Code
+  button is gone (Debug does more). Set Next Statement from an error stop
+  discards the error.
+- **Break with nothing running** says so in Output ("the program is waiting
+  for an event") instead of a VB6-style idle break mode.
+- **Locals and Call Stack** are dock panels in the bottom group, closed by
+  default, opened the first time the program stops and never forced to the
+  front after that. Library frames collapse to `[Library code]`. Locals:
+  the frame's variables (`this` is the form), then Globals (the project's own
+  top-level variables — control variables live in the prelude and are not
+  listed). Lists, maps and objects expand lazily; open nodes stay open
+  across steps.
+- **Evaluation is honest**: data tips, Quick Watch, Watches and Immediate
+  lines in break mode run in the selected frame, and anything they call
+  really runs (a property getter asks the form; `list.removeAt(0)` removes).
+  Help says so; Quick Watch prints it. Runaway evaluation stops after ~16M
+  steps. Values are still shown without `toString`.
+- **Quick Watch's default button is Add Watch** (Enter), as VB6's; Close is
+  Escape; Evaluate re-reads after editing the expression.
+- **Edit and Continue in break mode** applies the same triggers as mode 1
+  (typing pause, Apply Code Changes) on the stopped thread. The stopped call
+  finishes its old body; later calls run the new one; **Set Next Statement
+  onto an edited line moves the call onto the new body** (codebutler/wren#6),
+  so edit-the-line-and-run-it-again works.
+- **Fork APIs** (codebutler/wren#5, #6): `wrenSetErrorHook`,
+  `wrenSetFrameLine`, `wrenEvaluateInFrame`, `wrenInterpretInHook`,
+  `wrenGetInstanceField(Count)`, `wrenGetMapEntry`; plus two GC fixes found
+  under stress (`wrenEnsureSlots` clears new slots; first tokens lexed after
+  the compiler is rooted). The wasm was re-pinned twice (#5, then #6 once the
+  break-mode edit gap showed up in verification).
+- **DockLayout** (shared toolkit fix): each render runs in its own reactive
+  scope — tab strips of kept frames had stopped following their active tab.

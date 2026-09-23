@@ -1,8 +1,10 @@
-# Wren debugger (Wrench W2)
+# Wren debugger (Wrench W2, F18)
 
 Breakpoints, stepping, a call stack and locals for Wren programs running in a
-worker VM (`docs/wren-workers.md`). Scribe is the first consumer; Wrench's F18
-debugger builds on the same pieces.
+worker VM (`docs/wren-workers.md`); and, while a program is stopped,
+evaluation in a frame, value expansion, set next statement, stopping on
+runtime errors and edit and continue. Scribe was the first consumer (W2);
+Wrench's debugger (F18) uses all of it.
 
 ## Layers
 
@@ -11,7 +13,7 @@ debugger builds on the same pieces.
 | VM (fork) | `codebutler/wren` `src/include/wren.h` | the line hook, compiler-recorded variable names, stack/variable inspection |
 | bridge | `vendor/wren/wren_host.c` (`wren_debug_*`) | breakpoints, step state, the pause decision per line, value display |
 | worker | `js/wren/debug-engine.ts` | snapshot of a stop, blocking on `Atomics.wait`, breakpoint sync |
-| client | `js/wren/worker-client.ts`, `debug-protocol.ts` | the shared control block, the `WrenDebugger` handle |
+| client | `js/wren/worker-client.ts`, `debug-protocol.ts` | the shared control block and mailbox, the `WrenDebugger` handle |
 | API | `js/wren/index.ts` | `attributePause`: caller line numbers, library frames |
 
 ### The fork's C API
@@ -27,6 +29,17 @@ const char* wrenGetFrameVariable(WrenVM* vm, int frame, int index, int slot);
 int  wrenGetModuleVariableCount(WrenVM* vm, const char* module);
 const char* wrenGetModuleVariableAt(WrenVM* vm, const char* module, int index, int slot);
 const char* wrenGetSlotClassName(WrenVM* vm, int slot);
+
+// F18 (codebutler/wren#5, #6)
+void wrenSetErrorHook(WrenVM* vm, WrenErrorHookFn hook);          // stop on an uncaught error
+WrenSetLineResult wrenSetFrameLine(WrenVM* vm, int line);         // set next statement
+WrenInterpretResult wrenEvaluateInFrame(WrenVM* vm, int frame,
+    const char* source, bool isExpression, int slot);             // a frame's scope
+WrenInterpretResult wrenInterpretInHook(WrenVM* vm,
+    const char* module, const char* source);                      // top-level code while stopped
+int  wrenGetInstanceFieldCount(WrenVM* vm, int slot);
+const char* wrenGetInstanceField(WrenVM* vm, int slot, int index, int valueSlot);
+bool wrenGetMapEntry(WrenVM* vm, int mapSlot, int index, int keySlot, int valueSlot);
 ```
 
 The hook fires before the first instruction of a new line, on function entry,
@@ -66,7 +79,8 @@ within ±2% of `main` except map_numeric at −5%; run-to-run noise on this host
 is about ±2%. "Hook off" being slightly faster is code layout, not a win.
 Bun (JavaScriptCore) timings swing 2–3× between runs of the *same* wasm, so
 they are not usable for this comparison. "Hook on" is the cost of a debugged
-Scribe Run; REPL lines and library dispatch never install the hook.
+Scribe Run, and of every Wrench run (its events are debugged glue); REPL
+lines and undebugged library dispatch never install the hook.
 
 ## Stops, pause and stepping
 
@@ -94,6 +108,57 @@ Wren code (no `toString`): numbers like Wren's own, strings quoted and cut at
 200 bytes, lists one level deep (20 items), maps as a count, instances as
 `instance of Name`, classes by name.
 
+## While stopped (F18)
+
+A stopped worker blocks in `Atomics.wait`, so it cannot read messages. The
+control block's resume word doubles as a doorbell: the client writes one
+command (JSON) into a second shared buffer, the **mailbox**
+(`debug-protocol.ts`, 1 MiB), and stores `COMMAND` in the resume word. The
+worker services it on the stopped thread inside `stop()`
+(`debug-engine.ts`), posts the reply as an ordinary message and waits again.
+Commands go one at a time; a resume sent while one is in flight waits for it.
+
+| Command | C | Does |
+|---|---|---|
+| `evaluate` | `wren_debug_evaluate` → `wrenEvaluateInFrame` | an expression or statements in frame N's scope |
+| `children` | `wren_debug_children` | a value's list items, map entries or instance fields (≤ 200) |
+| `setLine` | `wren_debug_set_line` → `wrenSetFrameLine` | set next statement; a new stop is reported |
+| `interpret`, `replace` | `wren_debug_interpret`, `wren_vm_replace_methods` | a hot swap while stopped |
+
+- **Evaluation runs code.** The evaluated function closes over the frame's
+  locals and captures (assigning one changes the frame); in a method, `this`,
+  the defining class's own fields (an unknown field is an error, not a new
+  field) and implicit calls on `this` work, and a lowercase name that is not
+  a local is a call on `this` exactly as in the method. Static fields resolve
+  only through what the method captured. Anything it calls really runs.
+  Values are still described without `toString`.
+- **Host calls from evaluated code** cannot suspend through ASYNCIFY (the
+  worker is inside a synchronous JS call), so `wren_host.c` switches
+  `__Host.call`/`callBin` to synchronous imports while nested: the worker
+  posts `syncCall`, the client answers in the mailbox and raises `SYNC`.
+- **Runaway evaluation** is ended by a temporary interrupt hook after about
+  16M loop iterations and calls ("Stopped: the code ran too long."); the page
+  watchdog does not run while the program is stopped.
+- **Values expand** by reference: a frame variable, a top-level variable or
+  an evaluation's result (kept as a handle until the program resumes), then
+  child indexes. `describe()` reports each value's child count.
+- **Set next statement** moves the innermost frame to the first statement
+  starting on a line of the same function (the compiler records statement
+  starts), cutting the stack back to that line's locals. Every local in scope
+  there must be in scope now: out of a block or loop is fine, into one is
+  refused. A line of the method's **replaced** body (after a hot swap) moves
+  the call onto the new body when its locals match by name and slot — edit
+  the line, set it as next, continue. From an error stop it discards the
+  error.
+- **Stop on errors** (`debug: { stopOnErrors: true }`, off by default so
+  Scribe is unchanged): an uncaught runtime error with the caller's source on
+  the stack stops with reason `"error"` and its message, before the stack
+  unwinds. Resuming lets it unwind unless the frame was moved. A watchdog End
+  never stops.
+- **Debugged glue**: `interpret(src, { library: true, debug: true })` arms the
+  hook with the program's own offset, so an embedder's dispatch line stops in
+  the handler it calls but never on its own lines.
+
 ## Scribe
 
 - Breakpoint gutter via `CodeEditor.breakpoints(lines)` /
@@ -103,23 +168,40 @@ Wren code (no `toString`): numbers like Wren's own, strings quoted and cut at
   (the selected frame's locals, then globals), in a SplitView beside the
   editor that opens at the first stop.
 
+## Wrench (F18)
+
+Every event, `Form_Load`/`Form_Unload`, the boot and the startup object run
+as debugged library interprets with `stopOnErrors`; Immediate lines and
+Watches between events are not debugged. Breakpoints are per file and map to
+the program's lines through `projectSource` and every Edit and Continue swap
+window, so a call that was already running when its method was swapped still
+stops in its old body. The IDE side is `js/apps/wrench/runtime.ts` (`RunDebug`),
+`debug-model.ts` (breakpoint store, stack rows, Locals nodes) and
+`debug-view.ts`. Every Wrench run arms the line hook (the "hook on" column
+above: +60–90% on call- and loop-heavy code), as VB6's IDE runs were always
+debuggable; a made app (F10) must not. `CodeEditor` maps breakpoint marks through edits
+(`onBreakpointsMoved`) and reports hovers for data tips (`dataTips`,
+`onHoverExpression`, `dataTip`).
+
 ## Gaps
 
-- **Breakpoints stay on their line number when lines are inserted above
-  them.** The editor reports clicks and the app owns the set; nothing maps
-  breakpoints through edits yet.
 - A breakpoint on a line that compiles to no bytecode (blank, a comment, a
   lone `{`) never fires; there is no snapping to the next executable line.
-- Slots a hook or foreign method gets from `wrenEnsureSlots` are not cleared
-  by the VM, so `wren_host.c` nulls them before anything that can allocate.
-  Clearing them in the fork's `wrenEnsureSlots` is the general fix.
+- In a closure frame (a `Fn` inside a method), `this` and fields are not in
+  scope for evaluation ("Cannot use 'this' outside of a method"): the frame
+  function has no `this` slot of its own. Its captured variables work.
+- Break while nothing runs does nothing (a pause requested between
+  interprets is cleared when the next one arms); Wrench says so in Output.
+- An evaluation that calls a host method which waits (a dialog) blocks until
+  it answers; there is no cancel, but End terminates the worker.
+- With `createVM`'s own `hotSwap` (not Wrench's), a swapped class compiles
+  in the program's own line range, so set next statement cannot tell the two
+  bodies' lines apart and stays in the old one. Wrench compiles swaps in
+  lines of their own.
 - Only editor Runs are debugged. Code defined by a Run and later called from
   the REPL or a Bus handler does not stop. The reverse is also true: a Run
   does not stop inside closures an earlier interpret left in the VM, and a
   breakpoint cannot land on them by sharing a line number with the editor.
-- Map entries, instance fields and nested list items beyond one level are not
-  expandable. The VM API has no field-name table (fields are compiled to
-  indices) and no map iteration by index; both are small fork additions.
 - Returning to a fiber after `Fiber.yield` re-reports the caller's line once.
 - Scribe has no keyboard shortcuts for stepping: plain F-keys do not reach
   the keymap while the editor has focus.
@@ -131,13 +213,9 @@ Wren code (no `toString`): numbers like Wren's own, strings quoted and cut at
   measured +62–107%, so the fork gained a cheaper interrupt hook instead
   (`docs/wren-watchdog.md`). A debugged run is still ended through it, and a
   program stopped here is never reported as not responding.
-- **F18 (Wrench debugger):** needs breakpoints that follow edits, Run To
-  Cursor (a one-shot breakpoint), Set Next Statement (a new fork API to move
-  the innermost frame's ip within its function, only between statements),
-  Quick Watch / data tips (evaluate an expression in a stopped frame — needs a
-  fork API to compile against a frame's locals), and field/map expansion.
-- **Edit and Continue, mode 1 (edit while running)** is done; see below.
-  Mode 2 (edit in break mode) is F18's.
+- **F18 (Wrench debugger)** is done: see "While stopped" and "Wrench" above.
+- **Edit and Continue**: mode 1 (edit while running) and mode 2 (edit in
+  break mode) are both done; see below.
 
 ## Edit and Continue
 
@@ -206,18 +284,14 @@ lists the new ones. Triggers: a typing pause (800 ms, silent unless it needs
 a restart) and the Apply Code Changes button (reports compile errors, asks
 Restart / Keep Editing).
 
-### For mode 2 (F18, edit in break mode)
+### Mode 2 (F18, edit in break mode)
 
-- Paused at a breakpoint, the stopped worker blocks in `Atomics.wait`, so a
-  swap cannot be a queued worker request: it has to travel through the
-  debugger's shared control block (a "replace" command the line hook
-  services, compiling and swapping on the paused thread) or run from inside
-  the hook.
-- The frame on the stack keeps its old closure (already true); Continue
-  finishes the old body. "Edit the current line and re-run it" needs Set Next
-  Statement, which is a separate fork API.
-- The debug engine keeps one offset per armed interpret; a swapped method
-  compiled into the program's range already reports the right lines, but
-  breakpoints set on the edited method must be re-armed against the new
-  closure's line table (they are per line, so nothing to remap if lines did
-  not move; lines that moved need breakpoints that follow edits).
+- While stopped, `WrenVM.hotSwap` sends the replacement class through the
+  mailbox (`interpret` + `replace` commands) instead of the queue, which is
+  blocked behind the stopped interpret; `wrenInterpretInHook` compiles it on
+  the stopped thread.
+- The stopped frame keeps its old closure; Continue finishes the old body and
+  later calls run the new one. Set next statement onto a line of the new
+  body moves the call onto it (`wrenSetFrameLine`, codebutler/wren#6).
+- Wrench pushes each file's breakpoints to its original lines and every swap
+  window, so both the old running body and the new one stop.

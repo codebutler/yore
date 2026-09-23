@@ -341,3 +341,11 @@ test("snap(false) lands moves on any pixel while the grid stays; Alt bypasses sn
   expect(s.changes.at(-1)).toEqual({ type: "move", ids: ["a"], dx: 14, dy: 6 });
   s.mounted.dispose();
 });
+
+test("a press focuses the surface without scrolling it", () => {
+  const s = setup();
+  s.pointer("down", 150, 120);
+  s.pointer("up", 150, 120);
+  const focus = s.renderer.commands.find((command) => command.type === "focus");
+  expect(focus).toMatchObject({ type: "focus", id: s.surface.id, preventScroll: true });
+});

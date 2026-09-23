@@ -139,7 +139,13 @@ export async function createWorkerVM(
     id: nextVMId--,
     interpret: (source, opts) => {
       if (opts?.debug && !control) return Promise.reject(new Error("wren: VM has no debugger"));
-      return request({ type: "interpret", id: nextRequest++, source, debug: opts?.debug });
+      return request({
+        type: "interpret",
+        id: nextRequest++,
+        source,
+        debug: opts?.debug,
+        ...(opts?.debugOffset !== undefined ? { debugOffset: opts.debugOffset } : {}),
+      });
     },
     alive: () => alive,
     dispose: () => die(new Error("wren: VM disposed")),

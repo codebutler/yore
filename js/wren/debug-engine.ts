@@ -21,6 +21,7 @@ import {
  *  while the hook is stopped inside `stop`. */
 export type DebugExports = {
   _wren_debug_enable(id: number, offset: number): void;
+  _wren_debug_set_offset(id: number, offset: number): void;
   _wren_debug_arm(id: number, armed: number): void;
   _wren_debug_clear_breakpoints(id: number): void;
   _wren_debug_add_breakpoint(id: number, line: number): void;
@@ -35,6 +36,8 @@ export type DebugExports = {
 };
 
 export type DebugEngine = {
+  /** Compiled lines at or below this belong to the bootstrap or an earlier interpret. */
+  setOffset(offset: number): void;
   /** Called around each interpret the caller asked to debug. */
   arm(armed: boolean): void;
   /** The hook's periodic check. Nonzero = a pause was requested. */
@@ -96,6 +99,9 @@ export function createDebugEngine(
   }
 
   return {
+    setOffset(offset) {
+      module._wren_debug_set_offset(id, offset);
+    },
     arm(armed) {
       // A pause requested while nothing ran must not stop the next program.
       Atomics.store(words, PAUSE, 0);

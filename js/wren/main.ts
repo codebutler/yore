@@ -134,6 +134,7 @@ export async function createMainVM(
         void enqueue(async () => {
           if (h.disposed) throw new Error("wren: VM disposed");
           if (!opts?.debug) return interpret(Module, id, source);
+          if (opts.debugOffset !== undefined) h.debug?.setOffset(opts.debugOffset);
           h.debug?.arm(true);
           try {
             return await interpret(Module, id, source);

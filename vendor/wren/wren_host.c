@@ -235,6 +235,16 @@ void wren_debug_enable(int id, int offset) {
   g_debug[id].globalsFrom = wrenGetModuleVariableCount(g_vms[id], "main");
 }
 
+// The active interpret's compiled lines start just past `offset`. Earlier
+// interprets share module "main" but occupy lower lines; raising the offset
+// before each debugged interpret keeps their closures from matching this
+// run's breakpoints or steps. Breakpoints and globalsFrom stay put.
+EMSCRIPTEN_KEEPALIVE
+void wren_debug_set_offset(int id, int offset) {
+  if (!debug_vm(id) || offset < 0) return;
+  g_debug[id].offset = offset;
+}
+
 // Arms the hook around one interpret. Unarmed interprets (REPL lines, library
 // dispatch) run with no hook installed at all.
 EMSCRIPTEN_KEEPALIVE

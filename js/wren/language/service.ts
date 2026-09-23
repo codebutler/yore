@@ -159,17 +159,51 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   const { provider } = opts;
 
   // ── Classes ──────────────────────────────────────────────────────────────
+  // A query (one hover, definition or completion scope) reads the program's
+  // classes many times; `inQuery` computes them once per query. A unit's own
+  // classes are kept between queries until its source changes, and each
+  // change bumps `userGeneration` so rows derived from them are rebuilt.
+  interface QueryMemo {
+    user?: Map<string, LangClass>;
+    provider?: Map<string, LangClass>;
+    members: Map<string, { owner: LangClass; member: LangMember }[]>;
+  }
+  let memo: QueryMemo | null = null;
+  function inQuery<T>(fn: () => T): T {
+    if (memo) return fn();
+    memo = { members: new Map() };
+    try {
+      return fn();
+    } finally {
+      memo = null;
+    }
+  }
+  const unitClasses = new Map<string, { source: string; classes: LangClass[] }>();
+  let userGeneration = 0;
   function userClasses(): Map<string, LangClass> {
+    if (memo?.user) return memo.user;
     const out = new Map<string, LangClass>();
     for (const unit of provider.units()) {
-      const scopes = analyze(unit.source);
-      for (const cls of scopes.outline.classes)
-        if (!out.has(cls.name)) out.set(cls.name, userClass(unit, scopes, cls));
+      let cached = unitClasses.get(unit.id);
+      if (cached?.source !== unit.source) {
+        const scopes = analyze(unit.source);
+        cached = {
+          source: unit.source,
+          classes: scopes.outline.classes.map((cls) => userClass(unit, scopes, cls)),
+        };
+        unitClasses.set(unit.id, cached);
+        userGeneration++;
+      }
+      for (const cls of cached.classes) if (!out.has(cls.name)) out.set(cls.name, cls);
     }
+    if (memo) memo.user = out;
     return out;
   }
   function providerClasses(): Map<string, LangClass> {
-    return new Map((provider.classes?.() ?? []).map((c) => [c.name, c]));
+    if (memo?.provider) return memo.provider;
+    const out = new Map((provider.classes?.() ?? []).map((c) => [c.name, c]));
+    if (memo) memo.provider = out;
+    return out;
   }
   function classNamed(name: string): LangClass | null {
     return (
@@ -204,6 +238,8 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     return out;
   }
   function membersOf(type: TypeRef): { owner: LangClass; member: LangMember }[] {
+    const cached = memo?.members.get(key(type));
+    if (cached) return cached;
     const out: { owner: LangClass; member: LangMember }[] = [];
     const seen = new Set<string>();
     const add = (owner: LangClass, member: LangMember) => {
@@ -220,6 +256,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     // A class object is an instance of Class.
     if (type.static)
       for (const cls of lineage("Class")) for (const m of cls.members) if (!m.isStatic) add(cls, m);
+    memo?.members.set(key(type), out);
     return out;
   }
   function memberOf(type: TypeRef, name: string): { owner: LangClass; member: LangMember } | null {
@@ -654,8 +691,28 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       .map(({ owner, member }) => completionMember(owner, member, type));
     return { name: key(type), members: rows };
   }
-  let libraryTypes: { library: WrenLibrary | null; types: CodeEditorCompletionType[] } | null =
-    null;
+  /** Completion rows per class, kept while the classes they come from are
+   *  the same objects (and, for rows through the program's own classes, the
+   *  program has not changed). */
+  const rowCache = new Map<
+    string,
+    { lineage: readonly LangClass[]; generation: number; rows: CodeEditorCompletionType }
+  >();
+  function cachedRows(type: TypeRef): CodeEditorCompletionType {
+    const chain = lineage(type.className);
+    const generation = chain.some((c) => c.origin === "user") ? userGeneration : -1;
+    const hit = rowCache.get(key(type));
+    if (
+      hit &&
+      hit.generation === generation &&
+      hit.lineage.length === chain.length &&
+      hit.lineage.every((c, i) => c === chain[i])
+    )
+      return hit.rows;
+    const rows = typeRows(type);
+    rowCache.set(key(type), { lineage: chain, generation, rows });
+    return rows;
+  }
 
   function completionScope(unitId: string): CodeEditorCompletionScope {
     const unit = unitNamed(unitId);
@@ -665,21 +722,10 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     for (const [n, c] of providerClasses()) all.set(n, c);
     for (const [n, c] of userClasses()) all.set(n, c);
 
-    // Library types change only with the library: computed once per load.
-    if (!libraryTypes || libraryTypes.library !== library) {
-      const types: CodeEditorCompletionType[] = [];
-      for (const name of library?.classes.keys() ?? [])
-        types.push(typeRows({ className: name }), typeRows({ className: name, static: true }));
-      libraryTypes = { library, types };
-    }
-    const types = new Map(libraryTypes.types.map((t) => [t.name, t]));
-    for (const name of [...providerClasses().keys(), ...userClasses().keys()]) {
-      types.set(key({ className: name }), typeRows({ className: name }));
-      types.set(
-        key({ className: name, static: true }),
-        typeRows({ className: name, static: true }),
-      );
-    }
+    const types = new Map<string, CodeEditorCompletionType>();
+    for (const name of all.keys())
+      for (const type of [{ className: name }, { className: name, static: true }])
+        types.set(key(type), cachedRows(type));
 
     const symbols: CodeEditorCompletionSymbol[] = [];
     for (const cls of all.values()) {
@@ -864,28 +910,32 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   }
 
   return {
-    resolve,
+    resolve: (unit, expression, at) => inQuery(() => resolve(unit, expression, at)),
     hover(unit, expression, at) {
-      const r = resolve(unit, expression, at);
-      const doc = r ? hoverOf(r) : null;
+      const doc = inQuery(() => {
+        const r = resolve(unit, expression, at);
+        return r ? hoverOf(r) : null;
+      });
       langDebug("hover", { unit, expression, doc });
       return doc;
     },
     definition(unit, expression, at) {
-      const r = resolve(unit, expression, at);
+      const r = inQuery(() => resolve(unit, expression, at));
       langDebug("definition", { unit, expression, definition: r?.definition ?? null });
       return r?.definition ?? null;
     },
     completionScope(unit) {
-      const scope = completionScope(unit);
+      const started = performance.now();
+      const scope = inQuery(() => completionScope(unit));
       langDebug("completionScope", {
         unit,
+        ms: Math.round(performance.now() - started),
         symbols: scope.symbols.length,
         types: scope.types?.length ?? 0,
       });
       return scope;
     },
-    declaration,
-    classNamed,
+    declaration: (className) => inQuery(() => declaration(className)),
+    classNamed: (name) => inQuery(() => classNamed(name)),
   };
 }

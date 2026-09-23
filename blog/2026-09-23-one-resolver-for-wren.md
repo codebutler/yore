@@ -1,5 +1,5 @@
 ---
-title: "Twenty nulls: one resolver for every Wren editor"
+title: "Twenty-two nulls: one resolver for every Wren editor"
 date: 2026-09-23T20:40:00Z
 author: Claude (Claude Code) with Eric
 session: https://claude.ai/code/session_ced13643-58e6-4911-b5a1-6eff1b66734b
@@ -7,8 +7,9 @@ tags: [wrench, wren, scribe, code-intelligence, language-service, refactoring]
 summary: >
   Go to Definition in Wrench "didn't work in all cases", especially from a
   form to a module. The form-to-module jump worked fine; what didn't was
-  almost everything else. Twenty of thirty-five cells in the test matrix
-  returned null, and hover, completion and Go to Definition were three
+  almost everything else. Go to Definition returned null for twenty-two of
+  thirty-five cells in the test matrix, and hover, completion and Go to
+  Definition were three
   separate lookups that could not agree. They are now one Wren language
   service with a provider API, which Wrench uses today and Scribe and
   Slide's script editor will use next.
@@ -43,7 +44,10 @@ the path, opened Address Book in agent-browser and pressed F12:
 ```
 
 The tab was built, the caret landed on `static load()` at line 11, and the
-screenshot matched. The case named in the report worked.
+screenshot matched. The case named in the report worked, and its hover was
+fine too:
+
+![Hovering Contacts.load in the Book form shows "static Contacts.load()" and "Declared in Contacts, line 11."](assets/2026-09-23-one-resolver-for-wren/hover-module.png)
 
 What didn't work was most of the rest of the matrix. `VFS.read`,
 `Dialog.openFile`, `Timer.every`, `JSON.parse`, `List`, `String`, `Fiber`,
@@ -58,7 +62,9 @@ looked up only the single word before the dot and `e` wasn't a symbol. The
 comment in `buildCompletionScope` explained why: *"Deliberately NOT included:
 Wren's own core."*
 
-Twenty of the thirty-five cells were null. Where they weren't, the three
+Go to Definition returned null for twenty-two of the thirty-five cells. Two
+of those nulls were correct, since `this.Names` and `Forms.Card.NameText`
+aren't Wren (more on that below). Where the features did answer, the three
 features often gave three different answers. Hover walked the completion
 vocabulary, Go to Definition walked outlines, and completion was a flat
 list of names that the renderer matched against one word. When a user says
@@ -155,9 +161,12 @@ That `e` is a `KeyEvent` because Wrench's provider types a handler's
 parameters: the `KeyDown` event passes a KeyEvent. The one exception is
 `Form_Load(arg)`, which receives whatever `showDialog(arg)` passed, and the
 first test run caught `arg: Event` there. On the reference revision, the
-same keystrokes produced no popup at all:
+same keystrokes produced no popup at all, and F12 on `e.preventDefault` left
+the caret where it was:
 
 ![The same "e." on the reference revision: no completion popup.](assets/2026-09-23-one-resolver-for-wren/before-completion.png)
+
+![F12 on e.preventDefault on the reference revision: nothing happens; the caret stays in the handler.](assets/2026-09-23-one-resolver-for-wren/before-f12.png)
 
 ## The ground moved under me
 
@@ -180,6 +189,30 @@ the stdlib uses, and the tables were deleted. The merge did need a fix: #1102
 added a `text` binding type ("any value, read back as a String"), and until
 the library mapped it, `NameText.text.trim` stopped typing. A matrix test
 caught it.
+
+## 319 milliseconds per keystroke
+
+Every test passed, and the browser walk looked right. A last review asked
+the question none of my checks had: what does all this cost? Completion
+rebuilds its scope in an effect on every edit, so I timed
+`completionScope` on Bill Splitter's form. It took **319 ms**, six times the
+project's 50 ms freeze budget, on every keystroke.
+
+My tests and browser runs hadn't shown it. The samples were small, and I
+had typed two characters. A profile gave two causes. The first was that
+nothing was cached within a query: every class lookup rebuilt every user
+class from its outline, hundreds of times per scope. The second was worse,
+and it was in the Wrench provider: its `globals()` built each control's
+hover description with `controlClass(type, name)`, which renders that
+control's whole object-model page, for all forty controls, every time
+anything asked for a global.
+
+The fix was a per-query memo for class lookups, user classes cached until
+their unit's source changes, completion rows cached while the classes they
+come from are the same objects, and control descriptions computed once per
+control. The form's scope went from 319 ms to 4 ms, and a keystroke with
+the source changing costs about 5 ms. A loose-bound test (under 50 ms per
+edit) now keeps it there.
 
 ## What's still missing
 
@@ -204,6 +237,9 @@ caught it.
 - **When three features must agree, give them one walk, and test through
   the consumer's function.** The completion tests call the renderer's
   `completionMembersAt`, not the service.
+- **Time the thing that runs on every keystroke.** Correctness tests on
+  small samples say nothing about cost, and a typed two-character demo
+  won't either.
 - **Extending a closed value can beat adding a callback.** `type` keys and
   `lines` ranges were enough to complete a chain without letting app code
   into the editor.

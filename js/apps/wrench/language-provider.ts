@@ -108,6 +108,16 @@ function eventTypeRef(event: string): TypeRef | null {
  *  every query). */
 export function wrenchLanguageProvider(project: () => ProjectDoc): LanguageProvider {
   const classes = wrenchLangClasses();
+  // A control's description builds its whole object-model page: once per
+  // control name and type, not once per query.
+  const descriptions = new Map<string, string>();
+  const controlDescription = (type: string, name: string) => {
+    const id = `${type}:${name}`;
+    let text = descriptions.get(id);
+    if (text === undefined) descriptions.set(id, (text = controlClass(type, name).description));
+    return text;
+  };
+  const menuDescription = menuClass().description;
   return {
     units(): SourceUnit[] {
       const p = project();
@@ -130,7 +140,7 @@ export function wrenchLanguageProvider(project: () => ProjectDoc): LanguageProvi
             name: c.name,
             type: { className: type },
             detail: `${c.name}: ${type}`,
-            description: `${controlClass(c.type, c.name).description} On ${f.doc.form.name}.`,
+            description: `${controlDescription(c.type, c.name)} On ${f.doc.form.name}.`,
             definition: { kind: "provider", ref: controlRef(f.id, c.id) },
           });
         }
@@ -141,7 +151,7 @@ export function wrenchLanguageProvider(project: () => ProjectDoc): LanguageProvi
             name: m.name,
             type: { className: "Menu" },
             detail: `${m.name}: Menu`,
-            description: `${menuClass().description} On ${f.doc.form.name}.`,
+            description: `${menuDescription} On ${f.doc.form.name}.`,
             definition: { kind: "provider", ref: controlRef(f.id, m.id) },
           });
         }

@@ -73,7 +73,6 @@ test("Buzz buddy list retains roster groups, actions, state, and lifecycle", asy
       onOpenIm: call("im"),
       onOpenRoom: call("room"),
       onOpenJoinChat: call("join"),
-      onOpenPrefs: call("prefs"),
       onOpenGetInfo: call("info"),
       onWarn: call("warn"),
       onAddBuddy: call("add"),
@@ -109,10 +108,10 @@ test("Buzz buddy list retains roster groups, actions, state, and lifecycle", asy
   const status = nodes.find((node) => node.state.paint.recipe === "select");
   renderer.emit({ type: "change", id: status!.id, value: "away", checked: null });
   const join = nodes.find((node) => node.state.content.tooltip === "Join a Chat");
-  const prefs = nodes.find((node) => node.state.content.tooltip === "Preferences");
   renderer.emit(press(join!.id));
-  renderer.emit(press(prefs!.id));
-  expect(calls).toEqual(["im:alyx-key", "away:", "join:", "prefs:"]);
+  expect(calls).toEqual(["im:alyx-key", "away:", "join:"]);
+  // Preferences moved to the titlebar menu (the toolbar rule).
+  expect(nodes.some((node) => node.state.content.tooltip === "Preferences")).toBe(false);
 
   view.dispose();
   view.dispose();

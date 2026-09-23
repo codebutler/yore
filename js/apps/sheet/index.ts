@@ -32,7 +32,7 @@ import {
 } from "./sheet-window.ts";
 import { pathLabel, emptyBody, emptyBodyJson, toCsv } from "./sheet-model.ts";
 import type * as ShareModule from "./share.ts";
-import { showDocumentHistory, type DocumentCfg } from "../../document-window.ts";
+import { type DocumentCfg } from "../../document-window.ts";
 
 // The yore-window handle this DOM-free lifecycle drives is sheet-window.ts's
 // `SheetWin` (itself the shared `DocWin` shape plus Sheet's own members) — no
@@ -151,10 +151,6 @@ export function create() {
       onClipart: () => getEntry()?.driver?.insertClipart(),
       onFancyText: () => getEntry()?.driver?.insertFancyText(),
       onShareStatusClick: () => getEntry()?.shareInfo?.toggle(),
-      onHistory: () => {
-        const e = getEntry();
-        if (e) showDocumentHistory(e.win);
-      },
     };
   }
 

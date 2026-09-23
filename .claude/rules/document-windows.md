@@ -54,9 +54,9 @@ realization remains renderer-owned.
 ## History panel
 
 Every document window with a labeled history gets the shared History panel —
-Steps (the undo history; click or arrow to jump, undone steps dimmed until a
-new edit truncates them) over Saved versions (the VFS history, previewed, with
-Restore). The app's whole job is to install a history whose steps carry names:
+one chronological list: the saved versions from before this session (VFS
+history; pick one to preview it and Restore), the start, then the undo steps
+(click or arrow to jump; undone steps dimmed until a new edit truncates them). The app's whole job is to install a history whose steps carry names:
 `createHistory()`'s `record(label)` / `commit(label)` / `labelNext(label)`, or
 `editorHistory()` over an editor's own stack, via `setWindowHistory`.
 

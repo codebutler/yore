@@ -533,9 +533,9 @@ unwound into stores — the audit that closed it is the reference for what
   primitives + `Table` family (see "Apps are DOM-free" above),
   `Checkbox(label?)` (labeled = the clickable label+input+span row),
   `Button.tint()` (the settings panels' tinted secondary face),
-  `HistoryPanel` (the Photoshop-style history of a document's edits — Steps
-  over Saved versions on a vertical split; a `HistoryTimeline` value in, jump /
-  select / restore requests out. Document apps never build it: they supply
+  `HistoryPanel` (the Photoshop-style history of a document's edits — ONE
+  chronological list: saved versions from before the session, the start, then
+  the steps; a `HistoryTimeline` value in, jump / select / restore requests out. Document apps never build it: they supply
   labeled history and `js/document-history.ts` mounts it — see "Document
   history" below),
   `Console` (typed immutable output entries — an entry with a `link` value is
@@ -1047,6 +1047,14 @@ appropriate semantic editor capability for its body.
 There is one panel (`HistoryPanel`, `sdk/gui/widgets/history-panel.ts`) and one
 host (`js/document-history.ts`); an app never builds history UI of its own.
 
+The panel is one list, oldest at the top: the file's saved versions from
+before the history's `startedAt` (a save glyph + timestamp each; versions saved
+since are autosaves of the steps below, so they are not repeated), the start
+row ("Open", or the `clear()` reason), then the steps — the current one
+selected, undone ones dimmed. Picking a step jumps (click or arrows); picking a
+version shows its preview (image, line diff, or a note) and Restore under the
+list.
+
 - **Name every step.** `createHistory()` (`js/undo-history.ts`) takes a label on
   `record(label)` / `commit(label)` — a string or `{ label, icon }` — and the
   label travels with the step through undo/redo. `labelNext(label)` names the
@@ -1111,7 +1119,10 @@ it lands):**
    clears the history — the Restore step the chrome just recorded would be
    wiped. Add a store method that commits the loaded project WITHOUT clearing
    (the step is already recorded) and use it from `apply`; keep `load` for
-   opens.
+   opens. `record()` leaves a flag that the next REAL `commit()` absorbs; a
+   `record()`-only store like Wrench's never commits, so the flag is inert
+   there — the only rule is that nothing after the chrome's `record()` may
+   `clear()`.
 5. Tests: labels on the store's record sites (pure), and an agent-browser run
    of design edits + code edits → History → jump, restore, dock/float/Reset
    Layout.

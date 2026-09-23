@@ -1467,6 +1467,40 @@ export const ICON_VECTORS: Readonly<Record<string, IconVector>> = {
       },
     ],
   },
+  "img/icons/pixelarticons/arrow-bar-down.svg": {
+    viewBox: [0.0, 0.0, 24.0, 24.0],
+    shapes: [
+      {
+        path: "M4 20h16v2H4zm7-18h2v16h-2zm2 12h2v2h-2zm2-2h2v2h-2zm2-2h2v2h-2zm-8 4h2v2H9zm-2-2h2v2H7zm-2-2h2v2H5z",
+        fill: "currentColor",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+    ],
+  },
+  "img/icons/pixelarticons/arrow-bar-up.svg": {
+    viewBox: [0.0, 0.0, 24.0, 24.0],
+    shapes: [
+      {
+        path: "M4 4h16V2H4zm7 18h2V6h-2zm2-12h2V8h-2zm2 2h2v-2h-2zm2 2h2v-2h-2zm-8-4h2V8H9zm-2 2h2v-2H7zm-2 2h2v-2H5z",
+        fill: "currentColor",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+    ],
+  },
   "img/icons/pixelarticons/arrow-down.svg": {
     viewBox: [0.0, 0.0, 24.0, 24.0],
     shapes: [

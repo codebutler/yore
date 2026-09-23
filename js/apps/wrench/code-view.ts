@@ -4,6 +4,8 @@
 // with a rule above every procedure; Procedure View edits one member's lines
 // and splices them back. Every text edit goes to the store (store.setCode);
 // the outline (code-model.ts) decides what the dropdowns and separators show.
+// The code stays editable while the program runs: index.ts applies each edit
+// to the running program (Edit and Continue).
 
 import {
   Box,
@@ -196,7 +198,6 @@ export function buildCodeView(store: WrenchStore, opts: CodeViewOpts): CodeView 
     .icon("plus")
     .tooltip("Add Procedure…")
     .ariaLabel("Add Procedure")
-    .bindDisabled(store.running)
     .onClick(() => void openAddProcedure());
   const header = new Toolbar()
     .flexNone()
@@ -251,7 +252,6 @@ export function buildCodeView(store: WrenchStore, opts: CodeViewOpts): CodeView 
   }
 
   editor.onChange((text) => {
-    if (store.running.get()) return;
     if (mode.get() === "module") {
       if (text === store.code.get()) return;
       lastSet = text;
@@ -279,10 +279,6 @@ export function buildCodeView(store: WrenchStore, opts: CodeViewOpts): CodeView 
       if (mode.get() === "module") show(code);
       else setMode("module");
     });
-  });
-
-  effect(() => {
-    editor.readOnly(store.running.get());
   });
 
   // Completion: Me (with the form's own methods), the controls, Wrench's
@@ -339,15 +335,6 @@ export function buildCodeView(store: WrenchStore, opts: CodeViewOpts): CodeView 
   function showHandler(object: string, event: string): void {
     const caret = store.ensureHandler(object, event);
     if (caret) reveal(caret);
-    else {
-      // Read-only while running: jump to an existing handler only.
-      const name = `${object}_${event}`;
-      const member = tree
-        .get()
-        .classes.find((c) => c.name === formName.get())
-        ?.members.find((m) => m.name === name);
-      if (member) reveal({ line: member.startLine, col: 1 });
-    }
   }
 
   async function openAddProcedure(): Promise<void> {

@@ -70,12 +70,14 @@ async function run(
     method: h.member.name,
     arity: h.member.params.length,
   }));
-  expect(await vm.interpret(bootSource(doc.form.name, ctor, boot))).toBe(0);
+  expect(await vm.interpret(bootSource(doc.form.name, ctor, boot), { library: true })).toBe(0);
   const fire = async (object: string, event: string, args: unknown[] = []) => {
     const handler = handlers.get(`${object}_${event}`);
     if (!handler) return;
     expect(
-      await vm.interpret(dispatchSource(object, event, args, handler.member.params.length)),
+      await vm.interpret(dispatchSource(object, event, args, handler.member.params.length), {
+        library: true,
+      }),
     ).toBe(0);
   };
   return {

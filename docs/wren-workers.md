@@ -2,8 +2,8 @@
 
 `createVM({ thread: "worker", stdlib, methods, binMethods, write, onError })`
 returns the same `{ id, interpret(source), dispose() }` handle as the default
-`thread: "main"` backend. Scribe explicitly selects workers. Droplets, Slide
-and net-web remain on main, pending separate consumer verification.
+`thread: "main"` backend. Scribe and droplets explicitly select workers.
+Slide and net-web remain on main, pending separate consumer verification.
 
 ## Why ASYNCIFY + messages
 
@@ -25,8 +25,12 @@ against the retained main backend, not a claim about SAB performance.
 sends only bootstrap source to the worker. `vm-worker.ts` imports the leaf
 `main.ts` engine; it does not import the DOM/VFS/registry graph. Each VM's
 worker is created on demand by `createVM`, which Scribe calls on its first Run
-or REPL submission. Workers are explicitly `type: "module"`, with relative
-`.ts` specifiers throughout the graph for the production service worker.
+or REPL submission. Workers are module workers, spawned through
+`createModuleWorker` (the same Blob shim as the compile checker). On GitHub
+Pages Chromium blocks a top-level module worker script that `sw.js`
+reconstructed (`ERR_BLOCKED_BY_RESPONSE`); `bun test` and `dev-server.py`
+have no service worker, so they take the direct `Worker` path. Relative
+`.ts` specifiers run throughout the graph for the production service worker.
 
 ## Transport and lifetime
 
@@ -140,14 +144,20 @@ to unchanged assets because a full reference worktree exceeded available disk.
 
 Follow-ups/limits:
 
-- Droplets, Slide and net-web retain main-thread execution, shared scheduling
-  and its freeze risk. Migration needs their own lifecycle/rendering checks.
+- Slide and net-web retain main-thread execution, shared scheduling and its
+  freeze risk. Migration needs their own lifecycle/rendering checks. Droplets
+  moved to workers with the watchdog (W3).
 - Worker termination cannot undo host side effects or cancel arbitrary promises
   already running on the main thread. The current global dialog backdrop still
   blocks desktop clicks; the isolation test starts B before opening A's prompt
   and proves B completes while A remains suspended. Dialog scoping/cancellation
   is a separate UI change.
-- No instruction watchdog, timeout budget, output quota or backpressure is
-  added. Scripts flooding `System.print` can still overload host output/UI work.
+- A watchdog (W3, `docs/wren-watchdog.md`) reports a worker VM that computes
+  too long without yielding and can end the running interpret. There is still
+  no output quota or backpressure: scripts flooding `System.print` can
+  overload host output/UI work.
 - Stop discards variables/classes and bus subscriptions in that VM. It leaves
   the editor document and other windows' VMs intact.
+
+Debugging worker VMs (breakpoints, stepping, locals; Wrench W2) is described in
+`docs/wren-debugger.md`.

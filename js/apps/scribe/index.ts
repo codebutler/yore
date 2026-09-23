@@ -38,20 +38,25 @@ import {
 } from "../../document-window.ts";
 import { createWrenChecker } from "../../wren/compile-check.ts";
 import { loadStdlibSource } from "../../wren/stdlib.ts";
+import { notRespondingSheet } from "../../wren/not-responding.ts";
 import { buildCompletionScope } from "../../scripting/dictionary-model.ts";
 import { APPS } from "../../app-registry.ts";
 import { mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
 import { buildScribeView, type ScribeView } from "./view.ts";
 import {
   pathLabel,
+  createScribeDiagnostics,
+  createWrenErrorPrinter,
   type ScribeRuntimeState,
   runEditor,
   stopVM,
   releaseVM,
   resetVM,
   submitReplLine,
+  toggleBreakpoint,
+  debugResume,
+  debugPause,
 } from "./store.ts";
-import { createLiveDiagnostics, createWrenErrorPrinter } from "../../wren/diagnostics.ts";
 import {
   createWindowInstanceKey,
   getWindowInstance,
@@ -204,6 +209,9 @@ export function create() {
             if (!entry) return;
             markDocumentEdited(entry.win);
           },
+          onToggleBreakpoint: (line) => entry && toggleBreakpoint(entry, line),
+          onDebugResume: (action) => entry && debugResume(entry, action),
+          onDebugPause: () => entry && debugPause(entry),
         }),
     );
     // `mountToolkitWindow` only calls `build()` on a fresh mount. A cache hit
@@ -234,7 +242,15 @@ export function create() {
       unfollow: null,
       ready: null,
       runErrors: null,
-      diagnostics: createLiveDiagnostics({
+      breakpoints: [],
+      debugState: "idle",
+      // A runaway script gets a Not Responding sheet on this window (W3).
+      watchdog: notRespondingSheet({
+        parent: () => mountedWin,
+        title: "Scribe",
+        name: () => pathLabel(entry?.path ?? entryStat.path),
+      }),
+      diagnostics: createScribeDiagnostics({
         checker: createWrenChecker(loadStdlibSource),
         publish: (list) => view.setDiagnostics(list),
         onFailure: (error) => console.warn("[scribe] compile check unavailable:", error),

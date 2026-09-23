@@ -25,6 +25,8 @@ import {
   lineNumbers,
   highlightActiveLineGutter,
   Decoration,
+  gutter as markerGutter,
+  GutterMarker,
   ViewPlugin,
   search,
   searchKeymap,
@@ -184,6 +186,8 @@ const highlightStyle = HighlightStyle.define([
 // resolves against the document. PR previews live under a subpath; an
 // absolute URL built from this module keeps the icon on that same origin.
 const closeIconUrl = new URL("../../img/icons/pixelarticons/close.svg", import.meta.url).href;
+const executionIconUrl = new URL("../../img/icons/pixelarticons/arrow-right.svg", import.meta.url)
+  .href;
 
 const baseTheme = EditorView.theme({
   "&": {
@@ -216,6 +220,39 @@ const baseTheme = EditorView.theme({
   ".cm-activeLineGutter": {
     background: "rgb(var(--c-fg) / 0.04)",
     color: "rgb(var(--c-fg) / 0.75)",
+  },
+  // Breakpoint gutter (opt-in via CodeEditor.breakpoints()). Each line's cell
+  // toggles a breakpoint; the marks are drawn, not glyph characters.
+  ".cm-breakpoint-gutter .cm-gutterElement": {
+    width: "16px",
+    padding: "0 2px",
+    cursor: "var(--cursor-pointer)",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  ".cm-breakpoint-gutter .cm-gutterElement:hover .cm-breakpoint-spot": {
+    background: "rgb(var(--c-danger) / 0.3)",
+  },
+  ".cm-breakpoint-spot": {
+    position: "relative",
+    width: "10px",
+    height: "10px",
+    borderRadius: "50%",
+  },
+  ".cm-breakpoint-spot.cm-breakpoint-set, .cm-breakpoint-gutter .cm-gutterElement:hover .cm-breakpoint-spot.cm-breakpoint-set":
+    { background: "rgb(var(--c-danger))" },
+  ".cm-breakpoint-spot.cm-breakpoint-current::after": {
+    content: '""',
+    position: "absolute",
+    inset: "-2px",
+    background: "rgb(var(--c-accent))",
+    mask: `url("${executionIconUrl}") center / contain no-repeat`,
+    WebkitMask: `url("${executionIconUrl}") center / contain no-repeat`,
+  },
+  // The line a stopped program resumes at (CodeEditor.executionLine()).
+  ".cm-execution-line, .cm-execution-line.cm-activeLine": {
+    background: "rgb(var(--c-accent) / 0.2)",
   },
   // Find/replace panel: CodeMirror's own DOM, which the toolkit doesn't own —
   // dress it in the OS chrome (inputs/buttons inherit base.css's faces).
@@ -364,6 +401,37 @@ const baseTheme = EditorView.theme({
   ".cm-diagnostic-info": { borderLeftColor: "rgb(var(--c-fg) / 0.4)" },
 });
 
+// ── Breakpoints + execution line (Wrench W2) ────────────────────────────
+// Also DATA from the app: the editor draws the marks and reports clicks, and
+// never edits the set itself. Lines are 1-based and clamped like diagnostics.
+
+class BreakpointMarker extends GutterMarker {
+  constructor(
+    readonly set: boolean,
+    readonly current: boolean,
+  ) {
+    super();
+  }
+
+  override eq(other: BreakpointMarker): boolean {
+    return other.set === this.set && other.current === this.current;
+  }
+
+  override toDOM(): Node {
+    const spot = document.createElement("div");
+    spot.className = "cm-breakpoint-spot";
+    if (this.set) spot.classList.add("cm-breakpoint-set");
+    if (this.current) spot.classList.add("cm-breakpoint-current");
+    return spot;
+  }
+}
+
+const NO_MARK = new BreakpointMarker(false, false);
+
+function clampLine(state: EditorState, line: number): number {
+  return Math.min(Math.max(1, Math.floor(line) || 1), state.doc.lines);
+}
+
 // ── Completion + diagnostics (I1b) ──────────────────────────────────────
 // Both are fed as DATA from the app (see
 // sdk/platform/renderer/code-editor-contract.ts). Nothing here knows what
@@ -494,6 +562,9 @@ export function createCodeEditor({
   completions = null,
   diagnostics = [],
   separators = [],
+  breakpoints = null,
+  executionLine = null,
+  onToggleBreakpoint,
   extensions = [],
 }: {
   parent: HTMLElement;
@@ -508,6 +579,9 @@ export function createCodeEditor({
   completions?: CodeEditorCompletionScope | null;
   diagnostics?: readonly CodeEditorDiagnostic[];
   separators?: readonly number[];
+  breakpoints?: readonly number[] | null;
+  executionLine?: number | null;
+  onToggleBreakpoint?: (line: number) => void;
   extensions?: Extension[];
 }) {
   const langCompartment = new Compartment();
@@ -520,6 +594,42 @@ export function createCodeEditor({
   // only installed while there ARE markers — an editor that never diagnoses
   // (Text, Spin) stays pixel-identical.
   const lintStrip = (on: boolean) => (on ? [lintGutter()] : []);
+  // Breakpoints and the execution line are read by the gutter's lineMarker;
+  // replacing either reconfigures its compartment, which redraws the marks.
+  const breakpointCompartment = new Compartment();
+  const executionCompartment = new Compartment();
+  let breakpointLines: ReadonlySet<number> | null = breakpoints ? new Set(breakpoints) : null;
+  let currentLine: number | null = executionLine;
+  const breakpointGutter = () =>
+    breakpointLines
+      ? [
+          markerGutter({
+            class: "cm-breakpoint-gutter",
+            initialSpacer: () => NO_MARK,
+            lineMarker(view, block) {
+              const line = view.state.doc.lineAt(block.from).number;
+              const set = breakpointLines?.has(line) ?? false;
+              const current = currentLine !== null && clampLine(view.state, currentLine) === line;
+              return set || current ? new BreakpointMarker(set, current) : null;
+            },
+            domEventHandlers: {
+              mousedown(view, block) {
+                onToggleBreakpoint?.(view.state.doc.lineAt(block.from).number);
+                return true;
+              },
+            },
+          }),
+        ]
+      : [];
+  const executionHighlight = (state: EditorState) => {
+    if (currentLine === null) return [];
+    const line = state.doc.line(clampLine(state, currentLine));
+    return [
+      EditorView.decorations.of(
+        Decoration.set([Decoration.line({ class: "cm-execution-line" }).range(line.from)]),
+      ),
+    ];
+  };
   // setValue marks the transaction so loading a file doesn't look like typing.
   let suppress = false;
   let destroyed = false;
@@ -646,6 +756,8 @@ export function createCodeEditor({
         // CHARACTERS, which the project's icon rule forbids; the `type` on
         // each option still drives the a11y role.
         autocompletion({ icons: false, override: [completionSource] }),
+        breakpointCompartment.of(breakpointGutter()),
+        executionCompartment.of([]),
         lintGutterCompartment.of(lintStrip(diagnostics.length > 0)),
         separatorDecorations,
         bookmarkPlugin,
@@ -711,6 +823,31 @@ export function createCodeEditor({
 
   if (diagnostics.length > 0) applyDiagnostics(diagnostics);
 
+  function applyBreakpoints(): void {
+    // Deferred for the same reason as applyDiagnostics.
+    queueMicrotask(() => {
+      if (destroyed) return;
+      view.dispatch({
+        effects: [
+          breakpointCompartment.reconfigure(breakpointGutter()),
+          executionCompartment.reconfigure(executionHighlight(view.state)),
+        ],
+      });
+    });
+  }
+
+  function applyExecutionLine(): void {
+    applyBreakpoints();
+    if (currentLine === null) return;
+    queueMicrotask(() => {
+      if (destroyed || currentLine === null) return;
+      const line = view.state.doc.line(clampLine(view.state, currentLine));
+      view.dispatch({ effects: EditorView.scrollIntoView(line.from, { y: "center" }) });
+    });
+  }
+
+  if (currentLine !== null) applyExecutionLine();
+
   return {
     view,
     getValue: () => view.state.doc.toString(),
@@ -742,6 +879,14 @@ export function createCodeEditor({
       const target = doc.line(n);
       const at = target.from + Math.min(Math.max(0, Math.floor(col) - 1), target.length);
       view.dispatch({ selection: { anchor: at }, scrollIntoView: true });
+    },
+    setBreakpoints: (lines: readonly number[] | null) => {
+      breakpointLines = lines ? new Set(lines) : null;
+      applyBreakpoints();
+    },
+    setExecutionLine: (line: number | null) => {
+      currentLine = line;
+      applyExecutionLine();
     },
     /** Toggle a bookmark on the caret's line. */
     toggleBookmark() {

@@ -100,6 +100,10 @@ export interface WrenchViewOpts {
   formatToolbar: Signal<boolean>;
   /** This window's Run: "idle" before the first, then the runtime's states. */
   runState: ReadSignal<"idle" | RunState>;
+  /** The code the running program runs; null when nothing runs. */
+  appliedCode: ReadSignal<string | null>;
+  /** Apply Code Changes: Edit and Continue now, not after the typing pause. */
+  onApplyCode: () => void;
   onRun: () => void;
   onEnd: () => void;
   onRestart: () => void;
@@ -218,6 +222,14 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
   });
   cx.action("end", () => opts.onEnd());
   cx.action("restart", () => opts.onRestart());
+  // Edit and Continue: the editor's code differs from what the program runs.
+  const codePending = computed(() => {
+    const applied = opts.appliedCode.get();
+    return applied !== null && running.get() && store.code.get() !== applied;
+  });
+  cx.action("apply-code", () => {
+    if (codePending.get()) opts.onApplyCode();
+  });
   cx.action("view-code", () => openCode());
   cx.action("view-object", () => activeTab.set("design"));
   cx.action("object-browser", () => void dock.show("browser").activatePanel("browser"));
@@ -830,6 +842,9 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     tool("reload", "Restart (Shift+F5)", () => cx.dispatch("restart")).bindDisabled(
       computed(() => !running.get()),
     ),
+    tool("zap", "Apply Code Changes", () => cx.dispatch("apply-code")).bindDisabled(
+      computed(() => !codePending.get()),
+    ),
     new ToolbarSeparator(),
     tool("script", "View Code (F7)", () => cx.dispatch("view-code")).bindActive(
       computed(() => activeTab.get() === "code"),
@@ -1009,7 +1024,9 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     .padX(10)
     .padY(4)
     .size(13)
-    .text("Running — the form and its code are read-only. End the program to edit.")
+    .text(
+      "Running — the form is locked until the program ends. Code edits apply to the running program.",
+    )
     .bindVisible(running);
   stage.bindInert(running);
   toolbox.bindInert(running);

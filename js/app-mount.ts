@@ -254,6 +254,7 @@ import {
   frameStateFor,
   registerSemanticWindow,
   semanticWindowForHandle,
+  semanticWindowHandle,
 } from "./window-manager/semantic-window.ts";
 import { drainPendingWindowReveals } from "./window-manager/deferred-window-reveals.ts";
 
@@ -775,9 +776,14 @@ async function doMountWindow(manifest: WindowManifest) {
     // inert parent body + geometry-follow). Dismiss/teardown wiring mirrors
     // the modal path so the dialog helper handles both uniformly.
     if (manifest.sheet) {
+      // A semantic Window resolves through the renderer's frame registry, or
+      // — for a window whose frame is not the Window's own node, such as one
+      // mounted by mountToolkitWindow — through the handle it was registered
+      // under, as js/dialog.ts resolves a sheet's parent.
       const parent =
         manifest.sheet instanceof windowModule.Window
-          ? rendererModule.applicationWindowHandle(manifest.sheet.id)
+          ? (rendererModule.applicationWindowHandle(manifest.sheet.id) ??
+            semanticWindowHandle(manifest.sheet))
           : manifest.sheet;
       if (!parent) throw new Error("sheet parent Window is not mounted");
       const semanticParent = semanticWindowForHandle(parent);

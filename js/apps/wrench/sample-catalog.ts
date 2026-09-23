@@ -14,7 +14,8 @@ export const SAMPLES: readonly SampleEntry[] = [
   {
     file: "hello.wrench",
     title: "Hello",
-    description: "A TextBox, a Button and a Label: type a name, click, get a greeting and a MsgBox.",
+    description:
+      "A TextBox, a Button and a Label: type a name, click, get a greeting and a MsgBox.",
     icon: "message",
   },
   {
@@ -39,7 +40,8 @@ export const SAMPLES: readonly SampleEntry[] = [
   {
     file: "countdown.wrench",
     title: "Countdown",
-    description: "InputBox asks for seconds, a Timer counts down, and a MsgBox with an icon says time's up.",
+    description:
+      "InputBox asks for seconds, a Timer counts down, and a MsgBox with an icon says time's up.",
     icon: "bomb",
   },
 ];

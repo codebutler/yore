@@ -23,6 +23,8 @@ import {
   setProp,
   validateName,
   type FormDoc,
+  setTabIndex,
+  tabOrder,
 } from "./form-model.ts";
 import { CONTROL_TYPES, controlType } from "./controls/registry.ts";
 
@@ -435,5 +437,26 @@ describe("presentation", () => {
       expect(kind.minSize.height).toBeLessThanOrEqual(kind.defaultSize.height);
     }
     expect(() => controlType("gizmo")).toThrow(/Unknown control type/);
+  });
+});
+
+describe("F5 names and tab order", () => {
+  test("names the scripting system's app classes are refused when reserved", () => {
+    const doc = addControl(blankForm(), "button", { rect: { x: 0, y: 0 } }).doc;
+    const id = doc.controls[0]!.id;
+    expect(() => renameControl(doc, id, "Mail", new Set(["Mail"]))).toThrow("scripting class");
+    expect(() => renameControl(doc, id, "Keys")).toThrow("already a name");
+    expect(renameControl(doc, id, "Mailer", new Set(["Mail"])).controls[0]!.name).toBe("Mailer");
+  });
+
+  test("setTabIndex renumbers every control around the new place (VB6)", () => {
+    let doc = blankForm();
+    for (let i = 0; i < 3; i++) doc = addControl(doc, "button", { rect: { x: i * 10, y: 0 } }).doc;
+    const [a, b, c] = doc.controls.map((ctl) => ctl.id);
+    doc = setTabIndex(doc, c!, 0);
+    expect(tabOrder(doc).map((ctl) => ctl.id)).toEqual([c, a, b]);
+    expect(doc.controls.map((ctl) => ctl.tabIndex)).toEqual([1, 2, 0]);
+    expect(setTabIndex(doc, c!, 0)).toBe(doc);
+    expect(tabOrder(setTabIndex(doc, c!, 99)).at(-1)!.id).toBe(c);
   });
 });

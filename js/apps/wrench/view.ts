@@ -864,14 +864,7 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     if (!command) return;
     // The designer's keys belong to the designer; in the Code tab only the
     // IDE-wide ones (Run, views, undo) apply.
-    const global = [
-      "run",
-      "restart",
-      "view-code",
-      "view-object",
-      "undo",
-      "redo",
-    ];
+    const global = ["run", "restart", "view-code", "view-object", "undo", "redo"];
     if (codeActive() && !global.includes(command.type)) return;
     if (command.type === "type") {
       if (!store.selected.get().length && store.selectedObject.get() !== "") return;
@@ -895,7 +888,8 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
 
   // ── Status bar: the selection readout + the armed tool's hint ─────────────
   const hint = computed(() => {
-    if (tabOrderMode.get()) return "Tab Order: click controls in the order Tab visits them — Esc when done";
+    if (tabOrderMode.get())
+      return "Tab Order: click controls in the order Tab visits them — Esc when done";
     const tool = store.tool.get();
     if (tool.kind !== "create") return store.doc.get().form.locked ? "Controls are locked" : "";
     const label = controlType(tool.token).label;

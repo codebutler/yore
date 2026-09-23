@@ -26,7 +26,11 @@ export const checkbox: ControlType = {
     booleanSpec("value", "Value", "Whether the box is checked."),
   ],
   events: [
-    { name: "Click", params: [], description: "The box was checked or cleared (by the user or by code)." },
+    {
+      name: "Click",
+      params: [],
+      description: "The box was checked or cleared (by the user or by code).",
+    },
     ...INPUT_EVENTS,
   ],
   firesOnSet: [{ prop: "value", event: "Click" }],

@@ -518,9 +518,7 @@ export function handlersFor(
   for (const object of objects)
     for (const event of object.events) {
       const name = handlerName(object.name, event);
-      const member = cls.members.find(
-        (m) => m.kind === "method" && m.name === name,
-      );
+      const member = cls.members.find((m) => m.kind === "method" && m.name === name);
       if (member && !out.has(name)) out.set(name, { object: object.name, event, member });
     }
   return out;

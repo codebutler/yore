@@ -47,7 +47,12 @@ export const button: ControlType = {
     ...INPUT_EVENTS,
   ],
   visual: true,
-  defaultProps: (name) => ({ ...commonDefaults(name), caption: name, default: false, cancel: false }),
+  defaultProps: (name) => ({
+    ...commonDefaults(name),
+    caption: name,
+    default: false,
+    cancel: false,
+  }),
   build: (_mode, props) => {
     // A Button's dialog-chrome min-width would fight a 20px-wide control.
     const widget = new Button().fill().minW(0).minH(0).overflow("hidden").nowrap();

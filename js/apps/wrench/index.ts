@@ -584,24 +584,24 @@ export function create() {
     handle = startRun(
       entry.store.snapshot(),
       {
-      output: (line) => {
-        entry.view.output(line);
-        if (line.kind === "error") entry.view.dock.show("output").activatePanel("output");
-      },
-      print: (line) => entry.view.print(line),
-      settled: () => refreshWatches(entry),
-      state: (state) => {
-        entry.runState.set(state);
-        if (state !== "ended") return;
-        entry.store.running.set(false);
-        if (entry.run === handle) entry.run = null;
-      },
-      diagnostics: (list) =>
-        entry.diagnostics.finishRun(
-          token,
-          list.map((d) => ({ ...d, severity: "error" as const })),
-        ),
-      showCode: (line) => entry.view.showCode(line),
+        output: (line) => {
+          entry.view.output(line);
+          if (line.kind === "error") entry.view.dock.show("output").activatePanel("output");
+        },
+        print: (line) => entry.view.print(line),
+        settled: () => refreshWatches(entry),
+        state: (state) => {
+          entry.runState.set(state);
+          if (state !== "ended") return;
+          entry.store.running.set(false);
+          if (entry.run === handle) entry.run = null;
+        },
+        diagnostics: (list) =>
+          entry.diagnostics.finishRun(
+            token,
+            list.map((d) => ({ ...d, severity: "error" as const })),
+          ),
+        showCode: (line) => entry.view.showCode(line),
       },
       { title, path: folder },
     );

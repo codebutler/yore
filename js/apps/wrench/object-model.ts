@@ -527,7 +527,10 @@ function scopeClass(symbol: ScopeSymbol): ModelClass {
 /** The Object Browser's libraries: this project (its form and each control
  *  by name), Wrench's classes, the Wren stdlib, and the scriptable apps. */
 export function browserLibraries(
-  project: { readonly formName: string; readonly controls: readonly { readonly name: string; readonly type: string }[] },
+  project: {
+    readonly formName: string;
+    readonly controls: readonly { readonly name: string; readonly type: string }[];
+  },
   scope: readonly ScopeSymbol[],
   appClasses: ReadonlySet<string>,
 ): BrowserLibrary[] {

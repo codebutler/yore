@@ -282,8 +282,7 @@ export function startRun(snapshot: FormDoc, cb: RunCallbacks, info?: RunInfo): R
     const before = c.instance.get(key);
     c.instance.set(key, value);
     if (key === "enabled" && value === false) moveFocusFrom(c);
-    if (value === true && kind.props.some((p) => p.key === key && p.exclusive))
-      clearOthers(c, key);
+    if (value === true && kind.props.some((p) => p.key === key && p.exclusive)) clearOthers(c, key);
     if (kind.type === "timer" && (key === "interval" || key === "enabled")) scheduleTimer(c);
     if (before === value) return null;
     const rule = kind.firesOnSet?.find((r) => r.prop === key);
@@ -379,7 +378,8 @@ export function startRun(snapshot: FormDoc, cb: RunCallbacks, info?: RunInfo): R
     const { pickPath } = await import("../../file-picker.ts");
     const current = String(c.instance.get("fileName") ?? "");
     const initDir = String(c.instance.get("initDir") ?? "");
-    const folder = initDir || (current.includes("/") ? current.slice(0, current.lastIndexOf("/")) : "");
+    const folder =
+      initDir || (current.includes("/") ? current.slice(0, current.lastIndexOf("/")) : "");
     const filter = String(c.instance.get("filter") ?? "")
       .split(",")
       .map((s) => s.trim())
@@ -685,12 +685,16 @@ export function startRun(snapshot: FormDoc, cb: RunCallbacks, info?: RunInfo): R
         return;
       }
       case "pointer":
-        fire(object, input.phase === "down" ? "MouseDown" : input.phase === "up" ? "MouseUp" : "MouseMove", [
-          mouseButton(input.phase, input.button, input.buttons),
-          modifierBits(input),
-          input.x,
-          input.y,
-        ]);
+        fire(
+          object,
+          input.phase === "down" ? "MouseDown" : input.phase === "up" ? "MouseUp" : "MouseMove",
+          [
+            mouseButton(input.phase, input.button, input.buttons),
+            modifierBits(input),
+            input.x,
+            input.y,
+          ],
+        );
         return;
       case "click":
         fire(FORM_OBJECT, "Click");
@@ -765,7 +769,8 @@ export function startRun(snapshot: FormDoc, cb: RunCallbacks, info?: RunInfo): R
     if (letter) {
       const target = accessKeys.get(letter);
       if (!target || !target.visible || target.instance.get("enabled") === false) return false;
-      if (controlType(target.spec.type).accessKeyFocusesNext) nextFocusable(target)?.instance.focus();
+      if (controlType(target.spec.type).accessKeyFocusesNext)
+        nextFocusable(target)?.instance.focus();
       else target.instance.activate();
       return true;
     }
@@ -844,7 +849,9 @@ export function startRun(snapshot: FormDoc, cb: RunCallbacks, info?: RunInfo): R
       const first = reports[0];
       cb.print({
         kind: "error",
-        text: first ? `${first.kind === "compile" ? "Compile" : "Runtime"} error: ${first.message}` : "Error",
+        text: first
+          ? `${first.kind === "compile" ? "Compile" : "Runtime"} error: ${first.message}`
+          : "Error",
       });
     });
   }

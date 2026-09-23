@@ -348,7 +348,11 @@ export const VISUAL_METHODS: readonly MethodSpec[] = [
     params: ["position"],
     description: "0 brings the control to the front, 1 sends it to the back.",
   },
-  { name: "refresh", params: [], description: "Repaints the control (it already repaints on every change)." },
+  {
+    name: "refresh",
+    params: [],
+    description: "Repaints the control (it already repaints on every change).",
+  },
 ];
 
 export const LIST_SPECS: readonly PropSpec[] = [

@@ -77,7 +77,8 @@ export const commonDialog: ControlType = {
     {
       name: "showFont",
       params: [],
-      description: "Asks for a font. Sets fontName, fontSize, fontBold, fontItalic and fontUnderline; returns true, or null.",
+      description:
+        "Asks for a font. Sets fontName, fontSize, fontBold, fontItalic and fontUnderline; returns true, or null.",
     },
   ],
   visual: false,

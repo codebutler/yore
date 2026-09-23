@@ -271,7 +271,10 @@ export function bootSource(
   if (handlers.length) {
     lines.push("  raise_(method, args) {");
     for (const h of handlers) {
-      const args = Array.from({ length: h.arity }, (_, i) => `args.count > ${i} ? args[${i}] : null`);
+      const args = Array.from(
+        { length: h.arity },
+        (_, i) => `args.count > ${i} ? args[${i}] : null`,
+      );
       // `this.` is required: a capitalised bare name is a module variable.
       lines.push(
         `    if (method == ${wrenString(h.method)}) return this.${h.method}(${args.join(", ")})`,
@@ -299,7 +302,11 @@ export function dispatchSource(
 
 function completionMember(m: ModelMember) {
   const kind =
-    m.kind === "method" ? ("method" as const) : m.kind === "event" ? ("event" as const) : ("property" as const);
+    m.kind === "method"
+      ? ("method" as const)
+      : m.kind === "event"
+        ? ("event" as const)
+        : ("property" as const);
   const detail =
     m.kind === "constant"
       ? `= ${m.value}`

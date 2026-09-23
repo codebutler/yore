@@ -41,11 +41,11 @@ export const progressbar: ControlType = {
       widget,
       props,
       (values) => {
-      const min = Number(values.min ?? 0);
-      const max = Number(values.max ?? 100);
-      const value = Number(values.value ?? 0);
-      widget.fraction(max > min ? (value - min) / (max - min) : 0).opacity(dimmed(values));
-      look(values);
+        const min = Number(values.min ?? 0);
+        const max = Number(values.max ?? 100);
+        const value = Number(values.value ?? 0);
+        widget.fraction(max > min ? (value - min) / (max - min) : 0).opacity(dimmed(values));
+        look(values);
       },
       (fire) => void widget.onClick(() => fire("Click")),
     );

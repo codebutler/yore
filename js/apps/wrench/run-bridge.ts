@@ -177,7 +177,11 @@ export function keyPressChar(sample: KeyArgSample): string | null {
 /** The mouse events' `button`: Mouse.left 1, right 2, middle 4. A press or
  *  release names the button that changed; a move names every button held
  *  (the DOM's `buttons` already uses VB6's bits). */
-export function mouseButton(phase: "down" | "up" | "move", button: number, buttons: number): number {
+export function mouseButton(
+  phase: "down" | "up" | "move",
+  button: number,
+  buttons: number,
+): number {
   if (phase === "move") return buttons & 7;
   return button === 0 ? 1 : button === 2 ? 2 : button === 1 ? 4 : 0;
 }

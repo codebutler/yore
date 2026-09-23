@@ -110,7 +110,8 @@ export function buildObjectBrowser(
       computed(() => {
         const m = member.get();
         const cls = current.get();
-        if (m) return `${m.kind === "event" ? "Event" : m.kind[0]!.toUpperCase() + m.kind.slice(1)} ${m.signature}${m.readOnly ? " (read-only)" : ""}`;
+        if (m)
+          return `${m.kind === "event" ? "Event" : m.kind[0]!.toUpperCase() + m.kind.slice(1)} ${m.signature}${m.readOnly ? " (read-only)" : ""}`;
         return cls ? `Class ${cls.name}` : "";
       }),
     );

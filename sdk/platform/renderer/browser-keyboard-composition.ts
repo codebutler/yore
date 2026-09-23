@@ -42,21 +42,29 @@ export class BrowserKeyboardComposition {
   readonly #initialCalls = new Map<string, object>();
   readonly #keyDown = (event: Event) => this.#route(event as KeyboardEvent, "down");
   readonly #keyUp = (event: Event) => this.#route(event as KeyboardEvent, "up");
+  readonly #blur = (event: Event) => {
+    // Element blur does not bubble, but it still traverses a capture listener
+    // on Window. Only loss of this composition's actual host is a session loss.
+    if (event.target === this.#source) this.#cancelHostSession();
+  };
   #desktop: BindingRecord | null = null;
   #disposed = false;
 
   constructor(source: BrowserKeyboardEventSource) {
     this.#source = source;
-    let downInstalled = false;
+    const installed: [type: string, listener: EventListener][] = [];
     try {
       source.addEventListener("keydown", this.#keyDown, true);
-      downInstalled = true;
+      installed.push(["keydown", this.#keyDown]);
       source.addEventListener("keyup", this.#keyUp, true);
+      installed.push(["keyup", this.#keyUp]);
+      source.addEventListener("blur", this.#blur, true);
+      installed.push(["blur", this.#blur]);
     } catch (error) {
       const failures: unknown[] = [error];
-      if (downInstalled) {
+      for (const [type, listener] of installed.reverse()) {
         try {
-          source.removeEventListener("keydown", this.#keyDown, true);
+          source.removeEventListener(type, listener, true);
         } catch (cleanupError) {
           failures.push(cleanupError);
         }
@@ -112,6 +120,12 @@ export class BrowserKeyboardComposition {
     } catch (error) {
       failures.push(error);
     }
+    try {
+      this.#source.removeEventListener("blur", this.#blur, true);
+    } catch (error) {
+      failures.push(error);
+    }
+    this.#initialCalls.clear();
     if (this.#desktop) this.#desktop.active = false;
     for (const record of this.#locals.values()) record.active = false;
     this.#desktop = null;
@@ -185,6 +199,14 @@ export class BrowserKeyboardComposition {
     // The exact sequence already owns its lanes and initial context. This path
     // deliberately does not inspect composedPath or a current focus provider.
     this.#keyboard.dispatch(keySampleWithContextFrom(event, kind, EMPTY_CONTEXT));
+  }
+
+  #cancelHostSession(): void {
+    if (this.#disposed) return;
+    // Context providers are observable and may still be choosing a route.
+    // Invalidate every such attempt before exact route cancellation callbacks.
+    this.#initialCalls.clear();
+    this.#keyboard.cancelSequences();
   }
 
   #assertLive(): void {

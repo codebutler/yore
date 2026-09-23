@@ -1,18 +1,26 @@
 import { expect, test } from "bun:test";
+import { RecordingRenderer, WidgetNode } from "../../gui/widget-kernel.ts";
 import type { KeyInput } from "../keyboard.ts";
+import { themePalette } from "../theme-palette.ts";
+import { UiEnvironment } from "../ui-environment.ts";
+import { ManualUiScheduler } from "../ui-scheduler.ts";
+import type { RendererInputConfig } from "./types.ts";
 import {
   BrowserKeyboardComposition,
   type BrowserKeyboardEventSource,
 } from "./browser-keyboard-composition.ts";
 
-class Source implements BrowserKeyboardEventSource {
+class Source extends EventTarget implements BrowserKeyboardEventSource {
   readonly listeners = new Map<string, Set<EventListenerOrEventListenerObject>>();
   readonly added: string[] = [];
   readonly removed: string[] = [];
   throwOnAdd = new Set<string>();
   throwOnRemove = new Set<string>();
 
-  addEventListener(type: string, callback: EventListenerOrEventListenerObject | null): void {
+  override addEventListener(
+    type: string,
+    callback: EventListenerOrEventListenerObject | null,
+  ): void {
     if (!callback) return;
     this.added.push(type);
     if (this.throwOnAdd.has(type)) throw new Error(`add ${type}`);
@@ -21,18 +29,25 @@ class Source implements BrowserKeyboardEventSource {
     listeners.add(callback);
   }
 
-  removeEventListener(type: string, callback: EventListenerOrEventListenerObject | null): void {
+  override removeEventListener(
+    type: string,
+    callback: EventListenerOrEventListenerObject | null,
+  ): void {
     this.removed.push(type);
     if (this.throwOnRemove.has(type)) throw new Error(`remove ${type}`);
     if (callback) this.listeners.get(type)?.delete(callback);
   }
 
-  fire(type: "keydown" | "keyup", event: KeyboardEvent): void {
+  fire(type: "keydown" | "keyup" | "blur", event: Event): void {
     for (const listener of Array.from(this.listeners.get(type) ?? [])) {
       if (typeof listener === "function") listener(event as unknown as Event);
       else listener.handleEvent(event as unknown as Event);
     }
   }
+}
+
+function blurEvent(target: EventTarget): Event {
+  return { type: "blur", target } as Event;
 }
 
 function keyEvent(
@@ -43,13 +58,16 @@ function keyEvent(
     readonly pathRead?: () => void;
     readonly pathError?: Error;
     readonly native?: { prevented: number; stopped: number };
+    readonly key?: string;
+    readonly code?: string;
+    readonly keyCode?: number;
   } = {},
 ): KeyboardEvent {
   const native = options.native ?? { prevented: 0, stopped: 0 };
   return {
-    key: "x",
-    code: "KeyX",
-    keyCode: 88,
+    key: options.key ?? "x",
+    code: options.code ?? "KeyX",
+    keyCode: options.keyCode ?? 88,
     location: 0,
     repeat: options.repeat ?? false,
     shiftKey: false,
@@ -68,12 +86,77 @@ function keyEvent(
   } as unknown as KeyboardEvent;
 }
 
+const semanticInputConfig: RendererInputConfig = {
+  keyboardDelivery: "broker",
+  tabExecutor: "shared",
+  buttonExecutor: { pointer: "shared", key: "shared", programmatic: "shared" },
+  checkExecutor: {
+    checkbox: { pointer: "shared", key: "shared", programmatic: "shared" },
+    radio: { pointer: "shared", key: "shared", programmatic: "shared", arrows: "shared" },
+  },
+  sliderExecutor: { pointer: "shared", key: "shared" },
+  legacyKeyDefault: "renderer",
+};
+
+function semanticHost() {
+  const source = new Source();
+  const composition = new BrowserKeyboardComposition(source);
+  const desktop = composition.bindDesktop(() => ({ inText: false }));
+  const scheduler = new ManualUiScheduler();
+  const renderer = new RecordingRenderer(semanticInputConfig);
+  const environment = new UiEnvironment(
+    {
+      geometry: {
+        read: () => ({ width: 320, height: 240, scale: 1 }),
+        subscribe: () => () => {},
+      },
+      preferences: {
+        read: () => ({
+          palette: themePalette("light"),
+          colorScheme: "light",
+          reducedMotion: true,
+        }),
+        subscribe: () => () => {},
+      },
+      scheduler,
+      keyboard: desktop.registrations,
+      assets: { read: async () => new Uint8Array() },
+      fonts: { ready: async () => {} },
+    },
+    (root, owner, options) => root.mount(renderer, "browser-keyboard", owner, options),
+    () => scheduler.dispose(),
+  );
+  return { source, composition, environment, renderer };
+}
+
 test("listener construction failure rolls back the installed listener", () => {
   const source = new Source();
-  source.throwOnAdd.add("keyup");
-  expect(() => new BrowserKeyboardComposition(source)).toThrow("add keyup");
-  expect(source.added).toEqual(["keydown", "keyup"]);
-  expect(source.removed).toEqual(["keydown"]);
+  source.throwOnAdd.add("blur");
+  expect(() => new BrowserKeyboardComposition(source)).toThrow("add blur");
+  expect(source.added).toEqual(["keydown", "keyup", "blur"]);
+  expect(source.removed).toEqual(["keyup", "keydown"]);
+  expect(source.listeners.get("keydown")?.size).toBe(0);
+  expect(source.listeners.get("keyup")?.size).toBe(0);
+});
+
+test("listener construction preserves the add failure while attempting every rollback", () => {
+  const source = new Source();
+  source.throwOnAdd.add("blur");
+  source.throwOnRemove.add("keyup");
+
+  let failure: unknown;
+  try {
+    new BrowserKeyboardComposition(source);
+  } catch (error) {
+    failure = error;
+  }
+
+  expect(failure).toBeInstanceOf(AggregateError);
+  expect((failure as AggregateError).errors.map((error) => String(error))).toEqual([
+    "Error: add blur",
+    "Error: remove keyup",
+  ]);
+  expect(source.removed).toEqual(["keyup", "keydown"]);
   expect(source.listeners.get("keydown")?.size).toBe(0);
 });
 
@@ -123,6 +206,41 @@ test("initial path selects local then desktop and repeat/up retain that context"
     "local:up:false:true:true",
     "desktop:up:false:true:true",
   ]);
+  composition.dispose();
+});
+
+test("window blur clears exact semantic Button and check arms and leaves later samples orphaned", () => {
+  const { source, composition, environment, renderer } = semanticHost();
+  const button = new WidgetNode("button");
+  const check = new WidgetNode("checkbox").control({ checked: false });
+  environment.mount(new WidgetNode("column").append(button).append(check));
+  const inputs = renderer.mounts[0].inputs;
+  const space = { key: " ", code: "Space", keyCode: 32 };
+
+  inputs.observeFocus({ id: button.id, focused: true });
+  source.fire("keydown", keyEvent("down", space));
+  expect(inputs.heldKeyOperations(button.id)).toHaveLength(1);
+  expect(renderer.projectedButtonPressed.at(-1)).toEqual({ id: button.id, pressed: true });
+  source.fire("blur", blurEvent(source));
+  expect(inputs.heldKeyOperations(button.id)).toEqual([]);
+  expect(renderer.projectedButtonPressed.at(-1)).toEqual({ id: button.id, pressed: false });
+  const buttonProjectionCount = renderer.projectedButtonPressed.length;
+  source.fire("keydown", keyEvent("down", { ...space, repeat: true }));
+  source.fire("keyup", keyEvent("up", space));
+  expect(renderer.projectedButtonPressed).toHaveLength(buttonProjectionCount);
+
+  inputs.observeFocus({ id: button.id, focused: false });
+  inputs.observeFocus({ id: check.id, focused: true });
+  source.fire("keydown", keyEvent("down", space));
+  expect(inputs.heldKeyOperations(check.id)).toHaveLength(1);
+  expect(renderer.projectedCheckPressed.at(-1)).toEqual({ id: check.id, pressed: true });
+  source.fire("blur", blurEvent(source));
+  expect(inputs.heldKeyOperations(check.id)).toEqual([]);
+  expect(renderer.projectedCheckPressed.at(-1)).toEqual({ id: check.id, pressed: false });
+  source.fire("keyup", keyEvent("up", space));
+  expect(check.state.control.checked).toBe(false);
+
+  environment.dispose();
   composition.dispose();
 });
 
@@ -247,6 +365,118 @@ test("context-provider nested same-key down or terminal sequence supersedes the 
   }
 });
 
+test("context-provider blur invalidates the stale outer initial call", () => {
+  const source = new Source();
+  const composition = new BrowserKeyboardComposition(source);
+  let blur = true;
+  const desktop = composition.bindDesktop(() => {
+    if (blur) {
+      blur = false;
+      source.fire("blur", blurEvent(source));
+    }
+    return { inText: false };
+  });
+  const deliveries: string[] = [];
+  desktop.registrations.push("desktop", (event) => deliveries.push(event.kind));
+
+  source.fire("keydown", keyEvent("down"));
+  expect(deliveries).toEqual([]);
+  source.fire("keydown", keyEvent("down"));
+  source.fire("keyup", keyEvent("up"));
+  expect(deliveries).toEqual(["down", "up"]);
+  composition.dispose();
+});
+
+test("capture-phase descendant blur preserves pre-broker and held sequence ownership", () => {
+  const source = new Source();
+  const composition = new BrowserKeyboardComposition(source);
+  const descendant = new EventTarget();
+  let chooseContext = true;
+  const desktop = composition.bindDesktop(() => {
+    if (chooseContext) {
+      chooseContext = false;
+      source.fire("blur", blurEvent(descendant));
+    }
+    return { inText: false };
+  });
+  const deliveries: string[] = [];
+  const cancellations: string[] = [];
+  desktop.registrations.pushRoute("desktop", () => ({
+    deliver: (event) => deliveries.push(`${event.kind}:${event.repeat}`),
+    cancel: (reason) => cancellations.push(reason),
+  }));
+
+  source.fire("keydown", keyEvent("down"));
+  source.fire("blur", blurEvent(descendant));
+  source.fire("keydown", keyEvent("down", { repeat: true }));
+  source.fire("keyup", keyEvent("up"));
+
+  expect(deliveries).toEqual(["down:false", "down:true", "up:false"]);
+  expect(cancellations).toEqual([]);
+  composition.dispose();
+});
+
+test("blur attempts every captured lane cancellation despite failures", () => {
+  const source = new Source();
+  const composition = new BrowserKeyboardComposition(source);
+  const desktop = composition.bindDesktop(() => ({ inText: false }));
+  const target = new EventTarget();
+  const local = composition.bindLocal(target, () => ({ inText: false }));
+  const cancellations: string[] = [];
+  const deliveries: string[] = [];
+  const route = (name: string) => () => ({
+    deliver: (event: KeyInput) => void deliveries.push(`${name}:${event.kind}:${event.repeat}`),
+    cancel: () => {
+      cancellations.push(name);
+      throw new Error(`${name} cancel`);
+    },
+  });
+  local.registrations.pushRoute("local", route("local"));
+  desktop.registrations.pushRoute("desktop", route("desktop"));
+  source.fire("keydown", keyEvent("down", { path: [target] }));
+
+  let failure: unknown;
+  try {
+    source.fire("blur", blurEvent(source));
+  } catch (error) {
+    failure = error;
+  }
+  expect(failure).toBeInstanceOf(AggregateError);
+  expect(cancellations).toEqual(["local", "desktop"]);
+  source.fire("keydown", keyEvent("down", { repeat: true }));
+  source.fire("keyup", keyEvent("up"));
+  expect(deliveries).toEqual(["local:down:false", "desktop:down:false"]);
+  composition.dispose();
+});
+
+test("blur cancellation preserves a callback-created same-key replacement", () => {
+  const source = new Source();
+  const composition = new BrowserKeyboardComposition(source);
+  const desktop = composition.bindDesktop(() => ({ inText: false }));
+  const deliveries: string[] = [];
+  const cancellations: string[] = [];
+  let generation = 0;
+  desktop.registrations.pushRoute("desktop", () => {
+    const owned = ++generation;
+    return {
+      deliver: (event) => deliveries.push(`${owned}:${event.kind}:${event.repeat}`),
+      cancel: (reason) => {
+        cancellations.push(`${owned}:${reason}`);
+        if (owned === 1) source.fire("keydown", keyEvent("down"));
+      },
+    };
+  });
+  source.fire("keydown", keyEvent("down"));
+
+  source.fire("blur", blurEvent(source));
+  source.fire("keydown", keyEvent("down", { repeat: true }));
+  source.fire("keyup", keyEvent("up"));
+
+  expect(cancellations).toEqual(["1:host-cancelled"]);
+  expect(deliveries).toEqual(["1:down:false", "2:down:false", "2:down:true", "2:up:false"]);
+  composition.dispose();
+});
+
 test("composition disposal attempts both listeners and broker cleanup despite errors", () => {
   const source = new Source();
   const composition = new BrowserKeyboardComposition(source);
@@ -261,7 +491,7 @@ test("composition disposal attempts both listeners and broker cleanup despite er
   source.throwOnRemove = new Set(["keydown", "keyup"]);
 
   expect(() => composition.dispose()).toThrow(AggregateError);
-  expect(source.removed).toEqual(["keydown", "keyup"]);
+  expect(source.removed).toEqual(["keydown", "keyup", "blur"]);
   expect(desktop.current()).toBe(false);
   expect(() => composition.dispose()).not.toThrow();
 });
@@ -274,15 +504,26 @@ test("two browser keyboard compositions have independent lanes and sequences", (
   const firstDesktop = first.bindDesktop(() => ({ inText: false }));
   const secondDesktop = second.bindDesktop(() => ({ inText: true }));
   const calls: string[] = [];
-  firstDesktop.registrations.push("first", (event) => calls.push(`first:${event.inText}`));
-  secondDesktop.registrations.push("second", (event) => calls.push(`second:${event.inText}`));
+  const cancellations: string[] = [];
+  firstDesktop.registrations.pushRoute("first", () => ({
+    deliver: (event) => void calls.push(`first:${event.kind}:${event.repeat}`),
+    cancel: () => void cancellations.push("first"),
+  }));
+  secondDesktop.registrations.pushRoute("second", () => ({
+    deliver: (event) => void calls.push(`second:${event.kind}:${event.repeat}`),
+    cancel: () => void cancellations.push("second"),
+  }));
 
   firstSource.fire("keydown", keyEvent("down"));
   secondSource.fire("keydown", keyEvent("down"));
-  expect(calls).toEqual(["first:false", "second:true"]);
+  firstSource.fire("blur", blurEvent(firstSource));
+  secondSource.fire("keydown", keyEvent("down", { repeat: true }));
+  expect(calls).toEqual(["first:down:false", "second:down:false", "second:down:true"]);
+  expect(cancellations).toEqual(["first"]);
   first.dispose();
   expect(firstDesktop.current()).toBe(false);
   expect(secondDesktop.current()).toBe(true);
   secondSource.fire("keyup", keyEvent("up", { pathError: new Error("up inspected path") }));
+  expect(cancellations).toEqual(["first"]);
   second.dispose();
 });

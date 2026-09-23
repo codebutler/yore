@@ -1,0 +1,83 @@
+js/wrench-runtime/code-model.ts
+  s_9371f1a5e31945::t_61e120cd45ca69 802
+js/apps/wrench/samples/hello.wrench
+  s_9371f1a5e31945::t_a320105ea9a4d5 16-20
+js/wrench-runtime/made-app.test.ts
+  s_9371f1a5e31945::t_f102ca17f6cdf1 71
+js/wrench-runtime/form-chrome.test.ts
+  s_9371f1a5e31945::t_0433c26fb256f2 19-20,22-23,25,29-30,33,35-41,43-44
+js/apps/wrench/samples/stopwatch.wrench
+  s_9371f1a5e31945::t_a320105ea9a4d5 16-20
+js/apps/wrench/index.ts
+  s_9371f1a5e31945::t_e326d952b8f005 1481
+js/wrench-runtime/controls/types.ts
+  s_9371f1a5e31945::t_37c673ae110a55 287-289
+js/apps/wrench/samples/countdown.wrench
+  s_9371f1a5e31945::t_a320105ea9a4d5 16-20
+js/apps/wrench/samples/address-book.wrench
+  s_9371f1a5e31945::t_a320105ea9a4d5 16-20,182-186
+js/apps/wrench/help.md
+  s_9371f1a5e31945::t_b6c4e68eca617b 493-500
+js/wrench-runtime/controls/flowboxes.ts
+  s_9371f1a5e31945::t_37c673ae110a55 49-50
+js/wrench-runtime/made-app.ts
+  s_9371f1a5e31945::t_e326d952b8f005 112
+js/apps/wrench/samples/reaction-test.wrench
+  s_9371f1a5e31945::t_a320105ea9a4d5 16-20
+js/apps/wrench/samples/resizable-notes.wrench
+  s_9371f1a5e31945::t_a320105ea9a4d5 16-20
+js/wrench-runtime/form-model.test.ts
+  s_9371f1a5e31945::t_0433c26fb256f2 67-71,165-166,197,199-204,206-207
+js/wrench-runtime/controls/picturebox.ts
+  s_9371f1a5e31945::t_37c673ae110a55 57-58
+js/apps/wrench/props.test.ts
+  s_9371f1a5e31945::t_b6c4e68eca617b 312-314
+  s_9371f1a5e31945::t_f102ca17f6cdf1 55-57,95-96,133-136,272,279,282-311,315-316
+  s_9371f1a5e31945::t_8b39abc081d0b6 7,10
+js/apps/wrench/samples/analog-clock.wrench
+  s_9371f1a5e31945::t_a320105ea9a4d5 16-20
+js/apps/wrench/samples/minesweeper.wrench
+  s_9371f1a5e31945::t_a320105ea9a4d5 16-20
+js/wrench-runtime/form-chrome.ts
+  s_9371f1a5e31945::t_3529d2a4b955c4 2-3,13-16,18-23,25,29-33
+js/apps/wrench/samples/tic-tac-toe.wrench
+  s_9371f1a5e31945::t_a320105ea9a4d5 16-20
+js/apps/wrench/samples/drag-and-drop.wrench
+  s_9371f1a5e31945::t_a320105ea9a4d5 16-20
+js/apps/wrench/samples/print-demo.wrench
+  s_9371f1a5e31945::t_a320105ea9a4d5 16-20
+js/apps/wrench/view.test.ts
+  s_9371f1a5e31945::t_83db5f3ad46995 349-352
+js/wrench-runtime/runtime.ts
+  s_9371f1a5e31945::t_e326d952b8f005 105,304-307,604-608,625,627,644-650,652-653
+js/apps/wrench/samples/bill-splitter.wrench
+  s_9371f1a5e31945::t_a320105ea9a4d5 16-20
+js/wrench-runtime/form-model.ts
+  s_9371f1a5e31945::t_3a2904dd1792ec 9-11,47-51,64-71,76,173-177
+  s_9371f1a5e31945::t_3529d2a4b955c4 953-957,1162-1166
+js/apps/wrench/props.ts
+  s_9371f1a5e31945::t_95b28a0cb09d65 56,59-76,129,220-221
+js/wrench-runtime/model/form.ts
+  s_9371f1a5e31945::t_3a2904dd1792ec 3-4
+  s_9371f1a5e31945::t_94107e8708e2b5 53-58,60-61,63-87,97-98,103-105
+js/wrench-runtime/controls/shapes.ts
+  s_9371f1a5e31945::t_37c673ae110a55 56-61,64-65,73-74
+js/wrench-runtime/print-model.ts
+  s_9371f1a5e31945::t_95b28a0cb09d65 92-96
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "feaa8a82775d4175472ab5790828ccf2092471e5",
+  "prompts": {},
+  "sessions": {
+    "s_9371f1a5e31945": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dabe4b4d-2c16-4746-b6c4-f15202768908",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

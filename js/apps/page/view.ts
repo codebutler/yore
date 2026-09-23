@@ -103,6 +103,8 @@ export interface PageViewOpts {
    *  that focus moving into the popover would otherwise collapse. */
   onColorOpen: () => void;
   onShareStatusClick: () => void;
+  /** The document's History panel. */
+  onHistory: () => void;
 }
 
 export interface PageStatus {
@@ -200,7 +202,8 @@ function pageView(cx: ViewCx, opts: PageViewOpts): Omit<PageViewHandle, "dispose
     .child(plainButton("redo", "Redo", () => opts.onCmd("redo")))
     .child(new Spacer())
     .child(plainButton("search", "Find & replace (Ctrl/⌘+F)", () => opts.onFind()))
-    .child(plainButton("printer", "Print (Ctrl/⌘+P)", () => opts.onPrint()));
+    .child(plainButton("printer", "Print (Ctrl/⌘+P)", () => opts.onPrint()))
+    .child(plainButton("clock", "History", () => opts.onHistory()));
 
   const banner = new Label()
     .statusRegion()

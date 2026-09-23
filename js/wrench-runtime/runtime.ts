@@ -15,9 +15,9 @@
 //           size, where StartUpPosition puts it; hide() drops the window and
 //           keeps the controls; close() runs Form_Unload, then unloads. When
 //           no form is left loaded after a step, the program has ended.
-//   events  every control event goes through `fire`, with VB6's arguments
-//           (KeyDown(keyCode, shift), MouseDown(button, shift, x, y)…), on the
-//           form it belongs to. No handler → nothing touches the VM. Otherwise
+//   events  every control event goes through `fire`, with what its one Event
+//           carries (a KeyEvent's key and modifiers, a MouseEvent's button
+//           and x/y…), on the form it belongs to. No handler → nothing touches the VM. Otherwise
 //           the one-line dispatch joins a promise chain, so a handler parked
 //           in a Dialog is never re-entered and later events wait their
 //           turn. MouseMove, Paint and Resize COALESCE: while one is queued,
@@ -37,11 +37,12 @@
 //           Mouse* event runs meanwhile, and only the source's own form is a
 //           target. Files from Filer dropped on an AllowDrop control or form
 //           raise Drop with e.paths (also its data).
-//   modal   show(true) runs a message loop in the calling handler: while it
+//   modal   showDialog(arg) runs a message loop in the calling handler: while it
 //           waits (wrench.modalWait) every event is handed to it instead of
 //           the chain, which is blocked behind that handler. The modal form's
 //           window is a sheet on the form that asked, and every other form
-//           is inert until it is hidden or unloaded.
+//           is inert until it closes (close(result) is showDialog's answer).
+//           A timer's tick that comes meanwhile runs in that loop too.
 //   edits   Edit and Continue: `applyCode` joins the same chain, so it waits
 //           for the running handler to return, then swaps each edited FORM
 //           class's method bodies into the live VM (edit-continue.ts plans
@@ -395,7 +396,7 @@ interface RunForm {
   dropping: boolean;
   /** Where its window was when it was last hidden: a later show puts it back. */
   lastFrame: { left: number; top: number } | null;
-  /** Shown with show(true) and not yet hidden. */
+  /** Shown with showDialog and not yet closed. */
   modal: boolean;
   /** The control holding the keyboard focus (from its focus reports). */
   focusedId: string | null;

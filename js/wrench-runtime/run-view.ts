@@ -141,7 +141,7 @@ export interface RunView {
   setDragGhost(ghost: DragGhost | null): void;
   /** AllowDrop: files from Filer can be dropped on the control ("" = the form). */
   setFileDrop(id: string, on: boolean): void;
-  /** zOrder: 0 in front of every control, 1 behind them all. */
+  /** bringToFront (0: in front of every control) / sendToBack (1: behind them all). */
   setZ(id: string, position: 0 | 1): void;
   setFormSize(width: number, height: number): void;
   setFormBackColor(color: string | null): void;
@@ -183,7 +183,7 @@ export function buildRunView(doc: FormDoc): RunView {
     .w(doc.form.width)
     .h(doc.form.height)
     .clip()
-    // Its own stacking context: zOrder(1) gives a control a negative z-index,
+    // Its own stacking context: sendToBack gives a control a negative z-index,
     // which must stay above the form's background.
     .z(0)
     .tabIndex(-1)
@@ -198,7 +198,7 @@ export function buildRunView(doc: FormDoc): RunView {
   };
   let front = doc.controls.length;
   let back = -1;
-  /** Each placed control's z-index (document order, then zOrder calls). */
+  /** Each placed control's z-index (document order, then bringToFront / sendToBack). */
   const zs = new Map<string, number>();
 
   // Input bubbles from a control out through the containers around it: the

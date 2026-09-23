@@ -485,7 +485,7 @@ export const FORM_OBJECT = "Form";
 export interface EventObject {
   readonly name: string;
   readonly events: readonly string[];
-  /** Each event's argument names (`KeyDown` → keyCode, shift); a new stub
+  /** Each event's argument names (`KeyDown` → e); a new stub
    *  declares them. Absent means none. */
   readonly params?: Readonly<Record<string, readonly string[]>>;
 }

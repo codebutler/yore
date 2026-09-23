@@ -31,7 +31,7 @@ export type ModelMemberKind = "property" | "method" | "event" | "constant";
 export interface ModelMember {
   readonly name: string;
   readonly kind: ModelMemberKind;
-  /** How it reads in code: `text`, `addItem(text, index)`, `KeyDown(keyCode, shift)`. */
+  /** How it reads in code: `text`, `move(left, top)`, `KeyDown(e)`. */
   readonly signature: string;
   readonly description: string;
   /** A property code cannot assign. */

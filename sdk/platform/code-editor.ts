@@ -17,6 +17,7 @@ export interface CodeEditorCallbacks {
   readonly onChange: (document: string, userEdit: boolean) => void;
   readonly onSelectionChange: (selection: CodeEditorSelection) => void;
   readonly onFocus: () => void;
+  readonly onToggleBreakpoint: (line: number) => void;
 }
 
 function selection(handle: CodeEditorHandle | null): CodeEditorSelection {
@@ -70,6 +71,10 @@ export class CodeEditorSurface {
       (state.diagnostics.length > 0 || previous.diagnostics.length > 0)
     ) {
       handle.setDiagnostics(state.diagnostics);
+    }
+    if (state.breakpoints !== previous.breakpoints) handle.setBreakpoints(state.breakpoints);
+    if (state.executionLine !== previous.executionLine) {
+      handle.setExecutionLine(state.executionLine);
     }
     if (state.collaboration !== previous.collaboration) {
       handle.setCollab(
@@ -182,6 +187,9 @@ export class CodeEditorSurface {
         lineNumbers: state.lineNumbers,
         completions: state.completions,
         diagnostics: state.diagnostics,
+        breakpoints: state.breakpoints,
+        executionLine: state.executionLine,
+        onToggleBreakpoint: (line) => this.callbacks.onToggleBreakpoint(line),
         onChange: (document) => {
           this.#state = { ...this.#state, document };
           this.callbacks.onChange(document, userEdit);

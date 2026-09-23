@@ -18,6 +18,8 @@ export {
   highlightActiveLine,
   lineNumbers,
   highlightActiveLineGutter,
+  gutter,
+  GutterMarker,
   ViewPlugin,
   WidgetType,
   Decoration,

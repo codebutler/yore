@@ -1,0 +1,23 @@
+js/apps/wrench/clipboard.ts
+  s_8b899638b3d1d9::t_c2e42e0eaf57e5 16,153-156
+js/apps/wrench/form-model.ts
+  s_8b899638b3d1d9::t_c2e42e0eaf57e5 380-399,464
+js/apps/wrench/form-model.test.ts
+  s_8b899638b3d1d9::t_c2e42e0eaf57e5 678-693
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "09066e7c550a8e7a089623f3f89ae6428d040eff",
+  "prompts": {},
+  "sessions": {
+    "s_8b899638b3d1d9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8a47b76d-cd00-4907-bfa0-60ffcb555ea1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

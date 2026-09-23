@@ -429,6 +429,7 @@ export function createFollowStore(active: ReadSignal<WrenchStore>): WrenchStore 
     renameObject: (id, name) => now().renameObject(id, name),
     selectOutline: (ids, focus) => now().selectOutline(ids, focus),
     placeInStack: (ids, index, parent) => now().placeInStack(ids, index, parent),
+    previewFormSize: (size) => now().previewFormSize(size),
     setDesignFlag: (id, flag, on) => now().setDesignFlag(id, flag, on),
     load: (doc) => now().load(doc),
     snapshot: () => now().snapshot(),

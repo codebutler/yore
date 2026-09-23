@@ -38,6 +38,7 @@ test("every sample parses, and its prelude and code compile", async () => {
     "hello.wrench",
     "print-demo.wrench",
     "reaction-test.wrench",
+    "resizable-notes.wrench",
     "stopwatch.wrench",
     "tic-tac-toe.wrench",
     "tip-calculator.wrench",
@@ -291,6 +292,31 @@ describe("Tic-Tac-Toe", () => {
     await sample.fire("NewButton", "Click");
     expect(sample.get("Cell0", "caption")).toBe("");
     expect(sample.get("Banner", "borderColor")).toBeNull();
+    sample.vm.dispose();
+  });
+});
+
+describe("Resizable Notes", () => {
+  test("a Row and a Column hold their controls; anchors; Form_Resize; the buttons edit", async () => {
+    const project = loadProject("resizable-notes.wrench");
+    const controls = project.forms[0]!.doc.controls;
+    const inside = (id: string) => controls.filter((c) => c.parent === id).map((c) => c.name);
+    expect(inside("c_tools")).toEqual(["NewButton", "UpperButton", "LowerButton", "Count"]);
+    expect(inside("c_side")).toEqual(["HistoryLabel", "History", "ClearButton"]);
+    expect(controls.find((c) => c.name === "Body")!.props.anchor).toBe("top bottom left right");
+    const sample = await run(project);
+    expect(await sample.fire("Form", "Resize")).toBe(0);
+    expect(sample.get("SizeLabel", "caption")).toBe("480 x 320");
+    sample.type("Body", "text", "one two  three");
+    await sample.fire("Body", "Change");
+    expect(sample.get("Count", "caption")).toBe("3 words");
+    await sample.fire("UpperButton", "Click");
+    expect(sample.get("Body", "text")).toBe("ONE TWO  THREE");
+    await sample.fire("LowerButton", "Click");
+    expect(sample.get("Body", "text")).toBe("one two  three");
+    expect(sample.get("History", "list")).toBe("UPPER\nlower");
+    await sample.fire("ClearButton", "Click");
+    expect(sample.get("History", "list")).toBe("");
     sample.vm.dispose();
   });
 });

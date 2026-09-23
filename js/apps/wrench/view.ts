@@ -108,8 +108,8 @@ import { buildCallStackPanel, buildLocalsPanel, openQuickWatch } from "./debug-v
 import { buildObjectBrowser } from "./object-browser.ts";
 import type { PrintWhat } from "./print-model.ts";
 import { printJob } from "./print-view.ts";
-import { absoluteRect, tabOrder } from "./form-model.ts";
-import { hitItem } from "../../../sdk/gui/design-surface-geom.ts";
+import { tabOrder } from "./form-model.ts";
+import { absoluteRect, hitItem } from "../../../sdk/gui/design-surface-geom.ts";
 import type { BrowserLibrary } from "./object-model.ts";
 
 export interface WrenchViewOpts {
@@ -695,7 +695,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           const x = event.x - bounds.left;
           const y = event.y - bounds.top;
           // The innermost control under the press (inside its container).
-          const hit = hitItem(form.items.get(), x, y, () => true);
+          const hit = hitItem(surface.placed(), x, y, () => true);
           if (!hit) return;
           form.setTabIndex(hit.id, next);
           next = Math.min(next + 1, form.doc.get().controls.length - 1);
@@ -703,13 +703,15 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         layer.own(
           effect(() => {
             const doc = form.doc.get();
+            const placed = surface.placed();
             const old = [...layer.childNodes];
             layer.replaceChildren(
-              tabOrder(doc).map((c) =>
-                new Badge(String(c.tabIndex))
+              tabOrder(doc).map((c) => {
+                const at = absoluteRect(placed, c.id);
+                return new Badge(String(c.tabIndex))
                   .absolute()
-                  .left(absoluteRect(doc, c.id)?.x ?? c.x)
-                  .top(absoluteRect(doc, c.id)?.y ?? c.y)
+                  .left(at?.x ?? c.x)
+                  .top(at?.y ?? c.y)
                   .rounded(0)
                   .padX(5)
                   .padY(1)
@@ -718,8 +720,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
                   .weight(700)
                   .bg(accent())
                   .color(bgWindow())
-                  .noPointer(),
-              ),
+                  .noPointer();
+              }),
             );
             for (const node of old) node.dispose();
           }),
@@ -758,9 +760,12 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       .onSurfaceResize(({ width, height, phase }) => {
         if (phase === "preview") {
           resizing.set({ width, height });
+          // Anchored controls follow the edges while the handle drags.
+          form.previewFormSize({ width, height });
           return;
         }
         resizing.set(null);
+        form.previewFormSize(null);
         if (phase === "commit") form.resizeForm(width, height);
       })
       .bg(fg(0.16));

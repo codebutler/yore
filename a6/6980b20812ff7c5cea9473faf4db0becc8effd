@@ -1,0 +1,21 @@
+blog/2026-09-23-wrench-drag-and-drop-built-twice.md
+  s_6f9d603e8b561e::t_16fd07a7f88944 23-26,66-74
+  s_6f9d603e8b561e::t_b9f93606ce4528 1-22,27-65,75-84,87-210
+  s_6f9d603e8b561e::t_50d98a2a90db68 85-86
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "a66980b20812ff7c5cea9473faf4db0becc8effd",
+  "prompts": {},
+  "sessions": {
+    "s_6f9d603e8b561e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c65054ca-a022-45b2-b177-1502195780e6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

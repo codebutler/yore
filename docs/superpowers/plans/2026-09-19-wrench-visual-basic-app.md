@@ -127,19 +127,20 @@ front-end stays possible without being designed for now.
 ## No non-goals
 
 Decision (Eric, 2026-09-19): everything previously listed here is in the
-plan. Each item is scheduled below and detailed in the parity checklist.
+plan, unless a later decision marks that row dropped. Each remaining item
+is scheduled below and detailed in the parity checklist.
 
 | Was a non-goal | Now |
 |---|---|
 | Debugger (Break, Step, breakpoints, Locals, Call Stack) | **F18**, on Track **W2** (forked Wren VM with a debug hook) |
 | Wren off the main thread; loop watchdog | Track **W1** (gates F4 Run; one worker per VM), **W3** |
-| MDI child windows | **F14** (`MdiArea` in that PR — app-specific, no prior consumer; Tabbed/MDI option) |
+| MDI child windows | dropped (Eric, 2026-09-22) — forms are ordinary desktop windows |
 | Multiple projects in a group; References / Components / Add-Ins | **F12** |
 | Control arrays | **F11** |
 | Print | **F13** |
 | Data binding, OLE container | **F16** |
 | ActiveX → UserControls + control packs | **F15** |
-| Twips / ScaleMode, Flat/3D Appearance, RightToLeft, Help context ids, Drag*/Link* | **F17** fidelity pass |
+| Drag and drop (`Drag*` + Filer file drops) | **F17**. Appearance, RightToLeft, help files, ScaleMode/twips, and `Link*` dropped 2026-09-23 |
 | Collaboration (YoreLink) | **F19** |
 | Slide handles / Burst panels onto the new widgets | roadmap **I8** (Burst), **I14** (Slide) |
 
@@ -666,12 +667,7 @@ loads Wren add-ins against them.
 `sdk/platform/print.ts` (roadmap I15, proven on an existing app first);
 File ▸ Print / Print Setup; `PrintForm`; `Printer` object.
 
-**F14 — MDI.** `MdiArea` is app-specific (roadmap exception: no existing app
-has an MDI surface, so the widget lands in this PR with F14 as its consumer,
-not as a Track I row). Options ▸ Tabbed / MDI for the IDE's document area;
-MDIForm + `MDIChild` forms at run time; Window menu (Cascade, Tile, Arrange
-Icons, window list); menu `WindowList`. Cascade/tile geometry is a tested
-leaf in the same PR.
+**F14 — removed** (2026-09-22; see the Decisions log).
 
 **F15 — UserControls.** UserControl designer on `DesignSurface`; exposed
 properties/events/methods; packs under `/Home/Library/<App>/Controls/`,
@@ -680,9 +676,7 @@ surfaced through Components.
 **F16 — Data + OLE.** Data control and bound controls over VFS table sources;
 OLE container over Quick Look renderers.
 
-**F17 — Fidelity pass.** ScaleMode/twips, Flat/3D Appearance, RightToLeft,
-HelpFile + HelpContextID + What's This, drag-and-drop properties/events,
-Link* over the bus.
+**F17 — Drag and drop (trimmed 2026-09-23).** Only what the system already has an API for: `DragMode`/`DragIcon` + `DragDrop`/`DragOver` events on the kernel's drag events, and VFS file drops onto controls and forms from Filer on the kernel's `file-drop` event. **Dropped** (no system API): Flat/3D `Appearance`, `RightToLeft`, `HelpFile`/`HelpContextID`/What's This, ScaleMode/twips, `Link*` DDE.
 
 **F18 — Debugger.** Needs Track W2. Debug menu, gutter breakpoints, stepping,
 Locals, Call Stack, Quick Watch, data tips; Break (Ctrl+Break) and the runtime
@@ -1439,3 +1433,6 @@ resizable demo.
   ListBox in a Column anchored top-bottom-right, notes anchored to all four
   edges, Form_Resize reporting the size) — a bun fixture and in the browser
   smoke, which drags the real window grip.
+
+2026-09-22: MDI dropped entirely (Eric) — no `MDIForm`/`MDIChild`, no Tabbed/MDI IDE option, no Window menu; F14 removed. The unused `mdi-area-geom` leaf (#1014) is deleted.
+2026-09-23: F17 trimmed to what has a system API (Eric) — drag and drop (kernel drag events) + Filer file drops (kernel `file-drop`); Appearance, RightToLeft, help files, ScaleMode and `Link*` dropped.

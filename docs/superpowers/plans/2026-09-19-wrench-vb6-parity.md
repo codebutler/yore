@@ -25,7 +25,7 @@ multi-select, nudging, designer clipboard, or designer undo).
 
 So the target is **VB6 as the reference *intends* it**, not the reference as
 built. Columns: **Ref** = state there (✔ works · ◐ partial · ✘ stub/missing);
-**Wrench** = phase. **There are no non-goals** (decision, Eric, 2026-09-19): every row is scheduled. Where a VB6 concept has no referent on any modern platform (`Palette`, `PaletteMode`, `NegotiatePosition`) it is **omitted** from Properties and the object model (decided 2026-09-19).
+**Wrench** = phase. **There are no non-goals** (decision, Eric, 2026-09-19): every row is scheduled, unless a later decision marks that row dropped. Where a VB6 concept has no referent on any modern platform (`Palette`, `PaletteMode`, `NegotiatePosition`) it is **omitted** from Properties and the object model (decided 2026-09-19).
 
 ## 1. Shell
 
@@ -50,7 +50,7 @@ built. Columns: **Ref** = state there (✔ works · ◐ partial · ✘ stub/miss
 | Re-dock by drag with guides, tab panels together | ✘ (Dock lib could; disabled) | D0 |
 | Float / auto-hide | ✘ (forced off) | D2 / D1 |
 | Layout persistence | ✘ | D0 |
-| Documents as MDI child windows; Cascade / Tile / Window list | ✔ | Tabs are the default (decision 2026-09-19). **F14** adds VB6's Options ▸ Advanced SDI/MDI choice as Tabbed / MDI: a toolkit `MdiArea` (child frames in a pane: drag, resize, min/max/restore, Cascade, Tile H/V, Arrange Icons, working window list) |
+| Documents as MDI child windows; Cascade / Tile / Window list | ✔ | Tabs only. MDI **dropped** (Eric, 2026-09-22): no MDI IDE mode, no `MDIForm`/`MDIChild` at run time. |
 | Window ▸ Split (two views of one module) | ✘ | dock-layout **D4** (split document groups) |
 
 ## 3. Designer
@@ -182,8 +182,8 @@ have a natural Yore meaning.
 - **All visual:** Name, Left/Top/Width/Height, Visible, Enabled, TabIndex, TabStop, Tag, ToolTipText, MousePointer (enum over the cursor vars), Font (family, size, bold, italic, underline), ForeColor, BackColor.
 - **Text-ish:** Caption/Text, Alignment, AutoSize, WordWrap, BackStyle (transparent/opaque), BorderStyle, UseMnemonic (`&` access keys — F5).
 - **Value-ish:** Value, Min, Max, SmallChange, LargeChange, Interval, List, ListIndex, ListCount, Sorted, Style, Picture, Stretch, Shape, FillStyle, FillColor, BorderColor, BorderWidth.
-- **F17 (fidelity pass):** `Appearance` Flat/3D (a classic-bevel style recipe in the toolkit, per control); `RightToLeft` (a toolkit `direction` modifier); `HelpContextID` / `WhatsThisHelpID` + project `HelpFile` (a Markdown doc; F1 opens the Help app at the anchor through its registry intent; What's This mode = click-for-tooltip); `DragMode`/`DragIcon` + `DragDrop`/`DragOver` events (toolkit `onDrag`); `LinkMode`/`LinkTopic`/`LinkItem` (DDE ≙ `js/bus.ts` topics); `Data*` with F16; `OLEDrag*`/`OLEDrop*` ≙ VFS-entry drag-and-drop from Filer.
-- **Form:** Caption, BackColor, Font (inherited by controls), BorderStyle (none / fixed / sizable / dialog / tool → `noResize`/`utility`/`noTitlebar`), ControlBox/MinButton/MaxButton (→ `noClose`/`noMinimize`/`noMaximize`), StartUpPosition (manual / center owner / center screen), WindowState, ShowInTaskbar (→ `noTaskButton`), Icon, KeyPreview, Moveable. **F17:** `ScaleMode` + `ScaleLeft/Top/Width/Height` (twips, points, pixels, characters, inches, mm, cm, user — a pure bun-tested conversion module; storage stays pixels; the Properties window and code both see scaled units). **F8:** `AutoRedraw` (persistent drawing buffer). **F14:** `MDIChild`. **Omitted:** `Palette`, `PaletteMode`.
+- **F17 (trimmed 2026-09-23 to existing system APIs):** `DragMode`/`DragIcon` + `DragDrop`/`DragOver` (kernel drag events); `OLEDrag*`/`OLEDrop*` ≙ VFS file drops from Filer (kernel `file-drop`). **Dropped:** `Appearance`, `RightToLeft`, `HelpContextID`/`WhatsThisHelpID`/`HelpFile`, ScaleMode, `Link*`. `Data*` stays with F16.
+- **Form:** Caption, BackColor, Font (inherited by controls), BorderStyle (none / fixed / sizable / dialog / tool → `noResize`/`utility`/`noTitlebar`), ControlBox/MinButton/MaxButton (→ `noClose`/`noMinimize`/`noMaximize`), StartUpPosition (manual / center owner / center screen), WindowState, ShowInTaskbar (→ `noTaskButton`), Icon, KeyPreview, Moveable. `ScaleMode` and `ScaleLeft`/`ScaleTop`/`ScaleWidth`/`ScaleHeight` dropped with the F17 trim (2026-09-23; pixels only). **F8:** `AutoRedraw` (persistent drawing buffer). `MDIChild` dropped with MDI (Eric, 2026-09-22). **Omitted:** `Palette`, `PaletteMode`.
 
 ### Events (with arguments — the reference binds none)
 
@@ -217,7 +217,7 @@ shortcut, separator via `-`); Menu Editor dialog with the VB6 list + ←→↑�
 indent/reorder, Next/Insert/Delete; live menubar on the design form (click an
 item → its `Click` handler); run time renders a `Toolbar` of `MenuButton`s;
 `Name_Click` events; `checked`/`enabled`/`visible` settable from code;
-`PopupMenu(menu)` via `openContextMenu`. `WindowList` with F14 (lists MDI children). `HelpContextID` with F17. **Omitted:** `NegotiatePosition`.
+`PopupMenu(menu)` via `openContextMenu`. `WindowList` dropped with MDI. `HelpContextID` dropped with the F17 trim. **Omitted:** `NegotiatePosition`.
 
 ## 10. Library surface for handlers
 

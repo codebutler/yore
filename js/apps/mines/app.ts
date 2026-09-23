@@ -1,7 +1,8 @@
 // Mines windowed entry. The game is composed from the shared toolkit shell
 // and hosted by the semantic application Window.
 
-import { toolkitApp } from "../../gui-app.ts";
+import type { AppFactoryContext } from "../../app-registry-types.ts";
+import { toolkitApp } from "../../toolkit-app.ts";
 import { buildToyShell, makeWindowedHost } from "../../lib/toy-shell.ts";
 import type { ToyGameHandle, ToyGameState, ToyHost } from "../../lib/toy-shell-types.ts";
 import { Icon, Spacer, Span, ToolButton } from "../../../sdk/gui/toolkit.ts";
@@ -19,10 +20,11 @@ interface MinesWindow {
   state: Span;
 }
 
-export function create() {
+export function create(context: AppFactoryContext) {
   let app: ReturnType<typeof toolkitApp<MinesWindow>>;
 
   app = toolkitApp(
+    context,
     {
       app: APP_ID,
       title: TITLE,

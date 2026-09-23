@@ -97,6 +97,21 @@ function emptyDevelopmentHost(): AppRuntimeDevelopmentHost {
   };
 }
 
+function factoryContext(scope: AppProcessScope): AppFactoryContext {
+  const windows: AppFactoryContext["windows"] = Object.freeze({
+    mount: async () => {
+      throw new Error("No window host in the runtime unit harness");
+    },
+    windows: () => scope.windows(),
+    frontmost: () => null,
+    show: () => {},
+    hide: () => {},
+    close: async () => true,
+    onBeforeClose: () => () => {},
+  });
+  return Object.freeze({ appId: scope.appId, windows });
+}
+
 function harness(
   catalog: Readonly<Record<string, AppManifest>>,
   options: {
@@ -132,8 +147,7 @@ function harness(
       showHideMilliseconds: 500,
       close: options.close ?? (async () => true),
     },
-    createFactoryContext:
-      options.createFactoryContext ?? ((scope) => Object.freeze({ appId: scope.appId })),
+    createFactoryContext: options.createFactoryContext ?? factoryContext,
     loadDevelopmentHost: typeof development === "function" ? development : async () => development,
   });
   return {
@@ -194,13 +208,13 @@ describe("application runtime ownership", () => {
     const a = harness(catalog, {
       createFactoryContext: (scope) => {
         scopeA = scope;
-        return Object.freeze({ appId: scope.appId });
+        return factoryContext(scope);
       },
     });
     const b = harness(catalog, {
       createFactoryContext: (scope) => {
         scopeB = scope;
-        return Object.freeze({ appId: scope.appId });
+        return factoryContext(scope);
       },
     });
     let teardownA = 0;
@@ -265,14 +279,14 @@ describe("application runtime ownership", () => {
       {
         createFactoryContext: (scope) => {
           scopes.push(scope);
-          return Object.freeze({ appId: scope.appId });
+          return factoryContext(scope);
         },
       },
     );
 
     const first = await owned.runtime.loadAppModule("probe");
     expect(await owned.runtime.loadAppModule("probe")).toBe(first);
-    expect(contexts).toEqual([{ appId: "probe" }]);
+    expect(contexts.map((context) => context.appId)).toEqual(["probe"]);
     expect(scopes).toHaveLength(1);
     const firstWindow = windowFixture("probe", false);
     scopes[0].ownWindow(firstWindow.semantic);
@@ -285,7 +299,7 @@ describe("application runtime ownership", () => {
     const second = await owned.runtime.loadAppModule("probe");
     expect(second).not.toBe(first);
     expect(scopes).toHaveLength(2);
-    expect(contexts).toEqual([{ appId: "probe" }, { appId: "probe" }]);
+    expect(contexts.map((context) => context.appId)).toEqual(["probe", "probe"]);
     const secondWindow = windowFixture("probe", false);
     expect(() => scopes[0].ownWindow(secondWindow.semantic)).toThrow(AppRuntimeStaleOperationError);
     scopes[1].ownWindow(secondWindow.semantic);
@@ -355,7 +369,7 @@ describe("application runtime ownership", () => {
       {
         createFactoryContext: (scope) => {
           scopes.push(scope);
-          return Object.freeze({ appId: scope.appId });
+          return factoryContext(scope);
         },
         processChanged: () => {
           if (!replaceOnNotification) return;
@@ -396,7 +410,7 @@ describe("application runtime ownership", () => {
       {
         createFactoryContext: (value) => {
           scope = value;
-          return Object.freeze({ appId: value.appId });
+          return factoryContext(value);
         },
         processChanged: () => {
           if (throwOnNotification) throw failure;
@@ -434,7 +448,7 @@ describe("application runtime ownership", () => {
       {
         createFactoryContext: (value) => {
           scope = value;
-          return Object.freeze({ appId: value.appId });
+          return factoryContext(value);
         },
         processChanged: () => {
           if (!replaceOnNotification) return;
@@ -468,7 +482,7 @@ describe("application runtime ownership", () => {
       {
         createFactoryContext: (value) => {
           scope = value;
-          return Object.freeze({ appId: value.appId });
+          return factoryContext(value);
         },
       },
     );
@@ -496,7 +510,7 @@ describe("application runtime ownership", () => {
       {
         createFactoryContext: (value) => {
           scope = value;
-          return Object.freeze({ appId: value.appId });
+          return factoryContext(value);
         },
       },
     );
@@ -536,7 +550,7 @@ describe("application runtime ownership", () => {
           scopes.push(scope);
           scope.own(() => cleanups++);
           if (++attempts === 1) throw new Error("context failed");
-          return Object.freeze({ appId: scope.appId });
+          return factoryContext(scope);
         },
       },
     );
@@ -573,7 +587,7 @@ describe("application runtime ownership", () => {
           // context or attaching to a later same-id record.
           runtime.getProc(scope.appId).registerTeardown(() => cleanups++);
           if (++attempts === 1) runtime.killApp("probe");
-          return Object.freeze({ appId: scope.appId });
+          return factoryContext(scope);
         },
       },
     );
@@ -606,7 +620,7 @@ describe("application runtime ownership", () => {
           scope = value;
           scope.own(() => cleanup++);
           void runtime.dispose();
-          return Object.freeze({ appId: scope.appId });
+          return factoryContext(scope);
         },
       },
     );
@@ -1061,7 +1075,7 @@ describe("development replacement ownership", () => {
       {
         createFactoryContext: (value) => {
           scope = value;
-          return Object.freeze({ appId: value.appId });
+          return factoryContext(value);
         },
       },
     );
@@ -1133,7 +1147,7 @@ describe("development replacement ownership", () => {
       {
         createFactoryContext: (scope) => {
           scopes.push(scope);
-          return Object.freeze({ appId: scope.appId });
+          return factoryContext(scope);
         },
       },
     );

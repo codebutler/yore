@@ -6,8 +6,9 @@ const calls = {
   show: 0,
 };
 
-mock.module("../../gui-app.ts", () => ({
+mock.module("../../toolkit-app.ts", () => ({
   toolkitApp: (
+    _context: unknown,
     _opts: unknown,
     build: (chrome: unknown) => unknown,
     hooks: { onShow?: (value: unknown) => void },
@@ -50,6 +51,7 @@ mock.module("./tic80-window.ts", () => ({
 }));
 
 const { create } = await import("./index.ts");
+const context = { appId: "tic80" } as Parameters<typeof create>[0];
 
 beforeEach(() => {
   calls.boot = 0;
@@ -58,14 +60,14 @@ beforeEach(() => {
 });
 
 test("show boots TIC-80 in the normal path", async () => {
-  const app = create();
+  const app = create(context);
   await app.show();
   expect(calls.show).toBe(1);
   expect(calls.boot).toBe(1);
 });
 
 test("cold openFile skips throwaway onShow boot and delegates to driver openFile", async () => {
-  const app = create();
+  const app = create(context);
   await app.openFile({ path: "/Home/test.tic" });
   expect(calls.show).toBe(1);
   expect(calls.boot).toBe(0);
@@ -73,7 +75,7 @@ test("cold openFile skips throwaway onShow boot and delegates to driver openFile
 });
 
 test("openFile without a path is ignored", async () => {
-  const app = create();
+  const app = create(context);
   await app.openFile({});
   expect(calls.show).toBe(0);
   expect(calls.boot).toBe(0);

@@ -4,6 +4,7 @@ import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import { ManualUiScheduler } from "../../sdk/platform/ui-scheduler.ts";
 import type { WindowClosedSettlement } from "../window-close-events.ts";
 import { DesktopWindowSystem } from "./desktop-window-system.ts";
+import { clearWindowPolicyState, setWindowClosePrompt } from "./window-policy-state.ts";
 
 type FrameState = ReturnType<Window["frameState"]>;
 
@@ -15,6 +16,7 @@ function callbacks() {
     value: {
       windowsChanged: () => changed++,
       windowOpened: (window: Window) => opened.push(window),
+      windowClosing: () => {},
       windowClosed: (settlement: WindowClosedSettlement) => closed.push(settlement),
     },
     opened,
@@ -52,6 +54,7 @@ function fakeWindow(options: {
     geometry?: () => void;
     frameState?: () => void;
     input?: (value: boolean) => void;
+    dispose?: () => void;
   } = {};
   const window = {
     get lifecycle() {
@@ -84,6 +87,11 @@ function fakeWindow(options: {
       hooks.input?.(value);
       return window;
     },
+    dispose: () => {
+      if (lifecycle === "disposed") return;
+      lifecycle = "disposed";
+      hooks.dispose?.();
+    },
   } as unknown as Window;
   return {
     window,
@@ -91,9 +99,7 @@ function fakeWindow(options: {
     selected,
     state: () => state,
     zIndex: () => zIndex,
-    dispose: () => {
-      lifecycle = "disposed";
-    },
+    dispose: () => window.dispose(),
   };
 }
 
@@ -250,6 +256,7 @@ describe("DesktopWindowSystem", () => {
     system = new DesktopWindowSystem(scheduler, {
       windowsChanged: () => changed++,
       windowOpened: (window) => system.registration(window)?.unregister(),
+      windowClosing: () => {},
       windowClosed: () => {},
     });
 
@@ -392,6 +399,68 @@ describe("DesktopWindowSystem", () => {
 
     expect(() => system.focusPrevious()).not.toThrow();
     expect(fallback.state().active).toBe(true);
+    system.dispose();
+    scheduler.dispose();
+  });
+
+  test("a synchronous reopen cancels physical close before its await continuation", async () => {
+    const scheduler = new ManualUiScheduler();
+    const system = new DesktopWindowSystem(scheduler, callbacks().value);
+    const target = fakeWindow({ app: "probe" });
+    system.register(target.window);
+
+    const closing = system.close(target.window);
+    system.show(target.window, { bringToFront: false });
+
+    expect(await closing).toBe(false);
+    expect(target.window.lifecycle).toBe("mounted");
+    expect(system.windows()).toEqual([target.window]);
+    system.dispose();
+    scheduler.dispose();
+  });
+
+  test("a disposal callback that reopens a later group member preserves it", async () => {
+    const scheduler = new ManualUiScheduler();
+    const system = new DesktopWindowSystem(scheduler, callbacks().value);
+    const lead = fakeWindow({ app: "group", group: "g", lead: true });
+    const later = fakeWindow({ app: "group", group: "g", left: 240 });
+    const leadRegistration = system.register(lead.window);
+    const laterRegistration = system.register(later.window);
+    lead.hooks.dispose = () => {
+      leadRegistration.unregister();
+      system.show(later.window, { bringToFront: false });
+    };
+    later.hooks.dispose = () => laterRegistration.unregister();
+
+    expect(await system.close(lead.window)).toBe(false);
+    expect(lead.window.lifecycle).toBe("disposed");
+    expect(later.window.lifecycle).toBe("mounted");
+    expect(system.windows()).toEqual([later.window]);
+    system.dispose();
+    scheduler.dispose();
+  });
+
+  test("semantic close prompts cancel before the accepted-close callback", async () => {
+    const scheduler = new ManualUiScheduler();
+    const target = fakeWindow({ app: "prompt" });
+    let accepted = 0;
+    const system = new DesktopWindowSystem(scheduler, {
+      ...callbacks().value,
+      windowClosing: () => accepted++,
+    });
+    const registration = system.register(target.window);
+    target.hooks.dispose = () => registration.unregister();
+    setWindowClosePrompt(target.window, async () => false);
+
+    expect(await system.close(target.window)).toBe(false);
+    expect(accepted).toBe(0);
+    expect(target.window.lifecycle).toBe("mounted");
+
+    setWindowClosePrompt(target.window, async () => true);
+    expect(await system.close(target.window)).toBe(true);
+    expect(accepted).toBe(1);
+    expect(target.window.lifecycle).toBe("disposed");
+    clearWindowPolicyState(target.window);
     system.dispose();
     scheduler.dispose();
   });

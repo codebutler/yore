@@ -5,11 +5,13 @@
 // while the window is closed) and showing unparks it, re-rendering the same
 // tab/search/selection state the user left.
 
-import { toolkitApp } from "../../gui-app.ts";
+import type { AppFactoryContext } from "../../app-registry-types.ts";
+import { toolkitApp } from "../../toolkit-app.ts";
 import { buildGlyphsView, type GlyphsView } from "./view.ts";
 
-export function create() {
+export function create(context: AppFactoryContext) {
   return toolkitApp<GlyphsView>(
+    context,
     {
       app: "glyphs",
       title: "Glyphs",

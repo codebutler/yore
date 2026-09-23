@@ -2,11 +2,13 @@
 // gate-checked). Singleton, fixed-size. onShow re-reads orchestrator config so
 // reopening reflects changes made elsewhere (e.g. a saver toggled via preview).
 
-import { toolkitApp } from "../../gui-app.ts";
+import type { AppFactoryContext } from "../../app-registry-types.ts";
+import { toolkitApp } from "../../toolkit-app.ts";
 import { buildScreensaverView, type ScreensaverView } from "./view.ts";
 
-export function create() {
+export function create(context: AppFactoryContext) {
   const app = toolkitApp<ScreensaverView>(
+    context,
     {
       app: "settings-screensaver",
       title: "Screen Saver",

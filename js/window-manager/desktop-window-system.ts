@@ -2,11 +2,20 @@ import type { Dispose } from "../../sdk/gui/widget-kernel.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import type { UiScheduler } from "../../sdk/platform/ui-environment.ts";
 import type { WindowClosedSettlement } from "../window-close-events.ts";
+import {
+  getWindowCloseAction,
+  getWindowClosePrompt,
+  isWindowUserClosed,
+  setWindowUserClosed,
+} from "./window-policy-state.ts";
 import { WINDOW_Z } from "./window-system-constants.ts";
 
 export interface DesktopWindowSystemCallbacks {
   readonly windowsChanged: () => void;
   readonly windowOpened: (win: Window) => void;
+  /** Accepted close notification, after semantic cancellation and while the
+   * exact mounted identity is still current. */
+  readonly windowClosing: (win: Window) => void;
   readonly windowClosed: (settlement: WindowClosedSettlement) => void;
 }
 
@@ -45,6 +54,24 @@ export interface DesktopWindowRegistration {
   retainedSettlement(): void;
 }
 
+export interface DesktopWindowCloseOperation {
+  readonly windows: readonly Window[];
+  /** True while every captured lifetime is current or its exact terminal generation. */
+  current(): boolean;
+  /** Publish one detached settlement after every captured mount is disposed. */
+  settle(): boolean;
+}
+
+export interface DesktopWindowCloseAuthorization {
+  readonly window: Window;
+  /** The exact registration is still the one that accepted this close. */
+  current(): boolean;
+}
+
+export type DesktopWindowCloseDecision =
+  | { readonly kind: "handled" }
+  | { readonly kind: "detach"; readonly operation: DesktopWindowCloseOperation };
+
 /**
  * Renderer-neutral ownership and activation policy for one desktop generation.
  * Native peers never enter this object: its roster, stacks, groups, owners,
@@ -56,6 +83,7 @@ export class DesktopWindowSystem {
   readonly #registrations = new Map<Window, WindowRegistrationRecord>();
   readonly #latestGenerations = new WeakMap<Window, number>();
   readonly #owners = new WeakMap<Window, WindowOwnerLink>();
+  readonly #hideDelays = new WeakMap<Window, Dispose>();
   #activeStack: Window[] = [];
   #selectedInputLead: Window | null = null;
   #activationOperation = 0;
@@ -65,7 +93,11 @@ export class DesktopWindowSystem {
   #nextAlwaysOnTopZ: number = WINDOW_Z.alwaysOnTop;
   #disposed = false;
 
-  constructor(scheduler: UiScheduler, callbacks: DesktopWindowSystemCallbacks) {
+  constructor(
+    scheduler: UiScheduler,
+    callbacks: DesktopWindowSystemCallbacks,
+    readonly showHideMilliseconds = 500,
+  ) {
     this.#scheduler = scheduler;
     this.#callbacks = callbacks;
   }
@@ -150,21 +182,25 @@ export class DesktopWindowSystem {
     const ownsOperation = () => this.#current(record) && operation === this.#activationOperation;
     const group = this.members(win);
     if (!ownsOperation()) return null;
-    const frames = new Map<Window, ReturnType<Window["frame"]>>();
-    for (const member of group) {
-      frames.set(member, member.frame());
-      if (!ownsOperation()) return null;
+    let ordered: Window[];
+    if (group.some((member) => member.usesIndependentStack()))
+      ordered = [...group.filter((member) => member !== win), win];
+    else if (group.length < 2) ordered = [...group];
+    else {
+      const frames = new Map<Window, ReturnType<Window["frame"]>>();
+      for (const member of group) {
+        frames.set(member, member.frame());
+        if (!ownsOperation()) return null;
+      }
+      ordered = this.#shadowOrder(
+        group.slice().sort((a, b) => {
+          const x = frames.get(a)!;
+          const y = frames.get(b)!;
+          return x.left + x.top - y.left - y.top;
+        }),
+        frames,
+      );
     }
-    const ordered = group.some((member) => member.usesIndependentStack())
-      ? [...group.filter((member) => member !== win), win]
-      : this.#shadowOrder(
-          group.slice().sort((a, b) => {
-            const x = frames.get(a)!;
-            const y = frames.get(b)!;
-            return x.left + x.top - y.left - y.top;
-          }),
-          frames,
-        );
     const orderedSet = new Set(ordered);
     const raiseUnder = this.#ownerChain(win).filter((owner) => !orderedSet.has(owner));
     const raiseOver = this.#ownedDescendants(win).filter((owned) => !orderedSet.has(owned));
@@ -281,6 +317,254 @@ export class DesktopWindowSystem {
     return all.find((candidate) => !candidate.frameState().minimized) ?? all.at(-1) ?? null;
   }
 
+  /** Shared semantic show policy. Presentation adapters may decorate accepted
+   * transitions, but roster, group, activation, and input ownership stay here. */
+  show(win: Window, { bringToFront = true }: { bringToFront?: boolean } = {}): readonly Window[] {
+    const record = this.#registrations.get(win);
+    if (!record?.active) return [];
+    const members = this.members(win);
+    const transitions = new Map<Window, ReturnType<Window["applyFrameState"]>>();
+    for (const member of members) {
+      if (isWindowUserClosed(member)) continue;
+      this.#cancelHide(member);
+      if (!this.#isRegistered(member)) continue;
+      transitions.set(
+        member,
+        member.applyFrameState({ closed: false, visible: false, minimized: false }),
+      );
+    }
+    const shown: Window[] = [];
+    for (const member of members) {
+      const transition = transitions.get(member);
+      if (!transition?.current() || !this.#isRegistered(member)) continue;
+      const revealed = member.applyFrameState({ visible: true });
+      if (revealed.current() && this.#isRegistered(member)) shown.push(member);
+    }
+    if (bringToFront && record.active) this.bringToFront(win);
+    return shown;
+  }
+
+  /** Shared semantic retained-hide policy. The exact registration generation
+   * owns its delay and settlement, so show/unregister/re-register cancels stale
+   * completion without affecting a replacement lifetime. */
+  hide(win: Window): void {
+    const leadRegistration = this.registration(win);
+    if (!leadRegistration) return;
+    const members = this.members(win);
+    const minimized = new Map<Window, ReturnType<Window["applyFrameState"]>>();
+    let settled = false;
+    const settleIfComplete = () => {
+      if (
+        settled ||
+        !leadRegistration.current() ||
+        members.length === 0 ||
+        !members.every(
+          (member) =>
+            minimized.get(member)?.current() === true &&
+            member.frameState().closed &&
+            member.frameState().minimized,
+        )
+      )
+        return;
+      this.focusPrevious();
+      if (!leadRegistration.current()) return;
+      settled = true;
+      leadRegistration.retainedSettlement();
+    };
+    for (const member of members) {
+      this.#cancelHide(member);
+      if (!this.#isRegistered(member)) continue;
+      const transition = member.applyFrameState({ closed: true, visible: false, active: false });
+      if (!transition.current()) continue;
+      this.removeFromActiveStack(member);
+      const registration = this.registration(member);
+      if (!registration) continue;
+      let cancel = () => {};
+      cancel = registration.delay(this.showHideMilliseconds, () => {
+        if (this.#hideDelays.get(member) === cancel) this.#hideDelays.delete(member);
+        if (transition.current())
+          minimized.set(member, member.applyFrameState({ minimized: true }));
+        settleIfComplete();
+      });
+      this.#hideDelays.set(member, cancel);
+    }
+  }
+
+  hideMember(win: Window, milliseconds = 150): boolean {
+    const registration = this.registration(win);
+    if (!registration) return false;
+    this.#cancelHide(win);
+    setWindowUserClosed(win, true);
+    const transition = win.applyFrameState({ closed: true, visible: false, active: false });
+    if (!transition.current() || !registration.current()) return false;
+    this.removeFromActiveStack(win);
+    let cancel = () => {};
+    cancel = registration.delay(milliseconds, () => {
+      if (this.#hideDelays.get(win) === cancel) this.#hideDelays.delete(win);
+      if (transition.current()) win.applyFrameState({ minimized: true });
+    });
+    this.#hideDelays.set(win, cancel);
+    return true;
+  }
+
+  showMember(win: Window): boolean {
+    const registration = this.registration(win);
+    if (!registration) return false;
+    this.#cancelHide(win);
+    setWindowUserClosed(win, false);
+    const hidden = win.applyFrameState({ closed: false, visible: false, minimized: false });
+    if (!hidden.current() || !registration.current()) return false;
+    const revealed = win.applyFrameState({ visible: true });
+    if (!revealed.current() || !registration.current()) return false;
+    return this.bringToFront(win)?.current() === true;
+  }
+
+  /** Run the renderer-neutral close prompt and publish the accepted-close
+   * notification for one exact registration. Browser-only native surfaces
+   * use the receipt before invoking their private dismissal action. */
+  authorizeClose(
+    win: Window,
+  ): DesktopWindowCloseAuthorization | null | Promise<DesktopWindowCloseAuthorization | null> {
+    const record = this.#registrations.get(win);
+    if (!record?.active) return null;
+    const prompt = getWindowClosePrompt(win);
+    if (prompt)
+      return prompt().then((accepted) =>
+        accepted ? this.#acceptCloseAuthorization(record) : null,
+      );
+    return this.#acceptCloseAuthorization(record);
+  }
+
+  #acceptCloseAuthorization(
+    record: WindowRegistrationRecord,
+  ): DesktopWindowCloseAuthorization | null {
+    if (!this.#current(record)) return null;
+    this.#callbacks.windowClosing(record.window);
+    if (!this.#current(record)) return null;
+    return Object.freeze({
+      window: record.window,
+      current: () =>
+        !this.#disposed &&
+        this.#latestGenerations.get(record.window) === record.generation &&
+        (this.#registrations.get(record.window) === record ||
+          (record.terminal && this.#registrations.get(record.window) === undefined)),
+    });
+  }
+
+  async prepareClose(win: Window): Promise<DesktopWindowCloseDecision | null> {
+    if (!this.#registrations.get(win)?.active) return { kind: "handled" };
+    const pendingAuthorization = this.authorizeClose(win);
+    const authorization =
+      pendingAuthorization instanceof Promise ? await pendingAuthorization : pendingAuthorization;
+    if (!authorization?.current()) return null;
+    const action = getWindowCloseAction(win);
+    if (action) {
+      await action(win);
+      return { kind: "handled" };
+    }
+    if (win.group() !== null && !win.isGroupLead()) {
+      if (!authorization.current()) return null;
+      this.hideMember(win);
+      return { kind: "handled" };
+    }
+    const operation = this.#prepareDetach(win, () => authorization.current());
+    return operation ? { kind: "detach", operation } : null;
+  }
+
+  /** Prepare an already-accepted physical group teardown. This intentionally
+   * does not run close prompts, close actions, or accepted-close callbacks;
+   * browser dialog/document adapters use it after their own accepted action. */
+  prepareDetach(win: Window): DesktopWindowCloseOperation | null {
+    return this.#prepareDetach(win, () => true);
+  }
+
+  #prepareDetach(
+    win: Window,
+    authorizedCurrent: () => boolean,
+  ): DesktopWindowCloseOperation | null {
+    const leadRecord = this.#registrations.get(win);
+    if (!leadRecord?.active || !authorizedCurrent()) return null;
+    const members = [...this.members(win)];
+    const records = members.map((member) => this.#registrations.get(member));
+    if (records.some((record) => !record?.active)) return null;
+    const captured = records as WindowRegistrationRecord[];
+    const current = (): boolean =>
+      !this.#disposed &&
+      authorizedCurrent() &&
+      captured.every(
+        (record) =>
+          this.#latestGenerations.get(record.window) === record.generation &&
+          (this.#registrations.get(record.window) === record ||
+            (record.terminal && this.#registrations.get(record.window) === undefined)),
+      );
+    const transitions: Array<ReturnType<Window["applyFrameState"]>> = [];
+    for (const member of members) {
+      if (!current()) return null;
+      const transition = member.applyFrameState({
+        closed: true,
+        visible: false,
+        active: false,
+      });
+      transitions.push(transition);
+      if (!transition.current() || !current()) return null;
+      this.removeFromActiveStack(member);
+      if (!transition.current() || !current()) return null;
+    }
+    const settleDetached = this.#token(leadRecord).detachedSettlement();
+    let settled = false;
+    const operation: DesktopWindowCloseOperation = Object.freeze({
+      windows: Object.freeze(members),
+      current: () =>
+        current() &&
+        captured.every(
+          (record, index) => record.terminal || transitions[index]?.current() === true,
+        ),
+      settle: () => {
+        if (settled || !current()) return false;
+        if (captured.some((record) => !record.terminal)) return false;
+        if (members.some((member) => member.lifecycle !== "disposed")) return false;
+        settled = true;
+        this.focusPrevious();
+        settleDetached();
+        return true;
+      },
+    });
+    return operation;
+  }
+
+  /** Immediate semantic detach used by non-animated hosts. Browser close
+   * prompts/effects remain a presentation adapter around the same registration
+   * settlement contract. */
+  async close(win: Window): Promise<boolean> {
+    const decision = await this.prepareClose(win);
+    if (!decision) return false;
+    if (decision.kind === "handled") return true;
+    const failures: unknown[] = [];
+    let canceled = !decision.operation.current();
+    for (const member of decision.operation.windows) {
+      if (canceled || !decision.operation.current()) {
+        canceled = true;
+        break;
+      }
+      try {
+        member.dispose();
+      } catch (error) {
+        failures.push(error);
+      }
+      if (!decision.operation.current()) canceled = true;
+    }
+    if (!canceled) {
+      try {
+        if (!decision.operation.current() || !decision.operation.settle()) canceled = true;
+      } catch (error) {
+        failures.push(error);
+      }
+    }
+    if (failures.length === 1) throw failures[0];
+    if (failures.length > 1) throw new AggregateError(failures, "Semantic window close failed");
+    return !canceled;
+  }
+
   notifyDeactivated(win: Window): void {
     this.#clearInputLead(win);
   }
@@ -382,6 +666,13 @@ export class DesktopWindowSystem {
     if (!this.#current(record)) cancelNative();
     else record.delays.add(cancel);
     return cancel;
+  }
+
+  #cancelHide(win: Window): void {
+    const cancel = this.#hideDelays.get(win);
+    if (!cancel) return;
+    this.#hideDelays.delete(win);
+    cancel();
   }
 
   #unregister(record: WindowRegistrationRecord, notify: boolean): void {

@@ -3,11 +3,13 @@ import { Window } from "../../sdk/gui/toolkit.ts";
 import {
   applyWindowDocumentDirty,
   clearWindowPolicyState,
+  getWindowCloseAction,
   getWindowClosePrompt,
   getWindowHistory,
   getWindowRevert,
   isWindowDocumentEdited,
   setWindowClosePrompt,
+  setWindowCloseAction,
   setWindowDocumentDirtyApplier,
   setWindowDocumentEdited,
   setWindowHistory,
@@ -45,6 +47,7 @@ describe("window policy state", () => {
     });
     setWindowRevert(window, { enabled: () => true });
     setWindowClosePrompt(window, async () => true);
+    setWindowCloseAction(window, () => {});
     setWindowDocumentEdited(window, true);
     setWindowDocumentDirtyApplier(window, async () => undefined);
     clearWindowPolicyState(window);
@@ -52,6 +55,7 @@ describe("window policy state", () => {
     expect(getWindowHistory(window)).toBeNull();
     expect(getWindowRevert(window)).toBeNull();
     expect(getWindowClosePrompt(window)).toBeNull();
+    expect(getWindowCloseAction(window)).toBeNull();
     expect(isWindowDocumentEdited(window)).toBe(false);
     expect(applyWindowDocumentDirty(window)).toBeNull();
   });

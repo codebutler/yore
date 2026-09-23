@@ -3,7 +3,8 @@
 // the view builds (the old hearts-window.ts DOM driver is absorbed); this
 // file wires the game to the view's overlay window and owns persistence.
 
-import { toolkitApp } from "../../gui-app.ts";
+import type { AppFactoryContext } from "../../app-registry-types.ts";
+import { toolkitApp } from "../../toolkit-app.ts";
 import { makeHistory } from "../../card-engine/history.ts";
 import { play as sfx } from "../../card-engine/sfx.ts";
 import { getState, setState, recordWin, recordLoss } from "../../card-engine/persist.ts";
@@ -11,7 +12,7 @@ import { GAME_ID, muted, toggleMuted } from "./store.ts";
 import * as hearts from "./hearts.ts";
 import { buildHeartsView, type HeartsView } from "./view.ts";
 
-export function create() {
+export function create(context: AppFactoryContext) {
   let view: HeartsView | null = null;
   let handle: hearts.HeartsHandle | null = null;
 
@@ -25,6 +26,7 @@ export function create() {
   }
 
   return toolkitApp<HeartsView>(
+    context,
     {
       app: "hearts",
       title: "Hearts",

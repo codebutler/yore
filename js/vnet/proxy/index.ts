@@ -4,6 +4,7 @@ import { rebuildProxyTable, listProxyBindings, resetProxyRegistryForTests } from
 import { dispatchProxyConnection, yore6ActiveConnections } from "./dispatch.ts";
 import { registerService } from "../services.ts";
 import type { ProxyBinding, ProxyManifest } from "./types.ts";
+import { APPS } from "../../app-catalog.ts";
 
 export type { ProxyManifest, ProxyModule, ProxyConn, ProxyBinding } from "./types.ts";
 export {
@@ -33,7 +34,6 @@ let serviceHandles: { unregister(): void }[] = [];
  */
 export async function enableProxy(): Promise<void> {
   try {
-    const { APPS } = await import("../../app-registry.ts");
     rebuildProxyTable(APPS as Record<string, { proxy?: ProxyManifest }>);
     for (const handle of serviceHandles) handle.unregister();
     serviceHandles = listProxyBindings().map((binding) =>

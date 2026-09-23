@@ -1,12 +1,14 @@
 // Clock — analog face + digital readout + month calendar (sdk/gui toolkit).
 // Lifecycle-only; all UI lives in view.ts.
 
-import { toolkitApp } from "../../gui-app.ts";
+import type { AppFactoryContext } from "../../app-registry-types.ts";
+import { toolkitApp } from "../../toolkit-app.ts";
 import { buildClockView, type ClockView } from "./view.ts";
 import { now } from "../../time.ts";
 
-export function create() {
+export function create(context: AppFactoryContext) {
   const app = toolkitApp<ClockView>(
+    context,
     {
       app: "clock",
       title: "Clock",

@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { APPS } from "./app-catalog.ts";
+import { createAppRuntime } from "./app-runtime.ts";
 import {
   EXPECTED_STATIC_APPS,
   parseManifest,
@@ -95,7 +96,28 @@ test("catalog import does not install ambient environment, storage, listeners, o
 });
 
 test("dynamic runtime registration cannot mutate the frozen static catalog", async () => {
-  const registry = await import("./app-registry.ts");
+  const registry = createAppRuntime({
+    catalog: APPS,
+    events: {
+      processesChanged: () => {},
+      servicesChanged: () => {},
+      onWindowClosed: () => () => {},
+    },
+    scheduling: {
+      setTimeout: (callback, milliseconds) => globalThis.setTimeout(callback, milliseconds),
+      clearTimeout: (timer) => globalThis.clearTimeout(timer),
+      setInterval: (callback, milliseconds) => globalThis.setInterval(callback, milliseconds),
+      clearInterval: (timer) => globalThis.clearInterval(timer),
+      scheduleFrame: () => () => {},
+    },
+    windows: { showHideMilliseconds: 500, close: async () => true },
+    createFactoryContext: () => {
+      throw new Error("Catalog registration does not construct factory contexts");
+    },
+    loadDevelopmentHost: async () => {
+      throw new Error("Catalog registration does not load development hosts");
+    },
+  });
   expect(Object.isFrozen(APPS)).toBe(true);
   expect(registry.APPS).not.toBe(APPS);
   expect(Object.keys(registry.APPS)).toEqual(Object.keys(APPS));
@@ -125,5 +147,6 @@ test("dynamic runtime registration cannot mutate the frozen static catalog", asy
     expect(Object.keys(APPS)).toHaveLength(EXPECTED_STATIC_APPS);
   } finally {
     registry.unregisterDynamicApp(id);
+    await registry.dispose();
   }
 });

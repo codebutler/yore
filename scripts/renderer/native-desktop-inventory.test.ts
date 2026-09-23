@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import {
+  BASELINE,
   EXPECTED_STATIC_APPS,
   FROZEN_REGISTRY_PATH,
   REGISTRY_PATH,
@@ -15,6 +16,99 @@ import {
 } from "./native-desktop-inventory-core.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
+
+type Inventory = {
+  baseline: { commit: string; registry: { path: string; sha256: string } };
+  evidence: Array<Record<string, unknown>>;
+  apps: Array<{
+    id: string;
+    entries: { app: string };
+    evidence: number[];
+    graph: { typeOnlyEdges: number };
+  }>;
+};
+
+function reviewedDriftFixture() {
+  const frozen = JSON.parse(
+    readFileSync(`${root}/docs/native-desktop-inventory.json`, "utf8"),
+  ) as Inventory;
+  const current = structuredClone(frozen);
+  current.baseline.registry = structuredClone(REVIEWED_REGISTRY_RELOCATIONS[0].to);
+  const beforeApp = frozen.apps[0];
+  const afterApp = current.apps[0];
+  const sourcePath = beforeApp.entries.app;
+  const evidenceId = 2_000_000;
+  const addedEvidence = {
+    type: "graph-boundary",
+    name: "shared source outside the app entry directory",
+    path: sourcePath,
+    target: "js/toolkit-app.ts",
+    expression: "",
+  };
+  current.evidence.push({
+    id: evidenceId,
+    type: addedEvidence.type,
+    name: addedEvidence.name,
+    at: `${sourcePath}:10:2`,
+    target: addedEvidence.target,
+  });
+  afterApp.evidence.push(evidenceId);
+  afterApp.graph.typeOnlyEdges += 1;
+  const source = {
+    path: sourcePath,
+    beforeSha256: "a".repeat(64),
+    afterSha256: "b".repeat(64),
+  };
+  const appReview = {
+    id: beforeApp.id,
+    migrationType: "fixture-factory-context-migration",
+    source,
+    evidence: { added: [addedEvidence], removed: [] },
+    typeOnlyEdges: {
+      before: beforeApp.graph.typeOnlyEdges,
+      after: afterApp.graph.typeOnlyEdges,
+    },
+  };
+  const reviewLedger = {
+    schemaVersion: 1,
+    baseline: { commit: BASELINE, registry: structuredClone(frozen.baseline.registry) },
+    currentCatalog: structuredClone(current.baseline.registry),
+    summary: {
+      exactAppDeltas: 1,
+      unexpectedDeltas: 0,
+      migrationTypes: [
+        {
+          type: appReview.migrationType,
+          count: 1,
+          apps: [appReview.id],
+        },
+      ],
+    },
+    reviews: [
+      {
+        id: "fixture-context-migration",
+        status: "reviewed",
+        owner: "test",
+        apps: [appReview],
+      },
+    ],
+  };
+  const options = {
+    reviewLedger,
+    baselineSourceHashes: new Map([[sourcePath, source.beforeSha256]]),
+    currentSourceHashes: new Map([[sourcePath, source.afterSha256]]),
+  };
+  return { frozen, current, options, appReview, evidenceId };
+}
+
+function addEvidence(
+  fixture: ReturnType<typeof reviewedDriftFixture>,
+  evidence: Record<string, unknown>,
+) {
+  const id = 2_000_000 + fixture.current.evidence.length;
+  fixture.current.evidence.push({ id, ...evidence });
+  fixture.current.apps[0].evidence.push(id);
+}
 
 test("the AST roster discovery and generated artifact cover exactly the frozen 92 IDs", () => {
   const registry = parseRegistry(readFileSync(`${root}/${REGISTRY_PATH}`, "utf8"), REGISTRY_PATH);
@@ -76,6 +170,28 @@ test("TSX scanning separates type-only edges, availability, observed use, and wo
   expect(
     graph.evidence.some((item) => item.type === "unresolved-dynamic" && item.name === "worker"),
   ).toBe(true);
+});
+
+test("exact scan metadata preserves same-shaped evidence at distinct source paths", () => {
+  const files = new Map([
+    [
+      "js/apps/example/index.ts",
+      'import "./child.ts"; import "../../gui-app.ts"; export const value = 1;',
+    ],
+    ["js/apps/example/child.ts", 'import "../../gui-app.ts"; export const child = 1;'],
+    ["js/gui-app.ts", "export {};"],
+  ]);
+  const graph = scanAppGraph({
+    entry: "js/apps/example/index.ts",
+    paths: new Set(files.keys()),
+    read: (path: string) => files.get(path)!,
+  });
+  expect(graph.evidence.filter((item) => item.target === "js/gui-app.ts")).toHaveLength(1);
+  expect(
+    graph.normalizedEvidence
+      .filter((item) => item.target === "js/gui-app.ts")
+      .map((item) => item.path),
+  ).toEqual(["js/apps/example/child.ts", "js/apps/example/index.ts"]);
 });
 
 test("conditional manifest imports retain every branch as unresolved routing evidence", () => {
@@ -196,6 +312,87 @@ test("an AST-discovered worker target change becomes dependency drift", () => {
   expect(compareFrozenInventory(frozen, current).join("\n")).toContain(
     "unreviewed dependency evidence drift (+1/-1)",
   );
+});
+
+test("an exact source-hashed dependency review admits only its recorded delta", () => {
+  const fixture = reviewedDriftFixture();
+  expect(compareFrozenInventory(fixture.frozen, fixture.current, fixture.options)).toEqual([]);
+});
+
+test("a reviewed migration does not admit an extra shared import", () => {
+  const fixture = reviewedDriftFixture();
+  const entry = "js/apps/fixture/index.ts";
+  const target = "js/unreviewed-service.ts";
+  const files = new Map([
+    [entry, 'import "../../unreviewed-service.ts";'],
+    [target, "export {};"],
+  ]);
+  const discovered = scanAppGraph({
+    entry,
+    paths: new Set(files.keys()),
+    read: (path: string) => files.get(path)!,
+  }).evidence.find((item) => item.type === "graph-boundary")!;
+  addEvidence(fixture, {
+    type: discovered.type,
+    name: discovered.name,
+    at: `${discovered.evidence.path}:${discovered.evidence.line}:${discovered.evidence.column}`,
+    target: discovered.target,
+  });
+  expect(
+    compareFrozenInventory(fixture.frozen, fixture.current, fixture.options).join("\n"),
+  ).toContain("reviewed dependency evidence delta is stale");
+});
+
+test("a reviewed migration does not admit changed worker evidence", () => {
+  const fixture = reviewedDriftFixture();
+  addEvidence(fixture, {
+    type: "worker-entry",
+    name: "Worker",
+    at: `${fixture.appReview.source.path}:30:4`,
+    target: "js/apps/fixture/replacement-worker.ts",
+  });
+  expect(
+    compareFrozenInventory(fixture.frozen, fixture.current, fixture.options).join("\n"),
+  ).toContain("reviewed dependency evidence delta is stale");
+});
+
+test("reviewed dependency evidence remains path-sensitive and line-insensitive", () => {
+  const lineOnly = reviewedDriftFixture();
+  lineOnly.current.evidence.find((item) => item.id === lineOnly.evidenceId)!.at =
+    `${lineOnly.appReview.source.path}:999:1`;
+  expect(compareFrozenInventory(lineOnly.frozen, lineOnly.current, lineOnly.options)).toEqual([]);
+
+  const pathChanged = reviewedDriftFixture();
+  pathChanged.current.evidence.find((item) => item.id === pathChanged.evidenceId)!.at =
+    "js/apps/moved/index.ts:10:2";
+  expect(
+    compareFrozenInventory(pathChanged.frozen, pathChanged.current, pathChanged.options).join("\n"),
+  ).toContain("reviewed dependency evidence delta is stale");
+});
+
+test("a reviewed migration does not admit a different type-only edge count", () => {
+  const fixture = reviewedDriftFixture();
+  fixture.current.apps[0].graph.typeOnlyEdges += 1;
+  expect(
+    compareFrozenInventory(fixture.frozen, fixture.current, fixture.options).join("\n"),
+  ).toContain("reviewed type-only edge counts are stale");
+});
+
+test("review records for unknown apps and stale source hashes fail closed", () => {
+  const unknown = reviewedDriftFixture();
+  unknown.options.reviewLedger.reviews[0].apps.push({
+    ...structuredClone(unknown.appReview),
+    id: "not-a-catalog-app",
+  });
+  expect(
+    compareFrozenInventory(unknown.frozen, unknown.current, unknown.options).join("\n"),
+  ).toContain("not-a-catalog-app: review ledger names unknown app");
+
+  const staleHash = reviewedDriftFixture();
+  staleHash.options.currentSourceHashes.set(staleHash.appReview.source.path, "c".repeat(64));
+  expect(
+    compareFrozenInventory(staleHash.frozen, staleHash.current, staleHash.options).join("\n"),
+  ).toContain("reviewed source identity is stale");
 });
 
 test("the regular checker regenerates the baseline and accepts the current tree", () => {

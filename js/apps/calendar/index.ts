@@ -5,7 +5,9 @@
 // orchestration. The store / recurrence / invites / views / tray are the
 // shared .js services (imported here, unchanged).
 
-import { toolkitApp, mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
+import type { AppFactoryContext } from "../../app-registry-types.ts";
+import { mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
+import { toolkitApp } from "../../toolkit-app.ts";
 import { showWindowGroup, closeWindow } from "../../window-actions.ts";
 import { toggleAppVisibility } from "../../app-registry.ts";
 import { confirmDialog } from "../../dialog.ts";
@@ -55,7 +57,7 @@ async function installMailIntegration(): Promise<void> {
   }
 }
 
-export function create() {
+export function create(context: AppFactoryContext) {
   let view: CalendarViewHandle | undefined;
   let currentViewName: ViewName = "month";
   let focusDate = startOfMonth(now());
@@ -72,6 +74,7 @@ export function create() {
   let editorCounter = 0;
 
   const app = toolkitApp(
+    context,
     {
       app: "calendar",
       title: "Calendar",

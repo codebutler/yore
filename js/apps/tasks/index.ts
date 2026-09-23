@@ -5,15 +5,17 @@
 // windowing goes through toolkitApp, the rest through the store (see the
 // no-DOM gate, tsconfig.nodom.json).
 
-import { toolkitApp } from "../../gui-app.ts";
+import type { AppFactoryContext } from "../../app-registry-types.ts";
+import { toolkitApp } from "../../toolkit-app.ts";
 import { toggleAppVisibility } from "../../app-registry.ts";
 import { loadAll, getAllSync, getTask, createTask, setDone } from "./store.ts";
 import { ensureTray } from "./tray.ts";
 import { buildTasksView, type TasksView } from "./view.ts";
 import { YoreError } from "../../errors.ts";
 
-export function create() {
+export function create(context: AppFactoryContext) {
   const win = toolkitApp<TasksView>(
+    context,
     {
       app: "tasks",
       title: "Tasks",

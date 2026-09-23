@@ -10,11 +10,12 @@
 // is shared with DOOM/TIC-80, so boot claims the emscripten slot (see
 // js/emscripten-slot.js) — enforced in the driver's boot().
 
-import { toolkitApp } from "../../gui-app.ts";
+import type { AppFactoryContext } from "../../app-registry-types.ts";
+import { toolkitApp } from "../../toolkit-app.ts";
 import { buildScummvmView } from "./view.ts";
 import { createScummvmDriver, type ScummvmDriver } from "./scummvm-window.ts";
 
-export function create() {
+export function create(context: AppFactoryContext) {
   // Held in the create() closure (not module-level) so onQuit can tear the
   // engine down even after the registry drops the singleton window from
   // appWindows() — toolkitApp's own onQuit iterates appWindows and would miss
@@ -23,6 +24,7 @@ export function create() {
   let driver: ScummvmDriver | null = null;
 
   const app = toolkitApp<{ driver: () => ScummvmDriver }>(
+    context,
     {
       app: "scummvm",
       title: "ScummVM",

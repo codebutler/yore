@@ -423,13 +423,43 @@ function compactEvidence(id, item) {
   };
 }
 
+function normalizedScannedEvidence(item) {
+  return {
+    type: item.type,
+    name: item.name,
+    path: item.evidence.path,
+    target: item.target ?? "",
+    expression: item.expression ?? "",
+  };
+}
+
+function normalizedCompactEvidence(item, fallbackId) {
+  const at = item?.at ?? "";
+  return {
+    type: item?.type ?? "missing",
+    name: item?.name ?? fallbackId,
+    path: at.split(":").slice(0, -2).join(":"),
+    target: item?.target ?? "",
+    expression: item?.expression ?? "",
+  };
+}
+
+function normalizedEvidenceKey(item) {
+  return JSON.stringify([item.type, item.name, item.path, item.target, item.expression]);
+}
+
 export function scanAppGraph({ entry, read, paths }) {
   const visited = new Set();
   const evidence = new Map();
+  const normalizedEvidence = new Map();
   const appDirectory = posix.dirname(entry);
   let staticEdges = 0;
   let typeOnlyEdges = 0;
-  const add = (item) => evidence.set(evidenceKey(item), item);
+  const add = (item) => {
+    evidence.set(evidenceKey(item), item);
+    const normalized = normalizedScannedEvidence(item);
+    normalizedEvidence.set(normalizedEvidenceKey(normalized), normalized);
+  };
   const visit = (path) => {
     if (!path || visited.has(path) || !paths.has(path)) return;
     visited.add(path);
@@ -611,6 +641,9 @@ export function scanAppGraph({ entry, read, paths }) {
     staticEdges,
     typeOnlyEdges,
     evidence: [...evidence.values()].sort((a, b) => evidenceKey(a).localeCompare(evidenceKey(b))),
+    normalizedEvidence: [...normalizedEvidence.values()].sort((a, b) =>
+      normalizedEvidenceKey(a).localeCompare(normalizedEvidenceKey(b)),
+    ),
   };
 }
 
@@ -637,7 +670,7 @@ export function buildInventory({ read, paths, sourceRevision = BASELINE }) {
     const manifest = parseManifest(read(manifestPath), manifestPath, app.imported, paths);
     const graph = manifest.entry
       ? scanAppGraph({ entry: manifest.entry, read, paths })
-      : { files: 0, staticEdges: 0, typeOnlyEdges: 0, evidence: [] };
+      : { files: 0, staticEdges: 0, typeOnlyEdges: 0, evidence: [], normalizedEvidence: [] };
     const keys = [];
     for (const item of graph.evidence) {
       const key = evidenceKey(item);
@@ -676,6 +709,13 @@ export function buildInventory({ read, paths, sourceRevision = BASELINE }) {
       },
       evidenceKeys: keys,
       review: { status: "unreviewed", owner: `native-app:${app.id}` },
+    });
+    // Preserve exact per-app source paths for in-process drift comparison.
+    // The compact frozen artifact intentionally shares evidence records, so
+    // this metadata is non-enumerable and cannot alter its canonical bytes.
+    Object.defineProperty(apps.at(-1), "normalizedEvidence", {
+      value: graph.normalizedEvidence,
+      enumerable: false,
     });
   }
   const sortedEvidence = [...allEvidence.entries()].sort(([a], [b]) => a.localeCompare(b));
@@ -756,7 +796,161 @@ export function buildInventory({ read, paths, sourceRevision = BASELINE }) {
   };
 }
 
-export function compareFrozenInventory(frozen, current) {
+function normalizedAppEvidence(app, catalog) {
+  const exact = app.normalizedEvidence;
+  const records = Array.isArray(exact)
+    ? exact
+    : (app.evidence ?? []).map((id) => normalizedCompactEvidence(catalog.get(id), id));
+  return new Set(records.map(normalizedEvidenceKey));
+}
+
+function parseNormalizedEvidence(values, label, errors) {
+  if (!Array.isArray(values)) {
+    errors.push(`${label} must be an array`);
+    return new Set();
+  }
+  const out = new Set();
+  for (const [index, item] of values.entries()) {
+    if (
+      !item ||
+      typeof item !== "object" ||
+      typeof item.type !== "string" ||
+      typeof item.name !== "string" ||
+      typeof item.path !== "string" ||
+      typeof item.target !== "string" ||
+      typeof item.expression !== "string"
+    ) {
+      errors.push(`${label}[${index}] is not exact normalized evidence`);
+      continue;
+    }
+    const key = normalizedEvidenceKey(item);
+    if (out.has(key)) errors.push(`${label}[${index}] duplicates normalized evidence`);
+    out.add(key);
+  }
+  return out;
+}
+
+function reviewedDriftByApp(frozen, current, options, errors) {
+  const ledger = options.reviewLedger;
+  const reviewed = new Map();
+  if (!ledger) return reviewed;
+  if (ledger.schemaVersion !== 1) errors.push("review ledger schemaVersion must be 1");
+  if (ledger.baseline?.commit !== BASELINE)
+    errors.push(`review ledger baseline commit must be ${BASELINE}`);
+  if (
+    ledger.baseline?.registry?.path !== frozen.baseline?.registry?.path ||
+    ledger.baseline?.registry?.sha256 !== frozen.baseline?.registry?.sha256
+  )
+    errors.push("review ledger frozen registry identity is stale");
+  if (
+    ledger.currentCatalog?.path !== current.baseline?.registry?.path ||
+    ledger.currentCatalog?.sha256 !== current.baseline?.registry?.sha256
+  )
+    errors.push("review ledger current catalog identity is stale");
+  if (!Array.isArray(ledger.reviews)) {
+    errors.push("review ledger reviews must be an array");
+    return reviewed;
+  }
+  const knownApps = new Set((frozen.apps ?? []).map((app) => app.id));
+  const reviewIds = new Set();
+  for (const [reviewIndex, review] of ledger.reviews.entries()) {
+    const reviewLabel = `review ledger reviews[${reviewIndex}]`;
+    if (review?.status !== "reviewed") errors.push(`${reviewLabel} status must be reviewed`);
+    if (typeof review?.id !== "string" || !review.id) errors.push(`${reviewLabel} id is required`);
+    else if (reviewIds.has(review.id)) errors.push(`${reviewLabel} id is duplicated`);
+    else reviewIds.add(review.id);
+    if (typeof review?.owner !== "string" || !review.owner)
+      errors.push(`${reviewLabel} owner is required`);
+    if (!Array.isArray(review?.apps)) {
+      errors.push(`${reviewLabel} apps must be an array`);
+      continue;
+    }
+    for (const [appIndex, appReview] of review.apps.entries()) {
+      const label = `${reviewLabel}.apps[${appIndex}]`;
+      const id = appReview?.id;
+      if (typeof id !== "string" || !id) {
+        errors.push(`${label} id is required`);
+        continue;
+      }
+      if (!knownApps.has(id)) errors.push(`${id}: review ledger names unknown app`);
+      if (reviewed.has(id)) errors.push(`${id}: duplicate review ledger entry`);
+      if (typeof appReview.migrationType !== "string" || !appReview.migrationType)
+        errors.push(`${id}: review ledger migrationType is required`);
+      const source = appReview.source;
+      if (
+        !source ||
+        typeof source.path !== "string" ||
+        !source.path ||
+        !/^[0-9a-f]{64}$/.test(source.beforeSha256) ||
+        !/^[0-9a-f]{64}$/.test(source.afterSha256)
+      )
+        errors.push(`${id}: review ledger source identity is incomplete`);
+      const typeOnlyEdges = appReview.typeOnlyEdges;
+      if (
+        !typeOnlyEdges ||
+        !Number.isInteger(typeOnlyEdges.before) ||
+        !Number.isInteger(typeOnlyEdges.after)
+      )
+        errors.push(`${id}: review ledger type-only counts are incomplete`);
+      const added = parseNormalizedEvidence(
+        appReview.evidence?.added,
+        `${id}.evidence.added`,
+        errors,
+      );
+      const removed = parseNormalizedEvidence(
+        appReview.evidence?.removed,
+        `${id}.evidence.removed`,
+        errors,
+      );
+      for (const item of added)
+        if (removed.has(item))
+          errors.push(`${id}: normalized evidence cannot be both added and removed`);
+      reviewed.set(id, { appReview, added, removed });
+    }
+  }
+  if (ledger.summary?.exactAppDeltas !== reviewed.size)
+    errors.push("review ledger summary exactAppDeltas is stale");
+  if (ledger.summary?.unexpectedDeltas !== 0)
+    errors.push("review ledger summary must record zero unexpected deltas");
+  const summaryGroups = ledger.summary?.migrationTypes;
+  if (!Array.isArray(summaryGroups)) {
+    errors.push("review ledger summary migrationTypes must be an array");
+  } else {
+    const actualGroups = new Map();
+    for (const [id, { appReview }] of reviewed) {
+      const ids = actualGroups.get(appReview.migrationType) ?? [];
+      ids.push(id);
+      actualGroups.set(appReview.migrationType, ids);
+    }
+    const summarizedTypes = new Set();
+    for (const [index, group] of summaryGroups.entries()) {
+      const label = `review ledger summary migrationTypes[${index}]`;
+      if (typeof group?.type !== "string" || !group.type) {
+        errors.push(`${label} type is required`);
+        continue;
+      }
+      if (summarizedTypes.has(group.type)) errors.push(`${label} type is duplicated`);
+      summarizedTypes.add(group.type);
+      const actual = actualGroups.get(group.type) ?? [];
+      if (
+        group.count !== actual.length ||
+        !Array.isArray(group.apps) ||
+        !setsEqual(new Set(group.apps), new Set(actual))
+      )
+        errors.push(`${label} app summary is stale`);
+    }
+    for (const type of actualGroups.keys())
+      if (!summarizedTypes.has(type))
+        errors.push(`review ledger summary is missing migration type ${type}`);
+  }
+  return reviewed;
+}
+
+function setsEqual(left, right) {
+  return left.size === right.size && [...left].every((item) => right.has(item));
+}
+
+export function compareFrozenInventory(frozen, current, options = {}) {
   const errors = [];
   if (frozen.baseline?.commit !== BASELINE) errors.push(`baseline commit must be ${BASELINE}`);
   if (
@@ -776,21 +970,8 @@ export function compareFrozenInventory(frozen, current) {
   const currentById = new Map(current.apps.map((app) => [app.id, app]));
   const frozenEvidence = new Map((frozen.evidence ?? []).map((item) => [item.id, item]));
   const currentEvidence = new Map((current.evidence ?? []).map((item) => [item.id, item]));
-  const normalizedEvidence = (app, catalog) =>
-    new Set(
-      (app.evidence ?? []).map((id) => {
-        const item = catalog.get(id);
-        const at = item?.at ?? "";
-        const path = at.split(":").slice(0, -2).join(":");
-        return JSON.stringify([
-          item?.type ?? "missing",
-          item?.name ?? id,
-          path,
-          item?.target ?? "",
-          item?.expression ?? "",
-        ]);
-      }),
-    );
+  const reviewed = reviewedDriftByApp(frozen, current, options, errors);
+  const consumedReviews = new Set();
   for (const app of frozen.apps ?? []) {
     const found = currentById.get(app.id);
     if (!found) continue;
@@ -802,19 +983,50 @@ export function compareFrozenInventory(frozen, current) {
     if (app.manifest.sha256 !== found.manifest.sha256)
       errors.push(`${app.id}: manifest changed from frozen baseline`);
     if (!found.entries.app) errors.push(`${app.id}: app entry is unresolved`);
-    const before = normalizedEvidence(app, frozenEvidence);
-    const after = normalizedEvidence(found, currentEvidence);
+    const before = normalizedAppEvidence(app, frozenEvidence);
+    const after = normalizedAppEvidence(found, currentEvidence);
     const added = [...after].filter((item) => !before.has(item));
     const removed = [...before].filter((item) => !after.has(item));
-    if (added.length || removed.length)
+    const review = reviewed.get(app.id);
+    const reviewMatchesEvidence =
+      review &&
+      setsEqual(new Set(added), review.added) &&
+      setsEqual(new Set(removed), review.removed);
+    const reviewMatchesTypes =
+      review &&
+      review.appReview.typeOnlyEdges.before === app.graph.typeOnlyEdges &&
+      review.appReview.typeOnlyEdges.after === found.graph.typeOnlyEdges;
+    let reviewMatchesSource = false;
+    if (review) {
+      const source = review.appReview.source;
+      const beforeHash = options.baselineSourceHashes?.get(source.path);
+      const afterHash = options.currentSourceHashes?.get(source.path);
+      reviewMatchesSource =
+        source.path === app.entries.app &&
+        source.path === found.entries.app &&
+        beforeHash === source.beforeSha256 &&
+        afterHash === source.afterSha256;
+      if (!reviewMatchesEvidence)
+        errors.push(`${app.id}: reviewed dependency evidence delta is stale`);
+      if (!reviewMatchesTypes) errors.push(`${app.id}: reviewed type-only edge counts are stale`);
+      if (!reviewMatchesSource) errors.push(`${app.id}: reviewed source identity is stale`);
+      if (!added.length && !removed.length && app.graph.typeOnlyEdges === found.graph.typeOnlyEdges)
+        errors.push(`${app.id}: review ledger entry no longer describes dependency drift`);
+      if (reviewMatchesEvidence && reviewMatchesTypes && reviewMatchesSource)
+        consumedReviews.add(app.id);
+    }
+    if ((added.length || removed.length) && !reviewMatchesEvidence)
       errors.push(
         `${app.id}: unreviewed dependency evidence drift (+${added.length}/-${removed.length})`,
       );
-    if (app.graph.typeOnlyEdges !== found.graph.typeOnlyEdges)
+    if (app.graph.typeOnlyEdges !== found.graph.typeOnlyEdges && !reviewMatchesTypes)
       errors.push(
         `${app.id}: type-only edge count drifted (${app.graph.typeOnlyEdges} -> ${found.graph.typeOnlyEdges}); this is non-runtime evidence but still requires review`,
       );
   }
+  for (const id of reviewed.keys())
+    if (!consumedReviews.has(id) && !errors.some((error) => error.startsWith(`${id}:`)))
+      errors.push(`${id}: review ledger entry was not consumed`);
   const reviewedCatalogRelocation = REVIEWED_REGISTRY_RELOCATIONS.some(
     ({ from, to }) =>
       frozen.baseline?.registry?.path === from.path &&

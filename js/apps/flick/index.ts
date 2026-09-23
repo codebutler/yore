@@ -4,11 +4,13 @@
 // Single-instance window. Opening another movie retargets the existing
 // window — same pattern as Player's main window.
 
-import { toolkitApp } from "../../gui-app.ts";
+import type { AppFactoryContext } from "../../app-registry-types.ts";
+import { toolkitApp } from "../../toolkit-app.ts";
 import { buildFlickView, type FlickEntry, type FlickView } from "./view.ts";
 
-export function create() {
+export function create(context: AppFactoryContext) {
   const app = toolkitApp<FlickView>(
+    context,
     {
       app: "flick",
       title: "Flick",

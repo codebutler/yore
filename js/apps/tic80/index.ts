@@ -13,11 +13,12 @@
 // is shared with DOOM/ScummVM, so boot claims the emscripten slot (see
 // js/emscripten-slot.js) — enforced in the driver's boot().
 
-import { toolkitApp } from "../../gui-app.ts";
+import type { AppFactoryContext } from "../../app-registry-types.ts";
+import { toolkitApp } from "../../toolkit-app.ts";
 import { buildTic80View } from "./view.ts";
 import { createTic80Driver, type Tic80Driver } from "./tic80-window.ts";
 
-export function create() {
+export function create(context: AppFactoryContext) {
   // Held in the create() closure (not module-level) so openFile / onQuit reach
   // the live driver without touching the DOM, and so teardown runs even after
   // the registry drops the singleton window from appWindows() (toolkitApp's own
@@ -27,6 +28,7 @@ export function create() {
   let pendingFileOpen = 0;
 
   const app = toolkitApp<{ driver: () => Tic80Driver }>(
+    context,
     {
       app: "tic80",
       title: "TIC-80",

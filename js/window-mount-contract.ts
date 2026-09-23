@@ -1,0 +1,69 @@
+import type { WidgetNode } from "../sdk/gui/widget-kernel.ts";
+import type { Window } from "../sdk/gui/toolkit.ts";
+import type { DocumentCfg } from "./document-window.ts";
+
+type BodyPart = WidgetNode | null | undefined;
+type BodyNode = BodyPart | BodyPart[];
+
+/** Typed semantic construction spec shared by application contexts and
+ * concrete desktop mount adapters. Native peers and renderer targets never
+ * cross this boundary. */
+export interface WindowManifest {
+  app: string;
+  title: string;
+  label?: string;
+  labelSuffix?: string;
+  minId?: string;
+  minimized?: boolean;
+  noResize?: boolean;
+  resizeY?: boolean;
+  noClose?: boolean;
+  noMinimize?: boolean;
+  noMaximize?: boolean;
+  noCollapse?: boolean;
+  noTitlebar?: boolean;
+  dragAnywhere?: boolean;
+  noActivate?: boolean;
+  noTaskButton?: boolean;
+  utility?: boolean;
+  compact?: boolean;
+  paper?: boolean;
+  sticky?: boolean;
+  alwaysOnTop?: boolean;
+  modal?: boolean;
+  sheet?: Window | null;
+  classNames?: string;
+  trayId?: string;
+  aspectBody?: string;
+  exactInitialSize?: boolean;
+  minWidth?: number | "content";
+  minHeight?: number | "content";
+  width?: number | null;
+  height?: number | null;
+  center?: boolean;
+  startClosed?: boolean;
+  userClosed?: boolean;
+  group?: string;
+  groupLead?: boolean;
+  independentClose?: boolean;
+  mobileClusterSeparator?: "subtle" | "strong";
+  dockTo?: string;
+  dockSide?: "left" | "right" | "top" | "bottom";
+  dockAlign?: "start" | "center" | "end";
+  dockFitHeight?: boolean | string;
+  dockFitWidth?: boolean;
+  onClose?: (win: Window) => void | Promise<void>;
+  /** Compatibility declaration: every toolkit root is already isolated. */
+  isolated?: boolean;
+  document?: DocumentCfg | null;
+  singleton?: boolean;
+  instanceKey?: string | number | null;
+  rememberGeom?: boolean;
+  body?: BodyNode | Promise<BodyNode> | (() => BodyNode | Promise<BodyNode>);
+  setup?: (appWindow: Window) => unknown;
+}
+
+export interface WindowGeometryStore {
+  load(key: string): { left: number; top: number; width: number; height: number } | null;
+  save(key: string, geometry: { left: number; top: number; width: number; height: number }): void;
+}

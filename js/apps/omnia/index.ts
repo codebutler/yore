@@ -2,11 +2,13 @@
 // the UI lives in view.ts, the corpus/section logic in sections.ts, and the
 // reading pane's content DOM in reader-host.js.
 
-import { toolkitApp } from "../../gui-app.ts";
+import type { AppFactoryContext } from "../../app-registry-types.ts";
+import { toolkitApp } from "../../toolkit-app.ts";
 import { buildOmniaView, type OmniaView } from "./view.ts";
 
-export function create() {
+export function create(context: AppFactoryContext) {
   const app = toolkitApp<OmniaView>(
+    context,
     { app: "omnia", title: "Omnia", singleton: true, width: 820, height: 560 },
     (window) => buildOmniaView(window),
     {

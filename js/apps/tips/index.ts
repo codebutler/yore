@@ -7,12 +7,14 @@
 // paths just open the tip window; onShow re-syncs the checkbox with the
 // filesystem (the user may have deleted the alias in Filer in the meantime).
 
-import { toolkitApp } from "../../gui-app.ts";
+import type { AppFactoryContext } from "../../app-registry-types.ts";
+import { toolkitApp } from "../../toolkit-app.ts";
 import { quitApp } from "../../app-registry.ts";
 import { buildTipsView, type TipsView } from "./view.ts";
 
-export function create() {
+export function create(context: AppFactoryContext) {
   const app = toolkitApp<TipsView>(
+    context,
     {
       app: "tips",
       title: "Tip of the Day",

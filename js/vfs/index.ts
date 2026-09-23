@@ -12,7 +12,7 @@
 // `isWritablePath()` (full-mount or per-path); the dispatcher throws
 // EROFS on mutations that resolve to a read-only path.
 
-import { appsByCategory } from "../app-registry.ts";
+import { APPS } from "../app-catalog.ts";
 import { setDevHook } from "../../sdk/platform/dev-hooks.ts";
 import { YoreError } from "../errors.ts";
 import { userFS, type VersionListRow, type VersionRow } from "./user-fs.ts";
@@ -50,6 +50,23 @@ export {
 // ── Types ────────────────────────────────────────────────────────────
 
 type Xattrs = Record<string, unknown>;
+
+function staticAppsByCategory(category: string) {
+  const out = [];
+  for (const [id, entry] of Object.entries(APPS)) {
+    const appCategory = entry.category || entry.kind;
+    if (appCategory !== category) continue;
+    out.push({
+      id,
+      label: entry.label,
+      kind: entry.kind,
+      category: appCategory,
+      icon: entry.icon,
+      formerLabels: entry.formerLabels,
+    });
+  }
+  return out;
+}
 
 // Structural surface of a mounted backend. Declared with method syntax
 // (bivariant params) so the loosely-typed legacy backends still assign;
@@ -142,26 +159,27 @@ const MOUNTS: Mount[] = [
   },
 
   // ── /Apps — apps split by `category` (defaults to `kind`).
-  // One read-only backend covers the whole subtree; categories are
-  // folders inside it. To group an app, set `category` in the registry
-  // — see CATEGORY_PATHS in vfs/entries.js for the full list.
+  // One read-only backend covers the whole subtree; categories are folders
+  // inside it. This is the frozen built-in catalog: runtime droplets remain
+  // ordinary files under /Home and never mutate the read-only application
+  // volume. See CATEGORY_PATHS in vfs/entries.js for the full list.
   {
     path: "/Apps",
     fs: staticFs({
       mountPath: "/Apps",
       subtree: {
-        "/": () => appsByCategory("app").flatMap(appEntries),
-        "/Accessories": () => appsByCategory("accessories").flatMap(appEntries),
-        "/Reference": () => appsByCategory("reference").flatMap(appEntries),
-        "/Personal": () => appsByCategory("personal").flatMap(appEntries),
-        "/System": () => appsByCategory("system").flatMap(appEntries),
-        "/Games": () => appsByCategory("game").flatMap(appEntries),
-        "/Games/Beta": () => appsByCategory("game-beta").flatMap(appEntries),
-        "/Legacy": () => appsByCategory("legacy").flatMap(appEntries),
-        "/Internet": () => appsByCategory("internet").flatMap(appEntries),
-        "/Media": () => appsByCategory("media").flatMap(appEntries),
-        "/Studio": () => appsByCategory("studio").flatMap(appEntries),
-        "/Work": () => appsByCategory("desk").flatMap(appEntries),
+        "/": () => staticAppsByCategory("app").flatMap(appEntries),
+        "/Accessories": () => staticAppsByCategory("accessories").flatMap(appEntries),
+        "/Reference": () => staticAppsByCategory("reference").flatMap(appEntries),
+        "/Personal": () => staticAppsByCategory("personal").flatMap(appEntries),
+        "/System": () => staticAppsByCategory("system").flatMap(appEntries),
+        "/Games": () => staticAppsByCategory("game").flatMap(appEntries),
+        "/Games/Beta": () => staticAppsByCategory("game-beta").flatMap(appEntries),
+        "/Legacy": () => staticAppsByCategory("legacy").flatMap(appEntries),
+        "/Internet": () => staticAppsByCategory("internet").flatMap(appEntries),
+        "/Media": () => staticAppsByCategory("media").flatMap(appEntries),
+        "/Studio": () => staticAppsByCategory("studio").flatMap(appEntries),
+        "/Work": () => staticAppsByCategory("desk").flatMap(appEntries),
       },
       xattrs: {
         "/": { icon: "px-blocks" },
@@ -188,10 +206,10 @@ const MOUNTS: Mount[] = [
     fs: staticFs({
       mountPath: "/System",
       subtree: {
-        "/Apps": () => appsByCategory("service").flatMap(appEntries),
-        "/Toys": () => appsByCategory("wallpaper").map(wpEntry),
-        "/Savers": () => appsByCategory("saver").map(saverEntry),
-        "/Settings": () => appsByCategory("setting").flatMap(appEntries),
+        "/Apps": () => staticAppsByCategory("service").flatMap(appEntries),
+        "/Toys": () => staticAppsByCategory("wallpaper").map(wpEntry),
+        "/Savers": () => staticAppsByCategory("saver").map(saverEntry),
+        "/Settings": () => staticAppsByCategory("setting").flatMap(appEntries),
       },
       xattrs: {
         "/": { icon: "px-toolcase" },

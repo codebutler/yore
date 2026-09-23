@@ -8,11 +8,12 @@
 // wasm4.org and boots it in the vendored <wasm4-app> Lit runtime. "Open from
 // Files" (toolbar + file-opener) loads any .wasm from the VFS instead.
 
-import { toolkitApp } from "../../gui-app.ts";
+import type { AppFactoryContext } from "../../app-registry-types.ts";
+import { toolkitApp } from "../../toolkit-app.ts";
 import { buildWasm4View } from "./view.ts";
 import { createWasm4Driver, type Wasm4Driver } from "./wasm4-window.ts";
 
-export function create() {
+export function create(context: AppFactoryContext) {
   // Held in the create() closure (not module-level) so openFile / onQuit reach
   // the live driver without touching the DOM, and so teardown runs even after
   // the registry drops the singleton window from appWindows(). Same reasoning as
@@ -20,6 +21,7 @@ export function create() {
   let driver: Wasm4Driver | null = null;
 
   const app = toolkitApp<{ driver: () => Wasm4Driver }>(
+    context,
     {
       app: "wasm4",
       title: "WASM-4",

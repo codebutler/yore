@@ -223,7 +223,6 @@ import { fxEnabled } from "./window-effects/prefs.ts";
 import { bindWindowFrame } from "./window-manager/index.ts";
 import { hostModal, createModalHost, attachSheet } from "../sdk/platform/renderer/dialog-host.ts";
 import { hostsEnabled, wrapWindow } from "../sdk/platform/compositor.ts";
-import type { DocumentCfg } from "./document-window.ts";
 import type { desktopRoot } from "../sdk/platform/window.ts";
 
 import type { WidgetNode } from "../sdk/gui/widget-kernel.ts";
@@ -239,80 +238,21 @@ import {
 } from "./window-manager/semantic-window.ts";
 import { drainPendingWindowReveals } from "./window-manager/deferred-window-reveals.ts";
 import type { DesktopWindowSystem } from "./window-manager/desktop-window-system.ts";
+import { setWindowCloseAction, setWindowUserClosed } from "./window-manager/window-policy-state.ts";
 import type { AppProcessScope } from "./app-registry-types.ts";
 import { WindowMountCache } from "./window-mount-cache.ts";
+import type { WindowGeometryStore, WindowManifest } from "./window-mount-contract.ts";
+import {
+  createSemanticWindowMounts,
+  type DesktopWindowComposition,
+  type NormalWindowPresentationRequest,
+  type SemanticWindowMounts,
+} from "./semantic-window-mounts.ts";
 
-// The manifest shape mountWindow accepts — one field per documented option
-// in the header comment above. Kept permissive (all optional except app +
-// title + body come from real call sites) since legacy .js callers are
-// loosely checked. Bodies are semantic widgets so ownership crosses the
-// mount boundary without exposing or classifying native nodes.
+export type { WindowGeometryStore, WindowManifest } from "./window-mount-contract.ts";
+
 type BodyPart = WidgetNode | null | undefined;
 type BodyNode = BodyPart | BodyPart[];
-export interface WindowManifest {
-  app: string;
-  title: string;
-  label?: string;
-  labelSuffix?: string;
-  minId?: string;
-  minimized?: boolean;
-  noResize?: boolean;
-  resizeY?: boolean;
-  noClose?: boolean;
-  noMinimize?: boolean;
-  noMaximize?: boolean;
-  noCollapse?: boolean;
-  noTitlebar?: boolean;
-  dragAnywhere?: boolean;
-  noActivate?: boolean;
-  noTaskButton?: boolean;
-  utility?: boolean;
-  compact?: boolean;
-  paper?: boolean;
-  sticky?: boolean;
-  alwaysOnTop?: boolean;
-  modal?: boolean;
-  sheet?: SemanticWindow | null;
-  classNames?: string;
-  trayId?: string;
-  aspectBody?: string;
-  exactInitialSize?: boolean;
-  minWidth?: number | "content";
-  minHeight?: number | "content";
-  width?: number | null;
-  height?: number | null;
-  center?: boolean;
-  startClosed?: boolean;
-  userClosed?: boolean;
-  group?: string;
-  groupLead?: boolean;
-  /** Show the close control on a subordinate cluster member. */
-  independentClose?: boolean;
-  /** Mobile separator rendered between stacked cluster members. */
-  mobileClusterSeparator?: "subtle" | "strong";
-  dockTo?: string;
-  dockSide?: "left" | "right" | "top" | "bottom";
-  dockAlign?: "start" | "center" | "end";
-  dockFitHeight?: boolean | string;
-  dockFitWidth?: boolean;
-  onClose?: (win: SemanticWindow) => void | Promise<void>;
-  /** Legacy no-op — shadow isolation is mandatory now, but callers still
-   *  pass the flag. Accepted so those manifests keep type-checking. */
-  isolated?: boolean;
-  document?: DocumentCfg | null;
-  singleton?: boolean;
-  instanceKey?: string | number | null;
-  rememberGeom?: boolean;
-  body?: BodyNode | Promise<BodyNode> | (() => BodyNode | Promise<BodyNode>);
-  /** Post-mount semantic setup. Native frame and ShadowRoot ownership stay
-   *  inside the renderer; callers receive only typed window capabilities. */
-  setup?: (appWindow: SemanticWindow) => unknown;
-}
-
-export interface WindowGeometryStore {
-  load(key: string): { left: number; top: number; width: number; height: number } | null;
-  save(key: string, geometry: { left: number; top: number; width: number; height: number }): void;
-}
 
 export interface BrowserWindowMountDependencies {
   readonly environment: UiEnvironment;
@@ -346,6 +286,11 @@ interface BrowserWindowMountState {
       onRevealed?: () => void;
     }
   >;
+  readonly normalRecords: WeakMap<
+    SemanticWindow,
+    { frame: NonNullable<ReturnType<typeof semanticWindowHandle>> }
+  >;
+  normalMounts: SemanticWindowMounts | null;
   cascadeIndex: number;
   disposed: boolean;
 }
@@ -387,6 +332,10 @@ function cacheKey(manifest: WindowManifest) {
   return null;
 }
 
+function isSpecialSurface(manifest: WindowManifest): boolean {
+  return !!(manifest.modal || manifest.sheet || manifest.document);
+}
+
 // Geometry persistence is keyed off the same identity as window caching:
 // any window with a stable cache key (singleton or instanceKey) gets its
 // last user-applied position / size remembered across reloads. Apps with
@@ -408,7 +357,7 @@ function getInstanceWindow(
   instanceKey?: string | number | null,
 ): SemanticWindow | null {
   const key = instanceKey != null ? `${appId}:${instanceKey}` : appId;
-  return state.cache.get(key);
+  return state.normalMounts?.get(appId, instanceKey) ?? state.cache.get(key);
 }
 
 // Back-compat alias for surf — same as getInstanceWindow without a key.
@@ -428,6 +377,7 @@ function clearInstanceCache(
   instanceKey?: string | number | null,
 ) {
   const key = instanceKey != null ? `${appId}:${instanceKey}` : appId;
+  state.normalMounts?.clear(appId, instanceKey);
   state.cache.clear(key);
 }
 
@@ -435,7 +385,10 @@ function clearInstanceCache(
 // pending mounts and detached entries. Used by apps that need to walk
 // every open instance (e.g. flushing all paint canvases on pagehide).
 function getAllInstanceWindows(state: BrowserWindowMountState, appId: string): SemanticWindow[] {
-  return state.cache.values().filter((appWindow) => appWindow.app() === appId);
+  return [
+    ...(state.normalMounts?.values(appId) ?? []),
+    ...state.cache.values().filter((appWindow) => appWindow.app() === appId),
+  ];
 }
 
 async function mountWindow(
@@ -453,6 +406,10 @@ async function mountWindow(
     throw new Error(`Window mount owner ${processScope.appId} does not match ${manifest.app}`);
   if (processScope && !processScope.current())
     throw new Error("Window mount ownership became stale");
+  if (!isSpecialSurface(manifest)) {
+    if (!state.normalMounts) throw new Error("Normal window mounts are not initialized");
+    return state.normalMounts.mountWindow(manifest, processScope);
+  }
   const key = cacheKey(manifest);
   if (key) {
     const cached = state.cache.get(key);
@@ -462,7 +419,7 @@ async function mountWindow(
       cached.dispose();
     }
   }
-  const create = () => doMountWindow(state, manifest, processScope);
+  const create = () => doMountSpecialWindow(state, manifest, processScope);
   return key ? state.cache.mount(key, create) : state.cache.run(create);
 }
 
@@ -483,9 +440,29 @@ export function createBrowserWindowMounts(
     cache,
     mountedWindows,
     fontReadyWindows: new Map(),
+    normalRecords: new WeakMap(),
+    normalMounts: null,
     cascadeIndex: 0,
     disposed: false,
   };
+  const mobile = isMobile();
+  const normalComposition: DesktopWindowComposition = {
+    host: Object.freeze({
+      mountWindow: (appWindow: SemanticWindow) => mountBrowserNormalWindow(state, appWindow),
+    }),
+    admission: Object.freeze({ admitWindow: () => {} }),
+    presentation: Object.freeze({
+      mobile,
+      completeWindowMount: (appWindow: SemanticWindow, request: NormalWindowPresentationRequest) =>
+        completeBrowserNormalWindow(state, appWindow, request, mobile),
+      isWindowMounted: isCachedWindowMounted,
+    }),
+  };
+  state.normalMounts = createSemanticWindowMounts(
+    normalComposition,
+    dependencies.windowSystem,
+    (error) => console.error("Late browser normal-window cleanup failed", error),
+  );
   const mounts: BrowserWindowMounts = {
     mountWindow: (manifest, processScope) => mountWindow(state, manifest, processScope),
     getInstanceWindow: (appId, instanceKey) => getInstanceWindow(state, appId, instanceKey),
@@ -503,6 +480,12 @@ function disposeBrowserWindowMounts(state: BrowserWindowMountState): void {
   state.disposed = true;
   state.fontReadyWindows.clear();
   const failures: unknown[] = [];
+  try {
+    state.normalMounts?.dispose();
+  } catch (error) {
+    failures.push(error);
+  }
+  state.normalMounts = null;
   try {
     state.cache.dispose();
   } catch (error) {
@@ -522,13 +505,143 @@ function disposeBrowserWindowMounts(state: BrowserWindowMountState): void {
     throw new AggregateError(failures, "Browser window mount disposal failed");
 }
 
-async function doMountWindow(
+async function mountBrowserNormalWindow(state: BrowserWindowMountState, appWindow: SemanticWindow) {
+  const { DomWidgetRenderer } = await import("../sdk/platform/renderer/dom-renderer.ts");
+  if (state.disposed) throw new Error("Browser window mounts have been disposed");
+  const environment = state.dependencies.environment;
+  const renderer = new DomWidgetRenderer(undefined, "direct", environment.services.preferences);
+  const mounted = environment.ownMount(
+    appWindow,
+    appWindow.mount(renderer, state.dependencies.desktopRoot(), environment),
+  );
+  state.mountedWindows.add(appWindow);
+  const frame = renderer.applicationWindow(appWindow.frameId());
+  registerSemanticWindow(appWindow, frame);
+  state.normalRecords.set(appWindow, { frame });
+
+  frame.onDisconnect(() => {
+    state.mountedWindows.delete(appWindow);
+    state.fontReadyWindows.delete(appWindow);
+    state.normalRecords.delete(appWindow);
+    mounted.dispose();
+  });
+
+  if (hostsEnabled()) wrapWindow(frame);
+  return mounted;
+}
+
+async function completeBrowserNormalWindow(
+  state: BrowserWindowMountState,
+  appWindow: SemanticWindow,
+  request: NormalWindowPresentationRequest,
+  mobile: boolean,
+): Promise<void> {
+  const record = state.normalRecords.get(appWindow);
+  if (!record || state.disposed) throw new Error("Browser normal-window realization became stale");
+  const { frame } = record;
+  const pKey = request.geometryKey;
+
+  const snapSize = request.aspectBody || request.exactInitialSize ? (v: number) => v : snap;
+  if (request.width != null || request.height != null) {
+    frame.setFrame({
+      ...(request.width != null ? { width: snapSize(request.width) } : {}),
+      ...(request.height != null ? { height: snapSize(request.height) } : {}),
+    });
+  }
+  if (pKey && !mobile) {
+    const saved = state.dependencies.geometry.load(pKey);
+    if (saved) {
+      const geom: { left?: number; top?: number; width?: number; height?: number } = {};
+      if (Number.isFinite(saved.left)) geom.left = saved.left;
+      if (Number.isFinite(saved.top)) geom.top = saved.top;
+      if (!request.noResize) {
+        if (Number.isFinite(saved.width)) geom.width = saved.width;
+        if (Number.isFinite(saved.height)) geom.height = saved.height;
+      }
+      frame.setFrame(geom);
+    }
+  }
+  if (request.width == null && request.height == null && !mobile && !request.noResize) {
+    queueMicrotask(() => {
+      if (state.normalRecords.get(appWindow) !== record || !frame.isConnected()) return;
+      const authored = appWindow.authoredGeometry();
+      if (authored.width === null && authored.height === null) {
+        frame.setFrame({ width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT });
+        console.warn(
+          `[mountWindow] "${request.app}/${request.title}" has no width/height — using ${DEFAULT_WIDTH}x${DEFAULT_HEIGHT} fallback. Pass {width, height} to the manifest.`,
+        );
+      }
+    });
+  }
+
+  bindWindowFrameActions(appWindow, frame);
+  if (appWindow.group()) {
+    const { bindClusterDrag } = await import("./window-manager/cluster.ts");
+    if (state.normalRecords.get(appWindow) !== record)
+      throw new Error("Browser normal-window realization became stale");
+    bindClusterDrag(appWindow, frame);
+  }
+  bindWindowFrame(appWindow, frame, state.dependencies.windowSystem);
+
+  if (pKey && !mobile) {
+    frame.onGeomSettled(() => {
+      if (frameStateFor(frame).maximized || frame.flag("snapped")) return;
+      const saveKey = frame.geomKey() || pKey;
+      const px = frame.frame();
+      const size = frame.offsetSize();
+      state.dependencies.geometry.save(saveKey, {
+        left: px.left,
+        top: px.top,
+        width: px.width || size.width,
+        height: px.height || size.height,
+      });
+    });
+  }
+
+  const placed = appWindow.authoredGeometry();
+  if (placed.left === null && placed.top === null) {
+    if (request.center) {
+      const seed = cascadePosition(state);
+      frame.setFrame({ left: seed.left, top: seed.top });
+      const offSize = frame.observeSize((width, height) => {
+        if (!width || !height) return;
+        const screen = viewport();
+        frame.setFrame({
+          left: snap(Math.max(0, (screen.width - width) / 2)),
+          top: snap(Math.max(0, (screen.height - height) / 2)),
+        });
+        offSize();
+      });
+    } else {
+      const { left, top } = cascadePosition(state);
+      frame.setFrame({ left, top });
+    }
+  }
+
+  const onRevealed = () => playRevealEffect([frame]);
+  if (desktopFontsLoaded()) {
+    appWindow.reveal(false);
+    onRevealed();
+  } else {
+    state.fontReadyWindows.set(appWindow, {
+      reveal: appWindow.deferReveal(),
+      sheet: false,
+      onRevealed,
+    });
+  }
+  if (mobile) maximizeWindow(frame);
+}
+
+async function doMountSpecialWindow(
   state: BrowserWindowMountState,
   manifest: WindowManifest,
   processScope: AppProcessScope | null,
 ) {
+  if (!isSpecialSurface(manifest))
+    throw new Error("Browser special-surface mount cannot admit a normal application window");
   let mountedWindow: SemanticWindow | null = null;
   let releaseOwnership: (() => void) | null = null;
+  let ownershipCurrent = false;
   try {
     const [windowModule, rendererModule] = await Promise.all([
       import("../sdk/gui/toolkit.ts"),
@@ -627,9 +740,8 @@ async function doMountWindow(
       startClosed: manifest.startClosed,
       userClosed: manifest.userClosed,
     });
-    if (manifest.onClose) {
-      frame.setCloseAction(() => manifest.onClose?.(appWindow));
-    }
+    setWindowUserClosed(appWindow, manifest.userClosed === true);
+    setWindowCloseAction(appWindow, manifest.onClose ?? null);
     // Initial dimensions, applied as inline style (the one authoritative
     // sizing path — the frame itself has no width/height fallback). Manifest
     // fields are the preferred path —
@@ -871,6 +983,18 @@ async function doMountWindow(
     // await. Unknown service ids deliberately resolve to null; catalog apps are
     // admitted only while that exact record still owns the launch.
     releaseOwnership = processScope?.ownWindow(appWindow) ?? null;
+    ownershipCurrent = releaseOwnership !== null;
+    appWindow.own(() => {
+      queueMicrotask(() => {
+        if (!ownershipCurrent) return;
+        ownershipCurrent = false;
+        try {
+          releaseOwnership?.();
+        } catch (error) {
+          console.error("Late browser window ownership cleanup failed", error);
+        }
+      });
+    });
 
     // Persist user-applied geometry. Drag/resize end announces a settle
     // through the platform handle (`onGeomSettled` — the former
@@ -980,7 +1104,10 @@ async function doMountWindow(
   } catch (error) {
     const failures: unknown[] = [error];
     try {
-      releaseOwnership?.();
+      if (ownershipCurrent) {
+        ownershipCurrent = false;
+        releaseOwnership?.();
+      }
     } catch (releaseError) {
       failures.push(releaseError);
     }

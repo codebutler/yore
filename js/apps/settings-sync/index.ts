@@ -1,9 +1,11 @@
-import { toolkitApp } from "../../gui-app.ts";
+import type { AppFactoryContext } from "../../app-registry-types.ts";
+import { toolkitApp } from "../../toolkit-app.ts";
 import { buildSyncView, type SyncView } from "./view.ts";
 import { joinFromUrl } from "../../folder-sync/index.ts";
 
-export function create() {
+export function create(context: AppFactoryContext) {
   const app = toolkitApp<SyncView>(
+    context,
     {
       app: "settings-sync",
       title: "Sync",

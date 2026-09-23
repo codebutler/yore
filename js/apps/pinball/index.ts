@@ -5,20 +5,22 @@
 // subtree owned by the DOM-free pinball-window.ts driver. Mirrors the Tux Racer
 // toolkit port. The window is fixed-size (noResize/noMaximize).
 
-import { toolkitApp } from "../../gui-app.ts";
+import type { AppFactoryContext } from "../../app-registry-types.ts";
+import { toolkitApp } from "../../toolkit-app.ts";
 import { buildPinballView, type PinballView } from "./view.ts";
 import { createPinballDriver, type PinballDriver } from "./pinball-window.ts";
 
 const PF_W = 360;
 const PF_H = 600;
 
-export function create() {
+export function create(context: AppFactoryContext) {
   // One singleton window → one driver, held for the app's lifetime and cleared
   // in onQuit (the registry releases the create() instance then). Stopping the
   // driver cancels the rAF loop + drops the document keyup listener.
   let driver: PinballDriver | null = null;
 
   return toolkitApp<PinballView>(
+    context,
     {
       app: "pinball",
       title: "Pinball",

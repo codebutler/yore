@@ -9,10 +9,12 @@ import {
   EXPECTED_STATIC_APPS,
   buildInventory,
   compareFrozenInventory,
+  sha256,
 } from "./native-desktop-inventory-core.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const artifactPath = join(root, "docs/native-desktop-inventory.json");
+const reviewPath = join(root, "docs/native-desktop-inventory-review.json");
 const args = new Set(process.argv.slice(2));
 if ([...args].some((arg) => arg !== "--write"))
   throw new Error("Usage: bun scripts/renderer/check-native-desktop-inventory.mjs [--write]");
@@ -112,10 +114,34 @@ try {
       paths: currentProvider.paths,
       sourceRevision: BASELINE,
     });
-    const errors = compareFrozenInventory(frozen, current);
+    if (!existsSync(reviewPath))
+      throw new Error("docs/native-desktop-inventory-review.json is missing");
+    const reviewLedger = JSON.parse(readFileSync(reviewPath, "utf8"));
+    const reviewedSourcePaths = new Set(
+      (reviewLedger.reviews ?? []).flatMap((review) =>
+        (review.apps ?? [])
+          .map((app) => app.source?.path)
+          .filter((path) => typeof path === "string"),
+      ),
+    );
+    const baselineSourceHashes = new Map(
+      [...reviewedSourcePaths].map((path) => [path, sha256(baseline.read(path))]),
+    );
+    const currentSourceHashes = new Map(
+      [...reviewedSourcePaths].map((path) => [path, sha256(currentProvider.read(path))]),
+    );
+    const errors = compareFrozenInventory(generated, current, {
+      reviewLedger,
+      baselineSourceHashes,
+      currentSourceHashes,
+    });
     if (errors.length) throw new Error(`native desktop inventory drift:\n- ${errors.join("\n- ")}`);
+    const reviewedApps = (reviewLedger.reviews ?? []).reduce(
+      (count, review) => count + (review.apps?.length ?? 0),
+      0,
+    );
     console.log(
-      `Native desktop inventory OK: ${frozen.apps.length} frozen apps, ${frozen.evidence.length} evidence records, dynamic Wren tracked separately`,
+      `Native desktop inventory OK: ${frozen.apps.length} frozen apps, ${frozen.evidence.length} evidence records, ${reviewedApps} exact reviewed app deltas, dynamic Wren tracked separately`,
     );
   }
 } finally {

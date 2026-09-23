@@ -2,11 +2,13 @@
 // wasm, running in a Worker — see vendor/tamalib/ and tama-worker.ts).
 // Lifecycle-only per gui-apps.md: all UI in view.ts, all state in store.ts.
 
-import { toolkitApp } from "../../gui-app.ts";
+import type { AppFactoryContext } from "../../app-registry-types.ts";
+import { toolkitApp } from "../../toolkit-app.ts";
 import { buildTamaView, type TamaView } from "./view.ts";
 
-export function create() {
+export function create(context: AppFactoryContext) {
   const app = toolkitApp<TamaView>(
+    context,
     {
       app: "tama",
       title: "Tama",

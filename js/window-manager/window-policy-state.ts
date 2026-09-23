@@ -17,11 +17,14 @@ export interface WindowRevert {
 }
 
 export type WindowClosePrompt = () => Promise<boolean>;
+export type WindowCloseAction = (appWindow: Window) => void | Promise<void>;
 
 interface WindowPolicyState {
   history: WindowHistory | null;
   revert: WindowRevert | null;
   closePrompt: WindowClosePrompt | null;
+  closeAction: WindowCloseAction | null;
+  userClosed: boolean;
   documentEdited: boolean;
   applyDocumentDirty: (() => Promise<void>) | null;
 }
@@ -35,6 +38,8 @@ function stateFor(appWindow: Window): WindowPolicyState {
       history: null,
       revert: null,
       closePrompt: null,
+      closeAction: null,
+      userClosed: false,
       documentEdited: false,
       applyDocumentDirty: null,
     };
@@ -65,6 +70,22 @@ export function setWindowClosePrompt(appWindow: Window, prompt: WindowClosePromp
 
 export function getWindowClosePrompt(appWindow: Window): WindowClosePrompt | null {
   return policyByWindow.get(appWindow)?.closePrompt ?? null;
+}
+
+export function setWindowCloseAction(appWindow: Window, action: WindowCloseAction | null): void {
+  stateFor(appWindow).closeAction = action;
+}
+
+export function getWindowCloseAction(appWindow: Window): WindowCloseAction | null {
+  return policyByWindow.get(appWindow)?.closeAction ?? null;
+}
+
+export function setWindowUserClosed(appWindow: Window, userClosed: boolean): void {
+  stateFor(appWindow).userClosed = userClosed;
+}
+
+export function isWindowUserClosed(appWindow: Window): boolean {
+  return policyByWindow.get(appWindow)?.userClosed ?? false;
 }
 
 export function isWindowDocumentEdited(appWindow: Window): boolean {

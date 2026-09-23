@@ -128,7 +128,7 @@ import { hostsEnabled, invalidateHostedDescendant } from "../compositor.ts";
 import { attachDomTooltip, installDomTooltips } from "./dom-tooltips.ts";
 import { paintGlyph } from "./glyph-painter.ts";
 import { ModalHost, modalHostElement } from "./dialog-host.ts";
-import { installDomWindowEffects, registerDomWindowEffectIdentity } from "./dom-window-effects.ts";
+import { registerDomWindowEffectIdentity } from "./dom-window-effects.ts";
 import type {
   CheckControlEffect,
   CheckControlResult,
@@ -149,7 +149,6 @@ import type {
 
 installDomStyles();
 installDomTooltips();
-installDomWindowEffects();
 
 interface Attachment {
   readonly id: WidgetId;

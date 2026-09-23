@@ -2,6 +2,18 @@ import type { Window } from "../sdk/gui/toolkit.ts";
 import type { Dispose } from "../sdk/gui/widget-kernel.ts";
 import type { FileActionSpec } from "./file-handlers.ts";
 import type { ProxyManifest } from "./vnet/proxy/types.ts";
+import type { WindowManifest } from "./window-mount-contract.ts";
+
+/** Finite window lifecycle bound to one exact process record. */
+export interface AppWindowContext {
+  mount(manifest: WindowManifest): Promise<Window>;
+  windows(): readonly Window[];
+  frontmost(): Window | null;
+  show(appWindow: Window): void;
+  hide(appWindow: Window): void;
+  close(appWindow: Window): Promise<boolean>;
+  onBeforeClose(appWindow: Window, callback: () => void): Dispose;
+}
 
 /** Public identity shared by every factory instance in one exact process record.
  * Concrete window and persistence services join this finite contract when the
@@ -9,6 +21,7 @@ import type { ProxyManifest } from "./vnet/proxy/types.ts";
  * installed here. */
 export interface AppFactoryContext {
   readonly appId: string;
+  readonly windows: AppWindowContext;
 }
 
 /** Composition-only ownership for one exact process-record generation. App

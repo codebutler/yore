@@ -1,12 +1,14 @@
 // Disk Usage — lifecycle only (DOM-free): a singleton toolkit window over
 // the analyzer view. The scanner lives in store.ts, the UI in view.ts.
 
-import { toolkitApp } from "../../gui-app.ts";
+import type { AppFactoryContext } from "../../app-registry-types.ts";
+import { toolkitApp } from "../../toolkit-app.ts";
 import { rootNode, scanning } from "./store.ts";
 import { buildUsageView, type UsageView } from "./view.ts";
 
-export function create() {
+export function create(context: AppFactoryContext) {
   return toolkitApp<UsageView>(
+    context,
     {
       app: "usage",
       title: "Disk Usage",

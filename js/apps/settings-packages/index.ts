@@ -2,11 +2,13 @@
 // gate-checked). Singleton; onShow re-resolves package status so the list
 // reflects installs/removals made elsewhere (Filer, the Setup wizard).
 
-import { toolkitApp } from "../../gui-app.ts";
+import type { AppFactoryContext } from "../../app-registry-types.ts";
+import { toolkitApp } from "../../toolkit-app.ts";
 import { buildPackagesView, type PackagesView } from "./view.ts";
 
-export function create() {
+export function create(context: AppFactoryContext) {
   return toolkitApp<PackagesView>(
+    context,
     {
       app: "settings-packages",
       title: "Add/Remove Programs",

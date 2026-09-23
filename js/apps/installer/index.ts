@@ -9,7 +9,8 @@
 //   - finish() shows the Finish page and WAITS for Finish, then closes.
 // Both are awaited by installCore, so the install gates on the user's clicks.
 
-import { toolkitApp } from "../../gui-app.ts";
+import type { AppFactoryContext } from "../../app-registry-types.ts";
+import { toolkitApp } from "../../toolkit-app.ts";
 import { buildInstallerView, type ComponentSpec, type InstallerView } from "./view.ts";
 
 interface BeginOpts {
@@ -18,8 +19,9 @@ interface BeginOpts {
   isUpdate?: boolean;
 }
 
-export function create() {
+export function create(context: AppFactoryContext) {
   const app = toolkitApp<InstallerView>(
+    context,
     {
       app: "installer",
       title: "Setup",

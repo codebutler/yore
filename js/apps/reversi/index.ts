@@ -3,17 +3,19 @@
 // header and the complete 8×8 board are semantic retained widgets. The pure
 // reversi-model.ts rules remain independent. Human plays Black; the AI is White.
 
-import { toolkitApp } from "../../gui-app.ts";
+import type { AppFactoryContext } from "../../app-registry-types.ts";
+import { toolkitApp } from "../../toolkit-app.ts";
 import { buildReversiView, type ReversiView } from "./view.ts";
 import { createReversiDriver, type ReversiDriver } from "./reversi-window.ts";
 
-export function create() {
+export function create(context: AppFactoryContext) {
   // One singleton window → one driver, held for the app's lifetime and cleared
   // in onQuit (the registry releases the create() instance then). Clearing the
   // pending AI timeout there stops it firing against a torn-down window.
   let driver: ReversiDriver | null = null;
 
   return toolkitApp<ReversiView>(
+    context,
     {
       app: "reversi",
       title: "Reversi",

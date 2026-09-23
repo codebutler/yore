@@ -13,12 +13,9 @@
 // entirely through focused platform and semantic-window helpers. The reactive
 // window lives in view.ts/gallery-view.ts/vm-view.ts.
 
-import {
-  toolkitApp,
-  mountToolkitWindow,
-  mountToolkitInstanceWindow,
-  onWindowClose,
-} from "../../gui-app.ts";
+import type { AppFactoryContext } from "../../app-registry-types.ts";
+import { mountToolkitWindow, mountToolkitInstanceWindow, onWindowClose } from "../../gui-app.ts";
+import { toolkitApp } from "../../toolkit-app.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { showWindowGroup, closeWindow } from "../../window-actions.ts";
 import { on as busOn } from "../../bus.ts";
@@ -97,7 +94,7 @@ const DISK_AUTOSAVE_MS = 30_000;
 // round-trips are raced by tab teardown).
 const DISK_AUTOSAVE_DEBOUNCE_MS = 5_000;
 
-export function createMachines() {
+export function createMachines(context: AppFactoryContext) {
   let view: MachinesViewHandle | null = null;
   let catalog: Map<string, Profile> | null = null; // `${backendId}:${profileId}` -> Profile
   const running = new Map<
@@ -1056,6 +1053,7 @@ export function createMachines() {
   }
 
   const app = toolkitApp(
+    context,
     {
       app: "machines",
       title: "Machines",
@@ -1112,6 +1110,6 @@ export function createMachines() {
   return app;
 }
 
-export function create() {
-  return createMachines();
+export function create(context: AppFactoryContext) {
+  return createMachines(context);
 }

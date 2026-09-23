@@ -7,11 +7,12 @@
 // The engine isn't a classic SDL/emscripten glue app, so it doesn't take the
 // shared emulator slot.
 
-import { toolkitApp } from "../../gui-app.ts";
+import type { AppFactoryContext } from "../../app-registry-types.ts";
+import { toolkitApp } from "../../toolkit-app.ts";
 import { buildTuxRacerView } from "./view.ts";
 import { createTuxRacerDriver, type TuxRacerDriver } from "./tuxracer-window.ts";
 
-export function create() {
+export function create(context: AppFactoryContext) {
   // Held in the create() closure (not module-level) so onQuit can tear the
   // engine down even after the registry has dropped the singleton window from
   // appWindows() — toolkitApp's own onQuit iterates appWindows and would miss it,
@@ -19,6 +20,7 @@ export function create() {
   let driver: TuxRacerDriver | null = null;
 
   const app = toolkitApp<{ driver: () => TuxRacerDriver }>(
+    context,
     {
       app: "tuxracer",
       title: "Tux Racer",

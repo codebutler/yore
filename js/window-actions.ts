@@ -28,6 +28,8 @@ import {
 } from "./window-manager/semantic-window.ts";
 import { clearWindowAnimationState, windowAnimationState } from "./window-manager/window-state.ts";
 import { getWindowClosePrompt } from "./window-manager/window-policy-state.ts";
+import { desktopWindows } from "./window-manager/browser-desktop-window-system.ts";
+import type { DesktopWindowCloseOperation } from "./window-manager/desktop-window-system.ts";
 import { windowEffects } from "../sdk/platform/renderer/window-effects.ts";
 import type {
   WindowEffectsHost,
@@ -35,13 +37,14 @@ import type {
 } from "../sdk/platform/renderer/window-effects.ts";
 import type { Window } from "../sdk/gui/toolkit.ts";
 import type { MenuItem } from "../sdk/gui/menu.ts";
+import { TOPIC_BEFORE_CLOSE } from "./window-manager/window-system-events.ts";
 const FADE_MS = 150;
 export const SHOW_HIDE_MS = 500;
 /** A closing window's fade-out (half of SHOW_HIDE_MS — see the compositor's
  *  WINDOW_FADE_OUT_MS and the frame CSS); the frame is removed when it ends. */
 const CLOSE_MS = 250;
 export const TOPIC_BEFORE_MINIMIZE = "yore.window.before-minimize";
-export const TOPIC_BEFORE_CLOSE = "yore.window.before-close";
+export { TOPIC_BEFORE_CLOSE };
 export { TOPIC_WINDOW_CLOSED } from "./window-close-events.ts";
 
 type WindowIdentity = WindowHandle | Window;
@@ -88,32 +91,9 @@ export function showWindowGroup(
   { bringToFront: shouldBringToFront = true } = {},
 ): void {
   const lead = native(value);
-  const members = clusterMembers(lead);
-  const hidden = new Map<WindowHandle, ReturnType<typeof applyFrameStateFor>>();
-  for (const member of members) {
-    if (member.flag("userClosed")) continue;
-    const state = animationState(member);
-    if (state.hideTimer) {
-      state.hideTimer();
-      state.hideTimer = null;
-    }
-    hidden.set(
-      member,
-      applyFrameStateFor(member, { closed: false, visible: false, minimized: false }),
-    );
-  }
-  const shown: WindowHandle[] = [];
-  for (const member of members) {
-    if (!member.flag("userClosed") && hidden.get(member)?.current()) {
-      member.settleVisibility();
-      if (hidden.get(member)?.current()) {
-        applyFrameStateFor(member, { visible: true });
-        shown.push(member);
-      }
-    }
-  }
+  const semanticLead = requiredSemanticWindow(lead);
+  const shown = desktopWindows.show(semanticLead, { bringToFront: shouldBringToFront });
   playRevealEffect(shown);
-  if (shouldBringToFront) bringToFront(lead);
   const group = lead.group();
   if (group) import("./window-manager/cluster.ts").then((module) => module.reflowCluster(group));
 }
@@ -176,38 +156,53 @@ export function hideWindowGroup(
     });
     return;
   }
-  const members = clusterMembers(win);
-  const completed = new Map<WindowHandle, ReturnType<typeof applyFrameStateFor>>();
-  for (const member of members) {
-    const transition = applyFrameStateFor(member, {
-      closed: true,
-      visible: false,
-      active: false,
-    });
-    if (!transition.current()) continue;
-    removeFromActiveStack(member);
-    notifyWindowDeactivated(member);
-    const state = animationState(member);
-    state.hideTimer?.();
-    const memberRegistration = windowRegistration(member);
-    if (!memberRegistration) continue;
-    let cancel = () => {};
-    cancel = memberRegistration.delay(SHOW_HIDE_MS, () => {
-      if (state.hideTimer === cancel) state.hideTimer = null;
-      if (transition.current())
-        completed.set(member, applyFrameStateFor(member, { minimized: true }));
-    });
-    state.hideTimer = cancel;
-  }
-  registration.delay(SHOW_HIDE_MS, () => {
-    if (
-      members.length > 0 &&
-      members.every((member) => completed.get(member)?.current() === true)
-    ) {
-      focusPrevious();
-      if (members.every((member) => completed.get(member)?.current() === true))
-        registration.retainedSettlement();
+  if (!registration.current()) return;
+  desktopWindows.hide(semanticWindow);
+}
+
+function realizeDetachedClose(
+  operation: DesktopWindowCloseOperation,
+  opts: { origin?: WindowEffectRect | null },
+): void {
+  const semanticMembers = [...operation.windows];
+  if (!semanticMembers.length || !operation.current()) return;
+  const members = semanticMembers.map(nativeWindowHandle);
+  const leadRegistration = desktopWindows.registration(semanticMembers[0]);
+  if (!leadRegistration?.current()) return;
+  const host = effects();
+  if (host.hostsEnabled() && !isMobile()) host.dissolve(closeEffect(), members, opts.origin);
+  leadRegistration.delay(CLOSE_MS, () => {
+    if (!operation.current()) return;
+    for (const member of semanticMembers) clearWindowAnimationState(member);
+    if (!operation.current()) return;
+
+    const stops: Array<() => void> = [];
+    let settled = false;
+    const stopWatching = () => {
+      for (const stop of stops.splice(0)) stop();
+    };
+    const settleAfterEveryMount = () => {
+      if (settled) return;
+      if (!operation.settle()) return;
+      settled = true;
+      stopWatching();
+    };
+    for (let index = 0; index < members.length; index++) {
+      const member = members[index];
+      const semantic = semanticMembers[index];
+      stops.push(member.onDisconnect(settleAfterEveryMount));
+      const registration = desktopWindows.registration(semantic);
+      if (registration) stops.push(registration.onTerminal(settleAfterEveryMount));
     }
+    for (const member of members) {
+      if (!operation.current()) {
+        stopWatching();
+        return;
+      }
+      member.remove();
+      settleAfterEveryMount();
+    }
+    settleAfterEveryMount();
   });
 }
 
@@ -216,93 +211,12 @@ export function destroyWindowGroup(
   opts: { origin?: WindowEffectRect | null } = {},
 ): void {
   const win = native(value);
-  // Capture semantic identity before native removal synchronously runs every
-  // disconnect disposer and may retire the private handle mapping.
   const semanticWindow = requiredSemanticWindow(win);
-  const registration = windowRegistration(semanticWindow);
-  if (!registration) return;
-  const settleDetached = registration.detachedSettlement();
   if (win.flag("animating")) return;
   win.takeModalTeardown()?.();
   win.takeSheetTeardown()?.();
-  const members = clusterMembers(win);
-  const registrations = new Map(
-    members.map((member) => [member, windowRegistration(member)] as const),
-  );
-  if ([...registrations.values()].some((memberRegistration) => !memberRegistration)) return;
-  const host = effects();
-  if (host.hostsEnabled() && !isMobile()) host.dissolve(closeEffect(), members, opts.origin);
-  const expected = new Map<WindowHandle, ReturnType<typeof applyFrameStateFor>>();
-  for (const member of members) {
-    const transition = applyFrameStateFor(member, {
-      closed: true,
-      visible: false,
-      active: false,
-    });
-    expected.set(member, transition);
-    if (!transition.current()) continue;
-    removeFromActiveStack(member);
-    notifyWindowDeactivated(member);
-  }
-  registration.delay(CLOSE_MS, () => {
-    if (
-      members.length === 0 ||
-      members.some(
-        (member) =>
-          !expected.get(member)?.current() || registrations.get(member)?.current() !== true,
-      )
-    )
-      return;
-    for (const member of members) {
-      clearWindowAnimationState(requiredSemanticWindow(member));
-    }
-    if (
-      members.some(
-        (member) =>
-          !expected.get(member)?.current() || registrations.get(member)?.current() !== true,
-      )
-    )
-      return;
-
-    const removed = new Set<WindowHandle>();
-    const stops: Array<() => void> = [];
-    let settled = false;
-    const stopWatching = () => {
-      for (const stop of stops.splice(0)) stop();
-    };
-    const settleAfterEveryMount = () => {
-      if (settled || removed.size !== members.length) return;
-      if (members.some((member) => member.isConnected())) return;
-      if (members.some((member) => registrations.get(member)!.window.lifecycle !== "disposed"))
-        return;
-      if (members.some((member) => registrations.get(member)?.current() === true)) return;
-      settled = true;
-      stopWatching();
-      focusPrevious();
-      settleDetached();
-    };
-    for (const member of members) {
-      stops.push(member.onDisconnect(settleAfterEveryMount));
-      stops.push(registrations.get(member)!.onTerminal(settleAfterEveryMount));
-    }
-    for (let index = 0; index < members.length; index++) {
-      const member = members[index];
-      const remaining = members.slice(index);
-      if (
-        remaining.some(
-          (candidate) =>
-            !expected.get(candidate)?.current() || registrations.get(candidate)?.current() !== true,
-        )
-      ) {
-        stopWatching();
-        return;
-      }
-      member.remove();
-      removed.add(member);
-      settleAfterEveryMount();
-    }
-    settleAfterEveryMount();
-  });
+  const operation = desktopWindows.prepareDetach(semanticWindow);
+  if (operation) realizeDetachedClose(operation, opts);
 }
 
 /**
@@ -315,64 +229,50 @@ export function closeWindow(
 ): Promise<boolean> {
   const win = native(value);
   if (win.flag("animating")) return Promise.resolve(false);
-  const subordinate = win.group() !== null && !win.clusterLead();
-  const finish = () => {
-    busEmit(TOPIC_BEFORE_CLOSE, win);
+  const finish = async () => {
+    // Special browser-only surfaces still own a native dismissal action.
+    // Normal application windows store this policy on their semantic Window.
     const action = win.closeAction();
-    if (typeof action === "function") action(win);
-    else if (subordinate) hideSingleWindow(win);
-    else destroyWindowGroup(win, { origin: opts.origin });
+    if (typeof action === "function") {
+      const authorization = await desktopWindows.authorizeClose(requiredSemanticWindow(win));
+      if (!authorization?.current()) return false;
+      await action(win);
+      return true;
+    }
+    const decision = await desktopWindows.prepareClose(requiredSemanticWindow(win));
+    if (!decision) return false;
+    if (decision.kind === "detach") realizeDetachedClose(decision.operation, opts);
+    return true;
   };
-  const prompt = getWindowClosePrompt(requiredSemanticWindow(win));
-  if (prompt) return prompt().then((ok) => (ok ? (finish(), true) : false));
-  if (clusterHasDirty(win)) {
-    return confirmDiscardChanges(win).then((ok) => (ok ? (finish(), true) : false));
+  // A semantic prompt supersedes the generic native dirty prompt, matching
+  // the existing policy order. DesktopWindowSystem executes that prompt and
+  // owns its exact-registration cancellation.
+  if (!getWindowClosePrompt(requiredSemanticWindow(win)) && clusterHasDirty(win)) {
+    return confirmDiscardChanges(win).then((ok) => (ok ? finish() : false));
   }
-  finish();
-  return Promise.resolve(true);
+  return finish();
 }
 
 export function hideSingleWindow(value: WindowIdentity): void {
   const win = native(value);
-  const registration = windowRegistration(win);
-  if (!registration) return;
-  const state = animationState(win);
+  if (!desktopWindows.hideMember(requiredSemanticWindow(win), FADE_MS)) return;
   win.setFlags({ userClosed: true });
-  const transition = applyFrameStateFor(win, { closed: true, visible: false, active: false });
-  if (!transition.current()) return;
-  state.hideTimer?.();
-  removeFromActiveStack(win);
-  notifyWindowDeactivated(win);
-  let cancel = () => {};
-  cancel = registration.delay(FADE_MS, () => {
-    if (state.hideTimer === cancel) state.hideTimer = null;
-    if (transition.current()) applyFrameStateFor(win, { minimized: true });
-  });
-  state.hideTimer = cancel;
   const group = win.group();
   if (group) saveClusterOpenState(group);
 }
 
 export function showSingleWindow(value: WindowIdentity): void {
   const win = native(value);
-  const state = animationState(win);
-  if (state.hideTimer) state.hideTimer();
+  if (!desktopWindows.showMember(requiredSemanticWindow(win))) return;
   win.setFlags({ userClosed: false });
-  const hidden = applyFrameStateFor(win, { closed: false, visible: false, minimized: false });
-  if (!hidden.current()) return;
-  win.settleVisibility();
-  if (!hidden.current()) return;
-  const revealed = applyFrameStateFor(win, { visible: true });
-  if (!revealed.current()) return;
   playRevealEffect([win]);
-  const raised = bringToFront(win);
-  if (!raised?.current()) return;
   const group = win.group();
   if (group) {
     saveClusterOpenState(group);
     if (win.flag("detached"))
       import("./window-manager/cluster.ts").then((module) => {
-        if (raised.current() && win.group() === group) module.reflowCluster(group);
+        if (windowRegistration(win)?.current() && win.group() === group)
+          module.reflowCluster(group);
       });
   }
 }

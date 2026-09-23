@@ -2,11 +2,13 @@ import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { on } from "./bus.ts";
 import { windowHandle } from "../sdk/platform/window.ts";
 import {
+  closeWindow,
   hideWindowGroup,
   destroyWindowGroup,
   minimizeWindow,
   showWindowGroup,
   showSingleWindow,
+  TOPIC_BEFORE_CLOSE,
   TOPIC_WINDOW_CLOSED,
 } from "./window-actions.ts";
 import {
@@ -19,6 +21,10 @@ import type { WindowClosedSettlement } from "./window-close-events.ts";
 import { recordingEnvironment } from "../sdk/gui/test-environment.ts";
 import { installDesktopEnvironment } from "./ui-environment.ts";
 import { listWindowHandles, registerWindow, unregisterWindow } from "./window-manager/index.ts";
+import {
+  clearWindowPolicyState,
+  setWindowClosePrompt,
+} from "./window-manager/window-policy-state.ts";
 
 let host: ReturnType<typeof recordingEnvironment>;
 let uninstallEnvironment = () => {};
@@ -211,6 +217,49 @@ test("showSingleWindow stops when activation disposes its exact registration", (
 
   expect(() => showSingleWindow(frame)).not.toThrow();
   expect(listWindowHandles()).not.toContain(frame);
+});
+
+test("browser close publishes its native compatibility event only after the shared prompt accepts", async () => {
+  const frame = semanticFrame(windowHandle(fakeDirtyWindow()));
+  const semantic = semanticWindowForHandle(frame)!;
+  const closing: unknown[] = [];
+  const stop = on(TOPIC_BEFORE_CLOSE, (value) => closing.push(value));
+  try {
+    setWindowClosePrompt(semantic, async () => false);
+    expect(await closeWindow(frame)).toBe(false);
+    expect(closing).toEqual([]);
+    expect(frame.isConnected()).toBe(true);
+
+    setWindowClosePrompt(semantic, async () => true);
+    expect(await closeWindow(frame)).toBe(true);
+    expect(closing).toEqual([frame]);
+    expect(frame.isConnected()).toBe(true);
+  } finally {
+    clearWindowPolicyState(semantic);
+    stop();
+  }
+});
+
+test("an accepted native dismissal action reuses low-level detach without prompting or publishing twice", async () => {
+  const frame = semanticFrame(windowHandle(fakeDirtyWindow()));
+  const semantic = semanticWindowForHandle(frame)!;
+  let prompts = 0;
+  const closing: unknown[] = [];
+  const stop = on(TOPIC_BEFORE_CLOSE, (value) => closing.push(value));
+  try {
+    setWindowClosePrompt(semantic, async () => {
+      prompts++;
+      return true;
+    });
+    frame.setCloseAction(() => destroyWindowGroup(frame));
+
+    expect(await closeWindow(frame)).toBe(true);
+    expect(prompts).toBe(1);
+    expect(closing).toEqual([frame]);
+  } finally {
+    clearWindowPolicyState(semantic);
+    stop();
+  }
 });
 
 test("a reopened window suppresses the old hide completion while a current hide completes", async () => {

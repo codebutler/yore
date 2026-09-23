@@ -14,17 +14,19 @@
 // at the top of show(), before any await, so two near-simultaneous launches
 // can't both boot an engine.
 
-import { toolkitApp } from "../../gui-app.ts";
+import type { AppFactoryContext } from "../../app-registry-types.ts";
+import { toolkitApp } from "../../toolkit-app.ts";
 import { alertDialog } from "../../dialog.ts";
 import { acquireSlot, EngineBusyError } from "../../emscripten-slot.ts";
 import { buildClassicubeView, type ClassicubeView } from "./view.ts";
 import { createClassicubeDriver, type ClassicubeDriver } from "./engine.ts";
 
-export function create() {
+export function create(context: AppFactoryContext) {
   let view: ClassicubeView | null = null;
   let driver: ClassicubeDriver | null = null;
 
   const app = toolkitApp<ClassicubeView>(
+    context,
     {
       app: "classicube",
       title: "ClassiCube",

@@ -4,11 +4,13 @@
 // panel, not a short-lived dialog, so the compact 14px bar read as wrong.
 // onShow re-reads vnet config/status so reopening reflects live state.
 
-import { toolkitApp } from "../../gui-app.ts";
+import type { AppFactoryContext } from "../../app-registry-types.ts";
+import { toolkitApp } from "../../toolkit-app.ts";
 import { buildNetworkView, type NetworkView } from "./view.ts";
 
-export function create() {
+export function create(context: AppFactoryContext) {
   const app = toolkitApp<NetworkView>(
+    context,
     {
       app: "settings-network",
       title: "TCP/IP",

@@ -4,14 +4,16 @@
 // (toolkitApp without `singleton` mounts a new yore-window per show()).
 // Scripting verbs act on the frontmost window via `active()`.
 
-import { toolkitApp } from "../../gui-app.ts";
+import type { AppFactoryContext } from "../../app-registry-types.ts";
+import { toolkitApp } from "../../toolkit-app.ts";
 import { YoreError } from "../../errors.ts";
 import { ensureNetworkForBrowse } from "../../net-web/index.ts";
 import { buildSurfView, type SurfView } from "./view.ts";
 
-export function create() {
+export function create(context: AppFactoryContext) {
   let openWindowImpl: (url?: string | null) => Promise<void> = async () => {};
   const app = toolkitApp<SurfView>(
+    context,
     { app: "surf", title: "Surf", width: 760, height: 520 },
     (window) =>
       buildSurfView(window, {

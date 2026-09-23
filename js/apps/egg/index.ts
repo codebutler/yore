@@ -1,3 +1,4 @@
+import type { AppFactoryContext } from "../../app-registry-types.ts";
 import { desktopEnvironment } from "../../ui-environment.ts";
 // Egg — a virtual pet you raise from an egg, on the sdk/gui toolkit. DOM-free
 // lifecycle (the no-DOM gate): windowing goes through toolkitApp; the whole
@@ -7,7 +8,7 @@ import { desktopEnvironment } from "../../ui-environment.ts";
 // window is open. Tray-resident singleton (noTaskButton + trayId + hideOnClose),
 // the exact shape of Butler's toolkit port.
 
-import { toolkitApp } from "../../gui-app.ts";
+import { toolkitApp } from "../../toolkit-app.ts";
 import { toggleAppVisibility, quitApp } from "../../app-registry.ts";
 import { openContextMenu } from "../../../sdk/gui/menu.ts";
 import * as tray from "../../taskbar/tray.ts";
@@ -18,8 +19,9 @@ import { buildEggView, type EggView } from "./view.ts";
 
 const TRAY_ID = "egg";
 
-export function create() {
+export function create(context: AppFactoryContext) {
   const app = toolkitApp<EggView>(
+    context,
     {
       app: "egg",
       title: "Egg",

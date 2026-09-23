@@ -33,7 +33,7 @@ The hook fires before the first instruction of a new line, on function entry,
 on every loop back-jump, and on a fiber switch. Returning to the rest of a line
 that already fired does not fire it again (Lua's rule), which is what makes
 Step Over and Step Out land on the next line rather than the call's own. The
-hook may `wrenAbortFiber`, which is the seam W3's watchdog needs. Frame and
+hook may `wrenAbortFiber`. Frame and
 variable reads work inside the hook and inside foreign methods.
 
 Local names are recorded per `ObjFn` in `FnDebug.variables`: name, stack slot
@@ -127,10 +127,10 @@ Wren code (no `toString`): numbers like Wren's own, strings quoted and cut at
 
 ## For W3 and F18
 
-- **W3 (watchdog):** arm the hook for every run and count lines or wall clock
-  in `wren_host.c`'s hook (it already polls every 1024 lines); on budget,
-  either stop with a new reason ("not responding: End / Wait") or
-  `wrenAbortFiber`. The hook-on cost above is the budget's price.
+- **W3 (watchdog)** is done, without the line hook: arming it for every run
+  measured +62–107%, so the fork gained a cheaper interrupt hook instead
+  (`docs/wren-watchdog.md`). A debugged run is still ended through it, and a
+  program stopped here is never reported as not responding.
 - **F18 (Wrench debugger):** needs breakpoints that follow edits, Run To
   Cursor (a one-shot breakpoint), Set Next Statement (a new fork API to move
   the innermost frame's ip within its function, only between statements),

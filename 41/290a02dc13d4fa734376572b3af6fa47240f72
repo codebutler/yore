@@ -1,0 +1,47 @@
+sdk/platform/code-editor.ts
+  s_8f6b4017387f28::t_909aa7b7ab8031 20,75-78,190-192
+sdk/platform/renderer/types.ts
+  s_8f6b4017387f28::t_909aa7b7ab8031 1388,1847
+sdk/gui/widgets/code-editor.test.ts
+  s_8f6b4017387f28::t_fcab152a8568c4 139-169
+sdk/gui/widgets/code-editor.ts
+  s_8f6b4017387f28::t_909aa7b7ab8031 24-25,94-106,203-207
+.claude/rules/gui-apps.md
+  s_8f6b4017387f28::t_94193d9a6ebf97 382
+sdk/platform/renderer/code-editor-contract.ts
+  s_8f6b4017387f28::t_909aa7b7ab8031 59-66
+sdk/platform/code-editor-vendor.ts
+  s_8f6b4017387f28::t_19fecd805e8af3 27,586
+  s_8f6b4017387f28::t_431a2487bbcd48 28-29,187-188,222-254,387-417,546-548,562-564,577-585,587-612,691-692,756-780,798-805
+sdk/platform/renderer/dom-renderer.ts
+  s_8f6b4017387f28::t_909aa7b7ab8031 3104-3106
+sdk/gui/widget-kernel.ts
+  s_8f6b4017387f28::t_909aa7b7ab8031 364,692-696
+  s_8f6b4017387f28::t_841fa42d084c1d 697-698
+vendor/codemirror/SOURCE.md
+  s_8f6b4017387f28::t_5943ced53614cd 3
+vendor/codemirror/build.json
+  s_8f6b4017387f28::t_c4af7d97f0e9e1 51-52
+vendor/codemirror/codemirror.d.mts
+  s_8f6b4017387f28::t_648fb88930ae7a 21-22
+vendor/codemirror/codemirror.mjs
+  s_8f6b4017387f28::t_5e3f130339cadd 18,31
+vendor/codemirror/entry.mjs
+  s_8f6b4017387f28::t_386ca567aadd10 36-38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "41290a02dc13d4fa734376572b3af6fa47240f72",
+  "prompts": {},
+  "sessions": {
+    "s_8f6b4017387f28": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f22482e8-c6a5-4e2e-9bab-85aa6befe929",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

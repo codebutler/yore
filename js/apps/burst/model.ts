@@ -842,3 +842,39 @@ export function addStyle(doc: BurstDoc, style: BurstStyle): BurstStyle {
   else doc.styles.push(style);
   return style;
 }
+
+// ── History panel step names ──
+
+const KIND_NAMES: Record<string, string> = {
+  rect: "Rectangle",
+  ellipse: "Ellipse",
+  line: "Line",
+  path: "Path",
+  text: "Text",
+  bitmap: "Image",
+  group: "Group",
+  instance: "Symbol",
+};
+
+/** An object's name in a history step: its own name, else its kind. */
+export function objectStepName(obj: { kind: string; name?: string | null }): string {
+  return obj.name || KIND_NAMES[obj.kind] || "Object";
+}
+
+/** …for a selection: the one object's name, or "3 objects". */
+export function objectsStepName(objs: readonly { kind: string; name?: string | null }[]): string {
+  if (objs.length === 1) return objectStepName(objs[0]!);
+  return `${objs.length} objects`;
+}
+
+const REORDER_NAMES: Record<string, string> = {
+  front: "Bring to Front",
+  back: "Send to Back",
+  up: "Bring Forward",
+  down: "Send Backward",
+};
+
+/** Step name for a z-order change (`reorder`'s `where`). */
+export function reorderStepName(where: string): string {
+  return REORDER_NAMES[where] ?? "Reorder";
+}

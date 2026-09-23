@@ -51,6 +51,29 @@ realization remains renderer-owned.
   timers, and resources. Do not subscribe to native events or inspect the
   frame.
 
+## History panel
+
+Every document window with a labeled history gets the shared History panel —
+Steps (the undo history; click or arrow to jump, undone steps dimmed until a
+new edit truncates them) over Saved versions (the VFS history, previewed, with
+Restore). The app's whole job is to install a history whose steps carry names:
+`createHistory()`'s `record(label)` / `commit(label)` / `labelNext(label)`, or
+`editorHistory()` over an editor's own stack, via `setWindowHistory`.
+
+- The titlebar menu's **History** item appears for any history with
+  `timeline()`. Apps with a toolbar add one `clock` button calling
+  `showDocumentHistory(win)`; apps with dock panels host it as a dock panel and
+  register `setDocumentHistoryHost`. Never build a second history UI.
+- The floating panel is a D2 tool window owned by the document window: above
+  it, hidden while it is minimized/hidden, destroyed with it, moved with it.
+- Restore (panel) and Revert to ▸ (menu) are the same path and record ONE
+  undoable "Restore <time>" step before `_revert.apply()` — so `apply` must not
+  record a step or `clear()` the history.
+- History is read-only while collaboration disables it (`enabled()` false):
+  steps stay visible, inert, with a notice; Restore follows `_revert.enabled`.
+- Full contract and the Wrench adoption steps: `.claude/rules/gui-apps.md`
+  § "Document history".
+
 ## Editor bodies
 
 Choose the domain widget matching the document:

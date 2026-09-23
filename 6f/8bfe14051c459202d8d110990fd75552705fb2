@@ -1,0 +1,26 @@
+js/wren/language/service.ts
+  s_5da00582324b6e::t_5d3935758d686d 162-182,184,187-197,199,203-206,241-242,259,694-715,725-728,913,915-918,923,928-929,932,938-939
+blog/2026-09-23-one-resolver-for-wren.md
+  s_5da00582324b6e::t_980514f51863db 2,10-12,65-67
+  s_5da00582324b6e::t_f3089d3d438d89 47-50,164-165,169-170,193-216,240-242
+js/apps/wrench/language-provider.ts
+  s_5da00582324b6e::t_1084b47b244019 111-120,143,154
+js/apps/wrench/language-provider.test.ts
+  s_5da00582324b6e::t_b8e4b772192272 333-355
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "6f8bfe14051c459202d8d110990fd75552705fb2",
+  "prompts": {},
+  "sessions": {
+    "s_5da00582324b6e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ced13643-58e6-4911-b5a1-6eff1b66734b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

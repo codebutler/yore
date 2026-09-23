@@ -68,6 +68,62 @@ function fixture(
   };
 }
 
+function multiFixture(roots: readonly Column[], width = 160, height = 120) {
+  const surface = kit.MakeSurface(width, height)!;
+  const text = new SkiaText(kit, {});
+  const renderer = new SkiaWidgetRenderer();
+  const target = {
+    kit,
+    surface,
+    text,
+    palette: themePalette("light"),
+    scale: 1,
+    environment: {
+      typography: { family: "ui" as const, size: 14 },
+      metrics: {
+        viewportWidth: width,
+        viewportHeight: height,
+        containingWidth: width,
+        containingHeight: height,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+    },
+  };
+  const mounts = new Set<{ dispose(): void }>();
+  const mount = (root: Column) => {
+    root.w(width).h(height);
+    const mounted = root.mount(renderer, target);
+    mounts.add(mounted);
+    let live = true;
+    return {
+      tree: renderer.tree(root.id),
+      dispose() {
+        if (!live) return;
+        live = false;
+        mounts.delete(mounted);
+        mounted.dispose();
+      },
+    };
+  };
+  const mounted = roots.map(mount);
+  let disposed = false;
+  return {
+    renderer,
+    mounted,
+    mount,
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      for (const current of Array.from(mounts)) current.dispose();
+      mounts.clear();
+      text.dispose();
+      surface.dispose();
+    },
+  };
+}
+
 const spaceDown = {
   kind: "down",
   key: " ",
@@ -686,5 +742,238 @@ test("session cancellation continues after callback failures and is safe after d
     expect(() => host.renderer.cancelHostInput(host.tree, { type: "session" })).not.toThrow();
   } finally {
     if (!host.tree.stopped) host.dispose();
+  }
+});
+
+test("batch session cancellation preserves pointer, focus, and key reacquired in a later root", () => {
+  const trigger = new Button("Trigger").w(80).h(20);
+  const target = new Button("Target").w(80).h(20);
+  const firstRoot = new Column().child(trigger);
+  const secondRoot = new Column().child(target);
+  const host = multiFixture([firstRoot, secondRoot]);
+  const [first, second] = host.mounted;
+  let originalPointer: unknown;
+  let originalKey: unknown;
+  trigger.onPointerEvent((event) => {
+    if (event.phase !== "cancel") return;
+    host.renderer.pointer(second!.tree, {
+      type: "up",
+      x: 5,
+      y: 5,
+      pointerId: 72,
+      button: 0,
+      buttons: 0,
+    });
+    host.renderer.pointer(second!.tree, {
+      type: "down",
+      x: 5,
+      y: 5,
+      pointerId: 72,
+      button: 0,
+      buttons: 1,
+    });
+    host.renderer.keySample(second!.tree, { ...spaceDown, kind: "up" });
+    target.focus();
+    host.renderer.keySample(second!.tree, spaceDown);
+  });
+  try {
+    target.focus();
+    host.renderer.pointer(first!.tree, {
+      type: "down",
+      x: 5,
+      y: 5,
+      pointerId: 71,
+      button: 0,
+      buttons: 1,
+    });
+    host.renderer.pointer(second!.tree, {
+      type: "down",
+      x: 5,
+      y: 5,
+      pointerId: 72,
+      button: 0,
+      buttons: 1,
+    });
+    host.renderer.keySample(second!.tree, spaceDown);
+    originalPointer = second!.tree.pointerLifetimes.get(72);
+    originalKey = second!.tree.inputs.heldKeyOperations(target.id)[0]?.operation;
+
+    host.renderer.cancelHostInputSession([first!.tree, second!.tree]);
+
+    expect(first!.tree.pointerLifetimes.size).toBe(0);
+    expect(second!.tree.pointerLifetimes.get(72)).not.toBe(originalPointer);
+    expect(second!.tree.pointerSamples.get(72)).toMatchObject({ type: "down", x: 5, y: 5 });
+    expect(second!.tree.focus).toBe(target.id);
+    expect(second!.tree.keyPressed).toBe(target.id);
+    const currentKey = second!.tree.inputs.heldKeyOperations(target.id);
+    expect(currentKey).toHaveLength(1);
+    expect(currentKey[0]!.operation).not.toBe(originalKey);
+  } finally {
+    host.dispose();
+  }
+});
+
+test("batch session cancellation preserves a later primary arm and capture in an existing chord", () => {
+  const trigger = new Button("Trigger").w(80).h(20);
+  const target = new Button("Target").w(80).h(20);
+  const host = multiFixture([new Column().child(trigger), new Column().child(target)]);
+  const [first, second] = host.mounted;
+  target.onPointerEvent((event) => {
+    if (event.phase === "down" && event.button === 0) target.capturePointer(event.pointerId);
+  });
+  trigger.onPointerEvent((event) => {
+    if (event.phase !== "cancel") return;
+    host.renderer.pointer(second!.tree, {
+      type: "down",
+      x: 5,
+      y: 5,
+      pointerId: 77,
+      button: 0,
+      buttons: 3,
+    });
+  });
+  try {
+    host.renderer.pointer(first!.tree, {
+      type: "down",
+      x: 5,
+      y: 5,
+      pointerId: 76,
+      button: 0,
+      buttons: 1,
+    });
+    host.renderer.pointer(second!.tree, {
+      type: "down",
+      x: 5,
+      y: 5,
+      pointerId: 77,
+      button: 2,
+      buttons: 2,
+    });
+    const chordLifetime = second!.tree.pointerLifetimes.get(77);
+    const chordSample = second!.tree.pointerSamples.get(77);
+    expect(second!.tree.buttonPointerOperations.has(77)).toBe(false);
+    expect(second!.tree.captures.has(77)).toBe(false);
+
+    host.renderer.cancelHostInputSession([first!.tree, second!.tree]);
+
+    expect(second!.tree.pointerLifetimes.get(77)).toBe(chordLifetime);
+    expect(second!.tree.pointerLifetimes.get(77)?.retiring).toBe(false);
+    expect(second!.tree.buttonPointerOperations.get(77)?.id).toBe(target.id);
+    expect(second!.tree.captures.get(77)?.id).toBe(target.id);
+    expect(second!.tree.pointerSamples.get(77)).not.toBe(chordSample);
+    expect(second!.tree.pointerSamples.get(77)).toMatchObject({
+      type: "down",
+      button: 0,
+      buttons: 3,
+    });
+
+    host.renderer.cancelHostInput(second!.tree, { type: "pointer", pointerId: 77 });
+    expect(second!.tree.pointerLifetimes.has(77)).toBe(false);
+    expect(second!.tree.buttonPointerOperations.has(77)).toBe(false);
+    expect(second!.tree.captures.has(77)).toBe(false);
+  } finally {
+    host.dispose();
+  }
+});
+
+test("batch session cancellation ignores a later root removed and replaced by an earlier callback", () => {
+  const trigger = new Button("Trigger").w(80).h(20);
+  const secondRoot = new Column().child(new Button("Second").w(80).h(20));
+  const replacementRoot = new Column().child(new Button("Replacement").w(80).h(20));
+  const host = multiFixture([new Column().child(trigger), secondRoot]);
+  const [first, oldSecond] = host.mounted;
+  let replacement: ReturnType<typeof host.mount> | null = null;
+  trigger.onPointerEvent((event) => {
+    if (event.phase !== "cancel") return;
+    oldSecond!.dispose();
+    replacement = host.mount(replacementRoot);
+    host.renderer.pointer(replacement.tree, {
+      type: "down",
+      x: 5,
+      y: 5,
+      pointerId: 82,
+      button: 0,
+      buttons: 1,
+    });
+  });
+  try {
+    host.renderer.pointer(first!.tree, {
+      type: "down",
+      x: 5,
+      y: 5,
+      pointerId: 81,
+      button: 0,
+      buttons: 1,
+    });
+    host.renderer.pointer(oldSecond!.tree, {
+      type: "down",
+      x: 5,
+      y: 5,
+      pointerId: 82,
+      button: 0,
+      buttons: 1,
+    });
+
+    host.renderer.cancelHostInputSession([first!.tree, oldSecond!.tree]);
+
+    expect(oldSecond!.tree.stopped).toBe(true);
+    expect(replacement).not.toBeNull();
+    expect(replacement!.tree).not.toBe(oldSecond!.tree);
+    expect(replacement!.tree.pointerLifetimes.has(82)).toBe(true);
+    expect(() =>
+      host.renderer.cancelHostInputSession([oldSecond!.tree, oldSecond!.tree]),
+    ).not.toThrow();
+    expect(replacement!.tree.pointerLifetimes.has(82)).toBe(true);
+  } finally {
+    host.dispose();
+  }
+});
+
+test("batch session cancellation deduplicates roots and continues through callback failures", () => {
+  const controls = ["first", "second", "third"].map((label) => new Button(label).w(80).h(20));
+  const hosts = controls.map((control) => new Column().child(control));
+  const host = multiFixture(hosts);
+  const cancels = [0, 0, 0];
+  controls.forEach((control, index) =>
+    control.onPointerEvent((event) => {
+      if (event.phase !== "cancel") return;
+      cancels[index]!++;
+      if (index < 2)
+        throw new Error(`${index === 0 ? "first" : "second"} root cancellation failed`);
+    }),
+  );
+  try {
+    host.mounted.forEach(({ tree }, index) =>
+      host.renderer.pointer(tree, {
+        type: "down",
+        x: 5,
+        y: 5,
+        pointerId: 90 + index,
+        button: 0,
+        buttons: 1,
+      }),
+    );
+    const [first, second, third] = host.mounted.map(({ tree }) => tree);
+
+    let failure: unknown;
+    try {
+      host.renderer.cancelHostInputSession([first!, first!, second!, third!, second!]);
+    } catch (error) {
+      failure = error;
+    }
+    expect(failure).toBeInstanceOf(AggregateError);
+    expect((failure as AggregateError).errors.map(String)).toEqual([
+      "Error: first root cancellation failed",
+      "Error: second root cancellation failed",
+    ]);
+    expect(cancels).toEqual([1, 1, 1]);
+    expect(host.mounted.map(({ tree }) => tree.pointerLifetimes.size)).toEqual([0, 0, 0]);
+
+    expect(() =>
+      host.renderer.cancelHostInputSession([third!, second!, first!, third!]),
+    ).not.toThrow();
+    expect(cancels).toEqual([1, 1, 1]);
+  } finally {
+    host.dispose();
   }
 });

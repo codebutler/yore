@@ -547,6 +547,34 @@ test("edit, z-order and Format toolbars; arrows nudge; the Format menu mirrors t
   s.view.dispose();
 });
 
+test("document undo follows the Code tab instead of the form history", () => {
+  const s = setup();
+  s.store.armCreate("button");
+  s.pointer("down", 20, 30);
+  s.pointer("up", 20, 30);
+  expect(s.store.doc.get().controls).toHaveLength(1);
+  expect(s.view.history.canUndo()).toBe(true);
+  s.view.history.undo();
+  expect(s.store.doc.get().controls).toHaveLength(0);
+  s.view.history.redo();
+  expect(s.store.doc.get().controls).toHaveLength(1);
+
+  s.key("F7");
+  s.renderer.commandResults.push({
+    type: "code-editor",
+    result: { type: "boolean", value: true },
+  });
+  expect(s.view.history.canUndo()).toBe(true);
+  s.view.history.undo();
+  expect(s.store.doc.get().controls).toHaveLength(1);
+  expect(
+    s.renderer.commands.some(
+      (command) => command.type === "code-editor" && command.action.type === "undo",
+    ),
+  ).toBe(true);
+  s.view.dispose();
+});
+
 test("Run, End and Restart lead the first toolbar; a live Run locks the designer", () => {
   const s = setup();
   const buttons = descendants(s.view.root).filter((n) => n.kind === "button");

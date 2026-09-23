@@ -44,6 +44,12 @@ export const listbox: ControlType = {
         current.set(id);
         fire?.("Click", { listIndex: Number(id) });
       },
+      // Same press as Click when clickCount > 1, so a Click that rewrites
+      // ListIndex cannot drop the DblClick the dropdown advertises.
+      onDblClick: (id) => {
+        if (mode !== "run") return;
+        fire?.("DblClick", { listIndex: Number(id) });
+      },
     })
       .fill()
       .scrollY()

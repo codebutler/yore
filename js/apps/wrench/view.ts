@@ -112,6 +112,14 @@ export interface WrenchViewHandle {
   setDiagnostics(list: readonly CodeEditorDiagnostic[]): void;
   /** Show Code: the Code tab at a line. */
   showCode(line: number): void;
+  /** Undo for the titlebar document menu. The Code tab uses the editor's
+   *  history; the designer uses the model's. */
+  history: {
+    canUndo(): boolean;
+    canRedo(): boolean;
+    undo(): void;
+    redo(): void;
+  };
   /** The Format submenu — shared by the designer's right-click menu and the
    *  titlebar document menu. */
   formatMenuItems(): MenuItem[];
@@ -156,10 +164,13 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
   cx.action("select-all", () => store.selectAll());
   cx.action("pointer", () => store.pointerTool());
   // Focus decides which undo a command drives: in the Code tab, the code
-  // editor's own history; in the designer, the model's.
+  // editor's own history; in the designer, the model's. The document menu
+  // reads the same object (wired in index.ts); it must not call the model
+  // history directly or a Code-tab Undo rewinds a hidden design change.
   const codeActive = () => activeTab.get() === "code";
-  cx.action("undo", () => (codeActive() ? code.undo() : void store.history.undo()));
-  cx.action("redo", () => (codeActive() ? code.redo() : void store.history.redo()));
+  let history!: WrenchViewHandle["history"];
+  cx.action("undo", () => history.undo());
+  cx.action("redo", () => history.redo());
   cx.action("cut", () => void store.cut());
   cx.action("copy", () => void store.copy());
   cx.action("paste", () => void store.paste());
@@ -468,6 +479,12 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     codeOpen.set(true);
     activeTab.set("code");
   }
+  history = {
+    canUndo: () => (codeActive() ? code.canUndo() : store.history.canUndo()),
+    canRedo: () => (codeActive() ? code.canRedo() : store.history.canRedo()),
+    undo: () => (codeActive() ? code.undo() : void store.history.undo()),
+    redo: () => (codeActive() ? code.redo() : void store.history.redo()),
+  };
   const tabs = new DocumentTabs()
     .grow()
     .minH(0)
@@ -752,6 +769,7 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     showCode(line: number) {
       code.reveal({ line, col: 1 });
     },
+    history,
   };
 }
 

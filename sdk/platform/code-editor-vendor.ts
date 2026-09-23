@@ -1259,8 +1259,7 @@ export function createCodeEditor({
       view.dispatch({ effects: roCompartment.reconfigure(EditorState.readOnly.of(ro)) }),
     setLineNumbers: (on: boolean) =>
       view.dispatch({ effects: gutterCompartment.reconfigure(gutter(on)) }),
-    setWrap: (on: boolean) =>
-      view.dispatch({ effects: wrapCompartment.reconfigure(wrapping(on)) }),
+    setWrap: (on: boolean) => view.dispatch({ effects: wrapCompartment.reconfigure(wrapping(on)) }),
     setCompletions: (next: CodeEditorCompletionScope | null) => {
       scope = next;
     },

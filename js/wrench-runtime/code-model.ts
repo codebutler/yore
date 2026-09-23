@@ -15,13 +15,7 @@
 // The Wren outline (tokenizer, classes and members, folds and separators)
 // is shared by every editor that shows Wren: js/wren/outline.ts. This file
 // adds what Wrench makes of it — handlers, procedures, the dropdowns.
-import {
-  findClass,
-  memberAt,
-  outline,
-  type Outline,
-  type OutlineMember,
-} from "../wren/outline.ts";
+import { findClass, memberAt, outline, type Outline, type OutlineMember } from "../wren/outline.ts";
 
 export {
   findClass,

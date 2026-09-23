@@ -139,7 +139,8 @@ export function create() {
   function setWordWrap(on: boolean): void {
     wordWrap = on;
     storage.setBool(WORD_WRAP_KEY, on);
-    for (const win of liveTexts()) getWindowInstance(win, textWindowInstanceKey)?.editor.lineWrap(on);
+    for (const win of liveTexts())
+      getWindowInstance(win, textWindowInstanceKey)?.editor.lineWrap(on);
   }
 
   const textDocumentCfg: DocumentCfg = {

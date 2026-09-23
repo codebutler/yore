@@ -43,7 +43,8 @@ the same VM Scribe gives you. So:
   `Dialog.confirm` answers `true`, `Time.now` is `1700000000000`, the
   clipboard holds `copied text`, and `App` knows `calc` (running, one window
   titled `Calc`; its `display` verb answers `42`) and `text`. `VFS.readBlob`
-  and `VFS.writeBin` are not faked, so their pages describe them in prose.
+  and `VFS.writeBin` use an in-memory byte store where
+  `/Home/Pictures/cat.png` holds a 16-byte PNG header.
 
 **Class pages are keyed by signature.** `core/<class>.md` and
 `desktop/<class>.md` start with `# Title` and an intro, then one

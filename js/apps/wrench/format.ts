@@ -198,12 +198,15 @@ function itemsFor(doc: FormDoc, ids: readonly string[]): DesignItem[] {
 }
 
 /** Whether the command can do anything for this selection (toolbar/menu
- *  enablement). Locked controls cannot be arranged; the lock itself always can. */
+ *  enablement). A per-control lock does not count toward the minimum — the
+ *  geometry helpers skip it, so counting it would enable a no-op. The form
+ *  lock blocks every arrangement; the lock command itself always can. */
 export function formatEnabled(doc: FormDoc, ids: readonly string[], id: FormatCommandId): boolean {
   const command = formatCommand(id);
   if (command.group === "lock") return true;
   if (doc.form.locked) return false;
-  return itemsFor(doc, ids).length >= command.minSelection;
+  const editable = itemsFor(doc, ids).filter((item) => item.locked !== true).length;
+  return editable >= command.minSelection;
 }
 
 /** Runs one Format command over the selection (reference first). Returns the

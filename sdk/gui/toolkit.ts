@@ -336,6 +336,8 @@ export type {
   CodeEditorCompletionScope,
   CodeEditorCompletionSymbol,
   CodeEditorDiagnostic,
+  CodeEditorHistory,
+  CodeEditorHistoryStep,
   CodeEditorLanguage,
   CodeEditorSelection,
   DoomBootPolicy,

@@ -414,3 +414,77 @@ export function historyKeydown(
   else history.undo();
   return true;
 }
+
+/** The editor surface `editorHistory` drives — CodeEditor's history API. */
+export interface EditorHistorySource {
+  history(): {
+    readonly undo: readonly { readonly id: number; readonly label: string }[];
+    readonly redo: readonly { readonly id: number; readonly label: string }[];
+  };
+  canUndo(): boolean;
+  canRedo(): boolean;
+  undo(): unknown;
+  redo(): unknown;
+  labelNextEdit(label: string): unknown;
+}
+
+/**
+ * A window history over an editor that keeps its own undo stack (Text's
+ * CodeEditor), in the shape createHistory() returns — so the document menu
+ * and the History panel treat it like any other. The editor names its steps;
+ * the app calls `changed()` from its change funnel so the panel hears edits.
+ */
+export function editorHistory(source: EditorHistorySource, enabled: () => boolean = () => true) {
+  const listeners = new Set<() => void>();
+  const changed = () => {
+    for (const fn of Array.from(listeners)) fn();
+  };
+  const step = (s: { readonly id: number; readonly label: string }) => ({
+    id: s.id,
+    label: s.label,
+  });
+  return {
+    changed,
+    canUndo: () => enabled() && source.canUndo(),
+    canRedo: () => enabled() && source.canRedo(),
+    undo: () => {
+      if (enabled()) source.undo();
+    },
+    redo: () => {
+      if (enabled()) source.redo();
+    },
+    isEnabled: () => enabled(),
+    timeline(): HistoryTimeline {
+      const { undo, redo } = source.history();
+      return {
+        steps: [...undo.map(step), ...redo.map(step)],
+        position: undo.length,
+        enabled: enabled(),
+        reset: null,
+        dropped: 0,
+      };
+    },
+    // The editor has no jump, so walk it: each undo()/redo() is one of its
+    // own events, exactly what the keyboard would do.
+    jumpTo(position: number) {
+      if (!enabled()) return;
+      const { undo, redo } = source.history();
+      const target = Math.max(0, Math.min(position, undo.length + redo.length));
+      for (let i = undo.length; i > target; i--) source.undo();
+      for (let i = undo.length; i < target; i++) source.redo();
+      changed();
+    },
+    subscribe(fn: () => void) {
+      listeners.add(fn);
+      return () => {
+        listeners.delete(fn);
+      };
+    },
+    // The editor records its own steps; a record() here only names the
+    // next one (the whole-document replace a Restore makes).
+    record(label?: HistoryLabel) {
+      const parts = historyLabelParts(label);
+      if (parts && enabled()) source.labelNextEdit(parts.label);
+    },
+  };
+}

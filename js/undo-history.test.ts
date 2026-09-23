@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { test, expect } from "bun:test";
-import { createHistory, historyKeydown } from "./undo-history.ts";
+import { createHistory, editorHistory, historyKeydown } from "./undo-history.ts";
 
 // A trivial string-valued model so the tests exercise the manager, not a
 // particular document shape.
@@ -519,4 +519,50 @@ test("subscribe() hears steps, moves, clears and enabled flips", () => {
   stop();
   h.record();
   expect(heard).toBe(5);
+});
+
+test("editorHistory adapts an editor's own named stack", () => {
+  // A fake editor: two applied events, one undone.
+  let undoSide = [
+    { id: 1, label: "Typing" },
+    { id: 2, label: "Paste" },
+  ];
+  let redoSide = [{ id: 3, label: "Delete" }];
+  const calls = [];
+  const editor = {
+    history: () => ({ undo: undoSide, redo: redoSide }),
+    canUndo: () => undoSide.length > 0,
+    canRedo: () => redoSide.length > 0,
+    undo() {
+      calls.push("undo");
+      redoSide = [undoSide.at(-1), ...redoSide];
+      undoSide = undoSide.slice(0, -1);
+    },
+    redo() {
+      calls.push("redo");
+      undoSide = [...undoSide, redoSide[0]];
+      redoSide = redoSide.slice(1);
+    },
+    labelNextEdit: (label) => calls.push(`label:${label}`),
+  };
+  let sharing = false;
+  const h = editorHistory(editor, () => !sharing);
+  let heard = 0;
+  h.subscribe(() => heard++);
+  const t = h.timeline();
+  expect(t.steps.map((s) => s.label)).toEqual(["Typing", "Paste", "Delete"]);
+  expect(t.position).toBe(2);
+  h.jumpTo(0);
+  expect(calls).toEqual(["undo", "undo"]);
+  expect(h.timeline().position).toBe(0);
+  h.jumpTo(3);
+  expect(h.timeline().position).toBe(3);
+  expect(heard).toBe(2);
+  h.record({ label: "Restore version" });
+  expect(calls.at(-1)).toBe("label:Restore version");
+  sharing = true;
+  expect(h.timeline().enabled).toBe(false);
+  expect(h.canUndo()).toBe(false);
+  h.jumpTo(0);
+  expect(h.timeline().position).toBe(3);
 });

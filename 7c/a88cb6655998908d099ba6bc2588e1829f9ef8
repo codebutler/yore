@@ -1,0 +1,23 @@
+js/apps/burst/view.ts
+  s_df74095891a7ae::t_1f5bf38641fbc0 143-144
+sdk/gui/widgets/tool-palette.ts
+  s_df74095891a7ae::t_9660010797405d 98-99
+.claude/rules/gui-apps.md
+  s_df74095891a7ae::t_34ccfecebe0b68 306-313
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "7ca88cb6655998908d099ba6bc2588e1829f9ef8",
+  "prompts": {},
+  "sessions": {
+    "s_df74095891a7ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a12016b7-d5e5-4498-aa21-3ad6ad01a628",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

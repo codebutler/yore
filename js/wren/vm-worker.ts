@@ -51,10 +51,13 @@ scope.onmessage = ({ data }) => {
             callBin: async (name, arg) => (await call(name, arg)) as Uint8Array,
           },
           data.bootstrap,
-          data.debug && {
-            ...data.debug,
-            report: (pause) => scope.postMessage({ type: "paused", pause }),
-          },
+          data.debug &&
+            data.control && {
+              control: data.control,
+              offset: data.debug.offset,
+              report: (pause) => scope.postMessage({ type: "paused", pause }),
+            },
+          data.watchdog && data.control ? { control: data.control } : undefined,
         );
       } else {
         if (!vm) throw new Error("wren: worker not initialized");

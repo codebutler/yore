@@ -24,7 +24,7 @@ VENDOR_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$VENDOR_DIR"
 
 WREN_REPO="${WREN_REPO:-https://github.com/codebutler/wren.git}"
-WREN_REF="${WREN_REF:-4282ced0292ebde6328907f45ae12af0bfd68313}"
+WREN_REF="${WREN_REF:-85e189cdd97ace9fa7a0c3dfb48591b422e6997a}"
 
 log() { printf '\033[1;36m[build-wren-wasm]\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31m[build-wren-wasm]\033[0m %s\n' "$*" >&2; exit 1; }
@@ -85,7 +85,7 @@ emcc -O2 \
   -sFILESYSTEM=0 \
   -sALLOW_MEMORY_GROWTH=1 \
   -sSTACK_SIZE=1048576 \
-  -sEXPORTED_FUNCTIONS=_wren_vm_new,_wren_vm_interpret,_wren_vm_free,_malloc,_free,$DEBUG_EXPORTS \
+  -sEXPORTED_FUNCTIONS=_wren_vm_new,_wren_vm_interpret,_wren_vm_free,_wren_watchdog_enable,_malloc,_free,$DEBUG_EXPORTS \
   -sEXPORTED_RUNTIME_METHODS=ccall,UTF8ToString,stringToUTF8,stringToNewUTF8,lengthBytesUTF8
 
 [[ -f "$VENDOR_DIR/wren.mjs"  ]] || die "build produced no wren.mjs"
@@ -120,14 +120,15 @@ The embedder shim \`wren_host.c\` IS source — edit it, then rebuild.
 - Builder:  $(emcc --version | head -n1)
 
 Artifacts:
-- wren_host.c  — embedder shim (foreign-function bridge + debugger surface for js/wren/)
+- wren_host.c  — embedder shim (foreign-function bridge + debugger and watchdog surface for js/wren/)
 - wren.mjs     ($(wc -c <"$VENDOR_DIR/wren.mjs"  | tr -d ' ') bytes) — Emscripten ES6 glue
 - wren.wasm    ($(wc -c <"$VENDOR_DIR/wren.wasm" | tr -d ' ') bytes) — VM + shim
 - LICENSE      — Wren (MIT), from the fork
 
 Build flags of note: MODULARIZE + EXPORT_ES6 (default factory \`createWrenModule\`),
 ASYNCIFY (blocking \`answer\`/\`wait\`), FILESYSTEM=0, ALLOW_MEMORY_GROWTH.
-The \`wren_debug_*\` exports drive the fork's line hook (js/wren/debug-engine.ts).
+The \`wren_debug_*\` exports drive the fork's line hook (js/wren/debug-engine.ts);
+\`wren_watchdog_enable\` installs its interrupt hook (js/wren/watchdog.ts).
 
 Reproduce:
 \`\`\`

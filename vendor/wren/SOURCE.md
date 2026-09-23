@@ -3,27 +3,28 @@
 The source of record is the codebutler/wren fork. VM changes go there first
 (see `.claude/rules/wren.md`); never patch the VM here or contact wren-lang/wren.
 
-Built by `vendor/wren/build.sh` on 2026-09-23T01:53:03Z.
+Built by `vendor/wren/build.sh` on 2026-09-23T02:18:18Z.
 
 **Do not hand-edit `wren.mjs` / `wren.wasm` — re-run `vendor/wren/build.sh`.**
 The embedder shim `wren_host.c` IS source — edit it, then rebuild.
 
 - Fork:     https://github.com/codebutler/wren.git
-- Commit:   4282ced0292ebde6328907f45ae12af0bfd68313
-- Ref:      4282ced0292ebde6328907f45ae12af0bfd68313
+- Commit:   85e189cdd97ace9fa7a0c3dfb48591b422e6997a
+- Ref:      85e189cdd97ace9fa7a0c3dfb48591b422e6997a
 - Builder:  emcc (Emscripten gcc/clang-like replacement + linker emulating GNU ld) 6.0.9-git
 
 Artifacts:
-- wren_host.c  — embedder shim (foreign-function bridge + debugger surface for js/wren/)
-- wren.mjs     (19935 bytes) — Emscripten ES6 glue
-- wren.wasm    (301047 bytes) — VM + shim
+- wren_host.c  — embedder shim (foreign-function bridge + debugger and watchdog surface for js/wren/)
+- wren.mjs     (20145 bytes) — Emscripten ES6 glue
+- wren.wasm    (304666 bytes) — VM + shim
 - LICENSE      — Wren (MIT), from the fork
 
 Build flags of note: MODULARIZE + EXPORT_ES6 (default factory `createWrenModule`),
 ASYNCIFY (blocking `answer`/`wait`), FILESYSTEM=0, ALLOW_MEMORY_GROWTH.
-The `wren_debug_*` exports drive the fork's line hook (js/wren/debug-engine.ts).
+The `wren_debug_*` exports drive the fork's line hook (js/wren/debug-engine.ts);
+`wren_watchdog_enable` installs its interrupt hook (js/wren/watchdog.ts).
 
 Reproduce:
 ```
-WREN_REF=4282ced0292ebde6328907f45ae12af0bfd68313 vendor/wren/build.sh
+WREN_REF=85e189cdd97ace9fa7a0c3dfb48591b422e6997a vendor/wren/build.sh
 ```

@@ -1,8 +1,9 @@
-// What the W2 line hook costs a Wren program, measured in wasm (the engine
-// pc actually ships). Compares, in one process:
+// What the W2 line hook and the W3 watchdog cost a Wren program, measured in
+// wasm (the engine pc actually ships). Compares, in one process:
 //
-//   baseline  — a build of the VM from before the hook (pass its glue path)
+//   baseline  — a build of the VM from before the change (pass its glue path)
 //   hook off  — the vendored VM, no hook installed (every normal interpret)
+//   watchdog  — the vendored VM with the watchdog's interrupt hook installed
 //   hook on   — the vendored VM armed for debugging with no breakpoints
 //
 // Build the baseline with the SAME emcc as the vendored VM, or the numbers
@@ -33,6 +34,10 @@ Fib.get(25)`,
   loop: `
 var sum = 0
 for (i in 0...2000000) sum = sum + i`,
+  // The safepoint's worst case: a back-jump every four instructions.
+  tight: `
+var n = 0
+while (n < 3000000) n = n + 1`,
   methods: `
 class Toggle {
   construct new(v) { _v = v }
@@ -60,6 +65,7 @@ globalThis.__wrenHosts = {
   call: async () => "",
   callBin: async () => new Uint8Array(0),
   debugPoll: () => 0,
+  watchdogPoll: () => 0,
   debugPause: () => 1,
 };
 
@@ -68,12 +74,13 @@ async function load(path) {
   return factory();
 }
 
-function time(module, source, arm) {
+function time(module, source, arm, watchdog = false) {
   const id = module.ccall("wren_vm_new", "number", [], []);
   const bytes = module.lengthBytesUTF8(source) + 1;
   const ptr = module._malloc(bytes);
   module.stringToUTF8(source, ptr, bytes);
   try {
+    if (watchdog) module._wren_watchdog_enable(id);
     if (arm) {
       module._wren_debug_enable(id, 0);
       module._wren_debug_arm(id, 1);
@@ -94,6 +101,7 @@ const vendored = await load(new URL("../vendor/wren/wren.mjs", import.meta.url).
 const variants = {
   baseline: (src) => time(baseline, src, false),
   "hook off": (src) => time(vendored, src, false),
+  watchdog: (src) => time(vendored, src, false, true),
   "hook on": (src) => time(vendored, src, true),
 };
 
@@ -110,7 +118,8 @@ for (const [name, source] of Object.entries(PROGRAMS)) {
   const pct = (v) => `${((best[v] / best.baseline - 1) * 100).toFixed(1).padStart(6)}%`;
   console.log(
     `${name.padEnd(8)} baseline ${best.baseline.toFixed(1).padStart(7)} ms` +
-      `  hook off ${best["hook off"].toFixed(1).padStart(7)} ms ${pct("hook off")}` +
-      `  hook on ${best["hook on"].toFixed(1).padStart(7)} ms ${pct("hook on")}`,
+      ["hook off", "watchdog", "hook on"]
+        .map((v) => `  ${v} ${best[v].toFixed(1).padStart(7)} ms ${pct(v)}`)
+        .join(""),
   );
 }

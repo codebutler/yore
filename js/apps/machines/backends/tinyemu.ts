@@ -119,8 +119,7 @@ export const tinyemuBackend: Backend = {
     // Fill the screen host with a retained byte-duplex terminal. The guest
     // already emits CRLF, so xterm's convertEol stays off.
     const terminal = new TerminalSurface({
-      fontFamily: "'VT323', monospace",
-      fontSize: 16,
+      fontSize: 14,
       cursorBlink: true,
       convertEol: false,
       scrollback: 2000,
@@ -130,9 +129,14 @@ export const tinyemuBackend: Backend = {
       .bg(rgb(0, 0, 0))
       .p(4)
       .boxBorder();
+    // The console opens once the monospace face has loaded (its cell grid is
+    // measured from it), so the guest's initial winsize comes from onReady.
+    const ready = new Promise<{ cols: number; rows: number }>((resolve, reject) => {
+      terminal.onReady(resolve).onError((message) => reject(new Error(message)));
+    });
     container.child(terminal);
-    const initialSize = terminal.fit();
     terminal.focusTerminal();
+    const initialSize = await ready;
 
     const worker = new Worker(new URL("./tinyemu-worker.ts", import.meta.url), { type: "module" });
 

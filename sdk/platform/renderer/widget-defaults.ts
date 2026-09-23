@@ -70,7 +70,7 @@ export const TOOL_BUTTON_DEFAULTS = {
     background: { token: "button" },
     foreground: { token: "foreground", opacity: 0.9 },
     typography: {
-      family: "mono",
+      family: "ui",
       align: "center",
       size: 14,
       letterSpacing: 0.04,
@@ -322,7 +322,7 @@ export const TAB_DEFAULTS = {
     outline: "none",
     background: { token: "accent", opacity: 0.04 },
     foreground: { token: "foreground", opacity: 0.65 },
-    typography: { family: "mono", align: "center", size: 14, nowrap: true },
+    typography: { family: "ui", align: "center", size: 14, nowrap: true },
     cursor: "pointer",
     states: {
       hover: { foreground: { token: "foreground", opacity: 0.9 } },
@@ -362,7 +362,7 @@ export const TAB_SUBTLE_DEFAULTS = {
     border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.25 } },
     background: { token: "accent", opacity: 0.03 },
     foreground: { token: "foreground", opacity: 0.6 },
-    typography: { family: "mono", align: "center", size: 13, nowrap: true },
+    typography: { family: "ui", align: "center", size: 13, nowrap: true },
   },
   semanticSelected: {
     ...TAB_DEFAULTS.semanticSelected,

@@ -9,6 +9,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { parseProject, type ProjectDoc } from "../../wrench-runtime/project-model.ts";
 import { startTestRun, type TestRunOptions } from "../../wrench-runtime/test-run.ts";
 import type { FormDoc } from "../../wrench-runtime/form-model.ts";
+import { controlArg, formArg } from "../../wrench-runtime/prelude.ts";
 
 const DIR = new URL("./samples/", import.meta.url);
 
@@ -517,8 +518,8 @@ describe("Drag and Drop", () => {
     for (const name of ["Fruit", "Basket", "Files"])
       expect(byName(name).props.allowDrop).toBe(true);
     const sample = await run(doc);
-    const ref = (name: string) => ({ control_: byName(name).id });
-    const at = (name: string) => (name === "Form" ? { form_: "f_1" } : ref(name));
+    const ref = (name: string) => controlArg(byName(name).id);
+    const at = (name: string) => (name === "Form" ? formArg("f_1") : ref(name));
     const ev = (
       kind: "start" | "over" | "drop" | "end",
       serial: number,

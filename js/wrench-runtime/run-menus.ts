@@ -15,6 +15,8 @@ import type { FormDoc, MenuItemSpec } from "./form-model.ts";
 import { menuChildren, parseShortcut, strokeShortcut, type ShortcutStroke } from "./menu-model.ts";
 import { findClass, handlersFor, type Outline } from "./code-model.ts";
 import { eventObjects } from "./prelude.ts";
+import { implement, type Instance } from "../wren/bindings/define.ts";
+import { Menu } from "./model/menu.ts";
 
 export type RunMenuKey = "text" | "checked" | "enabled" | "visible" | "shortcut" | "tag";
 
@@ -312,4 +314,49 @@ export function menuMethod(item: RunMenu, handlers: ReadonlyMap<string, number>)
   if (!item.name || !item.formId) return null;
   const method = item.handler ?? `${item.name}_Click`;
   return handlers.has(method) ? method : null;
+}
+
+/** Menu items' host instances over one Run's menus — the Menu descriptor's
+ *  implementation (model/menu.ts), for runtime.ts and test-run.ts. One
+ *  instance per item id, kept; `idOf` names an instance the program handed
+ *  back (Menu.add(item), popup). */
+export function menuHosts(menus: RunMenus) {
+  const hosts = new Map<string, Instance<typeof Menu>>();
+  const ids = new WeakMap<object, string>();
+  function idOf(item: unknown): string {
+    const id = ids.get(item as object);
+    if (id === undefined) throw new Error("That menu item is not in the running program.");
+    return id;
+  }
+  function host(id: string): Instance<typeof Menu> {
+    let made = hosts.get(id);
+    if (made) return made;
+    const key = <K extends "text" | "checked" | "enabled" | "visible" | "shortcut">(k: K) => ({
+      get: () => menus.get(id, k) as never,
+      set: (value: unknown) => menus.set(id, k, value),
+    });
+    made = implement(Menu, {
+      props: {
+        text: key("text"),
+        checked: key("checked"),
+        enabled: key("enabled"),
+        visible: key("visible"),
+        shortcut: key("shortcut"),
+        tagText_: { get: () => String(menus.get(id, "tag") ?? "") },
+        items: { get: () => menus.items(id).map(host) },
+      },
+      methods: {
+        add: ({ item, index }) => {
+          menus.add(id, idOf(item), index ?? null);
+          return item;
+        },
+        remove: ({ item }) => menus.remove(id, idOf(item)),
+        clear: () => menus.clear(id),
+      },
+    });
+    hosts.set(id, made);
+    ids.set(made, id);
+    return made;
+  }
+  return { host, idOf };
 }

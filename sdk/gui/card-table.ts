@@ -132,7 +132,7 @@ class PileView extends Box {
         .left(0)
         .flexRow()
         .justify("center")
-        .mono()
+        .uiFont()
         .size(26)
         .color(foregroundColor(0.35))
         .noPointer();

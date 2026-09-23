@@ -2,63 +2,55 @@
 // the toolkit `Button` (the OS-standard face, so design and run paint
 // identically in both themes).
 
-import { Button, buttonColor, foregroundColor } from "../../../sdk/gui/toolkit.ts";
+import { Button as ButtonWidget, buttonColor, foregroundColor } from "../../../sdk/gui/toolkit.ts";
+import { NAME, defineClass, prop } from "../../wren/bindings/define.ts";
+import { t } from "../../wren/bindings/types.ts";
+import { INPUT_EVENTS, VisualControl, made, textProp, wrenchEvent } from "../model/control.ts";
+import { Event } from "../model/events.ts";
 import { appearance } from "./appearance.ts";
 import { controlInstance, pressKey } from "./instance.ts";
 import { paintCaption } from "./mnemonic.ts";
-import {
-  COMMON_PROPS,
-  INPUT_EVENTS,
-  booleanSpec,
-  textSpec,
-  commonDefaults,
-  type ControlType,
-} from "./types.ts";
+import { control } from "./types.ts";
 
-export const button: ControlType = {
+/** One per form: setting it on one button clears it on the others. */
+const oneOnTheForm = (label: string, description: string) =>
+  prop(t.bool, description, { design: { label, default: false, exclusive: true } });
+
+export const Button = defineClass("Button", {
+  description: "A push button: the user clicks it (or presses its access key) to act.",
+  extends: VisualControl,
+  constructors: { new: made("button", "Button") },
+  props: {
+    text: textProp(
+      "Text",
+      "The text displayed on the button. An & before a letter makes it the access key.",
+      { default: NAME },
+    ),
+    default: oneOnTheForm(
+      "Default",
+      "Whether Enter clicks this button at run time (unless another button has the focus). One per form.",
+    ),
+    cancel: oneOnTheForm("Cancel", "Whether Escape clicks this button at run time. One per form."),
+  },
+  events: {
+    Click: wrenchEvent(Event, "The button was clicked (or its key was pressed)."),
+    ...INPUT_EVENTS,
+  },
+});
+
+export const button = control(Button, {
   type: "button",
-  label: "Button",
   icon: "wrench-button",
   namePrefix: "Button",
   defaultSize: { width: 100, height: 30 },
   minSize: { width: 20, height: 20 },
-  props: [
-    ...COMMON_PROPS,
-    textSpec("The text displayed on the button. An & before a letter makes it the access key."),
-    {
-      ...booleanSpec(
-        "default",
-        "Default",
-        "Whether Enter clicks this button at run time (unless another button has the focus). One per form.",
-      ),
-      exclusive: true,
-    },
-    {
-      ...booleanSpec(
-        "cancel",
-        "Cancel",
-        "Whether Escape clicks this button at run time. One per form.",
-      ),
-      exclusive: true,
-    },
-  ],
   mnemonic: true,
-  events: [
-    { name: "Click", params: [], description: "The button was clicked (or its key was pressed)." },
-    ...INPUT_EVENTS,
-  ],
-  defaultProps: (name) => ({
-    ...commonDefaults(name),
-    text: name,
-    default: false,
-    cancel: false,
-  }),
   build: (_mode, props) => {
     // A Button's dialog-chrome min-width would fight a 20px-wide control.
-    const widget = new Button().fill().minW(0).minH(0).overflow("hidden").nowrap();
+    const widget = new ButtonWidget().fill().minW(0).minH(0).overflow("hidden").nowrap();
     const look = appearance(widget, { foreground: foregroundColor(), background: buttonColor() });
     let caption: string | null = null;
-    return controlInstance(
+    return controlInstance<typeof Button>(
       widget,
       props,
       (values) => {
@@ -88,4 +80,4 @@ export const button: ControlType = {
       },
     );
   },
-};
+});

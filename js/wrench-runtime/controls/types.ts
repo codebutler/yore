@@ -1,14 +1,24 @@
-// Control registry contract — data + one factory per control. Lives apart
-// from registry.ts so a control module can import the shared prop list
-// without a circular load (registry.ts imports every control module).
+// Control registry contract. Each control module declares its class as a
+// binding descriptor (on model/control.ts's Control or VisualControl) and
+// hands it to `control()` with its Toolbox metadata and one `build`. The
+// Properties rows, their defaults, the event rows, the Wren class, the host
+// dispatch, completions and Help's pages all come from that descriptor.
+// Lives apart from registry.ts so a control module can import it without a
+// circular load (registry.ts imports every control module).
 
 import type { KeyStrokeSample, Widget } from "../../../sdk/gui/toolkit.ts";
+import {
+  NAME,
+  lineage,
+  type ClassDesc,
+  type EventDesc,
+  type HostKeys,
+  type MethodsImpl,
+  type PropsImpl,
+} from "../../wren/bindings/define.ts";
+import { designProps, designRows } from "../../wren/bindings/model.ts";
 
 export type PropValue = string | number | boolean | null;
-
-/** What a control's own method returns to code: a value, or a List of
- *  texts (a FileList's files). */
-export type CallResult = PropValue | readonly string[];
 
 interface PropSpecBase {
   readonly key: string;
@@ -20,12 +30,11 @@ interface PropSpecBase {
    *  clears it on the others — on the whole form (`true`: Button Default /
    *  Cancel), or in the same container (`"container"`: RadioButton Value,
    *  one set per GroupBox/PictureBox, as VB6 groups OptionButtons). */
-  readonly exclusive?: boolean | "container";
+  readonly exclusive?: true | "container";
 }
 
-/** Drives the Properties pane (F2) AND the generated Wren object (F4). F3
- *  added `font` (one row over the five `font*` props), `list` (a newline-
- *  joined string) and `path` (a VFS path, picked with the file picker). */
+/** One Properties-window row — derived from a descriptor prop's `design`
+ *  (designRows), never written by hand. */
 export type PropSpec = PropSpecBase &
   (
     | { readonly kind: "text" }
@@ -52,32 +61,31 @@ export type PropSpec = PropSpecBase &
     | { readonly kind: "path" }
   );
 
+/** One Events row: an event and what its new handler stub declares — `["e"]`
+ *  where the Event carries something (keys, mouse, drags), else nothing.
+ *  Derived from the descriptor's events. */
 export interface EventSpec {
   readonly name: string;
-  /** What a new handler stub declares: `["e"]` where the Event carries
-   *  something (keys, mouse, drags), else nothing. Every handler is passed
-   *  one Event either way; one that declares no parameter ignores it. */
   readonly params: readonly string[];
-  /** One line for the Object Browser and completion. */
-  readonly description?: string;
-}
-
-/** A method a control's Wren object has beyond its properties. Wren
- *  overloads by arity, so one name may appear once per parameter count. */
-export interface MethodSpec {
-  readonly name: string;
-  readonly params: readonly string[];
-  /** A read-only getter (`List1.listCount`), not a call. */
-  readonly getter?: boolean;
   readonly description: string;
 }
 
-export interface ControlInstance {
+/** A class's own host members that its stored values do not answer: the
+ *  methods it declares (a PictureBox's drawing, a FileList's reload), and
+ *  props it answers itself (a list's selection). */
+export type ControlMembers<D extends ClassDesc> = {
+  readonly props?: Partial<PropsImpl<D["props"]>>;
+} & ([HostKeys<D["methods"]>] extends [never]
+  ? { readonly methods?: never }
+  : { readonly methods: MethodsImpl<D["methods"]> });
+
+interface InstanceBase {
   readonly widget: Widget;
+  /** Set a stored value (and repaint). */
   set(prop: string, value: PropValue): void;
-  /** Live value at run time (`Text1.text`). */
+  /** A stored value, live at run time (what the user typed or picked). */
   get(prop: string): PropValue;
-  on(event: string, fire: (args: PropValue[]) => void): void;
+  on(event: string, fire: () => void): void;
   /** Give the control the keyboard focus (`setFocus`, access keys). */
   focus(): void;
   /** Do what a click does, focus included (an access key). A control with
@@ -93,35 +101,51 @@ export interface ControlInstance {
   keyDefault?(sample: KeyStrokeSample): "replay" | "native" | "none";
   /** Apply a held key's default (only keys keyDefault calls "replay"). */
   applyKey?(sample: KeyStrokeSample): void;
-  /** One of the type's own methods (a PictureBox's `line`), run on the live
-   *  control; absent when the type's methods are the runtime's business (a
-   *  list's addItem). Throws a readable error for bad arguments. */
-  call?(name: string, args: readonly unknown[]): CallResult;
   dispose(): void;
+}
+
+/** A built control of class `D`: its members typed against `D`. */
+export interface ControlInstance<D extends ClassDesc> extends InstanceBase {
+  /** The class's own host members (see ControlMembers). */
+  readonly members?: ControlMembers<D>;
+}
+
+/** A built control, whatever its class: how the registry, the designer and
+ *  the runtime hold one. The host side of its members is assembled from its
+ *  class descriptor (control-host.ts). */
+export interface AnyControlInstance extends InstanceBase {
+  readonly members?: {
+    readonly props?: Readonly<
+      Record<string, { get(): unknown; set?(value: never): unknown } | undefined>
+    >;
+    readonly methods?: Readonly<Record<string, (args: never) => unknown>>;
+  };
 }
 
 export type ControlMode = "design" | "run";
 
 /** Where a control is built. `group` names its set of exclusive options (a
- *  RadioButton's native group): one per container on a running form. */
+ *  RadioButton's native group): one per container on a running form;
+ *  `name` is how its own errors name it (a list's `List1.items[]: …`). */
 export interface BuildContext {
   readonly group?: string;
+  readonly name?: string;
 }
 
 export interface ControlType {
   readonly type: string;
-  /** Toolbox row. */
+  /** The class code sees (`Button`), and every reader's source. */
+  readonly desc: ClassDesc;
+  /** Toolbox row: the class's name. */
   readonly label: string;
   readonly icon: string;
   readonly namePrefix: string;
   readonly defaultSize: { readonly width: number; readonly height: number };
   readonly minSize: { readonly width: number; readonly height: number };
+  /** The Properties rows (derived from the descriptor's design metadata). */
   readonly props: readonly PropSpec[];
   /** First entry = default (double-click) event. */
   readonly events: readonly EventSpec[];
-  /** Methods beyond the properties (a PictureBox's drawing…). The prelude
-   *  adds setFocus/move/bringToFront/sendToBack to every control. */
-  readonly methods?: readonly MethodSpec[];
   /** A Label's access key moves the focus to the next control in Tab order
    *  instead of activating the control itself. */
   readonly accessKeyFocusesNext?: boolean;
@@ -139,33 +163,13 @@ export interface ControlType {
   /** A layout container (Row, Column): its children FLOW in this direction
    *  instead of sitting at Left/Top (needs `container`). */
   readonly flow?: "row" | "column";
+  /** The stored values a new control named `name` starts with. */
   defaultProps(name: string): Record<string, PropValue>;
   build(
     mode: ControlMode,
     props: Readonly<Record<string, PropValue>>,
     context?: BuildContext,
-  ): ControlInstance;
-}
-
-/** The keys every control stores in its `props` record, with their
- *  defaults. `name` and the geometry are fields on the ControlSpec. */
-export function commonDefaults(_name: string): Record<string, PropValue> {
-  return {
-    enabled: true,
-    visible: true,
-    toolTip: "",
-    tag: "",
-    group: "",
-    foreColor: null,
-    backColor: null,
-    fontName: "",
-    fontSize: 14,
-    fontBold: false,
-    fontItalic: false,
-    fontUnderline: false,
-    draggable: false,
-    allowDrop: false,
-  };
+  ): AnyControlInstance;
 }
 
 /** The keys the Font row stands for, in the order they are stored. */
@@ -177,283 +181,118 @@ export const FONT_KEYS = [
   "fontUnderline",
 ] as const;
 
-/** Group: the name of a set of controls code reaches as one list —
- *  `this.group("digits")`, in Tab order. Not stored until it is set. */
-export const GROUP_SPEC: PropSpec = {
-  key: "group",
-  label: "Group",
-  kind: "text",
-  description:
-    'A set this control belongs to. this.group("digits") lists every control whose Group is digits, in Tab order — a keypad or a board as one list. Blank is no group.',
+/** A new control's Font: the default face at 14 pixels, no styles. */
+const FONT_DEFAULTS: Record<(typeof FONT_KEYS)[number], PropValue> = {
+  fontName: "",
+  fontSize: 14,
+  fontBold: false,
+  fontItalic: false,
+  fontUnderline: false,
 };
 
-/** Common props every control carries. Geometry and `name` read and
- *  write ControlSpec fields; the rest live in `props`. The Properties window
- *  and the Wren object model (F4) read this one list. */
-export const COMMON_PROPS: readonly PropSpec[] = [
-  {
-    key: "name",
-    label: "(Name)",
-    kind: "text",
-    description:
-      "The identifier code uses for this control. Starts with a capital letter; letters, digits and underscores only.",
-  },
-  {
-    key: "left",
-    label: "Left",
-    kind: "number",
-    description: "Distance from the left edge of the form, in pixels.",
-  },
-  {
-    key: "top",
-    label: "Top",
-    kind: "number",
-    description: "Distance from the top edge of the form, in pixels.",
-  },
-  {
-    key: "width",
-    label: "Width",
-    kind: "number",
-    min: 1,
-    description: "Width of the control, in pixels.",
-  },
-  {
-    key: "height",
-    label: "Height",
-    kind: "number",
-    min: 1,
-    description: "Height of the control, in pixels.",
-  },
-  {
-    key: "enabled",
-    label: "Enabled",
-    kind: "boolean",
-    description: "Whether the control responds to the user.",
-  },
-  {
-    key: "visible",
-    label: "Visible",
-    kind: "boolean",
-    description: "Whether the control is shown at run time. The designer always shows it.",
-  },
-  {
-    key: "tabIndex",
-    label: "TabIndex",
-    kind: "number",
-    min: 0,
-    description: "The control's position in the form's Tab order.",
-  },
-  {
-    key: "toolTip",
-    label: "ToolTipText",
-    kind: "text",
-    description: "Text shown when the pointer rests on the control at run time.",
-  },
-  {
-    key: "tag",
-    label: "Tag",
-    kind: "text",
-    description:
-      "Text to keep with the control. In code, tag holds any value (a Map, a List, a number) and starts as this text.",
-  },
-  GROUP_SPEC,
-  {
-    key: "foreColor",
-    label: "ForeColor",
-    kind: "color",
-    theme: true,
-    description: "Text colour. Theme follows the desktop's light/dark palette.",
-  },
-  {
-    key: "backColor",
-    label: "BackColor",
-    kind: "color",
-    theme: true,
-    description: "Background colour. Theme follows the desktop's light/dark palette.",
-  },
-  {
-    key: "font",
-    label: "Font",
-    kind: "font",
-    description: "The face, size and style (bold, italic, underline) of the control's text.",
-  },
-  ...dragSpecs(),
-];
+/** Design props that are ControlSpec fields, not stored values: the name,
+ *  the geometry and the Tab order. */
+export const SPEC_FIELDS: ReadonlySet<string> = new Set([
+  "name",
+  "left",
+  "top",
+  "width",
+  "height",
+  "tabIndex",
+]);
 
-/** Drag and drop (F17). A drag carries data from a `draggable` control to
- *  one whose `allowDrop` is on; Filer's files drop on the same targets.
- *  Row, Column, Shape and Line pick these by key like the rest. */
-function dragSpecs(): PropSpec[] {
-  return [
-    {
-      key: "draggable",
-      label: "Draggable",
-      kind: "boolean",
-      description:
-        "Whether the user can drag the control at run time: press and move it. DragStart lets code say what the drag carries (e.data); DragEnd says where it went.",
-    },
-    {
-      key: "allowDrop",
-      label: "AllowDrop",
-      kind: "boolean",
-      description:
-        "Whether things can be dropped on the control at run time: dragged controls (DragOver, then Drop) and files from Filer (Drop, with e.paths).",
-    },
-  ];
+/** A descriptor's design rows as Properties rows. */
+export function propSpecs(desc: ClassDesc): PropSpec[] {
+  return designRows(desc).map((row): PropSpec => {
+    const base = {
+      key: row.key,
+      label: row.label,
+      description: row.description,
+      ...(row.exclusive ? { exclusive: row.exclusive } : {}),
+    };
+    switch (row.row) {
+      case "number":
+        return {
+          ...base,
+          kind: "number",
+          ...(row.min !== undefined ? { min: row.min } : {}),
+          ...(row.max !== undefined ? { max: row.max } : {}),
+          ...(row.step !== undefined ? { step: row.step } : {}),
+        };
+      case "enum":
+        return { ...base, kind: "enum", options: row.options ?? [] };
+      case "color":
+        return { ...base, kind: "color", theme: row.theme === true };
+      default:
+        return { ...base, kind: row.row };
+    }
+  });
 }
 
-// ── Events every control can raise (F5, M1.7) ─── ────────────────────
-// Each handler gets one Event: key events carry `e.key` (the DOM key string)
-// and the modifiers, mouse events `e.button`, `e.x`/`e.y` (pixels from the
-// control's top-left) and the modifiers; `e.preventDefault()` stops a key's
-// default (the character typed, the Default button) or a press's click.
-
-export const FOCUS_EVENTS: readonly EventSpec[] = [
-  { name: "GotFocus", params: [], description: "The control received the keyboard focus." },
-  { name: "LostFocus", params: [], description: "The control lost the keyboard focus." },
-];
-
-export const KEY_EVENTS: readonly EventSpec[] = [
-  {
-    name: "KeyDown",
-    params: ["e"],
-    description:
-      'A key went down while the control had the focus: e.key ("a", "Enter", "ArrowUp"), e.ctrl, e.shift, e.alt, e.meta, e.repeat. e.preventDefault() keeps its default from happening (the character typed, the Default button).',
-  },
-  {
-    name: "KeyUp",
-    params: ["e"],
-    description: "A key came up while the control had the focus: e.key and the modifiers.",
-  },
-];
-
-/** The drag and drop events of a control or the form (F17). Each handler
- *  gets one DragEvent `e`. */
-export function dragEvents(what: "control" | "form"): EventSpec[] {
-  const target: EventSpec[] = [
-    {
-      name: "DragOver",
-      params: ["e"],
-      description: `A drag is over the ${what} (AllowDrop). e.state is "enter", "over" or "leave"; call e.accept() to take the drop here.`,
-    },
-    {
-      name: "Drop",
-      params: ["e"],
-      description: `Something was dropped on the ${what} (AllowDrop): e.data is what the drag carried (the dragged control, unless its DragStart set other data), or e.paths the files from Filer; e.x and e.y say where.`,
-    },
-  ];
-  // A form is never dragged itself.
-  if (what === "form") return target;
-  return [
-    {
-      name: "DragStart",
-      params: ["e"],
-      description:
-        "The user started dragging the control (Draggable). Set e.data to what the drag carries; e.preventDefault() stops it.",
-    },
-    ...target,
-    {
-      name: "DragEnd",
-      params: ["e"],
-      description:
-        "A drag of the control ended. e.dropped says whether something took it, e.target what (the control or form it was dropped on).",
-    },
-  ];
+/** A class's events as Events rows, in declaration order (the default
+ *  event first). A handler's stub declares `e` unless the event carries
+ *  only the plain Event. */
+export function eventSpecs(desc: ClassDesc): EventSpec[] {
+  const out = new Map<string, EventDesc>();
+  for (const c of lineage(desc)) for (const [name, e] of Object.entries(c.events)) out.set(name, e);
+  return [...out].map(([name, e]) => ({
+    name,
+    params: Object.values(e.args).some((a) => a.cls?.name !== "Event") ? Object.keys(e.args) : [],
+    description: e.description,
+  }));
 }
 
-export const MOUSE_EVENTS: readonly EventSpec[] = [
-  {
-    name: "MouseDown",
-    params: ["e"],
-    description:
-      'A mouse button went down over the control: e.button ("left", "right", "middle"), e.x, e.y (pixels from its top-left) and the modifiers. e.preventDefault() stops the click it would make.',
-  },
-  {
-    name: "MouseUp",
-    params: ["e"],
-    description: "A mouse button came up over the control: e.button, e.x, e.y.",
-  },
-  {
-    name: "MouseMove",
-    params: ["e"],
-    description: "The pointer moved over the control: e.x, e.y; e.buttons lists the ones held.",
-  },
-  ...dragEvents("control"),
-];
+/** A new control's stored values, from its design defaults: every design
+ *  prop that is not a ControlSpec field, the Font row as its five keys. */
+export function designDefaults(desc: ClassDesc, name: string): Record<string, PropValue> {
+  const out: Record<string, PropValue> = {};
+  for (const [key, p] of designProps(desc)) {
+    if (SPEC_FIELDS.has(key)) continue;
+    if (p.type.type === "value" && p.type.cls?.name === "Font") {
+      Object.assign(out, FONT_DEFAULTS);
+      continue;
+    }
+    const d = p.design.default;
+    if (d === undefined)
+      throw new Error(`${desc.name}.${key}: a stored prop needs a design default.`);
+    out[key] = d === NAME ? name : d;
+  }
+  return out;
+}
 
-/** The focus, key and mouse events of a control that takes the focus. */
-export const INPUT_EVENTS: readonly EventSpec[] = [...FOCUS_EVENTS, ...KEY_EVENTS, ...MOUSE_EVENTS];
-
-// ── Spec builders the control modules share ─────────────────────────────
-
-/** `text` on a control that shows it: a Button's face, a Label, a CheckBox
- *  or RadioButton's words, a GroupBox's title (M1.9: one name everywhere). */
-export function textSpec(description: string, multiline = false): PropSpec {
+/** A control type from its class descriptor, its Toolbox metadata and its
+ *  one `build`. */
+export function control<D extends ClassDesc>(
+  desc: D,
+  spec: Omit<ControlType, "desc" | "label" | "props" | "events" | "defaultProps" | "build"> & {
+    build(
+      mode: ControlMode,
+      props: Readonly<Record<string, PropValue>>,
+      context?: BuildContext,
+    ): ControlInstance<D>;
+  },
+): ControlType {
   return {
-    key: "text",
-    label: "Text",
-    kind: multiline ? "multiline" : "text",
-    description,
+    ...spec,
+    desc,
+    label: desc.name,
+    props: propSpecs(desc),
+    events: eventSpecs(desc),
+    defaultProps: (name) => designDefaults(desc, name),
   };
 }
 
-export function numberSpec(
-  key: string,
-  label: string,
-  description: string,
-  bounds: { min?: number; max?: number } = {},
-): PropSpec {
-  return { key, label, kind: "number", description, ...bounds };
+/** The Alignment options (Label, TextBox). */
+export const ALIGNMENT = [
+  ["left", "0 - Left Justify"],
+  ["right", "1 - Right Justify"],
+  ["center", "2 - Center"],
+] as const;
+
+/** The stored keys a new control starts as its name (a Label's Text): the
+ *  design props whose default is `NAME`. */
+export function nameKeys(desc: ClassDesc): string[] {
+  return designProps(desc)
+    .filter(([key, p]) => !SPEC_FIELDS.has(key) && p.design.default === NAME)
+    .map(([key]) => key);
 }
-
-export function booleanSpec(key: string, label: string, description: string): PropSpec {
-  return { key, label, kind: "boolean", description };
-}
-
-export function alignmentSpec(description: string): PropSpec {
-  return {
-    key: "alignment",
-    label: "Alignment",
-    kind: "enum",
-    description,
-    options: [
-      { value: "left", label: "0 - Left Justify" },
-      { value: "right", label: "1 - Right Justify" },
-      { value: "center", label: "2 - Center" },
-    ],
-  };
-}
-
-/** Methods every control has. */
-export const VISUAL_METHODS: readonly MethodSpec[] = [
-  { name: "setFocus", params: [], description: "Gives the control the keyboard focus." },
-  { name: "move", params: ["left", "top"], description: "Moves the control." },
-  {
-    name: "move",
-    params: ["left", "top", "width", "height"],
-    description: "Moves and resizes the control in one step.",
-  },
-  {
-    name: "bringToFront",
-    params: [],
-    description: "Puts the control in front of the other controls in its container.",
-  },
-  {
-    name: "sendToBack",
-    params: [],
-    description: "Puts the control behind the other controls in its container.",
-  },
-];
-
-/** A list control's stored rows: the items it starts with and Sorted. In
- *  code, `items` is the live list and `selectedIndex` / `selected` the
- *  selection (null: none) — run-time state, not properties to design. */
-export const LIST_SPECS: readonly PropSpec[] = [
-  {
-    key: "items",
-    label: "Items",
-    kind: "list",
-    description: "The items the control starts with, one per line. Code changes them with items.",
-  },
-  booleanSpec("sorted", "Sorted", "Whether the items are shown in alphabetical order."),
-];

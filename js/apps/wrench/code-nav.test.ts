@@ -90,7 +90,7 @@ describe("hover docs", () => {
 
   test("a control's member is answered from the object model, with its Help page", () => {
     const doc = hoverDoc("Label1.text", "f1", units, symbols)!;
-    expect(doc.text).toBe("Label.text");
+    expect(doc.text).toBe("Label.text: text");
     expect(doc.detail).toBeTruthy();
     expect(doc.helpClass).toBe("Label");
     const control = hoverDoc("Label1", "f1", units, symbols)!;

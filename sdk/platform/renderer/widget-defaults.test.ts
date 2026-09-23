@@ -108,7 +108,7 @@ describe("shared widget defaults", () => {
       padding: { top: 3, right: 10, bottom: 3, left: 10 },
     });
     expect(tool.paint.typography).toMatchObject({
-      family: "mono",
+      family: "ui",
       lineHeight: { unit: "px", value: 14 },
     });
 
@@ -161,7 +161,7 @@ describe("shared widget defaults", () => {
     expect(result.layout.padding).toEqual(TOOL_BUTTON_DEFAULTS.layout.padding);
     expect(result.layout.paddingLeft).toBe(0);
     expect(result.paint.background).toEqual(accent(0.07));
-    expect(result.paint.typography?.family).toBe("mono");
+    expect(result.paint.typography?.family).toBe("ui");
     expect(
       resolveWidgetStyle({}, { recipe: "tint-button" }).paint.typography?.family,
     ).toBeUndefined();

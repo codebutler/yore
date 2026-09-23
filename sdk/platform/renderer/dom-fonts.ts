@@ -1,4 +1,4 @@
-import { coreFontStackNames } from "../font-assets.ts";
+import { CORE_FONT_FACES, coreFontStackNames, MONO_FONT_STACK } from "../font-assets.ts";
 import type { TypographyState } from "./types.ts";
 
 /** Native font spelling shared by style lowering and readiness requests. */
@@ -9,10 +9,10 @@ export function domFontFamily(
   switch (family) {
     case "ui":
       return ui;
+    // One monospace face: "code" is the programming-text spelling of it.
     case "mono":
-      return `${coreFontStackNames("mono")},monospace`;
     case "code":
-      return "'Geist Mono','VT323',monospace";
+      return MONO_FONT_STACK;
     case "classic-mono":
       return "'Courier','Courier New',monospace";
     case "serif":
@@ -24,7 +24,7 @@ export function domFontFamily(
     case "technical":
       return "'Share Tech Mono','VT323',monospace";
     case "chat":
-      return "'Cairo','Geist Mono',sans-serif";
+      return `'Cairo','${CORE_FONT_FACES.krypton.family}',sans-serif`;
     case "handwriting":
       return "'Comic Neue','Comic Sans MS',cursive";
     case undefined:

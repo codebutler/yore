@@ -35,7 +35,7 @@ const font = (name: string, size: number, bold = false) => ({
 test("Printer.print: a PrintDocument's pages, each line in its own font", () => {
   const doc = printerDocument(
     {
-      pages: [
+      pages_: [
         [
           { text: "Title", font: font("", 14) },
           { text: "big", font: font("", 20, true) },
@@ -60,7 +60,7 @@ test("Printer.print: a PrintDocument's pages, each line in its own font", () => 
   // Print Setup's page unless the options say otherwise.
   expect([doc.orientation, doc.margin]).toEqual(["landscape", "narrow"]);
   const portrait = printerDocument(
-    { pages: [[{ text: "x", font: font("", 14) }]] },
+    { pages_: [[{ text: "x", font: font("", 14) }]] },
     {
       orientation: "portrait",
     },
@@ -69,24 +69,23 @@ test("Printer.print: a PrintDocument's pages, each line in its own font", () => 
 });
 
 test("an empty document prints nothing; a trailing blank page is not sent", () => {
-  expect(printerDocument({ pages: [[]] }, null)).toBeNull();
-  const doc = printerDocument({ pages: [[{ text: "only", font: font("", 14) }], []] }, null)!;
+  expect(printerDocument({ pages_: [[]] }, null)).toBeNull();
+  const doc = printerDocument({ pages_: [[{ text: "only", font: font("", 14) }], []] }, null)!;
   expect(doc.pages).toHaveLength(1);
   // A blank page in the middle is kept.
   const gap = printerDocument(
-    { pages: [[{ text: "a", font: font("", 14) }], [], [{ text: "c", font: font("", 14) }]] },
+    { pages_: [[{ text: "a", font: font("", 14) }], [], [{ text: "c", font: font("", 14) }]] },
     null,
   )!;
   expect(gap.pages.map((page) => page.length)).toEqual([1, 0, 1]);
 });
 
 test("bad Printer values are the program's errors", () => {
-  expect(() => printerDocument({}, null)).toThrow("Printer.print takes a PrintDocument");
-  const one = { pages: [[{ text: "x", font: font("", 14) }]] };
-  expect(() => printerDocument(one, { orientation: "sideways" })).toThrow(
-    '"portrait" or "landscape"',
-  );
-  expect(() => printerDocument(one, { margin: "wide" })).toThrow('"normal", "narrow" or "none"');
+  // The document's shape and the options are the descriptor's to check
+  // (model/printer.ts); the faces are the desktop's.
+  expect(() =>
+    printerDocument({ pages_: [[{ text: "x", font: font("Arial", 12) }]] }, null),
+  ).toThrow("Printer.print: the font must be one of");
   expect(() => printerFontOf(font("Arial", 12), "Label1.font")).toThrow(
     "Label1.font: the font must be one of",
   );

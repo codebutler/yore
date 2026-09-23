@@ -163,7 +163,7 @@ export function createAmpDriver(store: AmpStore, cb: AmpDriverCallbacks): AmpDri
       .hFull()
       .minH(0)
       .bg(accent(0.04))
-      .mono()
+      .uiFont()
       .size(14)
       .reorderable({
         axis: "y",

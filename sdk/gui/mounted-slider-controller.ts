@@ -136,6 +136,7 @@ export class MountedSliderController {
     input: SliderBehaviorInput,
     response: WidgetEventResponse = { type: "ignored" },
     shortcutConsumed = false,
+    operationAccepted?: (operation: number) => void,
   ): MountedSliderResult {
     const operation = "operation" in input ? input.operation : null;
     if (operation !== null && isStart(input)) {
@@ -164,6 +165,13 @@ export class MountedSliderController {
     );
     // State precedes every projection and user callback.
     this.#state = transitioned.state;
+    if (
+      operation !== null &&
+      isStart(input) &&
+      !operationLive(stateBeforeTransition, operation) &&
+      operationLive(this.#state, operation)
+    )
+      operationAccepted?.(operation);
     let finalResponse = response;
     let nextEffectIndex = 0;
     try {

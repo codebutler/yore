@@ -70,6 +70,10 @@ export class MountedSliderInputCoordinator {
     if (this.#keys.get(route) === operation) this.#keys.delete(route);
   }
 
+  ownsKey(id: WidgetId, key: string, operation: number): boolean {
+    return this.#keys.get(keyId(id, key)) === operation;
+  }
+
   cancelControl(id: WidgetId): void {
     for (const [operation, pending] of this.#pointerFractions)
       if (pending.id === id) this.#pointerFractions.delete(operation);
@@ -96,13 +100,14 @@ export class MountedSliderInputCoordinator {
     priorResponse: WidgetEventResponse = { type: "ignored" },
     shortcutConsumed = false,
     hooks: MountedSliderInputHooks,
+    operationAccepted?: (operation: number) => void,
   ): SliderControlResult {
     const entry = hooks.target(input.id);
     if (!entry || !entry.current()) return sliderResult(priorResponse, false, "suppress");
     const controller = entry.controller;
     let response = priorResponse;
     const receive = (behavior: Parameters<MountedSliderController["receive"]>[0]) =>
-      controller.receive(behavior, response, shortcutConsumed);
+      controller.receive(behavior, response, shortcutConsumed, operationAccepted);
     const finish = (
       result: ReturnType<MountedSliderController["receive"]>,
     ): SliderControlResult => ({
@@ -308,6 +313,7 @@ export class MountedSliderInputCoordinator {
     response: WidgetEventResponse,
     shortcutConsumed: boolean,
     hooks: MountedSliderInputHooks,
+    operationAccepted?: (operation: number) => void,
   ): SliderControlResult | null {
     const owned = [
       "ArrowLeft",
@@ -347,6 +353,7 @@ export class MountedSliderInputCoordinator {
         response,
         shortcutConsumed,
         hooks,
+        operationAccepted,
       );
       const target = hooks.target(id);
       if (hooks.keyExecutor() === "native-peer") {

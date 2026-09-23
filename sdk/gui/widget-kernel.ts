@@ -18,6 +18,7 @@ import { windowFramePartPresentation } from "../platform/renderer/window-frame-c
 import { RENDERER_ROOT_RETIREMENT } from "../platform/desktop-input-routing.ts";
 import {
   buttonNativeDefault,
+  retireButtonKeyOperation,
   transitionButton,
   initialButtonBehaviorState,
   type ButtonBehaviorState,
@@ -26,6 +27,8 @@ import {
   installInputRouting,
   inputRoutingScopeFor,
   InputRoutingScope,
+  type KeyOperationJournal,
+  type KeyOperationReceipt,
   type KeyRoutingResult,
   type RootKeyRoute,
 } from "./input-routing-scope.ts";
@@ -1811,7 +1814,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       if (!this.environment) throw new Error("Broker keyboard delivery requires a UI environment");
       this.#inputScope = installInputRouting(
         this.environment,
-        this.environment.services.keyboard.push,
+        this.environment.services.keyboard.pushRoute,
         (dispose) => this.environment!.own(dispose),
       );
     } else if (inputConfig?.keyboardDelivery === "direct") {
@@ -2215,6 +2218,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     input: CheckControlInput,
     priorResponse?: WidgetEventResponse,
     shortcutConsumed = false,
+    journal?: KeyOperationJournal,
   ): CheckControlResult {
     if (
       input.type === "check-native-provisional" &&
@@ -2225,7 +2229,9 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         new Map(input.observed.map(({ id }) => [id, this.#checkNodeRevisions.get(id) ?? 0])),
       );
     try {
-      return this.#checkInput.receive(input, priorResponse, shortcutConsumed);
+      return this.#checkInput.receive(input, priorResponse, shortcutConsumed, (operation) => {
+        if (input.type === "check-key") journal?.own(this.#checkKeyReceipt(input.id, operation));
+      });
     } catch (error) {
       // A failed provisional delivery cannot be followed by a correlated host
       // settlement because the adapter call itself did not complete.
@@ -2847,37 +2853,41 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
   }
 
   focusLost = (id: WidgetId): void => {
-    const state = this.#buttonStates.get(id);
-    if (state) {
-      const cancelled = transitionButton(
-        state,
-        { type: "button-cancel", reason: "focus-loss" },
-        {
-          eligible: false,
-          response: { type: "ignored" },
-          shortcutConsumed: false,
-          executor: "shared",
-        },
-      );
-      this.#buttonStates.set(id, cancelled.state);
-      this.#buttonKeyOperations.delete(id);
-      this.renderer.projectButtonPressed?.(this.#tree, id, false);
+    // Direct delivery has no broker-owned sequence receipt yet. Broker roots
+    // retire exact journaled operations after every stale route is invalidated.
+    if (this.renderer.inputConfig.keyboardDelivery === "direct") {
+      const state = this.#buttonStates.get(id);
+      if (state) {
+        const cancelled = transitionButton(
+          state,
+          { type: "button-cancel", reason: "focus-loss" },
+          {
+            eligible: false,
+            response: { type: "ignored" },
+            shortcutConsumed: false,
+            executor: "shared",
+          },
+        );
+        this.#buttonStates.set(id, cancelled.state);
+        this.#buttonKeyOperations.delete(id);
+        this.renderer.projectButtonPressed?.(this.#tree, id, false);
+      }
+      const check = this.#find(id);
+      if (check?.kind === "checkbox" || check?.kind === "radio") {
+        const operations = this.#checkInput.cancelKeyboard(id);
+        this.#checkKeyOperations.delete(id);
+        if (this.renderer.inputConfig.checkExecutor[check.kind].key === "native-peer")
+          for (const operation of operations)
+            this.renderer.prepareCheckKey?.(this.#tree, {
+              id,
+              operation,
+              key: " ",
+              phase: "cancel",
+            });
+      }
+      this.#sliders.get(id)?.controller.cancelKeyboard();
+      this.#sliderInput.cancelControl(id);
     }
-    const check = this.#find(id);
-    if (check?.kind === "checkbox" || check?.kind === "radio") {
-      const operations = this.#checkInput.cancelKeyboard(id);
-      this.#checkKeyOperations.delete(id);
-      if (this.renderer.inputConfig.checkExecutor[check.kind].key === "native-peer")
-        for (const operation of operations)
-          this.renderer.prepareCheckKey?.(this.#tree, {
-            id,
-            operation,
-            key: " ",
-            phase: "cancel",
-          });
-    }
-    this.#sliders.get(id)?.controller.cancelKeyboard();
-    this.#sliderInput.cancelControl(id);
     if (this.ownsFocus(id)) this.#dispatch({ type: "focus", id, focused: false });
   };
 
@@ -2889,15 +2899,47 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     const same =
       change.previous?.root === change.current?.root && change.previous?.id === change.current?.id;
     if (same) return;
-    change.previous?.root.focusLost(change.previous.id);
-    if (!change.current || !this.#inputScope) return;
-    const actual = this.#inputScope.focus.current();
-    if (actual?.root !== change.current.root || actual.id !== change.current.id) return;
-    if (!actual.root.alive() || !actual.root.focusEligible(actual.id)) {
-      this.#inputScope.focus.observe(actual, false);
+    const scope = this.#inputScope;
+    if (!scope) return;
+    const intended = scope.focus.capture();
+    const intendedOwner = intended.owner;
+    if (
+      intendedOwner?.root !== change.current?.root ||
+      intendedOwner?.id !== change.current?.id ||
+      !intended.current()
+    )
       return;
+    const finishRetirement = scope.invalidateStaleRoutes();
+    let failed = false;
+    let primary: unknown;
+    const publish = (): void => {
+      if (!intended.current()) return;
+      change.previous?.root.focusLost(change.previous.id);
+      if (!intended.current() || !intendedOwner) return;
+      const alive = intendedOwner.root.alive();
+      if (!intended.current()) return;
+      const eligible = alive && intendedOwner.root.focusEligible(intendedOwner.id);
+      if (!intended.current()) return;
+      if (!eligible) {
+        this.#commitFocus(scope.focus.observe(intendedOwner, false));
+        return;
+      }
+      intendedOwner.root.focusGained(intendedOwner.id);
+    };
+    try {
+      publish();
+    } catch (error) {
+      failed = true;
+      primary = error;
     }
-    actual.root.focusGained(actual.id);
+    const cleanup = finishRetirement();
+    if (failed) {
+      if (cleanup.length)
+        throw new AggregateError([primary, ...cleanup], "Focus transition failed");
+      throw primary;
+    }
+    if (cleanup.length === 1) throw cleanup[0];
+    if (cleanup.length > 1) throw new AggregateError(cleanup, "Focus route retirement failed");
   }
 
   #requestFocus(
@@ -3150,6 +3192,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     input: KeyInput,
     response: WidgetEventResponse,
     shortcutConsumed: boolean,
+    journal: KeyOperationJournal,
   ): KeyRoutingResult => {
     if (!this.ownsFocus(id)) return this.#keyResult();
     if (input.key === "Tab") {
@@ -3176,6 +3219,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         response,
         shortcutConsumed,
         this.#sliderInputHooks(),
+        (operation) => journal.own(this.#sliderKeyReceipt(id, input.key, operation)),
       );
       if (result) return this.#keyResult(result.handled, result.nativeDefault, result.response);
     }
@@ -3242,6 +3286,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         },
         response,
         shortcutConsumed,
+        journal,
       );
       const executor = this.renderer.inputConfig.checkExecutor[target.kind].key;
       if (executor === "native-peer")
@@ -3290,6 +3335,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         },
         response,
         shortcutConsumed,
+        journal,
       );
       if (
         this.renderer.inputConfig?.buttonExecutor.key === "native-peer" &&
@@ -3396,6 +3442,129 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     return { handled, nativeDefault, response };
   }
 
+  #buttonKeyOperationCurrent(state: ButtonBehaviorState, operation: number): boolean {
+    return state.keyArm?.operation === operation || state.pendingNativeKeyOperation === operation;
+  }
+
+  #buttonKeyReceipt(id: WidgetId, operation: number, key: string): KeyOperationReceipt {
+    const attachment = this.#captureRoute(id).isCurrent;
+    const executor = this.renderer.inputConfig.buttonExecutor.key;
+    return Object.freeze({
+      current: () => {
+        const state = this.#buttonStates.get(id);
+        return Boolean(attachment() && state && this.#buttonKeyOperationCurrent(state, operation));
+      },
+      cancel: () => {
+        const state = this.#buttonStates.get(id);
+        if (!attachment() || !state || !this.#buttonKeyOperationCurrent(state, operation)) return;
+        const wasPressed = Boolean(state.pointerArm ?? state.keyArm);
+        const retired = retireButtonKeyOperation(state, operation);
+        this.#buttonStates.set(id, retired);
+        if (this.#buttonKeyOperations.get(id) === operation) this.#buttonKeyOperations.delete(id);
+        const failures: unknown[] = [];
+        if (executor === "shared" && wasPressed !== Boolean(retired.pointerArm ?? retired.keyArm))
+          try {
+            this.renderer.projectButtonPressed?.(this.#tree, id, false);
+          } catch (error) {
+            failures.push(error);
+          }
+        if (executor === "native-peer" && attachment())
+          try {
+            this.renderer.prepareButtonKey?.(this.#tree, {
+              id,
+              operation,
+              key: key === "Enter" ? "Enter" : " ",
+              phase: "cancel",
+            });
+          } catch (error) {
+            failures.push(error);
+          }
+        if (failures.length)
+          throw new AggregateError(failures, "Button key operation cancellation failed");
+      },
+    });
+  }
+
+  #checkKeyReceipt(id: WidgetId, operation: number): KeyOperationReceipt {
+    const attachment = this.#captureRoute(id).isCurrent;
+    const target = this.#find(id);
+    const kind = target?.kind === "radio" ? "radio" : "checkbox";
+    const executor = this.renderer.inputConfig.checkExecutor[kind].key;
+    return Object.freeze({
+      current: () => attachment() && this.#checkKeyOperations.get(id) === operation,
+      cancel: () => {
+        if (!attachment() || this.#checkKeyOperations.get(id) !== operation) return;
+        this.#checkKeyOperations.delete(id);
+        const failures: unknown[] = [];
+        if (this.#checkInput.liveOperations(id).includes(operation))
+          try {
+            this.#checkInput.retire(id, operation);
+          } catch (error) {
+            failures.push(error);
+          }
+        if (executor === "native-peer" && attachment())
+          try {
+            this.renderer.prepareCheckKey?.(this.#tree, {
+              id,
+              operation,
+              key: " ",
+              phase: "cancel",
+            });
+          } catch (error) {
+            failures.push(error);
+          }
+        if (failures.length)
+          throw new AggregateError(failures, "Check key operation cancellation failed");
+      },
+    });
+  }
+
+  #sliderKeyReceipt(id: WidgetId, key: string, operation: number): KeyOperationReceipt {
+    const attachment = this.#captureRoute(id).isCurrent;
+    const controller = this.#sliders.get(id)?.controller;
+    const executor = this.renderer.inputConfig.sliderExecutor.key;
+    return Object.freeze({
+      current: () =>
+        Boolean(
+          controller &&
+          attachment() &&
+          this.#sliders.get(id)?.controller === controller &&
+          this.#sliderInput.ownsKey(id, key, operation) &&
+          controller.hasOperation(operation),
+        ),
+      cancel: () => {
+        if (
+          !controller ||
+          !attachment() ||
+          this.#sliders.get(id)?.controller !== controller ||
+          !this.#sliderInput.ownsKey(id, key, operation) ||
+          !controller.hasOperation(operation)
+        )
+          return;
+        this.#sliderInput.cancelKey(id, key, operation);
+        const failures: unknown[] = [];
+        try {
+          controller.cancelOperation(operation);
+        } catch (error) {
+          failures.push(error);
+        }
+        if (executor === "native-peer" && attachment())
+          try {
+            this.renderer.prepareSliderKey?.(this.#tree, {
+              id,
+              operation,
+              key,
+              phase: "cancel",
+            });
+          } catch (error) {
+            failures.push(error);
+          }
+        if (failures.length)
+          throw new AggregateError(failures, "Slider key operation cancellation failed");
+      },
+    });
+  }
+
   #receiveButton(input: ButtonControlInput): ButtonControlResult {
     try {
       return this.#receiveButtonUnchecked(input);
@@ -3458,6 +3627,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     input: ButtonControlInput,
     response: WidgetEventResponse,
     shortcutConsumed = false,
+    journal?: KeyOperationJournal,
   ): ButtonControlResult {
     const target = this.#find(input.id);
     if (
@@ -3484,15 +3654,23 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
       this.#realizedAvailable(input.id) &&
       target.state.semantics.disabled !== true &&
       target.state.semantics.hidden !== true;
-    const transitioned = transitionButton(
-      this.#buttonStates.get(input.id) ?? initialButtonBehaviorState(),
-      input,
-      { eligible, response, shortcutConsumed, executor },
-    );
+    const stateBeforeTransition = this.#buttonStates.get(input.id) ?? initialButtonBehaviorState();
+    const transitioned = transitionButton(stateBeforeTransition, input, {
+      eligible,
+      response,
+      shortcutConsumed,
+      executor,
+    });
     const wasPressed = Boolean(
       this.#buttonStates.get(input.id)?.pointerArm ?? this.#buttonStates.get(input.id)?.keyArm,
     );
     this.#buttonStates.set(input.id, transitioned.state);
+    if (
+      input.type === "button-key" &&
+      !this.#buttonKeyOperationCurrent(stateBeforeTransition, input.operation) &&
+      this.#buttonKeyOperationCurrent(transitioned.state, input.operation)
+    )
+      journal?.own(this.#buttonKeyReceipt(input.id, input.operation, input.sample.key));
     const isPressed = Boolean(transitioned.state.pointerArm ?? transitioned.state.keyArm);
     if (executor === "shared" && wasPressed !== isPressed)
       this.renderer.projectButtonPressed?.(this.#tree, input.id, isPressed);

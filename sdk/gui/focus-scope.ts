@@ -16,6 +16,11 @@ export interface FocusRequest<TRoot = object> {
   readonly owner: FocusOwner<TRoot> | null;
 }
 
+export interface FocusReceipt<TRoot = object> {
+  readonly owner: FocusOwner<TRoot> | null;
+  current(): boolean;
+}
+
 /** Environment-shared semantic focus. Requests do not become routing state
  * until a host observation confirms the outcome. */
 export class FocusScope<TRoot extends object = object> {
@@ -23,6 +28,7 @@ export class FocusScope<TRoot extends object = object> {
   #requested: FocusOwner<TRoot> | null = null;
   #requestToken = 0;
   #activeRequestToken: number | null = null;
+  #ownershipRevision = 0;
 
   current(): FocusOwner<TRoot> | null {
     return this.#current;
@@ -30,6 +36,17 @@ export class FocusScope<TRoot extends object = object> {
 
   requested(): FocusOwner<TRoot> | null {
     return this.#requested;
+  }
+
+  /** Exact confirmed-focus acquisition, including confirmed absence. */
+  capture(): FocusReceipt<TRoot> {
+    const owner = this.#current;
+    const revision = this.#ownershipRevision;
+    return Object.freeze({
+      owner,
+      current: () =>
+        revision === this.#ownershipRevision && this.#sameNullable(this.#current, owner),
+    });
   }
 
   request(owner: FocusOwner<TRoot> | null): FocusRequest<TRoot> {
@@ -43,7 +60,7 @@ export class FocusScope<TRoot extends object = object> {
     if (request.token !== this.#activeRequestToken) return this.#change(previous);
     this.#activeRequestToken = null;
     this.#requested = null;
-    if (confirmed) this.#current = request.owner;
+    if (confirmed) this.#setCurrent(request.owner);
     return this.#change(previous);
   }
 
@@ -54,9 +71,9 @@ export class FocusScope<TRoot extends object = object> {
     if (focused) {
       this.#activeRequestToken = null;
       this.#requested = null;
-      this.#current = owner;
+      this.#setCurrent(owner);
     } else {
-      if (this.#same(this.#current, owner)) this.#current = null;
+      if (this.#same(this.#current, owner)) this.#setCurrent(null);
       if (this.#same(this.#requested, owner)) {
         this.#requested = null;
         this.#activeRequestToken = null;
@@ -67,7 +84,7 @@ export class FocusScope<TRoot extends object = object> {
 
   removeRoot(root: TRoot): FocusChange<TRoot> {
     const previous = this.#current;
-    if (this.#current?.root === root) this.#current = null;
+    if (this.#current?.root === root) this.#setCurrent(null);
     if (this.#requested?.root === root) {
       this.#requested = null;
       this.#requestToken++;
@@ -78,6 +95,16 @@ export class FocusScope<TRoot extends object = object> {
 
   #same(left: FocusOwner<TRoot> | null, right: FocusOwner<TRoot>): boolean {
     return left?.root === right.root && left.id === right.id;
+  }
+
+  #sameNullable(left: FocusOwner<TRoot> | null, right: FocusOwner<TRoot> | null): boolean {
+    return left === null ? right === null : right !== null && this.#same(left, right);
+  }
+
+  #setCurrent(owner: FocusOwner<TRoot> | null): void {
+    if (this.#sameNullable(this.#current, owner)) return;
+    this.#current = owner;
+    this.#ownershipRevision++;
   }
 
   #change(previous: FocusOwner<TRoot> | null): FocusChange<TRoot> {

@@ -19,6 +19,8 @@ const walk = (directory) => {
   }
 };
 walk(join(root, "js/apps"));
+// The Wrench runtime is app code shared by Wrench and its made apps.
+walk(join(root, "js/wrench-runtime"));
 
 const counts = new Map();
 const findings = new Map();

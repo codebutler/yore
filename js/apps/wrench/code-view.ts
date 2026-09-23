@@ -50,7 +50,7 @@ import {
   type Caret,
   type EventObject,
   type ProcedureKind,
-} from "./code-model.ts";
+} from "../../wrench-runtime/code-model.ts";
 import {
   definitionOf,
   foldRegions,
@@ -59,7 +59,7 @@ import {
   type CodeUnit,
   type HoverDoc,
 } from "./code-nav.ts";
-import { NAME_RE } from "./form-model.ts";
+import { NAME_RE } from "../../wrench-runtime/form-model.ts";
 import { editorHistory, type HistoryLabel, type HistoryTimeline } from "../../undo-history.ts";
 import type { CodeEditorCollaborationId } from "../../../sdk/platform/renderer/types.ts";
 

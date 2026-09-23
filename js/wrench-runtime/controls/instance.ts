@@ -1,0 +1,100 @@
+// The ControlInstance every control module returns: a values record, event
+// handlers by name, and one `paint` that re-applies the values to the
+// widget. A control module supplies the widget and its paint; this supplies
+// the bookkeeping.
+//
+// At run time the USER changes values too (typing, ticking, picking a list
+// row, dragging a slider). A control's `wire` reports those as `changes` on
+// the event it fires; they are written to the values record WITHOUT a
+// repaint (the widget already shows them — repainting a field on each
+// keystroke would echo into it), so `get` reads the live value.
+
+import type { Widget } from "../../../sdk/gui/toolkit.ts";
+import type { ControlInstance, PropValue } from "./types.ts";
+
+/** What a control's `wire` may hand back: its click action (access keys,
+ *  the Default/Cancel buttons) and the widget that takes the focus when it
+ *  is not the outer one (TextBox's field inside its host). */
+export interface ControlHooks {
+  activate?(): void;
+  focusTarget?(): Widget | null;
+  /** The type's own methods. `changes` are written to the values (no
+   *  repaint: the method already drew), so `get` reads them. */
+  call?(
+    name: string,
+    args: readonly unknown[],
+    values: Readonly<Record<string, PropValue>>,
+  ): { result?: PropValue; changes?: Record<string, PropValue> };
+}
+
+export type ControlFire = (
+  event: string,
+  args?: PropValue[],
+  changes?: Record<string, PropValue>,
+) => void;
+
+export function controlInstance(
+  widget: Widget,
+  props: Readonly<Record<string, PropValue>>,
+  paint: (values: Readonly<Record<string, PropValue>>) => void,
+  wire?: (
+    fire: ControlFire,
+    /** Record live values the control learned on its own (a FileList's
+     *  FileName once its folder has been read) — no event, no repaint. */
+    write: (changes: Record<string, PropValue>) => void,
+  ) => ControlHooks | void,
+): ControlInstance {
+  const values: Record<string, PropValue> = { ...props };
+  const handlers = new Map<string, (args: PropValue[]) => void>();
+  const hooks =
+    wire?.(
+      (event, args = [], changes) => {
+        if (changes) Object.assign(values, changes);
+        handlers.get(event)?.(args);
+      },
+      (changes) => Object.assign(values, changes),
+    ) ?? {};
+  paint(values);
+  return {
+    widget,
+    set: (key, value) => {
+      if (values[key] === value) return;
+      values[key] = value;
+      paint(values);
+    },
+    get: (key) => values[key] ?? null,
+    on: (event, fire) => {
+      handlers.set(event, fire);
+    },
+    focus: () => {
+      (hooks.focusTarget?.() ?? widget).focus();
+    },
+    activate: () => hooks.activate?.(),
+    ...(hooks.call
+      ? {
+          call: (name: string, args: readonly unknown[]) => {
+            const out = hooks.call!(name, args, values);
+            if (out.changes) Object.assign(values, out.changes);
+            return out.result ?? null;
+          },
+        }
+      : {}),
+    dispose: () => widget.dispose(),
+  };
+}
+
+/** Opacity for a control with NO native disabled look (Label, ListBox,
+ *  GroupBox, ProgressBar): half when disabled. Controls that have one
+ *  (Button, TextBox, sliders…) set no opacity at all — an inline 1 would
+ *  override their disabled style. Run-time Visible is the host's job
+ *  (run-view hides the control), not an opacity. */
+export function dimmed(values: Readonly<Record<string, PropValue>>): number {
+  return values.enabled === false ? 0.5 : 1;
+}
+
+/** A `list` prop's items: one per non-final line, sorted when asked. */
+export function listItems(value: PropValue, sorted: PropValue): string[] {
+  const text = typeof value === "string" ? value : "";
+  const items = text === "" ? [] : text.split("\n");
+  return sorted === true ? [...items].sort((a, b) => a.localeCompare(b)) : items;
+}

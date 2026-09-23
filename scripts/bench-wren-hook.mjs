@@ -4,7 +4,10 @@
 //   baseline  — a build of the VM from before the change (pass its glue path)
 //   hook off  — the vendored VM, no hook installed (every normal interpret)
 //   watchdog  — the vendored VM with the watchdog's interrupt hook installed
-//   hook on   — the vendored VM armed for debugging with no breakpoints
+//   armed     — the vendored VM armed for debugging with no breakpoints: an
+//               IDE run with nothing to stop for (the line hook stays off)
+//   hook on   — armed with a breakpoint on a line that never runs: the line
+//               hook's full cost
 //
 // Build the baseline with the SAME emcc as the vendored VM, or the numbers
 // compare compilers rather than the hook:
@@ -74,7 +77,7 @@ async function load(path) {
   return factory();
 }
 
-function time(module, source, arm, watchdog = false) {
+function time(module, source, arm, watchdog = false, breakpoint = false) {
   const id = module.ccall("wren_vm_new", "number", [], []);
   const bytes = module.lengthBytesUTF8(source) + 1;
   const ptr = module._malloc(bytes);
@@ -83,6 +86,7 @@ function time(module, source, arm, watchdog = false) {
     if (watchdog) module._wren_watchdog_enable(id);
     if (arm) {
       module._wren_debug_enable(id, 0);
+      if (breakpoint) module._wren_debug_add_breakpoint(id, 100000);
       module._wren_debug_arm(id, 1);
     }
     const started = performance.now();
@@ -102,7 +106,8 @@ const variants = {
   baseline: (src) => time(baseline, src, false),
   "hook off": (src) => time(vendored, src, false),
   watchdog: (src) => time(vendored, src, false, true),
-  "hook on": (src) => time(vendored, src, true),
+  armed: (src) => time(vendored, src, true, true),
+  "hook on": (src) => time(vendored, src, true, true, true),
 };
 
 console.log(
@@ -118,7 +123,7 @@ for (const [name, source] of Object.entries(PROGRAMS)) {
   const pct = (v) => `${((best[v] / best.baseline - 1) * 100).toFixed(1).padStart(6)}%`;
   console.log(
     `${name.padEnd(8)} baseline ${best.baseline.toFixed(1).padStart(7)} ms` +
-      ["hook off", "watchdog", "hook on"]
+      ["hook off", "watchdog", "armed", "hook on"]
         .map((v) => `  ${v} ${best[v].toFixed(1).padStart(7)} ms ${pct(v)}`)
         .join(""),
   );

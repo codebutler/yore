@@ -254,7 +254,7 @@ that is how code will reach them later (`Button1_Click`).
 ## Toolbar
 
 Wrench has no menu bar. The first toolbar row starts with **Start** (F5),
-**End**, **Restart** (Shift+F5) and **Apply Code Changes**, the debugger's
+**End**, **Restart** (Shift+F5), **Apply Code Changes** and **Make App…**, the debugger's
 **Break**, **Step Into**, **Step Over**, **Step Out**, **Toggle Breakpoint** and
 **Quick Watch**, then **View Code** (F7) and **View
 Object** (Shift+F7), then **Undo**, **Redo**, **Cut**, **Copy**, **Paste**,
@@ -625,6 +625,30 @@ A PictureBox draws what code tells it to, VB6-style:
 - `Now.hour`, `Now.minute`, `Now.second` (and `year`, `month`, `day`,
   `weekday`) read the local date and time.
 
+## Make App
+
+**Make App…** (toolbar, or the title menu) turns the project into an app of
+its own: it launches from the Start menu straight into its startup form, with
+no Wrench window, no debugger and its own taskbar button, and quits when its
+last form closes.
+
+- **Name** is the app's name in the Start menu (and its file name). It can't
+  be the name of another app.
+- **Icon** is the app's icon in the Start menu, the taskbar and Filer.
+- **Show in**: **Start menu** puts it at the top level of the Start menu
+  (unchecked, it is only under Start ▸ Droplets); **Desktop shortcut** puts
+  an icon on the desktop.
+- The app is a copy of the project as it is now, saved or not. Change the
+  project and pick **Make App…** again to update the app — the button then
+  says **Update**. **Uninstall** on the same sheet removes the app and its
+  desktop shortcut (they go to the Trash).
+- The app lives in `Library/Scripts/Droplets`, next to Scribe's droplets.
+  Right-click its file, its desktop shortcut or its icon in Filer's Apps
+  folder and pick **Open in Wrench** to edit the project it was made from.
+- In the app, `System.print` goes nowhere, and a run-time error offers
+  **End** or **Continue** (no Debug). A project that doesn't compile says why
+  and doesn't open.
+
 ## Samples
 
 Title menu ▸ **New From Template…** opens a sample as a new project:
@@ -703,4 +727,4 @@ is saved.
 
 ## Coming next
 
-Menus on your forms, control arrays, and making a project into an app.
+Menus on your forms and control arrays.

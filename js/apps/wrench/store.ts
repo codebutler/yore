@@ -52,9 +52,9 @@ import {
   type Caret,
   type EventObject,
   type ProcedureKind,
-} from "./code-model.ts";
-import { eventObjects } from "./prelude.ts";
-import { controlType, type PropSpec } from "./controls/registry.ts";
+} from "../../wrench-runtime/code-model.ts";
+import { eventObjects } from "../../wrench-runtime/prelude.ts";
+import { controlType, type PropSpec } from "../../wrench-runtime/controls/registry.ts";
 import {
   copyControls,
   duplicateControls,
@@ -99,8 +99,8 @@ import {
   type FormDoc,
   type OutlineEntry,
   type ProjectNames,
-} from "./form-model.ts";
-import { flexOf, flowedSizeKeys } from "./layout.ts";
+} from "../../wrench-runtime/form-model.ts";
+import { flexOf, flowedSizeKeys } from "../../wrench-runtime/layout.ts";
 import {
   applyPropertyEdit,
   defaultsFor,

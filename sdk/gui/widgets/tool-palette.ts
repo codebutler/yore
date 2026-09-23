@@ -17,12 +17,34 @@
 // the same column — Home/End jump to the ends, Enter/Space activate once
 // per press. That is the WAI-ARIA toolbar pattern: moving focus never
 // changes the tool.
+//
+// Views (opt-in, for dock-panel palettes — Wrench's Toolbox, Burst's Tools):
+// with `views`, a list/icons `ViewToggle` sits at the top and the choice is
+// stored per palette. Icon view keeps the 32×32 tiles but lets the palette
+// fill its slot, laying the tiles out in as many columns as the width holds
+// (an auto-fill grid; arrows follow the live column count). List view is one
+// full-width row per tool — icon plus name, ListRow's shape at toolbox density
+// — and Up/Down step through it. Each tool is ONE widget in both views,
+// restyled on a switch, so focus, the tab stop and a held hover survive it.
+// Without `views` the palette is the fixed N-up grid it always was.
 
-import { computed, effect, signal, type ReadSignal } from "../reactive.ts";
+import {
+  readPersistentValue,
+  writePersistentValue,
+} from "../../platform/renderer/persistent-storage.ts";
+import { computed, effect, signal, type ReadSignal, type Signal } from "../reactive.ts";
 import { Box } from "./box.ts";
 import { Icon } from "./icon.ts";
+import { Label } from "./label.ts";
+import { ViewToggle } from "./view-toggle.ts";
 import type { WidgetEventResponse } from "../../platform/renderer/types.ts";
-import { type Widget, accentColor, buttonColor, foregroundColor } from "./widget.ts";
+import {
+  type Widget,
+  accentColor,
+  buttonColor,
+  foregroundColor,
+  transparentColor,
+} from "./widget.ts";
 
 interface ToolPaletteItemBase {
   readonly id: string;
@@ -70,6 +92,18 @@ export interface ToolPaletteGroup {
   readonly visible?: ReadSignal<boolean>;
 }
 
+/** How a palette with `views` shows its tools. */
+export type ToolPaletteView = "icons" | "list";
+
+/** The toggle's two buttons use the `bulletlist` and `grid-2x2` glyphs, so the
+ *  palette's own items must not. */
+export interface ToolPaletteViews {
+  /** The choice is stored under `yore-tool-palette.<persistKey>.view`. */
+  readonly persistKey: string;
+  /** Before anything is stored. Default "icons". */
+  readonly initial?: ToolPaletteView;
+}
+
 export interface ToolPaletteOptions<T extends string> {
   /** Groups render in order, a rule between each. A plain list belongs to the
    *  palette's own selection set; a `ToolPaletteGroup` carries its own. */
@@ -79,8 +113,12 @@ export interface ToolPaletteOptions<T extends string> {
   /** A tool was picked — by click or Enter/Space. Re-picking the active tool
    *  reports it again; the app decides whether that means anything. */
   readonly onPick: (tool: T) => void;
-  /** Buttons per row. Default 2. */
+  /** Buttons per row. Default 2. Ignored with `views`, whose icon view fits
+   *  as many columns as the width holds. */
   readonly columns?: number;
+  /** Adds the list/icons toggle and lets the palette fill its slot. For a
+   *  palette in a dock panel; a fixed palette leaves it out. */
+  readonly views?: ToolPaletteViews;
   /** Accessible name of the palette. Default "Tools". */
   readonly label?: string;
   /** A main-set tool was double-clicked: the app may keep it armed for
@@ -96,6 +134,19 @@ export interface ToolPaletteOptions<T extends string> {
 const CELL = 32;
 const GAP = 2;
 const PAD = 4;
+/** A list-view row: its height, and the gap between rows. */
+const ROW = 24;
+const ROW_GAP = 1;
+
+const VIEW_OPTIONS = [
+  { value: "list", icon: "bulletlist", label: "List view" },
+  { value: "icons", icon: "grid-2x2", label: "Icon view" },
+] as const;
+
+function storedView(key: string, initial: ToolPaletteView): ToolPaletteView {
+  const raw = readPersistentValue(key);
+  return raw === "list" || raw === "icons" ? raw : initial;
+}
 
 // Win95 faux-3D bevel — top-left highlight, bottom-right shadow. The active
 // tool keeps the bevel and washes accent over it.
@@ -119,7 +170,11 @@ interface Cell {
 }
 
 export class ToolPalette<T extends string = string> extends Box {
-  readonly #columns: number;
+  /** Columns the keyboard walks: fixed, 1 in list view, or the icon view's
+   *  live count. */
+  readonly #columns: ReadSignal<number>;
+  /** The current view, or null for a fixed palette. */
+  readonly #view: Signal<ToolPaletteView> | null;
   readonly #cells: Cell[] = [];
   readonly #runs: Run[] = [];
   readonly #mainValue: ReadSignal<string | null>;
@@ -135,8 +190,16 @@ export class ToolPalette<T extends string = string> extends Box {
 
   constructor(options: ToolPaletteOptions<T>) {
     super();
-    this.#columns = Math.max(1, Math.round(options.columns ?? 2));
-    const inner = this.#columns * CELL + (this.#columns - 1) * GAP;
+    const fixedColumns = Math.max(1, Math.round(options.columns ?? 2));
+    const views = options.views ?? null;
+    const viewKey = views ? `yore-tool-palette.${views.persistKey}.view` : "";
+    const view = views ? signal(storedView(viewKey, views.initial ?? "icons")) : null;
+    this.#view = view;
+    // The icon view's column count, from the width its grids report.
+    const fitted = signal(fixedColumns);
+    this.#columns = view
+      ? computed(() => (view.get() === "list" ? 1 : fitted.get()))
+      : { get: () => fixedColumns };
     const main = {
       value: options.value as ReadSignal<string | null>,
       onPick: options.onPick as (tool: string) => void,
@@ -145,11 +208,12 @@ export class ToolPalette<T extends string = string> extends Box {
     this.#onLock = (options.onLock as ((tool: string) => void) | undefined) ?? null;
     this.#locked = (options.locked as ReadSignal<string | null> | undefined) ?? null;
 
-    this.flexNone()
-      .flexCol()
-      .gap(6)
-      .w(inner + 2 * PAD + 2)
-      .boxBorder()
+    this.flexNone().flexCol().gap(6);
+    // A fixed palette is exactly as wide as its columns; one with views fills
+    // the slot and may shrink to a single column.
+    if (view) this.minW(0);
+    else this.w(fixedColumns * CELL + (fixedColumns - 1) * GAP + 2 * PAD + 2);
+    this.boxBorder()
       .border(accentColor(0.4))
       .bg(buttonColor())
       .p(PAD)
@@ -158,6 +222,15 @@ export class ToolPalette<T extends string = string> extends Box {
         orientation: "vertical",
         label: options.label ?? "Tools",
       });
+
+    if (view) {
+      const toggle = new ViewToggle<ToolPaletteView>(VIEW_OPTIONS, view, {
+        onChange: (next) => writePersistentValue(viewKey, next),
+      });
+      this.child(
+        new Box().flexRow().justify("end").padB(4).borderBottom(accentColor(0.18)).child(toggle),
+      );
+    }
 
     options.groups.forEach((spec, index) => {
       const group = "items" in spec ? spec : { ...main, items: spec as readonly ToolPaletteItem[] };
@@ -170,7 +243,21 @@ export class ToolPalette<T extends string = string> extends Box {
         visible: "visible" in group && group.visible ? group.visible : null,
       };
       this.#runs.push(run);
-      const grid = new Box().gridCols(this.#columns).gap(GAP);
+      const grid = new Box();
+      if (view) {
+        this.own(
+          effect(() => {
+            if (view.get() === "list") grid.gridCols(1).gap(ROW_GAP);
+            else grid.gridAutoFill(CELL).gap(GAP);
+          }),
+        );
+        // Every group's grid spans the palette, so any one reports the count.
+        // A hidden group reports 0 — not a width.
+        grid.onResize(({ id, width }) => {
+          if (id !== grid.id || width <= 0) return;
+          fitted.set(Math.max(1, Math.floor((width + GAP) / (CELL + GAP))));
+        });
+      } else grid.gridCols(fixedColumns).gap(GAP);
       for (const item of group.items) grid.child(this.#cell(item, run));
       const host = index === 0 ? grid : ToolPalette.#rule(grid);
       if (run.visible) host.bindVisible(run.visible);
@@ -219,6 +306,7 @@ export class ToolPalette<T extends string = string> extends Box {
 
   #cell(item: ToolPaletteItem<string>, run: Run): Box {
     const index = this.#cells.length;
+    const icon = new Icon(item.icon).w(22).h(22).flexNone();
     const face = new Box()
       .w(CELL)
       .h(CELL)
@@ -233,9 +321,47 @@ export class ToolPalette<T extends string = string> extends Box {
       .cursor("pointer")
       .tooltip(item.shortcut ? `${item.label} (${item.shortcut})` : item.label)
       .semantics({ role: "button", label: item.label, focusable: true, tabIndex: -1 })
-      .child(new Icon(item.icon).w(22).h(22).flexNone())
+      .child(icon)
       .hover((style) => style.bg(accentColor(0.1)))
       .focusStyle((style) => style.outline(accentColor(0.85), 1, -3, "dotted"));
+
+    const view = this.#view;
+    if (view) {
+      // List view: the name beside the icon, on a flat row. The transparent
+      // border keeps the row's box when the locked tool's accent border
+      // lands on it.
+      const name = new Label(item.label).minW(0).nowrap().ellipsis();
+      face.child(name);
+      this.own(
+        effect(() => {
+          const list = view.get() === "list";
+          name.hidden(!list);
+          if (list) {
+            face
+              .w("auto")
+              .h(ROW)
+              .justify("start")
+              .gap(6)
+              .padX(4)
+              .bg(transparentColor())
+              .border(transparentColor())
+              .shadows([]);
+            icon.w(16).h(16);
+          } else {
+            face
+              .w(CELL)
+              .h(CELL)
+              .justify("center")
+              .gap(0)
+              .padX(0)
+              .bg(buttonColor())
+              .border(accentColor(0.4))
+              .shadows(BEVEL);
+            icon.w(22).h(22);
+          }
+        }),
+      );
+    }
 
     if (item.kind === "toggle") {
       face.pressed(item.pressed, (style) => style.bg(accentColor(0.22)));
@@ -316,16 +442,17 @@ export class ToolPalette<T extends string = string> extends Box {
     const runIndex = runs.findIndex((run) => index >= run.start && index < run.start + run.count);
     const run = runs[runIndex];
     if (!run) return index;
+    const columns = this.#columns.get();
     const offset = index - run.start;
-    const column = offset % this.#columns;
-    const row = Math.floor(offset / this.#columns);
-    const rows = Math.ceil(run.count / this.#columns);
+    const column = offset % columns;
+    const row = Math.floor(offset / columns);
+    const rows = Math.ceil(run.count / columns);
     const target = up ? row - 1 : row + 1;
     if (target >= 0 && target < rows)
-      return run.start + Math.min(target * this.#columns + column, run.count - 1);
+      return run.start + Math.min(target * columns + column, run.count - 1);
     const other = runs[runIndex + (up ? -1 : 1)];
     if (!other) return index;
-    const base = up ? (Math.ceil(other.count / this.#columns) - 1) * this.#columns : 0;
+    const base = up ? (Math.ceil(other.count / columns) - 1) * columns : 0;
     return other.start + Math.min(base + column, other.count - 1);
   }
 }

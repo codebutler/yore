@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { outline } from "./code-model.ts";
+import { outline } from "../../wrench-runtime/code-model.ts";
 import { definitionOf, foldRegions, hoverDoc, type CodeUnit } from "./code-nav.ts";
-import { completionSymbols } from "./prelude.ts";
+import { completionSymbols } from "../../wrench-runtime/prelude.ts";
 
 const FORM1 = `class Form1 is Form {
   construct new() {}

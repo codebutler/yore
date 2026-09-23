@@ -22,7 +22,7 @@ import {
   type ReadSignal,
   type Signal,
 } from "../../../sdk/gui/reactive.ts";
-import { ensureMember, type Caret, type ProcedureKind } from "./code-model.ts";
+import { ensureMember, type Caret, type ProcedureKind } from "../../wrench-runtime/code-model.ts";
 import {
   PROJECT_VERSION,
   addForm as addFormTo,
@@ -40,7 +40,7 @@ import {
   type ModuleDoc,
   type ProjectDoc,
   type ProjectInfo,
-} from "./project-model.ts";
+} from "../../wrench-runtime/project-model.ts";
 import {
   createWrenchStore,
   type EditInfo,

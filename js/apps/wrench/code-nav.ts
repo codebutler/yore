@@ -5,8 +5,13 @@
 // descriptions), so there is no second index of anything.
 
 import type { CodeEditorCompletionSymbol, CodeEditorFoldRange } from "../../../sdk/gui/toolkit.ts";
-import { outline, type Outline, type OutlineClass, type OutlineMember } from "./code-model.ts";
-import { wrenchClasses } from "./object-model.ts";
+import {
+  outline,
+  type Outline,
+  type OutlineClass,
+  type OutlineMember,
+} from "../../wrench-runtime/code-model.ts";
+import { wrenchClasses } from "../../wrench-runtime/object-model.ts";
 
 /** Every class and every member that spans more than one line. */
 export function foldRegions(tree: Outline): CodeEditorFoldRange[] {

@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { addControl, blankForm, renameControl, type FormDoc } from "./form-model.ts";
+import {
+  addControl,
+  blankForm,
+  renameControl,
+  type FormDoc,
+} from "../../wrench-runtime/form-model.ts";
 import { copyControls, duplicateControls, pasteControls, pasteName } from "./clipboard.ts";
 
 function doc2(): FormDoc {

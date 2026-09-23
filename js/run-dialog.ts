@@ -557,8 +557,9 @@ export async function openRunDialog(initialValue = "") {
 }
 
 export function initRunDialog() {
-  // A desktop-wide shortcut, so the global tier: a focused widget that owns
-  // F2 (a tree's rename, a sheet's edit-cell) is routed first and wins.
+  // The GLOBAL tier: a desktop shortcut yields to the focused widget, so a
+  // control that gives F2 a meaning of its own (PropertyGrid's "edit value")
+  // keeps it; F2 anywhere else still opens Run.
   pushHandler(
     "run-dialog-launcher",
     (e) => {

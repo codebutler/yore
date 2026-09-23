@@ -1,6 +1,6 @@
 // Browser dialog realization. Native hosts are kept below the semantic shell.
 
-import { pushKeyboardHandler } from "../keyboard.ts";
+import type { Dispose, KeyboardRegistrationPort, KeyHandler } from "../keyboard.ts";
 import {
   captureWindow,
   disposeWindowHost,
@@ -232,12 +232,38 @@ export function createModalHost(): ModalHost {
   nativeHosts.set(capability, host);
   return capability;
 }
+
+export type ModalKeyboardRegistration = Pick<KeyboardRegistrationPort, "push">;
+
+/** Exact legacy registration owned by one realized modal lifetime. */
+export function registerModalDismissKeyboard(
+  keyboard: ModalKeyboardRegistration,
+  onDismiss?: () => void,
+): Dispose {
+  const dismiss: KeyHandler = (event) => {
+    if (event.key !== "Escape") return false;
+    onDismiss?.();
+    return true;
+  };
+  return keyboard.push("modal-host", dismiss);
+}
+
 export function hostModal(
   frame: WindowHandle,
   hostCapability: ModalHost,
-  options: { onDismiss?: () => void } = {},
+  options: {
+    readonly keyboard: ModalKeyboardRegistration;
+    readonly onDismiss?: () => void;
+  },
 ): () => void {
   const host = modalHostElement(hostCapability);
+  let raf: number | null = null;
+  let counted = false;
+  let offEsc: Dispose | null = null;
+  let listening = false;
+  let finished = false;
+  let prior: HTMLElement | null = null;
+  const inerted: Array<{ node: HTMLElement; value: boolean }> = [];
   const center = () => {
     const f = frame.frame(),
       a = areaProvider();
@@ -246,25 +272,6 @@ export function hostModal(
       top: Math.max(a.top, (a.bottom - a.top - f.height) / 2 + a.top),
     });
   };
-  center();
-  requestAnimationFrame(() => {
-    center();
-    host.classList.add("open");
-  });
-  modalOpen++;
-  const prior = document.activeElement as HTMLElement | null;
-  const inerted: Array<{ node: HTMLElement; value: boolean }> = [];
-  for (const child of document.body.children) {
-    const node = child as HTMLElement;
-    if (node === host) continue;
-    inerted.push({ node, value: node.inert });
-    node.inert = true;
-  }
-  const offEsc = pushKeyboardHandler("modal-host", (event) => {
-    if (event.key !== "Escape") return false;
-    options.onDismiss?.();
-    return true;
-  });
   const down = (event: MouseEvent) => {
     const target = event.target;
     if (
@@ -273,15 +280,113 @@ export function hostModal(
     )
       options.onDismiss?.();
   };
-  host.addEventListener("mousedown", down);
+
+  const release = (mode: "rollback" | "close"): unknown[] => {
+    if (finished) return [];
+    finished = true;
+    const failures: unknown[] = [];
+    if (raf !== null) {
+      const owned = raf;
+      raf = null;
+      try {
+        cancelAnimationFrame(owned);
+      } catch (error) {
+        failures.push(error);
+      }
+    }
+    const releaseKeyboard = offEsc;
+    offEsc = null;
+    if (releaseKeyboard) {
+      try {
+        releaseKeyboard();
+      } catch (error) {
+        failures.push(error);
+      }
+    }
+    if (listening) {
+      listening = false;
+      try {
+        host.removeEventListener("mousedown", down);
+      } catch (error) {
+        failures.push(error);
+      }
+    }
+    for (const entry of inerted.splice(0)) {
+      try {
+        entry.node.inert = entry.value;
+      } catch (error) {
+        failures.push(error);
+      }
+    }
+    const restore = prior;
+    prior = null;
+    if (restore?.isConnected && !restore.inert) {
+      try {
+        restore.focus();
+      } catch (error) {
+        failures.push(error);
+      }
+    }
+    if (counted) {
+      counted = false;
+      modalOpen = Math.max(0, modalOpen - 1);
+    }
+    if (mode === "rollback") {
+      try {
+        host.remove();
+      } catch (error) {
+        failures.push(error);
+      }
+    } else {
+      try {
+        host.classList.add("closing");
+      } catch (error) {
+        failures.push(error);
+      }
+      try {
+        setTimeout(() => host.remove(), 140);
+      } catch (error) {
+        failures.push(error);
+        try {
+          host.remove();
+        } catch (removeError) {
+          failures.push(removeError);
+        }
+      }
+    }
+    return failures;
+  };
+
+  try {
+    center();
+    raf = requestAnimationFrame(() => {
+      raf = null;
+      if (finished) return;
+      center();
+      if (!finished) host.classList.add("open");
+    });
+    modalOpen++;
+    counted = true;
+    prior = document.activeElement as HTMLElement | null;
+    for (const child of document.body.children) {
+      const node = child as HTMLElement;
+      if (node === host) continue;
+      inerted.push({ node, value: node.inert });
+      node.inert = true;
+    }
+    offEsc = registerModalDismissKeyboard(options.keyboard, options.onDismiss);
+    host.addEventListener("mousedown", down);
+    listening = true;
+  } catch (error) {
+    const failures = release("rollback");
+    if (!failures.length) throw error;
+    throw new AggregateError([error, ...failures], "Modal host construction failed");
+  }
+
   return () => {
-    offEsc();
-    host.removeEventListener("mousedown", down);
-    for (const entry of inerted) entry.node.inert = entry.value;
-    if (prior?.isConnected && !prior.inert) prior.focus();
-    modalOpen = Math.max(0, modalOpen - 1);
-    host.classList.add("closing");
-    setTimeout(() => host.remove(), 140);
+    const failures = release("close");
+    if (failures.length === 1) throw failures[0];
+    if (failures.length) throw new AggregateError(failures, "Modal host teardown failed");
   };
 }
 export function attachSheet(

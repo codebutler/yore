@@ -15,6 +15,7 @@ import { saverIdleSuppressed, saverOptedOut } from "./boot-flags.ts";
 import { onIdleResetActivity } from "../sdk/platform/input.ts";
 import { isPageHidden, onVisibilityChange } from "../sdk/platform/lifecycle.ts";
 import { readLocalStorage, writeLocalStorage } from "../sdk/platform/storage.ts";
+import { pushHandler } from "./keyboard.ts";
 
 // Re-export the runtime's surface so existing importers of this module keep
 // working (buzz subscribes to screensaverActive; others read the flags).
@@ -152,7 +153,7 @@ function startSaver(id: string, { isPreview = false } = {}): boolean {
   }
   dbg("startSaver: run", id, { isPreview });
   clearIdleTimer();
-  runSaver(id, { isPreview, onDismiss: armIdleTimer });
+  runSaver(id, { keyboard: pushHandler, isPreview, onDismiss: armIdleTimer });
   return true;
 }
 

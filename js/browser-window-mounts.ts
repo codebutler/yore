@@ -869,7 +869,10 @@ async function doMountSpecialWindow(
       // Teardown and dismiss wiring stays on window policy state so the close
       // path and dialog helper can reach it.
       const host = modalHost!;
-      const teardownModal = hostModal(frame, host, { onDismiss: () => frame.dialogDismiss() });
+      const teardownModal = hostModal(frame, host, {
+        keyboard: state.dependencies.environment.services.keyboard,
+        onDismiss: () => frame.dialogDismiss(),
+      });
       frame.setModalTeardown(
         teardownAfterSemanticHide(
           (teardown) => frame.restoreModalTeardown(teardown),

@@ -1182,6 +1182,47 @@ already edits them as one value. `Dialog.pickFont` (M1.5) and
   Immutability follows .NET's `Font` and avoids the trap of
   `x.font.bold = true` silently changing a copy.
 
+**M1 as built (2026-09-23) — decisions and gaps the spec above did not settle.**
+- *Stdlib APIs are binding descriptors* (plan
+  `2026-09-23-wren-bindings-generation.md`, phase 0 #1094): `Dialog`, `Timer` +
+  `TimerHandle` and `Date` live in `js/wren/stdlib/<name>.ts` with hosts in
+  `<name>.host.ts`; Wrench's `Printer` in `js/wrench-runtime/model/printer.ts`.
+  The DSL grew three things for them: value `statics` (`Date.now()`),
+  `BindContext.callbacks` (an embedder delivers a block's call itself — a
+  Wrench tick must run in the dispatch queue or inside a dialog's loop), and
+  `createVM({ hosts })` (an embedder's implementations replace the stdlib's in
+  ONE host table; two tables would hand out colliding handle ids).
+- *Phase-0 gap:* a value descriptor has no constructor or methods, so `Font`
+  (`font.wren`) and `PrintDocument` (the prelude) are hand-written Wren over
+  typing-only descriptors (`fromMap_`/`toMap_`). They convert when phase 1
+  adds value constructors. The `Event` / `KeyEvent` / `MouseEvent` /
+  `DragEvent` family stays prelude Wren until the controls convert (phase 2).
+- *`Dialog` keeps every signature droplets used:* `alert(message, title)` and
+  `prompt(message, default)` still bind — the second argument is now
+  `options`, and a String is still the title / the starting text.
+  `openFile` filters by VFS record `kinds` (the picker filters on record
+  type, not extensions).
+- *Timer ownership* is the form whose code is running when the timer is made
+  (the host's `current`). A timer made in another form's `Form_Load` belongs
+  to the form whose handler loaded it. It stops when that form unloads; every
+  timer stops at End. A tick that comes while the last is still queued is
+  dropped. A tick while a dialog waits runs inside the dialog's loop.
+- *Held keys:* a control's KeyDown handler runs before the key's default,
+  which is replayed unless `preventDefault()` was called; IME composition and
+  auto-repeat bursts are not held. Enter/Escape press the Default/Cancel
+  button without moving the focus (`press()`); an access key still focuses
+  its button.
+- *Menus* run the item's named handler, then its closure — the same order as
+  controls (the spec's "closure wins" was dropped for consistency).
+- *`showDialog`* refuses a form that is already loaded, and `hide()` on a
+  dialog is an error: a dialog ends with `close(result)`.
+- *Immediate and Watches* run at the program's top level: `this` means
+  nothing there; forms are `Forms.<Name>`.
+- *Project format 5:* the stored shape changed (text/items, no Timer or
+  CommonDialog), so pre-M1 files are refused, not migrated.
+- *Tip Calculator → Bill Splitter:* a `Bill` module in whole cents with
+  largest-remainder splits; `bill-splitter.test.ts` checks 500 random bills.
+
 ### M2 — per-form control names
 
 - *Now:* names are project-wide (F7 decision). Every control is a module

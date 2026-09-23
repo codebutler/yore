@@ -689,6 +689,9 @@ export function create() {
     const result = await run.applyCode();
     if (entry.run !== run) return;
     entry.appliedCode.set(run.appliedCode());
+    // The button's answer is in Output, which the Immediate window covers
+    // while the program runs; a typing pause leaves the panels alone.
+    if (explicit) entry.view.dock.show("output").activatePanel("output");
     switch (result.status) {
       case "applied":
         entry.restartNoted = null;

@@ -26,6 +26,7 @@ const BOX_KEYS = [
   "visible",
   "enabled",
   "tag",
+  "group",
   "backColor",
 ];
 
@@ -90,6 +91,7 @@ function flowType(direction: "row" | "column"): ControlType {
       enabled: true,
       visible: true,
       tag: "",
+      group: "",
       backColor: null,
       spacing: 6,
       padding: 6,

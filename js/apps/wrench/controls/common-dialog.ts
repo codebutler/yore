@@ -84,6 +84,7 @@ export const commonDialog: ControlType = {
   visual: false,
   defaultProps: () => ({
     tag: "",
+    group: "",
     dialogTitle: "",
     fileName: "",
     initDir: "",

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { addControl, blankForm, serializeForm, setCode } from "./form-model.ts";
+import { addControl, blankForm, serializeForm, setCode, setHandler } from "./form-model.ts";
 import {
+  PROJECT_VERSION,
   STARTUP_MAIN,
   addForm,
   addModule,
@@ -35,7 +36,7 @@ function twoForms(): ProjectDoc {
 describe("blank project / parse / serialize", () => {
   test("a blank project is one Form1, the startup form", () => {
     const p = blankProject();
-    expect(p.version).toBe(4);
+    expect(p.version).toBe(PROJECT_VERSION);
     expect(p.forms.map((f) => f.doc.form.name)).toEqual(["Form1"]);
     expect(p.project.startup).toBe("f_1");
     expect(p.modules).toEqual([]);
@@ -59,15 +60,15 @@ describe("blank project / parse / serialize", () => {
       'class Form1 is Form {\n  Form_Load() { Label1.caption = "hi" }\n}\n',
     );
     const p = parseProject(serializeForm(form));
-    expect(p.version).toBe(4);
+    expect(p.version).toBe(PROJECT_VERSION);
     expect(p.forms).toHaveLength(1);
     expect(p.forms[0]!.doc.controls.map((c) => c.id)).toEqual(["c_l"]);
     expect(p.forms[0]!.doc.code).toContain("Form_Load");
     expect(p.project.startup).toBe(p.forms[0]!.id);
     // A version-2 file carried no start position: it opens centred, as F4 ran it.
     expect(p.forms[0]!.doc.form.startPosition).toBe("center");
-    // Saved again, it is a version-4 project.
-    expect(JSON.parse(serializeProject(p)).version).toBe(4);
+    // Saved again, it is a current-version project.
+    expect(JSON.parse(serializeProject(p)).version).toBe(PROJECT_VERSION);
   });
 
   test("version 1 migrates too", () => {
@@ -80,7 +81,7 @@ describe("blank project / parse / serialize", () => {
 
   test("readable errors", () => {
     expect(() => parseProject("{nope")).toThrow(/Not a Wrench project/);
-    expect(() => parseProject('{"version": 5}')).toThrow(/version 5/);
+    expect(() => parseProject('{"version": 6}')).toThrow(/version 6/);
     expect(() => parseProject('{"version": 3, "forms": {}}')).toThrow(/forms must be an array/);
     expect(() => parseProject('{"version": 3, "forms": [{"id": "f_1", "form": 1}]}')).toThrow(
       /forms\[0\]\.form must be an object/,
@@ -236,10 +237,25 @@ describe("version 4: containers", () => {
 
   test("a version 3 file opens, adopting controls drawn over a GroupBox", () => {
     const p = parseProject(v3);
-    expect(p.version).toBe(4);
+    expect(p.version).toBe(PROJECT_VERSION);
     expect(p.forms[0]!.doc.controls[1]).toMatchObject({ parent: "g", x: 10, y: 30 });
-    // Saved back as version 4 and read again unchanged.
+    // Saved back as the current version and read again unchanged.
     const again = parseProject(serializeProject(p));
     expect(again.forms[0]!.doc.controls[1]).toMatchObject({ parent: "g", x: 10, y: 30 });
+  });
+});
+
+describe("version 5: shared handlers", () => {
+  test("a control's handlers round-trip; a version 4 file opens unchanged", () => {
+    const p = twoForms();
+    const doc = setHandler(p.forms[0]!.doc, ["c_a"], "Click", "digitClick");
+    const q = replaceForm(p, "f_1", doc);
+    const text = serializeProject(q);
+    expect(JSON.parse(text).version).toBe(5);
+    expect(JSON.parse(text).forms[0].controls[0].handlers).toEqual({ Click: "digitClick" });
+    expect(parseProject(text)).toEqual(q);
+    const v4 = serializeProject(p).replace('"version": 5', '"version": 4');
+    expect(parseProject(v4)).toEqual(p);
+    expect(serializeProject(p)).not.toContain('"handlers"');
   });
 });

@@ -144,6 +144,7 @@ export function commonDefaults(_name: string): Record<string, PropValue> {
     visible: true,
     toolTip: "",
     tag: "",
+    group: "",
     foreColor: null,
     backColor: null,
     fontName: "",
@@ -162,6 +163,16 @@ export const FONT_KEYS = [
   "fontItalic",
   "fontUnderline",
 ] as const;
+
+/** Group: the name of a set of controls code reaches as one list —
+ *  `Me.group("digits")`, in Tab order. Not stored until it is set. */
+export const GROUP_SPEC: PropSpec = {
+  key: "group",
+  label: "Group",
+  kind: "text",
+  description:
+    'A set this control belongs to. Me.group("digits") lists every control whose Group is digits, in Tab order — a keypad or a board as one list. Blank is no group.',
+};
 
 /** Common props every visual control carries. Geometry and `name` read and
  *  write ControlSpec fields; the rest live in `props`. The Properties window
@@ -231,6 +242,7 @@ export const COMMON_PROPS: readonly PropSpec[] = [
     kind: "text",
     description: "Any text you want to keep with the control; code can read it.",
   },
+  GROUP_SPEC,
   {
     key: "foreColor",
     label: "ForeColor",

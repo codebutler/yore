@@ -11,7 +11,8 @@
 //               "borderStyle": "sizable", "controlBox": true, "minButton": true,
 //               "maxButton": true, "backColor": null, "locked": false },
 //     "controls": [ { "id", "type", "name", "x", "y", "width", "height",
-//                     "tabIndex", "locked"?, "hidden"?, "props": { … } } ],
+//                     "tabIndex", "locked"?, "hidden"?, "parent"?, "handlers"?,
+//                     "props": { … } } ],
 //     "code": "class Form1 is Form {\n}\n" }
 //
 // Every edit operation is `(doc, …) => doc`: the result is a new document, but
@@ -109,6 +110,11 @@ export interface ControlSpec {
    *  same form. x/y are then relative to that control's top-left, and it
    *  moves, hides and disables with it. Absent = the form itself. */
   readonly parent?: string;
+  /** Events handled by a method other than the default `<Name>_<Event>`:
+   *  event → a method on the form's class, called with the SENDER first
+   *  (`digitClick(sender)`), so several controls — of any types — share it.
+   *  Absent (or an event missing from it) = the default handler. */
+  readonly handlers?: Readonly<Record<string, string>>;
   readonly props: Readonly<Record<string, PropValue>>;
 }
 
@@ -278,6 +284,49 @@ export function renameControl(
   const reason = validateName(name, doc.controls, id, doc.form.name, reserved, elsewhere);
   if (reason) throw new Error(reason);
   return mapControl(doc, id, (c) => (c.name === name ? c : { ...c, name }));
+}
+
+// ── Shared handlers ───────────────────────────────────────────────────────
+
+/** A method name a control's event can be handed to (a Wren identifier). */
+export const HANDLER_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/** The method that handles `event` for a control: the one assigned to it,
+ *  else the default `<Name>_<Event>`. `shared` says which (a shared handler
+ *  takes the sender first). */
+export function handlerOf(
+  control: Pick<ControlSpec, "name" | "handlers">,
+  event: string,
+): { method: string; shared: boolean } {
+  const assigned = control.handlers?.[event];
+  return assigned
+    ? { method: assigned, shared: true }
+    : { method: `${control.name}_${event}`, shared: false };
+}
+
+/** Hand `event` of every control in `ids` to `method` (null = back to each
+ *  one's default handler). Controls whose type has no such event are left
+ *  alone. */
+export function setHandler(
+  doc: FormDoc,
+  ids: readonly string[],
+  event: string,
+  method: string | null,
+): FormDoc {
+  if (method !== null && !HANDLER_RE.test(method))
+    throw new Error(`${method} is not a method name: letters, digits and underscores.`);
+  const wanted = new Set(ids);
+  let changed = false;
+  const controls = doc.controls.map((c) => {
+    if (!wanted.has(c.id) || !controlType(c.type).events.some((e) => e.name === event)) return c;
+    if ((c.handlers?.[event] ?? null) === method) return c;
+    const { [event]: _was, ...rest } = c.handlers ?? {};
+    const handlers = method === null ? rest : { ...rest, [event]: method };
+    const { handlers: _old, ...base } = c;
+    changed = true;
+    return Object.keys(handlers).length ? { ...base, handlers } : base;
+  });
+  return changed ? { ...doc, controls } : doc;
 }
 
 // ── Geometry helpers ──────────────────────────────────────────────────────
@@ -844,6 +893,7 @@ const PROP_ORDER = [
   "visible",
   "toolTip",
   "tag",
+  "group",
   "foreColor",
   "backColor",
   "fontName",
@@ -892,6 +942,9 @@ export function formRecord(doc: FormDoc): Record<string, unknown> {
       ...(c.locked ? { locked: true } : {}),
       ...(c.hidden ? { hidden: true } : {}),
       ...(c.parent ? { parent: c.parent } : {}),
+      ...(c.handlers && Object.keys(c.handlers).length
+        ? { handlers: Object.fromEntries(Object.entries(c.handlers).sort()) }
+        : {}),
       props: orderedProps(c.props),
     })),
     code: doc.code,
@@ -935,6 +988,18 @@ function propValue(value: unknown, what: string): PropValue {
   throw new FormParseError(`${what} must be a string, number, boolean, or null.`);
 }
 
+function parseHandlers(raw: unknown, what: string): { handlers?: Record<string, string> } {
+  if (raw === undefined) return {};
+  if (!isRecord(raw)) throw new FormParseError(`${what} must be an object.`);
+  const handlers: Record<string, string> = {};
+  for (const [event, method] of Object.entries(raw)) {
+    if (typeof method !== "string" || !HANDLER_RE.test(method))
+      throw new FormParseError(`${what}.${event} must be a method name.`);
+    handlers[event] = method;
+  }
+  return Object.keys(handlers).length ? { handlers } : {};
+}
+
 function parseControl(raw: unknown, index: number): ControlSpec {
   const at = `controls[${index}]`;
   if (!isRecord(raw)) throw new FormParseError(`${at} must be an object.`);
@@ -962,6 +1027,7 @@ function parseControl(raw: unknown, index: number): ControlSpec {
     ...(raw.locked === true ? { locked: true } : {}),
     ...(raw.hidden === true ? { hidden: true } : {}),
     ...(typeof raw.parent === "string" ? { parent: raw.parent } : {}),
+    ...parseHandlers(raw.handlers, `${at}.handlers`),
     props: { ...kind.defaultProps(name), ...props },
   };
 }

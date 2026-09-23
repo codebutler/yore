@@ -22,7 +22,7 @@ import {
 } from "./types.ts";
 
 /** A Shape or Line has only these of the common props (VB6's set). */
-const GRAPHIC_KEYS = ["name", "left", "top", "width", "height", "visible", "tag"];
+const GRAPHIC_KEYS = ["name", "left", "top", "width", "height", "visible", "tag", "group"];
 const graphicProps = (): PropSpec[] => COMMON_PROPS.filter((p) => GRAPHIC_KEYS.includes(p.key));
 
 function color(value: PropValue, fallback: ThemeColor): ThemeColor {
@@ -112,6 +112,7 @@ export const shape: ControlType = {
   defaultProps: () => ({
     visible: true,
     tag: "",
+    group: "",
     shape: "rectangle",
     fillStyle: "transparent",
     fillColor: null,
@@ -161,6 +162,7 @@ export const line: ControlType = {
   defaultProps: () => ({
     visible: true,
     tag: "",
+    group: "",
     direction: "horizontal",
     borderColor: null,
     borderWidth: 1,

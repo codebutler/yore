@@ -80,8 +80,8 @@ with objects and closures:
    `b.remove()` takes it off; `b.onClick {|e| … }` wires it with a closure.
 
 The Index work was on an unpushed branch. The feature branch was reset to
-integration, and the old commits were kept only long enough to salvage from. That hurt a little. The
-paste-prompt logic had real care in it: a copied *member* joins its array
+integration, and the old commits were kept only long enough to salvage
+from. That hurt a little. The paste-prompt logic had real care in it: a copied *member* joins its array
 without asking, a paste onto a form without the name keeps its Index, and
 `followNames` had learned not to rename one control's handlers onto another's
 when a control joins an array. But keeping both designs would have been worse.

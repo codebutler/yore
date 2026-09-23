@@ -185,7 +185,13 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
     (n) => n.state.semantics.label === "Toolbox" && n.state.semantics.role === "toolbar",
   );
   expect(palette?.state.semantics.role).toBe("toolbar");
-  const cells = descendants(palette!).filter((n) => n.state.semantics.role === "button");
+  // Its list/icons toggle leads; the tool cells follow.
+  const buttons = descendants(palette!).filter((n) => n.state.semantics.role === "button");
+  expect(buttons.slice(0, 2).map((n) => n.state.content.tooltip)).toEqual([
+    "List view",
+    "Icon view",
+  ]);
+  const cells = buttons.slice(2);
   expect(cells.map((n) => n.state.semantics.label)).toEqual(
     expect.arrayContaining(["Pointer", "Label", "Button"]),
   );

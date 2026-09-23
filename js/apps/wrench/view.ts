@@ -467,8 +467,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   for (const command of FORMAT_COMMANDS)
     cx.action(`format-${command.id}`, () => void store.format(command.id));
 
-  // ── Toolbox: VB6's 2-up icon grid — the shared ToolPalette (Brush, Burst,
-  // Slide). A double-click keeps a control tool armed (the sticky tool). ─────
+  // ── Toolbox: the shared ToolPalette (Brush, Burst, Slide) with its list/icons
+  // views — icon view fills the panel's width. A double-click keeps a control
+  // tool armed (the sticky tool). ────────────────────────────────────────────
   const toolValue = computed(() => {
     const tool = store.tool.get();
     return tool.kind === "create" ? tool.token : "pointer";
@@ -487,6 +488,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     onLock: (id) => {
       if (id !== "pointer") store.lockTool(id);
     },
+    views: { persistKey: "wrench.toolbox" },
   })
     .m(6)
     // Grows to the slot, but never below its tools: the panel scrolls.

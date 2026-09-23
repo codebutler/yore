@@ -149,6 +149,7 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
     ],
     value: activeTool,
     onPick: (tool) => opts.onToolPick(tool),
+    views: { persistKey: "burst.tools" },
   })
     .m(6)
     .grow()

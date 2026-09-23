@@ -518,15 +518,17 @@ class Book is Form {
 
 ## Drag and drop
 
-Two properties turn it on, on any control and (AllowDrop) on the form:
-**Draggable** — the user can drag the control — and **AllowDrop** — things
-can be dropped on it. A drag carries **data**: whatever the source's
-`DragStart` puts in `e.data`.
+Two properties turn it on: **Draggable** — the user can drag the control —
+and **AllowDrop** — things can be dropped on it (the form has AllowDrop
+too). A drag carries **data**: the dragged control itself, unless its
+`DragStart` puts something else in `e.data`.
 
 ```wren
 Fruit_DragStart(e) { e.data = Fruit.item(Fruit.listIndex) }
-Basket_DragOver(e) { e.accepted = e.source is ListBox }
-Basket_Drop(e)     { Basket.addItem(e.data) }
+Basket_DragOver(e) {
+  if (e.data is String) e.accept()
+}
+Basket_Drop(e) { Basket.addItem(e.data) }
 Fruit_DragEnd(e) {
   if (e.dropped) Fruit.removeItem(Fruit.listIndex)
 }
@@ -537,28 +539,32 @@ Fruit_DragEnd(e) {
   pointer: accent while it is over something that takes it, dim otherwise.
   Mouse events stop while it drags. (A ListBox picks the row you press, so
   the row a drag starts on is `listIndex` in DragStart.)
-- Every handler gets one **DragEvent** `e`: `e.source` (the control
-  dragged), `e.data`, `e.x`/`e.y` (pixels from the top-left of the control
-  or form the event is on).
-- **DragStart(e)** on the source: set `e.data`; `e.cancel()` does not drag.
+- Every handler gets one **DragEvent** `e`: `e.sender` (the control or form
+  the event is on — so one helper can serve several controls), `e.data`,
+  `e.x`/`e.y` (pixels from the sender's top-left).
+- **DragStart(e)** on the dragged control: set `e.data`;
+  `e.preventDefault()` does not drag after all.
 - **DragOver(e)** on the target — the innermost control under the pointer
-  whose AllowDrop is on, else the form if its own is: `e.state` is
-  `"enter"`, `"over"` or `"leave"`. Set `e.accepted = false` to refuse: the
-  outline dims, and letting go there drops nothing.
+  whose AllowDrop is on, else the form if its own is. `e.state` is
+  `"enter"`, `"over"` or `"leave"`. Call `e.accept()` (or
+  `e.preventDefault()`, as in a browser) to take the drop; a target with a
+  DragOver handler takes nothing it does not accept, and one with no
+  DragOver takes whatever AllowDrop lets in.
 - **Drop(e)** on the target when the button comes up over it.
-  `e.target` is the control or form it landed on.
-- **DragEnd(e)** on the source, always last: `e.dropped` says whether a Drop
-  took it and `e.target` where — the place to remove what moved.
+- **DragEnd(e)** on the dragged control, always last: `e.dropped` says
+  whether a Drop took it and `e.target` where — the place to remove what
+  moved.
 - A drag stays on its own form: a control on another form is not a target.
 
 **Files from Filer.** Drag files from Filer onto an AllowDrop control or
-form while the program runs and it gets **Drop(e)** with `e.data` the list
-of their full paths and `e.source` null:
+form while the program runs and it gets **Drop(e)** with `e.paths`, the
+list of their full paths (also `e.data`); `e.paths` is null for a
+control's drag.
 
 ```wren
 Form_Drop(e) {
-  if (e.source == null) {
-    for (path in e.data) Files.addItem(path)
+  if (e.paths != null) {
+    for (path in e.paths) Files.addItem(path)
   }
 }
 ```

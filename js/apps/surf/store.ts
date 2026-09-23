@@ -414,11 +414,14 @@ export function aboutFlagsDoc(geckoOn: boolean): string {
   const stateColor = geckoOn ? "#1a7f37" : "#8a5010";
   const toggleHref = geckoOn ? "about:flags?gecko=0" : "about:flags?gecko=1";
   const toggleLabel = geckoOn ? "Disable" : "Enable";
-  // Same token-literal constraint as messageDoc (srcdoc iframe, no :root vars).
+  // Same token-literal constraint as messageDoc (srcdoc iframe, no :root
+  // vars) — except the font, which comes from the linked sheets as there.
   return `<!doctype html><html><head><meta charset="utf-8">
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/fonts.css">
 <style>
   body {
-    font-family: 'Geist Mono', monospace;
+    font-family: var(--font-mono);
     padding: 28px 36px 40px;
     color: rgb(40 60 120 / 0.9);
     background: #f2f6fa;
@@ -523,9 +526,10 @@ export function messageDoc(heading: string, html: string): string {
   // they give these status pages the same custom scrollbar as real content.
   return `<!doctype html><html><head><meta charset="utf-8">
     <link rel="stylesheet" href="css/tokens.css">
+    <link rel="stylesheet" href="css/fonts.css">
     <style>${SCROLLBAR_CSS}</style>
     <style>
-    body { font-family: 'Geist Mono', monospace; padding: 32px 40px; color: rgb(40 60 120 / 0.75); background: #f2f6fa; line-height: 1.5; max-width: 640px; }
+    body { font-family: var(--font-mono); padding: 32px 40px; color: rgb(40 60 120 / 0.75); background: #f2f6fa; line-height: 1.5; max-width: 640px; }
     h2 { font-weight: 600; margin: 0 0 12px; }
     code { background: rgb(40 70 140 / 0.08); padding: 2px 6px; border-radius: 2px; }
     @media (prefers-color-scheme: dark) {

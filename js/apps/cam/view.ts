@@ -115,7 +115,7 @@ function camView(cx: ViewCx, opts: CamViewOpts): CamViewHandle {
     .color(hex("#888"))
     .weight(700)
     .size(14)
-    .font("monospace")
+    .mono()
     .letterSpacing(0.15)
     .noPointer()
     .bindVisible(overlayShown)

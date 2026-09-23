@@ -7,37 +7,42 @@ import {
   signal,
   type SelectListItem,
 } from "../../../sdk/gui/toolkit.ts";
+import { defineClass } from "../../wren/bindings/define.ts";
+import {
+  INPUT_EVENTS,
+  LIST_METHODS,
+  LIST_PROPS,
+  VisualControl,
+  made,
+  wrenchEvent,
+} from "../model/control.ts";
+import { Event } from "../model/events.ts";
 import { appearance } from "./appearance.ts";
 import { controlInstance, listItems, dimmed } from "./instance.ts";
-import {
-  COMMON_PROPS,
-  INPUT_EVENTS,
-  LIST_SPECS,
-  commonDefaults,
-  type ControlType,
-  type PropValue,
-} from "./types.ts";
+import { listMembers } from "./list-ops.ts";
+import { control, type PropValue } from "./types.ts";
 
-export const listbox: ControlType = {
+export const ListBox = defineClass("ListBox", {
+  description: "A scrolling list of items the user picks from.",
+  extends: VisualControl,
+  constructors: { new: made("listbox", "ListBox") },
+  props: LIST_PROPS,
+  methods: LIST_METHODS,
+  events: {
+    Click: wrenchEvent(Event, "The user picked an item (e.sender.selected is it)."),
+    DblClick: wrenchEvent(Event, "The user double-clicked an item."),
+    ...INPUT_EVENTS,
+  },
+});
+
+export const listbox = control(ListBox, {
   type: "listbox",
-  label: "ListBox",
   icon: "list-box",
   namePrefix: "List",
   defaultSize: { width: 120, height: 90 },
   minSize: { width: 30, height: 24 },
-  props: [...COMMON_PROPS, ...LIST_SPECS],
-  events: [
-    {
-      name: "Click",
-      params: [],
-      description: "The user picked an item (e.sender.selected is it).",
-    },
-    { name: "DblClick", params: [], description: "The user double-clicked an item." },
-    ...INPUT_EVENTS,
-  ],
   list: "items",
-  defaultProps: (name) => ({ ...commonDefaults(name), items: "", sorted: false }),
-  build: (mode, props) => {
+  build: (mode, props, context) => {
     const items = signal<readonly SelectListItem[]>([]);
     const current = signal<string | null>(null);
     let fire: ((event: string, changes?: Record<string, PropValue>) => void) | null = null;
@@ -65,7 +70,7 @@ export const listbox: ControlType = {
       .boxBorder()
       .border(foregroundColor(0.35));
     const look = appearance(widget, { foreground: foregroundColor(), background: inputColor() });
-    return controlInstance(
+    return controlInstance<typeof ListBox>(
       widget,
       props,
       (values) => {
@@ -77,9 +82,10 @@ export const listbox: ControlType = {
         if (mode === "run") widget.inert(values.enabled === false);
         look(values);
       },
-      (emit) => {
-        fire = (event, changes) => emit(event, [], changes);
+      (emit, store) => {
+        fire = emit;
+        return { members: listMembers(store, () => context?.name || "ListBox") };
       },
     );
   },
-};
+});

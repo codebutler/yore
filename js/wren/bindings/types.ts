@@ -13,6 +13,7 @@ import type { ClassDesc, Instance, ValueDesc } from "./define.ts";
 
 export type WrenKind =
   | "string"
+  | "text"
   | "int"
   | "num"
   | "bool"
@@ -84,6 +85,10 @@ export const t = {
   /** Raw bytes: a Wren String on the VM side, a Uint8Array on the host. A
    *  member with a bytes param or return rides `Host.callBin`. */
   bytes: scalar<Uint8Array, "bytes">("bytes"),
+  /** Any value, taken as text: the host gets a String (`String(value)` of
+   *  what crossed; null is ""), so `label.text = 42` shows 42. It reads
+   *  back as a String. */
+  text: scalar<string, "text">("text"),
   /** A `#rrggbb` string. */
   color: scalar<string, "color">("color"),
   /** An absolute VFS path. */
@@ -132,7 +137,9 @@ export const t = {
   },
 
   /** Several shapes in one parameter, told apart by their Wren class (Wren
-   *  cannot overload on type). Use only where arity cannot disambiguate. */
+   *  cannot overload on type). Use only where arity cannot disambiguate.
+   *  Handles of different classes may be alternatives (an event's sender:
+   *  a control, a form or a menu item). */
   oneOf<const A extends readonly [WrenType, WrenType, ...WrenType[]]>(
     ...anyOf: A
   ): WrenType<HostOf<A[number]>> & { readonly type: "oneOf" } {
@@ -165,6 +172,8 @@ export function wrenClassName(type: WrenType): string | null {
     case "bytes":
     case "enum":
       return "String";
+    case "text":
+      return null;
     case "int":
     case "num":
       return "Num";

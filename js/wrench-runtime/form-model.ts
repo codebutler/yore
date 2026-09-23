@@ -18,7 +18,7 @@
 // store can hand identity-retained rows to `each()` / `DesignSurface`.
 
 import { controlType, CONTROL_TYPES } from "./controls/registry.ts";
-import { PRELUDE_CLASS_NAMES } from "./object-model.ts";
+import { PRELUDE_CLASS_NAMES } from "./prelude.ts";
 import { anchoredRect, flowOf, parseAnchor, type FlowProps } from "./layout.ts";
 
 /** The desktop's cell size — VB's dotted grid, in pixels (no twips). */

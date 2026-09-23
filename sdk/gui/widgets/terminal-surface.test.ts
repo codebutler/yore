@@ -3,7 +3,6 @@ import { RecordingRenderer } from "../widget-kernel.ts";
 import { TerminalSurface } from "./terminal-surface.ts";
 
 const options = {
-  fontFamily: "monospace",
   fontSize: 16,
   cursorBlink: true,
   convertEol: false,

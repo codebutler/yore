@@ -1,36 +1,48 @@
 // Descriptor → Wren source. The output is compiled into the VM's bootstrap as
 // library code (createVM's stdlib/`library` slot), so its frames are labelled
-// `stdlib` and never blamed on a user line. Every member calls the generic
-// `Host.callJSON(name, arg)` / `Host.callBin` bridge; dispatch.ts answers on
-// the host side from the same descriptor.
+// `stdlib` and never blamed on a user line. Every host member calls the
+// generic `Host.callJSON(name, arg)` / `Host.callBin` bridge; dispatch.ts
+// answers on the host side from the same descriptor.
 //
-// Conventions the emitter guarantees (and emit-wren.test.ts / the round trip
-// hold it to):
+// Conventions the emitter guarantees (and the round trip holds it to):
 //   - one member per source line, with a `// Class.member` comment above it,
 //     so Help's and Scribe's source parsers read generated code like
 //     hand-written code;
 //   - arguments are checked in Wren with the stdlib's `Ensure`, so a bad
 //     argument aborts with the stdlib's usual message ("Expected 'String'
-//     argument for 'path'") before anything reaches the host;
+//     argument for 'path'") before anything reaches the host; a setter's
+//     message names its prop;
 //   - trailing optional params become shorter arity overloads that delegate
-//     to the full one with nulls (Wren dispatches on name + arity only);
+//     to the full one with nulls (Wren dispatches on name + arity only); a
+//     constructor cannot delegate, so each of its arities declares the
+//     missing params as local vars instead;
 //   - the wire arg is a Map keyed by param name (`{"path": path}`); an
-//     instance member adds `"self"`, a setter sends `"value"`;
+//     instance member adds `"self": id_`, a setter sends `"value"`;
 //   - a member with a `t.bytes` param or return rides `Host.callBin`: the
 //     JSON header, a newline, then the raw bytes.
+//
+// VM members (a `wren` body) and fragments (a descriptor's `wren` members,
+// emitted verbatim) may rely on this storage: a class instance's `_id` (set
+// by the generated `construct new_(id)`), a value's Map (`toMap_`; a
+// constructor or subclass sets it with `setMap_(m)`). Bodies are statements:
+// a getter or a method that answers something says `return`.
 //
 // `localStorage["yore.wren.bindingsDebug"]="1"` dumps the generated source
 // with line numbers (see `debugDump`).
 //
 // Pure: string in, string out.
 
-import type {
-  AnyDesc,
-  ClassDesc,
-  EventDesc,
-  MethodDesc,
-  ServiceDesc,
-  ValueDesc,
+import {
+  ctorList,
+  type AnyDesc,
+  type ClassDesc,
+  type ConstDesc,
+  type CtorDesc,
+  type EventDesc,
+  type MethodDesc,
+  type PropDesc,
+  type ServiceDesc,
+  type ValueDesc,
 } from "./define.ts";
 import { wrenClassName, type Params, type WrenType } from "./types.ts";
 
@@ -52,6 +64,12 @@ class Refs_ {
     if (__makers == null) __makers = {}
     __makers[name] = make
   }
+  // An object the VM made itself, under the id the host knows it by.
+  static add(id, obj) {
+    if (__live == null) __live = {}
+    __live[id] = obj
+    return obj
+  }
   static get(ref) {
     if (ref == null) return null
     if (__live == null) __live = {}
@@ -65,6 +83,8 @@ class Refs_ {
     __live[id] = have
     return have
   }
+  // A value that may be a handle's ref (a oneOf).
+  static maybe(v) { v is Map && v.containsKey("__ref") ? get(v) : v }
   static ref(obj) { obj == null ? null : {"__ref": [obj.type.name, obj.id_]} }
   static value(cls, m) { m == null ? null : cls.fromMap_(m) }
   static list(l, fn) { l == null ? null : l.map(fn).toList }
@@ -103,6 +123,7 @@ ${arms.join("\n")}
 function coded(type: WrenType): boolean {
   if (type.type === "handle" || type.type === "value" || type.type === "fn") return true;
   if (type.type === "list") return coded(type.of!);
+  if (type.type === "oneOf") return (type.anyOf ?? []).some(coded);
   return false;
 }
 
@@ -117,6 +138,13 @@ function encode(expr: string, type: WrenType): string {
       return `(${expr} == null ? null : Callbacks_.add(${expr}, ${fnDecoder(type.params ?? {})}))`;
     case "list":
       return coded(type.of!) ? `Refs_.list(${expr}) {|e| ${encode("e", type.of!)} }` : expr;
+    case "oneOf": {
+      // The coded alternatives by their Wren class, the rest as they are.
+      let out = expr;
+      for (const alt of [...(type.anyOf ?? [])].reverse())
+        if (coded(alt)) out = `(${expr} is ${wrenClassName(alt)} ? ${encode(expr, alt)} : ${out})`;
+      return out;
+    }
     default:
       return expr;
   }
@@ -131,6 +159,8 @@ function decode(expr: string, type: WrenType): string {
       return `Refs_.value(${type.cls!.name}, ${expr})`;
     case "list":
       return coded(type.of!) ? `Refs_.list(${expr}) {|e| ${decode("e", type.of!)} }` : expr;
+    case "oneOf":
+      return (type.anyOf ?? []).some((a) => a.type === "handle") ? `Refs_.maybe(${expr})` : expr;
     default:
       return expr;
   }
@@ -145,13 +175,21 @@ function fnDecoder(params: Params): string {
   return `Fn.new {|a| [${items.join(", ")}] }`;
 }
 
-function wrenString(text: string): string {
+export function wrenString(text: string): string {
   return JSON.stringify(text).replace(/%/g, "\\%");
 }
 
-/** `Ensure` statements for one parameter (none for `any`). */
-function checks(name: string, type: WrenType): string[] {
-  const q = wrenString(name);
+/** A constant's value as a Wren literal. */
+function literal(value: ConstDesc["value"]): string {
+  if (value === null) return "null";
+  if (typeof value === "string") return wrenString(value);
+  return String(value);
+}
+
+/** `Ensure` statements for one parameter (none for `any` and `text`).
+ *  `label` is the name the message gives (a setter's prop). */
+function checks(name: string, type: WrenType, label = name): string[] {
+  const q = wrenString(label);
   const plain = ((): string[] => {
     switch (type.type) {
       case "string":
@@ -178,13 +216,13 @@ function checks(name: string, type: WrenType): string[] {
         const said = options.map((o) => `'${o}'`).join(", ");
         return [
           `Ensure.string(${name}, ${q})`,
-          `if (!${list}.contains(${name})) Ensure.argumentError(${wrenString(`Expected one of ${said} for '${name}'`)})`,
+          `if (!${list}.contains(${name})) Ensure.argumentError(${wrenString(`Expected one of ${said} for '${label}'`)})`,
         ];
       }
       case "fn": {
         const max = Object.keys(type.params ?? {}).length;
         return [
-          `if (!(${name} is Fn) || ${name}.arity > ${max}) Ensure.argumentError(${wrenString(`Expected 'Fn' with at most ${max} parameters argument for '${name}'`)})`,
+          `if (!(${name} is Fn) || ${name}.arity > ${max}) Ensure.argumentError(${wrenString(`Expected 'Fn' with at most ${max} parameters argument for '${label}'`)})`,
         ];
       }
       case "oneOf": {
@@ -192,7 +230,7 @@ function checks(name: string, type: WrenType): string[] {
         const test = classes.map((c) => `(${name} is ${c})`).join(" || ");
         const said = classes.map((c) => `'${c}'`).join(" or ");
         return [
-          `if (!(${test})) Ensure.argumentError(${wrenString(`Expected ${said} argument for '${name}'`)})`,
+          `if (!(${test})) Ensure.argumentError(${wrenString(`Expected ${said} argument for '${label}'`)})`,
         ];
       }
       default:
@@ -202,6 +240,14 @@ function checks(name: string, type: WrenType): string[] {
   if (!type.optional || plain.length === 0) return plain;
   if (plain.length === 1) return [`if (${name} != null) ${plain[0]}`];
   return [`if (${name} != null) {`, ...plain.map((s) => `  ${s}`), `}`];
+}
+
+/** Wren source lines without their common indentation (a template literal's). */
+export function dedent(text: string): string[] {
+  const lines = text.replace(/^\n+|\s+$/g, "").split("\n");
+  const indents = lines.filter((l) => l.trim()).map((l) => /^ */.exec(l)![0].length);
+  const cut = indents.length ? Math.min(...indents) : 0;
+  return lines.map((l) => l.slice(cut));
 }
 
 // ── Members ──────────────────────────────────────────────────────────────
@@ -215,7 +261,7 @@ interface Call {
   readonly returns: WrenType;
 }
 
-/** The body of one full-arity member: checks, then the host call. */
+/** The body of one full-arity host member: checks, then the host call. */
 function callBody(call: Call): string[] {
   const names = Object.keys(call.params);
   const bytesParam = names.find((n) => call.params[n]!.type === "bytes");
@@ -239,51 +285,141 @@ function callBody(call: Call): string[] {
 }
 
 function block(head: string, body: readonly string[], indent: string): string[] {
-  if (body.length === 1) return [`${indent}${head} { ${body[0]!.replace(/^return /, "")} }`];
+  if (body.length === 1 && !body[0]!.includes("\n"))
+    return [`${indent}${head} { ${body[0]!.replace(/^return /, "")} }`];
   return [`${indent}${head} {`, ...body.map((l) => `${indent}  ${l}`), `${indent}}`];
 }
 
-/** A method and its shorter arity overloads. */
+/** A VM member's body: the checks, then its statements. */
+function vmBody(params: Params, wren: string): string[] {
+  return [...Object.entries(params).flatMap(([n, ty]) => checks(n, ty)), ...dedent(wren)];
+}
+
+/** The number of required params (the trailing optionals are not). */
+function requiredCount(params: Params): number {
+  const names = Object.keys(params);
+  let required = names.length;
+  while (required > 0 && params[names[required - 1]!]!.optional) required--;
+  return required;
+}
+
+/** A method (host or VM) and its shorter arity overloads. */
 function methodLines(
   owner: string,
   name: string,
   m: MethodDesc,
-  call: Call,
+  wire: string,
+  lead: readonly string[],
   isStatic: boolean,
 ): string[] {
   const names = Object.keys(m.params);
-  let required = names.length;
-  while (required > 0 && m.params[names[required - 1]!]!.optional) required--;
   const prefix = isStatic ? "static " : "";
   const out: string[] = [];
-  for (let arity = required; arity <= names.length; arity++) {
+  for (let arity = requiredCount(m.params); arity <= names.length; arity++) {
     const ps = names.slice(0, arity);
     out.push(`  // ${owner}.${name}(${ps.join(", ")})`);
     const head = `${prefix}${name}(${ps.join(", ")})`;
     if (arity < names.length) {
-      const full = names.map((n, i) => (i < arity ? n : "null")).join(", ");
-      out.push(...block(head, [`${name}(${full})`], "  "));
+      // A host member sends null (the dispatcher applies a default); a VM
+      // member gets its default here.
+      const missing = (n: string) => {
+        const d = m.params[n]!.default;
+        return m.where === "vm" && d !== undefined ? literal(d as ConstDesc["value"]) : "null";
+      };
+      const full = names.map((n, i) => (i < arity ? n : missing(n))).join(", ");
+      out.push(...block(head, [`return ${name}(${full})`], "  "));
+    } else if (m.where === "vm") {
+      out.push(...block(head, vmBody(m.params, m.wren!), "  "));
     } else {
-      out.push(...block(head, callBody(call), "  "));
+      out.push(
+        ...block(head, callBody({ wire, lead, params: m.params, returns: m.returns }), "  "),
+      );
     }
   }
   return out;
 }
 
+/** A prop's getter and (unless read-only) setter: host or VM. */
+function propLines(
+  owner: string,
+  name: string,
+  p: PropDesc,
+  wire: string,
+  lead: readonly string[],
+  isStatic: boolean,
+): string[] {
+  if (p.where === "design") return [];
+  const prefix = isStatic ? "static " : "";
+  const out = [`  // ${owner}.${name}`];
+  out.push(
+    ...block(
+      `${prefix}${name}`,
+      p.where === "vm"
+        ? dedent(p.wren!.get)
+        : callBody({ wire, lead, params: {}, returns: p.type }),
+      "  ",
+    ),
+  );
+  if (p.readOnly) return out;
+  out.push(`  // ${owner}.${name}=(value)`);
+  const body = [
+    ...checks("value", p.type, name),
+    ...(p.where === "vm"
+      ? dedent(p.wren!.set ?? "")
+      : [
+          `Host.callJSON(${wrenString(`${wire}=`)}, {${[...lead, `"value": ${encode("value", p.type)}`].join(", ")}})`,
+        ]),
+    "return value",
+  ];
+  out.push(...block(`${prefix}${name}=(value)`, body, "  "));
+  return out;
+}
+
+/** Each arity of each constructor. A missing trailing param is a local var
+ *  holding its default (or null); `fallback` is the body of an entry that
+ *  gives none. */
+function ctorLines(
+  owner: string,
+  ctors: Readonly<Record<string, CtorDesc | readonly CtorDesc[]>>,
+  fallback: (c: CtorDesc) => string,
+): string[] {
+  const out: string[] = [];
+  for (const [name, entry] of Object.entries(ctors)) {
+    for (const c of ctorList(entry)) {
+      const names = Object.keys(c.params);
+      for (let arity = requiredCount(c.params); arity <= names.length; arity++) {
+        const ps = names.slice(0, arity);
+        out.push(`  // ${owner}.${name}(${ps.join(", ")})`);
+        const locals = names.slice(arity).map((n) => {
+          const d = c.params[n]!.default;
+          return `var ${n} = ${d === undefined ? "null" : literal(d as ConstDesc["value"])}`;
+        });
+        const given = Object.fromEntries(ps.map((n) => [n, c.params[n]!]));
+        out.push(
+          `  construct ${name}(${ps.join(", ")}) {`,
+          ...[...locals, ...vmBody(given, c.wren ?? fallback(c))].map((l) => `    ${l}`),
+          "  }",
+        );
+      }
+    }
+  }
+  return out;
+}
+
+/** A fragment's members, indented into a class body. */
+function fragment(wren: string): string[] {
+  return wren.trim() ? dedent(wren).map((l) => (l ? `  ${l}` : l)) : [];
+}
+
 function serviceSource(s: ServiceDesc): string {
   const lines = [`// ${s.name}: ${s.description}`, `class ${s.name} {`];
-  for (const [name, m] of Object.entries(s.methods)) {
-    lines.push(
-      ...methodLines(
-        s.name,
-        name,
-        m,
-        { wire: `${s.wire}.${name}`, lead: [], params: m.params, returns: m.returns },
-        true,
-      ),
-    );
-  }
-  lines.push("}");
+  for (const [name, c] of Object.entries(s.constants))
+    lines.push(`  // ${s.name}.${name}`, `  static ${name} { ${literal(c.value)} }`);
+  for (const [name, p] of Object.entries(s.props))
+    lines.push(...propLines(s.name, name, p, `${s.wire}.${name}`, [], true));
+  for (const [name, m] of Object.entries(s.methods))
+    lines.push(...methodLines(s.name, name, m, `${s.wire}.${name}`, [], true));
+  lines.push(...fragment(s.wren), "}");
   return lines.join("\n");
 }
 
@@ -295,42 +431,26 @@ export function eventMethodName(event: string): string {
 function classSource(c: ClassDesc): string {
   const head = c.extends ? `class ${c.name} is ${c.extends.name} {` : `class ${c.name} {`;
   const lines = [`// ${c.name}: ${c.description}`, head];
-  if (c.extends) lines.push(`  construct new_(id) { super(id) }`);
-  else lines.push(`  construct new_(id) { _id = id }`, `  id_ { _id }`);
+  if (c.construct) {
+    if (c.extends) lines.push(`  construct new_(id) { super(id) }`);
+    else lines.push(`  construct new_(id) { _id = id }`);
+  }
+  if (!c.extends && c.construct && c.idGetter) lines.push(`  id_ { _id }`);
+  lines.push(...ctorLines(c.name, c.constructors, () => 'Fiber.abort("no constructor body")'));
   const self = [`"self": id_`];
-  for (const [name, p] of Object.entries(c.props)) {
-    lines.push(`  // ${c.name}.${name}`);
-    lines.push(
-      ...block(
-        name,
-        callBody({ wire: `${c.wire}.${name}`, lead: self, params: {}, returns: p.type }),
-        "  ",
-      ),
-    );
-    if (p.readOnly) continue;
-    lines.push(`  // ${c.name}.${name}=(value)`);
-    const body = [
-      ...checks("value", p.type),
-      `Host.callJSON(${wrenString(`${c.wire}.${name}=`)}, {"self": id_, "value": ${encode("value", p.type)}})`,
-      "return value",
-    ];
-    lines.push(...block(`${name}=(value)`, body, "  "));
-  }
-  for (const [name, m] of Object.entries(c.methods)) {
-    lines.push(
-      ...methodLines(
-        c.name,
-        name,
-        m,
-        { wire: `${c.wire}.${name}`, lead: self, params: m.params, returns: m.returns },
-        false,
-      ),
-    );
-  }
+  for (const [name, p] of Object.entries(c.props))
+    lines.push(...propLines(c.name, name, p, `${c.wire}.${name}`, self, false));
+  for (const [name, m] of Object.entries(c.methods))
+    lines.push(...methodLines(c.name, name, m, `${c.wire}.${name}`, self, false));
   for (const [name, e] of Object.entries(c.events) as [string, EventDesc][]) {
+    if (!e.subscribable) continue;
     const method = eventMethodName(name);
-    const fnType: WrenType = { type: "fn", params: e.args };
     lines.push(`  // ${c.name}.${method}(fn)`);
+    if (c.listeners === "vm") {
+      lines.push(`  ${method}(fn) { on_(${wrenString(name)}, fn) }`);
+      continue;
+    }
+    const fnType: WrenType = { type: "fn", params: e.args };
     lines.push(
       ...block(
         `${method}(fn)`,
@@ -344,8 +464,9 @@ function classSource(c: ClassDesc): string {
       ),
     );
   }
-  lines.push("}");
-  lines.push(`Refs_.register(${wrenString(c.name)}, Fn.new {|id| ${c.name}.new_(id) })`);
+  lines.push(...fragment(c.wren), "}");
+  if (c.construct)
+    lines.push(`Refs_.register(${wrenString(c.name)}, Fn.new {|id| ${c.name}.new_(id) })`);
   return lines.join("\n");
 }
 
@@ -353,26 +474,34 @@ function valueSource(v: ValueDesc): string {
   const head = v.extends ? `class ${v.name} is ${v.extends.name} {` : `class ${v.name} {`;
   const lines = [`// ${v.name}: ${v.description}`, head];
   if (v.extends) lines.push(`  construct fromMap_(m) { super(m) }`);
-  else lines.push(`  construct fromMap_(m) { _m = m }`, `  toMap_ { _m }`);
-  for (const [name, m] of Object.entries(v.statics)) {
-    lines.push(
-      ...methodLines(
-        v.name,
-        name,
-        m,
-        { wire: `${v.wire}.${name}`, lead: [], params: m.params, returns: m.returns },
-        true,
-      ),
-    );
-  }
+  else
+    lines.push(`  construct fromMap_(m) { _m = m }`, `  toMap_ { _m }`, `  setMap_(m) { _m = m }`);
+  // A constructor with no body stores its params as the fields they name.
+  lines.push(
+    ...ctorLines(
+      v.name,
+      v.constructors,
+      (c) =>
+        `setMap_({${Object.keys(v.allFields)
+          .map((f) => `${wrenString(f)}: ${Object.hasOwn(c.params, f) ? f : "null"}`)
+          .join(", ")}})`,
+    ),
+  );
+  for (const [name, m] of Object.entries(v.statics))
+    lines.push(...methodLines(v.name, name, m, `${v.wire}.${name}`, [], true));
   for (const [name, f] of Object.entries(v.fields)) {
     lines.push(
       `  // ${v.name}.${name}`,
       `  ${name} { ${decode(`toMap_[${wrenString(name)}]`, f)} }`,
     );
   }
-  if (!v.extends) lines.push(`  toString { "%(type.name)%(JSON.stringify(toMap_))" }`);
-  lines.push("}");
+  for (const [name, p] of Object.entries(v.props))
+    lines.push(...propLines(v.name, name, p, `${v.wire}.${name}`, [], false));
+  for (const [name, m] of Object.entries(v.methods))
+    lines.push(...methodLines(v.name, name, m, `${v.wire}.${name}`, [], false));
+  if (!v.extends && !Object.hasOwn(v.props, "toString"))
+    lines.push(`  toString { "%(type.name)%(JSON.stringify(toMap_))" }`);
+  lines.push(...fragment(v.wren), "}");
   return lines.join("\n");
 }
 
@@ -407,26 +536,36 @@ export function reachable(descs: readonly AnyDesc[]): AnyDesc[] {
     for (const p of Object.values(ty.params ?? {})) visitType(p);
     for (const a of ty.anyOf ?? []) visitType(a);
   };
+  const visitParams = (params: Params) => Object.values(params).forEach(visitType);
   const visitMethod = (m: MethodDesc) => {
-    for (const p of Object.values(m.params)) visitType(p);
+    visitParams(m.params);
     visitType(m.returns);
   };
+  const visitCtors = (ctors: ClassDesc["constructors"]) =>
+    Object.values(ctors).forEach((e) => ctorList(e).forEach((c) => visitParams(c.params)));
   const visitDesc = (d: AnyDesc): void => {
-    if (seen.has(d)) return;
+    if (seen.has(d) || (d.kind === "class" && d.ref)) return;
     seen.add(d);
-    if (d.kind === "service") Object.values(d.methods).forEach(visitMethod);
+    if (d.kind === "service") {
+      Object.values(d.methods).forEach(visitMethod);
+      Object.values(d.props).forEach((p) => visitType(p.type));
+    }
     if (d.kind === "class") {
       if (d.extends) visitDesc(d.extends);
       Object.values(d.props).forEach((p) => visitType(p.type));
       Object.values(d.methods).forEach(visitMethod);
-      Object.values(d.events).forEach((e) => Object.values(e.args).forEach(visitType));
+      Object.values(d.events).forEach((e) => visitParams(e.args));
+      visitCtors(d.constructors);
     }
     if (d.kind === "value") {
       if (d.extends) visitDesc(d.extends);
       Object.values(d.fields).forEach(visitType);
       Object.values(d.statics).forEach(visitMethod);
+      Object.values(d.props).forEach((p) => visitType(p.type));
+      Object.values(d.methods).forEach(visitMethod);
+      visitCtors(d.constructors);
     }
-    if (d.kind === "topic") Object.values(d.payload).forEach(visitType);
+    if (d.kind === "topic") visitParams(d.payload);
     out.push(d);
   };
   descs.forEach(visitDesc);

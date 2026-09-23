@@ -23,14 +23,15 @@ import {
   type PropSpec,
   type PropValue,
 } from "../../wrench-runtime/controls/registry.ts";
+import { propSpecs } from "../../wrench-runtime/controls/types.ts";
+import { Form } from "../../wrench-runtime/model/form.ts";
 import {
   blankForm,
-  isFormBorderStyle,
-  isFormStartPosition,
   renameControl,
   renameForm,
   resizeControl,
   setFormProp,
+  type FormPropKey,
   setProp,
   setTabIndex,
   setHandler,
@@ -51,112 +52,9 @@ import {
 } from "../../wrench-runtime/layout.ts";
 import { findClass, outline } from "../../wrench-runtime/code-model.ts";
 
-/** The form's own rows. Its name is read-only until the Code tab (F4) can
- *  rename the `class Form1 is Form` shell to match. */
-export const FORM_PROPS: readonly PropSpec[] = [
-  {
-    key: "name",
-    label: "(Name)",
-    kind: "text",
-    description:
-      "The form's class name in code (`class Form1 is Form`). Renaming it renames the class.",
-  },
-  {
-    key: "text",
-    label: "Text",
-    kind: "text",
-    description: "The text in the form's title bar at run time.",
-  },
-  {
-    key: "width",
-    label: "Width",
-    kind: "number",
-    min: 100,
-    description: "Width of the form's client area, in pixels.",
-  },
-  {
-    key: "height",
-    label: "Height",
-    kind: "number",
-    min: 60,
-    description: "Height of the form's client area, in pixels.",
-  },
-  {
-    key: "borderStyle",
-    label: "BorderStyle",
-    kind: "enum",
-    description:
-      "The form's window frame: whether it has a titlebar, can be resized, and which buttons it may show.",
-    options: [
-      { value: "none", label: "0 - None" },
-      { value: "fixed", label: "1 - Fixed Single" },
-      { value: "sizable", label: "2 - Sizable" },
-      { value: "dialog", label: "3 - Fixed Dialog" },
-      { value: "tool", label: "4 - Fixed ToolWindow" },
-    ],
-  },
-  {
-    key: "controlBox",
-    label: "ControlBox",
-    kind: "boolean",
-    description:
-      "Whether the form's titlebar has its close, minimize, maximize and roll-up buttons.",
-  },
-  {
-    key: "minButton",
-    label: "MinButton",
-    kind: "boolean",
-    description: "Whether the form has a Minimize button.",
-  },
-  {
-    key: "maxButton",
-    label: "MaxButton",
-    kind: "boolean",
-    description: "Whether the form has a Maximize button. A fixed frame never shows one.",
-  },
-  {
-    key: "backColor",
-    label: "BackColor",
-    kind: "color",
-    theme: true,
-    description: "Background colour of the form. Theme follows the desktop's light/dark palette.",
-  },
-  {
-    key: "startPosition",
-    label: "StartUpPosition",
-    kind: "enum",
-    description:
-      "Where the form's window opens when it is shown: at Left/Top (Manual — drag it in Form Layout), centred on the screen, or where the desktop puts new windows.",
-    options: [
-      { value: "manual", label: "0 - Manual" },
-      { value: "center", label: "2 - Center Screen" },
-      { value: "default", label: "3 - Windows Default" },
-    ],
-  },
-  {
-    key: "allowDrop",
-    label: "AllowDrop",
-    kind: "boolean",
-    description:
-      "Whether things can be dropped on the running form: dragged controls and files from Filer raise Form_DragOver and Form_Drop. A control with its own AllowDrop on takes what lands on it.",
-  },
-  {
-    key: "left",
-    label: "Left",
-    kind: "number",
-    min: 0,
-    description:
-      "Where the window's left edge opens on the desktop, in pixels. Setting it makes StartUpPosition Manual.",
-  },
-  {
-    key: "top",
-    label: "Top",
-    kind: "number",
-    min: 0,
-    description:
-      "Where the window's top edge opens on the desktop, in pixels. Setting it makes StartUpPosition Manual.",
-  },
-];
+/** The form's own rows: the Form descriptor's design rows (its Wren
+ *  props, and the design-only ones — BorderStyle, StartUpPosition…). */
+export const FORM_PROPS: readonly PropSpec[] = propSpecs(Form);
 
 function selectedControls(doc: FormDoc, ids: readonly string[]): ControlSpec[] {
   return doc.controls.filter((c) => ids.includes(c.id));
@@ -362,37 +260,9 @@ export function toGridValue(value: PropValue): GridValue {
 
 export function readProp(doc: FormDoc, control: ControlSpec | null, key: string): PropValue {
   if (!control) {
-    const form = doc.form;
-    switch (key) {
-      case "name":
-        return form.name;
-      case "text":
-        return form.text;
-      case "width":
-        return form.width;
-      case "height":
-        return form.height;
-      case "borderStyle":
-        return form.borderStyle;
-      case "controlBox":
-        return form.controlBox;
-      case "minButton":
-        return form.minButton;
-      case "maxButton":
-        return form.maxButton;
-      case "backColor":
-        return form.backColor;
-      case "startPosition":
-        return form.startPosition;
-      case "left":
-        return form.left;
-      case "top":
-        return form.top;
-      case "allowDrop":
-        return form.allowDrop;
-      default:
-        return null;
-    }
+    // Every form row is the FormSpec field of the same name.
+    const form = doc.form as unknown as Readonly<Record<string, PropValue | undefined>>;
+    return FORM_PROPS.some((p) => p.key === key) ? (form[key] ?? null) : null;
   }
   const event = eventOfKey(key);
   if (event !== null) return control.handlers?.[event] ?? "";
@@ -555,37 +425,17 @@ export function applyPropertyEdit(
   const next = coerce(spec, value, phase !== "preview");
   const controls = selectedControls(doc, ids);
   if (!controls.length) {
-    switch (key) {
-      case "name":
-        return renameForm(doc, String(next), reserved, elsewhere);
-      case "text":
-        return setFormProp(doc, "text", String(next));
-      case "width":
-        return setFormProp(doc, "width", Number(next));
-      case "height":
-        return setFormProp(doc, "height", Number(next));
-      case "borderStyle":
-        return isFormBorderStyle(next) ? setFormProp(doc, "borderStyle", next) : doc;
-      case "controlBox":
-      case "minButton":
-      case "maxButton":
-      case "allowDrop":
-        return setFormProp(doc, key, next === true);
-      case "backColor":
-        return setFormProp(doc, "backColor", next === null ? null : String(next));
-      case "startPosition":
-        return isFormStartPosition(next) ? setFormProp(doc, "startPosition", next) : doc;
-      case "left":
-      case "top":
-        // A position only means something under Manual (VB6 switches it too).
-        return setFormProp(
-          setFormProp(doc, key, Math.max(0, Math.round(Number(next)))),
-          "startPosition",
-          "manual",
-        );
-      default:
-        return doc;
-    }
+    if (key === "name") return renameForm(doc, String(next), reserved, elsewhere);
+    // A position only means something under Manual (VB6 switches it too).
+    if (key === "left" || key === "top")
+      return setFormProp(
+        setFormProp(doc, key, Math.max(0, Math.round(Number(next)))),
+        "startPosition",
+        "manual",
+      );
+    // Every other form row is the FormSpec field of the same name; `coerce`
+    // has checked the value against its row (an enum's options, a colour).
+    return setFormProp(doc, key as FormPropKey, next as never);
   }
   const event = eventOfKey(key);
   if (event !== null) {

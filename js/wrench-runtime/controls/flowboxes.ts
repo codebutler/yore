@@ -8,107 +8,92 @@
 
 import { Box, foregroundColor, transparentColor } from "../../../sdk/gui/toolkit.ts";
 import { appearance } from "./appearance.ts";
-import { controlInstance } from "./instance.ts";
+import { defineClass } from "../../wren/bindings/define.ts";
 import {
-  COMMON_PROPS,
+  ADD_METHOD,
+  BOX_PROPS,
+  Control,
   MOUSE_EVENTS,
-  numberSpec,
-  type ControlType,
-  type PropSpec,
-} from "./types.ts";
+  enumProp,
+  made,
+  numProp,
+  wrenchEvent,
+} from "../model/control.ts";
+import { Event } from "../model/events.ts";
+import { controlInstance } from "./instance.ts";
+import { control } from "./types.ts";
 
-const BOX_KEYS = [
-  "name",
-  "left",
-  "top",
-  "width",
-  "height",
-  "visible",
-  "enabled",
-  "tag",
-  "group",
-  "backColor",
-  "draggable",
-  "allowDrop",
-];
-
-const flowSpecs = (along: string): PropSpec[] => [
-  ...COMMON_PROPS.filter((p) => BOX_KEYS.includes(p.key)),
-  numberSpec("spacing", "Spacing", "The gap between the controls inside, in pixels.", { min: 0 }),
-  numberSpec("padding", "Padding", "The space inside the box's edges, in pixels.", { min: 0 }),
-  {
-    key: "justify",
-    label: "Justify",
-    kind: "enum",
-    description: `Where the controls sit ${along}: packed at the start, centred, at the end, or spread out.`,
-    options: [
-      { value: "start", label: "Start" },
-      { value: "center", label: "Center" },
-      { value: "end", label: "End" },
-      { value: "between", label: "Space Between" },
-    ],
-  },
-  {
-    key: "align",
-    label: "Align",
-    kind: "enum",
-    description: "Where the controls sit across the box; Stretch makes them fill it.",
-    options: [
-      { value: "start", label: "Start" },
-      { value: "center", label: "Center" },
-      { value: "end", label: "End" },
-      { value: "stretch", label: "Stretch" },
-    ],
-  },
-  {
-    key: "borderStyle",
-    label: "BorderStyle",
-    kind: "enum",
-    description: "Whether the box draws a border at run time.",
-    options: [
-      { value: "none", label: "0 - None" },
-      { value: "fixed", label: "1 - Fixed Single" },
-    ],
-  },
-];
-
-function flowType(direction: "row" | "column"): ControlType {
-  const row = direction === "row";
+/** A Row's or Column's own rows: how the controls inside flow. */
+function flowProps(along: string) {
   return {
+    ...BOX_PROPS,
+    spacing: numProp("Spacing", "The gap between the controls inside, in pixels.", 6, { min: 0 }),
+    padding: numProp("Padding", "The space inside the box's edges, in pixels.", 6, { min: 0 }),
+    justify: enumProp(
+      "Justify",
+      `Where the controls sit ${along}: packed at the start, centred, at the end, or spread out.`,
+      [
+        ["start", "Start"],
+        ["center", "Center"],
+        ["end", "End"],
+        ["between", "Space Between"],
+      ],
+    ),
+    align: enumProp("Align", "Where the controls sit across the box; Stretch makes them fill it.", [
+      ["start", "Start"],
+      ["center", "Center"],
+      ["end", "End"],
+      ["stretch", "Stretch"],
+    ]),
+    borderStyle: enumProp("BorderStyle", "Whether the box draws a border at run time.", [
+      ["none", "0 - None"],
+      ["fixed", "1 - Fixed Single"],
+    ]),
+  };
+}
+
+function flowClass(name: "Row" | "Column", along: string, description: string) {
+  return defineClass(name, {
+    description,
+    extends: Control,
+    constructors: { new: made(name.toLowerCase(), name) },
+    props: flowProps(along),
+    methods: ADD_METHOD,
+    events: {
+      Click: wrenchEvent(Event, "The user clicked the box (not a control in it)."),
+      ...MOUSE_EVENTS,
+    },
+  });
+}
+
+export const Row = flowClass(
+  "Row",
+  "from left to right",
+  "A layout box whose controls flow from left to right, spaced and aligned.",
+);
+export const Column = flowClass(
+  "Column",
+  "from top to bottom",
+  "A layout box whose controls flow from top to bottom, spaced and aligned.",
+);
+
+function flowType(desc: typeof Row, direction: "row" | "column") {
+  const row = direction === "row";
+  return control(desc, {
     type: direction,
-    label: row ? "Row" : "Column",
     icon: row ? "wrench-row" : "wrench-column",
     namePrefix: row ? "Row" : "Column",
     defaultSize: row ? { width: 240, height: 40 } : { width: 120, height: 160 },
     minSize: { width: 10, height: 10 },
-    props: flowSpecs(row ? "from left to right" : "from top to bottom"),
-    events: [
-      { name: "Click", params: [], description: "The user clicked the box (not a control in it)." },
-      ...MOUSE_EVENTS,
-    ],
     container: true,
     flow: direction,
-    defaultProps: () => ({
-      enabled: true,
-      visible: true,
-      tag: "",
-      group: "",
-      backColor: null,
-      draggable: false,
-      allowDrop: false,
-      spacing: 6,
-      padding: 6,
-      justify: "start",
-      align: "start",
-      borderStyle: "none",
-    }),
     build: (mode, props) => {
       const widget = new Box().fill().boxBorder();
       const look = appearance(widget, {
         foreground: foregroundColor(),
         background: transparentColor(),
       });
-      return controlInstance(
+      return controlInstance<typeof Row>(
         widget,
         props,
         (values) => {
@@ -126,8 +111,8 @@ function flowType(direction: "row" | "column"): ControlType {
         },
       );
     },
-  };
+  });
 }
 
-export const row = flowType("row");
-export const column = flowType("column");
+export const row = flowType(Row, "row");
+export const column = flowType(Column, "column");

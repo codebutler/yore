@@ -1,11 +1,14 @@
 {
-  "version": 1,
+  "version": 2,
   "form": {
     "name": "Form1",
     "caption": "Hello",
     "width": 320,
     "height": 140,
-    "resizable": true,
+    "borderStyle": "sizable",
+    "controlBox": true,
+    "minButton": true,
+    "maxButton": true,
     "backColor": null,
     "locked": false
   },

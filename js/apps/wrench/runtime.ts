@@ -28,6 +28,7 @@ import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { Label } from "../../../sdk/gui/toolkit.ts";
 import { getProc } from "../../app-registry.ts";
 import { mountToolkitWindow } from "../../gui-app.ts";
+import { formFrameFlags } from "./form-chrome.ts";
 import { destroyWindowGroup, showWindowGroup } from "../../window-actions.ts";
 import { alertDialog, confirmDialog, customDialog, promptDialog } from "../../dialog.ts";
 import type { WrenVM } from "../../wren/index.ts";
@@ -510,8 +511,8 @@ export function startRun(snapshot: FormDoc, cb: RunCallbacks): RunHandle {
         label: form.caption,
         contentWidth: form.width,
         contentHeight: form.height,
-        noResize: !form.resizable,
-        noMaximize: !form.resizable,
+        // The frame the designer drew around the form (form-chrome.ts).
+        ...formFrameFlags(form),
         center: true,
         onClose: () => onRunWindowClose(),
       },

@@ -315,3 +315,208 @@ test("historyKeydown defers to native undo when disabled", () => {
   expect(historyKeydown(h, z)).toBe(false);
   expect(z.defaulted).toBeUndefined(); // did not swallow the event
 });
+
+// ── Named steps + the History panel's timeline ──────────────────────────
+
+const labels = (h) => h.timeline().steps.map((s) => s.label);
+
+test("record(label) names the step; unlabeled steps read as Edit", () => {
+  const { box, h } = model("a");
+  h.record("Fill");
+  box.v = "b";
+  h.record();
+  box.v = "c";
+  h.record({ label: "Move Rectangle", icon: "move" });
+  box.v = "d";
+  const t = h.timeline();
+  expect(t.steps.map((s) => s.label)).toEqual(["Fill", "Edit", "Move Rectangle"]);
+  expect(t.steps[2].icon).toBe("move");
+  expect(t.steps[0].icon).toBeUndefined();
+  expect(t.position).toBe(3);
+  expect(t.enabled).toBe(true);
+  expect(t.reset).toBeNull();
+});
+
+test("a label travels with its step across undo and redo", () => {
+  const { box, h } = model("a");
+  h.record("One");
+  box.v = "b";
+  h.record("Two");
+  box.v = "c";
+  const ids = h.timeline().steps.map((s) => s.id);
+  h.undo();
+  let t = h.timeline();
+  expect(t.position).toBe(1);
+  expect(t.steps.map((s) => s.label)).toEqual(["One", "Two"]);
+  expect(t.steps.map((s) => s.id)).toEqual(ids);
+  h.undo();
+  h.redo();
+  t = h.timeline();
+  expect(t.position).toBe(1);
+  expect(labels(h)).toEqual(["One", "Two"]);
+  expect(box.v).toBe("b");
+});
+
+test("jumpTo applies exactly n steps with ONE restore", () => {
+  const box = { v: "0" };
+  let restores = 0;
+  const h = createHistory({
+    snapshot: () => box.v,
+    restore: (s) => {
+      restores++;
+      box.v = s;
+    },
+  });
+  for (const next of ["1", "2", "3", "4"]) {
+    h.record(`to ${next}`);
+    box.v = next;
+  }
+  expect(h.jumpTo(1)).toBe(true);
+  expect(box.v).toBe("1");
+  expect(restores).toBe(1);
+  expect(h.timeline().position).toBe(1);
+  expect(h.jumpTo(3)).toBe(true);
+  expect(box.v).toBe("3");
+  expect(restores).toBe(2);
+  // Same stacks a run of undo()/redo() would leave.
+  expect(h.undo()).toBe(true);
+  expect(box.v).toBe("2");
+  expect(h.redo() && h.redo()).toBe(true);
+  expect(box.v).toBe("4");
+  expect(h.jumpTo(0)).toBe(true);
+  expect(box.v).toBe("0");
+  expect(h.jumpTo(0)).toBe(false); // already there
+  expect(h.jumpTo(99)).toBe(true); // clamped to the end
+  expect(box.v).toBe("4");
+});
+
+test("a new edit from the past truncates the undone steps", () => {
+  const { box, h } = model("a");
+  h.record("One");
+  box.v = "b";
+  h.record("Two");
+  box.v = "c";
+  h.record("Three");
+  box.v = "d";
+  h.jumpTo(1);
+  expect(labels(h)).toEqual(["One", "Two", "Three"]);
+  h.record("Branch");
+  box.v = "x";
+  expect(labels(h)).toEqual(["One", "Branch"]);
+  expect(h.timeline().position).toBe(2);
+  expect(h.canRedo()).toBe(false);
+});
+
+test("commit(label) names its step; a label change ends the burst", () => {
+  const box = { v: "" };
+  const h = createHistory({
+    snapshot: () => box.v,
+    restore: (s) => {
+      box.v = s;
+    },
+    coalesceMs: 60_000,
+  });
+  h.sync();
+  box.v = "a";
+  h.commit("Typing");
+  box.v = "ab";
+  h.commit("Typing");
+  box.v = "ab!";
+  h.commit(); // unlabeled joins the burst
+  box.v = "AB!";
+  h.commit("Bold");
+  expect(labels(h)).toEqual(["Typing", "Bold"]);
+  h.undo();
+  expect(box.v).toBe("ab!");
+  h.undo();
+  expect(box.v).toBe("");
+});
+
+test("labelNext names the next recorded commit only", () => {
+  const { box, h } = model("a");
+  h.sync();
+  h.labelNext("New Card");
+  h.commit(); // nothing changed yet — the label waits
+  box.v = "b";
+  h.commit();
+  box.v = "c";
+  h.commit();
+  expect(labels(h)).toEqual(["New Card", "Edit"]);
+});
+
+test("record() before a commit()-funnel mutation records one step", () => {
+  const { box, h } = model("a");
+  h.sync();
+  h.record("Restore version");
+  box.v = "restored";
+  h.commit(); // the app's save funnel runs for the same mutation
+  expect(labels(h)).toEqual(["Restore version"]);
+  box.v = "later";
+  h.commit("Typing");
+  expect(labels(h)).toEqual(["Restore version", "Typing"]);
+  h.undo();
+  h.undo();
+  expect(box.v).toBe("a");
+});
+
+test("clear(reason) reports why the history starts over", () => {
+  const { box, h } = model("a");
+  h.record("Pencil stroke");
+  box.v = "b";
+  h.clear({ label: "Resize canvas", icon: "resize" });
+  const t = h.timeline();
+  expect(t.steps).toEqual([]);
+  expect(t.position).toBe(0);
+  expect(t.reset?.label).toBe("Resize canvas");
+  expect(t.reset?.icon).toBe("resize");
+});
+
+test("the length limit reports how many steps it dropped", () => {
+  const { box, h } = model("0");
+  const small = createHistory({
+    snapshot: () => box.v,
+    restore: (s) => {
+      box.v = s;
+    },
+    max: 2,
+  });
+  for (const v of ["1", "2", "3"]) {
+    small.record(`to ${v}`);
+    box.v = v;
+  }
+  expect(labels(small)).toEqual(["to 2", "to 3"]);
+  expect(small.timeline().dropped).toBe(1);
+  expect(h.timeline().dropped).toBe(0);
+});
+
+test("subscribe() hears steps, moves, clears and enabled flips", () => {
+  const box = { v: "a" };
+  let on = true;
+  const h = createHistory({
+    snapshot: () => box.v,
+    restore: (s) => {
+      box.v = s;
+    },
+    enabled: () => on,
+  });
+  let heard = 0;
+  const stop = h.subscribe(() => heard++);
+  h.record("One");
+  box.v = "b";
+  expect(heard).toBe(1);
+  h.undo();
+  expect(heard).toBe(2);
+  h.redo();
+  expect(heard).toBe(3);
+  on = false;
+  h.commit(); // an edit during a share session notices the flip
+  expect(heard).toBe(4);
+  expect(h.timeline().enabled).toBe(false);
+  expect(h.jumpTo(0)).toBe(false);
+  on = true;
+  h.clear();
+  expect(heard).toBe(5);
+  stop();
+  h.record();
+  expect(heard).toBe(5);
+});

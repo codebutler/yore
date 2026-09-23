@@ -31,9 +31,54 @@
 // record/commit/undo/redo are no-ops and canUndo/canRedo report false —
 // historyKeydown then falls through so the platform's native undo (a
 // Yjs binding, a textarea's built-in stack) can take over.
+//
+// Named steps (the History panel). record(label) / commit(label) name the
+// step they create — a string, or `{ label, icon }` — and the name travels
+// with the step across undo/redo. Unlabeled steps show as "Edit", so a
+// caller that passes nothing behaves exactly as before. labelNext(label)
+// names the next step a commit() funnel records, for apps whose funnel is far
+// from the code that knows what changed. A commit() with a DIFFERENT label
+// ends a coalescing burst, so "Typing" and "Bold" stay separate steps.
+// timeline() is the value the panel renders, subscribe() reports changes,
+// jumpTo(n) applies exactly n steps (one restore, however far it moves), and
+// clear(reason) records why the steps start over.
+
+import {
+  UNLABELED_HISTORY_STEP,
+  historyLabelParts,
+  type HistoryLabel,
+  type HistoryTimeline,
+  type HistoryTimelineStep,
+} from "../sdk/gui/history-timeline.ts";
+
+export type { HistoryLabel, HistoryTimeline } from "../sdk/gui/history-timeline.ts";
 
 function isThenable(v: unknown): v is PromiseLike<unknown> {
   return !!v && typeof v === "object" && typeof (v as { then?: unknown }).then === "function";
+}
+
+// One recorded step. `state` is the snapshot on the far side of the step:
+// on the undo stack the state BEFORE it, on the redo stack the state AFTER
+// it. The label names the edit either way, so it moves with the step when
+// undo/redo carry it across.
+interface Entry<S> {
+  readonly id: number;
+  state: S;
+  readonly label: string | null;
+  readonly icon: string | null;
+}
+
+// Step ids are global so two histories never hand the panel the same id.
+let nextStepId = 1;
+
+function makeEntry<S>(state: S, label: HistoryLabel | null | undefined): Entry<S> {
+  const parts = historyLabelParts(label);
+  return { id: nextStepId++, state, label: parts?.label ?? null, icon: parts?.icon ?? null };
+}
+
+function timelineStep<S>(entry: Entry<S>): HistoryTimelineStep {
+  const step = { id: entry.id, label: entry.label ?? UNLABELED_HISTORY_STEP };
+  return entry.icon ? { ...step, icon: entry.icon } : step;
 }
 
 /**
@@ -76,14 +121,46 @@ export function createHistory<S>(
   const isEnabled = typeof enabled === "function" ? () => !!enabled() : () => true;
   const eq = typeof equals === "function" ? equals : Object.is;
 
-  /** @type {S[]} */ let undoStack: S[] = [];
-  /** @type {S[]} */ let redoStack: S[] = [];
+  let undoStack: Entry<S>[] = [];
+  let redoStack: Entry<S>[] = [];
   // Baseline for commit(): the last state we've "seen". Primed lazily so
   // a not-yet-ready model (canvas/state still loading) doesn't throw at
   // construction; sync() re-primes it once content is loaded.
-  /** @type {S | undefined} */ let last: S | undefined;
+  let last: S | undefined;
   let primed = false;
   let lastAt = 0;
+  // The label of the commit() burst in progress. A commit carrying a
+  // different label ends the burst even inside `coalesceMs`, so "Typing"
+  // and "Bold" stay separate steps.
+  let burstLabel: string | null = null;
+  // Label for the next step commit() records (see labelNext).
+  let pendingLabel: HistoryLabel | null = null;
+  // Set by record(): the step for the mutation that follows is already on
+  // the stack, so a commit() the same mutation causes only moves the
+  // baseline. Lets a commit()-style app take a discrete record() (the
+  // document menu's Restore) without the save funnel recording it twice.
+  let recorded = false;
+  let reset: HistoryTimelineStep | null = null;
+  let dropped = 0;
+  const listeners = new Set<() => void>();
+  let lastEnabled: boolean | null = null;
+
+  function notify() {
+    lastEnabled = isEnabled();
+    for (const fn of Array.from(listeners)) {
+      try {
+        fn();
+      } catch (e) {
+        console.error("[undo-history] listener:", e);
+      }
+    }
+  }
+  // record()/commit() run on every edit, so they notice a flip of enabled()
+  // (a share session starting or ending) and tell the panel.
+  function noticeEnabled() {
+    if (listeners.size && lastEnabled !== isEnabled()) notify();
+  }
+
   // > 0 while applying an undo/redo. Restores often run through the app's
   // save funnel (commit()), so without this guard a restore would re-enter
   // and record a bogus step / nuke redo. restore() may be ASYNC (Slide
@@ -93,7 +170,7 @@ export function createHistory<S>(
   // overlapping restores can't clear it early. Contract: restore() applies
   // the authoritative state synchronously; only side effects may be deferred.
   let restoringDepth = 0;
-  function runRestore(/** @type {S} */ value: S) {
+  function runRestore(value: S) {
     restoringDepth++;
     let result: unknown;
     try {
@@ -121,26 +198,83 @@ export function createHistory<S>(
     }
     primed = true;
   }
-  function pushUndo(/** @type {S} */ snap: S) {
-    undoStack.push(snap);
-    if (undoStack.length > max) undoStack.shift();
+  function pushUndo(entry: Entry<S>) {
+    undoStack.push(entry);
+    if (undoStack.length > max) {
+      undoStack.shift();
+      dropped++;
+    }
     redoStack.length = 0;
+  }
+  // After undo/redo/jump the live state is the new commit() baseline.
+  function rebaseline() {
+    last = snapshot();
+    primed = true;
+    lastAt = 0;
+    burstLabel = null;
+    pendingLabel = null;
+    recorded = false;
+  }
+
+  // Move to `position` applied steps: shuttle entries between the stacks
+  // WITHOUT restoring each intermediate state, then restore the target once.
+  // Each hop swaps the entry's state for the live one on the far side, which
+  // is exactly what a single undo()/redo() leaves behind.
+  function jump(position: number): boolean {
+    const target = Math.max(0, Math.min(position, undoStack.length + redoStack.length));
+    if (target === undoStack.length) return false;
+    let live = snapshot();
+    while (undoStack.length > target) {
+      const entry = undoStack.pop() as Entry<S>;
+      const before = entry.state;
+      entry.state = live;
+      redoStack.push(entry);
+      live = before;
+    }
+    while (undoStack.length < target) {
+      const entry = redoStack.pop() as Entry<S>;
+      const after = entry.state;
+      entry.state = live;
+      undoStack.push(entry);
+      live = after;
+    }
+    runRestore(live);
+    rebaseline();
+    notify();
+    return true;
   }
 
   return {
     // Snapshot the current state and push it as one undo step. Call
     // IMMEDIATELY BEFORE a discrete mutation (so the snapshot is the
-    // pre-mutation state).
-    record() {
+    // pre-mutation state). `label` names the step in the History panel.
+    record(label?: HistoryLabel) {
+      noticeEnabled();
       if (!isEnabled() || restoringDepth) return;
-      pushUndo(snapshot());
+      const state = snapshot();
+      pushUndo(makeEntry(state, label));
+      // A commit() funnel the mutation reaches next must not push the same
+      // pre-state again.
+      last = state;
+      primed = true;
+      recorded = true;
+      burstLabel = null;
+      lastAt = 0;
+      notify();
     },
 
-    // Lazy "record the prior state" funnel — see header.
-    commit() {
+    // Lazy "record the prior state" funnel — see header. `label` names the
+    // step when this commit starts one.
+    commit(label?: HistoryLabel) {
+      noticeEnabled();
       if (!isEnabled() || restoringDepth) return;
       prime();
       const cur = snapshot();
+      if (recorded) {
+        recorded = false;
+        last = cur;
+        return;
+      }
       if (last === undefined) {
         last = cur;
         lastAt = Date.now();
@@ -150,12 +284,24 @@ export function createHistory<S>(
         last = cur;
         return;
       }
-      const coalesce = coalesceMs > 0 && Date.now() - lastAt < coalesceMs;
+      const wanted = label ?? pendingLabel;
+      pendingLabel = null;
+      const parts = historyLabelParts(wanted);
+      const sameBurst = !parts || burstLabel === null || parts.label === burstLabel;
+      const coalesce = coalesceMs > 0 && Date.now() - lastAt < coalesceMs && sameBurst;
       if (!coalesce) {
-        pushUndo(last);
+        pushUndo(makeEntry(last, wanted));
         lastAt = Date.now();
+        burstLabel = parts?.label ?? null;
+        notify();
       }
       last = cur;
+    },
+
+    // Name the step the next commit() records, for apps whose commit()
+    // funnel sits far from the code that knows what the edit was.
+    labelNext(label: HistoryLabel) {
+      pendingLabel = label;
     },
 
     // Adopt the current state as the commit() baseline without recording.
@@ -164,25 +310,24 @@ export function createHistory<S>(
       last = snapshot();
       primed = true;
       lastAt = 0;
+      burstLabel = null;
+      pendingLabel = null;
+      recorded = false;
     },
 
     undo() {
       if (!isEnabled() || !undoStack.length) return false;
-      redoStack.push(snapshot());
-      runRestore(undoStack.pop() as S);
-      last = snapshot();
-      primed = true;
-      lastAt = 0;
-      return true;
+      return jump(undoStack.length - 1);
     },
     redo() {
       if (!isEnabled() || !redoStack.length) return false;
-      undoStack.push(snapshot());
-      runRestore(redoStack.pop() as S);
-      last = snapshot();
-      primed = true;
-      lastAt = 0;
-      return true;
+      return jump(undoStack.length + 1);
+    },
+    // Apply exactly `position` steps — undoing or redoing as many as it
+    // takes, restoring the document once. Used by the History panel.
+    jumpTo(position: number) {
+      if (!isEnabled()) return false;
+      return jump(position);
     },
 
     canUndo() {
@@ -195,11 +340,39 @@ export function createHistory<S>(
       return isEnabled();
     },
 
-    clear() {
+    // The steps as the History panel shows them.
+    timeline(): HistoryTimeline {
+      return {
+        steps: [...undoStack, ...[...redoStack].reverse()].map(timelineStep),
+        position: undoStack.length,
+        enabled: isEnabled(),
+        reset,
+        dropped,
+      };
+    },
+    subscribe(fn: () => void) {
+      if (!listeners.size) lastEnabled = isEnabled();
+      listeners.add(fn);
+      return () => {
+        listeners.delete(fn);
+      };
+    },
+
+    // Drop every step. `reason` names why (a reload, a canvas resize); the
+    // History panel shows it where the steps now start.
+    clear(reason?: HistoryLabel) {
+      const hadSteps = undoStack.length > 0 || redoStack.length > 0;
       undoStack = [];
       redoStack = [];
       primed = false;
       lastAt = 0;
+      burstLabel = null;
+      pendingLabel = null;
+      recorded = false;
+      dropped = 0;
+      const parts = historyLabelParts(reason);
+      if (parts) reset = timelineStep(makeEntry(null, parts));
+      if (hadSteps || parts) notify();
     },
   };
 }

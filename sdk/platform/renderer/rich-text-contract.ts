@@ -48,6 +48,28 @@ export interface RichTextLinkInfo {
   readonly text: string;
 }
 
+/** A request for a context menu over the editor (a right-click, or the
+ *  keyboard's context-menu key). The renderer has already moved the caret to
+ *  the pressed place when it fell outside the selection, so `selection` is
+ *  what the menu's commands act on. Positions are client coordinates. */
+export interface RichTextContextMenuSample {
+  readonly clientX: number;
+  readonly clientY: number;
+  readonly modifiers: {
+    readonly shift: boolean;
+    readonly alt: boolean;
+    readonly ctrl: boolean;
+    readonly meta: boolean;
+  };
+  readonly selection: RichTextSelection | null;
+  readonly selectedText: string;
+  /** The link under the pressed place, if any. */
+  readonly link: RichTextLinkInfo | null;
+  /** The embed under the pressed place, if any. */
+  readonly embed: RichTextEmbedInfo | null;
+  readonly editable: boolean;
+}
+
 export interface RichTextHtmlNode {
   readonly nodeType: number;
   readonly nodeValue: string | null;
@@ -75,6 +97,8 @@ export type RichTextFormatCommand =
   | "indent"
   | "undo"
   | "redo"
+  | "cut"
+  | "copy"
   | "formatBlock"
   | "fontName"
   | "fontSize"

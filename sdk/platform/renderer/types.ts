@@ -6,6 +6,7 @@
 
 import type {
   RichTextAction,
+  RichTextContextMenuSample,
   RichTextEmbedInfo,
   RichTextInputSample,
   RichTextPasteSample,
@@ -150,6 +151,7 @@ export type {
 
 export type {
   RichTextAction,
+  RichTextContextMenuSample,
   RichTextEmbedInfo,
   RichTextFormatCommand,
   RichTextFormatState,
@@ -1407,6 +1409,7 @@ export interface InteractionState {
   readonly richTextPaste?: boolean;
   readonly richTextSelection?: boolean;
   readonly richTextLink?: boolean;
+  readonly richTextContextMenu?: boolean;
   readonly richTextEmbed?: boolean;
   readonly richTextEmbedGeometry?: boolean;
   readonly richTextUrlPolicy?: boolean;
@@ -1844,6 +1847,11 @@ export type WidgetEvent =
       readonly type: "rich-text-link";
       readonly id: WidgetId;
       readonly href: string;
+    }
+  | {
+      readonly type: "rich-text-context-menu";
+      readonly id: WidgetId;
+      readonly sample: RichTextContextMenuSample;
     }
   | {
       readonly type: "rich-text-embed";

@@ -3696,6 +3696,14 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
         });
         return response.type !== "ignored";
       }),
+      surface.onContextMenu((sample) => {
+        const response = tree.events({
+          type: "rich-text-context-menu",
+          id: attachment.id,
+          sample: { ...sample, embed: sample.embed ? retainedEmbedInfo(sample.embed) : null },
+        });
+        return response.type !== "ignored";
+      }),
       surface.onEmbedClick((embed) => {
         tree.events({
           type: "rich-text-embed",
@@ -3866,19 +3874,17 @@ function forget(tree: DomTree, id: WidgetId, preserve = false): void {
   for (const other of mountedTrees) if (other.forwarded.size) other.forwarded.delete(id);
 }
 
-function retainedEmbed(embed: EmbedInfo & { readonly double?: boolean }): RichTextEmbedInfo & {
-  readonly double: boolean;
-} {
+function retainedEmbedInfo(embed: EmbedInfo): RichTextEmbedInfo {
   if (embed.kind !== "fancytext" && embed.kind !== "clipart") {
     throw new Error(`unsupported retained rich-text embed kind: ${embed.kind}`);
   }
-  return {
-    id: embed.id,
-    kind: embed.kind,
-    from: embed.from,
-    rect: embed.rect,
-    double: embed.double === true,
-  };
+  return { id: embed.id, kind: embed.kind, from: embed.from, rect: embed.rect };
+}
+
+function retainedEmbed(embed: EmbedInfo & { readonly double?: boolean }): RichTextEmbedInfo & {
+  readonly double: boolean;
+} {
+  return { ...retainedEmbedInfo(embed), double: embed.double === true };
 }
 
 function codeEditorCommand(attachment: Attachment, action: CodeEditorAction) {

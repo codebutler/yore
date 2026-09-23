@@ -5,6 +5,7 @@ import type {
   WidgetEvent,
   WidgetEventResponse,
   RichTextAction,
+  RichTextContextMenuSample,
   RichTextEmbedInfo,
   RichTextFormatCommand,
   RichTextFormatState,
@@ -17,7 +18,20 @@ import type {
   RichTextResult,
   RichTextSelection,
 } from "../../platform/renderer/types.ts";
-import { Widget } from "./widget.ts";
+import { Widget, type RightClickSample } from "./widget.ts";
+
+/** A context-menu request over a `RichTextEditor`: where (the same position
+ *  and bounds fields as `Widget.onRightClick`'s sample, so a menu opens the
+ *  same way over any widget) plus the editing state the menu acts on. The
+ *  caret has already moved to the pressed place when it was outside the
+ *  selection. */
+export interface RichTextContextMenuRequest extends RightClickSample {
+  readonly selection: RichTextSelection | null;
+  readonly selectedText: string;
+  readonly link: RichTextLinkInfo | null;
+  readonly embed: RichTextEmbedInfo | null;
+  readonly editable: boolean;
+}
 
 /** Renderer-owned rich-text editing capability. HTML is the persisted document
  * codec; browser selection, events, sanitizer, embeds, CSS, and native editor
@@ -223,6 +237,16 @@ export class RichTextEditor extends Widget {
     return this.onRichTextSelectionEvent((event) => handler(event.selection));
   }
 
+  /** Show the program's own menu for a right-click (or the menu key) in the
+   *  editor; the browser's native menu is suppressed while a handler is set.
+   *  Open it with `openContextMenu(request.x, request.y, …)`. */
+  onContextMenu(handler: (request: RichTextContextMenuRequest) => void): this {
+    return this.onRichTextContextMenuEvent((event) => {
+      handler(contextMenuRequest(event.sample, this.measure()));
+      return { type: "consume" };
+    });
+  }
+
   onLinkClick(handler: (href: string) => boolean): this {
     return this.onRichTextLinkEvent((event) =>
       handler(event.href) ? { type: "consume" } : { type: "ignored" },
@@ -262,4 +286,22 @@ export class RichTextEditor extends Widget {
       if (!event.focused) handler();
     });
   }
+}
+
+function contextMenuRequest(
+  sample: RichTextContextMenuSample,
+  bounds: RightClickSample["bounds"],
+): RichTextContextMenuRequest {
+  return {
+    x: sample.clientX,
+    y: sample.clientY,
+    ...bounds,
+    bounds,
+    modifiers: sample.modifiers,
+    selection: sample.selection,
+    selectedText: sample.selectedText,
+    link: sample.link,
+    embed: sample.embed,
+    editable: sample.editable,
+  };
 }

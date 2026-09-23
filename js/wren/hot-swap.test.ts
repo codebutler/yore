@@ -261,3 +261,49 @@ describe("hotSwap on the real VM", () => {
     await expect(t.vm.hotSwap(PROGRAM, "Counter")).rejects.toThrow("disposed");
   });
 });
+
+describe("hotSwap with the watchdog", () => {
+  test("a swap waits behind a spinning handler; End frees it and the swap lands", async () => {
+    const events: string[] = [];
+    let control: { end(): void } | null = null;
+    const errors: string[] = [];
+    const out: string[] = [];
+    const vm = await createVM({
+      thread: "worker",
+      write: (text) => out.push(text),
+      onError: (_type, _module, _line, message) => errors.push(message),
+      watchdog: {
+        budgetMs: 150,
+        onNotResponding(c) {
+          events.push("not responding");
+          control = c;
+        },
+        onResponding: () => events.push("responding"),
+      },
+    });
+    try {
+      expect(await vm.interpret(PROGRAM)).toBe(0);
+      expect(await vm.interpret("var C = Counter.new()", { library: true })).toBe(0);
+      // A swap on an idle VM never approaches the budget.
+      const quick = counter([...KEEP, "  bump() { _n = _n + 1 }", '  label { "quick" }']);
+      expect(await vm.hotSwap(quick, "Counter")).toEqual({ status: "ok" });
+      expect(events).toEqual([]);
+      const spinning = vm.interpret("while (true) {}", { library: true });
+      const swapped = counter([...KEEP, "  bump() { _n = _n + 1 }", '  label { "after" }']);
+      const swap = vm.hotSwap(swapped, "Counter");
+      for (let i = 0; i < 100 && !control; i++) await new Promise((r) => setTimeout(r, 20));
+      expect(events).toEqual(["not responding"]);
+      control!.end();
+      expect(await spinning).toBe(2);
+      expect(await swap).toEqual({ status: "ok" });
+      out.length = 0;
+      expect(await vm.interpret("System.print(C.label)", { library: true })).toBe(0);
+      expect(out.join("")).toBe("after\n");
+      expect(errors.some((m) => m.startsWith("Ended"))).toBe(true);
+      // The swap itself did not trip the clock again.
+      expect(events.filter((e) => e === "not responding")).toHaveLength(1);
+    } finally {
+      vm.dispose();
+    }
+  });
+});

@@ -21,6 +21,10 @@
 //           signature changes, need a restart.
 //   errors  → Output (the real line, clickable) and the End / Continue /
 //           Show Code sheet. The failing handler has already aborted.
+//   hangs   The VM's watchdog (W3) raises "Not Responding: End / Wait" on the
+//           run window when a handler runs past its budget without yielding.
+//           End aborts just that handler: Output says so, and the form keeps
+//           running for the next event.
 //   end     End / Restart / the designer closing: dispose the VM immediately
 //           (never waiting on a handler that may never return), close the
 //           window. Closing the run window itself runs Form_Unload first when
@@ -38,6 +42,8 @@ import { formFrameFlags } from "./form-chrome.ts";
 import { destroyWindowGroup, showWindowGroup } from "../../window-actions.ts";
 import { alertDialog, confirmDialog, customDialog, promptDialog } from "../../dialog.ts";
 import type { WrenVM } from "../../wren/index.ts";
+import { WATCHDOG_MESSAGE } from "../../wren/debug-protocol.ts";
+import { notRespondingSheet } from "../../wren/not-responding.ts";
 import type { WrenErrorRecord } from "../../wren/diagnostics.ts";
 import { CONTROL_TYPES, controlType, type PropValue } from "./controls/registry.ts";
 import { FORM_OBJECT, findClass, handlerName, handlersFor, outline } from "./code-model.ts";
@@ -75,6 +81,8 @@ export interface RunCallbacks {
   /** The form's code as the editor has it now (Edit and Continue reads it
    *  when a queued apply finally runs). */
   code(): string;
+  /** What the Not Responding sheet calls the program (the project's name). */
+  projectName(): string;
 }
 
 /** What one Edit and Continue apply did. */
@@ -386,8 +394,13 @@ export function startRun(snapshot: FormDoc, cb: RunCallbacks): RunHandle {
     });
   }
 
-  /** The runtime error sheet: End / Continue / Show Code. */
+  /** The runtime error sheet: End / Continue / Show Code. A handler the
+   *  watchdog ended is not a script bug: say so and keep the form running. */
   async function runtimeError(r: ErrorReport, where: string): Promise<void> {
+    if (r.message === WATCHDOG_MESSAGE) {
+      cb.output({ kind: "info", text: `// Ended (not responding)${where}` });
+      return;
+    }
     report(r, where);
     if (r.line !== null) cb.diagnostics([{ line: r.line, message: r.message }]);
     if (state === "ended") return;
@@ -561,6 +574,13 @@ export function startRun(snapshot: FormDoc, cb: RunCallbacks): RunHandle {
         onError: (type, module, line, message) => {
           records.push({ type, module, line, message });
         },
+        // A handler stuck in a loop gets "Not Responding: End / Wait" on the
+        // run window; End aborts that handler and the form keeps running.
+        watchdog: notRespondingSheet({
+          parent: () => win,
+          title: "Wrench",
+          name: () => cb.projectName(),
+        }),
       });
       if (over()) {
         created.dispose();

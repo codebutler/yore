@@ -541,6 +541,7 @@ export function create() {
         ),
       showCode: (line) => entry.view.showCode(line),
       code: () => entry.store.code.get(),
+      projectName: () => pathLabel(entry.path),
     });
     // A run that ended before startRun returned (no class to run) is over.
     if (handle.state() !== "ended") entry.run = handle;

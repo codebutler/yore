@@ -1,0 +1,101 @@
+js/apps/wrench/help.md
+  s_3a3a8db01bf44e::t_9479a2f5d93b82 588-647
+  s_3a3a8db01bf44e::t_a45a4813a9e0e2 768-772
+js/apps/wrench/props.ts
+  s_3a3a8db01bf44e::t_9479a2f5d93b82 127-132,382-383,563
+  s_3a3a8db01bf44e::t_fe08332290f4c7 126
+js/apps/wrench/drag-drop.test.ts
+  s_3a3a8db01bf44e::t_9479a2f5d93b82 1-8,10-213,269-271
+  s_3a3a8db01bf44e::t_0c57c584d85e15 9,214-268
+js/apps/wrench/controls/registry.ts
+  s_3a3a8db01bf44e::t_9479a2f5d93b82 38
+js/apps/wrench/form-model.ts
+  s_3a3a8db01bf44e::t_9479a2f5d93b82 92-93,163,934,1088
+js/apps/wrench/drag-session.test.ts
+  s_3a3a8db01bf44e::t_9479a2f5d93b82 1-79
+js/apps/wrench/controls/dblclick.test.ts
+  s_3a3a8db01bf44e::t_9479a2f5d93b82 23-44,57-58,60
+js/apps/wrench/prelude.ts
+  s_3a3a8db01bf44e::t_d67e43d15d9b51 684-685
+  s_3a3a8db01bf44e::t_3a70ad6f3da6cf 15-19,24,333-339,343-345,349-350,354,359,422-424,426
+  s_3a3a8db01bf44e::t_9479a2f5d93b82 120-150,155-160,404-406,408,410,414-421,425,427-500,510
+js/apps/wrench/prelude.test.ts
+  s_3a3a8db01bf44e::t_9479a2f5d93b82 9,88-104,112,131
+sdk/platform/renderer/dom-renderer.ts
+  s_3a3a8db01bf44e::t_9479a2f5d93b82 4671,4680,4698
+js/apps/wrench/controls/listbox.ts
+  s_3a3a8db01bf44e::t_9479a2f5d93b82 47,51-53
+js/apps/help/wren-store.test.ts
+  s_3a3a8db01bf44e::t_9479a2f5d93b82 74
+js/apps/wrench/test-run.ts
+  s_3a3a8db01bf44e::t_9479a2f5d93b82 63-65,150,328-335,427
+js/apps/wrench/store.test.ts
+  s_3a3a8db01bf44e::t_9479a2f5d93b82 279-280,761-775
+  s_3a3a8db01bf44e::t_29a18bb69d2f5a 776-777
+js/apps/wrench/drag-session.ts
+  s_3a3a8db01bf44e::t_9479a2f5d93b82 1-93
+js/apps/wrench/runtime.ts
+  s_3a3a8db01bf44e::t_9479a2f5d93b82 26-39,119-121,161-171,372-390,460-467,516,624-628,876-877,924-926,961,1040,1210-1213,1494-1495,1503,1526-1528,1543-1544,1566-1569,1573-1600,1603,1605-1609,1611-1628,1630-1693,1695-1720,1722-1776,1778-1779
+  s_3a3a8db01bf44e::t_6093c04ddf81a1 1470-1472,1493,1558,1561,1570-1572,1601-1602,1604,1610,1629,1694,1721,1777,1876-1881
+js/apps/wrench/controls/types.ts
+  s_3a3a8db01bf44e::t_9479a2f5d93b82 155-156,268,271-292,322-355,372
+js/apps/wrench/object-model.test.ts
+  s_3a3a8db01bf44e::t_9479a2f5d93b82 53
+js/apps/wrench/form-model.test.ts
+  s_3a3a8db01bf44e::t_9479a2f5d93b82 71,131,134
+js/apps/wrench/controls/flowboxes.ts
+  s_3a3a8db01bf44e::t_9479a2f5d93b82 31-32,98-99
+sdk/platform/renderer/types.ts
+  s_3a3a8db01bf44e::t_9479a2f5d93b82 1804-1805
+js/apps/wrench/run-view.ts
+  s_3a3a8db01bf44e::t_dffbe5f7b2648f 290,570
+  s_3a3a8db01bf44e::t_9479a2f5d93b82 27,64-65,79-87,92-102,132-143,201-202,233-234,239-251,313,388-407,573-622,624-626
+js/apps/wrench/object-model.ts
+  s_3a3a8db01bf44e::t_9479a2f5d93b82 15,22,125-131,230,664-750,762-763
+js/apps/wrench/samples/drag-and-drop.wrench
+  s_3a3a8db01bf44e::t_9479a2f5d93b82 1-274
+js/apps/wrench/sample-catalog.ts
+  s_3a3a8db01bf44e::t_9479a2f5d93b82 89-95
+docs/superpowers/plans/2026-09-19-wrench-vb6-parity.md
+  s_3a3a8db01bf44e::t_9479a2f5d93b82 185
+sdk/gui/widget-kernel.ts
+  s_3a3a8db01bf44e::t_9479a2f5d93b82 1679-1680
+blog/2026-09-23-wrench-drag-and-drop-built-twice.md
+  s_3a3a8db01bf44e::t_9479a2f5d93b82 1-211
+sdk/platform/renderer/icon-vectors.ts
+  s_3a3a8db01bf44e::t_9479a2f5d93b82 4293-4309
+js/apps/wrench/samples.test.ts
+  s_3a3a8db01bf44e::t_9479a2f5d93b82 38,389-465
+scripts/e2e/wrench-samples-smoke.mjs
+  s_3a3a8db01bf44e::t_9479a2f5d93b82 374-403
+sdk/gui/widget-kernel.test.ts
+  s_3a3a8db01bf44e::t_9479a2f5d93b82 887,909-916,918,975,983,992-996
+sdk/platform/renderer/icon-assets.ts
+  s_3a3a8db01bf44e::t_9479a2f5d93b82 221
+sdk/gui/widgets/select-list.test.ts
+  s_3a3a8db01bf44e::t_9479a2f5d93b82 134-200
+sdk/platform/renderer/file-transfer-contract.ts
+  s_3a3a8db01bf44e::t_9479a2f5d93b82 26-32,36-40
+sdk/gui/widgets/select-list.ts
+  s_3a3a8db01bf44e::t_9479a2f5d93b82 31-35,49,67,70-74,170-176
+js/apps/wrench/collab-sync.test.ts
+  s_3a3a8db01bf44e::t_9479a2f5d93b82 113-126
+docs/superpowers/plans/2026-09-19-wrench-visual-basic-app.md
+  s_3a3a8db01bf44e::t_9479a2f5d93b82 143,682-699,1576
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "5e24c1e1a2053347b106d4ab0b253f84bb926de3",
+  "prompts": {},
+  "sessions": {
+    "s_3a3a8db01bf44e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "be5f6b54-d93c-4a0d-af2d-0f6b62e2508a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

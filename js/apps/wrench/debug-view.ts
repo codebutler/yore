@@ -153,15 +153,17 @@ export async function openQuickWatch(opts: QuickWatchOpts): Promise<string | nul
     dispose,
   }));
   try {
+    // VB6's Quick Watch: Add Watch is the default button (Enter), Close
+    // (Escape) leaves. Evaluate re-reads the value after the expression is
+    // edited.
     const choice = await customDialog({
       title: "Quick Watch",
       body,
-      okLabel: "Close",
-      cancel: false,
-      extraButtons: [{ label: "Add Watch", value: "add" }],
+      okLabel: "Add Watch",
+      cancelLabel: "Close",
       parent: opts.parent,
     });
-    return choice === "add" ? input.getValue().trim() || null : null;
+    return choice === true ? input.getValue().trim() || null : null;
   } finally {
     dispose();
   }
@@ -177,7 +179,6 @@ function quickWatchBody(opts: QuickWatchOpts): { body: Box; input: Input } {
     result.set(await opts.evaluate(expression));
     stamp.set(stamp.get() + 1);
   }
-  input.onEnter(() => void run());
   const value = new Label()
     .bindText(
       computed(() => {

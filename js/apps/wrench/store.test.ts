@@ -430,6 +430,15 @@ describe("wrenchKeyCommand", () => {
     expect(key("Cancel", { ctrl: true })).toBe("debug-break");
     expect(key("Pause", { ctrl: true })).toBe("debug-break");
     expect(key("F8", { alt: true })).toBeUndefined();
+    // VS / VS Code's steps, as extras beside VB's.
+    expect(key("F10")).toBe("debug-step-over");
+    expect(key("F11")).toBe("debug-step-into");
+    expect(key("F11", { shift: true })).toBe("debug-step-out");
+    expect(key("F10", { inText: true })).toBe("debug-step-over");
+    expect(key("F11", { ctrl: true })).toBeUndefined();
+    expect(key("F12")).toBe("go-to-definition");
+    expect(key("F12", { inText: true })).toBe("go-to-definition");
+    expect(key("F12", { shift: true })).toBeUndefined();
   });
 
   test("Ctrl/⌘+P is Print…, even while typing", () => {
@@ -497,7 +506,7 @@ describe("wrenchKeyCommand", () => {
     expect(wrenchKeyCommand({ ...base, key: "a", meta: true, inLocalControl: true })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: "G", alt: true })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: " " })).toBeNull();
-    expect(wrenchKeyCommand({ ...base, key: "F10" })).toBeNull();
+    expect(wrenchKeyCommand({ ...base, key: "F10", ctrl: true })).toBeNull();
     expect(wrenchKeyCommand({ ...base, key: "q", meta: true })).toBeNull();
   });
 });
@@ -723,5 +732,51 @@ describe("containers (F8)", () => {
     const moved = store.doc.get().controls.find((c) => c.id === "b")!;
     expect(moved.parent).toBe("g");
     expect(store.outline.get()[0]!.children.map((e) => e.control.id)).toEqual(["b", pasted.id]);
+  });
+});
+
+describe("named history steps", () => {
+  test("every designer step carries a name through undo and redo", () => {
+    const store = createWrenchStore(blankForm());
+    const place = (type: string, x: number) =>
+      store.applyChange({ type: "create", token: type, x, y: 10, dragged: false });
+    place("button", 10);
+    place("label", 100);
+    const [button, label] = store.doc.get().controls;
+    store.applyChange({ type: "move", ids: [button!.id], dx: 10, dy: 0 });
+    store.selection.set([button!.id]);
+    store.editProperty({ key: "caption", value: "Go", phase: "commit" });
+    store.renameObject(button!.id, "OK");
+    store.selection.set([button!.id, label!.id]);
+    store.format("align-left");
+    store.deleteSelection();
+    const labels = () => store.history.timeline().steps.map((s) => s.label);
+    expect(labels()).toEqual([
+      "Add Button1",
+      "Add Label1",
+      "Move Button1",
+      "Caption → Go",
+      "Rename Button1 → OK",
+      "Align Lefts",
+      "Delete 2 controls",
+    ]);
+    store.history.jumpTo(2);
+    expect(store.doc.get().controls.map((c) => c.name)).toEqual(["Button1", "Label1"]);
+    expect(labels()).toHaveLength(7);
+    expect(store.history.timeline().position).toBe(2);
+  });
+
+  test("restore takes a document as the recorded step, without clearing", () => {
+    const store = createWrenchStore(blankForm());
+    store.applyChange({ type: "create", token: "button", x: 10, y: 10, dragged: false });
+    store.history.record("Restore 10:00");
+    store.restore(blankForm());
+    expect(store.doc.get().controls).toEqual([]);
+    expect(store.history.timeline().steps.map((s) => s.label)).toEqual([
+      "Add Button1",
+      "Restore 10:00",
+    ]);
+    store.history.undo();
+    expect(store.doc.get().controls).toHaveLength(1);
   });
 });

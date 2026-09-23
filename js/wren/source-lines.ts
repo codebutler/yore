@@ -37,9 +37,13 @@ export function userLine(line: number, offset: number): number | null {
 }
 
 /** Wren accepts a shebang only at byte zero. Turn just that line into a
- *  comment before prefixing, so no user lines are added or removed. */
+ *  comment before prefixing, so no user lines are added or removed.
+ *
+ *  The VM's rule is `#!/` (wren_compiler.c's lexer): a line-1 `#!name` is a
+ *  runtime attribute, not a shebang, and commenting it out silently dropped
+ *  that attribute from `Class.attributes`. */
 export function withoutShebang(source: string): string {
-  return source.startsWith("#!") ? "//" + source.slice(2) : source;
+  return source.startsWith("#!/") ? "//" + source.slice(2) : source;
 }
 
 /** Map one error record's (module, line) out of an offset compile. Records

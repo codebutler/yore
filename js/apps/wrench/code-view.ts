@@ -1,15 +1,17 @@
 // Wrench Code tab — UI only. A `Form1 [Code]` or `Module1 [Code]` pane: VB6's
-// Object and Procedure dropdowns and the two view buttons above a
-// `CodeEditor` over the file's one Wren text (a module has only (General)).
-// Full Module view (the default) edits the whole text, with a rule above
-// every procedure; Procedure View edits one member's lines and splices them
-// back. Every text edit goes to its source (a CodeSource's setCode);
-// the outline (code-model.ts) decides what the dropdowns and separators show.
-// The code stays editable while the program runs: index.ts applies each edit
-// to the running program (Edit and Continue).
-// The debugger (F18): a breakpoint gutter over the file's own lines (marks
-// follow the text as it is edited, Procedure View included), the line a
-// stopped program resumes at, and data tips while it is stopped.
+// Object and Procedure dropdowns above a `CodeEditor` over the file's one
+// Wren text (a module has only (General)), with a rule above every procedure
+// and every class and member foldable. Every text edit goes to its source (a
+// CodeSource's setCode); the outline (code-model.ts) decides what the
+// dropdowns, separators and folds show. The code stays editable while the
+// program runs: index.ts applies each edit to the running program (Edit and
+// Continue).
+// Hovering a name shows what it is (code-nav.ts: the user's own members, or
+// the object model's descriptions with an Open in Help link); F12 or the
+// right-click menu goes to its definition.
+// The debugger (F18): a breakpoint gutter over the file's lines (marks
+// follow the text as it is edited), the line a stopped program resumes at,
+// and data tips while it is stopped.
 
 import {
   Box,
@@ -35,24 +37,52 @@ import {
   type Window,
 } from "../../../sdk/gui/toolkit.ts";
 import { customDialog } from "../../dialog.ts";
+import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import {
   DECLARATIONS,
   GENERAL,
   dropdownsAt,
   generalMemberBySignature,
-  memberAt,
   objectOptions,
   outline,
   procedureOptions,
   separatorLines,
-  sliceProcedure,
-  spliceProcedure,
   type Caret,
-  type LineRange,
   type EventObject,
   type ProcedureKind,
 } from "./code-model.ts";
+import {
+  definitionOf,
+  foldRegions,
+  hoverDoc,
+  type CodeTarget,
+  type CodeUnit,
+  type HoverDoc,
+} from "./code-nav.ts";
 import { NAME_RE } from "./form-model.ts";
+import { editorHistory, type HistoryLabel, type HistoryTimeline } from "../../undo-history.ts";
+import type { CodeEditorCollaborationId } from "../../../sdk/platform/renderer/types.ts";
+
+/** A labeled undo history (the History panel's shape — WindowHistory). */
+export interface CodeHistory {
+  canUndo(): boolean;
+  canRedo(): boolean;
+  undo(): void;
+  redo(): void;
+  timeline(): HistoryTimeline;
+  jumpTo(position: number): void;
+  subscribe(fn: () => void): () => void;
+  record(label?: HistoryLabel): void;
+}
+
+/** The code editor bound to a shared text (a YoreLink session): the
+ *  registration, the text it holds now, and the undo that reverts only this
+ *  peer's typing. */
+export interface CodeCollaboration {
+  readonly id: CodeEditorCollaborationId;
+  text(): string;
+  readonly history: CodeHistory;
+}
 
 /** What a Code pane edits: a form's code (its store) or a module's. */
 export interface CodeSource {
@@ -62,6 +92,8 @@ export interface CodeSource {
   /** Objects whose events have handlers here (none for a module). */
   readonly eventObjects: ReadSignal<readonly EventObject[]>;
   readonly running: ReadSignal<boolean>;
+  /** Nothing may be typed (a YoreLink peer with no verified host). */
+  readonly readOnly: ReadSignal<boolean>;
   /** This file's completion symbols (the library scope is merged in). */
   readonly completion: ReadSignal<readonly CodeEditorCompletionSymbol[]>;
   /** Add Procedure's first choice: Method on a form, Static on a module. */
@@ -74,15 +106,12 @@ export interface CodeSource {
   readonly debug?: CodeDebug;
 }
 
-/** The debugger's view of one file. Lines are the file's own (full-module)
- *  lines; Procedure View shifts them. */
+/** The debugger's view of one file, in the file's own lines. */
 export interface CodeDebug {
   readonly breakpoints: ReadSignal<readonly number[]>;
   toggle(line: number): void;
   /** Replace the set (an edit moved the marks). */
   set(lines: readonly number[]): void;
-  /** Lines after `after` move by `delta` (an edit outside the editor's text). */
-  shift(after: number, delta: number): void;
   /** Where the stopped program resumes, when that is in this file. */
   readonly executionLine: ReadSignal<number | null>;
   /** Break mode: data tips are on. */
@@ -91,13 +120,13 @@ export interface CodeDebug {
   tip(expression: string): Promise<string | null>;
 }
 
-export type CodeViewMode = "module" | "procedure";
-
 export interface CodeView {
   readonly pane: Box;
   readonly editor: CodeEditor;
-  /** Show the Code tab's editor at a caret (a handler body, an error line). */
-  reveal(caret: Caret): void;
+  /** Show the Code tab's editor at a caret (a handler body, an error line);
+   *  `focus: false` moves the caret without taking the keyboard (the
+   *  Outline's arrow keys stay in the Outline). */
+  reveal(caret: Caret, focus?: boolean): void;
   /** Find or create a handler and put the caret in it. */
   showHandler(object: string, event: string): void;
   setDiagnostics(list: readonly CodeEditorDiagnostic[]): void;
@@ -105,12 +134,18 @@ export interface CodeView {
   canRedo(): boolean;
   undo(): void;
   redo(): void;
-  /** Type text at the caret (the Object Browser's double-click). */
-  insert(text: string): void;
-  /** The caret's line in the file (full-module numbering). */
+  /** The editor's named undo steps: CodeMirror's own, or — while bound to a
+   *  shared text — the session's per-peer undo. Changes when that swaps. */
+  readonly history: ReadSignal<CodeHistory>;
+  /** Bind to a shared text (null unbinds). */
+  bindCollaboration(collaboration: CodeCollaboration | null): void;
+  /** The caret's line in the file. */
   caretLine(): number;
   /** The selection, or the expression at the caret (Quick Watch). */
   expression(): string;
+  /** Go to Definition of the expression at the caret; false when it is not
+   *  the project's own code. */
+  goToDefinition(): boolean;
 }
 
 export interface CodeViewOpts {
@@ -122,12 +157,17 @@ export interface CodeViewOpts {
   readonly onShow: () => void;
   /** Insert File: pick a file and read its text; null when cancelled. */
   readonly pickText: () => Promise<string | null>;
+  /** This file's id, and every file of the project (hover docs and Go to
+   *  Definition read their outlines). */
+  readonly unit: string;
+  readonly units: ReadSignal<readonly CodeUnit[]>;
+  /** Show a place in some file's Code tab (Go to Definition). */
+  readonly goTo: (target: CodeTarget) => void;
+  /** Open Help at a page (a hover's Open in Help). */
+  readonly openHelp: (topic: string) => void;
 }
 
 export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
-  const mode = signal<CodeViewMode>("module");
-  // Procedure View's buffer: the member's lines in the full text.
-  let range: LineRange | null = null;
   // The last text this view put in the store, so an echo is not re-applied.
   let lastSet: string | null = null;
   const diagnostics = signal<readonly CodeEditorDiagnostic[]>([]);
@@ -137,6 +177,12 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
   const formName = store.className;
 
   const editor = new CodeEditor().grow().minH(0).language("wren").lineNumbers();
+  effect(() => void editor.readOnly(store.readOnly.get()));
+  // Solo, the History panel reads CodeMirror's own named steps; in a session
+  // the shared text's per-peer undo (bindCollaboration).
+  const collab = signal<CodeCollaboration | null>(null);
+  const solo = editorHistory(editor, () => collab.get() === null);
+  const history = computed<CodeHistory>(() => collab.get()?.history ?? solo);
 
   // ── Dropdowns ───────────────────────────────────────────────────────────
   const objectValue = signal<string>(GENERAL);
@@ -196,8 +242,7 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     .minW(90)
     .shrink(1);
 
-  // The dropdowns follow the caret (Full Module view; Procedure View shows
-  // one procedure, whose entry is already chosen).
+  // The dropdowns follow the caret.
   effect(() => {
     const line = caretLine.get();
     const at = dropdownsAt(tree.get(), formName.get(), store.eventObjects.get(), line);
@@ -207,16 +252,9 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     });
   });
 
-  // ── View buttons + Add Procedure ────────────────────────────────────────
-  const modeButton = (value: CodeViewMode, icon: string, tip: string) =>
-    new ToolButton()
-      .icon(icon)
-      .tooltip(tip)
-      .ariaLabel(tip)
-      .bindActive(computed(() => mode.get() === value))
-      .onClick(() => setMode(value));
-  const readOnly = store.running;
-  const bookmarkButton = (icon: string, tip: string, run: () => void) =>
+  // ── Fold buttons + Add Procedure ────────────────────────────────────────
+  const readOnly = computed(() => store.running.get() || store.readOnly.get());
+  const editorButton = (icon: string, tip: string, run: () => void) =>
     new ToolButton()
       .icon(icon)
       .tooltip(tip)
@@ -233,7 +271,7 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     .onClick(() => void insertFromFile());
   async function insertFromFile(): Promise<void> {
     const text = await opts.pickText();
-    if (text === null || store.running.get()) return;
+    if (text === null || readOnly.get()) return;
     opts.onShow();
     editor.focus();
     editor.insertAtCursor(text);
@@ -249,72 +287,33 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
       objectSelect,
       procedureSelect,
       new Spacer(),
-      modeButton("procedure", "note", "Procedure View"),
-      modeButton("module", "article", "Full Module View"),
+      editorButton("minus-box", "Collapse All", () => editor.foldAll()),
+      editorButton("plus-box", "Expand All", () => editor.unfoldAll()),
       new ToolbarSeparator(),
       addProcedure,
       insertFile,
       new ToolbarSeparator(),
-      bookmarkButton("bookmark", "Toggle Bookmark", () => editor.toggleBookmark()),
-      bookmarkButton("chevron-down", "Next Bookmark", () => editor.nextBookmark()),
-      bookmarkButton("chevron-up", "Previous Bookmark", () => editor.previousBookmark()),
-      bookmarkButton("close", "Clear All Bookmarks", () => editor.clearBookmarks()),
+      editorButton("bookmark", "Toggle Bookmark", () => editor.toggleBookmark()),
+      editorButton("chevron-down", "Next Bookmark", () => editor.nextBookmark()),
+      editorButton("chevron-up", "Previous Bookmark", () => editor.previousBookmark()),
+      editorButton("close", "Clear All Bookmarks", () => editor.clearBookmarks()),
     ]);
 
   // ── Text ⇄ store ────────────────────────────────────────────────────────
-  function sliceRange(): LineRange | null {
-    // The procedure the caret is in (or the first one) becomes the buffer.
-    const hit = memberAt(tree.get(), caretLine.get());
-    if (hit) return { startLine: hit.member.startLine, endLine: hit.member.endLine };
-    const first = tree.get().classes.find((c) => c.name === formName.get())?.members[0];
-    return first ? { startLine: first.startLine, endLine: first.endLine } : null;
-  }
-
   function show(text: string): void {
+    // A shared text drives the editor itself: a whole-document setValue
+    // would reach the other peers as delete-everything-and-retype.
+    if (untrack(() => collab.get())) return;
     if (editor.getValue() !== text) editor.setValue(text);
   }
 
-  function setMode(next: CodeViewMode, at?: LineRange | null): void {
-    const code = store.code.get();
-    if (next === "procedure") {
-      const r = at ?? sliceRange();
-      if (!r) return; // no procedure to show
-      range = r;
-      mode.set("procedure");
-      show(sliceProcedure(code, r));
-    } else {
-      // Leaving Procedure View keeps the caret on that procedure.
-      const from = range;
-      range = null;
-      mode.set("module");
-      show(code);
-      if (from) {
-        editor.setSelection({ line: from.startLine, col: 1 });
-        caretLine.set(from.startLine);
-      }
-    }
-  }
-
   editor.onChange((text) => {
-    if (mode.get() === "module") {
-      if (text === store.code.get()) return;
-      lastSet = text;
-      store.setCode(text);
-      return;
-    }
-    if (!range) return;
-    const spliced = spliceProcedure(store.code.get(), range, text);
-    // Breakpoints below the procedure are not in the editor: they move by
-    // however much the procedure grew or shrank.
-    store.debug?.shift(range.endLine, spliced.range.endLine - range.endLine);
-    range = spliced.range;
-    if (spliced.source === store.code.get()) return;
-    lastSet = spliced.source;
-    store.setCode(spliced.source);
+    solo.changed();
+    if (text === store.code.get()) return;
+    lastSet = text;
+    store.setCode(text);
   });
-  editor.onSelectionChange(({ line }) => {
-    caretLine.set(mode.get() === "procedure" && range ? range.startLine + line - 1 : line);
-  });
+  editor.onSelectionChange(({ line }) => caretLine.set(line));
 
   // An edit from elsewhere (a handler stub, a rename, an undo of one, a
   // revert) reaches the editor. This view's own last edit is not echoed.
@@ -323,8 +322,7 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     untrack(() => {
       if (code === lastSet) return;
       lastSet = null;
-      if (mode.get() === "module") show(code);
-      else setMode("module");
+      show(code);
     });
   });
 
@@ -334,96 +332,130 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     editor.completions({ symbols: [...store.completion.get(), ...opts.libraryScope.get()] });
   });
 
-  // Separators and marks are full-module lines; Procedure View shifts them.
+  // Separators above procedures; every class and member folds.
   effect(() => {
-    const inModule = mode.get() === "module";
-    editor.separators(inModule ? separatorLines(tree.get(), store.code.get()) : []);
-    const list = diagnostics.get();
-    if (inModule || !range) {
-      editor.diagnostics(list);
-      return;
-    }
-    const r = range;
-    editor.diagnostics(
-      list
-        .filter((d) => d.line >= r.startLine && d.line <= r.endLine)
-        .map((d) => ({ ...d, line: d.line - r.startLine + 1 })),
-    );
+    editor.separators(separatorLines(tree.get(), store.code.get()));
+    editor.foldRanges(foldRegions(tree.get()));
   });
+  effect(() => void editor.diagnostics(diagnostics.get()));
 
   // ── Debugger ────────────────────────────────────────────────────────────
   // The gutter is always there in Wrench (a breakpoint can be set before a
-  // Run). Marks and the execution line are full-module lines; Procedure View
-  // shows the ones inside its procedure, shifted.
+  // Run).
   const debug = store.debug;
-  const toBuffer = (line: number): number | null => {
-    if (mode.get() === "module" || !range) return line;
-    return line >= range.startLine && line <= range.endLine ? line - range.startLine + 1 : null;
-  };
-  const toModule = (line: number): number =>
-    mode.get() === "procedure" && range ? range.startLine + line - 1 : line;
   if (debug) {
-    effect(() => {
-      mode.get();
-      store.code.get();
-      const lines = debug.breakpoints.get();
-      editor.breakpoints(lines.flatMap((n) => toBuffer(n) ?? []));
-    });
-    effect(() => {
-      mode.get();
-      const line = debug.executionLine.get();
-      editor.executionLine(line === null ? null : toBuffer(line));
-    });
-    effect(() => {
-      const on = debug.paused.get();
-      editor.dataTips(on);
-    });
-    editor.onToggleBreakpoint((line) => debug.toggle(toModule(line)));
-    // The editor moved its marks with an edit (before the edit reaches
-    // onChange, so Procedure View's range is still the old one).
-    editor.onBreakpointsMoved((lines) => {
-      if (mode.get() === "module" || !range) {
-        debug.set(lines);
-        return;
-      }
-      const r = range;
-      const outside = debug.breakpoints.get().filter((n) => n < r.startLine || n > r.endLine);
-      debug.set([...outside, ...lines.map((n) => r.startLine + n - 1)]);
-    });
-    let hoverSerial = 0;
-    editor.onHoverExpression((hover) => {
-      const serial = ++hoverSerial;
-      if (!hover) {
-        editor.dataTip(null);
-        return;
-      }
-      void debug.tip(hover.expression).then((text) => {
-        if (serial !== hoverSerial || text === null) return;
-        editor.dataTip({ line: hover.line, col: hover.col, text });
-      });
-    });
+    effect(() => void editor.breakpoints(debug.breakpoints.get()));
+    effect(() => void editor.executionLine(debug.executionLine.get()));
+    editor.onToggleBreakpoint((line) => debug.toggle(line));
+    // The editor moved its marks with an edit.
+    editor.onBreakpointsMoved((lines) => debug.set(lines));
   } else {
     editor.breakpoints(null);
   }
 
-  // ── Navigation ──────────────────────────────────────────────────────────
-  function reveal(caret: Caret): void {
-    opts.onShow();
-    if (mode.get() === "procedure") {
-      const hit = memberAt(tree.get(), caret.line);
-      if (hit) {
-        setMode("procedure", { startLine: hit.member.startLine, endLine: hit.member.endLine });
-        editor.setSelection({ line: caret.line - hit.member.startLine + 1, col: caret.col });
-      } else {
-        setMode("module");
-        editor.setSelection(caret);
-      }
-    } else {
-      show(store.code.get());
-      editor.setSelection(caret);
+  // ── Hover: a stopped program's value, else what the name is ────────────
+  // Always on: at design time a hover answers from code-nav (the user's own
+  // code, or the object model's descriptions); in break mode the debugger's
+  // value wins and the docs are the fallback.
+  editor.dataTips(true);
+  const docFor = (expression: string): HoverDoc | null =>
+    hoverDoc(expression, opts.unit, opts.units.get(), [
+      ...store.completion.get(),
+      ...opts.libraryScope.get(),
+    ]);
+  let hoverSerial = 0;
+  let shownHelp: string | null = null;
+  editor.onHoverExpression((hover) => {
+    const serial = ++hoverSerial;
+    shownHelp = null;
+    if (!hover) {
+      editor.dataTip(null);
+      return;
     }
+    const docTip = () => {
+      const doc = docFor(hover.expression);
+      if (!doc) return;
+      shownHelp = doc.help ?? null;
+      editor.dataTip({
+        line: hover.line,
+        col: hover.col,
+        text: doc.text,
+        ...(doc.detail ? { detail: doc.detail } : {}),
+        ...(doc.help ? { link: "Open in Help" } : {}),
+      });
+    };
+    if (!debug?.paused.get()) {
+      docTip();
+      return;
+    }
+    void debug.tip(hover.expression).then((text) => {
+      if (serial !== hoverSerial) return;
+      if (text === null) docTip();
+      else editor.dataTip({ line: hover.line, col: hover.col, text });
+    });
+  });
+  editor.onDataTipLink(() => {
+    if (shownHelp) opts.openHelp(shownHelp);
+  });
+
+  // ── Go to Definition (F12, or the right-click menu) ─────────────────────
+  const definitionAtCaret = (): CodeTarget | null => {
+    const expression = editor.expressionAtCaret();
+    return expression ? definitionOf(expression, opts.unit, opts.units.get()) : null;
+  };
+  function goToDefinition(): boolean {
+    const target = definitionAtCaret();
+    if (target) opts.goTo(target);
+    return target !== null;
+  }
+  // The editor has already moved the caret to the pressed place.
+  editor.onRightClick((sample) => {
+    const target = definitionAtCaret();
+    const expression = editor.expressionAtCaret();
+    const doc = expression ? docFor(expression) : null;
+    const items: MenuItem[] = [
+      {
+        label: "Go to Definition (F12)",
+        iconName: "arrow-right",
+        disabled: target === null,
+        action: () => {
+          if (target) opts.goTo(target);
+        },
+      },
+      {
+        label: "Open in Help",
+        iconName: "book",
+        disabled: !doc?.help,
+        action: () => {
+          if (doc?.help) opts.openHelp(doc.help);
+        },
+      },
+      { separator: true },
+      ...(debug
+        ? [
+            {
+              label: "Toggle Breakpoint (F9)",
+              iconName: "circle",
+              action: () => debug.toggle(caretLine.get()),
+            },
+          ]
+        : []),
+      {
+        label: "Toggle Bookmark",
+        iconName: "bookmark",
+        action: () => void editor.toggleBookmark(),
+      },
+    ];
+    openContextMenu(sample.x, sample.y, items, opts.window.requireEnvironment());
+  });
+
+  // ── Navigation ──────────────────────────────────────────────────────────
+  function reveal(caret: Caret, focus = true): void {
+    opts.onShow();
+    show(store.code.get());
+    editor.setSelection(caret);
     caretLine.set(caret.line);
-    editor.focus();
+    if (focus) editor.focus();
   }
 
   function showHandler(object: string, event: string): void {
@@ -493,17 +525,26 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     reveal,
     showHandler,
     setDiagnostics: (list) => diagnostics.set(list),
-    canUndo: () => editor.canUndo(),
-    canRedo: () => editor.canRedo(),
-    undo: () => void editor.undo(),
-    redo: () => void editor.redo(),
-    insert(text) {
-      if (store.running.get()) return;
-      opts.onShow();
-      editor.focus();
-      editor.insertAtCursor(text);
+    canUndo: () => history.get().canUndo(),
+    canRedo: () => history.get().canRedo(),
+    undo: () => history.get().undo(),
+    redo: () => history.get().redo(),
+    history,
+    bindCollaboration(next) {
+      if (next) {
+        // yCollab expects the editor to start from the shared text.
+        if (editor.getValue() !== next.text()) editor.setValue(next.text());
+        collab.set(next);
+        editor.collaboration(next.id);
+      } else {
+        editor.collaboration(null);
+        collab.set(null);
+        show(store.code.get());
+      }
+      solo.changed();
     },
     caretLine: () => caretLine.get(),
     expression: () => editor.expressionAtCaret(),
+    goToDefinition,
   };
 }

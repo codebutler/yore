@@ -1,7 +1,7 @@
 // Wrench's run-time object model as DATA — pure, bun-tested, no DOM/VFS at
 // load. One description feeds three readers: the generated prelude (the Wren
 // the program runs against), the code editor's completion (`Text1.` lists
-// the same members, with their descriptions), and the Object Browser panel.
+// the same members, with their descriptions), and the code editor's hover docs.
 //
 // Control classes come from the control registry (PropSpec + EventSpec +
 // MethodSpec, so the Properties window reads the same rows). The library
@@ -124,7 +124,7 @@ export const FORM_RUNTIME_PROPS: readonly RuntimeProp[] = [
 
 /** The form's lifecycle — written by hand in the prelude (it runs Form_Load
  *  and Form_Unload in place, as VB6's Show and Unload do); listed here for
- *  completion and the Object Browser. */
+ *  completion and hover docs. */
 export const FORM_METHODS: readonly MethodSpec[] = [
   {
     name: "show",
@@ -567,7 +567,7 @@ export const PRELUDE_CLASS_NAMES: readonly string[] = [
   ...CONTROL_TYPES.map((t) => t.label),
 ];
 
-// ── Classes as the Object Browser and completion read them ────────────────
+// ── Classes as completion, hover docs and Help read them ──────────────────
 
 function propMember(p: RuntimeProp): ModelMember {
   return {
@@ -629,107 +629,8 @@ export function controlClass(type: string, name?: string): ModelClass {
   };
 }
 
-/** Form, every control type, then the library — the Object Browser's
- *  "Wrench" library, and the prelude's classes in declaration order. */
+/** Form, every control type, then the library — the classes Help's Wrench
+ *  object model documents, in the prelude's declaration order. */
 export function wrenchClasses(): ModelClass[] {
   return [formClass(), ...CONTROL_TYPES.map((t) => controlClass(t.type)), ...LIBRARY_CLASSES];
-}
-
-// ── Object Browser libraries ──────────────────────────────────────────────
-
-export interface BrowserLibrary {
-  readonly id: string;
-  readonly label: string;
-  readonly icon: string;
-  readonly classes: readonly ModelClass[];
-}
-
-/** A completion symbol as the browser shows it (the Wren stdlib and app
- *  verbs arrive in that shape). */
-export interface ScopeSymbol {
-  readonly name: string;
-  readonly detail?: string;
-  readonly info?: string;
-  readonly members: readonly {
-    readonly name: string;
-    readonly kind: "property" | "method" | "event";
-    readonly detail?: string;
-    readonly info?: string;
-  }[];
-}
-
-function scopeClass(symbol: ScopeSymbol): ModelClass {
-  return {
-    name: symbol.name,
-    group: "library",
-    description: symbol.info ?? symbol.detail ?? "",
-    members: symbol.members.map((m) => ({
-      name: m.name,
-      kind: m.kind,
-      signature: m.detail && m.detail.startsWith(m.name) ? m.detail : m.name,
-      description: m.info ?? (m.detail && !m.detail.startsWith(m.name) ? m.detail : ""),
-    })),
-  };
-}
-
-/** The Object Browser's libraries: this project (its form and each control
- *  by name), Wrench's classes, the Wren stdlib, and the scriptable apps. */
-export function browserLibraries(
-  project: {
-    /** The project's name (or its file's). */
-    readonly title: string;
-    readonly forms: readonly {
-      readonly name: string;
-      readonly controls: readonly { readonly name: string; readonly type: string }[];
-    }[];
-  },
-  scope: readonly ScopeSymbol[],
-  appClasses: ReadonlySet<string>,
-): BrowserLibrary[] {
-  const byName = (a: ModelClass, b: ModelClass) => a.name.localeCompare(b.name);
-  const form = formClass();
-  return [
-    {
-      id: "project",
-      label: project.title,
-      icon: "wrench",
-      classes: [
-        { ...form, name: "Me" },
-        {
-          name: "Forms",
-          group: "library",
-          description: "Every form of the project by name: Forms.Detail.show().",
-          members: project.forms.map((f) => ({
-            name: f.name,
-            kind: "property" as const,
-            signature: `Forms.${f.name}`,
-            description: `The form ${f.name}. Reading it (or anything on it) loads the form.`,
-            isStatic: true,
-          })),
-        },
-        ...project.forms
-          .flatMap((f) => f.controls.map((c) => controlClass(c.type, c.name)))
-          .sort(byName),
-      ],
-    },
-    { id: "wrench", label: "Wrench", icon: "toolcase", classes: wrenchClasses() },
-    {
-      id: "wren",
-      label: "Wren",
-      icon: "script",
-      classes: scope
-        .filter((s) => !appClasses.has(s.name))
-        .map(scopeClass)
-        .sort(byName),
-    },
-    {
-      id: "apps",
-      label: "Apps",
-      icon: "app",
-      classes: scope
-        .filter((s) => appClasses.has(s.name))
-        .map(scopeClass)
-        .sort(byName),
-    },
-  ];
 }

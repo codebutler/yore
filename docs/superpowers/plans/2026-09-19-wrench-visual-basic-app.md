@@ -2130,6 +2130,68 @@ resizable demo.
   edges, Form_Resize reporting the size) — a bun fixture and in the browser
   smoke, which drags the real window grip.
 
+### F19 decisions (2026-09-23, Wrench F19 Collaboration — the plan was silent or overridden)
+
+- **Moved ahead of F10–F17** (Eric). Same YoreLink spine as Text and Slide:
+  host/peer over `yorelink-doc.ts`, `wrench:join?s=…&k=…` invites through
+  `openUrl`, the `ShareStatus` chip + `makeShareInfo` sheet, a transient
+  fileless peer window that is read only until the host is verified
+  (`collab-gate.ts`, hoisted from Slide to `js/yorelink/` so both apps share
+  it). **YoreLink…/Stop YoreLink** is a title-menu row (no menubar).
+- **One Y.Doc for the whole project** (`collab-model.ts`): `info`,
+  `formOrder`/`forms` (each form: `spec`, `controls`, `order`, `code`
+  Y.Text), `moduleOrder`/`modules` (`name`, `code` Y.Text). **No field is
+  listed**: every field the file carries is its own map key, a nested object
+  one key per entry (`props:caption`). So F11's `group` and per-event handler
+  names sync with no change here; the file parser (which every read goes
+  through) decides what they mean.
+- **Merge semantics.** Different fields merge; the same field is
+  last-writer-wins (Yjs's order, the same on every peer); code merges by
+  character. The store writes code as whole-token splices, so a rename
+  rewrites whole identifiers and nothing between them.
+- **Conflict rules** (two in-process Y.Docs in `collab-sync.test.ts`):
+  concurrent renames of one control/form/module → one name wins and the
+  LOSING peer (the only one that knows its own name) removes its half of
+  the concatenated handler/class names (`OK_ClickCancel_Click` →
+  `Cancel_Click`); a container deleted while another peer adds to it →
+  the delete wins, the newcomer is placed where it was on screen by the
+  peer that still had the container; two new controls taking one name →
+  the host renames all but the lowest id (caption follows while it still
+  equals the name; handlers are left, as nothing says whose they are);
+  concurrent typing in one handler → both kept. Not repaired: three-way
+  concurrent renames, and two forms/modules removed so none is left (the
+  peers keep their copy until the host adds one).
+- **Only commits sync.** Designer gestures and Properties previews stay
+  local (`EditInfo.preview`); a preview in flight survives a remote code
+  edit and is dropped by a remote change to the form or its controls.
+- **Undo is per peer, per form**: a `Y.UndoManager` over the form's types
+  tracking only this peer's designer steps (`ORIGIN_EDIT`), so undoing a
+  rename takes its handler renames back with it and never touches another
+  peer's work. Code tabs undo through y-codemirror's manager (this peer's
+  typing only). Both are wrapped by `yorelink/y-history.ts` in the labeled
+  History-panel contract; the store's `history` is ONE object whose engine
+  switches (snapshot solo, Y in a session), so the panel follows the swap.
+  Revert/Restore is off while sharing.
+- **Named steps adopted** (#1081's Wrench adoption, done here): every
+  `record` site is labeled ("Add Button1", "Move 3 controls", "Caption →
+  OK", "Rename Button1 → OK", "Align Lefts"…); the window history follows
+  the tab in front (Code tab → its editor's steps, designer → the active
+  form's); a History dock panel tabbed with Properties (closed by default)
+  plus a clock toolbar button; Revert/Restore goes through a new
+  `restore()` that takes the loaded project as the recorded step instead of
+  `load()` clearing it.
+- **Run during a session:** each peer runs its own current copy, with its
+  own breakpoints (session state, never synced). Another peer's code edit
+  does not reach a running program by itself; Edit and Continue applies
+  only this peer's edits (Apply Code Changes takes the rest).
+- **Procedure View is off while shared**: y-codemirror binds the whole
+  module text.
+- **Verification boundary:** everything above is proven by the two-Y.Doc
+  tests; the browser proved host start, invite, chip, sheet, labeled
+  History, one real two-peer join (controls and code both ways). Remote
+  carets, per-peer code undo, the typing fix across peers and rejoin after
+  a host restart are left to the PR preview deploy.
+
 2026-09-22: MDI dropped entirely (Eric) — no `MDIForm`/`MDIChild`, no Tabbed/MDI IDE option, no Window menu; F14 removed. The unused `mdi-area-geom` leaf (#1014) is deleted.
 2026-09-23: F17 trimmed to what has a system API (Eric) — drag and drop (kernel drag events) + Filer file drops (kernel `file-drop`); Appearance, RightToLeft, help files, ScaleMode and `Link*` dropped.
 

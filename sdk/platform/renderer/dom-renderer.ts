@@ -3287,6 +3287,9 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
       onHover: (hover) => {
         tree.events({ type: "code-editor-hover", id: attachment.id, hover });
       },
+      onDataTipLink: (line, col) => {
+        tree.events({ type: "code-editor-data-tip-link", id: attachment.id, line, col });
+      },
     });
     attachment.codeEditor = surface;
     attachment.capabilityFocus = () => void surface.command({ type: "focus" });

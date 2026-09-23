@@ -4,11 +4,14 @@
 // the tool palette is fixed chrome beside the canvas inside the dock's
 // center, not a panel. Burst uses no named dock modes: symbol editing wants
 // the same two panels as the document, so a second arrangement would only be
-// a demo. The canvas
+// a demo. The document sits on the toolkit `Artboard` (Brush's sunken,
+// scrolling client area with right/bottom/corner handles); its size is the
+// model's, and a handle drag reports proposals the driver commits. The canvas
 // accepts closed SVG scene values and emits semantic interaction samples; its
 // native SVG and text editor stay private to the renderer.
 
 import {
+  Artboard,
   Label,
   Button,
   Box,
@@ -27,6 +30,7 @@ import {
   autoLength,
   foregroundColor as fg,
   windowColor as bgWindow,
+  type ArtboardResize,
   type ShareStatusInfo,
   type ToolPaletteTool,
   type Window,
@@ -64,6 +68,11 @@ export interface BurstViewOpts {
   onPlace: () => void;
   onExitSymbol: () => void;
   onShareStatusClick: () => void;
+  /** An Artboard handle drag — preview/commit/cancel of a new document size. */
+  onDocResize: (change: ArtboardResize) => void;
+  /** Bounds for the handles (the model's). */
+  docMin: number;
+  docMax: number;
 }
 
 export interface BurstViewHandle {
@@ -80,6 +89,8 @@ export interface BurstViewHandle {
   setCoords(text: string): void;
   /** null clears the banner; a symbol name shows "Editing symbol: <name>". */
   setEditBanner(name: string | null): void;
+  /** The document's size — places the artboard and its handles. */
+  setDocSize(width: number, height: number): void;
   setShareStatus(info: ShareStatusInfo): void;
   clearShareStatus(): void;
 }
@@ -90,6 +101,7 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
   const statusText = signal("Ready");
   const coordsText = signal("");
   const editName = signal("");
+  const docSize = signal({ width: 480, height: 320 });
 
   // ── Left tool palette: the tools, then Place image + Snap ─────────────────
   const toolbox = new ToolPalette({
@@ -145,8 +157,19 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
   const layersHost = host();
   const layerToolsHost = new Box().inlineFlex();
 
+  // The backdrop keeps Burst's old workspace tint and the document a 1px edge
+  // (a spread shadow — no layout change): a white page on the light theme's
+  // window colour would otherwise have no visible border.
+  canvas.shadow(fg(0.35), 0, 0, 0, 1);
+  const artboard = new Artboard()
+    .bg(fg(0.06))
+    .surface(canvas)
+    .bindSize(docSize)
+    .resizable({ min: opts.docMin, max: opts.docMax })
+    .onSurfaceResize((change) => opts.onDocResize(change));
+
   // flexRow() sets align-items:center — force stretch so the toolbox and the
-  // canvas fill the full center height.
+  // artboard fill the full center height.
   const workArea = new Box()
     .flexRow()
     .items("stretch")
@@ -154,7 +177,7 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
     .minW(0)
     .minH(0)
     .child(toolbox)
-    .child(canvas.grow().minW(0).minH(0));
+    .child(artboard);
 
   const dock = new DockLayout({ persistKey: "burst.dock", defaultLayout: BURST_DEFAULT_LAYOUT })
     .panel({ id: "props", title: "Properties", minWidth: 150, content: () => propsHost })
@@ -191,6 +214,10 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
     setStatus: (text) => statusText.set(text),
     setCoords: (text) => coordsText.set(text),
     setEditBanner: (name) => editName.set(name ? `Editing symbol: ${name}` : ""),
+    setDocSize: (width, height) => {
+      const current = docSize.get();
+      if (current.width !== width || current.height !== height) docSize.set({ width, height });
+    },
     setShareStatus: (info) => shareStatus.show(info),
     clearShareStatus: () => shareStatus.clear(),
   };

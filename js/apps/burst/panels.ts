@@ -52,6 +52,8 @@ import {
   type SelectOption,
 } from "../../../sdk/gui/toolkit.ts";
 import {
+  clampDocSize,
+  DOC_MIN_SIZE,
   convertFill,
   addEffect,
   removeEffect,
@@ -385,12 +387,12 @@ function buildSymbolButton(sink: PropsSink, isInstance: boolean, cb: BurstPanels
 
 function buildDocSection(sink: PropsSink, doc: BurstDoc, cb: BurstPanelsCallbacks): void {
   sink.section("Document");
-  sink.num("doc.width", "Width", doc.width, (n) => (doc.width = Math.max(1, Math.round(n))), {
-    min: 1,
+  sink.num("doc.width", "Width", doc.width, (n) => (doc.width = clampDocSize(n)), {
+    min: DOC_MIN_SIZE,
     step: 10,
   });
-  sink.num("doc.height", "Height", doc.height, (n) => (doc.height = Math.max(1, Math.round(n))), {
-    min: 1,
+  sink.num("doc.height", "Height", doc.height, (n) => (doc.height = clampDocSize(n)), {
+    min: DOC_MIN_SIZE,
     step: 10,
   });
   sink.choice(

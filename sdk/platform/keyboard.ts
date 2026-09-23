@@ -35,12 +35,35 @@ export interface KeyDispatchResult {
 
 export type KeyHandler = (event: KeyInput) => boolean | void;
 export type KeyboardTier = "global" | "semantic" | "transient";
+export type KeySequenceCancellationReason =
+  | "host-cancelled"
+  | "keyboard-disposed"
+  | "registration-disposed"
+  | "replaced"
+  | "delivery-failed"
+  | "terminal-blocked";
+export interface KeySequenceIdentity {
+  readonly code: string;
+  readonly key: string;
+  readonly keyCode: number;
+  readonly location: number;
+}
+export interface KeySequenceRoute {
+  deliver(event: KeyInput): boolean | void;
+  cancel(reason: KeySequenceCancellationReason): void;
+}
+export type KeySequenceRouteFactory = (identity: KeySequenceIdentity) => KeySequenceRoute;
 export interface KeyboardRegistrationOptions {
   readonly tier?: KeyboardTier;
 }
 export type KeyboardBroker = (
   name: string,
   handler: KeyHandler,
+  options?: KeyboardRegistrationOptions,
+) => Dispose;
+export type RouteAwareKeyboardBroker = (
+  name: string,
+  factory: KeySequenceRouteFactory,
   options?: KeyboardRegistrationOptions,
 ) => Dispose;
 

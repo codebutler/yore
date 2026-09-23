@@ -1,5 +1,10 @@
 import type { Dispose, WidgetMountOptions, WidgetNode } from "../gui/widget-kernel.ts";
-import type { KeyDispatchResult, KeyInput, KeyboardBroker } from "./keyboard.ts";
+import type {
+  KeyDispatchResult,
+  KeyInput,
+  KeyboardBroker,
+  RouteAwareKeyboardBroker,
+} from "./keyboard.ts";
 import type { ThemePalette } from "./theme-palette.ts";
 import type { TypographyState } from "./renderer/types.ts";
 
@@ -34,7 +39,12 @@ export interface UiEnvironmentServices {
   readonly fonts: {
     ready(families: readonly NonNullable<TypographyState["family"]>[]): Promise<void>;
   };
-  readonly keyboard: { push: KeyboardBroker; dispatch(event: KeyInput): KeyDispatchResult };
+  readonly keyboard: {
+    push: KeyboardBroker;
+    pushRoute: RouteAwareKeyboardBroker;
+    dispatch(event: KeyInput): KeyDispatchResult;
+    cancelSequences(): void;
+  };
 }
 
 /** Host-owned services and root mounting. Native targets stay in the mount closure. */

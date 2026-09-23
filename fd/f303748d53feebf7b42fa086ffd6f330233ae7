@@ -1,0 +1,43 @@
+sdk/platform/keyboard.ts
+  s_8b3de3bc9292e2::t_870be44eb69e02 38-42,46-47,49-50
+  s_8b3de3bc9292e2::t_c92448c36382df 43-45,48,51-55,64-66
+  s_4ec2b61f0aedd5::t_3caea15915815d 67-68
+sdk/platform/ui-environment.ts
+  s_8b3de3bc9292e2::t_870be44eb69e02 42-43,45-47
+  s_8b3de3bc9292e2::t_c92448c36382df 2-7,44
+sdk/platform/ui-keyboard.ts
+  s_8b3de3bc9292e2::t_9cd8c1d19c1cb3 7-10,13-18,20-32,34-61,66,71-77,82-135,138,141-142,145,149-152,154-195,204-206,208-215,217-282,284,286-294,298,316-320,322-335,337-350,352-363,365-366,368-370,372,374,376-381,383-418
+  s_8b3de3bc9292e2::t_e1e734a9ef3d88 19,285,367,382
+  s_8b3de3bc9292e2::t_cf390372dfdc19 207
+  s_8b3de3bc9292e2::t_c2a749a2b49586 216,283,336,364,375
+  s_8b3de3bc9292e2::t_4f4c9288aa3011 33,146-148,196-203
+sdk/platform/ui-keyboard-sequence.test.ts
+  s_8b3de3bc9292e2::t_cf390372dfdc19 384,391-394,405-412
+  s_8b3de3bc9292e2::t_63cbbf3818ddf8 60-82,216-233
+  s_8b3de3bc9292e2::t_c2a749a2b49586 2,34-35
+  s_8b3de3bc9292e2::t_272845cadb6ad1 1,3-33,36-59,83-215,234-383,385-390,395-404,413-474
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "fdf303748d53feebf7b42fa086ffd6f330233ae7",
+  "prompts": {},
+  "sessions": {
+    "s_4ec2b61f0aedd5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0bcb2-e19a-7703-a0da-e08cf9458751",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    },
+    "s_8b3de3bc9292e2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0bcb2-3161-7501-a7b0-66bb72f6cc40",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

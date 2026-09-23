@@ -4,7 +4,7 @@
 // `id` is stable identity (selection, retention, undo); `name` is the
 // user-facing + code-facing identifier. Array order is z-order.
 //
-//   { "version": 1,
+//   { "version": 2,
 //     "form": { "name": "Form1", "caption": "Form1", "width": 480, "height": 320,
 //               "borderStyle": "sizable", "controlBox": true, "minButton": true,
 //               "maxButton": true, "backColor": null, "locked": false },
@@ -18,7 +18,10 @@
 
 import { controlType, CONTROL_TYPES } from "./controls/registry.ts";
 
-export const FORM_VERSION = 1 as const;
+/** 2: frame fields (borderStyle, controlBox, minButton, maxButton). 1 is still
+ *  read: it carried `resizable` instead, and an older Wrench would treat a
+ *  version-1 file that omitted `resizable` as sizable and drop the frame. */
+export const FORM_VERSION = 2 as const;
 /** The desktop's cell size — VB's dotted grid, in pixels (no twips). */
 export const GRID = 10;
 export const SAVE_DEBOUNCE_MS = 400;
@@ -532,7 +535,8 @@ export function parseForm(text: string): FormDoc {
   }
   if (!isRecord(raw)) throw new FormParseError("Not a Wrench project: the body is not an object.");
   const version = raw.version;
-  if (version !== FORM_VERSION)
+  // Version 1 migrates in place below. Anything else is a different document.
+  if (version !== 1 && version !== FORM_VERSION)
     throw new FormParseError(
       `Unsupported Wrench project version ${String(version)} (this Wrench reads version ${FORM_VERSION}).`,
     );

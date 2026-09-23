@@ -626,7 +626,7 @@ menubar; run-time menubar; `Name_Click`; `PopupMenu`.
 Explorer panel; Add/Remove Form and Module; startup object (form or
 `Main.run()`); Project Properties; `Show([modal])`/`Hide`/`Close` across
 forms; Form Layout panel; one `DocumentTabs` tab pair per form + one per
-module. Format migration `version: 1 → 2`.
+module. Format migration `version: 2 → 3` (frame chrome already took version 2).
 
 **F8 — Containers + graphics.** Real parenting in the model and in
 `DesignSurface` (nested surfaces; draw-into, drag-into/out-of; children follow

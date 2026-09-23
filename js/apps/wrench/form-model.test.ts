@@ -127,7 +127,7 @@ describe("blankForm / parse / serialize", () => {
   test("bad JSON, non-objects, and foreign versions are rejected", () => {
     expect(() => parseForm("{nope")).toThrow(/Not a Wrench project/);
     expect(() => parseForm("[1]")).toThrow(/not an object/);
-    expect(() => parseForm('{"version": 2, "form": {}}')).toThrow(/version 2/);
+    expect(() => parseForm('{"version": 3, "form": {}}')).toThrow(/version 3/);
     expect(() => parseForm('{"version": 1, "form": {"name": "form1"}}')).toThrow(
       /not a valid name/,
     );
@@ -207,6 +207,7 @@ describe("blankForm / parse / serialize", () => {
     const saved = JSON.parse(
       serializeForm(parseForm(JSON.stringify({ version: 1, form: { resizable: false } }))),
     );
+    expect(saved.version).toBe(2);
     expect(saved.form.resizable).toBeUndefined();
     expect(saved.form.borderStyle).toBe("fixed");
   });

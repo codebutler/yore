@@ -96,7 +96,8 @@ import type { RunOutput, RunState } from "./runtime.ts";
 import { buildObjectBrowser } from "./object-browser.ts";
 import type { PrintWhat } from "./print-model.ts";
 import { printJob } from "./print-view.ts";
-import { tabOrder } from "./form-model.ts";
+import { absoluteRect, tabOrder } from "./form-model.ts";
+import { hitItem } from "../../../sdk/gui/design-surface-geom.ts";
 import type { BrowserLibrary } from "./object-model.ts";
 
 export interface WrenchViewOpts {
@@ -403,10 +404,25 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       children: store.outline.get().map(controlNode),
     },
   ]);
+  const outlineContainers = computed(
+    () =>
+      new Set(
+        store.doc
+          .get()
+          .controls.filter((c) => controlType(c.type).container)
+          .map((c) => c.id),
+      ),
+  );
   // The store names the form "".
   const storeId = (id: string) => (id === OUTLINE_FORM ? "" : id);
+  // Containers start open; a branch the user closes stays closed.
+  const collapsed = new Set<string>();
   const outlineTree = new Tree()
     .expanded([OUTLINE_FORM])
+    .onToggle((id, open) => {
+      if (open) collapsed.delete(id);
+      else collapsed.add(id);
+    })
     .multiSelect()
     .grow()
     .minH(0)
@@ -422,9 +438,22 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       if (toggle === "lock-all") cx.dispatch("format-lock");
       else if (toggle === "locked" || toggle === "hidden") store.setDesignFlag(id, toggle, on);
     })
-    // Controls reorder among themselves; nothing lands beside the form.
-    .sortable((move) => move.parent === OUTLINE_FORM && !move.ids.includes(OUTLINE_FORM))
-    .onReorder((move) => void store.placeInStack(move.ids, move.index))
+    // Controls reorder among themselves, and into or out of a container;
+    // nothing lands beside the form or inside a control that holds none.
+    .sortable(
+      (move) =>
+        !move.ids.includes(OUTLINE_FORM) &&
+        move.parent !== null &&
+        (move.parent === OUTLINE_FORM || outlineContainers.get().has(move.parent)),
+    )
+    .onReorder(
+      (move) =>
+        void store.placeInStack(
+          move.ids,
+          move.index,
+          move.parent === OUTLINE_FORM || move.parent === null ? "" : move.parent,
+        ),
+    )
     // The tree owns its plain keys; Delete here means the selected control.
     .onKeys((key, preventDefault) => {
       if ((key === "Delete" || key === "Backspace") && store.selected.get().length) {
@@ -455,7 +484,13 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     effect(() => {
       const nodes = outlineNodes.get();
       const selection = store.selectionOrder.get();
-      untrack(() => outlineTree.nodes(nodes).values(selection.length ? selection : [OUTLINE_FORM]));
+      const open = [OUTLINE_FORM, ...outlineContainers.get()].filter((id) => !collapsed.has(id));
+      untrack(() =>
+        outlineTree
+          .nodes(nodes)
+          .expanded(open)
+          .values(selection.length ? selection : [OUTLINE_FORM]),
+      );
     }),
   );
   const outline = new Box().flexCol().grow().minH(0).child(outlineTree);
@@ -510,9 +545,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           const bounds = layer.measure();
           const x = event.x - bounds.left;
           const y = event.y - bounds.top;
-          const hit = [...form.doc.get().controls]
-            .reverse()
-            .find((c) => x >= c.x && y >= c.y && x <= c.x + c.width && y <= c.y + c.height);
+          // The innermost control under the press (inside its container).
+          const hit = hitItem(form.items.get(), x, y, () => true);
           if (!hit) return;
           form.setTabIndex(hit.id, next);
           next = Math.min(next + 1, form.doc.get().controls.length - 1);
@@ -525,8 +559,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
               tabOrder(doc).map((c) =>
                 new Badge(String(c.tabIndex))
                   .absolute()
-                  .left(c.x)
-                  .top(c.y)
+                  .left(absoluteRect(doc, c.id)?.x ?? c.x)
+                  .top(absoluteRect(doc, c.id)?.y ?? c.y)
                   .rounded(0)
                   .padX(5)
                   .padY(1)

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { nowPart } from "./run-bridge.ts";
 import {
   LIBRARY_CLASSES,
   PRELUDE_CLASS_NAMES,
@@ -26,6 +27,14 @@ test("a control class lists its props, methods and events with arguments", () =>
   expect(controlClass("timer").group).toBe("component");
 });
 
+test("Now reads the local date and time", () => {
+  const at = new Date(2003, 8, 23, 10, 8, 30).getTime();
+  expect(
+    ["year", "month", "day", "weekday", "hour", "minute", "second"].map((p) => nowPart(p, at)),
+  ).toEqual([2003, 9, 23, 3, 10, 8, 30]);
+  expect(() => nowPart("fortnight", at)).toThrow(/Now has no member/);
+});
+
 test("the prelude's classes are reserved names", () => {
   for (const name of PRELUDE_CLASS_NAMES) expect(RESERVED_NAMES.has(name)).toBe(true);
   expect(LIBRARY_CLASSES.map((c) => c.name)).toEqual([
@@ -34,6 +43,7 @@ test("the prelude's classes are reserved names", () => {
     "Program",
     "Printer",
     "Screen",
+    "Now",
     "Keys",
     "Modifiers",
     "Mouse",

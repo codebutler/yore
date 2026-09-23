@@ -156,7 +156,15 @@ unwound into stores — the audit that closed it is the reference for what
 
 - **`DesignSurface`** hosts real inert widgets on a retained artboard, with
   selection, marquee, eight-handle resize, grid snapping and immutable
-  gesture proposals. `grid(step)` + `showGrid(on)` + `snap(on)` are
+  gesture proposals. **Nesting:** an item with `container: true` accepts
+  others; an item naming it as `parent` has x/y in its frame, is drawn inside
+  its wrapper (clipped to it) and moves/hides with it. A click hits the
+  innermost item; a create drawn over a container, and a move dropped on one,
+  carry `parent` (`null` = the surface) with the rect / dx·dy in the NEW
+  parent's frame; a move that stays put omits it, so a flat surface (Slide)
+  sees exactly the old shapes. A marquee sweeps only surface-level items. The
+  pure helpers are `parentsOf`/`absoluteRect`/`hitItem`/`dropTarget` in
+  `design-surface-geom.ts`. `grid(step)` + `showGrid(on)` + `snap(on)` are
   independent (dots can show while gestures land on any pixel; Alt always
   bypasses snap). A `hidden` item is not drawn, hit, swept by the marquee,
   given chrome or moved by a gesture, yet stays in the selection another view

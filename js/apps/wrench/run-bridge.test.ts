@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   accessKeyOf,
+  canActivateControl,
   coerceRuntimeValue,
   errorReports,
   keyArgs,
@@ -124,6 +125,14 @@ describe("event arguments", () => {
     expect(mouseButton("up", 2, 0)).toBe(2);
     expect(mouseButton("down", 1, 4)).toBe(4);
     expect(mouseButton("move", 0, 3)).toBe(3);
+  });
+  test("keyboard activation needs the control and its containers", () => {
+    const on = { visible: true, enabled: true, reachable: true };
+    expect(canActivateControl(on)).toBe(true);
+    expect(canActivateControl({ ...on, visible: false })).toBe(false);
+    expect(canActivateControl({ ...on, enabled: false })).toBe(false);
+    expect(canActivateControl({ ...on, reachable: false })).toBe(false);
+    expect(canActivateControl({ ...on, enabled: null })).toBe(true);
   });
   test("access keys read the physical key", () => {
     const s = { kind: "down" as const, code: "KeyS", alt: true, ctrl: false, meta: false };

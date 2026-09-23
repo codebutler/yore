@@ -30,6 +30,11 @@ import {
   placeInStack,
   setDesignFlag,
   type OutlineEntry,
+  absoluteRect,
+  adoptIntoFrames,
+  parentOf,
+  reparentControls,
+  withDescendants,
 } from "./form-model.ts";
 import { CONTROL_TYPES, controlType } from "./controls/registry.ts";
 
@@ -355,6 +360,7 @@ describe("F3 controls", () => {
     for (const kind of CONTROL_TYPES)
       doc = addControl(doc, kind.type, { rect: { x: 0, y: 0 } }).doc;
     expect(doc.controls.map((c) => c.name)).toEqual([
+      "Picture1",
       "Label1",
       "Text1",
       "Group1",
@@ -368,6 +374,10 @@ describe("F3 controls", () => {
       "Image1",
       "Progress1",
       "Timer1",
+      "Dir1",
+      "File1",
+      "Shape1",
+      "Line1",
       "CommonDialog1",
     ]);
     for (const c of doc.controls) {
@@ -414,6 +424,7 @@ describe("presentation", () => {
 
   test("the registry ships the F1 + F3 controls in VB6's Toolbox order", () => {
     expect(CONTROL_TYPES.map((k) => k.type)).toEqual([
+      "picturebox",
       "label",
       "textbox",
       "groupbox",
@@ -427,6 +438,10 @@ describe("presentation", () => {
       "image",
       "progressbar",
       "timer",
+      "dirlist",
+      "filelist",
+      "shape",
+      "line",
       "commondialog",
     ]);
     // The default (double-click) event is VB6's for each control.
@@ -437,6 +452,9 @@ describe("presentation", () => {
       vslider: "Change",
       timer: "Timer",
       commondialog: undefined,
+      dirlist: "Change",
+      shape: undefined,
+      line: undefined,
     };
     for (const kind of CONTROL_TYPES) {
       const expected = kind.type in defaults ? defaults[kind.type] : "Click";
@@ -538,4 +556,138 @@ describe("outline, stack placement, design-time flags", () => {
     expect(serializeForm(cleared)).toBe(serializeForm(doc));
     expect(serializeForm(doc)).not.toMatch(/"(locked|hidden)": (true|false),\n\s+"props"/);
   });
+});
+
+describe("containers (F8)", () => {
+  function framed(): FormDoc {
+    let doc = addControl(blankForm(), "groupbox", {
+      rect: { x: 100, y: 50, width: 200, height: 150 },
+      id: "c_f",
+    }).doc;
+    doc = addControl(doc, "radio", {
+      rect: { x: 10, y: 20, width: 100, height: 24 },
+      id: "c_r",
+      parent: "c_f",
+    }).doc;
+    doc = addControl(doc, "button", { rect: { x: 350, y: 10 }, id: "c_b" }).doc;
+    return doc;
+  }
+
+  test("a control drawn into a container keeps a container-relative rect", () => {
+    const doc = framed();
+    expect(controlById(doc, "c_r")).toMatchObject({ parent: "c_f", x: 10, y: 20 });
+    expect(absoluteRect(doc, "c_r")).toEqual({ x: 110, y: 70, width: 100, height: 24 });
+    expect(parentOf(doc, "c_r")).toBe("c_f");
+    // Drawing into something that is not a container lands on the form.
+    const onButton = addControl(doc, "label", { rect: { x: 0, y: 0 }, parent: "c_b" });
+    expect(onButton.control.parent).toBeUndefined();
+  });
+
+  test("moves and resizes clamp to the container; a shrinking container pulls children in", () => {
+    let doc = moveControls(framed(), ["c_r"], 500, 0);
+    expect(controlById(doc, "c_r")!.x).toBe(100);
+    doc = resizeControl(doc, "c_f", { x: 100, y: 50, width: 120, height: 150 });
+    expect(controlById(doc, "c_r")!.x).toBe(20);
+    // A form resize leaves children in their frame alone.
+    doc = setFormProp(doc, "width", 200);
+    expect(controlById(doc, "c_f")!.x).toBe(80);
+    expect(controlById(doc, "c_r")!.x).toBe(20);
+  });
+
+  test("reparent moves into and out of containers, refusing cycles", () => {
+    let doc = reparentControls(framed(), ["c_b"], "c_f", -340, 30);
+    expect(controlById(doc, "c_b")).toMatchObject({ parent: "c_f", x: 10, y: 40 });
+    // It lands on top of the container's other children.
+    expect(doc.controls.map((c) => c.id)).toEqual(["c_f", "c_r", "c_b"]);
+    doc = reparentControls(doc, ["c_r"], null, 110, 50);
+    expect(controlById(doc, "c_r")!.parent).toBeUndefined();
+    expect(controlById(doc, "c_r")).toMatchObject({ x: 120, y: 70 });
+    // A container cannot go inside itself or its child.
+    expect(reparentControls(doc, ["c_f"], "c_f")).toBe(doc);
+    expect(reparentControls(doc, ["c_f"], "c_b")).toBe(doc);
+  });
+
+  test("deleting a container deletes what is inside it", () => {
+    const doc = deleteControls(framed(), ["c_f"]);
+    expect(doc.controls.map((c) => c.id)).toEqual(["c_b"]);
+  });
+
+  test("z-order is per container", () => {
+    let doc = addControl(framed(), "label", {
+      rect: { x: 0, y: 0 },
+      id: "c_l",
+      parent: "c_f",
+    }).doc;
+    // [f, r, b, l]; within f: [r, l].
+    doc = sendToBack(doc, ["c_l"]);
+    expect(doc.controls.map((c) => c.id)).toEqual(["c_f", "c_l", "c_r", "c_b"]);
+    doc = bringToFront(doc, ["c_l", "c_f"]);
+    const order = doc.controls.map((c) => c.id);
+    expect(order.indexOf("c_f")).toBeGreaterThan(order.indexOf("c_b"));
+    expect(order.indexOf("c_l")).toBeGreaterThan(order.indexOf("c_r"));
+    expect(
+      placeInStack(doc, ["c_r"], 5)
+        .controls.filter((c) => c.parent)
+        .map((c) => c.id),
+    ).toEqual(["c_l", "c_r"]);
+  });
+
+  test("outline nests by parent; withDescendants walks every depth", () => {
+    const doc = framed();
+    const tree = outlineTree(doc.controls, (c) => parentOf(doc, c.id));
+    expect(tree.map((e) => e.control.id)).toEqual(["c_f", "c_b"]);
+    expect(tree[0]!.children.map((e) => e.control.id)).toEqual(["c_r"]);
+    expect(withDescendants(doc.controls, ["c_f"])).toEqual(["c_f", "c_r"]);
+  });
+
+  test("parent round-trips and bad parents are dropped at parse", () => {
+    const doc = framed();
+    const text = serializeForm(doc);
+    expect(text).toContain('"parent": "c_f"');
+    expect(parseForm(text).controls[1]!.parent).toBe("c_f");
+    const bad = JSON.parse(text);
+    bad.controls[1].parent = "c_b"; // a Button is not a container
+    expect(parseForm(JSON.stringify(bad)).controls[1]!.parent).toBeUndefined();
+  });
+
+  test("an old file adopts the controls drawn over a GroupBox", () => {
+    let doc = addControl(blankForm(), "groupbox", {
+      rect: { x: 100, y: 50, width: 200, height: 150 },
+      id: "g",
+    }).doc;
+    doc = addControl(doc, "radio", {
+      rect: { x: 110, y: 70, width: 100, height: 24 },
+      id: "in",
+    }).doc;
+    doc = addControl(doc, "radio", {
+      rect: { x: 10, y: 10, width: 100, height: 24 },
+      id: "out",
+    }).doc;
+    // Straddling the edge: not adopted.
+    doc = addControl(doc, "label", {
+      rect: { x: 250, y: 60, width: 100, height: 20 },
+      id: "edge",
+    }).doc;
+    const adopted = adoptIntoFrames(doc);
+    expect(controlById(adopted, "in")).toMatchObject({ parent: "g", x: 10, y: 20 });
+    expect(controlById(adopted, "out")!.parent).toBeUndefined();
+    expect(controlById(adopted, "edge")!.parent).toBeUndefined();
+    expect(adoptIntoFrames(adopted)).toBe(adopted);
+  });
+});
+
+test("a RadioButton dropped into a set that has a choice lets go of its own", () => {
+  let doc = addControl(blankForm(), "groupbox", {
+    rect: { x: 0, y: 0, width: 200, height: 150 },
+    id: "g",
+  }).doc;
+  doc = addControl(doc, "radio", { rect: { x: 10, y: 20 }, id: "in", parent: "g" }).doc;
+  doc = addControl(doc, "radio", { rect: { x: 300, y: 20 }, id: "out" }).doc;
+  doc = setProp(setProp(doc, "in", "value", true), "out", "value", true);
+  const moved = reparentControls(doc, ["out"], "g", -290, 40);
+  expect(controlById(moved, "out")!.props.value).toBe(false);
+  expect(controlById(moved, "in")!.props.value).toBe(true);
+  // Into a container with no choice yet, it keeps it.
+  const alone = reparentControls(setProp(doc, "in", "value", false), ["out"], "g", -290, 40);
+  expect(controlById(alone, "out")!.props.value).toBe(true);
 });

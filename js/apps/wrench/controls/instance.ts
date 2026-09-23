@@ -18,6 +18,13 @@ import type { ControlInstance, PropValue } from "./types.ts";
 export interface ControlHooks {
   activate?(): void;
   focusTarget?(): Widget | null;
+  /** The type's own methods. `changes` are written to the values (no
+   *  repaint: the method already drew), so `get` reads them. */
+  call?(
+    name: string,
+    args: readonly unknown[],
+    values: Readonly<Record<string, PropValue>>,
+  ): { result?: PropValue; changes?: Record<string, PropValue> };
 }
 
 export type ControlFire = (
@@ -30,15 +37,23 @@ export function controlInstance(
   widget: Widget,
   props: Readonly<Record<string, PropValue>>,
   paint: (values: Readonly<Record<string, PropValue>>) => void,
-  wire?: (fire: ControlFire) => ControlHooks | void,
+  wire?: (
+    fire: ControlFire,
+    /** Record live values the control learned on its own (a FileList's
+     *  FileName once its folder has been read) — no event, no repaint. */
+    write: (changes: Record<string, PropValue>) => void,
+  ) => ControlHooks | void,
 ): ControlInstance {
   const values: Record<string, PropValue> = { ...props };
   const handlers = new Map<string, (args: PropValue[]) => void>();
   const hooks =
-    wire?.((event, args = [], changes) => {
-      if (changes) Object.assign(values, changes);
-      handlers.get(event)?.(args);
-    }) ?? {};
+    wire?.(
+      (event, args = [], changes) => {
+        if (changes) Object.assign(values, changes);
+        handlers.get(event)?.(args);
+      },
+      (changes) => Object.assign(values, changes),
+    ) ?? {};
   paint(values);
   return {
     widget,
@@ -55,6 +70,15 @@ export function controlInstance(
       (hooks.focusTarget?.() ?? widget).focus();
     },
     activate: () => hooks.activate?.(),
+    ...(hooks.call
+      ? {
+          call: (name: string, args: readonly unknown[]) => {
+            const out = hooks.call!(name, args, values);
+            if (out.changes) Object.assign(values, out.changes);
+            return out.result ?? null;
+          },
+        }
+      : {}),
     dispose: () => widget.dispose(),
   };
 }

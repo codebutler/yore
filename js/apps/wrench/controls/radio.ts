@@ -1,8 +1,8 @@
 // RadioButton — one of a set of exclusive options (VB6's OptionButton), on
-// the toolkit `Radio`. In v1 every RadioButton on a form is one set (F8's
-// containers will group them per Frame). At design time each one is its own
-// native group so the designer shows exactly the stored `Value`s; the form
-// model keeps them exclusive.
+// the toolkit `Radio`. The RadioButtons in one container (the form, a
+// GroupBox, a PictureBox) are one set: the run view passes that container's
+// group. At design time each one is its own native group so the designer
+// shows exactly the stored `Value`s; the form model keeps them exclusive.
 
 import { Radio, foregroundColor, transparentColor } from "../../../../sdk/gui/toolkit.ts";
 import { appearance } from "./appearance.ts";
@@ -31,9 +31,9 @@ export const radio: ControlType = {
       ...booleanSpec(
         "value",
         "Value",
-        "Whether this option is the chosen one. Choosing it clears the others on the form.",
+        "Whether this option is the chosen one. Choosing it clears the others in its container.",
       ),
-      exclusive: true,
+      exclusive: "container",
     },
   ],
   events: [
@@ -43,10 +43,12 @@ export const radio: ControlType = {
   firesOnSet: [{ prop: "value", event: "Click", when: true }],
   visual: true,
   defaultProps: (name) => ({ ...commonDefaults(name), caption: name, value: false }),
-  build: (mode, props) => {
+  build: (mode, props, context) => {
     const widget = new Radio(false)
       .group(
-        mode === "run" ? "wrench-form" : `wrench-design-${Math.random().toString(36).slice(2, 10)}`,
+        mode === "run"
+          ? (context?.group ?? "wrench-form")
+          : `wrench-design-${Math.random().toString(36).slice(2, 10)}`,
       )
       .fill()
       .items("center")

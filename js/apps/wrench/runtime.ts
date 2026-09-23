@@ -52,7 +52,11 @@
 //           Quick Watch and data tips evaluate in the selected frame, and
 //           Edit and Continue swaps on the stopped thread: the stopped call
 //           finishes its old body, later calls run the new one. Immediate
-//           lines and Watches between events are not debugged.
+//           lines and Watches between events are not debugged. The line
+//           hook itself is installed only while something can stop (a
+//           breakpoint, a step, Break): an IDE run with none costs nothing
+//           (vendor/wren/wren_host.c). A made app (mode "app") has no
+//           debugger at all; its errors get End / Continue.
 //   end     End / Restart / the designer closing / Program.end(): dispose the
 //           VM immediately (never waiting on a handler that may never
 //           return), close every window. Closing a form's window itself runs
@@ -63,7 +67,7 @@
 // handler table (`RunForm.handlers`).
 //
 // Every timer the run uses (Time.sleep, the Timer control) goes through
-// getProc("wrench"), and the run registers a teardown there, so
+// getProc(info.app), and the run registers a teardown there, so
 // killApp/maybeQuit sweep it even if End never runs.
 
 import type { KeyStrokeSample, Window } from "../../../sdk/gui/toolkit.ts";
@@ -239,7 +243,21 @@ export interface RunDebug {
   paused(): RunPause | null;
 }
 
+/** Who hosts a run. The Wrench IDE debugs it (breakpoints, Break, stepping,
+ *  stop on errors, Show Code). A made app (F10) is just the program: its VM
+ *  has no debugger at all, so nothing can install the line hook. */
+export type RunMode = "ide" | "app";
+
+/** Whether a run's VM carries the debugger. */
+export function runDebugs(mode: RunMode): boolean {
+  return mode === "ide";
+}
+
 export interface RunInfo {
+  /** The registry app the run belongs to: its windows, timers and process
+   *  record ("wrench" in the IDE, the made app's own id). */
+  readonly app: string;
+  readonly mode: RunMode;
   /** Program.title — the project's name. */
   readonly title: string;
   /** Program.path — the folder it is saved in. */
@@ -303,7 +321,6 @@ function dbg(...args: unknown[]): void {
 let runSerial = 0;
 let replSerial = 0;
 
-const APP = "wrench";
 /** A Form_Unload may not hold a closing window's VM forever. */
 const UNLOAD_LIMIT_MS = 2000;
 /** Events that coalesce while queued: only the newest arguments run. */
@@ -361,8 +378,9 @@ function handlerTable(doc: FormDoc, code: string): Map<string, number> {
   );
 }
 
-export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo): RunHandle {
-  const proc = getProc(APP);
+export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): RunHandle {
+  const proc = getProc(info.app);
+  const debugging = runDebugs(info.mode);
   const serial = ++runSerial;
   let state: RunState = "starting";
   let vm: WrenVM | null = null;
@@ -410,7 +428,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
     ...project.modules.map((m) => [m.id, m.code] as const),
   ]);
   // Print Setup's page: Me.printForm and the Printer start from it.
-  const page: PageSetup = info?.page ?? DEFAULT_PAGE_SETUP;
+  const page: PageSetup = info.page ?? DEFAULT_PAGE_SETUP;
   let printer = printerInit(page);
   let runningHandler: string | null = null;
   let applying: Promise<ApplyResult> | null = null;
@@ -511,7 +529,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
     const view = f.view!;
     const { win } = await mountToolkitWindow(
       {
-        app: APP,
+        app: info.app,
         title: `wrench-run:${serial}:${f.id}`,
         label: f.form.caption,
         contentWidth: f.form.width,
@@ -879,7 +897,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
   }
   function captionFor(formId?: unknown): string {
     const f = (typeof formId === "string" ? forms.get(formId) : null) ?? current;
-    return f?.form.caption ?? info?.title ?? "Wrench";
+    return f?.form.caption ?? info.title ?? "Wrench";
   }
 
   // ── CommonDialog ─────────────────────────────────────────────────────────
@@ -1067,9 +1085,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
     "wrench.program": json((what: string) => {
       switch (what) {
         case "title":
-          return info?.title ?? project.forms[0]?.doc.form.name ?? "";
+          return info.title ?? project.forms[0]?.doc.form.name ?? "";
         case "path":
-          return info?.path ?? "";
+          return info.path ?? "";
         case "screenWidth":
           return viewport().width;
         case "screenHeight":
@@ -1131,7 +1149,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
   async function interpret(
     source: string,
     dispatch: boolean,
-    debug = true,
+    debug = debugging,
   ): Promise<{ rc: number; reports: ErrorReport[] }> {
     const running = vm;
     if (!running) return { rc: -1, reports: [] };
@@ -1199,7 +1217,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
       cancel: false,
       extraButtons: [
         { label: "Continue", value: "continue" },
-        { label: "Show Code", value: "show" },
+        ...(debugging ? [{ label: "Show Code", value: "show" }] : []),
       ],
       parent: dialogParent(),
     });
@@ -1831,7 +1849,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
   async function start(): Promise<void> {
     setState("starting");
     cb.diagnostics([]);
-    cb.output({ kind: "info", text: `// Run ${info?.title ?? "the project"}` });
+    cb.output({ kind: "info", text: `// Run ${info.title ?? "the project"}` });
     const boot: BootForm[] = [];
     for (const { id, doc } of project.forms) {
       const cls = findClass(outline(doc.code), doc.form.name);
@@ -1882,12 +1900,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
         onError: (type, module, line, message) => {
           records.push({ type, module, line, message });
         },
-        debug: { stopOnErrors: true, onPause: (p) => void onPause(p) },
+        ...(debugging ? { debug: { stopOnErrors: true, onPause: (p) => void onPause(p) } } : {}),
         // A handler stuck in a loop gets "Not Responding: End / Wait" on the
         // run window; End aborts that handler and the form keeps running.
         watchdog: notRespondingSheet({
           parent: () => dialogParent(),
-          title: "Wrench",
+          title: debugging ? "Wrench" : info.title,
           name: () => cb.projectName(),
         }),
       });
@@ -1942,7 +1960,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
     setState("running");
     // Step Into from design: the next line of the user's own code stops.
     // That is the startup object's first line (Form_Load, or Main.run()).
-    if (info?.breakAtFirstLine) vm.debugger?.pause();
+    if (info.breakAtFirstLine) vm.debugger?.pause();
     // The startup object runs as the first step: the startup form's show()
     // (Form_Load, then its window), or Main.run(). A program that has no
     // form loaded once it returns has ended.

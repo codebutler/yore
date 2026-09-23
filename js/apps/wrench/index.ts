@@ -1247,6 +1247,8 @@ export function create() {
         projectName: () => projectTitle(entry.store.snapshot(), entry.path),
       },
       {
+        app: "wrench",
+        mode: "ide",
         title,
         path: folder,
         page: settings.get().page,

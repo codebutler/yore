@@ -1,0 +1,19 @@
+js/apps/scribe/view.ts
+  s_7ad20ac49a08d3::t_937adf932ec3df 19-20,195,197-198,200,448,462-483,569-573,575
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "a277fba5f3eed69ee0ce360acac89fc65bea6072",
+  "prompts": {},
+  "sessions": {
+    "s_7ad20ac49a08d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "70273246-4ef3-4fa8-8eb0-4214ec79c2b8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

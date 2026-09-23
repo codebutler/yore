@@ -87,7 +87,7 @@ gone and the guide now runs an example that starts with an attribute.
 ## A lexer bug hiding in the line numbers
 
 The JSON parser needed a rewrite rather than a patch. Beyond the listed
-problems, `\/` wasn't an escape it knew, `é` failed because the hex
+problems, `\/` wasn't an escape it knew, `\u00e9` failed because the hex
 reader called `Num.fromString` on each digit (and `"e"` isn't a number), and
 surrogate pairs weren't joined. The new one is a strict recursive descent,
 tested against JavaScript's own `JSON.parse` as the oracle over 37 edge

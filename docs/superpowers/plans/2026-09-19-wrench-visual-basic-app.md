@@ -1540,9 +1540,10 @@ resizable demo.
     **Handler** property (a method name; blank = `<Name>_Click`). Items can
     also take a closure: `Item.onClick {|event| … }` or
     `Menu.new(text) {|event| … }`; a closure wins over the named handler.
-    `Event` is a small generic class (`sender`) meant to be the shape F11
-    and the M-phases extend — F11 had not published its own when this
-    landed, so reconcile the two when it does.
+    `Event` is F11's shape (`Event.new_(sender, type, args)`, `sender`,
+    `type`; a closure gets one Event): F6 declares the subset menus need, so
+    whichever of F6/F11 merges second keeps F11's fuller class and drops
+    the other declaration (prelude `class Event`, object-model `Event`).
   - Code-made items: `Menu.new(text)`, `item.add(child[, index])`,
     `remove`, `clear`, `items` — the "recent files" case VB6 did with
     control arrays and `Load mnuRecent(n)`.

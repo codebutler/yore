@@ -256,6 +256,13 @@ export const EVENT_CLASS: ModelClass = {
       readOnly: true,
       description: "The object the event happened to (the Menu item that was clicked).",
     },
+    {
+      name: "type",
+      kind: "property",
+      signature: "type",
+      readOnly: true,
+      description: 'The event\'s name: "Click".',
+    },
   ],
 };
 

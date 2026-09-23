@@ -311,7 +311,7 @@ const HOST_SOURCE = `class WrenchHost_ {
   static menuClick_(fid, id, method) {
     var item = WrenchMenus_.byId_(id)
     var form = WrenchForms_.byId_(fid)
-    var event = Event.new_(item)
+    var event = Event.new_(item, "Click", [])
     if (item.onClick_ != null) {
       var outer = Me
       Me = form
@@ -379,9 +379,16 @@ class WrenchForms_ {
  *  builds the titlebar menu and popups from it; a closure stays here. */
 function menuSource(): string {
   return [
+    // The shape F11's Event has (new_(sender, type, args), sender, type):
+    // when the two land together, F11's fuller class replaces this one.
     "class Event {",
-    "  construct new_(sender) { _sender = sender }",
+    "  construct new_(sender, type, args) {",
+    "    _sender = sender",
+    "    _type = type",
+    "  }",
     "  sender { _sender }",
+    "  type { _type }",
+    '  toString { "%(_type) from %(_sender)" }',
     "}",
     "class WrenchMenus_ {",
     "  static add_(id, item) {",

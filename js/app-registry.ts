@@ -122,6 +122,13 @@
 //                 own Wren programs are written against. Help renders it
 //                 under Wren ▸ "<Label> Object Model" without importing the
 //                 app (Wrench: forms, controls, MsgBox, Keys, …).
+//   contextItems — optional function returning extra right-click verbs
+//                 for the app itself ({ label, icon?, action }[]). Every
+//                 place that shows the app — its Start-menu row, its /Apps
+//                 entry, a shortcut to it — appends them after its own
+//                 items, without loading the app. Read via
+//                 appContextItems(id). A made app's "Open in Wrench"
+//                 (js/scripting/droplets.ts) is one.
 //   proxy       — optional yore6 / guest-IPv6 gateway binding: eager
 //                 { identity, listen[], dns? } plus a lazy module thunk
 //                 exporting handleConnection (and optional listDnsNames).
@@ -230,7 +237,21 @@ export interface AppManifest {
    * (same seam as scripting:). See js/vnet/proxy/ and the yore6 plan.
    */
   proxy?: ProxyManifest;
+  contextItems?: () => readonly AppContextItem[];
   _dynamic?: boolean;
+}
+
+/** One extra right-click verb an app declares for itself (manifest
+ *  `contextItems`). `icon` is a pixelarticon name without the `px-`. */
+export interface AppContextItem {
+  readonly label: string;
+  readonly icon?: string;
+  readonly action: () => void | Promise<void>;
+}
+
+/** The right-click verbs app `id` declares for itself; none for an unknown id. */
+export function appContextItems(id: string | null | undefined): readonly AppContextItem[] {
+  return (id ? APPS[id]?.contextItems?.() : undefined) ?? [];
 }
 
 // ── Lazy app windows ─────────────────────────────────────────────────
@@ -490,6 +511,7 @@ export function registerDynamicApp(
         onQuit: () => void;
       };
     }>;
+    contextItems?: () => readonly AppContextItem[];
   },
 ) {
   if (!id || !manifest) throw new Error("registerDynamicApp: id and manifest required");

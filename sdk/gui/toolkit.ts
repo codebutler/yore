@@ -351,6 +351,7 @@ export type {
   CodeEditorCompletionSymbol,
   CodeEditorDataTip,
   CodeEditorDiagnostic,
+  CodeEditorFoldRange,
   CodeEditorHistory,
   CodeEditorHistoryStep,
   CodeEditorHover,

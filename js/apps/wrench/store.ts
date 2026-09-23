@@ -248,9 +248,6 @@ export interface WrenchStore {
   applyChange(change: DesignChange): void;
   /** The form artboard's resize handles committed a size (one undo step). */
   resizeForm(width: number, height: number): void;
-  /** Form Layout: the run window opens here (StartUpPosition becomes
-   *  Manual); one undo step. */
-  placeForm(left: number, top: number): void;
   /** Keep the armed Toolbox tool for repeated placements (a double-click). */
   lockTool(type: string): void;
   /** Arm click-to-place / draw-to-size for a registry type. `sticky` keeps
@@ -421,6 +418,7 @@ export type WrenchKeyCommand =
   | { type: "bring-front" }
   | { type: "send-back" }
   | { type: "print" }
+  | { type: "go-to-definition" }
   | { type: DebugCommand }
   | ({ type: "nudge" } & NudgeKey)
   /** A printable key with nothing focused that wants it: type-to-edit. */
@@ -441,7 +439,11 @@ export type DebugCommand =
 /** VB6's debugging keys: F8 Step Into, Shift+F8 Step Over, Ctrl+Shift+F8
  *  Step Out, Ctrl+F8 Run To Cursor, F9 Toggle Breakpoint, Ctrl+Shift+F9
  *  Clear All Breakpoints, Ctrl+F9 Set Next Statement, Shift+F9 Quick Watch,
- *  Ctrl+Break Break. They work from anywhere, the code editor included. */
+ *  Ctrl+Break Break. They work from anywhere, the code editor included.
+ *  VS / VS Code's steps work too — F10 Step Over, F11 Step Into, Shift+F11
+ *  Step Out — but only as extras: F11 is the browser's full-screen key and
+ *  F10/F11 are macOS system keys, so they may never arrive, and the menus
+ *  and tooltips name the F8 keys. */
 function debugKey(event: WrenchKey): DebugCommand | null {
   if (event.alt || event.meta) return null;
   const { ctrl, shift } = event;
@@ -452,6 +454,8 @@ function debugKey(event: WrenchKey): DebugCommand | null {
     if (ctrl) return "debug-run-to-cursor";
     return shift ? "debug-step-over" : "debug-step-into";
   }
+  if (!ctrl && event.key === "F10" && !shift) return "debug-step-over";
+  if (!ctrl && event.key === "F11") return shift ? "debug-step-out" : "debug-step-into";
   if (event.key === "F9") {
     if (ctrl && shift) return "debug-clear-breakpoints";
     if (ctrl) return "debug-set-next";
@@ -478,8 +482,9 @@ export function wrenchKeyCommand(event: WrenchKey): WrenchKeyCommand | null {
   if (!event.ctrl && !event.meta && !event.alt) {
     if (event.key === "F5") return { type: event.shift ? "restart" : "run" };
     if (event.key === "F7") return { type: event.shift ? "view-object" : "view-code" };
-    // (VB6's F2 Object Browser is not bound: F2 is the desktop's own Run…
-    // shortcut, and an app must not take a system key.)
+    // F12 Go to Definition (VS / VS Code; VB6 had Shift+F2, and F2 is the
+    // desktop's).
+    if (event.key === "F12" && !event.shift) return { type: "go-to-definition" };
   }
   const debug = debugKey(event);
   if (debug) return { type: debug };
@@ -958,17 +963,6 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       record(
         setFormProp(setFormProp(doc.get(), "width", width), "height", height),
         `Resize ${doc.get().form.name}`,
-      );
-    },
-    placeForm(left, top) {
-      const at = (n: number) => Math.max(0, Math.round(n));
-      record(
-        setFormProp(
-          setFormProp(setFormProp(doc.get(), "left", at(left)), "top", at(top)),
-          "startPosition",
-          "manual",
-        ),
-        `Move ${doc.get().form.name}`,
       );
     },
     armCreate(type, keep = false) {

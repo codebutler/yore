@@ -68,6 +68,19 @@ export interface CodeEditorDataTip {
   readonly line: number;
   readonly col: number;
   readonly text: string;
+  /** A second paragraph under `text` (documentation under a signature). */
+  readonly detail?: string;
+  /** A link at the foot of the tip, by its label ("Open in Help"). A click
+   *  reports a data-tip-link event; the app knows which tip it showed. */
+  readonly link?: string;
+}
+
+/** A foldable region: `from` is the line that stays visible (a member's
+ *  header), `to` its last line, both 1-BASED. A last line that ends in a
+ *  closing bracket keeps that bracket visible (`foo() {…}`). */
+export interface CodeEditorFoldRange {
+  readonly from: number;
+  readonly to: number;
 }
 
 /** The expression under the pointer: a name or a dotted chain of names up to
@@ -108,6 +121,10 @@ export interface CodeEditorState {
   readonly dataTips: boolean;
   /** The tip to show for the last reported hover, or null for none. */
   readonly dataTip: CodeEditorDataTip | null;
+  /** Regions that can be folded, or null for no fold gutter at all (the
+   *  default: an editor that never folds stays pixel-identical). Clamped to
+   *  the live document; a range of one line folds nothing. */
+  readonly foldRanges: readonly CodeEditorFoldRange[] | null;
   readonly collaboration: CodeEditorCollaborationId | null;
 }
 
@@ -145,6 +162,9 @@ export type CodeEditorAction =
   | { readonly type: "previous-bookmark" }
   | { readonly type: "clear-bookmarks" }
   | { readonly type: "count-bookmarks" }
+  /** Fold every innermost foldable range, or unfold everything. */
+  | { readonly type: "fold-all" }
+  | { readonly type: "unfold-all" }
   | { readonly type: "open-search" }
   | { readonly type: "find-next" }
   | { readonly type: "find-previous" };

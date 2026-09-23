@@ -1,6 +1,6 @@
 # Vendored @codemirror/state, @codemirror/view, @codemirror/language, @codemirror/commands, @codemirror/search, @codemirror/autocomplete, @codemirror/lint, @codemirror/lang-markdown, @codemirror/lang-html, @lezer/highlight, @lezer/common — provenance
 
-Vendored by `vendor/build.sh` on 2026-09-23T01:15:28.997Z.
+Vendored by `vendor/build.sh` on 2026-09-23T12:15:07.084Z.
 
 **Do not hand-edit `codemirror.mjs` — re-run `vendor/build.sh`.**
 

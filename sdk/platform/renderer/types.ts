@@ -171,6 +171,7 @@ export type {
   CodeEditorCompletionSymbol,
   CodeEditorDataTip,
   CodeEditorDiagnostic,
+  CodeEditorFoldRange,
   CodeEditorHistory,
   CodeEditorHistoryStep,
   CodeEditorHover,
@@ -1415,6 +1416,7 @@ export interface InteractionState {
   readonly codeEditorBreakpoint?: boolean;
   readonly codeEditorBreakpointsMoved?: boolean;
   readonly codeEditorHover?: boolean;
+  readonly codeEditorDataTipLink?: boolean;
   readonly webViewNavigation?: boolean;
   readonly webViewLoad?: boolean;
   readonly webViewMessage?: boolean;
@@ -1882,6 +1884,13 @@ export type WidgetEvent =
       readonly type: "code-editor-hover";
       readonly id: WidgetId;
       readonly hover: CodeEditorHover | null;
+    }
+  /** The link in the data tip for this 1-based place was clicked. */
+  | {
+      readonly type: "code-editor-data-tip-link";
+      readonly id: WidgetId;
+      readonly line: number;
+      readonly col: number;
     }
   | {
       readonly type: "web-view-navigation";

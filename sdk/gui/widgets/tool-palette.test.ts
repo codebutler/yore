@@ -1,4 +1,5 @@
-import { expect, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
+import { setPersistentValueStore } from "../../platform/renderer/persistent-storage.ts";
 import { RecordingRenderer } from "../widget-kernel.ts";
 import { signal } from "../reactive.ts";
 import type { WidgetEvent, WidgetId } from "../../platform/renderer/types.ts";
@@ -314,4 +315,121 @@ test("without onLock a double-click is just two picks", () => {
   renderer.emit(press(cells[1].id));
   renderer.emit({ ...press(cells[1].id), clickCount: 2 });
   expect(log).toEqual(["pick:brush", "pick:brush"]);
+});
+
+// ── Views (a dock-panel palette) ──────────────────────────────────────────
+
+afterEach(() => setPersistentValueStore({ read: () => null, write: () => false }));
+
+function memoryStore(initial: Record<string, string> = {}) {
+  const values = new Map(Object.entries(initial));
+  setPersistentValueStore({
+    read: (key) => values.get(key) ?? null,
+    write: (key, value) => {
+      values.set(key, value);
+      return true;
+    },
+  });
+  return values;
+}
+
+/** Seven tools in one group, then an action — a palette with views. */
+function setupViews() {
+  const value = signal("t0");
+  const ids = ["t0", "t1", "t2", "t3", "t4", "t5", "t6"];
+  const palette = new ToolPalette({
+    groups: [
+      ids.map((id) => ({ id, icon: "pencil", label: `Tool ${id}` })),
+      [{ kind: "action", id: "go", icon: "image", label: "Go", onPress: () => {} }],
+    ],
+    value,
+    onPick: (tool) => value.set(tool),
+    views: { persistKey: "test.tools" },
+  });
+  const renderer = new RecordingRenderer();
+  palette.mount(renderer, "root");
+  // [toggle row, first grid, rule → second grid]
+  const toggle = palette.childNodes[0].childNodes[0];
+  const grids = [palette.childNodes[1], palette.childNodes[2].childNodes[0]];
+  const cells = grids.flatMap((grid) => [...grid.childNodes]);
+  const focused = () =>
+    renderer.commands.filter((command) => command.type === "focus").map((command) => command.id);
+  const [listButton, iconButton] = toggle.childNodes;
+  return { palette, renderer, toggle, grids, cells, focused, listButton, iconButton };
+}
+
+test("a fixed palette has no toggle and keeps its N-up grid", () => {
+  const { palette } = setup();
+  expect(palette.childNodes[0].state.layout.columns).toBe(2);
+  expect(palette.childNodes[0].state.layout.autoFillColumnWidth).toBeUndefined();
+});
+
+test("with views the palette fills its slot and icon view auto-fills 32px columns", () => {
+  memoryStore();
+  const { palette, grids, cells } = setupViews();
+  expect(palette.state.layout.width).toBeUndefined();
+  expect(palette.state.layout.minWidth).toEqual({ unit: "px", value: 0 });
+  for (const grid of grids) {
+    expect(grid.state.layout.autoFillColumnWidth).toBe(32);
+    expect(grid.state.layout.columns).toBeUndefined();
+  }
+  // Tiles keep their size; the name is only shown in list view.
+  expect(cells[0].state.layout.width).toEqual({ unit: "px", value: 32 });
+  expect(cells[0].childNodes[1].state.layout.hidden).toBe(true);
+  expect(cells[0].state.content.tooltip).toBe("Tool t0");
+});
+
+test("icon view arrows follow the live column count its grid reports", () => {
+  memoryStore();
+  const { renderer, grids, cells, focused } = setupViews();
+  // 3 columns: (3·32 + 2·2 = 100) ≤ 104 < (4·32 + 3·2 = 134).
+  renderer.emit({ type: "resize", id: grids[0].id, width: 104, height: 100 });
+  renderer.emit(key(cells[0].id, "ArrowDown"));
+  expect(focused().at(-1)).toBe(cells[3].id);
+  // Wider: 5 columns; a hidden group's 0 width is not a width.
+  renderer.emit({ type: "resize", id: grids[0].id, width: 168, height: 100 });
+  renderer.emit({ type: "resize", id: grids[1].id, width: 0, height: 0 });
+  renderer.emit(key(cells[0].id, "ArrowDown"));
+  expect(focused().at(-1)).toBe(cells[5].id);
+  // Down from the last row crosses into the next group.
+  renderer.emit(key(cells[5].id, "ArrowDown"));
+  expect(focused().at(-1)).toBe(cells[7].id);
+  // Narrow: one column.
+  renderer.emit({ type: "resize", id: grids[0].id, width: 40, height: 100 });
+  renderer.emit(key(cells[0].id, "ArrowDown"));
+  expect(focused().at(-1)).toBe(cells[1].id);
+});
+
+test("list view shows full-width rows with names; Up/Down step one row", () => {
+  const values = memoryStore();
+  const { renderer, grids, cells, focused, listButton, iconButton } = setupViews();
+  renderer.emit({ type: "resize", id: grids[0].id, width: 168, height: 100 });
+  expect(iconButton.state.semantics.pressed).toBe(true);
+  renderer.emit(press(listButton.id));
+  expect(listButton.state.semantics.pressed).toBe(true);
+  expect(values.get("yore-tool-palette.test.tools.view")).toBe("list");
+  for (const grid of grids) expect(grid.state.layout.columns).toBe(1);
+  expect(cells[0].state.layout.width).toEqual({ unit: "auto" });
+  expect(cells[0].state.layout.height).toEqual({ unit: "px", value: 24 });
+  expect(cells[0].childNodes[1].state.layout.hidden).toBe(false);
+  expect(cells[0].state.paint.shadows).toEqual([]);
+  // The width still says five columns; list view walks one at a time.
+  renderer.emit(key(cells[0].id, "ArrowDown"));
+  expect(focused().at(-1)).toBe(cells[1].id);
+  renderer.emit(key(cells[1].id, "ArrowUp"));
+  expect(focused().at(-1)).toBe(cells[0].id);
+  // Selection and pressed state are the same widget's in both views.
+  renderer.emit(press(cells[2].id));
+  expect(cells[2].state.semantics.pressed).toBe(true);
+  renderer.emit(press(iconButton.id));
+  expect(cells[2].state.semantics.pressed).toBe(true);
+  expect(cells[0].state.layout.width).toEqual({ unit: "px", value: 32 });
+  expect(values.get("yore-tool-palette.test.tools.view")).toBe("icons");
+});
+
+test("the stored view wins over the initial one; junk falls back", () => {
+  memoryStore({ "yore-tool-palette.test.tools.view": "list" });
+  expect(setupViews().grids[0].state.layout.columns).toBe(1);
+  memoryStore({ "yore-tool-palette.test.tools.view": "tiles" });
+  expect(setupViews().grids[0].state.layout.autoFillColumnWidth).toBe(32);
 });

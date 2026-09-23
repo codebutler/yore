@@ -140,7 +140,8 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
         {
           kind: "toggle",
           id: "snap",
-          icon: "grid-2x2",
+          // Not grid-2x2: that glyph is the palette's own Icon view button.
+          icon: "wrench-align-grid",
           label: "Snap to pixel grid",
           pressed: snap,
           onToggle: () => opts.onSnapToggle(),
@@ -149,6 +150,7 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
     ],
     value: activeTool,
     onPick: (tool) => opts.onToolPick(tool),
+    views: { persistKey: "burst.tools" },
   })
     .m(6)
     .grow()

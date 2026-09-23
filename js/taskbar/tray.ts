@@ -182,7 +182,13 @@ function makeView(record: TrayRecord): TrayView {
       record.spec.get().onClick?.({ ...sample, source: root.id });
     })
     .onRightClick((sample) => {
-      record.spec.get().onContextMenu?.(sample);
+      const open = record.spec.get().onContextMenu;
+      if (!open) return;
+      open(sample);
+      // The taskbar menu listens on the bar and opens after this handler.
+      // A second openMenu() bumps the menu sequence and drops this icon's
+      // menu, so a handled right-click has to stop here.
+      return { type: "consume" };
     })
     .children([glyph, dot, eq]);
   const view = {

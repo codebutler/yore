@@ -243,6 +243,9 @@ function makeTaskButton(model: TaskModel, narrowViewport: Signal<boolean>): Box 
   button.onClick(() => clickButton(model));
   button.onRightClick((e) => {
     void openButtonContextMenu(e.x, e.y, model);
+    // Same sequence race as tray icons: the bar's menu opens on the bubble
+    // and replaces this button's menu unless the click stops here.
+    return { type: "consume" };
   });
   button.own(effect(() => button.ariaLabel(model.title.get())));
   if (canPreview()) attachPreview(button, () => model.win);

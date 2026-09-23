@@ -8,7 +8,7 @@
 import {
   stat as vfsStat,
   readById,
-  writeById,
+  patchById,
   write as vfsWrite,
   mkdir as vfsMkdir,
   readBlob as vfsReadBlob,
@@ -912,7 +912,7 @@ export function create() {
     const dialog = makeAppBody(
       {
         name: made?.name ?? (project.project.name || fileTitle),
-        icon: project.project.icon,
+        icon: project.project.icon || made?.icon || "",
         startMenu: made?.startMenu ?? true,
         desktop: made?.desktop ?? false,
       },
@@ -1465,7 +1465,9 @@ export function create() {
     }
     // A peer's window has no file: the host owns (and saves) the project.
     if (entry.isPeer || !isWritablePath(entry.path)) return;
-    return writeById(entry.id, { ...WRENCH_RECORD, body: entry.store.serialize() }).catch(
+    // The body only: a made app opened on its own file keeps its launch stamp
+    // (creator), icon and Start-menu choice (F10).
+    return patchById(entry.id, { body: entry.store.serialize() }).catch(
       (e: unknown) => {
         console.error("[wrench] save failed:", e);
       },

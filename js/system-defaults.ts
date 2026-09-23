@@ -26,6 +26,7 @@ import { APPS } from "./app-registry.ts";
 import { ensurePublicIndex } from "./net-web/ensure-public.ts";
 import { formerAppPathRewrites } from "./vfs/entries.ts";
 import { readLocalStorage, writeLocalStorage } from "../sdk/platform/storage.ts";
+import { DROPLETS_DIR, madeAppRecord } from "./scripting/droplet-manifest.ts";
 
 // Bump when the default desktop layout changes shape (icons added,
 // removed, repositioned) — this drives a full wipe-and-reseed of
@@ -66,6 +67,8 @@ const DOCUMENTS_SEED_VERSION = 2;
 const DOCUMENTS_SEED_VERSION_KEY = "yore.documents-seed-version";
 const GAMES_SEED_VERSION = 1;
 const GAMES_SEED_VERSION_KEY = "yore.games-seed-version";
+const MADE_APPS_SEED_VERSION = 1;
+const MADE_APPS_SEED_VERSION_KEY = "yore.made-apps-seed-version";
 const TYPE_MIGRATION_VERSION = 2;
 const TYPE_MIGRATION_VERSION_KEY = "yore.type-migration-version";
 
@@ -705,6 +708,47 @@ async function seedGames() {
   });
 }
 
+// Apps made with Wrench (F10) that ship with a fresh install: real Start-menu
+// apps that run straight into their forms with no IDE, proving Wrench builds
+// real apps. Each is an ordinary made app in the Droplets folder — the same
+// record Make App writes — so Uninstall (Move to Trash) and Open in Wrench
+// work as for the user's own. They were made from no project of the user's,
+// so Open in Wrench edits the app's own file. Seeded once per version: an
+// uninstalled one stays uninstalled.
+const SHIPPED_MADE_APPS = [
+  { name: "Stopwatch", icon: "alarm-clock", file: "js/apps/wrench/samples/stopwatch.wrench" },
+  { name: "Analog Clock", icon: "clock", file: "js/apps/wrench/samples/analog-clock.wrench" },
+  { name: "Address Book", icon: "contact", file: "js/apps/wrench/samples/address-book.wrench" },
+];
+
+async function seedMadeApps() {
+  const stored = parseInt(readLocalStorage(MADE_APPS_SEED_VERSION_KEY) || "0", 10);
+  if (stored === MADE_APPS_SEED_VERSION) return;
+  for (const dir of ["/Home/Library", "/Home/Library/Scripts", DROPLETS_DIR]) {
+    if (!(await stat(dir).catch(() => null))) await mkdir(dir);
+  }
+  for (const app of SHIPPED_MADE_APPS) {
+    const path = `${DROPLETS_DIR}/${app.name}.wrench`;
+    if (await stat(path).catch(() => null)) continue;
+    try {
+      const res = await fetch(app.file);
+      if (!res.ok) continue;
+      const body = await res.text();
+      await write(
+        path,
+        madeAppRecord({ body, stem: app.name, icon: app.icon, startMenu: true, sourceId: null }),
+      );
+    } catch (err) {
+      console.warn("[system-defaults] made app seed failed:", app.name, err);
+    }
+  }
+  try {
+    writeLocalStorage(MADE_APPS_SEED_VERSION_KEY, String(MADE_APPS_SEED_VERSION));
+  } catch {
+    /* private mode */
+  }
+}
+
 // Recursive walk under /Home, yielding every entry (files + folders).
 async function* walkHome() {
   const stack = ["/Home"];
@@ -877,6 +921,7 @@ export async function seedSystemDefaults() {
   await seedMovies();
   await seedDocuments();
   await seedGames();
+  await seedMadeApps();
   await backfillDesktopAliases();
   await reconcileDesktop();
 }

@@ -461,6 +461,8 @@ const DESKTOP_DIR = "/Home/Desktop";
 export interface MadeAppInfo {
   readonly path: string;
   readonly name: string;
+  /** Its bare icon name ("" = Wrench's). */
+  readonly icon: string;
   readonly startMenu: boolean;
   readonly desktop: boolean;
 }
@@ -496,6 +498,7 @@ export async function madeAppFor(sourceId: string): Promise<MadeAppInfo | null> 
   return {
     path: entry.path,
     name: dropletStem(entry.name),
+    icon: typeof entry.icon === "string" ? entry.icon.replace(/^px-/, "") : "",
     startMenu: entry.startMenu !== false,
     desktop: (await desktopAliases([entry.path])).length > 0,
   };

@@ -184,6 +184,10 @@ describe("Make App records", () => {
     expect(findMadeApp(files, "p1")?.name).toBe("A.wrench");
     expect(findMadeApp(files, "p3")).toBe(null);
   });
+  test("a made app opened on its own file is its own source", () => {
+    const files = [{ id: "d1", type: "wrench", madeFrom: null, name: "Stopwatch.wrench" }];
+    expect(findMadeApp(files, "d1")?.name).toBe("Stopwatch.wrench");
+  });
   test("the record is stamped to its droplet id and carries what registration reads", () => {
     expect(
       madeAppRecord({ body: "{}", stem: "Clock", icon: "clock", startMenu: true, sourceId: "p1" }),

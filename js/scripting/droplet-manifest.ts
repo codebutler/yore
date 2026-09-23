@@ -143,12 +143,17 @@ export function madeAppNameProblem(name: string, takenLabels: readonly string[])
 }
 
 /** The Droplets-folder file a project was made into, found by the source
- *  project's inode (the record's `madeFrom`), or null before its first Make. */
-export function findMadeApp<T extends { madeFrom?: unknown; type?: string }>(
+ *  project's inode (the record's `madeFrom`), or null before its first Make.
+ *  A made app opened in Wrench on its own file (a shipped app, or one whose
+ *  project is gone) is its own source: Make App updates it in place. */
+export function findMadeApp<T extends { id?: unknown; madeFrom?: unknown; type?: string }>(
   entries: readonly T[],
   sourceId: string,
 ): T | null {
-  return entries.find((e) => e.type === "wrench" && e.madeFrom === sourceId) ?? null;
+  return (
+    entries.find((e) => e.type === "wrench" && (e.madeFrom === sourceId || e.id === sourceId)) ??
+    null
+  );
 }
 
 /** The record Make App writes: the project snapshot as the body, stamped to
@@ -158,7 +163,8 @@ export function madeAppRecord(opts: {
   stem: string;
   icon: string;
   startMenu: boolean;
-  sourceId: string;
+  /** The project it was made from; null for a shipped app, which has none. */
+  sourceId: string | null;
 }) {
   return {
     type: "wrench",

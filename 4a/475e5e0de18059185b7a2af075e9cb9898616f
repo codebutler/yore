@@ -1,0 +1,23 @@
+sdk/platform/native/macos-helper/native-input-sdl.cc
+  s_4ec2b61f0aedd5::t_233e2070738aa8 88-101
+sdk/platform/native/macos-helper/helper-sdl-main.cc
+  s_4ec2b61f0aedd5::t_233e2070738aa8 14,22-33,232-243,251-253
+sdk/platform/native/macos-helper/native-input-test.cc
+  s_4ec2b61f0aedd5::t_233e2070738aa8 199-283
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "4a475e5e0de18059185b7a2af075e9cb9898616f",
+  "prompts": {},
+  "sessions": {
+    "s_4ec2b61f0aedd5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a0bcb2-e19a-7703-a0da-e08cf9458751",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

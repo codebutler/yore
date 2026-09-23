@@ -330,6 +330,29 @@ describe("Bill Splitter: fields, closures and handler events", () => {
     expect(eventClass("Click")).toBe("Event");
   });
 
+  test("a completion scope is cheap enough to rebuild on every keystroke", () => {
+    // It runs in an effect per edit. Measured ~5 ms on this sample; the bound
+    // is loose so a slow CI box does not flake, while a return of the
+    // per-query rebuilds (319 ms before they were cached) still fails.
+    const form = p.forms[0]!;
+    const edited = (i: number): ProjectDoc => ({
+      ...p,
+      forms: [{ ...form, doc: { ...form.doc, code: form.doc.code + " ".repeat(i) } }],
+    });
+    let current = edited(0);
+    const live = createWrenLanguageService({
+      library: () => library,
+      provider: wrenchLanguageProvider(() => current),
+    });
+    live.completionScope("f_1");
+    const started = performance.now();
+    for (let i = 1; i <= 10; i++) {
+      current = edited(i);
+      live.completionScope("f_1");
+    }
+    expect((performance.now() - started) / 10).toBeLessThan(50);
+  });
+
   test("module → the desktop library and the core", () => {
     const abort = cell(svc, p, "m_1", 'Fiber.abort("A person needs a name.")', "Fiber.abort");
     expect(abort.definition).toMatchObject({

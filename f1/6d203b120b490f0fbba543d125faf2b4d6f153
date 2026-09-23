@@ -1,0 +1,44 @@
+sdk/gui/widgets/rich-text-editor.ts
+  s_1b02de27e06940::t_4840afc468fa3a 8,21-34,240-249,290-307
+sdk/gui/widget-kernel.ts
+  s_1b02de27e06940::t_9ccc27e3b89906 362,653-657
+  s_1b02de27e06940::t_85e1b52074e3c1 658-659
+sdk/gui/widgets/rich-text-editor.test.ts
+  s_1b02de27e06940::t_c69f775ecd936d 105-106,114
+  s_1b02de27e06940::t_bd979310c87705 82-104,107-113,115-122
+js/apps/page/driver.ts
+  s_1b02de27e06940::t_9cb389708f7b0e 24-25,31,397,440-528,533-560
+  s_1b02de27e06940::t_24d3d1c6f0b055 529-532
+  s_1b02de27e06940::t_be26572151bd6a 21
+  s_1b02de27e06940::t_5625c7dbe677b7 561
+sdk/platform/renderer/dom-renderer.ts
+  s_1b02de27e06940::t_4840afc468fa3a 3699-3706,3877,3881-3887
+sdk/platform/renderer/rich-text-contract.ts
+  s_1b02de27e06940::t_9cb389708f7b0e 100-101
+  s_1b02de27e06940::t_9ccc27e3b89906 51-72
+sdk/platform/renderer/types.ts
+  s_1b02de27e06940::t_9ccc27e3b89906 9,154,1412,1851-1854
+  s_1b02de27e06940::t_6f7cf9e64dec6c 1855
+sdk/platform/rich-text.ts
+  s_1b02de27e06940::t_4840afc468fa3a 165-182,1003-1068,1070
+  s_1b02de27e06940::t_4e8c9454aebae0 277-285
+  s_1b02de27e06940::t_c8aee9409ec8b1 1069,1071
+sdk/gui/toolkit.ts
+  s_1b02de27e06940::t_9979643bfecfa0 17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "f16d203b120b490f0fbba543d125faf2b4d6f153",
+  "prompts": {},
+  "sessions": {
+    "s_1b02de27e06940": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "faefbabc-a02a-4543-bf7c-b7b85cdda69c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

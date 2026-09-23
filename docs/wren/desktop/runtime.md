@@ -40,12 +40,14 @@ System.print(Runtime.VERSION) //> 0.1.0
 ### Runtime.capabilities
 
 A [List](help://wren:core:List) of short names for the parts of the Desktop
-Library that are loaded: `json`, `ensure`, `vfs`, `dialog`, `clipboard`,
-`time`, `app` and `bus`. [FolderAction](help://wren:desktop:FolderAction)
-and [Win](help://wren:desktop:Win) are always there too, but aren't listed.
+Library that are loaded, each the class's name in lower case: `json`,
+`ensure` (with [Error](help://wren:desktop:Error) and
+[ArgumentError](help://wren:desktop:ArgumentError)), `vfs`, `dialog`,
+`clipboard`, `time`, `app`, `win`, `bus` and `folderaction`.
 
 ```wren
-System.print(Runtime.capabilities.count) //> 8
+System.print(Runtime.capabilities) //> [json, ensure, vfs, dialog, clipboard, time, app, win, bus, folderaction]
+System.print(Runtime.hasCapability("folderaction")) //> true
 ```
 
 ### Runtime.hasCapability(c)

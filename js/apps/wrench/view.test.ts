@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import { createBreakpointStore } from "./debug-model.ts";
 import type { RecordingRenderer, WidgetNode } from "../../../sdk/gui/widget-kernel.ts";
 import { recordingEnvironment } from "../../../sdk/gui/test-environment.ts";
 import { setPersistentValueStore } from "../../../sdk/platform/renderer/persistent-storage.ts";
@@ -70,6 +71,17 @@ function setup() {
     onProjectProperties: () => calls.push("project-properties"),
     onRemove: (unit) => calls.push(`remove:${unit}`),
     screenSize: () => ({ width: 1280, height: 800 }),
+    breakpoints: createBreakpointStore(),
+    pause: signal(null),
+    debug: {
+      resume: () => {},
+      breakNow: () => {},
+      runToCursor: () => {},
+      setNextStatement: () => {},
+      evaluate: async () => ({ ok: false, kind: "runtime", message: "not running" }),
+      children: async () => [],
+      breakpointsChanged: () => {},
+    },
   });
   // The DesignSurface's capture layer is its fourth child (grid, items,
   // chrome, capture) — the same seam design-surface.test.ts drives.

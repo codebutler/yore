@@ -34,7 +34,14 @@ import { scriptClassFor } from "../../scripting/dictionary.ts";
 import { browserLibraries } from "./object-model.ts";
 import { CONTROL_TYPES } from "./controls/registry.ts";
 import { preludeSource } from "./prelude.ts";
-import { startRun, type RunDiagnostic, type RunHandle, type RunState } from "./runtime.ts";
+import {
+  startRun,
+  type RunDiagnostic,
+  type RunHandle,
+  type RunPause,
+  type RunState,
+} from "./runtime.ts";
+import { createBreakpointStore, type BreakpointStore } from "./debug-model.ts";
 import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
 import {
   createWindowInstanceKey,
@@ -87,6 +94,10 @@ interface WrenchEntry {
    *  every form); `units` maps that text's lines back to each file. */
   diagnostics: ReturnType<typeof createLiveDiagnostics>;
   units: readonly SourceUnit[];
+  /** The debugger's breakpoints (per file, for the session) and the Run's
+   *  stop while in break mode. */
+  breakpoints: BreakpointStore;
+  pause: Signal<RunPause | null>;
 }
 
 /** Marks on the project's one text → each form's or module's own lines. */
@@ -313,6 +324,8 @@ export function create() {
         },
       },
       { separator: true },
+      // VB6's Debug menu (F18), as a submenu of the one document menu.
+      { label: "Debug", items: () => entryOf(win)?.view.debugMenuItems() ?? [] },
       { label: "Format", items: () => entryOf(win)?.view.formatMenuItems() ?? [] },
       {
         label: "View",
@@ -426,6 +439,8 @@ export function create() {
     let entryRef: WrenchEntry | null = null;
     const runState = cached?.runState ?? signal<"idle" | RunState>("idle");
     const appliedCode = cached?.appliedCode ?? signal<ReadonlyMap<string, string> | null>(null);
+    const breakpoints = cached?.breakpoints ?? createBreakpointStore();
+    const pause = cached?.pause ?? signal<RunPause | null>(null);
     loadLibraryScope();
 
     const { win, value: view } = await mountToolkitInstanceWindow(
@@ -453,6 +468,8 @@ export function create() {
             store,
             pathSignal,
             appliedCode,
+            breakpoints,
+            pause,
           ),
         ),
     );
@@ -476,6 +493,8 @@ export function create() {
         appliedCode,
         applyTimer: null,
         restartNoted: null,
+        breakpoints,
+        pause,
         diagnostics: createLiveDiagnostics({
           // The checker declares the stdlib and the project's generated
           // object model, so `is Form`, every form's controls, `Forms` and
@@ -514,7 +533,10 @@ export function create() {
     store: ProjectStore,
     path: Signal<string>,
     appliedCode: Signal<ReadonlyMap<string, string> | null>,
+    breakpoints: BreakpointStore,
+    pause: Signal<RunPause | null>,
   ): WrenchViewOpts {
+    const runDebug = () => entryOf()?.run?.debug ?? null;
     const title = computed(() => projectTitle(store.project.get(), path.get()));
     return {
       runState,
@@ -546,10 +568,53 @@ export function create() {
         if (entry) void removeUnit(entry, unit);
       },
       screenSize: () => viewport(),
+      breakpoints,
+      pause,
+      debug: {
+        resume: (action) => runDebug()?.resume(action),
+        breakNow: () => {
+          const entry = entryOf();
+          if (!entry?.run) return;
+          if (!entry.run.debug.breakNow())
+            entry.view.output({
+              kind: "info",
+              text: "// Break: nothing is running — the program is waiting for an event.",
+            });
+        },
+        runToCursor: (unit, line) => {
+          const entry = entryOf();
+          if (entry?.run && !entry.run.debug.runToCursor(unit, line))
+            entry.view.output({
+              kind: "info",
+              text: "// Run To Cursor: that line is not in the running program.",
+            });
+        },
+        setNextStatement: (unit, line) => {
+          const entry = entryOf();
+          const debug = entry?.run?.debug;
+          if (!entry || !debug) return;
+          void debug.setNextStatement(unit, line).then((result) => {
+            if (result === "moved") return;
+            const why =
+              result === "out-of-scope"
+                ? "that line is inside a block or loop the stopped procedure is not in"
+                : result === "no-statement"
+                  ? "no statement starts on that line of the stopped procedure"
+                  : "the program is not stopped";
+            entry.view.output({ kind: "info", text: `// Set Next Statement: ${why}.` });
+            entry.view.dock.show("output");
+          });
+        },
+        evaluate: (source, frame) =>
+          runDebug()?.evaluate(source, frame) ??
+          Promise.resolve({ ok: false, kind: "runtime", message: "The program is not running." }),
+        children: (ref) => runDebug()?.children(ref) ?? Promise.resolve([]),
+        breakpointsChanged: (lines) => runDebug()?.setBreakpoints(lines),
+      },
       onImmediate: (line) => {
         const entry = entryOf();
         if (!entry) return;
-        if (entry.run) entry.run.evaluate(line);
+        if (entry.run) entry.run.evaluate(line, entry.view.selectedFrame());
         else entry.view.print({ kind: "info", text: "Start the program (F5) to run code in it." });
       },
       onWatchesChanged: () => {
@@ -763,8 +828,12 @@ export function create() {
     if (!ok) return;
     if (form) {
       const message = entry.store.removeForm(unit);
-      if (message) await alertDialog(message, { title: "Wrench", parent: entry.win });
+      if (message) {
+        await alertDialog(message, { title: "Wrench", parent: entry.win });
+        return;
+      }
     } else entry.store.removeModule(unit);
+    entry.breakpoints.drop(unit);
   }
 
   function wireOwnerWindow(entry: WrenchEntry): void {
@@ -850,9 +919,14 @@ export function create() {
         },
         print: (line) => entry.view.print(line),
         settled: () => refreshWatches(entry),
+        paused: (stop) => {
+          entry.pause.set(stop);
+          if (stop) refreshWatches(entry);
+        },
         state: (state) => {
           entry.runState.set(state);
           if (state !== "ended") return;
+          entry.pause.set(null);
           entry.store.running.set(false);
           if (entry.run !== handle) return;
           entry.run = null;
@@ -877,7 +951,10 @@ export function create() {
       { title, path: folder, page: settings.get().page },
     );
     // A run that ended before startRun returned (no class to run) is over.
-    if (handle.state() !== "ended") entry.run = handle;
+    if (handle.state() !== "ended") {
+      entry.run = handle;
+      handle.debug.setBreakpoints(entry.breakpoints.lines.get());
+    }
   }
 
   /** Watches: re-read every expression in the running program. One pass at
@@ -892,7 +969,7 @@ export function create() {
       return;
     }
     watching.set(entry, "busy");
-    void run.watch(exprs).then((values) => {
+    void run.watch(exprs, entry.view.selectedFrame()).then((values) => {
       if (entry.run === run) entry.view.setWatchValues(values);
       const again = watching.get(entry) === "again";
       watching.delete(entry);

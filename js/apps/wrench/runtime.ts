@@ -43,6 +43,16 @@
 //           run window when a handler runs past its budget without yielding.
 //           End aborts just that handler: Output says so, and the form keeps
 //           running for the next event.
+//   debug   Every event, Form_Load/Unload, the boot and the startup object run
+//           under the debugger (F18): breakpoints per file, Break, stepping
+//           and Set Next Statement stop the program's own lines (the glue
+//           never stops). A runtime error nothing catches stops at its line
+//           with the stack intact and asks End / Debug / Continue; Debug is
+//           break mode there. While stopped, the Immediate window, Watches,
+//           Quick Watch and data tips evaluate in the selected frame, and
+//           Edit and Continue swaps on the stopped thread: the stopped call
+//           finishes its old body, later calls run the new one. Immediate
+//           lines and Watches between events are not debugged.
 //   end     End / Restart / the designer closing / Program.end(): dispose the
 //           VM immediately (never waiting on a handler that may never
 //           return), close every window. Closing a form's window itself runs
@@ -67,7 +77,16 @@ import { formFrameFlags } from "./form-chrome.ts";
 import { destroyWindowGroup, showWindowGroup } from "../../window-actions.ts";
 import { alertDialog, confirmDialog, customDialog, promptDialog } from "../../dialog.ts";
 import { buildInterpretSource } from "../../wren/repl.ts";
-import type { WrenVM } from "../../wren/index.ts";
+import type {
+  WrenDebugAction,
+  WrenDebugPause,
+  WrenDebugVariable,
+  WrenEvaluation,
+  WrenSetLineResult,
+  WrenStopReason,
+  WrenValueRef,
+  WrenVM,
+} from "../../wren/index.ts";
 import { WATCHDOG_MESSAGE } from "../../wren/debug-protocol.ts";
 import { notRespondingSheet } from "../../wren/not-responding.ts";
 import type { WrenErrorRecord } from "../../wren/diagnostics.ts";
@@ -163,6 +182,58 @@ export interface RunCallbacks {
   code(unit: string): string;
   /** What the Not Responding sheet calls the program (the project's name). */
   projectName(): string;
+  /** Break mode began (or the stop moved: a step, Set Next Statement), or
+   *  ended (null) when the program resumed or the run ended. */
+  paused?(pause: RunPause | null): void;
+}
+
+/** One frame of a stopped program, innermost first. */
+export interface RunFrame {
+  /** Its index in the VM's stack (what evaluate and children take). */
+  readonly index: number;
+  /** Wren's name for the function: "Button1_Click()", "(script)". */
+  readonly function: string;
+  /** The form or module (id) the frame runs in; null for library code. */
+  readonly unit: string | null;
+  /** Its line in that file (the library's own line when unit is null). */
+  readonly line: number;
+  /** Wren's stdlib, Wrench's prelude or core: code the user did not write. */
+  readonly library: boolean;
+  readonly variables: readonly WrenDebugVariable[];
+}
+
+/** Break mode: where the program stopped and what it holds. */
+export interface RunPause {
+  readonly reason: WrenStopReason;
+  /** For an "error" stop, the error. */
+  readonly message?: string;
+  /** The file and line it stopped at (the innermost frame of the user's own
+   *  code); unit null when that is not known. */
+  readonly unit: string | null;
+  readonly line: number;
+  readonly frames: readonly RunFrame[];
+  /** The project's own top-level variables (modules' `var`s, classes). */
+  readonly globals: readonly WrenDebugVariable[];
+}
+
+/** The debugger, for the IDE. Every call is a no-op after the run ends. */
+export interface RunDebug {
+  /** The breakpoints, per form or module id (that file's own lines). */
+  setBreakpoints(byUnit: ReadonlyMap<string, readonly number[]>): void;
+  /** Continue or step. Only while stopped. */
+  resume(action: WrenDebugAction): void;
+  /** Break: stop at the next line of the program. False when nothing is
+   *  running (the program is waiting for an event). */
+  breakNow(): boolean;
+  /** Run To Cursor: a one-shot breakpoint there, then Continue if stopped.
+   *  False when that line is in no file of the running program. */
+  runToCursor(unit: string, line: number): boolean;
+  /** Set Next Statement: the stopped frame goes on from that line. */
+  setNextStatement(unit: string, line: number): Promise<WrenSetLineResult>;
+  /** Evaluate in a stopped frame (RunFrame.index). Runs what it calls. */
+  evaluate(source: string, frame: number, expression?: boolean): Promise<WrenEvaluation>;
+  children(ref: WrenValueRef): Promise<readonly WrenDebugVariable[]>;
+  paused(): RunPause | null;
 }
 
 export interface RunInfo {
@@ -199,10 +270,13 @@ export interface RunHandle {
   /** End the run now (End, Restart, designer close, killApp). Idempotent. */
   end(): void;
   /** The Immediate window: run one line of Wren in the running program,
-   *  between events. A bare expression prints its value. */
-  evaluate(line: string): void;
-  /** Watches: each expression's value (or error) after the queue settles. */
-  watch(expressions: readonly string[]): Promise<readonly string[]>;
+   *  between events — or, in break mode, in stack frame `frame`. A bare
+   *  expression prints its value. */
+  evaluate(line: string, frame?: number): void;
+  /** Watches: each expression's value (or error) after the queue settles —
+   *  or, in break mode, evaluated in stack frame `frame` at once. */
+  watch(expressions: readonly string[], frame?: number): Promise<readonly string[]>;
+  readonly debug: RunDebug;
   /** Resolves when the run has ended, however it ended. */
   readonly ended: Promise<void>;
   /** Edit and Continue: apply the editor's code to the running program once
@@ -360,6 +434,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
         text: "// Printer: the unfinished document was not printed (call Printer.endDoc()).",
       });
     if (state === "running") cb.output({ kind: "info", text: "// Ended" });
+    if (pause) {
+      pause = null;
+      cb.paused?.(null);
+    }
     setState("ended");
     unregister();
     for (const id of timers) proc.clearTimeout(id);
@@ -1030,6 +1108,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
   async function interpret(
     source: string,
     dispatch: boolean,
+    debug = true,
   ): Promise<{ rc: number; reports: ErrorReport[] }> {
     const running = vm;
     if (!running) return { rc: -1, reports: [] };
@@ -1038,7 +1117,11 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
     try {
       // The runtime's own lines (boot, dispatch, Immediate) are library
       // glue: the project's text stays the source user lines belong to.
-      const rc = await running.interpret(source, dispatch ? { library: true } : undefined);
+      // Debugged glue stops only in the program's lines it calls.
+      const rc = await running.interpret(
+        source,
+        dispatch ? { library: true, ...(debug ? { debug: true } : {}) } : { debug },
+      );
       return { rc, reports: errorReports(records, dispatch) };
     } catch (error) {
       // End disposes the VM, which rejects the interpret it interrupted
@@ -1077,6 +1160,12 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
     const at = report(r, where);
     if (at) cb.diagnostics([{ ...at, message: r.message }]);
     if (state === "ended") return;
+    // The debugger already stopped on this error and asked (End / Debug /
+    // Continue); it has unwound since.
+    if (errorAsked) {
+      errorAsked = false;
+      return;
+    }
     const loc = at ? ` at line ${at.line} of ${unitName(at.unit)}` : "";
     const choice = await customDialog({
       title: `${captionFor()} — Run-time error`,
@@ -1330,20 +1419,24 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
   async function bindMe(): Promise<void> {
     const form =
       current && current.view ? current : [...forms.values()].find((f) => f.view && f.win);
-    if (form) await interpret(`Me = WrenchForms_.byId_(${wrenString(form.id)})`, true);
+    if (form) await interpret(`Me = WrenchForms_.byId_(${wrenString(form.id)})`, true, false);
   }
 
-  function evaluate(line: string): void {
+  function evaluate(line: string, frame = 0): void {
     if (state !== "running") {
       cb.print({ kind: "info", text: "Start the program to run code in it." });
       return;
     }
     cb.print({ kind: "input", text: line });
+    if (pause) {
+      void evaluateStopped(line, frame);
+      return;
+    }
     const source = buildInterpretSource(line, ++replSerial);
     enqueue(async () => {
       if (state !== "running") return;
       await bindMe();
-      const { rc, reports } = await interpret(source, true);
+      const { rc, reports } = await interpret(source, true, false);
       if (rc === 0) return;
       const first = reports[0];
       cb.print({
@@ -1355,7 +1448,37 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
     });
   }
 
-  function watch(expressions: readonly string[]): Promise<readonly string[]> {
+  /** An Immediate line in break mode: an expression prints its value;
+   *  otherwise it runs as statements. In the selected frame's scope. */
+  async function evaluateStopped(line: string, frame: number): Promise<void> {
+    const running = vm;
+    if (!running?.debugger) return;
+    let result = await running.debugger.evaluate(line, { frame, expression: true });
+    if (!result.ok && result.kind === "compile")
+      result = await running.debugger.evaluate(line, { frame, expression: false });
+    if (over()) return;
+    if (!result.ok) {
+      cb.print({
+        kind: "error",
+        text: `${result.kind === "compile" ? "Compile" : "Runtime"} error: ${result.message}`,
+      });
+      return;
+    }
+    if (result.value.type !== "Null") cb.print({ kind: "result", text: result.value.value });
+  }
+
+  function watch(expressions: readonly string[], frame = 0): Promise<readonly string[]> {
+    const stopped = pause ? vm?.debugger : undefined;
+    if (stopped) {
+      return (async () => {
+        const values: string[] = [];
+        for (const expr of expressions) {
+          const r = await stopped.evaluate(expr, { frame }).catch(() => null);
+          values.push(!r ? "" : r.ok ? r.value.value : `<${r.message}>`);
+        }
+        return values;
+      })();
+    }
     return new Promise((resolve) => {
       if (state !== "running" || !expressions.length) {
         resolve(expressions.map(() => ""));
@@ -1369,7 +1492,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
           captured = [];
           // A Fiber keeps a failing expression from aborting the others.
           const src = `Fiber.new {\n  Host.callJSON("wrench.watch", (${expr}).toString)\n}.try()`;
-          const { rc } = await interpret(src, true);
+          const { rc } = await interpret(src, true, false);
           values.push(rc === 0 && captured.length ? captured[0]! : "<error>");
           captured = null;
         }
@@ -1387,6 +1510,16 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
   function applyCode(): Promise<ApplyResult> {
     if (state === "ended") return Promise.resolve({ status: "not-running" });
     if (applying) return applying;
+    // Break mode: the queue waits behind the stopped handler, so the swap
+    // runs now, on the stopped thread (WrenVM.hotSwap goes through the
+    // debugger). The stopped call finishes its old body.
+    if (pause) {
+      const now = applyNow().finally(() => {
+        if (applying === now) applying = null;
+      });
+      applying = now;
+      return now;
+    }
     if (runningHandler)
       cb.output({ kind: "info", text: `// Changes apply when ${runningHandler} returns` });
     const queued = new Promise<ApplyResult>((resolve) => {
@@ -1446,6 +1579,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
         return { status: "restart-required", reason: restartReason(result, f.form.name) };
       swapWindows.push({ unit: f.id, start, end: start + lineCount });
       nextSwapLine = start + lineCount + 1;
+      // The form's breakpoints now belong to the swapped class's lines.
+      pushBreakpoints();
       live.set(f.id, code);
       const next = handlerTable(f.doc, code);
       const changed =
@@ -1479,6 +1614,155 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
     }
     return applied ? { status: "applied" } : { status: "unchanged" };
   }
+
+  // ── Debugger (F18) ─────────────────────────────────────────────────────
+  // Stops arrive in the program's combined numbering; `place` maps them to a
+  // file. Breakpoints go the other way: a form swapped by Edit and Continue
+  // runs from its latest swapped class's lines.
+  let pause: RunPause | null = null;
+  let breakpointsByUnit: ReadonlyMap<string, readonly number[]> = new Map();
+  /** Run To Cursor's one-shot breakpoint (a combined line). */
+  let cursorStop: number | null = null;
+  /** The error sheet already asked about the error now unwinding. */
+  let errorAsked = false;
+
+  /** A file's line as a line of the running program. */
+  function combinedLine(unit: string, line: number): number | null {
+    for (let i = swapWindows.length - 1; i >= 0; i--) {
+      const w = swapWindows[i]!;
+      if (w.unit === unit) return line >= 1 && line <= w.end - w.start ? w.start + line - 1 : null;
+    }
+    const u = units.find((candidate) => candidate.id === unit);
+    return u && line >= 1 && line <= u.lineCount ? u.startLine + line - 1 : null;
+  }
+
+  function pushBreakpoints(): void {
+    const lines = new Set<number>();
+    for (const [unit, list] of breakpointsByUnit)
+      for (const line of list) {
+        const at = combinedLine(unit, line);
+        if (at !== null) lines.add(at);
+      }
+    if (cursorStop !== null) lines.add(cursorStop);
+    vm?.debugger?.setBreakpoints([...lines]);
+  }
+
+  function toRunPause(p: WrenDebugPause): RunPause {
+    const frames = p.frames.map((f, index): RunFrame => {
+      const at = f.library ? null : place(f.line);
+      return {
+        index,
+        function: f.function,
+        unit: at?.unit ?? null,
+        line: at?.line ?? f.line,
+        library: f.library,
+        variables: f.variables,
+      };
+    });
+    const at = place(p.line);
+    return {
+      reason: p.reason,
+      ...(p.message !== undefined ? { message: p.message } : {}),
+      unit: at?.unit ?? null,
+      line: at?.line ?? p.line,
+      frames,
+      globals: p.globals,
+    };
+  }
+
+  /** "Button1_Click() in Form1", for the error sheet. */
+  function whereStopped(p: RunPause): string {
+    const frame = p.frames.find((f) => !f.library);
+    if (!frame) return "the program";
+    const name = frame.unit ? unitName(frame.unit) : "";
+    return `${name ? `${name}.` : ""}${frame.function.replace(/\(.*\)$/, "")}`;
+  }
+
+  async function onPause(raw: WrenDebugPause): Promise<void> {
+    if (over()) return;
+    if (cursorStop !== null) {
+      cursorStop = null;
+      pushBreakpoints();
+    }
+    const next = toRunPause(raw);
+    // A runtime error: VB6's sheet, while the program waits at the line.
+    // Debug is break mode there; Continue lets the error end the handler;
+    // End ends the program. (A stop that moved while already in break mode —
+    // Set Next Statement — is not a new error.)
+    if (next.reason === "error" && !pause) {
+      const loc = next.unit ? ` at line ${next.line} of ${unitName(next.unit)}` : "";
+      const choice = await customDialog({
+        title: `${captionFor()} — Run-time error`,
+        body: new Label(`${next.message ?? "Error"}\n\nIn ${whereStopped(next)}${loc}.`)
+          .preWrap()
+          .maxW(420),
+        okLabel: "End",
+        cancel: false,
+        extraButtons: [
+          { label: "Debug", value: "debug" },
+          { label: "Continue", value: "continue" },
+        ],
+        parent: dialogParent(),
+      });
+      if (over()) return;
+      errorAsked = true;
+      if (choice === true) {
+        end();
+        return;
+      }
+      if (choice !== "debug") {
+        vm?.debugger?.resume("continue");
+        return;
+      }
+    }
+    pause = next;
+    cb.paused?.(next);
+  }
+
+  const debug: RunDebug = {
+    setBreakpoints(byUnit) {
+      breakpointsByUnit = byUnit;
+      pushBreakpoints();
+    },
+    resume(action) {
+      if (!pause || over()) return;
+      pause = null;
+      cb.paused?.(null);
+      vm?.debugger?.resume(action);
+    },
+    breakNow() {
+      if (state !== "running" || !vm?.debugger || busy === 0) return false;
+      vm.debugger.pause();
+      return true;
+    },
+    runToCursor(unit, line) {
+      const at = combinedLine(unit, line);
+      if (at === null || over()) return false;
+      cursorStop = at;
+      pushBreakpoints();
+      debug.resume("continue");
+      return true;
+    },
+    async setNextStatement(unit, line) {
+      const at = combinedLine(unit, line);
+      if (!pause || !vm?.debugger || at === null) return "not-stopped";
+      const wasError = pause.reason === "error";
+      const result = await vm.debugger.setNextStatement(at);
+      // Moving the frame discarded the error: nothing unwinds to report.
+      if (result === "moved" && wasError) errorAsked = false;
+      return result;
+    },
+    async evaluate(source, frame, expression = true) {
+      if (!pause || !vm?.debugger)
+        return { ok: false, kind: "runtime", message: "The program is not stopped." };
+      return vm.debugger.evaluate(source, { frame, expression });
+    },
+    async children(ref) {
+      if (!pause || !vm?.debugger) return [];
+      return vm.debugger.children(ref);
+    },
+    paused: () => pause,
+  };
 
   // ── Start ───────────────────────────────────────────────────────────────
   /** A compile problem found before the VM runs: report, mark, end. */
@@ -1542,6 +1826,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
         onError: (type, module, line, message) => {
           records.push({ type, module, line, message });
         },
+        debug: { stopOnErrors: true, onPause: (p) => void onPause(p) },
         // A handler stuck in a loop gets "Not Responding: End / Wait" on the
         // run window; End aborts that handler and the form keeps running.
         watchdog: notRespondingSheet({
@@ -1555,6 +1840,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
         return;
       }
       vm = created;
+      pushBreakpoints();
     } catch (error) {
       cb.output({ kind: "error", text: `Could not start the Wren VM: ${String(error)}` });
       end();
@@ -1632,5 +1918,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
     ended,
     applyCode,
     appliedCode: () => live,
+    debug,
   };
 }

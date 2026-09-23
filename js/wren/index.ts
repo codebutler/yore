@@ -29,6 +29,7 @@ export type {
   WrenEvaluation,
   WrenHotSwapResult,
   WrenSetLineResult,
+  WrenStopReason,
   WrenValueRef,
   WrenReplaceFailure,
   WrenVM,

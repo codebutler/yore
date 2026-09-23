@@ -119,6 +119,7 @@ export const ICON_ASSETS = {
   "arrow-up": "img/icons/pixelarticons/arrow-up.svg",
   file: "img/icons/pixelarticons/file.svg",
   app: "img/icons/pixelarticons/app-windows.svg",
+  "window-frame": "img/icons/pixelarticons/window-frame.svg",
   frame: "img/icons/pixelarticons/frame.svg",
   "file-text": "img/icons/pixelarticons/file-text.svg",
   eye: "img/icons/pixelarticons/eye.svg",

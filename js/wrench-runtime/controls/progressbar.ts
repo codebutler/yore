@@ -2,41 +2,41 @@
 // toolkit `Progress` (chunky, the OS's own look).
 
 import { Progress, foregroundColor, transparentColor } from "../../../sdk/gui/toolkit.ts";
+import { defineClass } from "../../wren/bindings/define.ts";
+import { MOUSE_EVENTS, VisualControl, made, numProp, wrenchEvent } from "../model/control.ts";
+import { Event } from "../model/events.ts";
 import { appearance } from "./appearance.ts";
 import { controlInstance, dimmed } from "./instance.ts";
-import {
-  COMMON_PROPS,
-  MOUSE_EVENTS,
-  commonDefaults,
-  numberSpec,
-  type ControlType,
-} from "./types.ts";
+import { control } from "./types.ts";
 
-export const progressbar: ControlType = {
+export const ProgressBar = defineClass("ProgressBar", {
+  description: "A bar that shows how far along something is, between Min and Max.",
+  extends: VisualControl,
+  constructors: { new: made("progressbar", "ProgressBar") },
+  props: {
+    value: numProp("Value", "How far along the bar is, between Min and Max.", 50),
+    min: numProp("Min", "The value of an empty bar.", 0),
+    max: numProp("Max", "The value of a full bar.", 100),
+  },
+  events: {
+    Click: wrenchEvent(Event, "The user clicked the bar."),
+    ...MOUSE_EVENTS,
+  },
+});
+
+export const progressbar = control(ProgressBar, {
   type: "progressbar",
-  label: "ProgressBar",
   icon: "wrench-progressbar",
   namePrefix: "Progress",
   defaultSize: { width: 150, height: 20 },
   minSize: { width: 20, height: 8 },
-  props: [
-    ...COMMON_PROPS,
-    numberSpec("value", "Value", "How far along the bar is, between Min and Max."),
-    numberSpec("min", "Min", "The value of an empty bar."),
-    numberSpec("max", "Max", "The value of a full bar."),
-  ],
-  events: [
-    { name: "Click", params: [], description: "The user clicked the bar." },
-    ...MOUSE_EVENTS,
-  ],
-  defaultProps: (name) => ({ ...commonDefaults(name), value: 50, min: 0, max: 100 }),
   build: (_mode, props) => {
     const widget = new Progress(0, 1).chunky().fill().m(0);
     const look = appearance(widget, {
       foreground: foregroundColor(),
       background: transparentColor(),
     });
-    return controlInstance(
+    return controlInstance<typeof ProgressBar>(
       widget,
       props,
       (values) => {
@@ -49,4 +49,4 @@ export const progressbar: ControlType = {
       (fire) => void widget.onClick(() => fire("Click")),
     );
   },
-};
+});

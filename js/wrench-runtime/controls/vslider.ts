@@ -4,43 +4,34 @@
 // decisions). Arrow keys mean what they mean on HSlider: Up/Right increase.
 
 import { Slider, transparentColor, foregroundColor } from "../../../sdk/gui/toolkit.ts";
+import { defineClass } from "../../wren/bindings/define.ts";
+import { VisualControl, made } from "../model/control.ts";
 import { appearance } from "./appearance.ts";
-import { SLIDER_PROPS, wireSliderEvents } from "./hslider.ts";
+import { SLIDER, wireSliderEvents } from "./hslider.ts";
 import { controlInstance } from "./instance.ts";
-import { COMMON_PROPS, INPUT_EVENTS, commonDefaults, type ControlType } from "./types.ts";
+import { control } from "./types.ts";
 
-export const vslider: ControlType = {
+export const VSlider = defineClass("VSlider", {
+  description:
+    "A vertical slider (Min at the bottom) the user drags to a value between Min and Max.",
+  extends: VisualControl,
+  constructors: { new: made("vslider", "VSlider") },
+  ...SLIDER,
+});
+
+export const vslider = control(VSlider, {
   type: "vslider",
-  label: "VSlider",
   icon: "wrench-vslider",
   namePrefix: "VSlider",
   defaultSize: { width: 20, height: 120 },
   minSize: { width: 14, height: 30 },
-  props: [...COMMON_PROPS, ...SLIDER_PROPS],
-  events: [
-    {
-      name: "Change",
-      params: [],
-      description: "The user settled on a value (a drag released, a key pressed).",
-    },
-    { name: "Scroll", params: [], description: "The thumb is being dragged." },
-    ...INPUT_EVENTS,
-  ],
-  defaultProps: (name) => ({
-    ...commonDefaults(name),
-    value: 0,
-    min: 0,
-    max: 100,
-    smallChange: 1,
-    largeChange: 10,
-  }),
   build: (_mode, props) => {
     const widget = new Slider(0, 0, 100, 1).vertical().fill().minH(0).m(0);
     const look = appearance(widget, {
       foreground: foregroundColor(),
       background: transparentColor(),
     });
-    return controlInstance(
+    return controlInstance<typeof VSlider>(
       widget,
       props,
       (values) => {
@@ -56,4 +47,4 @@ export const vslider: ControlType = {
       (fire) => wireSliderEvents(widget, fire),
     );
   },
-};
+});

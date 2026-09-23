@@ -13,15 +13,19 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import { appearance } from "./appearance.ts";
 import { dirRows, fileRows, normalizePath, type DirRow, type FileEntry } from "./files-model.ts";
-import { controlInstance, dimmed } from "./instance.ts";
+import { defineClass, method, prop } from "../../wren/bindings/define.ts";
+import { t } from "../../wren/bindings/types.ts";
 import {
-  COMMON_PROPS,
   INPUT_EVENTS,
-  commonDefaults,
-  type ControlType,
-  type PropSpec,
-  type PropValue,
-} from "./types.ts";
+  VisualControl,
+  made,
+  pathProp,
+  textProp,
+  wrenchEvent,
+} from "../model/control.ts";
+import { Event } from "../model/events.ts";
+import { controlInstance, dimmed } from "./instance.ts";
+import { control, type PropValue } from "./types.ts";
 
 async function listing(path: string): Promise<FileEntry[]> {
   try {
@@ -34,48 +38,51 @@ async function listing(path: string): Promise<FileEntry[]> {
   }
 }
 
-const pathSpec = (description: string): PropSpec => ({
-  key: "path",
-  label: "Path",
-  kind: "text",
-  description,
+export const FileList = defineClass("FileList", {
+  description: "The files in a folder, matching a pattern, for the user to pick from.",
+  extends: VisualControl,
+  constructors: { new: made("filelist", "FileList") },
+  props: {
+    path: pathProp(
+      "Path",
+      "The folder whose files are listed, e.g. /Home/Documents.",
+      "/Home/Documents",
+      "text",
+    ),
+    pattern: textProp(
+      "Pattern",
+      "Which files to list: wildcards separated by ; (*.txt;*.md). *.* lists all.",
+      { default: "*.*" },
+    ),
+    items: prop(t.list(t.string), "The names of the files listed, as a List.", {
+      readOnly: true,
+    }),
+    selectedIndex: prop(
+      t.optional(t.int),
+      "Which file is selected, counting from 0; null when none is. Setting it (null clears it) raises no Click.",
+    ),
+    selected: prop(
+      t.optional(t.text),
+      "The selected file's name, or null. Setting it selects that file (it must be listed); null clears.",
+    ),
+  },
+  methods: {
+    reload: method({}, t.void, "Reads the folder again (files added or removed since show up)."),
+  },
+  events: {
+    Click: wrenchEvent(Event, "The user selected a file."),
+    DblClick: wrenchEvent(Event, "The user double-clicked a file."),
+    ...INPUT_EVENTS,
+  },
 });
 
-export const filelist: ControlType = {
+export const filelist = control(FileList, {
   type: "filelist",
-  label: "FileList",
   icon: "wrench-filelist",
   namePrefix: "File",
   defaultSize: { width: 160, height: 120 },
   minSize: { width: 30, height: 30 },
-  props: [
-    ...COMMON_PROPS,
-    pathSpec("The folder whose files are listed, e.g. /Home/Documents."),
-    {
-      key: "pattern",
-      label: "Pattern",
-      kind: "text",
-      description: "Which files to list: wildcards separated by ; (*.txt;*.md). *.* lists all.",
-    },
-  ],
-  events: [
-    { name: "Click", params: [], description: "The user selected a file." },
-    { name: "DblClick", params: [], description: "The user double-clicked a file." },
-    ...INPUT_EVENTS,
-  ],
   list: "files",
-  methods: [
-    {
-      name: "reload",
-      params: [],
-      description: "Reads the folder again (files added or removed since show up).",
-    },
-  ],
-  defaultProps: (name) => ({
-    ...commonDefaults(name),
-    path: "/Home/Documents",
-    pattern: "*.*",
-  }),
   build: (mode, props) => {
     const items = signal<readonly SelectListItem[]>([]);
     const current = signal<string | null>(null);
@@ -119,7 +126,7 @@ export const filelist: ControlType = {
         select();
       });
     };
-    return controlInstance(
+    return controlInstance<typeof FileList>(
       widget,
       props,
       (values) => {
@@ -132,55 +139,69 @@ export const filelist: ControlType = {
         if (mode === "run") widget.inert(values.enabled === false);
         look(values);
       },
-      (emit, record) => {
-        fire = (event, changes) => emit(event, [], changes);
-        write = record;
+      (emit, store) => {
+        fire = emit;
+        write = store.write;
+        // The files are the folder's: code reads them and the selection.
+        const index = () => {
+          const at = store.get("selectedIndex");
+          return typeof at === "number" ? at : null;
+        };
+        const choose = (at: number | null, what: string, given: unknown) => {
+          if (at !== null && !(Number.isInteger(at) && at >= 0 && at < rows.length))
+            throw new Error(`${what}: ${String(given)} is not a listed file.`);
+          current.set(at === null ? null : String(at));
+          store.write({ selectedIndex: at });
+        };
         return {
-          call: (name, args, values) => {
-            if (name === "reload") {
-              shown = "";
-              load(String(values.path ?? "/"), String(values.pattern ?? "*.*"));
-              return {};
-            }
-            // The files are the folder's: code reads them and the selection.
-            const index = typeof values.selectedIndex === "number" ? values.selectedIndex : null;
-            if (name === "items.all") return { result: [...rows] };
-            if (name === "selectedIndex") return { result: index };
-            if (name === "selected") return { result: index === null ? null : rows[index]! };
-            if (name === "selectedIndex=" || name === "selected=") {
-              const at =
-                args[0] === null
-                  ? null
-                  : name === "selected="
-                    ? rows.indexOf(String(args[0]))
-                    : Number(args[0]);
-              if (at !== null && !(Number.isInteger(at) && at >= 0 && at < rows.length))
-                throw new Error(`${name.slice(0, -1)}: ${String(args[0])} is not a listed file.`);
-              current.set(at === null ? null : String(at));
-              return { changes: { selectedIndex: at } };
-            }
-            throw new Error(`FileList has no ${name}.`);
+          members: {
+            props: {
+              items: { get: () => [...rows] },
+              selectedIndex: {
+                get: index,
+                set: (at) => choose(at, "selectedIndex", at),
+              },
+              selected: {
+                get: () => {
+                  const at = index();
+                  return at === null ? null : rows[at]!;
+                },
+                set: (name) => choose(name === null ? null : rows.indexOf(name), "selected", name),
+              },
+            },
+            methods: {
+              reload: () => {
+                shown = "";
+                load(String(store.get("path") ?? "/"), String(store.get("pattern") ?? "*.*"));
+              },
+            },
           },
         };
       },
     );
   },
-};
+});
 
-export const dirlist: ControlType = {
+export const DirList = defineClass("DirList", {
+  description: "The folders from the root down to Path, for the user to open.",
+  extends: VisualControl,
+  constructors: { new: made("dirlist", "DirList") },
+  props: {
+    path: pathProp("Path", "The open folder. Double-clicking a folder opens it.", "/Home", "text"),
+  },
+  events: {
+    Change: wrenchEvent(Event, "Path changed (a folder was opened)."),
+    Click: wrenchEvent(Event, "The user selected a folder."),
+    ...INPUT_EVENTS,
+  },
+});
+
+export const dirlist = control(DirList, {
   type: "dirlist",
-  label: "DirList",
   icon: "wrench-dirlist",
   namePrefix: "Dir",
   defaultSize: { width: 160, height: 120 },
   minSize: { width: 30, height: 30 },
-  props: [...COMMON_PROPS, pathSpec("The open folder. Double-clicking a folder opens it.")],
-  events: [
-    { name: "Change", params: [], description: "Path changed (a folder was opened)." },
-    { name: "Click", params: [], description: "The user selected a folder." },
-    ...INPUT_EVENTS,
-  ],
-  defaultProps: (name) => ({ ...commonDefaults(name), path: "/Home" }),
   build: (mode, props) => {
     const items = signal<readonly SelectListItem[]>([]);
     const current = signal<string | null>(null);
@@ -225,7 +246,7 @@ export const dirlist: ControlType = {
       .boxBorder()
       .border(foregroundColor(0.35));
     const look = appearance(widget, { foreground: foregroundColor(), background: inputColor() });
-    return controlInstance(
+    return controlInstance<typeof DirList>(
       widget,
       props,
       (values) => {
@@ -236,17 +257,8 @@ export const dirlist: ControlType = {
         look(values);
       },
       (emit) => {
-        fire = (event, changes) => emit(event, [], changes);
-        return {
-          call: (name) => {
-            if (name === "refresh") {
-              load(path);
-              return {};
-            }
-            throw new Error(`DirList has no method ${name}.`);
-          },
-        };
+        fire = emit;
       },
     );
   },
-};
+});

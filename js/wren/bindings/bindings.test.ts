@@ -7,7 +7,7 @@ import { describe, expect, test } from "bun:test";
 import { createVM } from "../index.ts";
 import { loadStdlibSource } from "../stdlib.ts";
 import { STDLIB_SERVICES } from "../stdlib/services.ts";
-import { WRENCH_BINDINGS } from "../../wrench-runtime/model/printer.ts";
+import { WRENCH_DESCRIPTORS } from "../../wrench-runtime/model/index.ts";
 import { lineCount } from "../source-lines.ts";
 import { buildCompletionScope } from "../../scripting/dictionary-model.ts";
 import { bindHost, defineService, method, stub, t } from "./index.ts";
@@ -18,7 +18,7 @@ import { bindingClass } from "./model.ts";
 import { bindingSignatures } from "./signatures.ts";
 
 /** Every descriptor that ships: the stdlib's, then Wrench's. */
-const REGISTERED = [...STDLIB_SERVICES, ...WRENCH_BINDINGS];
+const REGISTERED = [...STDLIB_SERVICES, ...WRENCH_DESCRIPTORS];
 
 describe("descriptor lint", () => {
   for (const desc of REGISTERED) {

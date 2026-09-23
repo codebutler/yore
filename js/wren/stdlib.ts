@@ -298,6 +298,8 @@ export function stdlibBindings(opts: { vmRef?: VmRefLike; hosts?: VMHosts } = {}
   const bindings = bindHost([...defaults.filter((b) => !replaced.has(b.desc.name)), ...own], {
     ...(vmRef ? { interpretLibrary: (src: string) => vmRef.interpretLibrary!(src) } : {}),
     ...(opts.hosts?.callbacks ? { callbacks: opts.hosts.callbacks } : {}),
+    ...(opts.hosts?.classes ? { classes: opts.hosts.classes } : {}),
+    ...(opts.hosts?.instances ? { instances: opts.hosts.instances } : {}),
     onWarn: (e) => console.warn("[wren-bindings] callback failed:", e),
   });
   vmRef?.disposers.push(() => {

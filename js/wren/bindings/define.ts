@@ -396,7 +396,7 @@ export function defineClass<
 
 /** A class by name only, for a member of a class that takes or returns
  *  the class itself (`Menu.add(item)`): the wire needs only the name. Its
- *  host type is an untyped instance. */
+ *  host type is an instance with no members the compiler knows. */
 export function classRef(name: string): ClassDesc {
   return {
     kind: "class",
@@ -497,7 +497,7 @@ type PropImpl<D> =
     : never;
 
 /** The members of a record the host answers. */
-type HostKeys<M> = {
+export type HostKeys<M> = {
   [K in keyof M]: M[K] extends { readonly where: "host" } ? K : never;
 }[keyof M];
 
@@ -549,9 +549,13 @@ export type ClassImpl<C extends ClassDesc> = {
   readonly methods: MethodsImpl<AllMethods<C>>;
 } & ([keyof AllEvents<C>] extends [never]
   ? { readonly wire?: never }
-  : C extends { readonly listeners: "vm" }
-    ? { readonly wire?: never }
-    : { readonly wire: (fire: Fire<AllEvents<C>>) => void | (() => void) });
+  : // Only a class whose events the host delivers must be wired; an erased
+    // ClassDesc (either kind) may be.
+    [C["listeners"]] extends ["host"]
+    ? { readonly wire: (fire: Fire<AllEvents<C>>) => void | (() => void) }
+    : [C["listeners"]] extends ["vm"]
+      ? { readonly wire?: never }
+      : { readonly wire?: (fire: Fire<AllEvents<C>>) => void | (() => void) });
 
 const INSTANCE: unique symbol = Symbol("wren-binding-instance");
 

@@ -76,7 +76,3 @@ export const Printer = defineService("Printer", {
 export type PrintDocumentValue = ArgsOf<(typeof PrintDocument)["allFields"]>;
 /** Printer.print's options as the host receives them. */
 export type PrintOptionsValue = HostOf<typeof PRINT_OPTIONS>;
-
-/** Wrench's own bindings (the prelude appends their Wren; runtime.ts and
- *  test-run.ts implement them). */
-export const WRENCH_BINDINGS = [PrintDocument, Printer] as const;

@@ -1,4 +1,4 @@
-// First executed tests for the Wren stdlib (js/wren/stdlib/*.wren). These
+// First executed tests for the Wren stdlib (js/wren/stdlib/). These
 // boot the REAL bootstrap — hostSource + json.wren + ensure.wren + the rest,
 // plus the synthesized per-app classes — and override only the host methods
 // a given test exercises. createVM merges `methods` over stdlibMethods(), so
@@ -9,6 +9,9 @@
 
 import { describe, test, expect } from "bun:test";
 import { createTestVM as createVMForTest } from "./test-vm.ts";
+import { implement } from "./bindings/define.ts";
+import { bindHost } from "./bindings/dispatch.ts";
+import { Clipboard } from "./stdlib/clipboard.ts";
 
 describe.each(["main", "worker"] as const)("%s backend", (thread) => {
   const createTestVM = (opts: Parameters<typeof createVMForTest>[0] = {}) =>
@@ -189,7 +192,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
       { type: 2, module: "stdlib", line: 583, message: "argumentError(_)" },
       { type: 2, module: "stdlib", line: 610, message: "type(_,_,_)" },
       { type: 2, module: "stdlib", line: 587, message: "num(_,_)" },
-      { type: 2, module: "stdlib", line: 759, message: "sleep(_)" },
+      { type: 2, module: "stdlib", line: 684, message: "sleep(_)" },
       { type: 2, module: "main", line: 1, message: "(script)" },
     ]);
     vm.dispose();
@@ -199,13 +202,14 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     let board = "copied";
     const vm = await createTestVM({
       stdlib: true,
-      methods: {
-        "clipboard.read": () => JSON.stringify(board),
-        "clipboard.write": (json) => {
-          board = JSON.parse(json);
-          return JSON.stringify(null);
-        },
-      },
+      ...bindHost([
+        implement(Clipboard, {
+          read: () => board,
+          write: ({ text }) => {
+            board = text;
+          },
+        }),
+      ]),
     });
     await vm.interpret('System.print(Clipboard.read())\nClipboard.write("pasted")\n');
     expect(vm.output()).toBe("copied\n");

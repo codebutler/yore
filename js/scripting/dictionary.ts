@@ -43,7 +43,22 @@ const _PRIMITIVE_TYPES = new Set(["string", "int", "num", "bool", "list", "recor
 
 // A normalized arg/return type spec (`type` may be absent on malformed
 // manifest input — typeMatches falls through to its default: reject).
-export type TypeSpec = { type?: string; optional?: boolean; default?: unknown };
+// Manifests use the primitive words; the Wren binding descriptors
+// (js/wren/bindings/types.ts) extend the same shape with the richer kinds
+// below, so one validator serves both.
+export type TypeSpec = {
+  type?: string;
+  optional?: boolean;
+  default?: unknown;
+  /** `list`: the element type. */
+  of?: TypeSpec;
+  /** `record`/`value`: the declared fields (absent = any record). */
+  fields?: Readonly<Record<string, TypeSpec>>;
+  /** `enum`: the allowed strings. */
+  options?: readonly string[];
+  /** `oneOf`: the alternatives. */
+  anyOf?: readonly TypeSpec[];
+};
 type RawSpec = string | TypeSpec;
 
 // The shapes manifests declare (loose: manifest verb/event blocks are
@@ -164,11 +179,29 @@ export function listEventTopics(apps: AppsMap) {
 
 // ── Validation ──────────────────────────────────────────────────────────
 
-function typeMatches(spec: TypeSpec, value: unknown) {
+function typeMatches(spec: TypeSpec, value: unknown): boolean {
   if (value == null) return !!spec.optional || spec.type === "any";
   switch (spec.type) {
     case "string":
+    case "path":
+    case "color":
       return typeof value === "string";
+    case "bytes":
+      return typeof value === "string" || value instanceof Uint8Array;
+    case "enum":
+      return typeof value === "string" && (spec.options ?? []).includes(value);
+    case "oneOf":
+      return (spec.anyOf ?? []).some((alt) => typeMatches(alt, value));
+    // A handle crosses the wire as {"__ref": [className, id]}.
+    case "handle": {
+      const ref = (value as { __ref?: unknown }).__ref;
+      return Array.isArray(ref) && ref.length === 2 && ref.every((p) => typeof p === "string");
+    }
+    // A callback crosses as the VM-side Callbacks_ id.
+    case "fn":
+      return Number.isInteger(value);
+    case "value":
+      return fieldsMatch(spec, value);
     case "int":
       return Number.isInteger(value);
     case "num":
@@ -176,9 +209,9 @@ function typeMatches(spec: TypeSpec, value: unknown) {
     case "bool":
       return typeof value === "boolean";
     case "list":
-      return Array.isArray(value);
+      return Array.isArray(value) && (!spec.of || value.every((v) => typeMatches(spec.of!, v)));
     case "record":
-      return typeof value === "object" && !Array.isArray(value);
+      return fieldsMatch(spec, value);
     case "any":
       return true;
     case "void":
@@ -186,6 +219,15 @@ function typeMatches(spec: TypeSpec, value: unknown) {
     default:
       return false;
   }
+}
+
+// A record: any object when no fields are declared, else every declared field
+// present-or-optional and matching (undeclared extra keys are allowed).
+function fieldsMatch(spec: TypeSpec, value: unknown): boolean {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  if (!spec.fields) return true;
+  const rec = value as Record<string, unknown>;
+  return Object.entries(spec.fields).every(([k, f]) => typeMatches(f, rec[k]));
 }
 
 /**

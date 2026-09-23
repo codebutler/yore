@@ -8,10 +8,10 @@
 //   JSON           — pure-Wren parser + stringifier (brandly/wren-json, MIT)
 //   Ensure         — argument validators (wren-console, MIT)
 //   Runtime        — version + capability metadata
-//   VFS            — read/write (text) + readBlob/writeBin (binary, via
-//                    Host.callBin) /list/stat/mkdir/moveToTrash
+//   VFS, Clipboard — generated from binding descriptors (stdlib/vfs.ts,
+//                    stdlib/clipboard.ts; implementations in *.host.ts). See
+//                    js/wren/bindings/ and docs/wren/SIGNATURES.md.
 //   Dialog         — alert/confirm/prompt, suspends the fiber
-//   Clipboard      — read/write
 //   Time           — now (epoch ms), sleep (suspends the fiber)
 //   App            — list/launch/activate/quit/show/hide/windows + tell —
 //                    cross-app automation. See docs/cross-app-scripting.md.
@@ -26,8 +26,9 @@
 // JSON.parse(arg), does its work, returns JSON.stringify(result). The
 // existing raw-string Host.call path is untouched.
 //
-// The Wren sources are static files under stdlib/, fetched once on first
-// VM creation and cached. There's no module loader on the C side, so all
+// The hand-written Wren sources are static files under stdlib/, fetched once
+// on first VM creation and cached; the generated classes are emitted from
+// their descriptors and appended. There's no module loader on the C side, so all
 // stdlib classes are interpreted into the VM's "main" module before the
 // caller's source runs — concretely that means stdlib class names
 // (Host, JSON, Ensure, Runtime, VFS, Dialog, Clipboard, Time, App, Bus,
@@ -35,7 +36,6 @@
 // script that opts in.
 
 import { hostSource } from "./host-source.ts";
-import { stat, readBlob, write, list, mkdir, moveToTrash } from "../vfs/index.ts";
 import { alertDialog, confirmDialog, promptDialog } from "../dialog.ts";
 import * as registry from "../app-registry.ts";
 import { activateWindow } from "../window-manager/index.ts";
@@ -49,8 +49,12 @@ import { PUBLIC_TOPICS, isPublicTopic, isEmittableByScript } from "../scripting/
 import { getVerbDecl, validateArgs, synthesizeAppClasses } from "../scripting/dictionary.ts";
 import { safeJsonable } from "../scripting/safe-jsonable.ts";
 import { createScriptPermissionGate } from "../scripting/permissions.ts";
-import { readClipboardText, writeClipboardText } from "../../sdk/platform/clipboard.ts";
 import { STDLIB_FILES } from "./stdlib-files.ts";
+import { bindHost, type HostBindings } from "./bindings/dispatch.ts";
+import { bindingRuntimeSource, debugDump, emitWren } from "./bindings/emit-wren.ts";
+import { STDLIB_SERVICES } from "./stdlib/services.ts";
+import { vfsHost } from "./stdlib/vfs.host.ts";
+import { clipboardHost } from "./stdlib/clipboard.host.ts";
 
 // Glue between the JS app-dispatcher and the host-call envelope. Each
 // "app.*" method JSON-decodes its arg, runs the dispatch, and JSON-encodes
@@ -136,6 +140,16 @@ function appMethods() {
 
 let cachedSource: string | null = null;
 
+/** `localStorage["yore.wren.bindingsDebug"]="1"` dumps the generated binding
+ *  source, numbered, when the stdlib is first assembled. */
+function bindingsDebug(): boolean {
+  try {
+    return globalThis.localStorage?.getItem("yore.wren.bindingsDebug") === "1";
+  } catch {
+    return false;
+  }
+}
+
 export async function loadStdlibSource() {
   if (cachedSource) return cachedSource;
   const base = new URL("./stdlib/", import.meta.url);
@@ -147,6 +161,11 @@ export async function loadStdlibSource() {
       }),
     ),
   );
+  // The descriptor-generated services (VFS, Clipboard) and the binding
+  // runtime they call back through.
+  const generated = bindingRuntimeSource() + emitWren(STDLIB_SERVICES);
+  if (bindingsDebug()) console.debug(`[wren-bindings]\n${debugDump(generated)}`);
+  parts.push(generated);
   // Append synthesized per-app classes — one class per manifest with a
   // `verbs:` block. Boot-time collision detection lives inside
   // synthesizeAppClasses (loud failure beats silent stomp, decision §16.4).
@@ -231,10 +250,9 @@ function busMethods(
   };
 }
 
-// Each method receives a string (the JSON-encoded arg from Host.callJSON)
-// and returns a string (the JSON-encoded result Wren will parse). VFS.read
-// goes through readBlob().text() — text records only; binary records ride
-// the callBin path (stdlibBinMethods below) as raw bytes.
+// The hand-written host methods. Each receives a string (the JSON-encoded arg
+// from Host.callJSON) and returns a string (the JSON-encoded result Wren will
+// parse). The generated services' methods come from `stdlibBindings`.
 //
 // `opts.vmRef` is required for the Bus namespace (subscriptions need a
 // per-VM cleanup hook on dispose); appMethods doesn't need it.
@@ -242,44 +260,6 @@ export function stdlibMethods(opts: { vmRef?: VmRefLike } = {}) {
   return {
     ...appMethods(),
     ...busMethods(opts.vmRef),
-
-    "vfs.read": async (json: string) => {
-      const path = JSON.parse(json);
-      const blob = await readBlob(path);
-      return JSON.stringify(await blob.text());
-    },
-    "vfs.write": async (json: string) => {
-      const { path, body } = JSON.parse(json);
-      const entry = await write(path, { type: "txt", creator: "script", body });
-      return JSON.stringify({ path: entry.path, id: entry.id });
-    },
-    "vfs.list": async (json: string) => {
-      const path = JSON.parse(json);
-      const entries = await list(path);
-      return JSON.stringify(
-        entries.map((e) => ({ path: e.path, name: e.name, type: e.type, id: e.id })),
-      );
-    },
-    "vfs.stat": async (json: string) => {
-      const path = JSON.parse(json);
-      const s = await stat(path).catch(() => null);
-      return JSON.stringify(s ? { path: s.path, type: s.type, id: s.id } : null);
-    },
-    "vfs.exists": async (json: string) => {
-      const path = JSON.parse(json);
-      const s = await stat(path).catch(() => null);
-      return JSON.stringify(!!s);
-    },
-    "vfs.mkdir": async (json: string) => {
-      const path = JSON.parse(json);
-      await (mkdir as unknown as (path: string) => Promise<unknown>)(path);
-      return JSON.stringify(null);
-    },
-    "vfs.moveToTrash": async (json: string) => {
-      const path = JSON.parse(json);
-      await moveToTrash(path);
-      return JSON.stringify(null);
-    },
 
     // Script dialogs stay centered screen modals: a Wren script runs from a
     // droplet, the scripting subsystem or an editor's Run, and the stdlib has
@@ -303,17 +283,6 @@ export function stdlibMethods(opts: { vmRef?: VmRefLike } = {}) {
       return JSON.stringify(r);
     },
 
-    "clipboard.read": async () => {
-      const text = await readClipboardText();
-      if (text === null) throw new Error("Clipboard read failed");
-      return JSON.stringify(text);
-    },
-    "clipboard.write": async (json: string) => {
-      const text = JSON.parse(json);
-      if (!(await writeClipboardText(String(text)))) throw new Error("Clipboard write failed");
-      return JSON.stringify(null);
-    },
-
     "time.now": async () => JSON.stringify(Date.now()),
     "time.sleep": async (json: string) => {
       const ms = JSON.parse(json);
@@ -323,54 +292,15 @@ export function stdlibMethods(opts: { vmRef?: VmRefLike } = {}) {
   };
 }
 
-const MIME_BY_EXT: Record<string, string> = {
-  png: "image/png",
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  gif: "image/gif",
-  webp: "image/webp",
-  svg: "image/svg+xml",
-  mid: "audio/midi",
-  midi: "audio/midi",
-  mp3: "audio/mpeg",
-  wav: "audio/wav",
-  ogg: "audio/ogg",
-  mp4: "video/mp4",
-  webm: "video/webm",
-  pdf: "application/pdf",
-};
-
-function mimeForPath(path: string) {
-  const ext = /\.([a-z0-9]+)$/i.exec(path)?.[1]?.toLowerCase();
-  return (ext && MIME_BY_EXT[ext]) || "application/octet-stream";
-}
-
-// Binary host methods — the Host.callBin side of the bridge. Each receives
-// the arg as a Uint8Array and returns Uint8Array | string | null (strings
-// are UTF-8 encoded by the bridge). See js/wren/stdlib/vfs.wren for the
-// writeBin wire format (JSON path + "\n" + raw bytes).
-export function stdlibBinMethods() {
-  const td = new TextDecoder();
-  return {
-    "vfs.readBlob": async (bytes: Uint8Array) => {
-      const path = td.decode(bytes);
-      const blob = await readBlob(path);
-      return new Uint8Array(await blob.arrayBuffer());
-    },
-    "vfs.writeBin": async (bytes: Uint8Array) => {
-      const nl = bytes.indexOf(0x0a);
-      if (nl < 0) throw new Error("vfs.writeBin: malformed payload (no header separator)");
-      const path = JSON.parse(td.decode(bytes.subarray(0, nl)));
-      const body = bytes.slice(nl + 1);
-      const mime = mimeForPath(path);
-      const entry = await write(path, {
-        type: "file",
-        creator: "script",
-        blob: new Blob([body], { type: mime }),
-        mime,
-        size: body.byteLength,
-      });
-      return JSON.stringify({ path: entry.path, id: entry.id });
-    },
-  };
+/** The descriptor-generated services' host methods for one VM (JSON and
+ *  binary), from the same descriptors `loadStdlibSource` emits the Wren
+ *  classes from. Disposed with the VM. */
+export function stdlibBindings(opts: { vmRef?: VmRefLike } = {}): HostBindings {
+  const vmRef = opts.vmRef;
+  const bindings = bindHost([vfsHost, clipboardHost], {
+    ...(vmRef ? { interpretLibrary: (src: string) => vmRef.interpretLibrary!(src) } : {}),
+    onWarn: (e) => console.warn("[wren-bindings] callback failed:", e),
+  });
+  vmRef?.disposers.push(() => bindings.dispose());
+  return bindings;
 }

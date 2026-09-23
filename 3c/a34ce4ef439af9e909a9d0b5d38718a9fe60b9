@@ -1,0 +1,19 @@
+blog/2026-09-23-generating-wren-bindings.md
+  s_baf365b654ef76::t_a448d796034005 1-115
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "3ca34ce4ef439af9e909a9d0b5d38718a9fe60b9",
+  "prompts": {},
+  "sessions": {
+    "s_baf365b654ef76": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6af31262-40c2-412e-833c-31269ba9e9b6",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

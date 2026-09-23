@@ -609,9 +609,12 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       .onSurfaceResize(({ width, height, phase }) => {
         if (phase === "preview") {
           resizing.set({ width, height });
+          // Anchored controls follow the edges while the handle drags.
+          form.previewFormSize({ width, height });
           return;
         }
         resizing.set(null);
+        form.previewFormSize(null);
         if (phase === "commit") form.resizeForm(width, height);
       })
       .bg(fg(0.16));

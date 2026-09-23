@@ -74,6 +74,8 @@ export const ICON_ASSETS = {
   "wrench-line": "img/icons/yore/wrench-line.svg",
   "wrench-filelist": "img/icons/pixelarticons/files.svg",
   "wrench-dirlist": "img/icons/yore/wrench-dirlist.svg",
+  "wrench-row": "img/icons/yore/wrench-row.svg",
+  "wrench-column": "img/icons/yore/wrench-column.svg",
   "wrench-combobox": "img/icons/yore/wrench-combobox.svg",
   "wrench-progressbar": "img/icons/yore/wrench-progressbar.svg",
   "wrench-align-grid": "img/icons/yore/wrench-align-grid.svg",

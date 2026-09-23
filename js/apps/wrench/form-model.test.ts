@@ -35,6 +35,8 @@ import {
   parentOf,
   reparentControls,
   withDescendants,
+  isFlowed,
+  flowOfControl,
 } from "./form-model.ts";
 import { CONTROL_TYPES, controlType } from "./controls/registry.ts";
 
@@ -378,6 +380,8 @@ describe("F3 controls", () => {
       "File1",
       "Shape1",
       "Line1",
+      "Row1",
+      "Column1",
       "CommonDialog1",
     ]);
     for (const c of doc.controls) {
@@ -442,6 +446,8 @@ describe("presentation", () => {
       "filelist",
       "shape",
       "line",
+      "row",
+      "column",
       "commondialog",
     ]);
     // The default (double-click) event is VB6's for each control.
@@ -690,4 +696,45 @@ test("a RadioButton dropped into a set that has a choice lets go of its own", ()
   // Into a container with no choice yet, it keeps it.
   const alone = reparentControls(setProp(doc, "in", "value", false), ["out"], "g", -290, 40);
   expect(controlById(alone, "out")!.props.value).toBe(true);
+});
+
+describe("layout containers and anchors (F8)", () => {
+  test("resizing the form moves anchored controls, and the contents of anchored containers", () => {
+    let doc = addControl(blankForm(), "button", {
+      rect: { x: 380, y: 280, width: 90, height: 30 },
+      id: "ok",
+    }).doc;
+    doc = setProp(doc, "ok", "anchor", "bottom right");
+    doc = addControl(doc, "groupbox", {
+      rect: { x: 10, y: 10, width: 200, height: 100 },
+      id: "g",
+    }).doc;
+    doc = setProp(doc, "g", "anchor", "top left right");
+    doc = addControl(doc, "label", {
+      rect: { x: 150, y: 20, width: 40, height: 20 },
+      id: "l",
+      parent: "g",
+    }).doc;
+    doc = setProp(doc, "l", "anchor", "top right");
+    const wider = setFormProp(setFormProp(doc, "width", 580), "height", 420);
+    expect(controlById(wider, "ok")).toMatchObject({ x: 480, y: 380 });
+    expect(controlById(wider, "g")).toMatchObject({ x: 10, width: 300 });
+    expect(controlById(wider, "l")).toMatchObject({ x: 250, y: 20 });
+    // Resizing the GroupBox itself carries its anchored label too.
+    const narrower = resizeControl(wider, "g", { x: 10, y: 10, width: 250, height: 100 });
+    expect(controlById(narrower, "l")!.x).toBe(200);
+  });
+
+  test("a control in a Row is flowed; the Row's children do not anchor", () => {
+    let doc = addControl(blankForm(), "row", {
+      rect: { x: 0, y: 0, width: 300, height: 40 },
+      id: "r",
+    }).doc;
+    doc = addControl(doc, "button", { rect: { x: 0, y: 0 }, id: "b", parent: "r" }).doc;
+    expect(isFlowed(doc, "b")).toBe(true);
+    expect(isFlowed(doc, "r")).toBe(false);
+    expect(flowOfControl(controlById(doc, "r"))?.direction).toBe("row");
+    const wider = resizeControl(doc, "r", { x: 0, y: 0, width: 400, height: 40 });
+    expect(controlById(wider, "b")).toEqual(controlById(doc, "b"));
+  });
 });

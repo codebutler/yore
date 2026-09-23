@@ -21,6 +21,7 @@ import { commonDialog } from "./common-dialog.ts";
 import { picturebox } from "./picturebox.ts";
 import { shape, line } from "./shapes.ts";
 import { dirlist, filelist } from "./filelists.ts";
+import { column, row } from "./flowboxes.ts";
 import type { ControlType } from "./types.ts";
 
 export type {
@@ -56,6 +57,8 @@ export const CONTROL_TYPES: readonly ControlType[] = [
   filelist,
   shape,
   line,
+  row,
+  column,
   commonDialog,
 ];
 

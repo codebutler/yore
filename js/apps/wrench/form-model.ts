@@ -20,6 +20,7 @@
 
 import { controlType, CONTROL_TYPES } from "./controls/registry.ts";
 import { PRELUDE_CLASS_NAMES } from "./object-model.ts";
+import { anchoredRect, flowOf, parseAnchor, type FlowProps } from "./layout.ts";
 
 /** 2: frame fields (borderStyle, controlBox, minButton, maxButton). 1 is still
  *  read: it carried `resizable` instead, and an older Wrench would treat a
@@ -317,6 +318,39 @@ export function parentMap(controls: readonly ControlSpec[]): Map<string, string 
   return parent;
 }
 
+/** A Row's or Column's layout; null for any other control. */
+export function flowOfControl(control: ControlSpec | undefined): FlowProps | null {
+  const direction = control ? controlType(control.type).flow : undefined;
+  return control && direction ? flowOf(direction, control.props) : null;
+}
+
+/** Whether the control's container lays it out (a Row or Column), so its
+ *  Left/Top mean nothing and anchors do not apply. */
+export function isFlowed(doc: FormDoc, id: string): boolean {
+  const parent = parentOf(doc, id);
+  return parent !== null && flowOfControl(controlById(doc, parent)) !== null;
+}
+
+/** The container `parent` (null = the form) went from `was` to `now`: move
+ *  and size its anchored children to match, and — for each child container
+ *  whose size changed — its children too. Flowed children are the Row's or
+ *  Column's to lay out. */
+function reanchor(controls: ControlSpec[], parent: string | null, was: Size, now: Size): void {
+  if (was.width === now.width && was.height === now.height) return;
+  const parents = parentMap(controls);
+  const container = parent === null ? undefined : controls.find((c) => c.id === parent);
+  if (container && flowOfControl(container)) return;
+  controls.forEach((c, i) => {
+    if ((parents.get(c.id) ?? null) !== parent) return;
+    const min = controlType(c.type).minSize;
+    const next = anchoredRect(c, parseAnchor(c.props.anchor ?? null), was, now, min);
+    if (sameRect(next, c)) return;
+    controls[i] = { ...c, ...next };
+    if (isContainerType(c.type))
+      reanchor(controls, c.id, c, { width: next.width, height: next.height });
+  });
+}
+
 /** The control's container id, or null (the form). */
 export function parentOf(doc: FormDoc, id: string): string | null {
   return parentMap(doc.controls).get(id) ?? null;
@@ -591,6 +625,10 @@ export function resizeControl(doc: FormDoc, id: string, rect: Rect): FormDoc {
   });
   if (next === doc) return doc;
   const controls = [...next.controls];
+  const before = controlById(doc, id)!;
+  const after = controlById(next, id)!;
+  // Anchored children follow the container's edges (WinForms' designer).
+  reanchor(controls, id, before, after);
   clampChildren(controls, next, id);
   return { ...next, controls };
 }
@@ -631,8 +669,12 @@ export function setFormProp<K extends FormPropKey>(
   if (doc.form[key] === next) return doc;
   const form = { ...doc.form, [key]: next };
   if (key !== "width" && key !== "height") return { ...doc, form };
+  // Anchored controls follow the form's edges, then everything is pulled
+  // back inside.
+  const anchored = [...doc.controls];
+  reanchor(anchored, null, doc.form, form);
   const parents = parentMap(doc.controls);
-  const controls = doc.controls.map((c) => {
+  const controls = anchored.map((c) => {
     // Children stay in their container's frame.
     if (parents.get(c.id) !== null) return c;
     const rect = clampRect(c, c.type, form);

@@ -27,6 +27,12 @@ export interface KeyInput {
   consume(): void;
 }
 
+/** Closed disposition for one keyboard sample. */
+export interface KeyDispatchResult {
+  readonly nativeDefault: "allow" | "suppress";
+  readonly propagation: "continue" | "stop";
+}
+
 export type KeyHandler = (event: KeyInput) => boolean | void;
 export type KeyboardTier = "global" | "semantic" | "transient";
 export interface KeyboardRegistrationOptions {

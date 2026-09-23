@@ -1,9 +1,15 @@
 import type {
   KeyboardRegistrationOptions,
   KeyboardTier,
+  KeyDispatchResult,
   KeyHandler,
   KeyInput,
 } from "./keyboard.ts";
+
+const disposition = (suppressed: boolean, stopped: boolean): KeyDispatchResult => ({
+  nativeDefault: suppressed ? "suppress" : "allow",
+  propagation: stopped ? "stop" : "continue",
+});
 
 /** Independent keyboard stack; the host supplies semantic samples. */
 export class UiKeyboard {
@@ -27,13 +33,17 @@ export class UiKeyboard {
       if (index >= 0) handlers.splice(index, 1);
     };
   };
-  dispatch(event: KeyInput): boolean {
-    if (this.#disposed) return false;
+  dispatch(event: KeyInput): KeyDispatchResult {
+    if (this.#disposed) return disposition(false, false);
     let consumed = false;
+    let suppressed = false;
     let stopped = false;
     const sample: KeyInput = {
       ...event,
-      preventDefault: () => event.preventDefault(),
+      preventDefault: () => {
+        suppressed = true;
+        event.preventDefault();
+      },
       stopPropagation: () => {
         stopped = true;
         event.stopPropagation?.();
@@ -41,6 +51,8 @@ export class UiKeyboard {
       consume: () => {
         if (!consumed) {
           consumed = true;
+          suppressed = true;
+          stopped = true;
           event.consume();
         }
       },
@@ -51,10 +63,9 @@ export class UiKeyboard {
     for (const entry of snapshot) {
       if (!Object.values(this.#handlers).some((handlers) => handlers.includes(entry))) continue;
       if (entry.handler(sample) === true) sample.consume();
-      if (consumed) return true;
-      if (stopped) return false;
+      if (consumed || stopped) return disposition(suppressed, true);
     }
-    return false;
+    return disposition(suppressed, false);
   }
   dispose(): void {
     this.#disposed = true;

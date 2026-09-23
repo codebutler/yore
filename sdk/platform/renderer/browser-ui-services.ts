@@ -1,12 +1,31 @@
 import type { UiEnvironmentServices } from "../ui-environment.ts";
-import type { KeyInput } from "../keyboard.ts";
+import type { KeyDispatchResult, KeyInput } from "../keyboard.ts";
 import { UiKeyboard } from "../ui-keyboard.ts";
 import { ACCENT_IDS, themePalette, type AccentId } from "../theme-palette.ts";
 import { DomUiScheduler } from "./dom-ui-scheduler.ts";
 
-type LocalKeyOwner = (event: KeyboardEvent, kind: "down" | "up") => boolean;
+type LocalKeyOwner = (event: KeyboardEvent, kind: "down" | "up") => KeyDispatchResult;
 const localKeyOwners = new WeakMap<EventTarget, LocalKeyOwner>();
-const localKeyDeliveries = new WeakMap<Event, boolean>();
+const localKeyDeliveries = new WeakMap<Event, KeyDispatchResult>();
+const pendingLocalDelivery: KeyDispatchResult = {
+  nativeDefault: "allow",
+  propagation: "continue",
+};
+
+/** Preserve local native suppression while deciding whether the desktop tier may run. */
+export function routeLocalThenDesktopKey(
+  local: () => KeyDispatchResult,
+  desktop: () => KeyDispatchResult,
+): KeyDispatchResult {
+  const localResult = local();
+  if (localResult.propagation === "stop") return localResult;
+  const desktopResult = desktop();
+  return {
+    nativeDefault:
+      localResult.nativeDefault === "suppress" ? "suppress" : desktopResult.nativeDefault,
+    propagation: desktopResult.propagation,
+  };
+}
 
 /** Browser service ownership shared by explicit DOM and canvas hosts.
  * Font readiness and key context are supplied by the chosen renderer host. */
@@ -60,13 +79,10 @@ export function createBrowserUiServices(
   const localKeys: LocalKeyOwner = (event, kind) => {
     const previous = localKeyDeliveries.get(event);
     if (previous !== undefined) return previous;
-    localKeyDeliveries.set(event, false);
-    const consumed = keyboard.dispatch(bindings.keyInput(event, kind));
-    // stopPropagation is a closed local disposition: do not fall through to
-    // the outer desktop broker, while preserving the original native default.
-    const stopped = event.cancelBubble;
-    localKeyDeliveries.set(event, consumed || stopped);
-    return consumed || stopped;
+    localKeyDeliveries.set(event, pendingLocalDelivery);
+    const result = keyboard.dispatch(bindings.keyInput(event, kind));
+    localKeyDeliveries.set(event, result);
+    return result;
   };
   const routeKeys = (event: KeyboardEvent, kind: "down" | "up") => {
     if (!wholeDocument) return localKeys(event, kind);
@@ -75,8 +91,10 @@ export function createBrowserUiServices(
     for (const node of event.composedPath()) {
       const owner = localKeyOwners.get(node);
       if (!owner) continue;
-      if (owner(event, kind)) return true;
-      break;
+      return routeLocalThenDesktopKey(
+        () => owner(event, kind),
+        () => keyboard.dispatch(bindings.keyInput(event, kind)),
+      );
     }
     return keyboard.dispatch(bindings.keyInput(event, kind));
   };

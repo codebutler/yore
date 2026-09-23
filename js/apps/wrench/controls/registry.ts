@@ -16,6 +16,8 @@ import { hslider } from "./hslider.ts";
 import { vslider } from "./vslider.ts";
 import { image } from "./image.ts";
 import { progressbar } from "./progressbar.ts";
+import { timer } from "./timer.ts";
+import { commonDialog } from "./common-dialog.ts";
 import type { ControlType } from "./types.ts";
 
 export type {
@@ -23,10 +25,12 @@ export type {
   ControlMode,
   ControlType,
   EventSpec,
+  MethodSpec,
   PropSpec,
   PropValue,
+  SetEvent,
 } from "./types.ts";
-export { COMMON_PROPS, FONT_KEYS, commonDefaults } from "./types.ts";
+export { COMMON_PROPS, FONT_KEYS, VISUAL_METHODS, commonDefaults } from "./types.ts";
 
 /** Toolbox order — VB6's, for the controls Wrench has. */
 export const CONTROL_TYPES: readonly ControlType[] = [
@@ -42,6 +46,8 @@ export const CONTROL_TYPES: readonly ControlType[] = [
   vslider,
   image,
   progressbar,
+  timer,
+  commonDialog,
 ];
 
 export function controlType(type: string): ControlType {

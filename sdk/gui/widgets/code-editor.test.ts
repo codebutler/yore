@@ -155,3 +155,38 @@ test("CodeEditor setSelection routes a closed caret command", () => {
     { type: "code-editor", id: editor.id, action: { type: "set-selection", line: 12, col: 5 } },
   ]);
 });
+
+test("CodeEditor routes bookmark commands and reads the count", () => {
+  const renderer = new RecordingRenderer();
+  const editor = new CodeEditor();
+  editor.mount(renderer, "wrench");
+  editor.toggleBookmark().nextBookmark().previousBookmark().clearBookmarks();
+  expect(renderer.commands.map((c) => (c.type === "code-editor" ? c.action.type : c.type))).toEqual(
+    ["toggle-bookmark", "next-bookmark", "previous-bookmark", "clear-bookmarks"],
+  );
+  renderer.commandResults.push({ type: "code-editor", result: { type: "number", value: 2 } });
+  expect(editor.bookmarkCount()).toBe(2);
+  expect(new CodeEditor().bookmarkCount()).toBe(0);
+});
+
+test("completion rows may carry documentation", () => {
+  const editor = new CodeEditor().completions({
+    symbols: [
+      {
+        name: "Keys",
+        kind: "class",
+        info: "Key numbers.",
+        members: [{ name: "enter", kind: "property", detail: "= 13", info: "Enter" }],
+      },
+    ],
+  });
+  expect(editor.snapshot()).toMatchObject({
+    state: {
+      content: {
+        codeEditor: {
+          completions: { symbols: [{ info: "Key numbers.", members: [{ info: "Enter" }] }] },
+        },
+      },
+    },
+  });
+});

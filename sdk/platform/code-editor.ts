@@ -106,6 +106,18 @@ export class CodeEditorSurface {
       case "redo":
         handle?.redo();
         return null;
+      case "toggle-bookmark":
+        handle?.toggleBookmark();
+        return null;
+      case "next-bookmark":
+      case "previous-bookmark":
+        handle?.gotoBookmark(action.type === "next-bookmark");
+        return null;
+      case "clear-bookmarks":
+        handle?.clearBookmarks();
+        return null;
+      case "count-bookmarks":
+        return { type: "number", value: handle?.bookmarkCount() ?? 0 };
       case "open-search":
       case "find-next":
       case "find-previous":

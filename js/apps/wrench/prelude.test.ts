@@ -58,7 +58,7 @@ describe("prelude source", () => {
 
   test("completion scope: Me, controls with members, VB dialogs", () => {
     const symbols = completionSymbols(CONTROLS);
-    expect(symbols.map((s) => s.name)).toEqual([
+    expect(symbols.map((s) => s.name).slice(0, 16)).toEqual([
       "Me",
       "Button1",
       "Text1",
@@ -66,7 +66,24 @@ describe("prelude source", () => {
       "List1",
       "MsgBox",
       "InputBox",
+      "Program",
+      "Screen",
+      "Keys",
+      "Modifiers",
+      "Mouse",
+      "Color",
+      "Align",
+      "Form_Load",
+      "Form_Unload",
     ]);
+    // Handlers complete as bare words, with their arguments in the detail.
+    expect(symbols.find((s) => s.name === "Text1_KeyDown")?.detail).toBe(
+      "Text1_KeyDown(keyCode, shift)",
+    );
+    // Members carry their descriptions (the editor shows them as info).
+    expect(symbols.find((s) => s.name === "Keys")!.members.find((m) => m.name === "enter")).toEqual(
+      expect.objectContaining({ detail: "= 13" }),
+    );
     const text1 = symbols.find((s) => s.name === "Text1")!;
     expect(text1.detail).toBe("TextBox");
     expect(text1.members.map((m) => m.name)).toContain("text");
@@ -74,7 +91,8 @@ describe("prelude source", () => {
     expect(symbols.find((s) => s.name === "List1")!.members.map((m) => m.name)).toContain(
       "addItem",
     );
-    expect(eventObjects(CONTROLS)[0]).toEqual({ name: "Form", events: ["Load", "Unload"] });
+    expect(eventObjects(CONTROLS)[0]!.events.slice(0, 2)).toEqual(["Load", "Unload"]);
+    expect(eventObjects(CONTROLS)[2]!.params?.KeyDown).toEqual(["keyCode", "shift"]);
   });
 });
 
@@ -127,7 +145,10 @@ describe("prelude executed on the real VM", () => {
     expect(await vm.interpret(dispatchSource("Button1", "Click"))).toBe(0);
     expect(vm.errors()).toEqual([]);
     expect(store["c_lbl/caption"]).toBe("Hello, World");
-    expect(calls).toContainEqual(["msgbox", { prompt: "Hello, World", title: "" }]);
+    expect(calls).toContainEqual([
+      "msgbox",
+      { prompt: "Hello, World", title: "", buttons: "ok", icon: "" },
+    ]);
     expect(calls).toContainEqual(["c_lst", "addItem", ["x"]]);
     // Form fields persist on the one Me instance across events.
     expect(vm.output()).toBe("3\nForm1\n1\n3\nForm1\n2\n");
@@ -160,6 +181,94 @@ describe("prelude executed on the real VM", () => {
     const rc = await vm.interpret(`class Form1 is Form {\n  x() {\n    Text9.text = "a"\n  }\n}\n`);
     expect(rc).toBe(1);
     expect(vm.errors()[0]).toMatchObject({ type: 0, module: "main", line: 3 });
+    vm.dispose();
+  });
+});
+
+describe("F5: arguments, raise-on-set, library classes (real VM)", () => {
+  async function boot(user: string, handlers: { method: string; arity: number }[]) {
+    const store: Record<string, unknown> = { "c_txt/text": "a", "c_lbl/caption": "" };
+    const vm = await createTestVM({
+      stdlib: true,
+      library: preludeSource(CONTROLS, TYPES),
+      methods: {
+        "wrench.get": (json) => {
+          const [id, key] = JSON.parse(json) as [string, string];
+          return JSON.stringify(store[`${id}/${key}`] ?? null);
+        },
+        // The host answers a Text assignment with the Change handler to raise.
+        "wrench.set": (json) => {
+          const [id, key, value] = JSON.parse(json) as [string, string, unknown];
+          const changed = store[`${id}/${key}`] !== value;
+          store[`${id}/${key}`] = value;
+          return JSON.stringify(
+            id === "c_txt" && key === "text" && changed ? "Text1_Change" : null,
+          );
+        },
+      },
+    });
+    expect(await vm.interpret(user)).toBe(0);
+    expect(await vm.interpret(bootSource("Form1", false, handlers))).toBe(0);
+    return { vm, store };
+  }
+
+  test("an event's arguments reach a handler of any arity", async () => {
+    const { vm } = await boot(
+      `class Form1 is Form {
+  Text1_KeyDown(keyCode, shift) { System.print("%(keyCode) %(shift)") }
+  Button1_MouseDown(button) { System.print(button) }
+  Label1_Click(extra) { System.print(extra) }
+}
+`,
+      [],
+    );
+    expect(await vm.interpret(dispatchSource("Text1", "KeyDown", [13, 2], 2))).toBe(0);
+    // A handler declaring fewer parameters takes the first ones…
+    expect(await vm.interpret(dispatchSource("Button1", "MouseDown", [1, 0, 5, 6], 1))).toBe(0);
+    // …and one declaring more gets null past the event's own.
+    expect(await vm.interpret(dispatchSource("Label1", "Click", [], 1))).toBe(0);
+    expect(vm.output()).toBe("13 2\n1\nnull\n");
+    expect(dispatchSource("Text1", "KeyPress", ['a"%'], 1)).toBe('Me.Text1_KeyPress("a\\"\\%")');
+    vm.dispose();
+  });
+
+  test("assigning Text runs Text1_Change inside the assignment (VB6), once per change", async () => {
+    const { vm, store } = await boot(
+      `class Form1 is Form {
+  Text1_Change() { Label1.caption = Label1.caption + "[" + Text1.text + "]" }
+  Button1_Click() {
+    Text1.text = "b"
+    System.print(Label1.caption)
+    Text1.text = "b"
+    System.print(Label1.caption)
+  }
+}
+`,
+      [
+        { method: "Text1_Change", arity: 0 },
+        { method: "Button1_Click", arity: 0 },
+      ],
+    );
+    expect(await vm.interpret(dispatchSource("Button1", "Click"))).toBe(0);
+    // The handler ran before the next statement; the unchanged value raised nothing.
+    expect(vm.output()).toBe("[b]\n[b]\n");
+    expect(store["c_lbl/caption"]).toBe("[b]");
+    vm.dispose();
+  });
+
+  test("library classes: constants, Color.rgb, MsgBox values", async () => {
+    const vm = await createTestVM({ stdlib: true, library: preludeSource(CONTROLS, TYPES) });
+    expect(
+      await vm.interpret(
+        `System.print([Keys.enter, Keys.a, Keys.digit0, Keys.f12, Modifiers.ctrl, Mouse.right].join(","))
+System.print([Color.red, Color.rgb(255, 128.4, -3), Color.theme, Align.center].join(","))
+System.print([MsgBox.yesNo, MsgBox.yes, MsgBox.question].join(","))
+System.print(5 & Modifiers.shift != 0)`,
+      ),
+    ).toBe(0);
+    expect(vm.output()).toBe(
+      "13,65,48,123,2,2\n#ff0000,#ff8000,null,center\nyesNo,yes,question\ntrue\n",
+    );
     vm.dispose();
   });
 });

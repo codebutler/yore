@@ -58,6 +58,10 @@ function setup() {
     onEnd: () => calls.push("end"),
     onRestart: () => calls.push("restart"),
     libraryScope: signal([]),
+    browserLibraries: signal([]),
+    onImmediate: (line) => calls.push(`immediate:${line}`),
+    onWatchesChanged: () => calls.push("watches"),
+    pickText: async () => null,
   });
   // The DesignSurface's capture layer is its fourth child (grid, items,
   // chrome, capture) — the same seam design-surface.test.ts drives.
@@ -327,7 +331,9 @@ test("the Properties panel shows the form's rows, then a selected control's, wit
 
   // Selecting a row shows its description; the key sticks across objects.
   s.store.propertyKey.set("caption");
-  expect(texts(s.view.root)).toContain("The text displayed on the button.");
+  expect(texts(s.view.root)).toContain(
+    "The text displayed on the button. An & before a letter makes it the access key.",
+  );
   s.store.selection.set([]);
   expect(s.store.propertyKey.get()).toBe("caption");
   expect(texts(s.view.root)).toContain("The text in the form's title bar at run time.");

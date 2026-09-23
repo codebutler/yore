@@ -192,7 +192,19 @@ class Form1 is Form {
 - **Double-click** a control (or the form) to jump to its default event's
   handler; Wrench writes the empty handler for you when it is missing.
   A handler is a method named `Control_Event` on the form's class; the form's
-  own events are `Form_Load` and `Form_Unload`.
+  own events are `Form_Load`, `Form_Unload`, `Form_Click`, `Form_KeyDown`
+  and friends.
+- Some events come with **arguments**, and the stub Wrench writes declares
+  them: `Text1_KeyDown(keyCode, shift)`, `Text1_KeyPress(key)`,
+  `Image1_MouseDown(button, shift, x, y)`. `keyCode` compares with `Keys`
+  (`if (keyCode == Keys.enter) …`), `shift` is a bitmask (`shift &
+  Modifiers.ctrl != 0`), `button` uses `Mouse.left`/`right`/`middle`, and
+  `x`/`y` are pixels from the control's corner. A handler may declare fewer
+  arguments than the event has; it gets the first ones. The form hears every
+  key pressed in its window (`Form_KeyDown`), whichever control has the
+  focus.
+- Controls also have `GotFocus`/`LostFocus`, `MouseMove`/`MouseUp`/`KeyUp`,
+  and (where it means something) `DblClick`.
 - The two dropdowns above the code are **Object** and **Procedure**. They
   follow the caret; choosing an event jumps to its handler (creating it). A
   mark shows which events already have one. **(General)** lists every other
@@ -206,11 +218,43 @@ class Form1 is Form {
   window is readable and writable from code; the Font row is `fontName`,
   `fontSize`, `fontBold`, `fontItalic` and `fontUnderline`. `Me` is the
   running form (`Me.caption = "Hi"`, `Me.close()`).
-- `MsgBox.show(text)` shows a message on the running form and waits for OK;
-  `InputBox.show(prompt)` asks for text (`null` when cancelled). Wren has no
-  free functions, so they are classes with a `show` method.
-- Typing `Text1.` lists that control's properties. Mistakes are marked as you
-  type.
+- **Setting a property from code raises its event**, as VB6 does:
+  `Text1.text = "x"` runs `Text1_Change`, `List1.listIndex = 2` runs
+  `List1_Click`, `Check1.value = true` runs `Check1_Click`, a slider's
+  `value` runs `_Change`, and a Label's `caption` runs `Label1_Change`. The
+  handler runs right there, inside the assignment; setting the value it
+  already has raises nothing.
+- Methods: `Text1.setFocus()`, `Button1.move(left, top)` (or with width and
+  height), `Button1.zOrder()` / `zOrder(1)`, and for lists `addItem(text)`,
+  `addItem(text, index)`, `removeItem(index)`, `item(index)`, `clear()`,
+  `listCount`.
+- `MsgBox.show(text)` shows a message on the running form and waits for OK.
+  With more arguments it asks a question and returns the button chosen:
+  `MsgBox.show("Save?", "Editor", MsgBox.yesNoCancel, MsgBox.question)`
+  returns `MsgBox.yes`, `MsgBox.no` or `MsgBox.cancel` (plain strings:
+  `"yes"`…). Button sets: `ok`, `okCancel`, `yesNo`, `yesNoCancel`,
+  `retryCancel`, `abortRetryIgnore`; icons: `info`, `warning`, `error`,
+  `question`.
+- `InputBox.show(prompt)`, `InputBox.show(prompt, title)` and
+  `InputBox.show(prompt, title, default)` ask for text (`null` when
+  cancelled). Wren has no free functions, so these are classes with a
+  `show` method.
+- `Program.title` and `Program.path` name the project; `Program.end()` ends
+  the program at once; `Program.beep()` beeps. `Screen.width` and
+  `Screen.height` are the desktop's size. `Color.red`, `Color.rgb(255, 128,
+  0)` and `Color.theme` are values for colour properties; `Align.center` for
+  Alignment.
+- **Calling your own handler** from code needs `this.` (or `Me.`):
+  `this.StartButton_Click()`. A capitalised bare name means a variable in
+  Wren, so `StartButton_Click()` alone does not compile.
+- Typing `Text1.` lists that control's properties and methods, with a line
+  of help beside the one highlighted; `Me.` lists the form's and your own
+  methods; the start of a handler name (`Button1_K`) offers the events with
+  their arguments. Mistakes are marked as you type.
+- **Bookmarks**: the bookmark buttons above the code toggle one on the
+  caret's line, jump to the next or previous (wrapping around), and clear
+  them all. They follow the text as you edit.
+- **Insert File** (the page button) types a file's text in at the caret.
 - Renaming a control renames its handlers (`Button1_Click` becomes
   `Go_Click`); renaming the form renames its class. Other uses of the old
   name in your code are marked, not rewritten.
@@ -225,22 +269,70 @@ class Form1 is Form {
   (`Time.sleep(500)`), later clicks wait their turn.
 - Code runs off the desktop's thread, so a runaway loop never freezes the
   desktop. **End** stops it at once.
-- `System.print` writes to the **Output** panel. A run-time error shows
-  there with its line (click it to jump) and asks **End**, **Continue** or
-  **Show Code**.
+- `System.print` writes to the **Immediate** window. Its command line runs a
+  line of Wren inside the running program, between events: `Text1.text =
+  "hi"` changes the live form, and a bare expression (`List1.listCount`)
+  prints its value.
+- The **Output** panel logs each run. A run-time error shows there with its
+  line (click it to jump) and asks **End**, **Continue** or **Show Code**.
+- **Watches**: add a Wren expression (`Text1.text.count`) and it is
+  re-read after every event while the program runs. A mistake shows
+  `<error>`. (Breakpoints and stepping come with the debugger.)
 - While a program runs, the form and its code are read-only; End it to edit.
   Closing the run window runs `Form_Unload`; closing the designer ends its
   run.
 
+## Timer and CommonDialog
+
+Two Toolbox items are components: they sit on the form as a small tile at
+design time and are not shown when the program runs.
+
+- **Timer** raises `Timer1_Timer()` every `interval` milliseconds while
+  `enabled`. Set either from code to start, stop or change it. If a tick's
+  handler is still running (or waiting for a MsgBox), later ticks are
+  dropped rather than piling up.
+- **CommonDialog** shows the system dialogs as sheets on the running form:
+  `showOpen()` and `showSave()` return a path (also in `fileName`; `filter`
+  limits the kinds, e.g. `"image"`), `showColor()` returns a colour (also in
+  `color`), `showFont()` sets `fontName`, `fontSize`, `fontBold`,
+  `fontItalic` and `fontUnderline`. Each returns `null` when cancelled.
+
+## Keys, focus and Tab order
+
+- A **&** in a caption makes the next letter an access key: `&Save` shows
+  the S underlined, and Alt+S clicks the button. On a Label it moves the
+  focus to the next control (turn **UseMnemonic** off to show `&` as
+  written). `&&` is a plain `&`.
+- A Button with **Default** is clicked by Enter (unless another button has
+  the focus, or the caret is in a multi-line box); one with **Cancel** is
+  clicked by Escape.
+- **Tab Order** (the numbered-list toolbar button) shows each control's
+  place in the Tab order; click the controls in the order Tab should visit
+  them, then press Escape. Setting **TabIndex** in Properties renumbers the
+  rest, as VB6 does. The running form starts with the focus on the first
+  control that can take it.
+
+## Object Browser
+
+The **Object Browser** panel lists everything code can use: this project's
+form and controls, Wrench's classes (every control type, `Form`, `MsgBox`,
+`Keys`…), the Wren library, and the other apps you can script. Pick a class
+to see its properties, methods and events with a description; double-click
+one to type it into the code.
+
 ## Samples
 
-`Hello` (a greeting) and `Tip Calculator` (a total that follows what you
-type) live with Wrench as example projects.
+Title menu ▸ **New From Template…** opens a sample as a new project:
+**Hello** (a greeting), **Tip Calculator** (a total that follows what you
+type), **Stopwatch** (a Timer; Enter and Escape are its Default and Cancel
+buttons), **Reaction Test** (key and mouse events with arguments) and
+**Countdown** (InputBox, a Timer, and a Yes/No MsgBox).
 
 ## Panels
 
-- The **Toolbox**, **Outline**, **Properties** and **Color Palette** toolbar buttons show
-  or hide those panels; drag a panel's header to dock it elsewhere. **View ▸ Reset Layout**
+- The **Toolbox**, **Outline**, **Properties**, **Color Palette**,
+  **Immediate**, **Watches** and **Object Browser** toolbar buttons show or
+  hide those panels; drag a panel's header to dock it elsewhere. **View ▸ Reset Layout**
   in the title menu restores the default arrangement. The arrangement is
   remembered across sessions.
 
@@ -257,5 +349,5 @@ type) live with Wrench as example projects.
 
 ## Coming next
 
-A Timer control, key and mouse events, more of the object model, and
-containers you can draw into.
+Menus on your forms, several forms per project, and containers you can draw
+into.

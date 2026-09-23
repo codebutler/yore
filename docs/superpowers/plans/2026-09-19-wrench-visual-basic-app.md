@@ -609,8 +609,10 @@ Code). *Ships: the Outcome above.*
 diagnostics wiring (the `CodeEditor` capabilities themselves land in roadmap
 I1a/I1b on Scribe; the syntax check in I2), bookmarks, Insert File; Timer, CommonDialog; key/mouse/focus events; `default`/
 `cancel` buttons, `&` access keys; list methods, `setFocus`, `move`, `zOrder`;
-tab-order overlay; `MsgBox.show` with buttons/icons/results (plain Wren values), `InputBox.show`, `App`,
-`Screen`, `Key` constants; **Immediate window** (print sink + REPL into
+tab-order overlay; `MsgBox.show` with buttons/icons/results (plain Wren values), `InputBox.show`,
+`Program` (landed under that name: `App` is the stdlib's), `Screen`, and the
+plain-named `Keys`/`Modifiers`/`Mouse`/`Color`/`Align` classes (see F5
+decisions); **Immediate window** (print sink + REPL into
 the run VM), **Watches**, **Object Browser** (hoists Scribe's dictionary
 builder to `js/scripting/`); samples gallery.
 
@@ -953,6 +955,111 @@ These supersede the plan text above where they conflict.
   declared page step runs PageUp/PageDown through the shared key policy (a
   native range has no page size). **Enabled = false** no longer loses to an
   inline opacity of 1: controls with a native disabled look set no opacity.
+
+### F5 decisions (2026-09-22, Wrench F5 — the plan was silent or overridden)
+
+- **One object model, as data.** `object-model.ts` describes every class
+  (controls from the registry's Prop/Event/MethodSpecs, `Form`, the library
+  classes); the prelude, completion (with a line of help per member) and the
+  Object Browser all read it.
+- **Plain-named library classes, not `Vb`/`Key`:** `MsgBox`, `InputBox`,
+  `Program`, `Screen`, `Keys` (`Keys.enter`, `Keys.a`, `Keys.digit0`,
+  `Keys.f1`…), `Modifiers` (`shift` 1, `ctrl` 2, `alt` 4), `Mouse` (`left`
+  1, `right` 2, `middle` 4), `Color` (`red`… as `"#rrggbb"`, `rgb(r, g, b)`,
+  `theme` = null), `Align`. All reserved names.
+- **`Program`, not `App`:** `App` is the stdlib's cross-app scripting class
+  and cannot be redeclared. `Program.title`/`path`/`end()`/`beep()`;
+  `Screen.width`/`height`.
+- **MsgBox results are plain strings.** `MsgBox.show(prompt, title,
+  buttons, icon)`; the button sets and results are statics on `MsgBox`
+  whose values are strings (`MsgBox.yesNo == "yesNo"`, returns
+  `MsgBox.yes == "yes"`). Escape/close returns the set's cancel answer (No
+  for Yes/No, Abort for Abort/Retry/Ignore). Icons are SVG glyphs beside the
+  text (a composed dialog body; the system dialog has no icon slot).
+- **`InputBox.show(prompt, title, default)`** (VB6's order). F4's two-argument
+  form meant `(prompt, initial)`; no sample or saved project used it.
+- **Events with arguments** use VB6's meaning with plain names:
+  `KeyDown/KeyUp(keyCode, shift)` (keyCode = the key's number),
+  `KeyPress(key)` (the character as a string; Enter is `"\n"`),
+  `MouseDown/Up/Move(button, shift, x, y)`, `GotFocus`/`LostFocus`. Handlers
+  match by NAME at any arity: the first N arguments are passed, null past the
+  event's own. A handler cannot cancel a key (Wren has no by-reference
+  arguments) — a gap until someone needs it.
+- **Setting a property from code raises its event (VB6, per property):**
+  TextBox `text` → Change, CheckBox `value` → Click, RadioButton `value =
+  true` → Click, ListBox/ComboBox `listIndex` → Click, slider `value` →
+  Change, Label `caption` → Change (Label gained Change and DblClick). Only
+  when the value actually changes. It runs **inside the assignment**, as in
+  VB6: the host answers the setter with the handler's name and the boot
+  class's generated `raise_` calls it synchronously (the event queue is not
+  involved, so no reordering and no re-entrancy through the queue).
+- **The form hears every key** (VB6's KeyPreview, always on): `Form_KeyDown`
+  etc. fire for any key in the run window, after the focused control's.
+  `Form_Click`/`Form_Mouse*` fire only on the form's background.
+- **Focus:** the first control in Tab order that can take the focus gets it
+  after `Form_Load`. Disabling or hiding the focused control moves the focus
+  to the next one — or to the form itself, so keys still reach
+  `Form_KeyDown`. `setFocus` on a control that cannot take the focus (a
+  Label) is a run-time error, as in VB6.
+- **Default / Cancel** are exclusive booleans on Button (setting one clears
+  the others, like RadioButton Value). Enter clicks the Default button
+  unless a Button has the focus (it clicks itself) or the caret is in a
+  multi-line TextBox; Escape clicks Cancel. The designer does not draw a
+  heavier border on the Default button (gap).
+- **Access keys:** `&` underlines the next letter on Buttons and Labels
+  (spans; `&&` is a literal `&`). Alt+letter clicks a Button/CheckBox/
+  RadioButton; a Label's key focuses the next control in Tab order (new
+  Label property **UseMnemonic**, default on). CheckBox and RadioButton
+  captions hide the `&` but cannot underline (the toolkit check control
+  takes plain text); a GroupBox's key does nothing until F8's containers.
+- **Timer** is a component: fixed 32×32 tile at design time (not
+  resizable), nothing at run time. One pending timeout per Timer on the
+  app's process record, re-armed per tick; setting `interval`/`enabled`
+  re-arms from now. Ticks (and MouseMove) **coalesce** while queued.
+- **CommonDialog** is a component: `showOpen`/`showSave` (the file picker;
+  `filter` = comma-separated VFS kinds like `image`), `showColor`
+  (ColorPickerPanel in a sheet), `showFont` (face/size/styles). Results go
+  into its properties and are returned; Cancel returns null.
+- **Immediate vs Output:** `System.print` and the Immediate REPL go to the
+  **Immediate** window; **Output** keeps the run log and errors (an error
+  brings Output forward). The REPL runs only while the program runs, between
+  events, through `js/wren/repl.ts` (a bare expression prints its value).
+- **Watches shipped** without the debugger: each expression is re-read after
+  every event (and Immediate line) once the queue settles, in a `Fiber` so a
+  failing one shows `<error>` without stopping the others. A pass requested
+  while one runs folds into the next.
+- **Object Browser** is a dock panel (Tree of libraries → classes, a
+  SelectList of members over a description strip, both SplitViews):
+  libraries are this project (Me + each control by name), Wrench, Wren
+  (the stdlib's parsed source) and Apps (scripting verbs). Double-click types
+  `Class.member` (or the handler name) into the code.
+- **F2 is not bound.** VB6's F2 Object Browser collides with the desktop's
+  system-wide Run… shortcut; the Object Browser is a toolbar button and a
+  View row.
+- **Bookmarks** live in the editor, follow edits, and draw as a tinted line
+  with an accent bar (no gutter glyph: the vendored CodeMirror exports no
+  gutter API, and a re-vendor was not worth it for one marker). Toolbar
+  buttons only; no keys (F2 is the desktop's).
+- **Tab Order view** is a designer mode (toolbar button): an overlay on the
+  DesignSurface numbers every control; clicking controls in turn gives them
+  0, 1, 2… (each click one undo step); Escape leaves it. TabIndex set in
+  Properties now renumbers the rest (VB6). At run time hosts are added in
+  Tab order and paint in z-order via z-index.
+- **Reserved names** include every prelude class and the scripting system's
+  per-app classes (`Text`, `Mail`, `Wrench`…), passed to the store from the
+  registry, so renaming a control `Mail` is refused in Properties instead of
+  failing at Start.
+- **Samples gallery:** title menu ▸ New From Template… (a sheet listing the
+  committed samples with a description) opens one as a new draft. F5 adds
+  Stopwatch, Reaction Test and Countdown.
+- **Dock layout:** the bottom group (Output, Immediate, Watches, Object
+  Browser) starts closed and opens at 200 px; F4's `[3, 1]` was read as
+  pixels (a center split's non-center sizes are px), which is why Output
+  opened at its minimum. DockLayout now reopens any member of a fully closed
+  tab group where the group was, with its mates as tabs.
+- **Wren gotcha, documented not worked around:** a handler called from code
+  needs `this.`/`Me.` (`this.StartButton_Click()`); a capitalised bare name
+  is a module variable in Wren.
 
 2026-09-22: layout containers (`Row`/`Column`, working names) + anchors join
 F8 · a Samples section: every sample is an acceptance fixture; four ship as

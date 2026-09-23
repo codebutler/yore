@@ -12,6 +12,9 @@ interface PropSpecBase {
   readonly label: string;
   /** Shown in the Properties window's description pane. */
   readonly description: string;
+  /** A boolean only one control of the type may hold: setting it true on one
+   *  clears it on the others (RadioButton Value, Button Default/Cancel). */
+  readonly exclusive?: boolean;
 }
 
 /** Drives the Properties pane (F2) AND the generated Wren object (F4). F3
@@ -46,6 +49,26 @@ export type PropSpec = PropSpecBase &
 export interface EventSpec {
   readonly name: string;
   readonly params: readonly string[];
+  /** One line for the Object Browser and completion. */
+  readonly description?: string;
+}
+
+/** A method a control's Wren object has beyond its properties. Wren
+ *  overloads by arity, so one name may appear once per parameter count. */
+export interface MethodSpec {
+  readonly name: string;
+  readonly params: readonly string[];
+  /** A read-only getter (`List1.listCount`), not a call. */
+  readonly getter?: boolean;
+  readonly description: string;
+}
+
+/** Setting `prop` from code raises `event`, as VB6 does (TextBox.Text raises
+ *  Change). `when` limits it to one new value (RadioButton Value = True). */
+export interface SetEvent {
+  readonly prop: string;
+  readonly event: string;
+  readonly when?: PropValue;
 }
 
 export interface ControlInstance {
@@ -54,6 +77,11 @@ export interface ControlInstance {
   /** Live value at run time (`Text1.text`). */
   get(prop: string): PropValue;
   on(event: string, fire: (args: PropValue[]) => void): void;
+  /** Give the control the keyboard focus (`setFocus`, access keys). */
+  focus(): void;
+  /** Do what a click does (access keys, the Default/Cancel buttons). A
+   *  control with no click action ignores it. */
+  activate(): void;
   dispose(): void;
 }
 
@@ -70,7 +98,16 @@ export interface ControlType {
   readonly props: readonly PropSpec[];
   /** First entry = default (double-click) event. */
   readonly events: readonly EventSpec[];
-  /** false → Timer-style design tile only. */
+  /** Methods beyond the properties (list items, CommonDialog's show…). The
+   *  prelude adds setFocus/move/zOrder/refresh to every visual control. */
+  readonly methods?: readonly MethodSpec[];
+  /** A Label's access key moves the focus to the next control in Tab order
+   *  instead of activating the control itself. */
+  readonly accessKeyFocusesNext?: boolean;
+  /** Properties whose assignment from code raises an event (VB6's rule). */
+  readonly firesOnSet?: readonly SetEvent[];
+  /** false → a component with no run-time widget (Timer, CommonDialog):
+   *  the designer shows a fixed-size tile, the running form shows nothing. */
   readonly visual: boolean;
   defaultProps(name: string): Record<string, PropValue>;
   build(mode: ControlMode, props: Readonly<Record<string, PropValue>>): ControlInstance;
@@ -193,6 +230,56 @@ export const COMMON_PROPS: readonly PropSpec[] = [
   },
 ];
 
+// ── Events every visual control can raise (F5) ──────────────────────────
+// VB6's arguments, plain-named: `shift` is a bitmask (Modifiers.shift 1,
+// Modifiers.ctrl 2, Modifiers.alt 4), `button` too (Mouse.left 1, right 2,
+// middle 4), `x`/`y` are pixels from the control's top-left, `keyCode` is the
+// key's number (Keys.enter, Keys.a …) and KeyPress's `key` is the character.
+
+export const FOCUS_EVENTS: readonly EventSpec[] = [
+  { name: "GotFocus", params: [], description: "The control received the keyboard focus." },
+  { name: "LostFocus", params: [], description: "The control lost the keyboard focus." },
+];
+
+export const KEY_EVENTS: readonly EventSpec[] = [
+  {
+    name: "KeyDown",
+    params: ["keyCode", "shift"],
+    description: "A key went down while the control had the focus.",
+  },
+  {
+    name: "KeyUp",
+    params: ["keyCode", "shift"],
+    description: "A key came up while the control had the focus.",
+  },
+  {
+    name: "KeyPress",
+    params: ["key"],
+    description: "A key that types a character was pressed; `key` is that character.",
+  },
+];
+
+export const MOUSE_EVENTS: readonly EventSpec[] = [
+  {
+    name: "MouseDown",
+    params: ["button", "shift", "x", "y"],
+    description: "A mouse button went down over the control.",
+  },
+  {
+    name: "MouseUp",
+    params: ["button", "shift", "x", "y"],
+    description: "A mouse button came up over the control.",
+  },
+  {
+    name: "MouseMove",
+    params: ["button", "shift", "x", "y"],
+    description: "The pointer moved over the control; `button` holds the buttons down.",
+  },
+];
+
+/** The focus, key and mouse events of a control that takes the focus. */
+export const INPUT_EVENTS: readonly EventSpec[] = [...FOCUS_EVENTS, ...KEY_EVENTS, ...MOUSE_EVENTS];
+
 // ── Spec builders the control modules share ─────────────────────────────
 
 export function captionSpec(description: string, multiline = false): PropSpec {
@@ -230,6 +317,43 @@ export function alignmentSpec(description: string): PropSpec {
     ],
   };
 }
+
+/** VB6's list methods, plain-named. Indexes count from 0 in display order
+ *  (sorted when Sorted is on), as ListIndex does. */
+export const LIST_METHODS: readonly MethodSpec[] = [
+  { name: "addItem", params: ["text"], description: "Adds an item to the end of the list." },
+  {
+    name: "addItem",
+    params: ["text", "index"],
+    description: "Inserts an item so it lands at index (from 0).",
+  },
+  { name: "removeItem", params: ["index"], description: "Removes the item at index (from 0)." },
+  { name: "clear", params: [], description: "Removes every item." },
+  { name: "item", params: ["index"], description: "The text of the item at index (from 0)." },
+  { name: "listCount", params: [], getter: true, description: "How many items the list holds." },
+];
+
+/** Methods every control with a run-time widget has. */
+export const VISUAL_METHODS: readonly MethodSpec[] = [
+  { name: "setFocus", params: [], description: "Gives the control the keyboard focus." },
+  { name: "move", params: ["left", "top"], description: "Moves the control." },
+  {
+    name: "move",
+    params: ["left", "top", "width", "height"],
+    description: "Moves and resizes the control in one step.",
+  },
+  { name: "zOrder", params: [], description: "Brings the control in front of the others." },
+  {
+    name: "zOrder",
+    params: ["position"],
+    description: "0 brings the control to the front, 1 sends it to the back.",
+  },
+  {
+    name: "refresh",
+    params: [],
+    description: "Repaints the control (it already repaints on every change).",
+  },
+];
 
 export const LIST_SPECS: readonly PropSpec[] = [
   {

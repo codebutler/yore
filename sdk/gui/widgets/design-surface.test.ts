@@ -342,6 +342,23 @@ test("snap(false) lands moves on any pixel while the grid stays; Alt bypasses sn
   s.mounted.dispose();
 });
 
+test("an overlay sits above capture, takes the pointer, and is disposed when replaced", () => {
+  const s = setup();
+  const first = new Box();
+  s.surface.overlay(first);
+  expect(s.surface.childNodes.at(-1)).toBe(first);
+  expect(first.state.layout.zIndex).toBe(3);
+  expect(first.state.layout.position).toBe("absolute");
+  const second = new Box();
+  s.surface.overlay(second);
+  expect(first.lifecycle).toBe("disposed");
+  expect(s.surface.childNodes.includes(first)).toBe(false);
+  s.surface.overlay(null);
+  expect(second.lifecycle).toBe("disposed");
+  expect(s.surface.childNodes.length).toBe(4);
+  s.mounted.dispose();
+});
+
 test("hidden items are not drawn, hit, swept or moved, yet stay selectable from outside", () => {
   const under = { id: "under", x: 20, y: 20, width: 80, height: 60 };
   const hid = { ...under, id: "hid", hidden: true };

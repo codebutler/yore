@@ -7,7 +7,7 @@
 import { listItems } from "./controls/instance.ts";
 import { HEX_COLOR } from "./controls/appearance.ts";
 import type { PropValue } from "./controls/registry.ts";
-import type { RuntimeProp } from "./prelude.ts";
+import type { RuntimeProp } from "./object-model.ts";
 import {
   WREN_ERROR_COMPILE,
   WREN_ERROR_RUNTIME,
@@ -63,7 +63,24 @@ export function listCall(
     case "addItem": {
       const text = String(args[0] ?? "");
       if (text.includes("\n")) throw new Error(`${owner}.addItem: an item is one line.`);
-      return { state: { ...state, list: [...raw, text].join("\n") }, result: null };
+      if (args.length < 2 || args[1] === null)
+        return { state: { ...state, list: [...raw, text].join("\n") }, result: null };
+      const index = Number(args[1]);
+      if (!Number.isInteger(index) || index < 0 || index > raw.length)
+        throw new Error(`${owner}.addItem: no place ${String(args[1])} in the list.`);
+      // In a sorted list the item lands where sorting puts it; the index only
+      // orders the underlying items, as VB6's Sorted lists ignore it too.
+      const next = [...raw.slice(0, index), text, ...raw.slice(index)];
+      const listIndex =
+        state.listIndex >= index && !state.sorted ? state.listIndex + 1 : state.listIndex;
+      return { state: { ...state, list: next.join("\n"), listIndex }, result: null };
+    }
+    case "item": {
+      const index = Number(args[0]);
+      const shown = listItems(state.list, state.sorted);
+      if (!Number.isInteger(index) || index < 0 || index >= shown.length)
+        throw new Error(`${owner}.item: no item ${String(args[0])}.`);
+      return { state, result: shown[index]! };
     }
     case "removeItem": {
       const index = Number(args[0]);
@@ -122,4 +139,144 @@ export function errorReports(
     out.push({ kind: "runtime", message: rec.message, line });
   }
   return out;
+}
+
+// ── Event arguments (key, mouse) ──────────────────────────────────────────
+
+export interface ModifierSample {
+  readonly shift: boolean;
+  readonly ctrl: boolean;
+  readonly alt: boolean;
+}
+
+/** VB6's `shift` bitmask: Shift 1, Ctrl 2, Alt 4 (Modifiers.shift …). */
+export function modifierBits(m: ModifierSample): number {
+  return (m.shift ? 1 : 0) | (m.ctrl ? 2 : 0) | (m.alt ? 4 : 0);
+}
+
+export interface KeyArgSample extends ModifierSample {
+  readonly key: string;
+  readonly keyCode: number;
+  readonly meta: boolean;
+  readonly composing: boolean;
+}
+
+/** KeyDown/KeyUp's `(keyCode, shift)`. */
+export function keyArgs(sample: KeyArgSample): [number, number] {
+  return [sample.keyCode, modifierBits(sample)];
+}
+
+/** KeyPress's `key`: the character a key types, "\n" for Enter, or null for
+ *  a key that types nothing (arrows, a Ctrl chord, an IME composition). */
+export function keyPressChar(sample: KeyArgSample): string | null {
+  if (sample.composing || sample.ctrl || sample.meta) return null;
+  if (sample.key === "Enter") return "\n";
+  return [...sample.key].length === 1 ? sample.key : null;
+}
+
+/** The mouse events' `button`: Mouse.left 1, right 2, middle 4. A press or
+ *  release names the button that changed; a move names every button held
+ *  (the DOM's `buttons` already uses VB6's bits). */
+export function mouseButton(
+  phase: "down" | "up" | "move",
+  button: number,
+  buttons: number,
+): number {
+  if (phase === "move") return buttons & 7;
+  return button === 0 ? 1 : button === 2 ? 2 : button === 1 ? 4 : 0;
+}
+
+/** An access-key chord's letter or digit (Alt+S → "s"), read from the
+ *  physical key so a Mac's Option-composed character does not hide it. */
+export function accessKeyOf(sample: {
+  readonly code: string;
+  readonly alt: boolean;
+  readonly ctrl: boolean;
+  readonly meta: boolean;
+  readonly kind: "down" | "up";
+}): string | null {
+  if (sample.kind !== "down" || !sample.alt || sample.ctrl || sample.meta) return null;
+  const m = /^(?:Key([A-Z])|Digit([0-9]))$/.exec(sample.code);
+  if (!m) return null;
+  return (m[1] ?? m[2]!).toLowerCase();
+}
+
+// ── MsgBox ────────────────────────────────────────────────────────────────
+
+/** How one MsgBox button set maps onto the system dialog: its OK (primary)
+ *  button, its Cancel button (Escape and the close box land there, or on
+ *  `dismiss` when there is none), and any buttons between them. */
+export interface MsgBoxPlan {
+  readonly okLabel: string;
+  readonly okResult: string;
+  readonly cancelLabel: string | null;
+  /** What Escape / the close box / Cancel returns. */
+  readonly dismiss: string;
+  readonly extras: readonly { readonly label: string; readonly value: string }[];
+}
+
+const MSGBOX_PLANS: Readonly<Record<string, MsgBoxPlan>> = {
+  ok: { okLabel: "OK", okResult: "ok", cancelLabel: null, dismiss: "ok", extras: [] },
+  okCancel: { okLabel: "OK", okResult: "ok", cancelLabel: "Cancel", dismiss: "cancel", extras: [] },
+  yesNo: { okLabel: "Yes", okResult: "yes", cancelLabel: "No", dismiss: "no", extras: [] },
+  yesNoCancel: {
+    okLabel: "Yes",
+    okResult: "yes",
+    cancelLabel: "Cancel",
+    dismiss: "cancel",
+    extras: [{ label: "No", value: "no" }],
+  },
+  retryCancel: {
+    okLabel: "Retry",
+    okResult: "retry",
+    cancelLabel: "Cancel",
+    dismiss: "cancel",
+    extras: [],
+  },
+  abortRetryIgnore: {
+    okLabel: "Ignore",
+    okResult: "ignore",
+    cancelLabel: null,
+    dismiss: "abort",
+    extras: [
+      { label: "Abort", value: "abort" },
+      { label: "Retry", value: "retry" },
+    ],
+  },
+};
+
+export function msgBoxPlan(buttons: unknown): MsgBoxPlan {
+  const key = buttons === null || buttons === undefined || buttons === "" ? "ok" : String(buttons);
+  const plan = MSGBOX_PLANS[key];
+  if (!plan)
+    throw new Error(
+      `MsgBox.show: "${key}" is not a button set (use MsgBox.ok, okCancel, yesNo, yesNoCancel, retryCancel or abortRetryIgnore).`,
+    );
+  return plan;
+}
+
+/** The dialog's answer (true = OK, false = Cancel/dismissed, or an extra
+ *  button's value) as the MsgBox result string. */
+export function msgBoxResult(plan: MsgBoxPlan, answer: unknown): string {
+  if (answer === true) return plan.okResult;
+  if (typeof answer === "string") return answer;
+  return plan.dismiss;
+}
+
+const MSGBOX_ICONS: Readonly<Record<string, string>> = {
+  info: "info-box",
+  warning: "warning-diamond",
+  error: "square-alert",
+  question: "wrench-question",
+};
+
+/** The glyph for a MsgBox icon value, or null for none. */
+export function msgBoxIcon(icon: unknown): string | null {
+  if (icon === null || icon === undefined || icon === "") return null;
+  const glyph = MSGBOX_ICONS[String(icon)];
+  if (!glyph)
+    throw new Error(
+      `MsgBox.show: "${String(icon)}" is not an icon (use MsgBox.info, warning, error or question).`,
+    );
+  return glyph;
 }

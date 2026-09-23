@@ -74,6 +74,7 @@ import {
   sendToBack,
   serializeForm,
   setCode as withCode,
+  setTabIndex as setTabIndexIn,
   setFormProp,
   type ControlSpec,
   type DesignFlag,
@@ -143,6 +144,9 @@ export interface WrenchStoreOptions {
   /** Whether nudges move by the grid (Options ▸ Snap to Grid); off, an
    *  arrow moves one pixel, as Ctrl+arrow always does. */
   readonly snap?: () => boolean;
+  /** Names code already means something else by, beyond the fixed list in
+   *  form-model (the scripting system's per-app classes: Text, Mail…). */
+  readonly reservedNames?: ReadonlySet<string>;
 }
 
 export interface WrenchStore {
@@ -251,6 +255,9 @@ export interface WrenchStore {
   /** Find or insert `<Object>_<Event>()`; the caret for its body, or null
    *  while the document is read-only. */
   ensureHandler(object: string, event: string): Caret | null;
+  /** Tab-order view: give a control the next place in the Tab order (one
+   *  undo step). */
+  setTabIndex(id: string, index: number): boolean;
   /** Add Procedure: find or insert a member on the form's class. */
   addProcedure(kind: ProcedureKind, name: string, params?: readonly string[]): Caret | null;
   /** True while a Run is live: every edit is refused. */
@@ -308,6 +315,8 @@ export function wrenchKeyCommand(event: WrenchKey): WrenchKeyCommand | null {
   if (!event.ctrl && !event.meta && !event.alt) {
     if (event.key === "F5") return { type: event.shift ? "restart" : "run" };
     if (event.key === "F7") return { type: event.shift ? "view-object" : "view-code" };
+    // (VB6's F2 Object Browser is not bound: F2 is the desktop's own Run…
+    // shortcut, and an app must not take a system key.)
   }
   if (event.inText || event.alt) return null;
   const mod = event.ctrl || event.meta;
@@ -356,6 +365,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
   const clipboard = options.clipboard ?? memoryClipboard();
   const gridStep = options.grid ?? (() => GRID);
   const snapOn = options.snap ?? (() => true);
+  const reservedNames = options.reservedNames;
   const doc = signal<FormDoc>(initial);
   const selection = signal<string[]>([]);
   const tool = signal<DesignTool>({ kind: "pointer" });
@@ -381,6 +391,8 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
           height: control.height,
           minWidth: min.width,
           minHeight: min.height,
+          // A component (Timer) is one fixed-size tile.
+          resizable: controlType(control.type).visual,
           locked: isLocked(next, control),
           hidden: control.hidden === true,
           control,
@@ -560,7 +572,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       if (phase === "preview") {
         editBase ??= { key, doc: doc.get() };
         try {
-          commit(applyPropertyEdit(doc.get(), ids, key, value, "preview"));
+          commit(applyPropertyEdit(doc.get(), ids, key, value, "preview", reservedNames));
         } catch {
           // A half-typed value that does not parse yet is not an error.
         }
@@ -575,7 +587,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       }
       let next: FormDoc;
       try {
-        next = applyPropertyEdit(base, ids, key, value);
+        next = applyPropertyEdit(base, ids, key, value, "commit", reservedNames);
       } catch (err) {
         commit(base);
         refresh.set(refresh.get() + 1);
@@ -751,9 +763,17 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
     ensureHandler(object, event) {
       if (running.get()) return null;
       const d = doc.get();
-      const edit = ensureHandlerIn(d.code, d.form.name, object, event);
+      const target = eventObjects(d.controls).find((o) => o.name === object);
+      const params = target?.params?.[event] ?? [];
+      const edit = ensureHandlerIn(d.code, d.form.name, object, event, params);
       commit(withCode(d, edit.source));
       return edit.caret;
+    },
+    setTabIndex(id, index) {
+      const next = setTabIndexIn(doc.get(), id, index);
+      if (next === doc.get()) return false;
+      record(next);
+      return true;
     },
     addProcedure(kind, name, params = []) {
       if (running.get()) return null;

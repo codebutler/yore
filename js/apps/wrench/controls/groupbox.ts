@@ -10,7 +10,14 @@ import {
 } from "../../../../sdk/gui/toolkit.ts";
 import { appearance } from "./appearance.ts";
 import { controlInstance, dimmed } from "./instance.ts";
-import { COMMON_PROPS, captionSpec, commonDefaults, type ControlType } from "./types.ts";
+import { captionText } from "./mnemonic.ts";
+import {
+  COMMON_PROPS,
+  MOUSE_EVENTS,
+  captionSpec,
+  commonDefaults,
+  type ControlType,
+} from "./types.ts";
 
 export const groupbox: ControlType = {
   type: "groupbox",
@@ -20,7 +27,11 @@ export const groupbox: ControlType = {
   defaultSize: { width: 160, height: 100 },
   minSize: { width: 30, height: 30 },
   props: [...COMMON_PROPS, captionSpec("The title on the frame's top edge.")],
-  events: [],
+  events: [
+    { name: "Click", params: [], description: "The user clicked the frame." },
+    { name: "DblClick", params: [], description: "The user double-clicked the frame." },
+    ...MOUSE_EVENTS,
+  ],
   visual: true,
   defaultProps: (name) => ({ ...commonDefaults(name), caption: name }),
   build: (_mode, props) => {
@@ -37,10 +48,18 @@ export const groupbox: ControlType = {
       foreground: foregroundColor(),
       background: transparentColor(),
     });
-    return controlInstance(widget, props, (values) => {
-      legend.text(String(values.caption ?? ""));
-      widget.opacity(dimmed(values));
-      look(values);
-    });
+    return controlInstance(
+      widget,
+      props,
+      (values) => {
+        legend.text(captionText(String(values.caption ?? "")));
+        widget.opacity(dimmed(values));
+        look(values);
+      },
+      (fire) => {
+        widget.onClick(() => fire("Click"));
+        widget.onDoubleClick(() => fire("DblClick"));
+      },
+    );
   },
 };

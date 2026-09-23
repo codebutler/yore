@@ -17,6 +17,7 @@
 // store can hand identity-retained rows to `each()` / `DesignSurface`.
 
 import { controlType, CONTROL_TYPES } from "./controls/registry.ts";
+import { PRELUDE_CLASS_NAMES } from "./object-model.ts";
 
 /** 2: frame fields (borderStyle, controlBox, minButton, maxButton). 1 is still
  *  read: it carried `resizable` instead, and an older Wrench would treat a
@@ -145,19 +146,18 @@ export function nextName(type: string, controls: readonly ControlSpec[]): string
   }
 }
 
+const NO_NAMES: ReadonlySet<string> = new Set();
+
 /** Names code already uses at run time: the prelude's classes (every control
  *  type's plain name, `Form`, `Control`, the VB dialogs), `Me`, and the Wren
  *  core and stdlib classes. A control or form named one of these would
  *  collide with that declaration when the form runs. */
 export const RESERVED_NAMES: ReadonlySet<string> = new Set([
   ...CONTROL_TYPES.map((t) => t.label),
-  "Form",
-  "Control",
+  ...PRELUDE_CLASS_NAMES,
   "FormObject",
   "WrenchHost_",
   "Me",
-  "MsgBox",
-  "InputBox",
   // Wren core
   "Bool",
   "Class",
@@ -203,10 +203,13 @@ export function validateName(
   controls: readonly ControlSpec[],
   selfId: string | null = null,
   formName: string | null = null,
+  reserved: ReadonlySet<string> = NO_NAMES,
 ): string | null {
   if (!NAME_RE.test(name))
     return "Names start with a capital letter and use only letters, digits, and underscores.";
   if (RESERVED_NAMES.has(name)) return `${name} is already a name in Wren code.`;
+  if (reserved.has(name))
+    return `${name} is the scripting class of an app (${name}.<verb>), so code could not reach a control by that name.`;
   if (formName !== null && name === formName) return `${name} is the form's name.`;
   if (controls.some((c) => c.name === name && c.id !== selfId))
     return `There is already a control named ${name}.`;
@@ -214,15 +217,24 @@ export function validateName(
 }
 
 /** Rename the form (its class in code follows through the store). */
-export function renameForm(doc: FormDoc, name: string): FormDoc {
+export function renameForm(
+  doc: FormDoc,
+  name: string,
+  reserved: ReadonlySet<string> = NO_NAMES,
+): FormDoc {
   if (name === doc.form.name) return doc;
-  const reason = validateName(name, doc.controls);
+  const reason = validateName(name, doc.controls, null, null, reserved);
   if (reason) throw new Error(reason);
   return { ...doc, form: { ...doc.form, name } };
 }
 
-export function renameControl(doc: FormDoc, id: string, name: string): FormDoc {
-  const reason = validateName(name, doc.controls, id, doc.form.name);
+export function renameControl(
+  doc: FormDoc,
+  id: string,
+  name: string,
+  reserved: ReadonlySet<string> = NO_NAMES,
+): FormDoc {
+  const reason = validateName(name, doc.controls, id, doc.form.name, reserved);
   if (reason) throw new Error(reason);
   return mapControl(doc, id, (c) => (c.name === name ? c : { ...c, name }));
 }
@@ -251,6 +263,34 @@ function mapControl(doc: FormDoc, id: string, fn: (c: ControlSpec) => ControlSpe
     return next;
   });
   return changed ? { ...doc, controls } : doc;
+}
+
+/** The controls in Tab order (TabIndex, then z-order for ties). */
+export function tabOrder(doc: FormDoc): ControlSpec[] {
+  return doc.controls
+    .map((c, z) => ({ c, z }))
+    .sort((a, b) => a.c.tabIndex - b.c.tabIndex || a.z - b.z)
+    .map(({ c }) => c);
+}
+
+/** Give one control a place in the Tab order and renumber every control
+ *  0…n-1 around it, as VB6 does when TabIndex is set. Components (Timer)
+ *  take part too: VB6 numbers them, and the runtime skips what cannot take
+ *  the focus. */
+export function setTabIndex(doc: FormDoc, id: string, index: number): FormDoc {
+  const ordered = tabOrder(doc);
+  const at = ordered.findIndex((c) => c.id === id);
+  if (at < 0) return doc;
+  const [moved] = ordered.splice(at, 1);
+  ordered.splice(Math.max(0, Math.min(Math.round(index), ordered.length)), 0, moved!);
+  const next = new Map(ordered.map((c, i) => [c.id, i]));
+  if (doc.controls.every((c) => c.tabIndex === next.get(c.id))) return doc;
+  return {
+    ...doc,
+    controls: doc.controls.map((c) =>
+      c.tabIndex === next.get(c.id) ? c : { ...c, tabIndex: next.get(c.id)! },
+    ),
+  };
 }
 
 export function controlById(doc: FormDoc, id: string): ControlSpec | undefined {

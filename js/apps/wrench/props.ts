@@ -26,6 +26,7 @@ import {
   resizeControl,
   setFormProp,
   setProp,
+  setTabIndex,
   type ControlSpec,
   type FormDoc,
 } from "./form-model.ts";
@@ -330,6 +331,7 @@ export function applyPropertyEdit(
   key: string,
   value: GridValue,
   phase: "preview" | "commit" = "commit",
+  reserved?: ReadonlySet<string>,
 ): FormDoc {
   const specs = specsFor(doc, ids);
   const spec = specs.find((p) => p.key === key);
@@ -339,7 +341,7 @@ export function applyPropertyEdit(
   if (!controls.length) {
     switch (key) {
       case "name":
-        return renameForm(doc, String(next));
+        return renameForm(doc, String(next), reserved);
       case "caption":
         return setFormProp(doc, "caption", String(next));
       case "width":
@@ -362,7 +364,7 @@ export function applyPropertyEdit(
   for (const control of controls) {
     switch (key) {
       case "name":
-        out = renameControl(out, control.id, String(next));
+        out = renameControl(out, control.id, String(next), reserved);
         break;
       case "left":
         out = resizeControl(out, control.id, { ...control, x: Number(next) });
@@ -376,17 +378,10 @@ export function applyPropertyEdit(
       case "height":
         out = resizeControl(out, control.id, { ...control, height: Number(next) });
         break;
-      case "tabIndex": {
-        const current = out.controls.find((c) => c.id === control.id)!;
-        if (current.tabIndex === next) break;
-        out = {
-          ...out,
-          controls: out.controls.map((c) =>
-            c.id === control.id ? { ...c, tabIndex: Number(next) } : c,
-          ),
-        };
+      case "tabIndex":
+        // VB6 renumbers the rest around the new place.
+        out = setTabIndex(out, control.id, Number(next));
         break;
-      }
       case "font": {
         const font = parsePropertyFont(next);
         out = setProp(out, control.id, "fontName", font.family);
@@ -403,11 +398,12 @@ export function applyPropertyEdit(
       }
       default:
         out = setProp(out, control.id, key, next);
-        // RadioButtons on a form are one set: choosing one clears the rest.
-        if (control.type === "radio" && key === "value" && next === true)
+        // An exclusive boolean (RadioButton Value, Button Default/Cancel) is
+        // one per form: setting it clears it on the rest of the type.
+        if (spec.exclusive && next === true)
           for (const other of out.controls)
-            if (other.type === "radio" && other.id !== control.id)
-              out = setProp(out, other.id, "value", false);
+            if (other.type === control.type && other.id !== control.id)
+              out = setProp(out, other.id, key, false);
     }
   }
   // resizeControl / setFormProp clamp on their own. A preview that would

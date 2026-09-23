@@ -15,8 +15,12 @@
 
 import {
   Artboard,
+  Badge,
   Box,
   Console,
+  GhostButton,
+  Input,
+  ListRow,
   Notice,
   DesignSurface,
   DockLayout,
@@ -42,10 +46,12 @@ import {
   dockLayout,
   dockSplit,
   dockTabs,
+  each,
   computed,
   effect,
   signal,
   untrack,
+  accentColor as accent,
   foregroundColor as fg,
   hexColor,
   windowColor as bgWindow,
@@ -76,6 +82,9 @@ import { specsFor } from "./props.ts";
 import { buildCodeView, type CodeView } from "./code-view.ts";
 import { FORM_OBJECT } from "./code-model.ts";
 import type { RunOutput, RunState } from "./runtime.ts";
+import { buildObjectBrowser } from "./object-browser.ts";
+import { tabOrder } from "./form-model.ts";
+import type { BrowserLibrary } from "./object-model.ts";
 
 export interface WrenchViewOpts {
   onHelp: () => void;
@@ -96,6 +105,14 @@ export interface WrenchViewOpts {
   onRestart: () => void;
   /** Stdlib + scriptable-app completion symbols, loaded once. */
   libraryScope: ReadSignal<readonly CodeEditorCompletionSymbol[]>;
+  /** The Object Browser's libraries (this project, Wrench, Wren, apps). */
+  browserLibraries: ReadSignal<readonly BrowserLibrary[]>;
+  /** The Immediate window's command line: one line of Wren. */
+  onImmediate: (line: string) => void;
+  /** Watches changed (added or removed): re-evaluate them. */
+  onWatchesChanged: () => void;
+  /** Insert File: pick a file and read its text; null when cancelled. */
+  pickText: () => Promise<string | null>;
 }
 
 export interface WrenchViewHandle {
@@ -108,6 +125,11 @@ export interface WrenchViewHandle {
   /** Output panel: one line (errors carry their clickable source line). */
   output(entry: RunOutput): void;
   clearOutput(): void;
+  /** Immediate window: System.print and the results of its own lines. */
+  print(entry: RunOutput): void;
+  /** Watches: the expressions, and their values once evaluated. */
+  watchExpressions(): readonly string[];
+  setWatchValues(values: readonly string[]): void;
   /** Editor marks (live compile checks, a Run's errors). */
   setDiagnostics(list: readonly CodeEditorDiagnostic[]): void;
   /** Show Code: the Code tab at a line. */
@@ -128,24 +150,27 @@ export interface WrenchViewHandle {
 
 /** Toolbox left with the Outline under it, Properties right, VB6-style; all
  *  closable and back from View. The Color Palette starts closed, as VB6's
- *  does, and opens under Properties. Output sits under the document well and
- *  starts closed; the first Run opens it. */
-const WRENCH_DEFAULT_LAYOUT = closePanel(
-  closePanel(
-    dockLayout(
-      dockSplit(
-        "x",
-        [
-          dockSplit("y", [dockTabs(["toolbox"]), dockTabs(["outline"])], [1, 1]),
-          dockSplit("y", [dockCenter(), dockTabs(["output"])], [3, 1]),
-          dockSplit("y", [dockTabs(["properties"]), dockTabs(["palette"])], [3, 2]),
-        ],
-        [160, 1, 260],
-      ),
+ *  does, and opens under Properties. The bottom group — Output, Immediate,
+ *  Watches, Object Browser — starts closed under the document well; the
+ *  first Run opens Output and Immediate. */
+const WRENCH_DEFAULT_LAYOUT = ["palette", "output", "immediate", "watches", "browser"].reduce(
+  (layout, panel) => closePanel(layout, panel),
+  dockLayout(
+    dockSplit(
+      "x",
+      [
+        dockSplit("y", [dockTabs(["toolbox"]), dockTabs(["outline"])], [1, 1]),
+        dockSplit(
+          "y",
+          [dockCenter(), dockTabs(["output", "immediate", "watches", "browser"])],
+          // A center split: the center flexes (1) and the bottom group is px.
+          [1, 200],
+        ),
+        dockSplit("y", [dockTabs(["properties"]), dockTabs(["palette"])], [3, 2]),
+      ],
+      [160, 1, 260],
     ),
-    "palette",
   ),
-  "output",
 );
 
 /** The Outline's root row: the form. Control ids are `c_…`; this cannot be one. */
@@ -162,10 +187,16 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     return state === "starting" || state === "running";
   });
 
+  // The designer's Tab Order view (a mode: clicks number the controls).
+  const tabOrderMode = signal(false);
+
   // ── Actions (menus, keys and scripting all dispatch these) ───────────────
   cx.action("delete", () => store.deleteSelection());
   cx.action("select-all", () => store.selectAll());
-  cx.action("pointer", () => store.pointerTool());
+  cx.action("pointer", () => {
+    tabOrderMode.set(false);
+    store.pointerTool();
+  });
   // Focus decides which undo a command drives: in the Code tab, the code
   // editor's own history; in the designer, the model's. The document menu
   // reads the same object (wired in index.ts); it must not call the model
@@ -189,6 +220,8 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
   cx.action("restart", () => opts.onRestart());
   cx.action("view-code", () => openCode());
   cx.action("view-object", () => activeTab.set("design"));
+  cx.action("object-browser", () => void dock.show("browser").activatePanel("browser"));
+  cx.action("tab-order", () => tabOrderMode.set(!tabOrderMode.get()));
   for (const command of FORMAT_COMMANDS)
     cx.action(`format-${command.id}`, () => void store.format(command.id));
 
@@ -214,8 +247,9 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     },
   })
     .m(6)
+    // Grows to the slot, but never below its tools: the panel scrolls.
     .grow()
-    .minH(0);
+    .shrink(0);
 
   // ── Properties: the object list over the grid (which owns its own
   // description pane and column splitter) ────────────────────────────────
@@ -383,6 +417,61 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
       return instance.widget;
     })
     .onChange((change) => store.applyChange(change));
+  // ── Tab Order view: every control wears its place in the Tab order; clicking
+  // controls in turn numbers them from 0 (each click is one undo step, and
+  // VB6's renumbering keeps the rest in order). The overlay takes the
+  // pointer, so the form cannot be edited by accident; Esc or the toolbar
+  // button leaves the mode. ────────────────────────────────────────────────
+  effect(() => {
+    const on = tabOrderMode.get() && !running.get();
+    untrack(() => {
+      if (!on) {
+        surface.overlay(null);
+        return;
+      }
+      store.pointerTool();
+      store.selection.set([]);
+      let next = 0;
+      const layer = new Box().cursor("pointer").ariaLabel("Tab order");
+      layer.onClick((event) => {
+        const bounds = layer.measure();
+        const x = event.x - bounds.left;
+        const y = event.y - bounds.top;
+        const hit = [...store.doc.get().controls]
+          .reverse()
+          .find((c) => x >= c.x && y >= c.y && x <= c.x + c.width && y <= c.y + c.height);
+        if (!hit) return;
+        store.setTabIndex(hit.id, next);
+        next = Math.min(next + 1, store.doc.get().controls.length - 1);
+      });
+      layer.own(
+        effect(() => {
+          const doc = store.doc.get();
+          const old = [...layer.childNodes];
+          layer.replaceChildren(
+            tabOrder(doc).map((c) =>
+              new Badge(String(c.tabIndex))
+                .absolute()
+                .left(c.x)
+                .top(c.y)
+                .rounded(0)
+                .padX(5)
+                .padY(1)
+                .size(16)
+                .lineHeight(1)
+                .weight(700)
+                .bg(accent())
+                .color(bgWindow())
+                .noPointer(),
+            ),
+          );
+          for (const node of old) node.dispose();
+        }),
+      );
+      surface.overlay(layer);
+    });
+  });
+
   // The form paints the window colour (or its own BackColor).
   effect(() => {
     const color = store.doc.get().form.backColor;
@@ -559,6 +648,7 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     libraryScope: opts.libraryScope,
     window,
     onShow: () => openCode(),
+    pickText: opts.pickText,
   });
   function openCode(): void {
     codeOpen.set(true);
@@ -603,13 +693,76 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
       if (line > 0) code.reveal({ line, col: 1 });
     });
 
+  // ── Immediate: System.print, plus a line of Wren run in the running
+  // program between events (a bare expression prints its value). ──────────
+  const immediate = new Console({
+    prompt: { placeholder: "Wren to run in the running program — e.g. Text1.text" },
+  })
+    .grow()
+    .minH(0)
+    .onSubmit(({ line }) => opts.onImmediate(line));
+
+  // ── Watches: expressions re-evaluated after each event handler finishes
+  // (no debugger needed: the values are read between events). ────────────
+  const watches = signal<readonly string[]>([]);
+  const watchValues = signal<readonly string[]>([]);
+  const watchRows = computed(() =>
+    watches.get().map((expr, index) => ({ expr, index, value: watchValues.get()[index] ?? "" })),
+  );
+  const watchInput = new Input()
+    .placeholder("Add a watch: a Wren expression, then Enter")
+    .flexNone()
+    .m(6)
+    .onEnter((value) => {
+      const expr = value.trim();
+      if (!expr) return;
+      watches.set([...watches.get(), expr]);
+      watchInput.clearValue();
+      opts.onWatchesChanged();
+    });
+  const watchList = each(watchRows, (row) =>
+    new ListRow()
+      .child(new Label(row.expr).codeFont().size(13).grow().minW(0).ellipsis())
+      .child(new Label(row.value).codeFont().size(13).color(fg(0.7)).ellipsis().maxW(220))
+      .child(
+        new GhostButton()
+          .icon("close")
+          .tooltip("Remove this watch")
+          .ariaLabel(`Remove watch ${row.expr}`)
+          .onClick(() => {
+            const next = [...watches.get()];
+            next.splice(row.index, 1);
+            watches.set(next);
+            const values = [...watchValues.get()];
+            values.splice(row.index, 1);
+            watchValues.set(values);
+          }),
+      ),
+  )
+    .flexCol()
+    .grow()
+    .minH(0)
+    .scrollY();
+  const watchPanel = new Box()
+    .flexCol()
+    .grow()
+    .minH(0)
+    .ariaLabel("Watches")
+    .children([watchInput, watchList]);
+
+  // ── Object Browser ────────────────────────────────────────────────────
+  const browser = buildObjectBrowser(opts.browserLibraries, (text) => code.insert(text));
+
   const dock = new DockLayout({ persistKey: "wrench.dock", defaultLayout: WRENCH_DEFAULT_LAYOUT })
     .panel({
       id: "toolbox",
       title: "Toolbox",
       icon: "toolcase",
       minWidth: 100,
-      content: () => toolbox,
+      // Fourteen tools (F5 added Timer and CommonDialog) outgrow a short
+      // Toolbox slot; the panel scrolls rather than painting over its
+      // neighbour.
+      content: () => new Box().flexCol().grow().minH(0).scrollY().child(toolbox),
     })
     .panel({
       id: "outline",
@@ -631,6 +784,27 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
       icon: "terminal",
       minWidth: 200,
       content: () => output,
+    })
+    .panel({
+      id: "immediate",
+      title: "Immediate",
+      icon: "enter-key",
+      minWidth: 200,
+      content: () => immediate,
+    })
+    .panel({
+      id: "watches",
+      title: "Watches",
+      icon: "eye",
+      minWidth: 200,
+      content: () => watchPanel,
+    })
+    .panel({
+      id: "browser",
+      title: "Object Browser",
+      icon: "library",
+      minWidth: 280,
+      content: () => browser.root.grow().minH(0),
     })
     .panel({
       id: "palette",
@@ -663,6 +837,9 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     tool("wrench", "View Object (Shift+F7)", () => cx.dispatch("view-object")).bindActive(
       computed(() => activeTab.get() === "design"),
     ),
+    tool("numbered-list", "Tab Order", () => cx.dispatch("tab-order"))
+      .bindActive(tabOrderMode)
+      .bindDisabled(running),
     new ToolbarSeparator(),
     // In the Code tab these drive the code editor's own history.
     tool("undo", "Undo", () => cx.dispatch("undo")).bindDisabled(
@@ -696,6 +873,13 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     ),
     tool("colors-swatch", "Color Palette", () => dock.toggle("palette")).bindActive(
       dock.isVisible("palette"),
+    ),
+    tool("enter-key", "Immediate", () => dock.toggle("immediate")).bindActive(
+      dock.isVisible("immediate"),
+    ),
+    tool("eye", "Watches", () => dock.toggle("watches")).bindActive(dock.isVisible("watches")),
+    tool("library", "Object Browser", () => dock.toggle("browser")).bindActive(
+      dock.isVisible("browser"),
     ),
     new ToolbarSeparator(),
     tool("gear", "Options", () => cx.dispatch("options")),
@@ -804,6 +988,8 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
 
   // ── Status bar: the selection readout + the armed tool's hint ─────────────
   const hint = computed(() => {
+    if (tabOrderMode.get())
+      return "Tab Order: click controls in the order Tab visits them — Esc when done";
     const tool = store.tool.get();
     if (tool.kind !== "create") return store.doc.get().form.locked ? "Controls are locked" : "";
     const label = controlType(tool.token).label;
@@ -858,6 +1044,13 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
     },
     clearOutput() {
       output.clear();
+    },
+    print(entry: RunOutput) {
+      immediate.appendEntries({ kind: entry.kind, text: entry.text });
+    },
+    watchExpressions: () => watches.get(),
+    setWatchValues(values: readonly string[]) {
+      watchValues.set(values);
     },
     setDiagnostics(list: readonly CodeEditorDiagnostic[]) {
       code.setDiagnostics(list);

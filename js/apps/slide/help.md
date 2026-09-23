@@ -15,6 +15,22 @@ show.
 - The paint toolbar (pencil, brush, eraser, line, rectangle, ellipse, fill,
   color, size) draws directly onto the card.
 
+## Stack size
+
+- Every card in a stack shares one size (640 × 400 for a new stack). The card
+  sits on a sunken, scrollable backdrop; a card bigger than the window
+  scrolls.
+- Move the pointer near the card's right edge, bottom edge or bottom-right
+  corner to show its resize handles, then drag one to resize the whole stack.
+  A dashed outline shows the new size, and the status bar reads it out while
+  you drag. Sizes snap to 10 pixels, from 160 × 120 up to 1920 × 1200.
+- A resize is one Undo step. Objects keep their positions: anything that ends
+  up past the new edge is clipped, and comes back if the card grows again.
+  Paint past the edge comes back too, until you next paint on that card —
+  a stroke saves the paint at the card's current size.
+- Play and Present use the new size. In a shared session only the host can
+  resize.
+
 ## Playing
 
 - **Play** runs the stack inside the window; **Present** runs it full screen.

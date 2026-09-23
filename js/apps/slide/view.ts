@@ -66,11 +66,15 @@ export interface SlideViewHandle {
   setBgActive(active: boolean): void;
   setCardLabel(text: string): void;
   setLayerChip(text: string): void;
+  /** The proposed stack size while a resize handle drags; null hides it. */
+  setSizeReadout(text: string | null): void;
   setShareStatus(info: ShareStatusInfo): void;
   clearShareStatus(): void;
   /** null hides the read-only / session banner; a string shows it. */
   setBanner(text: string | null): void;
-  /** Tool and card-mutation buttons. Navigation, play, and present stay live. */
+  /** Tool palette and card editing commands. A read-only peer's palette stays
+   *  visible, inert, and dimmed. Play, Present, navigation and the background
+   *  view toggle stay available. */
   setAuthoringEnabled(enabled: boolean): void;
 }
 
@@ -82,6 +86,7 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
   const bgActive = signal(false);
   const cardLabel = signal("Card 1 of 1");
   const layerChip = signal("");
+  const sizeReadout = signal<string | null>(null);
   const bannerText = signal<string | null>(null);
   const authoringButtons: ToolButton[] = [];
   const authoringEnabled = signal(true);
@@ -142,7 +147,9 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
     .options(paintOptions, { visible: paintActive })
     .m(6)
     .bindVisible(computed(() => !playActive.get()))
-    // A read-only peer keeps the palette in view but cannot pick from it.
+    // A read-only peer keeps the palette in view. Inert takes the tools,
+    // Insert Clipart and paint options out of pointer and focus input, and
+    // the dimming shows why.
     .bindInert(computed(() => !authoringEnabled.get()))
     .bindOpacity(computed(() => (authoringEnabled.get() ? 1 : 0.45)));
 
@@ -235,12 +242,19 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
     .border(accentColor(0.5))
     .bindText(layerChip)
     .bindHidden(computed(() => layerChip.get() === ""));
+  const readout = new ToolbarBox()
+    .size(12)
+    .mR(6)
+    .color(foregroundColor(0.75))
+    .bindText(computed(() => sizeReadout.get() ?? ""))
+    .bindHidden(computed(() => sizeReadout.get() == null));
   const shareStatus = new ShareStatus().onClick(() => opts.onShareStatusClick());
 
   const statusbar = new StatusBar()
     .items("center")
     .child(prevBtn)
     .child(label)
+    .child(readout)
     .child(chip)
     .child(nextBtn);
   statusbar.child(shareStatus);
@@ -271,6 +285,7 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
     setBgActive: (active) => bgActive.set(active),
     setCardLabel: (text) => cardLabel.set(text),
     setLayerChip: (text) => layerChip.set(text),
+    setSizeReadout: (text) => sizeReadout.set(text),
     setShareStatus: (info) => shareStatus.show(info),
     clearShareStatus: () => shareStatus.clear(),
     setBanner: (text) => bannerText.set(text),

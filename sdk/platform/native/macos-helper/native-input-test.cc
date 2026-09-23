@@ -196,12 +196,92 @@ void TestSdlNormalization() {
   EXPECT(modifiers ==
          (input::ModifierShift | input::ModifierAlt | input::ModifierControl |
           input::ModifierMeta | input::ModifierCapsLock));
-  EXPECT(input::SdlKeyLocation(SDL_SCANCODE_LSHIFT) ==
-         input::KeyLocation::Left);
-  EXPECT(input::SdlKeyLocation(SDL_SCANCODE_RGUI) == input::KeyLocation::Right);
-  EXPECT(input::SdlKeyLocation(SDL_SCANCODE_KP_1) ==
+  // These numeric boundaries are pinned to SDL 3.4.16. Exhaust the entire
+  // admitted range so holes between keypad runs cannot silently become
+  // numpad again when the helper or tests are refactored.
+  static_assert(SDL_SCANCODE_KP_DIVIDE == 84);
+  static_assert(SDL_SCANCODE_KP_PERIOD == 99);
+  static_assert(SDL_SCANCODE_KP_EQUALS == 103);
+  static_assert(SDL_SCANCODE_KP_COMMA == 133);
+  static_assert(SDL_SCANCODE_KP_EQUALSAS400 == 134);
+  static_assert(SDL_SCANCODE_KP_00 == 176);
+  static_assert(SDL_SCANCODE_KP_HEXADECIMAL == 221);
+  static_assert(SDL_SCANCODE_LCTRL == 224);
+  static_assert(SDL_SCANCODE_RGUI == 231);
+  for (int value = 0; value < SDL_SCANCODE_COUNT; value++) {
+    const SDL_Scancode scancode = static_cast<SDL_Scancode>(value);
+    input::KeyLocation expected = input::KeyLocation::Standard;
+    if (value >= SDL_SCANCODE_LCTRL && value <= SDL_SCANCODE_LGUI)
+      expected = input::KeyLocation::Left;
+    else if (value >= SDL_SCANCODE_RCTRL && value <= SDL_SCANCODE_RGUI)
+      expected = input::KeyLocation::Right;
+    else if ((value >= SDL_SCANCODE_KP_DIVIDE &&
+              value <= SDL_SCANCODE_KP_PERIOD) ||
+             value == SDL_SCANCODE_KP_EQUALS ||
+             (value >= SDL_SCANCODE_KP_COMMA &&
+              value <= SDL_SCANCODE_KP_EQUALSAS400) ||
+             (value >= SDL_SCANCODE_KP_00 &&
+              value <= SDL_SCANCODE_KP_HEXADECIMAL))
+      expected = input::KeyLocation::Numpad;
+    EXPECT(input::SdlKeyLocation(scancode) == expected);
+  }
+
+  // The complete committed TypeScript mapper support set must agree with the
+  // native mechanical location. The mapper separately rejects values outside
+  // this finite vocabulary as physical-code unsupported.
+  for (int value = SDL_SCANCODE_A; value <= SDL_SCANCODE_BACKSLASH; value++)
+    EXPECT(input::SdlKeyLocation(static_cast<SDL_Scancode>(value)) ==
+           input::KeyLocation::Standard);
+  for (int value = SDL_SCANCODE_SEMICOLON;
+       value <= SDL_SCANCODE_NUMLOCKCLEAR; value++)
+    EXPECT(input::SdlKeyLocation(static_cast<SDL_Scancode>(value)) ==
+           input::KeyLocation::Standard);
+  EXPECT(input::SdlKeyLocation(SDL_SCANCODE_NONUSBACKSLASH) ==
+         input::KeyLocation::Standard);
+  EXPECT(input::SdlKeyLocation(SDL_SCANCODE_APPLICATION) ==
+         input::KeyLocation::Standard);
+  for (int value = SDL_SCANCODE_F13; value <= SDL_SCANCODE_F24; value++)
+    EXPECT(input::SdlKeyLocation(static_cast<SDL_Scancode>(value)) ==
+           input::KeyLocation::Standard);
+  for (int value = SDL_SCANCODE_KP_DIVIDE;
+       value <= SDL_SCANCODE_KP_PERIOD; value++)
+    EXPECT(input::SdlKeyLocation(static_cast<SDL_Scancode>(value)) ==
+           input::KeyLocation::Numpad);
+  EXPECT(input::SdlKeyLocation(SDL_SCANCODE_KP_EQUALS) ==
          input::KeyLocation::Numpad);
-  EXPECT(input::SdlKeyLocation(SDL_SCANCODE_A) == input::KeyLocation::Standard);
+  EXPECT(input::SdlKeyLocation(SDL_SCANCODE_KP_COMMA) ==
+         input::KeyLocation::Numpad);
+  for (int value = SDL_SCANCODE_LCTRL; value <= SDL_SCANCODE_LGUI; value++)
+    EXPECT(input::SdlKeyLocation(static_cast<SDL_Scancode>(value)) ==
+           input::KeyLocation::Left);
+  for (int value = SDL_SCANCODE_RCTRL; value <= SDL_SCANCODE_RGUI; value++)
+    EXPECT(input::SdlKeyLocation(static_cast<SDL_Scancode>(value)) ==
+           input::KeyLocation::Right);
+
+  // NumLock is explicitly Standard for compatibility. F13 and the intervening
+  // unsupported editing/international holes are no longer false numpad keys.
+  EXPECT(input::SdlKeyLocation(SDL_SCANCODE_NUMLOCKCLEAR) ==
+         input::KeyLocation::Standard);
+  EXPECT(input::SdlKeyLocation(SDL_SCANCODE_APPLICATION) ==
+         input::KeyLocation::Standard);
+  EXPECT(input::SdlKeyLocation(SDL_SCANCODE_F13) ==
+         input::KeyLocation::Standard);
+  EXPECT(input::SdlKeyLocation(SDL_SCANCODE_EXECUTE) ==
+         input::KeyLocation::Standard);
+  EXPECT(input::SdlKeyLocation(SDL_SCANCODE_INTERNATIONAL1) ==
+         input::KeyLocation::Standard);
+  EXPECT(input::SdlKeyLocation(SDL_SCANCODE_LANG1) ==
+         input::KeyLocation::Standard);
+  EXPECT(input::SdlKeyLocation(SDL_SCANCODE_EXSEL) ==
+         input::KeyLocation::Standard);
+  // KP_EQUALSAS400 and KP_00 are correctly located but remain beyond the
+  // TypeScript mapper's finite supported physical-key boundary.
+  EXPECT(input::SdlKeyLocation(SDL_SCANCODE_KP_EQUALSAS400) ==
+         input::KeyLocation::Numpad);
+  EXPECT(input::SdlKeyLocation(SDL_SCANCODE_KP_00) ==
+         input::KeyLocation::Numpad);
+  EXPECT(input::SdlKeyLocation(SDL_SCANCODE_KP_HEXADECIMAL) ==
+         input::KeyLocation::Numpad);
 
   double x = 0;
   double y = 0;

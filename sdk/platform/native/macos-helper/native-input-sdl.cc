@@ -85,10 +85,20 @@ KeyLocation SdlKeyLocation(SDL_Scancode scancode) {
   case SDL_SCANCODE_RGUI:
     return KeyLocation::Right;
   default:
-    return scancode >= SDL_SCANCODE_KP_DIVIDE &&
-                   scancode <= SDL_SCANCODE_KP_HEXADECIMAL
-               ? KeyLocation::Numpad
-               : KeyLocation::Standard;
+    // SDL 3.4.16 interleaves standard, international, and editing scancodes
+    // between its common and advanced keypad blocks. Keep these exact pinned
+    // runs separate; the previous KP_DIVIDE..KP_HEXADECIMAL range mislabeled
+    // values including Application and F13..F24 as numpad. NumLock is
+    // deliberately Standard to match the admitted private mapper contract.
+    const bool numpad =
+        (scancode >= SDL_SCANCODE_KP_DIVIDE &&
+         scancode <= SDL_SCANCODE_KP_PERIOD) ||
+        scancode == SDL_SCANCODE_KP_EQUALS ||
+        (scancode >= SDL_SCANCODE_KP_COMMA &&
+         scancode <= SDL_SCANCODE_KP_EQUALSAS400) ||
+        (scancode >= SDL_SCANCODE_KP_00 &&
+         scancode <= SDL_SCANCODE_KP_HEXADECIMAL);
+    return numpad ? KeyLocation::Numpad : KeyLocation::Standard;
   }
 }
 

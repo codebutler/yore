@@ -11,12 +11,25 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <memory>
 #include <string>
 #include <thread>
 
 namespace {
+
+constexpr const char *kKeycodeOptionsPolicy = "none";
+
+bool RequireKeycodeOptionsPolicy(const char *stage) {
+  const char *configured = SDL_GetHint(SDL_HINT_KEYCODE_OPTIONS);
+  if (configured && std::strcmp(configured, kKeycodeOptionsPolicy) == 0)
+    return true;
+  std::fprintf(stderr,
+               "SDL keycode options mismatch %s: expected none, observed %s\n",
+               stage, configured ? configured : "<unset>");
+  return false;
+}
 
 struct Options {
   std::string childEvidence;
@@ -216,6 +229,18 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
     std::fprintf(stderr, "SDL helper did not start on the process main thread\n");
     return SDL_APP_FAILURE;
   }
+  // The private wire transports SDL's reported key separately from its
+  // physical scancode. Own the event-key policy explicitly so an inherited
+  // SDL_KEYCODE_OPTIONS value cannot silently rewrite that contract. This is
+  // still not a claim that an SDL key event is committed text or IME input.
+  if (!SDL_SetHintWithPriority(SDL_HINT_KEYCODE_OPTIONS,
+                               kKeycodeOptionsPolicy, SDL_HINT_OVERRIDE)) {
+    std::fprintf(stderr, "SDL keycode options configuration failed: %s\n",
+                 SDL_GetError());
+    return SDL_APP_FAILURE;
+  }
+  if (!RequireKeycodeOptionsPolicy("before SDL_Init"))
+    return SDL_APP_FAILURE;
   SDL_SetAppMetadata("Yore SDL Host Gate", "1", "org.yore.sdl-host-gate");
   SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, "120");
   if (!SDL_Init(SDL_INIT_VIDEO)) {
@@ -223,6 +248,9 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
                  SDL_GetError());
     return SDL_APP_FAILURE;
   }
+  if (!RequireKeycodeOptionsPolicy("after SDL_Init"))
+    return SDL_APP_FAILURE;
+  std::fputs("YORE_NATIVE_KEYCODE_OPTIONS=none\n", stderr);
   const char *base = SDL_GetBasePath();
   if (!base) {
     std::fprintf(stderr, "SDL application base path is unavailable: %s\n",

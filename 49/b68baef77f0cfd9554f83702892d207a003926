@@ -1,0 +1,22 @@
+sdk/gui/widgets/code-editor.test.ts
+  s_933b3a080cf777::t_a089125124f1dc 158-163,167-192
+  s_933b3a080cf777::t_85f3675056f297 164-166
+sdk/gui/widgets/key-stroke.test.ts
+  s_933b3a080cf777::t_a089125124f1dc 1-60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "49b68baef77f0cfd9554f83702892d207a003926",
+  "prompts": {},
+  "sessions": {
+    "s_933b3a080cf777": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "88eeb02b-3be1-446c-abbd-5e3412e6d6bb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

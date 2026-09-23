@@ -33,6 +33,9 @@ export {
   highlightActiveLine,
   lineNumbers,
   highlightActiveLineGutter,
+  // Breakpoint gutter for code editors that debug.
+  gutter,
+  GutterMarker,
   // Used by y-codemirror.next (redirected here as its external @codemirror/view).
   ViewPlugin,
   WidgetType,

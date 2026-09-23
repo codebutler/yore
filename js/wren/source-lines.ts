@@ -7,18 +7,23 @@
 // name can't break the tie either (Wren reports `read(_)` for both
 // `VFS.read` and a user's own `static read(_)`).
 //
-// The ranges are made disjoint instead: every caller interpret is compiled
-// after `offset` blank lines, where `offset` is the bootstrap's own line
-// count, so user code always lands above the bootstrap's last line. createVM
-// maps each record back before any consumer sees it (`attributeLine`): user
-// lines lose the offset and keep module "main"; bootstrap lines keep their
-// number under LIBRARY_MODULE. The compile checker uses the same offset rule
-// for its declaration prelude (`userLine`).
+// The ranges are made disjoint instead. The bootstrap occupies the first
+// `bootstrap` lines. Each caller interpret is then compiled after its own
+// pad of blank lines, and that pad only grows, so a later interpret's lines
+// sit strictly above everything compiled before it. createVM maps each record
+// back with the *active* interpret's pad (`attributeLine`): lines above it are
+// that interpret's own and keep module "main"; lines at or below it — the
+// bootstrap and every earlier interpret — keep their compiled number under
+// LIBRARY_MODULE. A closure from a previous Run or REPL submission therefore
+// cannot be blamed on the source being debugged now. The compile checker uses
+// the same "above the prefix" rule for its declaration prelude (`userLine`).
 
 /** Module label for the caller's own source. Wren's name for it. */
 export const USER_MODULE = "main";
 /** Module label createVM gives frames inside the stdlib/host bootstrap. */
 export const LIBRARY_MODULE = "stdlib";
+/** Module label for Wren's built-in classes, which the VM leaves unnamed. */
+export const CORE_MODULE = "core";
 
 /** Lines `text` occupies when compiled (a trailing newline opens one more). */
 export function lineCount(text: string): number {

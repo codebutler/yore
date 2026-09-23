@@ -54,6 +54,9 @@ test("Text retains its editor, sandboxed preview, status, and collaboration chro
     lineNumbers: false,
     completions: null,
     diagnostics: [],
+    // Text never debugs: no breakpoint gutter, no execution line.
+    breakpoints: null,
+    executionLine: null,
     collaboration: null,
   });
   expect(preview?.state.content.webSandbox).toBe("");

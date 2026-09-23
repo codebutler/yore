@@ -1,7 +1,7 @@
 // Scribe's pure layout/path helpers and Wren error presentation.
 // Dictionary groups and completions live in js/scripting/dictionary-model.ts.
 
-import type { createVM } from "../../wren/index.ts";
+import type { createVM, WrenDebugAction, WrenDebugPause } from "../../wren/index.ts";
 import { needsMore, buildInterpretSource } from "../../wren/repl.ts";
 import { USER_MODULE } from "../../wren/source-lines.ts";
 import type { CodeEditorDiagnostic, ConsoleEntryKind } from "../../../sdk/gui/toolkit.ts";
@@ -216,6 +216,11 @@ export function createScribeDiagnostics(opts: {
 // The compile checks (createScribeDiagnostics) run in their own scratch
 // workers and are unaffected by either lifecycle.
 type WrenVM = Awaited<ReturnType<typeof createVM>>;
+
+/** Idle: no editor Run. Running: an editor Run the debugger can pause.
+ *  Paused: that Run is stopped at a line (REPL lines are never debugged). */
+export type ScribeDebugState = "idle" | "running" | "paused";
+
 export interface ScribeRuntimeState {
   vm: WrenVM | null;
   vmBusy: boolean;
@@ -223,6 +228,9 @@ export interface ScribeRuntimeState {
   replBuffer: string;
   replCounter: number;
   runErrors: WrenErrorRecord[] | null;
+  /** Editor lines with a breakpoint. Survive Stop and Reset VM. */
+  breakpoints: number[];
+  debugState: ScribeDebugState;
   diagnostics: ReturnType<typeof createScribeDiagnostics>;
   errorPrinter: ReturnType<typeof createWrenErrorPrinter>;
   view: {
@@ -231,7 +239,83 @@ export interface ScribeRuntimeState {
     setVmBusy(busy: boolean): void;
     setVmStatus(label: string, state: "running" | "error" | null): void;
     setPromptCont(value: boolean): void;
+    setBreakpoints(lines: readonly number[]): void;
+    setDebugState(state: ScribeDebugState): void;
+    /** A stop to present, or null when the program runs on or ends. */
+    showPause(pause: WrenDebugPause | null): void;
   };
+}
+
+// ── Debugger (roadmap W2) ────────────────────────────────────────────────
+// The editor Run is debugged; its breakpoints, stepping and pause go
+// through the worker VM's debugger (js/wren/debug-engine.ts). A stopped
+// program blocks only its own worker, so the desktop stays live, and Stop
+// still terminates it.
+
+/** One Call Stack row. Consecutive library frames collapse into one. */
+export interface StackRow {
+  readonly label: string;
+  /** User line, or null for a collapsed run of library frames. */
+  readonly line: number | null;
+  /** Index into WrenDebugPause.frames, or -1 for collapsed library frames. */
+  readonly frame: number;
+}
+
+export function stackRows(pause: WrenDebugPause): StackRow[] {
+  const rows: StackRow[] = [];
+  pause.frames.forEach((frame, index) => {
+    if (!frame.library) {
+      rows.push({ label: frame.function, line: frame.line, frame: index });
+    } else if (rows.at(-1)?.frame !== -1) {
+      rows.push({ label: "[library code]", line: null, frame: -1 });
+    }
+  });
+  return rows;
+}
+
+/** One Locals row: the selected frame's variables, then the script's globals. */
+export interface VariableRow {
+  readonly scope: "local" | "global";
+  readonly name: string;
+  readonly value: string;
+  readonly type: string;
+}
+
+export function variableRows(pause: WrenDebugPause, frame: number): VariableRow[] {
+  // A block local can shadow an outer one; show the innermost (the later).
+  const locals = new Map<string, VariableRow>();
+  for (const v of pause.frames[frame]?.variables ?? []) {
+    locals.delete(v.name);
+    locals.set(v.name, { scope: "local", ...v });
+  }
+  const globals = pause.globals.map((v): VariableRow => ({ scope: "global", ...v }));
+  return [...locals.values(), ...globals];
+}
+
+/** Toggle one line's breakpoint; a running program sees it at once. */
+export function toggleBreakpoint(entry: ScribeRuntimeState, line: number): void {
+  const set = new Set(entry.breakpoints);
+  if (!set.delete(line)) set.add(line);
+  entry.breakpoints = [...set].sort((a, b) => a - b);
+  entry.view.setBreakpoints(entry.breakpoints);
+  entry.vm?.debugger?.setBreakpoints(entry.breakpoints);
+}
+
+export function debugResume(entry: ScribeRuntimeState, action: WrenDebugAction): void {
+  if (entry.debugState !== "paused" || !entry.vm?.debugger) return;
+  setDebugState(entry, "running");
+  entry.view.showPause(null);
+  entry.view.setVmStatus("Running…", "running");
+  entry.vm.debugger.resume(action);
+}
+
+export function debugPause(entry: ScribeRuntimeState): void {
+  if (entry.debugState === "running") entry.vm?.debugger?.pause();
+}
+
+function setDebugState(entry: ScribeRuntimeState, state: ScribeDebugState): void {
+  entry.debugState = state;
+  entry.view.setDebugState(state);
 }
 /** Release a runtime error whose stack never arrived. */
 function flushErrorPrinter(entry: ScribeRuntimeState): void {
@@ -251,6 +335,14 @@ async function ensureVM(entry: ScribeRuntimeState, epoch: number): Promise<WrenV
   const vm = await createVM({
     thread: "worker",
     stdlib: true,
+    debug: {
+      onPause: (pause) => {
+        if (entry.vmEpoch !== epoch) return;
+        setDebugState(entry, "paused");
+        entry.view.showPause(pause);
+        entry.view.setVmStatus(`Paused at line ${pause.line}`, "running");
+      },
+    },
     write: (s: string) => {
       if (entry.vmEpoch !== epoch) return;
       const trimmed = s.replace(/\n$/, "");
@@ -296,7 +388,9 @@ export async function runEditor(entry: ScribeRuntimeState): Promise<void> {
   try {
     const vm = await ensureVM(entry, epoch);
     entry.view.appendOutput("// Run", "info");
-    const result = await vm.interpret(source);
+    vm.debugger?.setBreakpoints(entry.breakpoints);
+    setDebugState(entry, "running");
+    const result = await vm.interpret(source, { debug: true });
     if (entry.vmEpoch !== epoch) return;
     entry.view.setVmStatus(
       result === 0 ? "VM ready" : "Run finished with errors",
@@ -315,6 +409,8 @@ export async function runEditor(entry: ScribeRuntimeState): Promise<void> {
     if (entry.vmEpoch === epoch) {
       flushErrorPrinter(entry);
       entry.runErrors = null;
+      setDebugState(entry, "idle");
+      entry.view.showPause(null);
       entry.vmBusy = false;
       entry.view.setVmBusy(false);
       const diagnostics = wrenErrorsToDiagnostics(errors);
@@ -333,6 +429,8 @@ export function releaseVM(entry: ScribeRuntimeState): void {
   entry.errorPrinter.flush();
   entry.replBuffer = "";
   entry.replCounter = 0;
+  setDebugState(entry, "idle");
+  entry.view.showPause(null);
   entry.view.setVmBusy(false);
   entry.view.setPromptCont(false);
 }

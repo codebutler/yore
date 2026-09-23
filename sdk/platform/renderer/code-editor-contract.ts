@@ -56,6 +56,14 @@ export interface CodeEditorState {
   /** Current markers. Empty (the default) shows no lint gutter at all, so an
    *  editor that never diagnoses is pixel-identical to one without them. */
   readonly diagnostics: readonly CodeEditorDiagnostic[];
+  /** 1-based lines carrying a breakpoint, or null for no breakpoint gutter at
+   *  all (the default: an editor that never debugs stays pixel-identical).
+   *  An empty list shows the gutter with no marks, so lines can be clicked. */
+  readonly breakpoints: readonly number[] | null;
+  /** 1-based line where a stopped program will resume, highlighted in the
+   *  text and marked in the breakpoint gutter; null when none. Clamped to the
+   *  live document like diagnostics. */
+  readonly executionLine: number | null;
   readonly collaboration: CodeEditorCollaborationId | null;
 }
 

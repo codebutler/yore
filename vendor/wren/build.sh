@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
-# Build the Wren VM (wren-lang/wren) to WebAssembly via Emscripten and drop
-# the artifacts (wren.mjs + wren.wasm) into this directory, alongside our
-# embedder shim wren_host.c.
+# Build the Wren VM to WebAssembly via Emscripten and drop the artifacts
+# (wren.mjs + wren.wasm) into this directory, alongside our embedder shim
+# wren_host.c.
+#
+# The VM source of record is Eric's fork, https://github.com/codebutler/wren
+# (see .claude/rules/wren.md). VM changes land there first; this script only
+# builds an exact fork commit. Never point it at, or contact, wren-lang/wren.
 #
 # Like vendor/doom, this is a standalone Emscripten build — the bun-based
 # vendor/build.sh orchestrator skips it (no build.json).
@@ -19,8 +23,8 @@ set -euo pipefail
 VENDOR_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$VENDOR_DIR"
 
-WREN_REPO="${WREN_REPO:-https://github.com/wren-lang/wren.git}"
-WREN_REF="${WREN_REF:-99d2f0b8fc2686134b32b18166e037639f7e9f2c}"
+WREN_REPO="${WREN_REPO:-https://github.com/codebutler/wren.git}"
+WREN_REF="${WREN_REF:-4282ced0292ebde6328907f45ae12af0bfd68313}"
 
 log() { printf '\033[1;36m[build-wren-wasm]\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31m[build-wren-wasm]\033[0m %s\n' "$*" >&2; exit 1; }
@@ -44,6 +48,7 @@ else
   SRC="${TMPDIR:-/tmp}/cb-wren-build"
   if [[ -d "$SRC/.git" ]]; then
     log "refreshing existing clone at $SRC"
+    git -C "$SRC" remote set-url origin "$WREN_REPO"
     git -C "$SRC" fetch --quiet origin
   else
     log "cloning $WREN_REPO to $SRC"
@@ -63,6 +68,8 @@ log "building from $BUILD_SHA"
 # `answer`/`wait` foreign methods block the fiber on a JS promise. We malloc
 # the source string on the JS side and hand in a pointer, so no FILESYSTEM
 # and no async-ccall string-lifetime hazard.
+# The debugger surface of wren_host.c (js/wren/debug-engine.ts calls these).
+DEBUG_EXPORTS=_wren_debug_enable,_wren_debug_set_offset,_wren_debug_arm,_wren_debug_clear_breakpoints,_wren_debug_add_breakpoint,_wren_debug_frame_count,_wren_debug_frame_line,_wren_debug_frame_module,_wren_debug_frame_function,_wren_debug_variable_count,_wren_debug_variable
 log "compiling with $(emcc --version | head -n1)"
 emcc -O2 \
   -I "$SRC/src/include" -I "$SRC/src/vm" -I "$SRC/src/optional" \
@@ -78,7 +85,7 @@ emcc -O2 \
   -sFILESYSTEM=0 \
   -sALLOW_MEMORY_GROWTH=1 \
   -sSTACK_SIZE=1048576 \
-  -sEXPORTED_FUNCTIONS=_wren_vm_new,_wren_vm_interpret,_wren_vm_free,_malloc,_free \
+  -sEXPORTED_FUNCTIONS=_wren_vm_new,_wren_vm_interpret,_wren_vm_free,_malloc,_free,$DEBUG_EXPORTS \
   -sEXPORTED_RUNTIME_METHODS=ccall,UTF8ToString,stringToUTF8,stringToNewUTF8,lengthBytesUTF8
 
 [[ -f "$VENDOR_DIR/wren.mjs"  ]] || die "build produced no wren.mjs"
@@ -99,24 +106,28 @@ cp "$SRC/LICENSE" "$VENDOR_DIR/LICENSE"
 cat > "$VENDOR_DIR/SOURCE.md" <<EOF
 # Vendored Wren VM (WebAssembly) — provenance
 
+The source of record is the codebutler/wren fork. VM changes go there first
+(see \`.claude/rules/wren.md\`); never patch the VM here or contact wren-lang/wren.
+
 Built by \`vendor/wren/build.sh\` on $(date -u +"%Y-%m-%dT%H:%M:%SZ").
 
 **Do not hand-edit \`wren.mjs\` / \`wren.wasm\` — re-run \`vendor/wren/build.sh\`.**
 The embedder shim \`wren_host.c\` IS source — edit it, then rebuild.
 
-- Upstream: $WREN_REPO
+- Fork:     $WREN_REPO
 - Commit:   $BUILD_SHA
 - Ref:      $WREN_REF
 - Builder:  $(emcc --version | head -n1)
 
 Artifacts:
-- wren_host.c  — embedder shim (foreign-function bridge to js/wren/index.js)
+- wren_host.c  — embedder shim (foreign-function bridge + debugger surface for js/wren/)
 - wren.mjs     ($(wc -c <"$VENDOR_DIR/wren.mjs"  | tr -d ' ') bytes) — Emscripten ES6 glue
 - wren.wasm    ($(wc -c <"$VENDOR_DIR/wren.wasm" | tr -d ' ') bytes) — VM + shim
-- LICENSE      — Wren upstream (MIT)
+- LICENSE      — Wren (MIT), from the fork
 
 Build flags of note: MODULARIZE + EXPORT_ES6 (default factory \`createWrenModule\`),
 ASYNCIFY (blocking \`answer\`/\`wait\`), FILESYSTEM=0, ALLOW_MEMORY_GROWTH.
+The \`wren_debug_*\` exports drive the fork's line hook (js/wren/debug-engine.ts).
 
 Reproduce:
 \`\`\`

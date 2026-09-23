@@ -21,6 +21,8 @@ export class CodeEditor extends Widget {
     lineNumbers: false,
     completions: null,
     diagnostics: [],
+    breakpoints: null,
+    executionLine: null,
     collaboration: null,
   };
 
@@ -87,6 +89,19 @@ export class CodeEditor extends Widget {
    *  the end. An empty list clears every mark and hides the lint gutter. */
   diagnostics(diagnostics: readonly CodeEditorDiagnostic[]): this {
     return this.#setState({ diagnostics });
+  }
+
+  /** Show the breakpoint gutter with a mark on each 1-based line, or remove
+   *  the gutter with `null`. The editor never changes the set itself: a click
+   *  in the gutter reports `onToggleBreakpoint`, and the app decides. */
+  breakpoints(lines: readonly number[] | null): this {
+    return this.#setState({ breakpoints: lines });
+  }
+
+  /** Highlight the 1-based line a stopped program resumes at; `null` clears
+   *  it. The line is also scrolled into view. */
+  executionLine(line: number | null): this {
+    return this.#setState({ executionLine: line });
   }
 
   collaboration(collaboration: CodeEditorCollaborationId | null): this {
@@ -184,5 +199,10 @@ export class CodeEditor extends Widget {
 
   onFocus(handler: () => void): this {
     return this.onCodeEditorFocusEvent(() => handler());
+  }
+
+  /** A click in the breakpoint gutter, with the 1-based line clicked. */
+  onToggleBreakpoint(handler: (line: number) => void): this {
+    return this.onCodeEditorBreakpointEvent((event) => handler(event.line));
   }
 }

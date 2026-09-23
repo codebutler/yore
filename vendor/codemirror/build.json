@@ -48,6 +48,8 @@
     "htmlLanguage",
     "lineNumbers",
     "highlightActiveLineGutter",
+    "gutter",
+    "GutterMarker",
     "search",
     "searchKeymap",
     "openSearchPanel",

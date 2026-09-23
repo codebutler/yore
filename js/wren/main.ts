@@ -1,13 +1,15 @@
 // In-thread engine. Also runs inside each worker, without stdlib/DOM imports.
 import createWrenModule from "../../vendor/wren/wren.mjs";
+import { createDebugEngine, type DebugEngine, type DebugExports } from "./debug-engine.ts";
+import type { RawDebugPause } from "./debug-protocol.ts";
 import { TAKE_ERROR } from "./host-source.ts";
-import { errorMessage, type VMHost, type WrenVM } from "./types.ts";
+import { errorMessage, type InterpretOptions, type VMHost, type WrenVM } from "./types.ts";
 
 // The slice of the Emscripten factory output this module uses. The vendored
 // glue ships untyped; `ccall` genuinely returns whatever the C signature
 // says (number here, or a Promise under ASYNCIFY), hence unknown + casts at
 // each call site.
-type WrenModule = {
+type WrenModule = DebugExports & {
   ccall: (
     name: string,
     returnType: string | null,
@@ -30,7 +32,15 @@ function loadModule(): Promise<WrenModule> {
 const hosts = new Map<number, Host>();
 const noop = () => {};
 
-type Host = VMHost & { error: string; disposed: boolean };
+type Host = VMHost & { error: string; disposed: boolean; debug: DebugEngine | null };
+
+/** Debugging needs a thread that may block: worker VMs only. */
+export type EngineDebug = {
+  control: SharedArrayBuffer;
+  /** Bootstrap line count (source-lines.ts). */
+  offset: number;
+  report(pause: RawDebugPause): void;
+};
 
 // Rejections MUST NOT escape EM_ASYNC_JS: handleSleep never resumes them.
 // Return to Wren normally, then Host's wrapper consumes the local error and
@@ -60,6 +70,13 @@ type Host = VMHost & { error: string; disposed: boolean };
       h.error = errorMessage(error);
       return "";
     }
+  },
+  // The line hook's calls. A VM without an engine never installs the hook.
+  debugPoll(id: number) {
+    return hosts.get(id)?.debug?.poll() ?? 0;
+  },
+  debugPause(id: number, reason: number, line: number) {
+    return hosts.get(id)?.debug?.stop(reason, line) ?? 1;
   },
   async callBin(id: number, name: string, bytes: Uint8Array) {
     const h = hosts.get(id)!;
@@ -95,23 +112,35 @@ async function interpret(Module: WrenModule, id: number, source: string) {
   }
 }
 
-export async function createMainVM(host: VMHost, bootstrap: string): Promise<WrenVM> {
+export async function createMainVM(
+  host: VMHost,
+  bootstrap: string,
+  debug?: EngineDebug,
+): Promise<WrenVM> {
   const Module = await loadModule();
   const id = await enqueue(() => Module.ccall("wren_vm_new", "number", [], []) as number);
   if (id < 0) throw new Error("wren: VM table full");
-  const h: Host = { ...host, error: "", disposed: false };
+  const h: Host = { ...host, error: "", disposed: false, debug: null };
   hosts.set(id, h);
   const pending = new Set<(error: Error) => void>();
   const vm: WrenVM = {
     id,
     alive: () => !h.disposed,
-    interpret(source) {
+    interpret(source, opts?: InterpretOptions) {
       if (h.disposed) return Promise.reject(new Error("wren: VM disposed"));
+      if (opts?.debug && !debug) return Promise.reject(new Error("wren: VM has no debugger"));
       return new Promise<number>((resolve, reject) => {
         pending.add(reject);
-        void enqueue(() => {
+        void enqueue(async () => {
           if (h.disposed) throw new Error("wren: VM disposed");
-          return interpret(Module, id, source);
+          if (!opts?.debug) return interpret(Module, id, source);
+          if (opts.debugOffset !== undefined) h.debug?.setOffset(opts.debugOffset);
+          h.debug?.arm(true);
+          try {
+            return await interpret(Module, id, source);
+          } finally {
+            h.debug?.arm(false);
+          }
         })
           .then(resolve, reject)
           .finally(() => pending.delete(reject));
@@ -132,6 +161,8 @@ export async function createMainVM(host: VMHost, bootstrap: string): Promise<Wre
   };
   try {
     if (await vm.interpret(bootstrap)) throw new Error("wren: bootstrap failed");
+    // Enabled after the bootstrap, so its declarations are not the caller's.
+    if (debug) h.debug = createDebugEngine(Module, id, debug.control, debug.offset, debug.report);
     return vm;
   } catch (error) {
     vm.dispose();

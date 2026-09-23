@@ -24,6 +24,7 @@ import {
   RENDERER_SNAPSHOT_ADMISSION,
   type RendererSnapshotAdmission,
 } from "../platform/renderer/renderer-admission.ts";
+import { RENDERER_ROOT_RETIREMENT } from "../platform/desktop-input-routing.ts";
 import {
   requireSkiaSnapshots,
   SkiaCapabilityAdmissionError,
@@ -907,6 +908,30 @@ describe("widget kernel", () => {
     expect(() => mounted.unmount()).toThrow("final flush failed");
     expect(renderer.unmounts).toHaveLength(1);
     expect(field.lifecycle).toBe("detached");
+  });
+
+  test("root retirement runs before disposal and cannot prevent exact renderer teardown", () => {
+    const field = new WidgetNode("label");
+    let mounted: ReturnType<typeof field.mount>;
+    const calls: string[] = [];
+    class RetirementRenderer extends RecordingRenderer {
+      [RENDERER_ROOT_RETIREMENT](): void {
+        calls.push(`retire:${field.lifecycle}`);
+        mounted.unmount();
+        throw new Error("retirement failed");
+      }
+      override unmount(tree: (typeof this.mounts)[number]): void {
+        calls.push("unmount");
+        super.unmount(tree);
+      }
+    }
+    const renderer = new RetirementRenderer();
+    mounted = field.mount(renderer, "desktop");
+
+    expect(() => mounted.dispose()).toThrow("retirement failed");
+    expect(calls).toEqual(["retire:mounted", "unmount"]);
+    expect(renderer.unmounts).toHaveLength(1);
+    expect(field.lifecycle).toBe("disposed");
   });
 
   test("typed widget capabilities flush and issue semantic renderer commands", () => {

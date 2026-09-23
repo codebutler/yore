@@ -47,6 +47,7 @@ import {
   RENDERER_SNAPSHOT_ADMISSION,
   type RendererSnapshotAdmission,
 } from "./renderer-admission.ts";
+import { RENDERER_ROOT_RETIREMENT } from "../desktop-input-routing.ts";
 import type {
   TerminalKey,
   TerminalMark,
@@ -2271,6 +2272,8 @@ export interface WidgetRenderer<TTarget, TTree>
   readonly inputConfig: RendererInputConfig;
   /** @internal Pure preflight before initial ownership or subtree insertion effects. */
   [RENDERER_SNAPSHOT_ADMISSION]?(request: RendererSnapshotAdmission<TTarget, TTree>): void;
+  /** @internal Last cancellation opportunity before shared input coordinators stop. */
+  [RENDERER_ROOT_RETIREMENT]?(tree: TTree): void;
   mount(
     root: RenderSnapshot,
     target: TTarget,

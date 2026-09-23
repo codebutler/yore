@@ -1,5 +1,12 @@
 import type { CanvasKit, Surface } from "../../../vendor/canvaskit/canvaskit.cjs";
 import type { Dispose } from "../../gui/widget-kernel.ts";
+import type {
+  DesktopInputRootReceipt,
+  DesktopInputRoots,
+  DesktopPointerSample,
+  DesktopWheelSample,
+} from "../desktop-input-routing.ts";
+import { RENDERER_ROOT_RETIREMENT } from "../desktop-input-routing.ts";
 import { WINDOW_TYPOGRAPHY } from "../font-assets.ts";
 import { UiEnvironment, type UiEnvironmentServices } from "../ui-environment.ts";
 import type { TypographyState } from "./types.ts";
@@ -61,6 +68,7 @@ export interface SkiaDesktopEnvironmentOptions {
 export interface SkiaDesktopEnvironment {
   readonly environment: UiEnvironment;
   readonly renderer: SkiaWidgetRenderer;
+  readonly inputRoots: DesktopInputRoots;
   readonly rootCount: number;
   /** Replacement never throws. `rejected` leaves candidate ownership with the
    * caller. `installed` transfers it to the host, including terminal failure. */
@@ -83,6 +91,13 @@ interface FrameRecord {
   readonly resource: SkiaDesktopResource<Surface>;
   receipt: SkiaDesktopFrameReceipt;
   released: boolean;
+}
+
+interface InputRootRecord {
+  readonly tree: SkiaTree;
+  readonly order: number;
+  receipt: DesktopInputRootReceipt;
+  state: "live" | "retiring" | "retired";
 }
 
 function validateFrameTarget(candidate: SkiaDesktopFrameTarget): SkiaDesktopFrameSnapshot {
@@ -132,6 +147,7 @@ export async function createSkiaDesktopEnvironment(
   const baseServices = options.services.value;
   const frames = new Set<FrameRecord>();
   const geometryListeners = new Set<() => void>();
+  const rootRetiringListeners = new Set<(root: DesktopInputRootReceipt) => void>();
   let initialSurfaceAcquired = true;
   let textReleased = false;
   let servicesReleased = false;
@@ -178,6 +194,7 @@ export async function createSkiaDesktopEnvironment(
       }
     }
     geometryListeners.clear();
+    rootRetiringListeners.clear();
     if (!textReleased) {
       textReleased = true;
       try {
@@ -247,16 +264,19 @@ export async function createSkiaDesktopEnvironment(
   });
 
   const palette = { ...initialPreferences.palette };
-  const roots = new Map<SkiaTree, number>();
+  const roots = new Map<SkiaTree, InputRootRecord>();
+  const inputRecords = new WeakMap<DesktopInputRootReceipt, InputRootRecord>();
   let nextRoot = 0;
+  let inputRevision = 0;
   let invalidated = false;
 
   const currentTrees = () =>
     [...roots]
-      .filter(([tree]) => !tree.stopped)
+      .filter(([, record]) => record.state === "live" && !record.tree.stopped)
       .sort(
-        ([left, leftOrder], [right, rightOrder]) =>
-          (left.authoredZIndex ?? 0) - (right.authoredZIndex ?? 0) || leftOrder - rightOrder,
+        ([left, leftRecord], [right, rightRecord]) =>
+          (left.authoredZIndex ?? 0) - (right.authoredZIndex ?? 0) ||
+          leftRecord.order - rightRecord.order,
       )
       .map(([tree]) => tree);
 
@@ -270,19 +290,104 @@ export async function createSkiaDesktopEnvironment(
   };
   const invalidate = () => {
     if (disposed) return;
+    inputRevision++;
     invalidated = true;
     schedule();
   };
 
+  const inputRoots: DesktopInputRoots = Object.freeze({
+    snapshot: () => {
+      if (disposed) throw new Error("Skia desktop environment is disposed");
+      const revision = inputRevision;
+      const ordered = currentTrees()
+        .reverse()
+        .map((tree) => roots.get(tree)!.receipt);
+      return Object.freeze({
+        roots: Object.freeze(ordered),
+        current: () => !disposed && inputRevision === revision,
+      });
+    },
+    cancelPointer: (root: DesktopInputRootReceipt, pointerId: number) => {
+      const record = inputRecords.get(root);
+      if (!record || record.receipt !== root || record.state === "retired" || record.tree.stopped)
+        return;
+      renderer.cancelHostInput(record.tree, { type: "pointer", pointerId });
+    },
+    cancelSession: (input: readonly DesktopInputRootReceipt[]) => {
+      const trees: SkiaTree[] = [];
+      const seen = new Set<InputRootRecord>();
+      for (const root of input) {
+        const record = inputRecords.get(root);
+        if (
+          !record ||
+          record.receipt !== root ||
+          record.state === "retired" ||
+          record.tree.stopped ||
+          seen.has(record)
+        )
+          continue;
+        seen.add(record);
+        trees.push(record.tree);
+      }
+      renderer.cancelHostInputSession(trees);
+    },
+    onRootRetiring: (callback: (root: DesktopInputRootReceipt) => void) => {
+      if (disposed) throw new Error("Skia desktop environment is disposed");
+      rootRetiringListeners.add(callback);
+      return () => rootRetiringListeners.delete(callback);
+    },
+  });
+
   const renderer = new (class extends SkiaWidgetRenderer {
     override mount(...args: Parameters<SkiaWidgetRenderer["mount"]>): SkiaTree {
       const tree = super.mount(...args);
-      roots.set(tree, ++nextRoot);
+      const record: InputRootRecord = {
+        tree,
+        order: ++nextRoot,
+        receipt: null as unknown as DesktopInputRootReceipt,
+        state: "live",
+      };
+      record.receipt = Object.freeze({
+        rootId: tree.scene.rootId,
+        current: () => !disposed && record.state === "live" && !tree.stopped,
+        measure: () => {
+          if (disposed || record.state !== "live" || tree.stopped)
+            throw new Error("Skia desktop input root is not live");
+          const rect = Object.freeze({ ...tree.rect(tree.scene.rootId) });
+          const visible = tree.visible;
+          const revision = inputRevision;
+          return Object.freeze({
+            rect,
+            visible,
+            current: () =>
+              !disposed &&
+              record.state === "live" &&
+              !tree.stopped &&
+              inputRevision === revision &&
+              tree.visible === visible,
+          });
+        },
+        pointer: (sample: DesktopPointerSample) => {
+          if (disposed || record.state !== "live" || tree.stopped) return false;
+          return renderer.pointer(tree, sample).handled;
+        },
+        pointerLeave: (pointerId: number) => {
+          if (disposed || record.state !== "live" || tree.stopped) return false;
+          return renderer.pointerLeave(tree, pointerId);
+        },
+        wheel: (sample: DesktopWheelSample) => {
+          if (disposed || record.state !== "live" || tree.stopped) return false;
+          return renderer.wheel(tree, sample);
+        },
+      });
+      roots.set(tree, record);
+      inputRecords.set(record.receipt, record);
       try {
         invalidate();
         return tree;
       } catch (error) {
         roots.delete(tree);
+        record.state = "retired";
         try {
           super.unmount(tree);
         } catch (cleanupError) {
@@ -311,23 +416,48 @@ export async function createSkiaDesktopEnvironment(
       return result;
     }
 
+    [RENDERER_ROOT_RETIREMENT](tree: SkiaTree): void {
+      const record = roots.get(tree);
+      if (!record || record.state !== "live") return;
+      record.state = "retiring";
+      inputRevision++;
+      const failures: unknown[] = [];
+      for (const listener of Array.from(rootRetiringListeners))
+        try {
+          listener(record.receipt);
+        } catch (error) {
+          failures.push(error);
+        }
+      if (failures.length === 1) throw failures[0];
+      if (failures.length > 1)
+        throw new AggregateError(failures, "Skia desktop input root retirement failed");
+    }
+
     override unmount(...args: Parameters<SkiaWidgetRenderer["unmount"]>): void {
       const [tree] = args;
-      const tracked = roots.delete(tree);
-      let failure: unknown;
+      const record = roots.get(tree);
+      const failures: unknown[] = [];
+      if (record?.state === "live")
+        try {
+          this[RENDERER_ROOT_RETIREMENT](tree);
+        } catch (error) {
+          failures.push(error);
+        }
+      roots.delete(tree);
       try {
         super.unmount(...args);
       } catch (error) {
-        failure = error;
+        failures.push(error);
       }
+      if (record) record.state = "retired";
       try {
-        if (tracked) invalidate();
+        if (record) invalidate();
       } catch (error) {
-        if (failure !== undefined)
-          throw new AggregateError([failure, error], "Skia desktop root teardown failed");
-        throw error;
+        failures.push(error);
       }
-      if (failure !== undefined) throw failure;
+      if (failures.length === 1) throw failures[0];
+      if (failures.length > 1)
+        throw new AggregateError(failures, "Skia desktop root teardown failed");
     }
   })();
 
@@ -481,6 +611,7 @@ export async function createSkiaDesktopEnvironment(
   return {
     environment,
     renderer,
+    inputRoots,
     get rootCount() {
       return roots.size;
     },

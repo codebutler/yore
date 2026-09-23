@@ -15,6 +15,7 @@ import type {
   WindowFrameProjectionState,
 } from "../platform/renderer/window-frame-contract.ts";
 import { windowFramePartPresentation } from "../platform/renderer/window-frame-contract.ts";
+import { RENDERER_ROOT_RETIREMENT } from "../platform/desktop-input-routing.ts";
 import {
   buttonNativeDefault,
   transitionButton,
@@ -1688,6 +1689,9 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
   #tree!: TTree;
   #started = false;
   #stopped = false;
+  #retirementPrepared = false;
+  #preparingRetirement = false;
+  #unmounting = false;
   #scheduled = false;
   #scheduleTicket = 0;
   #flushing = false;
@@ -3678,8 +3682,20 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     return { path, isCurrent };
   }
 
+  prepareRetirement(): void {
+    if (this.#stopped || this.#retirementPrepared) return;
+    this.#retirementPrepared = true;
+    this.#preparingRetirement = true;
+    try {
+      this.renderer[RENDERER_ROOT_RETIREMENT]?.(this.#tree);
+    } finally {
+      this.#preparingRetirement = false;
+    }
+  }
+
   unmount(): void {
-    if (this.#stopped) return;
+    if (this.#stopped || this.#preparingRetirement || this.#unmounting) return;
+    this.#unmounting = true;
     this.#sliderAdmissionPending = false;
     const failures: unknown[] = [];
     const attempt = (action: () => void): void => {
@@ -3691,10 +3707,12 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     };
     attempt(() => this.flush());
     if (this.#stopped) {
+      this.#unmounting = false;
       if (failures.length === 1) throw failures[0];
       if (failures.length > 1) throw new AggregateError(failures, "Mounted tree teardown failed");
       return;
     }
+    attempt(() => this.prepareRetirement());
     this.#stopped = true;
     attempt(() => this.#inputScope?.remove(this));
     this.#focusRequest = null;
@@ -3712,6 +3730,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     attempt(() => this.renderer.unmount(this.#tree));
     setRoot(this.node, null);
     if (this.node.lifecycle !== "disposed") attempt(() => setLifecycle(this.node, "detached"));
+    this.#unmounting = false;
     if (failures.length === 1) throw failures[0];
     if (failures.length > 1) throw new AggregateError(failures, "Mounted tree teardown failed");
   }
@@ -3750,8 +3769,20 @@ export class MountedWidgetTree<TTarget, TTree> {
   }
 
   dispose(): void {
-    this.root.node.dispose();
-    this.root.unmount();
+    const failures: unknown[] = [];
+    for (const operation of [
+      () => this.root.prepareRetirement(),
+      () => this.root.node.dispose(),
+      () => this.root.unmount(),
+    ])
+      try {
+        operation();
+      } catch (error) {
+        failures.push(error);
+      }
+    if (failures.length === 1) throw failures[0];
+    if (failures.length > 1)
+      throw new AggregateError(failures, "Mounted widget tree disposal failed");
   }
 }
 

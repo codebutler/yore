@@ -28,6 +28,7 @@ import type {
   WidgetRenderer,
   WidgetState,
 } from "./types.ts";
+import type { DesktopPointerSample, DesktopWheelSample } from "../desktop-input-routing.ts";
 import {
   RENDERER_SNAPSHOT_ADMISSION,
   type RendererSnapshotAdmission,
@@ -103,21 +104,7 @@ export interface SkiaTarget {
   readonly top?: number;
 }
 
-export interface SkiaPointerSample {
-  readonly type: "move" | "down" | "up" | "cancel";
-  readonly x: number;
-  readonly y: number;
-  readonly pointerId?: number;
-  readonly button?: number;
-  readonly buttons?: number;
-  readonly pointerType?: "mouse" | "touch" | "pen" | "unknown";
-  readonly primary?: boolean;
-  readonly pressure?: number;
-  readonly modifiers?: EventModifiers;
-  /** Physical host stream retention, separate from widget logical capture.
-   * Direct/headless callers default down-time transport to confirmed. */
-  readonly streamCapture?: "confirmed" | "refused" | "lost";
-}
+export type SkiaPointerSample = DesktopPointerSample;
 
 export interface SkiaKeySample {
   readonly kind: "down" | "up";
@@ -130,16 +117,7 @@ export interface SkiaKeySample {
   readonly modifiers: EventModifiers;
 }
 
-export interface SkiaWheelSample {
-  readonly x: number;
-  readonly y: number;
-  readonly deltaX: number;
-  readonly deltaY: number;
-  readonly unit?: "pixel" | "line" | "page";
-  /** Host-selected logical pixels per line for line-mode input. */
-  readonly lineStep?: number;
-  readonly modifiers?: EventModifiers;
-}
+export type SkiaWheelSample = DesktopWheelSample;
 
 export type SkiaHostInputCancellation =
   | { readonly type: "pointer"; readonly pointerId: number }
@@ -148,6 +126,10 @@ export type SkiaHostInputCancellation =
 interface SkiaPointerLifetime {
   generic: { readonly id: WidgetId; readonly bounds: Rect } | null;
   retiring: boolean;
+}
+
+interface SkiaPointerDelivery {
+  lifetime?: SkiaPointerLifetime;
 }
 
 interface SkiaPointerPresentationSnapshot {
@@ -2240,10 +2222,16 @@ export class SkiaWidgetRenderer
   }
 
   pointer(tree: SkiaTree, sample: SkiaPointerSample): KeyDeliveryResult {
+    const pointerId = sample.pointerId ?? 1;
+    const delivery: SkiaPointerDelivery = {};
     try {
-      return this.#pointer(tree, sample);
+      return this.#pointer(tree, sample, delivery);
     } catch (error) {
-      this.#abortPointerStream(tree, sample.pointerId ?? 1);
+      if (
+        delivery.lifetime !== undefined &&
+        tree.pointerLifetimes.get(pointerId) === delivery.lifetime
+      )
+        this.#abortPointerStream(tree, pointerId);
       throw error;
     }
   }
@@ -2677,7 +2665,11 @@ export class SkiaWidgetRenderer
     tree.pointerLifetimes.delete(pointerId);
   }
 
-  #pointer(tree: SkiaTree, rawSample: SkiaPointerSample): KeyDeliveryResult {
+  #pointer(
+    tree: SkiaTree,
+    rawSample: SkiaPointerSample,
+    deliveryReceipt: SkiaPointerDelivery,
+  ): KeyDeliveryResult {
     const delivered = (response: WidgetEventResponse = { type: "ignored" }): KeyDeliveryResult => ({
       handled: response.type !== "ignored",
       response,
@@ -2700,6 +2692,7 @@ export class SkiaWidgetRenderer
         sample.streamCapture === "refused" ? "refused" : "confirmed",
       );
     } else if (lifetime?.retiring) return delivered();
+    if (lifetime) deliveryReceipt.lifetime = lifetime;
     if (sample.type === "cancel") {
       if (tree.pointerPresentation?.pointerId === id) tree.pointerPresentation = null;
     } else tree.pointerPresentation = { pointerId: id, x: sample.x, y: sample.y };

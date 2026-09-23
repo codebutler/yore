@@ -250,6 +250,74 @@ test("multi-root host composes authored z, preserves mount options, and clears r
   expect(current.disposed).toEqual(["surface", "text", "services"]);
 });
 
+test("desktop input roots expose exact reverse paint revisions and cancel while retiring", async () => {
+  const current = await hostFixture({ width: 40, height: 20 });
+  const lower = new Box().w(20).h(20);
+  const upper = new Box().w(20).h(20);
+  const phases: string[] = [];
+  upper.onPointerEvent((event) => phases.push(event.phase));
+  const lowerMount = current.host.environment.mount(lower);
+  const upperMount = current.host.environment.mount(upper);
+  const lowerTree = current.host.renderer.tree(lower.id);
+  const upperTree = current.host.renderer.tree(upper.id);
+  try {
+    const initial = current.host.inputRoots.snapshot();
+    expect(initial.roots.map((root) => root.rootId)).toEqual([upper.id, lower.id]);
+    const upperReceipt = initial.roots[0]!;
+    const frame = upperReceipt.measure();
+    expect(frame.current()).toBe(true);
+
+    current.host.renderer.command(lowerTree, {
+      type: "window-frame",
+      id: lower.id,
+      command: { type: "set-geometry", geometry: { zIndex: 3 } },
+    });
+    expect(initial.current()).toBe(false);
+    expect(frame.current()).toBe(false);
+    expect(current.host.inputRoots.snapshot().roots.map((root) => root.rootId)).toEqual([
+      lower.id,
+      upper.id,
+    ]);
+    const visibilitySnapshot = current.host.inputRoots.snapshot();
+    upperTree.visible = false;
+    upperTree.target.invalidate?.();
+    expect(visibilitySnapshot.current()).toBe(false);
+    expect(
+      current.host.inputRoots
+        .snapshot()
+        .roots.find((root) => root.rootId === upper.id)
+        ?.measure().visible,
+    ).toBe(false);
+    upperTree.visible = true;
+    upperTree.target.invalidate?.();
+
+    upperReceipt.pointer({
+      type: "down",
+      x: 2,
+      y: 2,
+      pointerId: 4,
+      button: 0,
+      buttons: 1,
+      streamCapture: "confirmed",
+    });
+    const release = current.host.inputRoots.onRootRetiring((root) => {
+      if (root !== upperReceipt) return;
+      expect(root.current()).toBe(false);
+      expect(root.pointer({ type: "move", x: 2, y: 2, pointerId: 4, buttons: 1 })).toBe(false);
+      current.host.inputRoots.cancelPointer(root, 4);
+      throw new Error("retirement observer failed");
+    });
+    expect(() => upperMount.dispose()).toThrow("retirement observer failed");
+    release();
+    expect(phases).toEqual(["down", "cancel"]);
+    expect(current.host.rootCount).toBe(1);
+    expect(() => current.host.renderer.tree(upper.id)).toThrow();
+  } finally {
+    lowerMount.dispose();
+    current.host.dispose();
+  }
+});
+
 test("Skia window metadata and z geometry are closed and transactional", async () => {
   const current = await hostFixture();
   const root = new Box().w(4).h(4);

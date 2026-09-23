@@ -316,9 +316,44 @@ export type WrenchKeyCommand =
   | { type: "bring-front" }
   | { type: "send-back" }
   | { type: "print" }
+  | { type: DebugCommand }
   | ({ type: "nudge" } & NudgeKey)
   /** A printable key with nothing focused that wants it: type-to-edit. */
   | { type: "type"; text: string };
+
+/** The debugger's commands (F18), from VB6's own keys. */
+export type DebugCommand =
+  | "debug-break"
+  | "debug-step-into"
+  | "debug-step-over"
+  | "debug-step-out"
+  | "debug-run-to-cursor"
+  | "debug-set-next"
+  | "debug-toggle-breakpoint"
+  | "debug-clear-breakpoints"
+  | "debug-quick-watch";
+
+/** VB6's debugging keys: F8 Step Into, Shift+F8 Step Over, Ctrl+Shift+F8
+ *  Step Out, Ctrl+F8 Run To Cursor, F9 Toggle Breakpoint, Ctrl+Shift+F9
+ *  Clear All Breakpoints, Ctrl+F9 Set Next Statement, Shift+F9 Quick Watch,
+ *  Ctrl+Break Break. They work from anywhere, the code editor included. */
+function debugKey(event: WrenchKey): DebugCommand | null {
+  if (event.alt || event.meta) return null;
+  const { ctrl, shift } = event;
+  // Ctrl+Break arrives as "Cancel" (Chromium) or "Pause".
+  if (ctrl && (event.key === "Cancel" || event.key === "Pause")) return "debug-break";
+  if (event.key === "F8") {
+    if (ctrl && shift) return "debug-step-out";
+    if (ctrl) return "debug-run-to-cursor";
+    return shift ? "debug-step-over" : "debug-step-into";
+  }
+  if (event.key === "F9") {
+    if (ctrl && shift) return "debug-clear-breakpoints";
+    if (ctrl) return "debug-set-next";
+    return shift ? "debug-quick-watch" : "debug-toggle-breakpoint";
+  }
+  return null;
+}
 
 const ARROWS: Readonly<Record<string, { dx: number; dy: number }>> = {
   ArrowLeft: { dx: -1, dy: 0 },
@@ -341,6 +376,8 @@ export function wrenchKeyCommand(event: WrenchKey): WrenchKeyCommand | null {
     // (VB6's F2 Object Browser is not bound: F2 is the desktop's own Run…
     // shortcut, and an app must not take a system key.)
   }
+  const debug = debugKey(event);
+  if (debug) return { type: debug };
   // Print… (Ctrl/⌘+P) from anywhere too: the browser's own print of the
   // whole desktop is never what the user means in Wrench.
   if ((event.ctrl || event.meta) && !event.alt && !event.shift && event.key.toLowerCase() === "p")

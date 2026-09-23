@@ -366,6 +366,8 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "code-editor-selection") return "codeEditorSelection";
   if (type === "code-editor-focus") return "codeEditorFocus";
   if (type === "code-editor-breakpoint") return "codeEditorBreakpoint";
+  if (type === "code-editor-breakpoints-moved") return "codeEditorBreakpointsMoved";
+  if (type === "code-editor-hover") return "codeEditorHover";
   if (type === "web-view-navigation") return "webViewNavigation";
   if (type === "web-view-load") return "webViewLoad";
   if (type === "web-view-message") return "webViewMessage";
@@ -693,6 +695,20 @@ export class WidgetNode {
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("code-editor-breakpoint", handler, phase);
+  }
+
+  onCodeEditorBreakpointsMovedEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-breakpoints-moved" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("code-editor-breakpoints-moved", handler, phase);
+  }
+
+  onCodeEditorHoverEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-hover" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("code-editor-hover", handler, phase);
   }
 
   onWebViewNavigationEvent(

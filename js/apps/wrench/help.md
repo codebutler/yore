@@ -253,12 +253,15 @@ that is how code will reach them later (`Button1_Click`).
 ## Toolbar
 
 Wrench has no menu bar. The first toolbar row starts with **Start** (F5),
-**End**, **Restart** (Shift+F5) and **Apply Code Changes**, then **View Code** (F7) and **View
+**End**, **Restart** (Shift+F5) and **Apply Code Changes**, the debugger's
+**Break**, **Step Into**, **Step Over**, **Step Out**, **Toggle Breakpoint** and
+**Quick Watch**, then **View Code** (F7) and **View
 Object** (Shift+F7), then **Undo**, **Redo**, **Cut**, **Copy**, **Paste**,
 **Duplicate**, **Delete**, **Bring to Front**, **Send to Back**, the
 **Toolbox**, **Outline**, **Properties** and **Color Palette** panel toggles, **Print…**
 (Ctrl/⌘+P), **Options** and **Help** — hover a button for its name. The Format toolbar sits under it.
-Start, End and Restart are also in the title menu.
+Start, End and Restart are also in the title menu, and every debugger
+command is in its **Debug** submenu.
 
 ## Code
 
@@ -431,12 +434,14 @@ class Book is Form {
   line of Wren inside the running program, between events: `Text1.text =
   "hi"` changes the live form, and a bare expression (`List1.listCount`)
   prints its value.
-- The **Output** panel logs each run. A run-time error shows there with its
-  line (click it to jump) and asks **End**, **Continue** or **Show Code**.
-  Show Code keeps the program running, so you can fix the line in place.
+- The **Output** panel logs each run. A run-time error stops the program on
+  the line that failed and asks **End**, **Debug** or **Continue**: Debug
+  is break mode on that line (see Debugging), Continue lets the error end
+  the handler and keeps the program running, End ends it. The error shows
+  in Output with its line (click it to jump).
 - **Watches**: add a Wren expression (`Text1.text.count`) and it is
-  re-read after every event while the program runs. A mistake shows
-  `<error>`. (Breakpoints and stepping come with the debugger.)
+  re-read after every event while the program runs, and at every stop in
+  break mode. A mistake shows `<error>`.
 - **Edit and Continue.** While a program runs, the form and its controls
   are locked, but the code is not: change a handler and the next event runs
   the new code. The running form keeps its state — what you typed into it,
@@ -453,6 +458,56 @@ class Book is Form {
   Editing**.
 - Closing a form's window runs its `Form_Unload`; **End** closes every
   window at once; closing the designer ends its run.
+
+## Debugging
+
+- **Breakpoints.** Click in the gutter left of the line numbers, or press
+  **F9** on a line, to set or clear one; **Ctrl+Shift+F9** clears them all.
+  They work in every form and module, before a run or while it runs, and
+  they move with their line as you edit (a line inserted above moves them
+  down; deleting a marked line removes its breakpoint). They last for the
+  session — they are not saved in the project file. A breakpoint on a
+  blank line or a comment never stops.
+- **Break mode.** The program stops before the breakpoint's line: the line
+  is highlighted, the status bar says **Break**, and the Locals and Call
+  Stack panels open the first time. **Continue** (F5, the Start button)
+  runs on. **Break** (Ctrl+Break, or the pause button) stops a running
+  program at its next line — the way out of a runaway loop. If nothing is
+  running (the program is waiting for an event), Output says so.
+- **Stepping.** **Step Into** (F8) runs one line and stops, following a
+  call into its procedure — into another form or a module too. From design
+  mode it starts the program and stops at its first line. **Step**
+  Over** (Shift+F8) runs the line's calls without stopping in them. **Step
+  Out** (Ctrl+Shift+F8) runs to the end of the procedure and stops in its
+  caller. **Run To Cursor** (Ctrl+F8) runs until the line the caret is on.
+- **Set Next Statement** (Ctrl+F9) moves the stopped procedure to the
+  caret's line: the next line to run can be earlier (run it again) or later
+  (skip what is between). It stays in the same procedure, and it can't move
+  into a loop or a `{}` block you are not in. After a run-time error it
+  also clears the error: fix the line (below), set it as next, Continue.
+- **Locals** shows the stopped procedure's variables — `this` is the form —
+  then the project's own **Globals** (not the temporary classes an edit
+  while running compiles). Lists, maps and objects expand: an
+  object shows its `_fields`. **Call Stack** lists the calls that led here
+  (the prelude's and Wren's own code show as one `[Library code]` row);
+  pick one to see its line and its variables in Locals.
+- **Looking at values.** Rest the pointer on a name in the code (`title`,
+  `Text1.text`, `_count`) to see its value; **Quick Watch** (Shift+F9)
+  shows the expression at the caret with its fields, and **Add Watch**
+  (Enter) keeps it in Watches. The Immediate window runs lines in the
+  stopped procedure: `count = 0` changes its variable.
+- **Evaluating runs code.** A data tip, Quick Watch, a watch or an
+  Immediate line that calls a method or reads a property really calls it —
+  `Text1.text` asks the form, and `list.removeAt(0)` removes an item. Code
+  that never returns is stopped after a few million steps.
+- **Editing in break mode.** Edit the code while stopped and it applies the
+  same way it does while running: the stopped procedure goes on with the
+  code it started with, and the next call runs your edit. To run the edit
+  in the stopped procedure too, put the caret on the edited line and Set
+  Next Statement: the procedure switches to the edited code there (its
+  variables kept) and Continue runs it.
+- **End** works in break mode too, and "not responding" never appears while
+  the program is stopped.
 
 ## Drag and drop
 
@@ -620,7 +675,8 @@ form, drop files from Filer to list their paths).
 - The **Project Explorer**, **Toolbox**, **Outline**, **Properties**,
   **Color Palette**, **Form Layout**, **Immediate**, **Watches** and
   **Object Browser** toolbar buttons show or
-  hide those panels; drag a panel's header to dock it elsewhere. **View ▸ Reset Layout**
+  hide those panels (**Locals** and **Call Stack** are in View in the title
+  menu, and open by themselves the first time the program stops); drag a panel's header to dock it elsewhere. **View ▸ Reset Layout**
   in the title menu restores the default arrangement. The arrangement is
   remembered across sessions.
 
@@ -632,7 +688,7 @@ form, drop files from Filer to list their paths).
   rename a draft (or pick Save from the title menu) to file it under
   `Documents/Wrench`.
 - The title menu (click the filename in the title bar) is Wrench's only
-  menu: New, Open, Save, rename, recent files, Revert, Format, View,
+  menu: New, Open, Save, rename, recent files, Revert, Debug, Format, View,
   Options, Print… and Print Setup…. Edits save automatically.
 
 ## Coming next

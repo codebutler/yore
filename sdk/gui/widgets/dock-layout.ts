@@ -373,6 +373,12 @@ export class DockLayout extends Box {
   #onLayoutChange: ((value: DockLayoutValue) => void) | null = null;
   #drag: DragState | null = null;
   #rendered: DockLayoutValue | null = null;
+  /** One ownership scope per render. Frames and panel content built in a
+   *  render are kept across later ones, so their bindings must not belong to
+   *  the render effect (which disposes what it owned each time it re-runs):
+   *  a kept tab strip stopped following its active tab. Disposed with the
+   *  layout; each widget still disposes its own bindings when it goes. */
+  #renderScopes: Dispose[] = [];
   #floatHost: DockFloatHost | null = null;
   readonly #floats = new Map<string, FloatShell>();
   #floatDrag: FloatDragState | null = null;
@@ -420,9 +426,17 @@ export class DockLayout extends Box {
     this.own(
       effect(() => {
         const value = this.#signal().get();
-        untrack(() => this.#render(value));
+        untrack(() =>
+          root((dispose) => {
+            this.#renderScopes.push(dispose);
+            this.#render(value);
+          }),
+        );
       }),
     );
+    this.own(() => {
+      for (const dispose of this.#renderScopes.splice(0)) dispose();
+    });
     this.own(() => this.#endDrag());
     this.own(() => this.#endFloatDrag());
     this.own(() => this.#closeFlyout({ animate: false }));

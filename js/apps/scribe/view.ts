@@ -67,6 +67,8 @@ export interface ScribeViewOpts {
   onEditorChange(value: string): void;
   onEditorUserEdit(): void;
   onToggleBreakpoint(line: number): void;
+  /** An edit moved the breakpoint marks; `lines` is the new set. */
+  onBreakpointsMoved(lines: readonly number[]): void;
   onDebugResume(action: WrenDebugAction): void;
   onDebugPause(): void;
 }
@@ -299,6 +301,7 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     .lineNumbers()
     .breakpoints([])
     .onToggleBreakpoint((line) => opts.onToggleBreakpoint(line))
+    .onBreakpointsMoved((lines) => opts.onBreakpointsMoved(lines))
     .onChange((v) => opts.onEditorChange(v))
     .onUserEdit(() => opts.onEditorUserEdit())
     .onSelectionChange(({ line, col }) => statusLineText.set(`Line ${line}, Col ${col}`));

@@ -1,0 +1,21 @@
+sdk/platform/print-styles.ts
+  s_de473d1657bdc8::t_f97a48216c1b60 13-15,184,210
+sdk/platform/print-styles.test.ts
+  s_de473d1657bdc8::t_940a1fd1046aee 63-68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "719b6b0b69744a87b7e8e29dcced9a0ff5974959",
+  "prompts": {},
+  "sessions": {
+    "s_de473d1657bdc8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "799a9d2b-73cf-48c4-b073-03709226e3bf",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

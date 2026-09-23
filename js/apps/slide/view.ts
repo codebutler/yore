@@ -68,6 +68,11 @@ export interface SlideViewHandle {
   setLayerChip(text: string): void;
   setShareStatus(info: ShareStatusInfo): void;
   clearShareStatus(): void;
+  /** null hides the read-only / session banner; a string shows it. */
+  setBanner(text: string | null): void;
+  /** Tool palette and card editing commands. Play, Present, navigation and
+   *  the background view toggle stay available to read-only peers. */
+  setAuthoringEnabled(enabled: boolean): void;
 }
 
 export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHandle {
@@ -78,6 +83,21 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
   const bgActive = signal(false);
   const cardLabel = signal("Card 1 of 1");
   const layerChip = signal("");
+  const bannerText = signal<string | null>(null);
+  const authoringEnabled = signal(true);
+  const authoringButtons: ToolButton[] = [];
+
+  // Read-only / shared-session banner. Null hides it. Same narration as Text.
+  const banner = new Box()
+    .flexNone()
+    .padX(10)
+    .padY(4)
+    .bg(foregroundColor(0.06))
+    .borderBottom(foregroundColor(0.2))
+    .size(13)
+    .lineHeight(1.3)
+    .bindText(computed(() => bannerText.get() ?? ""))
+    .bindHidden(computed(() => bannerText.get() == null));
 
   // ── Tool palette (left) + authoring toolbar ─────────────────────────────
   // The authoring tools and Insert Clipart live in the shared ToolPalette.
@@ -122,10 +142,18 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
   })
     .options(paintOptions, { visible: paintActive })
     .m(6)
-    .bindVisible(computed(() => !playActive.get()));
+    .bindVisible(computed(() => !playActive.get()))
+    // A read-only peer keeps seeing the tools; inert takes the whole palette
+    // (tools, Insert Clipart, paint options) out of focus and pointer input.
+    .bindInert(computed(() => !authoringEnabled.get()));
 
   const actionButton = (glyph: string, tip: string, fn: () => void) =>
     new ToolButton().icon(glyph).tooltip(tip).onClick(fn);
+  const authoringAction = (glyph: string, tip: string, fn: () => void) => {
+    const button = actionButton(glyph, tip, fn);
+    authoringButtons.push(button);
+    return button;
+  };
 
   const bgToggleBtn = new ToolButton()
     .icon("section-copy")
@@ -139,10 +167,10 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
   const toolbar = new Toolbar().child(bgToggleBtn);
   toolbar.child(new ToolbarSeparator());
   toolbar
-    .child(actionButton("plus", "New Card", () => opts.onNewCard()))
-    .child(actionButton("section-plus", "New Background", () => opts.onNewBg()))
-    .child(actionButton("copy", "Duplicate Card", () => opts.onDupCard()))
-    .child(actionButton("trash", "Delete Card", () => opts.onDeleteCard()));
+    .child(authoringAction("plus", "New Card", () => opts.onNewCard()))
+    .child(authoringAction("section-plus", "New Background", () => opts.onNewBg()))
+    .child(authoringAction("copy", "Duplicate Card", () => opts.onDupCard()))
+    .child(authoringAction("trash", "Delete Card", () => opts.onDeleteCard()));
   toolbar.child(new ToolbarSeparator());
   toolbar
     .child(actionButton("play", "Play", () => opts.onPlay()))
@@ -226,6 +254,7 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
     .bg(windowColor())
     .color(foregroundColor())
     .children([
+      banner,
       toolbar,
       playBar,
       new Box().flexRow().items("stretch").grow().minH(0).children([palette, stage]),
@@ -245,5 +274,10 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
     setLayerChip: (text) => layerChip.set(text),
     setShareStatus: (info) => shareStatus.show(info),
     clearShareStatus: () => shareStatus.clear(),
+    setBanner: (text) => bannerText.set(text),
+    setAuthoringEnabled: (enabled) => {
+      authoringEnabled.set(enabled);
+      for (const button of authoringButtons) button.disabled(!enabled);
+    },
   };
 }

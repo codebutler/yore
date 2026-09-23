@@ -26,6 +26,11 @@ export interface ParagraphMetrics {
  */
 const MEASURE_CACHE_LIMIT = 4096;
 
+function numericWeight(weight: "normal" | "medium" | "bold" | number | undefined): number {
+  if (typeof weight === "number") return weight;
+  return weight === "bold" ? 700 : weight === "medium" ? 500 : 400;
+}
+
 /** Native shaping and line breaking; no browser font discovery or fallback. */
 export class SkiaParagraphText {
   readonly kit: CanvasKit;
@@ -93,6 +98,13 @@ export class SkiaParagraphText {
           ? this.kit.FontWeight.Bold
           : this.kit.FontWeight.Normal,
     };
+    // A variable face (Monaspace Krypton) otherwise draws its DEFAULT
+    // instance — Krypton's is wght 200 ExtraLight — and `fontStyle` only
+    // selects or synthesizes among static faces. Static faces ignore axes.
+    const fontVariations = [
+      { axis: "wght", value: numericWeight(style.weight) },
+      { axis: "slnt", value: style.italic ? -11 : 0 },
+    ];
     const strutStyle =
       cssLineHeight === undefined
         ? undefined
@@ -122,6 +134,7 @@ export class SkiaParagraphText {
           fontSize: size,
           color,
           fontStyle,
+          fontVariations,
           heightMultiplier: lineHeight,
           halfLeading: true,
           letterSpacing: (typeof style.letterSpacing === "number" ? style.letterSpacing : 0) * size,

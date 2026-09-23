@@ -8,7 +8,8 @@ this document does not claim to reconstruct those exact historical responses.
 
 | Roles | Asset | Embedded family/version | License notice |
 | --- | --- | --- | --- |
-| UI, monospace primary; display secondary | `gf-22.woff2` | VT323, Version 2.000 | `licenses/VT323-OFL.txt` |
+| UI primary; display secondary | `gf-22.woff2` | VT323, Version 2.000 | `licenses/VT323-OFL.txt` |
+| Monospace primary | `MonaspaceKryptonVar.woff2` | Monaspace Krypton Var, Version 1.400 | `licenses/Monaspace-OFL.txt` |
 | Display primary | `gf-02.woff2` | Bitcount Single Ink, Version 1.002 | `licenses/Bitcount-Single-Ink-OFL.txt` |
 | UI, monospace and display symbol fallback | `NotoSansSymbols-Regular.ttf` | Noto Sans Symbols, Version 2.003 | `licenses/Noto-Sans-Symbols-OFL.txt` |
 
@@ -27,6 +28,29 @@ Noto Sans Symbols comes from the primary `notofonts/symbols`
 - archive SHA-256: `0c113cdcf6c31d050b80dac39fba2d804a6985281012e76e9220c0a00da007f3`
 - unhinted Regular TTF SHA-256: `6eea9cb4cd39269ea9f95ba5c2735f80ae74049dfc9e1a7c932a5cfc8f0c3030`
 - archive OFL SHA-256: `b118dd41337806a5d4797052c77caf3bd096aed783e5eb21b4d11154351e1ac0`
+
+Monaspace Krypton (GitHub Next, SIL OFL 1.1 with Reserved Font Name
+"Monaspace") comes from the primary `githubnext/monaspace` v1.400 release's
+variable webfont archive, copied byte-for-byte and renamed without spaces:
+
+- release: https://github.com/githubnext/monaspace/releases/tag/v1.400
+- archive: https://github.com/githubnext/monaspace/releases/download/v1.400/monaspace-webfont-variable-v1.400.zip
+- archive SHA-256: `7e643a4c9f3994b8819308656c1c049af8c571666a74ed216764b9aae4908b40`
+- member `Variable Web Fonts/Monaspace Krypton/Monaspace Krypton Var.woff2`
+  SHA-256: `f1357532c080c3f976e35ec1d18a92b423d4261103acb7d2cdccffa03a989fad`
+  (445,408 bytes, not subset)
+- license: https://raw.githubusercontent.com/githubnext/monaspace/v1.400/LICENSE,
+  SHA-256 `0e84e5f7dd6f05e74a00f2fb828ca43e489d954f5509ff0fa439ea18c0d35fe9`
+
+The one variable file carries weight (`wght` 200–800), width (`wdth`
+100–125) and the italic (`slnt` 0 to -11); v1.400 ships no separate italic
+webfont. Its default instance is wght 200 ExtraLight, so name record 1 reads
+"Monaspace Krypton Var ExLight" and the typographic family (record 16) is
+"Monaspace Krypton Var"; the DOM and CPU renderers register it as
+"Monaspace Krypton". CanvasKit draws a variable face's default instance
+unless told otherwise, so the CPU paragraph path passes explicit `wght`/`slnt`
+variations (`skia-paragraph.ts`). Record 13 names the OFL but does not embed
+the notice; the copied `LICENSE` is the notice.
 
 The Noto TTF embeds its complete OFL notice in name record 13 and the OFL URL
 in name record 14. The copied notice is byte-identical to the release archive.
@@ -50,5 +74,5 @@ clipping comparison against DOM remain separate conformance requirements.
 A future font refresh must update the DOM and CPU assets together, preserve the
 matching license notices, record new metadata/hashes, and rerun geometry and text
 raster comparisons. Replacing only the canvas face would invalidate the shared
-layout contract. This inventory covers the two core renderer faces, not every
+layout contract. This inventory covers the core renderer faces, not every
 font mirrored in this directory.

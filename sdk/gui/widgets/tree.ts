@@ -348,7 +348,7 @@ export class Tree extends Widget {
     super("tree", "scroll-region");
     this.scroll()
       .thinScrollbar()
-      .mono()
+      .uiFont()
       .size(14)
       .noSelect()
       .semantics({ role: "tree", focusable: true })

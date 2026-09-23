@@ -286,8 +286,10 @@ export class DataTable<T = unknown> extends Box {
       .wFull()
       .fixedLayout()
       .borderCollapse()
+      // 12px Krypton reads at the size 15px VT323 did (VT323's glyphs are
+      // small for their em) and keeps the rows at their old height.
       .mono()
-      .size(15)
+      .size(12)
       .color(foregroundColor(0.9))
       .children([head, body]);
     this.replaceChildren([this.#renderedTable]);

@@ -67,7 +67,7 @@ function showBlueScreen({
     .child(new Paragraph(name.toUpperCase()).onClick(copy))
     .child(new Paragraph(stopLines.join("\n")).onClick(copy));
   if (stack) {
-    inner.child(new CodeBlock(stack).font("inherit").onClick(copy));
+    inner.child(new CodeBlock(stack).uiFont().onClick(copy));
   }
   inner.child(prompt);
 

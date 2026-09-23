@@ -1,0 +1,23 @@
+js/document-history.ts
+  s_c8d5fac6cf44c6::t_6dfed366cbc6aa 31-32,208
+js/history-float-placement.test.ts
+  s_c8d5fac6cf44c6::t_34e655baa50709 1-28
+js/history-float-placement.ts
+  s_c8d5fac6cf44c6::t_34e655baa50709 1-42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "440b00ccba3528cf70871c8c054a4146eab5872a",
+  "prompts": {},
+  "sessions": {
+    "s_c8d5fac6cf44c6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "060695d1-f01b-44d5-9922-89ebd4300b6c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

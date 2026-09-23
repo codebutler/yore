@@ -357,8 +357,9 @@ export function create() {
       flush: async () => {
         await entry.driver?.flushSave();
       },
+      // The shared chrome records the restore as one named step before this
+      // runs (document-window.ts restoreDocumentVersion).
       apply: async () => {
-        entry.driver?.pushUndo();
         await entry.driver?.loadInto();
       },
     });

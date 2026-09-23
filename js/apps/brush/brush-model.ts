@@ -64,6 +64,16 @@ export function toolLabel(tool: string): string {
   return TOOL_LABELS[tool] || "Brush";
 }
 
+const TOOL_ICONS: Record<string, string> = Object.fromEntries(TOOLS.map((t) => [t.id, t.icon]));
+
+/** The History panel's name for one use of a tool: "Pencil stroke", "Line". */
+export function toolStepLabel(tool: string): { label: string; icon?: string } {
+  const freehand = tool === "pencil" || tool === "brush" || tool === "eraser";
+  const label = freehand ? `${toolLabel(tool)} stroke` : toolLabel(tool);
+  const icon = TOOL_ICONS[tool];
+  return icon ? { label, icon } : { label };
+}
+
 // The window title = the file's basename with its extension stripped.
 export function pathLabel(path: string | null | undefined): string {
   if (!path) return "Brush";

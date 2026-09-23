@@ -1,0 +1,44 @@
+sdk/platform/renderer/skia-painter.ts
+  s_4272a416155556::t_a4c43073261c87 1085-1089,1094-1097,1103
+sdk/platform/system-info.ts
+  s_4272a416155556::t_3e568f58a3d18e 105-116
+js/document-window.ts
+  s_4272a416155556::t_efa2c74f3c51c5 29,253-264
+js/apps/wrench/store.ts
+  s_4272a416155556::t_7b13f3ffde3216 37-42,506-526,532-534
+  s_4272a416155556::t_01d1319eeef5fb 535-536
+sdk/platform/renderer/widget-defaults.ts
+  s_4272a416155556::t_a4c43073261c87 100-103,108-109
+js/apps/wrench/code-view.ts
+  s_4272a416155556::t_4f13c64cd4e14a 16,340,535
+sdk/gui/view.ts
+  s_4272a416155556::t_1a44bf6ba6a6bd 18-20
+sdk/gui/shortcuts.ts
+  s_4272a416155556::t_f57e0616b9045d 22
+  s_4272a416155556::t_346a339ddd0880 1-21,23-111,121-133
+  s_4272a416155556::t_4f13c64cd4e14a 112-120
+js/apps/wrench/store.test.ts
+  s_4272a416155556::t_7b13f3ffde3216 127,896-897,899-920
+js/main.ts
+  s_4272a416155556::t_3e568f58a3d18e 21-22,72-73
+sdk/gui/shortcuts.test.ts
+  s_4272a416155556::t_4f13c64cd4e14a 1-22
+sdk/platform/renderer/base-styles.ts
+  s_4272a416155556::t_a4c43073261c87 1156-1158
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "1128373cba376e9ffc6a36715583edbc2e36fbbd",
+  "prompts": {},
+  "sessions": {
+    "s_4272a416155556": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a728005c-3638-4f4c-a87f-88ee820bbb8a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

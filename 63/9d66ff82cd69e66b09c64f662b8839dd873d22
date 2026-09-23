@@ -1,0 +1,84 @@
+js/apps/help/wren-store.ts
+  s_5f638eb894a4cb::t_66e67672bd3168 14-15,201
+js/wren/bindings/signatures.ts
+  s_5f638eb894a4cb::t_c1d1aaa71fbb4c 153-154
+  s_5f638eb894a4cb::t_3c4084a06f122d 1-152,155-159,162-166
+  s_5f638eb894a4cb::t_314b74c4a9e24b 160-161
+js/wren/stdlib/vfs.host.ts
+  s_5f638eb894a4cb::t_8bce5850094d7c 1-30,32-64
+  s_5f638eb894a4cb::t_bcd0941d8fc06d 31
+js/wren/bindings/types.ts
+  s_5f638eb894a4cb::t_c1d1aaa71fbb4c 98-100,120-122
+  s_5f638eb894a4cb::t_1f368c27f40eff 12,115
+  s_5f638eb894a4cb::t_a3e3829f4c020e 1-11,13-97,101-114,116-119,123-215
+js/wren/bindings/define.ts
+  s_5f638eb894a4cb::t_c1d1aaa71fbb4c 157-159,172
+  s_5f638eb894a4cb::t_3148eb271ef729 201-222
+  s_5f638eb894a4cb::t_2a807a2fda57b1 1-156,160-171,173-200,223-282
+js/wren/bindings/emit-wren.ts
+  s_5f638eb894a4cb::t_c1d1aaa71fbb4c 27-34,119,358-361
+  s_5f638eb894a4cb::t_ab7359d9b740c4 1-26,35-118,120-357,362-431
+js/wren/bindings/dispatch.ts
+  s_5f638eb894a4cb::t_c1d1aaa71fbb4c 69,201-202,229-230
+  s_5f638eb894a4cb::t_5cf56c56154b6a 1-39,43-68,70-200,203-228,231-285,287-316
+  s_5f638eb894a4cb::t_a757fdeb563d51 40-42,286
+js/wren/stdlib.ts
+  s_5f638eb894a4cb::t_218a79e25b8e65 11-13,29-31,53-57,143-152,164-168
+  s_5f638eb894a4cb::t_95ddfa6ebabb6a 253-255,295-305
+js/wren/stdlib.test.ts
+  s_5f638eb894a4cb::t_0916f7792efc4b 1,12-14,205-212
+  s_5f638eb894a4cb::t_366738bb7edde4 195
+js/apps/help/wren-examples.test.ts
+  s_5f638eb894a4cb::t_108042412c7814 22-25,160-177,180,183-208,211-221
+js/apps/scribe/errors-vm.test.ts
+  s_5f638eb894a4cb::t_315a1e4e7a073b 26-27,31-37,83-89
+  s_5f638eb894a4cb::t_78437ecf41b872 7-9
+js/apps/help/wren-ref.test.ts
+  s_5f638eb894a4cb::t_66e67672bd3168 10-11,44,224-228
+js/wren/bindings/model.ts
+  s_5f638eb894a4cb::t_c1d1aaa71fbb4c 50
+  s_5f638eb894a4cb::t_a405da56c902a0 1-49,51-66,68-69
+  s_5f638eb894a4cb::t_218a79e25b8e65 67
+js/wren/stdlib/clipboard.ts
+  s_5f638eb894a4cb::t_8bce5850094d7c 1-14
+js/scripting/dictionary.ts
+  s_5f638eb894a4cb::t_ad51ab25fc502c 46-61,182,186-187,189-204,212,214,224-230
+  s_5f638eb894a4cb::t_f8ebf91788c63f 231-232
+js/wren/stdlib-files.ts
+  s_5f638eb894a4cb::t_95ddfa6ebabb6a 1-5
+js/wren/stdlib/services.ts
+  s_5f638eb894a4cb::t_8bce5850094d7c 1-9
+js/wren/index.ts
+  s_5f638eb894a4cb::t_95ddfa6ebabb6a 79,82,86
+js/apps/help/wren-ref.ts
+  s_5f638eb894a4cb::t_66e67672bd3168 9-11,618-622,624
+js/scripting/dictionary-model.test.ts
+  s_5f638eb894a4cb::t_b0e5541b6563e8 209,212-213
+  s_5f638eb894a4cb::t_832aae55900590 12-13
+js/apps/wrench/test-run.ts
+  s_5f638eb894a4cb::t_315a1e4e7a073b 9-11,258-272
+js/wren/stdlib/vfs.ts
+  s_5f638eb894a4cb::t_bcd0941d8fc06d 10-13,15,35-42,47
+  s_5f638eb894a4cb::t_8bce5850094d7c 1-9,14,16-34,43-46,48-54
+js/wren/stdlib/clipboard.host.ts
+  s_5f638eb894a4cb::t_8bce5850094d7c 1-18
+js/scripting/dictionary-model.ts
+  s_5f638eb894a4cb::t_b0e5541b6563e8 5-6,414,430
+  s_5f638eb894a4cb::t_2f2ad41c3770e9 415-417,420-422
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "639d66ff82cd69e66b09c64f662b8839dd873d22",
+  "prompts": {},
+  "sessions": {
+    "s_5f638eb894a4cb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "32eb1e7b-584a-4dc8-a2c6-3eed7e334937",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

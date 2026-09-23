@@ -418,7 +418,24 @@ unwound into stores — the audit that closed it is the reference for what
   sort/resize/column-reorder/localStorage-persist all carry over. Presentation
   uses fluent widget modifiers; there is no table stylesheet or raw table
   factory. Filer/archiver/internals all use this same widget, so do NOT
-  hand-roll a data grid or a Box list),
+  hand-roll a data grid or a Box list. **Keyboard (`Tree`/`SelectList`'s
+  contract):** the table is ONE Tab stop (`role="grid"`, `focusStop()`, the
+  dashed ring); rows never take focus, and a row click focuses the table. The
+  app still owns the selection — the table reads it from `rowClass`'s
+  `is-selected` — so Up/Down/Home/End/PageUp/PageDown report the row they land
+  on through `onRowClick` (a plain click; a page is the rows that fit under
+  the sticky header), the row scrolls into view, and Enter calls
+  `onRowDblClick`. `.multiSelect()` opts Shift+navigation in as a
+  Shift-click (Filer's list view); without it Shift chords, and Ctrl/Cmd/Alt
+  chords always, go to the window, and Space is never taken (Filer's Quick
+  Look). A table with row actions but no `rowClass` (wire's browse window,
+  where a click opens) moves a dashed cursor ring instead and Enter falls
+  back to `onRowClick`; a table with no row actions (Internals) leaves the
+  keys to the browser, which scrolls it. `onKeys(cb(key, preventDefault))`
+  runs first and wins, and a key the table uses never reaches
+  `Window.onKey`. Every render rebuilds the rows, so when one disposes a
+  focused cell widget (Internals' per-row Quit button) focus returns to the
+  table rather than the page),
   `IconGrid`/`IconGridLabel` (the icon-tile grid CONTAINER and its label — shell-migration epic #420,
   picker-family PR-A1: wraps `js/icon-tile.js`'s container-level behaviors —
   `wireGridDeselect`/`wireMarquee`/`arrowKeyTileNav` — plus its shared

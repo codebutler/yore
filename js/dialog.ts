@@ -185,6 +185,9 @@ function openDialog({
     setEnabled(_enabled: boolean) {},
     accept() {},
   };
+  // Closes the dialog as if cancelled, for a caller whose question has
+  // answered itself (a "not responding" script that finished on its own).
+  let dismiss = () => {};
   const promise = new Promise((resolve) => {
     const cancelValue = mode === "confirm" || mode === "custom" ? false : undefined;
     const okValue = mode === "confirm" || mode === "custom" ? true : undefined;
@@ -263,6 +266,7 @@ function openDialog({
     primaryControl.accept = () => {
       if (primaryOn) resolveWith(okValue);
     };
+    dismiss = () => resolveWith(cancelValue);
 
     // Dynamic imports break the static cycle dialog → app-mount → window-actions
     // → dialog (mountWindow) and the boot-graph hazard above (toolkit.ts).
@@ -401,8 +405,12 @@ function openDialog({
   // site while a caller that needs it can read `.primary` off the very
   // value it's about to await: `const dlg = customDialog({...});
   // dlg.primary.setEnabled(false); const ok = await dlg;`.
-  const dialogPromise = promise as Promise<unknown> & { primary: typeof primaryControl };
+  const dialogPromise = promise as Promise<unknown> & {
+    primary: typeof primaryControl;
+    dismiss(): void;
+  };
   dialogPromise.primary = primaryControl;
+  dialogPromise.dismiss = () => dismiss();
   return dialogPromise;
 }
 

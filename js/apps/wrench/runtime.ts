@@ -101,6 +101,7 @@ import {
   msgBoxIcon,
   msgBoxPlan,
   msgBoxResult,
+  nowPart,
   type ErrorReport,
 } from "./run-bridge.ts";
 import {
@@ -117,6 +118,7 @@ import {
 } from "./print-model.ts";
 import { buildRunView, type RunControl, type RunInput, type RunView } from "./run-view.ts";
 import { colorBody, fontBody, messageBody } from "./run-dialogs.ts";
+import { now as wallClock } from "../../time.ts";
 import { planSwap, restartReason } from "./edit-continue.ts";
 import type { FormDoc, FormSpec } from "./form-model.ts";
 import {
@@ -975,6 +977,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
           throw new Error(`Printer has no member ${op}.`);
       }
     }),
+    "wrench.now": json((part: string) => nowPart(part, wallClock().getTime())),
     "wrench.program": json((what: string) => {
       switch (what) {
         case "title":

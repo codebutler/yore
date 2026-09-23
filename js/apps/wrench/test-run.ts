@@ -17,7 +17,7 @@ import {
   startSource,
   type BootForm,
 } from "./prelude.ts";
-import { coerceRuntimeValue, listCall } from "./run-bridge.ts";
+import { coerceRuntimeValue, listCall, nowPart } from "./run-bridge.ts";
 import { STARTUP_MAIN, projectSource, type ProjectDoc } from "./project-model.ts";
 import {
   printerEndDoc,
@@ -222,6 +222,10 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
         messages.push((JSON.parse(arg) as { prompt: string }).prompt);
         return JSON.stringify(msgbox.shift() ?? "ok");
       },
+      // A fixed instant, so a fixture's clock reads 10:08:30 local time.
+      "wrench.now": json((part: string) =>
+        nowPart(part, new Date(2003, 8, 23, 10, 8, 30).getTime()),
+      ),
       "wrench.inputbox": (arg: string) => {
         messages.push(`? ${(JSON.parse(arg) as { prompt: string }).prompt}`);
         return JSON.stringify(inputbox.shift() ?? null);

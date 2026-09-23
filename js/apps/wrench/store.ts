@@ -25,6 +25,14 @@
 // the code follow a name change — a renamed control's `Old_Event` handlers
 // and a renamed form's class line — whether the rename came from Properties,
 // an undo, or a redo. While a Run is live the document is read-only.
+//
+// In a YoreLink session (collab-sync.ts) two more doors open: applySynced
+// takes a document another peer (or this peer's own undo) produced — shared
+// structurally, never followNames'd again, never a step — and
+// useSharedHistory swaps the snapshot history for a Y.UndoManager-backed one,
+// because restoring a snapshot would clobber what the other peers did since.
+// Listeners learn which kind each change was (EditInfo): a Properties preview
+// is reported but is not shared until its commit.
 
 import { computed, signal, type ReadSignal, type Signal } from "../../../sdk/gui/reactive.ts";
 import type {
@@ -84,6 +92,7 @@ import {
   setCode as withCode,
   setTabIndex as setTabIndexIn,
   setFormProp,
+  shareForm,
   type ControlSpec,
   type DesignFlag,
   type FormDoc,
@@ -102,6 +111,7 @@ import {
 } from "./props.ts";
 
 export const UNDO_MAX = 100;
+const PREVIEW: EditInfo = { preview: true };
 /** The Object selector's value while several controls are selected. */
 export const MULTI_OBJECT = "*multi";
 
@@ -284,9 +294,45 @@ export interface WrenchStore {
   addProcedure(kind: ProcedureKind, name: string, params?: readonly string[]): Caret | null;
   /** True while a Run is live: every edit is refused. */
   readonly running: Signal<boolean>;
+  /** True while this copy may not be edited at all, code included (a
+   *  YoreLink peer with no verified host). */
+  readonly readOnly: Signal<boolean>;
+  /** Take a document that arrived from the shared session (a peer's edit, an
+   *  undo of this peer's own step): reconciled in place, keeping every
+   *  unchanged object; not an undo step; handlers are not renamed again (the
+   *  code arrived with it). A Properties preview in flight is dropped when
+   *  the form or its controls changed under it. */
+  applySynced(doc: FormDoc, info?: { remote?: boolean }): void;
+  /** Undo/redo through a shared history while a session is live (a
+   *  Y.UndoManager over this form); null goes back to the snapshot history.
+   *  Either way the old steps are dropped: they would restore documents
+   *  from before the switch. */
+  useSharedHistory(history: SharedHistory | null): void;
 
-  /** Fires after every user-originated mutation with the new document. */
-  onEdit(fn: (doc: FormDoc) => void): () => void;
+  /** Fires after every mutation with the new document. `info` says what kind:
+   *  a Properties preview (not a step, not yet committed), or a document
+   *  that arrived from the shared session (`remote` when another peer made
+   *  it). */
+  onEdit(fn: (doc: FormDoc, info: EditInfo) => void): () => void;
+}
+
+export interface EditInfo {
+  /** A PropertyGrid preview, or the revert of one: not committed. */
+  readonly preview?: boolean;
+  /** Came from the shared session (applySynced), not from this store. */
+  readonly synced?: boolean;
+  /** Made by another peer. */
+  readonly remote?: boolean;
+}
+
+/** The history a live session undoes through (js/yorelink/y-history.ts). */
+export interface SharedHistory {
+  /** Name the next step (called just before the change is published). */
+  record(label?: string): void;
+  undo(): boolean;
+  redo(): boolean;
+  canUndo(): boolean;
+  canRedo(): boolean;
 }
 
 export interface WrenchKey {
@@ -401,9 +447,11 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
   const sticky = signal(false);
   const items = signal<readonly WrenchDesignItem[]>([]);
   const retained = new Map<string, WrenchDesignItem>();
-  const editListeners = new Set<(doc: FormDoc) => void>();
+  const editListeners = new Set<(doc: FormDoc, info: EditInfo) => void>();
   const propertyKey = signal<string | null>(null);
   const running = signal(false);
+  const readOnly = signal(false);
+  let shared: SharedHistory | null = null;
 
   // The form size an Artboard drag is previewing; the items show the
   // anchored layout at that size without it being a document yet.
@@ -472,18 +520,25 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
   /** Publish a new document as a user edit (render, save, dirty). While the
    *  program runs only the code may change (Edit and Continue); the form and
    *  its controls stay as the program was started with them. */
-  function commit(proposed: FormDoc): void {
+  function commit(proposed: FormDoc, info: EditInfo = {}): void {
     const current = doc.get();
+    if (readOnly.get()) return;
     if (running.get() && (proposed.form !== current.form || proposed.controls !== current.controls))
       return;
     const next = followNames(doc.get(), proposed);
     if (next === doc.get()) return;
+    publish(next, info);
+  }
+
+  /** Show `next` and tell the listeners (the funnel under commit and
+   *  applySynced). */
+  function publish(next: FormDoc, info: EditInfo): void {
     doc.set(next);
     syncItems(next);
     const live = new Set(next.controls.map((c) => c.id));
     if (selection.get().some((id) => !live.has(id)))
       selection.set(selection.get().filter((id) => live.has(id)));
-    for (const fn of editListeners) fn(next);
+    for (const fn of editListeners) fn(next, info);
   }
 
   const history = createHistory<FormDoc>({
@@ -497,8 +552,9 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
   /** Record the current document as the state an undo returns to, then apply. */
   function record(next: FormDoc): void {
     // A Run refuses the commit; recording first would leave a phantom step.
-    if (next === doc.get() || running.get()) return;
-    history.record();
+    if (next === doc.get() || running.get() || readOnly.get()) return;
+    if (shared) shared.record();
+    else history.record();
     commit(next);
   }
 
@@ -574,8 +630,15 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
     if (!editBase) return;
     const base = editBase.doc;
     editBase = null;
-    commit(base);
+    commit(base, PREVIEW);
     refresh.set(refresh.get() + 1);
+  }
+
+  function historyStep(step: () => boolean): boolean {
+    dropPreview();
+    const restored = step();
+    editorEpoch.set(editorEpoch.get() + 1);
+    return restored;
   }
 
   return {
@@ -590,22 +653,12 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
     status: computed(() => selectionLabel(doc.get(), selection.get())),
     editorEpoch,
     history: {
-      canUndo: () => history.canUndo(),
-      canRedo: () => history.canRedo(),
+      canUndo: () => (shared ? shared.canUndo() : history.canUndo()),
+      canRedo: () => (shared ? shared.canRedo() : history.canRedo()),
       // A preview is not a step. Undo/redo first put the last commit back, so
       // the live preview is not what lands on the redo stack.
-      undo: () => {
-        dropPreview();
-        const restored = history.undo();
-        editorEpoch.set(editorEpoch.get() + 1);
-        return restored;
-      },
-      redo: () => {
-        dropPreview();
-        const restored = history.redo();
-        editorEpoch.set(editorEpoch.get() + 1);
-        return restored;
-      },
+      undo: () => historyStep(() => (shared ? shared.undo() : history.undo())),
+      redo: () => historyStep(() => (shared ? shared.redo() : history.redo())),
       sync: () => history.sync(),
     },
 
@@ -622,6 +675,10 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       selection.set(value ? [value] : []);
     },
     editProperty({ key, value, phase }) {
+      if (readOnly.get()) {
+        refresh.set(refresh.get() + 1);
+        return null;
+      }
       if (running.get()) {
         refresh.set(refresh.get() + 1);
         return phase === "commit" ? "The program is running. End it to edit the form." : null;
@@ -633,6 +690,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
         try {
           commit(
             applyPropertyEdit(doc.get(), ids, key, value, "preview", reservedNames, elsewhere()),
+            PREVIEW,
           );
         } catch {
           // A half-typed value that does not parse yet is not an error.
@@ -642,7 +700,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       const base = editBase?.doc ?? doc.get();
       editBase = null;
       if (phase === "cancel") {
-        commit(base);
+        commit(base, PREVIEW);
         refresh.set(refresh.get() + 1);
         return null;
       }
@@ -650,12 +708,12 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       try {
         next = applyPropertyEdit(base, ids, key, value, "commit", reservedNames, elsewhere());
       } catch (err) {
-        commit(base);
+        commit(base, PREVIEW);
         refresh.set(refresh.get() + 1);
         return (err as Error).message;
       }
       // One step: rewind to where the gesture started, record, land the value.
-      commit(base);
+      commit(base, PREVIEW);
       record(next);
       return null;
     },
@@ -830,6 +888,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       return outlineTree(controls, (c) => parents.get(c.id) ?? null);
     }),
     renameObject(id, name) {
+      if (readOnly.get()) return "This copy is read only until the host is back.";
       if (running.get()) return "The program is running. End it to edit the form.";
       // A Properties preview in flight is not part of this step.
       dropPreview();
@@ -913,6 +972,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       commit(withCode(doc.get(), code));
     },
     ensureHandler(object, event) {
+      if (readOnly.get()) return null;
       const d = doc.get();
       const target = eventObjects(d.controls).find((o) => o.name === object);
       const params = target?.params?.[event] ?? [];
@@ -927,12 +987,39 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       return true;
     },
     addProcedure(kind, name, params = []) {
+      if (readOnly.get()) return null;
       const d = doc.get();
       const edit = ensureMember(d.code, d.form.name, kind, name, params);
       commit(withCode(d, edit.source));
       return edit.caret;
     },
     running,
+    readOnly,
+    applySynced(next, info = {}) {
+      // A preview in flight is measured against the document it started from.
+      const base = editBase?.doc ?? doc.get();
+      const merged = shareForm(base, next);
+      if (merged === base) return;
+      if (editBase && merged.form === base.form && merged.controls === base.controls) {
+        // Only the code changed: the preview carries on over the new code.
+        editBase = { key: editBase.key, doc: merged };
+        publish({ ...doc.get(), code: merged.code }, { synced: true, ...info });
+        return;
+      }
+      if (editBase) {
+        editBase = null;
+        refresh.set(refresh.get() + 1);
+        editorEpoch.set(editorEpoch.get() + 1);
+      }
+      publish(merged, { synced: true, ...info });
+    },
+    useSharedHistory(next) {
+      dropPreview();
+      shared = next;
+      history.clear();
+      history.sync();
+      editorEpoch.set(editorEpoch.get() + 1);
+    },
     snapshot: () => doc.get(),
     serialize: () => serializeForm(doc.get()),
     onEdit(fn) {

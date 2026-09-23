@@ -1,0 +1,633 @@
+// Wrench collaboration model — the project as one shared Y.Doc, and the pure
+// rules for merging peers' edits. No DOM, no network: bun-tested with two
+// in-process Y.Docs (collab-model.test.ts). The session (share.ts) wires it
+// to YoreLink; the stores never see a Yjs type.
+//
+// Shape (top-level types):
+//
+//   info        Y.Map    name, description, startup
+//   formOrder   Y.Array  form ids, the Project Explorer's order
+//   forms       Y.Map    form id → Y.Map {
+//                  spec:     Y.Map   the form's own properties (FormSpec)
+//                  controls: Y.Map   control id → Y.Map (one key per field;
+//                                    props as "p:<key>")
+//                  order:    Y.Array control ids, the z-order
+//                  code:     Y.Text  the form's Wren module }
+//   moduleOrder Y.Array  module ids
+//   modules     Y.Map    module id → Y.Map { name, code: Y.Text }
+//
+// Every field is its own map key, so two peers changing DIFFERENT things
+// merge — one moves Button1 while the other sets its Caption, both stick.
+// The SAME field changed by two peers at once is last-writer-wins (Yjs picks
+// one deterministically, every peer agrees). Code is character-merged text.
+//
+// Writes diff the last document known to be in the Y.Doc against the new one
+// and touch only what changed. Code is written as token splices
+// (text-diff.ts), so a rename rewrites whole identifiers and nothing between
+// them. Reads go through form-model's parser, so a merged document is
+// validated exactly like a file (a dangling `parent` drops, defaults fill in).
+
+import { Y } from "../../../vendor/yjs/yjs.mjs";
+import {
+  applyTokenSplices,
+  codeTokens,
+  diffSequence,
+  tokenSplices,
+} from "../../yorelink/text-diff.ts";
+import { renameFormClass } from "./code-model.ts";
+import {
+  absoluteRect,
+  parseFormRecord,
+  type ControlSpec,
+  type FormDoc,
+  type FormSpec,
+  type PropValue,
+} from "./form-model.ts";
+import {
+  PROJECT_VERSION,
+  STARTUP_MAIN,
+  type ModuleDoc,
+  type ProjectDoc,
+  type ProjectForm,
+  type ProjectInfo,
+} from "./project-model.ts";
+
+// ── Origins ─────────────────────────────────────────────────────────────────
+// Every transaction this peer writes names what it was. Only EDIT is a user
+// step: a form's Y.UndoManager tracks it, so undo reverts the designer step
+// (and the handler renames it carried) and nothing else.
+
+/** A designer step on one form (its undo manager records it). */
+export const ORIGIN_EDIT = "wrench:edit";
+/** Code written by the store, not typed: a handler stub, Add Procedure. */
+export const ORIGIN_CODE = "wrench:code";
+/** Project changes (forms and modules added/removed/renamed, Project
+ *  Properties): not undo steps, as they are not in a solo project. */
+export const ORIGIN_PROJECT = "wrench:project";
+/** A merge repair (see repairMerge). Never an undo step. */
+export const ORIGIN_REPAIR = "wrench:repair";
+/** The host's first copy of its project into the new Y.Doc. */
+export const ORIGIN_SEED = "wrench:seed";
+
+/** Transactions whose content the local store already holds. */
+export const OWN_ORIGINS: ReadonlySet<unknown> = new Set([
+  ORIGIN_EDIT,
+  ORIGIN_CODE,
+  ORIGIN_PROJECT,
+  ORIGIN_REPAIR,
+  ORIGIN_SEED,
+]);
+
+type Field = Y.Map<unknown>;
+
+interface Roots {
+  info: Y.Map<unknown>;
+  formOrder: Y.Array<string>;
+  forms: Y.Map<Field>;
+  moduleOrder: Y.Array<string>;
+  modules: Y.Map<Field>;
+}
+
+function roots(ydoc: Y.Doc): Roots {
+  return {
+    info: ydoc.getMap("info"),
+    formOrder: ydoc.getArray<string>("formOrder"),
+    forms: ydoc.getMap<Field>("forms"),
+    moduleOrder: ydoc.getArray<string>("moduleOrder"),
+    modules: ydoc.getMap<Field>("modules"),
+  };
+}
+
+/** One form's shared types (for its undo manager's scope). */
+export interface FormTypes {
+  readonly spec: Y.Map<unknown>;
+  readonly controls: Y.Map<Field>;
+  readonly order: Y.Array<string>;
+  readonly code: Y.Text;
+}
+
+export function formTypes(ydoc: Y.Doc, formId: string): FormTypes | null {
+  const fy = roots(ydoc).forms.get(formId);
+  if (!fy) return null;
+  const spec = fy.get("spec");
+  const controls = fy.get("controls");
+  const order = fy.get("order");
+  const code = fy.get("code");
+  if (
+    !(spec instanceof Y.Map) ||
+    !(controls instanceof Y.Map) ||
+    !(order instanceof Y.Array) ||
+    !(code instanceof Y.Text)
+  )
+    return null;
+  return {
+    spec,
+    controls: controls as Y.Map<Field>,
+    order: order as Y.Array<string>,
+    code,
+  };
+}
+
+/** A form's or module's code text (the code editor binds to it). */
+export function codeText(ydoc: Y.Doc, unit: string): Y.Text | null {
+  const r = roots(ydoc);
+  const code = (r.forms.get(unit) ?? r.modules.get(unit))?.get("code");
+  return code instanceof Y.Text ? code : null;
+}
+
+export function formIds(ydoc: Y.Doc): string[] {
+  const r = roots(ydoc);
+  return orderedIds(r.formOrder, [...r.forms.keys()]);
+}
+
+// ── Write ───────────────────────────────────────────────────────────────────
+
+const FORM_FIELDS: readonly (keyof FormSpec)[] = [
+  "name",
+  "caption",
+  "width",
+  "height",
+  "borderStyle",
+  "controlBox",
+  "minButton",
+  "maxButton",
+  "backColor",
+  "locked",
+  "startPosition",
+  "left",
+  "top",
+];
+
+const CONTROL_FIELDS = [
+  "type",
+  "name",
+  "x",
+  "y",
+  "width",
+  "height",
+  "tabIndex",
+  "locked",
+  "hidden",
+  "parent",
+] as const;
+type ControlField = (typeof CONTROL_FIELDS)[number];
+
+const PROP = "p:";
+
+function controlField(c: ControlSpec, field: ControlField): unknown {
+  // Optional flags are stored only when set, as in the file.
+  if (field === "locked" || field === "hidden") return c[field] === true ? true : undefined;
+  return c[field];
+}
+
+function setOrDelete(map: Y.Map<unknown>, key: string, value: unknown): void {
+  if (value === undefined) map.delete(key);
+  else map.set(key, value);
+}
+
+function writeControl(cy: Field, prev: ControlSpec | undefined, next: ControlSpec): void {
+  for (const field of CONTROL_FIELDS) {
+    const value = controlField(next, field);
+    if (!prev || controlField(prev, field) !== value) setOrDelete(cy, field, value);
+  }
+  for (const [key, value] of Object.entries(next.props))
+    if (!prev || prev.props[key] !== value) cy.set(PROP + key, value);
+  if (prev)
+    for (const key of Object.keys(prev.props)) if (!(key in next.props)) cy.delete(PROP + key);
+}
+
+/** Turn the shared id list into `next` with the fewest moves, so a peer's
+ *  concurrent reorder of other ids survives. */
+function writeOrder(arr: Y.Array<string>, next: readonly string[]): void {
+  const current = arr.toArray();
+  let at = 0;
+  for (const [kind, index] of diffSequence(current, next as string[])) {
+    if (kind === "keep") at++;
+    else if (kind === "del") arr.delete(at, 1);
+    else arr.insert(at++, [next[index]!]);
+  }
+}
+
+/** Whole-token splices; `tight` trims each to the characters that differ.
+ *  An app edit replaces whole identifiers, so two peers renaming the same
+ *  handler at once merge as a clean concatenation (`OK_ClickCancel_Click`)
+ *  that repairRenames can recognise. A repair deletes only the characters it
+ *  must, so two peers making the same repair delete the same items. */
+function writeCode(text: Y.Text, next: string, tight = false): void {
+  const prev = text.toString();
+  let splices = tokenSplices(prev, next);
+  if (tight)
+    splices = splices.map((s) => {
+      const old = prev.slice(s.at, s.at + s.del);
+      let head = 0;
+      while (head < old.length && head < s.ins.length && old[head] === s.ins[head]) head++;
+      let tail = 0;
+      while (
+        tail < old.length - head &&
+        tail < s.ins.length - head &&
+        old[old.length - 1 - tail] === s.ins[s.ins.length - 1 - tail]
+      )
+        tail++;
+      return {
+        at: s.at + head,
+        del: old.length - head - tail,
+        ins: s.ins.slice(head, s.ins.length - tail),
+      };
+    });
+  applyTokenSplices(text, splices);
+}
+
+function sameIds(a: readonly { id: string }[], b: readonly { id: string }[]): boolean {
+  return a.length === b.length && a.every((x, i) => x.id === b[i]!.id);
+}
+
+function newForm(forms: Y.Map<Field>, id: string): Field {
+  const fy = new Y.Map<unknown>();
+  forms.set(id, fy);
+  fy.set("spec", new Y.Map());
+  fy.set("controls", new Y.Map());
+  fy.set("order", new Y.Array<string>());
+  fy.set("code", new Y.Text());
+  return fy;
+}
+
+function writeForm(
+  ydoc: Y.Doc,
+  id: string,
+  prev: FormDoc | undefined,
+  next: FormDoc,
+  tight: boolean,
+): void {
+  const t = formTypes(ydoc, id)!;
+  if (!prev || prev.form !== next.form)
+    for (const field of FORM_FIELDS)
+      if (!prev || prev.form[field] !== next.form[field]) t.spec.set(field, next.form[field]);
+  if (!prev || prev.controls !== next.controls) {
+    const before = new Map((prev?.controls ?? []).map((c) => [c.id, c]));
+    for (const c of next.controls) {
+      const was = before.get(c.id);
+      let cy = t.controls.get(c.id);
+      if (!cy) {
+        cy = new Y.Map<unknown>();
+        t.controls.set(c.id, cy);
+        writeControl(cy, undefined, c);
+      } else if (was !== c) writeControl(cy, was, c);
+      before.delete(c.id);
+    }
+    for (const gone of before.keys()) t.controls.delete(gone);
+    if (!prev || !sameIds(prev.controls, next.controls))
+      writeOrder(
+        t.order,
+        next.controls.map((c) => c.id),
+      );
+  }
+  if (!prev || prev.code !== next.code) writeCode(t.code, next.code, tight);
+}
+
+/** Which origin a write from `prev` to `next` carries. */
+export function writeOrigin(prev: ProjectDoc | null, next: ProjectDoc): string {
+  if (!prev) return ORIGIN_SEED;
+  const before = new Map(prev.forms.map((f) => [f.id, f.doc]));
+  const structural = next.forms.some((f) => {
+    const was = before.get(f.id);
+    return was !== undefined && (was.form !== f.doc.form || was.controls !== f.doc.controls);
+  });
+  if (structural) return ORIGIN_EDIT;
+  const project =
+    prev.project !== next.project ||
+    !sameIds(prev.forms, next.forms) ||
+    !sameIds(prev.modules, next.modules) ||
+    next.modules.some((m) => prev.modules.find((p) => p.id === m.id)?.name !== m.name);
+  return project ? ORIGIN_PROJECT : ORIGIN_CODE;
+}
+
+/**
+ * Write what changed from `prev` (the document the Y.Doc holds) to `next`,
+ * as one transaction. `prev` null writes everything (the host's seed).
+ * Returns the origin used (nothing is written when nothing changed).
+ */
+export function writeProject(
+  ydoc: Y.Doc,
+  prev: ProjectDoc | null,
+  next: ProjectDoc,
+  origin: string = writeOrigin(prev, next),
+): string {
+  if (prev === next) return origin;
+  const r = roots(ydoc);
+  const tight = origin === ORIGIN_REPAIR;
+  ydoc.transact(() => {
+    if (!prev || prev.project !== next.project)
+      for (const key of ["name", "description", "startup"] as const)
+        if (!prev || prev.project[key] !== next.project[key]) r.info.set(key, next.project[key]);
+
+    const forms = new Map((prev?.forms ?? []).map((f) => [f.id, f.doc]));
+    for (const f of next.forms) {
+      if (!r.forms.has(f.id)) {
+        newForm(r.forms, f.id);
+        writeForm(ydoc, f.id, undefined, f.doc, tight);
+      } else if (forms.get(f.id) !== f.doc) writeForm(ydoc, f.id, forms.get(f.id), f.doc, tight);
+      forms.delete(f.id);
+    }
+    for (const gone of forms.keys()) r.forms.delete(gone);
+    if (!prev || !sameIds(prev.forms, next.forms))
+      writeOrder(
+        r.formOrder,
+        next.forms.map((f) => f.id),
+      );
+
+    const modules = new Map((prev?.modules ?? []).map((m) => [m.id, m]));
+    for (const m of next.modules) {
+      let my = r.modules.get(m.id);
+      const was = modules.get(m.id);
+      if (!my) {
+        my = new Y.Map<unknown>();
+        r.modules.set(m.id, my);
+        my.set("code", new Y.Text());
+      }
+      if (!was || was.name !== m.name) my.set("name", m.name);
+      if (!was || was.code !== m.code) writeCode(my.get("code") as Y.Text, m.code, tight);
+      modules.delete(m.id);
+    }
+    for (const gone of modules.keys()) r.modules.delete(gone);
+    if (!prev || !sameIds(prev.modules, next.modules))
+      writeOrder(
+        r.moduleOrder,
+        next.modules.map((m) => m.id),
+      );
+  }, origin);
+  return origin;
+}
+
+// ── Read ────────────────────────────────────────────────────────────────────
+
+/** A shared id list as the document reads it: each id once (a concurrent
+ *  move of the same id by two peers leaves it twice), only ids that exist,
+ *  and any that exist but are missing (a concurrent add) after, by id. */
+function orderedIds(arr: Y.Array<string>, existing: readonly string[]): string[] {
+  const live = new Set(existing);
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const id of arr.toArray())
+    if (live.has(id) && !seen.has(id)) {
+      seen.add(id);
+      out.push(id);
+    }
+  for (const id of [...existing].sort()) if (!seen.has(id)) out.push(id);
+  return out;
+}
+
+function readControl(id: string, cy: Field): Record<string, unknown> {
+  const raw: Record<string, unknown> = { id };
+  const props: Record<string, PropValue> = {};
+  for (const [key, value] of cy.entries()) {
+    if (key.startsWith(PROP)) props[key.slice(PROP.length)] = value as PropValue;
+    else raw[key] = value;
+  }
+  raw.props = props;
+  return raw;
+}
+
+function readForm(ydoc: Y.Doc, id: string): FormDoc | null {
+  const t = formTypes(ydoc, id);
+  if (!t) return null;
+  const ids = orderedIds(t.order, [...t.controls.keys()]);
+  return parseFormRecord(
+    {
+      form: t.spec.toJSON(),
+      controls: ids.map((cid) => readControl(cid, t.controls.get(cid)!)),
+      code: t.code.toString(),
+    },
+    `forms[${id}].`,
+  );
+}
+
+/** The project the Y.Doc holds, or null before it holds one (a peer that has
+ *  not synced yet). Throws a FormParseError on a document that does not
+ *  validate. The startup object falls back to the first form when its form
+ *  was removed. */
+export function readProject(ydoc: Y.Doc): ProjectDoc | null {
+  const r = roots(ydoc);
+  const forms: ProjectForm[] = [];
+  for (const id of formIds(ydoc)) {
+    const doc = readForm(ydoc, id);
+    if (doc) forms.push({ id, doc });
+  }
+  if (!forms.length) return null;
+  const modules: ModuleDoc[] = orderedIds(r.moduleOrder, [...r.modules.keys()]).flatMap((id) => {
+    const my = r.modules.get(id)!;
+    const name = my.get("name");
+    const code = my.get("code");
+    return typeof name === "string" && code instanceof Y.Text
+      ? [{ id, name, code: code.toString() }]
+      : [];
+  });
+  const text = (key: string) => {
+    const value = r.info.get(key);
+    return typeof value === "string" ? value : "";
+  };
+  const startup = text("startup");
+  const project: ProjectInfo = {
+    name: text("name"),
+    description: text("description"),
+    startup:
+      startup === STARTUP_MAIN || forms.some((f) => f.id === startup) ? startup : forms[0]!.id,
+  };
+  return { version: PROJECT_VERSION, project, forms, modules };
+}
+
+// ── Merge repairs ───────────────────────────────────────────────────────────
+// Rules applied after a peer's changes arrive, each written back so every
+// peer converges. Each is written only by a peer that has the knowledge to
+// write it, so no two peers race to write different answers.
+
+/**
+ * Two peers renamed the same control (or form, or module) at once. The name
+ * is one field — last writer wins, and both peers agree which. But each
+ * rename also rewrote the handler names in the code, and those token
+ * rewrites both land: `Button1_Click` renamed to OK by one peer and Cancel
+ * by the other merges as `OK_ClickCancel_Click`. The peer whose name LOST
+ * sees its name change from L (its own) to W, and it alone knows L — so it
+ * takes its own rewrite back out, leaving `Cancel_Click`. Deleting the same
+ * characters is idempotent in Yjs, so even two peers doing it converge.
+ */
+export function repairRenames(before: ProjectDoc, after: ProjectDoc): ProjectDoc {
+  let changed = false;
+  const renames = (pairs: Array<[string, string]>, code: string) => {
+    let out = code;
+    for (const [lost, won] of pairs) out = fixConcatenations(out, lost, won);
+    if (out !== code) changed = true;
+    return out;
+  };
+  const forms = after.forms.map((f) => {
+    const was = before.forms.find((b) => b.id === f.id)?.doc;
+    if (!was) return f;
+    const pairs: Array<[string, string]> = [];
+    if (was.form.name !== f.doc.form.name) pairs.push([was.form.name, f.doc.form.name]);
+    const names = new Map(was.controls.map((c) => [c.id, c.name]));
+    for (const c of f.doc.controls) {
+      const old = names.get(c.id);
+      if (old !== undefined && old !== c.name) pairs.push([old, c.name]);
+    }
+    if (!pairs.length) return f;
+    const code = renames(pairs, f.doc.code);
+    return code === f.doc.code ? f : { id: f.id, doc: { ...f.doc, code } };
+  });
+  const modules = after.modules.map((m) => {
+    const was = before.modules.find((b) => b.id === m.id);
+    if (!was || was.name === m.name) return m;
+    const code = renames([[was.name, m.name]], m.code);
+    return code === m.code ? m : { ...m, code };
+  });
+  return changed ? { ...after, forms, modules } : after;
+}
+
+/** One peer's `lost` rename concatenated with the winner's `won`, in any
+ *  handler name (`<name>_<Event>`) or class line (`class <Name>`). */
+function fixConcatenations(code: string, lost: string, won: string): string {
+  const tokens = codeTokens(code);
+  let hit = false;
+  let prevWord = "";
+  const out = tokens.map((t) => {
+    let fixed = t;
+    if (prevWord === "class" && (t === lost + won || t === won + lost)) fixed = won;
+    else {
+      for (const [first, second] of [
+        [lost, won],
+        [won, lost],
+      ] as const) {
+        if (!t.startsWith(first + "_")) continue;
+        const rest = t.slice(first.length + 1);
+        // rest = "<Event><second>_<Event>"
+        const at = rest.indexOf(second + "_");
+        if (at <= 0) continue;
+        const event = rest.slice(0, at);
+        if (rest.slice(at + second.length + 1) === event) fixed = `${won}_${event}`;
+      }
+    }
+    if (fixed !== t) hit = true;
+    if (!/^\s+$/.test(t)) prevWord = t;
+    return fixed;
+  });
+  return hit ? out.join("") : code;
+}
+
+/**
+ * A container was deleted while another peer put a control in it (drew one
+ * inside, pasted into it, dragged one in). The delete wins — the container
+ * and what the deleting peer knew was in it are gone — but the newcomer is
+ * not lost: it lands on the form (or the nearest surviving container) where
+ * it was on screen. Only a peer whose document still had the container can
+ * say where that was, and the peer that put the control there always did.
+ */
+export function rescueOrphans(before: ProjectDoc, after: ProjectDoc): ProjectDoc {
+  let changed = false;
+  const forms = after.forms.map((f) => {
+    const was = before.forms.find((b) => b.id === f.id)?.doc;
+    if (!was) return f;
+    const live = new Set(f.doc.controls.map((c) => c.id));
+    const wasById = new Map(was.controls.map((c) => [c.id, c]));
+    let doc = f.doc;
+    const controls = f.doc.controls.map((c) => {
+      const old = wasById.get(c.id);
+      // The parser already dropped the dangling parent; `before` still has
+      // it. A control the other peer moved out on purpose has new x/y.
+      if (c.parent !== undefined || !old?.parent || live.has(old.parent)) return c;
+      if (c.x !== old.x || c.y !== old.y) return c;
+      // Climb to the nearest container that survived.
+      let parent: string | undefined = old.parent;
+      while (parent && !live.has(parent)) parent = wasById.get(parent)?.parent;
+      const at = absoluteRect(was, c.id);
+      const base = parent ? absoluteRect(was, parent) : null;
+      if (!at) return c;
+      const { parent: _gone, ...rest } = c;
+      changed = true;
+      return {
+        ...rest,
+        x: at.x - (base?.x ?? 0),
+        y: at.y - (base?.y ?? 0),
+        ...(parent ? { parent } : {}),
+      };
+    });
+    if (controls.some((c, i) => c !== f.doc.controls[i])) doc = { ...f.doc, controls };
+    return doc === f.doc ? f : { id: f.id, doc };
+  });
+  return changed ? { ...after, forms } : after;
+}
+
+/**
+ * Two peers each added a control at once and both took the next free name
+ * (`Button3`). Names are project-wide (one Wren module), so the host — the
+ * one writer every session has — keeps the name on the lower id and gives
+ * each other one the next free name (a form's or module's class line
+ * follows). A control's handlers are left alone: both controls' would be
+ * `Button3_…`, and nothing says which is whose.
+ */
+export function uniqueNames(p: ProjectDoc): ProjectDoc {
+  type Owner = { kind: "form" | "control" | "module"; id: string; form?: string };
+  const byName = new Map<string, Owner[]>();
+  const add = (name: string, owner: Owner) =>
+    byName.set(name, [...(byName.get(name) ?? []), owner]);
+  for (const f of p.forms) {
+    add(f.doc.form.name, { kind: "form", id: f.id });
+    for (const c of f.doc.controls) add(c.name, { kind: "control", id: c.id, form: f.id });
+  }
+  for (const m of p.modules) add(m.name, { kind: "module", id: m.id });
+  const clashes = [...byName.entries()].filter(([, owners]) => owners.length > 1);
+  if (!clashes.length) return p;
+  const taken = new Set(byName.keys());
+  const renamed = new Map<string, string>(); // owner id → new name
+  for (const [name, owners] of clashes) {
+    const stem = name.replace(/\d+$/, "");
+    const sorted = [...owners].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    for (const owner of sorted.slice(1)) {
+      let n = 1;
+      while (taken.has(`${stem}${n}`)) n++;
+      taken.add(`${stem}${n}`);
+      renamed.set(owner.id, `${stem}${n}`);
+    }
+  }
+  return {
+    ...p,
+    forms: p.forms.map((f) => {
+      const formName = renamed.get(f.id);
+      const controls = f.doc.controls.map((c) => {
+        const name = renamed.get(c.id);
+        return name ? { ...c, name, props: renameCaption(c, name) } : c;
+      });
+      const changed = formName !== undefined || controls.some((c, i) => c !== f.doc.controls[i]);
+      if (!changed) return f;
+      return {
+        id: f.id,
+        doc: {
+          ...f.doc,
+          form: formName ? { ...f.doc.form, name: formName } : f.doc.form,
+          controls,
+          code: formName ? renameFormClass(f.doc.code, f.doc.form.name, formName) : f.doc.code,
+        },
+      };
+    }),
+    modules: p.modules.map((m) => {
+      const name = renamed.get(m.id);
+      return name ? { ...m, name, code: renameFormClass(m.code, m.name, name) } : m;
+    }),
+  };
+}
+
+/** A new control's caption is its name (Button3); follow the rename while
+ *  it still is. */
+function renameCaption(c: ControlSpec, name: string): ControlSpec["props"] {
+  const props = { ...c.props };
+  for (const key of ["caption", "text"]) if (props[key] === c.name) props[key] = name;
+  return props;
+}
+
+/**
+ * Every repair this peer should write after `before` became `after` by
+ * someone else's change. The host also keeps names unique.
+ */
+export function repairMerge(before: ProjectDoc, after: ProjectDoc, host: boolean): ProjectDoc {
+  let out = repairRenames(before, after);
+  out = rescueOrphans(before, out);
+  if (host) out = uniqueNames(out);
+  return out;
+}

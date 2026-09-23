@@ -1,0 +1,21 @@
+js/apps/wrench/language-provider.ts
+  s_5da00582324b6e::t_d5221a2844c1f1 199
+js/wren/language/service.ts
+  s_5da00582324b6e::t_601c50759f66d9 834-837,845
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "b55e7fd9d05a553a80b499d5e4d6ab9e80017ce4",
+  "prompts": {},
+  "sessions": {
+    "s_5da00582324b6e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ced13643-58e6-4911-b5a1-6eff1b66734b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

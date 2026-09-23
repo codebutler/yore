@@ -1,0 +1,19 @@
+js/wrench-runtime/prelude-boot.test.ts
+  s_6d184295ada91e::t_b5dc59f6279eaf 1-61
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "a75a8fcddecd1973281ea22f9818c5a9f464837f",
+  "prompts": {},
+  "sessions": {
+    "s_6d184295ada91e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3bfc7b6b-a916-438d-916c-f16dd4142d15",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

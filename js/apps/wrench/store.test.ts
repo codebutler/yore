@@ -895,7 +895,11 @@ describe("shared handlers in the designer (F11)", () => {
 describe("WRENCH_SHORTCUTS", () => {
   // The hints the toolbars and menus show are the keys the mapper binds, on
   // either keyboard (mod is Ctrl or ⌘; the mapper takes both).
-  const KEY: Readonly<Record<string, string>> = { pause: "Pause", delete: "Delete" };
+  const KEY: Readonly<Record<string, string>> = {
+    pause: "Pause",
+    delete: "Delete",
+    backspace: "Backspace",
+  };
   for (const on of ["other", "mac"] as const)
     test(`every hinted key runs its command (${on})`, () => {
       for (const command of wrenchShortcutCommands()) {

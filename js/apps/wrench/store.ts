@@ -524,6 +524,8 @@ export function wrenchShortcut(
 ): string | null {
   if ((STANDARD_COMMANDS as readonly string[]).includes(command))
     return standardChord(command as StandardCommand, on);
+  // A Mac keyboard's Delete key is Backspace (⌫); the mapper takes both.
+  if (command === "delete" && on === "mac") return "backspace";
   return Object.hasOwn(WRENCH_SHORTCUTS, command)
     ? (WRENCH_SHORTCUTS[command as WrenchKeyCommand["type"]] ?? null)
     : null;

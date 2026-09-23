@@ -12,7 +12,9 @@ import {
   Input,
   Select,
   Slide,
-  TextArea,
+  CodeEditor,
+  Label,
+  foregroundColor as fg,
   type DesignChange,
   nudgeDesignItems,
 } from "../../../sdk/gui/toolkit.ts";
@@ -25,6 +27,8 @@ import { pickPath } from "../../file-picker.ts";
 import { openClipartPicker } from "../../clipart.ts";
 import { dialogsFor } from "../../dialog.ts";
 import { executeLink } from "./link.ts";
+import { foldRegions, outline, separatorLines } from "../../wren/outline.ts";
+import { loadScriptCompletionScope } from "../../scripting/completion-scope.ts";
 import {
   addBackgroundAfter,
   addCardAfter,
@@ -961,15 +965,29 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
 
     const scriptRow = new Box().mB(8).setHidden();
     scriptRow.child(new FieldLabel("Script (Wren)").flexCol().mB(2));
-    const scriptInput = new TextArea()
-      .rows(6)
-      .spellcheck(false)
-      .placeholder(
-        'Slide.next()\nSlide.answer("Hello!")\nG["n"] = (G["n"] || 0) + 1  // persists across clicks',
-      )
-      .value(draft.script)
-      .resize("vertical");
-    scriptRow.child(scriptInput);
+    // A real Wren code editor, compact: highlighting, brackets, find, folds,
+    // line numbers, completion; long lines scroll rather than wrap.
+    const scriptInput = new CodeEditor()
+      .language("wren")
+      .lineNumbers()
+      .doc(draft.script)
+      .onChange((source) => {
+        const tree = outline(source);
+        scriptInput.foldRanges(foldRegions(tree)).separators(separatorLines(tree, source));
+      });
+    const initialTree = outline(draft.script);
+    scriptInput.foldRanges(foldRegions(initialTree));
+    void loadScriptCompletionScope().then((scope) => scriptInput.completions(scope));
+    scriptRow.child(
+      new Box().wFull().h(160).border(fg(0.3)).clip().flexCol().child(scriptInput.grow()),
+    );
+    // CodeEditor has no placeholder; the example sits under the field.
+    scriptRow.child(
+      new Label('e.g. Slide.next()  ·  Slide.answer("Hello!")  ·  G["n"] = (G["n"] || 0) + 1')
+        .size(12)
+        .color(fg(0.55))
+        .mT(3),
+    );
     body.child(scriptRow);
 
     const syncRows = (): void => {

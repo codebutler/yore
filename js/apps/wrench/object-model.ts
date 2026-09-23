@@ -579,6 +579,13 @@ export const LIBRARY_CLASSES: readonly ModelClass[] = [
           "The control (or form) the event is raised on: the dragged control in DragStart and DragEnd, the target in DragOver and Drop.",
       },
       {
+        name: "type",
+        kind: "property",
+        signature: "type",
+        readOnly: true,
+        description: 'Which event this is: "DragStart", "DragOver", "Drop" or "DragEnd".',
+      },
+      {
         name: "data",
         kind: "property",
         signature: "data",

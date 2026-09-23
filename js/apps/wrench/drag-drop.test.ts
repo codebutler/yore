@@ -43,7 +43,7 @@ const MOVE = `class Form1 is Form {
     e.data = List1.item(1)
   }
   List2_DragOver(e) {
-    System.print("%(e.state) %(e.sender) with %(e.data)")
+    System.print("%(e.type) %(e.state) %(e.sender) with %(e.data)")
     if (e.data is String) e.accept()
   }
   List2_Drop(e) {
@@ -66,7 +66,7 @@ describe("drag and drop events", () => {
     await run.fire("List1", "DragEnd", [drag("end", 1, null)]);
     expect(run.vm.errors()).toEqual([]);
     expect(run.vm.output()).toBe(
-      "start List1 at 3,4, carrying List1\nenter List2 with pear\ndrop pear on List2 at 3,4\nend dropped=true target=List2\n",
+      "start List1 at 3,4, carrying List1\nDragOver enter List2 with pear\ndrop pear on List2 at 3,4\nend dropped=true target=List2\n",
     );
     expect(run.get("List1", "list")).toBe("apple");
     expect(run.get("List2", "list")).toBe("pear");

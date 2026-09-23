@@ -390,6 +390,8 @@ class DragEvent {
   }
   kind_ { _kind }
   sender { _sender }
+  type { DragEvent.types_[_kind] }
+  static types_ { {"start": "DragStart", "over": "DragOver", "drop": "Drop", "end": "DragEnd"} }
   x { _x }
   y { _y }
   state { _state }
@@ -409,7 +411,7 @@ class DragEvent {
   dropped_=(value) { _dropped = value }
   target { _target }
   target_=(value) { _target = value }
-  toString { "DragEvent(%(_kind))" }
+  toString { "%(type) from %(_sender)" }
 }
 // One drag's state, by its serial: what it carries (the dragged control,
 // unless DragStart set other data), the targets whose DragOver did not

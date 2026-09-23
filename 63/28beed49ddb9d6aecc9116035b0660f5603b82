@@ -1,0 +1,19 @@
+blog/2026-09-23-the-control-arrays-we-deleted.md
+  s_3a3a8db01bf44e::t_65362ca4f72978 1-254
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "6328beed49ddb9d6aecc9116035b0660f5603b82",
+  "prompts": {},
+  "sessions": {
+    "s_3a3a8db01bf44e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "be5f6b54-d93c-4a0d-af2d-0f6b62e2508a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

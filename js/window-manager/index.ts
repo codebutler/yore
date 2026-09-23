@@ -5,6 +5,7 @@ import { CELL } from "../state.ts";
 import { emit as busEmit } from "../bus.ts";
 import { snapEnabled } from "../window-snap-prefs.ts";
 import { isMobile } from "../mobile.ts";
+import { prefersReducedMotion } from "../../sdk/platform/preferences.ts";
 import { viewport, onViewportResize } from "../../sdk/platform/viewport.ts";
 import { WindowHandle } from "../../sdk/platform/window.ts";
 import {
@@ -474,10 +475,12 @@ export function bindWindowFrame(semanticWindow: Window, frame: WindowHandle): vo
       if (event.intent.type === "activate") bringToFront(frame);
       if (event.intent.type === "collapse") semanticWindow.toggleCollapse();
     }
-    if (event.type === "drag-start" && fxEnabled("wobbly"))
+    // Wobble is a physics decoration, not a timed animation, so the
+    // reduced-motion floor in animDuration() can't slow it; skip it outright.
+    const wobbly = fxEnabled("wobbly") && !prefersReducedMotion();
+    if (event.type === "drag-start" && wobbly)
       wobble = windowEffects().wobble(frame, event.gesture.pointer);
-    if (event.type === "resize-start" && fxEnabled("wobbly"))
-      wobble = windowEffects().wobble(frame, null);
+    if (event.type === "resize-start" && wobbly) wobble = windowEffects().wobble(frame, null);
     if (event.type === "drag-end" || event.type === "resize-end") endWobble();
     if (event.type === "geometry-settled") frame.emitGeomSettled();
   });

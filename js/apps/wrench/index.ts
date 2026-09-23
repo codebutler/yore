@@ -12,6 +12,7 @@ import {
   write as vfsWrite,
   mkdir as vfsMkdir,
   readBlob as vfsReadBlob,
+  moveToTrash as vfsMoveToTrash,
   isWritablePath,
 } from "../../vfs/index.ts";
 import { followById } from "../../follow-by-id.ts";
@@ -32,6 +33,7 @@ import type * as ShareModule from "./share.ts";
 import { buildDocumentHistoryPanel, setDocumentHistoryHost } from "../../document-history.ts";
 import { peerReadOnlyBanner, peerSessionEditable } from "../../yorelink/collab-gate.ts";
 import {
+  isDraftPath,
   markDocumentEdited,
   showDocumentHistory,
   type DocWin,
@@ -83,6 +85,7 @@ import {
 import type { CodeEditorDiagnostic } from "../../../sdk/gui/toolkit.ts";
 import { SETTINGS_KEY, normalizeSettings, type WrenchSettings } from "./settings.ts";
 import { SAVE_DEBOUNCE_MS, pathLabel } from "../../wrench-runtime/form-model.ts";
+import { trashedDraftsNotice } from "./draft-recovery.ts";
 
 type WinHandle = DocWin;
 
@@ -293,7 +296,7 @@ export function create() {
     // An empty body parses to a blank Form1 (form-model), so the draft and the
     // desktop New entry both start empty and the manifest stays import-light.
     draftBody: { ...WRENCH_RECORD, body: "" },
-    open: (p: string) => show(p),
+    open: (p: string) => openProject(p),
     // The titlebar document menu is Wrench's only menu: panel visibility and
     // Reset Layout ride in it the way they do in Burst.
     extraMenuItems: (win: WinHandle) => [
@@ -431,15 +434,35 @@ export function create() {
   }
 
   // ── Mount / show ───────────────────────────────────────────────────────
+  // Drafts the cold-launch restore could not load, collected so the user
+  // hears about them once rather than once per draft. Null outside a restore.
+  let unreadableDrafts: string[] | null = null;
+
   async function show(path?: string): Promise<void> {
+    await openProject(path);
+  }
+
+  /** Open `path` (or, with none, restore the drafts / start a new one).
+   *  Resolves whether a window opened, which restoreDrafts counts. */
+  async function openProject(path?: string): Promise<boolean> {
     bindLifecycleListeners();
     let target = path;
     if (!target) {
       // Cold launch: restore every persisted draft as its own window.
       const { restoreDrafts, createDraft } = await import("../../document-window.ts");
       if (liveWindows().length === 0) {
-        const opened = await restoreDrafts(wrenchDocumentCfg);
-        if (opened > 0) return;
+        unreadableDrafts = [];
+        let opened = 0;
+        try {
+          opened = await restoreDrafts(wrenchDocumentCfg);
+        } finally {
+          const trashed = unreadableDrafts;
+          unreadableDrafts = null;
+          if (trashed.length) await alertDialog(trashedDraftsNotice(trashed), { title: "Wrench" });
+        }
+        // A launch always ends with a window: when no draft opened, fall
+        // through to a fresh one (this call, so exactly one, whatever failed).
+        if (opened > 0 && liveWindows().length > 0) return true;
       }
       target = await createDraft(wrenchDocumentCfg);
     }
@@ -447,7 +470,7 @@ export function create() {
     if (!entryStat) {
       if (!isWritablePath(target)) {
         console.warn("[wrench] cannot open missing read-only file:", target);
-        return;
+        return false;
       }
       await ensureParentFolders(target).catch(() => null);
       entryStat = await vfsWrite(target, { ...WRENCH_RECORD, body: "" });
@@ -467,10 +490,17 @@ export function create() {
       // would overwrite the project the read could not load.
       const loaded = await loadDocument(id, startPath);
       if (!loaded.ok) {
+        // A draft the user never named (one an older Wrench saved, whose
+        // format this one refuses) must not block the app: it goes to the
+        // Trash, where it stays recoverable, and the launch carries on.
+        if (isDraftPath(wrenchDocumentCfg, startPath)) {
+          await trashUnreadableDraft(startPath, loaded.message);
+          return false;
+        }
         await alertDialog(`Wrench can't open ${pathLabel(startPath)}.\n\n${loaded.message}`, {
           title: "Wrench",
         });
-        return;
+        return false;
       }
       project = loaded.project;
     }
@@ -545,6 +575,18 @@ export function create() {
       wireOwnerWindow(entry);
     }
     showWindowGroup(win);
+    return true;
+  }
+
+  async function trashUnreadableDraft(path: string, message: string): Promise<void> {
+    console.warn("[wrench] moving unreadable draft to the Trash:", path, message);
+    try {
+      await vfsMoveToTrash(path);
+    } catch (error) {
+      console.error("[wrench] could not trash unreadable draft:", error);
+    }
+    if (unreadableDrafts) unreadableDrafts.push(message);
+    else await alertDialog(trashedDraftsNotice([message]), { title: "Wrench" });
   }
 
   /** A window's state (an owner's, or a YoreLink peer's). */

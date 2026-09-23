@@ -1,0 +1,25 @@
+.claude/rules/wren.md
+  s_8f6b4017387f28::t_6288f5ee12fe7d 1-59
+CLAUDE.md
+  s_8f6b4017387f28::t_7e414c1d38c916 216
+vendor/wren/SOURCE.md
+  s_8f6b4017387f28::t_622a39d8468ba8 6,12-13,19,28
+vendor/wren/build.sh
+  s_8f6b4017387f28::t_260d1272bc5aa3 27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "a33e02c303ed5ece6b74a8e6bc6d875b8ff556be",
+  "prompts": {},
+  "sessions": {
+    "s_8f6b4017387f28": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f22482e8-c6a5-4e2e-9bab-85aa6befe929",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

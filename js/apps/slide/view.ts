@@ -72,8 +72,9 @@ export interface SlideViewHandle {
   clearShareStatus(): void;
   /** null hides the read-only / session banner; a string shows it. */
   setBanner(text: string | null): void;
-  /** Tool palette and card editing commands. Play, Present, navigation and
-   *  the background view toggle stay available to read-only peers. */
+  /** Tool palette and card editing commands. A read-only peer's palette stays
+   *  visible, inert, and dimmed. Play, Present, navigation and the background
+   *  view toggle stay available. */
   setAuthoringEnabled(enabled: boolean): void;
 }
 
@@ -87,8 +88,8 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
   const layerChip = signal("");
   const sizeReadout = signal<string | null>(null);
   const bannerText = signal<string | null>(null);
-  const authoringEnabled = signal(true);
   const authoringButtons: ToolButton[] = [];
+  const authoringEnabled = signal(true);
 
   // Read-only / shared-session banner. Null hides it. Same narration as Text.
   const banner = new Box()
@@ -146,9 +147,11 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
     .options(paintOptions, { visible: paintActive })
     .m(6)
     .bindVisible(computed(() => !playActive.get()))
-    // A read-only peer keeps seeing the tools; inert takes the whole palette
-    // (tools, Insert Clipart, paint options) out of focus and pointer input.
-    .bindInert(computed(() => !authoringEnabled.get()));
+    // A read-only peer keeps the palette in view. Inert takes the tools,
+    // Insert Clipart and paint options out of pointer and focus input, and
+    // the dimming shows why.
+    .bindInert(computed(() => !authoringEnabled.get()))
+    .bindOpacity(computed(() => (authoringEnabled.get() ? 1 : 0.45)));
 
   const actionButton = (glyph: string, tip: string, fn: () => void) =>
     new ToolButton().icon(glyph).tooltip(tip).onClick(fn);
@@ -287,8 +290,8 @@ export function buildSlideView(window: Window, opts: SlideViewOpts): SlideViewHa
     clearShareStatus: () => shareStatus.clear(),
     setBanner: (text) => bannerText.set(text),
     setAuthoringEnabled: (enabled) => {
-      authoringEnabled.set(enabled);
       for (const button of authoringButtons) button.disabled(!enabled);
+      authoringEnabled.set(enabled);
     },
   };
 }

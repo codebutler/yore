@@ -46,6 +46,11 @@ function byTip(nodes: WidgetNode[], tip: string): WidgetNode | undefined {
   return nodes.find((node) => node.state.content.tooltip === tip);
 }
 
+function inertAncestor(node: WidgetNode | undefined): boolean {
+  for (let at = node; at; at = at.parent ?? undefined) if (at.state.semantics.inert) return true;
+  return false;
+}
+
 test("the read-only banner and authoring buttons follow the session gate", () => {
   const renderer = new RecordingRenderer();
   const view = buildSlideView(recordingWindow(renderer), opts());
@@ -53,6 +58,7 @@ test("the read-only banner and authoring buttons follow the session gate", () =>
   const banner = nodes.find((node) => node.state.content.text === "");
   expect(banner?.state.layout.hidden).toBe(true);
   expect(palette(nodes)?.state.semantics.inert).not.toBe(true);
+  expect(byTip(nodes, "Text")?.state.control.enabled).not.toBe(false);
   expect(byTip(nodes, "New Card")?.state.control.enabled).not.toBe(false);
   expect(byTip(nodes, "Play")?.state.control.enabled).not.toBe(false);
   expect(byTip(nodes, "Previous Card")?.state.control.enabled).not.toBe(false);
@@ -67,6 +73,9 @@ test("the read-only banner and authoring buttons follow the session gate", () =>
   expect(palette(nodes)?.state.semantics.inert).toBe(true);
   for (const tip of ["New Card", "New Background", "Duplicate Card", "Delete Card"]) {
     expect(byTip(nodes, tip)?.state.control.enabled).toBe(false);
+  }
+  for (const tip of ["Pointer", "Text", "Insert Clipart", "Pencil"]) {
+    expect(inertAncestor(byTip(nodes, tip))).toBe(true);
   }
   for (const tip of [
     "Play",
@@ -83,5 +92,6 @@ test("the read-only banner and authoring buttons follow the session gate", () =>
   nodes = descendants(view.root);
   expect(nodes.find((node) => node.state.content.text === "Connecting to host…")).toBeUndefined();
   expect(palette(nodes)?.state.semantics.inert).toBe(false);
+  expect(byTip(nodes, "Text")?.state.control.enabled).not.toBe(false);
   expect(byTip(nodes, "New Card")?.state.control.enabled).not.toBe(false);
 });

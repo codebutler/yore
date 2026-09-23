@@ -709,6 +709,26 @@ same `ShareStatus` spine as Text.
 **Still deferred (small, unscheduled):** editable ComboBox style, Quick Info /
 Parameter Info, Go to Definition.
 
+## Edit and Continue (added 2026-09-22)
+
+VB6-style hot code editing, possible because the Wren VM is our fork
+(`codebutler/wren`).
+
+- **Fork API (generic, embedder-agnostic):** replace a live class's method
+  bodies with those of a freshly compiled class. Wrench recompiles the edited
+  form class into the *same* module under a temporary name (so it sees the same
+  control/module variables), then transplants its method closures into the live
+  class. Instance fields and runtime state are untouched.
+- **Mode 1: edit while running.** Change a handler; the next event runs the new
+  body. Needs only the swap API + the dispatcher. Lands right after F4.
+- **Mode 2: edit in break mode.** Paused at a breakpoint (W2's debug hook),
+  edit, Continue; the frame on the stack finishes its old body, later calls use
+  the new one. Lands with F18.
+- **Restart-required edits:** adding/removing instance fields, renaming the
+  form class, or changing a method's arity show "This edit requires a restart"
+  with End + Run (VB6's "requires the project to reset"). A compile error swaps
+  nothing: the line is marked and the program keeps running the old code.
+
 ## Samples
 
 Every sample is a committed `.wrench` project **and** an acceptance fixture:
@@ -791,3 +811,5 @@ fork approved · multi-file tabbed windows dropped · first step: roadmap **I1**
 2026-09-22: layout containers (`Row`/`Column`, working names) + anchors join
 F8 · a Samples section: every sample is an acceptance fixture; four ship as
 Make App apps after F10.
+2026-09-22: Edit and Continue: a fork method-swap API; edit-while-running
+after F4, break-mode editing with F18.

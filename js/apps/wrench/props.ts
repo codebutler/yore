@@ -31,6 +31,7 @@ import {
   type ControlSpec,
   type FormDoc,
   type ProjectNames,
+  exclusivePeers,
 } from "./form-model.ts";
 
 /** The form's own rows. Its name is read-only until the Code tab (F4) can
@@ -445,12 +446,11 @@ export function applyPropertyEdit(
       }
       default:
         out = setProp(out, control.id, key, next);
-        // An exclusive boolean (RadioButton Value, Button Default/Cancel) is
-        // one per form: setting it clears it on the rest of the type.
+        // An exclusive boolean (Button Default/Cancel per form, RadioButton
+        // Value per container): setting it clears it on the rest of its set.
         if (spec.exclusive && next === true)
-          for (const other of out.controls)
-            if (other.type === control.type && other.id !== control.id)
-              out = setProp(out, other.id, key, false);
+          for (const other of exclusivePeers(out, control, spec.exclusive))
+            out = setProp(out, other.id, key, false);
     }
   }
   // resizeControl / setFormProp clamp on their own. A preview that would

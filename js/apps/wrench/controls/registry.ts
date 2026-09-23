@@ -21,6 +21,7 @@ import { commonDialog } from "./common-dialog.ts";
 import type { ControlType } from "./types.ts";
 
 export type {
+  BuildContext,
   ControlInstance,
   ControlMode,
   ControlType,

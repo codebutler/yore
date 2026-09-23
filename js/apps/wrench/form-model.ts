@@ -360,6 +360,23 @@ export function adoptIntoFrames(doc: FormDoc): FormDoc {
   return changed ? { ...doc, controls } : doc;
 }
 
+/** The other controls of `control`'s type that share one exclusive boolean
+ *  with it: the whole form's, or (`"container"`) its container's. */
+export function exclusivePeers(
+  doc: FormDoc,
+  control: ControlSpec,
+  scope: boolean | "container",
+): ControlSpec[] {
+  const parents = parentMap(doc.controls);
+  const home = parents.get(control.id) ?? null;
+  return doc.controls.filter(
+    (other) =>
+      other.type === control.type &&
+      other.id !== control.id &&
+      (scope !== "container" || (parents.get(other.id) ?? null) === home),
+  );
+}
+
 /** The size a control is clamped to: its container's, or the form's. */
 export function frameSize(doc: FormDoc, parent: string | null): Size {
   const container = parent === null ? undefined : controlById(doc, parent);

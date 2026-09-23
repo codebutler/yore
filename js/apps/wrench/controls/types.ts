@@ -13,8 +13,10 @@ interface PropSpecBase {
   /** Shown in the Properties window's description pane. */
   readonly description: string;
   /** A boolean only one control of the type may hold: setting it true on one
-   *  clears it on the others (RadioButton Value, Button Default/Cancel). */
-  readonly exclusive?: boolean;
+   *  clears it on the others — on the whole form (`true`: Button Default /
+   *  Cancel), or in the same container (`"container"`: RadioButton Value,
+   *  one set per GroupBox/PictureBox, as VB6 groups OptionButtons). */
+  readonly exclusive?: boolean | "container";
 }
 
 /** Drives the Properties pane (F2) AND the generated Wren object (F4). F3
@@ -87,6 +89,12 @@ export interface ControlInstance {
 
 export type ControlMode = "design" | "run";
 
+/** Where a control is built. `group` names its set of exclusive options (a
+ *  RadioButton's native group): one per container on a running form. */
+export interface BuildContext {
+  readonly group?: string;
+}
+
 export interface ControlType {
   readonly type: string;
   /** Toolbox row. */
@@ -114,7 +122,11 @@ export interface ControlType {
    *  the designer shows a fixed-size tile, the running form shows nothing. */
   readonly visual: boolean;
   defaultProps(name: string): Record<string, PropValue>;
-  build(mode: ControlMode, props: Readonly<Record<string, PropValue>>): ControlInstance;
+  build(
+    mode: ControlMode,
+    props: Readonly<Record<string, PropValue>>,
+    context?: BuildContext,
+  ): ControlInstance;
 }
 
 /** The keys every visual control stores in its `props` record, with their

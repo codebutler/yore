@@ -4290,6 +4290,23 @@ export const ICON_VECTORS: Readonly<Record<string, IconVector>> = {
       },
     ],
   },
+  "img/icons/pixelarticons/square-dashed-cursor.svg": {
+    viewBox: [0.0, 0.0, 24.0, 24.0],
+    shapes: [
+      {
+        path: "M12 10h2v12h-2zm2 0h2v2h-2zm2 2h2v2h-2zm2 2h2v2h-2zm2 2h2v2h-2zm-6 4h2v2h-2zm2-2h6v2h-6zM2 16h2v4H2zm2 4h2v2H4zm4 0h2v2H8zM2 10h2v4H2zm0-6h2v4H2zm2-2h2v2H4zm4 0h4v2H8zm6 0h4v2h-4zm6 2h2v4h-2zm0 6h2v2h-2z",
+        fill: "currentColor",
+        stroke: "none",
+        strokeWidth: 1.0,
+        fillRule: "nonzero",
+        lineCap: "butt",
+        lineJoin: "miter",
+        opacity: 1.0,
+        antialias: true,
+        clips: [],
+      },
+    ],
+  },
   "img/icons/pixelarticons/square.svg": {
     viewBox: [0.0, 0.0, 24.0, 24.0],
     shapes: [

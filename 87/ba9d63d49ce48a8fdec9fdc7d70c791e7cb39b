@@ -1,0 +1,27 @@
+js/wrench-runtime/run-menus.ts
+  s_3a3a8db01bf44e::t_24fa5432dbf352 13
+js/apps/wrench/props.test.ts
+  s_3a3a8db01bf44e::t_24fa5432dbf352 2-8
+js/apps/wrench/view.ts
+  s_3a3a8db01bf44e::t_24fa5432dbf352 125
+js/apps/wrench/props.ts
+  s_3a3a8db01bf44e::t_24fa5432dbf352 45-50
+js/apps/wrench/menu-editor.ts
+  s_3a3a8db01bf44e::t_24fa5432dbf352 30-35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "87ba9d63d49ce48a8fdec9fdc7d70c791e7cb39b",
+  "prompts": {},
+  "sessions": {
+    "s_3a3a8db01bf44e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "be5f6b54-d93c-4a0d-af2d-0f6b62e2508a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

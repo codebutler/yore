@@ -1,0 +1,34 @@
+js/apps/wrench/drag-session.test.ts
+  s_6f9d603e8b561e::t_d9c21f1b49ba15 72-74
+sdk/platform/renderer/icon-assets.ts
+  s_6f9d603e8b561e::t_5f462187842e25 221
+js/apps/help/wren-store.test.ts
+  s_6f9d603e8b561e::t_2023a8b6c24443 74
+js/apps/wrench/help.md
+  s_6f9d603e8b561e::t_2023a8b6c24443 457-493,614-616
+js/apps/wrench/samples.test.ts
+  s_6f9d603e8b561e::t_c9b3785587cec3 348-349
+  s_6f9d603e8b561e::t_3877d10c620f32 38,324-347,350-355
+  s_6f9d603e8b561e::t_287fda5bf9708f 356-358
+js/apps/wrench/samples/drag-and-drop.wrench
+  s_6f9d603e8b561e::t_4fc4d9de206106 1-283
+js/apps/wrench/sample-catalog.ts
+  s_6f9d603e8b561e::t_dd4fd017651d6a 87
+  s_6f9d603e8b561e::t_3877d10c620f32 82-86,88
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "a4ba82f2e46fd737df155f7d813b06d168cae51e",
+  "prompts": {},
+  "sessions": {
+    "s_6f9d603e8b561e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c65054ca-a022-45b2-b177-1502195780e6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -230,7 +230,7 @@ const APP = "wrench";
 /** A Form_Unload may not hold a closing window's VM forever. */
 const UNLOAD_LIMIT_MS = 2000;
 /** Events that coalesce while queued: only the newest arguments run. */
-const COALESCE = new Set(["MouseMove", "Timer", "Paint"]);
+const COALESCE = new Set(["MouseMove", "Timer", "Paint", "Resize"]);
 
 /** One form of the running project. */
 interface RunForm {
@@ -1313,6 +1313,14 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
       if (c.spec.type === "timer") scheduleTimer(f, c);
     }
     view.onInput((id, input) => onInput(f, id, input));
+    // The window was resized (or code set Width/Height): the form's size
+    // follows its client area, and Form_Resize runs.
+    view.onFormResize((width, height) => {
+      if (view !== f.view) return;
+      f.form.width = width;
+      f.form.height = height;
+      fire(f, FORM_OBJECT, "Resize");
+    });
     view.onWindowKey((sample) => onWindowKey(f, sample));
     collectAccessKeys(f);
   }

@@ -162,6 +162,12 @@ export const FORM_METHODS: readonly MethodSpec[] = [
 export const FORM_EVENTS: readonly EventSpec[] = [
   { name: "Load", params: [], description: "The form has opened; set it up here." },
   { name: "Unload", params: [], description: "The form is closing." },
+  {
+    name: "Resize",
+    params: [],
+    description:
+      "The form's client area changed size: when it first shows, when the user resizes its window, or when code sets Width/Height. Anchored controls have already moved.",
+  },
   { name: "Click", params: [], description: "The user clicked the form (not a control)." },
   { name: "DblClick", params: [], description: "The user double-clicked the form." },
   {

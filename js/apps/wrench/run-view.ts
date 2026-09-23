@@ -14,7 +14,10 @@
 // placed. A control inside a container (GroupBox, PictureBox) is placed in
 // that container's host, in its frame: it moves, hides and clips with it,
 // and a disabled container makes everything in it inert (VB6). The
-// RadioButtons of one container are one native group. Input (keys,
+// RadioButtons of one container are one native group. A Row or Column lays
+// its controls out in a flow box (the toolkit's row/column layout); every
+// other control stays where its anchors put it as its container — the form,
+// when the user resizes its window — changes size. Input (keys,
 // pointer, focus) is reported as values, once, for the innermost control it
 // reached; what an input MEANS (an event, an access key, the Default button) is runtime.ts's call.
 
@@ -31,7 +34,17 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import { HEX_COLOR } from "./controls/appearance.ts";
 import { controlType, type ControlInstance } from "./controls/registry.ts";
-import { parentMap, type ControlSpec, type FormDoc, type Rect } from "./form-model.ts";
+import {
+  controlById,
+  flowOfControl,
+  parentMap,
+  type ControlSpec,
+  type FormDoc,
+  type Rect,
+  type Size,
+} from "./form-model.ts";
+import { anchoredRect, parseAnchor, type FlowProps } from "./layout.ts";
+import { flowHost, flowLayer } from "./flow-host.ts";
 import type { PrinterDoc } from "./print-model.ts";
 import { printerPages } from "./print-view.ts";
 
@@ -89,6 +102,9 @@ export interface RunView {
   printForm(options: PrintOptions): void;
   /** Printer.endDoc(): print a finished Printer document. */
   printDocument(doc: PrinterDoc, options: PrintOptions): void;
+  /** The form's client area changed size (its window was resized, or code
+   *  set Width/Height): the form's anchored controls have followed. */
+  onFormResize(fn: (width: number, height: number) => void): void;
   /** Input on one control (id) or the form itself (id = ""). */
   onInput(fn: (id: string, input: RunInput) => void): void;
   /** Every key stroke in the window, after the focused control saw it. Return
@@ -167,6 +183,31 @@ export function buildRunView(doc: FormDoc): RunView {
     .sort((a, b) => a.spec.tabIndex - b.spec.tabIndex || a.z - b.z);
   const parents = parentMap(doc.controls);
   const placed: [Box, string | null][] = [];
+  // Each Row/Column's flow box, over its own face.
+  const layers = new Map<string, Box>();
+  const flows = new Map<string, FlowProps>();
+  for (const spec of doc.controls) {
+    const flow = flowOfControl(spec);
+    if (flow) flows.set(spec.id, flow);
+  }
+  // Anchors: where each placed control was, and how big its container was
+  // then. Code that moves a control makes that its new resting place.
+  const bases = new Map<string, { rect: Rect; parent: Size }>();
+  const sizes = new Map<string | null, Size>([
+    [null, { width: doc.form.width, height: doc.form.height }],
+  ]);
+  for (const spec of doc.controls) {
+    const up = parents.get(spec.id) ?? null;
+    const parent = up === null ? doc.form : controlById(doc, up)!;
+    bases.set(spec.id, {
+      rect: { x: spec.x, y: spec.y, width: spec.width, height: spec.height },
+      parent: { width: parent.width, height: parent.height },
+    });
+    if (controlType(spec.type).container)
+      sizes.set(spec.id, { width: spec.width, height: spec.height });
+  }
+  const formResized: ((width: number, height: number) => void)[] = [];
+
   for (const { spec, z } of byTab) {
     const kind = controlType(spec.type);
     const parent = parents.get(spec.id) ?? null;
@@ -181,14 +222,16 @@ export function buildRunView(doc: FormDoc): RunView {
       visible,
     });
     if (!kind.visual) continue;
-    const host = new Box()
-      .absolute()
-      .left(spec.x)
-      .top(spec.y)
-      .w(spec.width)
-      .h(spec.height)
-      .z(z)
-      .child(instance.widget);
+    const flow = parent === null ? undefined : flows.get(parent);
+    const host = new Box().z(z).child(instance.widget);
+    if (flow) flowHost(host, spec, spec.props, flow);
+    else host.absolute().left(spec.x).top(spec.y).w(spec.width).h(spec.height);
+    const own = flows.get(spec.id);
+    if (own) {
+      const layer = flowLayer(own);
+      layers.set(spec.id, layer);
+      host.child(layer);
+    }
     host.hidden(!visible);
     host.onKeyStroke((sample) => {
       if (claim(`k:${sample.kind}:${sample.code}`)) emit(spec.id, { type: "key", sample });
@@ -202,8 +245,40 @@ export function buildRunView(doc: FormDoc): RunView {
     hosts.set(spec.id, host);
     placed.push([host, parent]);
   }
-  // Every host exists before any goes into its container's.
-  for (const [host, parent] of placed) (parent ? hosts.get(parent)! : form).child(host);
+  // Every host exists before any goes into its container's (a Row's or
+  // Column's flow box, for their controls).
+  for (const [host, parent] of placed)
+    (parent ? (layers.get(parent) ?? hosts.get(parent)!) : form).child(host);
+  /** A container (null = the form) is now `now` big: its anchored controls
+   *  follow. Their own containers then report their new size in turn. */
+  function reanchor(container: string | null, now: Size): void {
+    const was = sizes.get(container);
+    sizes.set(container, now);
+    if (!was || (was.width === now.width && was.height === now.height)) return;
+    if (container !== null && flows.has(container)) return;
+    for (const [id, control] of controls) {
+      if ((parents.get(id) ?? null) !== container || !hosts.has(id)) continue;
+      const base = bases.get(id)!;
+      const min = controlType(control.spec.type).minSize;
+      const rect = anchoredRect(
+        base.rect,
+        parseAnchor(control.spec.props.anchor ?? null),
+        base.parent,
+        now,
+        min,
+      );
+      control.rect = rect;
+      hosts.get(id)!.left(rect.x).top(rect.y).w(rect.width).h(rect.height);
+    }
+  }
+  // A GroupBox/PictureBox that changes size (anchored, or grown by a Row)
+  // carries its anchored controls.
+  for (const [id, host] of hosts)
+    if (sizes.has(id) && !flows.has(id))
+      host.onResize(({ width, height }) => {
+        if (width > 0 && height > 0)
+          reanchor(id, { width: Math.round(width), height: Math.round(height) });
+      });
   const childHosts = (id: string) =>
     [...hosts].filter(([other]) => parents.get(other) === id).map(([, host]) => host);
   for (const spec of doc.controls)
@@ -227,6 +302,16 @@ export function buildRunView(doc: FormDoc): RunView {
   const printHost = new PrintHost();
   // What a window holds while the form shows: moved as one between windows.
   const content = new Box().flexCol().fill().children([sheet, printHost]);
+  // The window's client area is the form's: when the user resizes a sizable
+  // form's window, the form box follows and its anchored controls with it.
+  content.onResize(({ width, height }) => {
+    const w = Math.round(width),
+      h = Math.round(height);
+    if (w <= 0 || h <= 0) return;
+    form.w(w).h(h);
+    reanchor(null, { width: w, height: h });
+    for (const fn of formResized) fn(w, h);
+  });
   return {
     controls,
     form,
@@ -247,7 +332,13 @@ export function buildRunView(doc: FormDoc): RunView {
       const host = hosts.get(id);
       if (!control) return;
       control.rect = rect;
-      host?.left(rect.x).top(rect.y).w(rect.width).h(rect.height);
+      const up = parents.get(id) ?? null;
+      const flow = up === null ? undefined : flows.get(up);
+      // In a Row/Column only the size can change; the flow places it.
+      if (host && flow) flowHost(host, rect, control.spec.props, flow);
+      else host?.left(rect.x).top(rect.y).w(rect.width).h(rect.height);
+      // Moved by code: its new resting place, for its anchors.
+      bases.set(id, { rect, parent: sizes.get(up) ?? bases.get(id)!.parent });
     },
     setVisible(id, visible) {
       const control = controls.get(id);
@@ -290,6 +381,9 @@ export function buildRunView(doc: FormDoc): RunView {
         orientation: doc.orientation,
         margin: doc.margin,
       });
+    },
+    onFormResize(fn) {
+      formResized.push(fn);
     },
     onInput(fn) {
       inputs.push(fn);

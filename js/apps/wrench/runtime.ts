@@ -91,6 +91,7 @@ import {
 } from "./prelude.ts";
 import {
   accessKeyOf,
+  canActivateControl,
   coerceRuntimeValue,
   errorReports,
   keyArgs,
@@ -598,6 +599,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
       }
     }
     const c = control(id);
+    // A Row/Column places its children; Left/Top/Width/Height are that layout.
+    if (key === "left" || key === "top" || key === "width" || key === "height")
+      formOfControl.get(id)?.view?.syncFlow(id);
     switch (key) {
       case "left":
         return c.rect.x;
@@ -658,6 +662,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
     }
     const before = c.instance.get(key);
     c.instance.set(key, value);
+    if (key === "spacing" || key === "padding" || key === "justify" || key === "align")
+      owner.view?.setFlow(id);
     if (key === "enabled") owner.view?.setEnabled(id, value !== false);
     if (key === "enabled" && value === false) moveFocusFrom(owner, c);
     if (value === true && kind.props.some((p) => p.key === key && p.exclusive))
@@ -1251,16 +1257,17 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
     }
     return null;
   }
+  /** Visible, enabled, and not inside a hidden or disabled container. */
+  function activatable(c: RunControl): boolean {
+    return canActivateControl({
+      visible: c.visible,
+      enabled: c.instance.get("enabled"),
+      reachable: formOfControl.get(c.spec.id)?.view?.reachable(c.spec.id) ?? true,
+    });
+  }
   function canFocus(c: RunControl): boolean {
     const kind = controlType(c.spec.type);
-    return (
-      kind.visual &&
-      c.visible &&
-      // Inside a hidden or disabled container it cannot be reached either.
-      (formOfControl.get(c.spec.id)?.view?.reachable(c.spec.id) ?? true) &&
-      c.instance.get("enabled") !== false &&
-      kind.events.some((e) => e.name === "GotFocus")
-    );
+    return kind.visual && activatable(c) && kind.events.some((e) => e.name === "GotFocus");
   }
 
   function onWindowKey(f: RunForm, sample: KeyStrokeSample): boolean {
@@ -1273,7 +1280,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
     const letter = accessKeyOf(sample);
     if (letter) {
       const target = f.accessKeys.get(letter);
-      if (!target || !target.visible || target.instance.get("enabled") === false) return false;
+      if (!target || !activatable(target)) return false;
       if (controlType(target.spec.type).accessKeyFocusesNext)
         nextFocusable(f, target)?.instance.focus();
       else target.instance.activate();
@@ -1294,7 +1301,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info?: RunInfo):
   function pressFlag(f: RunForm, flag: "default" | "cancel"): boolean {
     for (const c of f.view?.controls.values() ?? []) {
       if (c.instance.get(flag) !== true) continue;
-      if (!c.visible || c.instance.get("enabled") === false) return false;
+      if (!activatable(c)) return false;
       c.instance.activate();
       return true;
     }

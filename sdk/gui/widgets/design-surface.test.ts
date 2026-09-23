@@ -475,6 +475,24 @@ describe("nested items", () => {
     s.mounted.dispose();
   });
 
+  test("a selection across containers drags by the delta each frame allows", () => {
+    const narrow = { id: "frame", x: 0, y: 0, width: 100, height: 80, container: true };
+    const edge = { id: "child", x: 70, y: 10, width: 20, height: 20, parent: "frame" };
+    const loose = { id: "loose", x: 160, y: 10, width: 30, height: 20 };
+    const s = setup([narrow, edge, loose]);
+    s.pointer("down", 80, 20);
+    s.pointer("up", 80, 20);
+    s.pointer("down", 165, 15, true);
+    s.pointer("up", 165, 15, true);
+    expect(s.selection.get()).toEqual(["child", "loose"]);
+    // 20px right would leave the child, which only has 10px. Both still move.
+    s.pointer("down", 80, 20);
+    s.pointer("move", 100, 20);
+    s.pointer("up", 100, 20);
+    expect(s.changes.at(-1)).toEqual({ type: "move", ids: ["child", "loose"], dx: 10, dy: 0 });
+    s.mounted.dispose();
+  });
+
   test("a container moving carries its selected child once", () => {
     const s = setup([frame, child, loose]);
     s.selection.set(["frame", "child"]);
@@ -600,6 +618,25 @@ describe("flow containers", () => {
     expect(s.wa.state.layout.width).toEqual({ unit: "px", value: 40 });
     expect(s.wb.state.layout.grow).toBe(2);
     expect(s.wb.state.layout.alignSelf).toBe("stretch");
+    s.mounted.dispose();
+  });
+
+  test("placed() reports a flowed child where it was measured", () => {
+    const s = flowSetup();
+    const placed = s.surface.placed();
+    expect(placed.find((item) => item.id === "a")).toMatchObject({
+      x: 5,
+      y: 5,
+      width: 40,
+      height: 30,
+    });
+    expect(placed.find((item) => item.id === "b")).toMatchObject({
+      x: 55,
+      y: 5,
+      width: 100,
+      height: 30,
+    });
+    expect(placed.find((item) => item.id === "row")).toMatchObject({ x: 20, y: 20 });
     s.mounted.dispose();
   });
 

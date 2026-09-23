@@ -5,6 +5,7 @@ import {
   absoluteRect,
   applyResize,
   clampMove,
+  clampSharedDelta,
   dropTarget,
   flowIndex,
   flowInsertion,
@@ -367,6 +368,15 @@ export class DesignSurface extends Box {
    *  view numbering the items). While it is set, it receives every press;
    *  the caller maps positions to items itself. `null` removes it (the
    *  widget is disposed). */
+  /** Items as laid out. A child of a flow container carries the rectangle
+   *  its container measured, in that container's frame; every other item is
+   *  unchanged. An overlay that hit-tests or positions against the artboard
+   *  (tab order) uses this — a flowed child's stored x/y is not where it sits. */
+  placed(): readonly DesignItem[] {
+    this.#viewCache = null;
+    return this.#view();
+  }
+
   overlay(widget: Widget | null): this {
     if (this.#overlay === widget) return this;
     this.#overlay?.dispose();
@@ -405,6 +415,8 @@ export class DesignSurface extends Box {
       if (!box || !parent || box.lifecycle !== "mounted") continue;
       const at = box.measure();
       const from = parent.measure();
+      // Not laid out yet: keep the stored rectangle rather than a 0×0.
+      if (at.width <= 0 && at.height <= 0) continue;
       place.set(item.id, {
         x: at.left - from.left,
         y: at.top - from.top,
@@ -751,65 +763,91 @@ export class DesignSurface extends Box {
       const anchor = gesture.originals[0];
       // Items that share a container may leave it: the innermost container
       // under the pointer that is not moving becomes their parent, and the
-      // proposal is in its frame. A selection across containers stays put.
+      // proposal is in its frame. A selection across containers keeps each
+      // item in its own parent, and the delta is one each of those frames allows.
       const from = this.#parents.get(anchor.id) ?? null;
       const shared = gesture.originals.every(
         (item) => (this.#parents.get(item.id) ?? null) === from,
       );
-      const px = gesture.origin.x + dx,
-        py = gesture.origin.y + dy;
-      const movingIds = new Set(gesture.originals.map((item) => item.id));
-      const over = shared ? (dropTarget(this.#view(), px, py, movingIds)?.id ?? null) : from;
-      const drop = over === null ? null : this.#flowDrop(over, px, py, movingIds);
-      gesture.insertion = drop?.line ?? null;
-      gesture.ghost = null;
-      if (drop) {
-        // Into (or within) a row/column: a place among its children. The
-        // items stay put until the drop; a dashed box follows the pointer.
-        const start = absoluteRect(this.#view(), anchor.id, (i) => i, this.#parents) ?? anchor;
-        gesture.ghost = { ...start, x: start.x + dx, y: start.y + dy };
+      if (!shared) {
+        // Each item stays in its own frame. One parent-bounds clamp would
+        // treat unrelated coordinates as a single group and freeze the drag.
+        const proposedX = dx ? snap(anchor.x + dx, grid) - anchor.x : 0;
+        const proposedY = dy ? snap(anchor.y + dy, grid) - anchor.y : 0;
+        const clamped = clampSharedDelta(
+          gesture.originals.map((item) => ({
+            item,
+            bounds: this.#frameOf(this.#parents.get(item.id) ?? null),
+          })),
+          proposedX,
+          proposedY,
+        );
+        gesture.insertion = null;
+        gesture.ghost = null;
         gesture.shift = { x: 0, y: 0 };
-        gesture.target = over;
+        gesture.target = null;
         gesture.change = {
           type: "move",
           ids: gesture.originals.map((item) => item.id),
-          dx: 0,
-          dy: 0,
-          parent: over,
-          index: drop.index,
+          dx: clamped.dx,
+          dy: clamped.dy,
         };
-        this.#realize();
-        return this.#finish(event, gesture, operation);
+      } else {
+        const px = gesture.origin.x + dx,
+          py = gesture.origin.y + dy;
+        const movingIds = new Set(gesture.originals.map((item) => item.id));
+        const over = dropTarget(this.#view(), px, py, movingIds)?.id ?? null;
+        const drop = over === null ? null : this.#flowDrop(over, px, py, movingIds);
+        gesture.insertion = drop?.line ?? null;
+        gesture.ghost = null;
+        if (drop) {
+          // Into (or within) a row/column: a place among its children. The
+          // items stay put until the drop; a dashed box follows the pointer.
+          const start = absoluteRect(this.#view(), anchor.id, (i) => i, this.#parents) ?? anchor;
+          gesture.ghost = { ...start, x: start.x + dx, y: start.y + dy };
+          gesture.shift = { x: 0, y: 0 };
+          gesture.target = over;
+          gesture.change = {
+            type: "move",
+            ids: gesture.originals.map((item) => item.id),
+            dx: 0,
+            dy: 0,
+            parent: over,
+            index: drop.index,
+          };
+          this.#realize();
+          return this.#finish(event, gesture, operation);
+        }
+        const old = this.#originOf(from);
+        const next = this.#originOf(over);
+        const shift = { x: next.x - old.x, y: next.y - old.y };
+        const framed = gesture.originals.map((item) => ({
+          ...item,
+          x: item.x - shift.x,
+          y: item.y - shift.y,
+        }));
+        const start = framed[0]!;
+        const moved = clampMove(
+          framed,
+          dx || over !== from ? snap(start.x + dx, grid) - start.x : 0,
+          dy || over !== from ? snap(start.y + dy, grid) - start.y : 0,
+          this.#frameOf(over),
+        );
+        gesture.shift = { x: -shift.x, y: -shift.y };
+        gesture.target = over !== from ? over : null;
+        gesture.change = {
+          type: "move",
+          ids: gesture.originals.map((item) => item.id),
+          dx: moved[0].x - anchor.x,
+          dy: moved[0].y - anchor.y,
+          ...(over !== from ? { parent: over } : {}),
+          // Out of a row/column: where each lands, since its stored x/y never
+          // said where it was laid out.
+          ...(over !== from && this.#flowed(anchor.id)
+            ? { positions: moved.map((item) => ({ id: item.id, x: item.x, y: item.y })) }
+            : {}),
+        };
       }
-      const old = this.#originOf(from);
-      const next = this.#originOf(over);
-      const shift = { x: next.x - old.x, y: next.y - old.y };
-      const framed = gesture.originals.map((item) => ({
-        ...item,
-        x: item.x - shift.x,
-        y: item.y - shift.y,
-      }));
-      const start = framed[0]!;
-      const moved = clampMove(
-        framed,
-        dx || over !== from ? snap(start.x + dx, grid) - start.x : 0,
-        dy || over !== from ? snap(start.y + dy, grid) - start.y : 0,
-        this.#frameOf(over),
-      );
-      gesture.shift = { x: -shift.x, y: -shift.y };
-      gesture.target = over !== from ? over : null;
-      gesture.change = {
-        type: "move",
-        ids: gesture.originals.map((item) => item.id),
-        dx: moved[0].x - anchor.x,
-        dy: moved[0].y - anchor.y,
-        ...(over !== from ? { parent: over } : {}),
-        // Out of a row/column: where each lands, since its stored x/y never
-        // said where it was laid out.
-        ...(over !== from && this.#flowed(anchor.id)
-          ? { positions: moved.map((item) => ({ id: item.id, x: item.x, y: item.y })) }
-          : {}),
-      };
     } else if (operation.kind === "resize" && gesture.originals[0]) {
       const rect = applyResize(operation.handle, gesture.originals[0], dx, dy, {
         min: this.#minimum,

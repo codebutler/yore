@@ -155,6 +155,9 @@ export const picturebox: ControlType = {
         picture.fit(values.stretch === true ? "fill" : "contain");
         widget.border(foregroundColor(values.borderStyle === "none" ? 0 : 0.5), 1);
         widget.opacity(dimmed(values));
+        // Design time stays hittable (the capture layer inerts it). At run
+        // time a disabled box takes no Click or DblClick, same as Image.
+        if (mode === "run") widget.inert(values.enabled === false);
         look(values);
         // Code moved the print position.
         const x = Number(values.currentX),

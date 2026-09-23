@@ -1,0 +1,41 @@
+sdk/platform/code-editor.ts
+  s_7ad20ac49a08d3::t_01522b31a50d75 71,233
+js/apps/text/text-model.ts
+  s_7ad20ac49a08d3::t_3f2b371014b5e0 13-15
+sdk/gui/widgets/code-editor.ts
+  s_7ad20ac49a08d3::t_5d6a3f7585a9a8 96-97
+  s_7ad20ac49a08d3::t_01522b31a50d75 26,94-95,98
+  s_7ad20ac49a08d3::t_94e4543a1640b4 99-100
+sdk/platform/code-editor-vendor.ts
+  s_7ad20ac49a08d3::t_01522b31a50d75 726,749-750,768-769,1092,1261-1262
+sdk/platform/renderer/code-editor-contract.ts
+  s_7ad20ac49a08d3::t_01522b31a50d75 102-105
+sdk/gui/widgets/code-editor.test.ts
+  s_7ad20ac49a08d3::t_01522b31a50d75 70-73,75-76,78-81
+  s_7ad20ac49a08d3::t_5d6a3f7585a9a8 74,77
+js/apps/text/view.test.ts
+  s_7ad20ac49a08d3::t_fb1d6448250d6e 39
+  s_7ad20ac49a08d3::t_6426c9e2c79c21 56-57
+js/apps/text/view.ts
+  s_7ad20ac49a08d3::t_3f2b371014b5e0 47-48
+  s_7ad20ac49a08d3::t_5d6a3f7585a9a8 101
+js/apps/text/index.ts
+  s_7ad20ac49a08d3::t_5d6a3f7585a9a8 142
+  s_7ad20ac49a08d3::t_3f2b371014b5e0 59,69,137-141,143-144,164-170,359
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "66f792c777531a34fca7e5fcf4c7cf163e638eca",
+  "prompts": {},
+  "sessions": {
+    "s_7ad20ac49a08d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "70273246-4ef3-4fa8-8eb0-4214ec79c2b8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

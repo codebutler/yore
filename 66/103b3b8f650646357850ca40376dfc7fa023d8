@@ -1,0 +1,39 @@
+js/apps/wrench/view.ts
+  s_8c888c9cbb1ddb::t_8acd1d7e073106 855,1038
+  s_8c888c9cbb1ddb::t_526b5a8d7748a2 293-294,569-575,611-625,628-629,657-659,671-672,693-714,736-741
+js/apps/wrench/run-menus.ts
+  s_8c888c9cbb1ddb::t_8acd1d7e073106 133-137,236-239
+  s_8c888c9cbb1ddb::t_de4be016ae5b92 223-224,234-235,241-242
+js/apps/wrench/samples/resizable-notes.wrench
+  s_8c888c9cbb1ddb::t_5fb9eff7574e93 348-475
+  s_8c888c9cbb1ddb::t_6533c2c6059a4c 476
+js/apps/wrench/object-model.ts
+  s_8c888c9cbb1ddb::t_8acd1d7e073106 174-179,191-192,198,278-279
+js/apps/wrench/test-run.ts
+  s_8c888c9cbb1ddb::t_de4be016ae5b92 8,81
+  s_8c888c9cbb1ddb::t_8acd1d7e073106 144
+js/apps/wrench/collab-sync.test.ts
+  s_8c888c9cbb1ddb::t_8acd1d7e073106 397,414-418,461-463
+js/apps/wrench/menu-editor.ts
+  s_8c888c9cbb1ddb::t_8acd1d7e073106 115-120
+js/apps/wrench/menu-model.ts
+  s_8c888c9cbb1ddb::t_8acd1d7e073106 267
+js/apps/wrench/samples.test.ts
+  s_8c888c9cbb1ddb::t_5fb9eff7574e93 322-367
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "66103b3b8f650646357850ca40376dfc7fa023d8",
+  "prompts": {},
+  "sessions": {
+    "s_8c888c9cbb1ddb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "38965a71-5896-4e27-b8e6-2addd65271f0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

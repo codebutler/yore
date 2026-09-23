@@ -1,0 +1,32 @@
+js/apps/page/find.ts
+  s_c8d5fac6cf44c6::t_066fa02b799115 219,237
+js/apps/page/index.ts
+  s_c8d5fac6cf44c6::t_2758e6623f8fbd 33,163-166
+js/apps/page/view.ts
+  s_c8d5fac6cf44c6::t_2758e6623f8fbd 106-107,205-206
+js/apps/page/page-model.test.ts
+  s_c8d5fac6cf44c6::t_541387a4104499 3-4,62-77
+  s_c8d5fac6cf44c6::t_f16e2d16aa849a 78
+js/apps/page/driver.ts
+  s_c8d5fac6cf44c6::t_2758e6623f8fbd 191
+  s_c8d5fac6cf44c6::t_066fa02b799115 17,97,178-179,181,187-189,195-206,219,242,259,327,339,379,381,402,430,467,483-484,488
+  s_c8d5fac6cf44c6::t_61f98a13e0fce0 39-40
+js/apps/page/page-model.ts
+  s_c8d5fac6cf44c6::t_541387a4104499 62-120
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "3d6e1aeeb72d6ae1d4f3a2eb626cd8525d9c47dc",
+  "prompts": {},
+  "sessions": {
+    "s_c8d5fac6cf44c6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "060695d1-f01b-44d5-9922-89ebd4300b6c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

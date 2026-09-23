@@ -1,0 +1,1158 @@
+import type { CanvasKit, Surface } from "../../vendor/canvaskit/canvaskit.cjs";
+import type { Dispose } from "../../sdk/gui/widget-kernel.ts";
+import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
+import type { Window } from "../../sdk/gui/toolkit.ts";
+import type { SkiaText } from "../../sdk/platform/renderer/skia-text.ts";
+import {
+  createSkiaDesktopEnvironment,
+  type SkiaDesktopEnvironment,
+  type SkiaDesktopFrameTarget,
+  type SkiaDesktopResource,
+} from "../../sdk/platform/renderer/skia-desktop-environment.ts";
+import type { UiEnvironmentServices } from "../../sdk/platform/ui-environment.ts";
+import { ManualUiScheduler } from "../../sdk/platform/ui-scheduler.ts";
+import {
+  NativeDesktopValueAdapter,
+  admitNativeInputBatch,
+  type NativeDesktopTransport,
+  type NativeGeometryBinding,
+  type NativeInputBatch,
+} from "../../sdk/platform/native/native-desktop-value-adapter.ts";
+import { APPS } from "../../js/app-catalog.ts";
+import type { AppRuntimeScheduling } from "../../js/app-runtime.ts";
+import { createDesktopAppRuntime } from "../../js/desktop-runtime-composition.ts";
+import {
+  createSemanticWindowMounts,
+  environmentDesktopWindowComposition,
+  type SemanticWindowMounts,
+} from "../../js/semantic-window-mounts.ts";
+import type { WindowClosedSettlement } from "../../js/window-close-events.ts";
+import { DesktopInputRouter } from "../../js/window-manager/desktop-input-router.ts";
+import { DesktopWindowSystem } from "../../js/window-manager/desktop-window-system.ts";
+import {
+  NativeDesktopFramePublisher,
+  type NativeDesktopFrameIdentity,
+} from "./native-desktop-frame-publisher.ts";
+
+type RuntimeTimer = ReturnType<typeof setTimeout>;
+type DesktopRuntime = ReturnType<typeof createDesktopAppRuntime>;
+
+class NativeDesktopLifetimeEnded extends Error {
+  constructor() {
+    super("Native desktop catalog child lifetime ended");
+  }
+}
+
+function deferredPromise<T>() {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
+  return { promise, resolve, reject };
+}
+
+export interface NativeDesktopSurfaceOffer {
+  readonly type: "surface-offer";
+  readonly generation: bigint;
+  readonly geometryRevision: bigint;
+  readonly width: number;
+  readonly height: number;
+  readonly rowBytes: number;
+  readonly scale: number;
+}
+
+export type NativeDesktopCatalogEvent =
+  | NativeDesktopSurfaceOffer
+  | Readonly<{ type: "frame-release"; generation: bigint; sequence: bigint }>
+  | Readonly<{ type: "retire-request"; generation: bigint }>
+  | Readonly<{ type: "surface-retire"; generation: bigint }>
+  | Readonly<{ type: "surface-rejected"; generation: bigint; reason: string }>
+  | Readonly<{ type: "shutdown-request"; reason: string }>
+  | Readonly<{ type: "eof" }>
+  | NativeInputBatch;
+
+export interface NativeDesktopCatalogTransport extends NativeDesktopTransport {
+  acceptSurface(generation: bigint): Readonly<{ accepted: boolean; reason?: "backpressured" }>;
+  rejectSurface(generation: bigint): Readonly<{ rejected: boolean; reason?: "backpressured" }>;
+  commitBgraFrame(
+    generation: bigint,
+    sequence: bigint,
+    pixels: Uint8Array,
+    width: number,
+    height: number,
+    rowBytes: number,
+  ): Readonly<{ accepted: boolean; reason?: "backpressured" }>;
+}
+
+export interface NativeDesktopAllocatedSurface {
+  readonly surface: Surface;
+  /** Reacquires the current CanvasKit/WASM view. */
+  readonly pixels: () => Uint8Array;
+  readonly dispose: Dispose;
+}
+
+export interface NativeDesktopCatalogChildOptions {
+  readonly kit: CanvasKit;
+  readonly scheduler: ManualUiScheduler;
+  readonly text: SkiaDesktopResource<SkiaText>;
+  readonly services: SkiaDesktopResource<Omit<UiEnvironmentServices, "geometry">>;
+  readonly transport: NativeDesktopCatalogTransport;
+  readonly maximumCanvasKitBytes: number;
+  readonly maximumSnapshotBytes: number;
+  readonly allocateSurface: (
+    offer: NativeDesktopSurfaceOffer,
+    role: "bootstrap" | "offered",
+  ) => NativeDesktopAllocatedSurface | Promise<NativeDesktopAllocatedSurface>;
+  readonly fixture?: Readonly<{
+    appId: string;
+    instances: number;
+    arrange?: (windows: readonly Window[]) => void;
+    /** Private fault/acceptance seam; production callers omit it. */
+    open?: (openCatalogApp: () => Promise<void>, index: number) => Promise<void>;
+  }>;
+}
+
+interface AllocatedFrame {
+  readonly offer: NativeDesktopSurfaceOffer;
+  readonly role: "bootstrap" | "offered";
+  readonly target: SkiaDesktopFrameTarget;
+  readonly pixels: () => Uint8Array;
+  readonly byteLength: number;
+  readonly disposed: boolean;
+  accepted: boolean;
+  transferred: boolean;
+  binding: NativeGeometryBinding | null;
+  dispose(): void;
+}
+
+interface QueuedInput {
+  readonly type: "native-input-batch";
+  readonly value: NativeInputBatch;
+}
+
+type QueuedEvent = Exclude<NativeDesktopCatalogEvent, NativeInputBatch> | QueuedInput;
+
+const MAX_QUEUED_EVENTS = 128;
+const MAX_PRECOMPOSITION_BATCHES = 32;
+
+function checkedOffer(input: NativeDesktopSurfaceOffer): NativeDesktopSurfaceOffer {
+  if (
+    input.generation <= 0n ||
+    input.geometryRevision <= 0n ||
+    !Number.isSafeInteger(input.width) ||
+    input.width <= 0 ||
+    !Number.isSafeInteger(input.height) ||
+    input.height <= 0 ||
+    !Number.isSafeInteger(input.rowBytes) ||
+    input.rowBytes < input.width * 4 ||
+    !Number.isFinite(input.scale) ||
+    input.scale <= 0
+  )
+    throw new Error("Native desktop surface offer is invalid");
+  const byteLength = input.rowBytes * input.height;
+  if (!Number.isSafeInteger(byteLength) || byteLength <= 0)
+    throw new Error("Native desktop surface offer byte length overflowed");
+  return Object.freeze({ ...input });
+}
+
+function countKind(root: WidgetNode, kind: WidgetNode["kind"]): number {
+  let count = root.kind === kind ? 1 : 0;
+  for (const child of root.childNodes) count += countKind(child, kind);
+  return count;
+}
+
+class RuntimeScheduler {
+  readonly #scheduler: ManualUiScheduler;
+  readonly #timers = new Map<number, Dispose>();
+  readonly #frames = new Set<Dispose>();
+  #next = 0;
+  #disposed = false;
+
+  constructor(scheduler: ManualUiScheduler) {
+    this.#scheduler = scheduler;
+  }
+
+  readonly scheduling: AppRuntimeScheduling = {
+    setTimeout: (callback, milliseconds) => {
+      this.#assertLive();
+      const id = ++this.#next;
+      this.#timers.set(
+        id,
+        this.#scheduler.delay(milliseconds, () => {
+          this.#timers.delete(id);
+          callback();
+        }),
+      );
+      return id as RuntimeTimer;
+    },
+    clearTimeout: (timer) => this.#cancel(timer),
+    setInterval: (callback, milliseconds) => {
+      this.#assertLive();
+      const id = ++this.#next;
+      const tick = () => {
+        if (!this.#timers.has(id)) return;
+        callback();
+        if (this.#timers.has(id)) this.#timers.set(id, this.#scheduler.delay(milliseconds, tick));
+      };
+      this.#timers.set(id, this.#scheduler.delay(milliseconds, tick));
+      return id as RuntimeTimer;
+    },
+    clearInterval: (timer) => this.#cancel(timer),
+    scheduleFrame: (callback) => {
+      this.#assertLive();
+      let active = true;
+      let cancelNative: Dispose = () => {};
+      const cancel = () => {
+        if (!active) return;
+        active = false;
+        this.#frames.delete(cancel);
+        cancelNative();
+      };
+      cancelNative = this.#scheduler.frame((time) => {
+        if (!active) return;
+        active = false;
+        this.#frames.delete(cancel);
+        callback(time);
+      });
+      this.#frames.add(cancel);
+      return cancel;
+    },
+  };
+
+  get pending(): number {
+    return this.#timers.size + this.#frames.size;
+  }
+
+  dispose(): void {
+    if (this.#disposed) return;
+    this.#disposed = true;
+    for (const cancel of this.#timers.values()) cancel();
+    this.#timers.clear();
+    for (const cancel of this.#frames) cancel();
+    this.#frames.clear();
+  }
+
+  #cancel(timer: RuntimeTimer): void {
+    const id = timer as number;
+    this.#timers.get(id)?.();
+    this.#timers.delete(id);
+  }
+
+  #assertLive(): void {
+    if (this.#disposed) throw new Error("Native desktop runtime scheduler is disposed");
+  }
+}
+
+/** Private Bun-side composition. Protocol admission remains in the addon and
+ * NativeDesktopValueAdapter; this class only preserves copied event order and
+ * correlates accepted surface values with exact renderer receipts. */
+export class NativeDesktopCatalogChild {
+  readonly #options: NativeDesktopCatalogChildOptions;
+  readonly #publisher: NativeDesktopFramePublisher;
+  readonly #queue: QueuedEvent[] = [];
+  readonly #precompositionBatches: NativeInputBatch[] = [];
+  readonly #frames = new Map<bigint, AllocatedFrame>();
+  readonly #terminalGenerations = new Set<bigint>();
+  readonly #offerOperations = new Map<bigint, number>();
+  readonly #pendingRejections = new Set<bigint>();
+  readonly #lateCleanupFailures: unknown[] = [];
+  readonly #lifetimeEnd = deferredPromise<void>();
+  #latestEnqueuedOffer: NativeDesktopSurfaceOffer | null = null;
+  #latestEnqueuedGeometry: { revision: bigint; generation: bigint } | null = null;
+  #latestProcessedGeometry: { revision: bigint; generation: bigint } | null = null;
+  #blockedOffer: AllocatedFrame | null = null;
+  #host: SkiaDesktopEnvironment | null = null;
+  #windows: DesktopWindowSystem | null = null;
+  #mounts: SemanticWindowMounts | null = null;
+  #runtime: DesktopRuntime | null = null;
+  #runtimeScheduler: RuntimeScheduler | null = null;
+  #router: DesktopInputRouter | null = null;
+  #adapter: NativeDesktopValueAdapter | null = null;
+  #activeIdentity: NativeDesktopFrameIdentity | null = null;
+  #closedListeners = new Set<(settlement: WindowClosedSettlement) => void>();
+  #beforeClose = new Map<Window, Set<Dispose>>();
+  #drain: Promise<void> | null = null;
+  #disposePromise: Promise<void> | null = null;
+  #failureCleanup: Promise<void> | null = null;
+  #failure: unknown = undefined;
+  #failed = false;
+  #lifetime = 0;
+  #lifetimeEnded = false;
+  #canvasKitBytes = 0;
+  #peakCanvasKitBytes = 0;
+  #textTransferred = false;
+  #servicesTransferred = false;
+  #fixtureInstancesOpened = 0;
+  #disposed = false;
+
+  constructor(options: NativeDesktopCatalogChildOptions) {
+    if (!Number.isSafeInteger(options.maximumCanvasKitBytes) || options.maximumCanvasKitBytes <= 0)
+      throw new Error("Native desktop CanvasKit cap must be a positive safe integer");
+    if (options.services.value.scheduler !== options.scheduler)
+      throw new Error("Native desktop services must use the composition scheduler");
+    this.#options = options;
+    this.#publisher = new NativeDesktopFramePublisher(options.maximumSnapshotBytes);
+  }
+
+  enqueue(events: readonly NativeDesktopCatalogEvent[]): void {
+    this.#assertLive();
+    if (this.#queue.length + events.length > MAX_QUEUED_EVENTS)
+      throw new Error("Native desktop copied event queue exceeded its fixed capacity");
+    const admitted: QueuedEvent[] = [];
+    let latestOffer = this.#latestEnqueuedOffer;
+    let latestGeometry = this.#latestEnqueuedGeometry;
+    const terminalGenerations: bigint[] = [];
+    for (const event of events) {
+      if (event.type === "native-input-batch") {
+        const value = admitNativeInputBatch(event);
+        admitted.push({ type: "native-input-batch", value });
+        for (const observation of value.observations)
+          if (observation.kind === 1)
+            latestGeometry = {
+              revision: observation.revision,
+              generation: observation.surfaceGeneration,
+            };
+        continue;
+      }
+      if (event.type === "surface-offer") {
+        const offer = checkedOffer(event);
+        admitted.push(offer);
+        latestOffer = offer;
+        continue;
+      }
+      admitted.push(Object.freeze({ ...event }) as QueuedEvent);
+      if (event.type === "retire-request" || event.type === "surface-retire")
+        terminalGenerations.push(event.generation);
+      if (event.type === "surface-rejected") terminalGenerations.push(event.generation);
+    }
+    this.#latestEnqueuedOffer = latestOffer;
+    this.#latestEnqueuedGeometry = latestGeometry;
+    for (const generation of terminalGenerations) this.#terminalGenerations.add(generation);
+    this.#queue.push(...admitted);
+  }
+
+  drain(): Promise<void> {
+    this.#assertLive();
+    if (this.#drain) return this.#drain;
+    const completion = deferredPromise<void>();
+    this.#drain = completion.promise;
+    void this.#runGuardedDrain(completion);
+    return completion.promise;
+  }
+
+  advance(milliseconds: number): void {
+    this.#assertLive();
+    if (this.#failed) return;
+    try {
+      this.#options.scheduler.advance(milliseconds);
+    } catch (error) {
+      void this.#fail(error);
+      throw error;
+    }
+  }
+
+  flushPresentation(): void {
+    this.#assertLive();
+    if (this.#failed) return;
+    try {
+      const pending = this.#publisher.pending;
+      if (!pending || !pending.receipt.current()) return;
+      const result = this.#options.transport.commitBgraFrame(
+        pending.generation,
+        pending.sequence,
+        pending.pixels,
+        pending.width,
+        pending.height,
+        pending.rowBytes,
+      );
+      if (!result.accepted) {
+        if (result.reason !== "backpressured")
+          throw new Error("Native desktop frame commit returned an unknown refusal");
+        return;
+      }
+      const redraw = this.#publisher.confirmAccepted(pending);
+      const identity = this.#activeIdentity;
+      if (redraw && identity && this.#publisher.takeRedraw(identity)) this.#host?.drawNow();
+    } catch (error) {
+      void this.#fail(error);
+      throw error;
+    }
+  }
+
+  get failure(): unknown {
+    return this.#failure;
+  }
+
+  get failed(): boolean {
+    return this.#failed;
+  }
+
+  get evidence() {
+    return Object.freeze({
+      catalogSize: Object.keys(APPS).length,
+      windows: this.#windows?.windows().length ?? 0,
+      buttonCounts: this.#windows?.windows().map((window) => countKind(window, "button")) ?? [],
+      roots: this.#host?.rootCount ?? 0,
+      processes: this.#runtime?.listRunningProcesses() ?? [],
+      keyObservationsUnavailable: this.#adapter?.diagnostics().keyObservationsUnavailable ?? 0,
+      currentCanvasKitBytes: this.#canvasKitBytes,
+      peakCanvasKitBytes: this.#peakCanvasKitBytes,
+      pendingSnapshotBytes: this.#publisher.pending?.pixels.byteLength ?? 0,
+      queuedEvents: this.#queue.length,
+      retainedInputBatches: this.#precompositionBatches.length,
+      surfaceFrames: this.#frames.size,
+      terminalGenerationCount: this.#terminalGenerations.size,
+      runtimeScheduled: this.#runtimeScheduler?.pending ?? 0,
+      lateCleanupFailures: this.#lateCleanupFailures.length,
+      failed: this.#failed,
+      disposed: this.#disposed,
+    });
+  }
+
+  dispose(): Promise<void> {
+    if (this.#disposePromise) return this.#disposePromise;
+    const completion = deferredPromise<void>();
+    this.#disposePromise = completion.promise;
+    this.#disposed = true;
+    this.#endLifetime();
+    void this.#runDispose(completion).catch(completion.reject);
+    return completion.promise;
+  }
+
+  async #runDispose(completion: ReturnType<typeof deferredPromise<void>>): Promise<void> {
+    const failures: unknown[] = [];
+    const failureCleanup = this.#failureCleanup;
+    if (failureCleanup)
+      try {
+        await failureCleanup;
+      } catch (error) {
+        failures.push(error);
+      }
+    await this.#disposeComposition(failures);
+    const drain = this.#drain;
+    if (drain)
+      try {
+        await drain;
+      } catch (error) {
+        failures.push(error);
+      }
+    failures.push(...this.#lateCleanupFailures.splice(0));
+    await this.#disposeComposition(failures);
+    for (const frame of this.#frames.values())
+      if (!frame.transferred)
+        try {
+          frame.dispose();
+        } catch (error) {
+          failures.push(error);
+        }
+    this.#frames.clear();
+    this.#publisher.dispose();
+    this.#releaseUntransferredService(this.#options.text, this.#textTransferred, failures);
+    this.#releaseUntransferredService(this.#options.services, this.#servicesTransferred, failures);
+    this.#queue.length = 0;
+    this.#precompositionBatches.length = 0;
+    if (failures.length === 0) completion.resolve();
+    else if (failures.length === 1) completion.reject(failures[0]);
+    else
+      completion.reject(
+        new AggregateError(failures, "Native desktop catalog child disposal failed"),
+      );
+  }
+
+  async #runGuardedDrain(completion: ReturnType<typeof deferredPromise<void>>): Promise<void> {
+    try {
+      try {
+        await this.#drainLoop();
+      } catch (error) {
+        await this.#handleDrainFailure(error);
+      }
+      completion.resolve();
+    } catch (error) {
+      completion.reject(error);
+    } finally {
+      if (this.#drain === completion.promise) this.#drain = null;
+    }
+  }
+
+  async #drainLoop(): Promise<void> {
+    try {
+      if (!(await this.#retryLifecycleTransactions())) return;
+    } catch (error) {
+      await this.#handleDrainFailure(error);
+    }
+    while (!this.#disposed && this.#queue.length) {
+      if (this.#blockedOffer && !(await this.#retryBlockedOffer())) return;
+      const event = this.#queue.shift()!;
+      try {
+        await this.#handleEvent(event);
+      } catch (error) {
+        await this.#handleDrainFailure(error);
+      }
+      if (this.#disposed) return;
+      for (const generation of this.#terminalGenerations)
+        this.#releaseGenerationReferences(generation);
+      try {
+        if (!(await this.#retryLifecycleTransactions())) return;
+        if (!this.#failed) this.#adapter?.retryPendingCommands();
+      } catch (error) {
+        await this.#handleDrainFailure(error);
+      }
+    }
+    if (!this.#disposed && this.#blockedOffer) await this.#retryBlockedOffer();
+  }
+
+  async #handleDrainFailure(error: unknown): Promise<void> {
+    if (this.#disposed) return;
+    if (error instanceof NativeDesktopLifetimeEnded && this.#failed) return;
+    await this.#fail(error);
+  }
+
+  async #handleEvent(event: QueuedEvent): Promise<void> {
+    if (event.type === "surface-offer") {
+      await this.#handleOffer(event);
+      return;
+    }
+    if (event.type === "native-input-batch") {
+      if (this.#failed) return;
+      if (!this.#adapter) {
+        if (this.#precompositionBatches.length >= MAX_PRECOMPOSITION_BATCHES)
+          throw new Error("Native desktop precomposition input queue exceeded its fixed capacity");
+        this.#precompositionBatches.push(event.value);
+        return;
+      }
+      this.#deliverInputBatch(this.#adapter, event.value);
+      return;
+    }
+    if (event.type === "retire-request" || event.type === "surface-retire") {
+      this.#publisher.cancelGeneration(event.generation);
+      if (this.#activeIdentity?.generation === event.generation) this.#activeIdentity = null;
+      const frame = this.#frames.get(event.generation);
+      if (frame && !frame.transferred) frame.dispose();
+      if (event.type === "surface-retire") this.#frames.delete(event.generation);
+      this.#clearGenerationLookahead(event.generation);
+      this.#releaseGenerationReferences(event.generation);
+      return;
+    }
+    if (event.type === "surface-rejected") {
+      const frame = this.#frames.get(event.generation);
+      if (frame && !frame.transferred) frame.dispose();
+      this.#frames.delete(event.generation);
+      this.#pendingRejections.delete(event.generation);
+      this.#clearGenerationLookahead(event.generation);
+      this.#releaseGenerationReferences(event.generation);
+      return;
+    }
+    if (event.type === "eof") {
+      await this.#fail(new Error("Native desktop transport reached EOF"));
+      return;
+    }
+    // Frame releases only make a prior backpressured commit retryable; the
+    // next outer tick calls flushPresentation. Shutdown policy remains in the
+    // existing helper supervisor for this bounded slice.
+  }
+
+  async #handleOffer(offer: NativeDesktopSurfaceOffer): Promise<void> {
+    if (this.#failed) {
+      this.#pendingRejections.add(offer.generation);
+      return;
+    }
+    this.#offerOperations.set(
+      offer.generation,
+      (this.#offerOperations.get(offer.generation) ?? 0) + 1,
+    );
+    try {
+      await this.#handleLiveOffer(offer);
+    } finally {
+      const remaining = (this.#offerOperations.get(offer.generation) ?? 1) - 1;
+      if (remaining === 0) this.#offerOperations.delete(offer.generation);
+      else this.#offerOperations.set(offer.generation, remaining);
+      this.#releaseGenerationReferences(offer.generation);
+    }
+  }
+
+  async #handleLiveOffer(offer: NativeDesktopSurfaceOffer): Promise<void> {
+    if (this.#frames.has(offer.generation))
+      throw new Error("Native desktop surface generation was offered twice");
+    const lifetime = this.#lifetime;
+    const offered = await this.#allocate(offer, "offered", lifetime);
+    this.#assertLifetime(lifetime);
+    this.#frames.set(offer.generation, offered);
+    if (!this.#offerCurrent(offer)) {
+      this.#pendingRejections.add(offer.generation);
+      return;
+    }
+    if (!this.#host) await this.#initializeComposition(offer, lifetime);
+    this.#assertLifetime(lifetime);
+    await this.#continueFixture(offer, lifetime);
+    this.#assertLifetime(lifetime);
+    if (!this.#offerCurrent(offer)) {
+      this.#pendingRejections.add(offer.generation);
+      return;
+    }
+    this.#blockedOffer = offered;
+    await this.#retryBlockedOffer();
+    this.#assertLifetime(lifetime);
+    if (!this.#offerCurrent(offer) && !offered.accepted)
+      this.#pendingRejections.add(offer.generation);
+  }
+
+  async #initializeComposition(offer: NativeDesktopSurfaceOffer, lifetime: number): Promise<void> {
+    const bootstrap = await this.#allocate(offer, "bootstrap", lifetime);
+    this.#assertLifetime(lifetime);
+    const postDraw = (receipt: NativeGeometryBinding["frame"]) => {
+      const identity = this.#activeIdentity;
+      if (!identity || identity.receipt !== receipt || !receipt.current()) return;
+      const frame = this.#frames.get(identity.generation);
+      if (!frame || frame.disposed || !frame.transferred) return;
+      this.#publisher.captureDraw(
+        identity,
+        {
+          width: frame.offer.width,
+          height: frame.offer.height,
+          rowBytes: frame.offer.rowBytes,
+        },
+        frame.pixels,
+      );
+    };
+    let host: SkiaDesktopEnvironment | null = null;
+    let runtimeScheduler: RuntimeScheduler | null = null;
+    let windows: DesktopWindowSystem | null = null;
+    let mounts: SemanticWindowMounts | null = null;
+    let runtime: DesktopRuntime | null = null;
+    let router: DesktopInputRouter | null = null;
+    let adapter: NativeDesktopValueAdapter | null = null;
+    this.#textTransferred = true;
+    this.#servicesTransferred = true;
+    try {
+      host = await this.#awaitLifetime(
+        createSkiaDesktopEnvironment({
+          kit: this.#options.kit,
+          frame: bootstrap.target,
+          text: this.#options.text,
+          services: this.#options.services,
+          postDraw,
+        }),
+        lifetime,
+        (lateHost) => lateHost.dispose(),
+      );
+      this.#assertLifetime(lifetime);
+      runtimeScheduler = new RuntimeScheduler(this.#options.scheduler);
+      windows = new DesktopWindowSystem(this.#options.scheduler, {
+        windowsChanged: () => {},
+        windowOpened: () => {},
+        windowClosing: () => {},
+        windowClosed: (settlement) => {
+          for (const callback of this.#closedListeners) callback(settlement);
+        },
+      });
+      mounts = createSemanticWindowMounts(
+        environmentDesktopWindowComposition(host.environment),
+        windows,
+        (error) => {
+          void this.#fail(error);
+        },
+      );
+      const ownedWindows = windows;
+      const close = async (window: Window) => {
+        const callbacks = this.#beforeClose.get(window);
+        this.#beforeClose.delete(window);
+        for (const callback of callbacks ?? []) callback();
+        return ownedWindows.close(window);
+      };
+      runtime = createDesktopAppRuntime({
+        catalog: APPS,
+        events: {
+          processesChanged: () => {},
+          servicesChanged: () => {},
+          onWindowClosed: (callback) => {
+            this.#closedListeners.add(callback);
+            return () => this.#closedListeners.delete(callback);
+          },
+        },
+        scheduling: runtimeScheduler.scheduling,
+        windows: { showHideMilliseconds: 500, close },
+        appWindows: {
+          mounts,
+          windowSystem: windows,
+          show: (window) => ownedWindows.show(window),
+          hide: (window) => ownedWindows.hide(window),
+          close,
+          onBeforeClose: (window, callback) => {
+            let callbacks = this.#beforeClose.get(window);
+            if (!callbacks) this.#beforeClose.set(window, (callbacks = new Set()));
+            callbacks.add(callback);
+            return () => {
+              callbacks?.delete(callback);
+              if (callbacks?.size === 0) this.#beforeClose.delete(window);
+            };
+          },
+        },
+        loadDevelopmentHost: async () => {
+          throw new Error("Native desktop catalog composition has no development host");
+        },
+      });
+      router = new DesktopInputRouter(host.inputRoots, windows);
+      adapter = new NativeDesktopValueAdapter({
+        transport: this.#options.transport,
+        router,
+        windows,
+        lineStep: () => 16,
+      });
+      this.#flushPrecompositionBatches(adapter, lifetime);
+      this.#assertLifetime(lifetime);
+      if (this.#host) throw new Error("Native desktop composition was initialized twice");
+      this.#host = host;
+      this.#runtimeScheduler = runtimeScheduler;
+      this.#windows = windows;
+      this.#mounts = mounts;
+      this.#runtime = runtime;
+      this.#router = router;
+      this.#adapter = adapter;
+    } catch (error) {
+      const failures: unknown[] = [];
+      const attempt = async (operation: (() => void | Promise<void>) | null) => {
+        if (!operation) return;
+        try {
+          await operation();
+        } catch (cleanupError) {
+          failures.push(cleanupError);
+        }
+      };
+      await attempt(adapter ? () => adapter!.dispose() : null);
+      await attempt(runtime ? () => runtime!.dispose() : null);
+      await attempt(mounts ? () => mounts!.dispose() : null);
+      await attempt(router ? () => router!.dispose() : null);
+      await attempt(windows ? () => windows!.dispose() : null);
+      await attempt(runtimeScheduler ? () => runtimeScheduler!.dispose() : null);
+      await attempt(host ? () => host!.dispose() : null);
+      if (!this.#lifetimeCurrent(lifetime)) {
+        this.#lateCleanupFailures.push(...failures);
+        throw new NativeDesktopLifetimeEnded();
+      }
+      if (failures.length)
+        throw new AggregateError([error, ...failures], "Native composition setup failed");
+      throw error;
+    }
+  }
+
+  async #continueFixture(offer: NativeDesktopSurfaceOffer, lifetime: number): Promise<void> {
+    const fixture = this.#options.fixture;
+    const runtime = this.#runtime;
+    const windows = this.#windows;
+    if (!fixture || !runtime || !windows) return;
+    if (!Number.isSafeInteger(fixture.instances) || fixture.instances <= 0 || fixture.instances > 8)
+      throw new Error("Native desktop fixture instance count is invalid");
+    while (this.#fixtureInstancesOpened < fixture.instances) {
+      this.#assertLifetime(lifetime);
+      if (!this.#offerCurrent(offer)) return;
+      const openCatalogApp = () => runtime.openApp(fixture.appId);
+      await this.#awaitLifetime(
+        fixture.open
+          ? fixture.open(openCatalogApp, this.#fixtureInstancesOpened)
+          : openCatalogApp(),
+        lifetime,
+      );
+      this.#assertLifetime(lifetime);
+      if (runtime !== this.#runtime || windows !== this.#windows)
+        throw new NativeDesktopLifetimeEnded();
+      this.#fixtureInstancesOpened++;
+      if (!this.#offerCurrent(offer)) return;
+    }
+    fixture.arrange?.(windows.windows());
+    this.#assertLifetime(lifetime);
+  }
+
+  #flushPrecompositionBatches(adapter: NativeDesktopValueAdapter, lifetime: number): void {
+    while (this.#precompositionBatches.length) {
+      this.#assertLifetime(lifetime);
+      const batch = this.#precompositionBatches.shift()!;
+      this.#deliverInputBatch(adapter, batch, false);
+    }
+  }
+
+  #deliverInputBatch(
+    adapter: NativeDesktopValueAdapter,
+    batch: NativeInputBatch,
+    installLatest = true,
+  ): void {
+    adapter.consumeInputBatch(batch);
+    for (const observation of batch.observations)
+      if (observation.kind === 1)
+        this.#latestProcessedGeometry = {
+          revision: observation.revision,
+          generation: observation.surfaceGeneration,
+        };
+    if (installLatest) this.#maybeInstallLatest();
+    for (const generation of this.#terminalGenerations)
+      this.#releaseGenerationReferences(generation);
+  }
+
+  #maybeInstallLatest(): void {
+    const observed = this.#latestProcessedGeometry;
+    if (!observed || !this.#adapter || !this.#host || this.#failed) return;
+    if (
+      this.#latestEnqueuedGeometry?.revision !== observed.revision ||
+      this.#latestEnqueuedOffer?.geometryRevision !== observed.revision ||
+      (observed.generation !== 0n && observed.generation !== this.#latestEnqueuedOffer.generation)
+    )
+      return;
+    const frame = this.#frames.get(this.#latestEnqueuedOffer.generation);
+    if (
+      !frame ||
+      !frame.accepted ||
+      frame.disposed ||
+      frame.binding ||
+      this.#terminalGenerations.has(frame.offer.generation)
+    )
+      return;
+    const lifetime = this.#lifetime;
+    const adapter = this.#adapter;
+    const host = this.#host;
+    let ownershipTransferred = false;
+    const binding = adapter.installGeometry({
+      revision: observed.revision,
+      generation: frame.offer.generation,
+      install: () => {
+        const result = host.replaceFrameTarget(frame.target);
+        if (result.status === "installed") {
+          frame.transferred = true;
+          ownershipTransferred = true;
+        }
+        return result;
+      },
+    });
+    this.#assertLifetime(lifetime);
+    if (adapter !== this.#adapter || host !== this.#host) throw new NativeDesktopLifetimeEnded();
+    if (!ownershipTransferred || !frame.transferred)
+      throw new Error("Native desktop frame ownership did not transfer");
+    frame.binding = binding;
+    const identity = Object.freeze({
+      generation: frame.offer.generation,
+      geometryRevision: observed.revision,
+      receipt: binding.frame,
+    });
+    this.#publisher.bind(identity);
+    this.#activeIdentity = identity;
+  }
+
+  async #retryBlockedOffer(): Promise<boolean> {
+    const frame = this.#blockedOffer;
+    if (!frame) return true;
+    if (!this.#offerCurrent(frame.offer) || this.#failed) {
+      this.#pendingRejections.add(frame.offer.generation);
+      this.#blockedOffer = null;
+      return true;
+    }
+    const result = this.#options.transport.acceptSurface(frame.offer.generation);
+    if (this.#disposed || this.#failed) {
+      if (result.accepted) frame.accepted = true;
+      this.#blockedOffer = null;
+      throw new NativeDesktopLifetimeEnded();
+    }
+    if (!result.accepted) {
+      if (result.reason !== "backpressured")
+        throw new Error("Native desktop surface acceptance returned an unknown refusal");
+      return false;
+    }
+    frame.accepted = true;
+    this.#blockedOffer = null;
+    this.#maybeInstallLatest();
+    return true;
+  }
+
+  async #retryLifecycleTransactions(): Promise<boolean> {
+    for (const generation of this.#pendingRejections) {
+      const frame = this.#frames.get(generation);
+      if (frame?.accepted) {
+        this.#pendingRejections.delete(generation);
+        continue;
+      }
+      const result = this.#options.transport.rejectSurface(generation);
+      if (!result.rejected) {
+        if (result.reason !== "backpressured")
+          throw new Error("Native desktop surface rejection returned an unknown refusal");
+        return false;
+      }
+      this.#pendingRejections.delete(generation);
+      frame?.dispose();
+      this.#frames.delete(generation);
+      this.#releaseGenerationReferences(generation);
+    }
+    return true;
+  }
+
+  async #allocate(
+    offer: NativeDesktopSurfaceOffer,
+    role: "bootstrap" | "offered",
+    lifetime: number,
+  ): Promise<AllocatedFrame> {
+    this.#assertLifetime(lifetime);
+    const byteLength = offer.rowBytes * offer.height;
+    if (this.#canvasKitBytes + byteLength > this.#options.maximumCanvasKitBytes)
+      throw new Error("Native desktop aggregate CanvasKit frame cap exceeded");
+    this.#canvasKitBytes += byteLength;
+    this.#peakCanvasKitBytes = Math.max(this.#peakCanvasKitBytes, this.#canvasKitBytes);
+    let allocationPromise: Promise<NativeDesktopAllocatedSurface>;
+    try {
+      allocationPromise = Promise.resolve(this.#options.allocateSurface(offer, role)).catch(
+        (error: unknown) => {
+          this.#canvasKitBytes -= byteLength;
+          throw error;
+        },
+      );
+    } catch (error) {
+      this.#canvasKitBytes -= byteLength;
+      this.#assertLifetime(lifetime);
+      throw error;
+    }
+    const allocation = await this.#awaitLifetime(allocationPromise, lifetime, (lateAllocation) => {
+      try {
+        lateAllocation.dispose();
+      } finally {
+        this.#canvasKitBytes -= byteLength;
+      }
+    });
+    let disposed = false;
+    const dispose = () => {
+      if (disposed) return;
+      disposed = true;
+      try {
+        allocation.dispose();
+      } finally {
+        this.#canvasKitBytes -= byteLength;
+      }
+    };
+    const target: SkiaDesktopFrameTarget = Object.freeze({
+      surface: { ownership: "owned" as const, value: allocation.surface, dispose },
+      surfacePixels: { width: offer.width, height: offer.height },
+      geometry: {
+        width: offer.width / offer.scale,
+        height: offer.height / offer.scale,
+        scale: offer.scale,
+      },
+    });
+    const frame: AllocatedFrame = {
+      offer,
+      role,
+      target,
+      pixels: allocation.pixels,
+      byteLength,
+      get disposed() {
+        return disposed;
+      },
+      accepted: false,
+      transferred: false,
+      binding: null,
+      dispose,
+    };
+    if (!this.#lifetimeCurrent(lifetime)) {
+      try {
+        frame.dispose();
+      } catch (error) {
+        this.#lateCleanupFailures.push(error);
+      }
+      throw new NativeDesktopLifetimeEnded();
+    }
+    return frame;
+  }
+
+  #offerCurrent(offer: NativeDesktopSurfaceOffer): boolean {
+    if (
+      this.#disposed ||
+      this.#failed ||
+      this.#latestEnqueuedOffer?.generation !== offer.generation ||
+      this.#latestEnqueuedOffer.geometryRevision !== offer.geometryRevision ||
+      this.#terminalGenerations.has(offer.generation)
+    )
+      return false;
+    return (
+      this.#latestEnqueuedGeometry === null ||
+      (this.#latestEnqueuedGeometry.revision === offer.geometryRevision &&
+        (this.#latestEnqueuedGeometry.generation === 0n ||
+          this.#latestEnqueuedGeometry.generation === offer.generation))
+    );
+  }
+
+  #clearGenerationLookahead(generation: bigint): void {
+    if (this.#latestEnqueuedOffer?.generation === generation) this.#latestEnqueuedOffer = null;
+    if (this.#latestEnqueuedGeometry?.generation === generation)
+      this.#latestEnqueuedGeometry = null;
+    if (this.#latestProcessedGeometry?.generation === generation)
+      this.#latestProcessedGeometry = null;
+  }
+
+  #releaseGenerationReferences(generation: bigint): void {
+    if (!this.#terminalGenerations.has(generation)) return;
+    if (
+      this.#offerOperations.has(generation) ||
+      this.#frames.has(generation) ||
+      this.#blockedOffer?.offer.generation === generation ||
+      this.#pendingRejections.has(generation) ||
+      this.#activeIdentity?.generation === generation ||
+      this.#latestEnqueuedOffer?.generation === generation ||
+      this.#latestEnqueuedGeometry?.generation === generation ||
+      this.#latestProcessedGeometry?.generation === generation ||
+      this.#queue.some((event) => this.#eventReferencesGeneration(event, generation)) ||
+      this.#precompositionBatches.some((batch) =>
+        batch.observations.some(
+          (observation) =>
+            "surfaceGeneration" in observation && observation.surfaceGeneration === generation,
+        ),
+      )
+    )
+      return;
+    this.#terminalGenerations.delete(generation);
+  }
+
+  #eventReferencesGeneration(event: QueuedEvent, generation: bigint): boolean {
+    if (event.type === "native-input-batch")
+      return event.value.observations.some(
+        (observation) =>
+          "surfaceGeneration" in observation && observation.surfaceGeneration === generation,
+      );
+    return "generation" in event && event.generation === generation;
+  }
+
+  #lifetimeCurrent(lifetime: number): boolean {
+    return lifetime === this.#lifetime && !this.#disposed && !this.#failed;
+  }
+
+  #assertLifetime(lifetime: number): void {
+    if (!this.#lifetimeCurrent(lifetime)) throw new NativeDesktopLifetimeEnded();
+  }
+
+  #endLifetime(): void {
+    this.#lifetime++;
+    if (this.#lifetimeEnded) return;
+    this.#lifetimeEnded = true;
+    this.#lifetimeEnd.resolve();
+  }
+
+  async #awaitLifetime<T>(
+    operation: Promise<T>,
+    lifetime: number,
+    disposeLateValue?: (value: T) => void,
+  ): Promise<T> {
+    const settled = operation.then(
+      (value) => ({ status: "value" as const, value }),
+      (error: unknown) => ({ status: "error" as const, error }),
+    );
+    const outcome = await Promise.race([
+      settled,
+      this.#lifetimeEnd.promise.then(() => ({ status: "ended" as const })),
+    ]);
+    if (outcome.status === "ended") {
+      void settled.then((late) => {
+        if (late.status !== "value" || !disposeLateValue) return;
+        try {
+          disposeLateValue(late.value);
+        } catch (error) {
+          this.#lateCleanupFailures.push(error);
+        }
+      });
+      throw new NativeDesktopLifetimeEnded();
+    }
+    if (!this.#lifetimeCurrent(lifetime)) {
+      if (outcome.status === "value" && disposeLateValue)
+        try {
+          disposeLateValue(outcome.value);
+        } catch (error) {
+          this.#lateCleanupFailures.push(error);
+        }
+      throw new NativeDesktopLifetimeEnded();
+    }
+    if (outcome.status === "error") throw outcome.error;
+    return outcome.value;
+  }
+
+  #fail(error: unknown): Promise<void> {
+    if (this.#disposed) return this.#disposePromise ?? Promise.resolve();
+    if (!this.#failed) {
+      this.#failed = true;
+      this.#failure = error;
+      this.#endLifetime();
+    }
+    if (this.#failureCleanup) return this.#failureCleanup;
+    const completion = deferredPromise<void>();
+    this.#failureCleanup = completion.promise;
+    void this.#runFailureCleanup(completion).catch(completion.reject);
+    return completion.promise;
+  }
+
+  async #runFailureCleanup(completion: ReturnType<typeof deferredPromise<void>>): Promise<void> {
+    const failures: unknown[] = [];
+    const activeIdentity = this.#activeIdentity;
+    if (activeIdentity)
+      try {
+        this.#publisher.cancelGeneration(activeIdentity.generation);
+      } catch (error) {
+        failures.push(error);
+      }
+    await this.#disposeComposition(failures);
+    if (failures.length)
+      this.#failure = new AggregateError(
+        [this.#failure, ...failures],
+        "Native desktop terminal cleanup failed",
+      );
+    this.#precompositionBatches.length = 0;
+    for (const [generation, frame] of this.#frames)
+      if (!frame.accepted) this.#pendingRejections.add(generation);
+    for (const generation of this.#terminalGenerations)
+      this.#releaseGenerationReferences(generation);
+    completion.resolve();
+  }
+
+  async #disposeComposition(failures: unknown[]): Promise<void> {
+    const attempt = async (operation: (() => void | Promise<void>) | null) => {
+      if (!operation) return;
+      try {
+        await operation();
+      } catch (error) {
+        failures.push(error);
+      }
+    };
+    const adapter = this.#adapter;
+    const runtime = this.#runtime;
+    const mounts = this.#mounts;
+    const router = this.#router;
+    const windows = this.#windows;
+    const runtimeScheduler = this.#runtimeScheduler;
+    const host = this.#host;
+    this.#adapter = null;
+    this.#runtime = null;
+    this.#mounts = null;
+    this.#router = null;
+    this.#windows = null;
+    this.#runtimeScheduler = null;
+    this.#host = null;
+    this.#activeIdentity = null;
+    this.#closedListeners.clear();
+    this.#beforeClose.clear();
+    await attempt(adapter ? () => adapter.dispose() : null);
+    await attempt(runtime ? () => runtime.dispose() : null);
+    await attempt(mounts ? () => mounts.dispose() : null);
+    await attempt(router ? () => router.dispose() : null);
+    await attempt(windows ? () => windows.dispose() : null);
+    await attempt(runtimeScheduler ? () => runtimeScheduler.dispose() : null);
+    await attempt(host ? () => host.dispose() : null);
+  }
+
+  #releaseUntransferredService<T>(
+    resource: SkiaDesktopResource<T>,
+    transferred: boolean,
+    failures: unknown[],
+  ): void {
+    if (transferred || resource.ownership !== "owned") return;
+    try {
+      resource.dispose();
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+
+  #assertLive(): void {
+    if (this.#disposed) throw new Error("Native desktop catalog child is disposed");
+  }
+}

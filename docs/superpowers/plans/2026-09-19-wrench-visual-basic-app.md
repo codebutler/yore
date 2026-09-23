@@ -675,9 +675,7 @@ surfaced through Components.
 **F16 — Data + OLE.** Data control and bound controls over VFS table sources;
 OLE container over Quick Look renderers.
 
-**F17 — Fidelity pass.** ScaleMode/twips, Flat/3D Appearance, RightToLeft,
-HelpFile + HelpContextID + What's This, drag-and-drop properties/events,
-Link* over the bus.
+**F17 — Fidelity pass (trimmed 2026-09-23).** Flat/3D `Appearance` (a classic-bevel style option in the toolkit), `RightToLeft` (a toolkit `direction` modifier), F1 / What's This help (`HelpFile` + `HelpContextID`), drag-and-drop properties/events including VFS file drops from Filer. **Dropped:** ScaleMode/twips (pixels only) and `Link*` DDE.
 
 **F18 — Debugger.** Needs Track W2. Debug menu, gutter breakpoints, stepping,
 Locals, Call Stack, Quick Watch, data tips; Break (Ctrl+Break) and the runtime
@@ -1249,3 +1247,4 @@ after F4, break-mode editing with F18.
   `VFS`); a bun fixture over the in-memory harness (`test-run.ts`, which now
   models forms, the modal loop and VFS) and in the browser smoke.
 2026-09-22: MDI dropped entirely (Eric) — no `MDIForm`/`MDIChild`, no Tabbed/MDI IDE option, no Window menu; F14 removed. The unused `mdi-area-geom` leaf (#1014) is deleted.
+2026-09-23: F17 trimmed (Eric) — keep Appearance, RightToLeft, F1/What's This help, drag-and-drop incl. Filer file drops; drop ScaleMode/twips and `Link*`.

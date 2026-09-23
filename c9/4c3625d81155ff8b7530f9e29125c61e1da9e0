@@ -1,0 +1,33 @@
+js/wrench-runtime/controls/button.ts
+  s_fc97920f8ef980::t_d1be513ec53cf4 81-83
+js/wrench-runtime/controls/instance.ts
+  s_fc97920f8ef980::t_d1be513ec53cf4 20,77
+scripts/e2e/wrench-samples-smoke.mjs
+  s_fc97920f8ef980::t_9a6c77f5c68dba 277-279
+  s_fc97920f8ef980::t_a68e239c6edbe7 572,581,584
+  s_fc97920f8ef980::t_a28eab0f2e4f80 95-96,288-290
+  s_fc97920f8ef980::t_f5a67c66e5a886 135-144
+  s_fc97920f8ef980::t_4fec938ad49be6 29-57,98,146,163-225,236-244,267,269,271-276,280-286,291,293,295-296,298-299,301-305,312,314,337-338,342,347-348,353,355-356,414-415,429,454-457,547-571,573-580,582-583,585-611,613
+  s_fc97920f8ef980::t_3d3ac4a688e503 287,292,294,297,300
+  s_fc97920f8ef980::t_743f8ef724e5a8 58-59,97,145,612,614-621
+js/wrench-runtime/controls/types.ts
+  s_fc97920f8ef980::t_d1be513ec53cf4 83-84,86-89
+js/wrench-runtime/runtime.ts
+  s_fc97920f8ef980::t_d1be513ec53cf4 2007
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "c94c3625d81155ff8b7530f9e29125c61e1da9e0",
+  "prompts": {},
+  "sessions": {
+    "s_fc97920f8ef980": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6fec5add-2959-454c-a0ff-5825a9a07c7f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

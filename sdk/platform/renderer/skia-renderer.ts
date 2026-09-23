@@ -50,6 +50,7 @@ import type {
   WindowFrameCommandResult,
   WindowFrameGeometry,
   WindowFrameAuthoredGeometry,
+  WindowFrameIdentity,
   WindowFrameProjectionInput,
   WindowFrameProjectionState,
   WindowFrameRendererContract,
@@ -223,6 +224,9 @@ export class SkiaTree {
   readonly defaultTop: number;
   authoredLeft: WindowFrameLength;
   authoredTop: WindowFrameLength;
+  authoredZIndex: number | null = null;
+  geometryIssuedRevision = 0;
+  identity: Readonly<Pick<WindowFrameIdentity, "app" | "instanceKey">> | null = null;
   active = true;
   visible = true;
   collapsed = false;
@@ -1047,8 +1051,14 @@ export class SkiaWidgetRenderer
   ): void {
     // Reject the complete composition before any tree observation or native
     // surface access. A stopped member must not permit a partial frame.
-    for (const tree of trees) if (tree.stopped) throw new Error("Skia tree is unmounted");
+    for (const tree of trees)
+      if (tree.stopped || this.#trees.get(tree.scene.rootId) !== tree)
+        throw new Error("Skia tree is unmounted");
     for (const tree of trees) {
+      // A prior root's observation may synchronously retire a later member.
+      // Reject before observing or preparing that stale generation.
+      if (tree.stopped || this.#trees.get(tree.scene.rootId) !== tree)
+        throw new Error("Skia composition changed during frame observation");
       if (
         tree.target.surface !== target.surface ||
         tree.target.kit !== target.kit ||
@@ -1056,8 +1066,18 @@ export class SkiaWidgetRenderer
       )
         throw new Error("Composed Skia roots must share a surface, engine, and scale");
       this.observeProgressMotion(tree);
+      if (tree.stopped || this.#trees.get(tree.scene.rootId) !== tree)
+        throw new Error("Skia composition changed during frame observation");
       this.#preparePointerPresentation(tree);
+      if (tree.stopped || this.#trees.get(tree.scene.rootId) !== tree)
+        throw new Error("Skia composition changed during frame observation");
     }
+    // Observation can synchronously publish semantic events. A callback may
+    // dispose a root or replace the same root id; never paint the stale
+    // generation after that callback returns.
+    for (const tree of trees)
+      if (tree.stopped || this.#trees.get(tree.scene.rootId) !== tree)
+        throw new Error("Skia composition changed during frame observation");
     const { kit, surface, scale, palette } = target;
     const canvas = surface.getCanvas();
     canvas.clear(kit.Color(...palette.background.rgb, palette.background.opacity));
@@ -1336,41 +1356,37 @@ export class SkiaWidgetRenderer
 
   #geometry(tree: SkiaTree, geometry: WindowFrameGeometry): void {
     const normalized = normalizeWindowFrameGeometry(geometry);
-    if ("zIndex" in normalized) throw new Error("Skia stacking belongs to a multi-window host");
     const metrics = tree.target.environment.metrics;
     const left = resolveWindowFrameLength(normalized.left, metrics.containingWidth);
     const top = resolveWindowFrameLength(normalized.top, metrics.containingHeight);
     resolveWindowFrameLength(normalized.width, metrics.containingWidth);
     resolveWindowFrameLength(normalized.height, metrics.containingHeight);
     // Validate the complete command before changing any geometry.
-    tree.scene.apply([
-      {
-        type: "layout",
-        id: tree.scene.rootId,
-        changes: {
-          ...(!("width" in normalized)
-            ? {}
-            : {
-                width:
-                  normalized.width === null
-                    ? undefined
-                    : typeof normalized.width === "number"
-                      ? { unit: "px", value: normalized.width }
-                      : normalized.width,
-              }),
-          ...(!("height" in normalized)
-            ? {}
-            : {
-                height:
-                  normalized.height === null
-                    ? undefined
-                    : typeof normalized.height === "number"
-                      ? { unit: "px", value: normalized.height }
-                      : normalized.height,
-              }),
-        },
-      },
-    ]);
+    const changes: Partial<Pick<LayoutState, "width" | "height">> = {
+      ...(!("width" in normalized)
+        ? {}
+        : {
+            width:
+              normalized.width === null
+                ? undefined
+                : typeof normalized.width === "number"
+                  ? { unit: "px" as const, value: normalized.width }
+                  : normalized.width,
+          }),
+      ...(!("height" in normalized)
+        ? {}
+        : {
+            height:
+              normalized.height === null
+                ? undefined
+                : typeof normalized.height === "number"
+                  ? { unit: "px" as const, value: normalized.height }
+                  : normalized.height,
+          }),
+    };
+    if ("width" in normalized || "height" in normalized)
+      tree.scene.apply([{ type: "layout", id: tree.scene.rootId, changes }]);
+    const revision = ++tree.geometryIssuedRevision;
     if ("left" in normalized) {
       tree.authoredLeft = normalized.left ?? null;
       tree.left = left ?? tree.defaultLeft;
@@ -1379,16 +1395,82 @@ export class SkiaWidgetRenderer
       tree.authoredTop = normalized.top ?? null;
       tree.top = top ?? tree.defaultTop;
     }
-    tree.events({
-      type: "window-frame",
-      id: tree.scene.rootId,
-      event: { type: "geometry-settled", frame: tree.rect(tree.scene.rootId) },
+    if ("zIndex" in normalized) tree.authoredZIndex = normalized.zIndex ?? null;
+    try {
+      tree.events({
+        type: "window-frame",
+        id: tree.scene.rootId,
+        event: {
+          type: "geometry-settled",
+          frame: tree.rect(tree.scene.rootId),
+        },
+      });
+    } finally {
+      if (
+        !tree.stopped &&
+        tree.geometryIssuedRevision === revision &&
+        this.#trees.get(tree.scene.rootId) === tree
+      )
+        tree.target.invalidate?.();
+    }
+  }
+
+  #configure(tree: SkiaTree, identity: WindowFrameIdentity): void {
+    const keys = new Set([
+      "app",
+      "classNames",
+      "instanceKey",
+      "trayId",
+      "startClosed",
+      "userClosed",
+    ]);
+    for (const key of Object.keys(identity))
+      if (!keys.has(key)) throw new Error(`Unsupported Skia window identity metadata: ${key}`);
+    if (typeof identity.app !== "string" || identity.app.trim() === "")
+      throw new Error("Skia window identity requires a non-empty app id");
+    if (identity.classNames !== undefined && typeof identity.classNames !== "string")
+      throw new Error("Invalid Skia window class metadata");
+    if (identity.classNames?.trim())
+      throw new Error("Skia windows do not project host CSS classes");
+    if (identity.trayId !== undefined && typeof identity.trayId !== "string")
+      throw new Error("Invalid Skia window tray metadata");
+    if (identity.trayId?.trim()) throw new Error("Skia windows do not project tray targets");
+    if (identity.startClosed !== undefined && typeof identity.startClosed !== "boolean")
+      throw new Error("Invalid Skia window start-closed state");
+    if (identity.userClosed !== undefined && typeof identity.userClosed !== "boolean")
+      throw new Error("Invalid Skia window user-closed state");
+    if (identity.startClosed === true)
+      throw new Error("Skia window start-closed state belongs to semantic window policy");
+    if (identity.userClosed === true)
+      throw new Error("Skia window user-closed state belongs to semantic window policy");
+    if (
+      identity.instanceKey !== undefined &&
+      identity.instanceKey !== null &&
+      typeof identity.instanceKey !== "string" &&
+      (typeof identity.instanceKey !== "number" || !Number.isFinite(identity.instanceKey))
+    )
+      throw new Error("Invalid Skia window instance key");
+    const normalized = Object.freeze({
+      app: identity.app,
+      instanceKey: identity.instanceKey ?? null,
     });
+    if (tree.identity !== null) {
+      if (
+        tree.identity.app === normalized.app &&
+        tree.identity.instanceKey === normalized.instanceKey
+      )
+        return;
+      throw new Error("Skia window identity is already configured");
+    }
+    tree.identity = normalized;
   }
 
   #frame(tree: SkiaTree, command: WindowFrameCommand): WindowFrameCommandResult {
     const root = tree.scene.rootId;
     switch (command.type) {
+      case "configure":
+        this.#configure(tree, command.identity);
+        return { type: "none" };
       case "set-geometry":
         this.#geometry(tree, command.geometry);
         return { type: "none" };
@@ -1430,7 +1512,7 @@ export class SkiaWidgetRenderer
                 : tree.authoredTop,
             width: authored(layout.width),
             height: authored(layout.height),
-            zIndex: null,
+            zIndex: tree.authoredZIndex,
           },
         };
       }

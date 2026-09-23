@@ -370,8 +370,8 @@ new PropertyGrid()
   modes (`modes:` / `setMode()`; `bindLayout` was removed by #1026).
 - **No menubar** (override, 2026-09-22 — Decisions log). The titlebar document
   menu is the IDE's only menu; every other command is a direct `ToolButton`
-  with an SVG icon and a tooltip. F6's menubars are the *user's form's*
-  menus (Menu Editor, run-time menubar), not the IDE's.
+  with an SVG icon and a tooltip. F6's menus are the *user's form's*
+  menus — and they are titlebar menus too, not menubars (F6 decisions).
 - Toolbox: pointer + one `ListRow` per registry entry. Click arms the create
   tool (sticky with a double-click, VB-style); `Escape` returns to pointer.
 - Code tab header: **Object** and **Procedure** `Select`s — the signature VB
@@ -617,8 +617,13 @@ decisions); **Immediate window** (print sink + REPL into
 the run VM), **Watches**, **Object Browser** (hoists Scribe's dictionary
 builder to `js/scripting/`); samples gallery.
 
-**F6 — Menus.** `menus[]` on the form; Menu Editor dialog; live design-time
-menubar; run-time menubar; `Name_Click`; `PopupMenu`.
+**F6 — Menus.** `menus[]` on the form (a flat list with `parent` ids, like
+controls); a Menu Editor panel (`Tree` + `PropertyGrid`); the form's menu is
+its **titlebar menu** — pc has no menubars (Eric, 2026-09-23) — drawn by the
+designer's `WindowFramePreview` as the title chevron and opened there, and
+by the run window's own titlebar; `Name_Click(event)` / a shared Handler /
+an `onClick` closure, each given an `Event` whose `sender` is the item;
+`popup(menu or list, x, y)`; shortcuts. See F6 decisions.
 
 **F7 — Projects.** `forms[]` + `modules[]` in the one document; Project
 Explorer panel; Add/Remove Form and Module; startup object (form or
@@ -1496,6 +1501,90 @@ resizable demo.
   History, one real two-peer join (controls and code both ways). Remote
   carets, per-peer code undo, the typing fix across peers and rejoin after
   a host restart are left to the PR preview deploy.
+
+### F6 decisions (2026-09-23, Wrench F6 Menus — the plan was silent or overridden)
+
+- **Titlebar menu, not a menubar** (Eric). pc apps put their commands in the
+  window's titlebar menu, and so do apps made with Wrench: a form with menu
+  items mounts its run window with `titleMenu: true` and
+  `installAuxiliaryTitleMenu` (document-window.ts), the same API Burst's peer
+  windows use. There is no menubar strip inside the form. The designer's
+  `WindowFramePreview` grew `titleMenu` (the chevron) and `onTitlePress`
+  (the title's bounds), so the designed form shows it has a menu the way the
+  real frame will; pressing its title opens a picture of the menu, and
+  picking an item opens its Click handler, as double-clicking a control
+  does. Hidden and disabled items are there too, marked, because a pick
+  opens code rather than running it.
+- **No VB6 nostalgia** (Eric's principle). Replaced on purpose:
+  - VB6's Menu Editor dialog (a flat caption list indented with "…" and
+    ←→↑↓ buttons) → a **Menu Editor dock panel**: a `Tree` (drag to reorder
+    or into a submenu, F2 to retype) over a `PropertyGrid`, with Add Item,
+    Add Separator, Delete, Move Up/Down, Outdent/Indent and View Code
+    buttons. It edits live — every change is one named History step — so
+    there is no OK/Cancel; Undo is the cancel. A panel, not a modal dialog,
+    because a modal would block the IDE's own undo while it is open.
+    Reached from its toolbar button, View in the document menu, a
+    document-menu row, and the Outline's Menu branch.
+  - A separator is `separator: true`, not a `-` caption. Booleans are real
+    booleans (`checked`, `enabled`, `visible`).
+  - `Caption` → **`text`** (the M-phase modern shape; Eric, 2026-09-23).
+  - VB6's `PopupMenu` only popped a top-level menu that existed (usually
+    hidden) → **`this.popup(menu)`, `popup(menu, x, y)`** take any `Menu`
+    (its items) or a `List` of Menus, including items made in code with
+    `Menu.new(text)`. With no position it opens where the pointer last was
+    over the form. It returns at once; the pick runs as the next event (VB6
+    ran the Click before PopupMenu returned).
+  - Shared handlers: VB6 shared one handler through a menu control array
+    (`mnuRecent_Click(Index)`). Here a handler gets an **`Event`** whose
+    `sender` is the item, and several items share one through the
+    **Handler** property (a method name; blank = `<Name>_Click`). Items can
+    also take a closure: `Item.onClick {|event| … }` or
+    `Menu.new(text) {|event| … }`; a closure wins over the named handler.
+    `Event` is a small generic class (`sender`) meant to be the shape F11
+    and the M-phases extend — F11 had not published its own when this
+    landed, so reconcile the two when it does.
+  - Code-made items: `Menu.new(text)`, `item.add(child[, index])`,
+    `remove`, `clear`, `items` — the "recent files" case VB6 did with
+    control arrays and `Load mnuRecent(n)`.
+  - Shortcuts are text (`Ctrl+S`, `Ctrl+Shift+Z`, `Alt+X`, `F5`),
+    validated and normalized, instead of VB6's fixed list. Ctrl means Ctrl
+    or ⌘. A bare letter is refused (it would steal typing); a function key
+    may stand alone. A shortcut clicks an enabled, visible item in an
+    enabled, visible submenu of the focused form's titlebar menu, and the
+    key goes no further. The browser keeps a few chords for itself
+    (Ctrl+N/T/W), so the sample avoids them.
+  - VB6 fired a menu title's Click when it dropped down (programs used it to
+    refresh checks). An item with a submenu has no Click here: the menu is
+    built from live state each time it opens, so code sets checks and
+    enabled when its state changes.
+  - `&` access keys are not parsed in menu text: pc menus already jump by
+    first letter. `NegotiatePosition`, `WindowList`, `HelpContextID` stay
+    omitted.
+- **Names** are project-wide like controls'. A new item's name follows its
+  text — "Open" under File is `FileOpen` — until the user renames it; a
+  separator has no name and is no object in code. Renaming an item renames
+  its `_Click` handlers (the store's `followNames`), in a session too.
+- **The file and the shared document hold a flat list with `parent` ids**,
+  like controls: in the Y.Doc, one `Y.Map` per item (one key per field) and
+  a `menuOrder` array, so two peers editing different items — or one
+  reordering a submenu while the other checks an item elsewhere — both
+  stick. A parent that is gone, a separator or a cycle puts the item at the
+  top level (a peer deleted the submenu another peer added to). The host
+  keeps names unique across controls and menu items; the rename repair and
+  each form's undo scope cover the menu types. No version bump and no
+  migration (Wrench is new — no backwards compatibility); the samples carry
+  `menus` directly.
+- **Menu engine:** `MenuItem.shortcut` (dim right-aligned text) is the one
+  generic addition; checked (`current`), disabled, separators and submenus
+  already existed.
+- **Run time:** `run-menus.ts` holds every item's live state; the titlebar
+  menu and each popup are built from it when they open, so a property code
+  sets shows next time. A form's items go back to how the Menu Editor left
+  them when it unloads. A menu click always enters the VM
+  (`WrenchHost_.menuClick_`): a closure has no handler name the host could
+  check. While a modal form is up, another form's titlebar menu and
+  shortcuts are empty/ignored; a click inside the modal form goes through
+  its message loop.
 
 2026-09-22: MDI dropped entirely (Eric) — no `MDIForm`/`MDIChild`, no Tabbed/MDI IDE option, no Window menu; F14 removed. The unused `mdi-area-geom` leaf (#1014) is deleted.
 2026-09-23: F17 trimmed to what has a system API (Eric) — drag and drop (kernel drag events) + Filer file drops (kernel `file-drop`); Appearance, RightToLeft, help files, ScaleMode and `Link*` dropped.

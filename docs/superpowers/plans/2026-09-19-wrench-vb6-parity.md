@@ -85,7 +85,7 @@ built. Columns: **Ref** = state there (✔ works · ◐ partial · ✘ stub/miss
 | Context menu: Cut Copy Paste Delete · Bring/Send · View Code · Align to Grid · Properties | ◐ | F3 |
 | Double-click control → default event handler; form → `Load` | ✔ (uses first-declared event, emits no args) | F4 (registry names the default event; stub has its parameters) |
 | Typing with a control selected edits the sticky property (Caption) | ✔ | F2 — cheap and very VB |
-| Live menu bar on the design form | ✔ | F6 |
+| Live menu bar on the design form | ✔ | **F6** — the designed form's titlebar chevron (pc has no menubars); pressing its title shows the menu, a pick opens the item's handler |
 | Design render = real controls | ◐ (bitmap snapshots) | F1 (real widgets under a capture layer) |
 | Name validation: non-empty, unique, identifier | ✔ | F2 |
 
@@ -170,7 +170,7 @@ have a natural Yore meaning.
 | Image | ✘ | F3 | `Image`, `stretch` |
 | Shape (6 shapes × 8 fill styles) | ✔ | **F8** | `VectorCanvas` scene; rectangle/oval/rounded may use `Box` — landed F8 on `Canvas` scenes: 6 shapes, FillStyle Transparent/Solid only (the 6 hatch styles are a gap) |
 | Line | ✘ | F8 | `VectorCanvas` — landed F8 on `Canvas`: a rectangle + Direction (horizontal/vertical/two diagonals), not free X1/Y1/X2/Y2 |
-| Menu | ◐ (design only; never renders at run) | **F6** | see §9 |
+| Menu | ◐ (design only; never renders at run) | **F6** — the run window's titlebar menu | see §9 |
 | DriveListBox / DirListBox / FileListBox | ✘ | **F8** | VFS-backed: one `FileList` control (path, pattern) + `DirList`; drives = mounts — landed F8 (no DriveList: DirList's root row is `/`) |
 | CommonDialog | ✘ | F5 | non-visual: `showOpen/showSave` → `pickPath`, `showColor`, `showFont` |
 | Data | ✘ | **F16** | recordset over a VFS table source (CSV, Sheet document, JSON array, net-web kv): `DataSource`/`DataField` on bound controls, MoveFirst/Next/Previous/Last, AddNew/Update/Delete, `Reposition`/`Validate` events |
@@ -191,7 +191,7 @@ Click · DblClick · Change · Scroll · GotFocus · LostFocus · KeyDown(keyCod
 
 ### Methods
 
-SetFocus · Move(l,t,w,h) · ZOrder · Refresh · list AddItem(text[, index])/RemoveItem/Clear · Form Show([modal])/Hide/Close (multi-form, F7) · PictureBox drawing (F8) · PopupMenu (F6).
+SetFocus · Move(l,t,w,h) · ZOrder · Refresh · list AddItem(text[, index])/RemoveItem/Clear · Form Show([modal])/Hide/Close (multi-form, F7) · PictureBox drawing (F8) · `popup(menu or list, x, y)` (F6).
 
 ## 8. Run & debug
 
@@ -212,12 +212,20 @@ SetFocus · Move(l,t,w,h) · ZOrder · Refresh · list AddItem(text[, index])/Re
 ## 9. Menu Editor (F6)
 
 Reference has a working editor dialog but never renders menus at run time.
-Wrench: `menus[]` tree on the form (caption, name, checked, enabled, visible,
-shortcut, separator via `-`); Menu Editor dialog with the VB6 list + ←→↑↓
-indent/reorder, Next/Insert/Delete; live menubar on the design form (click an
-item → its `Click` handler); run time renders a `Toolbar` of `MenuButton`s;
-`Name_Click` events; `checked`/`enabled`/`visible` settable from code;
-`PopupMenu(menu)` via `openContextMenu`. `WindowList` dropped with MDI. `HelpContextID` dropped with the F17 trim. **Omitted:** `NegotiatePosition`.
+Wrench (see the app plan's F6 decisions — VB6 behaviour replaced on purpose):
+`menus[]` on the form as a flat list with `parent` ids (text, name, checked,
+enabled, visible, shortcut, handler, tag; `separator: true` instead of a `-`
+caption); a **Menu Editor panel** — `Tree` + `PropertyGrid`, every change one
+named History step — instead of VB6's indented caption list; the form's menu
+is its **titlebar menu** at design time (the frame preview's chevron; a pick
+opens the handler) and at run time (pc has no menubars); `Name_Click(event)`,
+a shared **Handler**, or an `onClick` closure, each given an `Event` whose
+`sender` is the item (instead of menu control arrays); `Menu.new(text)` +
+`add`/`remove`/`clear`/`items` for items made in code; `text`/`checked`/
+`enabled`/`visible`/`shortcut`/`tag` settable from code; `this.popup(menu or
+list[, x, y])` for any menu. `WindowList` dropped with MDI. `HelpContextID`
+dropped with the F17 trim. **Omitted:** `NegotiatePosition`, `&` access keys
+in menu text (pc menus jump by first letter).
 
 ## 10. Library surface for handlers
 

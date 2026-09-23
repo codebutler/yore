@@ -1,0 +1,57 @@
+js/apps/slide/slide-adapter.ts
+  s_11d38cf3d62dbf::t_0d5a3df09d2daa 366,405
+js/apps/sheet/index.ts
+  s_11d38cf3d62dbf::t_85751750a0a633 35
+js/apps/sheet/view.ts
+  s_11d38cf3d62dbf::t_85751750a0a633 140-141
+js/apps/page/index.ts
+  s_11d38cf3d62dbf::t_e7c2919495bbce 33,131-132
+js/apps/slide/view.test.ts
+  s_11d38cf3d62dbf::t_92ea4106ab0963 73
+js/apps/page/driver.ts
+  s_11d38cf3d62dbf::t_93b84ae0c606ad 415-417
+js/apps/page/view.ts
+  s_11d38cf3d62dbf::t_e7c2919495bbce 197-199,201
+js/apps/slide/slide-window.test.ts
+  s_11d38cf3d62dbf::t_2f0c1806f513dc 69-71,268-270
+js/apps/slide/index.ts
+  s_11d38cf3d62dbf::t_0d5a3df09d2daa 41,163-164
+js/apps/slide/slide-adapter.test.ts
+  s_11d38cf3d62dbf::t_0d5a3df09d2daa 375-380
+js/apps/buzz/buddy-list-view.test.ts
+  s_11d38cf3d62dbf::t_efe47b57b1b29e 112-114
+.claude/rules/gui-apps.md
+  s_11d38cf3d62dbf::t_12627cfe5b864c 138-174,904-905,1146-1149
+js/apps/buzz/buddy-list-view.ts
+  s_11d38cf3d62dbf::t_efe47b57b1b29e 402-403
+js/apps/slide/view.ts
+  s_11d38cf3d62dbf::t_0d5a3df09d2daa 177-179
+js/apps/toolbar-rule.test.ts
+  s_11d38cf3d62dbf::t_3854d16c6e9f11 1-115
+js/apps/slide/slide-window.ts
+  s_11d38cf3d62dbf::t_c9dde2e084c562 118-120,549-553,736-782,1152
+js/apps/tasks/view.ts
+  s_11d38cf3d62dbf::t_93736855d0fc68 27,182-184,186-195
+js/gui-app.ts
+  s_11d38cf3d62dbf::t_93736855d0fc68 58-60
+js/apps/buzz/index.ts
+  s_11d38cf3d62dbf::t_efe47b57b1b29e 13,275,287-291
+js/apps/tasks/index.ts
+  s_11d38cf3d62dbf::t_93736855d0fc68 28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "03b28379ed760e6f1754026bd85c2612107d91ef",
+  "prompts": {},
+  "sessions": {
+    "s_11d38cf3d62dbf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "898802ae-65c4-4bc6-b2e5-058295e84a52",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -238,15 +238,18 @@ const ARROWS: Readonly<Record<string, { dx: number; dy: number }>> = {
   ArrowDown: { dx: 0, dy: 1 },
 };
 
-/** Typing always wins: nothing here fires while a text field or a control
- *  that owns its own keys has the input — that is what keeps Delete, ⌘A and
- *  undo from reaching the designer while a property field is being edited. */
+/** Typing always wins: nothing here fires while a text field has the input —
+ *  that is what keeps Delete, ⌘A and undo from reaching the designer while a
+ *  property field is being edited. A control that owns only some keys (the
+ *  Properties grid's row navigation) still passes the project's undo and redo
+ *  through, as the toolkit keymap passes every chord; the rest wait. */
 export function wrenchKeyCommand(event: WrenchKey): WrenchKeyCommand | null {
-  if (event.inText || event.inLocalControl || event.alt) return null;
+  if (event.inText || event.alt) return null;
   const mod = event.ctrl || event.meta;
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
   if (mod && key === "z") return { type: event.shift ? "redo" : "undo" };
   if (mod && key === "y") return { type: "redo" };
+  if (event.inLocalControl) return null;
   if (mod && key === "a" && !event.shift) return { type: "select-all" };
   if (mod && !event.shift) {
     if (key === "c") return { type: "copy" };

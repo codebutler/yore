@@ -325,12 +325,18 @@ export class Tree extends Widget {
   #reorder: ((move: TreeReorder) => boolean) | null = null;
   #dragId: string | null = null;
   #dragIds: readonly string[] = [];
+  /** A multi-select drag that started on an unselected row selects that row
+   *  once the pointer really moves (not on press: a Ctrl-click must still
+   *  toggle). */
+  #dragSelects = false;
   #rows = new Map<string, TreeRow>();
   #visibleRows: TreeRow[] = [];
   #selectCallbacks: Array<(id: string, kind: "branch" | "leaf") => void> = [];
   #toggleCallbacks: Array<(id: string, expanded: boolean) => void> = [];
   #contextCallbacks: Array<(detail: TreeContext) => void> = [];
-  #moveCallbacks: Array<(sourceId: string, targetId: string | null) => void> = [];
+  #moveCallbacks: Array<
+    (sourceId: string, targetId: string | null, ids: readonly string[]) => void
+  > = [];
   #keyCallbacks: Array<(key: string, preventDefault: () => void) => void> = [];
   #renameCallbacks: Array<(id: string, name: string) => void> = [];
   #rowToggleCallbacks: Array<(id: string, toggle: string, on: boolean) => void> = [];
@@ -412,7 +418,10 @@ export class Tree extends Widget {
    *  Shift adds it); Shift+arrows/Home/End/PageUp/PageDown extend the range,
    *  Ctrl/Cmd+arrows move the focus row alone, Space toggles it. `onSelect`
    *  is not reported, and Enter is left to `onKeys` and the window. A
-   *  sortable drag of a selected row moves its selected siblings with it. */
+   *  sortable drag of a selected row moves its selected siblings with it; a
+   *  `dnd()` drop onto a branch moves every selected row (see `onMove`).
+   *  Dragging a row that is not selected selects it first, and it moves
+   *  alone. */
   multiSelect(): this {
     this.#multi = true;
     // The focus row carries the ring; the tree's own would double it.
@@ -492,7 +501,15 @@ export class Tree extends Widget {
     return this;
   }
 
-  onMove(callback: (sourceId: string, targetId: string | null) => void): this {
+  /** A `dnd()` drop INTO a branch (`targetId`; null = the tree's top level).
+   *  `sourceId` is the row the drag started on; `ids` is everything that
+   *  moves, in tree order — `[sourceId]`, unless a `multiSelect()` tree
+   *  dragged a selected row, when it is every selected row except those
+   *  inside another selected row (they travel with their parent). One drop
+   *  is one call. */
+  onMove(
+    callback: (sourceId: string, targetId: string | null, ids: readonly string[]) => void,
+  ): this {
     this.#moveCallbacks.push(callback);
     return this;
   }
@@ -695,11 +712,11 @@ export class Tree extends Widget {
 
   /** Report a proposal and move the focus/anchor. The rows repaint when the
    *  app answers through `values()`. */
-  #propose(values: readonly string[], focus: string, anchor: string): void {
+  #propose(values: readonly string[], focus: string, anchor: string, reveal = true): void {
     this.#selected = focus;
     this.#anchor = anchor;
     this.#paintRing();
-    this.#reveal(focus);
+    if (reveal) this.#reveal(focus);
     this.#proposed = values;
     dbg("propose", values.join(","), "focus", focus);
     const selection: TreeSelection = { values, focus, anchor };
@@ -886,26 +903,31 @@ export class Tree extends Widget {
     if (!this.#dndEnabled) return;
     if (event.phase === "start") {
       this.#dragId = id;
+      this.#dragIds = this.#dragSelection(id);
+      this.#dragSelects = this.#multi && !this.#valueSet.has(id);
       this.#showDrop(undefined);
       return { type: "prevent-default" };
     }
     if (this.#dragId !== id) return;
     if (event.phase === "cancel") {
       this.#dragId = null;
+      this.#dragSelects = false;
       this.#showDrop(undefined);
       return { type: "prevent-default" };
     }
     if (Math.hypot(event.deltaX, event.deltaY) < 4) return { type: "prevent-default" };
+    this.#selectDragged(id);
     const target = this.#dropTargetAt(event.clientX, event.clientY);
     if (event.phase === "move") {
       this.#showDrop(target);
       return { type: "prevent-default" };
     }
     const source = this.#dragId;
+    const ids = this.#dragIds;
     this.#dragId = null;
     this.#showDrop(undefined);
     if (target !== undefined) {
-      for (const callback of this.#moveCallbacks) callback(source, target);
+      for (const callback of this.#moveCallbacks) callback(source, target, ids);
     }
     return { type: "consume" };
   }
@@ -915,16 +937,19 @@ export class Tree extends Widget {
     if (event.phase === "start") {
       this.#dragId = id;
       this.#dragIds = this.#dragBlock(id);
+      this.#dragSelects = this.#multi && !this.#valueSet.has(id);
       this.#showInsertion(null);
       return { type: "prevent-default" };
     }
     if (this.#dragId !== id) return;
     if (event.phase === "cancel") {
       this.#dragId = null;
+      this.#dragSelects = false;
       this.#showInsertion(null);
       return { type: "prevent-default" };
     }
     if (Math.hypot(event.deltaX, event.deltaY) < 4) return { type: "prevent-default" };
+    this.#selectDragged(id);
     const insertion = this.#insertionAt(id, this.#dragIds, event.clientX, event.clientY);
     if (event.phase === "move") {
       this.#showInsertion(insertion);
@@ -944,7 +969,32 @@ export class Tree extends Widget {
     return { type: "consume" };
   }
 
-  /** What a drag from `id` moves: the row alone, or — when it is part of a
+  /** What a `dnd()` drag from `id` moves: the row alone, or — when it is part
+   *  of a multi-selection — every selected row in tree order, less those
+   *  inside another selected row (the parent carries them). */
+  #dragSelection(id: string): readonly string[] {
+    if (!this.#multi || !this.#valueSet.has(id)) return [id];
+    const ids: string[] = [];
+    const walk = (nodes: readonly TreeNode[]) => {
+      for (const node of nodes) {
+        if (this.#valueSet.has(node.id)) ids.push(node.id);
+        else if (node.children) walk(node.children);
+      }
+    };
+    walk(this.#nodes);
+    return ids;
+  }
+
+  /** The convention every file manager follows: dragging a row that is not
+   *  part of the selection selects it (alone) as the drag gets going. */
+  #selectDragged(id: string): void {
+    if (!this.#dragSelects) return;
+    this.#dragSelects = false;
+    // The row is under the pointer: no scroll mid-drag.
+    this.#propose([id], id, id, false);
+  }
+
+  /** What a sortable drag from `id` moves: the row alone, or — when it is part of a
    *  multi-selection — the selected rows that share its parent, in tree
    *  order. Selected rows under other parents stay where they are. */
   #dragBlock(id: string): readonly string[] {
@@ -1013,7 +1063,7 @@ export class Tree extends Widget {
       if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) continue;
       const node = this.#find(row.nodeId);
       if (!node?.children) return undefined;
-      if (this.#dragId && this.#isWithin(node.id, this.#dragId)) return undefined;
+      if (this.#dragIds.some((dragged) => this.#isWithin(node.id, dragged))) return undefined;
       return node.id;
     }
     return null;

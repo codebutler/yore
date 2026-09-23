@@ -450,7 +450,13 @@ unwound into stores — the audit that closed it is the reference for what
   focus row carries the dashed ring (not the tree), selected rows the
   `.selected` wash, the tree `aria-multiselectable`. A sortable drag of a
   selected row moves its selected SIBLINGS as one block (`ids`, tree order);
-  selected rows under other parents stay put. `localStorage
+  selected rows under other parents stay put. A `dnd()` drop onto a branch
+  moves EVERY selected row: `onMove(sourceId, targetId, ids)` fires once
+  with `ids` in tree order, less rows inside another selected row (they
+  travel with it); a single-select tree's `ids` is `[sourceId]`. Dragging a
+  row that is not selected proposes it as the selection once the pointer
+  passes the drag threshold (a Ctrl-click still toggles) and it moves
+  alone — both drag kinds. `localStorage
   ["yore.tree.selectDebug"]="1"` traces a selection from the values through
   the rows to the renderer's `aria-selected` write. Driving `nodes()`/
   `value()`/`values()` from an app `effect` is fine: rows build under their

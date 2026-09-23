@@ -810,6 +810,12 @@ export class Widget extends WidgetNode {
     return this.layout({ containLayout: true });
   }
 
+  /** When this widget is printed as part of a larger subtree, start it on a
+   *  new page. Fragmentation only — nothing changes on screen. */
+  pageBreakBefore(on = true): this {
+    return this.layout({ pageBreakBefore: on });
+  }
+
   resize(value: "none" | "horizontal" | "vertical" | "both"): this {
     return this.layout({ resize: value });
   }

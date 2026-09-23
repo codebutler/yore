@@ -144,6 +144,23 @@ void TestCodecsAndLayout() {
   EXPECT(phase2::DecodeRetireValue(encoded, &decodedRetire) ==
          phase2::CodecError::None);
   EXPECT(decodedRetire.lastAcceptedFrameSequence == 11);
+
+  phase2::FixtureControlValue fixture{
+      7, phase2::FixtureControlAction::BeginLiveIdle};
+  encoded = phase2::EncodeFixtureControl(fixture, &error);
+  EXPECT(error == phase2::CodecError::None && encoded.size() == 16);
+  phase2::FixtureControlValue decodedFixture;
+  EXPECT(phase2::DecodeFixtureControl(encoded, &decodedFixture) ==
+         phase2::CodecError::None);
+  EXPECT(decodedFixture.surfaceGeneration == 7);
+  EXPECT(decodedFixture.action == phase2::FixtureControlAction::BeginLiveIdle);
+  yore::native::transport::StoreU32(encoded, 8, 2);
+  EXPECT(phase2::DecodeFixtureControl(encoded, &decodedFixture) ==
+         phase2::CodecError::None);
+  EXPECT(decodedFixture.action == phase2::FixtureControlAction::Invalidate);
+  yore::native::transport::StoreU32(encoded, 12, 1);
+  EXPECT(phase2::DecodeFixtureControl(encoded, &decodedFixture) ==
+         phase2::CodecError::InvalidValue);
 }
 
 void TestPublicationHeader() {
@@ -329,6 +346,12 @@ void TestConsumerAndRetirementLifetime() {
 
 void TestPendingCancellationAndTeardown() {
   phase2::HelperSurfaceState helper;
+  EXPECT(helper.Offer(8) == phase2::StateError::None);
+  EXPECT(helper.RejectOffer(8) == phase2::StateError::None);
+  EXPECT(helper.mappedGenerations() == 0);
+  EXPECT(helper.Offer(8) == phase2::StateError::NonmonotonicGeneration);
+  EXPECT(helper.Offer(9) == phase2::StateError::None);
+  EXPECT(helper.RejectOffer(9) == phase2::StateError::None);
   EXPECT(helper.Offer(10) == phase2::StateError::None);
   EXPECT(helper.AcceptOffer(10) == phase2::StateError::None);
   EXPECT(helper.RequestRetire(10, phase2::RetireReason::PendingCancelled) ==

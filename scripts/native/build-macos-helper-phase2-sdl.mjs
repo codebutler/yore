@@ -97,6 +97,11 @@ const rpaths = run(["/usr/bin/otool", "-l", helper]);
 assert.match(rpaths, /@executable_path\/\.\.\/Frameworks/);
 const buildVersion = run(["/usr/bin/vtool", "-show-build", helper]);
 assert.match(buildVersion, /minos 14\.0/);
+const calcFrameQueueResult = JSON.parse(
+  run(["/opt/homebrew/bin/bun", "scripts/native/test-calc-frame-queue.mjs"]),
+);
+assert.equal(calcFrameQueueResult.classification, "calc-frame-queue-pass");
+assert.equal(calcFrameQueueResult.assertions, 36);
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const sourceFiles = [
@@ -113,6 +118,7 @@ const sourceFiles = [
   "phase2-pattern-addon.h",
   "phase2-pattern-addon.cc",
   "phase2-pattern-helper.h",
+  "phase2-surface-session.h",
   "phase2-pattern-helper.cc",
   "phase2-presentation.h",
   "phase2-presentation.cc",
@@ -127,7 +133,7 @@ for (const name of sourceFiles) sourceHashes[name] = sha256(await readFile(resol
 const evidence = {
   schema: 1,
   classification: "partial-m1-helper-phase2-sdl-build",
-  scope: "private-sdl3-window-surface-pattern-adapter",
+  scope: "private-sdl3-window-surface-bgra-session-host",
   outputs: {
     helper: { path: helper, sha256: sha256(await readFile(helper)) },
     addon: phase1Build.outputs.addon,
@@ -140,6 +146,15 @@ const evidence = {
   command,
   buildVersion,
   sources: sourceHashes,
+  calcFrameQueue: {
+    result: calcFrameQueueResult,
+    sources: {
+      implementation: sha256(
+        await readFile(resolve(repository, "scripts/native/calc-frame-queue.mjs")),
+      ),
+      test: sha256(await readFile(resolve(repository, "scripts/native/test-calc-frame-queue.mjs"))),
+    },
+  },
   preserved: {
     phase1ProtocolAssertions: phase1Build.protocolResult.assertions,
     transportCoreAssertions: phase1Build.transportCoreResult.assertions,
@@ -148,7 +163,7 @@ const evidence = {
     ),
   },
   exclusions: [
-    "No CanvasKit or production Calculator hookup.",
+    "CanvasKit and the Calculator child are bundled by the separate package script, not linked into this helper.",
     "No input, live-drag, IME, accessibility, media, or public GUI API.",
     "No signing, notarization, release updater, or clean-machine claim.",
   ],

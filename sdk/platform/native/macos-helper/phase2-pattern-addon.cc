@@ -9,6 +9,8 @@
 #include <array>
 #include <bit>
 #include <cerrno>
+#include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -37,6 +39,8 @@ constexpr uint16_t kShutdownRequest = 4;
 constexpr uint16_t kShutdownAck = 5;
 constexpr size_t kCommitQueueCapacity = 8;
 constexpr size_t kLifecycleQueueCapacity = 8;
+
+using Clock = std::chrono::steady_clock;
 
 enum class CommitFaultMode {
   None,
@@ -72,6 +76,9 @@ struct PatternTransportState {
   uint64_t lastInboundSequence = 0;
   uint64_t helperPid = 0;
   uint64_t highestSurfaceGeneration = 0;
+  uint64_t fixtureIdleGeneration = 0;
+  bool fixtureIdleBegun = false;
+  bool fixtureInvalidationDelivered = false;
   uint64_t mappedBytes = 0;
   std::array<uint8_t, 16> nonce{};
   wire::ExactSocketReader reader{wire::Phase2PatternPolicy()};
@@ -141,6 +148,58 @@ bool ReadBigInt(napi_env env, napi_value value, uint64_t *result) {
   return napi_get_value_bigint_uint64(env, value, result, &lossless) ==
              napi_ok &&
          lossless;
+}
+
+bool ReadUint32(napi_env env, napi_value value, uint32_t *result) {
+  napi_valuetype type = napi_undefined;
+  double number = 0;
+  if (!result || napi_typeof(env, value, &type) != napi_ok ||
+      type != napi_number || napi_get_value_double(env, value, &number) !=
+                                 napi_ok ||
+      !std::isfinite(number) || std::floor(number) != number || number < 0 ||
+      number > UINT32_MAX)
+    return false;
+  *result = static_cast<uint32_t>(number);
+  return true;
+}
+
+bool ReadExclusiveUint8Array(napi_env env, napi_value value,
+                             const uint8_t **data, size_t *length) {
+  bool typed = false;
+  if (!data || !length || napi_is_typedarray(env, value, &typed) != napi_ok ||
+      !typed)
+    return false;
+  napi_typedarray_type elementType = napi_int8_array;
+  size_t elementCount = 0;
+  void *typedData = nullptr;
+  napi_value backing;
+  size_t byteOffset = 0;
+  if (napi_get_typedarray_info(env, value, &elementType, &elementCount,
+                               &typedData, &backing, &byteOffset) != napi_ok ||
+      elementType != napi_uint8_array || elementCount == 0)
+    return false;
+  // SharedArrayBuffer is intentionally rejected: N-API does not classify it
+  // as an ArrayBuffer, and another JS thread could otherwise mutate the bytes
+  // while the native synchronous copy is in progress.
+  bool arrayBuffer = false;
+  bool detached = false;
+  void *backingData = nullptr;
+  size_t backingLength = 0;
+  if (napi_is_arraybuffer(env, backing, &arrayBuffer) != napi_ok ||
+      !arrayBuffer ||
+      napi_is_detached_arraybuffer(env, backing, &detached) != napi_ok ||
+      detached || napi_get_arraybuffer_info(env, backing, &backingData,
+                                             &backingLength) != napi_ok ||
+      byteOffset > backingLength || elementCount > backingLength - byteOffset)
+    return false;
+  if (!backingData)
+    return false;
+  const auto *expected = static_cast<const uint8_t *>(backingData) + byteOffset;
+  if (typedData != expected)
+    return false;
+  *data = expected;
+  *length = elementCount;
+  return true;
 }
 
 PatternTransportState *Unwrap(napi_env env, napi_callback_info info,
@@ -505,6 +564,36 @@ bool HandleEnvelope(napi_env env, PatternTransportState *state,
            SetNumber(env, event, "disposition",
                      static_cast<uint16_t>(release.disposition));
   }
+  if (header.kind == static_cast<uint16_t>(MessageKind::FixtureControl)) {
+    FixtureControlValue control;
+    CodecError decoded =
+        DecodeFixtureControl(inbound.envelope.payload, &control);
+    auto found = state->pools.find(control.surfaceGeneration);
+    if (decoded != CodecError::None || found == state->pools.end() ||
+        !found->second->accepted)
+      return Poison(env, state, "ERR_NATIVE_PATTERN_STATE",
+                    decoded == CodecError::None
+                        ? "Fixture control for unavailable surface"
+                        : CodecErrorName(decoded)) != nullptr;
+    const char *eventType = nullptr;
+    if (control.action == FixtureControlAction::BeginLiveIdle &&
+        !state->fixtureIdleBegun) {
+      state->fixtureIdleBegun = true;
+      state->fixtureIdleGeneration = control.surfaceGeneration;
+      eventType = "fixture-idle-begin";
+    } else if (control.action == FixtureControlAction::Invalidate &&
+               state->fixtureIdleBegun &&
+               !state->fixtureInvalidationDelivered &&
+               state->fixtureIdleGeneration == control.surfaceGeneration) {
+      state->fixtureInvalidationDelivered = true;
+      eventType = "fixture-invalidate";
+    } else {
+      return Poison(env, state, "ERR_NATIVE_PATTERN_STATE",
+                    "Invalid fixture control ordering") != nullptr;
+    }
+    return AppendEvent(env, events, eventIndex, eventType, &event) &&
+           SetBigInt(env, event, "generation", control.surfaceGeneration);
+  }
   if (header.kind == static_cast<uint16_t>(MessageKind::RetireRequest)) {
     RetireRequestValue request;
     CodecError decoded =
@@ -716,22 +805,89 @@ napi_value AcceptSurface(napi_env env, napi_callback_info info) {
   return result;
 }
 
-napi_value CommitPattern(napi_env env, napi_callback_info info) {
-  napi_value arguments[2];
+napi_value RejectSurface(napi_env env, napi_callback_info info) {
+  napi_value argument;
   size_t count = 0;
-  PatternTransportState *state = Unwrap(env, info, 2, arguments, &count);
+  PatternTransportState *state = Unwrap(env, info, 1, &argument, &count);
+  if (!state)
+    return nullptr;
+  uint64_t generation = 0;
+  auto found = state->pools.end();
+  if (count != 1 || !ReadBigInt(env, argument, &generation) ||
+      (found = state->pools.find(generation)) == state->pools.end() ||
+      found->second->accepted) {
+    Throw(env, "ERR_NATIVE_PATTERN_ARGUMENT", "Invalid surface rejection");
+    return nullptr;
+  }
+  CodecError codec = CodecError::None;
+  std::vector<uint8_t> payload;
+  try {
+    payload = EncodeSurfaceReject(
+        {generation, SurfaceRejectReason::CapacityExceeded}, &codec);
+  } catch (const std::bad_alloc &) {
+    codec = CodecError::CapacityExceeded;
+  }
+  if (codec != CodecError::None)
+    return Poison(env, state, "ERR_NATIVE_PATTERN_CODEC",
+                  CodecErrorName(codec));
+  napi_value result;
+  if (!Check(env, napi_create_object(env, &result),
+             "Could not allocate rejection result"))
+    return nullptr;
+  wire::Error queued = TryEnqueue(
+      state, static_cast<uint16_t>(MessageKind::SurfaceReject), payload);
+  if (queued == wire::Error::QueueLimit) {
+    if (!SetBool(env, result, "rejected", false) ||
+        !SetString(env, result, "reason", "backpressured"))
+      return nullptr;
+    return result;
+  }
+  if (queued != wire::Error::None)
+    return Poison(env, state, "ERR_NATIVE_PATTERN_PROTOCOL",
+                  wire::ErrorName(queued));
+  state->mappedBytes -= found->second->pool.mappedBytes();
+  state->pools.erase(found);
+  if (!FlushOrPoison(env, state))
+    return nullptr;
+  if (!SetBool(env, result, "rejected", true)) {
+    CloseState(state);
+    return nullptr;
+  }
+  return result;
+}
+
+napi_value CommitBgraFrame(napi_env env, napi_callback_info info) {
+  napi_value arguments[6];
+  size_t count = 0;
+  PatternTransportState *state = Unwrap(env, info, 6, arguments, &count);
   if (!state)
     return nullptr;
   uint64_t generation = 0;
   uint64_t sequence = 0;
-  if (count != 2 || !ReadBigInt(env, arguments[0], &generation) ||
-      !ReadBigInt(env, arguments[1], &sequence) || sequence == 0) {
-    Throw(env, "ERR_NATIVE_PATTERN_ARGUMENT", "Invalid pattern commit");
+  uint32_t width = 0;
+  uint32_t height = 0;
+  uint32_t rowBytes = 0;
+  if (count != 6 || !ReadBigInt(env, arguments[0], &generation) ||
+      !ReadBigInt(env, arguments[1], &sequence) || sequence == 0 ||
+      !ReadUint32(env, arguments[3], &width) || width == 0 ||
+      !ReadUint32(env, arguments[4], &height) || height == 0 ||
+      !ReadUint32(env, arguments[5], &rowBytes)) {
+    Throw(env, "ERR_NATIVE_PATTERN_ARGUMENT", "Invalid BGRA frame commit");
     return nullptr;
   }
   auto found = state->pools.find(generation);
   if (found == state->pools.end() || !found->second->accepted) {
     Throw(env, "ERR_NATIVE_PATTERN_STATE", "Surface is not accepted");
+    return nullptr;
+  }
+  const SlotLayout &layout = found->second->pool.offer().layout;
+  const uint64_t activeRowBytes = static_cast<uint64_t>(width) * 4;
+  const uint64_t expectedBytes = static_cast<uint64_t>(rowBytes) * height;
+  if (width != layout.width || height != layout.height ||
+      rowBytes != layout.rowBytes || activeRowBytes > rowBytes ||
+      expectedBytes != layout.pixelBytes || expectedBytes > SIZE_MAX) {
+    Throw(env, "ERR_NATIVE_PATTERN_ARGUMENT",
+          "BGRA frame layout does not match the accepted surface");
     return nullptr;
   }
   if (state->commitFault == CommitFaultMode::ResultAllocationBeforeLease &&
@@ -745,6 +901,17 @@ napi_value CommitPattern(napi_env env, napi_callback_info info) {
   if (!Check(env, napi_create_object(env, &result),
              "Could not allocate commit result"))
     return nullptr;
+  const uint8_t *frameData = nullptr;
+  size_t frameLength = 0;
+  if (!ReadExclusiveUint8Array(env, arguments[2], &frameData, &frameLength) ||
+      frameLength != static_cast<size_t>(expectedBytes)) {
+    Throw(env, "ERR_NATIVE_PATTERN_ARGUMENT",
+          "BGRA frame must be an exclusive, attached Uint8Array of the exact "
+          "surface byte length");
+    return nullptr;
+  }
+  // From this point until CopyBgraAndPublish returns, no N-API operation is
+  // permitted: frameData is a borrowed pointer into the validated ArrayBuffer.
   std::optional<CopyLease> lease = found->second->producer.BeginCopy();
   if (!lease) {
     if (!SetBool(env, result, "accepted", false) ||
@@ -753,12 +920,23 @@ napi_value CommitPattern(napi_env env, napi_callback_info info) {
     return result;
   }
   uint64_t checksum = 0;
-  CodecError copied = found->second->pool.CopyPatternAndPublish(
-      lease->slot, sequence, &checksum);
+  const auto copyStarted = Clock::now();
+  CodecError copied = found->second->pool.CopyBgraAndPublish(
+      lease->slot, sequence, std::span<const uint8_t>(frameData, frameLength),
+      width, height, rowBytes, &checksum);
+  const uint64_t copyNanoseconds = static_cast<uint64_t>(
+      std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() -
+                                                           copyStarted)
+          .count());
   if (copied != CodecError::None) {
-    found->second->producer.AbortCopy(*lease);
-    return Poison(env, state, "ERR_NATIVE_PATTERN_PUBLICATION",
-                  CodecErrorName(copied));
+    if (found->second->producer.AbortCopy(*lease) != StateError::None)
+      return Poison(env, state, "ERR_NATIVE_PATTERN_STATE",
+                    "Could not abort rejected BGRA copy lease");
+    Throw(env, "ERR_NATIVE_PATTERN_ARGUMENT",
+          copied == CodecError::InvalidValue
+              ? "BGRA pixels must be opaque and match the accepted surface"
+              : CodecErrorName(copied));
+    return nullptr;
   }
   bool accepted = false;
   StateError published = found->second->producer.Publish(
@@ -790,7 +968,8 @@ napi_value CommitPattern(napi_env env, napi_callback_info info) {
   }
   if (!SetBool(env, result, "accepted", true) ||
       !SetNumber(env, result, "slot", lease->slot) ||
-      !SetBigInt(env, result, "checksum", checksum)) {
+      !SetBigInt(env, result, "checksum", checksum) ||
+      !SetBigInt(env, result, "copyNanoseconds", copyNanoseconds)) {
     // Publication has already been accepted. A response-construction failure
     // poisons the session so JavaScript cannot retry an ambiguously owned
     // frame and create a duplicate commit.
@@ -950,7 +1129,9 @@ napi_value OpenPatternTransport(napi_env env, napi_callback_info,
        napi_default, nullptr},
       {"acceptSurface", nullptr, AcceptSurface, nullptr, nullptr, nullptr,
        napi_default, nullptr},
-      {"commitPattern", nullptr, CommitPattern, nullptr, nullptr, nullptr,
+      {"rejectSurface", nullptr, RejectSurface, nullptr, nullptr, nullptr,
+       napi_default, nullptr},
+      {"commitBgraFrame", nullptr, CommitBgraFrame, nullptr, nullptr, nullptr,
        napi_default, nullptr},
       {"sendShutdownAck", nullptr, SendShutdownAck, nullptr, nullptr, nullptr,
        napi_default, nullptr},

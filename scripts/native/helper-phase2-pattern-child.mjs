@@ -48,6 +48,9 @@ let peakMappedGenerations = 0;
 let commitFaultObserved = false;
 let postFaultDisposed = false;
 let commitFaultCode = null;
+let validationRejects = 0;
+let nonzeroByteOffsetFrames = 0;
+let maximumCopyNanoseconds = 0n;
 
 async function writeEvidence(classification, extra = {}) {
   let rawStatus = null;
@@ -79,6 +82,9 @@ async function writeEvidence(classification, extra = {}) {
     commitFaultObserved,
     commitFaultCode,
     postFaultDisposed,
+    validationRejects,
+    nonzeroByteOffsetFrames,
+    maximumCopyNanoseconds: maximumCopyNanoseconds.toString(),
     finalStatus: status,
     checksums,
     ...extra,
@@ -89,13 +95,134 @@ async function writeEvidence(classification, extra = {}) {
   await rename(temporary, options.evidence);
 }
 
+function makePatternFrame(surface, sequence) {
+  const byteLength = surface.rowBytes * surface.height;
+  assert.ok(Number.isSafeInteger(byteLength) && byteLength > 0, "checked pattern byte length");
+  const backing = new ArrayBuffer(byteLength + 32);
+  const pixels = new Uint8Array(backing, 16, byteLength);
+  const generationByte = Number(surface.generation & 0xffn);
+  const sequenceByte = Number(sequence & 0xffn);
+  for (let y = 0; y < surface.height; y++) {
+    const rowOffset = y * surface.rowBytes;
+    for (let x = 0; x < surface.width; x++) {
+      const pixelOffset = rowOffset + x * 4;
+      for (let channel = 0; channel < 3; channel++) {
+        pixels[pixelOffset + channel] =
+          (generationByte * 17 + sequenceByte * 29 + y * 7 + x * 11 + channel * 53) & 0xff;
+      }
+      pixels[pixelOffset + 3] = 0xff;
+    }
+  }
+  return pixels;
+}
+
+function commitFrame(surface, sequence, pixels) {
+  assert.equal(pixels.byteOffset, 16, "fixture exercises a nonzero Uint8Array byte offset");
+  const committed = transport.commitBgraFrame(
+    surface.generation,
+    sequence,
+    pixels,
+    surface.width,
+    surface.height,
+    surface.rowBytes,
+  );
+  if (committed.accepted) {
+    nonzeroByteOffsetFrames++;
+    maximumCopyNanoseconds =
+      committed.copyNanoseconds > maximumCopyNanoseconds
+        ? committed.copyNanoseconds
+        : maximumCopyNanoseconds;
+  }
+  return committed;
+}
+
+function verifyCommitArguments(surface) {
+  const exactLength = surface.rowBytes * surface.height;
+  const reject = (operation) => {
+    assert.throws(
+      operation,
+      (error) => error?.code === "ERR_NATIVE_PATTERN_ARGUMENT",
+      "invalid BGRA storage or layout must be rejected",
+    );
+    validationRejects++;
+    const status = transport.status();
+    assert.equal(status.pendingCommits, 0);
+    assert.equal(status.queuedFrames, 0);
+  };
+  reject(() =>
+    transport.commitBgraFrame(
+      surface.generation,
+      1n,
+      new Int8Array(exactLength),
+      surface.width,
+      surface.height,
+      surface.rowBytes,
+    ),
+  );
+  reject(() =>
+    transport.commitBgraFrame(
+      surface.generation,
+      1n,
+      new Uint8Array(0),
+      surface.width,
+      surface.height,
+      surface.rowBytes,
+    ),
+  );
+  reject(() =>
+    transport.commitBgraFrame(
+      surface.generation,
+      1n,
+      new Uint8Array(new SharedArrayBuffer(exactLength)),
+      surface.width,
+      surface.height,
+      surface.rowBytes,
+    ),
+  );
+  reject(() =>
+    transport.commitBgraFrame(
+      surface.generation,
+      1n,
+      new Uint8Array(exactLength - 1),
+      surface.width,
+      surface.height,
+      surface.rowBytes,
+    ),
+  );
+  const detachedBacking = new ArrayBuffer(exactLength);
+  const detached = new Uint8Array(detachedBacking);
+  structuredClone(detachedBacking, { transfer: [detachedBacking] });
+  assert.equal(detached.byteLength, 0);
+  reject(() =>
+    transport.commitBgraFrame(
+      surface.generation,
+      1n,
+      detached,
+      surface.width,
+      surface.height,
+      surface.rowBytes,
+    ),
+  );
+  reject(() =>
+    transport.commitBgraFrame(
+      surface.generation,
+      1n,
+      new Uint8Array(exactLength),
+      surface.width + 0.5,
+      surface.height,
+      surface.rowBytes,
+    ),
+  );
+}
+
 function submitInitialFrames(generation) {
   const surface = surfaces.get(generation);
   assert.ok(surface);
   for (let sequence = 1n; sequence <= 3n; sequence++) {
+    const pixels = makePatternFrame(surface, sequence);
     let committed;
     try {
-      committed = transport.commitPattern(generation, sequence);
+      committed = commitFrame(surface, sequence, pixels);
     } catch (error) {
       if (commitFault === "result-allocation-once" && !commitFaultObserved && sequence === 1n) {
         commitFaultObserved = true;
@@ -104,7 +231,7 @@ function submitInitialFrames(generation) {
         const status = transport.status();
         assert.equal(status.pendingCommits, 0);
         assert.equal(status.queuedFrames, 0);
-        committed = transport.commitPattern(generation, sequence);
+        committed = commitFrame(surface, sequence, pixels);
       } else if (
         commitFault === "response-property-once" &&
         !commitFaultObserved &&
@@ -131,16 +258,17 @@ function submitInitialFrames(generation) {
     });
     acceptedFrames++;
   }
-  const blocked = transport.commitPattern(generation, 4n);
+  const retryPixels = makePatternFrame(surface, 4n);
+  const blocked = commitFrame(surface, 4n, retryPixels);
   assert.deepEqual(blocked, { accepted: false, reason: "backpressured" });
   backpressureAttempts++;
-  surface.retryPending = true;
+  surface.retry = { sequence: 4n, pixels: retryPixels };
   return true;
 }
 
 function retryFrame(surface) {
-  if (!surface.retryPending) return;
-  const committed = transport.commitPattern(surface.generation, 4n);
+  if (!surface.retry) return;
+  const committed = commitFrame(surface, surface.retry.sequence, surface.retry.pixels);
   if (!committed.accepted) return;
   checksums.push({
     generation: surface.generation.toString(),
@@ -149,7 +277,7 @@ function retryFrame(surface) {
   });
   acceptedFrames++;
   retryAccepted++;
-  surface.retryPending = false;
+  surface.retry = null;
 }
 
 try {
@@ -175,16 +303,19 @@ try {
         assert.equal(accepted.accepted, true);
         surfaces.set(event.generation, {
           generation: event.generation,
-          retryPending: false,
+          retry: null,
           retired: false,
           width: event.width,
           height: event.height,
+          rowBytes: event.rowBytes,
           scale: event.scale,
         });
         const status = transport.status();
         peakMappedBytes =
           status.mappedBytes > peakMappedBytes ? status.mappedBytes : peakMappedBytes;
         peakMappedGenerations = Math.max(peakMappedGenerations, status.mappedGenerations);
+        if (commitFault === "" && surfaces.size === 1)
+          verifyCommitArguments(surfaces.get(event.generation));
         if (!submitInitialFrames(event.generation)) {
           await writeEvidence("commit-response-fault", {
             cleanupMode: "transport-poisoned-after-accepted-publication",

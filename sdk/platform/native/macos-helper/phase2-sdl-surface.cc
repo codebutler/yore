@@ -478,6 +478,22 @@ struct PatternSdlSurface::Impl {
       QueueFatal("SDL installed-frame event queue overflow");
   }
 
+  bool RepaintCurrentAfterResize() {
+    if (!current)
+      return true;
+    SDL_Surface *destination = SDL_GetWindowSurface(window);
+    if (!destination || destination->w <= 0 || destination->h <= 0 ||
+        destination->pitch <= 0 ||
+        !SDL_StretchSurface(current->surface.value, nullptr, destination,
+                            nullptr, SDL_SCALEMODE_LINEAR) ||
+        !SDL_UpdateWindowSurface(window)) {
+      QueueFatal(std::string("SDL retained-frame resize repaint failed: ") +
+                 SDL_GetError());
+      return false;
+    }
+    return true;
+  }
+
   void Discard(uint64_t token) {
     auto found = pending.find(token);
     if (found == pending.end())
@@ -599,7 +615,7 @@ PatternSdlSurface::Create(std::shared_ptr<PatternPresentationBridge> bridge,
       !surface->impl_->VerifyLockRequiredCopy(error))
     return nullptr;
   surface->impl_->window = SDL_CreateWindow(
-      "Yore SDL Shared Surface Probe", 320, 200,
+      options.title.c_str(), 320, 200,
       SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
   if (!surface->impl_->window) {
     *error = std::string("Could not create SDL pattern window: ") +
@@ -631,8 +647,11 @@ void PatternSdlSurface::HandleEvent(const SDL_Event &event) {
   }
   if (event.type == SDL_EVENT_WINDOW_RESIZED ||
       event.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED ||
-      event.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED)
+      event.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED) {
+    if (!impl_->RepaintCurrentAfterResize())
+      return;
     impl_->PublishGeometry();
+  }
 }
 
 void PatternSdlSurface::Iterate() {

@@ -45,7 +45,6 @@ constexpr uint16_t kShutdownRequest = 4;
 constexpr uint16_t kShutdownAck = 5;
 constexpr uint64_t kFirstGeneration = 1;
 constexpr uint64_t kSecondGeneration = 2;
-constexpr uint64_t kExpectedFramesPerGeneration = 4;
 
 struct HelperPool {
   std::shared_ptr<PatternPool> pool;
@@ -154,14 +153,26 @@ const char *StopReasonName(PresentationStopReason reason) {
 
 } // namespace
 
-PatternResult RunPatternSupervisor(const PatternOptions &options,
-                                   const std::string &bunPath,
-                                   const std::string &scriptPath,
-                                   const std::string &addonPath) {
+BgraSurfaceSessionResult
+RunBgraSurfaceSession(const BgraSurfaceSessionOptions &options,
+                      const std::string &bunPath,
+                      const std::string &scriptPath,
+                      const std::string &addonPath) {
   const auto startedAt = Clock::now();
-  PatternResult result;
+  BgraSurfaceSessionResult result;
   if (!options.presentation) {
-    result.detail = "Pattern presentation bridge is unavailable";
+    result.detail = "BGRA presentation bridge is unavailable";
+    return result;
+  }
+  if (options.fixture.framesPerGeneration == 0 ||
+      !options.fixture.resizeAfterFirstGeneration ||
+      options.fixture.resizedLogicalWidth == 0 ||
+      options.fixture.resizedLogicalHeight == 0 ||
+      !options.fixture.captureAfterSecondGeneration ||
+      !options.fixture.shutdownAfterCapture ||
+      (options.fixture.invalidateAfterLiveIdle !=
+       (options.fixture.liveIdleObservationMilliseconds > 0))) {
+    result.detail = "Incomplete bounded BGRA session fixture";
     return result;
   }
   result.occludedNoDraw = options.occludedNoDraw;
@@ -199,6 +210,13 @@ PatternResult RunPatternSupervisor(const PatternOptions &options,
   bool captureRequested = false;
   bool clearRequested = false;
   bool secondRetireRequested = false;
+  bool replacementRejected = false;
+  bool rejectedCapturePending = false;
+  bool liveIdleBeginQueued = false;
+  bool liveIdleInvalidationQueued = false;
+  uint64_t liveIdlePresentedFramesStart = 0;
+  uint64_t liveIdleVerifiedFramesStart = 0;
+  std::optional<Clock::time_point> liveIdleStartedAt;
   std::optional<SurfaceGeometry> initialGeometry;
   std::optional<SurfaceGeometry> resizedGeometry;
   const std::string viewPngPath =
@@ -423,10 +441,14 @@ PatternResult RunPatternSupervisor(const PatternOptions &options,
       return;
     }
     uint64_t actual = 0;
-    uint64_t expected = 0;
-    CodecError verified = found->second->pool->VerifyPublishedPattern(
-        commit.slot, commit.frameSequence, &actual, &expected);
-    if (verified != CodecError::None) {
+    CodecError verified = found->second->pool->VerifyPublishedFrame(
+        commit.slot, commit.frameSequence, &actual);
+    const uint64_t expected =
+        options.fixture.verifyDeterministicPattern
+            ? PatternChecksum(commit.surfaceGeneration, commit.frameSequence,
+                              found->second->pool->offer().layout)
+            : actual;
+    if (verified != CodecError::None || actual != expected) {
       result.checksumMismatches++;
       fail("checksum-error", CodecErrorName(verified));
       return;
@@ -495,15 +517,35 @@ PatternResult RunPatternSupervisor(const PatternOptions &options,
         return;
       }
       found->second->accepted = true;
+      if (generation == kSecondGeneration &&
+          surfaces.mappedGenerations() == 2 &&
+          !requestRetire(kFirstGeneration, RetireReason::Replaced))
+        return;
       return;
     }
     if (header.kind == static_cast<uint16_t>(MessageKind::SurfaceReject)) {
       SurfaceRejectValue rejected;
       CodecError decoded =
           DecodeSurfaceReject(inbound.envelope.payload, &rejected);
-      fail("surface-rejected", decoded == CodecError::None
-                                   ? std::to_string(rejected.surfaceGeneration)
-                                   : CodecErrorName(decoded));
+      auto found = pools.find(rejected.surfaceGeneration);
+      if (decoded != CodecError::None || found == pools.end() ||
+          found->second->accepted ||
+          surfaces.RejectOffer(rejected.surfaceGeneration) !=
+              StateError::None) {
+        fail("surface-rejected", decoded == CodecError::None
+                                     ? "Invalid offered surface rejection"
+                                     : CodecErrorName(decoded));
+        return;
+      }
+      mappedBytes -= found->second->pool->mappedBytes();
+      pools.erase(found);
+      result.surfaceRejections++;
+      if (rejected.surfaceGeneration == kFirstGeneration)
+        fail("surface-rejected", "Initial surface allocation was rejected");
+      else {
+        replacementRejected = true;
+        rejectedCapturePending = true;
+      }
       return;
     }
     if (header.kind == static_cast<uint16_t>(MessageKind::FrameCommit)) {
@@ -544,8 +586,18 @@ PatternResult RunPatternSupervisor(const PatternOptions &options,
       }
       mappedBytes -= found->second->pool->mappedBytes();
       pools.erase(found);
-      if (generation == kSecondGeneration && pools.empty() &&
-          result.verifiedFrames == 2 * kExpectedFramesPerGeneration) {
+      const uint64_t shutdownGeneration =
+          replacementRejected ? kFirstGeneration : kSecondGeneration;
+      const uint64_t expectedFrames = replacementRejected
+                                          ? options.fixture.framesPerGeneration
+                                          : 2 * options.fixture.framesPerGeneration +
+                                                (options.fixture
+                                                         .invalidateAfterLiveIdle
+                                                     ? 1
+                                                     : 0);
+      if (generation == shutdownGeneration && pools.empty() &&
+          options.fixture.shutdownAfterCapture &&
+          result.verifiedFrames == expectedFrames) {
         std::array<uint8_t, 4> payload{};
         wire::StoreU32(payload, 0, 1);
         if (queueControl(kShutdownRequest, payload))
@@ -638,11 +690,10 @@ PatternResult RunPatternSupervisor(const PatternOptions &options,
         resizedGeometryReceived = true;
         result.resizedScale = event.geometry.scale;
         result.resizedLogicalWidth = event.geometry.logicalWidth;
-        if (!createPool(kSecondGeneration, event.geometry) ||
-            !requestRetire(kFirstGeneration, RetireReason::Replaced)) {
+        if (!createPool(kSecondGeneration, event.geometry)) {
           if (!fatal)
             fail("presentation-state",
-                 "Could not create resized generation and retire the first");
+                 "Could not create resized generation");
         }
       }
       return;
@@ -760,24 +811,67 @@ PatternResult RunPatternSupervisor(const PatternOptions &options,
       presentationInFlight.reset();
       inFlightInstallationFailure = false;
       if (event.commit.surfaceGeneration == kFirstGeneration &&
-          found->second->installedFrames == kExpectedFramesPerGeneration &&
-          found->second->verifiedFrames == kExpectedFramesPerGeneration &&
-          !resizeRequested) {
+          found->second->installedFrames ==
+              options.fixture.framesPerGeneration &&
+          found->second->verifiedFrames ==
+              options.fixture.framesPerGeneration &&
+          options.fixture.resizeAfterFirstGeneration && !resizeRequested) {
         MainCommand resize;
         resize.kind = MainCommandKind::ResizeWindow;
-        resize.width = 400;
-        resize.height = 240;
+        resize.width = options.fixture.resizedLogicalWidth;
+        resize.height = options.fixture.resizedLogicalHeight;
         if (queueMain(std::move(resize), "Could not queue native resize"))
           resizeRequested = true;
       }
       if (event.commit.surfaceGeneration == kSecondGeneration &&
-          found->second->verifiedFrames == kExpectedFramesPerGeneration &&
-          found->second->ready.empty() && !captureRequested) {
-        MainCommand capture;
-        capture.kind = MainCommandKind::CaptureView;
-        capture.path = viewPngPath;
-        if (queueMain(std::move(capture), "Could not queue native view capture"))
-          captureRequested = true;
+          options.fixture.captureAfterSecondGeneration && !captureRequested) {
+        if (options.fixture.invalidateAfterLiveIdle &&
+            found->second->installedFrames ==
+                options.fixture.framesPerGeneration &&
+            found->second->verifiedFrames ==
+                options.fixture.framesPerGeneration &&
+            found->second->ready.empty() && !liveIdleBeginQueued) {
+          CodecError codec = CodecError::None;
+          std::vector<uint8_t> payload;
+          try {
+            payload = EncodeFixtureControl(
+                {kSecondGeneration, FixtureControlAction::BeginLiveIdle},
+                &codec);
+          } catch (const std::bad_alloc &) {
+            codec = CodecError::CapacityExceeded;
+          }
+          if (codec != CodecError::None ||
+              !queueControl(
+                  static_cast<uint16_t>(MessageKind::FixtureControl), payload)) {
+            if (codec != CodecError::None)
+              fail("codec-error", CodecErrorName(codec));
+            return;
+          }
+          liveIdleBeginQueued = true;
+          liveIdleStartedAt = Clock::now();
+          liveIdlePresentedFramesStart = result.framesPresented;
+          liveIdleVerifiedFramesStart = result.verifiedFrames;
+        } else {
+          const uint64_t expectedSecondGenerationFrames =
+              options.fixture.framesPerGeneration +
+              (options.fixture.invalidateAfterLiveIdle ? 1 : 0);
+          if (found->second->installedFrames ==
+                  expectedSecondGenerationFrames &&
+              found->second->verifiedFrames ==
+                  expectedSecondGenerationFrames &&
+              found->second->ready.empty() &&
+              (!options.fixture.invalidateAfterLiveIdle ||
+               liveIdleInvalidationQueued)) {
+            if (options.fixture.invalidateAfterLiveIdle)
+              result.postIdlePresentations++;
+            MainCommand capture;
+            capture.kind = MainCommandKind::CaptureView;
+            capture.path = viewPngPath;
+            if (queueMain(std::move(capture),
+                          "Could not queue native view capture"))
+              captureRequested = true;
+          }
+        }
       }
       return;
     }
@@ -791,6 +885,9 @@ PatternResult RunPatternSupervisor(const PatternOptions &options,
       result.bitmapHeight = event.bitmapHeight;
       result.topLeftRgba = event.topLeftRgba;
       result.bottomLeftRgba = event.bottomLeftRgba;
+      if (replacementRejected)
+        result.oldImageRetainedAfterOfferRejection =
+            event.topLeftRgba[3] == 255 && event.bottomLeftRgba[3] == 255;
       if (options.occludedNoDraw) {
         MainCommand occlude;
         occlude.kind = MainCommandKind::SetOccluded;
@@ -801,8 +898,10 @@ PatternResult RunPatternSupervisor(const PatternOptions &options,
       clear.kind = MainCommandKind::ClearImages;
       if (queueMain(std::move(clear), "Could not queue image teardown"))
         clearRequested = true;
-      if (!secondRetireRequested &&
-          requestRetire(kSecondGeneration, RetireReason::Shutdown))
+      const uint64_t shutdownGeneration =
+          replacementRejected ? kFirstGeneration : kSecondGeneration;
+      if (options.fixture.shutdownAfterCapture && !secondRetireRequested &&
+          requestRetire(shutdownGeneration, RetireReason::Shutdown))
         secondRetireRequested = true;
       return;
     }
@@ -842,6 +941,51 @@ PatternResult RunPatternSupervisor(const PatternOptions &options,
     }
     if (options.presentation->overflowed())
       fail("presentation-queue", "Native presentation queue overflowed");
+    if (rejectedCapturePending && !captureRequested) {
+      MainCommand capture;
+      capture.kind = MainCommandKind::CaptureView;
+      capture.path = viewPngPath;
+      if (queueMain(std::move(capture),
+                    "Could not capture retained frame after offer rejection")) {
+        captureRequested = true;
+        rejectedCapturePending = false;
+      }
+    }
+    if (liveIdleStartedAt && !liveIdleInvalidationQueued &&
+        Clock::now() - *liveIdleStartedAt >=
+            std::chrono::milliseconds(
+                options.fixture.liveIdleObservationMilliseconds)) {
+      result.liveIdleWindowMilliseconds = static_cast<uint64_t>(
+          std::chrono::duration_cast<std::chrono::milliseconds>(
+              Clock::now() - *liveIdleStartedAt)
+              .count());
+      result.liveIdleCommitGrowth =
+          result.verifiedFrames - liveIdleVerifiedFramesStart;
+      result.liveIdlePresentationGrowth =
+          result.framesPresented - liveIdlePresentedFramesStart;
+      if (result.liveIdleCommitGrowth != 0 ||
+          result.liveIdlePresentationGrowth != 0) {
+        fail("live-idle-growth",
+             "Frame commit or presentation occurred during live idle");
+      } else {
+        CodecError codec = CodecError::None;
+        std::vector<uint8_t> payload;
+        try {
+          payload = EncodeFixtureControl(
+              {kSecondGeneration, FixtureControlAction::Invalidate}, &codec);
+        } catch (const std::bad_alloc &) {
+          codec = CodecError::CapacityExceeded;
+        }
+        if (codec != CodecError::None)
+          fail("codec-error", CodecErrorName(codec));
+        else if (queueControl(
+                     static_cast<uint16_t>(MessageKind::FixtureControl),
+                     payload)) {
+          liveIdleInvalidationQueued = true;
+          result.fixtureInvalidationsSent++;
+        }
+      }
+    }
     schedulePresentation();
     for (const auto &[generation, value] : pools) {
       (void)value;
@@ -919,7 +1063,7 @@ PatternResult RunPatternSupervisor(const PatternOptions &options,
   }
 
   if (!fatal && Clock::now() >= deadline)
-    fail("deadline", "Pattern supervisor deadline expired");
+    fail("deadline", "BGRA surface session deadline expired");
 
   if (!result.imagesCleared) {
     MainCommand clear;
@@ -963,42 +1107,85 @@ PatternResult RunPatternSupervisor(const PatternOptions &options,
           .count());
   bool exitedNormally =
       WIFEXITED(result.childStatus) && WEXITSTATUS(result.childStatus) == 0;
+  const uint64_t expectedFrames =
+      (replacementRejected ? 1 : 2) * options.fixture.framesPerGeneration +
+      (!replacementRejected && options.fixture.invalidateAfterLiveIdle ? 1
+                                                                       : 0);
+  const uint64_t expectedPresentedFrames =
+      expectedFrames - (options.injectResizePreparationFailure ? 1 : 0);
   bool expectedPreparationEvidence =
       options.injectResizePreparationFailure
           ? result.preparationFailures == 1 &&
                 result.oldImageRetainedAfterResizeFailure &&
-                result.framesPresented == 7
-          : result.preparationFailures == 0 && result.framesPresented == 8;
+                result.framesPresented == expectedPresentedFrames
+          : result.preparationFailures == 0 &&
+                result.framesPresented == expectedPresentedFrames;
   uint64_t expectedProviderReleases =
       options.presentationOwnership ==
               PresentationOwnership::RetainedSharedMapping
-          ? (options.injectResizePreparationFailure ? 7 : 8)
+          ? expectedPresentedFrames
           : 0;
   uint64_t expectedSharedReadCompletions =
       options.presentationOwnership ==
               PresentationOwnership::CopiedBeforePrepared
-          ? (options.injectResizePreparationFailure ? 7 : 8)
+          ? expectedPresentedFrames
           : 0;
-  if (!fatal && result.helloAck && result.verifiedFrames == 8 &&
-      result.checksumMismatches == 0 && result.frameReleases == 8 &&
-      result.surfaceOffers == 2 && result.surfaceRetirements == 2 &&
+  bool expectedLiveIdleEvidence =
+      replacementRejected || !options.fixture.invalidateAfterLiveIdle ||
+      (liveIdleBeginQueued && liveIdleInvalidationQueued &&
+       result.liveIdleWindowMilliseconds >=
+           options.fixture.liveIdleObservationMilliseconds &&
+       result.liveIdleCommitGrowth == 0 &&
+       result.liveIdlePresentationGrowth == 0 &&
+       result.fixtureInvalidationsSent == 1 &&
+       result.postIdlePresentations == 1);
+  if (!fatal && result.helloAck &&
+      result.verifiedFrames == expectedFrames &&
+      result.checksumMismatches == 0 &&
+      result.frameReleases == expectedFrames &&
+      result.surfaceOffers == 2 &&
+      result.surfaceRejections == (replacementRejected ? 1u : 0u) &&
+      result.surfaceRetirements == (replacementRejected ? 1u : 2u) &&
       expectedPreparationEvidence &&
       result.providerReleases == expectedProviderReleases &&
       result.sharedReadCompletions == expectedSharedReadCompletions &&
       result.installationFailures == 0 &&
+      expectedLiveIdleEvidence &&
       result.displayTicks > 0 && result.geometryChanges >= 2 &&
       result.initialScale > 0 && result.resizedScale > 0 &&
       result.initialLogicalWidth != result.resizedLogicalWidth &&
       resizedGeometryReceived && result.capturedView && result.imagesCleared &&
+      (!replacementRejected || result.oldImageRetainedAfterOfferRejection) &&
       result.bitmapWidth > 0 && result.bitmapHeight > 0 &&
       result.shutdownRequested && result.shutdownAck && result.cleanEof &&
       exitedNormally) {
-    result.classification = "graceful-pattern-shutdown";
+    result.classification = replacementRejected
+                                ? "graceful-bgra-resize-rejected-shutdown"
+                                : "graceful-bgra-session-shutdown";
     result.detail.clear();
   } else if (!fatal) {
     result.classification = "child-crash-or-eof";
-    result.detail = "Pattern child exited before complete terminal state";
+    result.detail = "BGRA child exited before complete terminal state";
   }
+  return result;
+}
+
+PatternResult RunPatternSupervisor(const PatternOptions &options,
+                                   const std::string &bunPath,
+                                   const std::string &scriptPath,
+                                   const std::string &addonPath) {
+  BgraSurfaceSessionOptions session = options;
+  session.fixture.verifyDeterministicPattern = true;
+  session.fixture.framesPerGeneration = 4;
+  session.fixture.resizeAfterFirstGeneration = true;
+  session.fixture.resizedLogicalWidth = 400;
+  session.fixture.resizedLogicalHeight = 240;
+  session.fixture.captureAfterSecondGeneration = true;
+  session.fixture.shutdownAfterCapture = true;
+  PatternResult result =
+      RunBgraSurfaceSession(session, bunPath, scriptPath, addonPath);
+  if (result.classification == "graceful-bgra-session-shutdown")
+    result.classification = "graceful-pattern-shutdown";
   return result;
 }
 
@@ -1007,6 +1194,7 @@ void PrintPatternResult(const PatternResult &result) {
               "\"detail\":\"%s\",\"helperPid\":%d,\"childPid\":%d,"
               "\"verifiedFrames\":%llu,\"checksumMismatches\":%llu,"
               "\"frameReleases\":%llu,\"surfaceOffers\":%llu,"
+              "\"surfaceRejections\":%llu,"
               "\"surfaceRetirements\":%llu,\"heartbeats\":%llu,"
               "\"lastHeartbeat\":%llu,\"peakMappedBytes\":%llu,"
               "\"framesPresented\":%llu,\"providerReleases\":%llu,"
@@ -1014,6 +1202,11 @@ void PrintPatternResult(const PatternResult &result) {
               "\"preparationFailures\":%llu,"
               "\"installationFailures\":%llu,"
               "\"sharedReadCompletions\":%llu,"
+              "\"liveIdleWindowMilliseconds\":%llu,"
+              "\"liveIdleCommitGrowth\":%llu,"
+              "\"liveIdlePresentationGrowth\":%llu,"
+              "\"fixtureInvalidationsSent\":%llu,"
+              "\"postIdlePresentations\":%llu,"
               "\"maximumPresentationNanoseconds\":%llu,"
               "\"adapterOwnedBytes\":%llu,"
               "\"peakAdapterOwnedBytes\":%llu,"
@@ -1023,6 +1216,7 @@ void PrintPatternResult(const PatternResult &result) {
               "\"resizedScale\":%.6f,\"initialLogicalWidth\":%.6f,"
               "\"resizedLogicalWidth\":%.6f,"
               "\"oldImageRetainedAfterResizeFailure\":%s,"
+              "\"oldImageRetainedAfterOfferRejection\":%s,"
               "\"capturedView\":%s,\"imagesCleared\":%s,"
               "\"occludedNoDraw\":%s,"
               "\"topLeftRgba\":[%u,%u,%u,%u],"
@@ -1039,6 +1233,7 @@ void PrintPatternResult(const PatternResult &result) {
               static_cast<unsigned long long>(result.checksumMismatches),
               static_cast<unsigned long long>(result.frameReleases),
               static_cast<unsigned long long>(result.surfaceOffers),
+              static_cast<unsigned long long>(result.surfaceRejections),
               static_cast<unsigned long long>(result.surfaceRetirements),
               static_cast<unsigned long long>(result.heartbeats),
               static_cast<unsigned long long>(result.lastHeartbeat),
@@ -1051,6 +1246,14 @@ void PrintPatternResult(const PatternResult &result) {
               static_cast<unsigned long long>(result.installationFailures),
               static_cast<unsigned long long>(result.sharedReadCompletions),
               static_cast<unsigned long long>(
+                  result.liveIdleWindowMilliseconds),
+              static_cast<unsigned long long>(result.liveIdleCommitGrowth),
+              static_cast<unsigned long long>(
+                  result.liveIdlePresentationGrowth),
+              static_cast<unsigned long long>(
+                  result.fixtureInvalidationsSent),
+              static_cast<unsigned long long>(result.postIdlePresentations),
+              static_cast<unsigned long long>(
                   result.maximumPresentationNanoseconds),
               static_cast<unsigned long long>(result.adapterOwnedBytes),
               static_cast<unsigned long long>(result.peakAdapterOwnedBytes),
@@ -1060,6 +1263,7 @@ void PrintPatternResult(const PatternResult &result) {
               result.initialScale, result.resizedScale,
               result.initialLogicalWidth, result.resizedLogicalWidth,
               result.oldImageRetainedAfterResizeFailure ? "true" : "false",
+              result.oldImageRetainedAfterOfferRejection ? "true" : "false",
               result.capturedView ? "true" : "false",
               result.imagesCleared ? "true" : "false",
               result.occludedNoDraw ? "true" : "false",

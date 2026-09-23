@@ -42,10 +42,14 @@ const resources = resolve(contents, "Resources");
 const runtime = resolve(resources, "runtime");
 const native = resolve(resources, "native");
 const frameworks = resolve(contents, "Frameworks");
+const canvasKit = resolve(resources, "canvaskit");
+const assetFonts = resolve(resources, "assets/fonts");
 await mkdir(macos, { recursive: true });
 await mkdir(runtime, { recursive: true });
 await mkdir(native, { recursive: true });
 await mkdir(frameworks, { recursive: true });
+await mkdir(canvasKit, { recursive: true });
+await mkdir(assetFonts, { recursive: true });
 
 async function cloneOrCopy(source, destination) {
   try {
@@ -69,6 +73,25 @@ await copyFile(
   resolve(repository, "scripts/native/helper-phase2-pattern-child.mjs"),
   resolve(runtime, "helper-phase2-pattern-child.mjs"),
 );
+const calcBuild = await Bun.build({
+  entrypoints: [resolve(repository, "scripts/native/helper-phase2-calc-child.mjs")],
+  outdir: runtime,
+  naming: "helper-phase2-calc-child.mjs",
+  target: "bun",
+  format: "esm",
+  minify: false,
+  sourcemap: "none",
+});
+assert.equal(calcBuild.success, true, calcBuild.logs.map((value) => value.message).join("\n"));
+const canvasKitManifest = JSON.parse(
+  await readFile(resolve(repository, "vendor/canvaskit/manifest.json"), "utf8"),
+);
+assert.equal(canvasKitManifest.version, "0.42.0");
+for (const name of ["canvaskit.wasm", "manifest.json", "LICENSE"])
+  await copyFile(resolve(repository, "vendor/canvaskit", name), resolve(canvasKit, name));
+const fontPaths = ["gf-22.woff2", "gf-02.woff2", "NotoSansSymbols-Regular.ttf"];
+for (const name of fontPaths)
+  await copyFile(resolve(repository, "fonts", name), resolve(assetFonts, name));
 await copyFile(
   resolve(build.sdl.library.path, "../../share/licenses/SDL3/LICENSE.txt"),
   resolve(resources, "SDL3-LICENSE.txt"),
@@ -85,6 +108,10 @@ const packagedBun = resolve(bundle, "Contents/Resources/runtime/bun");
 const packagedHelper = resolve(bundle, "Contents/MacOS/YoreSDLHost");
 const packagedAddon = resolve(bundle, "Contents/Resources/native/macos-helper-transport.node");
 const packagedSdl = resolve(bundle, "Contents/Frameworks/libSDL3.0.dylib");
+const packagedCalcChild = resolve(
+  bundle,
+  "Contents/Resources/runtime/helper-phase2-calc-child.mjs",
+);
 
 function run(command) {
   const result = Bun.spawnSync(command, { stdout: "pipe", stderr: "pipe" });
@@ -121,6 +148,20 @@ const loadCommands = run(["/usr/bin/otool", "-l", packagedHelper]);
 assert.match(loadCommands, /@executable_path\/\.\.\/Frameworks/);
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+const calcEntrySourceSha256 = sha256(
+  await readFile(resolve(repository, "scripts/native/helper-phase2-calc-child.mjs")),
+);
+const calcFrameQueueSourceSha256 = sha256(
+  await readFile(resolve(repository, "scripts/native/calc-frame-queue.mjs")),
+);
+const canvasKitGlueSha256 = sha256(
+  await readFile(resolve(repository, "vendor/canvaskit/canvaskit.cjs")),
+);
+const canvasKitPatchSha256 = sha256(
+  await readFile(resolve(repository, "vendor/canvaskit/patches/css-line-height.patch")),
+);
+assert.equal(canvasKitGlueSha256, canvasKitManifest.sha256["canvaskit.cjs"]);
+assert.equal(canvasKitPatchSha256, canvasKitManifest.patchSha256);
 const evidence = {
   schema: 1,
   classification: "unsigned-local-helper-phase2-sdl-bundle",
@@ -135,6 +176,18 @@ const evidence = {
     child: sha256(
       await readFile(resolve(bundle, "Contents/Resources/runtime/helper-phase2-pattern-child.mjs")),
     ),
+    calcChild: sha256(await readFile(packagedCalcChild)),
+    canvasKitWasm: sha256(
+      await readFile(resolve(bundle, "Contents/Resources/canvaskit/canvaskit.wasm")),
+    ),
+    fonts: Object.fromEntries(
+      await Promise.all(
+        fontPaths.map(async (name) => [
+          name,
+          sha256(await readFile(resolve(bundle, "Contents/Resources/assets/fonts", name))),
+        ]),
+      ),
+    ),
   },
   expectedHashes: {
     bun: sha256(await readFile(sourceBun)),
@@ -144,6 +197,22 @@ const evidence = {
     child: sha256(
       await readFile(resolve(repository, "scripts/native/helper-phase2-pattern-child.mjs")),
     ),
+    calcChild: sha256(await readFile(packagedCalcChild)),
+    canvasKitWasm: canvasKitManifest.sha256["canvaskit.wasm"],
+    fonts: Object.fromEntries(
+      await Promise.all(
+        fontPaths.map(async (name) => [
+          name,
+          sha256(await readFile(resolve(repository, "fonts", name))),
+        ]),
+      ),
+    ),
+  },
+  inputs: {
+    calcEntrySourceSha256,
+    calcFrameQueueSourceSha256,
+    canvasKitGlueSha256,
+    canvasKitPatchSha256,
   },
   dependencies: {
     helper: helperDependencies,
@@ -153,7 +222,8 @@ const evidence = {
   limitations: [
     "Unsigned local feasibility bundle; no signing, notarization, updater, or clean-machine claim.",
     "Direct executable launch only; LaunchServices and Finder remain untested.",
-    "Pattern presentation only; no CanvasKit, production renderer, input, IME, or accessibility.",
+    "Includes the bounded production Calculator/CanvasKit child; it is not the normal desktop bootstrap.",
+    "No input, IME, accessibility, full desktop, or application-registry claim.",
   ],
 };
 assert.deepEqual(evidence.hashes, evidence.expectedHashes);

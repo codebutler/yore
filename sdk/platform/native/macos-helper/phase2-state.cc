@@ -298,6 +298,16 @@ StateError HelperSurfaceState::AcceptOffer(uint64_t generation) {
   return StateError::None;
 }
 
+StateError HelperSurfaceState::RejectOffer(uint64_t generation) {
+  auto found = generations_.find(generation);
+  if (found == generations_.end())
+    return StateError::UnknownGeneration;
+  if (found->second.state != GenerationState::Offered)
+    return StateError::InvalidTransition;
+  generations_.erase(found);
+  return StateError::None;
+}
+
 StateError HelperSurfaceState::ReceiveCommit(const FrameCommit &commit) {
   if (commit.slot >= kSlotCount || commit.frameSequence == 0)
     return StateError::InvalidSlot;

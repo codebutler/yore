@@ -44,7 +44,7 @@ constexpr std::array<MessageRule, 5> kPhase2Slice1Rules{{
 // low message kinds preserve the reviewed launch/heartbeat/shutdown contract
 // under protocol version 2; the high kinds are the complete two-generation
 // pattern-pool exchange. There is no runtime registration path.
-constexpr std::array<MessageRule, 15> kPhase2PatternRules{{
+constexpr std::array<MessageRule, 16> kPhase2PatternRules{{
     {1, 24, 0, 0},        // Hello
     {2, 16, 0, 0},        // HelloAck
     {3, 16, 0, 0},        // Heartbeat
@@ -60,6 +60,7 @@ constexpr std::array<MessageRule, 15> kPhase2PatternRules{{
     {0x106, 24, 0, 0},    // RetireReady
     {0x107, 24, 0, 0},    // SurfaceRetire
     {0x108, 8, 0, 0},     // SurfaceReleased
+    {0x109, 16, 0, 0},    // FixtureControl
 }};
 
 ssize_t DefaultSendBytes(int descriptor, const void *bytes, size_t byteCount,

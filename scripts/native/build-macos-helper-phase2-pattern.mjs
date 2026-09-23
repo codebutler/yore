@@ -87,6 +87,7 @@ const sourceFiles = [
   "phase2-pattern-addon.h",
   "phase2-pattern-addon.cc",
   "phase2-pattern-helper.h",
+  "phase2-surface-session.h",
   "phase2-pattern-helper.cc",
   "phase2-presentation.h",
   "phase2-presentation.cc",

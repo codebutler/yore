@@ -253,17 +253,55 @@ CodecError PatternPool::CopyPatternAndPublish(uint16_t slot,
                      frameSequence);
 }
 
-CodecError
-PatternPool::VerifyPublishedPattern(uint16_t slot, uint64_t frameSequence,
-                                    uint64_t *actualChecksum,
-                                    uint64_t *expectedChecksum) const {
+CodecError PatternPool::CopyBgraAndPublish(
+    uint16_t slot, uint64_t frameSequence, std::span<const uint8_t> source,
+    uint32_t width, uint32_t height, uint32_t rowBytes, uint64_t *checksum) {
+  if (slot >= kSlotCount || frameSequence == 0 || !valid() ||
+      width != offer_.layout.width || height != offer_.layout.height ||
+      rowBytes != offer_.layout.rowBytes ||
+      source.size() != offer_.layout.pixelBytes)
+    return CodecError::InvalidValue;
+  std::span<uint8_t> destination = Pixels(slot);
+  const size_t activeRowBytes = static_cast<size_t>(width) * 4;
+  for (uint32_t y = 0; y < height; y++) {
+    const size_t rowOffset = static_cast<size_t>(y) * rowBytes;
+    const uint8_t *sourceRow = source.data() + rowOffset;
+    uint8_t *destinationRow = destination.data() + rowOffset;
+    for (size_t alpha = 3; alpha < activeRowBytes; alpha += 4)
+      if (sourceRow[alpha] != 0xff)
+        return CodecError::InvalidValue;
+    std::memcpy(destinationRow, sourceRow, activeRowBytes);
+    std::memset(destinationRow + activeRowBytes, 0,
+                static_cast<size_t>(rowBytes) - activeRowBytes);
+  }
+  if (checksum)
+    *checksum = ChecksumBytes(destination);
+  return PublishSlot(Header(slot), offer_.layout, offer_.surfaceGeneration,
+                     frameSequence);
+}
+
+CodecError PatternPool::VerifyPublishedFrame(uint16_t slot,
+                                             uint64_t frameSequence,
+                                             uint64_t *checksum) const {
   if (slot >= kSlotCount || frameSequence == 0 || !valid())
     return CodecError::InvalidValue;
   CodecError acquired = AcquirePublishedSlot(
       Header(slot), offer_.layout, offer_.surfaceGeneration, frameSequence);
   if (acquired != CodecError::None)
     return acquired;
-  uint64_t actual = ChecksumBytes(Pixels(slot));
+  if (checksum)
+    *checksum = ChecksumBytes(Pixels(slot));
+  return CodecError::None;
+}
+
+CodecError
+PatternPool::VerifyPublishedPattern(uint16_t slot, uint64_t frameSequence,
+                                    uint64_t *actualChecksum,
+                                    uint64_t *expectedChecksum) const {
+  uint64_t actual = 0;
+  CodecError acquired = VerifyPublishedFrame(slot, frameSequence, &actual);
+  if (acquired != CodecError::None)
+    return acquired;
   uint64_t expected =
       PatternChecksum(offer_.surfaceGeneration, frameSequence, offer_.layout);
   if (actualChecksum)

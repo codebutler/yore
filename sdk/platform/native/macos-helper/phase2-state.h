@@ -137,6 +137,9 @@ public:
 
   StateError Offer(uint64_t generation);
   StateError AcceptOffer(uint64_t generation);
+  /** Reject an offered generation before acceptance. The monotonic generation
+   * high-water remains advanced, but no mapping or frame state survives. */
+  StateError RejectOffer(uint64_t generation);
   StateError ReceiveCommit(const FrameCommit &commit);
   StateError RetainConsumer(const FrameCommit &commit);
   StateError InstallCurrent(const FrameCommit &commit);

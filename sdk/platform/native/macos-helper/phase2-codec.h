@@ -56,6 +56,12 @@ enum class MessageKind : uint16_t {
   RetireReady = 0x106,
   SurfaceRetire = 0x107,
   SurfaceReleased = 0x108,
+  FixtureControl = 0x109,
+};
+
+enum class FixtureControlAction : uint32_t {
+  BeginLiveIdle = 1,
+  Invalidate = 2,
 };
 
 enum class RetireReason : uint16_t {
@@ -128,6 +134,11 @@ struct RetireRequestValue {
   RetireReason reason = RetireReason::Replaced;
 };
 
+struct FixtureControlValue {
+  uint64_t surfaceGeneration = 0;
+  FixtureControlAction action = FixtureControlAction::BeginLiveIdle;
+};
+
 std::vector<uint8_t> EncodeSurfaceOffer(const SurfaceOffer &value,
                                         CodecError *error);
 CodecError DecodeSurfaceOffer(std::span<const uint8_t> bytes,
@@ -155,6 +166,10 @@ std::vector<uint8_t> EncodeRetireRequest(const RetireRequestValue &value,
                                          CodecError *error);
 CodecError DecodeRetireRequest(std::span<const uint8_t> bytes,
                                RetireRequestValue *value);
+std::vector<uint8_t> EncodeFixtureControl(const FixtureControlValue &value,
+                                          CodecError *error);
+CodecError DecodeFixtureControl(std::span<const uint8_t> bytes,
+                                FixtureControlValue *value);
 
 CodecError InitializeSlotHeader(std::span<uint8_t> header,
                                 const SlotLayout &layout, uint64_t generation);

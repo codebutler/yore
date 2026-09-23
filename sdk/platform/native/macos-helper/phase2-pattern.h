@@ -37,6 +37,14 @@ public:
   DuplicateDescriptors(std::vector<transport::OwnedDescriptor> *result,
                        std::string *ioError = nullptr) const;
   CodecError MarkTransferred(std::string *ioError = nullptr);
+  CodecError CopyBgraAndPublish(uint16_t slot, uint64_t frameSequence,
+                                std::span<const uint8_t> source,
+                                uint32_t width, uint32_t height,
+                                uint32_t rowBytes, uint64_t *checksum);
+  CodecError VerifyPublishedFrame(uint16_t slot, uint64_t frameSequence,
+                                  uint64_t *checksum) const;
+  /** Deterministic pattern generation remains a test adapter over the same
+   * pool publication primitive. Runtime producers use CopyBgraAndPublish. */
   CodecError CopyPatternAndPublish(uint16_t slot, uint64_t frameSequence,
                                    uint64_t *checksum);
   CodecError VerifyPublishedPattern(uint16_t slot, uint64_t frameSequence,

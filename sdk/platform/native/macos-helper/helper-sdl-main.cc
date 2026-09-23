@@ -24,6 +24,7 @@ struct Options {
   uint64_t deadlineMilliseconds = 8000;
   uint64_t childTerminalHoldMilliseconds = 0;
   bool phase2Pattern = false;
+  bool phase2Calc = false;
   bool injectResizePreparationFailure = false;
   bool injectUpdateFailure = false;
   bool injectCloseWhilePreparePending = false;
@@ -61,6 +62,8 @@ bool ParseOptions(int argc, char **argv, Options *options, std::string *error) {
       }
     } else if (argument == "--phase2-pattern") {
       options->phase2Pattern = true;
+    } else if (argument == "--phase2-calc") {
+      options->phase2Calc = true;
     } else if (argument == "--phase2-view-png" && index + 1 < argc) {
       options->capturePath = argv[++index];
     } else if (argument ==
@@ -79,8 +82,8 @@ bool ParseOptions(int argc, char **argv, Options *options, std::string *error) {
       return false;
     }
   }
-  if (!options->phase2Pattern) {
-    *error = "--phase2-pattern is required by the bounded SDL host gate";
+  if (options->phase2Pattern == options->phase2Calc) {
+    *error = "Exactly one of --phase2-pattern or --phase2-calc is required";
     return false;
   }
   if (options->childEvidence.empty()) {
@@ -175,7 +178,10 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
   }
   std::string bunPath = (resources / "runtime" / "bun").string();
   std::string scriptPath =
-      (resources / "runtime" / "helper-phase2-pattern-child.mjs").string();
+      (resources / "runtime" /
+       (state->options.phase2Calc ? "helper-phase2-calc-child.mjs"
+                                 : "helper-phase2-pattern-child.mjs"))
+          .string();
   std::string addonPath =
       (resources / "native" / "macos-helper-transport.node").string();
   if (state->options.capturePath.empty())
@@ -190,6 +196,8 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
     return SDL_APP_FAILURE;
   }
   yore::native::phase2::helper::PatternSdlSurfaceOptions surfaceOptions;
+  if (state->options.phase2Calc)
+    surfaceOptions.title = "Yore Calculator — Native SDL Gate";
   surfaceOptions.forceLockRequiredCopy = true;
   surfaceOptions.injectCloseWhilePreparePending =
       state->options.injectCloseWhilePreparePending;
@@ -204,7 +212,7 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
   AppState *raw = state.get();
   try {
     state->supervisor = std::thread([raw, bunPath, scriptPath, addonPath]() {
-      yore::native::phase2::helper::PatternOptions options;
+      yore::native::phase2::helper::BgraSurfaceSessionOptions options;
       options.childEvidence = raw->options.childEvidence;
       options.deadlineMilliseconds = raw->options.deadlineMilliseconds;
       options.childTerminalHoldMilliseconds =
@@ -217,8 +225,25 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
           raw->options.injectResizePreparationFailure;
       options.injectInstallationFailure = raw->options.injectUpdateFailure;
       options.occludedNoDraw = raw->options.occludedNoDraw;
-      raw->result = yore::native::phase2::helper::RunPatternSupervisor(
-          options, bunPath, scriptPath, addonPath);
+      if (raw->options.phase2Pattern) {
+        yore::native::phase2::helper::PatternOptions pattern;
+        static_cast<yore::native::phase2::helper::BgraSurfaceSessionOptions &>(
+            pattern) = options;
+        raw->result = yore::native::phase2::helper::RunPatternSupervisor(
+            pattern, bunPath, scriptPath, addonPath);
+      } else {
+        options.fixture.verifyDeterministicPattern = false;
+        options.fixture.framesPerGeneration = 1;
+        options.fixture.resizeAfterFirstGeneration = true;
+        options.fixture.resizedLogicalWidth = 384;
+        options.fixture.resizedLogicalHeight = 544;
+        options.fixture.captureAfterSecondGeneration = true;
+        options.fixture.shutdownAfterCapture = true;
+        options.fixture.liveIdleObservationMilliseconds = 250;
+        options.fixture.invalidateAfterLiveIdle = true;
+        raw->result = yore::native::phase2::helper::RunBgraSurfaceSession(
+            options, bunPath, scriptPath, addonPath);
+      }
       raw->complete.store(true, std::memory_order_release);
     });
   } catch (const std::exception &exception) {
@@ -247,7 +272,11 @@ SDL_AppResult SDL_AppIterate(void *appstate) {
   if (!state->complete.load(std::memory_order_acquire))
     return SDL_APP_CONTINUE;
   Finish(state);
-  return state->result.classification == "graceful-pattern-shutdown"
+  return (state->result.classification == "graceful-pattern-shutdown" ||
+          state->result.classification ==
+              "graceful-bgra-session-shutdown" ||
+          state->result.classification ==
+              "graceful-bgra-resize-rejected-shutdown")
              ? SDL_APP_SUCCESS
              : SDL_APP_FAILURE;
 }

@@ -10,6 +10,7 @@
 namespace yore::native::phase2::helper {
 
 struct PatternSdlSurfaceOptions {
+  std::string title = "Yore SDL Shared Surface Probe";
   bool forceLockRequiredCopy = false;
   bool injectCloseWhilePreparePending = false;
   bool injectQuitWhileInstallPending = false;

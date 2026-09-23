@@ -59,6 +59,11 @@ bool ValidRejectReason(SurfaceRejectReason value) {
          value == SurfaceRejectReason::AtomicUnsupported;
 }
 
+bool ValidFixtureControlAction(FixtureControlAction value) {
+  return value == FixtureControlAction::BeginLiveIdle ||
+         value == FixtureControlAction::Invalidate;
+}
+
 template <typename T>
 std::vector<uint8_t> Fail(CodecError value, CodecError *error) {
   if (error)
@@ -233,6 +238,35 @@ CodecError DecodeSurfaceOffer(std::span<const uint8_t> bytes,
   CodecError valid = ValidateSurfaceOffer(decoded);
   if (valid != CodecError::None)
     return valid;
+  *value = decoded;
+  return CodecError::None;
+}
+
+std::vector<uint8_t> EncodeFixtureControl(const FixtureControlValue &value,
+                                          CodecError *error) {
+  if (value.surfaceGeneration == 0 ||
+      !ValidFixtureControlAction(value.action))
+    return Fail<FixtureControlValue>(CodecError::InvalidValue, error);
+  std::vector<uint8_t> bytes(kReasonValueBytes);
+  wire::StoreU64(bytes, 0, value.surfaceGeneration);
+  wire::StoreU32(bytes, 8, static_cast<uint32_t>(value.action));
+  if (error)
+    *error = CodecError::None;
+  return bytes;
+}
+
+CodecError DecodeFixtureControl(std::span<const uint8_t> bytes,
+                                FixtureControlValue *value) {
+  if (!value || bytes.size() != kReasonValueBytes)
+    return CodecError::WrongSize;
+  if (wire::LoadU32(bytes, 12) != 0)
+    return CodecError::InvalidValue;
+  FixtureControlValue decoded{
+      wire::LoadU64(bytes, 0),
+      static_cast<FixtureControlAction>(wire::LoadU32(bytes, 8))};
+  if (decoded.surfaceGeneration == 0 ||
+      !ValidFixtureControlAction(decoded.action))
+    return CodecError::InvalidValue;
   *value = decoded;
   return CodecError::None;
 }

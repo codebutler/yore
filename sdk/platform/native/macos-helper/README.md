@@ -166,13 +166,25 @@ its originals after `SurfaceAccept`. Both sides cap all current, pending, and
 retiring records at two generations/96 MiB. Unmap precedes `SurfaceReleased`;
 the helper keeps its pool until that acknowledgement.
 
-`commitPattern(generation, sequence)` is deliberately probe-specific. It
-chooses a free private slot, copies deterministic BGRA bytes including defined
-row padding, release-publishes the sequence, and transactionally queues the
-commit. The helper acquire-validates the header and independently recomputes
-the FNV-1a checksum over mapped bytes. The three-slot fixture fills every slot,
-observes immediate backpressure, processes releases, and proves the retry is
-accepted. Every accepted frame receives exactly one release.
+`commitBgraFrame(generation, sequence, pixels, width, height, rowBytes)` is the
+single private producer operation. It accepts only an attached, nonempty
+`Uint8Array` backed by an ordinary `ArrayBuffer`; shared, detached, wrongly
+sized, fractional-layout, and non-opaque inputs are rejected before a commit.
+The result object is allocated before the slot lease. From validated pointer
+acquisition through the synchronous copy there are no further N-API calls.
+Publication transactionally queues the commit; a full queue returns the slot
+to free state so the caller can retry the identical bytes and sequence. A
+response construction failure after accepted publication poisons the session
+to prevent an ambiguous duplicate retry.
+
+The deterministic pattern generator is now only a JavaScript test adapter over
+that operation. It uses nonzero byte-offset views, defines row padding, and
+proves empty, shared, detached, wrong-type, wrong-length, and fractional inputs
+leave no pending commit. The helper acquire-validates every publication and the
+pattern fixture independently recomputes the FNV-1a checksum. The three-slot
+fixture fills every slot, observes immediate backpressure, processes releases,
+and proves the exact retained bytes and sequence are accepted on retry. Every
+accepted frame receives exactly one release.
 
 The verified run records 60 mapping unit assertions under ASan/UBSan and 20
 repeats, while preserving the 199 v1 protocol and 254 transport-core
@@ -300,9 +312,98 @@ both processes, and left the backing-file inventory unchanged. These are
 native-synthetic lifecycle tests, not physical close or live-interaction
 evidence.
 
-This is still partial M1 evidence. It uses deterministic pattern bytes, not
-CanvasKit or the production Calculator tree. It does not prove physical live
-drag, physical input, real IME composition, VoiceOver, or production
-performance. SDL's Cocoa responder already owns text-input behavior; a future
+## Production Calculator BGRA hookup (bounded)
+
+The same bundle and supervisor now have a finite `--phase2-calc` composition;
+there is no second transport or app-specific branch below the composition
+entry. `RunBgraSurfaceSession` owns the protocol, helper pools, generation
+state, presentation queue, resize, retirement, capture, and shutdown.
+`RunPatternSupervisor` only supplies deterministic fixture settings. The Calc
+child imports and calls the unchanged `mountCalc`, `SkiaWidgetRenderer`,
+`UiEnvironment`, and font-role contracts, while the pattern child remains a
+regression adapter over the same `commitBgraFrame` operation.
+
+The Calc child uses a revisioned dirty latch separate from its immutable
+pending snapshot. A render consumes the revision visible at render start;
+invalidations during flush, draw, or a backpressured retry remain newer.
+Accepting the pending snapshot clears only that snapshot. The deterministic
+`test-calc-frame-queue.mjs` regression rejects A, invalidates B, verifies the
+same A bytes and sequence are retried, then observes exactly one B render and
+submission. It also verifies that resize discards an unaccepted old-generation
+snapshot and coalesces the outstanding invalidations into one new-generation
+render.
+
+The package script bundles the TypeScript dependency graph for Bun and copies
+the exact reviewed CanvasKit 0.42.0 WASM, its manifest, the three required
+`ui`/`mono`/`display` font faces, SDL 3.4.16, the addon, and the installed Bun
+runtime. The bundle child resolves these only relative to its own Resources
+directory. CanvasKit uses a CPU `BGRA_8888/Premul/SRGB` raster-direct surface.
+Before every draw the child composites an opaque desktop background; it then
+reacquires the WASM typed view and snapshots it for retry-safe submission.
+
+Resize allocation is ordered before `SurfaceAccept` and admitted against a
+32 MiB old-plus-new CanvasKit cap. The old frame and helper presentation remain
+usable until the new generation is accepted. Only then does the helper request
+old-generation retirement. A pre-accept allocation failure can reject and
+unmap the offered generation while leaving the old generation current. Any
+unaccepted snapshot for a generation is discarded, not retried, once that
+generation begins retirement. The monotonic generation high-water remains in
+force after rejection.
+
+Reproduce after building and packaging to a fresh `.app` leaf:
+
+```sh
+YORE_NATIVE_CALC_BUNDLE=/private/tmp/yore-native-helper-phase2-sdl/a-fresh-name.app \
+  /opt/homebrew/bin/bun scripts/native/probe-macos-helper-phase2-calc.mjs
+```
+
+The accepted local run records three dirty-driven renders: the initial surface,
+one resize-backed replacement, and one fixture invalidation after live idle. It
+verifies the unchanged tree's 19 buttons, display `0`, all three font roles,
+three checksummed shared publications, three SDL presentations/releases, two
+retirements, zero final mappings, and complete environment/CanvasKit disposal.
+The native backing scale is observed as 2.0; the final SDL surface is 768x1088
+after a 384x544 logical resize. Peak helper mapping memory is 13,221,888 bytes,
+peak CanvasKit allocation is 4,366,336 bytes, and peak retry snapshot memory is
+3,342,336 bytes.
+
+Scheduler advancement and heartbeat use actual monotonic elapsed time and are
+independent of dirty rendering decisions. After the first generation-2 frame
+is installed, the helper keeps that accepted generation presentable and sends a
+private fixture-idle-begin value. For at least 250 ms there is no capture,
+retirement, shutdown request, render throttle, or disabled child render path.
+The helper requires zero commit and presentation growth, while the child
+requires a live CanvasKit surface, clean dirty latch, no pending snapshot or
+offer, and zero render/submission growth. The helper then sends one private
+fixture invalidation; the child routes it through the ordinary invalidation and
+dirty-render path, and shutdown proceeds only after exactly one additional
+frame is presented. This is programmatic fixture activity, not input evidence.
+Startup heartbeat gap and subsequent maximum heartbeat gap are recorded
+separately. CPU, heartbeat, and copy timings are evidence, not production
+latency claims or hard callback bounds.
+
+The separate allocation-failure run injected failure while allocating
+generation 2, before `SurfaceAccept`. The child rejected that offer, never
+activated the failed resize generation, and retired generation 1 exactly once
+at shutdown. SDL invalidates window-surface contents on resize, so the helper
+explicitly repainted its safe owned generation-1 copy into the resized surface;
+the captured 768x1088 bitmap had opaque expected desktop pixels at both sampled
+corners instead of the prior transparent backing. The run ended with zero
+CanvasKit, snapshot, adapter, or new mapping ownership. This proves bounded
+rollback for this injected allocation failure, not arbitrary renderer recovery.
+
+The captured SDL window-surface bitmap at
+`/private/tmp/yore-native-helper-phase2-sdl/calc-native-surface.bmp` was
+inspected after PNG conversion: orientation and channels are correct and the
+complete title, display, four-column keypad, 19 controls, and wide zero key are
+visible. This is SDL-owned surface memory, not a window-server screenshot.
+`probe-calc.json`, `probe-calc-allocation-failure.json`, and their child evidence
+contain the bounded subprocess, resource-hash, memory, scheduler, heartbeat,
+resize, rollback, lifecycle, and cleanup records.
+
+This remains partial M1 evidence and the native harness is not the normal
+catalog/bootstrap C1 gate. It does not prove physical live drag, physical
+input, real IME composition, VoiceOver, or production performance. SDL's Cocoa
+responder already owns text-input behavior; a future
 `NSTextInputClient`/`NSAccessibility` adapter must first prove how it attaches
 without competing responders. No such integration is assumed trivial here.

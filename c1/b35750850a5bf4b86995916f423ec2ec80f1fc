@@ -1,0 +1,39 @@
+js/apps/wrench/code-view.ts
+  s_933b3a080cf777::t_cd62afa52225d7 66-67,77-78,168-190,207-212,284-288,291-294,415-420
+js/apps/wrench/index.ts
+  s_933b3a080cf777::t_eeb66319547ade 25,31-32,148-156,226-231,311,342,385,390-407,434-480,573-575,577,582-592,605-607,612-631
+js/apps/wrench/object-browser.ts
+  s_933b3a080cf777::t_603909a4c91d78 1-154
+js/apps/wrench/sample-catalog.ts
+  s_933b3a080cf777::t_64c570f7b2a347 1-45
+js/apps/wrench/samples/countdown.wrench
+  s_933b3a080cf777::t_e7d0d28ce4c84b 1-85
+js/apps/wrench/samples/reaction-test.wrench
+  s_933b3a080cf777::t_114886eefb735e 1-137
+js/apps/wrench/samples/stopwatch.wrench
+  s_933b3a080cf777::t_0cd5b00c7700af 1-111
+js/apps/wrench/store.ts
+  s_933b3a080cf777::t_7c684439c3e6f7 73,140-142,231-233,289-290,338,364-365,541,556,691-693,697-702
+js/apps/wrench/template-view.ts
+  s_933b3a080cf777::t_012bc4eebb22a5 1-48
+js/apps/wrench/view.test.ts
+  s_933b3a080cf777::t_26f07f93792fde 61-64,335-337
+js/apps/wrench/view.ts
+  s_933b3a080cf777::t_37a0b68f037b9a 18,21-23,49,55,85-87,108-115,128-132,155-170,186-188,192-195,219-220,333-387,564,609-668,691-711,743-745,777-783,867-874,898,953-959
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "c1b35750850a5bf4b86995916f423ec2ec80f1fc",
+  "prompts": {},
+  "sessions": {
+    "s_933b3a080cf777": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "88eeb02b-3be1-446c-abbd-5e3412e6d6bb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -24,7 +24,7 @@ VENDOR_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$VENDOR_DIR"
 
 WREN_REPO="${WREN_REPO:-https://github.com/codebutler/wren.git}"
-WREN_REF="${WREN_REF:-31bdac68e9d6d1fe977244e3508e075b944d6f70}"
+WREN_REF="${WREN_REF:-03b4489697622f414a2090a2a8a0f099fca2684d}"
 
 log() { printf '\033[1;36m[build-wren-wasm]\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31m[build-wren-wasm]\033[0m %s\n' "$*" >&2; exit 1; }
@@ -127,7 +127,11 @@ Artifacts:
 
 Build flags of note: MODULARIZE + EXPORT_ES6 (default factory \`createWrenModule\`),
 ASYNCIFY (blocking \`answer\`/\`wait\`), FILESYSTEM=0, ALLOW_MEMORY_GROWTH.
-The \`wren_debug_*\` exports drive the fork's line hook (js/wren/debug-engine.ts);
+The \`wren_debug_*\` exports drive the fork's line hook and error hook
+(js/wren/debug-engine.ts), and, while a program is stopped, evaluation in a
+frame, value expansion, set next statement and hot-swap compiles on the
+stopped thread (\`wrenEvaluateInFrame\`, \`wrenGetInstanceField\`,
+\`wrenGetMapEntry\`, \`wrenSetFrameLine\`, \`wrenInterpretInHook\`);
 \`wren_watchdog_enable\` installs its interrupt hook (js/wren/watchdog.ts).
 \`wren_vm_replace_*\` drive \`wrenReplaceMethods\` (\`WrenVM.hotSwap\`, edit and continue).
 

@@ -1,0 +1,47 @@
+js/apps/wrench/share.ts
+  s_bf77d26a8947d5::t_deacd7d46217c7 1-118
+js/yorelink/yorelink-doc.ts
+  s_bf77d26a8947d5::t_176303fe0d7b6f 35,106,109,111-112
+js/apps/wrench/index.ts
+  s_bf77d26a8947d5::t_40f41684e2694f 19,22-29,32-39,106-109,356-363
+  s_bf77d26a8947d5::t_628498a27df5b9 30,561,894-899,902-1100
+  s_bf77d26a8947d5::t_8c34b5d4299f05 385,387,502,642-651,843,848-850,852-863,865,870,1276,1287-1288,1315,1365
+  s_bf77d26a8947d5::t_70c17c519fbf89 31,900-901
+  s_bf77d26a8947d5::t_7a49d21e9ff1a2 493,503-504,513-560
+  s_bf77d26a8947d5::t_73a474207fb9e6 364,562,1101
+js/apps/slide/index.ts
+  s_bf77d26a8947d5::t_62a6a72ca93dc9 38
+js/apps/wrench/view.test.ts
+  s_bf77d26a8947d5::t_f91014ff0305a8 5-6,75-78,587,594-595,597,601-602,607-608
+  s_bf77d26a8947d5::t_6666cfb43b9fb1 588-593
+  s_bf77d26a8947d5::t_816e9252beb433 48,140-152
+js/yorelink/collab-gate.test.ts
+  s_bf77d26a8947d5::t_62a6a72ca93dc9 1-16
+js/apps/wrench/view.ts
+  s_bf77d26a8947d5::t_4a017320af93f1 1744
+  s_bf77d26a8947d5::t_ca44a16f11eb8e 94-100,155-163,188-199,212-219,236,262-264,281-283,387-388,681-682,796-798,817,836,854,857,859,862-872,884-901,1425-1431,1483,1656-1658,1670-1680,1684-1692,1745-1750,1752
+  s_bf77d26a8947d5::t_60e435e6385a88 1751,1753
+  s_bf77d26a8947d5::t_6666cfb43b9fb1 1472-1476,1479-1481
+  s_bf77d26a8947d5::t_561778a9ddddc1 77
+  s_bf77d26a8947d5::t_865ab5cb933024 27,73
+js/apps/wrench/store.ts
+  s_bf77d26a8947d5::t_70c17c519fbf89 590
+js/apps/wrench/code-view.ts
+  s_bf77d26a8947d5::t_575bd166288067 53-75,85-86,111-116,145-150,228,230,248,286-288,295,315,455-473,475
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "24a2bf3bf839c6c9c155a56f9f959b495ed8bee8",
+  "prompts": {},
+  "sessions": {
+    "s_bf77d26a8947d5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6fa46133-c82d-462c-b81b-bf958f06b59a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -229,11 +229,15 @@ function wrenchView(cx: ViewCx, store: WrenchStore, opts: WrenchViewOpts) {
       });
     }),
   );
+  // Read-only while the program runs, like the designer and the code: inert
+  // (no focus, no pointer, no edits) and dimmed so it reads as locked.
   const properties = new Box()
     .flexCol()
     .grow()
     .minH(0)
     .ariaLabel("Properties")
+    .bindInert(running)
+    .bindOpacity(computed(() => (running.get() ? 0.5 : 1)))
     .children([objectSelect, grid]);
 
   // ── Designer: DesignSurface over real, inert control widgets ──────────────

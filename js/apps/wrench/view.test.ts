@@ -563,3 +563,19 @@ test("Run, End and Restart lead the first toolbar; a live Run locks the designer
   s.key("F5", { shift: true });
   expect(s.calls).toContain("restart");
 });
+
+test("the Properties panel goes inert and dim while the program runs, and back on End", () => {
+  const s = setup();
+  const panel = descendants(s.view.root).find(
+    (n) => n.state.semantics.label === "Properties" && n.childNodes.includes(s.view.grid),
+  )!;
+  expect(panel.state.semantics.inert).not.toBe(true);
+  expect(panel.state.paint.opacity).toBe(1);
+  s.runState.set("running");
+  expect(panel.state.semantics.inert).toBe(true);
+  expect(panel.state.paint.opacity).toBe(0.5);
+  s.runState.set("ended");
+  expect(panel.state.semantics.inert).not.toBe(true);
+  expect(panel.state.paint.opacity).toBe(1);
+  s.view.dispose();
+});

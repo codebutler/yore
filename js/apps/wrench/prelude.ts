@@ -124,7 +124,7 @@ const DIALOG_CLASSES = [
   },
   {
     name: "InputBox",
-    detail: 'InputBox.show(prompt[, initial]) — asks for text; null when cancelled',
+    detail: "InputBox.show(prompt[, initial]) — asks for text; null when cancelled",
   },
 ];
 

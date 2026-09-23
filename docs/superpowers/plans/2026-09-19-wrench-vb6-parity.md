@@ -38,7 +38,7 @@ built. Columns: **Ref** = state there (✔ works · ◐ partial · ✘ stub/miss
 | Show/hide toolbar | ✔ (not persisted) | F3, persisted |
 | Startup: New Project dialog | ✔ | F5 "New From Template"; plain launch restores drafts (document-window rule) |
 | Recent projects | ✘ | F1 (shared document recents) |
-| Print / Print Setup | ✘ | **F13** — `sdk/platform/print.ts` exists (Page prints through it); add a "print this widget subtree" capability, proven on an existing app first. `PrintForm`, `Printer` object, File ▸ Print (form image / code / form as text), Print Setup |
+| Print / Print Setup | ✔ | **F13** — title menu Print… (Form Image / Code / Form As Text; toolbar + Ctrl/⌘+P) and Print Setup… (orientation, margins); `Me.printForm()`; `Printer` (`print`, `newPage`, `endDoc`, `killDoc`, `page`, Font keys, `orientation`, `margin`) over `Widget.print()` + `PrintHost`. No Range (one form until F7), no `currentX/Y`/drawing on the Printer |
 | Help ▸ Contents | ✘ | F1 `help.md`; F5 adds the object-model reference |
 
 ## 2. Docking & documents

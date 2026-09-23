@@ -1117,3 +1117,54 @@ after F4, break-mode editing with F18.
   window after ~5 s; End aborts only the handler ("// Ended (not
   responding) in Button1_Click") and the form keeps running. An apply queued
   behind a spinning handler waits for it.
+
+### F13 decisions (2026-09-22, Wrench F13 Print — the plan was silent or overridden)
+
+- **No menubar, so no File menu:** **Print…** and **Print Setup…** are rows
+  of the titlebar document menu; Print… is also a toolbar button (the
+  `printer` icon) and Ctrl/⌘+P, which works from the Code tab too and never
+  reaches the browser's own print of the whole desktop.
+- **Print… prints Form Image, Code and Form As Text** (checkboxes; Form Image
+  + Code by default, remembered for the session), each section on a new
+  page, as ONE print job (two back-to-back `window.print()` calls would be
+  two dialogs). VB6's **Range** (Current Module / Project) waits for F7's
+  multi-form projects and **Print Quality** has no browser meaning — both
+  omitted rather than shown dead.
+- **Form Image is rebuilt from the model**, not a capture of the designer:
+  the same `WindowFramePreview` frame and `build("design", props)` controls,
+  without grid dots, selection handles or overlays. Components print as their
+  design tiles (VB6's image of the form did too).
+- **Code prints what is typed**, not only what reached the model; monospace
+  (`CodeBlock().codeFont().preWrap()`), wrapping at the page edge.
+- **Form As Text** is a plain listing (`Form Form1 … Label Heading … End`):
+  geometry and every prop that differs from `defaultProps` — not VB6's
+  `.frm` syntax (VB6 formats stay dropped).
+- **Print Setup** is IDE-wide and stored with the Options
+  (`yore.wrench.options.page`: orientation + margin, the toolkit's closed
+  `PrintOptions`). Paper size stays the browser dialog's. Print…, PrintForm
+  and the Printer all start from it.
+- **`Me.printForm()` prints the client area only** (no frame, as VB6), as it
+  looks at that moment. It prints a wrapper round the form box: a printed
+  root flows to its content, and the form's children are all absolutely
+  placed, so printing the form box itself would collapse it.
+- **`Printer`** is a static library class (reserved name) over one
+  `wrench.printer` host call; the document is a closed value (pages of lines,
+  each carrying its font) reduced host-side in `print-model.ts`, rendered by
+  `print-view.ts` into a `PrintHost` and printed on `endDoc()`. Members:
+  `print(text)` / `print()`, `newPage()`, `endDoc()`, `killDoc()`, `page`,
+  the five Font keys (F3's font model — `fontName` is one of the Font
+  editor's families), `orientation`, `margin`. `print` is always one line —
+  no VB `;`/`,` column suppression, and no `currentX/Y` or drawing methods.
+  A trailing blank page (`newPage()` then `endDoc()`) is not sent;
+  `endDoc()` with nothing printed does nothing. An unfinished document is
+  **not** printed when the program ends (VB6 sent it): the run window that
+  would print it is closing, so Output says it was dropped.
+- **Toolkit:** `PrintHost` (print-only content: a 0×0 clipped inert box
+  whose content prints at page width) and `Widget.pageBreakBefore()`; the
+  shared print sheet now also hides the printed path's `::before/::after`
+  (a window body's bottom rule landed at the foot of page 1 of every print).
+- **Printout colour is the light theme palette** (I15's rule), so text is
+  the theme's dark foreground on white rather than pure black.
+- **Sample:** Print Demo (`printForm` + a two-page `Printer` document), a bun
+  fixture and in the browser smoke, which sets `yore.print.hold` so no print
+  dialog ever opens under automation.

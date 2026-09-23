@@ -37,7 +37,7 @@ built. Columns: **Ref** = state there (✔ works · ◐ partial · ✘ stub/miss
 | Position + size readout for the selection | ✔ (toolbar) | F1 (status bar) |
 | Title shows project + `[design]` / `[run]` | ✔ | F4 (`win.setTitle` suffix) |
 | Show/hide toolbar | ✔ (not persisted) | F3, persisted |
-| Startup: New Project dialog | ✔ | F5 "New From Template"; plain launch restores drafts (document-window rule) |
+| Startup: New Project dialog | ✔ | New / Examples / Existing / Recent tabs; shown on a cold launch with no drafts to restore (drafts still win), from New… and the toolbar; "Show this dialog at startup" in the dialog and Options |
 | Recent projects | ✘ | F1 (shared document recents) |
 | Print / Print Setup | ✔ | **F13** — title menu Print… (Form Image / Code / Form As Text; toolbar + Ctrl/⌘+P) and Print Setup… (orientation, margins); `printForm()` **kept**. **Replaced (M1.13):** the `Printer` stream (`print`/`newPage`/`endDoc`/`killDoc`/`page`, Font keys) becomes `Printer.print(doc)` over a `PrintDocument` value built in Wren. A document is data, so it cannot be left half-sent when the program ends |
 | Help ▸ Contents | ✘ | F1 `help.md`; F5 adds the object-model reference |
@@ -143,7 +143,7 @@ files would need multi-file windows — dropped, decided 2026-09-19.)
 | Startup object: a form, or `Main` | ◐ (forms only) | F7 (`Main.run()` in a module) |
 | Project Properties: name, description, startup, icon | ◐ | F7 |
 | Multiple projects in a group | ✔ | **Replaced (F12):** no `projects[]` groups. A project imports another project as a library with Wren's `import "<path>.wrench" for …` (needs a module loader in pc's Wren bridge) |
-| Project templates (Standard EXE + 11 unsupported) | ◐ | F5 samples gallery; no fake entries |
+| Project templates (Standard EXE + 11 unsupported) | ◐ | Blank Project + the Examples tab (every sample); no fake entries |
 | Save Changes prompt | ◐ (no dirty tracking) | F1 (document-window machinery) |
 | References / Components / Add-In Manager dialogs | ✘ (decorative) | **Replaced (F12)**; all three dialogs are gone. **References** → `import` lines in code. **Components** → Toolbox packs are discovered automatically (`/Home/Library/Wrench/Controls/` and imported libraries). **Add-In Manager** → the `wrench.*` scripting verbs, which stay, on the system's existing scripting mechanism (droplets, Scribe, folder actions) |
 | VB6 `.frm` import and export | ◐ (own files only; real VB6 files fail to load) | dropped (Eric, 2026-09-22) |

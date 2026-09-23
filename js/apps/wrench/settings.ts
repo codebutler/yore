@@ -2,7 +2,8 @@
 // them), persisted by index.ts through the app-state storage seam. Only the
 // options that work today exist: no dead checkboxes (the plan's rule), so the
 // Editor page arrives with the Code tab (F4). Print Setup's page choices
-// (F13) are stored here too: VB6's Print Setup was IDE-wide as well.
+// (F13) are stored here too: VB6's Print Setup was IDE-wide as well. So is
+// whether a cold launch shows the New Project dialog.
 
 import {
   DEFAULT_PAGE_SETUP,
@@ -20,6 +21,9 @@ export interface WrenchSettings {
   readonly snapToGrid: boolean;
   /** Print Setup: how Print…, PrintForm and the Printer lay out a page. */
   readonly page: PageSetup;
+  /** A cold launch with no drafts to restore opens the New Project dialog;
+   *  off, it opens a blank project straight away. */
+  readonly showNewProjectDialog: boolean;
 }
 
 export const SETTINGS_KEY = "yore.wrench.options";
@@ -31,6 +35,7 @@ export const DEFAULT_SETTINGS: WrenchSettings = {
   showGrid: true,
   snapToGrid: true,
   page: DEFAULT_PAGE_SETUP,
+  showNewProjectDialog: true,
 };
 
 /** Whatever was stored (or typed), as usable settings: unknown keys dropped,
@@ -46,6 +51,10 @@ export function normalizeSettings(raw: unknown): WrenchSettings {
     snapToGrid:
       typeof record.snapToGrid === "boolean" ? record.snapToGrid : DEFAULT_SETTINGS.snapToGrid,
     page: normalizePageSetup(record.page),
+    showNewProjectDialog:
+      typeof record.showNewProjectDialog === "boolean"
+        ? record.showNewProjectDialog
+        : DEFAULT_SETTINGS.showNewProjectDialog,
   };
 }
 

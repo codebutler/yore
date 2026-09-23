@@ -101,6 +101,14 @@ function focusFirstDialogField(semanticBody: WidgetNode | null): boolean {
  */
 export type DialogParent = Window | WindowHandle | null;
 
+/** A button beside Cancel/OK that resolves the dialog with `value`. */
+export interface DialogExtraButton {
+  readonly label: string;
+  readonly value: unknown;
+  /** Sit at the start of the button row (Help) rather than beside OK. */
+  readonly leading?: boolean;
+}
+
 // Both spellings resolve to the frame handle the sheet mechanism attaches to;
 // an unmounted window resolves to null, which degrades to a screen modal.
 function sheetIsReachableOn(win: WindowHandle): boolean {
@@ -148,13 +156,14 @@ function openDialog({
   growBody = false,
   primaryEnabled = true,
   resize = null,
+  initialFocus = null,
 }: {
   title?: string;
   message?: string;
   body?: WidgetNode;
   okLabel?: string;
   cancelLabel?: string;
-  extraButtons?: { label: string; value: unknown }[];
+  extraButtons?: DialogExtraButton[];
   mode?: string;
   parent?: DialogParent;
   cancel?: boolean;
@@ -162,6 +171,7 @@ function openDialog({
   growBody?: boolean;
   primaryEnabled?: boolean;
   resize?: DialogResize | null;
+  initialFocus?: WidgetNode | null;
 }) {
   // The primary-button control handle (Risk #1 fix, shell-migration epic
   // #420 picker-family PR-A4): a caller that needs to enable/disable the OK
@@ -310,8 +320,13 @@ function openDialog({
       for (const extra of extraButtons || []) {
         const btn = new Button(extra.label).dialog({ mobile });
         btn.onClick(() => resolveWith(extra.value));
-        btnsBox.child(btn);
+        if (extra.leading) btnsBox.insert(btn, 0);
+        else btnsBox.child(btn);
       }
+      // Leading buttons (Help) sit at the start of the row, apart from the
+      // decision buttons at the end.
+      const leadingCount = (extraButtons || []).filter((extra) => extra.leading).length;
+      if (leadingCount) btnsBox.insert(new Box().grow(), leadingCount);
       const okBtn = new Button(okLabel || "OK").dialog({
         primary: true,
         mobile,
@@ -387,14 +402,18 @@ function openDialog({
             resolveWith(cancelValue);
             return true;
           }
+          // A disabled primary button swallows Enter the way it swallows a
+          // click; the key goes on to the focused control instead.
           if (e.key === "Enter") {
+            if (!primaryOn) return false;
             resolveWith(okValue);
             return true;
           }
           return false;
         });
         requestAnimationFrame(() => {
-          if (!focusFirstDialogField(bodyContent ?? null)) okBtn.focus();
+          if (initialFocus) initialFocus.focus();
+          else if (!focusFirstDialogField(bodyContent ?? null)) okBtn.focus();
         });
       });
     });
@@ -443,7 +462,8 @@ export function confirmDialog(message: string, opts: MessageDialogOptions = {}) 
 // window instead of a shrink-to-fit dialog.
 // `extraButtons` adds buttons between Cancel and OK; each `{ label, value }`
 // resolves the dialog with its value (e.g. the script-permission prompt's
-// three-way Always / Once / Never).
+// three-way Always / Once / Never). `leading: true` puts one at the START of
+// the row instead (Help), apart from the decision buttons.
 // `growBody: true` flexes the body box to fill the (resizable) dialog window
 // instead of shrink-to-fit — pair with a `windowClass` that gives the window
 // real height (the file picker).
@@ -484,12 +504,13 @@ export function customDialog({
   growBody,
   primaryEnabled,
   resize,
+  initialFocus,
 }: {
   title?: string;
   body?: WidgetNode;
   okLabel?: string;
   cancelLabel?: string;
-  extraButtons?: { label: string; value: unknown }[];
+  extraButtons?: DialogExtraButton[];
   parent?: DialogParent;
   cancel?: boolean;
   windowClass?: string;
@@ -497,6 +518,9 @@ export function customDialog({
   primaryEnabled?: boolean;
   /** Opt into the frame's resize grip with these px floors (default: fixed size). */
   resize?: DialogResize | null;
+  /** Focus this body widget on open instead of the first text field / OK
+   *  (a grid or list the arrow keys should drive straight away). */
+  initialFocus?: WidgetNode | null;
 } = {}) {
   return openDialog({
     title,
@@ -510,6 +534,7 @@ export function customDialog({
     growBody,
     primaryEnabled,
     resize,
+    initialFocus,
     mode: "custom",
   });
 }

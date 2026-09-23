@@ -39,6 +39,13 @@ export function optionsDialogBody(initial: WrenchSettings, onResetLayout: () => 
   snap.onChange((checked) => {
     current = { ...current, snapToGrid: checked };
   });
+  const startup = new Checkbox(
+    "Show the New Project dialog at startup",
+    initial.showNewProjectDialog,
+  );
+  startup.onChange((checked) => {
+    current = { ...current, showNewProjectDialog: checked };
+  });
   const head = (text: string) => new SectionHeader(text).divider().mT(4);
   const body = new Box()
     .flexCol()
@@ -54,6 +61,8 @@ export function optionsDialogBody(initial: WrenchSettings, onResetLayout: () => 
       }),
       show,
       snap,
+      head("Startup"),
+      startup,
       head("Docking"),
       new Box()
         .flexRow()

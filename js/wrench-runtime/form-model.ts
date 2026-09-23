@@ -5,7 +5,7 @@
 // an `id`. `id` is stable identity (selection, retention, undo); `name` is the
 // user-facing + code-facing identifier. Array order is z-order.
 //
-//   { "form": { "name": "Form1", "caption": "Form1", "width": 480, "height": 320,
+//   { "form": { "name": "Form1", "text": "Form1", "width": 480, "height": 320,
 //               "borderStyle": "sizable", "controlBox": true, "minButton": true,
 //               "maxButton": true, "backColor": null, "locked": false },
 //     "controls": [ { "id", "type", "name", "x", "y", "width", "height",
@@ -63,7 +63,8 @@ export function isFormStartPosition(value: unknown): value is FormStartPosition 
 
 export interface FormSpec {
   readonly name: string;
-  readonly caption: string;
+  /** The title bar's text. */
+  readonly text: string;
   /** Client area, px. */
   readonly width: number;
   readonly height: number;
@@ -175,7 +176,7 @@ export function blankForm(): FormDoc {
   return {
     form: {
       name: "Form1",
-      caption: "Form1",
+      text: "Form1",
       width: DEFAULT_FORM_SIZE.width,
       height: DEFAULT_FORM_SIZE.height,
       borderStyle: "sizable",
@@ -217,15 +218,14 @@ const NO_NAMES: ReadonlySet<string> = new Set();
 const NOWHERE: ReadonlyMap<string, string> = new Map();
 
 /** Names code already uses at run time: the prelude's classes (every control
- *  type's plain name, `Form`, `Control`, the VB dialogs), `Me`, and the Wren
- *  core and stdlib classes. A control or form named one of these would
+ *  type's plain name, `Form`, `Control`, `Event`, the dialogs), and the Wren core
+ *  and stdlib classes. A control or form named one of these would
  *  collide with that declaration when the form runs. */
 export const RESERVED_NAMES: ReadonlySet<string> = new Set([
   ...CONTROL_TYPES.map((t) => t.label),
   ...PRELUDE_CLASS_NAMES,
   "FormObject",
   "WrenchHost_",
-  "Me",
   // Wren core
   "Bool",
   "Class",
@@ -892,7 +892,6 @@ export function applyRects(
 // ── Serialization ─────────────────────────────────────────────────────────
 
 const PROP_ORDER = [
-  "caption",
   "text",
   "value",
   "enabled",
@@ -922,7 +921,7 @@ export function formRecord(doc: FormDoc): Record<string, unknown> {
   return {
     form: {
       name: doc.form.name,
-      caption: doc.form.caption,
+      text: doc.form.text,
       width: doc.form.width,
       height: doc.form.height,
       borderStyle: doc.form.borderStyle,
@@ -1129,7 +1128,7 @@ export function parseFormRecord(raw: Record<string, unknown>, at = ""): FormDoc 
   const blank = blankForm().form;
   const form: FormSpec = {
     name: str(raw.form.name ?? blank.name, "form.name"),
-    caption: str(raw.form.caption ?? blank.caption, "form.caption"),
+    text: str(raw.form.text ?? blank.text, "form.text"),
     width: Math.max(FORM_MIN.width, num(raw.form.width ?? blank.width, "form.width")),
     height: Math.max(FORM_MIN.height, num(raw.form.height ?? blank.height, "form.height")),
     borderStyle: isFormBorderStyle(raw.form.borderStyle) ? raw.form.borderStyle : blank.borderStyle,

@@ -521,7 +521,7 @@ export function wrenchKeyCommand(event: WrenchKey): WrenchKeyCommand | null {
 /** `next` with its code following any name change since `prev`: handlers of
  *  a renamed control, and the class line of a renamed form. An edit that set
  *  its own code is left alone. */
-/** A Properties commit's step name: "Caption → OK" (an enum shows its
+/** A Properties commit's step name: "Text → OK" (an enum shows its
  *  option's label; long or multi-line text is cut short). */
 export function propertyStepName(spec: PropSpec | undefined, value: unknown): string {
   if (!spec) return "Edit";

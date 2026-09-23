@@ -10,7 +10,7 @@
       "id": "f_1",
       "form": {
         "name": "Form1",
-        "caption": "Hello",
+        "text": "Hello",
         "width": 320,
         "height": 140,
         "borderStyle": "sizable",
@@ -35,7 +35,7 @@
           "height": 20,
           "tabIndex": 0,
           "props": {
-            "caption": "What's your name?",
+            "text": "What's your name?",
             "enabled": true,
             "visible": true,
             "toolTip": "",
@@ -96,7 +96,7 @@
           "height": 30,
           "tabIndex": 2,
           "props": {
-            "caption": "Say Hello",
+            "text": "Say Hello",
             "enabled": true,
             "visible": true,
             "toolTip": "",
@@ -117,7 +117,7 @@
         }
       ],
       "menus": [],
-      "code": "class Form1 is Form {\n  HelloButton_Click() {\n    var name = NameText.text\n    if (name == \"\") name = \"World\"\n    Greeting.caption = \"Hello, %(name)!\"\n    MsgBox.show(\"Hello, %(name)!\")\n  }\n}\n"
+      "code": "class Form1 is Form {\n  HelloButton_Click() {\n    var name = NameText.text\n    if (name == \"\") name = \"World\"\n    Greeting.text = \"Hello, %(name)!\"\n    MsgBox.show(\"Hello, %(name)!\")\n  }\n}\n"
     }
   ],
   "modules": []

@@ -49,12 +49,11 @@ export const hslider: ControlType = {
     {
       name: "Change",
       params: [],
-      description: "The value settled (a drag released, a key pressed, or Value set in code).",
+      description: "The user settled on a value (a drag released, a key pressed).",
     },
     { name: "Scroll", params: [], description: "The thumb is being dragged." },
     ...INPUT_EVENTS,
   ],
-  firesOnSet: [{ prop: "value", event: "Change" }],
   visual: true,
   defaultProps: (name) => ({
     ...commonDefaults(name),

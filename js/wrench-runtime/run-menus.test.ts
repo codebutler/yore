@@ -127,8 +127,8 @@ const CODE = `class Form1 is Form {
     }
     FileRecent.add(made)
   }
-  Form_MouseUp(button, shift, x, y) {
-    this.popup([FileNew, Menu.new("Closure") {|e| _log.add("closure") }], x, y)
+  Form_MouseUp(e) {
+    this.popup([FileNew, Menu.new("Closure") {|m| _log.add("closure") }], e.x, e.y)
   }
 }
 `;
@@ -171,7 +171,7 @@ describe("run-time dispatch (real VM)", () => {
     const rows = (recent.items as () => ReturnType<typeof run.menuRows>)();
     expect(rows.map((r) => r.label)).toEqual(["One", "Two", "Made"]);
     // Pick it the way popup/titlebar picks do: through its id.
-    await run.fire("Form", "MouseUp", [2, 0, 40, 30]);
+    await run.fire("Form", "MouseUp", { button: "right", x: 40, y: 30 });
     const [, ids, x, y] = run.popups.at(-1)!;
     expect([x, y]).toEqual([40, 30]);
     expect((ids as string[]).length).toBe(2);

@@ -162,7 +162,7 @@ export function addForm(p: ProjectDoc, id = newFormId()): { project: ProjectDoc;
   const base = blankForm();
   const doc: FormDoc = {
     ...base,
-    form: { ...base.form, name, caption: name },
+    form: { ...base.form, name, text: name },
     code: defaultCode(name),
   };
   return { project: { ...p, forms: [...p.forms, { id, doc }] }, id };

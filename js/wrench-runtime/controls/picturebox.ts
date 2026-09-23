@@ -69,9 +69,16 @@ export const picturebox: ControlType = {
     { name: "DblClick", params: [], description: "The user double-clicked the box." },
     ...MOUSE_EVENTS,
   ],
-  methods: DRAWING_METHODS,
-  visual: true,
+  methods: [
+    ...DRAWING_METHODS,
+    {
+      name: "refresh",
+      params: [],
+      description: "Runs Paint now (after clearing, when AutoRedraw is off).",
+    },
+  ],
   container: true,
+  visual: true,
   defaultProps: (name) => ({
     ...commonDefaults(name),
     picture: "",

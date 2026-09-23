@@ -87,7 +87,7 @@ export function formAsText(doc: FormDoc): string {
   lines.push(
     ...rows(
       [
-        ["caption", form.caption],
+        ["text", form.text],
         ["width", form.width],
         ["height", form.height],
         ["borderStyle", form.borderStyle],

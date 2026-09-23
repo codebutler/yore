@@ -45,7 +45,7 @@ describe("forms in one run", () => {
         `class Form2 is Form {
   Form_Load() { System.print("load 2") }
   Form_Unload() { System.print("unload 2") }
-  Button2_Click() { Me.hide() }
+  Button2_Click() { this.hide() }
 }
 `,
       ),
@@ -66,25 +66,25 @@ describe("forms in one run", () => {
     run.vm.dispose();
   });
 
-  test("Me is the form whose event runs; a nested show restores it", async () => {
+  test("this is the form; a nested load runs as the loading form and gives it back", async () => {
     const run = await startTestRun(
       project(
         `class Form1 is Form {
   Button1_Click() {
-    System.print(Me.name)
+    System.print([this.name, WrenchHost_.current_])
     Forms.Form2.show()
-    System.print(Me.name)
+    System.print([name, WrenchHost_.current_])
   }
 }
 `,
         `class Form2 is Form {
-  Form_Load() { System.print("in " + Me.name) }
+  Form_Load() { System.print(["in " + this.name, WrenchHost_.current_]) }
 }
 `,
       ),
     );
     await run.fire("Button1", "Click");
-    expect(run.vm.output()).toBe("Form1\nin Form2\nForm1\n");
+    expect(run.vm.output()).toBe("[Form1, f_1]\n[in Form2, f_2]\n[Form1, f_1]\n");
     run.vm.dispose();
   });
 
@@ -93,13 +93,13 @@ describe("forms in one run", () => {
       project(
         `class Form1 is Form {
   Button1_Click() {
-    Button2.caption = "set from Form1"
+    Button2.text = "set from Form1"
     System.print(Forms.Form2.visible)
   }
 }
 `,
         `class Form2 is Form {
-  Form_Load() { Button2.caption = "loaded" }
+  Form_Load() { Button2.text = "loaded" }
 }
 `,
       ),
@@ -107,74 +107,111 @@ describe("forms in one run", () => {
     expect(run.loaded()).toEqual(["Form1"]);
     await run.fire("Button1", "Click");
     expect(run.loaded()).toEqual(["Form1", "Form2"]);
-    expect(run.get("Button2", "caption")).toBe("set from Form1");
+    expect(run.get("Button2", "text")).toBe("set from Form1");
     expect(run.vm.output()).toBe("false\n");
     run.vm.dispose();
   });
 
-  test("show(true) waits: the modal form's events run inside the caller", async () => {
+  test("showDialog(arg) waits: Form_Load(arg), the dialog's events run inside the caller, close(result) returns", async () => {
     const run = await startTestRun(
       project(
         `class Form1 is Form {
   Button1_Click() {
     System.print("before")
-    Forms.Form2.show(true)
-    System.print("after: " + Button2.caption)
+    var answer = Forms.Form2.showDialog("hello")
+    System.print("after: %(answer)")
   }
 }
 `,
         `class Form2 is Form {
+  Form_Load(arg) { Button2.text = arg }
   Button2_Click() {
-    Button2.caption = "clicked"
-    System.print("in dialog")
-    Me.hide()
+    System.print("in dialog: " + Button2.text)
+    close(Button2.text + "!")
   }
 }
 `,
       ),
     );
-    // The user clicks the dialog's button while Button1_Click waits in show(true).
+    // The user clicks the dialog's button while Button1_Click waits in showDialog.
     run.modal("Button2", "Click");
     await run.fire("Button1", "Click");
-    expect(run.vm.output()).toBe("before\nin dialog\nafter: clicked\n");
-    expect(run.shown()).toEqual(["Form1"]);
+    expect(run.vm.output()).toBe("before\nin dialog: hello\nafter: hello!\n");
+    // A dialog unloads: the next showDialog loads it fresh.
+    expect(run.loaded()).toEqual(["Form1"]);
+    expect(run.vm.errors()).toEqual([]);
     run.vm.dispose();
   });
 
-  test("a modal form's close button unloads it and ends the wait", async () => {
+  test("a dialog's close button (or close()) returns null; hide() cannot end it", async () => {
     const run = await startTestRun(
       project(
         `class Form1 is Form {
   Button1_Click() {
-    Forms.Form2.show(true)
-    System.print("done")
+    System.print(Forms.Form2.showDialog())
   }
 }
 `,
         `class Form2 is Form {
-  Form_Unload() { System.print("unload") }
+  Form_Unload(e) { System.print("unload " + e.type) }
 }
 `,
       ),
     );
     run.modalClose("Form2");
     await run.fire("Button1", "Click");
-    expect(run.vm.output()).toBe("unload\ndone\n");
+    expect(run.vm.output()).toBe("unload Unload\nnull\n");
     expect(run.loaded()).toEqual(["Form1"]);
     run.vm.dispose();
   });
 
-  test("setting a control on another form raises ITS form's handler, with Me = that form", async () => {
+  test("showDialog refuses a form already loaded; a dialog that closes in Form_Load never shows", async () => {
+    const run = await startTestRun(
+      project(
+        `class Form1 is Form {
+  Button1_Click() {
+    Forms.Form2.load()
+    Forms.Form2.showDialog()
+  }
+  Form_Click() {
+    Forms.Form2.close()
+    System.print(Forms.Form2.showDialog(42))
+  }
+}
+`,
+        `class Form2 is Form {
+  Form_Load(arg) {
+    if (arg == 42) close("early")
+  }
+}
+`,
+      ),
+    );
+    expect(await run.fire("Button1", "Click")).toBe(2);
+    expect(
+      run.vm
+        .errors()
+        .map((e) => e.message)
+        .join("\n"),
+    ).toContain("Form2 is already loaded: close() it before showDialog(), which loads it fresh.");
+    run.vm.reset();
+    await run.fire("Form", "Click");
+    expect(run.vm.output()).toBe("early\n");
+    expect(run.shown()).toEqual(["Form1"]);
+    run.vm.dispose();
+  });
+
+  test("setting a control on another form loads it but raises nothing (M1.2)", async () => {
     let p = project(
       `class Form1 is Form {
   Button1_Click() {
     Text1.text = "x"
-    System.print("back in " + Me.name)
+    System.print("back in " + name)
   }
 }
 `,
       `class Form2 is Form {
-  Text1_Change() { System.print("change on " + Me.name) }
+  Text1_Change() { System.print("change on " + name) }
 }
 `,
     );
@@ -182,7 +219,7 @@ describe("forms in one run", () => {
     p = replaceForm(p, "f_2", two.doc);
     const run = await startTestRun(p);
     await run.fire("Button1", "Click");
-    expect(run.vm.output()).toBe("change on Form2\nback in Form1\n");
+    expect(run.vm.output()).toBe("back in Form1\n");
     expect(run.loaded()).toEqual(["Form1", "Form2"]);
     run.vm.dispose();
   });

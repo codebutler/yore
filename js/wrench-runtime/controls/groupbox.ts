@@ -6,13 +6,7 @@ import { Fieldset, Legend, foregroundColor, transparentColor } from "../../../sd
 import { appearance } from "./appearance.ts";
 import { controlInstance, dimmed } from "./instance.ts";
 import { captionText } from "./mnemonic.ts";
-import {
-  COMMON_PROPS,
-  MOUSE_EVENTS,
-  captionSpec,
-  commonDefaults,
-  type ControlType,
-} from "./types.ts";
+import { COMMON_PROPS, MOUSE_EVENTS, textSpec, commonDefaults, type ControlType } from "./types.ts";
 
 export const groupbox: ControlType = {
   type: "groupbox",
@@ -21,15 +15,16 @@ export const groupbox: ControlType = {
   namePrefix: "Group",
   defaultSize: { width: 160, height: 100 },
   minSize: { width: 30, height: 30 },
-  props: [...COMMON_PROPS, captionSpec("The title on the frame's top edge.")],
+  props: [...COMMON_PROPS, textSpec("The title on the frame's top edge.")],
+  mnemonic: true,
   events: [
     { name: "Click", params: [], description: "The user clicked the frame." },
     { name: "DblClick", params: [], description: "The user double-clicked the frame." },
     ...MOUSE_EVENTS,
   ],
-  visual: true,
   container: true,
-  defaultProps: (name) => ({ ...commonDefaults(name), caption: name }),
+  visual: true,
+  defaultProps: (name) => ({ ...commonDefaults(name), text: name }),
   build: (_mode, props) => {
     const legend = new Legend().padX(4);
     const widget = new Fieldset()
@@ -48,7 +43,7 @@ export const groupbox: ControlType = {
       widget,
       props,
       (values) => {
-        legend.text(captionText(String(values.caption ?? "")));
+        legend.text(captionText(String(values.text ?? "")));
         widget.opacity(dimmed(values));
         look(values);
       },

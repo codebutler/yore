@@ -61,8 +61,8 @@ export const FORM_PROPS: readonly PropSpec[] = [
       "The form's class name in code (`class Form1 is Form`). Renaming it renames the class.",
   },
   {
-    key: "caption",
-    label: "Caption",
+    key: "text",
+    label: "Text",
     kind: "text",
     description: "The text in the form's title bar at run time.",
   },
@@ -366,8 +366,8 @@ export function readProp(doc: FormDoc, control: ControlSpec | null, key: string)
     switch (key) {
       case "name":
         return form.name;
-      case "caption":
-        return form.caption;
+      case "text":
+        return form.text;
       case "width":
         return form.width;
       case "height":
@@ -456,19 +456,19 @@ const ALWAYS_SET = new Set(["name", "left", "top", "tabIndex"]);
 
 /** What each row reads on a freshly created object of the selection's (first)
  *  type — the grid bolds every value that differs. A control's defaults can
- *  depend on its name (a Label's Caption starts as its name), so they are
+ *  depend on its name (a Label's Text starts as its name), so they are
  *  computed per object, never baked into the sections. */
 export function defaultsFor(doc: FormDoc, ids: readonly string[]): GridValues {
   const specs = specsFor(doc, ids);
   const control = selectedControls(doc, ids)[0];
   const out: Record<string, GridValue> = {};
   if (!control) {
-    // A blank form's settings, keeping this form's name (its Caption starts
+    // A blank form's settings, keeping this form's name (its Text starts
     // as the name) and lock state.
     const form = doc.form;
     const fresh: FormDoc = {
       ...doc,
-      form: { ...blankForm().form, name: form.name, caption: form.name, locked: form.locked },
+      form: { ...blankForm().form, name: form.name, text: form.name, locked: form.locked },
     };
     for (const spec of specs)
       if (!ALWAYS_SET.has(spec.key)) out[spec.key] = toGridValue(readProp(fresh, null, spec.key));
@@ -558,8 +558,8 @@ export function applyPropertyEdit(
     switch (key) {
       case "name":
         return renameForm(doc, String(next), reserved, elsewhere);
-      case "caption":
-        return setFormProp(doc, "caption", String(next));
+      case "text":
+        return setFormProp(doc, "text", String(next));
       case "width":
         return setFormProp(doc, "width", Number(next));
       case "height":
@@ -653,15 +653,14 @@ export function applyPropertyEdit(
 }
 
 /** The row type-to-edit lands on: the sticky key when it is text-shaped,
- *  else Caption (VB6's habit), else the first text-shaped row, else nothing. */
+ *  else Text, else the first text-shaped row, else nothing. */
 export function typeToEditKey(specs: readonly PropSpec[], sticky: string | null): string | null {
   const textual = (p: PropSpec) =>
     p.kind === "text" || p.kind === "multiline" || p.kind === "number";
   // Typing never renames anything: (Name) is not a type-to-edit target.
   const stickySpec = sticky === "name" ? undefined : specs.find((p) => p.key === sticky);
   if (stickySpec && textual(stickySpec)) return stickySpec.key;
-  if (specs.some((p) => p.key === "caption" && textual(p))) return "caption";
-  // A TextBox has no Caption; its Text is what typing means (never its Name).
+  // Text is what typing means (never the Name).
   if (specs.some((p) => p.key === "text" && textual(p))) return "text";
   return specs.find(textual)?.key ?? null;
 }

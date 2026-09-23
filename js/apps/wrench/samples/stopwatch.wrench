@@ -10,7 +10,7 @@
       "id": "f_1",
       "form": {
         "name": "Form1",
-        "caption": "Stopwatch",
+        "text": "Stopwatch",
         "width": 260,
         "height": 150,
         "borderStyle": "fixed",
@@ -35,7 +35,7 @@
           "height": 50,
           "tabIndex": 0,
           "props": {
-            "caption": "0.0",
+            "text": "0.0",
             "enabled": true,
             "visible": true,
             "toolTip": "",
@@ -64,7 +64,7 @@
           "height": 30,
           "tabIndex": 1,
           "props": {
-            "caption": "&Start",
+            "text": "&Start",
             "enabled": true,
             "visible": true,
             "toolTip": "",
@@ -93,7 +93,7 @@
           "height": 30,
           "tabIndex": 2,
           "props": {
-            "caption": "&Reset",
+            "text": "&Reset",
             "enabled": true,
             "visible": true,
             "toolTip": "",
@@ -130,7 +130,7 @@
         }
       ],
       "menus": [],
-      "code": "// A Timer ticks ten times a second while it is enabled. Enter is Start/Stop\n// (the Default button), Escape is Reset (the Cancel button), and Alt+S / Alt+R\n// are the access keys the & in each caption makes.\nclass Form1 is Form {\n  Form_Load() {\n    _tenths = 0\n  }\n\n  StartButton_Click() {\n    Tick.enabled = !Tick.enabled\n    StartButton.caption = Tick.enabled ? \"&Stop\" : \"&Start\"\n  }\n\n  ResetButton_Click() {\n    _tenths = 0\n    showTime()\n  }\n\n  Tick_Timer() {\n    _tenths = _tenths + 1\n    showTime()\n  }\n\n  showTime() {\n    Display.caption = \"%((_tenths / 10).floor).%(_tenths % 10)\"\n  }\n}\n"
+      "code": "// A Timer ticks ten times a second while it is enabled. Enter is Start/Stop\n// (the Default button), Escape is Reset (the Cancel button), and Alt+S / Alt+R\n// are the access keys the & in each Text makes.\nclass Form1 is Form {\n  Form_Load() {\n    _tenths = 0\n  }\n\n  StartButton_Click() {\n    Tick.enabled = !Tick.enabled\n    StartButton.text = Tick.enabled ? \"&Stop\" : \"&Start\"\n  }\n\n  ResetButton_Click() {\n    _tenths = 0\n    showTime()\n  }\n\n  Tick_Timer() {\n    _tenths = _tenths + 1\n    showTime()\n  }\n\n  showTime() {\n    Display.text = \"%((_tenths / 10).floor).%(_tenths % 10)\"\n  }\n}\n"
     }
   ],
   "modules": []

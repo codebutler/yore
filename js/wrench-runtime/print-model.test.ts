@@ -20,9 +20,9 @@ const hello = parseProject(
 
 test("formAsText lists the form, then each control's geometry and changed props", () => {
   const text = formAsText(hello);
-  expect(text.startsWith('Form Form1\n  caption     = "Hello"\n  width       = 320\n')).toBe(true);
+  expect(text.startsWith('Form Form1\n  text        = "Hello"\n  width       = 320\n')).toBe(true);
   expect(text).toContain("  Label Greeting\n    left     = 20\n");
-  expect(text).toContain('    caption  = "What\'s your name?"\n  End');
+  expect(text).toContain('    text     = "What\'s your name?"\n  End');
   // Defaults are left out: a Label's alignment, a TextBox's multiline.
   expect(text).not.toContain("alignment");
   expect(text).not.toContain("multiline");

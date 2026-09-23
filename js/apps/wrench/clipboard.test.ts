@@ -28,7 +28,7 @@ describe("clipboard", () => {
     expect(first.ids).toEqual([pasted.id]);
     expect(pasted.id).not.toBe("c_a");
     expect(pasted).toMatchObject({ name: "Button2", type: "button", x: 50, y: 70, tabIndex: 2 });
-    expect(pasted.props.caption).toBe("Button1"); // VB6 keeps the caption
+    expect(pasted.props.text).toBe("Button1"); // VB6 keeps the caption
     // A second paste cascades rather than stacking.
     const second = pasteControls(first.doc, payload);
     expect(second.doc.controls.at(-1)).toMatchObject({ name: "Button3", x: 60, y: 80 });

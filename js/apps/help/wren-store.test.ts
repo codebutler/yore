@@ -67,9 +67,9 @@ describe("Wren section", () => {
       "Printer",
       "Program",
       "Screen",
-      "Keys",
-      "Modifiers",
-      "Mouse",
+      "Event",
+      "KeyEvent",
+      "MouseEvent",
       "Color",
       "Align",
       "DragEvent",
@@ -99,11 +99,15 @@ describe("Wren section", () => {
     expect(license).toContain("Robert Nystrom");
   });
 
-  test("Wrench events are documented with their arguments", async () => {
+  test("Wrench events are documented with their event object", async () => {
     const button = await loadMarkdown("wren:model:wrench:Button", apps, emptyIndex, wren);
     expect(button).toContain("## Events");
-    expect(button).toContain("`Button1_KeyDown(keyCode, shift)`");
-    expect(button).toContain("`Button1_MouseDown(button, shift, x, y)`");
+    expect(button).toContain("`Button1_KeyDown(e)`");
+    expect(button).toContain("`Button1_MouseDown(e)`");
+    expect(button).toContain("| `Button.new()` |");
+    expect(button).toContain("| Property | Description |");
+    const key = await loadMarkdown("wren:model:wrench:KeyEvent", apps, emptyIndex, wren);
+    expect(key).toContain("`key`");
     const form = await loadMarkdown("wren:model:wrench:Form", apps, emptyIndex, wren);
     expect(form).toContain("`Form_Load()`");
     const msgbox = await loadMarkdown("wren:model:wrench:MsgBox", apps, emptyIndex, wren);

@@ -9,8 +9,8 @@
 // repaint (the widget already shows them — repainting a field on each
 // keystroke would echo into it), so `get` reads the live value.
 
-import type { Widget } from "../../../sdk/gui/toolkit.ts";
-import type { ControlInstance, PropValue } from "./types.ts";
+import type { KeyStrokeSample, Widget } from "../../../sdk/gui/toolkit.ts";
+import type { CallResult, ControlInstance, PropValue } from "./types.ts";
 
 /** What a control's `wire` may hand back: its click action (access keys,
  *  the Default/Cancel buttons) and the widget that takes the focus when it
@@ -18,13 +18,16 @@ import type { ControlInstance, PropValue } from "./types.ts";
 export interface ControlHooks {
   activate?(): void;
   focusTarget?(): Widget | null;
+  /** A held key (M1.7): what the control does with it, and doing it. */
+  keyDefault?(sample: KeyStrokeSample): "replay" | "native" | "none";
+  applyKey?(sample: KeyStrokeSample): void;
   /** The type's own methods. `changes` are written to the values (no
    *  repaint: the method already drew), so `get` reads them. */
   call?(
     name: string,
     args: readonly unknown[],
     values: Readonly<Record<string, PropValue>>,
-  ): { result?: PropValue; changes?: Record<string, PropValue> };
+  ): { result?: CallResult; changes?: Record<string, PropValue> };
 }
 
 export type ControlFire = (
@@ -70,6 +73,8 @@ export function controlInstance(
       (hooks.focusTarget?.() ?? widget).focus();
     },
     activate: () => hooks.activate?.(),
+    ...(hooks.keyDefault ? { keyDefault: hooks.keyDefault } : {}),
+    ...(hooks.applyKey ? { applyKey: hooks.applyKey } : {}),
     ...(hooks.call
       ? {
           call: (name: string, args: readonly unknown[]) => {
@@ -81,6 +86,13 @@ export function controlInstance(
       : {}),
     dispose: () => widget.dispose(),
   };
+}
+
+/** Whether a key presses a button-like control: Space, and Enter too when
+ *  `enter` (a Button). No modifier held. */
+export function pressKey(sample: KeyStrokeSample, enter: boolean): boolean {
+  if (sample.ctrl || sample.meta || sample.alt) return false;
+  return sample.key === " " || (enter && sample.key === "Enter");
 }
 
 /** Opacity for a control with NO native disabled look (Label, ListBox,

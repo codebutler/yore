@@ -42,7 +42,7 @@ export const SAMPLES: readonly SampleEntry[] = [
     file: "print-demo.wrench",
     title: "Print Demo",
     description:
-      "Me.printForm() prints the form as it looks; the Printer object prints the list as a two-page document.",
+      "this.printForm() prints the form as it looks; the Printer object prints the list as a two-page document.",
     icon: "printer",
   },
   {

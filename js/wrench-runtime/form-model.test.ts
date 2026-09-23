@@ -59,7 +59,7 @@ describe("blankForm / parse / serialize", () => {
     const doc = blankForm();
     expect(doc.form).toEqual({
       name: "Form1",
-      caption: "Form1",
+      text: "Form1",
       width: 480,
       height: 320,
       borderStyle: "sizable",
@@ -102,7 +102,7 @@ describe("blankForm / parse / serialize", () => {
       "props",
     ]);
     expect(Object.keys(control.props)).toEqual([
-      "caption",
+      "text",
       "enabled",
       "visible",
       "toolTip",
@@ -124,9 +124,9 @@ describe("blankForm / parse / serialize", () => {
 
   test("props serialize in a fixed order regardless of insertion order", () => {
     const doc = twoControls();
-    const reordered = setProp(setProp(doc, "c_a", "visible", false), "c_a", "caption", "Go");
+    const reordered = setProp(setProp(doc, "c_a", "visible", false), "c_a", "text", "Go");
     expect(Object.keys(JSON.parse(serializeForm(reordered)).controls[0].props).slice(0, 3)).toEqual(
-      ["caption", "enabled", "visible"],
+      ["text", "enabled", "visible"],
     );
   });
 
@@ -166,7 +166,7 @@ describe("blankForm / parse / serialize", () => {
     expect(doc.code).toBe("class Form1 is Form {\n}\n");
     expect(doc.controls[0]?.tabIndex).toBe(0);
     expect(doc.controls[0]?.props).toMatchObject({
-      caption: "Go",
+      text: "Go",
       enabled: true,
       visible: true,
       fontSize: 14,
@@ -237,7 +237,7 @@ describe("edit operations", () => {
     const { doc, control } = addControl(blankForm(), "button", { rect: { x: 40, y: 60 } });
     expect(control.name).toBe("Button1");
     expect(control).toMatchObject({ x: 40, y: 60, width: 100, height: 30, tabIndex: 0 });
-    expect(control.props).toMatchObject({ caption: "Button1", enabled: true, visible: true });
+    expect(control.props).toMatchObject({ text: "Button1", enabled: true, visible: true });
     expect(doc.controls).toEqual([control]);
     expect(controlType("button").defaultSize).toEqual({ width: 100, height: 30 });
   });
@@ -279,12 +279,12 @@ describe("edit operations", () => {
 
   test("setProp / setCode / setFormProp are identity-preserving no-ops when unchanged", () => {
     const doc = twoControls();
-    expect(setProp(doc, "c_a", "caption", "Button1")).toBe(doc);
-    expect(setProp(doc, "c_a", "caption", "Go").controls[0]?.props.caption).toBe("Go");
+    expect(setProp(doc, "c_a", "text", "Button1")).toBe(doc);
+    expect(setProp(doc, "c_a", "text", "Go").controls[0]?.props.text).toBe("Go");
     expect(setCode(doc, doc.code)).toBe(doc);
     expect(setCode(doc, "x").code).toBe("x");
-    expect(setFormProp(doc, "caption", "Form1")).toBe(doc);
-    expect(setFormProp(doc, "caption", "Hello").form.caption).toBe("Hello");
+    expect(setFormProp(doc, "text", "Form1")).toBe(doc);
+    expect(setFormProp(doc, "text", "Hello").form.text).toBe("Hello");
   });
 
   test("shrinking the form floors at FORM_MIN and pulls controls back inside", () => {
@@ -448,7 +448,7 @@ describe("F5 names and tab order", () => {
     const doc = addControl(blankForm(), "button", { rect: { x: 0, y: 0 } }).doc;
     const id = doc.controls[0]!.id;
     expect(() => renameControl(doc, id, "Mail", new Set(["Mail"]))).toThrow("scripting class");
-    expect(() => renameControl(doc, id, "Keys")).toThrow("already a name");
+    expect(() => renameControl(doc, id, "KeyEvent")).toThrow("already a name");
     expect(renameControl(doc, id, "Mailer", new Set(["Mail"])).controls[0]!.name).toBe("Mailer");
   });
 

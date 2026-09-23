@@ -47,7 +47,7 @@ export interface HoverDoc {
   readonly help?: string;
 }
 
-const SELF = new Set(["this", "Me"]);
+const SELF = new Set(["this"]);
 
 function parts(expression: string): string[] {
   return expression.split(".").filter(Boolean);
@@ -80,7 +80,7 @@ function outlines(units: readonly CodeUnit[]): Map<string, Outline> {
 }
 
 /** The member or class an expression names, in the project's own code:
- *  `foo` / `Me.foo` / `this.foo` (the current unit's class), `Module1` or
+ *  `foo` / `this.foo` (the current unit's class), `Module1` or
  *  `Form2` (a class), `Module1.helper` / `Forms.Form2.foo` (a class's
  *  member). Null for anything that is not the user's code — a control, a
  *  library class, a Wren built-in. */
@@ -129,10 +129,10 @@ export function definitionOf(
  *  Help has a page for under the Wrench object model. */
 const WRENCH_CLASSES: ReadonlySet<string> = new Set(wrenchClasses().map((c) => c.name));
 
-/** The Wrench class a completion symbol is, when it is one: `Me` is a Form,
+/** The Wrench class a completion symbol is, when it is one: `this` is a Form,
  *  a control is its type, a library class is itself. */
 function wrenchClassOf(symbol: CodeEditorCompletionSymbol): string | null {
-  if (symbol.name === "Me") return "Form";
+  if (symbol.name === "this") return "Form";
   if (WRENCH_CLASSES.has(symbol.name)) return symbol.name;
   if (symbol.kind === "object" && symbol.detail && WRENCH_CLASSES.has(symbol.detail))
     return symbol.detail;
@@ -196,7 +196,7 @@ function symbolDoc(symbol: CodeEditorCompletionSymbol): HoverDoc {
 }
 
 /** What a hover over `expression` says: the user's own members and classes
- *  first (with their `//` comment), then the completion vocabulary — Me,
+ *  first (with their `//` comment), then the completion vocabulary — this,
  *  controls, Forms, Wrench's library, the Wren stdlib, app classes — with
  *  the descriptions it carries. Null when nothing is known about it. */
 export function hoverDoc(
@@ -218,12 +218,12 @@ export function hoverDoc(
   const names = parts(expression);
   const [first, second] = names.length > 2 ? names.slice(-2) : names;
   if (!first) return null;
-  const owner = symbols.find((s) => s.name === (first === "this" ? "Me" : first));
+  const owner = symbols.find((s) => s.name === first);
   if (second === undefined) return owner ? symbolDoc(owner) : null;
   const member = owner?.members.find((m) => m.name === second);
   if (!owner || !member) return null;
   const help = helpFor(owner);
-  // Headed by the class it belongs to: `Label.caption`, `Me` → `Form.…`.
+  // Headed by the class it belongs to: `Label.text`, `this` → `Form.…`.
   const cls = wrenchClassOf(owner) ?? owner.name;
   return {
     text: `${cls}.${member.detail ?? member.name}`,

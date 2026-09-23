@@ -6,13 +6,13 @@
 
 import { Radio, foregroundColor, transparentColor } from "../../../sdk/gui/toolkit.ts";
 import { appearance } from "./appearance.ts";
-import { controlInstance } from "./instance.ts";
+import { controlInstance, pressKey } from "./instance.ts";
 import { captionText } from "./mnemonic.ts";
 import {
   COMMON_PROPS,
   INPUT_EVENTS,
   booleanSpec,
-  captionSpec,
+  textSpec,
   commonDefaults,
   type ControlType,
 } from "./types.ts";
@@ -26,7 +26,7 @@ export const radio: ControlType = {
   minSize: { width: 16, height: 16 },
   props: [
     ...COMMON_PROPS,
-    captionSpec("The text beside the button. An & before a letter makes it the access key."),
+    textSpec("The text beside the button. An & before a letter makes it the access key."),
     {
       ...booleanSpec(
         "value",
@@ -36,13 +36,13 @@ export const radio: ControlType = {
       exclusive: "container",
     },
   ],
+  mnemonic: true,
   events: [
-    { name: "Click", params: [], description: "This option was chosen (by the user or by code)." },
+    { name: "Click", params: [], description: "The user chose this option." },
     ...INPUT_EVENTS,
   ],
-  firesOnSet: [{ prop: "value", event: "Click", when: true }],
   visual: true,
-  defaultProps: (name) => ({ ...commonDefaults(name), caption: name, value: false }),
+  defaultProps: (name) => ({ ...commonDefaults(name), text: name, value: false }),
   build: (mode, props, context) => {
     const widget = new Radio(false)
       .group(
@@ -64,7 +64,7 @@ export const radio: ControlType = {
       props,
       (values) => {
         widget
-          .text(captionText(String(values.caption ?? "")))
+          .text(captionText(String(values.text ?? "")))
           .checked(values.value === true)
           .disabled(values.enabled === false);
         enabled = values.enabled !== false;
@@ -74,13 +74,17 @@ export const radio: ControlType = {
         widget.onChange((checked) => {
           if (checked) fire("Click", [], { value: true });
         });
+        const press = () => {
+          if (!enabled) return;
+          widget.focus();
+          widget.checked(true);
+          fire("Click", [], { value: true });
+        };
         return {
-          activate: () => {
-            if (!enabled) return;
-            widget.focus();
-            widget.checked(true);
-            fire("Click", [], { value: true });
-          },
+          activate: press,
+          // A held Space (a KeyDown handler ran first) chooses it.
+          keyDefault: (sample) => (pressKey(sample, false) ? "replay" : "none"),
+          applyKey: press,
         };
       },
     );

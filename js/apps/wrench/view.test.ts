@@ -344,7 +344,7 @@ test("the Properties panel shows the form's rows, then a selected control's, wit
   expect(all).not.toContain("Appearance");
   for (const label of [
     "(Name)",
-    "Caption",
+    "Text",
     "BorderStyle",
     "ControlBox",
     "BackColor",
@@ -363,7 +363,7 @@ test("the Properties panel shows the form's rows, then a selected control's, wit
   const after = texts(s.view.root);
   for (const label of [
     "(Name)",
-    "Caption",
+    "Text",
     "Enabled",
     "Left",
     "Top",
@@ -377,12 +377,12 @@ test("the Properties panel shows the form's rows, then a selected control's, wit
   expect(after).toContain("Button1  Button");
 
   // Selecting a row shows its description; the key sticks across objects.
-  s.store.propertyKey.set("caption");
+  s.store.propertyKey.set("text");
   expect(texts(s.view.root)).toContain(
     "The text displayed on the button. An & before a letter makes it the access key.",
   );
   s.store.selection.set([]);
-  expect(s.store.propertyKey.get()).toBe("caption");
+  expect(s.store.propertyKey.get()).toBe("text");
   expect(texts(s.view.root)).toContain("The text in the form's title bar at run time.");
   s.view.dispose();
 });
@@ -392,7 +392,7 @@ test("a grid edit previews live, commits one undo step, and a bad name is reject
   s.store.armCreate("button");
   s.pointer("down", 40, 60);
   s.pointer("up", 40, 60);
-  const caption = gridEditor(s, "Caption")!;
+  const caption = gridEditor(s, "Text")!;
   s.renderer.emit({ type: "input", id: caption.id, value: "G" });
   s.renderer.emit({ type: "input", id: caption.id, value: "Go" });
   // The retained Button under the design surface follows the preview.
@@ -400,9 +400,9 @@ test("a grid edit previews live, commits one undo step, and a bad name is reject
   expect(button?.state.content.text).toBe("Go");
   expect(s.store.history.canUndo()).toBe(true); // the create
   s.renderer.emit({ type: "change", id: caption.id, value: "Go", checked: null });
-  expect(s.store.doc.get().controls[0]?.props.caption).toBe("Go");
+  expect(s.store.doc.get().controls[0]?.props.text).toBe("Go");
   s.store.history.undo();
-  expect(s.store.doc.get().controls[0]?.props.caption).toBe("Button1");
+  expect(s.store.doc.get().controls[0]?.props.text).toBe("Button1");
   expect(button?.state.content.text).toBe("Button1");
   s.store.history.undo();
   expect(s.store.doc.get().controls).toHaveLength(0);
@@ -426,18 +426,18 @@ test("type-to-edit lands the typed key in Caption; keys in a field never reach t
   s.pointer("down", 40, 60);
   s.pointer("up", 40, 60);
   expect(s.key("G").handled).toBe(true);
-  expect(s.store.propertyKey.get()).toBe("caption");
-  expect((gridEditor(s, "Caption") as Input).getValue()).toBe("G");
-  expect(s.store.doc.get().controls[0]?.props.caption).toBe("G"); // previewed
+  expect(s.store.propertyKey.get()).toBe("text");
+  expect((gridEditor(s, "Text") as Input).getValue()).toBe("G");
+  expect(s.store.doc.get().controls[0]?.props.text).toBe("G"); // previewed
   // With focus in a text field nothing reaches the designer.
   expect(s.key("Delete", { inText: true }).handled).toBe(false);
   expect(s.key("a", { meta: true, inText: true }).handled).toBe(false);
   expect(s.key("z", { meta: true, inText: true }).handled).toBe(false);
   expect(s.store.doc.get().controls).toHaveLength(1);
   // Undo/redo chords from the designer.
-  s.renderer.emit({ type: "change", id: gridEditor(s, "Caption")!.id, value: "G", checked: null });
+  s.renderer.emit({ type: "change", id: gridEditor(s, "Text")!.id, value: "G", checked: null });
   expect(s.key("z", { meta: true }).handled).toBe(true);
-  expect(s.store.doc.get().controls[0]?.props.caption).toBe("Button1");
+  expect(s.store.doc.get().controls[0]?.props.text).toBe("Button1");
   s.view.dispose();
 });
 

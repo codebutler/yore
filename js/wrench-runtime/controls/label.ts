@@ -9,7 +9,7 @@ import {
   MOUSE_EVENTS,
   alignmentSpec,
   booleanSpec,
-  captionSpec,
+  textSpec,
   commonDefaults,
   type ControlType,
 } from "./types.ts";
@@ -23,29 +23,28 @@ export const label: ControlType = {
   minSize: { width: 10, height: 10 },
   props: [
     ...COMMON_PROPS,
-    captionSpec(
+    textSpec(
       "The text displayed in the label. Line breaks are kept. An & before a letter makes it an access key that moves the focus to the next control in Tab order.",
       true,
     ),
-    alignmentSpec("How the caption is aligned inside the label."),
+    alignmentSpec("How the text is aligned inside the label."),
     booleanSpec(
       "useMnemonic",
       "UseMnemonic",
-      "Whether an & in the caption marks an access key. Off shows every & as written.",
+      "Whether an & in the text marks an access key. Off shows every & as written.",
     ),
   ],
+  mnemonic: true,
   events: [
     { name: "Click", params: [], description: "The user clicked the label." },
     { name: "DblClick", params: [], description: "The user double-clicked the label." },
-    { name: "Change", params: [], description: "Code set the caption to something new." },
     ...MOUSE_EVENTS,
   ],
-  firesOnSet: [{ prop: "caption", event: "Change" }],
   accessKeyFocusesNext: true,
   visual: true,
   defaultProps: (name) => ({
     ...commonDefaults(name),
-    caption: name,
+    text: name,
     alignment: "left",
     useMnemonic: true,
   }),
@@ -61,7 +60,7 @@ export const label: ControlType = {
       props,
       (values) => {
         const align = values.alignment;
-        const caption = String(values.caption ?? "");
+        const caption = String(values.text ?? "");
         // UseMnemonic is on unless it was turned off.
         const use = values.useMnemonic !== false;
         const key = `${use ? 1 : 0}${caption}`;

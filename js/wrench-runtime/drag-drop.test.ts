@@ -35,12 +35,12 @@ function drag(kind: DragArg["drag_"], serial: number, over: string | null, extra
 
 const MOVE = `class Form1 is Form {
   Form_Load() {
-    List1.addItem("apple")
-    List1.addItem("pear")
+    List1.items.add("apple")
+    List1.items.add("pear")
   }
   List1_DragStart(e) {
     System.print("start %(e.sender.name) at %(e.x),%(e.y), carrying %(e.data)")
-    e.data = List1.item(1)
+    e.data = List1.items[1]
   }
   List2_DragOver(e) {
     System.print("%(e.type) %(e.state) %(e.sender) with %(e.data)")
@@ -48,11 +48,11 @@ const MOVE = `class Form1 is Form {
   }
   List2_Drop(e) {
     System.print("drop %(e.data) on %(e.sender) at %(e.x),%(e.y)")
-    e.sender.addItem(e.data)
+    e.sender.items.add(e.data)
   }
   List1_DragEnd(e) {
     System.print("end dropped=%(e.dropped) target=%(e.target)")
-    if (e.dropped) e.sender.removeItem(1)
+    if (e.dropped) e.sender.items.removeAt(1)
   }
 }
 `;
@@ -60,16 +60,16 @@ const MOVE = `class Form1 is Form {
 describe("drag and drop events", () => {
   test("DragStart's data reaches DragOver and Drop; DragEnd hears the drop", async () => {
     const run = await startTestRun(twoLists(MOVE));
-    await run.fire("List1", "DragStart", [drag("start", 1, null)]);
-    await run.fire("List2", "DragOver", [drag("over", 1, "c_2", { state: "enter" })]);
-    await run.fire("List2", "Drop", [drag("drop", 1, "c_2")]);
-    await run.fire("List1", "DragEnd", [drag("end", 1, null)]);
+    await run.fire("List1", "DragStart", drag("start", 1, null));
+    await run.fire("List2", "DragOver", drag("over", 1, "c_2", { state: "enter" }));
+    await run.fire("List2", "Drop", drag("drop", 1, "c_2"));
+    await run.fire("List1", "DragEnd", drag("end", 1, null));
     expect(run.vm.errors()).toEqual([]);
     expect(run.vm.output()).toBe(
       "start List1 at 3,4, carrying List1\nDragOver enter List2 with pear\ndrop pear on List2 at 3,4\nend dropped=true target=List2\n",
     );
-    expect(run.get("List1", "list")).toBe("apple");
-    expect(run.get("List2", "list")).toBe("pear");
+    expect(run.get("List1", "items")).toBe("apple");
+    expect(run.get("List2", "items")).toBe("pear");
     // The DragOver told the host it takes the drag (the outline lights up).
     expect(run.drags).toEqual([["accept", 1, true]]);
     run.vm.dispose();
@@ -82,7 +82,7 @@ describe("drag and drop events", () => {
 }
 `),
     );
-    await run.fire("List2", "Drop", [drag("drop", 4, "c_2")]);
+    await run.fire("List2", "Drop", drag("drop", 4, "c_2"));
     expect(run.vm.errors()).toEqual([]);
     expect(run.vm.output()).toBe("got List1 (a ListBox: true), paths null\n");
     run.vm.dispose();
@@ -97,9 +97,9 @@ describe("drag and drop events", () => {
 }
 `),
     );
-    await run.fire("List2", "DragOver", [drag("over", 2, "c_2", { state: "enter" })]);
-    await run.fire("List2", "Drop", [drag("drop", 2, "c_2")]);
-    await run.fire("List1", "DragEnd", [drag("end", 2, null)]);
+    await run.fire("List2", "DragOver", drag("over", 2, "c_2", { state: "enter" }));
+    await run.fire("List2", "Drop", drag("drop", 2, "c_2"));
+    await run.fire("List1", "DragEnd", drag("end", 2, null));
     expect(run.vm.errors()).toEqual([]);
     expect(run.vm.output()).toBe("dropped=false target=null\n");
     expect(run.drags).toEqual([["accept", 2, false]]);
@@ -114,8 +114,8 @@ describe("drag and drop events", () => {
 }
 `),
     );
-    await run.fire("List2", "DragOver", [drag("over", 5, "c_2", { state: "enter" })]);
-    await run.fire("List2", "Drop", [drag("drop", 5, "c_2")]);
+    await run.fire("List2", "DragOver", drag("over", 5, "c_2", { state: "enter" }));
+    await run.fire("List2", "Drop", drag("drop", 5, "c_2"));
     expect(run.vm.output()).toBe("dropped\n");
     expect(run.drags).toEqual([["accept", 5, true]]);
     run.vm.dispose();
@@ -123,8 +123,8 @@ describe("drag and drop events", () => {
 
   test("a new drag forgets the last one's data and acceptances", async () => {
     const run = await startTestRun(twoLists(MOVE));
-    await run.fire("List1", "DragStart", [drag("start", 1, null)]);
-    await run.fire("List2", "Drop", [drag("drop", 2, "c_2")]);
+    await run.fire("List1", "DragStart", drag("start", 1, null));
+    await run.fire("List2", "Drop", drag("drop", 2, "c_2"));
     // Drag 2's DragStart never ran: it carries the dragged control again.
     expect(run.vm.output()).toContain("drop List1 on List2");
     run.vm.dispose();
@@ -134,12 +134,12 @@ describe("drag and drop events", () => {
     const run = await startTestRun(
       twoLists(`class Form1 is Form {
   List1_DragStart(e) {
-    if (List1.listIndex < 0) e.preventDefault()
+    if (List1.selectedIndex == null) e.preventDefault()
   }
 }
 `),
     );
-    await run.fire("List1", "DragStart", [drag("start", 7, null)]);
+    await run.fire("List1", "DragStart", drag("start", 7, null));
     expect(run.vm.errors()).toEqual([]);
     expect(run.drags).toEqual([["cancel", 7]]);
     run.vm.dispose();
@@ -149,32 +149,30 @@ describe("drag and drop events", () => {
     const run = await startTestRun(
       twoLists(`class Form1 is Form {
   Form_Drop(e) {
-    for (path in e.paths) List1.addItem(path)
+    for (path in e.paths) List1.items.add(path)
     System.print("%(e.paths.count) on %(e.sender.name) at %(e.x),%(e.y); data is paths: %(e.data == e.paths)")
   }
 }
 `),
     );
-    await run.fire("Form", "Drop", [
-      {
-        drag_: "drop",
-        serial: 9,
-        source: null,
-        target: formArg("f_1"),
-        x: 9,
-        y: 10,
-        paths: ["/Home/a.txt", "/Home/b c.txt"],
-      } satisfies DragArg,
-    ]);
+    await run.fire("Form", "Drop", {
+      drag_: "drop",
+      serial: 9,
+      source: null,
+      target: formArg("f_1"),
+      x: 9,
+      y: 10,
+      paths: ["/Home/a.txt", "/Home/b c.txt"],
+    } satisfies DragArg);
     expect(run.vm.errors()).toEqual([]);
     expect(run.vm.output()).toBe("2 on Form1 at 9,10; data is paths: true\n");
-    expect(run.get("List1", "list")).toBe("/Home/a.txt\n/Home/b c.txt");
+    expect(run.get("List1", "items")).toBe("/Home/a.txt\n/Home/b c.txt");
     run.vm.dispose();
   });
 
   test("a drag event survives a modal form's loop (its events arrive as JSON)", async () => {
     let p = twoLists(`class Form1 is Form {
-  List1_Click() { Forms.Form2.show(true) }
+  List1_Click() { Forms.Form2.showDialog() }
 }
 `);
     p = addForm(p, "f_2").project;
@@ -191,23 +189,21 @@ describe("drag and drop events", () => {
         `class Form2 is Form {
   List3_Drop(e) {
     System.print("dropped %(e.data.name) on %(e.sender.name)")
-    this.hide()
+    this.close()
   }
 }
 `,
       ),
     );
     const run = await startTestRun(p);
-    run.modal("List3", "Drop", [
-      {
-        drag_: "drop",
-        serial: 3,
-        source: controlArg("c_3"),
-        target: controlArg("c_3"),
-        x: 1,
-        y: 1,
-      } satisfies DragArg,
-    ]);
+    run.modal("List3", "Drop", {
+      drag_: "drop",
+      serial: 3,
+      source: controlArg("c_3"),
+      target: controlArg("c_3"),
+      x: 1,
+      y: 1,
+    } satisfies DragArg);
     await run.fire("List1", "Click");
     expect(run.vm.errors()).toEqual([]);
     expect(run.vm.output()).toBe("dropped List3 on List3\n");
@@ -239,9 +235,9 @@ describe("drag events through F11's routes: DragEvent is Event", () => {
       ),
     );
     const run = await startTestRun(p);
-    await run.fire("List1", "DragStart", [drag("start", 1, null)]);
-    await run.fire("List2", "DragOver", [drag("over", 1, "c_2", { state: "enter" })]);
-    await run.fire("List2", "Drop", [drag("drop", 1, "c_2")]);
+    await run.fire("List1", "DragStart", drag("start", 1, null));
+    await run.fire("List2", "DragOver", drag("over", 1, "c_2", { state: "enter" }));
+    await run.fire("List2", "Drop", drag("drop", 1, "c_2"));
     expect(run.vm.errors()).toEqual([]);
     expect(run.vm.output()).toBe(
       "shared: true DragOver enter on List2\nclosure: true true Drop List1 on List2\n",
@@ -261,9 +257,9 @@ describe("drag events through F11's routes: DragEvent is Event", () => {
 }
 `),
     );
-    await run.fire("List1", "DragStart", [drag("start", 2, null)]);
-    await run.fire("List2", "DragOver", [drag("over", 2, "c_2", { state: "enter" })]);
-    await run.fire("List2", "Drop", [drag("drop", 2, "c_2")]);
+    await run.fire("List1", "DragStart", drag("start", 2, null));
+    await run.fire("List2", "DragOver", drag("over", 2, "c_2", { state: "enter" }));
+    await run.fire("List2", "Drop", drag("drop", 2, "c_2"));
     expect(run.vm.errors()).toEqual([]);
     expect(run.vm.output()).toBe("over, not taking it\n");
     run.vm.dispose();

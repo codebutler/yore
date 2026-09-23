@@ -26,6 +26,7 @@ import type { ControlType } from "./types.ts";
 
 export type {
   BuildContext,
+  CallResult,
   ControlInstance,
   ControlMode,
   ControlType,
@@ -33,7 +34,6 @@ export type {
   MethodSpec,
   PropSpec,
   PropValue,
-  SetEvent,
 } from "./types.ts";
 export { COMMON_PROPS, FONT_KEYS, VISUAL_METHODS, commonDefaults, dragEvents } from "./types.ts";
 

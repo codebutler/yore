@@ -847,7 +847,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     });
 
     // The form wears the window frame it will run in — the system's own
-    // titlebar, buttons and edges, tracking Caption / BorderStyle / ControlBox /
+    // titlebar, buttons and edges, tracking Text / BorderStyle / ControlBox /
     // MinButton / MaxButton — as the WinForms designer draws it. Width/Height
     // stay the client area; the frame is drawn around it. A press on its
     // titlebar selects the form.

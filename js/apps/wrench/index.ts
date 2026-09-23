@@ -47,7 +47,7 @@ import { createLiveDiagnostics } from "../../wren/diagnostics.ts";
 import { buildCompletionScope, type AppsRegistry } from "../../scripting/dictionary-model.ts";
 import { scriptClassFor } from "../../scripting/dictionary.ts";
 import { CONTROL_TYPES } from "../../wrench-runtime/controls/registry.ts";
-import { preludeForms, preludeSource } from "../../wrench-runtime/prelude.ts";
+import { handlerWarnings, preludeForms, preludeSource } from "../../wrench-runtime/prelude.ts";
 import {
   startRun,
   type RunDiagnostic,
@@ -594,6 +594,20 @@ export function create() {
           return `${await loadStdlib()}\n${preludeSource(forms, types)}`;
         }),
         publish: (list) => view.setDiagnostics(marksByUnit(init.units(), list)),
+        // A handler-shaped method nothing calls (M1.1): a warning at its line.
+        lint: () => {
+          const project = store.snapshot();
+          const units = projectSource(project).units;
+          return project.forms.flatMap((f) => {
+            const unit = units.find((u) => u.id === f.id);
+            if (!unit) return [];
+            return handlerWarnings({ name: f.doc.form.name, ...f.doc }).map((w) => ({
+              line: unit.startLine + w.line - 1,
+              message: w.message,
+              severity: "warning" as const,
+            }));
+          });
+        },
         onFailure: (error) => console.warn("[wrench] compile check failed:", error),
       }),
     };

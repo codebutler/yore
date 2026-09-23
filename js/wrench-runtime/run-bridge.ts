@@ -5,9 +5,10 @@
 // records into what Output and the editor show.
 
 import { listItems } from "./controls/instance.ts";
-import { HEX_COLOR } from "./controls/appearance.ts";
 import type { PropValue } from "./controls/registry.ts";
+import { HEX_COLOR } from "./controls/appearance.ts";
 import type { RuntimeProp } from "./object-model.ts";
+import type { KeyEventData, MouseButtonName, MouseEventData } from "./prelude.ts";
 import {
   WREN_ERROR_COMPILE,
   WREN_ERROR_RUNTIME,
@@ -41,67 +42,155 @@ export function coerceRuntimeValue(owner: string, prop: RuntimeProp, value: unkn
   }
 }
 
+/** A ListBox's or ComboBox's items as code sees them (M1.10): the texts in
+ *  the order shown (sorted when Sorted is on) and which one is selected
+ *  (null: none). */
 export interface ListState {
-  readonly list: string;
-  readonly listIndex: number;
+  readonly items: readonly string[];
+  readonly selectedIndex: number | null;
   readonly sorted: boolean;
 }
 
-/** One list method (`addItem`, `removeItem`, `clear`, `listCount`) over a
- *  control's list state. Indexes count in DISPLAY order (sorted when Sorted),
- *  as ListIndex does. Returns the next state and the method's result. */
-export function listCall(
+/** The ops the Wren side's items proxy and selection accessors send. */
+export type ListOp =
+  | "items.count"
+  | "items.get"
+  | "items.set"
+  | "items.add"
+  | "items.insert"
+  | "items.removeAt"
+  | "items.clear"
+  | "items.indexOf"
+  | "items.all"
+  | "items.replace"
+  | "selectedIndex"
+  | "selectedIndex="
+  | "selected"
+  | "selected=";
+
+export const LIST_OPS: ReadonlySet<string> = new Set<ListOp>([
+  "items.count",
+  "items.get",
+  "items.set",
+  "items.add",
+  "items.insert",
+  "items.removeAt",
+  "items.clear",
+  "items.indexOf",
+  "items.all",
+  "items.replace",
+  "selectedIndex",
+  "selectedIndex=",
+  "selected",
+  "selected=",
+]);
+
+/** One list op over a list's state. Indexes count from 0 in the order shown.
+ *  With Sorted on, an item lands where sorting puts it (insert's index only
+ *  orders it among equals), and the selection follows its item. Throws an
+ *  Error whose message becomes the Wren runtime error. */
+export function listOp(
   owner: string,
   state: ListState,
-  name: string,
+  op: string,
   args: readonly unknown[],
-): { state: ListState; result: PropValue } {
-  const raw = state.list === "" ? [] : state.list.split("\n");
-  switch (name) {
-    case "listCount":
-      return { state, result: raw.length };
-    case "addItem": {
-      const text = String(args[0] ?? "");
-      if (text.includes("\n")) throw new Error(`${owner}.addItem: an item is one line.`);
-      if (args.length < 2 || args[1] === null)
-        return { state: { ...state, list: [...raw, text].join("\n") }, result: null };
-      const index = Number(args[1]);
-      if (!Number.isInteger(index) || index < 0 || index > raw.length)
-        throw new Error(`${owner}.addItem: no place ${String(args[1])} in the list.`);
-      // In a sorted list the item lands where sorting puts it; the index only
-      // orders the underlying items, as VB6's Sorted lists ignore it too.
-      const next = [...raw.slice(0, index), text, ...raw.slice(index)];
-      const listIndex =
-        state.listIndex >= index && !state.sorted ? state.listIndex + 1 : state.listIndex;
-      return { state: { ...state, list: next.join("\n"), listIndex }, result: null };
+): { state: ListState; result: unknown } {
+  const items = state.items;
+  const text = (value: unknown, what: string): string => {
+    if (typeof value !== "string") throw new Error(`${owner}.${what}: an item is text.`);
+    if (value.includes("\n")) throw new Error(`${owner}.${what}: an item is one line.`);
+    return value;
+  };
+  const index = (value: unknown, what: string, end = items.length - 1): number => {
+    const n = typeof value === "number" ? value : NaN;
+    if (!Number.isInteger(n) || n < 0 || n > end)
+      throw new Error(
+        `${owner}.${what}: ${String(value)} is not an index of the list (0 to ${end}).`,
+      );
+    return n;
+  };
+  /** A new item list, sorted when asked, with the selection kept on the
+   *  item it was on (moved by `shift` when that item moved without sorting). */
+  const next = (list: string[], selected: number | null): ListState => {
+    if (!state.sorted) return { ...state, items: list, selectedIndex: selected };
+    const chosen = selected === null ? null : list[selected]!;
+    const order = list.map((item, at) => ({ item, at }));
+    order.sort((a, b) => a.item.localeCompare(b.item) || a.at - b.at);
+    const at = selected === null ? -1 : order.findIndex((o) => o.at === selected);
+    return {
+      ...state,
+      items: order.map((o) => o.item),
+      selectedIndex: chosen === null || at < 0 ? null : at,
+    };
+  };
+  const sel = state.selectedIndex;
+  switch (op) {
+    case "items.count":
+      return { state, result: items.length };
+    case "items.all":
+      return { state, result: [...items] };
+    case "items.get":
+      return { state, result: items[index(args[0], "items[]")]! };
+    case "items.indexOf": {
+      const at = items.indexOf(String(args[0]));
+      return { state, result: at };
     }
-    case "item": {
-      const index = Number(args[0]);
-      const shown = listItems(state.list, state.sorted);
-      if (!Number.isInteger(index) || index < 0 || index >= shown.length)
-        throw new Error(`${owner}.item: no item ${String(args[0])}.`);
-      return { state, result: shown[index]! };
+    case "items.set": {
+      const at = index(args[0], "items[]=");
+      const list = [...items];
+      list[at] = text(args[1], "items[]=");
+      return { state: next(list, sel), result: null };
     }
-    case "removeItem": {
-      const index = Number(args[0]);
-      const shown = listItems(state.list, state.sorted);
-      if (!Number.isInteger(index) || index < 0 || index >= shown.length)
-        throw new Error(`${owner}.removeItem: no item ${String(args[0])}.`);
-      const at = raw.indexOf(shown[index]!);
-      const next = raw.filter((_, i) => i !== at);
-      const listIndex =
-        state.listIndex === index
-          ? -1
-          : state.listIndex > index
-            ? state.listIndex - 1
-            : state.listIndex;
-      return { state: { ...state, list: next.join("\n"), listIndex }, result: null };
+    case "items.add":
+      return { state: next([...items, text(args[0], "items.add")], sel), result: null };
+    case "items.insert": {
+      const at = index(args[0], "items.insert", items.length);
+      const list = [...items.slice(0, at), text(args[1], "items.insert"), ...items.slice(at)];
+      return { state: next(list, sel !== null && sel >= at ? sel + 1 : sel), result: null };
     }
-    case "clear":
-      return { state: { ...state, list: "", listIndex: -1 }, result: null };
+    case "items.removeAt": {
+      const at = index(args[0], "items.removeAt");
+      const list = items.filter((_, i) => i !== at);
+      const selected = sel === null || sel === at ? null : sel > at ? sel - 1 : sel;
+      return { state: next(list, selected), result: items[at]! };
+    }
+    case "items.clear":
+      return { state: { ...state, items: [], selectedIndex: null }, result: null };
+    case "items.replace": {
+      if (!Array.isArray(args[0])) throw new Error(`${owner}.items: give it a list of items.`);
+      const list = args[0].map((v) => text(v, "items"));
+      return { state: next(list, null), result: null };
+    }
+    case "selectedIndex":
+      return { state, result: sel };
+    case "selectedIndex=": {
+      const at = args[0] === null ? null : index(args[0], "selectedIndex");
+      return { state: { ...state, selectedIndex: at }, result: null };
+    }
+    case "selected":
+      return { state, result: sel === null ? null : items[sel]! };
+    case "selected=": {
+      if (args[0] === null) return { state: { ...state, selectedIndex: null }, result: null };
+      const at = items.indexOf(String(args[0]));
+      if (at < 0) throw new Error(`${owner}.selected: "${String(args[0])}" is not in the list.`);
+      return { state: { ...state, selectedIndex: at }, result: null };
+    }
     default:
-      throw new Error(`${owner} has no method ${name}.`);
+      throw new Error(`${owner} has no ${op}.`);
   }
+}
+
+/** A list control's state from its live values (`items` newline-joined). */
+export function listStateOf(values: { get(key: string): unknown }): ListState {
+  const raw = values.get("items");
+  const sorted = values.get("sorted") === true;
+  const items = listItems(typeof raw === "string" ? raw : "", sorted);
+  const n = values.get("selectedIndex");
+  return {
+    items,
+    selectedIndex: typeof n === "number" && n >= 0 && n < items.length ? n : null,
+    sorted,
+  };
 }
 
 export interface ErrorReport {
@@ -112,7 +201,7 @@ export interface ErrorReport {
 }
 
 /** One interpret's error records → reports. `dispatch` marks an interpret of
- *  the runtime's own one-line source (boot, `Me.Button1_Click()`): its
+ *  the runtime's own one-line source (boot, `WrenchHost_.run_(…)`): its
  *  `(script)` frame is the runtime's line, not the user's, so it never takes
  *  the blame. A runtime error is blamed on its innermost user frame. */
 export function errorReports(
@@ -141,53 +230,136 @@ export function errorReports(
   return out;
 }
 
-// ── Event arguments (key, mouse) ──────────────────────────────────────────
+// ── Events (key, mouse) ────────────────────────────────────────────────────
 
-export interface ModifierSample {
+export interface KeySample {
+  readonly kind: "down" | "up";
+  readonly key: string;
+  readonly code: string;
+  readonly repeat: boolean;
+  readonly composing: boolean;
   readonly shift: boolean;
   readonly ctrl: boolean;
   readonly alt: boolean;
-}
-
-/** VB6's `shift` bitmask: Shift 1, Ctrl 2, Alt 4 (Modifiers.shift …). */
-export function modifierBits(m: ModifierSample): number {
-  return (m.shift ? 1 : 0) | (m.ctrl ? 2 : 0) | (m.alt ? 4 : 0);
-}
-
-export interface KeyArgSample extends ModifierSample {
-  readonly key: string;
-  readonly keyCode: number;
   readonly meta: boolean;
-  readonly composing: boolean;
 }
 
-/** KeyDown/KeyUp's `(keyCode, shift)`. */
-export function keyArgs(sample: KeyArgSample): [number, number] {
-  return [sample.keyCode, modifierBits(sample)];
+/** A key stroke as the Event reads it (`e.key` is the DOM key string). */
+export function keyData(sample: KeySample, serial?: number): KeyEventData {
+  return {
+    type: sample.kind === "down" ? "KeyDown" : "KeyUp",
+    key: sample.key,
+    repeat: sample.repeat,
+    ctrl: sample.ctrl,
+    shift: sample.shift,
+    alt: sample.alt,
+    meta: sample.meta,
+    ...(serial !== undefined ? { serial } : {}),
+  };
 }
 
-/** KeyPress's `key`: the character a key types, "\n" for Enter, or null for
- *  a key that types nothing (arrows, a Ctrl chord, an IME composition). */
-export function keyPressChar(sample: KeyArgSample): string | null {
-  if (sample.composing || sample.ctrl || sample.meta) return null;
-  if (sample.key === "Enter") return "\n";
-  return [...sample.key].length === 1 ? sample.key : null;
+const BUTTON_NAMES: readonly MouseButtonName[] = ["left", "right", "middle"];
+
+/** The DOM's `button` (0 left, 1 middle, 2 right) as a name. */
+export function buttonName(button: number): MouseButtonName | null {
+  return button === 0 ? "left" : button === 1 ? "middle" : button === 2 ? "right" : null;
 }
 
-/** The mouse events' `button`: Mouse.left 1, right 2, middle 4. A press or
- *  release names the button that changed; a move names every button held
- *  (the DOM's `buttons` already uses VB6's bits). */
-export function mouseButton(
-  phase: "down" | "up" | "move",
-  button: number,
-  buttons: number,
-): number {
-  if (phase === "move") return buttons & 7;
-  return button === 0 ? 1 : button === 2 ? 2 : button === 1 ? 4 : 0;
+/** The DOM's `buttons` bits (1 left, 2 right, 4 middle) as names. */
+export function buttonNames(buttons: number): MouseButtonName[] {
+  return BUTTON_NAMES.filter((_, i) => (buttons & (1 << i)) !== 0);
 }
 
-/** An access-key chord's letter or digit (Alt+S → "s"), read from the
- *  physical key so a Mac's Option-composed character does not hide it. */
+export interface PointerSample {
+  readonly phase: "down" | "up" | "move";
+  readonly button: number;
+  readonly buttons: number;
+  readonly x: number;
+  readonly y: number;
+  readonly shift: boolean;
+  readonly ctrl: boolean;
+  readonly alt: boolean;
+  readonly meta: boolean;
+}
+
+/** A pointer report as the Event reads it. A press or release names the
+ *  button that changed; a move names none (`buttons` lists those held). */
+export function mouseData(sample: PointerSample, serial?: number): MouseEventData {
+  return {
+    type: sample.phase === "down" ? "MouseDown" : sample.phase === "up" ? "MouseUp" : "MouseMove",
+    button: sample.phase === "move" ? null : buttonName(sample.button),
+    buttons: buttonNames(sample.buttons),
+    x: sample.x,
+    y: sample.y,
+    ctrl: sample.ctrl,
+    shift: sample.shift,
+    alt: sample.alt,
+    meta: sample.meta,
+    ...(serial !== undefined ? { serial } : {}),
+  };
+}
+
+/** What the focused control does with a key on its own, before Wrench's
+ *  window-level defaults: "replay" — something its keyDefault can re-apply
+ *  after a handler (a TextBox typing a character, a Button's Space);
+ *  "native" — something only the browser control can do (moving the caret,
+ *  a list's arrows, the clipboard chords), so the key is never held; "none"
+ *  — nothing. */
+export type ControlKeyDefault = "replay" | "native" | "none";
+
+/** Keys that move the focus or the caret: the control (or the desktop) does
+ *  them natively and nothing can re-apply them, so they are never held. */
+const NAVIGATION = new Set([
+  "Tab",
+  "ArrowUp",
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+  "Home",
+  "End",
+  "PageUp",
+  "PageDown",
+]);
+
+/** A key Wrench itself gives a meaning at the window level: a menu
+ *  shortcut (a Ctrl/⌘ chord, an F-key), an access key (Alt+letter), the
+ *  Default button (Enter) or the Cancel button (Escape). */
+export function windowKey(sample: KeySample): boolean {
+  if (sample.ctrl || sample.meta) return true;
+  if (sample.alt && /^(?:Key[A-Z]|Digit[0-9])$/.test(sample.code)) return true;
+  if (sample.key === "Enter" || sample.key === "Escape") return true;
+  return /^F(?:[1-9]|1[0-9]|2[0-4])$/.test(sample.key);
+}
+
+/** A key a control with no keyDefault of its own leaves alone: its native
+ *  typing (a list's type-ahead, a Space that ticks) is not replayable. */
+export function genericKeyDefault(sample: KeySample): ControlKeyDefault {
+  if (NAVIGATION.has(sample.key)) return "native";
+  if (sample.ctrl || sample.meta || sample.alt) return "none";
+  if (sample.key === "Enter" || sample.key === "Escape") return "none";
+  return "native";
+}
+
+/** Whether a KeyDown is HELD (M1.7): the stroke is consumed at once, the
+ *  handlers run, and only then — unless one called preventDefault() — is the
+ *  key's default applied, by the control (`replay`) or by Wrench (a menu
+ *  shortcut, an access key, Default/Cancel). A worker VM cannot answer
+ *  before the browser acts, so only keys whose default can be re-applied are
+ *  held; the rest pass through and their handlers run after the fact.
+ *  `controlListens`: the focused control has a KeyDown handler or closure;
+ *  `formListens`: the form does. */
+export function holdKey(
+  sample: KeySample,
+  control: ControlKeyDefault | null,
+  controlListens: boolean,
+  formListens: boolean,
+): boolean {
+  if (sample.kind !== "down" || sample.composing) return false;
+  if (NAVIGATION.has(sample.key) || control === "native") return false;
+  if (control === "replay") return controlListens;
+  return windowKey(sample) && (controlListens || formListens);
+}
+
 /** An access key, Enter (Default) or Escape (Cancel) may activate a control
  *  only when the control itself and every container around it is visible and
  *  enabled. `reachable` is that ancestor check (a hidden or disabled GroupBox
@@ -200,6 +372,8 @@ export function canActivateControl(control: {
   return control.visible && control.enabled !== false && control.reachable;
 }
 
+/** An access-key chord's letter or digit (Alt+S → "s"), read from the
+ *  physical key so a Mac's Option-composed character does not hide it. */
 export function accessKeyOf(sample: {
   readonly code: string;
   readonly alt: boolean;

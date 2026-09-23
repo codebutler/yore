@@ -31,7 +31,7 @@ describe("specsFor / sections", () => {
     expect(specsFor(doc(), [])).toBe(FORM_PROPS);
     const keys = specsFor(doc(), ["c_a"]).map((p) => p.key);
     expect(keys).toContain("name");
-    expect(keys).toContain("caption");
+    expect(keys).toContain("text");
     expect(keys).toContain("backColor");
     expect(keys).not.toContain("alignment");
     expect(specsFor(doc(), ["c_b"]).map((p) => p.key)).toContain("alignment");
@@ -41,7 +41,7 @@ describe("specsFor / sections", () => {
     const keys = specsFor(doc(), ["c_a", "c_b"]).map((p) => p.key);
     expect(keys).not.toContain("name");
     expect(keys).not.toContain("alignment");
-    expect(keys).toContain("caption");
+    expect(keys).toContain("text");
     expect(keys).toContain("enabled");
   });
 
@@ -79,7 +79,7 @@ describe("valuesFor", () => {
       top: 60,
       width: 100,
       height: 30,
-      caption: "Button1",
+      text: "Button1",
       enabled: true,
       backColor: "",
       font: '{"family":"","size":14,"bold":false,"italic":false,"underline":false}',
@@ -96,16 +96,16 @@ describe("valuesFor", () => {
 
   test("a multi-selection marks the keys that differ as MIXED", () => {
     const { values, mixed } = valuesFor(doc(), ["c_a", "c_c"]);
-    expect([...mixed].sort()).toEqual(["caption", "left", "tabIndex", "top"]);
+    expect([...mixed].sort()).toEqual(["left", "tabIndex", "text", "top"]);
     expect(values.enabled).toBe(true);
-    expect(values.caption).toBe("Button1");
+    expect(values.text).toBe("Button1");
   });
 });
 
 describe("applyPropertyEdit", () => {
   test("props, geometry, name and form edits route to form-model ops", () => {
-    let d = applyPropertyEdit(doc(), ["c_a"], "caption", "Go");
-    expect(controlById(d, "c_a")?.props.caption).toBe("Go");
+    let d = applyPropertyEdit(doc(), ["c_a"], "text", "Go");
+    expect(controlById(d, "c_a")?.props.text).toBe("Go");
     d = applyPropertyEdit(d, ["c_a"], "left", "55.4");
     expect(controlById(d, "c_a")?.x).toBe(55);
     d = applyPropertyEdit(d, ["c_a"], "width", 5);
@@ -122,8 +122,8 @@ describe("applyPropertyEdit", () => {
     expect(controlById(d, "c_a")?.tabIndex).toBe(2);
     d = applyPropertyEdit(d, ["c_b"], "alignment", "center");
     expect(controlById(d, "c_b")?.props.alignment).toBe("center");
-    d = applyPropertyEdit(d, [], "caption", "Hello");
-    expect(d.form.caption).toBe("Hello");
+    d = applyPropertyEdit(d, [], "text", "Hello");
+    expect(d.form.text).toBe("Hello");
     d = applyPropertyEdit(d, [], "width", "50");
     expect(d.form.width).toBe(100); // FORM_MIN
     d = applyPropertyEdit(d, [], "borderStyle", "dialog");
@@ -133,10 +133,10 @@ describe("applyPropertyEdit", () => {
   });
 
   test("a multi-selection edit applies to every selected control", () => {
-    const d = applyPropertyEdit(doc(), ["c_a", "c_c"], "caption", "Same");
-    expect(controlById(d, "c_a")?.props.caption).toBe("Same");
-    expect(controlById(d, "c_c")?.props.caption).toBe("Same");
-    expect(controlById(d, "c_b")?.props.caption).toBe("Label1");
+    const d = applyPropertyEdit(doc(), ["c_a", "c_c"], "text", "Same");
+    expect(controlById(d, "c_a")?.props.text).toBe("Same");
+    expect(controlById(d, "c_c")?.props.text).toBe("Same");
+    expect(controlById(d, "c_b")?.props.text).toBe("Label1");
   });
 
   test("bad names, colours, enum values and read-only rows throw the message to show", () => {
@@ -173,7 +173,7 @@ describe("applyPropertyEdit", () => {
 
   test("an unchanged edit keeps the document identity", () => {
     const d = doc();
-    expect(applyPropertyEdit(d, ["c_a"], "caption", "Button1")).toBe(d);
+    expect(applyPropertyEdit(d, ["c_a"], "text", "Button1")).toBe(d);
     expect(applyPropertyEdit(d, [], "width", 480)).toBe(d);
   });
 });
@@ -181,10 +181,10 @@ describe("applyPropertyEdit", () => {
 test("typeToEditKey prefers a text-shaped sticky key, then Caption, then the first text row", () => {
   const specs = specsFor(doc(), ["c_a"]);
   expect(typeToEditKey(specs, "toolTip")).toBe("toolTip");
-  expect(typeToEditKey(specs, "enabled")).toBe("caption");
-  expect(typeToEditKey(specs, null)).toBe("caption");
-  expect(typeToEditKey(FORM_PROPS, null)).toBe("caption");
-  expect(typeToEditKey(FORM_PROPS, "name")).toBe("caption");
+  expect(typeToEditKey(specs, "enabled")).toBe("text");
+  expect(typeToEditKey(specs, null)).toBe("text");
+  expect(typeToEditKey(FORM_PROPS, null)).toBe("text");
+  expect(typeToEditKey(FORM_PROPS, "name")).toBe("text");
   expect(typeToEditKey([], null)).toBeNull();
 });
 
@@ -219,7 +219,9 @@ describe("F3 property kinds", () => {
 
   test("list and path rows store their scalar text; the path is trimmed", () => {
     const d = withKinds();
-    expect(controlById(applyPropertyEdit(d, ["l"], "list", "b\na"), "l")!.props.list).toBe("b\na");
+    expect(controlById(applyPropertyEdit(d, ["l"], "items", "b\na"), "l")!.props.items).toBe(
+      "b\na",
+    );
     expect(
       controlById(applyPropertyEdit(d, ["i"], "picture", " /Home/cat.png "), "i")!.props.picture,
     ).toBe("/Home/cat.png");
@@ -252,19 +254,17 @@ describe("defaultsFor", () => {
     const d = doc();
     const defaults = defaultsFor(d, ["c_b"]);
     const { values } = valuesFor(d, ["c_b"]);
-    expect(defaults.caption).toBe(values.caption);
+    expect(defaults.text).toBe(values.text);
     expect(defaults.width).toBe(values.width);
     expect(defaults.font).toBe(values.font);
     for (const key of ["name", "left", "top", "tabIndex"]) expect(key in defaults).toBe(false);
-    const edited = applyPropertyEdit(d, ["c_b"], "caption", "Input Data");
-    expect(valuesFor(edited, ["c_b"]).values.caption).not.toBe(
-      defaultsFor(edited, ["c_b"]).caption,
-    );
+    const edited = applyPropertyEdit(d, ["c_b"], "text", "Input Data");
+    expect(valuesFor(edited, ["c_b"]).values.text).not.toBe(defaultsFor(edited, ["c_b"]).text);
   });
 
   test("the form's defaults follow a blank form, with the caption tracking its name", () => {
     const defaults = defaultsFor(blankForm(), []);
-    expect(defaults).toMatchObject({ caption: "Form1", width: 480, height: 320, controlBox: true });
+    expect(defaults).toMatchObject({ text: "Form1", width: 480, height: 320, controlBox: true });
     expect(defaults.backColor).toBe("");
     expect("name" in defaults).toBe(false);
   });

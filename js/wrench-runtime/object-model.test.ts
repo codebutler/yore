@@ -20,7 +20,16 @@ test("a control class lists its props, methods and events with arguments", () =>
   const names = text.members.map((m) => `${m.kind}:${m.signature}`);
   expect(names).toContain("property:text");
   expect(names).toContain("method:move(left, top, width, height)");
-  expect(names).toContain("event:NameText_KeyDown(keyCode, shift)");
+  expect(names).toContain("event:NameText_KeyDown(e)");
+  expect(names).toContain("event:NameText_Change()");
+  expect(names).toContain("method:onKeyDown(fn)");
+  expect(names).toContain("method:bringToFront()");
+  expect(names).not.toContain("method:zOrder(position)");
+  expect(names.some((n) => n.includes("KeyPress"))).toBe(false);
+  // A list's items and selection.
+  const list = controlClass("listbox").members.map((m) => m.name);
+  expect(list).toEqual(expect.arrayContaining(["items", "selectedIndex", "selected"]));
+  expect(list).not.toContain("addItem");
   // Components have no geometry methods.
   expect(controlClass("timer").members.some((m) => m.name === "move")).toBe(false);
   expect(controlClass("timer").group).toBe("component");
@@ -40,13 +49,12 @@ test("the prelude's classes are reserved names", () => {
     "MsgBox",
     "InputBox",
     "Event",
+    "KeyEvent",
+    "MouseEvent",
     "Program",
     "Printer",
     "Screen",
     "Now",
-    "Keys",
-    "Modifiers",
-    "Mouse",
     "Color",
     "Align",
     "DragEvent",

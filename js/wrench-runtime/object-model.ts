@@ -9,8 +9,8 @@
 //
 //   MsgBox, InputBox   dialogs as sheets on the running form
 //   Program, Screen    the running program and the desktop it runs on
-//   Keys, Modifiers,   the numbers KeyDown/KeyUp and the Mouse* events pass
-//   Mouse
+//   Event, KeyEvent,   what every handler and on<Event> closure receives (e)
+//   MouseEvent
 //   Color, Align       values for colour and Alignment properties
 //   DragEvent          what the drag and drop handlers receive (e)
 
@@ -112,7 +112,7 @@ export function controlMethods(type: string): readonly MethodSpec[] {
 
 export const FORM_RUNTIME_PROPS: readonly RuntimeProp[] = [
   { key: "name", kind: "string", readOnly: true, description: "The form's class name." },
-  { key: "caption", kind: "string", readOnly: false, description: "The window's title." },
+  { key: "text", kind: "string", readOnly: false, description: "The window's title." },
   { key: "width", kind: "number", readOnly: false, description: "Client width, in pixels." },
   { key: "height", kind: "number", readOnly: false, description: "Client height, in pixels." },
   { key: "backColor", kind: "color", readOnly: false, description: "Background colour." },
@@ -137,14 +137,27 @@ export const FORM_RUNTIME_PROPS: readonly RuntimeProp[] = [
 export const FORM_METHODS: readonly MethodSpec[] = [
   {
     name: "show",
-    params: ["modal"],
+    params: [],
     description:
-      "Shows the form, loading it first (Form_Load runs). show(true) is modal: the code after it waits until the form is hidden or closed, and the rest of the program's windows wait too.",
+      "Shows the form, loading it first (Form_Load runs). The code after it runs at once.",
+  },
+  {
+    name: "showDialog",
+    params: [],
+    description:
+      "Loads the form fresh and shows it as a dialog: the code after it waits, and the program's other windows with it, until the dialog closes. Returns what the dialog passed to close(result) — null when the user closed its window.",
+  },
+  {
+    name: "showDialog",
+    params: ["arg"],
+    description:
+      "The same, handing `arg` to the dialog's Form_Load(arg): var contact = Forms.Card.showDialog(blank).",
   },
   {
     name: "hide",
     params: [],
-    description: "Hides the form. It stays loaded: its controls keep their values.",
+    description:
+      "Hides the form. It stays loaded: its controls keep their values. (A dialog ends with close(result) instead.)",
   },
   {
     name: "load",
@@ -155,7 +168,13 @@ export const FORM_METHODS: readonly MethodSpec[] = [
     name: "close",
     params: [],
     description:
-      "Unloads the form: Form_Unload runs, then its window closes. When no form is left loaded the program ends.",
+      "Unloads the form: Form_Unload runs, then its window closes. When no form is left loaded the program ends. A dialog's showDialog returns null.",
+  },
+  {
+    name: "close",
+    params: ["result"],
+    description:
+      'Unloads a dialog and hands `result` back to the showDialog that opened it: close({"name": NameText.text}).',
   },
   {
     name: "add",
@@ -167,7 +186,7 @@ export const FORM_METHODS: readonly MethodSpec[] = [
     name: "group",
     params: ["name"],
     description:
-      'Every control on the form whose Group is name, in Tab order, as a List: for (key in Me.group("digits")) …',
+      'Every control on the form whose Group is name, in Tab order, as a List: for (key in this.group("digits")) …',
   },
   {
     name: "controls",
@@ -230,7 +249,12 @@ export const MENU_RUNTIME_PROPS: readonly RuntimeProp[] = [
     readOnly: false,
     description: 'The key that clicks it while the form is focused: "Ctrl+S", "F5"; null for none.',
   },
-  { key: "tag", kind: "string", readOnly: false, description: "Free text for your code." },
+  {
+    key: "tag",
+    kind: "string",
+    readOnly: false,
+    description: "Any value your code keeps with the item; it starts as the Menu Editor's text.",
+  },
 ];
 
 export const MENU_METHODS: readonly MethodSpec[] = [
@@ -256,7 +280,7 @@ export const MENU_METHODS: readonly MethodSpec[] = [
     name: "onClick",
     params: ["fn"],
     description:
-      "Handles Click with a function instead of a named handler: `Item.onClick {|event| … }` (event.sender is the item). null goes back to the named one.",
+      "Handles Click with a closure too: `Item.onClick {|e| … }` (e.sender is the item). It runs after the item's named handler, if it has one; null takes it off.",
   },
 ];
 
@@ -297,12 +321,20 @@ export function menuClass(name?: string): ModelClass {
   };
 }
 
-/** The form's own events, in VB6's order (Load is the default). Key events
- *  reach the form for every key pressed in its window, whichever control has
- *  the focus (VB6's KeyPreview, always on). */
+/** The form's own events (Load is the default). Key events reach the form
+ *  for every key pressed in its window, whichever control has the focus. */
 export const FORM_EVENTS: readonly EventSpec[] = [
-  { name: "Load", params: [], description: "The form has opened; set it up here." },
-  { name: "Unload", params: [], description: "The form is closing." },
+  {
+    name: "Load",
+    params: [],
+    description:
+      "The form is loading; set it up here. A dialog's Form_Load(arg) gets what showDialog(arg) was given.",
+  },
+  {
+    name: "Unload",
+    params: [],
+    description: "The form is closing (close(), or the user closed its window).",
+  },
   {
     name: "Resize",
     params: [],
@@ -313,33 +345,29 @@ export const FORM_EVENTS: readonly EventSpec[] = [
   { name: "DblClick", params: [], description: "The user double-clicked the form." },
   {
     name: "KeyDown",
-    params: ["keyCode", "shift"],
-    description: "A key went down anywhere in the form's window.",
+    params: ["e"],
+    description:
+      'A key went down anywhere in the form\'s window (after the focused control heard it): e.key, e.ctrl … A shortcut: if (e.ctrl && e.key == "s") { e.preventDefault() … }.',
   },
   {
     name: "KeyUp",
-    params: ["keyCode", "shift"],
+    params: ["e"],
     description: "A key came up anywhere in the form's window.",
   },
   {
-    name: "KeyPress",
-    params: ["key"],
-    description: "A key that types a character was pressed anywhere in the window.",
-  },
-  {
     name: "MouseDown",
-    params: ["button", "shift", "x", "y"],
-    description: "A mouse button went down over the form.",
+    params: ["e"],
+    description: "A mouse button went down over the form: e.button, e.x, e.y.",
   },
   {
     name: "MouseUp",
-    params: ["button", "shift", "x", "y"],
+    params: ["e"],
     description: "A mouse button came up over the form.",
   },
   {
     name: "MouseMove",
-    params: ["button", "shift", "x", "y"],
-    description: "The pointer moved over the form.",
+    params: ["e"],
+    description: "The pointer moved over the form: e.x, e.y, e.buttons.",
   },
   ...dragEvents("form"),
 ];
@@ -357,33 +385,6 @@ const constant = (name: string, value: string, description: string): ModelMember
   description,
   isStatic: true,
 });
-
-const KEY_CONSTANTS: readonly ModelMember[] = [
-  constant("backspace", "8", "Backspace"),
-  constant("tab", "9", "Tab"),
-  constant("enter", "13", "Enter"),
-  constant("shift", "16", "Shift"),
-  constant("ctrl", "17", "Ctrl"),
-  constant("alt", "18", "Alt"),
-  constant("escape", "27", "Escape"),
-  constant("space", "32", "Space bar"),
-  constant("pageUp", "33", "Page Up"),
-  constant("pageDown", "34", "Page Down"),
-  constant("end", "35", "End"),
-  constant("home", "36", "Home"),
-  constant("left", "37", "Left arrow"),
-  constant("up", "38", "Up arrow"),
-  constant("right", "39", "Right arrow"),
-  constant("down", "40", "Down arrow"),
-  constant("insert", "45", "Insert"),
-  constant("delete", "46", "Delete"),
-  ...Array.from({ length: 10 }, (_, i) => constant(`digit${i}`, String(48 + i), `The ${i} key`)),
-  ...Array.from({ length: 26 }, (_, i) => {
-    const letter = String.fromCharCode(97 + i);
-    return constant(letter, String(65 + i), `The ${letter.toUpperCase()} key`);
-  }),
-  ...Array.from({ length: 12 }, (_, i) => constant(`f${i + 1}`, String(112 + i), `F${i + 1}`)),
-];
 
 const COLOR_CONSTANTS: readonly [string, string][] = [
   ["black", "#000000"],
@@ -483,14 +484,14 @@ export const LIBRARY_CLASSES: readonly ModelClass[] = [
     name: "Event",
     group: "library",
     description:
-      "What a shared handler, an on<Event> closure or a menu item's Click handler receives: digitClick(e) { display.text = display.text + e.sender.caption }, FileOpen_Click(e), Item.onClick {|e| … }. e.sender is the control or menu item. A control's default handler (Button1_Click) keeps its own arguments.",
+      "What every event handler and on<Event> closure receives: Button1_Click(e), digitClick(e) { display.text = display.text + e.sender.text }, Text1.onKeyDown {|e| … }. Key events are a KeyEvent, mouse events a MouseEvent, drags a DragEvent — each is an Event. A handler that declares no parameter just ignores it.",
     members: [
       {
         name: "sender",
         kind: "property",
         signature: "sender",
         readOnly: true,
-        description: "The control the event happened to.",
+        description: "The control, form or menu item the event happened to.",
       },
       {
         name: "type",
@@ -500,61 +501,133 @@ export const LIBRARY_CLASSES: readonly ModelClass[] = [
         description: 'The event\'s name: "Click", "KeyDown", "MouseMove" …',
       },
       {
-        name: "x",
+        name: "defaultPrevented",
         kind: "property",
-        signature: "x",
+        signature: "defaultPrevented",
         readOnly: true,
-        description: "Mouse events: pixels from the control's left edge (null otherwise).",
+        description: "Whether preventDefault() was called.",
       },
       {
-        name: "y",
-        kind: "property",
-        signature: "y",
-        readOnly: true,
-        description: "Mouse events: pixels from the control's top edge (null otherwise).",
+        name: "preventDefault",
+        kind: "method",
+        signature: "preventDefault()",
+        description:
+          "KeyDown: the key's default does not happen — the character is not typed, Enter does not press the Default button, a menu shortcut does not run. MouseDown: the click this press makes does not run. Other events have no default.",
       },
-      {
-        name: "button",
-        kind: "property",
-        signature: "button",
-        readOnly: true,
-        description: "Mouse events: Mouse.left, Mouse.right or Mouse.middle (null otherwise).",
-      },
+    ],
+  },
+  {
+    name: "KeyEvent",
+    group: "library",
+    description:
+      'What KeyDown and KeyUp handlers receive — an Event with the key: if (e.ctrl && e.key == "s") { e.preventDefault() … }. The caret keys (arrows, Home, End, Tab) and the clipboard chords are the browser\'s and cannot be stopped.',
+    members: [
       {
         name: "key",
         kind: "property",
         signature: "key",
         readOnly: true,
         description:
-          'Key events: the key\'s name ("Enter", "a", "ArrowUp"); KeyPress: the character it types.',
+          'The key as the browser names it: "a", "A", "7", " " (Space), "Enter", "Escape", "Backspace", "ArrowUp", "F5".',
       },
       {
-        name: "keyCode",
+        name: "repeat",
         kind: "property",
-        signature: "keyCode",
+        signature: "repeat",
         readOnly: true,
-        description: "KeyDown/KeyUp: the key's number (Keys.enter, Keys.a …).",
-      },
-      {
-        name: "shift",
-        kind: "property",
-        signature: "shift",
-        readOnly: true,
-        description: "Key and mouse events: whether Shift was held.",
+        description: "Whether the key is held down and repeating.",
       },
       {
         name: "ctrl",
         kind: "property",
         signature: "ctrl",
         readOnly: true,
-        description: "Key and mouse events: whether Ctrl was held.",
+        description: "Whether Ctrl was held.",
+      },
+      {
+        name: "shift",
+        kind: "property",
+        signature: "shift",
+        readOnly: true,
+        description: "Whether Shift was held.",
       },
       {
         name: "alt",
         kind: "property",
         signature: "alt",
         readOnly: true,
-        description: "Key and mouse events: whether Alt was held.",
+        description: "Whether Alt (Option) was held.",
+      },
+      {
+        name: "meta",
+        kind: "property",
+        signature: "meta",
+        readOnly: true,
+        description: "Whether ⌘ (or the Windows key) was held.",
+      },
+    ],
+  },
+  {
+    name: "MouseEvent",
+    group: "library",
+    description:
+      "What MouseDown, MouseUp and MouseMove handlers receive — an Event with the pointer: e.button, e.x, e.y.",
+    members: [
+      {
+        name: "button",
+        kind: "property",
+        signature: "button",
+        readOnly: true,
+        description: 'MouseDown/MouseUp: "left", "right" or "middle" (null for MouseMove).',
+      },
+      {
+        name: "buttons",
+        kind: "property",
+        signature: "buttons",
+        readOnly: true,
+        description: 'The buttons held, as a List ("left", "right", "middle").',
+      },
+      {
+        name: "x",
+        kind: "property",
+        signature: "x",
+        readOnly: true,
+        description: "Pixels from the sender's left edge.",
+      },
+      {
+        name: "y",
+        kind: "property",
+        signature: "y",
+        readOnly: true,
+        description: "Pixels from the sender's top edge.",
+      },
+      {
+        name: "ctrl",
+        kind: "property",
+        signature: "ctrl",
+        readOnly: true,
+        description: "Whether Ctrl was held.",
+      },
+      {
+        name: "shift",
+        kind: "property",
+        signature: "shift",
+        readOnly: true,
+        description: "Whether Shift was held.",
+      },
+      {
+        name: "alt",
+        kind: "property",
+        signature: "alt",
+        readOnly: true,
+        description: "Whether Alt (Option) was held.",
+      },
+      {
+        name: "meta",
+        kind: "property",
+        signature: "meta",
+        readOnly: true,
+        description: "Whether ⌘ (or the Windows key) was held.",
       },
     ],
   },
@@ -721,34 +794,6 @@ export const LIBRARY_CLASSES: readonly ModelClass[] = [
     ),
   },
   {
-    name: "Keys",
-    group: "library",
-    description:
-      "Key numbers, as KeyDown and KeyUp pass them in keyCode: `if (keyCode == Keys.enter) …`.",
-    members: KEY_CONSTANTS,
-  },
-  {
-    name: "Modifiers",
-    group: "library",
-    description:
-      "The bits of the `shift` argument of key and mouse events: `if (shift & Modifiers.ctrl != 0) …`.",
-    members: [
-      constant("shift", "1", "Shift was held."),
-      constant("ctrl", "2", "Ctrl was held."),
-      constant("alt", "4", "Alt was held."),
-    ],
-  },
-  {
-    name: "Mouse",
-    group: "library",
-    description: "The bits of the `button` argument of the mouse events.",
-    members: [
-      constant("left", "1", "The left button."),
-      constant("right", "2", "The right button."),
-      constant("middle", "4", "The middle button."),
-    ],
-  },
-  {
     name: "Color",
     group: "library",
     description:
@@ -779,7 +824,7 @@ export const LIBRARY_CLASSES: readonly ModelClass[] = [
     name: "DragEvent",
     group: "library",
     description:
-      "The one event object every drag and drop handler receives — an Event (sender, type) with the drag's own members. `Fruit_DragStart(e) { e.data = Fruit.item(Fruit.listIndex) }`, `Basket_DragOver(e) { e.accept() }`, `Basket_Drop(e) { Basket.addItem(e.data) }`; a shared handler or `Basket.onDrop {|e| … }` gets the same object.",
+      "The one event object every drag and drop handler receives — an Event (sender, type) with the drag's own members. `Fruit_DragStart(e) { e.data = Fruit.selected }`, `Basket_DragOver(e) { e.accept() }`, `Basket_Drop(e) { Basket.items.add(e.data) }`; a shared handler or `Basket.onDrop {|e| … }` gets the same object.",
     members: [
       {
         name: "sender",
@@ -877,6 +922,9 @@ export const PRELUDE_CLASS_NAMES: readonly string[] = [
   "WrenchDrag_",
   "Menu",
   "WrenchMenus_",
+  "WrenchListeners_",
+  "WrenchItems_",
+  "WrenchItemsWalk_",
   ...LIBRARY_CLASSES.map((c) => c.name),
   ...CONTROL_TYPES.map((t) => t.label),
 ];
@@ -917,10 +965,18 @@ export function formClass(): ModelClass {
     name: "Form",
     group: "form",
     description:
-      "The base of your form's class (`class Form1 is Form`). Me is the form whose event is running; another form is Forms.<Name>. Its handlers are named Form_Load, Form_Click, …",
+      "The base of your form's class (`class Form1 is Form`). Inside it, `this` is the form (or just its members: text, width); another form is Forms.<Name>. Its handlers are named Form_Load, Form_Click, …",
     members: [
       ...FORM_RUNTIME_PROPS.map(propMember),
       ...FORM_METHODS.map(methodMember),
+      ...FORM_EVENTS.filter((e) => e.name !== "Load").map(
+        (e): ModelMember => ({
+          name: `on${e.name}`,
+          kind: "method",
+          signature: `on${e.name}(fn)`,
+          description: `Handles the form's ${e.name} with a closure: this.on${e.name} {|e| … }. It runs after Form_${e.name}, if there is one; null takes it off.`,
+        }),
+      ),
       ...FORM_EVENTS.map((e) => eventMember("Form", e)),
     ],
   };
@@ -934,18 +990,19 @@ function runtimeMembers(type: string): ModelMember[] {
     {
       name: "new",
       kind: "method",
-      signature: `${kind.label}.new()`,
+      signature: "new()",
       isStatic: true,
-      description: `Makes a ${kind.label} at run time, with its default properties. Set them, give it handlers, then Me.add(it).`,
+      description: `Makes a ${kind.label} at run time, with its default properties. Set them, give it handlers, then this.add(it).`,
     },
     ...kind.events.map(
       (e): ModelMember => ({
         name: `on${e.name}`,
         kind: "method",
-        signature: `on${e.name}(handler)`,
-        description: `Handles ${e.name}: a function gets one Event — b.on${e.name} {|e| … e.sender … } — and a String names a method of the form, called the same way. null goes back to the designer's handler. It hears the user only, never code setting a property.`,
+        signature: `on${e.name}(fn)`,
+        description: `Handles ${e.name} with a closure: b.on${e.name} {|e| … e.sender … }. It runs after the form's own handler for it, if there is one; null takes it off. Like every event, it hears the user only — never code setting a property.`,
       }),
     ),
+    ...(kind.list ? listMembers(kind.list) : []),
     ...(kind.container
       ? [
           {
@@ -962,6 +1019,41 @@ function runtimeMembers(type: string): ModelMember[] {
       signature: "remove()",
       description:
         "Takes the control off its form. It keeps its properties and handlers and can be added again.",
+    },
+  ];
+}
+
+/** A list control's items and selection (M1.10). */
+function listMembers(list: "items" | "files"): ModelMember[] {
+  return [
+    list === "items"
+      ? {
+          name: "items",
+          kind: "property",
+          signature: "items",
+          description:
+            'The items, live: add(x), insert(i, x), removeAt(i), clear(), count, [i], [i] = x, indexOf(x), and every Sequence method (for, map, where, join, toList). items = ["a", "b"] replaces them all. Items are text.',
+        }
+      : {
+          name: "items",
+          kind: "property",
+          signature: "items",
+          readOnly: true,
+          description: "The names of the files listed, as a List.",
+        },
+    {
+      name: "selectedIndex",
+      kind: "property",
+      signature: "selectedIndex",
+      description:
+        "Which item is selected, counting from 0; null when none is. Setting it (null clears it) raises no Click.",
+    },
+    {
+      name: "selected",
+      kind: "property",
+      signature: "selected",
+      description:
+        "The selected item's text, or null. Setting it selects that item (it must be in the list); null clears.",
     },
   ];
 }

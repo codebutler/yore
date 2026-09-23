@@ -10,7 +10,7 @@
       "id": "f_1",
       "form": {
         "name": "Form1",
-        "caption": "Print Demo",
+        "text": "Print Demo",
         "width": 360,
         "height": 260,
         "borderStyle": "sizable",
@@ -35,7 +35,7 @@
           "height": 20,
           "tabIndex": 0,
           "props": {
-            "caption": "Shopping list (one item per line):",
+            "text": "Shopping list (one item per line):",
             "enabled": true,
             "visible": true,
             "toolTip": "",
@@ -96,7 +96,7 @@
           "height": 30,
           "tabIndex": 2,
           "props": {
-            "caption": "Print &Form",
+            "text": "Print &Form",
             "enabled": true,
             "visible": true,
             "toolTip": "",
@@ -125,7 +125,7 @@
           "height": 30,
           "tabIndex": 3,
           "props": {
-            "caption": "Print &List",
+            "text": "Print &List",
             "enabled": true,
             "visible": true,
             "toolTip": "",
@@ -154,7 +154,7 @@
           "height": 20,
           "tabIndex": 4,
           "props": {
-            "caption": "Print the form, or the list as a two-page document.",
+            "text": "Print the form, or the list as a two-page document.",
             "enabled": true,
             "visible": true,
             "toolTip": "",
@@ -175,7 +175,7 @@
         }
       ],
       "menus": [],
-      "code": "class Form1 is Form {\n  // Me.printForm() prints the form as it looks right now.\n  PrintFormButton_Click() {\n    Me.printForm()\n    Status.caption = \"Sent the form to the printer.\"\n  }\n\n  // The Printer builds a document line by line; endDoc() prints it.\n  PrintListButton_Click() {\n    var items = NotesText.text.split(\"\\n\").map {|line| line.trim() }.where {|line| line != \"\" }.toList\n    Printer.fontSize = 28\n    Printer.fontBold = true\n    Printer.print(\"Shopping List\")\n    Printer.fontSize = 14\n    Printer.fontBold = false\n    Printer.print(\"%(items.count) items\")\n    Printer.print()\n    var n = 1\n    for (item in items) {\n      Printer.print(\"%(n). %(item)\")\n      n = n + 1\n    }\n    Printer.newPage()\n    Printer.fontName = \"code\"\n    Printer.fontItalic = true\n    Printer.print(\"Page %(Printer.page): the list as typed\")\n    Printer.fontItalic = false\n    Printer.print(NotesText.text)\n    Printer.fontName = \"\"\n    Printer.endDoc()\n    Status.caption = \"Printed %(items.count) items on 2 pages.\"\n  }\n}\n"
+      "code": "class Form1 is Form {\n  // this.printForm() prints the form as it looks right now.\n  PrintFormButton_Click() {\n    this.printForm()\n    Status.text = \"Sent the form to the printer.\"\n  }\n\n  // The Printer builds a document line by line; endDoc() prints it.\n  PrintListButton_Click() {\n    var items = NotesText.text.split(\"\\n\").map {|line| line.trim() }.where {|line| line != \"\" }.toList\n    Printer.fontSize = 28\n    Printer.fontBold = true\n    Printer.print(\"Shopping List\")\n    Printer.fontSize = 14\n    Printer.fontBold = false\n    Printer.print(\"%(items.count) items\")\n    Printer.print()\n    var n = 1\n    for (item in items) {\n      Printer.print(\"%(n). %(item)\")\n      n = n + 1\n    }\n    Printer.newPage()\n    Printer.fontName = \"code\"\n    Printer.fontItalic = true\n    Printer.print(\"Page %(Printer.page): the list as typed\")\n    Printer.fontItalic = false\n    Printer.print(NotesText.text)\n    Printer.fontName = \"\"\n    Printer.endDoc()\n    Status.text = \"Printed %(items.count) items on 2 pages.\"\n  }\n}\n"
     }
   ],
   "modules": []

@@ -4,13 +4,13 @@
 
 import { Button, buttonColor, foregroundColor } from "../../../sdk/gui/toolkit.ts";
 import { appearance } from "./appearance.ts";
-import { controlInstance } from "./instance.ts";
+import { controlInstance, pressKey } from "./instance.ts";
 import { paintCaption } from "./mnemonic.ts";
 import {
   COMMON_PROPS,
   INPUT_EVENTS,
   booleanSpec,
-  captionSpec,
+  textSpec,
   commonDefaults,
   type ControlType,
 } from "./types.ts";
@@ -24,7 +24,7 @@ export const button: ControlType = {
   minSize: { width: 20, height: 20 },
   props: [
     ...COMMON_PROPS,
-    captionSpec("The text displayed on the button. An & before a letter makes it the access key."),
+    textSpec("The text displayed on the button. An & before a letter makes it the access key."),
     {
       ...booleanSpec(
         "default",
@@ -42,6 +42,7 @@ export const button: ControlType = {
       exclusive: true,
     },
   ],
+  mnemonic: true,
   events: [
     { name: "Click", params: [], description: "The button was clicked (or its key was pressed)." },
     ...INPUT_EVENTS,
@@ -49,7 +50,7 @@ export const button: ControlType = {
   visual: true,
   defaultProps: (name) => ({
     ...commonDefaults(name),
-    caption: name,
+    text: name,
     default: false,
     cancel: false,
   }),
@@ -64,19 +65,23 @@ export const button: ControlType = {
       (values) => {
         // `enabled: false` must still LOOK disabled at design time — the capture
         // layer, not the control state, is what makes design-time children inert.
-        const next = String(values.caption ?? "");
+        const next = String(values.text ?? "");
         if (next !== caption) paintCaption(widget, (caption = next));
         widget.disabled(values.enabled === false);
         look(values);
       },
       (fire) => {
         widget.onClick(() => fire("Click"));
+        const activate = () => {
+          if (widget.isDisabled()) return;
+          widget.focus();
+          fire("Click");
+        };
         return {
-          activate: () => {
-            if (widget.isDisabled()) return;
-            widget.focus();
-            fire("Click");
-          },
+          activate,
+          // A held Space or Enter (a KeyDown handler ran first) presses it.
+          keyDefault: (sample) => (pressKey(sample, true) ? "replay" : "none"),
+          applyKey: activate,
         };
       },
     );

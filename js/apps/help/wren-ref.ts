@@ -574,8 +574,7 @@ const MODEL_SECTIONS: readonly { kind: ObjectModelMember["kind"]; title: string 
 ];
 
 /** One Wrench class: its description, then properties / methods / events /
- *  constants as tables. Events show the handler you write, arguments
- *  included (`Button1_KeyDown(keyCode, shift)`). */
+ *  constants as tables. Events show the handler you write (`Button1_KeyDown(e)`). */
 export function modelClassMarkdown(cls: ObjectModelClass, opts: { footer?: string } = {}): string {
   const lines = [`# ${cls.name}`, "", cls.description, ""];
   for (const section of MODEL_SECTIONS) {
@@ -584,7 +583,7 @@ export function modelClassMarkdown(cls: ObjectModelClass, opts: { footer?: strin
     lines.push(`## ${section.title}`, "");
     if (section.kind === "event") {
       lines.push(
-        "Write a handler with this name on the form's class; Wrench calls it with the arguments shown.",
+        "Write a handler with this name on the form's class. It gets one event object (`e`: its sender, and for keys and the mouse what happened); declare the parameter when you use it.",
         "",
       );
     }
@@ -595,7 +594,8 @@ export function modelClassMarkdown(cls: ObjectModelClass, opts: { footer?: strin
           `| \`${cls.name}.${m.name}\` | \`${escapeCell(m.value ?? "")}\` | ${escapeCell(m.description)} |`,
         );
     } else {
-      const head = section.kind === "event" ? "Handler" : section.title.replace(/s$/, "");
+      const head =
+        section.kind === "event" ? "Handler" : section.kind === "property" ? "Property" : "Method";
       lines.push(`| ${head} | Description |`, "| --- | --- |");
       for (const m of rows) {
         const sig =

@@ -5,7 +5,7 @@ import { planSwap, restartReason } from "./edit-continue.ts";
 import {
   bootClassSource,
   bootSource,
-  dispatchSource,
+  eventSource,
   preludeSource,
   runClassName,
   startSource,
@@ -123,13 +123,20 @@ var Greeting = "hi"
     expect(await vm.interpret(startSource({ form: "f_1" }), { library: true })).toBe(0);
     const click = async () => {
       out.length = 0;
-      const rc = await vm.interpret(dispatchSource("f_1", "Button1_Click"), { library: true });
+      const rc = await vm.interpret(
+        eventSource(
+          "f_1",
+          { method: "Button1_Click", listen: false, sender: null },
+          { type: "Click" },
+        ),
+        { library: true },
+      );
       return { rc, text: out.join("") };
     };
     return { vm, click, errors };
   }
 
-  test("an edited handler runs next event, and Me keeps its fields", async () => {
+  test("an edited handler runs next event, and the form keeps its fields", async () => {
     const { vm, click } = await running();
     try {
       expect((await click()).text).toBe("hello 1\n");
@@ -263,7 +270,16 @@ var Greeting = "hi"
       expect(await vm.hotSwap("\n".repeat(start - 1) + plan.source, "Form2")).toEqual({
         status: "ok",
       });
-      expect(await vm.interpret(dispatchSource("f_2", "Button2_Click"), { library: true })).toBe(2);
+      expect(
+        await vm.interpret(
+          eventSource(
+            "f_2",
+            { method: "Button2_Click", listen: false, sender: null },
+            { type: "Click" },
+          ),
+          { library: true },
+        ),
+      ).toBe(2);
       // Form2's line 3, in the swap's own range — never Form1's line 3.
       expect(errors[0]).toEqual({ line: start + 2, message: "Button2_Click()" });
     } finally {

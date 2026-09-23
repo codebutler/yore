@@ -86,8 +86,8 @@ function flowType(direction: "row" | "column"): ControlType {
       { name: "Click", params: [], description: "The user clicked the box (not a control in it)." },
       ...MOUSE_EVENTS,
     ],
-    visual: true,
     container: true,
+    visual: true,
     flow: direction,
     defaultProps: () => ({
       enabled: true,

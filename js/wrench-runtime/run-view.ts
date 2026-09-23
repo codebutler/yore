@@ -74,6 +74,7 @@ export type RunInput =
       readonly shift: boolean;
       readonly ctrl: boolean;
       readonly alt: boolean;
+      readonly meta: boolean;
       readonly x: number;
       readonly y: number;
       readonly clientX: number;
@@ -122,7 +123,7 @@ export interface RunView {
   reachable(id: string): boolean;
   /** Give the form itself the focus (no control can take it). */
   focusForm(): void;
-  /** `Me.add(b)` / `Group1.add(b)`: place a control code made (or took off
+  /** `this.add(b)` / `Group1.add(b)`: place a control code made (or took off
    *  a form) on this form, in `parent` (null = the form), at its rect, on
    *  top of its siblings. */
   addControl(control: RunControl, parent: string | null): void;
@@ -145,7 +146,7 @@ export interface RunView {
   setZ(id: string, position: 0 | 1): void;
   setFormSize(width: number, height: number): void;
   setFormBackColor(color: string | null): void;
-  /** Me.printForm(): the client area as it looks now. */
+  /** this.printForm(): the client area as it looks now. */
   printForm(options: PrintOptions): void;
   /** Printer.endDoc(): print a finished Printer document. */
   printDocument(doc: PrinterDoc, options: PrintOptions): void;
@@ -228,6 +229,7 @@ export function buildRunView(doc: FormDoc): RunView {
         shift: event.modifiers.shift,
         ctrl: event.modifiers.ctrl,
         alt: event.modifiers.alt,
+        meta: event.modifiers.meta,
         x: Math.round(event.clientX - bounds.left),
         y: Math.round(event.clientY - bounds.top),
         clientX: event.clientX,

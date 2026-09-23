@@ -87,6 +87,7 @@ export class DesignSurface extends Box {
   #itemsView = new Box().absolute().inset(0);
   #chrome = new Box().absolute().inset(0).z(1).noPointer();
   #capture = new Box().absolute().inset(0).z(2).touchAction("none");
+  #overlay: Widget | null = null;
   #gesture: Gesture | null = null;
   #interactPress = false;
   #change: ((change: DesignChange) => void)[] = [];
@@ -263,6 +264,19 @@ export class DesignSurface extends Box {
   }
   onContextMenu(fn: (sample: DesignContextMenu) => void): this {
     this.#contexts.push(fn);
+    return this;
+  }
+
+  /** A layer above the artboard's own chrome and capture layer, filling the
+   *  surface — for a designer MODE that takes over the pointer (a tab-order
+   *  view numbering the items). While it is set, it receives every press;
+   *  the caller maps positions to items itself. `null` removes it (the
+   *  widget is disposed). */
+  overlay(widget: Widget | null): this {
+    if (this.#overlay === widget) return this;
+    this.#overlay?.dispose();
+    this.#overlay = widget;
+    if (widget) this.child(widget.absolute().inset(0).z(3));
     return this;
   }
 

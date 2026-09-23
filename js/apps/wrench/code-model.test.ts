@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import {
+  dropdownsAt,
+  generalMemberBySignature,
+  objectOptions,
+  procedureOptions,
   ensureHandler,
   ensureMember,
   findClass,
@@ -121,8 +125,13 @@ describe("outline", () => {
     expect(memberAt(o, 5)).toBeNull();
   });
 
-  test("separators sit above every member after the first", () => {
-    expect(separatorLines(outline(FORM))).toEqual([6, 10, 11, 12, 13]);
+  test("separators sit above every member after the first, and its comment", () => {
+    expect(separatorLines(outline(FORM), FORM)).toEqual([6, 10, 11, 12, 13]);
+    const commented = FORM.replace(
+      "  greet(name) {",
+      "  // Says hi.\n  // Twice.\n  greet(name) {",
+    );
+    expect(separatorLines(outline(commented), commented)).toEqual([6, 12, 13, 14, 15]);
   });
 });
 
@@ -240,5 +249,45 @@ describe("Procedure View", () => {
     const grown = spliceProcedure(FORM, range, `  greet(name) {\n    var x = 1\n    return x\n  }`);
     expect(grown.range).toEqual({ startLine: 6, endLine: 9 });
     expect(outline(grown.source).classes[0]!.members[1]!.endLine).toBe(9);
+  });
+});
+
+describe("Object / Procedure dropdowns", () => {
+  const objects = [
+    { name: "Form", events: ["Load", "Unload"] },
+    { name: "Button1", events: ["Click"] },
+  ];
+  test("objects, events marked when handled, general procedures by signature", () => {
+    const o = outline(FORM);
+    expect(objectOptions(objects).map((x) => x.value)).toEqual(["(General)", "Form", "Button1"]);
+    expect(procedureOptions(o, "Form1", objects, "Button1")).toEqual([
+      { value: "Click", label: "Click", defined: true },
+    ]);
+    expect(procedureOptions(o, "Form1", objects, "Form").map((x) => x.defined)).toEqual([
+      false,
+      false,
+    ]);
+    const general = procedureOptions(o, "Form1", objects, "(General)").map((x) => x.label);
+    expect(general).toEqual([
+      "(Declarations)",
+      "greet(_)",
+      "count",
+      "count=(_)",
+      "static make()",
+      "new()",
+    ]);
+  });
+  test("the dropdowns follow the caret", () => {
+    const o = outline(FORM);
+    expect(dropdownsAt(o, "Form1", objects, 3)).toEqual({ object: "Button1", procedure: "Click" });
+    expect(dropdownsAt(o, "Form1", objects, 7)).toEqual({
+      object: "(General)",
+      procedure: "greet(_)",
+    });
+    expect(dropdownsAt(o, "Form1", objects, 5)).toEqual({
+      object: "(General)",
+      procedure: "(Declarations)",
+    });
+    expect(generalMemberBySignature(o, "Form1", "greet(_)")?.startLine).toBe(6);
   });
 });

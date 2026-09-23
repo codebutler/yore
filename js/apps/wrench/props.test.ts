@@ -80,7 +80,8 @@ describe("valuesFor", () => {
     expect(valuesFor(doc(), []).values).toMatchObject({
       name: "Form1",
       width: 480,
-      resizable: true,
+      borderStyle: "sizable",
+      controlBox: true,
       backColor: "",
     });
   });
@@ -117,8 +118,10 @@ describe("applyPropertyEdit", () => {
     expect(d.form.caption).toBe("Hello");
     d = applyPropertyEdit(d, [], "width", "50");
     expect(d.form.width).toBe(100); // FORM_MIN
-    d = applyPropertyEdit(d, [], "resizable", false);
-    expect(d.form.resizable).toBe(false);
+    d = applyPropertyEdit(d, [], "borderStyle", "dialog");
+    expect(d.form.borderStyle).toBe("dialog");
+    d = applyPropertyEdit(d, [], "maxButton", false);
+    expect(d.form.maxButton).toBe(false);
   });
 
   test("a multi-selection edit applies to every selected control", () => {
@@ -133,7 +136,9 @@ describe("applyPropertyEdit", () => {
     expect(() => applyPropertyEdit(doc(), ["c_a"], "name", "Label1")).toThrow(/already a control/);
     expect(() => applyPropertyEdit(doc(), ["c_a"], "backColor", "red")).toThrow(PropertyEditError);
     expect(() => applyPropertyEdit(doc(), ["c_b"], "alignment", "diagonal")).toThrow(/no option/);
-    expect(() => applyPropertyEdit(doc(), [], "name", "Form2")).toThrow(/read-only/);
+    expect(applyPropertyEdit(doc(), [], "name", "Main").form.name).toBe("Main");
+    expect(() => applyPropertyEdit(doc(), [], "name", "Button1")).toThrow(/already a control/);
+    expect(() => applyPropertyEdit(doc(), ["c_a"], "name", "TextBox")).toThrow(/already a name/);
     expect(() => applyPropertyEdit(doc(), ["c_a"], "left", "abc")).toThrow(/must be a number/);
     // An unknown key is a no-op, never a throw.
     const d = doc();
@@ -251,7 +256,7 @@ describe("defaultsFor", () => {
 
   test("the form's defaults follow a blank form, with the caption tracking its name", () => {
     const defaults = defaultsFor(blankForm(), []);
-    expect(defaults).toMatchObject({ caption: "Form1", width: 480, height: 320, resizable: true });
+    expect(defaults).toMatchObject({ caption: "Form1", width: 480, height: 320, controlBox: true });
     expect(defaults.backColor).toBe("");
     expect("name" in defaults).toBe(false);
   });

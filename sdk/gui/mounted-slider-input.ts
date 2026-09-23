@@ -320,9 +320,16 @@ export class MountedSliderInputCoordinator {
       "End",
     ].includes(input.key);
     if (!owned || input.composing) return null;
+    // A native peer executes keys itself, except Page keys under a declared
+    // page step: the range element has no page-size setting, so those run
+    // through the shared policy and the native default is suppressed.
+    const paged =
+      (input.key === "PageUp" || input.key === "PageDown") &&
+      hooks.target(id)?.controller.declaresPageStep() === true;
+    const native = hooks.keyExecutor() === "native-peer" && !paged;
     if (input.kind === "up") {
       const operation = this.endKey(id, input.key);
-      if (operation !== undefined && hooks.keyExecutor() === "native-peer") {
+      if (operation !== undefined && native) {
         try {
           hooks.prepareKey(id, operation, input.key, "up");
         } catch (error) {
@@ -334,11 +341,7 @@ export class MountedSliderInputCoordinator {
           throw error;
         }
       }
-      return sliderResult(
-        response,
-        true,
-        hooks.keyExecutor() === "native-peer" ? "allow" : "suppress",
-      );
+      return sliderResult(response, true, native ? "allow" : "suppress");
     }
     const operation = this.beginKey(id, input.key);
     try {
@@ -349,7 +352,7 @@ export class MountedSliderInputCoordinator {
         hooks,
       );
       const target = hooks.target(id);
-      if (hooks.keyExecutor() === "native-peer") {
+      if (native) {
         try {
           hooks.prepareKey(
             id,
@@ -379,7 +382,7 @@ export class MountedSliderInputCoordinator {
         delivered = mountedResult(next);
       }
       const committed = target.controller.normalizeObserved(target.value());
-      return mountedResult(
+      const result = mountedResult(
         target.controller.receive(
           {
             type: "commit",
@@ -391,6 +394,7 @@ export class MountedSliderInputCoordinator {
           shortcutConsumed,
         ),
       );
+      return paged ? { ...result, nativeDefault: "suppress" } : result;
     } catch (error) {
       this.cancelKey(id, input.key, operation);
       try {

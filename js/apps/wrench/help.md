@@ -135,11 +135,74 @@ that is how code will reach them later (`Button1_Click`).
 
 ## Toolbar
 
-Wrench has no menu bar. The toolbar holds **Undo**, **Redo**, **Cut**,
-**Copy**, **Paste**, **Duplicate**, **Delete**, **Bring to Front**, **Send to
-Back**, the **Toolbox**, **Properties** and **Color Palette** panel toggles,
-**Options** and **Help** — hover a button for its name. The Format toolbar
-sits under it.
+Wrench has no menu bar. The first toolbar row starts with **Start** (F5),
+**End** and **Restart** (Shift+F5), then **View Code** (F7) and **View
+Object** (Shift+F7), then **Undo**, **Redo**, **Cut**, **Copy**, **Paste**,
+**Duplicate**, **Delete**, **Bring to Front**, **Send to Back**, the
+**Toolbox**, **Properties** and **Color Palette** panel toggles, **Options**
+and **Help** — hover a button for its name. The Format toolbar sits under it.
+Start, End and Restart are also in the title menu.
+
+## Code
+
+Each form has one Wren text, shown in the **Form1 [Code]** tab:
+
+```wren
+class Form1 is Form {
+  HelloButton_Click() {
+    Greeting.caption = "Hello, " + NameText.text
+    MsgBox.show("Hello!")
+  }
+}
+```
+
+- **Double-click** a control (or the form) to jump to its default event's
+  handler; Wrench writes the empty handler for you when it is missing.
+  A handler is a method named `Control_Event` on the form's class; the form's
+  own events are `Form_Load` and `Form_Unload`.
+- The two dropdowns above the code are **Object** and **Procedure**. They
+  follow the caret; choosing an event jumps to its handler (creating it). A
+  mark shows which events already have one. **(General)** lists every other
+  method.
+- **Full Module View** shows the whole text, with a rule above each
+  procedure. **Procedure View** shows one procedure at a time.
+- **Add Procedure** (the + button) adds a method, getter, setter or static
+  method to the form's class.
+- Controls are objects named after them: `Text1.text`, `Label1.caption`,
+  `List1.addItem("x")`, `Check1.value`. Every property in the Properties
+  window is readable and writable from code; the Font row is `fontName`,
+  `fontSize`, `fontBold`, `fontItalic` and `fontUnderline`. `Me` is the
+  running form (`Me.caption = "Hi"`, `Me.close()`).
+- `MsgBox.show(text)` shows a message on the running form and waits for OK;
+  `InputBox.show(prompt)` asks for text (`null` when cancelled). Wren has no
+  free functions, so they are classes with a `show` method.
+- Typing `Text1.` lists that control's properties. Mistakes are marked as you
+  type.
+- Renaming a control renames its handlers (`Button1_Click` becomes
+  `Go_Click`); renaming the form renames its class. Other uses of the old
+  name in your code are marked, not rewritten.
+- Undo in the Code tab undoes your typing; in the designer it undoes form
+  edits.
+
+## Run
+
+- **Start** (F5) runs the form in its own window, exactly the size you drew
+  it. A syntax error stops Start and puts the caret on the line.
+- Events run one at a time: while a handler waits for a MsgBox, or sleeps
+  (`Time.sleep(500)`), later clicks wait their turn.
+- Code runs off the desktop's thread, so a runaway loop never freezes the
+  desktop. **End** stops it at once.
+- `System.print` writes to the **Output** panel. A run-time error shows
+  there with its line (click it to jump) and asks **End**, **Continue** or
+  **Show Code**.
+- While a program runs, the form and its code are read-only; End it to edit.
+  Closing the run window runs `Form_Unload`; closing the designer ends its
+  run.
+
+## Samples
+
+`Hello` (a greeting) and `Tip Calculator` (a total that follows what you
+type) live with Wrench as example projects.
 
 ## Panels
 
@@ -161,5 +224,5 @@ sits under it.
 
 ## Coming next
 
-Code and Run arrive in the next release, then more controls (a vertical
-slider, Timer, PictureBox, Shape, Line) and containers you can draw into.
+A Timer control, key and mouse events, more of the object model, and
+containers you can draw into.

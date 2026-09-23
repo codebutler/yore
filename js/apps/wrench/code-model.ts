@@ -715,10 +715,91 @@ export function spliceProcedure(
   };
 }
 
-/** Full Module View's procedure separators: the first line of every member
- *  after the first in its class (VB6 draws a rule above each procedure). */
-export function separatorLines(o: Outline): number[] {
+/** Full Module View's procedure separators: above every member after the
+ *  first in its class (VB6 draws a rule above each procedure). A procedure's
+ *  own `//` comment lines directly above it sit under its rule. */
+export function separatorLines(o: Outline, source = ""): number[] {
+  const lines = source.split("\n");
   const out: number[] = [];
-  for (const cls of o.classes) for (const m of cls.members.slice(1)) out.push(m.startLine);
+  for (const cls of o.classes)
+    for (const m of cls.members.slice(1)) {
+      let line = m.startLine;
+      while (line > 1 && (lines[line - 2] ?? "").trim().startsWith("//")) line--;
+      out.push(line);
+    }
   return out;
+}
+
+// ── The Code tab's Object / Procedure dropdowns ─────────────────────────────
+
+/** The Object dropdown's first entry: procedures no event reaches. */
+export const GENERAL = "(General)";
+/** The Procedure dropdown's first entry under (General): above the first
+ *  procedure (VB6's declarations section). */
+export const DECLARATIONS = "(Declarations)";
+
+export interface DropdownOption {
+  readonly value: string;
+  readonly label: string;
+  /** Marks an event whose handler exists (VB6 shows those in bold). */
+  readonly defined?: boolean;
+}
+
+export function objectOptions(objects: readonly EventObject[]): DropdownOption[] {
+  return [
+    { value: GENERAL, label: GENERAL },
+    ...objects.map((o) => ({ value: o.name, label: o.name })),
+  ];
+}
+
+/** Procedures for one Object entry: its events (marked when handled), or —
+ *  under (General) — the declarations and every procedure no event reaches,
+ *  keyed by signature so overloads stay distinct. */
+export function procedureOptions(
+  o: Outline,
+  formName: string,
+  objects: readonly EventObject[],
+  object: string,
+): DropdownOption[] {
+  if (object === GENERAL)
+    return [
+      { value: DECLARATIONS, label: DECLARATIONS },
+      ...generalMembers(o, formName, objects).map((m) => ({
+        value: m.signature,
+        label: m.kind === "static" ? `static ${m.signature}` : m.signature,
+      })),
+    ];
+  const target = objects.find((x) => x.name === object);
+  if (!target) return [];
+  const handlers = handlersFor(o, formName, objects);
+  return target.events.map((event) => ({
+    value: event,
+    label: event,
+    defined: handlers.has(handlerName(object, event)),
+  }));
+}
+
+/** What the dropdowns show for the caret on `line`. */
+export function dropdownsAt(
+  o: Outline,
+  formName: string,
+  objects: readonly EventObject[],
+  line: number,
+): { object: string; procedure: string } {
+  const hit = memberAt(o, line);
+  if (hit && hit.cls.name === formName) {
+    const handler = handlersFor(o, formName, objects).get(hit.member.name);
+    if (handler?.member === hit.member) return { object: handler.object, procedure: handler.event };
+    return { object: GENERAL, procedure: hit.member.signature };
+  }
+  return { object: GENERAL, procedure: DECLARATIONS };
+}
+
+/** A (General) member by its signature. */
+export function generalMemberBySignature(
+  o: Outline,
+  formName: string,
+  signature: string,
+): OutlineMember | null {
+  return findClass(o, formName)?.members.find((m) => m.signature === signature) ?? null;
 }

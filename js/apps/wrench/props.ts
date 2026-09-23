@@ -19,8 +19,10 @@ import { formatPropertyFont, parsePropertyFont } from "../../../sdk/gui/property
 import { FONT_FAMILIES, HEX_COLOR } from "./controls/appearance.ts";
 import { controlType, type PropSpec, type PropValue } from "./controls/registry.ts";
 import {
-  DEFAULT_FORM_SIZE,
+  blankForm,
+  isFormBorderStyle,
   renameControl,
+  renameForm,
   resizeControl,
   setFormProp,
   setProp,
@@ -34,8 +36,9 @@ export const FORM_PROPS: readonly PropSpec[] = [
   {
     key: "name",
     label: "(Name)",
-    kind: "readonly",
-    description: "The form's class name in code. Renaming arrives with the Code tab.",
+    kind: "text",
+    description:
+      "The form's class name in code (`class Form1 is Form`). Renaming it renames the class.",
   },
   {
     key: "caption",
@@ -58,10 +61,37 @@ export const FORM_PROPS: readonly PropSpec[] = [
     description: "Height of the form's client area, in pixels.",
   },
   {
-    key: "resizable",
-    label: "Resizable",
+    key: "borderStyle",
+    label: "BorderStyle",
+    kind: "enum",
+    description:
+      "The form's window frame: whether it has a titlebar, can be resized, and which buttons it may show.",
+    options: [
+      { value: "none", label: "0 - None" },
+      { value: "fixed", label: "1 - Fixed Single" },
+      { value: "sizable", label: "2 - Sizable" },
+      { value: "dialog", label: "3 - Fixed Dialog" },
+      { value: "tool", label: "4 - Fixed ToolWindow" },
+    ],
+  },
+  {
+    key: "controlBox",
+    label: "ControlBox",
     kind: "boolean",
-    description: "Whether the user can resize the form's window at run time.",
+    description:
+      "Whether the form's titlebar has its close, minimize, maximize and roll-up buttons.",
+  },
+  {
+    key: "minButton",
+    label: "MinButton",
+    kind: "boolean",
+    description: "Whether the form has a Minimize button.",
+  },
+  {
+    key: "maxButton",
+    label: "MaxButton",
+    kind: "boolean",
+    description: "Whether the form has a Maximize button. A fixed frame never shows one.",
   },
   {
     key: "backColor",
@@ -148,8 +178,14 @@ export function readProp(doc: FormDoc, control: ControlSpec | null, key: string)
         return form.width;
       case "height":
         return form.height;
-      case "resizable":
-        return form.resizable;
+      case "borderStyle":
+        return form.borderStyle;
+      case "controlBox":
+        return form.controlBox;
+      case "minButton":
+        return form.minButton;
+      case "maxButton":
+        return form.maxButton;
       case "backColor":
         return form.backColor;
       default:
@@ -215,17 +251,12 @@ export function defaultsFor(doc: FormDoc, ids: readonly string[]): GridValues {
   const control = selectedControls(doc, ids)[0];
   const out: Record<string, GridValue> = {};
   if (!control) {
+    // A blank form's settings, keeping this form's name (its Caption starts
+    // as the name) and lock state.
     const form = doc.form;
     const fresh: FormDoc = {
       ...doc,
-      form: {
-        ...form,
-        caption: form.name,
-        width: DEFAULT_FORM_SIZE.width,
-        height: DEFAULT_FORM_SIZE.height,
-        resizable: true,
-        backColor: null,
-      },
+      form: { ...blankForm().form, name: form.name, caption: form.name, locked: form.locked },
     };
     for (const spec of specs)
       if (!ALWAYS_SET.has(spec.key)) out[spec.key] = toGridValue(readProp(fresh, null, spec.key));
@@ -307,14 +338,20 @@ export function applyPropertyEdit(
   const controls = selectedControls(doc, ids);
   if (!controls.length) {
     switch (key) {
+      case "name":
+        return renameForm(doc, String(next));
       case "caption":
         return setFormProp(doc, "caption", String(next));
       case "width":
         return setFormProp(doc, "width", Number(next));
       case "height":
         return setFormProp(doc, "height", Number(next));
-      case "resizable":
-        return setFormProp(doc, "resizable", next === true);
+      case "borderStyle":
+        return isFormBorderStyle(next) ? setFormProp(doc, "borderStyle", next) : doc;
+      case "controlBox":
+      case "minButton":
+      case "maxButton":
+        return setFormProp(doc, key, next === true);
       case "backColor":
         return setFormProp(doc, "backColor", next === null ? null : String(next));
       default:
@@ -388,7 +425,8 @@ export function applyPropertyEdit(
 export function typeToEditKey(specs: readonly PropSpec[], sticky: string | null): string | null {
   const textual = (p: PropSpec) =>
     p.kind === "text" || p.kind === "multiline" || p.kind === "number";
-  const stickySpec = specs.find((p) => p.key === sticky);
+  // Typing never renames anything: (Name) is not a type-to-edit target.
+  const stickySpec = sticky === "name" ? undefined : specs.find((p) => p.key === sticky);
   if (stickySpec && textual(stickySpec)) return stickySpec.key;
   if (specs.some((p) => p.key === "caption" && textual(p))) return "caption";
   // A TextBox has no Caption; its Text is what typing means (never its Name).

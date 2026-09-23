@@ -18,6 +18,13 @@
 // records that as the step, and applies the final value — so one step, landing
 // where the user started. A cancel just rewinds. Undo/redo restore through the
 // same funnel as an edit (save + dirty), never through `load`.
+//
+// Code is NOT part of the model's undo: the code editor keeps CodeMirror's own
+// history (focus decides which undo a key drives). So an undo restores the
+// snapshot's form and controls around the LIVE code, and every commit lets
+// the code follow a name change — a renamed control's `Old_Event` handlers
+// and a renamed form's class line — whether the rename came from Properties,
+// an undo, or a redo. While a Run is live the document is read-only.
 
 import { computed, signal, type ReadSignal, type Signal } from "../../../sdk/gui/reactive.ts";
 import type {
@@ -28,6 +35,16 @@ import type {
 } from "../../../sdk/gui/design-surface-geom.ts";
 import type { PropertyEdit, PropertySection, PropertyValues } from "../../../sdk/gui/toolkit.ts";
 import { createHistory } from "../../undo-history.ts";
+import {
+  ensureHandler as ensureHandlerIn,
+  ensureMember,
+  renameFormClass,
+  renameHandlers,
+  type Caret,
+  type EventObject,
+  type ProcedureKind,
+} from "./code-model.ts";
+import { eventObjects } from "./prelude.ts";
 import { controlType, type PropSpec } from "./controls/registry.ts";
 import {
   copyControls,
@@ -52,6 +69,7 @@ import {
   selectionLabel,
   sendToBack,
   serializeForm,
+  setCode as withCode,
   setFormProp,
   type ControlSpec,
   type FormDoc,
@@ -201,6 +219,20 @@ export interface WrenchStore {
   load(doc: FormDoc): void;
   snapshot(): FormDoc;
   serialize(): string;
+  // ── Code (F4) ────────────────────────────────────────────────────────
+  readonly code: ReadSignal<string>;
+  /** Objects code can handle events of: `Form`, then every control. */
+  readonly eventObjects: ReadSignal<readonly EventObject[]>;
+  /** A user edit in the code editor (not a model undo step). */
+  setCode(code: string): void;
+  /** Find or insert `<Object>_<Event>()`; the caret for its body, or null
+   *  while the document is read-only. */
+  ensureHandler(object: string, event: string): Caret | null;
+  /** Add Procedure: find or insert a member on the form's class. */
+  addProcedure(kind: ProcedureKind, name: string, params?: readonly string[]): Caret | null;
+  /** True while a Run is live: every edit is refused. */
+  readonly running: Signal<boolean>;
+
   /** Fires after every user-originated mutation with the new document. */
   onEdit(fn: (doc: FormDoc) => void): () => void;
 }
@@ -216,6 +248,10 @@ export interface WrenchKey {
 }
 
 export type WrenchKeyCommand =
+  | { type: "run" }
+  | { type: "restart" }
+  | { type: "view-code" }
+  | { type: "view-object" }
   | { type: "delete" }
   | { type: "select-all" }
   | { type: "pointer" }
@@ -244,6 +280,12 @@ const ARROWS: Readonly<Record<string, { dx: number; dy: number }>> = {
  *  Properties grid's row navigation) still passes the project's undo and redo
  *  through, as the toolkit keymap passes every chord; the rest wait. */
 export function wrenchKeyCommand(event: WrenchKey): WrenchKeyCommand | null {
+  // VB6's function keys work from anywhere, the code editor included:
+  // F5 Start, Shift+F5 Restart, F7 View Code, Shift+F7 View Object.
+  if (!event.ctrl && !event.meta && !event.alt) {
+    if (event.key === "F5") return { type: event.shift ? "restart" : "run" };
+    if (event.key === "F7") return { type: event.shift ? "view-object" : "view-code" };
+  }
   if (event.inText || event.alt) return null;
   const mod = event.ctrl || event.meta;
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
@@ -270,6 +312,23 @@ export function wrenchKeyCommand(event: WrenchKey): WrenchKeyCommand | null {
   return null;
 }
 
+/** `next` with its code following any name change since `prev`: handlers of
+ *  a renamed control, and the class line of a renamed form. An edit that set
+ *  its own code is left alone. */
+export function followNames(prev: FormDoc, next: FormDoc): FormDoc {
+  if (next === prev || next.code !== prev.code) return next;
+  let code = next.code;
+  const before = new Map(prev.controls.map((c) => [c.id, c.name]));
+  for (const control of next.controls) {
+    const old = before.get(control.id);
+    if (old !== undefined && old !== control.name)
+      code = renameHandlers(code, prev.form.name, old, control.name);
+  }
+  if (prev.form.name !== next.form.name)
+    code = renameFormClass(code, prev.form.name, next.form.name);
+  return code === next.code ? next : { ...next, code };
+}
+
 export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions = {}): WrenchStore {
   const clipboard = options.clipboard ?? memoryClipboard();
   const gridStep = options.grid ?? (() => GRID);
@@ -282,6 +341,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
   const retained = new Map<string, WrenchDesignItem>();
   const editListeners = new Set<(doc: FormDoc) => void>();
   const propertyKey = signal<string | null>(null);
+  const running = signal(false);
 
   function syncItems(next: FormDoc): void {
     const keep = new Set<string>();
@@ -318,7 +378,9 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
   syncItems(initial);
 
   /** Publish a new document as a user edit (render, save, dirty). */
-  function commit(next: FormDoc): void {
+  function commit(proposed: FormDoc): void {
+    if (running.get()) return;
+    const next = followNames(doc.get(), proposed);
     if (next === doc.get()) return;
     doc.set(next);
     syncItems(next);
@@ -330,7 +392,8 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
 
   const history = createHistory<FormDoc>({
     snapshot: () => doc.get(),
-    restore: (snapshot) => commit(snapshot),
+    // The code editor owns code undo: restore the model around the live code.
+    restore: (snapshot) => commit({ ...snapshot, code: doc.get().code }),
     max: UNDO_MAX,
   });
   history.sync();
@@ -462,6 +525,10 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       selection.set(value ? [value] : []);
     },
     editProperty({ key, value, phase }) {
+      if (running.get()) {
+        refresh.set(refresh.get() + 1);
+        return phase === "commit" ? "The program is running. End it to edit the form." : null;
+      }
       const ids = selectedIds.get();
       if (editBase && editBase.key !== key) editBase = null;
       if (phase === "preview") {
@@ -609,6 +676,26 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       tool.set({ kind: "pointer" });
       history.sync();
     },
+    code: computed(() => doc.get().code),
+    eventObjects: computed(() => eventObjects(doc.get().controls)),
+    setCode(code) {
+      commit(withCode(doc.get(), code));
+    },
+    ensureHandler(object, event) {
+      if (running.get()) return null;
+      const d = doc.get();
+      const edit = ensureHandlerIn(d.code, d.form.name, object, event);
+      commit(withCode(d, edit.source));
+      return edit.caret;
+    },
+    addProcedure(kind, name, params = []) {
+      if (running.get()) return null;
+      const d = doc.get();
+      const edit = ensureMember(d.code, d.form.name, kind, name, params);
+      commit(withCode(d, edit.source));
+      return edit.caret;
+    },
+    running,
     snapshot: () => doc.get(),
     serialize: () => serializeForm(doc.get()),
     onEdit(fn) {

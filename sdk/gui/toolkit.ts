@@ -404,11 +404,22 @@ export type { ReorderableOpts } from "./drag-reorder.ts";
 export {
   Artboard,
   type ArtboardEdge,
+  type ArtboardInsets,
   type ArtboardResize,
   type ArtboardResizeOptions,
   type ArtboardSize,
 } from "./widgets/artboard.ts";
 export { DesignSurface } from "./widgets/design-surface.ts";
+export {
+  WindowFramePreview,
+  windowFrameFlags,
+  windowFrameInsets,
+  type WindowFrameBorder,
+  type WindowFrameClientSize,
+  type WindowFrameFlags,
+  type WindowFrameInsets,
+  type WindowFrameLook,
+} from "./widgets/window-frame-preview.ts";
 export type {
   DesignItem,
   DesignSize,

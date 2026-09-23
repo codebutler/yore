@@ -1,0 +1,28 @@
+js/wren/debug-stopped.test.ts
+  s_430deec5eaf7d1::t_e0fec41ac97a6f 367-368
+  s_430deec5eaf7d1::t_df04d428d00344 343-366,369-376
+js/apps/wrench/runtime.ts
+  s_430deec5eaf7d1::t_df04d428d00344 1770-1772
+  s_430deec5eaf7d1::t_f832d5283f2ace 1757,1759-1769,1774-1775
+  s_430deec5eaf7d1::t_34ab6aff6cf2e2 1754-1756,1758,1773
+vendor/wren/SOURCE.md
+  s_430deec5eaf7d1::t_383e6139bf4ec8 6,12-13,19,34
+vendor/wren/build.sh
+  s_430deec5eaf7d1::t_e4392f52d71c28 27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "e3352916e44905a5f2345061b08735c46964e35b",
+  "prompts": {},
+  "sessions": {
+    "s_430deec5eaf7d1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "859db5f8-ebfd-422d-8c0c-7aa5fc4028a1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -144,6 +144,16 @@ unwound into stores — the audit that closed it is the reference for what
   `noPointer()` only affects pointers and does not stop Tab or programmatic
   focus. Popover uses inert while awaiting placement and during dismissal.
 
+- **`Widget.onKeyStroke(sample)` / `onFocusChange(focused)`** report key
+  strokes and focus changes on a widget OR anything inside it (keys and focus
+  bubble from the focused widget) as immutable values: `kind`, `key`,
+  `code`, `keyCode` (0 when the platform has none), `repeat`, `composing`,
+  `inText` and the four modifiers. Return a response (`{ type: "consume" }`)
+  to stop the key. Wrench's running form wires every control's host box with
+  them to raise `KeyDown(keyCode, shift)`, `GotFocus`…; `Window` is a widget,
+  so `window.onKeyStroke` hears every key in its content. `Window.onKey`
+  stays the frame-level keymap hook.
+
 - **`DesignSurface`** hosts real inert widgets on a retained artboard, with
   selection, marquee, eight-handle resize, grid snapping and immutable
   gesture proposals. `grid(step)` + `showGrid(on)` + `snap(on)` are
@@ -158,6 +168,10 @@ unwound into stores — the audit that closed it is the reference for what
   `SlideObjectView.bindEditing(signal)` edits a text object in place while it
   is the `interact` item (the artboard un-clips; the item's own presses never
   dismiss); the result arrives as an `onTextEdit` value.
+  `overlay(widget | null)` puts a layer above the chrome and capture layers,
+  filling the surface, for a designer MODE that takes the pointer (Wrench's
+  Tab Order view: numbered badges, clicks renumber). The caller maps press
+  positions to items itself; replacing or clearing the overlay disposes it.
 
 - **A Window IS its content root — style it in one chain.** `cx.window` is an
   ordinary widget for composition: `window.flexCol().fill().bg(windowColor())
@@ -333,6 +347,11 @@ unwound into stores — the audit that closed it is the reference for what
   sizes AND visibility under `yore-dock.<key>`. Panel content is built once,
   lazily, and RE-PARENTED on a re-dock — never rebuilt — so give `content` a
   widget that fills (`.grow().minH(0)`) and keep its state inside it.
+  A default layout may close a whole tab group (`closePanel` each member):
+  reopening any member puts it where the group was, and its closed tab-mates
+  join it as tabs when they reopen (Wrench's Output / Immediate / Watches /
+  Object Browser group). In a split that holds the center, a non-center
+  child's size is PIXELS (`[1, 200]`), not a weight.
   **Auto-hide (D1)** comes free with every DockLayout: each header's pushpin
   pins its panel to the edge strip it sits nearest (`pin(id, side?)` /
   `unpin(id)` from code); the strip tab slides it out on hover (after a pause,
@@ -602,7 +621,14 @@ unwound into stores — the audit that closed it is the reference for what
   lines that get a thin rule above them (Wrench's procedure separators in Full
   Module view; empty draws nothing) — and `.setSelection({ line, col })` puts
   the caret there and scrolls it into view (jump-to-handler, jump-to-error;
-  queued until the editor has mounted). Scribe is
+  queued until the editor has mounted). Completion symbols and members may
+  carry `info` (documentation shown beside the list for the highlighted row;
+  Wrench's object model supplies it). **Bookmarks** are editor-owned line
+  marks: `toggleBookmark()` (the caret's line), `nextBookmark()` /
+  `previousBookmark()` (wrapping), `clearBookmarks()`, `bookmarkCount()`.
+  They follow the text through edits; replacing the whole document clears
+  them. They draw as a tinted line with an accent bar, not a gutter glyph
+  (the vendored CodeMirror bundle exports no gutter API). Scribe is
   the reference consumer: its scope comes from the scripting Dictionary plus
   the Wren stdlib's own parsed source, and Run's errors become gutter marks
   that clear on the next edit. **Tab is editing input here, not traversal**:

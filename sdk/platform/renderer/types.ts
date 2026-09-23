@@ -16,6 +16,7 @@ import type {
 } from "./rich-text-contract.ts";
 import type {
   CodeEditorAction,
+  CodeEditorHover,
   CodeEditorResult,
   CodeEditorSelection,
   CodeEditorState,
@@ -168,7 +169,9 @@ export type {
   CodeEditorCompletionMember,
   CodeEditorCompletionScope,
   CodeEditorCompletionSymbol,
+  CodeEditorDataTip,
   CodeEditorDiagnostic,
+  CodeEditorHover,
   CodeEditorLanguage,
   CodeEditorResult,
   CodeEditorSelection,
@@ -1408,6 +1411,8 @@ export interface InteractionState {
   readonly codeEditorSelection?: boolean;
   readonly codeEditorFocus?: boolean;
   readonly codeEditorBreakpoint?: boolean;
+  readonly codeEditorBreakpointsMoved?: boolean;
+  readonly codeEditorHover?: boolean;
   readonly webViewNavigation?: boolean;
   readonly webViewLoad?: boolean;
   readonly webViewMessage?: boolean;
@@ -1862,6 +1867,18 @@ export type WidgetEvent =
     }
   | { readonly type: "code-editor-focus"; readonly id: WidgetId }
   | { readonly type: "code-editor-breakpoint"; readonly id: WidgetId; readonly line: number }
+  /** An edit moved breakpoint lines (they follow the text): the new set. */
+  | {
+      readonly type: "code-editor-breakpoints-moved";
+      readonly id: WidgetId;
+      readonly lines: readonly number[];
+    }
+  /** With dataTips on: the pointer rests on an expression, or left it (null). */
+  | {
+      readonly type: "code-editor-hover";
+      readonly id: WidgetId;
+      readonly hover: CodeEditorHover | null;
+    }
   | {
       readonly type: "web-view-navigation";
       readonly id: WidgetId;

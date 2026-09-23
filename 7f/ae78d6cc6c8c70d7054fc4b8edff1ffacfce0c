@@ -1,0 +1,24 @@
+sdk/platform/renderer/window-frame-renderer.ts
+  s_a89d1c6048c03c::t_4c871a8e921997 775-777
+sdk/platform/renderer/dom-renderer.ts
+  s_a89d1c6048c03c::t_f340d966bf2859 110
+  s_a89d1c6048c03c::t_4c871a8e921997 3147
+sdk/gui/internal/window-frame/application-window.ts
+  s_a89d1c6048c03c::t_d2d227dd0d9d04 40,48-77,83,90,100
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "7fae78d6cc6c8c70d7054fc4b8edff1ffacfce0c",
+  "prompts": {},
+  "sessions": {
+    "s_a89d1c6048c03c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "528346e1-9731-4958-87bf-85e8d7ab38ab",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

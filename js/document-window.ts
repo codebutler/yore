@@ -95,6 +95,9 @@ export interface DocumentCfg {
   /** Open `path` in a window. Resolving `false` reports that no window
    *  opened (restoreDrafts then does not count it). */
   open: (path: string) => unknown;
+  /** The app's own New flow (Wrench's New Project dialog). When set, the
+   *  menu's row reads "New…" and calls this instead of making a blank draft. */
+  newDocument?: (win: DocWin) => unknown;
   exporter?: ExporterCfg;
   extraMenuItems?: (win: DocWin) => MenuItem[];
 }
@@ -225,7 +228,9 @@ export async function openDocumentMenu(
   const draft = isDraftPath(documentCfg, path);
   const recents = loadRecents(documentCfg).filter((p) => p !== path);
   const items: MenuItem[] = [
-    { label: "New", action: () => doNew(documentCfg) },
+    documentCfg.newDocument
+      ? { label: "New…", action: () => documentCfg.newDocument?.(win) }
+      : { label: "New", action: () => doNew(documentCfg) },
     { label: "Open…", action: () => doOpen(documentCfg) },
     {
       label: "Recents",
@@ -343,6 +348,9 @@ export function installDocumentWindow(handle: WindowHandle, documentCfg: Documen
       return current().draftBody;
     },
     open: (path) => current().open(path),
+    get newDocument() {
+      return current().newDocument;
+    },
     get exporter() {
       return current().exporter;
     },
@@ -679,6 +687,11 @@ export function installDocumentDirtyTracking(win: DocWin, documentCfg: DocumentC
 const RECENTS_LIMIT = 10;
 function recentsKey(documentCfg: DocumentCfg) {
   return `yore.document.recents:${documentCfg.appLabel}`;
+}
+/** The app's recently opened documents, newest first (the titlebar menu's
+ *  Recents). Drafts never appear; a path may since have moved or gone. */
+export function documentRecents(documentCfg: DocumentCfg): string[] {
+  return loadRecents(documentCfg);
 }
 function loadRecents(documentCfg: DocumentCfg): string[] {
   try {

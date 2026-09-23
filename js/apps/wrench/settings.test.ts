@@ -9,6 +9,7 @@ test("normalizeSettings defaults, rounds and clamps", () => {
     showGrid: false,
     snapToGrid: false,
     page: { orientation: "portrait", margin: "normal" },
+    showNewProjectDialog: true,
   });
   expect(normalizeSettings({ gridSize: 0 }).gridSize).toBe(2);
   expect(normalizeSettings({ gridSize: 999 }).gridSize).toBe(50);
@@ -28,4 +29,10 @@ test("Print Setup keeps known choices and defaults the rest", () => {
     orientation: "portrait",
     margin: "normal",
   });
+});
+
+test("the New Project dialog shows at startup unless turned off", () => {
+  expect(normalizeSettings(null).showNewProjectDialog).toBe(true);
+  expect(normalizeSettings({ showNewProjectDialog: false }).showNewProjectDialog).toBe(false);
+  expect(normalizeSettings({ showNewProjectDialog: "no" }).showNewProjectDialog).toBe(true);
 });

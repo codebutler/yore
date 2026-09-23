@@ -1,0 +1,19 @@
+blog/2026-09-23-make-app.md
+  s_63604a0230c420::t_af605b14788581 1-239
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "3c9fccae9f501e436b6955fa1157466589ad4bf8",
+  "prompts": {},
+  "sessions": {
+    "s_63604a0230c420": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "964d5704-a9d8-43dc-9694-c84e7b2c0188",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

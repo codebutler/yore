@@ -739,8 +739,9 @@ in the app), `check-widget-docs` (both widgets named in `gui-apps.md`),
 
 Name **Wrench** · code = one Wren text per form, Full Module default · type
 `wrench` / `.wrench`, pure JSON · Make App generalizes droplets · dock-group
-tabs on top · Toolbox is a closable dock panel (Burst's tool strip stays fixed
-chrome) · `DesignSurface` is proven on **Slide first** · no BASIC dialect ·
+tabs on top · Toolbox is a closable dock panel (Burst's tool palette is a dock
+panel (2026-09-22, Eric); Brush and Slide keep fixed palettes unless they gain
+other panels) · `DesignSurface` is proven on **Slide first** · no BASIC dialect ·
 no-referent VB6 properties omitted · `codebutler/wren`
 fork approved · multi-file tabbed windows dropped · first step: roadmap **I1**.
 

@@ -263,8 +263,14 @@ unwound into stores — the audit that closed it is the reference for what
     Enter/Space activate — moving focus never changes the tool (WAI-ARIA
     toolbar pattern), and the palette consumes those keys so a window-level
     arrow nudge does not also fire. Glyphs must not repeat anywhere in one
-    palette (sub-groups included). Place it with a margin (`.m(6)`) at the
-    window's left, stretched to the work area's height, as Burst and Slide do.
+    palette (sub-groups included). **A tool palette is a dock panel when the
+    app already has dock panels; otherwise fixed.** Fixed (Brush, Slide): place
+    it with a margin (`.m(6)`) at the window's left, stretched to the work
+    area's height. Docked (Wrench's Toolbox, Burst's Tools): declare it as a
+    `DockLayout` panel in a narrow left column of the default layout (Burst:
+    `dockTabs(["tools"])` at 88px — the 2-up grid plus the `.m(6)` margins), so
+    it closes, re-docks, auto-hides and floats like the other panels and a
+    layout stored before it existed reconciles it into that default spot.
   - **`Artboard`** (`sdk/gui/widgets/artboard.ts`) — Brush's sunken,
     scrollable client area hosting ONE fixed-size surface 1px inside the
     bevel, top-left. `.surface(widget)` places it (absolutely positioned
@@ -279,7 +285,13 @@ unwound into stores — the audit that closed it is the reference for what
     `SplitView`. It is a `Box`, so a host whose surface paints the window
     colour tints the backdrop with `.bg(…)` to keep the edge visible.
     Slide's centred, non-resizable card on a padded, dimmed stage is a
-    different presentation and does not use it.
+    different presentation and does not use it. **Burst** hosts its
+    `VectorCanvas` on one too: the model owns `doc.width/height`, a handle
+    commit goes through Burst's `commitDoc` (one undo step, anchored top-left
+    so objects keep their coordinates), the status bar reads the proposal out
+    while dragging, and a read-only peer window gets `.resizable(false)`.
+    `VectorCanvas`'s `checker` appearance draws no backdrop of its own — the
+    Artboard is the backdrop.
   - **Wrench uses both (F3).** Its Toolbox is a 2-up `ToolPalette({ label:
     "Toolbox", … })` — a Pointer tool plus one tool per `CONTROL_TYPES` entry,
     `value` computed from `store.tool`, `onLock`/`locked` for the sticky

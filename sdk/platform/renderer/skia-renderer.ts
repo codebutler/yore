@@ -7,6 +7,7 @@ import type {
   EventModifiers,
   HostFocusRequest,
   HostFocusRequestResult,
+  HeldKeyOperationReceipt,
   KeyDefaultResult,
   KeyDeliveryResult,
   KeyValueSample,
@@ -140,6 +141,15 @@ export interface SkiaWheelSample {
   readonly modifiers?: EventModifiers;
 }
 
+export type SkiaHostInputCancellation =
+  | { readonly type: "pointer"; readonly pointerId: number }
+  | { readonly type: "session" };
+
+interface SkiaPointerLifetime {
+  generic: { readonly id: WidgetId; readonly bounds: Rect } | null;
+  retiring: boolean;
+}
+
 function snapshotsContainProgress(snapshots: readonly RenderSnapshot[]): boolean {
   return snapshots.some(
     (snapshot) => snapshot.kind === "progress" || snapshotsContainProgress(snapshot.children),
@@ -179,6 +189,8 @@ export class SkiaTree {
   progressReducedMotion: boolean | undefined;
   stopped = false;
   focus: WidgetId | null = null;
+  /** Acquisition identity; advances even when focus is reacquired by the same widget. */
+  focusRevision = 0;
   focusVisible = false;
   hover: WidgetId | null = null;
   hoverPointerId: number | null = null;
@@ -191,6 +203,8 @@ export class SkiaTree {
   pressed: WidgetId | null = null;
   pressedPath: readonly WidgetId[] | null = null;
   keyPressed: WidgetId | null = null;
+  /** Pressed-presentation identity, separate from the projected WidgetId. */
+  keyPressedRevision = 0;
   readonly checkPressed = new Set<WidgetId>();
   checkProjectionRevision = 0;
   checkProjectionIssuedRevision = 0;
@@ -210,6 +224,7 @@ export class SkiaTree {
   readonly activePointers = new Set<number>();
   readonly pointerSamples = new Map<number, SkiaPointerSample>();
   readonly pointerStreamCaptures = new Map<number, "confirmed" | "refused">();
+  readonly pointerLifetimes = new Map<number, SkiaPointerLifetime>();
   readonly buttonPointerOperations = new Map<
     number,
     { id: WidgetId; operation: number; bounds: Rect }
@@ -1232,7 +1247,7 @@ export class SkiaWidgetRenderer
       tree.keyPressed !== null &&
       (tree.focus !== tree.keyPressed || !this.#eligible(tree, tree.keyPressed))
     )
-      tree.keyPressed = null;
+      this.#setKeyPressed(tree, null);
     for (const [pointerId, capture] of tree.captures) {
       if (this.#eligible(tree, capture.id)) continue;
       tree.captures.delete(pointerId);
@@ -1250,21 +1265,66 @@ export class SkiaWidgetRenderer
     }
   }
 
-  #focus(tree: SkiaTree, id: WidgetId | null, visible = false): HostFocusRequestResult {
+  #current(tree: SkiaTree): boolean {
+    return !tree.stopped && this.#trees.get(tree.scene.rootId) === tree;
+  }
+
+  #setKeyPressed(tree: SkiaTree, id: WidgetId | null): void {
+    tree.keyPressed = id;
+    tree.keyPressedRevision++;
+  }
+
+  #focus(
+    tree: SkiaTree,
+    id: WidgetId | null,
+    visible = false,
+    expected?: {
+      readonly id: WidgetId;
+      readonly revision: number;
+      readonly heldKeyOperations?: readonly HeldKeyOperationReceipt[];
+    },
+  ): HostFocusRequestResult {
+    if (!this.#current(tree)) return "rejected";
     tree.flush();
-    if (tree.stopped) return "rejected";
+    if (!this.#current(tree)) return "rejected";
+    if (expected && (tree.focus !== expected.id || tree.focusRevision !== expected.revision))
+      return "rejected";
+    if (
+      expected?.heldKeyOperations &&
+      this.#hasNewHeldKeyOperation(tree, expected.id, expected.heldKeyOperations)
+    )
+      return "rejected";
     if (id !== null && !this.#eligible(tree, id)) return "rejected";
     const old = tree.focus;
     tree.focus = id;
+    const revision = ++tree.focusRevision;
     tree.focusVisible = visible;
     if (old !== id) {
-      tree.keyPressed = null;
+      this.#setKeyPressed(tree, null);
       if (old !== null) tree.inputs.observeFocus({ id: old, focused: false });
-      if (tree.stopped || tree.focus !== id) return "rejected";
+      if (!this.#current(tree) || tree.focus !== id || tree.focusRevision !== revision)
+        return "rejected";
       if (id !== null) tree.inputs.observeFocus({ id, focused: true });
-      if (tree.stopped || tree.focus !== id) return "rejected";
+      if (!this.#current(tree) || tree.focus !== id || tree.focusRevision !== revision)
+        return "rejected";
     }
     return "confirmed";
+  }
+
+  #hasNewHeldKeyOperation(
+    tree: SkiaTree,
+    id: WidgetId,
+    previous: readonly HeldKeyOperationReceipt[],
+  ): boolean {
+    return tree.inputs
+      .heldKeyOperations(id)
+      .some(
+        (current) =>
+          !previous.some(
+            (prior) =>
+              prior.coordinator === current.coordinator && prior.operation === current.operation,
+          ),
+      );
   }
 
   command(tree: SkiaTree, command: RenderCommand): RenderResult {
@@ -1291,7 +1351,10 @@ export class SkiaWidgetRenderer
         return { type: "none" };
       case "capture-pointer":
         tree.flush();
-        if (!tree.activePointers.has(command.pointerId))
+        if (
+          !tree.activePointers.has(command.pointerId) ||
+          tree.pointerLifetimes.get(command.pointerId)?.retiring
+        )
           throw new Error(`Pointer ${command.pointerId} is not active`);
         if (this.#eligible(tree, command.id))
           tree.captures.set(command.pointerId, {
@@ -1848,7 +1911,8 @@ export class SkiaWidgetRenderer
         modifiers: sample.modifiers ?? modifiers,
       },
     });
-    if (sample.type !== "down") tree.buttonPointerOperations.delete(pointerId);
+    if (sample.type !== "down" && tree.buttonPointerOperations.get(pointerId) === tracked)
+      tree.buttonPointerOperations.delete(pointerId);
     return result.response;
   }
 
@@ -1899,7 +1963,8 @@ export class SkiaWidgetRenderer
         modifiers: sample.modifiers ?? modifiers,
       },
     });
-    if (sample.type !== "down") tree.checkPointerOperations.delete(pointerId);
+    if (sample.type !== "down" && tree.checkPointerOperations.get(pointerId) === tracked)
+      tree.checkPointerOperations.delete(pointerId);
     return result.response;
   }
 
@@ -2072,7 +2137,7 @@ export class SkiaWidgetRenderer
     const pointerId = sample.pointerId ?? 1;
     let tracked = tree.sliderPointerOperations.get(pointerId);
     let measured: { fraction: number | null; onThumb: boolean } | null = null;
-    if (tree.scene.has(id) && !tree.pendingSliderProjections.has(id))
+    if (sample.type !== "cancel" && tree.scene.has(id) && !tree.pendingSliderProjections.has(id))
       measured = this.#sliderFacts(tree, id, sample);
     if (!measured && !tracked) return undefined;
     const facts = measured ?? { fraction: null, onThumb: tracked!.onThumb };
@@ -2146,6 +2211,29 @@ export class SkiaWidgetRenderer
     }
   }
 
+  #normalizedPointerSample(tree: SkiaTree, sample: SkiaPointerSample): SkiaPointerSample {
+    const pointerId = sample.pointerId ?? 1;
+    const previous = tree.pointerSamples.get(pointerId);
+    const buttonMask = (sample.button ?? 0) === 2 ? 2 : (sample.button ?? 0) === 1 ? 4 : 1;
+    const previousButtons = previous?.buttons ?? 0;
+    const buttons =
+      sample.buttons ??
+      (sample.type === "cancel"
+        ? 0
+        : sample.type === "down"
+          ? previousButtons | buttonMask
+          : sample.type === "up"
+            ? previousButtons & ~buttonMask
+            : previousButtons);
+    return {
+      ...sample,
+      pointerId,
+      buttons,
+      pointerType: sample.pointerType ?? previous?.pointerType ?? "mouse",
+      primary: sample.primary ?? previous?.primary ?? true,
+    };
+  }
+
   pointerLeave(tree: SkiaTree, pointerId: number): boolean {
     if (
       tree.stopped ||
@@ -2161,7 +2249,250 @@ export class SkiaWidgetRenderer
     return true;
   }
 
-  #pointer(tree: SkiaTree, sample: SkiaPointerSample): KeyDeliveryResult {
+  cancelHostInput(tree: SkiaTree, cancellation: SkiaHostInputCancellation): void {
+    if (!this.#current(tree)) return;
+    const failures: unknown[] = [];
+    const attempt = (operation: () => void): void => {
+      try {
+        operation();
+      } catch (error) {
+        failures.push(error);
+      }
+    };
+    if (cancellation.type === "pointer") {
+      if (!Number.isSafeInteger(cancellation.pointerId) || cancellation.pointerId < 0)
+        throw new Error("Host pointer cancellation requires a non-negative safe integer id");
+      const lifetime = tree.pointerLifetimes.get(cancellation.pointerId);
+      if (lifetime) this.#cancelHostPointer(tree, cancellation.pointerId, lifetime, failures);
+      else this.#clearPointerPresentation(tree, cancellation.pointerId, attempt);
+    } else if (cancellation.type === "session") {
+      const pointers = [...tree.pointerLifetimes];
+      const presentation = tree.pointerPresentation;
+      const focus =
+        tree.focus === null
+          ? null
+          : {
+              id: tree.focus,
+              revision: tree.focusRevision,
+              heldKeyOperations: tree.inputs.heldKeyOperations(tree.focus),
+            };
+      const keyPressed = {
+        id: tree.keyPressed,
+        revision: tree.keyPressedRevision,
+      };
+      for (const [pointerId, lifetime] of pointers)
+        this.#cancelHostPointer(tree, pointerId, lifetime, failures);
+      if (
+        this.#current(tree) &&
+        focus &&
+        tree.focus === focus.id &&
+        tree.focusRevision === focus.revision &&
+        !this.#hasNewHeldKeyOperation(tree, focus.id, focus.heldKeyOperations)
+      )
+        attempt(() => {
+          this.#focus(tree, null, false, focus);
+        });
+      if (
+        this.#current(tree) &&
+        tree.keyPressed === keyPressed.id &&
+        tree.keyPressedRevision === keyPressed.revision &&
+        (!focus ||
+          (tree.focus === focus.id &&
+            tree.focusRevision === focus.revision &&
+            !this.#hasNewHeldKeyOperation(tree, focus.id, focus.heldKeyOperations))) &&
+        tree.keyPressed !== null
+      )
+        this.#setKeyPressed(tree, null);
+      if (presentation && tree.pointerPresentation === presentation)
+        this.#clearPointerPresentation(tree, presentation.pointerId, attempt, presentation);
+    } else throw new Error("Unknown Skia host input cancellation");
+    if (failures.length === 1) throw failures[0];
+    if (failures.length > 1)
+      throw new AggregateError(failures, "Skia host input cancellation failed");
+  }
+
+  #clearPointerPresentation(
+    tree: SkiaTree,
+    pointerId: number,
+    attempt: (operation: () => void) => void,
+    expected?: SkiaTree["pointerPresentation"],
+  ): void {
+    if (!this.#current(tree)) return;
+    if (expected !== undefined && tree.pointerPresentation !== expected) return;
+    let changed = false;
+    if (tree.pointerPresentation?.pointerId === pointerId) {
+      tree.pointerPresentation = null;
+      tree.presentationPath = [];
+      changed = true;
+    }
+    if (tree.hoverPointerId === pointerId) {
+      tree.hover = null;
+      tree.hoverPointerId = null;
+      changed = true;
+    }
+    if (changed) attempt(() => tree.target.invalidate?.());
+  }
+
+  #cancelHostPointer(
+    tree: SkiaTree,
+    pointerId: number,
+    lifetime: SkiaPointerLifetime,
+    failures: unknown[],
+  ): void {
+    if (!this.#current(tree) || tree.pointerLifetimes.get(pointerId) !== lifetime) return;
+    if (lifetime.retiring) return;
+    lifetime.retiring = true;
+    const sample = tree.pointerSamples.get(pointerId);
+    const button = tree.buttonPointerOperations.get(pointerId);
+    const check = tree.checkPointerOperations.get(pointerId);
+    const slider = tree.sliderPointerOperations.get(pointerId);
+    const capture = tree.captures.get(pointerId);
+    const generic = lifetime.generic;
+    const cancelledSample = sample
+      ? ({ ...sample, type: "cancel", buttons: 0, pressure: 0 } as const)
+      : null;
+    const attempt = (operation: () => void): void => {
+      if (!this.#current(tree)) return;
+      try {
+        operation();
+      } catch (error) {
+        failures.push(error);
+      }
+    };
+
+    if (button && tree.buttonPointerOperations.get(pointerId) === button)
+      tree.buttonPointerOperations.delete(pointerId);
+    if (check && tree.checkPointerOperations.get(pointerId) === check)
+      tree.checkPointerOperations.delete(pointerId);
+    if (slider && tree.sliderPointerOperations.get(pointerId) === slider)
+      tree.sliderPointerOperations.delete(pointerId);
+    if (capture && tree.captures.get(pointerId) === capture) tree.captures.delete(pointerId);
+    tree.activePointers.delete(pointerId);
+    tree.pointerStreamCaptures.delete(pointerId);
+    if (tree.pointerSamples.get(pointerId) === sample) tree.pointerSamples.delete(pointerId);
+    if (tree.pointerId === pointerId) {
+      tree.pointerId = null;
+      tree.pressed = null;
+      tree.pressedPath = null;
+    }
+    this.#clearPointerPresentation(tree, pointerId, attempt);
+
+    if (!cancelledSample && (button || check || slider || capture || generic))
+      failures.push(new Error(`Skia pointer ${pointerId} has no stored sample for cancellation`));
+    if (cancelledSample && button)
+      attempt(() => {
+        tree.inputs.button({
+          type: "button-pointer",
+          id: button.id,
+          operation: button.operation,
+          phase: "cancel",
+          inside: false,
+          sample: {
+            pointerId,
+            pointerType: cancelledSample.pointerType ?? "mouse",
+            primary: cancelledSample.primary ?? true,
+            button: cancelledSample.button ?? 0,
+            buttons: 0,
+            detail: 1,
+            clientX: cancelledSample.x,
+            clientY: cancelledSample.y,
+            movementX: 0,
+            movementY: 0,
+            pressure: 0,
+            bounds: button.bounds,
+            modifiers: cancelledSample.modifiers ?? modifiers,
+          },
+        });
+      });
+    if (cancelledSample && check)
+      attempt(() => {
+        tree.inputs.check({
+          type: "check-pointer",
+          id: check.id,
+          operation: check.operation,
+          phase: "cancel",
+          inside: false,
+          sample: {
+            pointerId,
+            pointerType: cancelledSample.pointerType ?? "mouse",
+            primary: cancelledSample.primary ?? true,
+            button: cancelledSample.button ?? 0,
+            buttons: 0,
+            detail: 1,
+            clientX: cancelledSample.x,
+            clientY: cancelledSample.y,
+            movementX: 0,
+            movementY: 0,
+            pressure: 0,
+            bounds: check.bounds,
+            modifiers: cancelledSample.modifiers ?? modifiers,
+          },
+        });
+      });
+    if (cancelledSample && slider)
+      attempt(() => {
+        const result = tree.inputs.slider({
+          type: "slider-pointer",
+          id: slider.id,
+          operation: slider.operation,
+          phase: "cancel",
+          pointerId,
+          fraction: null,
+          onThumb: slider.onThumb,
+          streamCapture: "lost",
+          sample: {
+            pointerId,
+            pointerType: cancelledSample.pointerType ?? "mouse",
+            primary: cancelledSample.primary ?? true,
+            button: cancelledSample.button ?? 0,
+            buttons: 0,
+            detail: 1,
+            clientX: cancelledSample.x,
+            clientY: cancelledSample.y,
+            movementX: 0,
+            movementY: 0,
+            pressure: 0,
+            bounds: slider.bounds,
+            modifiers: cancelledSample.modifiers ?? modifiers,
+          },
+        });
+        if (this.#current(tree) && tree.pointerLifetimes.get(pointerId) === lifetime)
+          this.#applySliderEffects(tree, slider.id, slider.operation, result.effects);
+      });
+    if (cancelledSample && !button && !check && !slider) {
+      const owner = capture ?? generic;
+      if (owner)
+        attempt(() =>
+          tree.scene.has(owner.id)
+            ? tree.events({
+                type: "pointer",
+                id: owner.id,
+                phase: "cancel",
+                pointerId,
+                pointerType: cancelledSample.pointerType ?? "mouse",
+                primary: cancelledSample.primary ?? true,
+                button: cancelledSample.button ?? 0,
+                buttons: 0,
+                detail: 1,
+                clientX: cancelledSample.x,
+                clientY: cancelledSample.y,
+                movementX: 0,
+                movementY: 0,
+                pressure: 0,
+                bounds: owner.bounds,
+                modifiers: cancelledSample.modifiers ?? modifiers,
+              })
+            : undefined,
+        );
+    }
+
+    if (this.#current(tree) && tree.pointerLifetimes.get(pointerId) === lifetime) {
+      tree.pointerSamples.delete(pointerId);
+      tree.pointerLifetimes.delete(pointerId);
+    }
+  }
+
+  #pointer(tree: SkiaTree, rawSample: SkiaPointerSample): KeyDeliveryResult {
     const delivered = (response: WidgetEventResponse = { type: "ignored" }): KeyDeliveryResult => ({
       handled: response.type !== "ignored",
       response,
@@ -2169,13 +2500,21 @@ export class SkiaWidgetRenderer
         response.type === "prevent-default" || response.type === "consume" ? "suppress" : "allow",
     });
     if (tree.stopped) throw new Error("Skia tree is unmounted");
+    const sample = this.#normalizedPointerSample(tree, rawSample);
     const id = sample.pointerId ?? 1;
     if (sample.streamCapture === "lost" && !tree.pointerStreamCaptures.has(id)) return delivered();
-    if (sample.type === "down")
+    const priorLifetime = tree.pointerLifetimes.get(id);
+    const firstDown = sample.type === "down" && (!priorLifetime || priorLifetime.retiring);
+    const lifetime: SkiaPointerLifetime | undefined = firstDown
+      ? { generic: null, retiring: false }
+      : priorLifetime;
+    if (firstDown) {
+      tree.pointerLifetimes.set(id, lifetime!);
       tree.pointerStreamCaptures.set(
         id,
         sample.streamCapture === "refused" ? "refused" : "confirmed",
       );
+    } else if (lifetime?.retiring) return delivered();
     if (sample.type === "cancel") {
       if (tree.pointerPresentation?.pointerId === id) tree.pointerPresentation = null;
     } else tree.pointerPresentation = { pointerId: id, x: sample.x, y: sample.y };
@@ -2185,8 +2524,10 @@ export class SkiaWidgetRenderer
     if (sample.type === "down") this.#outsidePress(tree, sample, targetWidgets);
     if (tree.stopped) return delivered();
     const currentHit = hit !== null && this.#eligible(tree, hit) ? hit : null;
-    const ending = sample.type === "up" || sample.type === "cancel";
-    if (sample.type === "down") tree.activePointers.add(id);
+    const streamEnding = sample.type === "cancel" || (sample.type === "up" && sample.buttons === 0);
+    const primaryTransition = (sample.button ?? 0) === 0;
+    const controlEnding = sample.type === "cancel" || (sample.type === "up" && primaryTransition);
+    if (firstDown) tree.activePointers.add(id);
     const capture = tree.captures.get(id);
     const target = capture?.id ?? currentHit;
     // Establish default press state before callbacks, so a callback that hides
@@ -2215,30 +2556,37 @@ export class SkiaWidgetRenderer
               : null;
       tree.pressedPath = tree.pressed === null ? null : presentationPath;
     }
+    if (firstDown && lifetime && target !== null && tree.scene.has(target))
+      lifetime.generic = { id: target, bounds: tree.visualRect(target) };
     const armedButton = tree.buttonPointerOperations.get(id)?.id ?? null;
     const armedCheck = tree.checkPointerOperations.get(id)?.id ?? null;
     const armedSlider = tree.sliderPointerOperations.get(id)?.id ?? null;
     const buttonTarget =
-      sample.type === "down" && target !== null && tree.scene.get(target).kind === "button"
+      sample.type === "down" &&
+      primaryTransition &&
+      target !== null &&
+      tree.scene.get(target).kind === "button"
         ? target
-        : ending
+        : controlEnding
           ? armedButton
           : null;
     const checkTarget =
       sample.type === "down" &&
+      primaryTransition &&
       target !== null &&
       ["checkbox", "radio"].includes(tree.scene.get(target).kind)
         ? target
-        : ending
+        : controlEnding
           ? armedCheck
           : null;
     const sliderTarget =
       sample.type === "down" &&
+      primaryTransition &&
       target !== null &&
       tree.scene.get(target).kind === "slider" &&
       !tree.pendingSliderProjections.has(target)
         ? target
-        : sample.type === "move" || ending
+        : sample.type === "move" || controlEnding
           ? armedSlider
           : null;
     let sliderDelivery: SliderControlResult | undefined;
@@ -2271,7 +2619,8 @@ export class SkiaWidgetRenderer
           }
         : delivered(response);
     if (tree.stopped) return delivery();
-    if (ending) {
+    if (lifetime && tree.pointerLifetimes.get(id) !== lifetime) return delivery();
+    if (controlEnding || streamEnding) {
       const pressed = tree.pointerId === id ? tree.pressed : null;
       const pressedPath = tree.pointerId === id ? tree.pressedPath : null;
       if (tree.pointerId === id) {
@@ -2279,14 +2628,18 @@ export class SkiaWidgetRenderer
         tree.pressedPath = null;
         tree.pointerId = null;
       }
-      const endingCapture = capture;
-      if (endingCapture && tree.captures.get(id) === endingCapture) tree.captures.delete(id);
-      tree.activePointers.delete(id);
-      tree.pointerSamples.delete(id);
-      tree.pointerStreamCaptures.delete(id);
+      if (streamEnding && tree.pointerLifetimes.get(id) === lifetime) {
+        const endingCapture = capture;
+        if (endingCapture && tree.captures.get(id) === endingCapture) tree.captures.delete(id);
+        tree.activePointers.delete(id);
+        tree.pointerSamples.delete(id);
+        tree.pointerStreamCaptures.delete(id);
+        tree.pointerLifetimes.delete(id);
+      }
       if (tree.stopped) return delivery();
       if (
         sample.type === "up" &&
+        primaryTransition &&
         pressed !== null &&
         pressedPath !== null &&
         pressed === currentHit &&
@@ -2311,6 +2664,7 @@ export class SkiaWidgetRenderer
     tree.activePointers.delete(pointerId);
     tree.pointerSamples.delete(pointerId);
     tree.pointerStreamCaptures.delete(pointerId);
+    tree.pointerLifetimes.delete(pointerId);
     if (tree.pointerId === pointerId) {
       tree.pointerId = null;
       tree.pressed = null;
@@ -2378,8 +2732,8 @@ export class SkiaWidgetRenderer
     if (tree.stopped || !tree.scene.has(id)) return;
     if (tree.scene.get(id).kind !== "button")
       throw new Error("Button pressed projection requires a Button");
-    if (pressed) tree.keyPressed = id;
-    else if (tree.keyPressed === id) tree.keyPressed = null;
+    if (pressed) this.#setKeyPressed(tree, id);
+    else if (tree.keyPressed === id) this.#setKeyPressed(tree, null);
     tree.target.invalidate?.();
   }
 
@@ -2805,7 +3159,8 @@ export class SkiaWidgetRenderer
       }
       if (!owns()) return;
     }
-    if (contains(keyPressed) && owns() && tree.keyPressed === keyPressed) tree.keyPressed = null;
+    if (contains(keyPressed) && owns() && tree.keyPressed === keyPressed)
+      this.#setKeyPressed(tree, null);
     if (contains(hover) && owns() && tree.hover === hover) {
       tree.hover = null;
       tree.hoverPointerId = null;
@@ -2816,12 +3171,12 @@ export class SkiaWidgetRenderer
     const { key, modifiers: keys } = sample;
     if (tree.stopped) throw new Error("Skia tree is unmounted");
     if (!tree.visible || !tree.active) {
-      tree.keyPressed = null;
+      this.#setKeyPressed(tree, null);
       return false;
     }
     this.#reconcileInput(tree);
     const armed = tree.keyPressed;
-    if (sample.kind === "up" && key === " ") tree.keyPressed = null;
+    if (sample.kind === "up" && key === " ") this.#setKeyPressed(tree, null);
     if (sample.composing) return false;
     if (sample.kind === "up") {
       if (key === " " && armed !== null && tree.focus === armed && this.#eligible(tree, armed)) {
@@ -2860,6 +3215,7 @@ export class SkiaWidgetRenderer
     tree.activePointers.clear();
     tree.pointerSamples.clear();
     tree.pointerStreamCaptures.clear();
+    tree.pointerLifetimes.clear();
     tree.buttonPointerOperations.clear();
     tree.checkPointerOperations.clear();
     tree.checkPressed.clear();

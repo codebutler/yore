@@ -88,6 +88,7 @@ import type {
   RendererInputConfig,
   HostFocusRequest,
   HostFocusRequestResult,
+  HeldKeyOperationReceipt,
 } from "../platform/renderer/types.ts";
 import type {
   CheckControlInput,
@@ -1877,6 +1878,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         );
       },
       key: (sample) => this.#inputScope?.dispatch(sample) ?? this.#keyResult(),
+      heldKeyOperations: (id) => this.#heldKeyOperations(id),
       button: (input) => this.#receiveButton(input),
       beginButtonOperation: () => ++this.#buttonOperations,
       groupNamespace: semanticGroupNamespace(this.semanticGroupScope),
@@ -2813,6 +2815,33 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
   alive = (): boolean => this.#started && !this.#stopped;
   captureRoute = (id: WidgetId): (() => boolean) => this.#captureRoute(id).isCurrent;
 
+  #heldKeyOperations(id: WidgetId): readonly HeldKeyOperationReceipt[] {
+    if (!this.#started || this.#stopped) return Object.freeze([]);
+    const target = this.#find(id);
+    if (!target || target._root !== this || target.lifecycle !== "mounted")
+      return Object.freeze([]);
+    const receipts: HeldKeyOperationReceipt[] = [];
+    if (target.kind === "button") {
+      const state = this.#buttonStates.get(id);
+      const operations = new Set(
+        [state?.keyArm?.operation, state?.pendingNativeKeyOperation].filter(
+          (operation): operation is number => operation !== null && operation !== undefined,
+        ),
+      );
+      for (const operation of operations)
+        receipts.push(Object.freeze({ coordinator: "button", operation }));
+    } else if (target.kind === "checkbox" || target.kind === "radio") {
+      const operation = this.#checkKeyOperations.get(id);
+      if (operation !== undefined && this.#checkInput.liveOperations(id).includes(operation))
+        receipts.push(Object.freeze({ coordinator: "check", operation }));
+    } else if (target.kind === "slider") {
+      const operation = this.#sliders.get(id)?.controller.heldKeyOperation();
+      if (operation !== null && operation !== undefined)
+        receipts.push(Object.freeze({ coordinator: "slider", operation }));
+    }
+    return Object.freeze(receipts);
+  }
+
   focusLost = (id: WidgetId): void => {
     const state = this.#buttonStates.get(id);
     if (state) {
@@ -2827,6 +2856,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
         },
       );
       this.#buttonStates.set(id, cancelled.state);
+      this.#buttonKeyOperations.delete(id);
       this.renderer.projectButtonPressed?.(this.#tree, id, false);
     }
     const check = this.#find(id);

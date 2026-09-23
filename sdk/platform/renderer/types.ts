@@ -2236,6 +2236,14 @@ export interface NativeButtonKeyCorrelation {
   readonly phase: "down" | "up" | "cancel";
 }
 
+/** @internal Read-only identity of a held keyboard operation accepted by the shared
+ * mounted coordinator. Values are snapshots; renderers must not infer key
+ * policy from them. */
+export interface HeldKeyOperationReceipt {
+  readonly coordinator: "button" | "check" | "slider";
+  readonly operation: number;
+}
+
 export interface WidgetHostInputSink extends CheckHostInputContract, SliderHostInputContract {
   event(event: WidgetEvent): WidgetEventResponse;
   /** Tests a current physical retained path before a host performs a user
@@ -2244,6 +2252,8 @@ export interface WidgetHostInputSink extends CheckHostInputContract, SliderHostI
   observeFocus(observation: FocusObservation): void;
   resolveFocus(token: number, confirmed: boolean): void;
   key(sample: KeyInput): KeyDeliveryResult;
+  /** @internal Pure snapshot of the mounted coordinator's live ownership. */
+  heldKeyOperations(id: WidgetId): readonly HeldKeyOperationReceipt[];
   button(input: ButtonControlInput): ButtonControlResult;
   beginButtonOperation(
     id: WidgetId,

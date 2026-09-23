@@ -284,6 +284,11 @@ export class MountedSliderController {
     return operationLive(this.#state, operation);
   }
 
+  /** Pure coordinator-owned receipt for the currently held keyboard route. */
+  heldKeyOperation(): number | null {
+    return this.#state.key;
+  }
+
   cancelKeyboard(): void {
     if (this.#state.key !== null) this.#retireOperation(this.#state.key);
   }

@@ -278,8 +278,11 @@ unwound into stores — the audit that closed it is the reference for what
     the size signal and recording your own undo. It self-grows like
     `SplitView`. It is a `Box`, so a host whose surface paints the window
     colour tints the backdrop with `.bg(…)` to keep the edge visible.
-    Slide's centred, non-resizable card on a padded, dimmed stage is a
-    different presentation and does not use it.
+    `surfaceMargin(px)` sets the gap between the bevel and the surface
+    (default 1, Brush's). Slide's author card sits in one at
+    `surfaceMargin(20)`; its handles are HyperCard's Stack Info ▸ Resize
+    (`snap: 10`, 160×120 to 1920×1200), off for a read-only YoreLink peer, and
+    the status bar reads the proposed size out while a drag runs.
   - **Wrench uses both (F3).** Its Toolbox is a 2-up `ToolPalette({ label:
     "Toolbox", … })` — a Pointer tool plus one tool per `CONTROL_TYPES` entry,
     `value` computed from `store.tool`, `onLock`/`locked` for the sticky

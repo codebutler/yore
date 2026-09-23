@@ -255,7 +255,7 @@ export function create() {
         title: "slide-peer:" + (descriptor.hostPubkey?.slice(0, 8) || "session"),
         label: "Connecting…",
         minimized: true,
-        width: 800, // 640 card + its 20px stage padding + the tool palette
+        width: 800, // 640 card + its 20px Artboard margin + the tool palette
         height: 540,
         isolated: true,
       },
@@ -383,7 +383,7 @@ export function create() {
         label: pathLabel(startPath),
         document: slideDocumentCfg,
         minimized: true,
-        width: 800, // 640 card + its 20px stage padding + the tool palette
+        width: 800, // 640 card + its 20px Artboard margin + the tool palette
         height: 540,
         isolated: true,
       },

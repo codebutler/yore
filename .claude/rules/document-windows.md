@@ -58,7 +58,7 @@ Choose the domain widget matching the document:
 - Text: `CodeEditor`;
 - Page: `RichTextEditor`;
 - Sheet: `Sheet`;
-- Slide: `DesignSurface` over `SlideObjectView` + `SlidePaintLayer` for authoring;
+- Slide: `DesignSurface` over `SlideObjectView` + `SlidePaintLayer` on an `Artboard` for authoring;
   `Slide` for Play / Present / PDF;
 - Brush: closed `Canvas` pixel/scene operations;
 - Burst: `VectorCanvas`.

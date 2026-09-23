@@ -67,12 +67,10 @@
 // It returns when the dialog unloads — with what it passed to close(result),
 // or null when the user closed its window.
 
-import type { CodeEditorCompletionScope } from "../../sdk/gui/toolkit.ts";
 import type { FormDoc, MenuItemSpec } from "./form-model.ts";
 import { CONTROL_TYPES, controlType } from "./controls/registry.ts";
 import {
   FORM_OBJECT,
-  handlerName,
   unknownHandlers,
   type EventObject,
   type HandlerWarning,
@@ -83,12 +81,9 @@ import {
   FORM_RUNTIME_PROPS,
   LIBRARY_CLASSES,
   MENU_RUNTIME_PROPS,
-  controlClass,
-  menuClass,
   controlMethods,
   runtimeProps,
   type ModelClass,
-  type ModelMember,
   type RuntimeProp,
 } from "./object-model.ts";
 import type { MethodSpec } from "./controls/registry.ts";
@@ -1128,173 +1123,6 @@ export function menuClickSource(formId: string, itemId: string, method: string |
  *  Form_Unload, then the window goes. */
 export function closeFormSource(formId: string): string {
   return `WrenchForms_.byId_(${wrenString(formId)}).close()`;
-}
-
-// ── Completion scope (the same model, as editor data) ─────────────────────
-
-function completionMember(m: ModelMember) {
-  const kind =
-    m.kind === "method"
-      ? ("method" as const)
-      : m.kind === "event"
-        ? ("event" as const)
-        : ("property" as const);
-  const detail =
-    m.kind === "constant"
-      ? `= ${m.value}`
-      : m.readOnly
-        ? `${m.signature} (read-only)`
-        : m.signature;
-  return { name: m.name, kind, detail, ...(m.description ? { info: m.description } : {}) };
-}
-
-/** Members as `<Name>.` should offer them: no events (they are handlers,
- *  not members), one row per name. */
-function memberRows(members: readonly ModelMember[]) {
-  const seen = new Set<string>();
-  const out: ReturnType<typeof completionMember>[] = [];
-  for (const m of members) {
-    if (m.kind === "event" || seen.has(m.name)) continue;
-    seen.add(m.name);
-    out.push(completionMember(m));
-  }
-  return out;
-}
-
-/** One of the user's own members on the form class, for `this.`. */
-export interface UserMember {
-  readonly name: string;
-  readonly kind: "method" | "getter" | "setter" | "static" | "constructor";
-  readonly params: readonly string[];
-}
-
-/** `this` (the form's members plus the user's own), every control and menu
- *  item of every form, `Forms`, the library classes, and a bare-word row per
- *  handler name of the form being edited (`controls` and `menus`; none for a
- *  module) — for `CodeEditor.completions`. The caller merges the stdlib scope
- *  in. */
-export function completionSymbols(
-  controls: readonly PreludeControl[],
-  userMembers: readonly UserMember[] = [],
-  forms: readonly PreludeForm[] = [],
-  handlerControls: readonly PreludeControl[] | null = controls,
-  menus: readonly MenuItemSpec[] = [],
-): CodeEditorCompletionScope["symbols"] {
-  const own = userMembers
-    .filter((m) => m.kind === "method" || m.kind === "getter")
-    .map((m) => ({
-      name: m.name,
-      kind: m.kind === "method" ? ("method" as const) : ("property" as const),
-      detail: m.kind === "method" ? `${m.name}(${m.params.join(", ")})` : m.name,
-      info: "Declared in this form's code.",
-    }));
-  const form = [
-    ...FORM_RUNTIME_PROPS.map((p) => ({
-      name: p.key,
-      kind: "property" as const,
-      detail: p.readOnly ? `${p.key} (read-only)` : p.key,
-      info: p.description,
-    })),
-    ...FORM_METHODS.map((m) => ({
-      name: m.name,
-      kind: "method" as const,
-      detail: `${m.name}(${m.params.join(", ")})`,
-      info: m.description,
-    })),
-    // Closures for the form's own events (not Load: it has run by then).
-    ...FORM_EVENTS.filter((e) => e.name !== "Load").map((e) => ({
-      name: `on${e.name}`,
-      kind: "method" as const,
-      detail: `on${e.name}(fn)`,
-      info: `Handles the form's ${e.name} with a closure: this.on${e.name} {|e| … }. It runs after Form_${e.name}, if there is one.`,
-    })),
-  ];
-  const seen = new Set(form.map((m) => m.name));
-  const me = [...form, ...own.filter((m) => !seen.has(m.name) && seen.add(m.name))];
-  const handlers = (handlerControls ? eventObjects(handlerControls, menus) : []).flatMap((o) =>
-    o.events.map((event) => {
-      const params = o.params?.[event] ?? [];
-      return {
-        name: handlerName(o.name, event),
-        kind: "function" as const,
-        detail: `${handlerName(o.name, event)}(${params.join(", ")})`,
-        info: `The handler for ${o.name}'s ${event} event.`,
-        members: [],
-      };
-    }),
-  );
-  return [
-    {
-      name: "this",
-      kind: "object",
-      detail: "this form",
-      info: "The form whose code this is: its properties, methods, and the ones your code declares.",
-      members: me,
-    },
-    ...(forms.length
-      ? [
-          {
-            name: "Forms",
-            kind: "class" as const,
-            detail: "Forms",
-            info: "Every form of the project by name: Forms.Detail.show().",
-            members: forms.map((f) => ({
-              name: f.name,
-              kind: "property" as const,
-              detail: f.name,
-              info: `The form ${f.name}. Reading it (or anything on it) loads the form.`,
-            })),
-          },
-        ]
-      : []),
-    ...[...forms.flatMap((f) => f.controls), ...controls]
-      .filter((c, i, all) => all.findIndex((o) => o.name === c.name) === i)
-      .map((c) => {
-        const cls = controlClass(c.type);
-        return {
-          name: c.name,
-          kind: "object" as const,
-          detail: cls.name,
-          info: cls.description,
-          members: memberRows(cls.members),
-        };
-      }),
-    ...[...forms.flatMap((f) => menuObjects(f.menus)), ...menuObjects(menus)]
-      .filter((m, i, all) => all.findIndex((o) => o.name === m.name) === i)
-      .map((m) => {
-        const cls = menuClass(m.name);
-        return {
-          name: m.name,
-          kind: "object" as const,
-          detail: "Menu",
-          info: cls.description,
-          members: memberRows(cls.members),
-        };
-      }),
-    ...[menuClass(), ...LIBRARY_CLASSES].map((cls) => ({
-      name: cls.name,
-      kind: "class" as const,
-      detail: cls.name,
-      info: cls.description,
-      members: memberRows(cls.members),
-    })),
-    ...handlers,
-    // Button.new() — every control type makes controls at run time.
-    ...CONTROL_TYPES.map((t) => ({
-      name: t.label,
-      kind: "class" as const,
-      detail: t.label,
-      info: `The ${t.label} class: ${t.label}.new() makes one at run time; this.add(it) puts it on the form.`,
-      members: [
-        {
-          name: "new",
-          kind: "method" as const,
-          detail: "new()",
-          info: `A new ${t.label} with its default properties, on no form until added.`,
-        },
-      ],
-    })),
-  ];
 }
 
 /** Every event name any object has (the form's, every control type's, a

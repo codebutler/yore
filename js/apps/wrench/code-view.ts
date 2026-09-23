@@ -17,6 +17,8 @@ import {
   Box,
   CodeEditor,
   FormRow,
+  GhostButton,
+  Notice,
   Input,
   Label,
   Segmented,
@@ -31,13 +33,12 @@ import {
   untrack,
   inputColor as bgInput,
   foregroundColor as fg,
-  type CodeEditorCompletionSymbol,
+  accentColor as accent,
   type CodeEditorDiagnostic,
   type ReadSignal,
   type Window,
 } from "../../../sdk/gui/toolkit.ts";
 import { customDialog } from "../../dialog.ts";
-import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import {
   DECLARATIONS,
   GENERAL,
@@ -51,14 +52,10 @@ import {
   type EventObject,
   type ProcedureKind,
 } from "../../wrench-runtime/code-model.ts";
-import {
-  definitionOf,
-  foldRegions,
-  hoverDoc,
-  type CodeTarget,
-  type CodeUnit,
-  type HoverDoc,
-} from "./code-nav.ts";
+import { foldRegions } from "./code-nav.ts";
+import { wireCodeLanguage } from "./code-language.ts";
+import type { WrenLanguageService } from "../../wren/language/service.ts";
+import type { Declaration, Definition, HelpRef } from "../../wren/language/types.ts";
 import { NAME_RE } from "../../wrench-runtime/form-model.ts";
 import { editorHistory, type HistoryLabel, type HistoryTimeline } from "../../undo-history.ts";
 import type { CodeEditorCollaborationId } from "../../../sdk/platform/renderer/types.ts";
@@ -94,8 +91,6 @@ export interface CodeSource {
   readonly running: ReadSignal<boolean>;
   /** Nothing may be typed (a YoreLink peer with no verified host). */
   readonly readOnly: ReadSignal<boolean>;
-  /** This file's completion symbols (the library scope is merged in). */
-  readonly completion: ReadSignal<readonly CodeEditorCompletionSymbol[]>;
   /** Add Procedure's first choice: Method on a form, Static on a module. */
   readonly procedureKind: ProcedureKind;
   setCode(code: string): void;
@@ -143,28 +138,26 @@ export interface CodeView {
   caretLine(): number;
   /** The selection, or the expression at the caret (Quick Watch). */
   expression(): string;
-  /** Go to Definition of the expression at the caret; false when it is not
-   *  the project's own code. */
+  /** Go to Definition of the expression at the caret; false when it has
+   *  none. */
   goToDefinition(): boolean;
 }
 
 export interface CodeViewOpts {
-  /** Stdlib/app completion symbols (loaded once, merged with the form's). */
-  readonly libraryScope: ReadSignal<readonly CodeEditorCompletionSymbol[]>;
+  /** The project's Wren language service: hover, completion, definitions. */
+  readonly language: WrenLanguageService;
   /** The IDE window (Add Procedure's sheet parent). */
   readonly window: Window;
   /** The Code tab should become the active tab. */
   readonly onShow: () => void;
   /** Insert File: pick a file and read its text; null when cancelled. */
   readonly pickText: () => Promise<string | null>;
-  /** This file's id, and every file of the project (hover docs and Go to
-   *  Definition read their outlines). */
+  /** This file's unit id in the language service. */
   readonly unit: string;
-  readonly units: ReadSignal<readonly CodeUnit[]>;
-  /** Show a place in some file's Code tab (Go to Definition). */
-  readonly goTo: (target: CodeTarget) => void;
+  /** Show a definition (Go to Definition). */
+  readonly goTo: (definition: Definition) => void;
   /** Open Help at the page for a class (a hover's Open in Help). */
-  readonly openHelp: (className: string) => void;
+  readonly openHelp: (help: HelpRef) => void;
 }
 
 export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
@@ -326,12 +319,6 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     });
   });
 
-  // Completion: the file's own scope (this, every control, Forms, Wrench's
-  // library classes, handler names), then the Wren stdlib and scriptable apps.
-  effect(() => {
-    editor.completions({ symbols: [...store.completion.get(), ...opts.libraryScope.get()] });
-  });
-
   // Separators above procedures; every class and member folds.
   effect(() => {
     editor.separators(separatorLines(tree.get(), store.code.get()));
@@ -353,88 +340,17 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     editor.breakpoints(null);
   }
 
-  // ── Hover: a stopped program's value, else what the name is ────────────
-  // Always on: at design time a hover answers from code-nav (the user's own
-  // code, or the object model's descriptions); in break mode the debugger's
-  // value wins and the docs are the fallback.
-  editor.dataTips(true);
-  const docFor = (expression: string): HoverDoc | null => {
-    const library = opts.libraryScope.get();
-    return hoverDoc(
-      expression,
-      opts.unit,
-      opts.units.get(),
-      [...store.completion.get(), ...library],
-      library,
-    );
-  };
-  let hoverSerial = 0;
-  let shownHelp: string | null = null;
-  editor.onHoverExpression((hover) => {
-    const serial = ++hoverSerial;
-    shownHelp = null;
-    if (!hover) {
-      editor.dataTip(null);
-      return;
-    }
-    const docTip = () => {
-      const doc = docFor(hover.expression);
-      if (!doc) return;
-      shownHelp = doc.helpClass ?? null;
-      editor.dataTip({
-        line: hover.line,
-        col: hover.col,
-        text: doc.text,
-        ...(doc.detail ? { detail: doc.detail } : {}),
-        ...(doc.helpClass ? { link: "Open in Help" } : {}),
-      });
-    };
-    if (!debug?.paused.get()) {
-      docTip();
-      return;
-    }
-    void debug.tip(hover.expression).then((text) => {
-      if (serial !== hoverSerial) return;
-      if (text === null) docTip();
-      else editor.dataTip({ line: hover.line, col: hover.col, text });
-    });
-  });
-  editor.onDataTipLink(() => {
-    if (shownHelp) opts.openHelp(shownHelp);
-  });
-
-  // ── Go to Definition (F12, or the right-click menu) ─────────────────────
-  const definitionAtCaret = (): CodeTarget | null => {
-    const expression = editor.expressionAtCaret();
-    return expression ? definitionOf(expression, opts.unit, opts.units.get()) : null;
-  };
-  function goToDefinition(): boolean {
-    const target = definitionAtCaret();
-    if (target) opts.goTo(target);
-    return target !== null;
-  }
-  // The editor has already moved the caret to the pressed place.
-  editor.onRightClick((sample) => {
-    const target = definitionAtCaret();
-    const expression = editor.expressionAtCaret();
-    const doc = expression ? docFor(expression) : null;
-    const items: MenuItem[] = [
-      {
-        label: "Go to Definition (F12)",
-        iconName: "arrow-right",
-        disabled: target === null,
-        action: () => {
-          if (target) opts.goTo(target);
-        },
-      },
-      {
-        label: "Open in Help",
-        iconName: "book",
-        disabled: !doc?.helpClass,
-        action: () => {
-          if (doc?.helpClass) opts.openHelp(doc.helpClass);
-        },
-      },
+  // ── Hover, completion, Go to Definition (code-language.ts) ─────────────
+  // Always on: at design time a hover answers from the language service; in
+  // break mode the debugger's value wins and the docs are the fallback.
+  const language = wireCodeLanguage(editor, {
+    service: opts.language,
+    unit: opts.unit,
+    window: opts.window,
+    goTo: opts.goTo,
+    openHelp: opts.openHelp,
+    ...(debug ? { values: { paused: debug.paused, tip: (e: string) => debug.tip(e) } } : {}),
+    moreMenuItems: () => [
       { separator: true },
       ...(debug
         ? [
@@ -450,8 +366,7 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
         iconName: "bookmark",
         action: () => void editor.toggleBookmark(),
       },
-    ];
-    openContextMenu(sample.x, sample.y, items, opts.window.requireEnvironment());
+    ],
   });
 
   // ── Navigation ──────────────────────────────────────────────────────────
@@ -550,6 +465,78 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     },
     caretLine: () => caretLine.get(),
     expression: () => editor.expressionAtCaret(),
-    goToDefinition,
+    goToDefinition: () => language.goToDefinition(),
+  };
+}
+
+// ── Declaration tabs ──────────────────────────────────────────────────────
+
+export interface DeclarationView {
+  readonly pane: Box;
+  readonly editor: CodeEditor;
+  reveal(caret: Caret): void;
+  goToDefinition(): boolean;
+}
+
+export interface DeclarationViewOpts {
+  readonly language: WrenLanguageService;
+  readonly window: Window;
+  readonly goTo: (definition: Definition) => void;
+  readonly openHelp: (help: HelpRef) => void;
+}
+
+/** A class with no user source (a core, desktop, app or object-model class)
+ *  as read-only Wren: its members' declarations with their documentation as
+ *  comments ("metadata as source"). Hover, F12 and Open in Help work in it
+ *  as in any Code tab. */
+export function buildDeclarationView(
+  decl: Declaration,
+  opts: DeclarationViewOpts,
+): DeclarationView {
+  const editor = new CodeEditor().grow().minH(0).language("wren").lineNumbers().readOnly(true);
+  editor.setValue(decl.source);
+  const language = wireCodeLanguage(editor, {
+    service: opts.language,
+    unit: decl.unit,
+    window: opts.window,
+    goTo: opts.goTo,
+    openHelp: opts.openHelp,
+  });
+  const help = decl.help;
+  const band = new Notice()
+    .flexNone()
+    .flexRow()
+    .gap(8)
+    .padX(10)
+    .padY(4)
+    .children([
+      new Label(`${decl.className} — read-only declaration, generated from its reference.`)
+        .size(13)
+        .color(fg(0.7)),
+      new Spacer(),
+      ...(help
+        ? [
+            new GhostButton("Open in Help")
+              .color(accent())
+              .ariaLabel(`Open ${decl.className} in Help`)
+              .onClick(() => opts.openHelp(help)),
+          ]
+        : []),
+    ]);
+  const pane = new Box()
+    .flexCol()
+    .grow()
+    .minH(0)
+    .bg(bgInput())
+    .ariaLabel(`${decl.className} declaration`)
+    .children([band, new Box().flexCol().grow().minH(0).clip().child(editor)]);
+  return {
+    pane,
+    editor,
+    reveal(caret) {
+      editor.setSelection(caret);
+      editor.focus();
+    },
+    goToDefinition: () => language.goToDefinition(),
   };
 }

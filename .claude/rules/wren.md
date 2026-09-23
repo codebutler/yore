@@ -90,7 +90,7 @@ signature snapshot. The DSL lives in `js/wren/bindings/`; the plan is
 3. Register it: add the descriptor to `STDLIB_SERVICES`
    (`js/wren/stdlib/services.ts`) and the binding to `stdlibBindings` in
    `js/wren/stdlib.ts`. Add its class to `DESKTOP_CLASSES` in
-   `js/apps/help/wren-ref.ts` with `file: null`.
+   `js/wren/reference.ts` with `file: null`.
 4. `bun scripts/build-wren-signatures.mjs` and commit `docs/wren/SIGNATURES.md`
    (`bun run typecheck` fails while it is stale). Review that diff: a removed
    or re-spelled line breaks users' droplets.

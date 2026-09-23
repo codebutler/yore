@@ -59,7 +59,6 @@ import {
   foregroundColor as fg,
   hexColor,
   windowColor as bgWindow,
-  type CodeEditorCompletionSymbol,
   type CodeEditorDiagnostic,
   type DesignSize,
   type DocumentTab,
@@ -90,14 +89,19 @@ import { wrenchKeyCommand, type WrenchDesignItem, type WrenchStore } from "./sto
 import { NEW_HANDLER, eventOfKey } from "./props.ts";
 import {
   buildCodeView,
+  buildDeclarationView,
   type CodeCollaboration,
   type CodeHistory,
   type CodeSource,
   type CodeView,
+  type DeclarationView,
 } from "./code-view.ts";
+import { createWrenLanguageService } from "../../wren/language/service.ts";
+import type { WrenLibrary } from "../../wren/language/library.ts";
+import type { Definition, HelpRef } from "../../wren/language/types.ts";
+import { parseControlRef, wrenchLanguageProvider } from "./language-provider.ts";
 import { FORM_OBJECT, outline as outlineOf } from "../../wrench-runtime/code-model.ts";
-import { memberHead, type CodeUnit } from "./code-nav.ts";
-import { completionSymbols, preludeForms } from "../../wrench-runtime/prelude.ts";
+import { memberHead, navDebug } from "./code-nav.ts";
 import { parseTabId, type ProjectStore } from "./project-store.ts";
 import type { RunOutput, RunPause, RunState } from "../../wrench-runtime/runtime.ts";
 import type {
@@ -120,7 +124,7 @@ export interface WrenchViewOpts {
   /** New Project… (the dialog lives in index.ts). */
   onNewProject: () => void;
   /** Help at a class's page (a code hover's Open in Help). */
-  onHelpClass: (className: string) => void;
+  onHelpClass: (help: HelpRef) => void;
   /** A property value was refused (a bad name, a bad colour); show why. */
   onRejected: (message: string) => void;
   /** Events ▸ New handler…: the new method's name, or null (Cancel). */
@@ -147,8 +151,9 @@ export interface WrenchViewOpts {
   onRun: (mode?: "step-into") => void;
   onEnd: () => void;
   onRestart: () => void;
-  /** Stdlib + scriptable-app completion symbols, loaded once. */
-  libraryScope: ReadSignal<readonly CodeEditorCompletionSymbol[]>;
+  /** The Wren library (core, desktop, app classes) the language service
+   *  reads; null until it has loaded. */
+  library: ReadSignal<WrenLibrary | null>;
   /** The Immediate window's command line: one line of Wren. */
   onImmediate: (line: string) => void;
   /** Watches changed (added or removed): re-evaluate them. */
@@ -374,7 +379,11 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   cx.action("add-module", () => void project.addModule());
   cx.action("project-explorer", () => void dock.show("explorer").activatePanel("explorer"));
   // F12: the member or class the caret is on, in the project's own code.
-  cx.action("go-to-definition", () => void codeCaret()?.view.goToDefinition());
+  cx.action("go-to-definition", () => {
+    const tab = activeTabInfo.get();
+    if (tab?.kind === "decl") void declViews.get(tab.unit)?.goToDefinition();
+    else void codeCaret()?.view.goToDefinition();
+  });
   cx.action("tab-order", () => tabOrderMode.set(!tabOrderMode.get()));
 
   // ── Debugger (F18) ──────────────────────────────────────────────────────
@@ -939,7 +948,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   /** Each unit's marks (live checks, a Run's errors), kept while its Code
    *  tab is closed so it shows them when it opens. */
   const unitDiagnostics = signal<ReadonlyMap<string, readonly CodeEditorDiagnostic[]>>(new Map());
-  const projectForms = computed(() => preludeForms(project.project.get().forms));
   const moduleName = (id: string) =>
     computed(() => project.modules.get().find((m) => m.id === id)?.name ?? "");
   const unitName = (id: string) => project.storeOf(id)?.formName.get() ?? moduleName(id).get();
@@ -951,18 +959,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       eventObjects: form.eventObjects,
       running: form.running,
       readOnly: form.readOnly,
-      completion: computed(() => {
-        const own =
-          outlineOf(form.code.get()).classes.find((c) => c.name === form.formName.get())?.members ??
-          [];
-        return completionSymbols(
-          form.doc.get().controls,
-          own,
-          projectForms.get(),
-          form.doc.get().controls,
-          form.doc.get().menus,
-        );
-      }),
       procedureKind: "method",
       setCode: (code) => form.setCode(code),
       ensureHandler: (object, event) => form.ensureHandler(object, event),
@@ -995,7 +991,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       eventObjects: { get: () => [] },
       running: project.running,
       readOnly: project.readOnly,
-      completion: computed(() => completionSymbols([], [], projectForms.get(), null)),
       procedureKind: "static",
       setCode: (code) => project.setModuleCode(id, code),
       ensureHandler: () => null,
@@ -1003,24 +998,81 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       debug: codeDebug(id),
     };
   }
-  /** Every form's and module's code, for hover docs and Go to Definition. */
-  const codeUnits = computed((): readonly CodeUnit[] => {
-    const p = project.project.get();
-    return [
-      ...p.forms.map((f) => ({ id: f.id, className: f.doc.form.name, source: f.doc.code })),
-      ...p.modules.map((m) => ({ id: m.id, className: m.name, source: m.code })),
-    ];
+  // The project's Wren language service: hover docs, completion and Go to
+  // Definition for every Code tab, over the project's code and Wrench's
+  // object model (language-provider.ts) and the Wren library.
+  const language = createWrenLanguageService({
+    library: () => opts.library.get(),
+    provider: wrenchLanguageProvider(() => project.project.get()),
   });
+  /** Go to Definition's destination: a place in a form's or module's code,
+   *  a class's declaration tab, or a control in its form's designer. */
+  function showDefinition(definition: Definition, from: string): void {
+    navDebug("goTo", { from, definition });
+    switch (definition.kind) {
+      case "source":
+        (definition.unit.startsWith("decl:")
+          ? openDeclaration(definition.unit.slice(5))
+          : openCode(definition.unit)
+        )?.reveal({ line: definition.line, col: definition.col });
+        return;
+      case "declaration": {
+        const view = openDeclaration(definition.className);
+        const decl = language.declaration(definition.className);
+        const line = definition.member
+          ? decl?.lineOf(definition.member, definition.isStatic)
+          : null;
+        // The member's name on its line, else the class line.
+        const text = decl?.source.split("\n")[(line ?? 1) - 1] ?? "";
+        const col = definition.member ? Math.max(1, text.indexOf(definition.member) + 1) : 1;
+        view?.reveal({ line: line ?? classLine(decl?.source ?? ""), col });
+        return;
+      }
+      case "provider": {
+        const control = parseControlRef(definition.ref);
+        if (control) {
+          project.openDesign(control.formId);
+          project.storeOf(control.formId)?.selectOnly(control.controlId);
+          return;
+        }
+        if (definition.ref.startsWith("form:")) project.openDesign(definition.ref.slice(5));
+      }
+    }
+  }
+  const classLine = (source: string) =>
+    Math.max(1, source.split("\n").findIndex((l) => l.startsWith("class ")) + 1);
+  /** Declaration tabs, by class name. */
+  const declViews = new Map<string, DeclarationView>();
+  function buildDeclaration(className: string): Widget {
+    const decl = language.declaration(className);
+    if (!decl) return new EmptyState(`${className} has no declaration.`);
+    const view = buildDeclarationView(decl, {
+      language,
+      window,
+      goTo: (definition) => showDefinition(definition, decl.unit),
+      openHelp: opts.onHelpClass,
+    });
+    declViews.set(className, view);
+    view.pane.own(() => {
+      if (declViews.get(className) === view) declViews.delete(className);
+    });
+    return view.pane;
+  }
+  /** A class's declaration tab, open and in front. */
+  function openDeclaration(className: string): DeclarationView | null {
+    project.openDeclaration(className);
+    return declViews.get(className) ?? null;
+  }
+
   function buildCode(unit: string): CodeView {
     const form = project.storeOf(unit);
     const code = buildCodeView(form ? formSource(form, unit) : moduleSource(unit), {
-      libraryScope: opts.libraryScope,
+      language,
       window,
       onShow: () => project.openCode(unit),
       pickText: opts.pickText,
       unit,
-      units: codeUnits,
-      goTo: (target) => openCode(target.unit)?.reveal({ line: target.line, col: target.col }),
+      goTo: (definition) => showDefinition(definition, unit),
       openHelp: opts.onHelpClass,
     });
     effect(() => code.setDiagnostics(unitDiagnostics.get().get(unit) ?? []));
@@ -1174,10 +1226,19 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         const isModule = !project.storeOf(tab.unit);
         entry = {
           id: tab.id,
-          title: computed(
-            () => `${unitName(tab.unit)} [${tab.kind === "design" ? "Design" : "Code"}]`,
+          title: computed(() =>
+            tab.kind === "decl"
+              ? `${tab.unit} [Declaration]`
+              : `${unitName(tab.unit)} [${tab.kind === "design" ? "Design" : "Code"}]`,
           ),
-          icon: tab.kind === "design" ? "wrench" : isModule ? "file-text" : "script",
+          icon:
+            tab.kind === "design"
+              ? "wrench"
+              : tab.kind === "decl"
+                ? "book"
+                : isModule
+                  ? "file-text"
+                  : "script",
           closable: true,
         };
         tabObjects.set(tab.id, entry);
@@ -1198,7 +1259,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           const pane: Widget =
             info.kind === "design" && form
               ? buildDesigner(info.unit, form)
-              : buildCode(info.unit).pane;
+              : info.kind === "decl"
+                ? buildDeclaration(info.unit)
+                : buildCode(info.unit).pane;
           pane.own(dispose);
           return pane;
         }),
@@ -1805,10 +1868,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       "print",
       "go-to-definition",
     ];
-    // F12 means something only in the code.
-    if (command.type === "go-to-definition" && !codeActive()) return;
-    if (codeActive() && !global.includes(command.type) && !command.type.startsWith("debug-"))
-      return;
+    // F12 means something only in the code (or a declaration).
+    const textActive = codeActive() || activeTabInfo.get()?.kind === "decl";
+    if (command.type === "go-to-definition" && !textActive) return;
+    if (textActive && !global.includes(command.type) && !command.type.startsWith("debug-")) return;
     if (command.type === "type") {
       if (!store.selected.get().length && store.selectedObject.get() !== "") return;
       const key = store.typeToEditKey();

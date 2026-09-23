@@ -23,7 +23,7 @@ import {
   parseClassDoc,
   parseWrenClasses,
   type WrenClass,
-} from "./wren-ref.ts";
+} from "../../wren/reference.ts";
 
 const ROOT = join(import.meta.dir, "../../..");
 const read = (path: string) => readFileSync(join(ROOT, path), "utf8");

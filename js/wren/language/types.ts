@@ -1,0 +1,175 @@
+// The Wren language service's vocabulary — plain values, no DOM, no fetch.
+//
+// Every class the service knows is a LangClass, whoever defined it: the Wren
+// core (List, Fiber), pc's desktop library (VFS, Dialog), a scriptable app's
+// class (Calc), an app's object model (Wrench's Form and Button, Slide's
+// Card), or the user's own source. Hover, completion and Go to Definition all
+// resolve over the same classes (./service.ts), so the three cannot disagree.
+
+/** Where something is written. */
+export type Definition =
+  /** A place in one of the provider's source units, 1-based. */
+  | { readonly kind: "source"; readonly unit: string; readonly line: number; readonly col: number }
+  /** A class with no user source (core, desktop, app, object model): the
+   *  service's generated read-only declaration of it — `declaration()` —
+   *  at `member` when there is one. */
+  | {
+      readonly kind: "declaration";
+      readonly className: string;
+      readonly member?: string;
+      readonly isStatic?: boolean;
+    }
+  /** Something only the provider can show (Wrench: a control in its form's
+   *  designer). `ref` is the provider's own; the service never reads it. */
+  | { readonly kind: "provider"; readonly ref: string };
+
+/** A value's class: an instance of it, or (`static`) the class itself —
+ *  `Contacts` in `Contacts.load()`. */
+export interface TypeRef {
+  readonly className: string;
+  readonly static?: boolean;
+}
+
+export type LangMemberKind = "method" | "getter" | "setter" | "constructor" | "event" | "constant";
+
+export interface LangMember {
+  /** As code names it: `read`, `text`, `text=`, `[]`. */
+  readonly name: string;
+  readonly kind: LangMemberKind;
+  readonly isStatic: boolean;
+  /** How the declaration reads: `read(path)`, `count`, `new(seed)`. */
+  readonly display: string;
+  /** A typed one-liner when the library knows the types:
+   *  `read(path: path) → string`. */
+  readonly typed?: string;
+  readonly description?: string;
+  /** What a read or call returns, when known (`Date.now()` → Date). A
+   *  constructor always returns an instance of its class. */
+  readonly returns?: TypeRef;
+  /** Where it is written; a library member's is its declaration. */
+  readonly definition?: Definition;
+}
+
+/** Who defined a class. */
+export type ClassOrigin = "core" | "desktop" | "app" | "model" | "user";
+
+/** What Help calls a class's page: `show({ wrenClass, objectModel })`. */
+export interface HelpRef {
+  readonly wrenClass: string;
+  readonly objectModel?: string;
+}
+
+export interface LangClass {
+  readonly name: string;
+  readonly origin: ClassOrigin;
+  /** Null for Object; everything else inherits Object when it names none. */
+  readonly superclass: string | null;
+  readonly description?: string;
+  readonly members: readonly LangMember[];
+  /** Help's page for it; none for the user's own classes. */
+  readonly help?: HelpRef;
+  /** Where it is written: a user class's source; else its declaration. */
+  readonly definition?: Definition;
+  /** The line a declaration tab's header names: "Wren core library". */
+  readonly library?: string;
+}
+
+/** One source file the provider's program is made of. */
+export interface SourceUnit {
+  readonly id: string;
+  readonly source: string;
+  /** The name a hover says it is declared in ("Book", "Contacts.wren"). */
+  readonly label?: string;
+}
+
+/** A name visible in a unit beyond Wren's own scoping — a control, `Forms`,
+ *  a deck's `G` map. */
+export interface LangGlobal {
+  readonly name: string;
+  /** Its value's class (`ListBox`), or the class it is (`Forms`). */
+  readonly type?: TypeRef;
+  /** A one-line headline for the hover and completion row: `Names: ListBox`. */
+  readonly detail?: string;
+  readonly description?: string;
+  readonly definition?: Definition;
+  /** Completion row icon; "object" when absent. */
+  readonly kind?: "object" | "class" | "variable";
+}
+
+/** A method a unit may declare that the runtime calls by name — Wrench's
+ *  `Names_DblClick`, a Slide button's message handler. Offered as bare-word
+ *  completions; hovered before it is written, it says what calls it. */
+export interface LangHandler {
+  readonly name: string;
+  readonly params: readonly string[];
+  readonly description?: string;
+}
+
+/**
+ * What an application adds to the Wren language: its program's source files
+ * and its runtime's object model. Every method but `units` is optional; a
+ * plain script editor supplies only its files.
+ *
+ * The service calls these on every query (they are cheap reads of the app's
+ * current state), so a provider over reactive state needs no invalidation.
+ */
+export interface LanguageProvider {
+  /** The program's own source files. */
+  units(): readonly SourceUnit[];
+  /** The runtime's object-model classes (Wrench's Form, Button…; Slide's
+   *  Card). They win a name clash with a library class. */
+  classes?(): readonly LangClass[];
+  /** Members the runtime adds to a user class beyond its source. */
+  classMembers?(className: string): readonly LangMember[];
+  /** Names visible in `unit` beyond Wren's scoping (module variables the
+   *  runtime declares, objects it injects). */
+  globals?(unit: string): readonly LangGlobal[];
+  /** The class `this` is in `unit`'s top-level code (outside any class):
+   *  Slide's card or button. Inside a class body `this` is always that
+   *  class. Null or absent: top-level code has no receiver. */
+  receiver?(unit: string): string | null;
+  /** Methods the runtime calls by name in `unit`. */
+  handlers?(unit: string): readonly LangHandler[];
+}
+
+/** A resolved name or chain: what hover shows, Go to Definition opens, and
+ *  completion offers members of. */
+export interface Resolution {
+  readonly kind: "local" | "param" | "field" | "member" | "class" | "global" | "handler" | "this";
+  readonly name: string;
+  /** The value's class after this step, when known. */
+  readonly type?: TypeRef;
+  /** The class and member, for a member. */
+  readonly owner?: LangClass;
+  readonly member?: LangMember;
+  /** The class, for a class name. */
+  readonly cls?: LangClass;
+  readonly global?: LangGlobal;
+  readonly handler?: LangHandler;
+  readonly definition?: Definition;
+}
+
+/** A hover: a headline, the documentation under it, and Help's page. */
+export interface HoverDoc {
+  readonly text: string;
+  readonly detail?: string;
+  readonly help?: HelpRef;
+}
+
+/** A read-only declaration of a class with no user source ("metadata as
+ *  source"): Wren text with its documentation as comments. */
+export interface Declaration {
+  readonly className: string;
+  /** The declaration's unit id: `declarationUnit(className)`. */
+  readonly unit: string;
+  readonly source: string;
+  readonly help?: HelpRef;
+  /** The 1-based line of a member's declaration (`static read`, `count`). */
+  lineOf(member: string, isStatic?: boolean): number | null;
+}
+
+/** A position in a unit, 1-based. */
+export interface Position {
+  readonly line: number;
+  readonly col: number;
+}

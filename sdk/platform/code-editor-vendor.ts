@@ -86,8 +86,10 @@ import type { CompletionContext, CompletionResult } from "@codemirror/autocomple
 import type { MarkdownParser } from "@lezer/markdown";
 import type { Extension } from "@codemirror/state";
 import type { DecorationSet, ViewUpdate } from "@codemirror/view";
+import { completionMembersAt, completionSymbolsAt } from "./renderer/code-editor-completion.ts";
 import type {
   CodeEditorCompletionScope,
+  CodeEditorCompletionSymbol,
   CodeEditorDataTip,
   CodeEditorDiagnostic,
   CodeEditorFoldRange,
@@ -631,8 +633,8 @@ export function mapBreakpointLines(
   return moved ? next : null;
 }
 
-function completionOptions(scope: CodeEditorCompletionScope) {
-  return scope.symbols.map((symbol) => ({
+function completionOptions(symbols: readonly CodeEditorCompletionSymbol[]) {
+  return symbols.map((symbol) => ({
     label: symbol.name,
     type: COMPLETION_TYPE[symbol.kind],
     detail: symbol.detail,
@@ -1010,15 +1012,16 @@ export function createCodeEditor({
     const line = context.state.doc.lineAt(context.pos);
     if (inLiteralOrComment(line.text.slice(0, context.pos - line.from))) return null;
 
-    const member = context.matchBefore(/[A-Za-z_]\w*\.\w*$/);
+    // A dotted chain: `Contacts.`, `Forms.Card.`, `this.name.`.
+    const member = context.matchBefore(/[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*\.\w*$/);
     if (member) {
       const dot = member.text.lastIndexOf(".");
-      const owner = member.text.slice(0, dot);
-      const symbol = scope.symbols.find((s) => s.name === owner);
-      if (!symbol) return null;
+      const chain = member.text.slice(0, dot).split(".");
+      const members = completionMembersAt(scope, chain, line.number);
+      if (!members) return null;
       return {
         from: member.from + dot + 1,
-        options: symbol.members.map((m) => ({
+        options: members.map((m) => ({
           label: m.name,
           type: COMPLETION_TYPE[m.kind],
           detail: m.detail,
@@ -1035,7 +1038,11 @@ export function createCodeEditor({
       context.explicit,
     );
     if (from === null) return null;
-    return { from, options: completionOptions(scope), validFor: /^\w*$/ };
+    return {
+      from,
+      options: completionOptions(completionSymbolsAt(scope, line.number)),
+      validFor: /^\w*$/,
+    };
   }
 
   // CodeMirror binds Enter to acceptCompletion for us (completionKeymap at

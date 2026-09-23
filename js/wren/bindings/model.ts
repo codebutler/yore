@@ -1,7 +1,7 @@
 // Descriptor → the member models Help and the editors read, so neither has to
 // parse generated Wren back out of the bootstrap:
 //   - `bindingClass` is the shape Help's reference builds a class page from
-//     (js/apps/help/wren-ref.ts `WrenClass`), members keyed by the canonical
+//     (js/wren/reference.ts `WrenClass`), members keyed by the canonical
 //     signature docs/wren/**.md headings use;
 //   - `bindingCompletionSymbols` feeds Scribe's (and Wrench's) completion
 //     scope, each member carrying its descriptor description as hover info.

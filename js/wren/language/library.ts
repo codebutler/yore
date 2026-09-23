@@ -1,0 +1,314 @@
+// The Wren library as the language service reads it: the core classes (List,
+// Fiber — from the VM's own source), pc's desktop library (VFS, Dialog — the
+// stdlib sources and binding descriptors) and the scriptable apps' classes
+// (Calc). Member LISTS come from source exactly as Help's reference builds
+// them (js/wren/reference.ts); DESCRIPTIONS from the same authored pages
+// under docs/wren/. Pure: `buildWrenLibrary` takes strings; `loadWrenLibrary`
+// fetches them through an injected `fetchText`, so nothing loads at import.
+
+import {
+  CORE_CLASSES,
+  DESKTOP_CLASSES,
+  OPTIONAL_CLASSES,
+  classDocPath,
+  coreClasses,
+  parseClassDoc,
+  parseWrenClasses,
+  type ClassDoc,
+  type CoreSources,
+  type WrenClass,
+  type WrenMember,
+} from "../reference.ts";
+import { STDLIB_FILES } from "../stdlib-files.ts";
+import { STDLIB_SERVICES } from "../stdlib/services.ts";
+import { bindingSignatures } from "../bindings/signatures.ts";
+import type { AnyDesc, MethodDesc } from "../bindings/define.ts";
+import type { WrenType } from "../bindings/types.ts";
+import { listDictionaries } from "../../scripting/dictionary.ts";
+import type { LangClass, LangMember, LangMemberKind, TypeRef } from "./types.ts";
+
+export interface WrenLibrary {
+  /** Every library class by name. */
+  readonly classes: ReadonlyMap<string, LangClass>;
+}
+
+/** A registry entry as far as the library reads it: a scriptable app. */
+export interface LibraryApp {
+  readonly label?: string;
+  readonly verbs?: Record<string, unknown>;
+  readonly events?: Record<string, unknown>;
+}
+
+export interface LibrarySources {
+  /** The VM's core: wren_core.c, wren_core.wren, the optional modules. */
+  readonly core: CoreSources;
+  /** js/wren/stdlib/*.wren, in STDLIB_FILES order. */
+  readonly stdlib: readonly string[];
+  /** Authored pages by class name: docs/wren/core/*.md, docs/wren/desktop/*.md. */
+  readonly docs: ReadonlyMap<string, string>;
+  /** The app registry: every app with `verbs` has a class. */
+  readonly apps?: Record<string, LibraryApp>;
+}
+
+/** The first paragraph of an authored description, as plain text: links
+ *  lose their targets, code fences and examples go. */
+export function docSummary(body: string | undefined): string | undefined {
+  if (!body) return undefined;
+  const para = body
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .find((p) => p && !p.startsWith("```"));
+  if (!para) return undefined;
+  return para
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** A member's bare name from its display: `read(path)` → read, `[index]` →
+ *  [], `text=(value)` → text=, `+(other)` → +. */
+export function memberName(display: string): string {
+  const d = display.replace(/^static\s+/, "");
+  if (d.startsWith("[")) return d.includes("]=") ? "[]=" : "[]";
+  const setter = /^([A-Za-z_]\w*)=\(/.exec(d);
+  if (setter) return `${setter[1]}=`;
+  return d.replace(/[([].*$/, "");
+}
+
+function wrenMemberKind(m: WrenMember): LangMemberKind {
+  switch (m.kind) {
+    case "constructor":
+      return "constructor";
+    case "getter":
+      return "getter";
+    case "setter":
+      return "setter";
+    default:
+      return "method";
+  }
+}
+
+function fromWrenClass(
+  cls: WrenClass,
+  origin: LangClass["origin"],
+  doc: ClassDoc | null,
+  library: string,
+): LangClass {
+  const members = cls.members.map((m): LangMember => {
+    const name = memberName(m.display);
+    const description = docSummary(doc?.members.get(m.signature)?.body);
+    // The core's primitive `static new(_)` (Fiber, Fn, Random) constructs
+    // like a `construct new`.
+    const constructs = m.kind === "constructor" || (m.isStatic && name === "new");
+    return {
+      name,
+      kind: constructs ? "constructor" : wrenMemberKind(m),
+      isStatic: m.isStatic,
+      display: m.display,
+      ...(description ? { description } : {}),
+      ...(constructs ? { returns: { className: cls.name } } : {}),
+      definition: { kind: "declaration", className: cls.name, member: name, isStatic: m.isStatic },
+    };
+  });
+  const description = docSummary(doc?.intro);
+  return {
+    name: cls.name,
+    origin,
+    superclass: cls.superclass ?? (cls.name === "Object" ? null : "Object"),
+    ...(description ? { description } : {}),
+    members,
+    help: { wrenClass: cls.name },
+    definition: { kind: "declaration", className: cls.name },
+    library,
+  };
+}
+
+/** The class a binding type returns, when it is one: `t.string` → String,
+ *  `t.handle(TimerHandle)` → TimerHandle. */
+function bindingReturn(type: WrenType | undefined): TypeRef | undefined {
+  if (!type) return undefined;
+  switch (type.type) {
+    case "string":
+    case "path":
+    case "color":
+    case "enum":
+      return { className: "String" };
+    case "int":
+    case "num":
+      return { className: "Num" };
+    case "bool":
+      return { className: "Bool" };
+    case "list":
+      return { className: "List" };
+    case "record":
+      return { className: "Map" };
+    case "handle":
+    case "value":
+      return type.cls ? { className: type.cls.name } : undefined;
+    case "fn":
+      return { className: "Fn" };
+    default:
+      return undefined;
+  }
+}
+
+function methodDesc(desc: AnyDesc, name: string): MethodDesc | undefined {
+  if (desc.kind === "service" || desc.kind === "class") return desc.methods[name];
+  if (desc.kind === "value") return desc.statics[name];
+  return undefined;
+}
+
+function bindingPropType(desc: AnyDesc, name: string): WrenType | undefined {
+  if (desc.kind === "class") return desc.props[name]?.type;
+  if (desc.kind === "value") return desc.fields[name];
+  return undefined;
+}
+
+/** A descriptor-generated class (VFS, Timer): members with their typed
+ *  signatures, descriptions and return classes. */
+export function bindingLangClass(
+  desc: Exclude<AnyDesc, { kind: "topic" }>,
+  doc: ClassDoc | null,
+): LangClass {
+  const members = bindingSignatures(desc).map((s): LangMember => {
+    const name = memberName(s.display);
+    const returns =
+      s.kind === "method"
+        ? bindingReturn(methodDesc(desc, name)?.returns)
+        : s.kind === "getter"
+          ? bindingReturn(bindingPropType(desc, name))
+          : undefined;
+    const description = s.description || docSummary(doc?.members.get(s.signature)?.body);
+    return {
+      name,
+      kind: s.kind,
+      isStatic: s.isStatic,
+      display: s.display,
+      typed: s.typed,
+      ...(description ? { description } : {}),
+      ...(returns ? { returns } : {}),
+      definition: { kind: "declaration", className: desc.name, member: name, isStatic: s.isStatic },
+    };
+  });
+  const superclass = desc.kind !== "service" && desc.extends ? desc.extends.name : "Object";
+  return {
+    name: desc.name,
+    origin: "desktop",
+    superclass,
+    description: desc.description,
+    members,
+    help: { wrenClass: desc.name },
+    definition: { kind: "declaration", className: desc.name },
+    library: "Desktop library",
+  };
+}
+
+/** Every scriptable app's class, from the registry dictionary. */
+export function appLangClasses(apps: Record<string, LibraryApp>): LangClass[] {
+  return listDictionaries(apps)
+    .filter((d) => apps[d.appId]?.verbs && d.className)
+    .map((d): LangClass => {
+      const className = d.className!;
+      const members = Object.entries(d.verbs).map(([verb, decl]): LangMember => {
+        const params = Object.keys(decl.args);
+        return {
+          name: verb,
+          kind: "method",
+          isStatic: true,
+          display: `${verb}(${params.join(", ")})`,
+          ...(decl.description ? { description: decl.description } : {}),
+          definition: {
+            kind: "declaration",
+            className,
+            member: verb,
+            isStatic: true,
+          },
+        };
+      });
+      return {
+        name: className,
+        origin: "app",
+        superclass: "Object",
+        description: `The ${d.label} app's scripting class: ${className}.<verb>(…) is App.tell("${d.appId}", "<verb>", […]).`,
+        members,
+        help: { wrenClass: className },
+        definition: { kind: "declaration", className },
+        library: `${d.label} app`,
+      };
+    });
+}
+
+/** The library from its sources. Pure. */
+export function buildWrenLibrary(src: LibrarySources): WrenLibrary {
+  const classes = new Map<string, LangClass>();
+  const doc = (name: string) => {
+    const md = src.docs.get(name);
+    return md ? parseClassDoc(md) : null;
+  };
+  for (const [name, cls] of coreClasses(src.core))
+    classes.set(name, fromWrenClass(cls, "core", doc(name), "Wren core library"));
+  const desktop = new Set(DESKTOP_CLASSES.map((c) => c.name));
+  for (const source of src.stdlib)
+    for (const cls of parseWrenClasses(source))
+      if (desktop.has(cls.name))
+        classes.set(cls.name, fromWrenClass(cls, "desktop", doc(cls.name), "Desktop library"));
+  for (const service of STDLIB_SERVICES)
+    classes.set(service.name, bindingLangClass(service, doc(service.name)));
+  for (const app of appLangClasses(src.apps ?? {}))
+    if (!classes.has(app.name)) classes.set(app.name, app);
+  return { classes };
+}
+
+/** Every file `loadWrenLibrary` reads, relative to the site root. */
+export function librarySourcePaths(): {
+  core: { c: string; wren: string; optional: string[] };
+  stdlib: string[];
+  docs: Map<string, string>;
+} {
+  const docs = new Map<string, string>();
+  for (const name of [...CORE_CLASSES, ...OPTIONAL_CLASSES])
+    docs.set(name, classDocPath("core", name));
+  for (const { name } of DESKTOP_CLASSES) docs.set(name, classDocPath("desktop", name));
+  return {
+    core: {
+      c: "vendor/wren-docs/src/wren_core.c",
+      wren: "vendor/wren-docs/src/wren_core.wren",
+      optional: [
+        "vendor/wren-docs/src/wren_opt_random.wren",
+        "vendor/wren-docs/src/wren_opt_meta.wren",
+      ],
+    },
+    stdlib: STDLIB_FILES.map((f) => `js/wren/stdlib/${f}`),
+    docs,
+  };
+}
+
+/** Fetch and build the library. `fetchText(path)` reads a site-relative
+ *  path; a missing doc page only costs that class its descriptions. */
+export async function loadWrenLibrary(
+  fetchText: (path: string) => Promise<string>,
+  apps: Record<string, LibraryApp> = {},
+): Promise<WrenLibrary> {
+  const paths = librarySourcePaths();
+  const [c, wren, optional, stdlib, docs] = await Promise.all([
+    fetchText(paths.core.c),
+    fetchText(paths.core.wren),
+    Promise.all(paths.core.optional.map(fetchText)),
+    Promise.all(paths.stdlib.map(fetchText)),
+    Promise.all(
+      [...paths.docs].map(async ([name, path]) => {
+        try {
+          return [name, await fetchText(path)] as const;
+        } catch {
+          return null;
+        }
+      }),
+    ),
+  ]);
+  return buildWrenLibrary({
+    core: { c, wren, optional },
+    stdlib,
+    docs: new Map(docs.filter((d): d is readonly [string, string] => d !== null)),
+    apps,
+  });
+}

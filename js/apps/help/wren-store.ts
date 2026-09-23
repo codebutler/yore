@@ -7,7 +7,7 @@
 // from the registry's scripting dictionary, and an app's object model from
 // its manifest's lazy `objectModel` thunk (Wrench). Descriptions and the
 // language guide are authored markdown under docs/wren/ (see SOURCE.md
-// there); wren-ref.ts joins the two.
+// there); js/wren/reference.ts joins the two.
 
 import { listDictionaries } from "../../scripting/dictionary.ts";
 import { STDLIB_FILES } from "../../wren/stdlib-files.ts";
@@ -25,7 +25,7 @@ import {
   parseClassDoc,
   parseWrenClasses,
   type WrenClass,
-} from "./wren-ref.ts";
+} from "../../wren/reference.ts";
 
 /** The language guide, in reading order. `keywords` feed the Index, so a
  *  reader who types "interpolation" lands on Strings. */

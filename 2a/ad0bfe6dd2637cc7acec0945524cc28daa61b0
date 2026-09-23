@@ -1,0 +1,33 @@
+js/apps/wrench/controls/picturebox.ts
+  s_8b899638b3d1d9::t_d30a3d633b980f 6-11,32-34,103-120,151-154,176
+js/apps/wrench/samples/tic-tac-toe.wrench
+  s_8b899638b3d1d9::t_032a931b6bfe7f 1-448
+js/apps/wrench/sample-catalog.ts
+  s_8b899638b3d1d9::t_4efd392d77e599 61-74
+scripts/e2e/wrench-samples-smoke.mjs
+  s_8b899638b3d1d9::t_63cf54f737b900 290-328
+js/apps/wrench/samples.test.ts
+  s_8b899638b3d1d9::t_4efd392d77e599 36,42,247-252,255-296
+  s_8b899638b3d1d9::t_62832f6dda64ac 253-254
+js/apps/wrench/samples/analog-clock.wrench
+  s_8b899638b3d1d9::t_032a931b6bfe7f 1-11,13-97,99-102
+  s_8b899638b3d1d9::t_de0367fd7616b0 12,98
+js/apps/wrench/test-run.ts
+  s_8b899638b3d1d9::t_4085b640013e77 136-139
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "2aad0bfe6dd2637cc7acec0945524cc28daa61b0",
+  "prompts": {},
+  "sessions": {
+    "s_8b899638b3d1d9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8a47b76d-cd00-4907-bfa0-60ffcb555ea1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

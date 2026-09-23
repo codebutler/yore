@@ -137,7 +137,7 @@ unset GIT_INDEX_FILE
 That leaves the real index untouched, and a colleague's staged work stays
 exactly where it was.
 
-The second loss came a day later and was subtler. The sample projects are
+The second loss came later the same day and was subtler. The sample projects are
 JSON with each form's code in a string. To rewrite eleven samples to the new
 API, a small script exported every form's code to `$TMPDIR/code/*.wren`
 (`samples.py out`), I edited those files, and a second run imported them back

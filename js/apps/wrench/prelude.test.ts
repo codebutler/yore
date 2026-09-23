@@ -244,13 +244,16 @@ describe("F5: arguments, raise-on-set, library classes (real VM)", () => {
           const [id, key] = JSON.parse(json) as [string, string];
           return JSON.stringify(store[`${id}/${key}`] ?? null);
         },
-        // The host answers a Text assignment with the Change handler to raise.
+        // The host answers a Text assignment with the route to raise:
+        // [form, kind, handler, sender].
         "wrench.set": (json) => {
           const [id, key, value] = JSON.parse(json) as [string, string, unknown];
           const changed = store[`${id}/${key}`] !== value;
           store[`${id}/${key}`] = value;
           return JSON.stringify(
-            id === "c_txt" && key === "text" && changed ? "Text1_Change" : null,
+            id === "c_txt" && key === "text" && changed
+              ? ["f_1", "method", "Text1_Change", null, null]
+              : null,
           );
         },
       },

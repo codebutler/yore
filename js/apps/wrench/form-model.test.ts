@@ -752,8 +752,14 @@ describe("shared handlers", () => {
 
   test("controls of different types share one handler; the default is <Name>_<Event>", () => {
     const doc = setHandler(three(), ["b1", "l1", "t1"], "Click", "digitClick");
-    expect(handlerOf(controlById(doc, "b1")!, "Click")).toEqual({ method: "digitClick", shared: true });
-    expect(handlerOf(controlById(doc, "l1")!, "Click")).toEqual({ method: "digitClick", shared: true });
+    expect(handlerOf(controlById(doc, "b1")!, "Click")).toEqual({
+      method: "digitClick",
+      shared: true,
+    });
+    expect(handlerOf(controlById(doc, "l1")!, "Click")).toEqual({
+      method: "digitClick",
+      shared: true,
+    });
     // A Timer has no Click: left alone.
     expect(controlById(doc, "t1")!.handlers).toBeUndefined();
     expect(handlerOf(controlById(doc, "b1")!, "GotFocus")).toEqual({

@@ -12,8 +12,13 @@
 //
 //   class WrenchHost_          the host bridge (wrench.get/set/call/form/…)
 //   class WrenchForms_         every form instance by id, and which are loaded
-//   class Control              base of every control object (name, toString)
-//   class Label is Control …   one class per control type, plain type names
+//   class Control              base of every control object: name, group,
+//                              on<Event>(handler), remove()
+//   class Label is Control …   one class per control type, plain type names;
+//                              `Label.new()` makes one at run time, and
+//                              `Me.add(label)` puts it on the form
+//   class WrenchControls_      every control object by id (a shared
+//                              handler's sender, Me.group's list)
 //   class Form                 base of the user's `class Form1 is Form`, with
 //                              VB6's lifecycle: show([modal]) / hide / load /
 //                              close run Form_Load and Form_Unload in place
@@ -37,6 +42,12 @@
 // `raise_`, the one Wren-side dispatcher: every event, a property assignment
 // VB6 raises an event for (Text1.text → Text1_Change), Form_Load inside
 // show(), and each event a modal form's loop pulls in.
+//
+// Shared handlers (F11): an event goes to the control's default handler
+// (`Button1_Click()`, the event's own arguments), to a method the designer
+// or code handed it to (`digitClick(sender)` — the SENDER first, then the
+// event's arguments), or to a closure code gave it (`b.onClick {|sender| … }`,
+// the same arguments). The host decides which; the prelude only calls it.
 //
 // Modal forms: show(true) runs a message loop INSIDE the calling handler, as
 // VB6's does. Each turn is a host call (wrench.modalWait) that parks — like
@@ -144,8 +155,12 @@ function typeClass(type: string): string {
   return [
     `class ${kind.label} is Control {`,
     `  construct new_(id, name, fid) { super(id, name, fid) }`,
+    // A control made at run time: on no form until something adds it.
+    `  construct new() { init_(Host.callJSON("wrench.create", ${wrenString(type)}), null, null) }`,
     ...accessors(runtimeProps(kind.props), "id_"),
     ...methodLines(controlMethods(type), "id_"),
+    ...kind.events.map((e) => `  on${e.name}(handler) { on_(${wrenString(e.name)}, handler) }`),
+    ...(kind.container ? ["  add(control) { WrenchHost_.place_(control, fid_, id_) }"] : []),
     `}`,
   ].join("\n");
 }
@@ -260,7 +275,7 @@ const HOST_SOURCE = `class WrenchHost_ {
   static set(fid, id, key, value) {
     WrenchForms_.ensure_(fid)
     var raise = Host.callJSON("wrench.set", [id, key, value])
-    if (raise != null) raiseIn_(WrenchForms_.byId_(fid), raise, [])
+    if (raise != null) run_(raise[0], raise[1], raise[2], raise[3], raise[4], [])
     return value
   }
   static call(fid, id, name, args) {
@@ -278,8 +293,25 @@ const HOST_SOURCE = `class WrenchHost_ {
     return result
   }
   static dispatch_(fid, method, args) { raiseIn_(WrenchForms_.byId_(fid), method, args) }
+  // One event, however the control's event is handled: "method" (a
+  // default handler: the event's own arguments), "shared" (a method the
+  // event was handed to) or "listener" (a closure given with on<Event>) —
+  // those two get ONE argument, an Event carrying the sender. name is the
+  // method (unused for a listener).
+  static run_(fid, kind, name, id, event, args) {
+    if (kind == "method") return dispatch_(fid, name, args)
+    var sender = WrenchControls_.byId_(id)
+    var e = Event.new_(sender, event, args)
+    if (kind == "shared") return dispatch_(fid, name, [e])
+    var fn = sender.listener_(event)
+    if (fn == null) return
+    var outer = Me
+    Me = WrenchForms_.byId_(fid)
+    fn.call(e)
+    Me = outer
+  }
   // A modal form's message loop: runs every event the host hands it, until
-  // the form is hidden or unloaded. [fid, null, _] is a click on a window's
+  // the form is hidden or unloaded. [fid, null, …] is a click on a window's
   // close button: that form unloads.
   static loop_(form) {
     while (true) {
@@ -288,9 +320,16 @@ const HOST_SOURCE = `class WrenchHost_ {
       if (event[1] == null) {
         WrenchForms_.byId_(event[0]).close()
       } else {
-        dispatch_(event[0], event[1], event[2])
+        run_(event[0], event[1], event[2], event[3], event[4], event[5])
       }
     }
+  }
+  // Put a control on a form (or in its container), from Me.add / Group1.add.
+  static place_(control, fid, parent) {
+    WrenchForms_.ensure_(fid)
+    Host.callJSON("wrench.place", [control.id_, fid, parent])
+    control.bindForm_(fid)
+    return control
   }
 }
 class WrenchForms_ {
@@ -310,21 +349,106 @@ class WrenchForms_ {
     }
   }
   static ensure_(fid) {
-    if (!loaded_(fid)) byId_(fid).load()
+    // A control made with new() and not yet added belongs to no form.
+    if (fid != null && !loaded_(fid)) byId_(fid).load()
   }
+}
+class WrenchControls_ {
+  static add_(id, control) {
+    if (__byId == null) __byId = {}
+    __byId[id] = control
+  }
+  static byId_(id) { __byId[id] }
+  static list_(ids) { ids.map {|id| __byId[id] }.where {|c| c != null }.toList }
 }`;
 
 const CONTROL_SOURCE = `class Control {
-  construct new_(id, name, fid) {
+  construct new_(id, name, fid) { init_(id, name, fid) }
+  // Shared by both constructors (Wren cannot call another constructor).
+  init_(id, name, fid) {
     _id = id
     _name = name
     _fid = fid
+    WrenchControls_.add_(id, this)
   }
   id_ { _id }
   fid_ { _fid }
+  bindForm_(fid) { _fid = fid }
+  // A control made at run time has no name (code holds it in a variable).
   name { _name }
-  toString { _name }
+  toString { _name == null ? type.name : _name }
+  listener_(event) { _listeners == null ? null : _listeners[event] }
+  // on<Event>(handler): a function (a block) gets (sender, …the event's
+  // arguments); a String names a method of the form, called the same way;
+  // null goes back to the handler the designer gave it.
+  on_(event, handler) {
+    if (_listeners == null) _listeners = {}
+    if (handler is Fn) {
+      _listeners[event] = handler
+      Host.callJSON("wrench.listen", [_id, event, true])
+    } else if (handler is String || handler == null) {
+      _listeners.remove(event)
+      Host.callJSON("wrench.listen", [_id, event, handler])
+    } else {
+      Fiber.abort("on%(event) takes a function or a method name.")
+    }
+    return handler
+  }
+  // Take the control off its form. It keeps its properties and handlers,
+  // and can be added again.
+  remove() {
+    Host.callJSON("wrench.place", [_id, null, null])
+    _fid = null
+  }
 }`;
+
+/** Each event's argument names, for Event to read them by name. */
+function eventParams(): Map<string, readonly string[]> {
+  const out = new Map<string, readonly string[]>();
+  for (const e of [...FORM_EVENTS, ...CONTROL_TYPES.flatMap((t) => t.events)])
+    if (e.params.length && !out.has(e.name)) out.set(e.name, e.params);
+  return out;
+}
+
+/** What a shared handler or an on<Event> closure receives: one Event.
+ *  `sender` and `type` always; mouse events add x, y and button; key
+ *  events add key, keyCode; both add shift, ctrl and alt as booleans (read
+ *  from the event's Modifiers bits). Anything an event lacks is null. */
+function eventClassSource(): string {
+  const params = [...eventParams()]
+    .map(([name, list]) => `${wrenString(name)}: [${list.map(wrenString).join(", ")}]`)
+    .join(", ");
+  return `class Event {
+  construct new_(sender, type, args) {
+    _sender = sender
+    _type = type
+    _values = {}
+    var names = Event.params_(type)
+    for (i in 0...names.count) _values[names[i]] = i < args.count ? args[i] : null
+    // KeyDown and KeyUp carry the key's name after their own arguments.
+    if (names.count < args.count && !_values.containsKey("key")) _values["key"] = args[names.count]
+  }
+  static params_(type) {
+    var all = {${params}}
+    return all.containsKey(type) ? all[type] : []
+  }
+  sender { _sender }
+  type { _type }
+  x { _values["x"] }
+  y { _values["y"] }
+  button { _values["button"] }
+  key { _values["key"] }
+  keyCode { _values["keyCode"] }
+  shift { bit_(1) }
+  ctrl { bit_(2) }
+  alt { bit_(4) }
+  bit_(n) {
+    var bits = _values["shift"]
+    return bits is Num && (bits / n).floor % 2 == 1
+  }
+  toString { "%(_type) from %(_sender)" }
+}`;
+}
 
 /** The form base: its properties over the bridge, and VB6's lifecycle in
  *  Wren so Form_Load / Form_Unload run in place, inside show() and close(). */
@@ -362,6 +486,16 @@ function formSource(): string {
     "    load()",
     '    WrenchHost_.form_(_fid, "hide")',
     "  }",
+    // Run-time controls: add one (made with new()), list a Group, list all.
+    "  add(control) { WrenchHost_.place_(control, _fid, null) }",
+    "  group(name) {",
+    "    load()",
+    '    return WrenchControls_.list_(Host.callJSON("wrench.group", [_fid, name]))',
+    "  }",
+    "  controls {",
+    "    load()",
+    '    return WrenchControls_.list_(Host.callJSON("wrench.group", [_fid, null]))',
+    "  }",
     "  close() {",
     "    if (!WrenchForms_.loaded_(_fid)) return",
     '    WrenchHost_.raiseIn_(this, "Form_Unload", [])',
@@ -380,7 +514,15 @@ function formSource(): string {
 }
 
 /** Form methods the prelude writes by hand (formSource). */
-const FORM_LIFECYCLE: readonly string[] = ["show", "hide", "load", "close"];
+const FORM_LIFECYCLE: readonly string[] = [
+  "show",
+  "hide",
+  "load",
+  "close",
+  "add",
+  "group",
+  "controls",
+];
 
 /** `Forms.<Name>` — each form of the project, by its class name. */
 function formsClass(forms: readonly PreludeForm[]): string {
@@ -403,6 +545,7 @@ export function preludeSource(
     "var Me = null",
     HOST_SOURCE,
     CONTROL_SOURCE,
+    eventClassSource(),
     ...types.map(typeClass),
     formSource(),
     formsClass(forms),
@@ -495,6 +638,46 @@ export function dispatchSource(
   args: readonly unknown[] = [],
 ): string {
   return `WrenchHost_.dispatch_(${wrenString(formId)}, ${wrenString(method)}, [${args.map(wrenLiteral).join(", ")}])`;
+}
+
+/** How one control's event is handled at run time (runtime.ts decides). */
+export type EventRoute =
+  /** A default handler (`Button1_Click`): the event's own arguments. */
+  | { readonly kind: "method"; readonly method: string }
+  /** A method the event was handed to: one Event (`e.sender`, `e.x` …). */
+  | {
+      readonly kind: "shared";
+      readonly method: string;
+      readonly sender: string;
+      readonly event: string;
+    }
+  /** A closure code gave with on<Event>: one Event, the same. */
+  | { readonly kind: "listener"; readonly event: string; readonly sender: string };
+
+/** The route as the prelude's `run_` takes it: [kind, method, sender id,
+ *  event name]. */
+export function routeTuple(
+  route: EventRoute,
+): [kind: string, name: string, sender: string | null, event: string | null] {
+  switch (route.kind) {
+    case "method":
+      return ["method", route.method, null, null];
+    case "shared":
+      return ["shared", route.method, route.sender, route.event];
+    case "listener":
+      return ["listener", "", route.sender, route.event];
+  }
+}
+
+/** One event through its route, on its own form. */
+export function eventSource(
+  formId: string,
+  route: EventRoute,
+  args: readonly unknown[] = [],
+): string {
+  if (route.kind === "method") return dispatchSource(formId, route.method, args);
+  const [kind, name, sender, event] = routeTuple(route);
+  return `WrenchHost_.run_(${wrenString(formId)}, ${wrenString(kind)}, ${wrenString(name)}, ${wrenString(sender!)}, ${wrenString(event!)}, [${args.map(wrenLiteral).join(", ")}])`;
 }
 
 /** A click on a form window's close button while the program is idle:

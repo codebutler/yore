@@ -7,15 +7,16 @@
 
 import { createTestVM, type TestVM } from "../../wren/test-vm.ts";
 import { CONTROL_TYPES, controlType, type PropValue } from "./controls/registry.ts";
-import { findClass, handlerName, handlersFor, outline } from "./code-model.ts";
+import { findClass, handlerName, outline } from "./code-model.ts";
 import {
   bootSource,
-  dispatchSource,
-  eventObjects,
+  eventSource,
   preludeSource,
+  routeTuple,
   runtimeProps,
   startSource,
   type BootForm,
+  type EventRoute,
 } from "./prelude.ts";
 import { coerceRuntimeValue, listCall, nowPart } from "./run-bridge.ts";
 import { STARTUP_MAIN, projectSource, type ProjectDoc } from "./project-model.ts";
@@ -42,7 +43,14 @@ export interface TestRunOptions {
   readonly files?: Map<string, string>;
 }
 
-type ModalEvent = [formId: string, method: string | null, args: unknown[]];
+type ModalEvent = [
+  formId: string,
+  kind: string | null,
+  name: string | null,
+  sender: string | null,
+  event: string | null,
+  args: unknown[],
+];
 
 export interface TestRun {
   readonly vm: TestVM;
@@ -56,8 +64,13 @@ export interface TestRun {
   readonly drawings: ReadonlyMap<string, Drawing>;
   /** Run one event (on the form a control belongs to, or `Form` of a form
    *  named `form` — the first form when none is named) the way runtime.ts
-   *  does. The startup form's Form_Load has already run. */
+   *  does: its closure, its shared handler (sender first) or its default
+   *  one. `object` is a control's name, or the id of one code made. The
+   *  startup form's Form_Load has already run. */
   fire(object: string, event: string, args?: unknown[], form?: string): Promise<number>;
+  /** The ids of a form's controls in Tab order — its Group `group`, or all
+   *  of them (`Me.group` / `Me.controls`), those code made included. */
+  controls(form: string, group?: string): string[];
   /** Queue an event for the modal loop that is (or will be) waiting. */
   modal(object: string, event: string, args?: unknown[], form?: string): void;
   /** Queue a click on a form window's close button for the modal loop. */
@@ -65,7 +78,7 @@ export interface TestRun {
   /** Queue something the user does while a modal form waits (typing into
    *  it): it runs when the loop next asks for an event. */
   modalDo(action: () => void): void;
-  /** A control's current value. */
+  /** A control's current value (by name, or by id for one code made). */
   get(name: string, key: string): PropValue;
   /** What the user typing / picking writes back. */
   type(name: string, key: string, value: PropValue): void;
@@ -86,12 +99,42 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   const byName = new Map<string, ControlSpec>();
   for (const f of p.forms) for (const c of f.doc.controls) byName.set(c.name, c);
   const forms = new Map(p.forms.map((f) => [f.id, f]));
+  // Every instance method of each form's class (runtime.ts's handlerTable).
   const handlers = new Map(
-    p.forms.map((f) => [
-      f.id,
-      handlersFor(outline(f.doc.code), f.doc.form.name, eventObjects(f.doc.controls)),
-    ]),
+    p.forms.map((f) => {
+      const table = new Map<string, number>();
+      for (const m of findClass(outline(f.doc.code), f.doc.form.name)?.members ?? [])
+        if (m.kind === "method" && !table.has(m.name)) table.set(m.name, m.params.length);
+      return [f.id, table] as const;
+    }),
   );
+  /** Live geometry (code moves controls). */
+  const rects = new Map<string, { left: number; top: number; width: number; height: number }>();
+  for (const f of p.forms)
+    for (const c of f.doc.controls)
+      rects.set(c.id, { left: c.x, top: c.y, width: c.width, height: c.height });
+  /** What code set with on<Event>: a closure (true) or a method name. */
+  const routes = new Map<string, Map<string, string | true>>();
+  /** Controls code made with new(), and the form each is on (null: none). */
+  const made = new Map<string, { control: ControlSpec; formId: string | null }>();
+  let madeSerial = 0;
+  function routeOf(formId: string, controlId: string | null, event: string): EventRoute | null {
+    const table = handlers.get(formId)!;
+    const spec = controlId === null ? null : (owner.get(controlId) ?? made.get(controlId))!.control;
+    if (spec) {
+      const set = routes.get(spec.id)?.get(event) ?? spec.handlers?.[event];
+      if (set === true) return { kind: "listener", event, sender: spec.id };
+      if (typeof set === "string")
+        return table.has(set) ? { kind: "shared", method: set, sender: spec.id, event } : null;
+      if (!spec.name) return null;
+    }
+    const method = handlerName(spec ? spec.name : "Form", event);
+    return table.has(method) ? { kind: "method", method } : null;
+  }
+  const idOf = (nameOrId: string) => byName.get(nameOrId)?.id ?? nameOrId;
+  function formOfControl(id: string): string | null {
+    return owner.get(id)?.formId ?? made.get(id)?.formId ?? null;
+  }
   const loaded = new Set<string>();
   const visible = new Set<string>();
   const captions = new Map(p.forms.map((f) => [f.id, f.doc.form.caption]));
@@ -139,10 +182,10 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
               : key === "width" || key === "height"
                 ? form.doc.form[key]
                 : null;
-        // Geometry lives on the spec, as the runtime's live rect does.
-        const spec = owner.get(id)?.control;
-        if (spec && (key === "left" || key === "top" || key === "width" || key === "height"))
-          return { left: spec.x, top: spec.y, width: spec.width, height: spec.height }[key];
+        // Geometry lives apart from the props, as the runtime's live rect does.
+        const rect = rects.get(id);
+        if (rect && (key === "left" || key === "top" || key === "width" || key === "height"))
+          return rect[key];
         return values.get(id)?.[key] ?? null;
       }),
       "wrench.set": json((id: string, key: string, raw: unknown) => {
@@ -150,21 +193,73 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
           if (key === "caption") captions.set(id, String(raw));
           return null;
         }
-        const { formId, control } = owner.get(id)!;
+        const { control } = owner.get(id) ?? made.get(id)!;
+        const formId = formOfControl(id);
         const kind = controlType(control.type);
         const prop = runtimeProps(kind.props).find((q) => q.key === key)!;
         const value = coerceRuntimeValue(control.name, prop, raw);
+        if (key === "left" || key === "top" || key === "width" || key === "height") {
+          rects.get(id)![key] = Number(value);
+          return null;
+        }
         const before = values.get(id)![key];
         values.get(id)![key] = value;
         if (before === value) return null;
         const rule = kind.firesOnSet?.find((r) => r.prop === key);
         if (!rule || (rule.when !== undefined && rule.when !== value)) return null;
-        const method = handlerName(control.name, rule.event);
-        return handlers.get(formId)!.has(method) ? method : null;
+        if (formId === null) return null;
+        const route = routeOf(formId, id, rule.event);
+        // Only a default handler hears an assignment (runtime.ts's rule).
+        return route?.kind === "method" ? [formId, ...routeTuple(route)] : null;
       }),
+      // runtime.ts's create / placeControl / listen / groupOf, over the maps.
+      "wrench.create": json((type: string) => {
+        const kind = controlType(type);
+        const id = `rt_${++madeSerial}`;
+        const control: ControlSpec = {
+          id,
+          type,
+          name: "",
+          x: 0,
+          y: 0,
+          width: kind.defaultSize.width,
+          height: kind.defaultSize.height,
+          tabIndex: 100000 + madeSerial,
+          props: kind.defaultProps(""),
+        };
+        made.set(id, { control, formId: null });
+        values.set(id, { ...control.props });
+        rects.set(id, { left: 0, top: 0, width: control.width, height: control.height });
+        return id;
+      }),
+      "wrench.place": json((id: string, formId: string | null) => {
+        const entry = made.get(id);
+        if (entry) entry.formId = formId;
+        else if (formId === null) owner.delete(id);
+        return null;
+      }),
+      "wrench.listen": json((id: string, event: string, handler: unknown) => {
+        let slots = routes.get(id);
+        if (!slots) routes.set(id, (slots = new Map()));
+        if (handler === null) slots.delete(event);
+        else slots.set(event, handler === true ? true : String(handler));
+        return null;
+      }),
+      "wrench.group": json((formId: string, name: string | null) => controlsOn(formId, name)),
       "wrench.call": json((id: string, name: string, args: unknown[]) => {
-        // Focus and geometry are the run window's business; nothing to model.
-        if (["setFocus", "move", "zOrder", "refresh"].includes(name)) return null;
+        // Focus and stacking are the run window's business; nothing to model.
+        if (["setFocus", "zOrder", "refresh"].includes(name)) return null;
+        if (name === "move") {
+          const rect = rects.get(id)!;
+          const [left, top, width, height] = (args ?? []).map(Number);
+          Object.assign(rect, {
+            left: left ?? rect.left,
+            top: top ?? rect.top,
+            width: width ?? rect.width,
+            height: height ?? rect.height,
+          });
+          return null;
+        }
         if (forms.has(id)) {
           calls.push([id, name, args ?? []]);
           return null;
@@ -214,6 +309,8 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
           case "unload":
             loaded.delete(id);
             visible.delete(id);
+            // Controls code added go with the form.
+            for (const entry of made.values()) if (entry.formId === id) entry.formId = null;
             return null;
           case "visible":
             return visible.has(id);
@@ -267,6 +364,21 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     },
   });
 
+  function controlsOn(formId: string, group: string | null): string[] {
+    const ids = [
+      ...[...owner]
+        .filter(([, o]) => o.formId === formId)
+        .map(([id, o]) => [id, o.control] as const),
+      ...[...made]
+        .filter(([, m]) => m.formId === formId)
+        .map(([id, m]) => [id, m.control] as const),
+    ];
+    return ids
+      .filter(([id]) => group === null || values.get(id)?.group === group)
+      .sort((a, b) => a[1].tabIndex - b[1].tabIndex)
+      .map(([id]) => id);
+  }
+
   const compiled = await vm.interpret(projectSource(p).source);
   if (compiled !== 0) throw new Error(`project did not compile: ${JSON.stringify(vm.errors())}`);
   const boot: BootForm[] = p.forms.map((f) => {
@@ -277,10 +389,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       userConstructor: !!cls?.members.some(
         (m) => m.kind === "constructor" && m.name === "new" && !m.params.length,
       ),
-      handlers: [...handlers.get(f.id)!.values()].map((h) => ({
-        method: h.member.name,
-        arity: h.member.params.length,
-      })),
+      handlers: [...handlers.get(f.id)!].map(([method, arity]) => ({ method, arity })),
     };
   });
   if ((await vm.interpret(bootSource(boot), { library: true })) !== 0)
@@ -297,7 +406,8 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       ? formOf(form)
       : object === "Form"
         ? p.forms[0]!.id
-        : owner.get(byName.get(object)!.id)!.formId;
+        : formOfControl(idOf(object))!;
+  const senderOf = (object: string) => (object === "Form" ? null : idOf(object));
   return {
     vm,
     messages,
@@ -306,22 +416,31 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     drawings,
     async fire(object, event, args = [], form) {
       const formId = target(object, form);
-      const method = handlerName(object, event);
-      if (!handlers.get(formId)!.has(method)) return 0;
-      return vm.interpret(dispatchSource(formId, method, args), { library: true });
+      const route = routeOf(formId, senderOf(object), event);
+      if (!route) return 0;
+      return vm.interpret(eventSource(formId, route, args), { library: true });
     },
+    controls: (form, group) => controlsOn(formOf(form), group ?? null),
     modal(object, event, args = [], form) {
-      pending.push([target(object, form), handlerName(object, event), args]);
+      const formId = target(object, form);
+      const route = routeOf(formId, senderOf(object), event);
+      if (route) pending.push([formId, ...routeTuple(route), args]);
     },
     modalClose(form) {
-      pending.push([formOf(form), null, []]);
+      pending.push([formOf(form), null, null, null, null, []]);
     },
     modalDo(action) {
       pending.push(action);
     },
-    get: (name, key) => values.get(byName.get(name)!.id)![key] ?? null,
+    get(name, key) {
+      const id = idOf(name);
+      const rect = rects.get(id);
+      if (rect && (key === "left" || key === "top" || key === "width" || key === "height"))
+        return rect[key];
+      return values.get(id)![key] ?? null;
+    },
     type(name, key, value) {
-      values.get(byName.get(name)!.id)![key] = value;
+      values.get(idOf(name))![key] = value;
     },
     shown: () => p.forms.filter((f) => visible.has(f.id)).map((f) => f.doc.form.name),
     loaded: () => p.forms.filter((f) => loaded.has(f.id)).map((f) => f.doc.form.name),

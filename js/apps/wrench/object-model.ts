@@ -149,6 +149,24 @@ export const FORM_METHODS: readonly MethodSpec[] = [
       "Unloads the form: Form_Unload runs, then its window closes. When no form is left loaded the program ends.",
   },
   {
+    name: "add",
+    params: ["control"],
+    description:
+      "Puts a control made at run time (Button.new()) on the form, at its Left/Top. A GroupBox, PictureBox, Row or Column has add(control) too.",
+  },
+  {
+    name: "group",
+    params: ["name"],
+    description:
+      'Every control on the form whose Group is name, in Tab order, as a List: for (key in Me.group("digits")) …',
+  },
+  {
+    name: "controls",
+    params: [],
+    getter: true,
+    description: "Every control on the form, in Tab order (run-time ones included), as a List.",
+  },
+  {
     name: "printForm",
     params: [],
     description:
@@ -336,6 +354,85 @@ export const LIBRARY_CLASSES: readonly ModelClass[] = [
         description: "The same, with the field starting on `default`.",
       },
     ]),
+  },
+  {
+    name: "Event",
+    group: "library",
+    description:
+      "What a shared handler or an on<Event> closure receives: digitClick(e) { display.text = display.text + e.sender.caption }. Default handlers (Button1_Click) keep their own arguments.",
+    members: [
+      {
+        name: "sender",
+        kind: "property",
+        signature: "sender",
+        readOnly: true,
+        description: "The control the event happened to.",
+      },
+      {
+        name: "type",
+        kind: "property",
+        signature: "type",
+        readOnly: true,
+        description: 'The event\'s name: "Click", "KeyDown", "MouseMove" …',
+      },
+      {
+        name: "x",
+        kind: "property",
+        signature: "x",
+        readOnly: true,
+        description: "Mouse events: pixels from the control's left edge (null otherwise).",
+      },
+      {
+        name: "y",
+        kind: "property",
+        signature: "y",
+        readOnly: true,
+        description: "Mouse events: pixels from the control's top edge (null otherwise).",
+      },
+      {
+        name: "button",
+        kind: "property",
+        signature: "button",
+        readOnly: true,
+        description: "Mouse events: Mouse.left, Mouse.right or Mouse.middle (null otherwise).",
+      },
+      {
+        name: "key",
+        kind: "property",
+        signature: "key",
+        readOnly: true,
+        description:
+          'Key events: the key\'s name ("Enter", "a", "ArrowUp"); KeyPress: the character it types.',
+      },
+      {
+        name: "keyCode",
+        kind: "property",
+        signature: "keyCode",
+        readOnly: true,
+        description: "KeyDown/KeyUp: the key's number (Keys.enter, Keys.a …).",
+      },
+      {
+        name: "shift",
+        kind: "property",
+        signature: "shift",
+        readOnly: true,
+        description: "Key and mouse events: whether Shift was held.",
+      },
+      {
+        name: "ctrl",
+        kind: "property",
+        signature: "ctrl",
+        readOnly: true,
+        description: "Key and mouse events: whether Ctrl was held.",
+      },
+      {
+        name: "alt",
+        kind: "property",
+        signature: "alt",
+        readOnly: true,
+        description: "Key and mouse events: whether Alt was held.",
+      },
+    ],
   },
   {
     name: "Program",
@@ -559,6 +656,8 @@ export const LIBRARY_CLASSES: readonly ModelClass[] = [
 /** Every class name the prelude declares (reserved for control names). */
 export const PRELUDE_CLASS_NAMES: readonly string[] = [
   "Control",
+  // Every control object by id (a shared handler's sender).
+  "WrenchControls_",
   "Form",
   // The project's forms by name (`Forms.Detail.show()`), and their registry.
   "Forms",
@@ -612,6 +711,46 @@ export function formClass(): ModelClass {
   };
 }
 
+/** What every control object has beyond its type's properties: run-time
+ *  construction, event handlers as values, and removal. */
+function runtimeMembers(type: string): ModelMember[] {
+  const kind = controlType(type);
+  return [
+    {
+      name: "new",
+      kind: "method",
+      signature: `${kind.label}.new()`,
+      isStatic: true,
+      description: `Makes a ${kind.label} at run time, with its default properties. Set them, give it handlers, then Me.add(it).`,
+    },
+    ...kind.events.map(
+      (e): ModelMember => ({
+        name: `on${e.name}`,
+        kind: "method",
+        signature: `on${e.name}(handler)`,
+        description: `Handles ${e.name}: a function gets one Event — b.on${e.name} {|e| … e.sender … } — and a String names a method of the form, called the same way. null goes back to the designer's handler. It hears the user only, never code setting a property.`,
+      }),
+    ),
+    ...(kind.container
+      ? [
+          {
+            name: "add",
+            kind: "method" as const,
+            signature: "add(control)",
+            description: "Puts a control made at run time inside this one, at its Left/Top.",
+          },
+        ]
+      : []),
+    {
+      name: "remove",
+      kind: "method",
+      signature: "remove()",
+      description:
+        "Takes the control off its form. It keeps its properties and handlers and can be added again.",
+    },
+  ];
+}
+
 export function controlClass(type: string, name?: string): ModelClass {
   const kind = controlType(type);
   const owner = name ?? kind.namePrefix + "1";
@@ -624,6 +763,7 @@ export function controlClass(type: string, name?: string): ModelClass {
     members: [
       ...runtimeProps(kind.props).map(propMember),
       ...controlMethods(type).map(methodMember),
+      ...runtimeMembers(type),
       ...kind.events.map((e) => eventMember(owner, e)),
     ],
   };

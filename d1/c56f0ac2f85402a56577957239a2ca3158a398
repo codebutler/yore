@@ -1,0 +1,265 @@
+js/apps/wrench/settings.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 7-12
+sdk/gui/widgets/tool-palette.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 20-29,31-35,38-39,41-47,95-106,116-117,119-121,137-149,173-177,193-202,211-216,226-234,246-260,309,324,328-365,445,447-449,452,455
+js/wrench-runtime/runtime.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-2000
+js/apps/wrench/clipboard.test.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 2-7
+docs/wren/index.md
+  s_8acef6727e4d0d::t_e364fedc24afee 13-16
+js/apps/wrench/help.md
+  s_8acef6727e4d0d::t_e364fedc24afee 257,628-651,730
+js/wrench-runtime/controls/flowboxes.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-128
+js/wrench-runtime/form-chrome.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-34
+js/apps/wrench/format.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 37,45
+js/wrench-runtime/form-model.test.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-740
+js/wrench-runtime/layout.test.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-82
+js/wrench-runtime/object-model.test.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-52
+js/wrench-runtime/controls/files-model.test.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-47
+js/scripting/droplet-manifest.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 2-6,16-19,22-35,52-55,66,73-154,158-189
+  s_8acef6727e4d0d::t_260d275b00726a 190
+js/wrench-runtime/controls/radio.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-88
+js/wrench-runtime/layout.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-171
+js/apps/wrench/project-properties-view.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 16-21
+js/apps/wrench/clipboard.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 10,20
+js/apps/wrench/project-store.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 25,43
+js/wrench-runtime/controls/combobox.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-61
+js/wrench-runtime/controls/shape-geom.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-139
+js/wrench-runtime/run-mode.test.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-14
+js/apps/wrench/code-nav.test.ts
+  s_8acef6727e4d0d::t_cdb3357ed638d9 2,4
+js/wrench-runtime/controls/dblclick.test.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-85
+js/wrench-runtime/controls/hslider.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-89
+js/wrench-runtime/print-view.test.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-36
+scripts/check-toolkit-purity.mjs
+  s_8acef6727e4d0d::t_e364fedc24afee 26-27
+js/wrench-runtime/made-app.test.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-120
+js/wrench-runtime/controls/drawing.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-288
+js/wrench-runtime/controls/shapes.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-177
+js/apps/wrench/collab-sync.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 35
+js/apps/wrench/props.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 19-24,43-49
+js/wrench-runtime/controls/groupbox.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-61
+js/wrench-runtime/project-model.test.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-253
+js/wrench-runtime/controls/registry.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-69
+.claude/rules/gui-apps.md
+  s_8acef6727e4d0d::t_e364fedc24afee 306-314
+js/wrench-runtime/controls/listbox.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-85
+js/wrench-runtime/print-model.test.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-90
+js/wrench-runtime/controls/mnemonic.test.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-22
+js/scripting/droplets.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-10,12,36-41,63-68,73,86,89,293-316,322-330,336,365-366,372,377,381,457-601
+js/apps/wrench/debug-model.test.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 12
+js/wrench-runtime/controls/shape-geom.test.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-37
+js/wrench-runtime/print-view.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-148
+js/apps/wrench/code-nav.ts
+  s_8acef6727e4d0d::t_cdb3357ed638d9 14
+  s_8acef6727e4d0d::t_543102d6b16300 8-13
+blog/2026-09-23-make-app.md
+  s_8acef6727e4d0d::t_e364fedc24afee 1-240
+scripts/check-sharedjs-dom.mjs
+  s_8acef6727e4d0d::t_e364fedc24afee 4-5,53-54
+scripts/check-app-platform-dom.mjs
+  s_8acef6727e4d0d::t_e364fedc24afee 30-31
+js/wrench-runtime/run-view.test.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-93
+scripts/bench-wren-hook.mjs
+  s_8acef6727e4d0d::t_e364fedc24afee 7-10,80,89,109-110,126
+js/wrench-runtime/controls/timer.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-38
+js/apps/wrench/collab-sync.test.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 8
+js/wrench-runtime/controls/label.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-84
+js/wrench-runtime/run-view.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-462
+sdk/platform/renderer/icon-vectors.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1300-1316
+js/icon-menu.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 17,22-23,57-59,281-309,327
+js/wrench-runtime/form-chrome.test.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-44
+js/apps/wrench/project-store.test.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 2-8,97
+js/apps/wrench/view.test.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 3,9,187-193
+js/wrench-runtime/prelude.test.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-419
+js/wrench-runtime/run-bridge.test.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-166
+js/wrench-runtime/controls/instance.test.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-32
+js/wrench-runtime/controls/button.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-84
+js/wren/debug.test.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 389-452
+js/wrench-runtime/controls/appearance.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-93
+js/wrench-runtime/controls/vslider.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-61
+js/wrench-runtime/controls/filelists.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-268
+js/wrench-runtime/controls/files-model.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-93
+js/wrench-runtime/edit-continue.test.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-273
+js/apps/wrench/print-dialog.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 17-23
+js/apps/wrench/debug-view.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 28
+js/wrench-runtime/made-app.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-182
+js/wrench-runtime/run-dialogs.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-80
+js/wrench-runtime/controls/picturebox.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-180
+js/wrench-runtime/edit-continue.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-79
+js/wrench-runtime/flow-host.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-40
+docs/superpowers/plans/2026-09-19-wrench-visual-basic-app.md
+  s_8acef6727e4d0d::t_e364fedc24afee 665-667,1424-1428,1757-1758,2202-2240
+scripts/build-help-index.mjs
+  s_8acef6727e4d0d::t_e364fedc24afee 59-61
+blog/2026-09-23-toolbox-list-and-icon-views.md
+  s_8acef6727e4d0d::t_e364fedc24afee 1-136
+js/apps/wrench/store.test.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 2
+js/apps/wrench/props.test.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 2-7
+sdk/gui/widgets/tool-palette.test.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-2,319-435
+js/wrench-runtime/run-forms.test.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-216
+js/wrench-runtime/print-model.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-268
+js/wrench-runtime/prelude.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-654
+js/apps/burst/view.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 143-144,153
+js/wrench-runtime/object-model.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-636
+scripts/check-app-canvas-facade.mjs
+  s_8acef6727e4d0d::t_e364fedc24afee 22-23
+js/wrench-runtime/controls/drawing.test.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-30
+docs/wren-debugger.md
+  s_8acef6727e4d0d::t_e364fedc24afee 82-108,203,205-209,304
+docs/cross-app-scripting.md
+  s_8acef6727e4d0d::t_e364fedc24afee 1225-1235
+js/wrench-runtime/controls/mnemonic.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-75
+js/apps/wrench/make-app-view.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-143
+js/apps/wrench/store.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 55-57,102-103
+js/wrench-runtime/test-run.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-329
+js/wrench-runtime/run-bridge.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-318
+js/wrench-runtime/project-model.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-449
+scripts/check-app-nodom.mjs
+  s_8acef6727e4d0d::t_e364fedc24afee 3-5,12-13,18,60,105-107
+js/apps/wrench/samples.test.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 9-11
+js/apps/wrench/code-view.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 62
+  s_8acef6727e4d0d::t_cdb3357ed638d9 53
+sdk/platform/renderer/icon-assets.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 41
+js/wrench-runtime/controls/common-dialog.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-99
+js/wrench-runtime/controls/slider-events.test.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-44
+js/scripting/droplet-manifest.test.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 11-18,26-29,117-232
+js/wrench-runtime/controls/textbox.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-111
+js/wrench-runtime/controls/checkbox.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-71
+js/wrench-runtime/code-model.test.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-293
+js/wrench-runtime/controls/component.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-57
+js/wrench-runtime/controls/progressbar.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-53
+js/apps/wrench/format.test.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 2-8
+js/wrench-runtime/code-model.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-808
+js/wrench-runtime/controls/image.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-92
+js/apps/wrench/debug-model.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 15
+js/wrench-runtime/controls/instance.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-100
+js/wrench-runtime/controls/types.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-395
+js/apps/wrench/index.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 11,42,49-50,57,69-73,79,82,85,349-357,630-633,885-954,1325-1326,1459-1463
+js/wrench-runtime/form-model.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 1-1113
+tsconfig.nodom.json
+  s_8acef6727e4d0d::t_e364fedc24afee 2,16-27
+js/apps/wrench/view.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 85-86,88,97,99,101,110-112,155-156,447-449,468,1492-1493
+  s_8acef6727e4d0d::t_cdb3357ed638d9 87
+js/apps/wrench/collab-model.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 8,37-43,51,326,433
+js/apps/wrench/manifest.ts
+  s_8acef6727e4d0d::t_e364fedc24afee 25
+vendor/wren/SOURCE.md
+  s_8acef6727e4d0d::t_ddb7067f30ccc8 6,19
+vendor/wren/wren_host.c
+  s_8acef6727e4d0d::t_e5a12c4c44ced5 218-223,225-235,238,241-248,254,287-289,311-346,353-357,382,417-418,442-445,453-454,456,470,486,697
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "d1c56f0ac2f85402a56577957239a2ca3158a398",
+  "prompts": {},
+  "sessions": {
+    "s_8acef6727e4d0d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "aa26baaf-7489-442f-ae84-6e184f973382",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

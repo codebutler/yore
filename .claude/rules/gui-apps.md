@@ -532,6 +532,11 @@ unwound into stores — the audit that closed it is the reference for what
   primitives + `Table` family (see "Apps are DOM-free" above),
   `Checkbox(label?)` (labeled = the clickable label+input+span row),
   `Button.tint()` (the settings panels' tinted secondary face),
+  `HistoryPanel` (the Photoshop-style history of a document's edits — Steps
+  over Saved versions on a vertical split; a `HistoryTimeline` value in, jump /
+  select / restore requests out. Document apps never build it: they supply
+  labeled history and `js/document-history.ts` mounts it — see "Document
+  history" below),
   `Console` (typed immutable output entries — an entry with a `link` value is
   clickable and reported through `onLinkActivate` (Wrench's Output errors jump
   to their line) — batched appends, virtualised long

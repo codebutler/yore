@@ -1,7 +1,7 @@
 // Wrench IDE body — the toolkit tree for ONE project window: an icon toolbar
 // and a Format toolbar (no menubar — the window's titlebar document menu is
 // Wrench's only menu), a DockLayout with the Toolbox and Outline (left), the
-// Project Explorer, Properties, Color Palette and Form Layout (right) and the
+// Project Explorer and Properties (right) and the
 // Output / Immediate / Watches / Object Browser group (bottom) around a
 // DocumentTabs well: a `Form1 [Design]` tab per open form (a DesignSurface
 // hosting REAL retained control widgets under its capture layer, framed, on
@@ -35,7 +35,6 @@ import {
   EmptyState,
   Label,
   PropertyGrid,
-  Segmented,
   Select,
   Spacer,
   StatusBar,
@@ -46,10 +45,6 @@ import {
   ToolbarSeparator,
   Tree,
   WindowFramePreview,
-  ColorPickerPanel,
-  COLOR_PICKER_THEME_TOKENS,
-  normalizeColorHex,
-  resolveThemeColors,
   closePanel,
   dockCenter,
   dockLayout,
@@ -92,7 +87,6 @@ import { CONTROL_TYPES, controlType } from "./controls/registry.ts";
 import { FORM_MIN, GRID, controlById, type OutlineEntry } from "./form-model.ts";
 import { formFrameLook } from "./form-chrome.ts";
 import { wrenchKeyCommand, type WrenchDesignItem, type WrenchStore } from "./store.ts";
-import { specsFor } from "./props.ts";
 import {
   buildCodeView,
   type CodeCollaboration,
@@ -235,13 +229,11 @@ export interface WrenchViewHandle {
 }
 
 /** Toolbox left with the Outline under it; Project Explorer and Properties
- *  down the right, VB6-style; all closable and back from View.
- *  The Color Palette starts closed, as VB6's does, and opens under
- *  Properties. The bottom group — Output, Immediate, Watches, Object
+ *  down the right, VB6-style; all closable and back from View. The bottom
+ *  group — Output, Immediate, Watches, Object
  *  Browser — starts closed under the document well; the first Run opens
  *  Output and Immediate. */
 const WRENCH_DEFAULT_LAYOUT = [
-  "palette",
   "history",
   "output",
   "immediate",
@@ -265,11 +257,7 @@ const WRENCH_DEFAULT_LAYOUT = [
           // A center split: the center flexes (1) and the bottom group is px.
           [1, 200],
         ),
-        dockSplit(
-          "y",
-          [dockTabs(["explorer"]), dockTabs(["properties", "history"]), dockTabs(["palette"])],
-          [2, 4, 2],
-        ),
+        dockSplit("y", [dockTabs(["explorer"]), dockTabs(["properties", "history"])], [1, 2]),
       ],
       [160, 1, 260],
     ),
@@ -283,7 +271,7 @@ const FORMAT_GROUPS: readonly FormatGroup[] = ["align", "size", "hspace", "vspac
 
 function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   const window = cx.window;
-  // The panels (Toolbox, Properties, Outline, Color Palette, the edit and
+  // The panels (Toolbox, Properties, Outline, the edit and
   // Format commands) act on the ACTIVE form: this store follows it.
   const store = project.follow;
   const running = computed(() => {
@@ -821,107 +809,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     });
     return stage;
   }
-
-  // ── Color Palette: one docked ColorPickerPanel over the selection's
-  // ForeColor or BackColor. The form has no ForeColor, so that choice is
-  // offered only when the selection's specs include it. A panel settles after
-  // a commit, so it is rebuilt fresh after each pick. A blank value is Theme
-  // (the desktop colour that property follows), not black. ───
-  type PaletteTarget = "foreColor" | "backColor";
-  const paletteTarget = signal<PaletteTarget>("backColor");
-  const paletteHost = new Box().flexCol().minH(0);
-  const paletteKeys = computed((): readonly PaletteTarget[] => {
-    const keys = specsFor(store.doc.get(), store.selection.get())
-      .filter(
-        (spec) => spec.kind === "color" && (spec.key === "foreColor" || spec.key === "backColor"),
-      )
-      .map((spec) => spec.key as PaletteTarget);
-    return keys.length ? keys : ["backColor"];
-  });
-  const themeHex = (key: PaletteTarget): string => {
-    const token = key === "foreColor" ? "foreground" : "window";
-    const colors = resolveThemeColors(environment());
-    const index = COLOR_PICKER_THEME_TOKENS.findIndex((entry) => entry.token === token);
-    return index >= 0 ? (colors[index] ?? "#000000") : "#000000";
-  };
-  const currentColor = (): string => {
-    const key = paletteTarget.get();
-    const value = store.values.get()[key];
-    if (typeof value === "string") {
-      const hex = normalizeColorHex(value);
-      if (hex) return hex;
-    }
-    return themeHex(key);
-  };
-  let paletteQueued = false;
-  const mountPalette = () => {
-    paletteQueued = false;
-    const panel = new ColorPickerPanel({
-      value: currentColor(),
-      environment: environment(),
-    }).onChange((change) => {
-      const key = paletteTarget.get();
-      paletteShown = paletteSignature(key, change.value);
-      const message = store.editProperty({
-        key,
-        value: change.value,
-        phase: change.phase,
-      });
-      if (message) opts.onRejected(message);
-      if (change.phase !== "preview") queuePalette();
-    });
-    paletteHost.replaceChildren([panel]);
-  };
-  const queuePalette = () => {
-    if (paletteQueued) return;
-    paletteQueued = true;
-    queueMicrotask(mountPalette);
-  };
-  // The form has no ForeColor. Drop that target before the panel mounts, or
-  // a pick would be a no-op and the swatch would snap back.
-  effect(() => {
-    const keys = paletteKeys.get();
-    if (!keys.includes(paletteTarget.get())) paletteTarget.set(keys[0] ?? "backColor");
-  });
-  // Remount when the committed colour changes from outside (Properties, undo,
-  // redo). The panel's own onChange updates this first, so a preview does not
-  // rebuild the picker out from under the gesture.
-  let paletteShown = "";
-  const paletteSignature = (key: PaletteTarget, value: string) =>
-    `${store.selectedObject.get()}\0${key}\0${value}`;
-  effect(() => {
-    const key = paletteTarget.get();
-    const raw = store.values.get()[key];
-    const value = typeof raw === "string" ? raw : "";
-    const next = paletteSignature(key, value);
-    if (next === paletteShown) return;
-    paletteShown = next;
-    queuePalette();
-  });
-  const paletteChooser = new Box().flexRow().items("center").gap(6);
-  const themeButton = new ToolButton()
-    .text("Theme")
-    .tooltip("Back to the theme colour")
-    .onClick(() => {
-      store.editProperty({ key: paletteTarget.get(), value: "", phase: "commit" });
-      queuePalette();
-    });
-  effect(() => {
-    const options = paletteKeys.get().map((value) => ({
-      value,
-      label: value === "foreColor" ? "ForeColor" : "BackColor",
-    }));
-    paletteChooser.replaceChildren([new Segmented(options, paletteTarget), themeButton]);
-  });
-  const palette = new Box()
-    .flexCol()
-    .gap(6)
-    .p(6)
-    .grow()
-    .minH(0)
-    .scrollY()
-    .ariaLabel("Color Palette")
-    .children([paletteChooser, paletteHost]);
 
   // ── Center: the document well — a Design and a Code tab per form, a Code
   // tab per module, as the project store lists them. Each pane is built the
@@ -1499,13 +1386,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       minWidth: 200,
       content: () => opts.historyPanel(window),
     })
-    .panel({
-      id: "palette",
-      title: "Color Palette",
-      icon: "colors-swatch",
-      minWidth: 200,
-      content: () => palette,
-    })
     .center(tabs)
     .grow()
     .minW(0)
@@ -1599,9 +1479,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     ),
     tool("settings-cog", "Properties", () => dock.toggle("properties")).bindActive(
       dock.isVisible("properties"),
-    ),
-    tool("colors-swatch", "Color Palette", () => dock.toggle("palette")).bindActive(
-      dock.isVisible("palette"),
     ),
     tool("enter-key", "Immediate", () => dock.toggle("immediate")).bindActive(
       dock.isVisible("immediate"),

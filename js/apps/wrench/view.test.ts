@@ -16,7 +16,7 @@ afterEach(() => setPersistentValueStore({ read: () => null, write: () => false }
 
 function recordingWindow(target = "test-window"): { root: Window; renderer: RecordingRenderer } {
   // Mounted in a recording UI environment: the view's popups (right-click
-  // menu, Color Palette) resolve their environment through the window.
+  // menu) resolve their environment through the window.
   const { environment, renderer } = recordingEnvironment();
   const root = new Window({ frame: { name: target, noTitlebar: true, noResize: true } });
   const mounted = environment.mount(root);
@@ -469,71 +469,6 @@ test("toolbar buttons run their commands and track state", () => {
   expect(button("Properties").state.semantics.pressed).toBe(false);
   press("Wrench Help");
   expect(s.calls).toEqual(["help"]);
-  s.view.dispose();
-});
-
-test("the Color Palette follows Theme and hides ForeColor on the form", async () => {
-  const s = setup();
-  const flush = () => Promise.resolve();
-  s.view.dock.show("palette");
-  await flush();
-  const hex = () => {
-    const input = descendants(s.view.root).find(
-      (n) => n instanceof Input && n.state.semantics.label === "Hex color",
-    );
-    return (input as Input).getValue();
-  };
-  const press = (node: WidgetNode) =>
-    s.renderer.emit({
-      type: "press",
-      id: node.id,
-      button: 0,
-      clientX: 1,
-      clientY: 1,
-      clickCount: 1,
-      bounds: { left: 0, top: 0, right: 20, bottom: 20, width: 20, height: 20 },
-      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
-    });
-  const labeled = (label: string) =>
-    descendants(s.view.root).find((n) => n.kind === "button" && n.state.content.text === label);
-  // The form has BackColor only. Theme is the window colour, not black.
-  expect(labeled("ForeColor")).toBeUndefined();
-  expect(labeled("BackColor")).toBeDefined();
-  expect(hex()).toBe("#f2f6fa");
-
-  s.store.armCreate("button");
-  s.pointer("down", 40, 60);
-  s.pointer("up", 40, 60);
-  // A Properties edit, undo, or redo must move the palette. Otherwise the
-  // stale swatch is what the next pick writes back.
-  s.store.editProperty({ key: "backColor", value: "#00ff00", phase: "commit" });
-  await flush();
-  expect(hex()).toBe("#00ff00");
-  expect(s.store.history.undo()).toBe(true);
-  await flush();
-  expect(s.store.doc.get().controls[0]?.props.backColor).toBeNull();
-  expect(hex()).toBe("#f2f6fa");
-  const fore = labeled("ForeColor");
-  expect(fore).toBeDefined();
-  press(fore!);
-  await flush();
-  // A theme ForeColor paints the desktop foreground, not #000000.
-  expect(hex()).toBe("#283c78");
-  const swatch = descendants(s.view.root).find(
-    (n) => n.kind === "button" && n.state.semantics.label === "#ff0000",
-  )!;
-  press(swatch);
-  await flush();
-  expect(s.store.doc.get().controls[0]?.props.foreColor).toBe("#ff0000");
-  expect(hex()).toBe("#ff0000");
-  press(
-    descendants(s.view.root).find(
-      (n) => n.kind === "button" && n.state.content.tooltip === "Back to the theme colour",
-    )!,
-  );
-  await flush();
-  expect(s.store.doc.get().controls[0]?.props.foreColor).toBeNull();
-  expect(hex()).toBe("#283c78");
   s.view.dispose();
 });
 

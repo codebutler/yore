@@ -135,6 +135,43 @@ unwound into stores — the audit that closed it is the reference for what
   `containLayout()` + a `viewportHydrator` (one shared IntersectionObserver;
   tiles attach their image/mask on viewport entry and release it on exit).
 
+## Toolbars carry tools, not system commands
+
+**No app has a toolbar button for Undo, Redo or History; for the clipboard
+(Cut, Copy, Paste, Paste Special, Duplicate); or for Print, Options/
+Preferences/Settings or Help.** Those are the same in every app, so every app
+puts them in the same three places:
+
+- **The titlebar menu.** A document window's menu already has Undo/Redo/
+  History/Revert (`js/document-window.ts`); an app adds its own rows (Print…,
+  a Card ▸ submenu) through `extraMenuItems`. A non-document window gets a
+  titlebar menu with `titleMenu: true` (on `toolkitApp` or
+  `mountToolkitWindow`) plus `installAuxiliaryTitleMenu(win, items)` — Tasks'
+  Print… and Buzz's Preferences… are the small examples. Give a row its
+  shortcut (`shortcut: "Ctrl+P"`) so the menu teaches the key.
+- **The right-click menu** of the object the command acts on, where the app
+  has an object model — Slide's card menu carries Undo/Redo and New/
+  Duplicate/Delete Card. If clipboard commands were only on the toolbar and
+  the main content has no right-click menu, add one (`openContextMenu`).
+- **A keyboard shortcut**, bound to the same action/function the menus call
+  (one source: `cx.action` + `cx.bindKeys`, or the driver method both call).
+
+Toolbars carry only the app's own tools and domain commands: formatting,
+Insert Clipart, New Card, Play, Publish, Find, Back/Forward. A domain command
+whose word happens to be on the list is not the system command — Machines'
+per-VM Settings, Beacon's "Copy a link to your feed", Mail's Reply (which
+wears the undo glyph). A Win32-style **menubar** of `MenuButton`s (Flash,
+Retro: File / Movie / Help) is a menubar, not a toolbar; its Help menu stays.
+
+**Exception: games**, where Undo is a game move (Solitaire) — it may stay a
+button.
+
+`js/apps/toolbar-rule.test.ts` enforces this statically: it fails when a
+button's tooltip (`.tooltip("…")`, a `tip:` option, or a
+`helper("icon", "Tooltip", …)` factory call) names one of the commands, with
+an app-level exemption list (games) and a per-button allowlist for domain
+commands. Menu rows are not scanned — that is where the commands belong.
+
 ## Widgets: use the defaults, grow the toolkit
 
 - **`Widget.inert(on = true)` / `bindInert(signal)` exclude the whole subtree
@@ -881,8 +918,8 @@ listWrap.print({ title: "Tasks — All", margin: "normal" });
 `PrintOptions` is closed and all-optional — `title` (the browser's page header
 and "Save as PDF" filename, restored afterwards), `orientation`
 (`portrait`/`landscape`), `margin` (`normal`/`narrow`/`none`). Omitting a field
-leaves the browser's own default. Tasks' toolbar and Page's File ▸ Print are
-the two consumers.
+leaves the browser's own default. Tasks' and Page's titlebar Print… rows
+(Ctrl/⌘+P) are the two consumers.
 
 - **An app never writes print CSS.** The renderer marks the ancestor chain from
   the widget up to `<body>`, and the shared sheet
@@ -1123,10 +1160,10 @@ list.
   swaps histories (Burst's symbol edit, a per-tab history) just calls it again
   and the panel follows.
 - **Placement is decided once, in the framework.** The titlebar document menu
-  gets "History" automatically; an app with a toolbar adds ONE button — a
-  `ToolButton` with the `clock` glyph and tooltip "History" that calls
-  `showDocumentHistory(win)` (`js/document-window.ts`), passed into the view
-  as an `onHistory` callback. That opens the panel in a floating tool window
+  gets "History" automatically, and that is the only way in: History is NOT a
+  toolbar button (see "Toolbars carry tools, not system commands"). The menu
+  row calls `showDocumentHistory(win)` (`js/document-window.ts`), which opens
+  the panel in a floating tool window
   (D2's `floatDockPanel`) OWNED by the document window: above it, hidden while
   it is minimized, closed with it, and moved with it. An app that already has
   dock panels (Burst; Wrench next) declares a `DockLayout` panel

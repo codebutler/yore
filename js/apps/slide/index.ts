@@ -38,7 +38,7 @@ import { pathLabel } from "./slide-model.ts";
 import { peerReadOnlyBanner, peerSessionEditable } from "../../yorelink/collab-gate.ts";
 import type { SlideShareEntry } from "./share.ts";
 import type * as ShareModule from "./share.ts";
-import { showDocumentHistory, type DocumentCfg } from "../../document-window.ts";
+import { type DocumentCfg } from "../../document-window.ts";
 
 // The full status payload from share.ts's hooks.onStatus, forwarded
 // verbatim to the statusbar chip + share-info dialog (never destructure-
@@ -161,6 +161,8 @@ export function create() {
       const entry = getWindowInstance(win, slideWindowInstanceKey);
       return [
         { separator: true },
+        { label: "Card", items: () => entry?.driver?.cardMenuItems() ?? [] },
+        { separator: true },
         {
           label: entry?.shareMod?.isSharing(entry) ? "Stop YoreLink" : "YoreLink…",
           action: () => entry && onShareClick(entry),
@@ -185,7 +187,6 @@ export function create() {
       onBgToggle: () => getEntry()?.driver?.toggleLayer(),
       onNewCard: () => getEntry()?.driver?.newCard(),
       onNewBg: () => getEntry()?.driver?.newBackground(),
-      onDupCard: () => getEntry()?.driver?.duplicateCard(),
       onDeleteCard: () => getEntry()?.driver?.deleteCard(),
       onPlay: () => getEntry()?.driver?.startPlay(),
       onPresent: () => getEntry()?.driver?.startPresentation(),
@@ -196,10 +197,6 @@ export function create() {
       onPaintToolPick: (t) => getEntry()?.driver?.setPaintTool(t),
       onPaintSize: (s) => getEntry()?.driver?.setPaintSize(s),
       onShareStatusClick: () => getEntry()?.shareInfo?.toggle(),
-      onHistory: () => {
-        const e = getEntry();
-        if (e) showDocumentHistory(e.win);
-      },
     };
   }
 

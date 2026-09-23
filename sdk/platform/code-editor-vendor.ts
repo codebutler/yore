@@ -230,7 +230,7 @@ const baseTheme = EditorView.theme({
     justifyContent: "center",
   },
   ".cm-breakpoint-gutter .cm-gutterElement:hover .cm-breakpoint-spot": {
-    background: "rgb(var(--c-warn) / 0.3)",
+    background: "rgb(var(--c-danger) / 0.3)",
   },
   ".cm-breakpoint-spot": {
     position: "relative",
@@ -239,7 +239,7 @@ const baseTheme = EditorView.theme({
     borderRadius: "50%",
   },
   ".cm-breakpoint-spot.cm-breakpoint-set, .cm-breakpoint-gutter .cm-gutterElement:hover .cm-breakpoint-spot.cm-breakpoint-set":
-    { background: "rgb(var(--c-warn))" },
+    { background: "rgb(var(--c-danger))" },
   ".cm-breakpoint-spot.cm-breakpoint-current::after": {
     content: '""',
     position: "absolute",

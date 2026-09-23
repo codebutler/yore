@@ -14,21 +14,17 @@
 // (`typescript-api`); TypeScript 7 has none.
 
 import ts from "typescript-api";
-import { existsSync, readdirSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { STDLIB_SERVICES } from "../js/wren/stdlib/services.ts";
 import { bindingSignatures } from "../js/wren/bindings/signatures.ts";
 
 const root = process.cwd();
 const toolkitPath = "sdk/gui/toolkit.ts";
-const controlDirs = ["js/wrench-runtime/controls", "js/apps/wrench/controls"].filter((d) =>
-  existsSync(join(root, d)),
-);
-const controlFiles = controlDirs.flatMap((d) =>
-  readdirSync(join(root, d))
-    .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"))
-    .map((f) => join(d, f)),
-);
+const controlDir = "js/wrench-runtime/controls";
+const controlFiles = readdirSync(join(root, controlDir))
+  .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"))
+  .map((f) => join(controlDir, f));
 
 const config = ts.readConfigFile("tsconfig.json", ts.sys.readFile);
 const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root);

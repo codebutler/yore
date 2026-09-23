@@ -1,0 +1,19 @@
+sdk/platform/renderer/dom-renderer.ts
+  s_8b899638b3d1d9::t_91f219577f8297 5388-5392
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "c7aa5c8e748f2aac5d4f3ca8e4c086bdeb3c8522",
+  "prompts": {},
+  "sessions": {
+    "s_8b899638b3d1d9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8a47b76d-cd00-4907-bfa0-60ffcb555ea1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -16,8 +16,12 @@ import type {
   PropertyValues as GridValues,
 } from "../../../sdk/gui/toolkit.ts";
 import { formatPropertyFont, parsePropertyFont } from "../../../sdk/gui/property-font.ts";
-import { FONT_FAMILIES, HEX_COLOR } from "./controls/appearance.ts";
-import { controlType, type PropSpec, type PropValue } from "./controls/registry.ts";
+import { FONT_FAMILIES, HEX_COLOR } from "../../wrench-runtime/controls/appearance.ts";
+import {
+  controlType,
+  type PropSpec,
+  type PropValue,
+} from "../../wrench-runtime/controls/registry.ts";
 import {
   blankForm,
   isFormBorderStyle,
@@ -37,9 +41,9 @@ import {
   flowOfControl,
   isFlowed,
   parentOf,
-} from "./form-model.ts";
-import { ANCHOR_OPTIONS, DEFAULT_ANCHOR, flowedSizeKeys, sizingOf } from "./layout.ts";
-import { findClass, outline } from "./code-model.ts";
+} from "../../wrench-runtime/form-model.ts";
+import { ANCHOR_OPTIONS, DEFAULT_ANCHOR, flowedSizeKeys, sizingOf } from "../../wrench-runtime/layout.ts";
+import { findClass, outline } from "../../wrench-runtime/code-model.ts";
 
 /** The form's own rows. Its name is read-only until the Code tab (F4) can
  *  rename the `class Form1 is Form` shell to match. */

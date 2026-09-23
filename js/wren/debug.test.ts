@@ -386,6 +386,70 @@ describe("pause and stop", () => {
     }
   });
 
+  // With no breakpoint the line hook is not installed (it costs a loop 60-90%);
+  // the interrupt hook notices a breakpoint set later and installs it.
+  test("a breakpoint set while an armed loop runs unhooked stops it", async () => {
+    const started = Promise.withResolvers<void>();
+    const stopped = Promise.withResolvers<WrenDebugPause>();
+    const vm = await createVM({
+      thread: "worker",
+      write: () => started.resolve(),
+      debug: { onPause: (pause) => stopped.resolve(pause) },
+    });
+    try {
+      const done = vm
+        .interpret('var n = 0\nSystem.print("go")\nwhile (true) {\n  n = n + 1\n}', { debug: true })
+        .catch((e: Error) => e.message);
+      await started.promise;
+      vm.debugger!.setBreakpoints([4]);
+      const stop = await stopped.promise;
+      expect(stop.reason).toBe("breakpoint");
+      expect(stop.line).toBe(4);
+      vm.dispose();
+      expect(await done).toBe("wren: VM disposed");
+    } finally {
+      vm.dispose();
+    }
+  });
+
+  test("Continue from a pause with no breakpoints runs on unhooked; a second pause still stops", async () => {
+    const started = Promise.withResolvers<void>();
+    const stops: WrenDebugPause[] = [];
+    let wake: (() => void) | null = null;
+    const vm = await createVM({
+      thread: "worker",
+      write: () => started.resolve(),
+      debug: {
+        onPause(pause) {
+          stops.push(pause);
+          wake?.();
+        },
+      },
+    });
+    const nextStop = () => new Promise<void>((resolve) => (wake = resolve));
+    try {
+      const done = vm
+        .interpret('var n = 0\nSystem.print("go")\nwhile (true) {\n  n = n + 1\n}', { debug: true })
+        .catch((e: Error) => e.message);
+      await started.promise;
+      let stop = nextStop();
+      vm.debugger!.pause();
+      await stop;
+      stop = nextStop();
+      vm.debugger!.resume("continue");
+      await new Promise((r) => setTimeout(r, 50));
+      vm.debugger!.pause();
+      await stop;
+      expect(stops.map((s) => s.reason)).toEqual(["pause", "pause"]);
+      const count = (i: number) => Number(vars(stops[i]!.globals).n!.split(" ")[1]);
+      expect(count(1)).toBeGreaterThan(count(0));
+      vm.dispose();
+      expect(await done).toBe("wren: VM disposed");
+    } finally {
+      vm.dispose();
+    }
+  });
+
   test("dispose kills an undebugged infinite loop", async () => {
     const started = Promise.withResolvers<void>();
     const vm = await createVM({

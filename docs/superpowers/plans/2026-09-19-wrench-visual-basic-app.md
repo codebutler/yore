@@ -667,7 +667,9 @@ project — one registration path (`registerDynamicApp`), one lifecycle
 mapping, one Start-menu/Filer story. A made app launches straight into run
 mode with no IDE. Wrench's runtime (`prelude`, `run-view`, control registry)
 moves to a shared `js/wrench-runtime/` so the droplet host can import it
-without a cross-app import.
+without a cross-app import. The samples are **not** pre-installed as apps
+(2026-09-23, Eric): Make App is for the user's own projects; the samples stay
+in Wrench's New From Template gallery.
 
 **F11 — Shared handlers, groups and controls made in code** (replaces VB6
 control arrays — see the F11 decisions). Any controls, of any types, share a
@@ -1440,9 +1442,11 @@ M1 rewrites every sample above to the modernized API in its own PR (no
 compatibility: `MsgBox`, `InputBox`, the Timer control and friends are gone),
 so the Exercises column names the F-phase feature, not today's spelling.
 
-**Shipping:** after F10 (Make App), a handful of samples (Stopwatch, Analog
-Clock, Minesweeper, Address Book, Bill Splitter) are made into real Start-menu apps — launch
-straight into run mode, no IDE — proving Wrench builds real apps.
+**Shipping (changed 2026-09-23, Eric):** the samples are not pre-installed as
+apps — not in the Start menu, not on the Desktop. They stay in Wrench's New
+From Template gallery (`sample-catalog.ts`). Any of them can be made into a
+Start-menu app with Make App like any project; F10's verification makes one
+that way rather than shipping it.
 
 ## Acceptance matrix
 
@@ -1771,7 +1775,8 @@ These supersede the plan text above where they conflict.
 
 2026-09-22: layout containers (`Row`/`Column`, working names) + anchors join
 F8 · a Samples section: every sample is an acceptance fixture; four ship as
-Make App apps after F10.
+Make App apps after F10 (superseded 2026-09-23: samples are not pre-installed
+as apps; see F10 decisions).
 2026-09-22: Edit and Continue: a fork method-swap API; edit-while-running
 after F4, break-mode editing with F18.
 
@@ -2361,6 +2366,45 @@ resizable demo.
 2026-09-22: MDI dropped entirely (Eric) — no `MDIForm`/`MDIChild`, no Tabbed/MDI IDE option, no Window menu; F14 removed. The unused `mdi-area-geom` leaf (#1014) is deleted.
 2026-09-23: F17 trimmed to what has a system API (Eric) — drag and drop (kernel drag events) + Filer file drops (kernel `file-drop`); Appearance, RightToLeft, help files, ScaleMode and `Link*` dropped.
 2026-09-23: F17 takes the modern shape, not VB6's (Eric: no VB6 nostalgia where a clearly better way exists; then the approved M-phase modernization fixed the event shape). VB6's `DragMode`/`DragIcon`/`Drag` method and `DragDrop(Source, X, Y)` were built first and deleted. Instead: `Draggable` + `AllowDrop` (WinForms/WPF/HTML's opt-ins — a target that never asked for drops is transparent to them, so a Label over the form no longer swallows a drop); one `DragEvent` per handler with `sender` (the control the event is on, so one helper serves several controls), `data`, `x`/`y`, `state`, `accept()`/`preventDefault()` and `paths`; a drag that carries **data** — the dragged control by default (what VB6's `Source` gave), or what `DragStart` sets; `DragOver` accepts with `e.accept()` as a browser's dragover does with `preventDefault()` (both work; in `DragStart`, `preventDefault()` cancels, also as in a browser); `Drop`; and `DragEnd` with `dropped`/`target` so "move" is the source's own business. A target with no `DragOver` handler takes whatever its AllowDrop lets in — requiring a handler just to say yes would make `Drop`-only code silently do nothing. Filer's files come through the same `Drop` as `e.paths`. Kept from VB6 only where it is the better design: one `DragOver` with a `state` (enter/over/leave) rather than three events, since every handler we wrote switched on it anyway. Where the data lives: on the Wren side (`WrenchDrag_`, keyed by a per-drag serial), so it can be any Wren value — a JSON bridge would have limited it to scalars — and the host always offers the `Drop` on release while the Wren side (which runs the queued `DragOver` first) skips it when nothing accepted, so a fast release can't lose an accepted drop. Acceptance is still reported to the host (one call per `DragOver`) only to light the outline. A file drag has no `DragOver`: the kernel's `file-drop-over` answer is synchronous and the program runs in a worker, so `AllowDrop` alone decides. Mechanism: `Draggable` rides the kernel's bubbled pointer events, not its `drag` event — `drag` pointer-captures the control's host at pointerdown, and capture retargets the click (measured in Chromium: the capturing host got the click, the ListBox row under it never did), so a draggable ListBox or Button would stop clicking. A press drags only after moving 4px (a click stays a click). The kernel's `file-drop` event gained the drop point (`onDrop(paths, point)`), generically, for `e.x`/`e.y`. `SelectList` gained opt-in `selectOnPress` (Wrench's ListBox uses it) so a drag carries the row it started on — desktop list boxes, and VB6's ListBox Click, pick on the press.
+2026-09-23: samples are not pre-installed as apps (Eric) — no first-boot seed, nothing in the Start menu or on the Desktop; they stay in New From Template. Make App is for the user's projects.
+
+### F10 decisions (2026-09-23, Wrench F10 Make App — the plan was silent or overridden)
+
+- **A made app is a droplet.** Make App writes a snapshot of the project
+  (saved or not) into `/Home/Library/Scripts/Droplets/<Name>.wrench`,
+  stamped `creator: droplet:<Name>` with `icon`, `startMenu` and `madeFrom`
+  (the project's inode) on the record. `droplets.ts` registers `.wren` and
+  `.wrench` files through one path; the folder watch and the removal path
+  (the file leaving the folder) are shared.
+- **Start menu = a real top-level entry.** A made app registers with category
+  `app` (it shows at `/Apps/<Name>.app`, so the Start menu, Filer's Apps
+  folder and Pin to Taskbar all see it); unchecking Start menu keeps it in
+  Start ▸ Droplets only. Desktop = an alias to the made app's file.
+- **Dialog fields are the ones pc has a referent for:** name (file stem,
+  Start-menu label, registry id; must not collide with another app's
+  label), icon (a grid of 40 system icons on the existing `ToolPalette`),
+  Start menu, Desktop shortcut. No version tabs. Name and icon are project
+  properties (`ProjectInfo.icon` is new), so re-making remembers them.
+- **Re-make updates in place** (found by `madeFrom`; same inode, same id, so
+  pins and aliases keep working). **Uninstall** is a button on the same
+  sheet: the file and its Desktop shortcut go to the Trash, and the folder
+  watch unregisters it.
+- **Open in Wrench** (icon menu on the file, its `/Apps` entry and its
+  Desktop shortcut) opens the project it was made from, or the app's own
+  file when that project is gone; Wrench now saves a project's body only,
+  so editing a made app's own file keeps its stamp and icon.
+- **Made apps never carry the debugger**: `RunInfo.mode: "app"` creates the
+  VM with no debug engine. In the IDE the line hook is now installed only
+  while something can stop (a breakpoint, a step, Break, an error stop):
+  `wren_host.c` arms the error hook for every debugged interpret, and the
+  interrupt hook installs the line hook when a Break or a breakpoint
+  arrives mid-run. V8: an IDE run with no breakpoints went from +44–95% to
+  ~0% on loop- and call-heavy code.
+- **Lifecycle:** one run per launch under the made app's own id (windows,
+  taskbar, timers); a second launch raises its forms; the run ending (last
+  form unloaded, `Program.end()`, End) quits the app; a compile error says
+  why in an alert first. `System.print` has nowhere to go and is dropped.
+  No scripting verbs yet (`registerDynamicApp` has no `verbs`).
 
 ### 2026-09-23 — Full modernization (Eric)
 

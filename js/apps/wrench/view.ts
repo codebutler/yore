@@ -82,10 +82,10 @@ import {
   type FormatGroup,
 } from "./format.ts";
 import { snapStep, type WrenchSettings } from "./settings.ts";
-import { HEX_COLOR } from "./controls/appearance.ts";
-import { CONTROL_TYPES, controlType } from "./controls/registry.ts";
-import { FORM_MIN, GRID, controlById, type OutlineEntry } from "./form-model.ts";
-import { formFrameLook } from "./form-chrome.ts";
+import { HEX_COLOR } from "../../wrench-runtime/controls/appearance.ts";
+import { CONTROL_TYPES, controlType } from "../../wrench-runtime/controls/registry.ts";
+import { FORM_MIN, GRID, controlById, type OutlineEntry } from "../../wrench-runtime/form-model.ts";
+import { formFrameLook } from "../../wrench-runtime/form-chrome.ts";
 import { wrenchKeyCommand, type WrenchDesignItem, type WrenchStore } from "./store.ts";
 import { NEW_HANDLER, eventOfKey, specsFor } from "./props.ts";
 import {
@@ -95,11 +95,11 @@ import {
   type CodeSource,
   type CodeView,
 } from "./code-view.ts";
-import { FORM_OBJECT, outline as outlineOf } from "./code-model.ts";
+import { FORM_OBJECT, outline as outlineOf } from "../../wrench-runtime/code-model.ts";
 import { memberHead, type CodeUnit } from "./code-nav.ts";
-import { completionSymbols, preludeForms } from "./prelude.ts";
+import { completionSymbols, preludeForms } from "../../wrench-runtime/prelude.ts";
 import { parseTabId, type ProjectStore } from "./project-store.ts";
-import type { RunOutput, RunPause, RunState } from "./runtime.ts";
+import type { RunOutput, RunPause, RunState } from "../../wrench-runtime/runtime.ts";
 import type {
   WrenDebugAction,
   WrenDebugVariable,
@@ -109,10 +109,10 @@ import type {
 import { firstUserFrame, type BreakpointMap, type BreakpointStore } from "./debug-model.ts";
 import { buildCallStackPanel, buildLocalsPanel, openQuickWatch } from "./debug-view.ts";
 import { buildMenuEditor } from "./menu-editor.ts";
-import { menuTree, type MenuNode } from "./menu-model.ts";
-import type { PrintWhat } from "./print-model.ts";
-import { printJob } from "./print-view.ts";
-import { tabOrder } from "./form-model.ts";
+import { menuTree, type MenuNode } from "../../wrench-runtime/menu-model.ts";
+import type { PrintWhat } from "../../wrench-runtime/print-model.ts";
+import { printJob } from "../../wrench-runtime/print-view.ts";
+import { tabOrder } from "../../wrench-runtime/form-model.ts";
 import { absoluteRect, hitItem } from "../../../sdk/gui/design-surface-geom.ts";
 
 export interface WrenchViewOpts {
@@ -157,6 +157,8 @@ export interface WrenchViewOpts {
   projectTitle: ReadSignal<string>;
   /** Project Properties (the sheet lives in index.ts). */
   onProjectProperties: () => void;
+  /** Make App (F10; the dialog lives in index.ts). */
+  onMakeApp: () => void;
   /** Remove a form or module (index.ts asks first). */
   onRemove: (unit: string) => void;
   /** The History dock panel's content (js/document-history.ts builds it). */
@@ -1624,6 +1626,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     tool("zap", "Apply Code Changes", () => cx.dispatch("apply-code")).bindDisabled(
       computed(() => !codePending.get()),
     ),
+    // Make App (F10): the project becomes a Start-menu app that runs with no IDE.
+    tool("app", "Make App…", () => opts.onMakeApp()).bindDisabled(running),
     new ToolbarSeparator(),
     // The debugger: Break, the three steps, a breakpoint on the caret's line
     // and Quick Watch. Continue is the Start button in break mode.

@@ -8,12 +8,24 @@ import {
   isDropletEntry,
   dropletIdForEntry,
   detectHandlers,
+  dropletKind,
+  dropletRegistration,
+  findMadeApp,
+  madeAppIcon,
+  madeAppNameProblem,
+  madeAppRecord,
+  MADE_APP_ICON,
+  isRegistrableDroplet,
 } from "./droplet-manifest.ts";
 
 describe("dropletStem", () => {
   test("strips .wren", () => {
     expect(dropletStem("AutoOrganize.wren")).toBe("AutoOrganize");
     expect(dropletStem("auto.WREN")).toBe("auto");
+  });
+  test("strips .wrench", () => {
+    expect(dropletStem("Stopwatch.wrench")).toBe("Stopwatch");
+    expect(dropletStem("Address Book.WRENCH")).toBe("Address Book");
   });
   test("passes through non-wren names", () => {
     expect(dropletStem("Readme.txt")).toBe("Readme.txt");
@@ -100,5 +112,121 @@ describe("detectHandlers", () => {
   test("onOpen requires an argument", () => {
     const src = "class Main {\n  static onOpen() {}\n}";
     expect(detectHandlers(src).onOpen).toBe(false);
+  });
+});
+
+describe("dropletKind", () => {
+  test("by type or extension", () => {
+    expect(dropletKind({ type: "wren", name: "x" })).toBe("wren");
+    expect(dropletKind({ name: "x.wren" })).toBe("wren");
+    expect(dropletKind({ type: "wrench", name: "x" })).toBe("wrench");
+    expect(dropletKind({ name: "Clock.wrench" })).toBe("wrench");
+    expect(dropletKind({ type: "note", name: "Readme" })).toBe(null);
+    expect(dropletKind(null)).toBe(null);
+  });
+});
+
+describe("made apps route like droplets", () => {
+  test("a wrench record stamped by Make App routes to its droplet id", () => {
+    const entry = {
+      type: "wrench",
+      creator: "droplet:Stopwatch",
+      path: DROPLETS_DIR + "/Stopwatch.wrench",
+    };
+    expect(isDropletEntry(entry)).toBe(true);
+    expect(dropletIdForEntry(entry)).toBe("droplet:Stopwatch");
+  });
+  test("a project owned by Wrench stays a document", () => {
+    const entry = { type: "wrench", creator: "wrench", path: "/Home/Documents/Clock.wrench" };
+    expect(isDropletEntry(entry)).toBe(false);
+  });
+});
+
+describe("isRegistrableDroplet", () => {
+  test("every Wren script; a Wrench project only once Make App stamped it", () => {
+    expect(isRegistrableDroplet({ type: "wren", name: "A.wren", creator: "scribe" })).toBe(true);
+    expect(isRegistrableDroplet({ type: "wrench", name: "B.wrench", creator: "droplet:B" })).toBe(
+      true,
+    );
+    expect(isRegistrableDroplet({ type: "wrench", name: "C.wrench", creator: "wrench" })).toBe(
+      false,
+    );
+    expect(isRegistrableDroplet({ type: "note", name: "Readme" })).toBe(false);
+  });
+});
+
+describe("dropletRegistration", () => {
+  test("a Wren script is listed under Start ▸ Droplets with the script icon", () => {
+    expect(dropletRegistration({ type: "wren", name: "Auto.wren" }, false)).toEqual({
+      kind: "wren",
+      label: "Auto",
+      category: "droplet",
+      icon: "px-script",
+      fileIcon: "px-script",
+      description: "Wren droplet (Auto.wren)",
+    });
+  });
+  test("a made app is a Start-menu app wearing its own icon", () => {
+    const row = dropletRegistration(
+      { type: "wrench", name: "Clock.wrench", icon: "px-clock" },
+      false,
+    );
+    expect(row).toMatchObject({
+      kind: "wrench",
+      label: "Clock",
+      category: "app",
+      icon: "px-clock",
+    });
+  });
+  test("made without the Start menu it stays in Droplets; unmarked it wears Wrench's icon", () => {
+    const row = dropletRegistration(
+      { type: "wrench", name: "Clock.wrench", startMenu: false },
+      false,
+    );
+    expect(row).toMatchObject({ category: "droplet", icon: MADE_APP_ICON });
+  });
+  test("an ad-hoc run is hidden either way", () => {
+    expect(dropletRegistration({ type: "wrench", name: "C.wrench" }, true).category).toBe("shell");
+    expect(dropletRegistration({ type: "wren", name: "C.wren" }, true).category).toBe("shell");
+  });
+});
+
+describe("Make App records", () => {
+  test("the icon class", () => {
+    expect(madeAppIcon("clock")).toBe("px-clock");
+    expect(madeAppIcon("")).toBe(MADE_APP_ICON);
+  });
+  test("names", () => {
+    expect(madeAppNameProblem("Stopwatch", ["Calculator"])).toBe(null);
+    expect(madeAppNameProblem("  ", [])).toBe("Give the app a name.");
+    expect(madeAppNameProblem("a/b", [])).toMatch(/cannot contain/);
+    expect(madeAppNameProblem("a:b", [])).toMatch(/cannot contain/);
+    expect(madeAppNameProblem(".hidden", [])).toMatch(/dot/);
+    expect(madeAppNameProblem("calculator", ["Calculator"])).toMatch(/already an app called/);
+  });
+  test("re-making finds the file made from the same project", () => {
+    const files = [
+      { type: "wren", madeFrom: "p1" },
+      { type: "wrench", madeFrom: "p2", name: "B.wrench" },
+      { type: "wrench", madeFrom: "p1", name: "A.wrench" },
+    ];
+    expect(findMadeApp(files, "p1")?.name).toBe("A.wrench");
+    expect(findMadeApp(files, "p3")).toBe(null);
+  });
+  test("a made app opened on its own file is its own source", () => {
+    const files = [{ id: "d1", type: "wrench", madeFrom: null, name: "Stopwatch.wrench" }];
+    expect(findMadeApp(files, "d1")?.name).toBe("Stopwatch.wrench");
+  });
+  test("the record is stamped to its droplet id and carries what registration reads", () => {
+    expect(
+      madeAppRecord({ body: "{}", stem: "Clock", icon: "clock", startMenu: true, sourceId: "p1" }),
+    ).toEqual({
+      type: "wrench",
+      creator: "droplet:Clock",
+      body: "{}",
+      icon: "px-clock",
+      startMenu: true,
+      madeFrom: "p1",
+    });
   });
 });

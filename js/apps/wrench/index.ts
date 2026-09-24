@@ -546,6 +546,7 @@ export function create() {
             appliedCode,
             breakpoints,
             pause,
+            false,
           ),
         ),
     );
@@ -654,6 +655,7 @@ export function create() {
     appliedCode: Signal<ReadonlyMap<string, string> | null>,
     breakpoints: BreakpointStore,
     pause: Signal<RunPause | null>,
+    isPeer: boolean,
   ): WrenchViewOpts {
     const runDebug = () => entryOf()?.run?.debug ?? null;
     const title = computed(() => projectTitle(store.project.get(), path.get()));
@@ -669,6 +671,11 @@ export function create() {
       onProjectProperties: () => {
         const entry = entryOf();
         if (entry) void openProjectProperties(entry);
+      },
+      isPeer,
+      onMakeApp: () => {
+        const entry = entryOf();
+        if (entry) void openMakeApp(entry);
       },
       onRemove: (unit) => {
         const entry = entryOf();
@@ -1289,6 +1296,7 @@ export function create() {
             appliedCode,
             breakpoints,
             pause,
+            true,
           ),
         ),
     );

@@ -484,6 +484,8 @@ export type WrenchKeyCommand =
   | { type: "rename-symbol" }
   | { type: "next-problem" }
   | { type: "previous-problem" }
+  /** ⌘/Ctrl+Shift+P: the toolbar's search, opened on its commands. */
+  | { type: "command-palette" }
   | { type: CodeKeyCommand }
   | { type: DebugCommand }
   | ({ type: "nudge" } & NudgeKey)
@@ -556,6 +558,7 @@ export const WRENCH_SHORTCUTS: Readonly<Partial<Record<WrenchKeyCommand["type"],
   "format-document": FORMAT_DOCUMENT_CHORD,
   "go-to-symbol": GO_TO_SYMBOL_CHORD,
   "go-to-file-symbol": GO_TO_FILE_SYMBOL_CHORD,
+  "command-palette": "mod+shift+p",
   save: SAVE_CHORD,
   "debug-break": "ctrl+pause",
   "debug-step-into": "f8",
@@ -634,6 +637,10 @@ export function wrenchKeyCommand(event: WrenchKey): WrenchKeyCommand | null {
   }
   const debug = debugKey(event);
   if (debug) return { type: debug };
+  // ⌘/Ctrl+Shift+P: the command palette (every code editor's key), from
+  // anywhere.
+  if ((event.ctrl || event.meta) && !event.alt && event.shift && event.key.toLowerCase() === "p")
+    return { type: "command-palette" };
   // Print… (Ctrl/⌘+P) from anywhere too: the browser's own print of the
   // whole desktop is never what the user means in Wrench.
   if ((event.ctrl || event.meta) && !event.alt && !event.shift && event.key.toLowerCase() === "p")

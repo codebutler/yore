@@ -4,6 +4,7 @@ import type { MenuHandle, MenuItem } from "../menu.ts";
 import type { ReadSignal } from "../reactive.ts";
 import type { Bounds } from "../floating-layer.ts";
 import { Button } from "./button.ts";
+import { MENU_CARET_TRAILING } from "../../platform/renderer/widget-defaults.ts";
 import { Icon } from "./icon.ts";
 import { accentColor, transparentColor } from "./widget.ts";
 
@@ -75,6 +76,15 @@ export class ToolButton extends Button {
     });
     this.own(() => this.#close());
     return this;
+  }
+
+  /** A LABELED menu button that picks a value ("Run: Form1", a
+   *  configuration): the renderer draws a caret after the label, in right
+   *  padding this reserves. Pair with `.menu(…)`. An icon-only menu button
+   *  needs no call (its corner caret is automatic), and a menubar item
+   *  (`MenuButton`: File, Help) stays without one. */
+  dropdown(): this {
+    return this.paint({ menuCaret: "trailing" }).padR(MENU_CARET_TRAILING.padRight);
   }
 
   #setOpen(open: boolean): void {

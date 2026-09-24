@@ -160,6 +160,27 @@ test("overflow stops at a child with no menu form", () => {
   expect(more.isHidden()).toBe(true);
 });
 
+test("a field after the last spacer stays pinned; the buttons before it overflow", async () => {
+  const renderer = new RowRenderer();
+  const field = new Select();
+  const tool = (name: string) => new ToolButton().icon(name).tooltip(name);
+  const [a, b, c] = ["a", "b", "c"].map(tool);
+  const toolbar = new Toolbar().children([a!, b!, c!, new Spacer(), field]);
+  renderer.toolbar = toolbar;
+  renderer.width = 100;
+  toolbar.mount(renderer, "root");
+  renderer.emit({ type: "resize", id: toolbar.id, width: 100, height: 30 });
+  // a b c end at 86 and the field at 118. Keeping the field (24 + a 4px gap)
+  // and the » (24 + 4) inside the 6px inset leaves room up to 37: only a.
+  const shown = (toolbar.childNodes as Widget[]).filter((n) => !n.isHidden());
+  expect(shown.includes(field)).toBe(true);
+  expect(shown.filter((n) => n === a || n === b || n === c)).toEqual([a!]);
+  const more = toolbar.childNodes.at(-1) as ToolButton;
+  expect(more.isHidden()).toBe(false);
+  const rows = await (more.asMenuRow().items as () => Promise<MenuItem[]>)();
+  expect(rows.map((row) => row.label)).toEqual(["b", "c"]);
+});
+
 test("a shortcut hint follows the tooltip; the accessible name stays bare", () => {
   const start = new ToolButton().icon("play").tooltip("Start").ariaLabel("Start").shortcut("F5");
   expect(start.state.content.tooltip).toBe("Start (F5)");

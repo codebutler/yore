@@ -8,6 +8,12 @@
 // no menu form, so overflow stops before it. A Spacer takes no room when the
 // toolbar is short of it, so it is skipped over.
 //
+// Pinned trailing items: what follows the toolbar's LAST Spacer and has no
+// menu form (Wrench's search field) stays at the end. Give it a width and a
+// smaller `minW`: flex shrinks it first as the toolbar narrows, and once it
+// is at its minimum the buttons before the Spacer overflow as usual, its
+// width held in reserve beside the » button.
+//
 // Overflowed buttons are re-parented into a hidden holder rather than hidden
 // themselves: an app's own `bindVisible` on a button (Wrench's debug row)
 // keeps writing `hidden` without the two fighting over it.
@@ -29,6 +35,18 @@ const dbg = (...values: unknown[]) =>
 
 /** Rounding room when deciding what still fits beside the » button. */
 const SLACK_PX = 1;
+
+/** The shown items after the last Spacer with no menu form: they stay. */
+function pinnedTrailing(items: readonly Widget[]): Widget[] {
+  let spacer = -1;
+  items.forEach((item, i) => {
+    if (item instanceof Spacer) spacer = i;
+  });
+  if (spacer < 0) return [];
+  return items
+    .slice(spacer + 1)
+    .filter((item) => !(item instanceof ToolButton || item instanceof ToolbarSeparator));
+}
 
 export class Toolbar extends Box {
   /** The hidden box overflowed buttons wait in, and the » button — made the
@@ -138,12 +156,22 @@ export class Toolbar extends Box {
       const first = items[0].measure();
       const inset = Math.max(0, first.left - host.left);
       const gap = items.length > 1 ? Math.max(0, items[1].measure().left - first.right) : 0;
-      const limit = host.right - inset - more.measure().width - gap - SLACK_PX;
-      dbg(this.id, "overflowing", { host: host.right, last: last.measure().right, limit });
+      const pinned = pinnedTrailing(items);
+      const firstPinned = pinned[0];
+      const reserve = firstPinned
+        ? pinned.at(-1)!.measure().right - firstPinned.measure().left + gap
+        : 0;
+      const limit = host.right - inset - more.measure().width - gap - reserve - SLACK_PX;
+      dbg(this.id, "overflowing", {
+        host: host.right,
+        last: last.measure().right,
+        pinned: pinned.map((w) => w.id),
+        limit,
+      });
       const out: Widget[] = [];
       for (let i = items.length - 1; i >= 0; i--) {
         const item = items[i];
-        if (item instanceof Spacer) continue;
+        if (item instanceof Spacer || pinned.includes(item)) continue;
         const overflowable = item instanceof ToolButton || item instanceof ToolbarSeparator;
         const kept = items.slice(0, i + 1).filter((w) => !(w instanceof Spacer));
         const edge = kept.at(-1);

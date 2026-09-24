@@ -224,6 +224,16 @@ export async function openDocumentMenu(
   anchor: WindowTitleRect,
   shouldOpen: () => boolean = () => true,
 ) {
+  const items = await documentMenuItems(win, documentCfg);
+  if (shouldOpen()) openMenu({ x: anchor.left, y: anchor.bottom, items }, desktopEnvironment());
+}
+
+/** The document menu's rows as they are now (the menu builds them on every
+ *  open; `titleMenuItems` hands them to a command palette). */
+export async function documentMenuItems(
+  win: DocWin,
+  documentCfg: DocumentCfg,
+): Promise<MenuItem[]> {
   const path = await currentPath(win);
   const writable = path ? isWritablePath(path) : false;
   const draft = isDraftPath(documentCfg, path);
@@ -321,7 +331,18 @@ export async function openDocumentMenu(
     const extras = documentCfg.extraMenuItems(win);
     for (const item of extras) items.push(item);
   }
-  if (shouldOpen()) openMenu({ x: anchor.left, y: anchor.bottom, items }, desktopEnvironment());
+  return items;
+}
+
+/** The rows a window's titlebar menu would show now — a document window's
+ *  document menu, or the rows given to `installAuxiliaryTitleMenu` — for a
+ *  command palette (js/command-palette.ts). Empty for a window with none. */
+export async function titleMenuItems(win: DocWin): Promise<MenuItem[]> {
+  const handle = semanticWindowHandle(win);
+  if (!handle) return [];
+  const cfg = documentCfgs.get(handle);
+  if (cfg) return documentMenuItems(win, cfg);
+  return auxiliaryMenus.get(handle)?.() ?? [];
 }
 
 /** Install the complete document-window behavior from the semantic frame
@@ -391,15 +412,22 @@ export function installDocumentWindow(handle: WindowHandle, documentCfg: Documen
  *  so a closed dock panel can be shown again without New/Open/Save. Mount the
  *  window with `titleMenu: true` — the disclosure chevron is part of the title
  *  pill, which is built once, and this function only wires the click. */
+const auxiliaryMenus = new WeakMap<WindowHandle, () => MenuItem[]>();
+
 export function installAuxiliaryTitleMenu(win: DocWin, items: () => MenuItem[]): () => void {
   const handle = semanticWindowHandle(win);
   if (!handle) return () => {};
-  return handle.onTitleClick((clickCount) => {
+  auxiliaryMenus.set(handle, items);
+  const off = handle.onTitleClick((clickCount) => {
     if (clickCount > 1) return;
     const anchor = handle.titleRect();
     if (!anchor) return;
     openMenu({ x: anchor.left, y: anchor.bottom, items: items() }, desktopEnvironment());
   });
+  return () => {
+    off();
+    if (auxiliaryMenus.get(handle) === items) auxiliaryMenus.delete(handle);
+  };
 }
 
 // Older versions surfaced in the Revert-to submenu. The full history

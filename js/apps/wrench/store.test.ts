@@ -452,7 +452,13 @@ describe("wrenchKeyCommand", () => {
       type: "print",
     });
     expect(wrenchKeyCommand({ ...base, key: "P", meta: true })).toEqual({ type: "print" });
-    expect(wrenchKeyCommand({ ...base, key: "p", ctrl: true, shift: true })).toBeNull();
+    // Shift makes it the command palette (every code editor's key).
+    expect(wrenchKeyCommand({ ...base, key: "p", ctrl: true, shift: true })).toEqual({
+      type: "command-palette",
+    });
+    expect(wrenchKeyCommand({ ...base, key: "P", meta: true, shift: true, inText: true })).toEqual({
+      type: "command-palette",
+    });
     expect(wrenchKeyCommand({ ...base, key: "p" })).toEqual({ type: "type", text: "p" });
   });
 

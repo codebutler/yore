@@ -858,7 +858,36 @@ function completionOptions(symbols: readonly CodeEditorCompletionSymbol[]) {
     type: COMPLETION_TYPE[symbol.kind],
     detail: symbol.detail,
     ...(symbol.info ? { info: symbol.info } : {}),
+    ...(symbol.additionalEdits?.length
+      ? { apply: applyWithEdits(symbol.name, symbol.additionalEdits) }
+      : {}),
   }));
+}
+
+/** Accepting a completion that brings edits of its own (an import line):
+ *  the word and the edits in one transaction, one undo step, the caret
+ *  after the word. */
+function applyWithEdits(label: string, edits: readonly CodeEditorTextEdit[]) {
+  return (view: EditorView, _completion: unknown, from: number, to: number) => {
+    const doc = view.state.doc;
+    const at = (line: number, col: number) => {
+      const l = doc.line(Math.min(Math.max(1, line), doc.lines));
+      return Math.min(l.from + Math.max(0, col - 1), l.to);
+    };
+    const changes = view.state.changes([
+      { from, to, insert: label },
+      ...edits.map((e) => ({
+        from: at(e.line, e.col),
+        to: at(e.endLine, e.endCol),
+        insert: e.text,
+      })),
+    ]);
+    view.dispatch({
+      changes,
+      selection: { anchor: changes.mapPos(to, 1) },
+      userEvent: "input.complete",
+    });
+  };
 }
 
 /** Convert the app's 1-based lines into character ranges against the LIVE

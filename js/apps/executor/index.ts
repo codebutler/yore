@@ -452,7 +452,7 @@ function createManager() {
     await seedDefaultApps(vfs);
     const apps = signal<HubApp[]>(await scanApps(vfs));
     // Keep the list live as Mac apps arrive/leave under /Home/Library/Mac.
-    const unsub = vfs.subscribe(MAC_DIR + "/", () => {
+    const macWatch = vfs.watch(MAC_DIR + "/", () => {
       void scanApps(vfs).then((a) => apps.set(a));
     });
     const { win } = await mountToolkitWindow(
@@ -480,7 +480,7 @@ function createManager() {
     );
     onWindowClose(win, () => {
       hubWin = null;
-      unsub();
+      macWatch.cancel();
     });
     return { win };
   }

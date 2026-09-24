@@ -464,8 +464,15 @@ export interface LayoutState {
   readonly aspectRatio?: number;
   readonly zIndex?: number;
   readonly stickyTop?: number;
-  /** Named table/inline alignment, or an em offset for baseline-tuned glyphs. */
-  readonly verticalAlign?: "top" | "middle" | "bottom" | number;
+  /** Where an inline box sits on its line, or a table cell's content in its
+   *  row (CSS vertical-align): named, or an em offset for baseline-tuned
+   *  glyphs. Not a box's content alignment — that is `verticalAlignment`. */
+  readonly lineAlign?: "top" | "middle" | "bottom" | number;
+  /** Where a box's content — its text and inline pieces — sits between its
+   *  top and bottom edges (Figma's vertical text alignment). Horizontal is
+   *  the typography's `align`. A row/column box arranges its children with
+   *  `align`/`justify` instead. */
+  readonly verticalAlignment?: "top" | "middle" | "bottom";
   readonly hidden?: boolean;
 }
 
@@ -1012,7 +1019,7 @@ export interface TypographyState {
   readonly size?: number | Length | "inherit";
   readonly weight?: "normal" | "medium" | "bold" | number;
   readonly lineHeight?: number | Length | "normal";
-  readonly align?: "left" | "center" | "right";
+  readonly align?: "left" | "center" | "right" | "justify";
   readonly uppercase?: boolean;
   readonly nowrap?: boolean;
   readonly strike?: boolean;

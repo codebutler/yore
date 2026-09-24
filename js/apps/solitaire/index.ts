@@ -7,7 +7,7 @@
 // the widget owns every element.)
 
 import { toolkitApp } from "../../gui-app.ts";
-import { notify } from "../../notify.ts";
+import { notify, type Notification } from "../../notify.ts";
 import { makeHistory } from "../../card-engine/history.ts";
 import { isMuted, setMuted, play as sfx } from "../../card-engine/sfx.ts";
 import {
@@ -40,7 +40,7 @@ export function create() {
   let view: SolitaireView | null = null;
   let activeGameId: string | null = null;
   let activeHandle: GameHandle | null = null;
-  let resumeToast: (() => void) | null = null;
+  let resumeToast: Notification | null = null;
 
   function statsRows(): StatsRow[] {
     const stats = getMeta().stats || {};
@@ -134,7 +134,7 @@ export function create() {
   }
   function dismissResumeToast(): void {
     if (resumeToast) {
-      resumeToast();
+      resumeToast.dismiss();
       resumeToast = null;
     }
   }

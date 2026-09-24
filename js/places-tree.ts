@@ -22,7 +22,7 @@ import {
   stat as vfsStat,
   listMounts,
   isEjectable,
-  subscribe as vfsSubscribe,
+  watch as vfsWatch,
 } from "./vfs/index.ts";
 import type { VfsEntry } from "./vfs/entries.ts";
 import { glyphForEntry } from "./icon-glyph.ts";
@@ -365,30 +365,27 @@ export function createTreeStore(opts: {
     }, 120);
   }
 
-  const unsub = vfsSubscribe(
-    "/",
-    async (evt: { kind: string; path?: string; from?: string; to?: string }) => {
-      if (destroyed) return;
-      // Mounts/unmounts change the top-level root forest — always rebuild,
-      // regardless of whether the (possibly-synthetic) parent is loaded.
-      if (evt.kind === "mount" || evt.kind === "unmount") {
-        scheduleReload();
-        return;
-      }
-      const paths = evt.kind === "move" ? [evt.from, evt.to] : [evt.path];
-      if (!paths.some((p) => p && loaded.has(parentOf(p)))) return;
-      if (evt.kind === "move" || evt.kind === "remove") {
-        scheduleReload();
-        return;
-      }
-      try {
-        const s = evt.path ? await vfsStat(evt.path) : null;
-        if (s && s.type === "folder") scheduleReload();
-      } catch {
-        /* ignore */
-      }
-    },
-  );
+  const treeWatch = vfsWatch("/", async (evt) => {
+    if (destroyed) return;
+    // Mounts/unmounts change the top-level root forest — always rebuild,
+    // regardless of whether the (possibly-synthetic) parent is loaded.
+    if (evt.kind === "mount" || evt.kind === "unmount") {
+      scheduleReload();
+      return;
+    }
+    const paths = evt.kind === "move" ? [evt.from, evt.to] : [evt.path];
+    if (!paths.some((p) => p && loaded.has(parentOf(p)))) return;
+    if (evt.kind === "move" || evt.kind === "remove") {
+      scheduleReload();
+      return;
+    }
+    try {
+      const s = evt.path ? await vfsStat(evt.path) : null;
+      if (s && s.type === "folder") scheduleReload();
+    } catch {
+      /* ignore */
+    }
+  });
 
   function destroy(): void {
     destroyed = true;
@@ -396,7 +393,7 @@ export function createTreeStore(opts: {
       clearTimeout(reloadTimer);
       reloadTimer = null;
     }
-    unsub?.();
+    treeWatch.cancel();
   }
 
   // Initial population — build PC + promoted roots, expand PC.

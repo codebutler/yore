@@ -278,7 +278,7 @@ export class DocumentTabs<T extends DocumentTab = DocumentTab> extends Box {
       new Dot(6)
         .bg(foregroundColor(0.75))
         .bindHidden(computed(() => !dirty.get()))
-        .vAlign("middle"),
+        .lineAlign("middle"),
     );
     if (closable) row.child(this.#closeButton(tab.id));
     row

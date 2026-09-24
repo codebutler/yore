@@ -20,9 +20,8 @@ forms:
         height: 36
         tabIndex: 0
         props:
-          align: stretch
-          anchor: top left right
           padding: 3
+          widthSizing: fill
       - id: c_new
         type: button
         name: newButton
@@ -34,6 +33,7 @@ forms:
         parent: c_tools
         props:
           text: "&New"
+          heightSizing: fill
       - id: c_upper
         type: button
         name: upperButton
@@ -45,6 +45,7 @@ forms:
         parent: c_tools
         props:
           text: "&UPPER"
+          heightSizing: fill
       - id: c_lower
         type: button
         name: lowerButton
@@ -56,6 +57,7 @@ forms:
         parent: c_tools
         props:
           text: "&lower"
+          heightSizing: fill
       - id: c_count
         type: label
         name: count
@@ -68,8 +70,8 @@ forms:
         props:
           text: "0 words"
           alignment: right
-          sizing: grow
-          weight: 1
+          heightSizing: fill
+          widthSizing: fill
       - id: c_body
         type: textbox
         name: body
@@ -80,8 +82,9 @@ forms:
         tabIndex: 5
         props:
           text: Text1
-          anchor: top bottom left right
+          heightSizing: fill
           multiline: true
+          widthSizing: fill
       - id: c_side
         type: column
         name: side
@@ -91,8 +94,8 @@ forms:
         height: 222
         tabIndex: 6
         props:
-          align: stretch
-          anchor: top bottom right
+          anchor: top right
+          heightSizing: fill
           padding: 0
       - id: c_histlabel
         type: label
@@ -105,6 +108,7 @@ forms:
         parent: c_side
         props:
           text: History
+          widthSizing: fill
       - id: c_history
         type: listbox
         name: history
@@ -115,7 +119,8 @@ forms:
         tabIndex: 8
         parent: c_side
         props:
-          sizing: fill
+          heightSizing: fill
+          widthSizing: fill
       - id: c_clear
         type: button
         name: clearButton
@@ -127,6 +132,7 @@ forms:
         parent: c_side
         props:
           text: "&Clear"
+          widthSizing: fill
       - id: c_size
         type: label
         name: sizeLabel
@@ -214,6 +220,9 @@ forms:
         name: editClearHistory
         text: Clear History
     code: |
+      import "vfs" for VFS
+      import "file-picker" for FilePicker
+
       class Notes is Form {
         Form_Load() {
           body.text = "Resize this window. The toolbar stretches, the notes grow, the History column and the OK button keep to their edges. The title's menu has File and View; right-click the form for Edit."
@@ -266,15 +275,15 @@ forms:
         }
 
         fileOpen_Click() {
-          var path = Dialog.openFile({"folder": "/Home/Documents", "title": "Open"})
+          var path = FilePicker.openFile({"folder": "/Home/Documents", "title": "Open"})
           if (path == null) return
-          body.text = VFS.read(path)
+          body.text = VFS.readText(path)
           countWords_()
           remember_(path)
         }
 
         fileSave_Click() {
-          VFS.write(_path, body.text)
+          VFS.writeText(_path, body.text)
           remember_(_path)
           history.items.add("Saved")
         }
@@ -317,7 +326,7 @@ forms:
           }
           var item = Menu.new(path) {|e|
             _path = e.sender.tag
-            body.text = VFS.read(_path)
+            body.text = VFS.readText(_path)
             countWords_()
           }
           item.tag = path

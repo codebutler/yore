@@ -12,22 +12,49 @@
 // `isWritablePath()` (full-mount or per-path); the dispatcher throws
 // EROFS on mutations that resolve to a read-only path.
 
+/**
+ * Reads and writes files on the desktop's filesystem, the same one Filer shows.
+ *
+ * Paths are absolute and start with `/`, like `/Home/Documents/notes.txt`.
+ * You can read anywhere, but you can only change files under `/Home` (and
+ * one level into a neighbor's shared folder, `/Neighbors/<peer>/<shared>/…`);
+ * everything else is read-only. Every call waits for the filesystem, so the
+ * script pauses until the file is read or written. A call that fails aborts
+ * the fiber with a message such as `ENOENT: /Home/Documents/missing.txt`;
+ * run it in its own fiber to catch it.
+ *
+ * @example
+ * ```wren
+ * import "vfs" for VFS
+ * var path = "/Home/Documents/hello.txt"
+ * if (VFS.exists(path)) System.print(VFS.readText(path)) //> Hello from the VFS
+ * var fiber = Fiber.new { VFS.readText("/Home/Documents/missing.txt") }
+ * fiber.try()
+ * System.print(fiber.error) //> ENOENT: /Home/Documents/missing.txt
+ * ```
+ *
+ * @wren-service VFS
+ */
+
 import { appsByCategory } from "../app-registry.ts";
 import { setDevHook } from "../../sdk/platform/dev-hooks.ts";
+import * as vfsApi from "./index.ts";
 import { YoreError } from "../errors.ts";
 import { userFS, type VersionListRow, type VersionRow } from "./user-fs.ts";
 import { staticFs } from "./static-fs.ts";
 import { netFS } from "../net-fs/index.ts";
-import { appEntries, wpEntry, saverEntry, type VfsEntry } from "./entries.ts";
-import { getSharedPathsSync } from "../net-fs/identity.ts";
-import { createVfsBroadcast } from "./broadcast.ts";
 import {
-  deleteLinuxDiskChunks,
-  readLinuxDiskChunk,
-  writeLinuxDiskChunk,
-  writeLinuxDiskChunks,
-} from "../linux/disk-journal-store.ts";
-import { isUserReadOnly } from "./user-write-policy.ts";
+  appEntries,
+  wpEntry,
+  saverEntry,
+  type VfsEntry,
+  type VfsIcon,
+  type VfsRecord,
+} from "./entries.ts";
+import { getSharedPathsSync } from "../net-fs/identity.ts";
+import { addChangeListener, notifyChange } from "./internal/changes.ts";
+import { withVfsIcon } from "./internal/icons.ts";
+import { isUserReadOnly as userReadOnly } from "./user-write-policy.ts";
 import {
   createWriter,
   liveWriteSize,
@@ -38,18 +65,12 @@ import {
   type VfsWriter,
 } from "./open-write.ts";
 export type { OpenWriteOpts, VfsWriter } from "./open-write.ts";
-export {
-  recordParts,
-  coalesceBlob,
-  partsByteLength,
-  truncateParts,
-  liveWriteSize,
-  liveWriteSizes,
-} from "./open-write.ts";
 
 // ── Types ────────────────────────────────────────────────────────────
 
 type Xattrs = Record<string, unknown>;
+
+export type { VfsIcon, VfsRecord } from "./entries.ts";
 
 // Structural surface of a mounted backend. Declared with method syntax
 // (bivariant params) so the loosely-typed legacy backends still assign;
@@ -93,23 +114,30 @@ type BackendFs = {
 
 type Mount = { path: string; fs: BackendFs; xattrs?: Record<string, Xattrs>; removable?: boolean };
 
-// The change events subscribers receive (see notifyChange below).
-type VfsEvent = {
-  path?: string;
-  kind?: string;
-  id?: string;
-  from?: string;
-  to?: string;
-  fromId?: string;
-  toId?: string;
-  // Trash/Restore stamp originalPath (and a baked alias icon) after the
-  // move. That write is bookkeeping, not a content change: subscribers
-  // still refresh, but the script bridge does not emit a vfs.* event.
-  bookkeeping?: boolean;
-};
-// Bivariance hack: listeners annotated with narrower event shapes at
-// their own call sites must stay assignable.
-type VfsListener = { fire(evt: VfsEvent): unknown }["fire"];
+/** One change under a watched folder, as `VFS.watch` reports it. */
+export interface VfsChange {
+  /** The path that changed. */
+  readonly path: string;
+  /** How: "remove", "move", "mount", "unmount"; absent for a write. */
+  readonly kind?: string;
+  /** The changed file's id (it survives renames and moves). */
+  readonly id?: string;
+  /** A move's old path. */
+  readonly from?: string;
+  /** A move's new path. */
+  readonly to?: string;
+  /** A move's id before it (the same file). */
+  readonly fromId?: string;
+  /** A move's id after it (the same file). */
+  readonly toId?: string;
+  /** True when the write only stamps bookkeeping (Trash's originalPath),
+   *  not new content: refresh a view, but the file did not change. */
+  readonly bookkeeping?: boolean;
+}
+
+// Bivariance hack: listeners annotated with narrower change shapes at their
+// own call sites must stay assignable.
+type VfsListener = { fire(change: VfsChange): unknown }["fire"];
 
 // Synthesize a stable id for read-only entries that aren't backed by
 // IDB. These ids don't persist anywhere — they're computed once per
@@ -228,6 +256,8 @@ const MOUNTS: Mount[] = [
 // `removable: true` marks the entry ejectable; isEjectable() is the
 // shell's gate for showing an Eject menu item.
 
+/** Mount a backend at path (a disc, a host folder).
+ *  @wren-hidden a backend is a TypeScript object */
 export function mount(
   path: string,
   fs: BackendFs,
@@ -241,6 +271,11 @@ export function mount(
   notifyChange(path, { kind: "mount" });
 }
 
+/**
+ * Ejects the removable volume mounted at path (a disc); its files stay stored.
+ *
+ * Aborts with `EINVAL` when path is not an ejectable mount.
+ */
 export function unmount(path: string) {
   path = normalize(path);
   const i = MOUNTS.findIndex((m) => m.path === path && m.removable);
@@ -251,6 +286,15 @@ export function unmount(path: string) {
   notifyChange(path, { kind: "unmount" });
 }
 
+/**
+ * Whether path is a removable volume Eject would unmount (a mounted disc).
+ *
+ * @example
+ * ```wren
+ * import "vfs" for VFS
+ * System.print(VFS.isEjectable("/Home")) //> false
+ * ```
+ */
 export function isEjectable(path: string) {
   if (typeof path !== "string") return false;
   const p = normalize(path);
@@ -259,7 +303,7 @@ export function isEjectable(path: string) {
 
 // Xattrs for the synthesized root listing (`/`) — which has no mount of
 // its own, just the four mount-point rows under it.
-const ROOT_XATTRS = { icon: "px-computer" };
+const ROOT_XATTRS = { icon: { base: "px-computer" } };
 
 // Folder xattrs for `sub` on `mount`. Checks the mount entry's direct
 // xattrs map first, then falls back to the backend's own xattrsFor() —
@@ -276,7 +320,26 @@ function mountXattrs(mount: Mount, sub: string) {
 // isWritablePath (e.g. netFS — only one-segment-deep files inside each
 // peer's shared folder are writable).
 
-export function listMounts() {
+/** One mounted volume, as listMounts reports it. */
+export interface MountInfo {
+  /** Where it is mounted. */
+  readonly path: string;
+  /** Its kind of storage ("user-fs", "static-fs", "net-fs", …). */
+  readonly backend: string;
+  /** Whether it can be written: every path, some paths, or none. */
+  readonly writable: "yes" | "partial" | "no";
+}
+
+/**
+ * Every mounted volume: where it is, what stores it, and whether it can be written.
+ *
+ * @example
+ * ```wren
+ * import "vfs" for VFS
+ * for (m in VFS.listMounts()) if (m.path == "/Home") System.print(m.writable) //> yes
+ * ```
+ */
+export function listMounts(): MountInfo[] {
   return MOUNTS.map((m) => {
     const backend = m.fs.name || "(backend)";
     if (m.fs.readOnly) return { path: m.path, backend, writable: "no" };
@@ -286,45 +349,67 @@ export function listMounts() {
   });
 }
 
-// ── Subscriptions ────────────────────────────────────────────────────
-// Callers subscribe to a path prefix; mutations under that prefix call
-// the listener. Used by desktop icons (/Home/Desktop), Filer windows
-// (current folder), trash-icon glyph (/Home/Trash), etc.
+// ── Watching ─────────────────────────────────────────────────────────
+// Callers watch a path prefix; mutations under it call the listener. Used by
+// desktop icons (/Home/Desktop), Filer windows (the current folder), the
+// Trash glyph (/Home/Trash), scripts, etc. The listener table is
+// internal/changes.ts.
 
-const subscribers = new Set<{ prefix: string; fn: VfsListener }>();
-const postBroadcast = createVfsBroadcast(
-  typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("yore-vfs"),
-  (event) => notifyChange(event.path, event, true),
-);
+/** Makes a VfsWatch: assigned by its static block (the constructor is private). */
+let vfsWatch: (stop: () => void, signal?: AbortSignal) => VfsWatch;
 
-export function subscribe(prefix: string, fn: VfsListener) {
-  const entry = { prefix, fn };
-  subscribers.add(entry);
-  return () => subscribers.delete(entry);
-}
+/** A watch `VFS.watch` started: cancel it to stop hearing changes. */
+export class VfsWatch {
+  #stop: (() => void) | null;
 
-// External hook for backend-driven changes (e.g. netFS's peer roster
-// gaining/losing entries → /Neighbors's listing changes without any
-// userFS write). Calls every subscriber whose prefix matches.
-export function invalidate(path: string, extra: VfsEvent = {}) {
-  notifyChange(path, extra);
-}
-
-// Notify subscribers of a change. `extra` (optional) is merged into the
-// event payload so callers can distinguish kinds. Modern subscribers
-// look at `id` (the inode) for rename-tolerant tracking; `kind: 'move'`
-// events carry both fromId/toId (same inode) for legacy bandaid code.
-function notifyChange(path: string, extra: VfsEvent = {}, remoteTab = false) {
-  for (const s of subscribers) {
-    if (path.startsWith(s.prefix)) {
-      try {
-        s.fn({ path, ...extra });
-      } catch (e) {
-        console.error("[vfs] subscriber:", e);
-      }
-    }
+  static {
+    vfsWatch = (stop, signal) => new VfsWatch(stop, signal);
   }
-  if (!remoteTab) postBroadcast({ path, ...extra });
+
+  private constructor(stop: () => void, signal?: AbortSignal) {
+    this.#stop = stop;
+    if (signal?.aborted) this.cancel();
+    else signal?.addEventListener("abort", () => this.cancel(), { once: true });
+  }
+
+  /** Whether it still reports changes. */
+  get active(): boolean {
+    return this.#stop !== null;
+  }
+
+  /** Stops it for good. */
+  cancel(): void {
+    const stop = this.#stop;
+    this.#stop = null;
+    stop?.();
+  }
+}
+
+/** A watch's options. */
+export interface WatchOptions {
+  /** Ends the watch when aborted (a script's run supplies its own). */
+  signal?: AbortSignal;
+}
+
+/**
+ * Calls fn with each change to anything under prefix, until the watch is cancelled.
+ *
+ * A change is reported after it is stored, including changes made in the
+ * desktop's other tabs. The watch ends by itself when the script does.
+ *
+ * @example
+ * ```wren
+ * import "vfs" for VFS
+ * var w = VFS.watch("/Home/Documents") {|c| System.print("changed " + c.path) }
+ * VFS.writeText("/Home/Documents/w.txt", "hi")
+ * w.cancel()
+ * System.print(w.active) //> false
+ * ```
+ *
+ * @wren-callback fn cancel
+ */
+export function watch(prefix: string, fn: VfsListener, options: WatchOptions = {}): VfsWatch {
+  return vfsWatch(addChangeListener(prefix, fn), options.signal);
 }
 
 // True when every field named in `partial` already holds an equivalent
@@ -402,12 +487,15 @@ function derivedFolders(path: string) {
       const full = prefix + firstSeg;
       // The synthesized row represents the child mount's root from the
       // parent's perspective — its xattrs come from that mount.
-      seen.set(firstSeg, {
-        type: "folder",
-        name: firstSeg,
-        path: full,
-        ...mountXattrs(m, "/"),
-      });
+      seen.set(
+        firstSeg,
+        withVfsIcon({
+          type: "folder",
+          name: firstSeg,
+          path: full,
+          ...mountXattrs(m, "/"),
+        }),
+      );
     }
   }
   return [...seen.values()];
@@ -466,13 +554,13 @@ function reshape(backend: Mount, records: Array<object | null>) {
     // didn't already declare so a user-customized xattr wins.
     const overlay = r.type === "folder" ? mountXattrs(backend, sub) : null;
     const fill = overlay ? overlayMissing(r, overlay) : null;
-    return {
+    return withVfsIcon({
       ...r,
       path: fullPath,
       parent: r.parent != null ? backend.path + (r.parent === "/" ? "" : r.parent) : undefined,
       writable,
       ...fill,
-    };
+    });
   });
 }
 
@@ -505,7 +593,18 @@ function subPathFor(backend: Mount, path: string) {
 
 // ── Public API: read ─────────────────────────────────────────────────
 
-export async function list(path: string) {
+/**
+ * The files and folders in the folder at path, as VfsEntry values.
+ *
+ * @example
+ * ```wren
+ * import "vfs" for VFS
+ * for (e in VFS.list("/Home/Documents")) System.print(e.name)
+ * //> hello.txt
+ * //> todo.txt
+ * ```
+ */
+export async function list(path: string): Promise<VfsEntry[]> {
   path = normalize(path);
   const backend = backendFor(path);
   if (backend) {
@@ -518,6 +617,17 @@ export async function list(path: string) {
   return derivedFolders(path).map(withListingId);
 }
 
+/**
+ * The entry at path, or null if nothing is there.
+ *
+ * @example
+ * ```wren
+ * import "vfs" for VFS
+ * var e = VFS.stat("/Home/Documents/hello.txt")
+ * System.print(e.type) //> note
+ * System.print(VFS.stat("/Home/nowhere")) //> null
+ * ```
+ */
 export async function stat(path: string): Promise<VfsEntry | null> {
   path = normalize(path);
   if (path === "/") {
@@ -557,7 +667,31 @@ export async function stat(path: string): Promise<VfsEntry | null> {
 
 // Filer/Desktop consult this user-facing policy before mutations. The VFS
 // mount policy below still owns actual backend writability.
-export { isUserReadOnly };
+/**
+ * Whether Filer treats path as read-only for the user (system folders under /Home such as the Trash itself).
+ *
+ * @example
+ * ```wren
+ * import "vfs" for VFS
+ * System.print(VFS.isUserReadOnly("/Home/Documents/a.txt")) //> false
+ * ```
+ */
+export function isUserReadOnly(path: string): boolean {
+  return userReadOnly(path);
+}
+
+/**
+ * Whether a file or folder is at path.
+ *
+ * @example
+ * ```wren
+ * import "vfs" for VFS
+ * System.print(VFS.exists("/Home/Documents")) //> true
+ * ```
+ */
+export async function exists(path: string): Promise<boolean> {
+  return (await stat(path).catch(() => null)) !== null;
+}
 
 // True iff `path` can be written to (i.e. some backend mount covers it).
 // Listing-mount-only paths (and intermediate synthetic folders) return
@@ -567,6 +701,16 @@ export { isUserReadOnly };
 // A backend can declare finer-grained policy via `isWritablePath(subPath)`
 // — netFS declares only one-segment-deep files inside a peer's shared
 // folder writable, for example.
+/**
+ * Whether path can be written: it lies under a mount that accepts changes there.
+ *
+ * @example
+ * ```wren
+ * import "vfs" for VFS
+ * System.print(VFS.isWritablePath("/Home/Documents/a.txt")) //> true
+ * System.print(VFS.isWritablePath("/System/a.txt")) //> false
+ * ```
+ */
 export function isWritablePath(path: string) {
   const p = normalize(path);
   const backend = backendFor(p);
@@ -582,6 +726,15 @@ export function isWritablePath(path: string) {
 // (e.g. '/Shared', '/Photos'); a VFS folder path matches if it equals
 // '/Home<shared>'. Used by desktop + filer to overlay the "shared"
 // glyph treatment. Sync — uses the bus property's cached value.
+/**
+ * Whether path is a folder this desktop shares with its neighbors on YoreNet.
+ *
+ * @example
+ * ```wren
+ * import "vfs" for VFS
+ * System.print(VFS.isSharedPath("/Home/Documents")) //> false
+ * ```
+ */
 export function isSharedPath(path: string) {
   if (!path) return false;
   const p = normalize(path);
@@ -591,7 +744,19 @@ export function isSharedPath(path: string) {
   return false;
 }
 
-export async function read(path: string) {
+/**
+ * The entry at path; aborts with `ENOENT: <path>` if nothing is there.
+ *
+ * Its fields describe the file; the bytes are `readBlob`'s and the text
+ * `readText`'s.
+ *
+ * @example
+ * ```wren
+ * import "vfs" for VFS
+ * System.print(VFS.read("/Home/Documents/hello.txt").name) //> hello.txt
+ * ```
+ */
+export async function read(path: string): Promise<VfsEntry> {
   const s = await stat(path);
   if (!s) throw new Error("ENOENT: " + path);
   return s;
@@ -622,31 +787,57 @@ function normalizeWriteRecord(record: object): object {
   );
 }
 
-export async function write(path: string, record: object) {
+/**
+ * Writes an entry to path and returns it as stored.
+ *
+ * `record` gives the file's fields: its `type` ("note", "file", "folder",
+ * "alias"…) and its payload (`body` for text, `target` for an alias, `mime`).
+ * A file that already exists is replaced in place: it keeps its id, and the
+ * old contents go into its version history. The folder must already exist.
+ * Most scripts want `writeText` or `writeBlob`.
+ *
+ * @example
+ * ```wren
+ * import "vfs" for VFS
+ * var e = VFS.write("/Home/Documents/n.txt", {"type": "note", "body": "hi"})
+ * System.print(e.path) //> /Home/Documents/n.txt
+ * ```
+ */
+export async function write<R extends VfsRecord>(path: string, record: R): Promise<VfsEntry> {
   path = normalize(path);
-  record = normalizeWriteRecord(record);
+  let payload = normalizeWriteRecord(record);
   // A whole-file `blob` write replaces any append-built `blobs` parts —
   // omit the key so the put doesn't keep a stale array.
-  const r = record as { blob?: unknown; blobs?: unknown };
+  const r = payload as { blob?: unknown; blobs?: unknown };
   if (r.blob instanceof Blob && !Array.isArray(r.blobs)) {
     const { blobs: _drop, ...rest } = r as { blobs?: unknown; [k: string]: unknown };
-    record = rest;
+    payload = rest;
   }
   const backend = writableBackend("write", path);
   const sub = subPathFor(backend, path);
-  const result = await backend.fs.write!(sub, record);
+  const result = await backend.fs.write!(sub, payload);
   const entry = reshape(backend, [result])[0];
   notifyChange(path, { id: entry.id });
   return entry;
 }
 
 /**
- * Open a file for incremental writing (create/truncate, or append/resume).
- * Each `writer.write(chunk)` appends and persists — one logical path that
- * grows, like a real filesystem. Prefer this over inventing seg-*.bin trees.
+ * Opens a file for writing piece by piece (created or emptied, or appended to), as a VfsWriter.
  *
- * Progressive writes default to `versioning: false` so chunked downloads
- * don't snapshot gigabytes into the versions store.
+ * Each `write(bytes)` appends and persists: one file that grows, like a
+ * real filesystem. `{"append": true}` resumes an existing file. Progressive
+ * writes keep no version history unless `{"versioning": true}`.
+ *
+ * @example
+ * ```wren
+ * import "vfs" for VFS
+ * var w = VFS.openWrite("/Home/Documents/log.txt")
+ * w.write("one\n")
+ * w.write("two\n")
+ * w.close()
+ * System.print(VFS.readText("/Home/Documents/log.txt").trimEnd()) //> one
+ * //> two
+ * ```
  */
 export async function openWrite(path: string, opts: OpenWriteOpts = {}): Promise<VfsWriter> {
   path = normalize(path);
@@ -688,6 +879,15 @@ const QUOTA_HEADROOM = 256 * 1024 * 1024;
 
 /** Quota guard for multi-GB downloads. Returns null when it fits (or when
  *  the estimate API is unavailable), else a human-readable reason. */
+/**
+ * null when bytesNeeded more bytes fit in the browser's storage, else why they do not.
+ *
+ * @example
+ * ```wren
+ * import "vfs" for VFS
+ * System.print(VFS.storageQuotaShortfall(10)) //> null
+ * ```
+ */
 export async function storageQuotaShortfall(bytesNeeded: number): Promise<string | null> {
   try {
     const est = await navigator.storage?.estimate?.();
@@ -704,15 +904,40 @@ export async function storageQuotaShortfall(bytesNeeded: number): Promise<string
   }
 }
 
-/** Large Linux disk chunks live outside the general-purpose /Home database. */
-export { deleteLinuxDiskChunks, readLinuxDiskChunk, writeLinuxDiskChunk, writeLinuxDiskChunks };
+/** What `VFS.mkdir` may set on a new folder. */
+export interface MkdirOptions {
+  /** The folder's own icon. */
+  icon?: VfsIcon;
+}
+
+/** How `VFS.patch` records a change. */
+export interface PatchOptions {
+  /** True when the change only stamps bookkeeping (Trash's originalPath),
+   *  not new content: watchers see it as `bookkeeping`, and it is not a
+   *  script's `vfs.itemChanged`. */
+  bookkeeping?: boolean;
+}
 
 // `opts` carries optional folder xattrs (currently just `icon`). On
 // fresh creates they're stamped into the initial record; on existing
 // folders that haven't been tagged yet, the dispatcher backfills them
 // so users with pre-existing DBs pick up new icon assignments. An
 // already-set icon is left alone — user customizations win.
-export async function mkdir(path: string, opts?: { icon?: unknown }) {
+/**
+ * Creates the folder at path (its parent must exist) and returns it; a folder already there is kept.
+ *
+ * An icon in the options is the folder's own (an app's data folder wears
+ * one); a folder that already has an icon keeps it.
+ *
+ * @example
+ * ```wren
+ * import "vfs" for VFS
+ * System.print(VFS.mkdir("/Home/Documents/Letters").type) //> folder
+ * var f = VFS.mkdir("/Home/Documents/Recipes", {"icon": VFS.appFolderIcon("px-book-open")})
+ * System.print(f.icon.inside) //> px-book-open
+ * ```
+ */
+export async function mkdir(path: string, opts?: MkdirOptions): Promise<VfsEntry> {
   path = normalize(path);
   const backend = writableBackend("mkdir", path);
   const sub = subPathFor(backend, path);
@@ -729,7 +954,24 @@ export async function mkdir(path: string, opts?: { icon?: unknown }) {
   return entry;
 }
 
-export async function patch(path: string, partial: object, opts?: { bookkeeping?: boolean }) {
+/**
+ * Changes some of the fields of the entry at path and returns it.
+ *
+ * Fields left out keep their values. A content change (`body`) goes into
+ * the file's version history like a write.
+ *
+ * @example
+ * ```wren
+ * import "vfs" for VFS
+ * var e = VFS.patch("/Home/Documents/hello.txt", {"body": "Hello again"})
+ * System.print(VFS.readText(e.path)) //> Hello again
+ * ```
+ */
+export async function patch<R extends VfsRecord>(
+  path: string,
+  partial: R,
+  opts?: PatchOptions,
+): Promise<VfsEntry> {
   path = normalize(path);
   const backend = writableBackend("patch", path);
   const sub = subPathFor(backend, path);
@@ -755,7 +997,13 @@ export async function patch(path: string, partial: object, opts?: { bookkeeping?
   return entry;
 }
 
-export async function rename(srcPath: string, dstPath: string) {
+/**
+ * Renames (or moves, within one volume) the item at srcPath to dstPath; returns it.
+ *
+ * It keeps its id, so editors holding it follow. Aborts with `EXDEV`
+ * across volumes (copy, then remove).
+ */
+export async function rename(srcPath: string, dstPath: string): Promise<VfsEntry> {
   return move(srcPath, dstPath);
 }
 
@@ -763,7 +1011,19 @@ export async function rename(srcPath: string, dstPath: string) {
 // mount boundaries — e.g. dragging a local file into /Neighbors/<peer>/Drop
 // Box. Source need not be writable (read-only mounts are valid sources);
 // destination must be writable.
-export async function copy(srcPath: string, dstPath: string) {
+/**
+ * Copies the file at srcPath to dstPath (across volumes too) and returns the copy.
+ *
+ * Folders cannot be copied yet (`EISDIR`).
+ *
+ * @example
+ * ```wren
+ * import "vfs" for VFS
+ * VFS.copy("/Home/Documents/hello.txt", "/Home/Documents/hello copy.txt")
+ * System.print(VFS.readText("/Home/Documents/hello copy.txt")) //> Hello from the VFS
+ * ```
+ */
+export async function copy(srcPath: string, dstPath: string): Promise<VfsEntry> {
   srcPath = normalize(srcPath);
   dstPath = normalize(dstPath);
   const rec = await stat(srcPath);
@@ -794,7 +1054,12 @@ export async function copy(srcPath: string, dstPath: string) {
   return write(dstPath, payload);
 }
 
-export async function move(srcPath: string, dstPath: string) {
+/**
+ * Moves the item at srcPath to dstPath within one volume; returns it.
+ *
+ * Same as rename. It keeps its id and its version history.
+ */
+export async function move(srcPath: string, dstPath: string): Promise<VfsEntry> {
   srcPath = normalize(srcPath);
   dstPath = normalize(dstPath);
   const srcBackend = writableBackend("move from", srcPath);
@@ -872,6 +1137,19 @@ function bodyToBlob(record: VfsEntry) {
 // rather than returning stored bytes. The default path
 // below (record → blob/file/body) is unchanged for storage backends, none of
 // which implement fs.readBlob.
+/**
+ * The raw bytes of the file at path, as a String of bytes, however the file stores them.
+ *
+ * A Wren string is a sequence of bytes, so this works for any file: a
+ * picture, a song, a PDF. `bytes` walks them.
+ *
+ * @example
+ * ```wren
+ * import "vfs" for VFS
+ * var png = VFS.readBlob("/Home/Pictures/dot.png")
+ * System.print(png.bytes[1]) //> 80
+ * ```
+ */
 export async function readBlob(path: string): Promise<Blob> {
   path = normalize(path);
   const backend = backendFor(path);
@@ -892,11 +1170,93 @@ export async function readBlob(path: string): Promise<Blob> {
   return bodyToBlob(rec);
 }
 
+/**
+ * The text of the file at path (a note, a `.txt`, a `.wren` script), decoded as UTF-8.
+ *
+ * For pictures, music and other binary files use `readBlob`.
+ *
+ * @example
+ * ```wren
+ * import "vfs" for VFS
+ * var todo = VFS.readText("/Home/Documents/todo.txt")
+ * for (line in todo.split("\n")) System.print("- " + line)
+ * //> - water the plants
+ * //> - feed the cat
+ * ```
+ */
+export async function readText(path: string): Promise<string> {
+  return (await readBlob(path)).text();
+}
+
+/**
+ * Writes text to path as a text file and returns the file's entry.
+ *
+ * A file already there is replaced in place: it keeps its id, and the old
+ * text goes into its version history. The folder must already exist.
+ *
+ * @example
+ * ```wren
+ * import "vfs" for VFS
+ * var saved = VFS.writeText("/Home/Documents/log.txt", "ran")
+ * System.print(saved.path) //> /Home/Documents/log.txt
+ * ```
+ */
+export async function writeText(path: string, text: string): Promise<VfsEntry> {
+  return write(path, { type: "txt", creator: "script", body: text });
+}
+
+/**
+ * Writes raw bytes to path as a file and returns its entry; the kind is guessed from the extension.
+ *
+ * @example
+ * ```wren
+ * import "vfs" for VFS
+ * var e = VFS.writeBlob("/Home/Documents/b.bin", "\x00\x01")
+ * System.print(e.size) //> 2
+ * ```
+ */
+export async function writeBlob(path: string, bytes: Uint8Array): Promise<VfsEntry> {
+  const mime = mimeForPath(path);
+  return write(path, {
+    type: "file",
+    creator: "script",
+    blob: new Blob([bytes.slice()], { type: mime }),
+    mime,
+    size: bytes.byteLength,
+  });
+}
+
+const MIME_BY_EXT: Readonly<Record<string, string>> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  svg: "image/svg+xml",
+  mid: "audio/midi",
+  midi: "audio/midi",
+  mp3: "audio/mpeg",
+  wav: "audio/wav",
+  ogg: "audio/ogg",
+  mp4: "video/mp4",
+  webm: "video/webm",
+  pdf: "application/pdf",
+  txt: "text/plain",
+};
+
+function mimeForPath(path: string): string {
+  const ext = /\.([a-z0-9]+)$/i.exec(path)?.[1]?.toLowerCase();
+  return (ext && MIME_BY_EXT[ext]) || "application/octet-stream";
+}
+
 // Read a named alternate stream from a record's `forks` bag (see the
 // header of user-fs.js — e.g. the classic Mac resource fork at
 // forks.rsrc). Returns the Blob, or null when the record has no such
 // fork. Generic: the VFS knows only "named byte streams"; what a given
 // fork name means is a VFS plugin's business (js/vfs/plugins.js).
+/**
+ * The named alternate stream of the file at path (a Mac resource fork is "rsrc"), or null.
+ */
 export async function readFork(path: string, name: string) {
   const rec = await stat(normalize(path));
   const forks = rec?.forks as Record<string, unknown> | undefined;
@@ -928,6 +1288,11 @@ function scheduleRevoke(id: string) {
 // memory cost); blob- and body-backed records return a managed
 // object URL whose lifetime is bounded by URL_TTL_MS. Callers
 // don't need to revoke — re-call readURL() to keep the URL alive.
+/**
+ * A URL for the file at path that a picture or player can load, valid for a few minutes.
+ *
+ * Call it again to keep it alive.
+ */
 export async function readURL(path: string) {
   path = normalize(path);
   const rec = await read(path);
@@ -968,6 +1333,9 @@ export async function readURL(path: string) {
   return url;
 }
 
+/**
+ * Deletes the item at path for good, with its version history. Moving it to the Trash is kinder: `moveToTrash`.
+ */
 export async function remove(path: string) {
   path = normalize(path);
   const backend = writableBackend("remove", path);
@@ -1009,7 +1377,17 @@ function backendForId(id: string) {
   return null;
 }
 
-export async function statById(id: string) {
+/**
+ * The entry with id (it survives renames and moves), or null if it is gone.
+ *
+ * @example
+ * ```wren
+ * import "vfs" for VFS
+ * var e = VFS.stat("/Home/Documents/hello.txt")
+ * System.print(VFS.statById(e.id).path) //> /Home/Documents/hello.txt
+ * ```
+ */
+export async function statById(id: string): Promise<VfsEntry | null> {
   if (isListingId(id)) {
     const path = id.slice("listing:".length);
     return stat(path);
@@ -1020,13 +1398,15 @@ export async function statById(id: string) {
   return rec ? reshape(backend, [rec])[0] : null;
 }
 
-export async function readById(id: string) {
+/** The entry with id; aborts with `ENOENT` if it is gone. */
+export async function readById(id: string): Promise<VfsEntry> {
   const r = await statById(id);
   if (!r) throw new Error("ENOENT: id " + id);
   return r;
 }
 
-export async function writeById(id: string, record: object) {
+/** Replaces the entry with id (wherever it now is) with record; returns it. */
+export async function writeById<R extends VfsRecord>(id: string, record: R): Promise<VfsEntry> {
   if (isListingId(id)) erofs("writeById", id);
   const backend = backendForId(id);
   if (!backend) throw new Error("ENOENT: id " + id);
@@ -1036,7 +1416,8 @@ export async function writeById(id: string, record: object) {
   return entry;
 }
 
-export async function patchById(id: string, partial: object) {
+/** Changes some fields of the entry with id; returns it. */
+export async function patchById<R extends VfsRecord>(id: string, partial: R): Promise<VfsEntry> {
   if (isListingId(id)) erofs("patchById", id);
   const backend = backendForId(id);
   if (!backend) throw new Error("ENOENT: id " + id);
@@ -1063,6 +1444,7 @@ export async function patchById(id: string, partial: object) {
   return entry;
 }
 
+/** Deletes the entry with id for good. Nothing happens if it is already gone. */
 export async function removeById(id: string) {
   if (isListingId(id)) erofs("removeById", id);
   const backend = backendForId(id);
@@ -1077,10 +1459,20 @@ export async function removeById(id: string) {
 
 // Rename or move within the same backend by id. `name` (and optionally
 // `parentId`) override the existing values. Id stays the same.
+/**
+ * Renames the entry with id, or moves it into the folder with parentId; returns it.
+ *
+ * @example
+ * ```wren
+ * import "vfs" for VFS
+ * var e = VFS.stat("/Home/Documents/hello.txt")
+ * System.print(VFS.renameById(e.id, {"name": "hi.txt"}).path) //> /Home/Documents/hi.txt
+ * ```
+ */
 export async function renameById(
   id: string,
   { name, parentId }: { name?: string; parentId?: string | null } = {},
-) {
+): Promise<VfsEntry> {
   if (isListingId(id)) erofs("renameById", id);
   const backend = backendForId(id);
   if (!backend) throw new Error("ENOENT: id " + id);
@@ -1109,21 +1501,36 @@ export async function renameById(
 // empty history. Capture is automatic inside the backend's write paths
 // — these entry points only read/restore/delete what's already there.
 
-export async function listVersionsById(id: string) {
+/** The saved versions of the file with id, oldest first (see `listVersions`). */
+export async function listVersionsById(id: string): Promise<VersionListRow[]> {
   if (isListingId(id)) return [];
   const backend = backendForId(id);
   if (!backend || typeof backend.fs.listVersionsById !== "function") return [];
   return backend.fs.listVersionsById(id);
 }
 
-export async function listVersions(path: string) {
+/**
+ * The saved versions of the file at path, oldest first: each overwrite keeps the old contents.
+ *
+ * Recent versions are all kept; older ones thin out to one an hour, then
+ * one a day.
+ *
+ * @example
+ * ```wren
+ * import "vfs" for VFS
+ * VFS.writeText("/Home/Documents/v.txt", "one")
+ * VFS.writeText("/Home/Documents/v.txt", "two")
+ * System.print(VFS.listVersions("/Home/Documents/v.txt").count) //> 1
+ * ```
+ */
+export async function listVersions(path: string): Promise<VersionListRow[]> {
   const s = await stat(normalize(path));
   if (!s) throw new Error("ENOENT: " + path);
   return listVersionsById(s.id as string);
 }
 
-// Full version row ({ vid, recordId, ts, size, snapshot }) or null.
-export async function readVersionById(id: string, vid: number) {
+/** One saved version of the file with id, with the record as it was; null if there is none. */
+export async function readVersionById(id: string, vid: number): Promise<VersionRow | null> {
   if (isListingId(id)) return null;
   const backend = backendForId(id);
   if (!backend || typeof backend.fs.readVersionById !== "function") return null;
@@ -1132,7 +1539,13 @@ export async function readVersionById(id: string, vid: number) {
 
 // Restore a version's content onto the live record (the pre-restore
 // state is captured as a new version first, so this is undoable).
-export async function restoreVersionById(id: string, vid: number) {
+/**
+ * Puts a saved version back as the file's contents; returns the file.
+ *
+ * The contents it replaces are saved as a version first, so a restore can
+ * be undone.
+ */
+export async function restoreVersionById(id: string, vid: number): Promise<VfsEntry> {
   if (isListingId(id)) erofs("restoreVersion", id);
   const backend = backendForId(id);
   if (!backend || typeof backend.fs.restoreVersionById !== "function") {
@@ -1144,6 +1557,7 @@ export async function restoreVersionById(id: string, vid: number) {
   return entry;
 }
 
+/** Forgets one saved version of the file with id. */
 export async function deleteVersionById(id: string, vid: number) {
   if (isListingId(id)) erofs("deleteVersion", id);
   const backend = backendForId(id);
@@ -1153,7 +1567,8 @@ export async function deleteVersionById(id: string, vid: number) {
 
 // Path lookup for a held id. Returns the full path (with mount prefix)
 // or null if the id is gone.
-export async function pathFor(id: string) {
+/** The path of the entry with id now, or null if it is gone. */
+export async function pathFor(id: string): Promise<string | null> {
   if (isListingId(id)) return id.slice("listing:".length);
   const backend = backendForId(id);
   if (!backend) return null;
@@ -1164,15 +1579,37 @@ export async function pathFor(id: string) {
 
 // ── Aliases ──────────────────────────────────────────────────────────
 
-export async function mkAlias(path: string, target: string, extra = {}) {
+/**
+ * Creates an alias at path that opens target; returns it.
+ *
+ * @example
+ * ```wren
+ * import "vfs" for VFS
+ * VFS.mkAlias("/Home/Desktop/Notes", "/Home/Documents")
+ * System.print(VFS.resolveAlias("/Home/Desktop/Notes").path) //> /Home/Documents
+ * ```
+ *
+ * `extra` adds fields to the alias's record, such as its own icon:
+ * `VFS.mkAlias(path, target, {"icon": {"base": "px-star"}})`.
+ */
+export async function mkAlias<R extends VfsRecord>(
+  path: string,
+  target: string,
+  extra?: R,
+): Promise<VfsEntry> {
   path = normalize(path);
   if (!backendFor(path)) erofs("create alias at", path);
-  return write(path, { type: "alias", target, ...extra });
+  return write(path, { ...extra, type: "alias", target });
 }
 
 // Walk an alias chain. Returns the final non-alias entry, or null if
 // any link in the chain is missing.
-export async function resolveAlias(path: string, limit = 8) {
+/**
+ * The entry an alias at path finally leads to (path's own entry if it is no alias), or null if a link is missing.
+ *
+ * @wren-int limit
+ */
+export async function resolveAlias(path: string, limit = 8): Promise<VfsEntry | null> {
   let cur = await stat(path);
   while (cur && cur.type === "alias" && limit-- > 0) {
     cur = await stat(cur.target as string);
@@ -1185,9 +1622,19 @@ export async function resolveAlias(path: string, limit = 8) {
 // works. Naming under /Home/Trash uses the original basename; if a
 // collision occurs we suffix " (N)".
 
+/** The Trash folder's path. */
 export const TRASH = "/Home/Trash";
 
-export async function uniqueName(parent: string, base: string) {
+/**
+ * base, or base with " (2)", " (3)"… before its extension: the first name not taken in the folder parent.
+ *
+ * @example
+ * ```wren
+ * import "vfs" for VFS
+ * System.print(VFS.uniqueName("/Home/Documents", "hello.txt")) //> hello (2).txt
+ * ```
+ */
+export async function uniqueName(parent: string, base: string): Promise<string> {
   let candidate = base;
   let n = 1;
   while (await stat(parent + "/" + candidate)) {
@@ -1197,7 +1644,19 @@ export async function uniqueName(parent: string, base: string) {
   return candidate;
 }
 
-export async function moveToTrash(path: string) {
+/**
+ * Moves the item at path to the Trash and returns its path there.
+ *
+ * `restoreFromTrash` puts it back where it was.
+ *
+ * @example
+ * ```wren
+ * import "vfs" for VFS
+ * var t = VFS.moveToTrash("/Home/Documents/todo.txt")
+ * System.print(t) //> /Home/Trash/todo.txt
+ * ```
+ */
+export async function moveToTrash(path: string): Promise<string> {
   path = normalize(path);
   const rec = await read(path);
   const base = basename(path);
@@ -1228,7 +1687,8 @@ export async function moveToTrash(path: string) {
   return dst;
 }
 
-export async function restoreFromTrash(trashPath: string) {
+/** Moves an item out of the Trash to where it was (beside it, if that name is taken); returns its path. */
+export async function restoreFromTrash(trashPath: string): Promise<string> {
   const rec = await read(trashPath);
   const dst = rec.originalPath || "/Home/Desktop/" + basename(trashPath);
   // If something already exists at the original path, restore alongside.
@@ -1246,26 +1706,10 @@ export async function restoreFromTrash(trashPath: string) {
   return target;
 }
 
-export async function emptyTrash() {
+/** Deletes everything in the Trash for good. */
+export async function emptyTrash(): Promise<void> {
   const items = await list(TRASH);
   for (const it of items) await remove(it.path as string);
-}
-
-// ── Init / default seed ──────────────────────────────────────────────
-// Idempotent: ensures the user folders exist + seeds /Home/Desktop on
-// first boot. Subsequent boots leave the desktop alone, even if the
-// registry changed (new apps surface only via the Start menu).
-
-// Always go through mkdir (which routes to the backend's idempotent
-// mkdir). Gating on stat() would skip mkdir for synthetic intermediate
-// folders that the dispatcher reports as existing even though the
-// backend has no record for them, leaving subsequent ensureFolder calls
-// on children to ENOENT on the missing parent in the backend.
-async function ensureFolder(
-  path: string,
-  opts?: { icon?: string | { base: string; inside: string } },
-) {
-  await mkdir(path, opts);
 }
 
 // Shorthand for the composited "folder containing app X" icon spec.
@@ -1273,108 +1717,19 @@ async function ensureFolder(
 // mkdir(path, { icon: appFolderIcon('px-X') }) — see /Home/Library and
 // /Home/Documents subfolders owned by Mail, Calendar, Cards, Stickies,
 // and the document apps. The seed below stays out of per-app layout.
-export const appFolderIcon = (inside: string) => ({ base: "px-folder", inside });
-
-export async function init() {
-  await userFS.init();
-  await ensureFolder("/Home/Desktop", { icon: appFolderIcon("px-grid-2x2") });
-  await ensureFolder("/Home/Documents", { icon: appFolderIcon("px-file-text") });
-  await ensureFolder("/Home/Music");
-  await ensureFolder("/Home/Movies");
-  await ensureFolder("/Home/Games", { icon: appFolderIcon("px-gamepad") });
-  await ensureFolder("/Home/Shared", { icon: appFolderIcon("px-users") });
-  await ensureFolder("/Home/Sync", { icon: appFolderIcon("px-sync") });
-  await ensureFolder("/Home/Trash", { icon: "px-trash" });
-  // /Home/Library — conventional umbrella for app data
-  // (Mail/Calendar/Cards) plus the taskbar's pinned-app list. It is normal
-  // user-owned /Home content: Filer may rename, move, or delete anything in
-  // it. The folder remains conventionally hidden from PC's top-level view.
-  //
-  // App-owned subfolders here (Library/Mail, Library/Page, …) are NOT
-  // seeded — each owning app creates and icons its own folder on launch
-  // via mkdir(path, { icon: appFolderIcon('px-X') }). Existing users
-  // see their folder icon update on the next launch of each app.
-  await ensureFolder("/Home/Library", { icon: "px-library" });
-  // Migrate legacy top-level system folders into /Home/Library. The
-  // owning apps stamp their icons on next launch; we just need the
-  // data to be in place at the new path.
-  for (const [legacy, modern] of [
-    ["/Home/Mail", "/Home/Library/Mail"],
-    ["/Home/Calendar", "/Home/Library/Calendar"],
-    ["/Home/Cards", "/Home/Library/Cards"],
-    ["/Home/Quick Launch", "/Home/Library/Launcher"],
-  ]) {
-    try {
-      const src = await stat(legacy);
-      if (!src) continue;
-      const dst = await stat(modern);
-      if (dst) continue;
-      await move(legacy, modern);
-    } catch (err) {
-      console.warn("[vfs] /Home/Library migration failed:", legacy, "→", modern, err);
-    }
-  }
-  // Launcher + Startup are system-owned (populated by system-defaults,
-  // not a single app), so they're seeded here with their icons.
-  await ensureFolder("/Home/Library/Launcher", { icon: appFolderIcon("px-zap") });
-  await ensureFolder("/Home/Library/Startup", { icon: appFolderIcon("px-power") });
-  // One-time cleanup: the original net-fs model exposed a single hard-
-  // coded `/Home/Drop Box` as the writable inbox. The current model
-  // (per-host sharedPaths, default `/Shared`) has replaced it. If the
-  // legacy folder exists and is empty, drop it. Non-empty Drop Boxes
-  // are left alone so the user can rescue anything inside.
-  try {
-    const items = await list("/Home/Drop Box");
-    if (items.length === 0) await remove("/Home/Drop Box");
-  } catch {
-    /* never existed — fine */
-  }
+/**
+ * A folder icon with glyph inside it: how an app marks the folder it keeps its files in.
+ *
+ * @example
+ * ```wren
+ * import "vfs" for VFS
+ * var icon = VFS.appFolderIcon("px-mail")
+ * System.print([icon.base, icon.inside]) //> [px-folder, px-mail]
+ * ```
+ */
+export function appFolderIcon(inside: string): VfsIcon {
+  return { base: "px-folder", inside };
 }
 
-// Convenience aggregate for callers that want the whole API as one object.
-export const vfs = {
-  init,
-  list,
-  stat,
-  read,
-  readBlob,
-  readURL,
-  readFork,
-  isWritablePath,
-  mount,
-  unmount,
-  isEjectable,
-  write,
-  openWrite,
-  storageQuotaShortfall,
-  mkdir,
-  patch,
-  move,
-  rename,
-  remove,
-  copy,
-  mkAlias,
-  resolveAlias,
-  moveToTrash,
-  restoreFromTrash,
-  emptyTrash,
-  subscribe,
-  invalidate,
-  // Id-keyed: editors hold these across renames.
-  statById,
-  readById,
-  writeById,
-  patchById,
-  removeById,
-  renameById,
-  pathFor,
-  // Version history.
-  listVersions,
-  listVersionsById,
-  readVersionById,
-  restoreVersionById,
-  deleteVersionById,
-};
-
-// Dev convenience: vfs in the browser console.
-setDevHook("vfs", vfs);
+// Dev convenience: the whole API as `vfs` in the browser console.
+setDevHook("vfs", vfsApi);

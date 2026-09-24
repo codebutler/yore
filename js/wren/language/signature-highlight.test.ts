@@ -53,7 +53,7 @@ for (i in 0...3) System.print(i)
 Contacts.all.each {|c| c.call() }
 (0...4).map {|n| n.sqrt }
 var timer = Timer.every(1000) { System.print("tick") }
-var text = VFS.read("/Home/a.txt")
+var text = VFS.readText("/Home/a.txt")
 first.call(2)
 var count = 1
 count = count + 1
@@ -138,7 +138,7 @@ describe("chains through subscripts, loops, blocks and constructed results", () 
 
   test("descriptor returns type a chain: Timer.every → TimerHandle", () => {
     expect(hoverOf("var timer = Timer.every", "timer")).toBe("(variable) timer: TimerHandle");
-    expect(hoverOf("var text = VFS.read", "text")).toBe("(variable) text: String");
+    expect(hoverOf("var text = VFS.readText", "text")).toBe("(variable) text: String");
   });
 
   test("completion walks a subscript to the element's members", () => {
@@ -161,7 +161,7 @@ describe("signature help", () => {
 var c = Contact.new("Ada", "555")
 c.call(3)
 Timer.every(1000) { System.print("tick") }
-Dialog.openFile({"title": "Open"})
+FilePicker.openFile({"title": "Open"})
 var list = [1, 2]
 list.insert(0, [3, 4])
 Contacts.add("x", )
@@ -196,9 +196,9 @@ System.print(c.call())
     const every = help('Timer.every(1000) { System.print("tick") }', "(");
     expect(shown(every)).toBe("Timer.every([ms: num], fn: Fn()) → TimerHandle");
     expect(every?.signatures[every.active]?.documentation).toContain("every ms milliseconds");
-    const open = help('Dialog.openFile({"title": "Open"})', "(");
+    const open = help('FilePicker.openFile({"title": "Open"})', "(");
     expect(open?.signatures.length).toBeGreaterThan(0);
-    expect(shown(open)).toMatch(/^Dialog\.openFile\(\[options/);
+    expect(shown(open)).toMatch(/^FilePicker\.openFile\(\[opts/);
   });
 
   test("a core method; an argument that is itself a list", () => {

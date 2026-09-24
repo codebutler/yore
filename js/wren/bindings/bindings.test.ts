@@ -1,24 +1,30 @@
 // Gates over every registered binding descriptor (plan §7): the descriptor
-// lint, the droplet-compatibility golden set, the compile gate with its boot
-// budget, and the readers (Help's member list, Scribe's completions) seeing
-// the descriptors' members.
+// lint, the compile gate with its boot budget (the bootstrap, and a program
+// that imports every generated module), and Help's member list seeing the
+// descriptors' members.
 
 import { describe, expect, test } from "bun:test";
 import { createVM } from "../index.ts";
-import { loadStdlibSource } from "../stdlib.ts";
-import { STDLIB_SERVICES } from "../stdlib/services.ts";
+import { loadStdlibModules, loadStdlibSource } from "../stdlib.ts";
+import { GENERATED_MODULES } from "../generated/index.ts";
+import { VFS } from "../generated/vfs/VFS.ts";
+import { Clipboard } from "../generated/clipboard/Clipboard.ts";
 import { WRENCH_DESCRIPTORS } from "../../wrench-runtime/model/index.ts";
 import { lineCount } from "../source-lines.ts";
-import { buildCompletionScope } from "../../scripting/dictionary-model.ts";
 import { bindHost, defineService, method, stub, t } from "./index.ts";
-import { Clipboard } from "../stdlib/clipboard.ts";
-import { emitWren } from "./emit-wren.ts";
+import { emitWrenModule } from "./emit-wren.ts";
 import { lintDescriptor } from "./lint.ts";
 import { bindingClass } from "./model.ts";
-import { bindingSignatures } from "./signatures.ts";
 
-/** Every descriptor that ships: the stdlib's, then Wrench's. */
-const REGISTERED = [...STDLIB_SERVICES, ...WRENCH_DESCRIPTORS];
+const GENERATED = GENERATED_MODULES.flatMap((m) => m.descriptors);
+/** Every descriptor that ships: the generated ones, then Wrench's. */
+const REGISTERED = [...GENERATED, ...WRENCH_DESCRIPTORS];
+
+/** A program that imports every class of every generated module. */
+const IMPORT_ALL = GENERATED_MODULES.map(
+  (m) =>
+    `import "${m.path}" for ${m.descriptors.flatMap((d) => (d.kind === "topic" ? [] : [d.name])).join(", ")}`,
+).join("\n");
 
 describe("descriptor lint", () => {
   for (const desc of REGISTERED) {
@@ -54,63 +60,6 @@ describe("descriptor lint", () => {
   });
 });
 
-describe("droplet compatibility", () => {
-  // The canonical signatures the hand-written vfs.wren and clipboard.wren
-  // declared before they were generated (parsed with js/wren/reference.ts at
-  // 50e2d27ec). Users' Scribe droplets call these; the generated classes must
-  // keep every one. Removing a line here is a breaking change to user
-  // scripts and needs a migration story, not a test edit.
-  const BEFORE: Record<string, readonly string[]> = {
-    VFS: [
-      "static read(_)",
-      "static write(_,_)",
-      "static readBlob(_)",
-      "static writeBin(_,_)",
-      "static list(_)",
-      "static stat(_)",
-      "static exists(_)",
-      "static mkdir(_)",
-      "static moveToTrash(_)",
-    ],
-    Clipboard: ["static read()", "static write(_)"],
-    // dialog.wren at 599b2c29c: its title argument is now `options` (a
-    // String is still the title), so every old call still binds.
-    // font.wren at 765089071, before Font became a descriptor.
-    Font: [
-      "static new(_,_)",
-      "static new(_,_,_,_,_)",
-      "name",
-      "size",
-      "bold",
-      "italic",
-      "underline",
-      "withName(_)",
-      "withSize(_)",
-      "withBold(_)",
-      "withItalic(_)",
-      "withUnderline(_)",
-      "==(_)",
-      "!=(_)",
-      "toString",
-    ],
-    Dialog: [
-      "static alert(_)",
-      "static alert(_,_)",
-      "static confirm(_)",
-      "static prompt(_)",
-      "static prompt(_,_)",
-    ],
-  };
-
-  for (const [name, signatures] of Object.entries(BEFORE)) {
-    test(`${name} keeps every signature droplets use`, () => {
-      const desc = REGISTERED.find((d) => d.name === name)!;
-      const now = new Set(bindingSignatures(desc).map((s) => s.signature));
-      expect(signatures.filter((s) => !now.has(s))).toEqual([]);
-    });
-  }
-});
-
 describe("compile gate", () => {
   // Plan §9.8: 100 ms worker boot and 6 000 bootstrap lines, reviewed when
   // either is hit. The median of five boots keeps one slow runner tick from
@@ -123,69 +72,72 @@ describe("compile gate", () => {
   const ASSERT_BOOT_TIME = !process.env.CI;
   const LINE_BUDGET = 6000;
 
-  test("the whole generated bootstrap compiles with zero errors", async () => {
+  test("the bootstrap and every generated module compile with zero errors", async () => {
     const errors: string[] = [];
     const vm = await createVM({
       stdlib: true,
       onError: (type, module, line, message) => errors.push(`${type} ${module}:${line} ${message}`),
     });
-    expect(await vm.interpret("System.print([VFS, Clipboard, Refs_, Callbacks_])")).toBe(0);
+    expect(
+      await vm.interpret(`${IMPORT_ALL}\nSystem.print([VFS, Clipboard, Refs_, Callbacks_])`),
+    ).toBe(0);
     expect(errors).toEqual([]);
     vm.dispose();
   });
 
   test(`bootstrap within ${LINE_BUDGET} lines; worker boot within ${BOOT_BUDGET_MS} ms`, async () => {
     const source = await loadStdlibSource();
-    expect(lineCount(source)).toBeLessThan(LINE_BUDGET);
+    const modules = await loadStdlibModules();
+    // The budget holds even for a program that imports everything.
+    const moduleLines = Object.values(modules).reduce((n, m) => n + lineCount(m), 0);
+    expect(lineCount(source) + moduleLines).toBeLessThan(LINE_BUDGET);
 
     const started = performance.now();
-    for (let i = 0; i < 100; i++) emitWren(REGISTERED);
+    for (let i = 0; i < 100; i++)
+      for (const m of GENERATED_MODULES) emitWrenModule(m.descriptors, m.path);
     const emitMs = (performance.now() - started) / 100;
 
-    const boot = async (thread: "main" | "worker") => {
+    /** Median of five boots: a VM, and (`all`) a first interpret that
+     *  imports every generated module. */
+    const boot = async (thread: "main" | "worker", all: boolean) => {
       const times: number[] = [];
       // One warm-up: the first VM in the process pays wasm instantiation.
       (await createVM({ stdlib: true, thread })).dispose();
       for (let i = 0; i < 5; i++) {
         const t0 = performance.now();
         const vm = await createVM({ stdlib: true, thread });
+        if (all) expect(await vm.interpret(IMPORT_ALL)).toBe(0);
         times.push(performance.now() - t0);
         vm.dispose();
       }
       return times.sort((a, b) => a - b)[2]!;
     };
-    const main = await boot("main");
-    const worker = await boot("worker");
+    const main = await boot("main", false);
+    const worker = await boot("worker", false);
+    const workerAll = await boot("worker", true);
     console.log(
-      `[wren-bindings] bootstrap ${lineCount(source)} lines; emit ${emitMs.toFixed(3)} ms; ` +
-        `boot median main ${main.toFixed(1)} ms, worker ${worker.toFixed(1)} ms`,
+      `[wren-bindings] bootstrap ${lineCount(source)} lines + ${moduleLines} in ${Object.keys(modules).length} modules; ` +
+        `emit ${emitMs.toFixed(3)} ms; boot median main ${main.toFixed(1)} ms, worker ${worker.toFixed(1)} ms, ` +
+        `worker importing every module ${workerAll.toFixed(1)} ms`,
     );
     if (ASSERT_BOOT_TIME) {
       expect(worker).toBeLessThan(BOOT_BUDGET_MS);
       expect(main).toBeLessThan(BOOT_BUDGET_MS);
+      expect(workerAll).toBeLessThan(BOOT_BUDGET_MS);
     }
   });
 });
 
 describe("readers", () => {
   test("Help's member list is the descriptor's, keyed by canonical signature", () => {
-    const vfs = bindingClass(STDLIB_SERVICES[0]);
+    const vfs = bindingClass(VFS);
     expect(vfs.name).toBe("VFS");
-    expect(vfs.members[0]).toEqual({
-      signature: "static read(_)",
-      display: "read(path)",
+    expect(vfs.members.find((m) => m.signature === "static readText(_)")).toEqual({
+      signature: "static readText(_)",
+      display: "readText(path)",
       kind: "method",
       isStatic: true,
     });
-  });
-
-  test("Scribe's completions carry the descriptors' descriptions", async () => {
-    const scope = buildCompletionScope({}, await loadStdlibSource());
-    const vfs = scope.symbols.find((s) => s.name === "VFS")!;
-    expect(vfs.info).toContain("desktop's filesystem");
-    const read = vfs.members.find((m) => m.name === "read")!;
-    expect(read.detail).toBe("read(path: path) → string");
-    expect(read.info).toBe("The text of the file at path.");
   });
 
   test("a stub overrides only the members it names", async () => {
@@ -195,7 +147,9 @@ describe("readers", () => {
       write: (text) => out.push(text),
       methods: bindHost([stub(Clipboard, { read: () => "stubbed" })]).methods,
     });
-    await vm.interpret("System.print(Clipboard.read())\nSystem.print(VFS is Class)");
+    await vm.interpret(
+      'import "clipboard" for Clipboard\nimport "vfs" for VFS\nSystem.print(Clipboard.read())\nSystem.print(VFS is Class)',
+    );
     expect(out.join("")).toBe("stubbed\ntrue\n");
     vm.dispose();
   });

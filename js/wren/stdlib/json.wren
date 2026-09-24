@@ -16,6 +16,11 @@
 // names are unchanged: the whole stdlib shares the "main" module, so they
 // are reserved names in every script.
 
+// A generated binding value (a VfsIcon, a Font) descends from Value_ and
+// keeps its fields in toMap_; JSON writes it as those fields, so a value
+// can ride inside a Map a script hands the host.
+class Value_ {}
+
 class JSON {
   static parse(string) {
     return JSONParser.new(string).parse
@@ -81,6 +86,10 @@ class JSONStringifier {
         return stringify(key) + ":" + stringify(obj[key])
       }
       return "{" + substrings.join(",") + "}"
+
+    } else if (obj is Value_) {
+      // A generated value (a VfsIcon, a Font): its fields.
+      return stringify(obj.toMap_)
     }
   }
 }

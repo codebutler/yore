@@ -107,7 +107,8 @@ describe("Wrench problems", () => {
   });
 
   test("a wrong number of arguments to a control's event and a library method", () => {
-    const code = `class Form1 is Form {
+    const code = `import "timers" for Timer
+class Form1 is Form {
   go() {
     button1.onClick(1, 2)
     Timer.every(10)
@@ -115,9 +116,13 @@ describe("Wrench problems", () => {
 }
 `;
     expect(problems(form(code))).toEqual([
-      "3:13 error wrong-arity Button.onClick takes 1 argument, not 2.",
-      "4:11 error wrong-arity Timer.every takes 2 arguments, not 1.",
+      "4:13 error wrong-arity Button.onClick takes 1 argument, not 2.",
+      "5:11 error wrong-arity Timer.every takes 2 arguments, not 1.",
     ]);
+    // Without the import, Timer is not in scope: an error with its fix.
+    expect(problems(form(code.slice(code.indexOf("\n") + 1)))).toContain(
+      '4:5 error not-imported Timer is in module "timers": add import "timers" for Timer.',
+    );
   });
 });
 

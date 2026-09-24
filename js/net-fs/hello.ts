@@ -3,7 +3,8 @@
 // another machine's pubkey, or replay that machine's hello from its own
 // connection.
 
-import { bytesToHex, hexToBytes, signBytes, verifyBytes } from "../identity.ts";
+import { signBytes, verifyBytes } from "../identity.ts";
+import { bytesToHex, hexToBytes } from "../hex.ts";
 import { PROTOCOL_VERSION } from "./protocol.ts";
 
 const enc = new TextEncoder();

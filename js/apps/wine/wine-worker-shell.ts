@@ -208,8 +208,8 @@ export function createWineWorkerDriver(
   let hostServicer: { service: () => Promise<void> } | null = null;
   // Unsubscribe the servicers' read-caches from external VFS changes (a file
   // edited in another app) — called at teardown so the closures don't leak.
-  let unsubExeCache: (() => void) | null = null;
-  let unsubHostCache: (() => void) | null = null;
+  let unsubExeCache: vfs.VfsWatch | null = null;
+  let unsubHostCache: vfs.VfsWatch | null = null;
   // Wine usermode socket egress: the servicer the worker's SyncSockClient blocks
   // on, driven against Yore's shared vnet host-socket seam. Null unless the
   // Internet uplink was enabled when this guest launched.
@@ -1169,7 +1169,7 @@ export function createWineWorkerDriver(
         servicer = createServicer(sab, backing);
         // Evict the read-cache when the exe folder changes under us (another app
         // editing the same file); the guest's own writes stay self-consistent.
-        unsubExeCache = vfs.subscribe(input.mirrorDir, (e) => {
+        unsubExeCache = vfs.watch(input.mirrorDir, (e) => {
           if (e.path) backing.invalidatePath(e.path);
         });
       }
@@ -1181,7 +1181,7 @@ export function createWineWorkerDriver(
       const hostSab = createSab();
       const hostBacking = vfsSyncBacking(vfs, "/");
       hostServicer = createServicer(hostSab, hostBacking);
-      unsubHostCache = vfs.subscribe("/", (e) => {
+      unsubHostCache = vfs.watch("/", (e) => {
         if (e.path) hostBacking.invalidatePath(e.path);
       });
 
@@ -1318,9 +1318,9 @@ export function createWineWorkerDriver(
       clearInterval(clipHostWatch);
       clipHostWatch = null;
     }
-    unsubExeCache?.();
+    unsubExeCache?.cancel();
     unsubExeCache = null;
-    unsubHostCache?.();
+    unsubHostCache?.cancel();
     unsubHostCache = null;
     hangHooks.delete(hangHook);
     audio.dispose();

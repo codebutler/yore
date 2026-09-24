@@ -65,6 +65,8 @@ forms:
           text: ""
     menus: []
     code: |
+      import "dialog" for Dialog
+
       class Book is Form {
         Form_Load() {
           Contacts.load()
@@ -210,6 +212,8 @@ forms:
           cancel: true
     menus: []
     code: |
+      import "dialog" for Dialog
+
       class Card is Form {
         // showDialog(arg) hands the card what to show; close(result) hands the
         // edited contact back (close() alone is Cancel: null).
@@ -241,6 +245,8 @@ modules:
     code: |
       // The address book's contacts: a list of maps, kept as JSON in a file in
       // Documents, so they are still there the next time the program runs.
+      import "vfs" for VFS
+
       class Contacts {
         static path { "/Home/Documents/Address Book.json" }
 
@@ -252,12 +258,12 @@ modules:
         static load() {
           __all = []
           if (VFS.exists(path)) {
-            for (contact in JSON.parse(VFS.read(path))) __all.add(contact)
+            for (contact in JSON.parse(VFS.readText(path))) __all.add(contact)
           }
           sort_()
         }
 
-        static save() { VFS.write(path, JSON.stringify(all)) }
+        static save() { VFS.writeText(path, JSON.stringify(all)) }
 
         static add(contact) {
           all.add(contact)

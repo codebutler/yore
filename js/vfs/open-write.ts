@@ -14,9 +14,11 @@
 //
 // Pure helpers below are bun-tested; `openWrite` is wired from vfs/index.ts.
 
+/** How `openWrite` opens a file. */
 export interface OpenWriteOpts {
   /** When true, append to an existing file (resume). Default: truncate/create. */
   append?: boolean;
+  /** The file's type ("image/png"); "application/octet-stream" when none. */
   mime?: string;
   /**
    * Version history on progressive writes would snapshot every chunk.
@@ -31,7 +33,14 @@ export interface OpenWriteOpts {
   deferPersistence?: boolean;
 }
 
+/**
+ * A file being written piece by piece: VFS.openWrite made it.
+ *
+ * Each write appends and persists. Close it when done; abort leaves the
+ * partial file for a later `openWrite(path, {"append": true})`.
+ */
 export interface VfsWriter {
+  /** The file's path. */
   readonly path: string;
   /** Current logical byte length, including deferred mutations. */
   readonly size: number;

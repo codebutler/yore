@@ -43,8 +43,16 @@ import {
   type Rect,
   type Size,
 } from "./form-model.ts";
-import { anchoredRect, flowOf, parseAnchor, type FlowProps } from "./layout.ts";
-import { applyFlow, flowHost, flowLayer } from "./flow-host.ts";
+import {
+  anchoredRect,
+  effectiveAnchors,
+  flowOf,
+  modesOf,
+  realizedModes,
+  type ControlModes,
+  type FlowProps,
+} from "./layout.ts";
+import { applyFlow, flowHost, flowLayer, placedHost } from "./flow-host.ts";
 import type { PrinterDoc } from "./print-model.ts";
 import { printerPages } from "./print-view.ts";
 
@@ -111,8 +119,11 @@ export interface RunView {
   setRect(id: string, rect: Rect): void;
   /** Spacing, Padding, Justify or Align changed: the flow box and its children follow. */
   setFlow(id: string): void;
-  /** Copy a flowed control's laid-out rectangle into `rect` (a no-op until it is on screen). */
+  /** Copy a flowed or hugging control's laid-out rectangle into `rect` (a
+   *  no-op until it is on screen). */
   syncFlow(id?: string): void;
+  /** WidthSizing or HeightSizing changed: the control's host follows. */
+  setSizing(id: string): void;
   setVisible(id: string, visible: boolean): void;
   /** Enabled changed: a container's contents follow it (inert when off). */
   setEnabled(id: string, enabled: boolean): void;
@@ -158,6 +169,28 @@ export interface RunView {
    *  true to consume it (an access key, Enter on the Default button). */
   onWindowKey(fn: (sample: KeyStrokeSample) => boolean): void;
   dispose(): void;
+}
+
+/** A control's sizing modes as the running control has them now (code may
+ *  have changed them). */
+function liveModes(control: RunControl): ControlModes {
+  const kind = controlType(control.spec.type);
+  return realizedModes(
+    modesOf({
+      widthSizing: control.instance.get("widthSizing"),
+      heightSizing: control.instance.get("heightSizing"),
+    }),
+    kind.container === true && !kind.flow,
+  );
+}
+
+/** A control's anchors now: its Anchor pins, and both edges on a Fill axis. */
+function liveAnchors(control: RunControl) {
+  return effectiveAnchors({
+    anchor: control.spec.props.anchor ?? null,
+    widthSizing: control.instance.get("widthSizing"),
+    heightSizing: control.instance.get("heightSizing"),
+  });
 }
 
 /** A Row's or Column's flow props as the running control has them now. */
@@ -289,19 +322,15 @@ export function buildRunView(doc: FormDoc): RunView {
     const flow = parent === null ? undefined : flows.get(parent);
     const host = new Box().z(z).child(instance.widget);
     zs.set(spec.id, z);
-    if (flow) flowHost(host, control.rect, spec.props, flow);
-    else
-      host
-        .absolute()
-        .left(control.rect.x)
-        .top(control.rect.y)
-        .w(control.rect.width)
-        .h(control.rect.height);
+    if (flow) flowHost(host, control.rect, liveModes(control));
+    else placedHost(host, control.rect, liveModes(control));
     const own = flows.get(spec.id);
     if (own) {
+      // The Row's face stays behind; its controls flow in a box that fills
+      // the host, or sizes it when the Row Hugs.
       const layer = flowLayer(own);
       layers.set(spec.id, layer);
-      host.child(layer);
+      host.flexCol().child(layer);
     }
     host.hidden(!control.visible);
     host.onKeyStroke((sample) => {
@@ -352,15 +381,9 @@ export function buildRunView(doc: FormDoc): RunView {
       if ((parents.get(id) ?? null) !== container || !hosts.has(id)) continue;
       const base = bases.get(id)!;
       const min = controlType(control.spec.type).minSize;
-      const rect = anchoredRect(
-        base.rect,
-        parseAnchor(control.spec.props.anchor ?? null),
-        base.parent,
-        now,
-        min,
-      );
+      const rect = anchoredRect(base.rect, liveAnchors(control), base.parent, now, min);
       control.rect = rect;
-      hosts.get(id)!.left(rect.x).top(rect.y).w(rect.width).h(rect.height);
+      placedHost(hosts.get(id)!, rect, liveModes(control));
     }
   }
   // A GroupBox/PictureBox that changes size (anchored, or grown by a Row)
@@ -429,16 +452,19 @@ export function buildRunView(doc: FormDoc): RunView {
     adoptFlow();
     for (const fn of formResized) fn(w, h);
   });
-  /** A flowed control's live rectangle: where the toolkit put its host, in
-   *  its container's frame. Until the form is on screen there is nothing to
-   *  measure, and the stored rectangle stands. */
+  /** A flowed or hugging control's live rectangle: where the toolkit put its
+   *  host, in its container's frame. Until the form is on screen there is
+   *  nothing to measure, and the stored rectangle stands. */
   function adoptFlow(only?: string): void {
     for (const [id, control] of controls) {
       if (only !== undefined && id !== only) continue;
       const up = parents.get(id) ?? null;
-      if (up === null || !flows.has(up)) continue;
+      const modes = liveModes(control);
+      const laidOut =
+        (up !== null && flows.has(up)) || modes.width === "hug" || modes.height === "hug";
+      if (!laidOut) continue;
       const host = hosts.get(id);
-      const frame = hosts.get(up);
+      const frame = up === null ? form : hosts.get(up);
       if (!host || !frame || host.lifecycle !== "mounted" || frame.lifecycle !== "mounted")
         continue;
       let at: { left: number; top: number; width: number; height: number };
@@ -482,9 +508,9 @@ export function buildRunView(doc: FormDoc): RunView {
       const flow = up === null ? undefined : flows.get(up);
       // In a Row/Column only the size can change; the flow places it.
       if (host && flow) {
-        flowHost(host, rect, control.spec.props, flow);
+        flowHost(host, rect, liveModes(control));
         adoptFlow(id);
-      } else host?.left(rect.x).top(rect.y).w(rect.width).h(rect.height);
+      } else if (host) placedHost(host, rect, liveModes(control));
       // Moved by code: its new resting place, for its anchors.
       bases.set(id, { rect, parent: sizes.get(up) ?? bases.get(id)!.parent });
     },
@@ -504,9 +530,24 @@ export function buildRunView(doc: FormDoc): RunView {
       for (const [childId, child] of controls) {
         if ((parents.get(childId) ?? null) !== id) continue;
         const host = hosts.get(childId);
-        if (host) flowHost(host, child.rect, child.spec.props, flow);
+        if (host) flowHost(host, child.rect, liveModes(child));
       }
       adoptFlow();
+    },
+    setSizing(id) {
+      const control = controls.get(id);
+      const host = hosts.get(id);
+      if (!control || !host) return;
+      const up = parents.get(id) ?? null;
+      if (up !== null && flows.has(up)) flowHost(host, control.rect, liveModes(control));
+      else {
+        // A Fill axis stretches from where the control is now, keeping the
+        // margins it has in its container at this size.
+        const now = sizes.get(up);
+        if (now) bases.set(id, { rect: control.rect, parent: now });
+        placedHost(host, control.rect, liveModes(control));
+      }
+      adoptFlow(id);
     },
     syncFlow(id) {
       adoptFlow(id);

@@ -372,3 +372,51 @@ describe("Events rows (F11)", () => {
     expect(next.controls.map((c) => c.props.group)).toEqual(["digits", "digits"]);
   });
 });
+
+describe("sizing and alignment rows", () => {
+  test("Width and Height carry their mode; the mode rows fold into them", () => {
+    const [flat] = sectionsFor(specsFor(doc(), ["c_b"]));
+    const keys = flat!.specs!.map((s) => s.key);
+    expect(keys).not.toContain("widthSizing");
+    expect(keys).not.toContain("heightSizing");
+    expect(flat!.specs!.find((s) => s.key === "width")).toMatchObject({
+      kind: "size",
+      modeKey: "widthSizing",
+      fixedMode: "fixed",
+    });
+    expect(flat!.specs!.find((s) => s.key === "alignment")).toMatchObject({ kind: "segmented" });
+    expect(flat!.specs!.find((s) => s.key === "verticalAlignment")).toMatchObject({
+      kind: "segmented",
+      options: [
+        { value: "top", icon: "text-align-top" },
+        { value: "middle", icon: "text-align-middle" },
+        { value: "bottom", icon: "text-align-bottom" },
+      ],
+    });
+  });
+
+  test("a Hug or Fill axis shows its laid-out size; back to Fixed keeps it", () => {
+    let d = applyPropertyEdit(doc(), ["c_b"], "widthSizing", "hug");
+    expect(controlById(d, "c_b")!.props.widthSizing).toBe("hug");
+    const laidOut = (id: string) => (id === "c_b" ? { width: 57, height: 20 } : null);
+    expect(valuesFor(d, ["c_b"], laidOut).values).toMatchObject({ width: 57, widthSizing: "hug" });
+    d = applyPropertyEdit(
+      d,
+      ["c_b"],
+      "widthSizing",
+      "fixed",
+      "commit",
+      undefined,
+      undefined,
+      laidOut,
+    );
+    expect(controlById(d, "c_b")).toMatchObject({ width: 57, props: { widthSizing: "fixed" } });
+  });
+
+  test("a placed control's Anchor offers pins only", () => {
+    const anchor = specsFor(doc(), ["c_b"]).find((s) => s.key === "anchor");
+    expect(anchor?.kind).toBe("enum");
+    if (anchor?.kind === "enum")
+      expect(anchor.options.some((o) => o.value.includes("left right"))).toBe(false);
+  });
+});

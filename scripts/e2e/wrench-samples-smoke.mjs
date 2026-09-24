@@ -267,6 +267,11 @@ await click("Say Hello");
 await until("the Dialog sheet", () => !!document.querySelector(".yore-dialog"));
 const greeting = evaluate(dialogText);
 assert.match(greeting, /Hello, Ada!/, `Dialog.alert said: ${greeting}`);
+// Untitled, the sheet takes the title of the form whose code asked.
+const dialogTitle = evaluate(
+  () => document.querySelector(".yore-dialog")?.getAttribute("label") ?? "",
+);
+assert.equal(dialogTitle, "Hello", `the Dialog sheet's title: ${dialogTitle}`);
 assert.match(evaluate(runText), /Hello, Ada!/, "the label shows the greeting");
 ab("press", "Enter");
 results.push("hello: label + Dialog.alert say Hello, Ada!");

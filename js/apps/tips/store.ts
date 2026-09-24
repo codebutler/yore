@@ -24,7 +24,11 @@ export async function isStartupEnabled(): Promise<boolean> {
 
 export async function setStartupEnabled(on: boolean): Promise<void> {
   if (on) {
-    await write(STARTUP_PATH, { type: "shortcut", target: STARTUP_TARGET, icon: "px-lightbulb" });
+    await write(STARTUP_PATH, {
+      type: "shortcut",
+      target: STARTUP_TARGET,
+      icon: { base: "px-lightbulb" },
+    });
   } else {
     try {
       await remove(STARTUP_PATH);

@@ -1,17 +1,14 @@
 // First executed tests for the Wren stdlib (js/wren/stdlib/). These
 // boot the REAL bootstrap — hostSource + json.wren + ensure.wren + the rest,
-// plus the synthesized per-app classes — and override only the host methods
-// a given test exercises. createVM merges `methods` over stdlibMethods(), so
-// an override wins without the DOM-backed original ever being called.
-//
-// Each host method takes and returns a JSON string: that is the
-// Host.callJSON(name, arg) envelope every stdlib class uses.
+// and the generated modules a program imports — and stub only the host
+// members a given test exercises (`hosts.bindings`), so an override wins
+// without the DOM-backed original ever being called.
 
 import { describe, test, expect } from "bun:test";
 import { createTestVM as createVMForTest } from "./test-vm.ts";
-import { implement } from "./bindings/define.ts";
-import { bindHost } from "./bindings/dispatch.ts";
-import { Clipboard } from "./stdlib/clipboard.ts";
+import { stub } from "./bindings/define.ts";
+import { Clipboard } from "./generated/clipboard/Clipboard.ts";
+import { Time as TimeDesc } from "./generated/time/Time.ts";
 
 describe.each(["main", "worker"] as const)("%s backend", (thread) => {
   const createTestVM = (opts: Parameters<typeof createVMForTest>[0] = {}) =>
@@ -144,19 +141,32 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     vm.dispose();
   });
 
-  test("Time.now and Time.sleep go through their host methods", async () => {
+  test("a generated class is in scope only where the program imports it", async () => {
+    const vm = await createTestVM({ stdlib: true });
+    expect(await vm.interpret("System.print(Time)")).toBe(1);
+    expect(vm.errors()[0]?.message).toBe("Error at 'Time': Variable is used but not defined.");
+    vm.reset();
+    expect(await vm.interpret('import "time" for Time\nSystem.print(Time)')).toBe(0);
+    expect(vm.output()).toBe("Time\n");
+    vm.dispose();
+  });
+
+  test("Time.now and Time.sleep go through their generated host methods", async () => {
     const slept: number[] = [];
     const vm = await createTestVM({
       stdlib: true,
-      methods: {
-        "time.now": () => JSON.stringify(1_700_000_000_000),
-        "time.sleep": (json) => {
-          slept.push(JSON.parse(json));
-          return JSON.stringify(null);
-        },
+      hosts: {
+        bindings: [
+          stub(TimeDesc, {
+            now: () => 1_700_000_000_000,
+            sleep: ({ ms }) => void slept.push(ms),
+          }),
+        ],
       },
     });
-    const rc = await vm.interpret("System.print(Time.now)\nTime.sleep(25)\n");
+    const rc = await vm.interpret(
+      'import "time" for Time\nSystem.print(Time.now())\nTime.sleep(25)\n',
+    );
     expect(rc).toBe(0);
     expect(vm.output()).toBe("1700000000000\n");
     expect(slept).toEqual([25]);
@@ -167,14 +177,9 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     const slept: unknown[] = [];
     const vm = await createTestVM({
       stdlib: true,
-      methods: {
-        "time.sleep": (json) => {
-          slept.push(json);
-          return JSON.stringify(null);
-        },
-      },
+      hosts: { bindings: [stub(TimeDesc, { sleep: ({ ms }) => void slept.push(ms) })] },
     });
-    expect(await vm.interpret('Time.sleep("soon")')).toBe(2);
+    expect(await vm.interpret('import "time" for Time\nTime.sleep("soon")')).toBe(2);
     expect(slept).toEqual([]);
     const errs = vm.errors();
     // Fiber.abort only renders a string. Ensure aborts `message`, not the
@@ -185,16 +190,18 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
       line: -1,
       message: "Expected 'Num' argument for 'ms'",
     });
-    // Stdlib frames keep W0's bootstrap line numbers under their own module
-    // label; the user's call site stays main:1 (js/wren/source-lines.ts).
-    expect(errs.slice(1)).toEqual([
-      { type: 2, module: "stdlib", line: 572, message: "raise()" },
-      { type: 2, module: "stdlib", line: 583, message: "argumentError(_)" },
-      { type: 2, module: "stdlib", line: 610, message: "type(_,_,_)" },
-      { type: 2, module: "stdlib", line: 587, message: "num(_,_)" },
-      { type: 2, module: "stdlib", line: 647, message: "sleep(_)" },
-      { type: 2, module: "main", line: 1, message: "(script)" },
+    // Ensure's frames are the bootstrap's ("stdlib"), the generated method's
+    // its module's ("time"); the user's call site stays main:2.
+    const frames = errs.slice(1).map((e) => `${e.module} ${e.message}`);
+    expect(frames).toEqual([
+      "stdlib raise()",
+      "stdlib argumentError(_)",
+      "stdlib type(_,_,_)",
+      "stdlib num(_,_)",
+      "time sleep(_)",
+      "main (script)",
     ]);
+    expect(errs.at(-1)!.line).toBe(2);
     vm.dispose();
   });
 
@@ -202,16 +209,20 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     let board = "copied";
     const vm = await createTestVM({
       stdlib: true,
-      ...bindHost([
-        implement(Clipboard, {
-          read: () => board,
-          write: ({ text }) => {
-            board = text;
-          },
-        }),
-      ]),
+      hosts: {
+        bindings: [
+          stub(Clipboard, {
+            read: () => board,
+            write: ({ text }) => {
+              board = text;
+            },
+          }),
+        ],
+      },
     });
-    await vm.interpret('System.print(Clipboard.read())\nClipboard.write("pasted")\n');
+    await vm.interpret(
+      'import "clipboard" for Clipboard\nSystem.print(Clipboard.read())\nClipboard.write("pasted")\n',
+    );
     expect(vm.output()).toBe("copied\n");
     expect(board).toBe("pasted");
     // Ensure guards the write side too.
@@ -225,8 +236,8 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     const vm = await createTestVM({ stdlib: true });
     await vm.interpret(`
     System.print(Runtime.NAME)
-    System.print(Runtime.hasCapability("json"))
-    System.print(Runtime.hasCapability("sockets"))
+    System.print(Runtime.hasModule("vfs"))
+    System.print(Runtime.hasModule("sockets"))
     System.print(JSON.parse(JSON.stringify(Runtime.details))["wrenVersion"])
   `);
     expect(vm.output()).toBe("pc\ntrue\nfalse\n0.4.0\n");

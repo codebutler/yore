@@ -70,6 +70,8 @@ export { bindKeyed } from "./bind-keyed.ts";
 export { bindWidget } from "./bind-widget.ts";
 export { each } from "./each.ts";
 export { Widget } from "./widgets/widget.ts";
+export { Sizing, effectiveMode } from "./sizing.ts";
+export type { AxisSizing, AxisBounds, SizingMode, WidgetSizing } from "./sizing.ts";
 export { Surface, type SurfaceOptions } from "./widgets/surface.ts";
 export { Overlay, type OverlayOptions } from "./widgets/overlay.ts";
 export { DesktopIconLabel } from "./widgets/desktop-icon-label.ts";

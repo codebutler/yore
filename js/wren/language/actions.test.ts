@@ -106,7 +106,8 @@ describe("quick fixes, one per rule", () => {
     const fix = actionsAt(src, at(src, "n ="))[0]!;
     expect(fix.title).toBe("Remove unused variable n");
     expect(applied(fix)).toBe("class A {\n  construct new() {\n    System.print(1)\n  }\n}\n");
-    const src2 = 'class A {\n  construct new() {\n    var n = Dialog.prompt("x")\n  }\n}\n';
+    const src2 =
+      'import "dialog" for Dialog\nclass A {\n  construct new() {\n    var n = Dialog.prompt("x")\n  }\n}\n';
     const list = actionsAt(src2, at(src2, "n ="));
     expect(list.map((a) => a.title)).toEqual(["Remove n, keep its value"]);
     expect(applied(list[0])).toContain('    Dialog.prompt("x")\n');

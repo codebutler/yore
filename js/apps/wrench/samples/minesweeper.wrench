@@ -98,6 +98,9 @@ forms:
           text: ""
     menus: []
     code: |
+      import "timers" for Timer
+      import "time" for Date
+
       class Minesweeper is Form {
         // The board is made at run time: one Button.new() per square, each with
         // its own closures. The three level buttons share ONE handler, levelClick,

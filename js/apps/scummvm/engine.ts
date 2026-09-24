@@ -235,11 +235,10 @@ export async function bootEngine({
     // ── input forwarding: typed samples here → injected into SDL in the worker ──
     // Evict the servicer's read-cache when /Home/Games changes under us (a game)
     // added/removed in Filer while playing), so the guest never reads stale data.
-    cleanups.push(
-      vfs.subscribe(USER_GAMES_DIR, (e) => {
-        if (e.path) backing.invalidatePath(e.path);
-      }),
-    );
+    const gamesWatch = vfs.watch(USER_GAMES_DIR, (e) => {
+      if (e.path) backing.invalidatePath(e.path);
+    });
+    cleanups.push(() => gamesWatch.cancel());
 
     const buttons = [false, false, false]; // left, middle, right
     const buttonsMask = () => (buttons[0] ? 1 : 0) | (buttons[1] ? 4 : 0) | (buttons[2] ? 2 : 0);

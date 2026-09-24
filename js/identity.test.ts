@@ -1,11 +1,6 @@
 import { test, expect } from "bun:test";
-import {
-  generateKeypair,
-  signBytes,
-  verifyBytes,
-  ecdhSharedSecret,
-  bytesToHex,
-} from "./identity.ts";
+import { generateKeypair, signBytes, verifyBytes, ecdhSharedSecret } from "./identity.ts";
+import { bytesToHex } from "./hex.ts";
 
 test("schnorr sign/verify round-trip", async () => {
   const { nostrPrivKey, nostrPubkey } = generateKeypair();

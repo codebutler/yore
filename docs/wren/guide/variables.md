@@ -84,16 +84,20 @@ variable assignment. It calls a setter method; see
 
 ## Names pc already uses
 
-pc loads its [Desktop Library](help://wren) into every script, so some
-capitalized names are taken: `VFS`, `Dialog`, `Clipboard`, `Time`, `App`,
-`Win`, `Bus`, `FolderAction`, `JSON`, `Ensure`, `Runtime`, `Error`,
-`ArgumentError`, `Host`, and the classes of scriptable apps such as `Calc`,
-`Text`, `Mail`, `Stickies`, `Clock`, `Calendar`, `Tasks` and `Filer`. Declaring
-one of those again is a compile error.
+pc loads a few classes of its [Desktop Library](help://wren) into every
+script, so these capitalized names are taken: `JSON`, `Ensure`, `Runtime`,
+`Error`, `ArgumentError`, `Host`, and JSON's helpers `JSONParser`,
+`JSONScanner`, `JSONStringifier` and `Token`. Declaring one of those again
+is a compile error. (Names ending in `_`, such as `Refs_`, are the library's
+plumbing.)
 
 ```wren error
-class Time {}
+class JSON {}
 //! Module variable is already defined
 ```
 
-Pick another name, such as `Stopwatch`.
+Everything else in the library (`VFS`, `Dialog`, `Time`, `App`…) is
+reached with `import`, so its name is only taken in a module that imports
+it, and `import … for Time as Clock` gives it another name there.
+
+For a class of your own, pick another name, such as `JsonWriter`.

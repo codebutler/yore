@@ -90,13 +90,15 @@ export function isRegistrableDroplet(entry: { type?: string; name?: string; crea
   return kind === "wrench" && typeof entry.creator === "string" && isDropletId(entry.creator);
 }
 
+import type { VfsIcon } from "../vfs/entries.ts";
+
 /** The fields of a Droplets-folder record registration reads. A made app's
  *  record carries its launcher icon and whether it is a Start-menu app. */
 export interface DropletRecord {
   id?: unknown;
   name?: string;
   type?: string;
-  icon?: unknown;
+  icon?: VfsIcon | null;
   startMenu?: unknown;
 }
 
@@ -109,7 +111,7 @@ export function dropletRegistration(entry: DropletRecord, hidden: boolean) {
   const kind = dropletKind(entry);
   const label = dropletStem(entry.name);
   if (kind === "wrench") {
-    const icon = typeof entry.icon === "string" && entry.icon ? entry.icon : MADE_APP_ICON;
+    const icon = iconBase(entry.icon) || MADE_APP_ICON;
     return {
       kind,
       label,
@@ -130,6 +132,14 @@ export function dropletRegistration(entry: DropletRecord, hidden: boolean) {
 }
 
 // ── Made apps (Wrench's Make App, F10) ──────────────────────────────
+
+/** The glyph of a record's icon ({ base } — a record written before icons
+ *  had one shape may still hold the bare class). */
+function iconBase(icon: unknown): string {
+  if (typeof icon === "string") return icon;
+  const base = icon && typeof icon === "object" ? (icon as { base?: unknown }).base : null;
+  return typeof base === "string" ? base : "";
+}
 
 /** A made app with no icon of its own wears Wrench's. */
 export const MADE_APP_ICON = "px-wrench";
@@ -182,7 +192,7 @@ export function madeAppRecord(opts: {
     type: "wrench",
     creator: dropletIdForStem(opts.stem),
     body: opts.body,
-    icon: madeAppIcon(opts.icon),
+    icon: { base: madeAppIcon(opts.icon) },
     startMenu: opts.startMenu,
     madeFrom: opts.sourceId,
   };

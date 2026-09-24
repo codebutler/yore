@@ -238,10 +238,10 @@ export class DataTable<T = unknown> extends Box {
       .borderBottom(accentColor(0.4))
       .noSelect()
       .ellipsis()
-      .vAlign("middle")
+      .lineAlign("middle")
       .boxBorder()
       .onDrag((event) => this.#dragHeader(header.id, event));
-    cell.child(new Span(header.label).vAlign("middle"));
+    cell.child(new Span(header.label).lineAlign("middle"));
     if (header.sortable) {
       cell.cursor("pointer").onClick(() => {
         this.#model.toggleSorting(header.id);
@@ -252,7 +252,7 @@ export class DataTable<T = unknown> extends Box {
             .w(12)
             .h(12)
             .mL(4)
-            .vAlign("middle")
+            .lineAlign("middle")
             .opacity(0.85),
         );
       }
@@ -350,7 +350,7 @@ export class DataTable<T = unknown> extends Box {
           .padY(4)
           .padX(10)
           .align(spec.align ?? "left")
-          .vAlign("middle")
+          .lineAlign("middle")
           .ellipsis()
           .boxBorder();
         this.#columnCells.get(valueCell.columnId)?.push(cell);

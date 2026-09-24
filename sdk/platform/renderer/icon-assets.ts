@@ -257,6 +257,11 @@ export const ICON_ASSETS = {
   "text-align-left": "img/icons/pixelarticons/text-align-left.svg",
   "text-align-center": "img/icons/pixelarticons/text-align-center.svg",
   "text-align-right": "img/icons/pixelarticons/text-align-right.svg",
+  "text-align-justify": "img/icons/pixelarticons/text-align-justify.svg",
+  // Vertical content alignment (a Properties alignment picker).
+  "text-align-top": "img/icons/pixelarticons/align-start-horizontal.svg",
+  "text-align-middle": "img/icons/pixelarticons/align-center-horizontal.svg",
+  "text-align-bottom": "img/icons/pixelarticons/align-end-horizontal.svg",
   "align-left": "img/icons/pixelarticons/align-start-vertical.svg",
   "align-middle": "img/icons/pixelarticons/align-center-vertical.svg",
   "align-right": "img/icons/pixelarticons/align-end-vertical.svg",

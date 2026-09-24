@@ -7,12 +7,19 @@
 import { Radio, foregroundColor, transparentColor } from "../../../sdk/gui/toolkit.ts";
 import { NAME, defineClass, prop } from "../../wren/bindings/define.ts";
 import { t } from "../../wren/bindings/types.ts";
-import { INPUT_EVENTS, VisualControl, made, textProp, wrenchEvent } from "../model/control.ts";
+import {
+  INPUT_EVENTS,
+  VisualControl,
+  enumProp,
+  made,
+  textProp,
+  wrenchEvent,
+} from "../model/control.ts";
 import { Event } from "../model/events.ts";
 import { appearance } from "./appearance.ts";
 import { controlInstance, pressKey } from "./instance.ts";
 import { captionText } from "./mnemonic.ts";
-import { control } from "./types.ts";
+import { VERTICAL_ALIGNMENT, control, verticalAlignmentOf } from "./types.ts";
 
 export const RadioButton = defineClass("RadioButton", {
   description: "One of a set of exclusive options: the RadioButtons in one container are one set.",
@@ -28,6 +35,12 @@ export const RadioButton = defineClass("RadioButton", {
       t.bool,
       "Whether this option is the chosen one. Choosing it clears the others in its container.",
       { design: { label: "Value", default: false, exclusive: "container" } },
+    ),
+    verticalAlignment: enumProp(
+      "VerticalAlignment",
+      "Where the button and its caption sit between the control's top and bottom.",
+      VERTICAL_ALIGNMENT,
+      "middle",
     ),
   },
   events: {
@@ -66,7 +79,8 @@ export const radio = control(RadioButton, {
         widget
           .text(captionText(String(values.text ?? "")))
           .checked(values.value === true)
-          .disabled(values.enabled === false);
+          .disabled(values.enabled === false)
+          .verticalAlignment(verticalAlignmentOf(values.verticalAlignment, "middle"));
         enabled = values.enabled !== false;
         look(values);
       },

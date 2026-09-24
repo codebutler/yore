@@ -1031,7 +1031,23 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         });
         return instance.widget;
       })
-      .onChange((change) => form.applyChange(change));
+      .onChange((change) => form.applyChange(change))
+      // Figma: double-clicking a resize handle makes those axes Hug.
+      .onHandleDoubleClick((sample) =>
+        form.hugContents(sample.id, [
+          ...(sample.width ? (["width"] as const) : []),
+          ...(sample.height ? (["height"] as const) : []),
+        ]),
+      );
+    // Properties shows a Hug or Fill control's laid-out size; the layout
+    // lands after the items do, so it re-reads once they have.
+    form.setLaidOut((id) => surface.placed().find((item) => item.id === id) ?? null);
+    surface.own(() => form.setLaidOut(null));
+    effect(() => {
+      form.items.get();
+      const timer = setTimeout(() => form.layoutChanged(), 30);
+      onCleanup(() => clearTimeout(timer));
+    });
     // ── Tab Order view: every control wears its place in the Tab order; clicking
     // controls in turn numbers them from 0 (each click is one undo step, and
     // VB6's renumbering keeps the rest in order). The overlay takes the

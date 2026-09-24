@@ -15,6 +15,7 @@ import {
   isUserReadOnly,
   isEjectable,
   stat as vfsStat,
+  type VfsIcon,
 } from "./vfs/index.ts";
 import { isHostEntryId } from "./vfs/host-mount.ts";
 import { dialogsFor, type DialogParent } from "./dialog.ts";
@@ -23,7 +24,7 @@ import { appContextItems, creatableFiles } from "./app-registry.ts";
 import { dropletIdForEntry } from "./scripting/droplet-manifest.ts";
 import { candidateAppsFor, openEntryWith } from "./file-opener.ts";
 import { collectFileActions, runFileAction } from "./file-actions.ts";
-import { glyphForEntry, type GlyphSpec } from "./icon-glyph.ts";
+import { fileIconForGlyph, glyphForEntry } from "./icon-glyph.ts";
 import { createFile } from "./file-creator.ts";
 import { openQuickLook } from "./quick-look.ts";
 import { openVersionHistory } from "./version-history.ts";
@@ -51,7 +52,7 @@ export type IconEntry = {
   path: string;
   label?: string;
   name?: string;
-  icon?: GlyphSpec | string | null;
+  icon?: VfsIcon | null;
   target?: string;
   writable?: boolean;
   /** A registry `.app` entry's app id; a record's creator stamp. */
@@ -110,7 +111,7 @@ async function makeAlias(entry: IconEntry) {
     // falls back to the registry's type→fileIcon mapping. Same
     // pattern as moveToTrash.
     await vfsMkAlias(targetDir + "/" + name, entry.path, {
-      icon: glyphForEntry(entry),
+      icon: fileIconForGlyph(glyphForEntry(entry)),
     });
   } catch (err) {
     console.error("[icon-menu] makeAlias failed:", err);

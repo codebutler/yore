@@ -2,6 +2,7 @@
 // Array arguments are the selection, in selection order. Unselectable/locked/
 // hidden items never participate in edits; resizable:false additionally skips sizing.
 // Unchanged items retain identity (including extra caller-owned fields).
+import type { SizingMode } from "./sizing.ts";
 import { snapToCell } from "./drag-math.ts";
 
 export interface DesignSize {
@@ -33,10 +34,12 @@ export interface DesignItem extends DesignRect {
   /** A container whose children FLOW (a row or column box) instead of
    *  sitting at their x/y. Needs `container`. */
   flow?: DesignFlow;
-  /** How a child of a flow container is sized along the flow: `grow` 0 keeps
-   *  its width (row) or height (column); more takes that share of the free
-   *  space. `stretch` fills the other axis. Ignored outside a flow. */
-  flex?: DesignFlex;
+  /** How each axis is sized (sdk/gui/sizing.ts): Fixed uses width/height;
+   *  Hug is the content's size, measured; Fill takes its flow container's
+   *  space (a share along the flow, stretched across it). A positioned item
+   *  that Fills has its stretched rectangle as width/height already — its
+   *  host keeps the margins. Absent = Fixed on both axes. */
+  sizing?: DesignSizing;
 }
 
 /** A flow container's layout — the toolkit's row/column box, closed. */
@@ -48,9 +51,9 @@ export interface DesignFlow {
   align: "start" | "center" | "end" | "stretch";
 }
 
-export interface DesignFlex {
-  grow: number;
-  stretch: boolean;
+export interface DesignSizing {
+  width: SizingMode;
+  height: SizingMode;
 }
 
 export type DesignTool =
@@ -86,7 +89,13 @@ export type DesignChange =
       index?: number;
       positions?: { id: string; x: number; y: number }[];
     }
-  | ({ type: "resize"; id: string } & DesignRect);
+  | ({
+      type: "resize";
+      id: string;
+      /** The handle dragged: which axes the user sized (e/w width, n/s
+       *  height, a corner both). */
+      handle: DesignHandle;
+    } & DesignRect);
 
 export type DesignHandle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
 

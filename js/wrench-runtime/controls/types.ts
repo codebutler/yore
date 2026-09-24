@@ -118,7 +118,7 @@ export interface AnyControlInstance extends InstanceBase {
     readonly props?: Readonly<
       Record<string, { get(): unknown; set?(value: never): unknown } | undefined>
     >;
-    readonly methods?: Readonly<Record<string, (args: never) => unknown>>;
+    readonly methods?: Readonly<Record<string, (args: never, caller: never) => unknown>>;
   };
 }
 
@@ -288,6 +288,33 @@ export const ALIGNMENT = [
   ["right", "Right"],
   ["center", "Center"],
 ] as const;
+
+/** A Label's: its lines may also be justified. */
+export const LABEL_ALIGNMENT = [...ALIGNMENT, ["justify", "Justify"]] as const;
+
+/** The VerticalAlignment options: where the text sits between the control's
+ *  top and bottom (each type keeps its own default — what it drew before). */
+export const VERTICAL_ALIGNMENT = [
+  ["top", "Top"],
+  ["middle", "Middle"],
+  ["bottom", "Bottom"],
+] as const;
+
+export type VerticalAlignment = (typeof VERTICAL_ALIGNMENT)[number][0];
+
+/** A stored VerticalAlignment, or the type's default. */
+export function verticalAlignmentOf(
+  value: PropValue | undefined,
+  fallback: VerticalAlignment,
+): VerticalAlignment {
+  return value === "top" || value === "middle" || value === "bottom" ? value : fallback;
+}
+
+/** The toolkit row alignment a VerticalAlignment is on a row-shaped control
+ *  (a CheckBox's box and caption). */
+export function rowAlignOf(value: VerticalAlignment): "start" | "center" | "end" {
+  return value === "top" ? "start" : value === "bottom" ? "end" : "center";
+}
 
 /** The stored keys a new control starts as its name (a Label's Text): the
  *  design props whose default is `NAME`. */

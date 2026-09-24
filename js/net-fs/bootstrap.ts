@@ -8,12 +8,7 @@
 // that the netFS backend can call when /Neighbors is first navigated.
 
 import { getState, ensureOnline, networkState } from "../network/index.ts";
-import { invalidate } from "../vfs/index.ts";
-
-// invalidate()'s `extra` event arg is optional at runtime (every field of
-// VfsEvent is optional); local view until vfs/index.ts marks the param
-// itself optional.
-const vfsInvalidate = invalidate as (path: string, extra?: { kind?: string }) => void;
+import { invalidate as vfsInvalidate } from "../vfs/internal/changes.ts";
 import { registerService, notifyServicesChanged } from "../app-registry.ts";
 import {
   getIdentity,

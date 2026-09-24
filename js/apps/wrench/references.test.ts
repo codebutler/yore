@@ -70,11 +70,11 @@ describe("Address Book", () => {
     const refs = svc.references("f_book", at(p, "f_book", "  refresh_() {", "refresh_"))!;
     expect(refs.symbol).toMatchObject({ key: "member:Book:i:refresh_", owner: "Book" });
     expect(places([...refs.references])).toEqual([
-      "f_book:4",
-      "f_book:8*",
-      "f_book:21",
-      "f_book:33",
-      "f_book:49",
+      "f_book:6",
+      "f_book:10*",
+      "f_book:23",
+      "f_book:35",
+      "f_book:51",
     ]);
     const plan = svc.rename("f_book", at(p, "f_book", "    refresh_()", "refresh_"), "reload");
     expect(plan).toMatchObject({ ok: true, label: "Rename refresh_ → reload" });
@@ -89,10 +89,10 @@ describe("Address Book", () => {
       definition: { kind: "provider", ref: "control:f_book:c_names" },
     });
     expect(places([...refs.references])).toEqual([
-      "f_book:9",
-      "f_book:25",
-      "f_book:36h",
-      "f_book:39",
+      "f_book:11",
+      "f_book:27",
+      "f_book:38h",
+      "f_book:41",
     ]);
     const plan = svc.rename("f_book", at(p, "f_book", "names.items =", "names"), "people");
     const code = after(plan, "f_book");
@@ -144,21 +144,21 @@ describe("Address Book", () => {
     expect(units.filter((u) => u === "f_book").length).toBe(4);
     // The declaration, and five bare uses inside Contacts's statics.
     expect(places([...all.references]).filter((r) => r.startsWith("m_contacts"))).toEqual([
-      "m_contacts:6*",
-      "m_contacts:19",
-      "m_contacts:22",
-      "m_contacts:28",
-      "m_contacts:34",
-      "m_contacts:39",
+      "m_contacts:8*",
+      "m_contacts:21",
+      "m_contacts:24",
+      "m_contacts:30",
+      "m_contacts:36",
+      "m_contacts:41",
     ]);
   });
 
   test("a form class through Forms.X, from another form", () => {
     const refs = svc.references("f_book", at(p, "f_book", "Forms.Card.showDialog", "Card"))!;
     expect(refs.symbol.key).toBe("class:Card");
-    expect(places([...refs.references])).toEqual(["f_book:18", "f_book:30", "f_card:1*"]);
+    expect(places([...refs.references])).toEqual(["f_book:20", "f_book:32", "f_card:3*"]);
     const plan = svc.rename("f_book", at(p, "f_book", "Forms.Card.showDialog", "Card"), "Editor");
-    expect(after(plan, "f_card")).toMatch(/^class Editor is Form/);
+    expect(after(plan, "f_card")).toMatch(/^class Editor is Form/m);
     expect(after(plan, "f_book")).toContain("Forms.Editor.showDialog");
   });
 

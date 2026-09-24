@@ -236,6 +236,8 @@ The Wren-facing API is unchanged in either world. That's the point.
 
 ```wren
 // Registry queries (no app target)
+import "scripting/apps" for App
+
 App.list()               // → [{ "id": String, "label": String, "kind": String,
                          //      "isRunning": Bool, "category": String }, ...]
 App.exists(id)           // → Bool — id is a registered app
@@ -269,6 +271,8 @@ Calc.evaluate("2+2")                // ≡ App.tell("calc", "evaluate", "2+2")
 ### `Bus` — event subscription
 
 ```wren
+import "scripting/bus" for Bus
+
 Bus.on(topic, fn)        // → id  (use to unsubscribe)
 Bus.off(id)              // unsubscribe one
 Bus.offAll()             // unsubscribe every sub from this VM
@@ -290,6 +294,8 @@ Property access and methods round-trip through host calls, so each access
 is one async call:
 
 ```wren
+import "scripting/apps" for App
+
 var w = App.windows("text")[0]
 w.app                    // → "text"
 w.id                     // → String (instanceKey or DOM-assigned)
@@ -822,6 +828,8 @@ static callJSON(name, arg) {
 `Fiber.try` catches it. Scripts can wrap calls:
 
 ```wren
+import "dialog" for Dialog
+
 var f = Fiber.new { Mail.send({"draftId": "xxx"}) }
 var err = f.try
 if (err != null) {
@@ -923,6 +931,8 @@ for (w in Filer.windows()) {
 ### Mail rule — auto-reply to alice
 
 ```wren
+import "scripting/bus" for Bus
+
 Bus.on("mail.received", Fn.new {|msg|
   if (msg["from"] == "alice@example.com") {
     var draft = Mail.compose({
@@ -939,6 +949,8 @@ System.print("Auto-reply armed.")
 ### Folder action — convert pasted PNGs to JPEG
 
 ```wren
+import "wren/stdlib/folder-action" for FolderAction
+
 FolderAction.watch("/Home/Inbox", {
   "onAdd": Fn.new {|e|
     if (!e["path"].endsWith(".png")) return
@@ -955,6 +967,8 @@ a handle whose `.stop()` unsubscribes every wrapped `Bus.on`.)
 ### Quit every game
 
 ```wren
+import "scripting/apps" for App
+
 for (a in App.list()) {
   if (a["kind"] == "game" && a["isRunning"]) App.quit(a["id"])
 }
@@ -974,6 +988,8 @@ System.print(Calc.display())   // "4"
 ### Listen for any system topic (debugging)
 
 ```wren
+import "scripting/bus" for Bus
+
 Bus.onAny(Fn.new {|topic, payload|
   System.print("%(topic): %(JSON.stringify(payload))")
 })
@@ -1238,6 +1254,8 @@ debugger. `.wren` droplets are unchanged.
 **Shipped** (issue #61) as `js/wren/stdlib/folder-action.wren`:
 
 ```wren
+import "wren/stdlib/folder-action" for FolderAction
+
 var fa = FolderAction.watch("/Home/Inbox", {
   "onAdd": Fn.new {|e| ... },      // vfs.itemAdded
   "onRemove": Fn.new {|e| ... },   // vfs.itemRemoved

@@ -88,6 +88,9 @@ export interface LangClass {
   readonly definition?: Definition;
   /** The line a declaration tab's header names: "Wren core library". */
   readonly library?: string;
+  /** The module a program imports it from (`import "vfs" for VFS`): it is
+   *  in scope only where the program imports it. Absent: always in scope. */
+  readonly module?: string;
 }
 
 /** One source file the provider's program is made of. */
@@ -364,6 +367,9 @@ export type DiagnosticCode =
   | "unreachable-handler"
   /** A member hidden by one the runtime adds under its name (a control). */
   | "hidden-member"
+  /** A class used where the program imports it from nowhere (its repair:
+   *  add the import). */
+  | "not-imported"
   /** An `import` of a module that does not exist, or of a name it lacks. */
   | "missing-import";
 
@@ -376,6 +382,8 @@ export interface DiagnosticSuggestion {
 /** A fix a rule knows how to make beyond replacing its span (offsets in the
  *  unit): what the code actions build their edits from. */
 export type DiagnosticRepair =
+  /** A class from a module nothing imports: import it. */
+  | { readonly kind: "import"; readonly module: string }
   /** A property called with `()`: delete the parentheses. */
   | { readonly kind: "strip-parens"; readonly start: number; readonly end: number }
   /** A method read without them: add `(…)` after the name, with a

@@ -123,7 +123,7 @@ describe("the designer's renames go through the engine", () => {
     const card = project.storeOf("f_card")!;
     expect(card.renameObject("", "Editor")).toBeNull();
     expect(card.doc.get().form.name).toBe("Editor");
-    expect(codeOf("f_card")).toMatch(/^class Editor is Form/);
+    expect(codeOf("f_card")).toMatch(/^class Editor is Form/m);
     expect(codeOf("f_book")).toContain("Forms.Editor.showDialog");
 
     expect(project.renameModule("m_contacts", "People")).toBeNull();

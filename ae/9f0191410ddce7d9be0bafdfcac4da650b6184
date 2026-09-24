@@ -1,0 +1,39 @@
+js/apps/chirp/service/net.ts
+  s_dab5ef3fb4091c::t_fd27090765d2bd 1
+js/apps/beacon/service/store.ts
+  s_dab5ef3fb4091c::t_fd27090765d2bd 1
+js/apps/chirp/service/store.ts
+  s_dab5ef3fb4091c::t_fd27090765d2bd 1
+js/apps/chirp/service/lists.ts
+  s_dab5ef3fb4091c::t_fd27090765d2bd 1
+js/apps/beacon/service/subs.ts
+  s_dab5ef3fb4091c::t_fd27090765d2bd 1
+js/apps/beacon/service/net.ts
+  s_dab5ef3fb4091c::t_fd27090765d2bd 1
+js/apps/chirp/service/dm.ts
+  s_dab5ef3fb4091c::t_fd27090765d2bd 1
+js/apps/beacon/service/feed-store.ts
+  s_dab5ef3fb4091c::t_fd27090765d2bd 1,159
+js/apps/chirp/service/nip.ts
+  s_dab5ef3fb4091c::t_fd27090765d2bd 1
+js/apps/chirp/service/suggested-follows.ts
+  s_dab5ef3fb4091c::t_fd27090765d2bd 1
+js/apps/beacon/view.ts
+  s_dab5ef3fb4091c::t_277855aa684f96 17,133
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "ae9f0191410ddce7d9be0bafdfcac4da650b6184",
+  "prompts": {},
+  "sessions": {
+    "s_dab5ef3fb4091c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2b9e0eb4-1dfb-49ec-b967-cfc016f35659",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -20,10 +20,10 @@ forms:
         height: 480
         tabIndex: 0
         props:
-          align: stretch
-          anchor: top bottom left right
+          heightSizing: fill
           padding: 0
           spacing: 8
+          widthSizing: fill
       - id: c_peoplerow
         type: row
         name: peopleRow
@@ -36,6 +36,7 @@ forms:
         props:
           align: center
           padding: 0
+          widthSizing: fill
       - id: c_peoplelabel
         type: label
         name: peopleLabel
@@ -59,7 +60,8 @@ forms:
         props:
           text: ""
           toolTip: A name, then Enter
-          sizing: fill
+          heightSizing: fill
+          widthSizing: fill
       - id: c_addpersonbutton
         type: button
         name: addPersonButton
@@ -92,9 +94,9 @@ forms:
         tabIndex: 6
         parent: c_main
         props:
-          align: stretch
+          heightSizing: fill
           padding: 0
-          sizing: fill
+          widthSizing: fill
       - id: c_left
         type: column
         name: left
@@ -105,7 +107,7 @@ forms:
         tabIndex: 7
         parent: c_lists
         props:
-          align: stretch
+          heightSizing: fill
           padding: 0
           spacing: 4
       - id: c_wholabel
@@ -119,6 +121,7 @@ forms:
         parent: c_left
         props:
           text: Who pays
+          widthSizing: fill
       - id: c_totals
         type: listbox
         name: totals
@@ -129,7 +132,8 @@ forms:
         tabIndex: 9
         parent: c_left
         props:
-          sizing: fill
+          heightSizing: fill
+          widthSizing: fill
       - id: c_right
         type: column
         name: right
@@ -140,10 +144,10 @@ forms:
         tabIndex: 10
         parent: c_lists
         props:
-          align: stretch
+          heightSizing: fill
           padding: 0
-          sizing: fill
           spacing: 4
+          widthSizing: fill
       - id: c_itemslabel
         type: label
         name: itemsLabel
@@ -155,6 +159,7 @@ forms:
         parent: c_right
         props:
           text: Items
+          widthSizing: fill
       - id: c_items
         type: listbox
         name: items
@@ -165,7 +170,8 @@ forms:
         tabIndex: 12
         parent: c_right
         props:
-          sizing: fill
+          heightSizing: fill
+          widthSizing: fill
       - id: c_itemrow
         type: row
         name: itemRow
@@ -178,6 +184,7 @@ forms:
         props:
           align: center
           padding: 0
+          widthSizing: fill
       - id: c_itemname
         type: textbox
         name: itemName
@@ -190,7 +197,8 @@ forms:
         props:
           text: ""
           toolTip: What it was
-          sizing: fill
+          heightSizing: fill
+          widthSizing: fill
       - id: c_itemamount
         type: textbox
         name: itemAmount
@@ -262,6 +270,7 @@ forms:
         props:
           align: center
           padding: 0
+          widthSizing: fill
       - id: c_taxlabel
         type: label
         name: taxLabel
@@ -404,6 +413,7 @@ forms:
         props:
           text: ""
           fontBold: true
+          widthSizing: fill
       - id: c_status
         type: label
         name: status
@@ -416,6 +426,7 @@ forms:
         props:
           text: ""
           foreColor: "#b03030"
+          widthSizing: fill
       - id: c_actions
         type: row
         name: actions
@@ -429,6 +440,7 @@ forms:
           align: center
           justify: end
           padding: 0
+          widthSizing: fill
       - id: c_newbutton
         type: button
         name: newButton

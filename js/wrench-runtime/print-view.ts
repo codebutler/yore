@@ -32,7 +32,8 @@ import { HEX_COLOR, appearance } from "./controls/appearance.ts";
 import { controlType } from "./controls/registry.ts";
 import { formFrameLook } from "./form-chrome.ts";
 import { flowOfControl, parentMap, type FormDoc } from "./form-model.ts";
-import { flowHost, flowLayer } from "./flow-host.ts";
+import { flowHost, flowLayer, placedHost } from "./flow-host.ts";
+import { modesOf, realizedModes } from "./layout.ts";
 import { formAsText, type PrintWhat, type PrinterDoc } from "./print-model.ts";
 
 function heading(text: string): Heading {
@@ -64,14 +65,15 @@ function formImage(doc: FormDoc): Widget {
     const parent = parents.get(control.id) ?? null;
     const flow = parent === null ? null : flowOfControl(doc.controls.find((c) => c.id === parent));
     const box = new Box().z(z).child(instance.widget);
-    if (flow) flowHost(box, control, control.props, flow);
-    else box.absolute().left(control.x).top(control.y).w(control.width).h(control.height);
+    const modes = realizedModes(modesOf(control.props), kind.container === true && !kind.flow);
+    if (flow) flowHost(box, control, modes);
+    else placedHost(box, control, modes);
     if (kind.container) box.overflow("hidden");
     const own = flowOfControl(control);
     if (own) {
       const layer = flowLayer(own);
       layers.set(control.id, layer);
-      box.child(layer);
+      box.flexCol().child(layer);
     }
     boxes.set(control.id, box);
   });

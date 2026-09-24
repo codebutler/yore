@@ -1,7 +1,7 @@
 // store.ts — Chirp's reactive domain model. DOM-free (no-DOM gate): it owns the
 // in-memory event/profile caches, the follow/block/mute sets, and the derived
-// feed/notification/count selectors as Solid signals, and it bridges the shared
-// `js/chirp/` services (net, store, lists, interactions, notifications). The
+// feed/notification/count selectors as Solid signals, and it bridges the
+// `service/` modules (net, store, lists, interactions, notifications). The
 // toolkit view (view.ts) wraps these selectors in `each()`/`bindText` bindings;
 // index.ts drives ingest from the net subscriptions.
 //
@@ -12,18 +12,12 @@ import { computed, type ReadSignal, signal, type Signal } from "../../../sdk/gui
 import { current } from "../../identity.ts";
 import { now } from "../../time.ts";
 import { identiconSvg } from "../../identicon.ts";
-import {
-  likedBy,
-  likesFor,
-  repliesTo,
-  repostsFor,
-  topLevelPosts,
-} from "../../chirp/interactions.ts";
-import { notificationsFor, unreadCount } from "../../chirp/notifications.ts";
-import { matchesQuery, parseHashtags } from "../../chirp/protocol.ts";
-import { getAllProfiles, getLastReadTs, getMedia, getSeen, hasMedia } from "../../chirp/store.ts";
-import { getBlocks, getFollows, getMutes } from "../../chirp/lists.ts";
-import { requestMedia as netRequestMedia } from "../../chirp/net.ts";
+import { likedBy, likesFor, repliesTo, repostsFor, topLevelPosts } from "./service/interactions.ts";
+import { notificationsFor, unreadCount } from "./service/notifications.ts";
+import { matchesQuery, parseHashtags } from "./service/protocol.ts";
+import { getAllProfiles, getLastReadTs, getMedia, getSeen, hasMedia } from "./service/store.ts";
+import { getBlocks, getFollows, getMutes } from "./service/lists.ts";
+import { requestMedia as netRequestMedia } from "./service/net.ts";
 
 export interface ChirpEvent {
   id: string;

@@ -52,7 +52,7 @@
 //   window's status bar. `savedState` is a Blob previously produced by THIS
 //   backend's saveState(); a backend must tolerate a stale/incompatible
 //   snapshot by rejecting cleanly (not hanging). `diskOverlay` is an OPTIONAL
-//   sparse dirty-block Blob (CBHD from store.ts / disk-overlay.ts) previously
+//   sparse dirty-block Blob (CBHD from store.ts / js/wasm-worker/disk-overlay.ts) previously
 //   produced by THIS backend's saveDisk(); applied onto the pristine shared
 //   base image so guest disk writes persist across power cycles and survive
 //   discarding the RAM snapshot (e.g. after a hardware Settings change).

@@ -1,7 +1,7 @@
 // Row and Column — layout containers (working names; VB6 has neither). Their
 // children flow along the box instead of sitting at Left/Top, spaced by
 // Spacing inside Padding, aligned by Justify (along) and Align (across);
-// each child sizes by its Sizing (layout.ts). The box itself is invisible at
+// each child sizes each axis Fixed, Hug or Fill (layout.ts). The box itself is invisible at
 // run time unless BorderStyle draws one; the designer outlines it dashed so
 // it can be found. The widget here is only the box's own face — the flow of
 // children is the host's (DesignSurface's flow mode, run-view's flow layer).
@@ -39,12 +39,15 @@ function flowProps(along: string) {
         ["between", "Space Between"],
       ],
     ),
-    align: enumProp("Align", "Where the controls sit across the box; Stretch makes them fill it.", [
-      ["start", "Start"],
-      ["center", "Center"],
-      ["end", "End"],
-      ["stretch", "Stretch"],
-    ]),
+    align: enumProp(
+      "Align",
+      "Where the controls sit across the box. A control that should fill it across sets its WidthSizing (in a Column) or HeightSizing (in a Row) to Fill.",
+      [
+        ["start", "Start"],
+        ["center", "Center"],
+        ["end", "End"],
+      ],
+    ),
     borderStyle: enumProp("BorderStyle", "Whether the box draws a border at run time.", [
       ["none", "None"],
       ["fixed", "Border"],
@@ -88,7 +91,10 @@ function flowType(desc: typeof Row, direction: "row" | "column") {
     container: true,
     flow: direction,
     build: (mode, props) => {
-      const widget = new Box().fill().boxBorder();
+      // The box's face, behind the flow box its controls sit in (flow-host.ts,
+      // DesignSurface): it never takes their space, so a hugging Row is
+      // exactly as big as its controls.
+      const widget = new Box().absolute().inset(0).boxBorder();
       const look = appearance(widget, {
         foreground: foregroundColor(),
         background: transparentColor(),

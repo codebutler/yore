@@ -326,7 +326,7 @@ export function buildServerTab(cx: ViewCx, opts: ServerTabOpts): ServerTabHandle
   function kvTable(rows: { k: string; val: string; deleted: boolean }[]): Widget {
     const table = new Table().wFull().borderCollapse().size(13);
     for (const row of rows) {
-      const td = () => new TableCell().borderBottom(fg(0.1)).padY(4).padX(6).vAlign("top");
+      const td = () => new TableCell().borderBottom(fg(0.1)).padY(4).padX(6).lineAlign("top");
       const tdKey = td()
         .weight("bold")
         .nowrap()

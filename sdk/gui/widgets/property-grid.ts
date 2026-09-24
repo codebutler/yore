@@ -164,8 +164,31 @@ export interface PathPropertySpec extends PropertySpecBase {
   readonly kind: "path";
 }
 
+/** A length with a sizing mode beside it — Figma's W/H field: the number
+ *  (this row's key) and a compact Fixed / Hug / Fill dropdown that edits
+ *  ANOTHER key (`modeKey`), each change its own edit. The number is only
+ *  editable while the mode is `fixedMode`; otherwise it shows the size the
+ *  mode produced, dimmed. */
+export interface SizePropertySpec extends PropertySpecBase {
+  readonly kind: "size";
+  readonly modeKey: string;
+  readonly modes: readonly SelectOption[];
+  readonly fixedMode: string;
+  readonly min?: number;
+  readonly max?: number;
+}
+
+/** A closed choice shown as a row of icon buttons (an alignment picker):
+ *  one click commits. Each option needs an icon; its label is the tooltip. */
+export interface SegmentedPropertySpec extends PropertySpecBase {
+  readonly kind: "segmented";
+  readonly options: readonly (SelectOption & { readonly icon: string })[];
+}
+
 export type PropertySpec =
   | NumberPropertySpec
+  | SizePropertySpec
+  | SegmentedPropertySpec
   | EnumPropertySpec
   | ColorPropertySpec
   | TextPropertySpec
@@ -218,6 +241,8 @@ const VALUE_MIN = 48;
 const SWATCH_WIDTH = 20;
 const SWATCH_HEIGHT = 12;
 const NUMBER_WIDTH = 64;
+/** The size row's Fixed/Hug/Fill dropdown. */
+const MODE_WIDTH = 58;
 const SELECT_MIN_WIDTH = 92;
 const BOOLEAN_OPTIONS: readonly SelectOption[] = [
   { value: "true", label: "True" },
@@ -749,6 +774,10 @@ export class PropertyGrid extends Box {
         return this.#listEditor(spec);
       case "path":
         return this.#pathEditor(spec);
+      case "size":
+        return this.#sizeEditor(spec);
+      case "segmented":
+        return this.#segmentedEditor(spec);
       default:
         return this.#numberEditor(spec);
     }
@@ -823,7 +852,8 @@ export class PropertyGrid extends Box {
         input.value(text);
       }),
     );
-    const coerce = (raw: string): PropertyValue => (spec.kind === "number" ? Number(raw) : raw);
+    const numeric = spec.kind === "number" || spec.kind === "size";
+    const coerce = (raw: string): PropertyValue => (numeric ? Number(raw) : raw);
     input.onFocus(() => {
       start = input.getValue();
       previewed = false;
@@ -849,7 +879,7 @@ export class PropertyGrid extends Box {
     // event a restored (Escaped) field raises on blur is not an edit.
     input.onCommit((raw) => {
       if (this.#draftKey === spec.key) this.#draftKey = null;
-      if (spec.kind === "number" && raw.trim() === "") return;
+      if (numeric && raw.trim() === "") return;
       if (!previewed && raw === start) return;
       previewed = false;
       this.#emit(spec.key, coerce(raw), "commit");
@@ -864,6 +894,71 @@ export class PropertyGrid extends Box {
       .type("number")
       .numericBounds({ min: spec.min, max: spec.max, step: spec.step });
     return this.#liveEditor(spec, input);
+  }
+
+  /** The number, editable only in the fixed mode, and the mode dropdown. */
+  #sizeEditor(spec: SizePropertySpec): readonly Widget[] {
+    const fixed = computed(() => this.#shown(spec.modeKey) === spec.fixedMode);
+    const input = cellField(new Input({ bare: true }))
+      .type("number")
+      .numericBounds({ min: spec.min, max: spec.max, step: 1 })
+      .bindReadOnly(computed(() => !fixed.get()))
+      .bindOpacity(computed(() => (fixed.get() ? 1 : 0.55)));
+    this.#liveEditor(spec, input);
+    const mode = new Select(spec.modes)
+      .subtleCaret()
+      .flexNone()
+      .w(MODE_WIDTH)
+      .h(ROW_HEIGHT - 1)
+      .padL(4)
+      .padY(0)
+      .size(13)
+      .lineHeight(`${ROW_HEIGHT - 1}px`)
+      .noBorder()
+      .borderLeft(gridline())
+      .bg(transparentColor())
+      .hover((s) => s.bg(accentColor(0.05)))
+      .noOutline()
+      .ariaLabel(`${spec.label} sizing`);
+    this.#emphasis(mode, spec.modeKey);
+    mode.own(
+      effect(() => {
+        const value = this.#shown(spec.modeKey);
+        mode.value(value === undefined ? "" : String(value));
+      }),
+    );
+    mode.onChange((value) => this.#emit(spec.modeKey, value, "commit"));
+    return [input, mode];
+  }
+
+  /** A row of icon buttons, the current one held down. */
+  #segmentedEditor(spec: SegmentedPropertySpec): Box {
+    const buttons = spec.options.map((option) => {
+      const on = computed(() => this.#shown(spec.key) === option.value);
+      return new GhostButton()
+        .flexNone()
+        .h(ROW_HEIGHT - 3)
+        .w(ROW_HEIGHT + 2)
+        .padX(0)
+        .padY(0)
+        .minW(0)
+        .justify("center")
+        .tooltip(option.label)
+        .ariaLabel(option.label)
+        .hover((s) => s.bg(accentColor(0.08)))
+        .pressed(on, (s) => s.bg(accentColor(0.22)).color(foregroundColor()))
+        .child(new Icon(option.icon).w(14).h(14))
+        .onClick(() => this.#emit(spec.key, option.value, "commit"));
+    });
+    return new Box()
+      .flexRow()
+      .items("center")
+      .gap(1)
+      .padX(3)
+      .grow()
+      .minW(0)
+      .semantics({ role: "radiogroup", label: spec.label })
+      .children(buttons);
   }
 
   /** One line at rest; grows to four while it has focus. */
@@ -1069,7 +1164,7 @@ export class PropertyGrid extends Box {
 }
 
 const NAV_KEYS = new Set(["ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"]);
-const TEXTUAL = new Set<PropertySpec["kind"]>(["text", "multiline", "number", "path"]);
+const TEXTUAL = new Set<PropertySpec["kind"]>(["text", "multiline", "number", "path", "size"]);
 
 function navigate(key: string, current: number, count: number, page: number): number {
   if (count <= 0) return -1;

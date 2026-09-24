@@ -19,7 +19,7 @@ import { Event } from "../model/events.ts";
 import { appearance } from "./appearance.ts";
 import { controlInstance, dimmed } from "./instance.ts";
 import { paintCaption } from "./mnemonic.ts";
-import { ALIGNMENT, control } from "./types.ts";
+import { LABEL_ALIGNMENT, VERTICAL_ALIGNMENT, control, verticalAlignmentOf } from "./types.ts";
 
 export const Label = defineClass("Label", {
   description: "Text the user reads: a caption, a result, an access key for the next control.",
@@ -31,7 +31,18 @@ export const Label = defineClass("Label", {
       "The text displayed in the label. Line breaks are kept. An & before a letter makes it an access key that moves the focus to the next control in Tab order.",
       { multiline: true, default: NAME },
     ),
-    alignment: enumProp("Alignment", "How the text is aligned inside the label.", ALIGNMENT),
+    alignment: enumProp(
+      "Alignment",
+      "How the text's lines are aligned inside the label: left, right, centred, or justified to both edges.",
+      LABEL_ALIGNMENT,
+    ),
+    verticalAlignment: enumProp(
+      "VerticalAlignment",
+      "Where the text sits between the label's top and bottom.",
+      VERTICAL_ALIGNMENT,
+      "top",
+    ),
+
     useMnemonic: boolProp(
       "UseMnemonic",
       "Whether an & in the text marks an access key. Off shows every & as written.",
@@ -74,7 +85,10 @@ export const label = control(Label, {
           paintCaption(widget, caption, use);
         }
         widget
-          .textAlign(align === "center" || align === "right" ? align : "left")
+          .textAlign(
+            align === "center" || align === "right" || align === "justify" ? align : "left",
+          )
+          .verticalAlignment(verticalAlignmentOf(values.verticalAlignment, "top"))
           .opacity(dimmed(values));
         if (mode === "run") widget.inert(values.enabled === false);
         look(values);

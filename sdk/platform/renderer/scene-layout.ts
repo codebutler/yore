@@ -667,6 +667,25 @@ export class SceneLayout {
           // an ink clip. Preserve the existing content-box clip so negative
           // bearings and glyph overhang remain visible inside the widget.
           textClipRect = contentRect;
+        } else if (
+          style.text !== null &&
+          node.children.length === 0 &&
+          style.layout.verticalAlignment !== undefined &&
+          style.layout.verticalAlignment !== "top" &&
+          style.layout.mode !== "grid"
+        ) {
+          // A block box's own text, placed between its top and bottom
+          // (DOM: align-content on the block, or a button's flex row).
+          const { height } = environment.measureText(
+            style.text,
+            style.paint.typography!,
+            contentRect.width,
+          );
+          const offset =
+            (contentRect.height - height) * (style.layout.verticalAlignment === "middle" ? 0.5 : 1);
+          const top = contentRect.top + offset;
+          textRect = { ...contentRect, top, bottom: top + height, height };
+          textClipRect = contentRect;
         }
         next.set(id, {
           ...style,

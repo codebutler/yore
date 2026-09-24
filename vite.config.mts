@@ -20,17 +20,17 @@ function appDirOf(file: string): { dir: string; appRoot: string } | null {
 
 /**
  * App entry modules, keyed by absolute file → registry app id. Read from the
- * registry's own source, not guessed from the directory: a directory can hold
- * two apps (`mines` is the wallpaper at index.ts, `mines-app` the window at
- * app.ts), and the registry is where an id meets its manifest's `module`
+ * shell's app table source, not guessed from the directory: a directory can
+ * hold two apps (`mines` is the wallpaper at index.ts, `mines-app` the window
+ * at app.ts), and the table is where an id meets its manifest's `module`
  * thunk. Re-read on every update so an added app is picked up without a
  * server restart.
  */
 function appEntries(): Map<string, string> {
-  const registry = fs.readFileSync(path.join(root, "js", "app-registry.ts"), "utf8");
+  const table = fs.readFileSync(path.join(root, "js", "shell-app-table.ts"), "utf8");
   // import { a as b, c } from "./apps/<dir>/manifest.ts"
   const bindings = new Map<string, { dir: string; exportName: string }>();
-  for (const m of registry.matchAll(
+  for (const m of table.matchAll(
     /import\s*\{([^}]*)\}\s*from\s*["']\.\/apps\/([^/"']+)\/manifest\.(?:ts|js)["']/g,
   )) {
     for (const spec of m[1].split(",")) {
@@ -38,8 +38,8 @@ function appEntries(): Map<string, string> {
       if (exportName) bindings.set(local.trim(), { dir: m[2], exportName: exportName.trim() });
     }
   }
-  // APPS = { <id>: <binding>, "<id>": <binding>, … }
-  const apps = registry.match(/export const APPS[^=]*=\s*\{([\s\S]*?)\n\};/);
+  // APP_TABLE = { <id>: <binding>, "<id>": <binding>, … }
+  const apps = table.match(/export const APP_TABLE[^=]*=\s*\{([\s\S]*?)\n\};/);
   const entries = new Map<string, string>();
   if (!apps) return entries;
   for (const m of apps[1].matchAll(/^\s*(?:"([^"]+)"|([\w-]+))\s*:\s*([\w$]+)\s*,/gm)) {

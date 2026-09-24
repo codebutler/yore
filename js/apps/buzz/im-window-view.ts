@@ -23,7 +23,8 @@ import {
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { createComposer } from "./buzz-window.ts";
 import { receiptGlyph, smileyTokens } from "./buzz-model.ts";
-import type { Body, ImMsg, BuzzStore } from "./store.ts";
+import type { ImMsg, BuzzStore } from "./store.ts";
+import type { Body } from "../../buzz/protocol.ts";
 
 export interface ImViewCallbacks {
   onWarn: (pubkey: string) => void;
@@ -56,9 +57,9 @@ function bodySpan(body: Body): Span {
   const span = new Span();
   for (const tok of smileyTokens(body.text || "")) {
     if (tok.kind === "smiley") {
-      // vAlign's number overload is EM — a bare -3 would sink the smiley a
+      // lineAlign's number overload is EM — a bare -3 would sink the smiley a
       // whole line below its text run.
-      span.child(new Img().src(tok.src).w(16).h(16).inlineFlex().vAlign(-0.2));
+      span.child(new Img().src(tok.src).w(16).h(16).inlineFlex().lineAlign(-0.2));
     } else {
       span.child(new Span().text(tok.text));
     }

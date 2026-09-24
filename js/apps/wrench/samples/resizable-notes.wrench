@@ -20,9 +20,8 @@ forms:
         height: 36
         tabIndex: 0
         props:
-          align: stretch
-          anchor: top left right
           padding: 3
+          widthSizing: fill
       - id: c_new
         type: button
         name: newButton
@@ -34,6 +33,7 @@ forms:
         parent: c_tools
         props:
           text: "&New"
+          heightSizing: fill
       - id: c_upper
         type: button
         name: upperButton
@@ -45,6 +45,7 @@ forms:
         parent: c_tools
         props:
           text: "&UPPER"
+          heightSizing: fill
       - id: c_lower
         type: button
         name: lowerButton
@@ -56,6 +57,7 @@ forms:
         parent: c_tools
         props:
           text: "&lower"
+          heightSizing: fill
       - id: c_count
         type: label
         name: count
@@ -68,8 +70,8 @@ forms:
         props:
           text: "0 words"
           alignment: right
-          sizing: grow
-          weight: 1
+          heightSizing: fill
+          widthSizing: fill
       - id: c_body
         type: textbox
         name: body
@@ -80,8 +82,9 @@ forms:
         tabIndex: 5
         props:
           text: Text1
-          anchor: top bottom left right
+          heightSizing: fill
           multiline: true
+          widthSizing: fill
       - id: c_side
         type: column
         name: side
@@ -91,8 +94,8 @@ forms:
         height: 222
         tabIndex: 6
         props:
-          align: stretch
-          anchor: top bottom right
+          anchor: top right
+          heightSizing: fill
           padding: 0
       - id: c_histlabel
         type: label
@@ -105,6 +108,7 @@ forms:
         parent: c_side
         props:
           text: History
+          widthSizing: fill
       - id: c_history
         type: listbox
         name: history
@@ -115,7 +119,8 @@ forms:
         tabIndex: 8
         parent: c_side
         props:
-          sizing: fill
+          heightSizing: fill
+          widthSizing: fill
       - id: c_clear
         type: button
         name: clearButton
@@ -127,6 +132,7 @@ forms:
         parent: c_side
         props:
           text: "&Clear"
+          widthSizing: fill
       - id: c_size
         type: label
         name: sizeLabel

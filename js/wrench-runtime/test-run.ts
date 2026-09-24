@@ -305,6 +305,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
             other.instance.set(key, false);
       },
       changed: () => {},
+      sizingChanged: () => {},
     });
     // What a test reads back: a PictureBox's drawing (the reducer the
     // control draws with), every drawing call.

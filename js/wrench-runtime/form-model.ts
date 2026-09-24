@@ -31,7 +31,7 @@
 import { controlType, CONTROL_TYPES } from "./controls/registry.ts";
 import { FORM_MEMBER_NAMES, PRELUDE_CLASS_NAMES } from "./prelude.ts";
 import { WREN_KEYWORDS, findClass, outline } from "./code-model.ts";
-import { anchoredRect, flowOf, parseAnchor, type FlowProps } from "./layout.ts";
+import { anchoredRect, axisMode, effectiveAnchors, flowOf, type FlowProps } from "./layout.ts";
 import { writeYaml, type YamlRecord, type YamlValue } from "./project-yaml.ts";
 
 /** The desktop's cell size — VB's dotted grid, in pixels (no twips). */
@@ -464,12 +464,50 @@ function reanchor(controls: ControlSpec[], parent: string | null, was: Size, now
   controls.forEach((c, i) => {
     if ((parents.get(c.id) ?? null) !== parent) return;
     const min = controlType(c.type).minSize;
-    const next = anchoredRect(c, parseAnchor(c.props.anchor ?? null), was, now, min);
+    const next = anchoredRect(c, effectiveAnchors(c.props), was, now, min);
     if (sameRect(next, c)) return;
     controls[i] = { ...c, ...next };
     if (isContainerType(c.type))
       reanchor(controls, c.id, c, { width: next.width, height: next.height });
   });
+}
+
+/** A GroupBox or PictureBox that Hugs an axis is as big as the controls
+ *  placed in it, plus the margin its first control keeps from its left edge
+ *  (at least 8) — its children sit at Left/Top, so the box is sized from
+ *  their rectangles, innermost boxes first. (A Row or Column hugs in the
+ *  layout instead: its controls flow.) Returns `doc` when nothing changes. */
+export function fitHuggingBoxes(doc: FormDoc): FormDoc {
+  const parents = parentMap(doc.controls);
+  const hugging = doc.controls.filter(
+    (c) =>
+      isContainerType(c.type) &&
+      !controlType(c.type).flow &&
+      (axisMode(c.props, "width") === "hug" || axisMode(c.props, "height") === "hug"),
+  );
+  if (!hugging.length) return doc;
+  const depth = (id: string) => {
+    let n = 0;
+    for (let up = parents.get(id) ?? null; up !== null; up = parents.get(up) ?? null) n++;
+    return n;
+  };
+  let controls = doc.controls;
+  for (const box of [...hugging].sort((a, b) => depth(b.id) - depth(a.id))) {
+    const kids = controls.filter((c) => parents.get(c.id) === box.id);
+    if (!kids.length) continue;
+    const margin = Math.max(8, Math.min(...kids.map((c) => c.x)));
+    const width = Math.max(...kids.map((c) => c.x + c.width)) + margin;
+    const height = Math.max(...kids.map((c) => c.y + c.height)) + margin;
+    const current = controls.find((c) => c.id === box.id)!;
+    const next = {
+      ...current,
+      ...(axisMode(current.props, "width") === "hug" ? { width } : {}),
+      ...(axisMode(current.props, "height") === "hug" ? { height } : {}),
+    };
+    if (next.width !== current.width || next.height !== current.height)
+      controls = controls.map((c) => (c.id === box.id ? next : c));
+  }
+  return controls === doc.controls ? doc : { ...doc, controls };
 }
 
 /** The control's container id, or null (the form). */
@@ -1264,11 +1302,17 @@ export function pathLabel(path: string | null | undefined): string {
 }
 
 /** The status-bar readout: the selection's name + geometry, or the form's. */
-export function selectionLabel(doc: FormDoc, selection: readonly string[]): string {
+export function selectionLabel(
+  doc: FormDoc,
+  selection: readonly string[],
+  /** A Hug or Fill control's laid-out size, when the designer has one. */
+  laidOut?: (id: string) => { readonly width: number; readonly height: number } | null,
+): string {
   const selected = doc.controls.filter((c) => selection.includes(c.id));
   if (selected.length === 1) {
     const c = selected[0]!;
-    return `${c.name} — ${c.x}, ${c.y} × ${c.width} × ${c.height}`;
+    const size = laidOut?.(c.id) ?? c;
+    return `${c.name} — ${c.x}, ${c.y} × ${Math.round(size.width)} × ${Math.round(size.height)}`;
   }
   if (selected.length > 1) return `${selected.length} controls selected`;
   return `${doc.form.name} — ${doc.form.width} × ${doc.form.height}`;

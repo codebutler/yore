@@ -14,7 +14,6 @@
 // (see js/identity.ts). Peer invites use NIP-44 v2 over the same secp
 // key; private rooms keep password-derived AES-GCM.
 
-import type { Body } from "../apps/buzz/store.js";
 import { signBytes, verifyBytes } from "../identity.ts";
 import { bytesToHex, hexToBytes } from "../hex.ts";
 import { nip44 as nip44Raw } from "../../vendor/nostr-tools/nostr-tools.mjs";
@@ -81,6 +80,13 @@ export interface PresencePayload {
   ts: number;
 }
 export type PresenceEnvelope = Signed<PresencePayload>;
+
+/** A chat message's text and styling, as it rides an IM or room payload. */
+export interface Body {
+  text?: string;
+  style?: { bold?: boolean; italic?: boolean; underline?: boolean; color?: string };
+  action?: boolean;
+}
 
 export interface ImPayload {
   msgId: string;

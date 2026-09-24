@@ -5,7 +5,7 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { APPS } from "../../app-registry.ts";
+import { APP_TABLE } from "../../shell-app-table.ts";
 import {
   buildIndexEntries,
   buildOutline,
@@ -29,8 +29,8 @@ const emptyIndex: HelpIndex = {
   linkMap: () => new Map(),
 };
 
-const apps = APPS as unknown as AppsMap;
-const wren = createWrenCatalog(APPS, fetchText);
+const apps = APP_TABLE as unknown as AppsMap;
+const wren = createWrenCatalog(APP_TABLE, fetchText);
 await wren.ensureLoaded();
 const outline = buildOutline(apps, emptyIndex, wren);
 const wrenLeaves = outline.leaves.filter((l) => l.id.startsWith("wren"));

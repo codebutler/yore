@@ -30,7 +30,8 @@ import { current as currentIdentity } from "../../identity.ts";
 import { isOwnerOrOpOf, roomTopic, setTopic, kickFromRoom } from "./rooms.ts";
 import { createComposer } from "./buzz-window.ts";
 import { clockLabel, containsMentionOf, messageTokens } from "./buzz-model.ts";
-import type { Body, BuzzStore, RoomMsg } from "./store.ts";
+import type { BuzzStore, RoomMsg } from "./store.ts";
+import type { Body } from "../../buzz/protocol.ts";
 
 export interface RoomViewCallbacks {
   onOpenIm: (pubkey: string) => void;
@@ -130,9 +131,9 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
     const span = new Span();
     for (const tok of messageTokens(text, selfName)) {
       if (tok.kind === "smiley") {
-        // vAlign takes EM for a number (-0.2em ≈ the classic -3px nudge at
+        // lineAlign takes EM for a number (-0.2em ≈ the classic -3px nudge at
         // 13px type) — a bare -3 reads as -3em and drops the glyph a line down.
-        span.child(new Img().src(tok.src).w(16).h(16).inlineFlex().vAlign(-0.2));
+        span.child(new Img().src(tok.src).w(16).h(16).inlineFlex().lineAlign(-0.2));
       } else if (tok.kind === "mention") {
         const m = new Span()
           .weight(600)
@@ -165,8 +166,8 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
     const row = new Box().marginY(2).wrapAnywhere();
     if (mentionsMe) row.bg(accent(0.06)).borderLeft(accent(0.8), 2).padL(6).mL(-8);
     if (m.fromPubkey) {
-      // -0.2 is EM (vAlign's number overload), not px — see bodyRun above.
-      const av = new Img().w(16).h(16).inlineFlex().vAlign(-0.2).mR(4);
+      // -0.2 is EM (lineAlign's number overload), not px — see bodyRun above.
+      const av = new Img().w(16).h(16).inlineFlex().lineAlign(-0.2).mR(4);
       store.identiconUri(m.fromPubkey, 16).then((uri) => {
         av.src(uri);
       });

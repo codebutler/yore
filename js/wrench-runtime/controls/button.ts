@@ -5,12 +5,19 @@
 import { Button as ButtonWidget, buttonColor, foregroundColor } from "../../../sdk/gui/toolkit.ts";
 import { NAME, defineClass, prop } from "../../wren/bindings/define.ts";
 import { t } from "../../wren/bindings/types.ts";
-import { INPUT_EVENTS, VisualControl, made, textProp, wrenchEvent } from "../model/control.ts";
+import {
+  INPUT_EVENTS,
+  VisualControl,
+  enumProp,
+  made,
+  textProp,
+  wrenchEvent,
+} from "../model/control.ts";
 import { Event } from "../model/events.ts";
 import { appearance } from "./appearance.ts";
 import { controlInstance, pressKey } from "./instance.ts";
 import { paintCaption } from "./mnemonic.ts";
-import { control } from "./types.ts";
+import { VERTICAL_ALIGNMENT, control, verticalAlignmentOf } from "./types.ts";
 
 /** One per form: setting it on one button clears it on the others. */
 const oneOnTheForm = (label: string, description: string) =>
@@ -31,6 +38,12 @@ export const Button = defineClass("Button", {
       "Whether Enter clicks this button at run time (unless another button has the focus). One per form.",
     ),
     cancel: oneOnTheForm("Cancel", "Whether Escape clicks this button at run time. One per form."),
+    verticalAlignment: enumProp(
+      "VerticalAlignment",
+      "Where the caption sits between the button's top and bottom.",
+      VERTICAL_ALIGNMENT,
+      "middle",
+    ),
   },
   events: {
     Click: wrenchEvent(Event, "The button was clicked (or its key was pressed)."),
@@ -50,6 +63,7 @@ export const button = control(Button, {
     const widget = new ButtonWidget().fill().minW(0).minH(0).overflow("hidden").nowrap();
     const look = appearance(widget, { foreground: foregroundColor(), background: buttonColor() });
     let caption: string | null = null;
+    let aligned = false;
     return controlInstance<typeof Button>(
       widget,
       props,
@@ -59,6 +73,12 @@ export const button = control(Button, {
         const next = String(values.text ?? "");
         if (next !== caption) paintCaption(widget, (caption = next));
         widget.disabled(values.enabled === false);
+        const vertical = verticalAlignmentOf(values.verticalAlignment, "middle");
+        // Middle is the native button's own centring; only the others ask.
+        if (vertical !== "middle" || aligned) {
+          widget.verticalAlignment(vertical);
+          aligned = true;
+        }
         look(values);
       },
       (fire) => {

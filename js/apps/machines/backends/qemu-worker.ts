@@ -43,7 +43,7 @@ import {
   packFromQemuDirties,
   QEMU_DEFAULT_BLOCK_SIZE,
   unpackToQemuDirties,
-} from "../disk-overlay.ts";
+} from "../../../wasm-worker/disk-overlay.ts";
 
 self.addEventListener("error", (ev) => {
   self.postMessage({

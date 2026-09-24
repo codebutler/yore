@@ -390,7 +390,11 @@ describe("Resizable Notes", () => {
     const inside = (id: string) => controls.filter((c) => c.parent === id).map((c) => c.name);
     expect(inside("c_tools")).toEqual(["newButton", "upperButton", "lowerButton", "count"]);
     expect(inside("c_side")).toEqual(["historyLabel", "history", "clearButton"]);
-    expect(controls.find((c) => c.name === "body")!.props.anchor).toBe("top bottom left right");
+    // The notes Fill the form on both axes (they follow all four edges).
+    expect(controls.find((c) => c.name === "body")!.props).toMatchObject({
+      widthSizing: "fill",
+      heightSizing: "fill",
+    });
     const sample = await run(project);
     expect(await sample.fire("Form", "Resize")).toBe(0);
     expect(sample.get("sizeLabel", "text")).toBe("480 x 320");

@@ -232,6 +232,7 @@ Reads and writes files on the desktop's filesystem, the same one Filer shows.
 - `static listMounts()` → `vfs.VFS.listMounts` — `listMounts() → List<MountInfo>`. Every mounted volume: where it is, what stores it, and whether it can be written.
 - `static list(_)` → `vfs.VFS.list` — `list(path: string) → List<VfsEntry>`. The files and folders in the folder at path, as VfsEntry values.
 - `static stat(_)` → `vfs.VFS.stat` — `stat(path: string) → VfsEntry?`. The entry at path, or null if nothing is there.
+- `static isUserReadOnly(_)` → `vfs.VFS.isUserReadOnly` — `isUserReadOnly(path: string) → bool`. Whether Filer treats path as read-only for the user (system folders under /Home such as the Trash itself).
 - `static exists(_)` → `vfs.VFS.exists` — `exists(path: string) → bool`. Whether a file or folder is at path.
 - `static isWritablePath(_)` → `vfs.VFS.isWritablePath` — `isWritablePath(path: string) → bool`. Whether path can be written: it lies under a mount that accepts changes there.
 - `static isSharedPath(_)` → `vfs.VFS.isSharedPath` — `isSharedPath(path: string) → bool`. Whether path is a folder this desktop shares with its neighbors on YoreNet.
@@ -272,7 +273,6 @@ Reads and writes files on the desktop's filesystem, the same one Filer shows.
 - `static moveToTrash(_)` → `vfs.VFS.moveToTrash` — `moveToTrash(path: string) → string`. Moves the item at path to the Trash and returns its path there.
 - `static restoreFromTrash(_)` → `vfs.VFS.restoreFromTrash` — `restoreFromTrash(trashPath: string) → string`. Moves an item out of the Trash to where it was (beside it, if that name is taken); returns its path.
 - `static emptyTrash()` → `vfs.VFS.emptyTrash` — `emptyTrash()`. Deletes everything in the Trash for good.
-- `static isUserReadOnly(_)` → `vfs.VFS.isUserReadOnly` — `isUserReadOnly(path: string) → bool`. Whether Filer treats path as read-only for the user (system folders under /Home such as the Trash itself).
 
 ## MountInfo (value, import "vfs")
 

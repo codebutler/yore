@@ -20,6 +20,7 @@ export const bindings: readonly ServiceBinding[] = [
       const r = await M.stat(a.path);
       return nul(r);
     },
+    isUserReadOnly: (a, _c) => M.isUserReadOnly(a.path),
     exists: async (a, _c) => await M.exists(a.path),
     isWritablePath: (a, _c) => M.isWritablePath(a.path),
     isSharedPath: (a, _c) => M.isSharedPath(a.path),
@@ -89,6 +90,5 @@ export const bindings: readonly ServiceBinding[] = [
     emptyTrash: async (_a, _c) => {
       await M.emptyTrash();
     },
-    isUserReadOnly: (a, _c) => M.isUserReadOnly(a.path),
   }),
 ];

@@ -6,7 +6,13 @@
 // error naming the declaration — never a guess.
 //
 // Rules, in the order they apply to an export of a tagged module:
-//   - `@wren-hidden`, a leading `_`, a private/protected member: not generated;
+//   - a private/protected member (a private constructor included), a
+//     leading `_`, or — an approved exception only — `@wren-hidden`: not
+//     generated. TypeScript's own visibility is the rule: a TypeScript app
+//     and a Wren script see the same public API;
+//   - a re-export (`export { x } from "./y.ts"`): not a member of this
+//     module's service. A service is its own file's declarations;
+//   - a file under an `internal/` directory: never read (plumbing);
 //   - a function (declaration, or a const bound to one): a static member of
 //     the module's service class (`@wren-service <Name>`);
 //   - a const of a string/number/boolean literal type: a static constant;
@@ -53,7 +59,7 @@ export class GenerationError extends Error {
 const ROOTS = ["js", "sdk"];
 /** A JSDoc line carrying the tag (` * @wren-service Name`). */
 const TAG_LINE = /^\s*\*\s*@wren-service\b/m;
-const SKIP_DIR = /(^|\/)(node_modules|vendor|generated)(\/|$)/;
+const SKIP_DIR = /(^|\/)(node_modules|vendor|generated|internal)(\/|$)/;
 
 const join = (...parts: string[]) => parts.join("/").replace(/\/+/g, "/");
 const relative = (root: string, file: string) =>
@@ -579,7 +585,7 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
         if (tags.hidden) continue;
         if (ir.kind === "handle") {
           problems.push(
-            `${where}: a handle is made by the host, not by a script: hide the constructor (@wren-hidden) or make the class a value.`,
+            `${where}: a handle is made by the host, not by a script: make the constructor private or make the class a value.`,
           );
           continue;
         }
@@ -846,6 +852,8 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
       const decls = sym.declarations ?? [];
       const decl = decls[0];
       if (!decl) continue;
+      // A re-export belongs to the module that declares it.
+      if (decl.getSourceFile() !== sf) continue;
       const where = `${file}: ${exp.name}`;
       if (ts.isInterfaceDeclaration(decl) || ts.isTypeAliasDeclaration(decl)) continue;
       const site: TagSite = ts.isClassDeclaration(decl) ? "class" : "member";
@@ -861,7 +869,7 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
         const bodies = decls.filter((d) => ts.isFunctionDeclaration(d));
         if (bodies.length > 1) {
           problems.push(
-            `${where}: an overloaded function cannot be generated; hide it or split it.`,
+            `${where}: an overloaded function cannot be generated; split it into one signature per name.`,
           );
           continue;
         }
@@ -905,7 +913,7 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
         }
       }
       problems.push(
-        `${where}: cannot be generated (not a function, class or literal constant); hide it with @wren-hidden.`,
+        `${where}: cannot be generated (not a function, class or literal constant): export a function or class, or move it under internal/.`,
       );
     }
     let service: ServiceIR | null = null;

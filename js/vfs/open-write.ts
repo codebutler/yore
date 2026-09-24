@@ -60,7 +60,6 @@ export interface VfsWriter {
 }
 
 /** Blob parts stored on a file record (`blobs` array, or legacy single `blob`). */
-/** @wren-hidden writer plumbing, not script API */
 export function recordParts(
   rec:
     | {
@@ -78,7 +77,6 @@ export function recordParts(
   return [];
 }
 
-/** @wren-hidden writer plumbing, not script API */
 export function partsByteLength(parts: readonly Blob[]): number {
   let n = 0;
   for (const p of parts) n += p.size;
@@ -86,7 +84,6 @@ export function partsByteLength(parts: readonly Blob[]): number {
 }
 
 /** Coalesce parts into one Blob (composite view — no copy of bytes). */
-/** @wren-hidden writer plumbing, not script API */
 export function coalesceBlob(parts: readonly Blob[], mime?: string): Blob {
   if (parts.length === 1 && (!mime || parts[0].type === mime)) return parts[0];
   return new Blob(parts as Blob[], mime ? { type: mime } : undefined);
@@ -103,7 +100,6 @@ export function storedPartsPayload(parts: readonly Blob[]): { blob?: Blob; blobs
  * Truncate a parts list to exactly `size` bytes. Returns a new array;
  * may slice the last part. `size` must be in [0, partsByteLength(parts)].
  */
-/** @wren-hidden writer plumbing, not script API */
 export function truncateParts(parts: readonly Blob[], size: number): Blob[] {
   const total = partsByteLength(parts);
   if (size < 0 || size > total) {
@@ -147,13 +143,11 @@ function liveWriterMap(): LiveWriterMap {
   return (g.__yoreLiveWriters ??= new Map());
 }
 
-/** @wren-hidden writer plumbing, not script API */
 export function liveWriteSize(path: string): number | undefined {
   const writer = liveWriterMap().get(path);
   return writer ? writer.size : undefined;
 }
 
-/** @wren-hidden writer plumbing, not script API */
 export function liveWriteSizes(): Array<{ path: string; size: number }> {
   return [...liveWriterMap().entries()].map(([path, writer]) => ({ path, size: writer.size }));
 }

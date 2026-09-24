@@ -31,6 +31,9 @@ export interface TimerOptions {
   readonly signal?: AbortSignal;
 }
 
+/** Makes a TimerHandle: assigned by its static block (the constructor is private). */
+let timer: (ms: number, repeat: boolean, fn: () => void, signal?: AbortSignal) => TimerHandle;
+
 /**
  * A timer `Timer.every` or `Timer.after` made: pause it, change its pace, or cancel it.
  *
@@ -53,8 +56,11 @@ export class TimerHandle {
   readonly #repeat: boolean;
   readonly #fn: () => void;
 
-  /** @wren-hidden made by every() and after() */
-  constructor(ms: number, repeat: boolean, fn: () => void, signal?: AbortSignal) {
+  static {
+    timer = (ms, repeat, fn, signal) => new TimerHandle(ms, repeat, fn, signal);
+  }
+
+  private constructor(ms: number, repeat: boolean, fn: () => void, signal?: AbortSignal) {
     TimerHandle.#check(ms, repeat);
     this.#ms = ms;
     this.#repeat = repeat;
@@ -134,7 +140,7 @@ export class TimerHandle {
  * @wren-callback fn cancel
  */
 export function every(ms: number, fn: () => void, options: TimerOptions = {}): TimerHandle {
-  return new TimerHandle(ms, true, fn, options.signal);
+  return timer(ms, true, fn, options.signal);
 }
 
 /**
@@ -156,5 +162,5 @@ export function every(ms: number, fn: () => void, options: TimerOptions = {}): T
  * @wren-callback fn once
  */
 export function after(ms: number, fn: () => void, options: TimerOptions = {}): TimerHandle {
-  return new TimerHandle(ms, false, fn, options.signal);
+  return timer(ms, false, fn, options.signal);
 }

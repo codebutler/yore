@@ -231,17 +231,9 @@ export async function tell(
 /** One Win per window a script has been handed, so identity survives. */
 const windowObjects = new Map<string, AppWindow>();
 
-function windowFor(snapshot: WindowSnapshot): AppWindow {
-  const key = `${snapshot.app}#${snapshot.id}`;
-  const have = windowObjects.get(key);
-  if (have) {
-    have.adopt(snapshot);
-    return have;
-  }
-  const win = new AppWindow(snapshot);
-  windowObjects.set(key, win);
-  return win;
-}
+/** Makes or refreshes a Win: assigned by AppWindow's static block, the
+ *  only code that may call its private constructor or replace its snapshot. */
+let windowFor: (snapshot: WindowSnapshot) => AppWindow;
 
 /**
  * One window of an app, as App.windows hands it over: read where it is, move it, close it.
@@ -263,14 +255,22 @@ function windowFor(snapshot: WindowSnapshot): AppWindow {
 export class AppWindow {
   #snapshot: WindowSnapshot;
 
-  /** @wren-hidden made by windows() */
-  constructor(snapshot: WindowSnapshot) {
+  private constructor(snapshot: WindowSnapshot) {
     this.#snapshot = snapshot;
   }
 
-  /** @wren-hidden a fresher snapshot of the same window */
-  adopt(snapshot: WindowSnapshot): void {
-    this.#snapshot = snapshot;
+  static {
+    windowFor = (snapshot) => {
+      const key = `${snapshot.app}#${snapshot.id}`;
+      const have = windowObjects.get(key);
+      if (have) {
+        have.#snapshot = snapshot;
+        return have;
+      }
+      const win = new AppWindow(snapshot);
+      windowObjects.set(key, win);
+      return win;
+    };
   }
 
   #ref() {

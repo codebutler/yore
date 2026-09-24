@@ -139,7 +139,12 @@ let cachedDefaultVfs: LinuxStoreVfs | null = null;
 async function vfsOf(v?: LinuxStoreVfs): Promise<LinuxStoreVfs> {
   if (v) return v;
   if (!cachedDefaultVfs) {
-    cachedDefaultVfs = (await import("../vfs/index.ts")) as unknown as LinuxStoreVfs;
+    // The VFS plus the mode-isolated chunk store the production hooks use.
+    const [vfs, chunks] = await Promise.all([
+      import("../vfs/index.ts"),
+      import("./disk-journal-store.ts"),
+    ]);
+    cachedDefaultVfs = { ...vfs, ...chunks } as unknown as LinuxStoreVfs;
   }
   return cachedDefaultVfs;
 }

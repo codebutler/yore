@@ -52,12 +52,18 @@ export interface NotifyOptions {
   actions?: NotificationAction[];
 }
 
+/** Makes a Notification: assigned by its static block (the constructor is private). */
+let notification: (dismiss: () => void) => Notification;
+
 /** A notification on the desktop: dismiss it early. */
 export class Notification {
   readonly #dismiss: () => void;
 
-  /** @wren-hidden made by notify() */
-  constructor(dismiss: () => void) {
+  static {
+    notification = (dismiss) => new Notification(dismiss);
+  }
+
+  private constructor(dismiss: () => void) {
     this.#dismiss = dismiss;
   }
 
@@ -77,14 +83,25 @@ export interface ProgressUpdate {
   max?: number;
 }
 
+/** Makes a ProgressNotification: assigned by its static block (the constructor is private). */
+let progressNotification: (
+  update: (progress: ProgressUpdate) => void,
+  done: (text?: string) => void,
+  dismiss: () => void,
+) => ProgressNotification;
+
 /** A notification with a progress bar, for a job that takes a while. */
 export class ProgressNotification {
   readonly #update: (progress: ProgressUpdate) => void;
   readonly #done: (text?: string) => void;
   readonly #dismiss: () => void;
 
-  /** @wren-hidden made by notifyProgress() */
-  constructor(
+  static {
+    progressNotification = (update, done, dismiss) =>
+      new ProgressNotification(update, done, dismiss);
+  }
+
+  private constructor(
     update: (progress: ProgressUpdate) => void,
     done: (text?: string) => void,
     dismiss: () => void,
@@ -221,7 +238,7 @@ export function notify(text: string, opts: NotifyOptions = {}): Notification {
   body.text(text);
   if (opts.actions?.length) toast.child(actionRow(opts.actions, dismiss));
   if (timeout > 0) setTimeout(dismiss, timeout);
-  return new Notification(dismiss);
+  return notification(dismiss);
 }
 
 /**
@@ -248,7 +265,7 @@ export function notifyProgress(
   const actions = opts.actions?.length ? actionRow(opts.actions, dismiss) : null;
   if (actions) toast.child(actions);
 
-  return new ProgressNotification(
+  return progressNotification(
     (progress) => {
       if (progress.text != null) body.text(progress.text);
       if (progress.value == null || !progress.max) bar.value(null);

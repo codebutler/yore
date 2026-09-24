@@ -54,6 +54,14 @@ export const VFS = defineService("VFS", {
         docs: '```wren\nimport "vfs" for VFS\nvar e = VFS.stat("/Home/Documents/hello.txt")\nSystem.print(e.type) //> note\nSystem.print(VFS.stat("/Home/nowhere")) //> null\n```',
       },
     ),
+    isUserReadOnly: method(
+      { path: t.string },
+      t.bool,
+      "Whether Filer treats path as read-only for the user (system folders under /Home such as the Trash itself).",
+      {
+        docs: '```wren\nimport "vfs" for VFS\nSystem.print(VFS.isUserReadOnly("/Home/Documents/a.txt")) //> false\n```',
+      },
+    ),
     exists: method({ path: t.string }, t.bool, "Whether a file or folder is at path.", {
       docs: '```wren\nimport "vfs" for VFS\nSystem.print(VFS.exists("/Home/Documents")) //> true\n```',
     }),
@@ -413,13 +421,5 @@ export const VFS = defineService("VFS", {
       "Moves an item out of the Trash to where it was (beside it, if that name is taken); returns its path.",
     ),
     emptyTrash: method({}, t.void, "Deletes everything in the Trash for good."),
-    isUserReadOnly: method(
-      { path: t.string },
-      t.bool,
-      "Whether Filer treats path as read-only for the user (system folders under /Home such as the Trash itself).",
-      {
-        docs: '```wren\nimport "vfs" for VFS\nSystem.print(VFS.isUserReadOnly("/Home/Documents/a.txt")) //> false\n```',
-      },
-    ),
   },
 });

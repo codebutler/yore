@@ -35,12 +35,18 @@ export interface SubscribeOptions {
   readonly signal?: AbortSignal;
 }
 
+/** Makes a Subscription: assigned by its static block (the constructor is private). */
+let subscription: (cancel: () => void, signal?: AbortSignal) => Subscription;
+
 /** A subscription `Bus.on` or `Bus.onAny` made: cancel it to stop listening. */
 export class Subscription {
   #cancel: (() => void) | null;
 
-  /** @wren-hidden made by on() and onAny() */
-  constructor(cancel: () => void, signal?: AbortSignal) {
+  static {
+    subscription = (cancel, signal) => new Subscription(cancel, signal);
+  }
+
+  private constructor(cancel: () => void, signal?: AbortSignal) {
     this.#cancel = cancel;
     if (signal?.aborted) this.cancel();
     else signal?.addEventListener("abort", () => this.cancel(), { once: true });
@@ -84,7 +90,7 @@ export function on(
   options: SubscribeOptions = {},
 ): Subscription {
   if (!isPublicTopic(topic)) throw new YoreError(`no public topic "${topic}"`, "UNKNOWN_TOPIC");
-  return new Subscription(
+  return subscription(
     busOn(topic, (payload: unknown) => handler(payloadOf(payload))),
     options.signal,
   );
@@ -109,7 +115,7 @@ export function onAny(
   const offs = Object.keys(PUBLIC_TOPICS).map((topic) =>
     busOn(topic, (payload: unknown) => handler(topic, payloadOf(payload))),
   );
-  return new Subscription(() => {
+  return subscription(() => {
     for (const off of offs) off();
   }, options.signal);
 }

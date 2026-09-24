@@ -52,13 +52,7 @@ import {
 } from "./entries.ts";
 import { getSharedPathsSync } from "../net-fs/identity.ts";
 import { createVfsBroadcast } from "./broadcast.ts";
-import {
-  deleteLinuxDiskChunks,
-  readLinuxDiskChunk,
-  writeLinuxDiskChunk,
-  writeLinuxDiskChunks,
-} from "../linux/disk-journal-store.ts";
-import { isUserReadOnly } from "./user-write-policy.ts";
+import { isUserReadOnly as userReadOnly } from "./user-write-policy.ts";
 import {
   createWriter,
   liveWriteSize,
@@ -69,14 +63,6 @@ import {
   type VfsWriter,
 } from "./open-write.ts";
 export type { OpenWriteOpts, VfsWriter } from "./open-write.ts";
-export {
-  recordParts,
-  coalesceBlob,
-  partsByteLength,
-  truncateParts,
-  liveWriteSize,
-  liveWriteSizes,
-} from "./open-write.ts";
 
 // ── Types ────────────────────────────────────────────────────────────
 
@@ -651,7 +637,18 @@ export async function stat(path: string): Promise<VfsEntry | null> {
 
 // Filer/Desktop consult this user-facing policy before mutations. The VFS
 // mount policy below still owns actual backend writability.
-export { isUserReadOnly };
+/**
+ * Whether Filer treats path as read-only for the user (system folders under /Home such as the Trash itself).
+ *
+ * @example
+ * ```wren
+ * import "vfs" for VFS
+ * System.print(VFS.isUserReadOnly("/Home/Documents/a.txt")) //> false
+ * ```
+ */
+export function isUserReadOnly(path: string): boolean {
+  return userReadOnly(path);
+}
 
 /**
  * Whether a file or folder is at path.
@@ -876,9 +873,6 @@ export async function storageQuotaShortfall(bytesNeeded: number): Promise<string
     return null;
   }
 }
-
-/** Large Linux disk chunks live outside the general-purpose /Home database. */
-export { deleteLinuxDiskChunks, readLinuxDiskChunk, writeLinuxDiskChunk, writeLinuxDiskChunks };
 
 // `opts` carries optional folder xattrs (currently just `icon`). On
 // fresh creates they're stamped into the initial record; on existing

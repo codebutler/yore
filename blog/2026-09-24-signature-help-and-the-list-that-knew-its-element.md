@@ -59,8 +59,8 @@ the caret count too, and so does a trailing block.
 
 ![Two overloads of a user method in Scribe; typing "1, " moved to move(dx, dy)](assets/2026-09-24-signature-help-and-the-list-that-knew-its-element/scribe-signature-overload.png)
 
-For the popup, the brief asked for "the same fix as completion": the popup
-shouldn't get clipped at a pane edge. That fix turned out to be a single line,
+For the popup, the brief asked that it never be clipped at a pane edge,
+the way completion's list no longer is. That fix turned out to be a single line,
 `tooltips({ tooltipSpace: view.dom.getBoundingClientRect() })`, and it only
 applies to CodeMirror's *own* tooltips. The hover data tips are hand-placed
 divs, and one of those near the bottom of Slide's five-line script box
@@ -86,7 +86,9 @@ The fix follows the broker's own convention: whatever is on top pushes a
 handler. While signature help is visible, `wireCodeLanguage` pushes
 `"wren-signature-help"`, which takes Escape, hides the help and pops itself.
 In the browser the first Escape left one dialog open and the second closed
-it. (The same race still applies to the completion list, which predates this
+it. Review caught a hole: with the help still up, a click into Wrench's
+designer left the handler eating the designer's Escape. Now it always hides
+the help but only *takes* the key when a text control has focus. (The same race still applies to the completion list, which predates this
 work. Fixing that needs the renderer to report when completion opens, and
 it's noted as a gap.)
 

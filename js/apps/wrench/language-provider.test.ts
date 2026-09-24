@@ -422,6 +422,13 @@ describe("signature help, highlights and inferred chains over the samples", () =
     ).toBe("Bill.addItem(name, cents, [split], parts)");
   });
 
+  test("a bare call inside the class: the form's own method", () => {
+    const svc = serviceFor(bill);
+    expect(
+      signatureAt(svc, bill, "f_1", 'return say_("Pick someone in the list to remove.")', "say_("),
+    ).toBe("BillSplitter.say_([text])");
+  });
+
   test("a stdlib method: Timer.every with its typed parameters and returned handle", () => {
     const svc = serviceFor(clock);
     expect(signatureAt(svc, clock, "f_1", "Timer.every(1000)", "Timer.every(")).toBe(

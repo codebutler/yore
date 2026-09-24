@@ -113,10 +113,13 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
       editor.signatureHelp(help);
       if (!signatureShown) {
         signatureShown = true;
+        // Escape always hides the help, but only takes the key while typing
+        // is where it went: after a click into the designer the key is the
+        // designer's again.
         offEscape = pushHandler("wren-signature-help", (e) => {
           if (e.key !== "Escape") return false;
           hideSignature();
-          return true;
+          return e.inText;
         });
       }
     });

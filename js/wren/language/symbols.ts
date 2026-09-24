@@ -264,11 +264,19 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
       }
     }
     // An empty list takes its element from what is added to it
-    // (service.ts listFromAdds): `_all.add(Contact.new(…))`.
+    // (service.ts listFromAdds): `_all.add(Contact.new(…))`. Only a
+    // constructed argument is a declaration; typing inside any other add's
+    // argument must not re-index every unit.
     const t = scopes.tokens;
     for (let k = 2; k < t.length; k++)
-      if (t[k]!.text === "add" && t[k - 1]!.text === "." && t[k + 1]?.text === "(")
-        parts.push(`+${t[k - 2]!.text}(${t[k + 2]?.text ?? ""}.${t[k + 4]?.text ?? ""}`);
+      if (
+        t[k]!.text === "add" &&
+        t[k - 1]!.text === "." &&
+        t[k + 1]?.text === "(" &&
+        t[k + 3]?.text === "." &&
+        t[k + 4]?.text === "new"
+      )
+        parts.push(`+${t[k - 2]!.text}(${t[k + 2]!.text})`);
     sig = parts.join("\n");
     unitSignatures.set(source, sig);
     if (unitSignatures.size > 128) unitSignatures.delete(unitSignatures.keys().next().value!);

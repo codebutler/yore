@@ -109,6 +109,18 @@ export const MENU_CARET = {
   bottom: 0,
 } as const;
 
+/** The caret a LABELED menu button that picks a value draws after its label
+ *  (`paint.menuCaret: "trailing"` — Wrench's "Run: Form1" startup picker):
+ *  the same sprite, vertically centred, `right` px inside the border, in the
+ *  padding the widget reserves (`padRight`). */
+export const MENU_CARET_TRAILING = {
+  icon: MENU_CARET.icon,
+  width: MENU_CARET.width,
+  height: MENU_CARET.height,
+  right: 7,
+  padRight: 20,
+} as const;
+
 /** Whether a node is an icon-only tool button that opens a menu — the case
  *  that draws `MENU_CARET`. A labeled menu button (a menubar item) draws no
  *  caret: like a Win32 menubar item, its label is the affordance. */

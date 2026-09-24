@@ -81,6 +81,8 @@ function setup() {
     pickText: async () => null,
     projectTitle: signal("Untitled"),
     onProjectProperties: () => calls.push("project-properties"),
+    isPeer: false,
+    onMakeApp: () => calls.push("make-app"),
     onRemove: (unit) => calls.push(`remove:${unit}`),
     historyPanel: () => new Box(),
     onWindowHistory: (history) => installed.push(history),
@@ -177,17 +179,23 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
   const s = setup();
   expect(s.renderer.mounts).toHaveLength(1);
   const all = texts(s.view.root);
-  // No menubar. The main toolbar holds only global commands: Start and End
-  // (the debugger joins them while a program runs). Panels▾ ends the status
-  // bar, as in every dock app.
+  // No menubar. The main toolbar holds only project-wide commands: Start,
+  // End and the startup object (the debugger joins them while a program
+  // runs), the project's domain commands, and the search field at the end.
+  // Panels▾ ends the status bar, as in every dock app.
   const main = descendants(s.view.root).find(
     (n) => n.state.semantics.role === "toolbar" && n.state.semantics.label === "Standard",
   )!;
   const shown = (bar: WidgetNode) =>
     descendants(bar)
       .filter((n) => n.kind === "button" && !hiddenIn(n, bar))
-      .map((n) => n.state.semantics.label);
-  expect(shown(main)).toEqual(["Start", "End"]);
+      .map((n) => n.state.semantics.label ?? n.state.content.text);
+  expect(shown(main)).toEqual(["Start", "End", "Run: Form1", "Add Form", "Add Module", "Make App"]);
+  // The search field is the toolbar's last child: pinned past the Spacer.
+  const field = main.childNodes.find((n) =>
+    descendants(n).some((d) => d.state.semantics.label === "Search  (> for commands)"),
+  );
+  expect(field).toBeDefined();
   const status = descendants(s.view.root).find((n) => n instanceof StatusBar)!;
   const statusButtons = descendants(status).filter((n) => n.kind === "button");
   expect(statusButtons.at(-1)?.state.semantics.label).toBe("Panels");
@@ -216,8 +224,11 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
   const popup = (bar: WidgetNode) =>
     descendants(bar)
       .filter((n) => n.state.semantics.hasPopup === "menu" && !hiddenIn(n, bar))
-      .map((n) => n.state.semantics.label);
-  expect(popup(main)).toEqual([]);
+      .map((n) => n.state.semantics.label ?? n.state.content.text);
+  // Run▾ is a labeled picker: the renderer draws its caret after the label.
+  expect(popup(main)).toEqual(["Run: Form1"]);
+  const runPicker = descendants(main).find((n) => n.state.content.text === "Run: Form1")!;
+  expect(runPicker.state.paint.menuCaret).toBe("trailing");
   expect(popup(designer)).toEqual([
     "Order",
     "Align",
@@ -639,6 +650,83 @@ test("Start and End lead the toolbar; the debugger shows only while running", ()
   s.key("F5", { shift: true });
   expect(s.calls).toContain("restart");
   s.view.dispose();
+});
+
+test("Run▾ picks the startup object as one undoable step; Main.run() waits for a Main", async () => {
+  const s = setup();
+  await s.project.addForm();
+  const picker = () =>
+    descendants(s.view.root).find(
+      (n): n is ToolButton =>
+        n instanceof ToolButton && n.state.content.tooltip === "Startup Object",
+    )!;
+  expect(picker().state.content.text).toBe("Run: Form1");
+  const rows = (await (picker().asMenuRow().items as () => Promise<MenuItem[]>)()) ?? [];
+  expect(labels(rows)).toEqual(["—", "Form1", "Form2", "Main.run()", "—", "Project Properties…"]);
+  expect(rows.find((r) => r.label === "Form1")!.current).toBe(true);
+  // No module declares Main.run() yet, so it cannot be a dead choice.
+  expect(rows.find((r) => r.label === "Main.run()")!.disabled).toBe(true);
+  rows.find((r) => r.label === "Form2")!.action!();
+  const form2 = s.project.project.get().forms[1]!.id;
+  expect(s.project.info.get().startup).toBe(form2);
+  expect(picker().state.content.text).toBe("Run: Form2");
+  // One named step in the window's history; undo puts Form1 back.
+  const history = s.view.history.get();
+  const steps = history.timeline!().steps.map((step) => step.label);
+  expect(steps.at(-1)).toBe("Startup Object → Form2");
+  history.undo();
+  expect(s.project.info.get().startup).toBe("f_1");
+  expect(picker().state.content.text).toBe("Run: Form1");
+  history.redo();
+  expect(s.project.info.get().startup).toBe(form2);
+  // Changing it is refused while the program runs.
+  s.runState.set("running");
+  expect(picker().state.control.enabled).toBe(false);
+  s.view.dispose();
+});
+
+test("the run state reads Running, then where the program paused", () => {
+  const s = setup();
+  const state = () =>
+    descendants(s.view.root).find(
+      (n) =>
+        n instanceof ToolButton &&
+        n.state.content.text !== undefined &&
+        /^(Running|Paused|Starting)/.test(n.state.content.text ?? ""),
+    );
+  expect(state()).toBeUndefined();
+  s.runState.set("running");
+  expect(state()!.state.content.text).toBe("Running");
+  expect(state()!.state.layout.hidden).not.toBe(true);
+  s.pause.set({ reason: "pause", unit: "f_1", line: 2, frames: [], globals: [] });
+  expect(state()!.state.content.text).toBe("Paused at Form1:2");
+  // A click shows that line (the Code tab needs a real editor: checked in
+  // the browser).
+  expect(state()!.state.content.tooltip).toBe("Show the line the program stopped at");
+  s.runState.set("ended");
+  s.pause.set(null);
+  expect(state()).toBeUndefined();
+  s.view.dispose();
+});
+
+test("Add Form, Add Module and Make App are toolbar commands, off while running", () => {
+  const s = setup();
+  const { button, press } = pressOf(s);
+  press("Make App");
+  expect(s.calls).toContain("make-app");
+  const forms = s.project.project.get().forms.length;
+  press("Add Form");
+  const modules = s.project.project.get().modules.length;
+  press("Add Module");
+  return Promise.resolve().then(async () => {
+    await new Promise((r) => setTimeout(r, 0));
+    expect(s.project.project.get().forms.length).toBe(forms + 1);
+    expect(s.project.project.get().modules.length).toBe(modules + 1);
+    s.runState.set("running");
+    for (const label of ["Add Form", "Add Module", "Make App"])
+      expect(button(label).state.control.enabled).toBe(false);
+    s.view.dispose();
+  });
 });
 
 test("F8 in design starts stopped at the first line; in break mode it steps in", () => {

@@ -277,11 +277,23 @@ Hover a toolbar button for its name and key; a button with a small arrow in
 its corner opens a menu.
 
 - **The main toolbar** has only what applies to the whole project:
-  **Start** (F5; **Continue** in break mode) and **End** (Restart,
-  Shift+F5, is in the titlebar menu). While a program runs, the debugger's **Break**,
-  **Step Into** (F8), **Step Over** (Shift+F8) and **Step Out**
-  (Ctrl+Shift+F8) appear beside them, and **Apply Code Changes** while code
-  edits have not reached the running program yet.
+  **Start** (F5; **Continue** in break mode), **End** (Restart,
+  Shift+F5, is in the titlebar menu) and **Run: Form1▾**, which picks the
+  startup object — any form, or `Main.run()` once a module declares it
+  (one undo step; in a YoreLink session everyone sees it). Beside them a
+  small line says what the program is doing: nothing in design,
+  **Running**, or **Paused at Form1:12** — click that to go to the line.
+  While a program runs, the debugger's **Break**, **Step Into** (F8),
+  **Step Over** (Shift+F8) and **Step Out** (Ctrl+Shift+F8) follow, and
+  **Apply Code Changes** while code edits have not reached the running
+  program yet. Then **Add Form**, **Add Module** and **Make App** (all
+  three are in the title menu too).
+- **The search field** at the right end of the main toolbar goes anywhere:
+  click it or start typing to search the project's symbols (the same list
+  as `Ctrl+T`). Type **`>`** first to search every command instead — the
+  title menu's, its submenus' and a few that are only keys, each with its
+  key — and `Enter` runs the one you picked. **⌘/Ctrl+Shift+P** opens it
+  straight on the commands.
 - **A Design tab** has its own toolbar: **Tab Order**, **View Code** (F7),
   **Order▾**, **Align▾**, **Make Same Size▾**, **Spacing▾**, **Center in
   Form▾** and **Lock Controls**. Cut, Copy, Paste, Duplicate and Delete are on
@@ -293,7 +305,7 @@ its corner opens a menu.
   **Expand All**, **Add Procedure…**, **Insert File…** and **Bookmarks▾**.
   Find is Ctrl/⌘+F (or the right-click menu).
 - A toolbar too narrow for its buttons moves the last ones into a **»**
-  menu.
+  menu. On the main toolbar the search field shrinks first and stays put.
 
 ## Code
 
@@ -470,7 +482,8 @@ class Form1 is Form {
   goes there — a control is selected in its form's designer. **Go to Symbol
   in File** (`Ctrl+Shift+O`) lists this file's. The browser keeps `Ctrl+T`
   for a new tab unless Yore runs as an installed app; the title menu's
-  **Code** submenu has both.
+  **Code** submenu has both, and the toolbar's search field is the same
+  list.
 - Controls are objects named after them: `text1.text`, `check1.value`,
   `hSlider1.value`. Every property in the Properties window is readable and
   writable from code. **`text`** is what a control shows — a Button's face,
@@ -606,9 +619,10 @@ file.
   keeps at least one form.
 - **Project Properties…** sets the project's **Name** (what `Program.title`
   says; blank means the file's name), a **Description**, and the **Startup
-  Object**: the form that opens first (the play mark in the Project panel),
-  or `Main.run()` — a module that declares `class Main` with a
-  `static run()` runs that instead, and shows forms itself.
+  Object**: the form that opens first (the play mark in the Project panel,
+  and the toolbar's **Run▾**), or `Main.run()` — a module that declares
+  `class Main` with a `static run()` runs that instead, and shows forms
+  itself.
 - A form's **StartUpPosition** (in Properties) says where its window opens:
   **Center** (the default) centres it every time; **Remember position**
   centres it the first time, then opens it wherever the user last left it
@@ -806,7 +820,7 @@ right-click.
   session — they are not saved in the project file. A breakpoint on a
   blank line or a comment never stops.
 - **Break mode.** The program stops before the breakpoint's line: the line
-  is highlighted, the status bar says **Break**, and the Locals and Call
+  is highlighted, the toolbar says **Paused at Form1:12**, and the Locals and Call
   Stack panels open the first time. **Continue** (F5, the Start button)
   runs on. **Break** (Ctrl+Break, or the pause button) stops a running
   program at its next line — the way out of a runaway loop. If nothing is
@@ -1006,7 +1020,7 @@ A PictureBox draws what code tells it to, VB6-style:
 
 ## Make App
 
-**Make App…** (in the title menu) turns the project into an app of
+**Make App…** (the toolbar's box button, or the title menu) turns the project into an app of
 its own: it launches from the Start menu straight into its startup form, with
 no Wrench window, no debugger and its own taskbar button, and quits when its
 last form closes.

@@ -20,7 +20,7 @@ stopping on the first line of your code, the program starts, runs, and waits
 for events as if you had pressed F5. Nothing stops. The Locals, Call Stack and
 current-line arrow all stay empty.
 
-The brief suggested a likely cause. F10 (Make App) had made the debugger's
+The working theory going in was F10 (Make App), which had made the debugger's
 line hook conditional. The hook costs a program 60–90% on loops and calls, so
 an armed interpret now runs without it unless a breakpoint, a step or a Break
 needs it. Perhaps Step Into started the run before the hook went in. That was
@@ -84,7 +84,7 @@ set_line_hook(id, d->armed && d->breakpointCount > 0);
 Without the hook, the only thing that reads the pause word is the interrupt
 hook, and that runs every 4,096 loop iterations or calls. A kept pause would
 have stopped the program somewhere deep inside the prelude or halfway through
-`Form_Load`. The brief's theory was the second half of the bug. It only showed
+`Form_Load`. The working theory was the second half of the bug. It only showed
 up once the first half was fixed.
 
 ## Arming as a step

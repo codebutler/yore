@@ -78,7 +78,9 @@ describe("compile gate", () => {
       stdlib: true,
       onError: (type, module, line, message) => errors.push(`${type} ${module}:${line} ${message}`),
     });
-    expect(await vm.interpret(`${IMPORT_ALL}\nSystem.print([VFS, Clipboard, Refs_, Callbacks_])`)).toBe(0);
+    expect(
+      await vm.interpret(`${IMPORT_ALL}\nSystem.print([VFS, Clipboard, Refs_, Callbacks_])`),
+    ).toBe(0);
     expect(errors).toEqual([]);
     vm.dispose();
   });

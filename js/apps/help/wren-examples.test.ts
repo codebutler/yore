@@ -11,20 +11,33 @@
 //                  of its own).
 //   ```text        illustration only (grammar, output) — not run. Rare.
 //
-// Host calls (VFS, dialogs, the clock, the clipboard, other apps) are
-// answered by a small in-memory desktop below, so the desktop-library
-// examples run their real Wren code paths without a browser.
+// Every generated class's JSDoc `@example` runs too (Help's generated
+// pages are built from those): `generatedDocs()` hands them over as the
+// same markdown.
+//
+// Host calls are answered by the real generated bindings where they are
+// headless and deterministic (Time, Date, Timer, Font, Bus), and by a
+// small in-memory desktop below (the VFS, dialogs, the clipboard, other
+// apps), typed against the generated descriptors so it cannot drift.
 
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { createTestVM, tick } from "../../wren/test-vm.ts";
-import { implement } from "../../wren/bindings/define.ts";
-import { Clipboard } from "../../wren/stdlib/clipboard.ts";
-import { Dialog } from "../../wren/stdlib/dialog.ts";
-import { dateHost } from "../../wren/stdlib/date.host.ts";
-import { createTimers } from "../../wren/stdlib/timer.host.ts";
-import { VFS } from "../../wren/stdlib/vfs.ts";
+import { implement, stub } from "../../wren/bindings/define.ts";
+import { generatedDocs } from "../../wren/reference.ts";
+import { Storage } from "../../wren/generated/app-state/Storage.ts";
+import { Clipboard } from "../../wren/generated/clipboard/Clipboard.ts";
+import { Dialog } from "../../wren/generated/dialog/Dialog.ts";
+import { FilePicker } from "../../wren/generated/file-picker/FilePicker.ts";
+import { Identity } from "../../wren/generated/identity/Identity.ts";
+import { Notify } from "../../wren/generated/notify/Notify.ts";
+import { Notification } from "../../wren/generated/notify/Notification.ts";
+import { ProgressNotification } from "../../wren/generated/notify/ProgressNotification.ts";
+import { App } from "../../wren/generated/scripting/apps/App.ts";
+import { Win } from "../../wren/generated/scripting/apps/Win.ts";
+import { VFS } from "../../wren/generated/vfs/VFS.ts";
+import { VfsWriter } from "../../wren/generated/vfs/open-write/VfsWriter.ts";
 
 const ROOT = join(import.meta.dir, "../../..");
 const DOCS = join(ROOT, "docs/wren");
@@ -81,171 +94,310 @@ function expectedError(source: string): string | null {
 
 // ── The in-memory desktop the examples talk to ──────────────────────────
 
+interface FakeEntry {
+  id: string;
+  path: string;
+  name: string;
+  parent: string;
+  type: string;
+  body?: string;
+  bytes?: Uint8Array;
+  target?: string;
+}
+
 function fakeDesktop() {
-  const files = new Map<string, string>([
-    ["/Home/Documents/hello.txt", "Hello from the VFS"],
-    ["/Home/Documents/todo.txt", "water the plants\nfeed the cat"],
-  ]);
-  // Binary files (VFS.readBlob / writeBin). cat.png is just a PNG signature
-  // and an IHDR chunk header — enough for examples that look at bytes.
-  const binaries = new Map<string, Uint8Array>([
-    [
-      "/Home/Pictures/cat.png",
-      new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]),
-    ],
-  ]);
-  const folders = new Set(["/Home", "/Home/Documents", "/Home/Desktop", "/Home/Pictures"]);
-  let clipboard = "copied text";
-  const window = {
-    id: "w_1",
-    app: "calc",
-    label: "Calc",
-    group: null,
-    minimized: false,
-    focused: true,
-    bounds: [120, 80, 260, 320],
-  };
-  const ok = (v: unknown) => JSON.stringify(v ?? null);
-  const appErr = (code: string, message: string) => JSON.stringify({ __appErr: { code, message } });
-  const known = (id: string) => ["calc", "text"].includes(id);
-  const parent = (p: string) => p.slice(0, p.lastIndexOf("/")) || "/";
-  const methods: Record<string, (arg: string) => unknown> = {
-    "time.now": () => ok(1_700_000_000_000),
-    "time.sleep": () => ok(null),
-    "app.list": () =>
-      ok([
-        {
-          id: "calc",
-          label: "Calc",
-          kind: "app",
-          category: "app",
-          icon: "px-calculator",
-          isRunning: true,
-        },
-        {
-          id: "text",
-          label: "Text",
-          kind: "app",
-          category: "app",
-          icon: "px-file-text",
-          isRunning: false,
-        },
-      ]),
-    "app.exists": (j) => ok(known(JSON.parse(j) as string)),
-    "app.isRunning": (j) => ok(JSON.parse(j) === "calc"),
-    "app.isVisible": (j) => ok(JSON.parse(j) === "calc"),
-    "app.windows": (j) => ok(JSON.parse(j) === "calc" ? [window] : []),
-    "app.windowCount": (j) => ok(JSON.parse(j) === "calc" ? 1 : 0),
-    "window.get": () => ok(window),
-    "window.act": () => ok(null),
-    "window.set": (j) => {
-      const { prop, value } = JSON.parse(j) as { prop: string; value: unknown };
-      if (prop === "title") window.label = String(value);
-      return ok(window);
-    },
-    "app.tell": (j) => {
-      const { app: id, verb } = JSON.parse(j) as { app: string; verb: string };
-      if (!known(id)) return appErr("UNKNOWN_APP", `no app "${id}"`);
-      if (id === "calc" && verb === "display") return ok("42");
-      return ok(null);
-    },
-  };
-  for (const verb of ["launch", "activate", "quit", "kill", "show", "hide"]) {
-    methods[`app.${verb}`] = (j) => {
-      const id = JSON.parse(j) as string;
-      return known(id) ? ok(null) : appErr("UNKNOWN_APP", `no app "${id}"`);
+  const enc = new TextEncoder();
+  // cat.png/dot.png are just a PNG signature and an IHDR chunk header —
+  // enough for examples that look at bytes.
+  const png = () => new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]);
+  const entries = new Map<string, FakeEntry>();
+  const versions = new Map<string, number>();
+  let nextId = 1;
+  const parentOf = (p: string) => p.slice(0, p.lastIndexOf("/")) || "/";
+  const put = (path: string, fields: Omit<FakeEntry, "id" | "path" | "name" | "parent">) => {
+    const old = entries.get(path);
+    if (old && old.type !== "folder") versions.set(path, (versions.get(path) ?? 0) + 1);
+    const e: FakeEntry = {
+      id: old?.id ?? `i_${nextId++}`,
+      path,
+      name: path.slice(path.lastIndexOf("/") + 1),
+      parent: parentOf(path),
+      ...fields,
     };
-  }
+    entries.set(path, e);
+    return e;
+  };
+  for (const f of ["/Home", "/Home/Documents", "/Home/Desktop", "/Home/Pictures", "/Home/Trash"])
+    put(f, { type: "folder" });
+  put("/Home/Documents/hello.txt", { type: "note", body: "Hello from the VFS" });
+  put("/Home/Documents/todo.txt", { type: "note", body: "water the plants\nfeed the cat" });
+  put("/Home/Pictures/cat.png", { type: "image", bytes: png() });
+  put("/Home/Pictures/dot.png", { type: "image", bytes: png() });
+
   const enoent = (path: string) => Object.assign(new Error(`ENOENT: ${path}`), { code: "ENOENT" });
+  const writable = (path: string) => path.startsWith("/Home/");
   const erofs = (path: string) => {
-    if (!path.startsWith("/Home/"))
+    if (!writable(path))
       throw Object.assign(new Error(`Cannot write ${path} (read-only mount)`), { code: "EROFS" });
   };
-  // Typed against the same descriptors the VM's classes are generated from,
-  // so this fake cannot drift from the real binding.
-  const vfs = implement(VFS, {
-    read: ({ path }) => {
-      if (!files.has(path)) throw enoent(path);
-      return files.get(path)!;
-    },
-    write: ({ path, body }) => {
-      erofs(path);
-      files.set(path, body);
-      return { path, id: "f_" + files.size };
-    },
-    readBlob: ({ path }) => {
-      const bytes =
-        binaries.get(path) ?? (files.has(path) ? new TextEncoder().encode(files.get(path)) : null);
-      if (!bytes) throw enoent(path);
-      return bytes;
-    },
-    writeBin: ({ path, bytes }) => {
-      erofs(path);
-      files.delete(path);
-      binaries.set(path, bytes);
-      return { path, id: "b_" + binaries.size };
-    },
-    list: ({ path: dir }) =>
-      [...folders, ...files.keys(), ...binaries.keys()]
-        .filter((p) => parent(p) === dir && p !== dir)
-        .sort()
-        .map((p) => ({
-          path: p,
-          name: p.slice(p.lastIndexOf("/") + 1),
-          type: folders.has(p) ? "folder" : binaries.has(p) ? "file" : "txt",
-          id: "i_" + p.length,
-        })),
+  const get = (path: string) => {
+    const e = entries.get(path);
+    if (!e) throw enoent(path);
+    return e;
+  };
+  const byId = (id: string) => {
+    for (const e of entries.values()) if (e.id === id) return e;
+    throw enoent(id);
+  };
+  const bytesOf = (e: FakeEntry) => e.bytes ?? enc.encode(e.body ?? "");
+  const view = (e: FakeEntry) => ({
+    id: e.id,
+    path: e.path,
+    name: e.name,
+    parent: e.parent,
+    type: e.type,
+    size: bytesOf(e).length,
+    ...(e.body !== undefined ? { body: e.body } : {}),
+    ...(e.target !== undefined ? { target: e.target } : {}),
+  });
+  const text = (path: string, body: string) => {
+    erofs(path);
+    return view(put(path, { type: "note", body }));
+  };
+  const move = (from: string, to: string) => {
+    const e = get(from);
+    entries.delete(from);
+    const moved = { ...e, path: to, name: to.slice(to.lastIndexOf("/") + 1), parent: parentOf(to) };
+    entries.set(to, moved);
+    return moved;
+  };
+
+  const vfs = stub(VFS, {
+    isEjectable: () => false,
+    listMounts: () => [
+      { path: "/", backend: "system", writable: "partial" },
+      { path: "/Home", backend: "user", writable: "yes" },
+    ],
+    list: ({ path }) =>
+      [...entries.values()]
+        .filter((e) => e.parent === path && e.path !== path)
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map(view),
     stat: ({ path }) => {
-      if (folders.has(path)) return { path, type: "folder", id: "d_1" };
-      if (binaries.has(path)) return { path, type: "file", id: "b_1" };
-      return files.has(path) ? { path, type: "txt", id: "f_1" } : null;
+      const e = entries.get(path);
+      return e ? view(e) : null;
     },
-    exists: ({ path }) => folders.has(path) || files.has(path) || binaries.has(path),
+    exists: ({ path }) => entries.has(path),
+    isWritablePath: ({ path }) => writable(path),
+    isSharedPath: () => false,
+    isUserReadOnly: ({ path }) => !writable(path),
+    read: ({ path }) => view(get(path)),
+    write: ({ path, record }) => {
+      erofs(path);
+      return view(put(path, { type: record.type ?? "file", body: record.body ?? "" }));
+    },
+    patch: ({ path, partial }) => {
+      const e = get(path);
+      return view(put(path, { type: e.type, body: partial.body ?? e.body ?? "" }));
+    },
+    openWrite: ({ path }) => {
+      erofs(path);
+      let body = "";
+      let size = 0;
+      return implement(VfsWriter, {
+        props: { path: { get: () => path }, size: { get: () => size } },
+        methods: {
+          write: ({ data }) => {
+            const chunk = typeof data === "string" ? data : new TextDecoder().decode(data);
+            body += chunk;
+            size += enc.encode(chunk).length;
+          },
+          truncate: () => {},
+          flush: () => {},
+          close: () => void put(path, { type: "note", body }),
+          abort: () => {},
+        },
+      });
+    },
+    storageQuotaShortfall: () => null,
     mkdir: ({ path }) => {
-      folders.add(path);
+      erofs(path);
+      return view(put(path, { type: "folder" }));
     },
-    moveToTrash: ({ path }) => {
-      files.delete(path);
+    copy: ({ srcPath, dstPath }) => {
+      erofs(dstPath);
+      const e = get(srcPath);
+      return view(put(dstPath, { type: e.type, body: e.body, bytes: e.bytes }));
     },
+    move: ({ srcPath, dstPath }) => view(move(srcPath, dstPath)),
+    rename: ({ srcPath, dstPath }) => view(move(srcPath, dstPath)),
+    readBlob: ({ path }) => bytesOf(get(path)),
+    readText: ({ path }) => {
+      const e = get(path);
+      return e.body ?? new TextDecoder().decode(bytesOf(e));
+    },
+    writeText: ({ path, text: body }) => text(path, body),
+    writeBlob: ({ path, bytes }) => {
+      erofs(path);
+      return view(put(path, { type: "file", bytes }));
+    },
+    remove: ({ path }) => void entries.delete(get(path).path),
+    statById: ({ id }) => view(byId(id)),
+    readById: ({ id }) => view(byId(id)),
+    pathFor: ({ id }) => byId(id).path,
+    renameById: ({ id, options }) => {
+      const e = byId(id);
+      return view(move(e.path, `${e.parent}/${options.name ?? e.name}`));
+    },
+    listVersions: ({ path }) =>
+      Array.from({ length: versions.get(path) ?? 0 }, (_, i) => ({
+        vid: `v${i + 1}`,
+        ts: 0,
+        size: 0,
+        type: "note",
+      })),
+    mkAlias: ({ path, target }) => {
+      erofs(path);
+      return view(put(path, { type: "alias", target }));
+    },
+    resolveAlias: ({ path }) => {
+      const e = get(path);
+      return view(e.type === "alias" && e.target ? get(e.target) : e);
+    },
+    uniqueName: ({ parent, base }) => {
+      if (!entries.has(`${parent}/${base}`)) return base;
+      const dot = base.lastIndexOf(".");
+      const [stem, ext] = dot > 0 ? [base.slice(0, dot), base.slice(dot)] : [base, ""];
+      for (let n = 2; ; n++)
+        if (!entries.has(`${parent}/${stem} (${n})${ext}`)) return `${stem} (${n})${ext}`;
+    },
+    moveToTrash: ({ path }) => move(path, `/Home/Trash/${get(path).name}`).path,
   });
-  const board = implement(Clipboard, {
+
+  let clipboard = "copied text";
+  let lastCopied = "";
+  const board = stub(Clipboard, {
     read: () => clipboard,
-    write: ({ text }) => {
-      clipboard = text;
+    write: ({ text: t }) => {
+      clipboard = t;
+      lastCopied = t;
     },
+    lastCopied: () => lastCopied,
   });
+
   // The user always answers: OK, the first button, the starting text (or
   // "Ada"), the files and choices below.
-  const dialog = implement(Dialog, {
+  const dialog = stub(Dialog, {
     alert: () => {},
     confirm: () => true,
-    prompt: ({ options }) => (typeof options === "string" ? options : options?.default) ?? "Ada",
-    show: ({ options }) => options?.buttons?.[0] ?? "OK",
-    openFile: ({ options }) =>
-      options?.kinds?.includes("image") ? "/Home/Pictures/cat.png" : "/Home/Documents/hello.txt",
-    saveFile: ({ options }) =>
-      `${options?.folder ?? "/Home/Documents"}/${options?.name ?? "untitled.txt"}`,
-    pickColor: () => "#4a90d9",
-    pickFont: () => ({ name: "serif", size: 18, bold: true, italic: false, underline: false }),
+    show: ({ opts }) => opts?.buttons?.[0] ?? "OK",
+    prompt: ({ opts }) => opts?.defaultValue ?? "Ada",
+    promptDate: ({ opts }) => opts?.defaultValue ?? "2003-06-30",
+    pickColor: ({ color }) => color ?? "#4a90d9",
+    pickFont: ({ font }) =>
+      font ?? { name: "serif", size: 18, bold: true, italic: false, underline: false },
   });
-  // Timers run on the real clock, stopped when the example ends.
-  const timers = createTimers({
-    setTimeout: (fn, ms) => setTimeout(fn, ms) as unknown as number,
-    clearTimeout: (id) => clearTimeout(id),
+  const picker = stub(FilePicker, {
+    openFile: ({ opts }) =>
+      opts?.kinds?.includes("image") ? "/Home/Pictures/cat.png" : "/Home/Documents/hello.txt",
+    saveFile: ({ opts }) => `${opts?.folder ?? "/Home/Documents"}/${opts?.name ?? "untitled.txt"}`,
   });
-  return {
-    methods,
-    hosts: {
-      bindings: [vfs, board, dialog, timers.binding, dateHost(() => 1_700_000_000_000)],
+
+  const stored = new Map<string, Map<string, unknown>>();
+  const bucket = (app: string) => stored.get(app) ?? stored.set(app, new Map()).get(app)!;
+  const storage = stub(Storage, {
+    get: ({ app, key }) => (bucket(app).get(key) ?? null) as never,
+    set: ({ app, key, value }) => void bucket(app).set(key, value),
+    remove: ({ app, key }) => void bucket(app).delete(key),
+    keys: ({ app }) => [...bucket(app).keys()].sort(),
+  });
+
+  const identity = stub(Identity, {
+    me: () => ({ pubkey: "ab".repeat(32), screenName: "Ada", profile: "" }),
+  });
+
+  const note = () => implement(Notification, { methods: { dismiss: () => {} } });
+  const notify = stub(Notify, {
+    show: () => note(),
+    progress: () =>
+      implement(ProgressNotification, {
+        methods: { update: () => {}, done: () => {}, dismiss: () => {} },
+      }),
+  });
+
+  const known = (id: string) => ["calc", "text"].includes(id);
+  const unknownApp = (id: string) =>
+    Object.assign(new Error(`no app "${id}"`), { code: "UNKNOWN_APP" });
+  const state = { label: "Calculator", bounds: [120, 80, 260, 320] };
+  const calcWindow = implement(Win, {
+    props: {
+      app: { get: () => "calc" },
+      id: { get: () => "w_1" },
+      label: { get: () => state.label },
+      group: { get: () => null },
+      minimized: { get: () => false },
+      focused: { get: () => true },
+      bounds: { get: () => state.bounds },
     },
-    stopTimers: () => timers.cancelAll(),
+    methods: {
+      refresh: () => {},
+      setTitle: ({ title }) => void (state.label = title),
+      setBounds: ({ bounds }) => void (state.bounds = bounds),
+      close: () => {},
+      focus: () => {},
+      minimize: () => {},
+      restore: () => {},
+    },
+  });
+  const lifecycle = ({ id }: { id: string }) => {
+    if (!known(id)) throw unknownApp(id);
   };
+  const app = stub(App, {
+    list: () => [
+      {
+        id: "calc",
+        label: "Calculator",
+        kind: "app",
+        category: "app",
+        icon: "px-calculator",
+        isRunning: true,
+      },
+      {
+        id: "text",
+        label: "Text",
+        kind: "app",
+        category: "app",
+        icon: "px-file-text",
+        isRunning: false,
+      },
+    ],
+    exists: ({ id }) => known(id),
+    isRunning: ({ id }) => id === "calc",
+    isVisible: ({ id }) => id === "calc",
+    launch: lifecycle,
+    activate: lifecycle,
+    quit: lifecycle,
+    kill: lifecycle,
+    show: lifecycle,
+    hide: lifecycle,
+    windows: ({ id }) => (id === "calc" ? [calcWindow] : []),
+    windowCount: ({ id }) => (id === "calc" ? 1 : 0),
+    tell: ({ id, verb }) => {
+      if (!known(id)) throw unknownApp(id);
+      return id === "calc" && verb === "display" ? "42" : null;
+    },
+  });
+
+  return { hosts: { bindings: [vfs, board, dialog, picker, storage, identity, notify, app] } };
 }
 
 // ── The run ─────────────────────────────────────────────────────────────
 
 const files = walk(DOCS).sort();
-const examples = files.flatMap((f) => extractExamples(relative(ROOT, f), readFileSync(f, "utf8")));
+const examples = [
+  ...files.flatMap((f) => extractExamples(relative(ROOT, f), readFileSync(f, "utf8"))),
+  ...generatedDocs().flatMap((d) => extractExamples(`@example ${d.name}`, d.markdown)),
+];
 
 describe("Wren examples in docs/wren run in Scribe's VM", () => {
   test("the section has examples to run", () => {
@@ -253,12 +405,12 @@ describe("Wren examples in docs/wren run in Scribe's VM", () => {
     // silently turn this suite into zero assertions.
     expect(files.length).toBeGreaterThan(10);
     expect(examples.length).toBeGreaterThan(100);
+    expect(examples.filter((e) => e.file.startsWith("@example")).length).toBeGreaterThan(60);
   });
 
   for (const ex of examples) {
     test(`${ex.file}:${ex.line}`, async () => {
-      const { stopTimers, ...desktop } = fakeDesktop();
-      const vm = await createTestVM({ stdlib: true, ...desktop });
+      const vm = await createTestVM({ stdlib: true, ...fakeDesktop() });
       try {
         const rc = await vm.interpret(ex.source);
         // Bus handlers and parked fibers finish on later turns.
@@ -284,7 +436,7 @@ describe("Wren examples in docs/wren run in Scribe's VM", () => {
           expect(got).toEqual(want);
         }
       } finally {
-        stopTimers();
+        // Disposing ends the VM's lifetime, which cancels its timers.
         vm.dispose();
       }
     });

@@ -713,7 +713,6 @@ export function descriptorClassDoc(desc: ServiceDesc | ClassDesc | ValueDesc): C
   const order: string[] = [];
   const signatures = desc.kind === "service" ? bindingSignatures(desc) : inheritedSignatures(desc);
   for (const s of signatures) {
-    if (s.kind === "setter") continue;
     const body = [s.description, s.docs ?? ""].filter(Boolean).join("\n\n");
     members.set(s.signature, {
       heading: s.isStatic ? `${desc.name}.${s.display}` : s.display,

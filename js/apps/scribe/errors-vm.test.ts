@@ -3,10 +3,10 @@
 // checks the editor mark and the transcript's `main:N:` label together.
 
 import { describe, expect, test } from "bun:test";
-import { createTestVM, tick, type TestVM } from "../../wren/test-vm.ts";
+import { createTestVM, type TestVM } from "../../wren/test-vm.ts";
 import { stub, type ServiceBinding } from "../../wren/bindings/define.ts";
 import { bindHost } from "../../wren/bindings/dispatch.ts";
-import { VFS } from "../../wren/stdlib/vfs.ts";
+import { VFS } from "../../wren/generated/vfs/VFS.ts";
 import {
   createWrenErrorPrinter,
   wrenErrorsToDiagnostics,
@@ -36,22 +36,24 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
       }),
     );
     const src =
-      'var a = 1\nvar t = VFS.read("/no/such/file.txt")\nSystem.print(t)\nSystem.print(a)\n';
+      'import "vfs" for VFS\nvar a = 1\nvar t = VFS.read("/no/such/file.txt")\nSystem.print(t)\nSystem.print(a)\n';
     expect(await vm.interpret(src)).toBe(2);
-    expect(marks(vm)).toEqual([2]);
+    expect(marks(vm)).toEqual([3]);
     const lines = printed(vm.errors());
-    expect(lines[0]).toBe("main:2: ENOENT: /no/such/file.txt");
+    expect(lines[0]).toBe("main:3: ENOENT: /no/such/file.txt");
     // The library frames keep their own (bootstrap) lines, under their own label.
     expect(lines).toContain("stdlib:13: checked_(_)");
-    expect(lines.at(-1)).toBe("main:2: (script)");
+    expect(lines.at(-1)).toBe("main:3: (script)");
     vm.dispose();
   });
 
   test("a validation failure inside App.launch marks the user's call line", async () => {
     const vm = await vmWith();
-    expect(await vm.interpret('System.print("start")\nApp.launch(42)\n\n\n')).toBe(2);
-    expect(marks(vm)).toEqual([2]);
-    expect(printed(vm.errors())[0]).toBe("main:2: Expected 'String' argument for 'id'");
+    expect(
+      await vm.interpret('import "scripting/apps" for App\nSystem.print("start")\nApp.launch(42)\n\n\n'),
+    ).toBe(2);
+    expect(marks(vm)).toEqual([3]);
+    expect(printed(vm.errors())[0]).toBe("main:3: Expected 'String' argument for 'id'");
     vm.dispose();
   });
 
@@ -87,9 +89,11 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
         },
       }),
     );
-    expect(await vm.interpret('var f = Fn.new { VFS.read("/x") }\n\nf.call()\n')).toBe(2);
-    expect(marks(vm)).toEqual([1]);
-    expect(printed(vm.errors())[0]).toBe("main:1: ENOENT");
+    expect(
+      await vm.interpret('import "vfs" for VFS\nvar f = Fn.new { VFS.read("/x") }\n\nf.call()\n'),
+    ).toBe(2);
+    expect(marks(vm)).toEqual([2]);
+    expect(printed(vm.errors())[0]).toBe("main:2: ENOENT");
     vm.dispose();
   });
 
@@ -101,20 +105,21 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     vm.dispose();
   });
 
-  test("an error raised in stdlib glue with no user frame is not marked", async () => {
+  test("a block of the wrong arity is refused at the user's call, not later in glue", async () => {
     const vm = await vmWith();
-    // BusDispatch_.fire calls the handler with ONE argument; a two-parameter
-    // handler fails inside fire before any user code runs. The dispatch stub
-    // is library glue, so no frame of this error is the user's.
+    // Bus.on's handler takes one argument. The generated class checks the
+    // block when it is handed over, so the error is the user's call line;
+    // the frames inside the library (`stdlib`, the `scripting/bus` module)
+    // are not marked.
     expect(
-      await vm.interpret('Bus.on("script.ping", Fn.new {|a, b| a })\nBus.emit("script.ping", 1)\n'),
-    ).toBe(0);
-    for (let i = 0; i < 5 && vm.errors().length === 0; i++) await tick();
+      await vm.interpret(
+        'import "scripting/bus" for Bus\nBus.on("script.ping", Fn.new {|a, b| a })\nBus.emit("script.ping", 1)\n',
+      ),
+    ).toBe(2);
     const errs = vm.errors();
-    expect(errs[0]?.type).toBe(1);
-    expect(errs.slice(1).every((e) => e.module === "stdlib")).toBe(true);
-    expect(marks(vm)).toEqual([]);
-    expect(printed(errs)[0]).toBe(errs[0]!.message);
+    expect(errs[0]?.message).toContain("'handler'");
+    expect(errs.map((e) => e.module)).toContain("scripting/bus");
+    expect(marks(vm)).toEqual([2]);
     vm.dispose();
   });
 

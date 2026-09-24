@@ -6,13 +6,14 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createTestVM } from "../../wren/test-vm.ts";
-import { STDLIB_FILES } from "../../wren/stdlib-files.ts";
-import { STDLIB_SERVICES } from "../../wren/stdlib/services.ts";
+import { STDLIB_FILES, STDLIB_MODULE_FILES } from "../../wren/stdlib-files.ts";
+import { GENERATED_MODULES } from "../../wren/generated/index.ts";
 import { bindingClass } from "../../wren/bindings/model.ts";
 import {
   CORE_CLASSES,
   DESKTOP_CLASSES,
   DESKTOP_INTERNAL,
+  descriptorClassDoc,
   OPTIONAL_CLASSES,
   canonicalSignature,
   classDocPath,
@@ -37,11 +38,15 @@ const CORE = coreClasses({
   ],
 });
 
+const GENERATED = GENERATED_MODULES.flatMap((m) =>
+  m.descriptors.flatMap((d) => (d.kind === "topic" ? [] : [d])),
+);
+
 function desktopClasses(): Map<string, WrenClass> {
   const out = new Map<string, WrenClass>();
-  for (const file of STDLIB_FILES)
+  for (const file of [...STDLIB_FILES, ...Object.values(STDLIB_MODULE_FILES)])
     for (const cls of parseWrenClasses(read(`js/wren/stdlib/${file}`))) out.set(cls.name, cls);
-  for (const service of STDLIB_SERVICES) out.set(service.name, bindingClass(service));
+  for (const desc of GENERATED) out.set(desc.name, bindingClass(desc));
   return out;
 }
 
@@ -223,14 +228,25 @@ describe("Desktop Library reference", () => {
     for (const { name, file } of DESKTOP_CLASSES) {
       const declared =
         file === null
-          ? STDLIB_SERVICES.some((s) => s.name === name)
+          ? GENERATED.some((d) => d.name === name)
           : parseWrenClasses(read(`js/wren/stdlib/${file}`)).some((c) => c.name === name);
       expect(declared).toBe(true);
     }
   });
 
-  for (const { name } of DESKTOP_CLASSES) {
+  for (const { name, file } of DESKTOP_CLASSES) {
     test(`${name}: every member described, no stale descriptions`, () => {
+      // A generated class's page is its JSDoc; a hand-written one's is
+      // docs/wren/desktop/<name>.md.
+      const desc = GENERATED.find((d) => d.name === name);
+      if (file === null) {
+        expect(existsSync(join(ROOT, classDocPath("desktop", name)))).toBe(false);
+        const doc = descriptorClassDoc(desc!);
+        expect(docCoverage(classes.get(name)!, doc)).toEqual({ missing: [], orphaned: [] });
+        const blank = [...doc.members].filter(([, m]) => !m.body.trim()).map(([k]) => k);
+        expect(blank).toEqual([]);
+        return;
+      }
       const path = classDocPath("desktop", name);
       expect(existsSync(join(ROOT, path))).toBe(true);
       const coverage = docCoverage(classes.get(name)!, parseClassDoc(read(path)));

@@ -129,7 +129,7 @@ export const VFS = defineService("VFS", {
       t.handle(VfsWriter),
       "Opens a file for writing piece by piece (created or emptied, or appended to), as a VfsWriter.",
       {
-        docs: 'Each `write(bytes)` appends and persists: one file that grows, like a\nreal filesystem. `{"append": true}` resumes an existing file. Progressive\nwrites keep no version history unless `{"versioning": true}`.\n\n```wren\nimport "vfs" for VFS\nvar w = VFS.openWrite("/Home/Documents/log.txt")\nw.write("one\\n")\nw.write("two\\n")\nw.close()\nSystem.print(VFS.readText("/Home/Documents/log.txt")) //> one\n//> two\n```',
+        docs: 'Each `write(bytes)` appends and persists: one file that grows, like a\nreal filesystem. `{"append": true}` resumes an existing file. Progressive\nwrites keep no version history unless `{"versioning": true}`.\n\n```wren\nimport "vfs" for VFS\nvar w = VFS.openWrite("/Home/Documents/log.txt")\nw.write("one\\n")\nw.write("two\\n")\nw.close()\nSystem.print(VFS.readText("/Home/Documents/log.txt").trimEnd()) //> one\n//> two\n```',
       },
     ),
     storageQuotaShortfall: method(

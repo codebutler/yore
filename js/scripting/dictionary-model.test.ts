@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { buildDictionaryTree, buildDictionaryGroups, type AppsRegistry } from "./dictionary-model.ts";
+import {
+  buildDictionaryTree,
+  buildDictionaryGroups,
+  type AppsRegistry,
+} from "./dictionary-model.ts";
 
 describe("buildDictionaryTree", () => {
   test("always includes the Standard Suite group, open by default, first", () => {

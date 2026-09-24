@@ -808,7 +808,7 @@ export async function write<R extends VfsRecord>(path: string, record: R): Promi
  * w.write("one\n")
  * w.write("two\n")
  * w.close()
- * System.print(VFS.readText("/Home/Documents/log.txt")) //> one
+ * System.print(VFS.readText("/Home/Documents/log.txt").trimEnd()) //> one
  * //> two
  * ```
  */

@@ -341,6 +341,48 @@ export function resolveSpecifier(tree, mapper, from, spec) {
 }
 
 /**
+ * Wren module renames: a moved file whose old path names a generated Wren
+ * module (listed by <x>/wren/generated/index.ts) gets the module named after
+ * its new path. With `check`, every map key that is gone counts as moved.
+ */
+export function wrenRenames(root, tree, map, moves, check = false) {
+  const mapper = createPathMapper(map);
+  const modules = new Set();
+  const genIndexes = tree.files.filter((f) => /(^|\/)wren\/generated\/index\.ts$/.test(f));
+  for (const f of genIndexes)
+    for (const m of readFileSync(join(root, f), "utf8").matchAll(/from "\.\/(.+)\/index\.ts"/g)) modules.add(m[1]);
+  /** @type {Map<string, string>} */
+  const renames = new Map();
+  const sources = check
+    ? map.areas.flatMap((a) => Object.keys(a.moves)).filter((k) => /\.tsx?$/.test(k) && !tree.isFile(k))
+    : [...moves.keys()].filter((k) => /\.tsx?$/.test(k));
+  for (const from of sources) {
+    const to = check ? mapper.final(from) : moves.get(from);
+    if (!/\.tsx?$/.test(to)) continue;
+    const a = wrenModulePath(from);
+    const b = wrenModulePath(to);
+    if (a !== b && (modules.has(a) || (check && modules.has(b)))) renames.set(a, b);
+  }
+  return { renames, modules, genRoots: genIndexes.map((f) => posix.dirname(f)) };
+}
+
+/** The committed generated files of renamed modules move with them, so code
+ *  that imports a generated descriptor keeps resolving until regeneration. */
+export function generatedMoves(tree, { renames, modules, genRoots }) {
+  const out = new Map();
+  if (!renames.size) return out;
+  const byLength = [...modules].sort((a, b) => b.length - a.length);
+  for (const g of genRoots)
+    for (const f of tree.files) {
+      if (!f.startsWith(`${g}/`)) continue;
+      const rel = f.slice(g.length + 1);
+      const mod = byLength.find((m) => rel.startsWith(`${m}/`));
+      if (mod && renames.has(mod)) out.set(f, `${g}/${renames.get(mod)}${rel.slice(mod.length)}`);
+    }
+  return out;
+}
+
+/**
  * Directories that move whole: every file under `d` goes to `D` + its
  * sub-path. Only those may have their bare name or a glob rewritten.
  */
@@ -403,23 +445,7 @@ export function planRewrites(root, tree, map, moves, opts = {}) {
     map.areas.flatMap((a) => Object.keys(a.moves).map((k) => k.slice(0, k.indexOf("/")))),
   );
 
-  // Wren module renames: a moved file that is a generated module.
-  const modules = new Set();
-  for (const f of tree.files)
-    if (/(^|\/)wren\/generated\/index\.ts$/.test(f))
-      for (const m of readFileSync(join(root, f), "utf8").matchAll(/from "\.\/(.+)\/index\.ts"/g)) modules.add(m[1]);
-  /** @type {Map<string, string>} */
-  const wren = new Map();
-  const wrenSources = opts.check
-    ? map.areas.flatMap((a) => Object.keys(a.moves)).filter((k) => /\.ts$/.test(k) && !tree.isFile(k))
-    : [...moves.keys()].filter((k) => /\.tsx?$/.test(k));
-  for (const from of wrenSources) {
-    const to = opts.check ? mapper.final(from) : moves.get(from);
-    if (!/\.tsx?$/.test(to)) continue;
-    const a = wrenModulePath(from);
-    const b = wrenModulePath(to);
-    if (a !== b && (modules.has(a) || (opts.check && modules.has(b)))) wren.set(a, b);
-  }
+  const wren = opts.wren ?? wrenRenames(root, tree, map, moves, opts.check).renames;
 
   const mentionTarget = (/** @type {string} */ p) => {
     const direct = moves.get(p);
@@ -577,7 +603,10 @@ export function migrate(opts) {
     ? { moves: new Map(), errors: [], warnings: [], applied: [] }
     : planMoves(map, files, { ...tree, areas: opts.areas, newFiles: opts.newFiles, force: opts.force });
   if (plan.errors.length) return { ok: false, errors: plan.errors, plan };
+  const wr = wrenRenames(root, tree, map, plan.moves, opts.check);
+  if (!opts.check) for (const [a, b] of generatedMoves(tree, wr)) plan.moves.set(a, b);
   const rw = planRewrites(root, tree, map, plan.moves, {
+    wren: wr.renames,
     docs: opts.docs,
     countDocs: opts.dryRun,
     check: opts.check,

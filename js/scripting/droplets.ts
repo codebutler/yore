@@ -384,8 +384,9 @@ async function rescan() {
   invalidateDir(DROPLETS_DIR);
 }
 
-// Boot hook — called from main.js before the Startup folder runs, so a
-// Startup alias to a droplet launches normally. Scans the Droplets
+// The droplet app provider — the shell's app table registers it
+// (registerAppProvider) and boot starts it before the Startup folder runs,
+// so a Startup alias to a droplet launches normally. Scans the Droplets
 // folder, registers each script, and watches the folder so adds /
 // removes / renames re-register live.
 export async function restoreDroplets() {

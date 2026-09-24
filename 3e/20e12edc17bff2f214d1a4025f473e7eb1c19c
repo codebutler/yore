@@ -1,0 +1,19 @@
+blog/2026-09-24-one-rename-many-histories.md
+  s_0fdb5ed5d0d080::t_78c91b0b3d9f57 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "3e20e12edc17bff2f214d1a4025f473e7eb1c19c",
+  "prompts": {},
+  "sessions": {
+    "s_0fdb5ed5d0d080": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "26d8e90a-6f50-409c-9a66-4f094e3c5f2f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

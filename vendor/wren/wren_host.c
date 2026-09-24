@@ -468,16 +468,19 @@ void wren_debug_set_offset(int id, int offset) {
 // Arms the debugger around one interpret. Unarmed interprets (REPL lines,
 // library dispatch) run with no hook installed at all. An armed one stops on
 // errors, and installs the line hook only while there is something to stop
-// for (set_line_hook).
+// for (set_line_hook). `stepInto` arms it as a Step Into already under way:
+// the first line of the caller's source stops (Step Into from design). A
+// pause request cannot do that — none is read until the interrupt hook runs,
+// thousands of instructions in.
 EMSCRIPTEN_KEEPALIVE
-void wren_debug_arm(int id, int armed) {
+void wren_debug_arm(int id, int armed, int stepInto) {
   if (!debug_vm(id)) return;
   Debug* d = &g_debug[id];
-  d->step = 0;
-  d->pauseRequested = false;
-  d->poll = 0; // poll before the first line, so a pause lands on it
   d->armed = armed != 0;
-  set_line_hook(id, d->armed && d->breakpointCount > 0);
+  d->step = d->armed && stepInto ? RESUME_STEP_INTO : 0;
+  d->pauseRequested = false;
+  d->poll = 0; // poll before the first hooked line, so a pause lands on it
+  set_line_hook(id, d->armed && !debug_idle(d));
   wrenSetErrorHook(g_vms[id], armed && d->stopOnErrors ? debugErrorHook : NULL);
   install_interrupt(id);
 }

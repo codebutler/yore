@@ -70,3 +70,25 @@ test("a shortcut hint is the keymap's own chord, as display text", () => {
   expect(view.cx.shortcut("find")).toBe("Ctrl+F");
   expect(view.cx.shortcut("missing")).toBeNull();
 });
+
+test("labeled actions are palette commands, their hints from the keymap", () => {
+  const renderer = new RecordingRenderer();
+  const window = new Window({ frame: { name: "commands" } });
+  window.mount(renderer, "desktop");
+  const log: string[] = [];
+  const view = mountView(window, (cx) => {
+    cx.action("find", () => log.push("find"), { label: "Find…", icon: "search" });
+    cx.action("tidy", () => log.push("tidy"), { label: "Tidy Up", shortcut: "F9" });
+    cx.action("internal", () => log.push("internal"));
+    cx.bindKeys({ "mod+f": "find" });
+    return { root: cx.window, commands: () => cx.commands() };
+  });
+  const commands = view.commands();
+  expect(commands.map((c) => [c.label, c.shortcut, c.icon])).toEqual([
+    ["Find…", "Ctrl+F", "search"],
+    ["Tidy Up", "F9", undefined],
+  ]);
+  commands[1]!.run();
+  expect(log).toEqual(["tidy"]);
+  view.dispose();
+});

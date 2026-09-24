@@ -24,6 +24,8 @@ import {
   type CodeEditorDiagnostic,
   type CodeEditorTextEdit,
   type PopoverHandle,
+  type QuickOpenItem,
+  type QuickOpenMode,
   type Window,
 } from "../../../sdk/gui/toolkit.ts";
 import type { UiEnvironment } from "../../../sdk/platform/ui-environment.ts";
@@ -174,9 +176,35 @@ export const SYMBOL_ICONS: Readonly<Record<WorkspaceSymbolKind, string>> = {
   control: "square",
 };
 
+/** Go to Symbol's rows over a list of symbols; a pick goes to the symbol's
+ *  definition. The id is what a pick runs, so a palette can list them beside
+ *  commands (Wrench's toolbar search). */
+export function symbolItems(opts: {
+  readonly symbols: readonly WorkspaceSymbol[];
+  readonly scope: "project" | "file";
+  readonly unitLabel?: (unit: string) => string;
+  readonly goTo: (definition: Definition) => void;
+}): QuickOpenItem<() => void>[] {
+  return opts.symbols.map((s) => ({
+    id: () => opts.goTo(s.definition),
+    label: s.name,
+    icon: SYMBOL_ICONS[s.kind],
+    detail: [
+      s.kind === "control" ? "control" : null,
+      s.container,
+      opts.scope === "project" && s.unit ? (opts.unitLabel?.(s.unit) ?? s.unit) : null,
+    ]
+      // A form's code is its unit: "Form1 · Form1" says it once.
+      .filter((part, i, all) => part !== all[i - 1])
+      .filter(Boolean)
+      .join(" · "),
+  }));
+}
+
 /** Go to Symbol's palette over a list of symbols; a pick goes to its
  *  definition. Shared by the editors and Wrench's designer (Ctrl+T works
- *  there too). */
+ *  there too). `modes`/`query` pass through to the palette (Wrench's `>`
+ *  commands). */
 export function symbolPalette(opts: {
   readonly symbols: readonly WorkspaceSymbol[];
   readonly scope: "project" | "file";
@@ -185,33 +213,24 @@ export function symbolPalette(opts: {
   readonly unitLabel?: (unit: string) => string;
   readonly goTo: (definition: Definition) => void;
   readonly onClose?: () => void;
+  readonly placeholder?: string;
+  readonly modes?: readonly QuickOpenMode<() => void>[];
+  readonly query?: string;
 }): PopoverHandle {
   const { symbols } = opts;
   langDebug("editor goToSymbol", { scope: opts.scope, count: symbols.length });
   return openQuickOpen(
     {
       anchor: opts.anchor,
-      placeholder: opts.scope === "file" ? "Go to symbol in this file" : "Go to symbol in project",
+      placeholder:
+        opts.placeholder ??
+        (opts.scope === "file" ? "Go to symbol in this file" : "Go to symbol in project"),
       empty: symbols.length ? "No symbol matches" : "No symbols",
-      items: symbols.map((s, i) => ({
-        id: i,
-        label: s.name,
-        icon: SYMBOL_ICONS[s.kind],
-        detail: [
-          s.kind === "control" ? "control" : null,
-          s.container,
-          opts.scope === "project" && s.unit ? (opts.unitLabel?.(s.unit) ?? s.unit) : null,
-        ]
-          // A form's code is its unit: "Form1 · Form1" says it once.
-          .filter((part, i, all) => part !== all[i - 1])
-          .filter(Boolean)
-          .join(" · "),
-      })),
-      onPick: (i) => {
-        const s = symbols[i];
-        if (s) opts.goTo(s.definition);
-      },
+      items: symbolItems(opts),
+      onPick: (run) => run(),
       ...(opts.onClose ? { onClose: opts.onClose } : {}),
+      ...(opts.modes ? { modes: opts.modes } : {}),
+      ...(opts.query !== undefined ? { query: opts.query } : {}),
     },
     opts.environment,
   );

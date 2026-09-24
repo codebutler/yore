@@ -26,6 +26,13 @@ export type InterpretOptions = {
    */
   debugOffset?: number;
   /**
+   * Start as if Step Into were under way: the first line of the caller's
+   * source this interpret runs stops (reason "step"). Needs `debug`. Unlike
+   * `pause()` — which a later interpret discards when it was requested while
+   * nothing ran — this belongs to the one interpret that carries it.
+   */
+  stepInto?: boolean;
+  /**
    * Glue the embedder writes (an event dispatch, a boot line), not the
    * caller's program. It compiles inside the bootstrap's line range, so its
    * frames are library frames, and it leaves the caller's program the source
@@ -230,7 +237,13 @@ export type VMOptions = {
   /** Worker only: a stopped program blocks its thread. Called on each stop.
    *  `stopOnErrors`: a runtime error nothing catches stops the program at
    *  the failing line (reason "error"), the stack intact, before it unwinds. */
-  debug?: { onPause(pause: WrenDebugPause): void; stopOnErrors?: boolean };
+  debug?: {
+    onPause(pause: WrenDebugPause): void;
+    stopOnErrors?: boolean;
+    /** Trace lines from the worker's debug engine (arming, polls, stops).
+     *  Present only when the embedder's trace flag is on. */
+    trace?: (line: string) => void;
+  };
   /** Worker only: report a script that computes too long without yielding.
    *  Applies to every interpret on the VM (runs, REPL lines, Bus dispatch). */
   watchdog?: WrenWatchdogOptions;

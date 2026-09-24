@@ -2,7 +2,7 @@ import { SLIDER_DEFAULTS } from "./slider-defaults.ts";
 import { PROGRESS_INDETERMINATE_RECIPE } from "./progress-defaults.ts";
 import { CHECK_CONTROL_DEFAULTS } from "./check-control-defaults.ts";
 import { GLYPH_DEFAULTS, GLYPH_BADGE_ASSETS, GLYPH_SYNC_PERIOD_MS } from "./glyph-layout.ts";
-import { ICON_LAYOUT_DEFAULTS, MENU_CARET } from "./widget-defaults.ts";
+import { ICON_LAYOUT_DEFAULTS, MENU_CARET, MENU_CARET_TRAILING } from "./widget-defaults.ts";
 import { ICON_ASSETS, LUMINANCE_ICONS } from "./icon-assets.ts";
 // Toolkit-owned base layer — the reset/utility-class library (base.css), the
 // .px-* glyph library (icons.css), and the custom webkit scrollbar look
@@ -1167,6 +1167,22 @@ const ICONS_CSS = `
   background-color: currentColor;
   mask: url(../${ICON_ASSETS[MENU_CARET.icon]}) center/contain no-repeat;
   -webkit-mask: url(../${ICON_ASSETS[MENU_CARET.icon]}) center/contain no-repeat;
+  pointer-events: none;
+}
+/* Trailing caret — a labeled button that picks a value from a menu
+   (paint.menuCaret, ToolButton.dropdown()) draws the caret after its label,
+   vertically centred in the right padding the widget reserves. */
+[data-yore-menu-caret="trailing"] { position: relative; }
+[data-yore-menu-caret="trailing"]::after {
+  content: "";
+  position: absolute;
+  right: ${MENU_CARET_TRAILING.right}px;
+  top: calc(50% - ${MENU_CARET_TRAILING.height / 2}px);
+  width: ${MENU_CARET_TRAILING.width}px;
+  height: ${MENU_CARET_TRAILING.height}px;
+  background-color: currentColor;
+  mask: url(../${ICON_ASSETS[MENU_CARET_TRAILING.icon]}) center/contain no-repeat;
+  -webkit-mask: url(../${ICON_ASSETS[MENU_CARET_TRAILING.icon]}) center/contain no-repeat;
   pointer-events: none;
 }
 /* !important: the icon face's transparent background/border are authored

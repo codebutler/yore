@@ -141,6 +141,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
             debug && {
               offset: bootstrapLines,
               ...(debug.stopOnErrors ? { stopOnErrors: true } : {}),
+              ...(debug.trace ? { trace: debug.trace } : {}),
               // `offset` moves with each interpret; read it when the stop arrives.
               onPause: (raw) => debug.onPause(attributePause(raw, offset)),
             },
@@ -173,7 +174,13 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
           return track(
             engine.interpret(
               text,
-              interpretOpts.debug ? { debug: true, debugOffset: offset } : undefined,
+              interpretOpts.debug
+                ? {
+                    debug: true,
+                    debugOffset: offset,
+                    ...(interpretOpts.stepInto ? { stepInto: true } : {}),
+                  }
+                : undefined,
             ),
           );
         }

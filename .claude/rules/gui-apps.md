@@ -194,6 +194,14 @@ related commands behind a few menu buttons instead of a row of icons (Wrench's
 Order▾/Align▾/Size▾/Spacing▾/Center▾, the Code tab's
 Bookmarks▾). A labeled menubar item is `MenuButton` (Flash, Retro).
 
+**Labeled pickers.** A toolbar button that shows a current CHOICE and opens a
+menu of the others (Wrench's `Run: Form1▾` startup object, a configuration)
+is `new ToolButton().dropdown().bindText(label).menu(() => items)`.
+`dropdown()` declares `paint.menuCaret: "trailing"` and reserves right padding;
+both renderers draw the caret after the label (`MENU_CARET_TRAILING`). Mark
+the chosen row with `indicator: "radio"` + `current`, and head the menu with
+`{ header }` naming the setting. A `MenuButton` (File, Help) never takes it.
+
 **Panels▾.** An app with a `DockLayout` offers one Panels▾ menu button whose
 menu is `dock.viewMenuItems()` — one checkable row per registered panel
 (checked while open; choosing it toggles the panel) plus Reset Layout — never a
@@ -209,7 +217,25 @@ Only `ToolButton`s (a row, or a submenu if the button has a menu) and
 `Spacer` is skipped. The overflowed buttons are held, not hidden, so an app's
 own `bindVisible` keeps working, and choosing a row presses the real button.
 Nothing to write in the app. `localStorage["yore.toolbar.overflowDebug"]="1"`
-traces each reflow (`[toolbar-overflow]`).
+traces each reflow (`[toolbar-overflow]`). **Pinned trailing items:** a widget
+with no menu form placed after the toolbar's LAST `Spacer` (Wrench's search
+field) stays at the end instead of stopping overflow. Give it a width and a
+smaller `minW`: flex shrinks it first as the toolbar narrows, then the buttons
+before the Spacer move into », its width held in reserve.
+
+**Command palette.** Every app with a titlebar menu can offer a palette for
+free: `openQuickOpen` takes `modes: [{ prefix: ">", items }]` (a query that
+starts with the prefix searches that list) and an initial `query`, and
+`js/command-palette.ts`'s `windowCommands(window, cx)` gathers the window's
+commands — the titlebar menu's rows (document or auxiliary menu, submenus
+walked, disabled rows left out, each with its path and key hint) plus the
+view's labeled actions — as rows via `commandItems` (`sdk/gui/commands.ts`).
+Give `cx.action(name, run, { label, icon?, shortcut? })` a label only for a
+command no menu row carries (Wrench's Save Now); a label and a menu row are
+merged by label. Mark a data submenu `noPalette: true` (Recents, Revert to)
+so its rows are not listed as commands. Bind ⌘/Ctrl+Shift+P to open it with
+`query: ">"`. Wrench is the first consumer: its toolbar search field opens
+one palette over its symbols (Ctrl+T's list) with `>` for commands.
 
 **Shortcut hints.** Every toolbar tooltip and menu row names its key —
 `ToolButton.shortcut(hint)` reads "Start (F5)"; a menu row takes `shortcut:`.
@@ -595,7 +621,22 @@ platform at boot. The document menu's Undo/Redo rows use them.
   belong, `panes` where the body belongs — and never name the panes a second
   time or build a host Box by hand. `panes` is an ordinary Box defaulting to
   `flexCol().grow().minH(0)`; restyle it when a surface needs another shape
-  (spin's dev panes are a row, help's rail scrolls). spin's devtabs and help's
+  (spin's dev panes are a row, help's rail scrolls). **Three looks**
+  (`variant`): `connected` — TabbedPane's default, the classic tab control:
+  the strip draws the frame's top rule, `panes` draws the other three sides
+  on the window colour, the selected tab shares that colour and breaks the
+  rule under it, unselected tabs sit 2px lower. Place `panes` DIRECTLY under
+  the strip (no `gap` between them — wrap the pair in a gapless column if the
+  parent has one) and pad inside `panes` (`tabs.panes.p(8)`); when the pair
+  fills a window or rail edge to edge, inset it (`.p(8)` on the wrapper) so
+  the frame does not double the window border. `subtle` — a light strip for
+  sub-panels inside a larger surface (spin's devtabs, internals' sub-tabs,
+  scribe's console, viewer's sidebar); `panes` stays unframed. `strip` — the
+  tinted bar, `Tabs`'s default (a bare `Tabs` has no panel to connect to, so
+  it cannot be `connected`). Every variant is ONE Tab stop with
+  Left/Right/Home/End moving the selection (WAI-ARIA tabs). Connected tabs
+  never scroll — a scroll container would clip the overhang — they shrink and
+  ellipsize their labels instead. Wrench's New Project dialog and help's
   Contents/Index are the reference uses — these are FIXED option strips, not
   document/session tabs), `DocumentTabs` (the DYNAMIC tab well
   `TabbedPane` is NOT: a reorderable strip over an app-owned, identity-

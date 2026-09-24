@@ -8,7 +8,7 @@
 // without moving it out of a *-vm.ts named "test".
 
 import { createVM, type InterpretOptions } from "./index.ts";
-import type { VMHosts } from "./types.ts";
+import type { VMHosts, VMOptions, WrenDebugger } from "./types.ts";
 
 /** One `onError` callback, as the C shim delivers it. */
 export type WrenErrorEvent = {
@@ -31,6 +31,8 @@ export type TestVM = {
   /** Drop captured output + errors, keeping the VM (and its `var`s) alive. */
   reset: () => void;
   dispose: () => void;
+  /** Present when the VM was made with `debug` (a worker VM). */
+  debugger?: WrenDebugger;
 };
 
 /**
@@ -50,6 +52,8 @@ export async function createTestVM(
     methods?: Record<string, (arg: string) => unknown>;
     binMethods?: Record<string, (arg: Uint8Array) => unknown>;
     hosts?: VMHosts;
+    /** A debugger (needs `thread: "worker"`). */
+    debug?: VMOptions["debug"];
   } = {},
 ): Promise<TestVM> {
   const chunks: string[] = [];
@@ -61,6 +65,7 @@ export async function createTestVM(
     ...(opts.methods ? { methods: opts.methods } : {}),
     ...(opts.binMethods ? { binMethods: opts.binMethods } : {}),
     ...(opts.hosts ? { hosts: opts.hosts } : {}),
+    ...(opts.debug ? { debug: opts.debug } : {}),
     write: (text) => chunks.push(text),
     onError: (type, module, line, message) => errors.push({ type, module, line, message }),
   });
@@ -74,6 +79,7 @@ export async function createTestVM(
       errors.length = 0;
     },
     dispose: vm.dispose,
+    ...(vm.debugger ? { debugger: vm.debugger } : {}),
   };
 }
 

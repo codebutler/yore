@@ -2,8 +2,8 @@
 
 import type { Signal } from "../reactive.ts";
 import { Box } from "./box.ts";
-import { Tab } from "./tab.ts";
-import type { TabOption, TabsOptions } from "./tabs-types.ts";
+import { fillTabStrip, tabStripRecipe } from "./tab.ts";
+import type { TabOption, TabsOptions, TabsVariant } from "./tabs-types.ts";
 import type { Widget } from "./widget.ts";
 
 /** A strip of tabs over a host that holds their panes.
@@ -14,26 +14,34 @@ import type { Widget } from "./widget.ts";
  * binding visibility, so a caller places two children and never repeats the
  * pane list. It is an ordinary Box, styled per caller when the majority
  * column shape is not what this surface wants (Spin's dev panes lay out in a
- * row, Help's rail scrolls). */
+ * row, Help's rail scrolls).
+ *
+ * By default the two are the classic CONNECTED tab control: the strip draws
+ * the frame's top rule, `panes` draws the other three sides on the window
+ * colour, and the selected tab shares that colour and breaks the rule under
+ * it. So place `panes` directly under the strip — no `gap` between them, or
+ * the join opens — and pad inside `panes`, not around the strip. When the
+ * control fills a window or rail edge to edge, inset the pair from that edge
+ * so the frame does not double the window's own border. `variant: "subtle"`
+ * (sub-panels) and `variant: "strip"` (a flat bar) leave `panes` unframed. */
 export class TabbedPane<T extends string = string> extends Box {
   /** The pane host. Defaults to the shape every caller had built by hand: a
-   *  column that claims the remaining space and may shrink below its content. */
-  readonly panes: Box = new Box().flexCol().grow().minH(0);
+   *  column that claims the remaining space and may shrink below its content;
+   *  framed when the tabs are connected. */
+  readonly panes: Box;
 
   readonly #current: Signal<T>;
   readonly #changeCallbacks: Array<(value: T) => void> = [];
 
   constructor(options: readonly TabOption<T>[], current: Signal<T>, opts: TabsOptions = {}) {
-    super(opts.variant === "subtle" ? "tabs-subtle" : "tabs");
+    const variant: TabsVariant = opts.subtle === true ? "subtle" : (opts.variant ?? "connected");
+    super(tabStripRecipe(variant));
+    this.panes = new Box(variant === "connected" ? "tab-panel" : "plain").flexCol().grow().minH(0);
     this.#current = current;
     this.semantics({ role: "tablist" });
-    for (const option of options) {
-      this.child(
-        new Tab(option, current, opts.variant, (value) => {
-          for (const callback of this.#changeCallbacks) callback(value);
-        }),
-      );
-    }
+    fillTabStrip(this, options, current, variant, (value) => {
+      for (const callback of this.#changeCallbacks) callback(value);
+    });
   }
 
   pane(value: T, widget: Widget): this {

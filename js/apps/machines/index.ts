@@ -24,6 +24,7 @@ import { showWindowGroup, closeWindow } from "../../window-actions.ts";
 import { on as busOn } from "../../bus.ts";
 import { confirmDialog, dialogsFor } from "../../dialog.ts";
 import { acquireResourceLock, type ResourceLock } from "../../resource-lock.ts";
+import { readLocalStorage } from "../../../sdk/platform/storage.ts";
 import {
   listVms,
   deleteVm,
@@ -78,6 +79,15 @@ import { findManagerWindow, bootGuestScreen } from "./screen-host.ts";
 import { formatBootProgress, type BootProgress } from "./boot-progress.ts";
 import { createMonitorParser } from "./monitor-text.ts";
 import type { VmHandle } from "./backends/backend-types.ts";
+
+// localStorage["yore.machines.teardownDebug"]="1" traces each stage of a VM's
+// final flush + teardown (disk, snapshot, destroy, lock release) with timings,
+// as `[machines-teardown]`. qemu-vnet enables it: a CI run once hung for five
+// minutes between Power Off and the lock release with nothing in the log.
+const teardownDbg = (...args: unknown[]) => {
+  if (readLocalStorage("yore.machines.teardownDebug") === "1")
+    console.log("[machines-teardown]", ...args);
+};
 
 // How long a clean guest-shutdown gets to halt the guest before the hard stop
 // (snapshot + destroy) proceeds. v86 has no ACPI power-off event to observe,
@@ -182,9 +192,13 @@ export function createMachines() {
       }
       return;
     }
+    const t0 = performance.now();
+    const ms = () => `${Math.round(performance.now() - t0)}ms`;
+    teardownDbg(id, "persist start", opts.mode, opts.destroy ? "destroy" : "");
     if (handle.saveDisk) {
       try {
         const disk = await handle.saveDisk();
+        teardownDbg(id, "saveDisk", disk.size, "bytes", ms());
         // Autosave: skip empty so a no-op flush never deletes a prior overlay.
         // Final: empty clears (same posture as saveSnapshot for diskless backends).
         if (disk.size > 0) {
@@ -201,7 +215,9 @@ export function createMachines() {
     if (opts.mode === "final") {
       try {
         const blob = await handle.saveState();
+        teardownDbg(id, "saveState", blob.size, "bytes", ms());
         await saveSnapshot(id, blob);
+        teardownDbg(id, "snapshot stored", ms());
       } catch (err) {
         console.error("[machines] snapshot failed", err);
       }
@@ -209,11 +225,13 @@ export function createMachines() {
     if (opts.destroy) {
       try {
         await handle.destroy();
+        teardownDbg(id, "destroyed", ms());
       } catch (err) {
         console.error("[machines] destroy failed", err);
       }
       try {
         await opts.lock?.release();
+        teardownDbg(id, "lock released", ms());
       } catch {
         /* ignore */
       }

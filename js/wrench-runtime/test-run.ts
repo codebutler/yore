@@ -11,6 +11,7 @@
 
 import type { MenuItem } from "../../sdk/gui/menu.ts";
 import { createTestVM, type TestVM } from "../wren/test-vm.ts";
+import type { WrenDebugPause, WrenDebugger } from "../wren/types.ts";
 import {
   implement,
   instanceOf,
@@ -77,6 +78,10 @@ export interface TestRunOptions {
   readonly answers?: unknown[];
   /** Files VFS.read/exists/write see, by path. Mutated by VFS.write. */
   readonly files?: Map<string, string>;
+  /** Start as Step Into from design does (runtime.ts's breakAtFirstLine):
+   *  a worker VM with a debugger, the startup interpret armed as a step.
+   *  Each stop calls this; it must resume, or the start never returns. */
+  readonly stepInto?: (pause: WrenDebugPause, debug: WrenDebugger) => void;
 }
 
 /** A dialog loop entry (runtime.ts's ModalEvent). */
@@ -376,7 +381,15 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       );
     };
 
+  const stepInto = opts.stepInto;
+  let debug: WrenDebugger | undefined;
   const vm = await createTestVM({
+    ...(stepInto
+      ? {
+          thread: "worker" as const,
+          debug: { onPause: (pause: WrenDebugPause) => stepInto(pause, debug!) },
+        }
+      : {}),
     stdlib: true,
     library: preludeSource(preludeForms(p.forms)),
     methods: {
@@ -561,6 +574,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
       .map((c) => c.spec.id);
   }
 
+  debug = vm.debugger;
   const compiled = await vm.interpret(projectSource(p).source);
   if (compiled !== 0) throw new Error(`project did not compile: ${JSON.stringify(vm.errors())}`);
   const boot: BootForm[] = p.forms.map((f) => {
@@ -579,7 +593,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     throw new Error(`boot failed: ${JSON.stringify(vm.errors())}`);
   const started = await vm.interpret(
     startSource(p.project.startup === STARTUP_MAIN ? "main" : { form: p.project.startup }),
-    { library: true },
+    { library: true, ...(stepInto ? { debug: true, stepInto: true } : {}) },
   );
   if (started !== 0) throw new Error(`start failed: ${JSON.stringify(vm.errors())}`);
 

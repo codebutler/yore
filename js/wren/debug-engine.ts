@@ -37,7 +37,7 @@ import { TAKE_ERROR } from "./host-source.ts";
 export type DebugExports = {
   _wren_debug_enable(id: number, offset: number): void;
   _wren_debug_set_offset(id: number, offset: number): void;
-  _wren_debug_arm(id: number, armed: number): void;
+  _wren_debug_arm(id: number, armed: number, stepInto: number): void;
   _wren_debug_clear_breakpoints(id: number): void;
   _wren_debug_add_breakpoint(id: number, line: number): void;
   _wren_debug_frame_count(id: number): number;
@@ -68,13 +68,16 @@ export type DebugMessage =
   | { type: "paused"; pause: RawDebugPause }
   | { type: "debugReply"; reply: DebugReply }
   | { type: "syncCall"; name: string; arg: string }
-  | { type: "syncCallBin"; name: string; arg: Uint8Array };
+  | { type: "syncCallBin"; name: string; arg: Uint8Array }
+  // A trace line, only when the client asked for them (ClientDebug.trace).
+  | { type: "trace"; text: string };
 
 export type DebugEngine = {
   /** Compiled lines at or below this belong to the bootstrap or an earlier interpret. */
   setOffset(offset: number): void;
-  /** Called around each interpret the caller asked to debug. */
-  arm(armed: boolean): void;
+  /** Called around each interpret the caller asked to debug. `stepInto`:
+   *  its first line of the caller's source stops (InterpretOptions.stepInto). */
+  arm(armed: boolean, stepInto?: boolean): void;
   /** The hook's periodic check. Nonzero = a pause was requested. */
   poll(): number;
   /** Reports a stop, services commands, blocks until resumed, returns the resume code. */
@@ -123,8 +126,14 @@ export function createDebugEngine(
   offset: number,
   send: (message: DebugMessage) => void,
   stopOnErrors = false,
+  tracing = false,
 ): DebugEngine {
   const words = new Int32Array(control);
+  // Polls are reported only when they change, so a long run stays readable.
+  let lastPoll = -1;
+  const trace = (text: string) => {
+    if (tracing) send({ type: "trace", text });
+  };
   let version = -1;
   // A sync host call's error, for the TAKE_ERROR call the stdlib's wrapper
   // makes right after a failed call.
@@ -264,17 +273,23 @@ export function createDebugEngine(
     setOffset(offset) {
       module._wren_debug_set_offset(id, offset);
     },
-    arm(armed) {
+    arm(armed, stepInto = false) {
       // A pause requested while nothing ran must not stop the next program.
-      Atomics.store(words, PAUSE, 0);
+      const pending = Atomics.exchange(words, PAUSE, 0);
       syncBreakpoints();
-      module._wren_debug_arm(id, armed ? 1 : 0);
+      module._wren_debug_arm(id, armed ? 1 : 0, armed && stepInto ? 1 : 0);
+      lastPoll = -1;
+      trace(`arm(${armed}) stepInto=${stepInto} pauseWordWas=${pending}`);
     },
     poll() {
       syncBreakpoints();
-      return Atomics.load(words, PAUSE);
+      const pause = Atomics.load(words, PAUSE);
+      if (pause !== lastPoll) trace(`poll pause=${pause}`);
+      lastPoll = pause;
+      return pause;
     },
     stop(reason, line) {
+      trace(`stop reason=${STOP_REASONS[reason] ?? reason} line=${line}`);
       Atomics.store(words, PAUSE, 0);
       // Cleared before the report, so a resume can never be lost to it.
       Atomics.store(words, RESUME, 0);

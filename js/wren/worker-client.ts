@@ -31,6 +31,7 @@ export type ClientDebug = {
   offset: number;
   stopOnErrors?: boolean;
   onPause(pause: RawDebugPause): void;
+  trace?: (line: string) => void;
 };
 
 // Main-backend IDs are nonnegative C table slots. Worker IDs occupy a
@@ -149,6 +150,9 @@ export async function createWorkerVM(
           paused = true;
           clock?.debugPaused(true);
           debug?.onPause(data.pause);
+          break;
+        case "trace":
+          debug?.trace?.(data.text);
           break;
         case "debugReply":
           replies.shift()?.resolve(data.reply);
@@ -296,6 +300,7 @@ export async function createWorkerVM(
         source,
         debug: opts?.debug,
         ...(opts?.debugOffset !== undefined ? { debugOffset: opts.debugOffset } : {}),
+        ...(opts?.debug && opts.stepInto ? { stepInto: true } : {}),
       });
       if (clock && worker) {
         timed.add(id);
@@ -321,7 +326,15 @@ export async function createWorkerVM(
       modules: { ...modules },
       ...(control ? { control } : {}),
       ...(mailbox ? { mailbox } : {}),
-      ...(debug ? { debug: { offset: debug.offset, stopOnErrors: debug.stopOnErrors } } : {}),
+      ...(debug
+        ? {
+            debug: {
+              offset: debug.offset,
+              stopOnErrors: debug.stopOnErrors,
+              ...(debug.trace ? { trace: true } : {}),
+            },
+          }
+        : {}),
       ...(watchdogOpts ? { watchdog: true } : {}),
     });
     return vm;

@@ -1,0 +1,19 @@
+blog/2026-09-24-the-guard-that-ate-step-into.md
+  s_8cc086615de909::t_b5bc97524430e0 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "1393a052c290545503227a7265c5dc3441c3f2d5",
+  "prompts": {},
+  "sessions": {
+    "s_8cc086615de909": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bbdac217-14cc-4794-b5a2-413c5f9bfb58",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

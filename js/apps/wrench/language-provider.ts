@@ -10,6 +10,7 @@
 import {
   type Definition,
   type LangClass,
+  type LangDiagnostic,
   type LangGlobal,
   type LangHandler,
   type LangMember,
@@ -22,7 +23,7 @@ import { FORM_OBJECT, handlerName } from "../../wrench-runtime/code-model.ts";
 import { controlClass, menuClass, wrenchClasses } from "../../wrench-runtime/object-model.ts";
 import { WRENCH_DESCRIPTORS } from "../../wrench-runtime/model/index.ts";
 import { bindingLangClass } from "../../wren/language/library.ts";
-import { eventObjects, menuObjects } from "../../wrench-runtime/prelude.ts";
+import { eventObjects, menuObjects, unreachableHandlers } from "../../wrench-runtime/prelude.ts";
 import { controlType } from "../../wrench-runtime/controls/registry.ts";
 import { validateClassName, validateControlName } from "../../wrench-runtime/form-model.ts";
 import { projectNames, type ProjectDoc } from "../../wrench-runtime/project-model.ts";
@@ -215,5 +216,28 @@ export function wrenchLanguageProvider(project: () => ProjectDoc): LanguageProvi
       );
     },
     checkRename: (symbol, name) => wrenchRenameRule(project(), symbol, name),
+    // A handler-shaped method no object's event calls (M1.1): its name is
+    // Wrench's convention, so the rule is Wrench's. The service's own rules
+    // cover a misspelt control and a member a control hides.
+    diagnostics(unit): LangDiagnostic[] {
+      const form = project().forms.find((f) => f.id === unit);
+      if (!form) return [];
+      const code = form.doc.code;
+      return unreachableHandlers({ name: form.doc.form.name, ...form.doc }).map((w) => {
+        const lineStart = code.lastIndexOf("\n", w.start - 1) + 1;
+        const col = w.start - lineStart + 1;
+        return {
+          unit,
+          start: w.start,
+          end: w.end,
+          line: w.line,
+          col,
+          endCol: col + (w.end - w.start),
+          severity: "warning",
+          code: "unreachable-handler",
+          message: w.message,
+        };
+      });
+    },
   };
 }

@@ -100,6 +100,9 @@ export interface SymbolIndex {
   /** The symbol a resolved class or member is (a generated declaration's
    *  member line names one), or null. */
   symbolFor(resolution: Resolution): SymbolInfo | null;
+  /** Every identifier occurrence in one unit, by start offset — only that
+   *  unit's index is brought up to date (diagnostics read it per keystroke). */
+  occurrencesIn(unit: string): readonly IndexOccurrence[];
   /** Units re-indexed since the index was made (the perf test's counter). */
   readonly stats: { reindexed: number };
 }
@@ -149,7 +152,8 @@ function memberKind(m: LangMember): SymbolKind {
   return "method";
 }
 
-interface Occurrence {
+/** One identifier in a unit, as the index resolved it. */
+export interface IndexOccurrence {
   readonly start: number;
   readonly end: number;
   readonly key: string;
@@ -158,6 +162,7 @@ interface Occurrence {
   /** Written alone — not after a dot (Wren's implicit this for a member). */
   readonly bare: boolean;
 }
+type Occurrence = IndexOccurrence;
 
 /** A declared handler method named after an object: `names_DblClick` is a
  *  reference of `names`. */
@@ -560,8 +565,8 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
         const t = tokens[k]!;
         if (t.kind !== "ident" || WREN_KEYWORDS.has(t.text)) continue;
         const prev = tokens[k - 1]?.text;
-        // An attribute's name (`#doc`, `#!key`) is not code.
-        if (prev === "#" || (prev === "!" && tokens[k - 2]?.text === "#")) continue;
+        // An attribute (`#doc`, `#!test(skip = true)`) is not code.
+        if (scopes.attributes.has(t.start)) continue;
         const decl = declared.get(t.start);
         if (decl) {
           note(decl);
@@ -1095,6 +1100,7 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
 
   return {
     stats,
+    occurrencesIn: (unit) => host.inQuery(() => upToDate(unit).get(unit)?.occurrences ?? []),
     highlights: (unit, at) => host.inQuery(() => highlightsIn(unit, at)),
     symbolFor: (r) => host.inQuery(() => symbolOf(r, null, 0)),
     symbolAt: (unit, at) => host.inQuery(() => targetAt(unit, at)?.symbol ?? null),

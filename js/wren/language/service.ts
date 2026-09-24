@@ -44,12 +44,14 @@ import {
 } from "./scopes.ts";
 import type { WrenLibrary } from "./library.ts";
 import { createSymbolIndex, type SymbolIndex } from "./symbols.ts";
+import { unitDiagnostics } from "./diagnostics.ts";
 import type {
   Declaration,
   Definition,
   DocumentHighlight,
   HoverDoc,
   LangClass,
+  LangDiagnostic,
   LangGlobal,
   LangHandler,
   LangMember,
@@ -68,6 +70,8 @@ import type {
 export function langDebug(...args: unknown[]): void {
   if (readLocalStorage("yore.wren.langDebug") === "1") console.debug("[wren-lang]", ...args);
 }
+
+const EMPTY_NAMES: ReadonlySet<string> = new Set();
 
 /** The unit id of a class's generated declaration. */
 export function declarationUnit(className: string): string {
@@ -115,6 +119,12 @@ export interface WrenLanguageService {
   /** Every occurrence, in the same unit, of the symbol at a position:
    *  document highlight. Empty when the caret is on no symbol. */
   documentHighlights(unit: string, at: Position): readonly DocumentHighlight[];
+  /** One unit's problems (./diagnostics.ts), in source order. Only that
+   *  unit's index is brought up to date: cheap enough per keystroke. */
+  diagnostics(unit: string): readonly LangDiagnostic[];
+  /** Every unit's problems, by unit id in the provider's order — for a
+   *  Problems list; ask it on save or when typing pauses. */
+  problems(): ReadonlyMap<string, readonly LangDiagnostic[]>;
 }
 
 export interface LanguageServiceOptions {
@@ -301,7 +311,9 @@ function chainStart(tokens: readonly Token[], idx: number): number {
         before &&
         (before.text === ")" ||
           before.text === "]" ||
-          (before.kind === "ident" && !NOT_CALLS.has(before.text)));
+          (before.kind === "ident" && !NOT_CALLS.has(before.text)) ||
+          // A string's subscript: `"abc"[0].bytes`.
+          (before.kind === "string" && t.text === "]"));
       if (continues) {
         k = o - 1;
         continue;
@@ -355,6 +367,12 @@ function arityOf(m: LangMember): number {
   return m.params?.length ?? parameterSpans(m.display, 0).length;
 }
 
+/** The same, or null for a variadic member (the core collapses
+ *  `call()`…`call(_,…16)` into one `call(...)`). */
+function fixedArity(m: LangMember): number | null {
+  return m.display.includes("...") ? null : arityOf(m);
+}
+
 export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLanguageService {
   const { provider } = opts;
   // Every type a completion row has named, by key: a `List<Control>` row is
@@ -381,6 +399,11 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     inferred: Map<string, TypeRef | undefined>;
   }
   let memo: QueryMemo | null = null;
+  /** Diagnostics ask for types that cannot change under the code
+   *  (./diagnostics.ts): no class from a list's first item or from what is
+   *  added to it, none for a variable or field assigned more than once, and
+   *  none for an expression the chain walk does not wholly read. */
+  let strict = false;
   function inQuery<T>(fn: () => T): T {
     if (memo) return fn();
     memo = { members: new Map(), globals: new Map(), handlers: new Map(), inferred: new Map() };
@@ -439,10 +462,11 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     memo?.handlers.set(unit, out);
     return out;
   }
-  /** A class's own members plus what the provider adds to it. */
+  /** A class's own members plus what the provider adds to it — first: they
+   *  are the run class's, so they win over the source's namesakes. */
   function ownMembers(cls: LangClass): readonly LangMember[] {
     const extra = cls.origin === "user" ? (provider.classMembers?.(cls.name) ?? []) : [];
-    return extra.length ? [...cls.members, ...extra] : cls.members;
+    return extra.length ? [...extra, ...cls.members] : cls.members;
   }
   /** `cls` and its superclasses, nearest first. A class object (`static`)
    *  also answers Class's and Object's instance members. */
@@ -558,7 +582,8 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       k = from + 1;
     } else if (first.text === "[") {
       k = skip(from);
-      const element = inferTokens(ctx, from + 1, itemEnd(from + 1, k - 1));
+      // A list's first item says nothing certain about the others.
+      const element = strict ? undefined : inferTokens(ctx, from + 1, itemEnd(from + 1, k - 1));
       base = { className: "List", ...(element ? { element } : {}) };
     } else if (first.text === "{") {
       k = skip(from);
@@ -574,7 +599,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
         }
       }
       const element =
-        colon < 0 ? undefined : inferTokens(ctx, colon + 1, itemEnd(colon + 1, k - 1));
+        colon < 0 || strict ? undefined : inferTokens(ctx, colon + 1, itemEnd(colon + 1, k - 1));
       base = { className: "Map", ...(element ? { element } : {}) };
     } else if (first.text === "(") {
       k = skip(from);
@@ -602,6 +627,8 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     }
     // A comparison makes it something else.
     if (k < to && COMPARISON.has(t[k]!.text)) return undefined;
+    // So may any operator; a strict answer must read the whole expression.
+    if (strict && k < to) return undefined;
     if (base) return walkType(base, parts, ctx.inferring);
     const at = contextAt(ctx.unit, first.start, ctx.inferring);
     return resolveChain(at, parts)?.type;
@@ -672,7 +699,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     from: number,
     to: number,
   ): TypeRef | undefined {
-    if (type?.className !== "List" || type.element || type.static) return type;
+    if (type?.className !== "List" || type.element || type.static || strict) return type;
     const t = ctx.scopes.tokens;
     for (let k = 0; k < t.length; k++) {
       const x = t[k]!;
@@ -685,6 +712,16 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       if (element) return { ...type, element };
     }
     return type;
+  }
+  /** Whether `name` is assigned in [from, to) anywhere but at `declared`. */
+  function reassigned(ctx: Context, name: string, from: number, to: number, declared: number) {
+    const t = ctx.scopes.tokens;
+    for (let k = tokenIndexFrom(t, from); k < t.length && t[k]!.start < to; k++) {
+      const x = t[k]!;
+      if (x.text !== name || x.start === declared || t[k - 1]?.text === ".") continue;
+      if (t[k + 1]?.text === "=") return true;
+    }
+    return false;
   }
   /** A local's class: a loop variable's is its sequence's element, a block
    *  parameter's what the callee passes it, a handler parameter's what the
@@ -699,6 +736,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       const [a, b] = l.iterates;
       return inferOnce(ctx, id, () => inferTokens(ctx, a, b)?.element);
     }
+    if (strict && reassigned(ctx, l.name, l.from, l.to, l.at.start)) return undefined;
     return inferOnce(ctx, id, () =>
       listFromAdds(
         ctx,
@@ -715,6 +753,8 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     cls: OutlineClass,
     f: { readonly name: string; readonly at: Token; readonly init?: readonly [number, number] },
   ): TypeRef | undefined {
+    if (strict && reassigned(ctx, f.name, cls.open, cls.close ?? cls.end, f.at.start))
+      return undefined;
     return inferOnce(ctx, `${ctx.unit.id}:${f.at.start}`, () =>
       listFromAdds(
         ctx,
@@ -1488,7 +1528,119 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       : null;
   }
 
+  // ── Diagnostics (./diagnostics.ts) ───────────────────────────────────────
+  /** A class whose every ancestor the service knows. */
+  function lineageKnown(className: string): boolean {
+    const seen = new Set<string>();
+    let name: string | null = className;
+    while (name && !seen.has(name)) {
+      seen.add(name);
+      const cls = classNamed(name);
+      if (!cls) return false;
+      name = cls.superclass;
+    }
+    return classNamed("Object") !== null;
+  }
+  /** Names each class's descendants declare (for one strict query): a
+   *  value typed as a Control may be a Button, and `this` in a base class
+   *  may be a subclass that has what the base lacks. */
+  let below: Map<string, Set<string>> | null = null;
+  /** Every member by side, per strict query (null: an unknown ancestor). */
+  const everyMember = new Map<string, readonly { owner: LangClass; member: LangMember }[] | null>();
+  function definedBelow(className: string): ReadonlySet<string> {
+    if (!below) {
+      const found = new Map<string, Set<string>>();
+      const all = new Map<string, LangClass>(opts.library()?.classes ?? []);
+      for (const [n, c] of providerClasses()) all.set(n, c);
+      for (const [n, c] of userClasses()) all.set(n, c);
+      for (const cls of all.values()) {
+        const names = ownMembers(cls).map((m) => m.name.replace(/=$/, ""));
+        for (const ancestor of lineage(cls.name).slice(1)) {
+          let set = found.get(ancestor.name);
+          if (!set) found.set(ancestor.name, (set = new Set()));
+          for (const n of names) set.add(n);
+        }
+      }
+      below = found;
+    }
+    return below.get(className) ?? EMPTY_NAMES;
+  }
+  const diagnosticsHost = {
+    provider,
+    definedBelow,
+    unitNamed,
+    analyze,
+    occurrences: (unit: string) => index.occurrencesIn(unit),
+    strict<T>(fn: () => T): T {
+      return inQuery(() => {
+        strict = true;
+        below = null;
+        everyMember.clear();
+        try {
+          return fn();
+        } finally {
+          strict = false;
+          below = null;
+          everyMember.clear();
+        }
+      });
+    },
+    valueBefore(unit: SourceUnit, end: number): TypeRef | undefined {
+      const t = analyze(unit.source).tokens;
+      if (end < 0 || end >= t.length) return undefined;
+      const start = chainStart(t, end);
+      if (start > end) return undefined;
+      return inferTokens(contextAt(unit, t[start]!.start), start, end + 1);
+    },
+    receiverAt: (unit: SourceUnit, offset: number) => receiverType(contextAt(unit, offset)),
+    resolveAt: (unit: SourceUnit, offset: number, parts: readonly string[]) =>
+      resolveChain(contextAt(unit, offset), parts),
+    membersOf(type: TypeRef) {
+      const k = key(type);
+      if (everyMember.has(k)) return everyMember.get(k)!;
+      const found = allMembersOf(type);
+      everyMember.set(k, found);
+      return found;
+    },
+    // An app's verbs take an args map (scripting/dictionary.ts), whatever
+    // names the library shows for its fields: never counted.
+    arityOf: (owner: LangClass, m: LangMember) => (owner.origin === "app" ? null : fixedArity(m)),
+  };
+  function allMembersOf(type: TypeRef): { owner: LangClass; member: LangMember }[] | null {
+    if (!lineageKnown(type.className)) return null;
+    const out: { owner: LangClass; member: LangMember }[] = [];
+    for (const cls of lineage(type.className))
+      for (const m of ownMembers(cls))
+        if ((m.isStatic || m.kind === "constructor") === Boolean(type.static))
+          out.push({ owner: cls, member: m });
+    // A class object is an instance of Class.
+    if (type.static) {
+      if (!lineageKnown("Class")) return null;
+      for (const cls of lineage("Class"))
+        for (const m of cls.members) if (!m.isStatic) out.push({ owner: cls, member: m });
+    }
+    return out;
+  }
+
+  function diagnosticsOf(unit: string): readonly LangDiagnostic[] {
+    if (declarationClass(unit) !== null) return [];
+    const started = performance.now();
+    const list = unitDiagnostics(diagnosticsHost, unit);
+    langDebug("diagnostics", {
+      unit,
+      count: list.length,
+      ms: Math.round((performance.now() - started) * 10) / 10,
+    });
+    return list;
+  }
+
   return {
+    diagnostics: diagnosticsOf,
+    problems() {
+      const out = new Map<string, readonly LangDiagnostic[]>();
+      for (const unit of provider.units()) out.set(unit.id, diagnosticsOf(unit.id));
+      return out;
+    },
     resolve: (unit, expression, at) => inQuery(() => resolve(unit, expression, at)),
     hover(unit, expression, at) {
       const doc = inQuery(() => {

@@ -1429,6 +1429,7 @@ export interface InteractionState {
   readonly codeEditorBreakpointsMoved?: boolean;
   readonly codeEditorHover?: boolean;
   readonly codeEditorDataTipLink?: boolean;
+  readonly codeEditorCompletion?: boolean;
   readonly webViewNavigation?: boolean;
   readonly webViewLoad?: boolean;
   readonly webViewMessage?: boolean;
@@ -1908,6 +1909,12 @@ export type WidgetEvent =
       readonly id: WidgetId;
       readonly line: number;
       readonly col: number;
+    }
+  /** The completion list opened or closed. */
+  | {
+      readonly type: "code-editor-completion";
+      readonly id: WidgetId;
+      readonly open: boolean;
     }
   | {
       readonly type: "web-view-navigation";

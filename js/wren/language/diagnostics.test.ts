@@ -1,0 +1,422 @@
+// Diagnostics (./diagnostics.ts) through the real language service and the
+// real library. First the gate that keeps the rules honest — every shipped
+// Wren text is clean: the Wrench samples, the Help examples that run, Buzz's
+// seed scripts. Then one broken snippet per rule, and what each rule must
+// leave alone (a receiver whose class is not certain). Wrench's own seeds
+// (controls, handlers) are js/apps/wrench/problems.test.ts.
+
+import { beforeAll, describe, expect, test } from "bun:test";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+import { APPS } from "../../app-registry.ts";
+import { SEED_SCRIPTS } from "../../apps/buzz/scripts/seed.ts";
+import { wrenchLanguageProvider } from "../../apps/wrench/language-provider.ts";
+import type { AppsRegistry } from "../../scripting/dictionary-model.ts";
+import { parseProject } from "../../wrench-runtime/project-model.ts";
+import { compileErrorSpan } from "../diagnostics.ts";
+import { closestNames, editDistance } from "./diagnostics.ts";
+import { loadWrenLibrary, type WrenLibrary } from "./library.ts";
+import { createWrenLanguageService } from "./service.ts";
+import type { LangDiagnostic, LanguageProvider } from "./types.ts";
+
+const ROOT = join(import.meta.dir, "../../..");
+let library: WrenLibrary;
+beforeAll(async () => {
+  library = await loadWrenLibrary(
+    (path) => Bun.file(join(ROOT, path)).text(),
+    APPS as AppsRegistry,
+  );
+});
+
+function script(source: string): readonly LangDiagnostic[] {
+  return createWrenLanguageService({
+    library: () => library,
+    provider: { units: () => [{ id: "s", source }] },
+  }).diagnostics("s");
+}
+const brief = (list: readonly LangDiagnostic[]) =>
+  list.map((d) => `${d.line}:${d.col}-${d.endCol} ${d.code} ${d.message}`);
+
+// ── The gate: every shipped text is clean ─────────────────────────────────
+
+function walk(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    return statSync(path).isDirectory() ? walk(path) : path.endsWith(".md") ? [path] : [];
+  });
+}
+
+/** Help's ```wren blocks, as help/wren-examples.test.ts runs them. */
+function examples(): { name: string; source: string; error: boolean }[] {
+  const out: { name: string; source: string; error: boolean }[] = [];
+  for (const file of [...walk(join(ROOT, "docs/wren")), join(ROOT, "js/apps/wrench/help.md")]) {
+    const lines = readFileSync(file, "utf8").split("\n");
+    for (let i = 0; i < lines.length; i++) {
+      const open = /^\s*```(\S*)\s*(.*)$/.exec(lines[i]!);
+      if (!open) continue;
+      const body: string[] = [];
+      let j = i + 1;
+      while (j < lines.length && !/^\s*```\s*$/.test(lines[j]!)) body.push(lines[j++]!);
+      if (open[1] === "wren")
+        out.push({
+          name: `${relative(ROOT, file)}:${i + 1}`,
+          source: body.join("\n"),
+          error: /\berror\b/.test(open[2]!),
+        });
+      i = j;
+    }
+  }
+  return out;
+}
+
+/** Examples that show a mistake on purpose, and what is reported there. */
+const MEANT: Readonly<Record<string, readonly string[]>> = {
+  "docs/wren/guide/errors.md:66": ["2:7-16 unknown-member Num has no member named badMethod."],
+  "docs/wren/core/fiber.md:184": ["2:7-16 unknown-member Num has no member named badMethod."],
+  "docs/wren/core/fiber.md:287": ["2:7-16 unknown-member Num has no member named badMethod."],
+  "docs/wren/guide/values.md:102": ["2:7-13 unused-variable unused is never used."],
+};
+
+describe("the shipped texts are clean", () => {
+  test("every Wrench sample, every unit", () => {
+    const dir = join(ROOT, "js/apps/wrench/samples");
+    const files = readdirSync(dir).filter((f) => f.endsWith(".wrench"));
+    expect(files.length).toBeGreaterThan(10);
+    const found: string[] = [];
+    let units = 0;
+    for (const file of files) {
+      const project = parseProject(readFileSync(join(dir, file), "utf8"));
+      const svc = createWrenLanguageService({
+        library: () => library,
+        provider: wrenchLanguageProvider(() => project),
+      });
+      for (const [unit, list] of svc.problems()) {
+        units++;
+        for (const d of list) found.push(`${file} ${unit} ${brief([d])[0]}`);
+      }
+    }
+    expect(units).toBeGreaterThanOrEqual(files.length);
+    expect(found).toEqual([]);
+  });
+
+  test("every Help example that runs; the ones that fail on purpose are caught", () => {
+    const all = examples();
+    expect(all.length).toBeGreaterThan(400);
+    const found: Record<string, string[]> = {};
+    for (const ex of all.filter((e) => !e.error)) {
+      const list = brief(script(ex.source));
+      if (list.length) found[ex.name] = list;
+    }
+    expect(found).toEqual(MEANT as Record<string, string[]>);
+  });
+
+  test("Help's failing examples: the ones a rule can see, it reports", () => {
+    const caught = examples()
+      .filter((e) => e.error)
+      .flatMap((e) => script(e.source).map((d) => `${e.name} ${d.code}`))
+      .sort();
+    expect(caught).toEqual([
+      "docs/wren/guide/errors.md:36 unknown-member",
+      "docs/wren/guide/method-calls.md:42 wrong-arity",
+      "docs/wren/guide/method-calls.md:61 wrong-arity",
+      "docs/wren/guide/modules.md:20 missing-import",
+      "docs/wren/guide/modules.md:54 missing-import",
+      "docs/wren/guide/variables.md:23 unused-variable",
+      "docs/wren/guide/variables.md:33 unused-variable",
+    ]);
+  });
+
+  test("Buzz's seed scripts", () => {
+    for (const [name, source] of Object.entries(SEED_SCRIPTS))
+      expect([name, brief(script(source))]).toEqual([name, []]);
+  });
+});
+
+// ── One snippet per rule ──────────────────────────────────────────────────
+
+describe("unknown member", () => {
+  test("on a class, a constructed value and a descriptor's return, with did you mean", () => {
+    const src = `class Bill {
+  construct new() {}
+  total { 0 }
+}
+var b = Bill.new()
+System.print(b.totl)
+Dialog.opnFile("Open")
+var d = Date.now()
+System.print(d.yeer)
+System.print("abc".lenght)
+`;
+    expect(brief(script(src))).toEqual([
+      "6:16-20 unknown-member Bill has no member named totl. Did you mean total?",
+      "7:8-15 unknown-member class Dialog has no member named opnFile. Did you mean openFile?",
+      "9:16-20 unknown-member Date has no member named yeer. Did you mean year?",
+      "10:20-26 unknown-member String has no member named lenght.",
+    ]);
+    expect(script(src)[0]!.suggestions).toEqual([{ text: "total" }]);
+  });
+
+  test("a class object has no instance members, and a class without a constructor no new", () => {
+    expect(brief(script("class A {\n  foo() {}\n}\nA.foo()\nA.new()\n"))).toEqual([
+      "4:3-6 unknown-member class A has no member named foo.",
+      "5:3-6 unknown-member class A has no member named new.",
+    ]);
+  });
+
+  test("never on a receiver whose class is not certain", () => {
+    const src = `class Shape {
+  construct new() {}
+  describe() { area }
+}
+class Square is Shape {
+  construct new() {}
+  area { 4 }
+}
+var x = Square.new()
+x = 3
+x.nothing
+var list = [Square.new(), 2]
+list[0].nothing
+class Box {
+  construct new() {
+    _v = Square.new()
+  }
+  swap() { _v = 1 }
+  peek() { _v.nothing }
+}
+var f = Fn.new {|a| a.nothing }
+var s = Shape.new()
+s.area
+(1 + 2).nothing
+[1, 2].map {|n| n.nothing }
+`;
+    expect(brief(script(src))).toEqual([]);
+  });
+
+  test("the iterator protocol, attributes and interpolation are not members", () => {
+    const src = `#!doc(summary = "one", since = 2)
+class A {
+  #test(skip = true)
+  construct new() {}
+}
+var r = 1..3
+var i = r.iterate(null)
+System.print(r.iteratorValue(i))
+System.print("%(A.new())")
+`;
+    expect(brief(script(src))).toEqual([]);
+  });
+});
+
+describe("wrong number of arguments", () => {
+  test("a library method, a user method, a property called, a method read", () => {
+    const src = `class Counter {
+  construct new() {}
+  add(n) { n }
+  count { 0 }
+}
+var c = Counter.new()
+c.add(1, 2)
+c.count()
+Timer.every(1000)
+var list = [1]
+list.clear
+"abc".count()
+`;
+    expect(brief(script(src))).toEqual([
+      "7:3-6 wrong-arity Counter.add takes 1 argument, not 2.",
+      "8:3-8 wrong-arity Counter.count is a property: read it without parentheses.",
+      "9:7-12 wrong-arity Timer.every takes 2 arguments, not 1.",
+      "11:6-11 wrong-arity List.clear is a method: call it with clear().",
+      "12:7-12 wrong-arity String.count is a property: read it without parentheses.",
+    ]);
+  });
+
+  test("a trailing block is an argument; variadic and app verbs are not counted", () => {
+    const src = `var f = Fn.new {|a, b, c| a }
+f.call(1, 2, 3)
+[1, 2].each {|n| System.print(n) }
+Calc.press({"key": "7"})
+`;
+    expect(brief(script(src))).toEqual([]);
+  });
+
+  test("a bare call of a member of this, and a read-only property", () => {
+    const src = `class P {
+  construct new() {}
+  x { 1 }
+  go(a) { go(1, 2) }
+}
+P.new().x = 2
+`;
+    expect(brief(script(src))).toEqual([
+      "4:11-13 wrong-arity P.go takes 1 argument, not 2.",
+      "6:9-10 wrong-arity P.x is read-only.",
+    ]);
+  });
+});
+
+describe("unknown name inside a class", () => {
+  test("a bare send nothing answers, with a local or member as did you mean", () => {
+    const src = `class Tally {
+  construct new() {}
+  total { 0 }
+  show() {
+    var count = 1
+    System.print(totl + coutn)
+  }
+}
+`;
+    expect(brief(script(src))).toEqual([
+      "5:9-14 unused-variable count is never used.",
+      "6:18-22 unknown-name Tally has no member named totl; this line fails when it runs. Did you mean total?",
+      "6:25-30 unknown-name Tally has no member named coutn; this line fails when it runs. Did you mean count?",
+    ]);
+  });
+
+  test("never a name a subclass declares, or one the member declares anywhere", () => {
+    const src = `class Base {
+  construct new() {}
+  describe() { name }
+  run() {
+    System.print(later)
+    var later = 2
+    later = 3
+  }
+}
+class Named is Base {
+  construct new() {}
+  name { "x" }
+}
+`;
+    expect(brief(script(src)).filter((d) => d.includes("unknown-name"))).toEqual([]);
+  });
+});
+
+describe("unused variables", () => {
+  test("a block's var; not a module variable, a parameter or a loop variable", () => {
+    const src = `var top = 1
+class A {
+  construct new() {}
+  go(unusedParam) {
+    var spare = 2
+    var used = 3
+    for (i in 1..2) System.print(used)
+    [1].each {|n| }
+  }
+}
+`;
+    expect(brief(script(src))).toEqual(["5:9-14 unused-variable spare is never used."]);
+  });
+});
+
+describe("imports", () => {
+  test("a module that does not exist, a name it lacks; did you mean", () => {
+    const src = `import "randon" for Random
+import "random" for Random, Shufle as S
+import "meta" for Meta
+`;
+    expect(brief(script(src))).toEqual([
+      '1:8-16 missing-import There is no module "randon". The only modules are "random" and "meta"; code in the same program needs no import. Did you mean "random"?',
+      '2:29-35 missing-import Module "random" has no Shufle; it defines Random.',
+    ]);
+  });
+});
+
+describe("a runtime-added member hides the class's own", () => {
+  test("a provider's classMembers named like a user member", () => {
+    const provider: LanguageProvider = {
+      units: () => [
+        {
+          id: "f",
+          source: `class Form1 {\n  construct new() {}\n  button1 { 1 }\n  other { button1 }\n}\n`,
+        },
+      ],
+      classMembers: (name) =>
+        name === "Form1"
+          ? [
+              {
+                name: "button1",
+                kind: "getter",
+                isStatic: false,
+                display: "button1",
+                returns: { className: "Button" },
+                definition: { kind: "provider", ref: "control:f:c1" },
+              },
+            ]
+          : [],
+    };
+    const svc = createWrenLanguageService({ library: () => library, provider });
+    expect(brief(svc.diagnostics("f"))).toEqual([
+      "3:3-10 hidden-member button1 is a Button on Form1; this member is hidden by it and never runs.",
+    ]);
+  });
+});
+
+describe("helpers", () => {
+  test("did you mean: case first, then edit distance with transpositions", () => {
+    expect(editDistance("txet", "text")).toBe(1);
+    expect(closestNames("txet", ["text", "next", "tag"])).toEqual(["text"]);
+    expect(closestNames("Text", ["text", "tex"])).toEqual(["text"]);
+    expect(closestNames("tex", ["text", "hex", "is"])).toEqual(["hex", "text"]);
+    expect(closestNames("zzzzzz", ["text"])).toEqual([]);
+  });
+
+  test("a compile error's span, from Wren's message", () => {
+    const src = "var a = 1\nvar b = a +* 2\nif (x) {\n";
+    expect(compileErrorSpan(src, 2, "Error at '*': Expected expression.")).toEqual({
+      col: 12,
+      endCol: 13,
+    });
+    expect(compileErrorSpan("var x = foo\n", 1, "Error at 'x': Oops.")).toEqual({
+      col: 5,
+      endCol: 6,
+    });
+    expect(compileErrorSpan(src, 3, "Error at end of file: Expect '}'.")).toBeNull();
+  });
+});
+
+// ── Cheap per keystroke ───────────────────────────────────────────────────
+
+describe("performance", () => {
+  test("one unit per keystroke; every unit when typing pauses", () => {
+    const body = (n: number) =>
+      Array.from(
+        { length: 240 },
+        (_, i) =>
+          `  m${i}_${n}() {\n    var x = ${i}\n    return x + m${(i + 1) % 240}_${n}() + C${(n + 1) % 20}.make().m0_${(n + 1) % 20}()\n  }`,
+      ).join("\n");
+    let units = Array.from({ length: 20 }, (_, n) => ({
+      id: `u${n}`,
+      source: `class C${n} {\n  construct new() {}\n  static make() { C${n}.new() }\n${body(n)}\n}\n`,
+    }));
+    const svc = createWrenLanguageService({
+      library: () => library,
+      provider: { units: () => units },
+    });
+    let started = performance.now();
+    expect(svc.diagnostics("u3")).toEqual([]);
+    const coldMs = performance.now() - started;
+    expect(svc.indexStats.reindexed).toBe(1);
+    // A keystroke in a method body: that unit alone is read again.
+    units = units.map((u) =>
+      u.id === "u3" ? { ...u, source: u.source.replace("x = 0", "x = 10") } : u,
+    );
+    started = performance.now();
+    expect(svc.diagnostics("u3")).toEqual([]);
+    const editMs = performance.now() - started;
+    expect(svc.indexStats.reindexed).toBe(2);
+    started = performance.now();
+    const all = svc.problems();
+    const projectMs = performance.now() - started;
+    expect([...all.values()].every((l) => l.length === 0)).toBe(true);
+    console.log(
+      `[perf] diagnostics 20×240: first unit ${coldMs.toFixed(1)} ms, after a keystroke ${editMs.toFixed(1)} ms, whole program ${projectMs.toFixed(0)} ms`,
+    );
+    // Timing is asserted only off CI (a shared runner's clock is not ours).
+    if (!process.env.CI) {
+      expect(editMs).toBeLessThan(120);
+      expect(projectMs).toBeLessThan(3000);
+    }
+  });
+});

@@ -68,13 +68,17 @@ export interface CodeEditorCompletionScope {
   readonly types?: readonly CodeEditorCompletionType[];
 }
 
-/** A marker in the gutter plus an underline on the line's text. `line` is
- *  1-BASED (Wren's convention, and every compiler's): the renderer converts
- *  it to character offsets and CLAMPS to the live document, so a diagnostic
- *  left over from a run against longer source can never address past the
- *  end. */
+/** A marker in the gutter plus a squiggle under a span of one line, its
+ *  message shown when the pointer rests on either. `line` is 1-BASED (Wren's
+ *  convention, and every compiler's); `col`/`endCol` (1-based, end exclusive)
+ *  narrow the squiggle to a span of it — absent, it underlines the line's
+ *  text. The renderer converts to character offsets and CLAMPS to the live
+ *  document, so a diagnostic left over from a run against longer source can
+ *  never address past the end. */
 export interface CodeEditorDiagnostic {
   readonly line: number;
+  readonly col?: number;
+  readonly endCol?: number;
   readonly message: string;
   readonly severity: "error" | "warning" | "info";
 }
@@ -274,6 +278,8 @@ export type CodeEditorAction =
   /** Fold every innermost foldable range, or unfold everything. */
   | { readonly type: "fold-all" }
   | { readonly type: "unfold-all" }
+  /** Close the completion list; true when one was open. */
+  | { readonly type: "close-completion" }
   | { readonly type: "open-search" }
   | { readonly type: "find-next" }
   | { readonly type: "find-previous" };

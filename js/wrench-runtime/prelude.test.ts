@@ -9,7 +9,6 @@ import {
   eventObjects,
   eventSource,
   eventTuple,
-  handlerWarnings,
   preludeSource,
   startSource,
   type BootHandler,
@@ -164,51 +163,6 @@ describe("prelude source", () => {
 });
 
 describe("per-form names (M2)", () => {
-  const TWO = [
-    ...FORMS,
-    {
-      id: "f_2",
-      name: "Log",
-      controls: [
-        { id: "c_b2", name: "button1", type: "button" },
-        { id: "c_ent", name: "entries", type: "listbox" },
-      ],
-    },
-  ];
-
-  test("the lint: an unknown name, and a member a control hides; locals are not sends", () => {
-    const code = `class Log is Form {
-  entries { "mine" }
-  button1_Click(e) {
-    var count = 0
-    for (row in entries.items) count = count + 1
-    [1, 2].each {|n, m| count = count + n }
-    status.text = "%(count)"
-    this.text = name + text + e.type
-    refresh_()
-    Fn.new {|x| x + missing }
-  }
-  refresh_() {}
-}
-`;
-    expect(handlerWarnings({ name: "Log", code, controls: TWO[1]!.controls })).toEqual([
-      {
-        line: 2,
-        message: "entries is a control on Log; this member is hidden by it and never runs.",
-      },
-      {
-        line: 7,
-        message:
-          "Log has no control, menu item or member named status; this line fails when it runs.",
-      },
-      {
-        line: 10,
-        message:
-          "Log has no control, menu item or member named missing; this line fails when it runs.",
-      },
-    ]);
-  });
-
   test("two forms each with a button1: each form's code reaches its own", async () => {
     let p = blankProject();
     let one = addControl(p.forms[0]!.doc, "button", { rect: { x: 10, y: 10 }, id: "c_1" }).doc;
@@ -337,17 +291,11 @@ System.print(list1.tag["row"])`),
     run.vm.dispose();
   });
 
-  test("an unknown control is a warning at the user's line, and fails when it runs", async () => {
+  test("an unknown control fails when its line runs", async () => {
     // Inside a method a lowercase bare name is a send to `this` (M2), so
-    // Wren compiles it; the live lint names it, the run fails at the line.
+    // Wren compiles it; the run fails at the line. The language service
+    // reports it while typing (js/wren/language/diagnostics.ts).
     const code = `class Form1 is Form {\n  button1_Click() {\n    text9.text = "a"\n  }\n}\n`;
-    expect(handlerWarnings({ name: "Form1", code, controls: CONTROLS })).toEqual([
-      {
-        line: 3,
-        message:
-          "Form1 has no control, menu item or member named text9; this line fails when it runs.",
-      },
-    ]);
     const run = await startTestRun(project(code));
     expect(await run.fire("button1", "Click")).toBe(2);
     expect(run.vm.errors().at(0)?.message).toContain("does not implement 'text9'");

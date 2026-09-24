@@ -689,41 +689,39 @@ system preferences, documents) are Coverage-track phases: each is a
 `@wren-service` tag plus JSDoc plus, where no TypeScript API exists yet, the
 system module that should have existed anyway.
 
-## 9. Open questions for Eric (2026-09-24)
+## 9. Decisions (Eric, 2026-09-24)
 
-Rule 3 forbids an escape hatch, so each of these is a real decision, not a
-default the plan quietly takes.
+These were the open questions; each is now decided.
 
-1. **Synchronous callbacks.** A worker VM cannot answer a host callback that
-   needs a return value now: `DataTable.rowClass(fn)` and `configureRow(fn)`,
-   `CardTable.canDrag`/`canDrop`, `IconGrid`'s tile builder, `Tree`'s
-   `onRename` is fine (a request) but `sortable(accept)` is not. The
-   generator errors on them. Options: (a) leave those members out (the
-   widget is still a control without them; DataTable without `rowClass` is
-   still a table), (b) change the toolkit API to a value shape where the
-   consumer matters to Wrench (`rowClasses: Map<id, class>` pushed whole —
-   a toolkit change with a TypeScript consumer first), (c) hide the widget.
-   Recommended: (a) now, (b) per widget when a sample needs it. **Decide.**
-2. **`Signal` constructor parameters become generator-owned properties**
-   (`Tabs(options, current: Signal<T>)` → `tabs.current`). It is the natural
-   reading and needs no tag; confirm it is the intended contract rather
-   than requiring a `@wren-*` tag per case.
-3. **Where designer tags live.** `@wren-control icon=… size=…` is a JSDoc
-   tag on an `sdk/gui` widget class. It is a comment, not code, and it
-   states a generic fact ("placeable; starts at 120×20"), but it is the
-   first thing in `sdk/` that mentions the designer. Alternative: the
-   runtime's `placed.ts` re-declares each widget it places (a list — which
-   rule 2 forbids). Recommended: the tag. **Confirm.**
-4. **Help prose.** Deleting `docs/wren/desktop/*.md` moves ~1 500 lines of
-   authored prose into JSDoc on the modules. The class-level JSDoc carries
-   the overview, members carry theirs, `@example` fences carry the runnable
-   examples. Confirm the deletion (the alternative keeps a second prose
-   source, which rule 2 argues against).
-5. **`@wren-type` for `unknown`.** Some system functions take `unknown`
-   (`vfs.write(path, record: object)`, `mkdir(path, { icon?: unknown })`).
-   `@wren-type` is the tagged answer; the alternative is tightening the
-   TypeScript signature (better for TypeScript callers too). Recommended:
-   tighten where cheap, tag otherwise. **Confirm.**
+1. **Synchronous callbacks → change the toolkit to value shapes.** A worker
+   VM cannot answer a host callback that needs a return value now
+   (`DataTable.rowClass`/`configureRow`, `CardTable.canDrag`/`canDrop`,
+   `IconGrid`'s tile builder, `Tree.sortable(accept)`). Each such API is
+   rewritten as data pushed whole (e.g. a per-row class field, a per-card
+   `draggable` flag), with its TypeScript consumers migrated in the same
+   PR (no back-compat). It then generates like any other member. Not
+   "leave out", not "hide".
+2. **Reactive values: properties AND a Wren `Signal` (option C).** Every
+   `Signal` constructor parameter and `bind*` pair becomes a plain
+   read/write property plus a `Change` event (`slider.value`), and Wren
+   also gets a generated `Signal` class with `Signal.computed { … }`.
+   Reading a control property inside `computed` is tracked. The toolkit's
+   `bind*` methods surface as `bindText(signal)` and the like, and a
+   binding between controls evaluates on the page with no worker round
+   trip. F16's data binding builds on this `Signal`.
+3. **Designer tags live on `sdk/gui` classes.** `@wren-control`,
+   `@wren-category` and `@wren-default` are JSDoc on the widget classes.
+   They are generic `@wren-*` facts, not Wrench-specific names.
+4. **Help prose moves into JSDoc.** `docs/wren/desktop/*.md` is deleted.
+   Class JSDoc carries the overview, members carry their own docs, and
+   `@example` fences stay executed as tests.
+5. **`unknown` → tighten the TypeScript signatures.** Replace `unknown` and
+   loose types with real types in the source, which the platform-layering
+   rule wants anyway. `@wren-type` is a last resort, and each use is
+   justified in its PR.
+
+Also: Eric is adding the deploy-key bypass for `wrench-integration` to the
+Default Rules ruleset, so G0's post-merge regenerate job runs there too.
 
 ## 10. Proof of concept (2026-09-24: the generator)
 

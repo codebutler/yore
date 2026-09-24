@@ -1,0 +1,780 @@
+# Wrench — the Coverage track
+
+**Status:** plan, revised 2026-09-24 around the bindings generator;
+awaiting Eric's review of the few open questions in § 5.2. Nothing is built
+by this document.
+**Date:** 2026-09-23, revised 2026-09-24
+**Branch of record:** `wrench-integration` at `760d768cc` — M2 + M3b
+(#1111), the code-editor/language-service work (#1106/#1107), #1108 and
+#1109 merged on 2026-09-24.
+**Companion:** the generator that this track is now built around is
+designed in [2026-09-23-wren-bindings-generation.md](./2026-09-23-wren-bindings-generation.md)
+(§ 4–§ 9, revised the same day). This file schedules; that one specifies.
+**Supersedes for scheduling:** the gap analysis
+[2026-09-23-wrench-app-coverage-gaps.md](./2026-09-23-wrench-app-coverage-gaps.md)
+(ranks, does not schedule) and the previous revision of this plan
+(`754e7535f`: ten hand-descriptor C-phases in four parallel waves).
+
+> **For agentic workers:** this is a track plan. Each G-phase gets its own
+> executable plan (`docs/superpowers/plans/<date>-wrench-<phase>.md`, written
+> with `superpowers:writing-plans`) when it is launched; phases run **one at
+> a time, in § 6's order** (Decision 5).
+
+**Principles in force** (Eric's decisions, restated so every phase is
+checked against them): no VB6 nostalgia; no invisible form controls
+(non-visual services are code APIs); **no backwards compatibility — not
+for samples, Help examples or Scribe droplets: the generated API is the
+API** (rule 1); use an existing system API before inventing one; no
+app-specific branches in shared layers, apps stay DOM-free; expensive
+compute runs in a worker; every code surface is the shared `CodeEditor`;
+the toolbar rule (`.claude/rules/gui-apps.md`); and the three rules of the
+bindings directive (bindings plan § 0): **every Wren binding is generated
+from the TypeScript source; JSDoc `@wren-*` tags resolve every ambiguity,
+never a side table; zero hand-written per-API binding code** — the only
+hand-written code is the generator and runtime infrastructure specific to
+no single API, and a case that cannot be generated is an open question for
+Eric, not an escape hatch.
+
+## 0. What changed
+
+### 0.1 Since the gap analysis (unchanged from the 2026-09-23 revision)
+
+Every gap was re-checked against `760d768cc`; the table in `754e7535f` § 0
+holds: **L1** Make App is closed (#1092); L2–L8, C1–C14, S1–S10 are open;
+P2 is closed by generated pushes (values pushed whole); P3 (engine-class
+apps) stays impossible. Baseline: **17 of 116 toolkit widgets (15 %)
+reachable from Wren**, 7 descriptor services, 21 control types, 2 apps
+feasible now (clock, reversi), 63 blocked, 23 poor fit. The three buckets
+of § 1.1 are unchanged.
+
+### 0.2 Since the 2026-09-23 revision: the generator
+
+That revision's C-phases were "hand-write a descriptor + `build` for each
+widget, a descriptor + `.host.ts` for each service". Eric's directive
+(2026-09-24) reverses the mechanism: bindings are generated from the
+TypeScript source, so **a widget becomes a control by being documented and
+tagged, and a service becomes a Wren class by being tagged**. Every phase
+below is therefore one of three kinds, named in its header:
+
+- **generator capability** — a new mapping the generator learns (slots,
+  worker-local methods, `Signal` constructor parameters);
+- **annotation pass** — JSDoc + `@wren-*` tags on existing source, plus the
+  regenerated output;
+- **runtime/platform work** — what no generator produces: the drawing
+  accumulator mechanism, made-app registration plumbing, the generic widget
+  host, layer hosting, document-window mounting, and TypeScript system APIs
+  that should exist for TypeScript apps anyway (timers, YoreNet rooms).
+
+Sizes shrank accordingly (§ 6): 13 phases / ~30 PRs became 11 phases /
+~19 PRs, and every per-widget or per-service cost after G1 is JSDoc.
+
+The generator's feasibility is measured, not assumed: the proof of concept
+(bindings plan § 10, `scripts/poc/wren-gen.poc.ts`) classifies `Slider`
+from its source, drives it through one generic host on the real worker VM
+(set, read back, a native drag firing the generated event into a Wren
+block), generates a tagged service module with its adapter, and emits all
+115 toolkit widgets in 1 995 lines that boot in 38 ms — inside the budget
+even before the per-program lazy rule.
+
+## 1. Goal and scope
+
+**Goal.** Every pc app that can sensibly be a Wrench project becomes
+buildable as one: an author with Wrench and the public Wren API — generated
+bindings only, no host code — can write a project that does what the app
+does, and Make App turns it into a Start-menu app with the same system
+integrations (file types, URL scheme, verbs, tray, documents).
+
+**"Covered" means:** every gap ID on the app's row in the gap analysis is
+closed, as checked by the automated report (§ 4.3), where a gap is closed
+when its detector passes (a widget is `@wren-control` and generated, a
+service module is `@wren-service` and generated, the made-app manifest
+carries the field). Coverage is a property of the platform, not a promise
+that anyone rewrote the app.
+
+**Acceptance test — "rebuild the real app".** For the reference apps
+(§ 4.1, one per phase) it IS the acceptance test: the phase ships a
+committed sample under `js/apps/wrench/samples/` that reproduces the named
+behaviours of the real app, runs from the IDE and via Make App, and passes
+the samples test + browser smoke. It is not a replacement: samples stay in
+New From Template (F10), and the real app keeps its place in the registry.
+
+### 1.1 The three buckets
+
+| Bucket | Count | Apps | Why |
+|---|---|---|---|
+| **Impossible in principle** | 18 | classicube, doom, dosbox, executor, flash, linux, machines, retro, scummvm, tama, tic80, tuxracer, wasm4, wine (wasm engines over worker + SAB bridges); terminal (WASI kernel + byte-duplex terminal); teapot (WebGL on a transferred canvas); cam (getUserMedia + segmenter); butler (in-browser LLM) | The app **is** a host for something a Wren VM cannot be. Their engine widgets are `@wren-hidden`. |
+| **Out of scope by design** | 5 | wrench, scribe (VM-in-VM); filer (`category: "shell"`); installer (a passive view over a host state machine); internals (reads host-only records) | Nothing forbids them; nothing recommends them. Not counted. |
+| **In scope** | 65 | everything else: 2 feasible now (clock, reversi) + 63 blocked | Each is a real gap, closed by a phase below. |
+
+### 1.2 What a made app can and cannot be after this track
+
+Can: a windowed app of any window shape (singleton, new-window-per-launch,
+one-window-per-file), a document editor with the shared drafts/recents/
+history chrome, a tray-resident background app, a URL-scheme target, an
+`App.tell` target, a wallpaper, a screensaver, a game, a YoreNet peer, a
+YoreLink host or peer, an audio/MIDI/TTS user, a disc-package consumer.
+
+Cannot, and will not: host a wasm engine, run WebGL, open a camera, run a
+worklet-class synthesizer, mount its own VFS backend, or read another app's
+internals. Those stay TypeScript apps.
+
+## 2. Phases
+
+Eleven phases, G0–G8 with G6 in four sub-phases, run **sequentially** in
+§ 6's order. Each entry has: kind · gaps · design · what the author writes ·
+files · apps · size. Sizes: **S** one PR, **M** two or three PRs, **L** four
+or more. "Apps: needs N / unlocks M" is computed by the closure script over
+the gap-analysis table in § 6's order.
+
+**The recipe every phase reuses** (bindings plan § 5): a widget becomes a
+control with `@wren-control` + JSDoc on its class and members, then
+`bun run build:wren-bindings`; a service becomes a Wren class with
+`@wren-service <Name>` on its module + JSDoc on its exports, then the same
+command. The generated output (one file per class) is committed in the
+same PR; CI's `--check` proves it current, and the post-merge workflow
+repairs merge-order drift (bindings plan § 5.9). **No phase writes a
+descriptor, a `build`, a `.host.ts` or a Wren class.** A phase that finds
+something the generator cannot express files it under § 5.2, with the
+reason, and ships without it.
+
+### G0 — the generator, and the services it proves
+
+**Kind:** generator capability (the whole core) + annotation pass +
+runtime work (one TypeScript API to author).
+
+**Gaps:** S8 (part: `Storage`, `Notify`), S9 VFS depth (the whole `vfs/index.ts`
+surface, not a hand subset), S10 clipboard, plus the retirement of every
+hand-written stdlib binding.
+
+**Design.** Bindings plan § 5.1–§ 5.4, § 5.6–§ 5.9 in full: `js/wren/gen/`,
+`scripts/build-wren-bindings.mjs` with `--check`, `--explain <Class>` and
+`--undocumented`, the `@wren-*` tag reader, the TypeScript→`t.*` map, the
+service mapper and typed adapter emitter, the committed
+`js/wren/generated/` tree (one file per class), the typecheck gate, and the
+post-merge `regenerate-wren-bindings.yml` (Option C). Tagged and documented
+in this phase: `Clipboard` (`sdk/platform/clipboard.ts`), `VFS`
+(`js/vfs/index.ts` — all of it: versions, mounts, xattrs, `readURL`,
+`openWrite` as a handle class), `Time` (`js/time.ts`), `Dialog`
+(`js/dialog.ts` + `js/file-picker.ts`), `Identity` (`js/identity.ts`),
+`Storage` (`js/app-state.ts` — today it exports one `storage` object, not
+functions; the phase gives it a function surface, `get`/`set`/`remove`/
+`keys` keyed by app id, which is what § 5.6 generates), `Notify`
+(`js/notify.ts`), `App`/`Win`
+(`js/app-registry.ts` + `js/scripting/app-dispatch.ts`), `Bus` (`js/bus.ts`),
+and `Timer`/`TimerHandle` over the **new `js/timers.ts`** (the TypeScript
+API that `timer.host.ts`'s `setInterval` glue should have been). `Date`
+and `Font` move: date parts onto `js/time.ts`; `Font` is generated from
+the print model's type in G1.
+
+**What the author writes** — a Scribe droplet after G0 (names are the
+generated ones; the old hand names are gone):
+
+```wren
+var text = VFS.read("/Home/Documents/notes.txt")
+Clipboard.write(text)
+Notify.show("Copied", "%(text.count) characters")
+Timer.after(2000) { Dialog.alert("Done") }
+```
+
+**Files.** `js/wren/gen/*` (new), `scripts/build-wren-bindings.mjs` (new),
+`js/wren/generated/**` (new, committed), `js/timers.ts` (new), JSDoc + tags
+on the ten modules above, `js/wren/stdlib.ts` (bootstrap assembly only),
+`js/wren/reference.ts` (`DESKTOP_CLASSES` derived from the generated set),
+`js/apps/help/wren-examples.test.ts` (stub host over generated
+descriptors), `js/wren/bindings/bindings.test.ts` (droplet golden set
+deleted), `scripts/typecheck.mjs`, `package.json`,
+`.github/workflows/regenerate-wren-bindings.yml` (new),
+`.claude/rules/ci-workflows.md`, `.claude/rules/wren.md` (§ Bindings
+rewritten), Scribe's droplet samples + Help's Wren pages. **Deleted:**
+`js/wren/stdlib/{vfs,clipboard,dialog,timer,date,font}.ts` + `.host.ts`,
+`stdlib/{app,bus,time}.wren`, `stdlib/services.ts`, `docs/wren/desktop/*.md`.
+
+**Apps:** needs 13 / unlocks 0 (its consumers close at G3 and G6a). **Size: L**
+(three PRs: the generator + Clipboard/Time/VFS; Dialog/Identity/Storage/
+Notify/Timer; App/Win/Bus + the deletions and the workflow).
+
+### G1 — widgets, the generic host, and Wrench regenerated
+
+**Kind:** generator capability (widget mapping, probe, designer output) +
+runtime work (the generic widget host, the `Control`/`Form` TypeScript
+sources) + annotation pass (the 21 existing control types' widgets).
+
+**Gaps:** none new — this phase replaces every hand control descriptor and
+`build` with generated output, which is what makes G2's forty widgets an
+annotation pass.
+
+**Design.** Bindings plan § 5.2, § 5.3, § 5.5: member classification by
+retained-state slot, `bind*`/`on*` mapping, the probe for designer
+defaults, `generated/designer/<Widget>.ts`, the ONE `widget-host.ts`, and
+the `Control` base generated from `js/wrench-runtime/placed.ts` with `Form`
+from `Window` + `form-runtime.ts`. `Program`, `Screen`, `Printer`/
+`PrintDocument`/`Font`, `Menu`, `Color`, `Align` become `@wren-service`
+modules. The API changes fall where the generator puts them: one `Slider`
+(`orientation`), `PictureBox` without drawing verbs (G4 adds `Canvas.draw`),
+`Shape`/`Line` as `VectorCanvas` content, list `items` as values. Every
+sample is rewritten.
+
+**What the author writes** — Bill Splitter's line-item form after G1 (the
+generated names: `text`, `value`, `checked`, `items`, events from the
+widgets' hooks):
+
+```wren
+class Main is Form {
+  Form_Load(e) { people.items = ["Ada", "Grace"]; tip.value = 18 }
+  tip_Input(e) { total.text = Money.format(_bill * (1 + e.value / 100)) }
+  add_Click(e) { people.items = people.items + [name.value]; name.value = "" }
+}
+```
+
+**Files.** `js/wren/gen/{classify,widgets,probe}.ts`, `js/wrench-runtime/
+{widget-host,placed,form-runtime}.ts` (new), `js/wrench-runtime/
+{program,screen,menu-model,print-model,color,align}.ts` (tagged),
+`prelude.ts` (glue only), `runtime.ts`, `test-run.ts`, `js/apps/wrench/
+{props,toolbox,view}.ts` (read `generated/designer/*`), JSDoc + `@wren-control`
+on ~20 widgets in `sdk/gui/widgets/`, samples (all), `help.md`. **Deleted:**
+`js/wrench-runtime/controls/*` (all), `js/wrench-runtime/model/*`,
+`control-host.ts`'s hand groups, `controls/descriptors.test.ts`.
+
+**Apps:** needs 0 / unlocks 0 (clock and reversi stay feasible; the phase is
+leverage, not coverage). **Size: L** (three PRs: classifier + probe +
+`Widget` base; the generic host + `Control`/`Form` + five simple controls;
+the rest of the 21 + samples + deletions).
+
+### G2 — chrome, data and content widgets
+
+**Kind:** annotation pass + generator capability (`@wren-slot`, containers
+and flow, `Signal` constructor parameters, generic erasure, value classes
+for `TreeNode`/`DataTableColumn`/`ConsoleEntry`).
+
+**Gaps:** C1 Toolbar/StatusBar · C2 SplitView/Sidebar · C3 Tabs/Segmented ·
+C4 Tree · C5 DataTable · C7 virtual lists/IconGrid · C8 HtmlView/WebView ·
+C9 CodeEditor · C11 media · C12 CardTable (pending § 5.2 #1) · C13 Console ·
+C14 LcdDevice/AssistantCharacter.
+
+**Design.** `@wren-control` + JSDoc on: `Toolbar` (`@wren-container flow`),
+`ToolButton`, `ToolbarSeparator`, `Spacer`, `StatusBar` (container),
+`SplitView` (`@wren-slot a`/`b`), `Sidebar`, `Tabs`/`TabbedPane` (the
+`Signal` parameter → `current`; pages are slots), `Segmented`, `SearchField`,
+`Panel`, `Notice`, `Badge`, `Tree`, `DataTable`, `VirtualList`+`ListRow`,
+`IconGrid`+`IconGridLabel`, `HtmlView`/`HtmlDocument`, `WebView` (yore://
+and same-origin), `CodeEditor` (the language service answers `language ==
+"wren"` for free), `Console`, `MediaPlayer`/`AudioPlayer`/`VideoPlayer`,
+`LcdDevice`, `AssistantCharacter`, **`DocumentTabs` and `Link`** (Decision
+6). `@wren-hidden` on the system-owned, IDE-class and engine widgets (the
+list in bindings plan § 8 G2). Members with synchronous-return callbacks
+(`rowClass`, `configureRow`, `canDrag`/`canDrop`) are left out pending
+§ 5.2 #1; the widgets still generate without them. The toolbar rule applies
+to made apps (`js/apps/toolbar-rule.test.ts` scans sample projects).
+
+**What the author writes** — Cards (contacts, § 4.1):
+
+```wren
+class Main is Form {
+  Form_Load(e) {
+    newButton.onClick { |e| addCard("New Contact") }
+    search.onSearch { |e| people.items = store.matching(search.value) }
+    split.position = 200
+    people.onChange { |e| showCard(people.value) }
+    tabs.current = "details"
+    status.text = "%(people.items.count) contacts"
+  }
+}
+```
+
+**Files.** JSDoc + tags on ~30 files under `sdk/gui/widgets/`,
+`js/wren/gen/{classify,widgets}.ts` (the four capabilities),
+`js/wrench-runtime/layout.ts` (edge docking for flow containers),
+`js/apps/toolbar-rule.test.ts`, `js/wren/generated/**` (regenerated),
+samples (`cards.wrench`, `usage.wrench` new; `address-book.wrench`
+rewritten onto SplitView + Toolbar), `help.md`.
+
+**Apps:** needs 27 / unlocks 2 (hearts, solitaire; every rail/toolbar/
+table app also needs G3's verbs and tray, or G6a's fetch). **Size: M** (two PRs: chrome + the
+generator capabilities; data + content). The generator's undocumented
+report sizes the JSDoc: roughly 120 members.
+
+### G3 — the made-app contract
+
+**Kind:** runtime/platform work + annotation pass (`Tray`, `Program`).
+
+**Gaps:** L2 URL scheme · L3 file-type ownership · L4 scripting verbs · L5
+tray/background · L8 instance windows · S7 disc packages (passthrough).
+
+**Design.** A project carries an **app manifest** — a typed literal block in
+`ProjectInfo` (`js/wrench-runtime/project-model.ts`) edited in Project
+Properties ▸ App and stamped onto the made-app record by Make App, so the
+registry offers the app's file types, scheme and verbs without loading the
+runtime:
+
+```ts
+export interface AppManifest {
+  readonly scheme?: string;
+  readonly opens?: readonly string[];
+  readonly openExts?: readonly string[];
+  readonly creates?: readonly { label: string; type: string; defaultName: string }[];
+  readonly verbs?: Record<string, VerbDecl>;
+  readonly events?: Record<string, EventDecl>;
+  readonly packages?: readonly string[];
+  readonly launch: "raise" | "new-window";
+  readonly closeToTray: boolean;
+}
+```
+
+`registerDynamicApp` gains the same optional fields the static `AppManifest`
+has — a pass-through, since every reader reads `APPS[id]`. The made-app
+module gains `openUrl` and a `scripting` thunk.
+
+**Verbs live in a dedicated `Verbs` class in a module** (Decision 3), not on
+the startup form: `App.tell("droplet:Notes", "addNote", {…})` →
+`Verbs.addNote(args)` (static methods, `args` a Map, the return value
+JSON-serialised). The verb table is typed in Project Properties ▸ Scripting
+with the dictionary's `TypeSpec` vocabulary; a declared verb with no
+`Verbs` method is a compile-checker warning. Made apps get a synthesized
+script class in every other Wren surface from `APPS`, as TypeScript apps do.
+
+**Events on made apps**: the manifest's `events` block declares the topics
+the app emits; the program raises them with `Bus.emit`; declared topics
+validate, appear in the dictionary and Help, and `isEmittableByScript`
+derives from the set.
+
+**`Program`** (a `@wren-service` module in G1) gains `onOpen`, `onUrl`,
+`onLaunch` (typed events on the runtime's program class) and `disc(id)`
+(`ensureDisc` → mount path). **`Tray`** is `@wren-service Tray` on
+`js/taskbar/tray.ts` — `add(spec)`/`update`/`remove`/`flashActivity` with
+`TrayIconSpec` as a generated value class and the click/context samples as
+events (the `onClick`/`onContext` fields of the spec become `Tray.onClick`/
+`Tray.onContext` through the callback rule) — scoped by the runtime to the
+calling VM's app id; `closeToTray` maps to `hideOnClose` on every form mount.
+
+**Instance windows (L8).** Forms become constructible (`construct: true` on
+the user's subclass through the boot class): `Detail.new()` makes a fresh
+instance, `Forms.Detail` stays the default one. A form may carry a **key**
+(`Note.instance(path)` returns the running instance with that key or
+constructs one) — `instanceKey` semantics in the runtime. `launch:
+"new-window"` constructs a new startup form per launch.
+
+**What the author writes** — Stickies (§ 4.1):
+
+```wren
+class Verbs {
+  static newNote(args) { Note.new(VFS.create("/Home/Documents/Notes", "note", args["text"])).show() }
+}
+class Main is Form {
+  Form_Load(e) {
+    Tray.add(TrayIconSpec.new({"id": "stickies", "icon": "sticky", "title": "Stickies"}))
+    Tray.onContext { |e| e.items = [Menu.item("New Note") { Verbs.newNote({}) }] }
+    Program.onOpen { |e| for (p in e.paths) Note.instance(p).show() }
+    Program.onUrl { |e| if (e.rest == "new") Verbs.newNote({}) }
+  }
+}
+class Note is Form {
+  construct new(path) { _path = path; this.key = path; body.value = VFS.read(path) }
+  body_Input(e) { VFS.write(_path, body.value) }
+}
+```
+
+**Files.** `js/app-registry.ts`, `js/scripting/{droplets,droplet-manifest}.ts`,
+`js/wrench-runtime/{made-app,project-model,runtime,prelude,program}.ts`,
+`form-runtime.ts` (`key`, `instance`), `js/taskbar/tray.ts` (tag + JSDoc),
+`js/apps/wrench/{project-properties-view,make-app-view}.ts`, `code-model.ts`
+(the `Verbs` check), `js/wren/generated/**`, samples (`stickies.wrench`
+new), `help.md`.
+
+**Apps:** needs 32 / unlocks 5 in § 6's order (calc, cards, stickies,
+tasks, tips; the browsers wait for G6a's fetch, usage for G4's canvas).
+**Size: M.**
+
+### G4 — drawing v2 and frame pacing
+
+**Kind:** runtime/platform work (the accumulator mechanism, the frame clock)
++ generator capability (`@wren-local` numeric-slot methods; a discriminated
+union → a method per member).
+
+**Gaps:** C6/P1 drawing surface + throughput.
+
+**The measured constraint** (PoC `scripts/poc/wrench-scene-bench.poc.mjs`,
+this branch): a per-frame scene cannot be built as Wren values and
+serialised by Wren — a List of Maps costs 122 ms at N=500 and 841 ms at
+N=2000, a Wren string builder 17/115 ms, and the host parse is noise
+(0.2–1 ms); one worker host call is ~0.09 ms round trip.
+
+**First task (Decision 1): measure both routes, then decide from the
+numbers.** (a) The C-shim route: a worker-local synchronous host call
+(`fn_call_local` over `host_call_sync` in `vendor/wren/wren_host.c`, pc
+source) reading **numeric slots** (`wrenGetSlotDouble` per parameter, a
+string-table index for colours), appending packed primitives to a
+`Float32Array` in the VM worker, flushed once per frame as one
+transferable. (b) Retained scene handles: the VM holds ids of host-side
+primitives and sends batched transform updates per frame. Both are
+measured in the PoC file at N=500/2000; the accumulator ships if a `Draw.*`
+call measures ≤ 5 µs (2 000 primitives ≈ 10 ms of VM time per frame at
+60 fps); if it measures above 20 µs the budget drops to ~500 primitives
+per frame and the PR says so. The route not taken is recorded with its
+number.
+
+**Design (generic mechanism).** `js/wren/` gains **worker-local methods**
+(`createVM({ localMethods })`, answered inside the worker without the
+asyncify suspend). `js/wrench-runtime/scene-builder.ts` (pure, bun-tested)
+is the accumulator; `scene-decoder.ts` on the page turns the buffer into
+`CanvasPrimitive[]` for `canvas.scene(...)`. **The vocabulary is
+generated**: `scene-builder.ts` is a `@wren-service Draw` module whose
+members are `@wren-local`; the generator derives one method per
+`CanvasPrimitive` union member with the interface's fields flattened as
+numeric/string parameters (line, rectangle, circle, ellipse, sector, text,
+path, image, pixels, group with transform/clip/opacity; fills, gradients,
+shadow, dither as value classes), so the method list, arities, docs and
+completions come from the type, and a new primitive kind in the toolkit
+reaches Wren by regeneration.
+
+**`Canvas` control** (the toolkit `Canvas`, `@wren-control` in G1) gains
+`draw { |d| … }` (runs the block with the accumulator and commits once),
+`animate` (frame events on), `pixels(bytes, x, y, w, h)` (`t.bytes` over
+`callBin`, for per-pixel effects computed rarely), pointer capture/lock
+(the widget's own members), `image(path)`. Events: `Frame(e)` (`e.dt`,
+`e.now`, `e.width`, `e.height`), the shared pointer/key events. **Frame
+pacing:** `animate = true` subscribes the control host to the page frame
+clock (the toolkit's `onWorkerFrameDue` when display-paced); each tick the
+host draws the last scene it has and cues the VM with one `Frame`; a
+`Frame` is skipped, not queued, while the previous one is still being
+handled (`yore.wrench.frameDebug`). One frame of latency by construction;
+the main thread never waits on the worker.
+
+**Not in this phase:** rasterising in a worker (`renderCanvasScene` lives in
+the DOM renderer; no measurement calls for a worker rasteriser).
+
+**What the author writes** — Asteroids (§ 4.1): unchanged from the previous
+revision's sketch (`canvas_Frame(e)` → `_world.step(e.dt)` → `canvas.draw {
+|d| d.rect(…); d.path(…); d.group(…) { … }; d.text(…) }`).
+
+**Files.** `vendor/wren/wren_host.c` (pc source; rebuilt with
+`vendor/wren/build.sh`), `js/wren/{index,types,vm-worker,worker-backend}.ts`,
+`js/wren/gen/services.ts` (`@wren-local`, union flattening),
+`js/wrench-runtime/{scene-builder,scene-decoder}.ts` (+ tests),
+`widget-host.ts` (frame clock + coalescing), `run-view.ts`,
+`sdk/gui/widgets/canvas.ts` (JSDoc), `js/wren/generated/**`, samples
+(`asteroids.wrench` new; `analog-clock.wrench` rewritten), `help.md`,
+`docs/wren-workers.md` (local methods section).
+
+**Apps:** needs 27 / unlocks 2 (pinball, usage) — 19 more of the 27 also
+need G5. **Size: M** (two PRs: the measurement + the mechanism; the `Canvas` control
++ samples).
+
+### G5 — wallpapers, screensavers, games
+
+**Kind:** runtime/platform work (registration plumbing, layer hosting).
+
+**Gaps:** L6.
+
+**Design (Decision 2).** There is **no layer project kind and no code-only
+project kind**. A **game** is an ordinary form project with a `Canvas`
+control in the normal designer; the registry's `game` category is Make App
+metadata (Project Properties ▸ App ▸ Category, stamped on the record, so
+the app lists under Start ▸ Games). A **wallpaper or screensaver** is a
+project with one form whose content is a full-desktop `Canvas` (the
+designer shows the form as usual; Make App as "Wallpaper" or
+"Screensaver" runs that canvas behind or over the desktop). The runtime
+work is the hosting: `layer-run.ts` registers a `start/stop/isActive`
+module for the wallpaper/saver kinds (the second module shape
+`registerDynamicApp` accepts, mirrored from static visual apps), mounts the
+startup form's canvas onto the desktop grid layer through
+`registerLayer` + `GridDrawState.add(...primitives)` (the scene the
+accumulator flushed, no second vocabulary), raises the same `Frame` event
+with the grid's `e.cell` and `e.obstacles` (window rects from
+`desktop-obstacles.ts`), and applies the orchestrator's rules (a saver
+ends on any input; Escape ends a game before the program sees the key; a
+wallpaper opts into pointer events with `canvas.pointer = true`). In the
+IDE, Run shows the form windowed as any form; Make App is where it becomes
+the desktop thing.
+
+**What the author writes** — Conway (wallpaper, § 4.1):
+
+```wren
+class Main is Form {
+  Form_Load(e) { canvas.animate = true }
+  canvas_Frame(e) {
+    if (_cells == null || _cells.cols != e.cols) _cells = Life.new(e.cols, e.rows)
+    _cells.mark(e.obstacles, e.cell)
+    if (e.now - _last > 110) { _cells.step(); _last = e.now }
+    canvas.draw { |d| for (c in _cells.alive) d.rect(c.x * e.cell, c.y * e.cell, e.cell, e.cell, Color.theme("accent", 0.5)) }
+  }
+}
+```
+
+**Files.** `js/wrench-runtime/{layer-run,made-app,project-model}.ts`,
+`js/scripting/droplets.ts` (`kind`/category from the stamp),
+`js/app-registry.ts` (visual-module shape), `js/apps/wrench/
+{project-properties-view,make-app-view}.ts`, samples (`conway.wrench`,
+`starfield.wrench`, `snake.wrench` new), `help.md`.
+
+**Apps:** needs 20 / unlocks 19 (all 8 wallpapers, 4 savers, 6 games, plus
+asteroids; tetris waits for G6c's audio). **Size: S–M** (one PR, two if the saver pool needs
+its own).
+
+### G6 — services II (four sub-phases, in this order)
+
+**Kind:** annotation pass, plus the TypeScript APIs that do not exist yet
+(runtime work, named per sub-phase).
+
+**G6a — identity, fetch, formats.** Gaps S1, S3, S8. `@wren-service` +
+JSDoc on `js/identity.ts` (already in G0: adds `sign`/`verify` over
+`callBin`), a new **`js/net-fetch.ts`** (`Net.fetch(url, options)` →
+`Response` value: `status`, `text`, `json`, `bytes` — **parity with
+TypeScript apps, Decision 4**: anything the browser allows; CORS and the
+page's cross-origin isolation still apply; no per-app prompt; the
+`js/wren/FUTURE.md` deferral is closed), `js/markdown.ts` (hoisted if the
+Help/Omnia renderer is not shared yet), the archive module, the image
+pixel helpers under `sdk/platform/` (wrapped as values, never a context).
+**Size: S** (one PR; JSDoc is most of it).
+
+**G6b — YoreNet.** Gap S2. The runtime work is a **typed room API that
+does not exist today**: `js/network/rooms.ts` (`joinRoom(name)` → a `Room`
+class with `send`/`on`/`peers`/`onJoin`/`onLeave`/`leave`, bytes over
+`callBin`, TURN from the central proxy, presence through
+`installPresenceProtocol`, rooms swept when the VM ends), plus
+`@wren-service` on `js/network/index.ts` (`Net.online`/`state`/`peers`),
+`js/buddies/presence.ts` (`Presence`), `js/nostr/` (`Nostr`) and
+`js/mail/api.ts` + `net.ts` (`Post`). Not exposed: raw Trystero, TURN
+config, relay URLs (read-only through `Nostr.relays`). Reference: Wire
+(§ 4.1), verified on a PR preview deploy. **Size: M** (two PRs: the room
+API with a TypeScript consumer; the tags + sample).
+
+**G6c — audio, MIDI, speech.** Gap S4. `@wren-service` on `js/audio.ts`
+(`Audio`: volume/mute, `beep`) and on **new thin TypeScript homes for the
+platform buses** (`js/audio-play.ts`: `tone`, `play(path|bytes)` → `Sound`
+handle, `stream(rate, channels)` → `PcmStream` handle, `analyser()`
+snapshots — over `sdk/platform/audio.ts`'s `createDacToneBus`/
+`createPcmPlayer`/`createPcmStream`/`readFrequencyData`), `js/midi-fluidsynth.js`
+(→ `.ts`, `Midi`: `play`, `noteOn`/`noteOff`, `program`), `js/tts/index.ts`
+(`Speech`: `say` → handle, `voices`, `voice=`, `rate=`). Handles are swept
+when the run ends (audio must stop in `onQuit`). Reference: Groove.
+**Size: S–M.**
+
+**G6d — system preferences.** Gap S6. Where a settings panel's write API is
+a closure inside its `store.ts`, hoist it to `js/settings/<name>.ts` first
+(the "shared code is hoisted" rule; a TypeScript consumer — the panel —
+in the same PR), then tag each: `System.appearance`, `.screensaver`
+(`js/screensaver-orchestrator.ts`), `.speech`, `.yorenet`, `.security`,
+`.sync`, `.packages` (`js/packages/install.ts`), `.network` (`js/vnet/`).
+Reference: Settings ▸ Screensaver. **Size: M.**
+
+**Apps (G6 together):** needs 39 / unlocks 28 — G6a 7 (archiver, atlas,
+flick, glyphs, help, omnia, viewer), G6b 7 (beacon, buzz, calendar, chirp,
+mail, spin, surf), G6c 6 (amp, chopper, egg, glider, groove, tetris), G6d 8
+(the settings panels). Files are the stdlib `generated/` tree plus the
+modules named; nothing under `js/wrench-runtime/`.
+
+### G7 — document apps and domain editors
+
+**Kind:** runtime/platform work (document-window mounting for made apps,
+share) + annotation pass (`RichTextEditor`, `Sheet`, `Slide`,
+`VectorCanvas`, `Artboard`, `js/document-window.ts`).
+
+**Gaps:** L7 document-window lifecycle · C10 domain documents · S5 YoreLink
+for a made app.
+
+**Design.** The app manifest (G3) gains a `document` block (the project-level
+twin of `DocumentCfg`); with it the startup form mounts through
+`mountToolkitInstanceWindow({ instanceKey: inode, document, … })`, so
+drafts, recents, promotion, the titlebar document menu, rename-follow and
+the close prompt are the shared chrome. **`Document` is generated** from
+`@wren-service Document` on `js/document-window.ts` (`markDocumentEdited`,
+`restoreDrafts`, `createDraft`, the history seam) plus the runtime's
+document class (`path`, `edited`, `onOpen`, `onSave`, `history`, `share`,
+`onRemoteChange`, `peers`). The domain widgets are `@wren-control` with
+their existing closed value contracts — `RichTextEditor` (`html`,
+`format(cmd)`, `FormatState`), `Sheet` (`document` in/out), `Slide`
+(player), `VectorCanvas`, `Artboard` as host — nothing beyond what the
+TypeScript apps use. Share: `document.share()` runs `joinSession` over the
+program's model (a Map diffed with `model-diff.ts`), invite via
+`buildJoinUrl({ scheme })` dispatched through `Program.onUrl`, the
+`ShareStatus` chip in the shared chrome, peers read-only until a verified
+host is present.
+
+**What the author writes** — Text (§ 4.1): unchanged from the previous
+revision's sketch (`this.document.onOpen { |e| editor.text = e.text }`,
+`onSave`, `editor.onChange { |e| this.document.markEdited() }`,
+`Speech.say(...)`, `onRemoteChange`).
+
+**Files.** `js/wrench-runtime/{made-app,runtime,project-model,document-runtime}.ts`,
+`js/document-window.ts` (tag + JSDoc), `sdk/gui/widgets/{rich-text-editor,
+sheet,slide,vector-canvas,artboard}.ts` (JSDoc + tags), `js/yorelink/
+program-share.ts` (hoisted from Text's `share.ts` if the two can be one),
+`js/apps/wrench/project-properties-view.ts` (Document page),
+`js/wren/generated/**`, samples (`text.wrench` new), `help.md`,
+`.claude/rules/document-windows.md`.
+
+**Apps:** needs 7 / unlocks 7 (brush, burst, page, sheet, slide, text,
+wire). **Size: M.**
+
+### G8 — the coverage report and the ledger (informational)
+
+**Kind:** tooling. `scripts/report-wren-binding-coverage.mjs` grows into
+`report-wrench-app-coverage.mjs` with the checked-in ledger
+`docs/wrench/app-coverage.json` (§ 4.3). **Informational only, never a
+gate (Decision 7).** Lands with G2 (the first phase that closes gaps in
+bulk) rather than as its own phase; listed here so the detectors are named.
+
+## 3. F12 / F15 / F16 placement
+
+- **F12 — libraries (`import "<path>.wrench" for …`)** — after **G4**
+  (both touch `vendor/wren/wren_host.c`; G4's `fn_call_local` lands first)
+  and after G3 (`prelude.ts` module assembly). Fork-first for any C-API gap.
+- **F15 — UserControls + Make Component** — after **G2** and **F12**: the
+  chrome controls are what a component is made of.
+- **F16 — reactive data binding + Document view** — after **G2**: the
+  `Table` value and `bind(...)` are the P2 answer over generated pushes;
+  its consumers (`DataTable`, `VirtualList`, `Tree`, `Sidebar.items`) exist
+  after G2.
+
+F12/F15/F16 keep their design text in the Wrench plan; this section only
+places them, and they slot into § 6's single sequence.
+
+## 4. Acceptance strategy
+
+### 4.1 Reference apps — one per phase
+
+| Phase | Reference app | Proves |
+|---|---|---|
+| G0 | **Scribe droplets + Help examples** (rewritten) | every generated stdlib class runs on the real VM through generated adapters; no hand descriptor remains; `SIGNATURES.md` regenerates; the post-merge workflow pushes a `chore:` commit on a deliberately stale push |
+| G1 | **Bill Splitter** (rewritten) + every existing sample | the 21 control types regenerate from their widgets with no `build`; the designer's Toolbox, Properties rows and defaults come from `generated/designer/*`; pixel parity of the running samples against the pre-G1 revision (a worktree on a second port) |
+| G2 | **Cards** + **Usage** | Toolbar/StatusBar/SplitView (persisted position)/Tabs/SearchField; `Tree`, `DataTable` with sort + persisted columns + row activate, treemap on `Canvas`; toolbar-rule test passes on the samples |
+| G3 | **Stickies** | one window per note file, `stickies:new`, `opens: ["note"]` + New ▸ Sticky Note, close-to-tray with a tray menu, `Verbs.newNote` reachable from Scribe, re-make in place |
+| G4 | **Asteroids** (windowed) | 60 fps at the measured budget (frame-clock watch shows no stall; skipped frames = 0 at rest), paths + text + groups, keys, `pixels` by a tiny mandelbrot snippet |
+| G5 | **Conway** (wallpaper) + **Starfield** (saver) + **Snake** (game) | obstacles from window rects, any-input stop, wallpaper picker + saver pool + Settings preview + Lock, Start ▸ Games — three registrations, one form-with-Canvas project shape |
+| G6a | **Glyphs** | `Net.fetch` of the icon manifest, `IconGrid` with 1 000+ tiles, `SearchField`, `Sidebar`, `Storage` recents, `Clipboard`/`Notify` |
+| G6b | **Wire** | `Net.online`, a `Room` with offers/chunks, `Presence` roster, tray; two browsers on a PR preview deploy |
+| G6c | **Groove** | step sequencer over `Audio` + a `Frame` visualiser |
+| G6d | **Settings ▸ Screensaver** | the pool, preview, lock |
+| G7 | **Text** | drafts, recents, titlebar menu, rename-follow, close prompt, `CodeEditor` body, `Speech.say`, Share… with a second browser as peer |
+
+### 4.2 Per-phase tests
+
+Every phase ships all four, in the phase PR:
+
+1. **Round trip** — `js/wren/bindings/roundtrip.test.ts` iterates every
+   generated descriptor: each prop set/get through the real VM against a
+   recording impl, each method with a sample of each param type, each
+   event fired from the host and seen by a Wren handler. Generated
+   descriptors are covered by being generated; a phase adds fixtures only
+   for value types the generator cannot sample.
+2. **Samples** — `samples.test.ts` boots the phase's sample on
+   `startTestRun` and asserts its promise.
+3. **Browser smoke** — `scripts/e2e/wrench-samples-smoke.mjs` gains one
+   scenario per sample; screenshots beside the real app go in the PR (R2
+   links).
+4. **Gates** — the four CI gates, the bindings gates (`build:wren-bindings
+   --check`, descriptor lint, the compile-budget test at 100 ms worker boot
+   / 6 000 bootstrap lines per **program**, `@example` execution), and the
+   generator's own errors (undocumented member, unplaceable member, leaked
+   native type, sync-return callback, unknown tag).
+
+Frame-paced phases (G4, G5, G6c) additionally record a
+`yoreFrameClock.dump()` from the smoke run: zero stalls with
+`longestTask ≈ gap` is the acceptance line.
+
+### 4.3 The coverage report — informational (Decision 7)
+
+`scripts/report-wren-binding-coverage.mjs` already answers "which widgets
+and services can Wren reach"; after G0 it reads the generated tree, and
+lists (a) toolkit widgets that are neither `@wren-control` nor
+`@wren-hidden`, (b) tagged modules with undocumented exports, (c) the
+per-app closure over the checked-in ledger `docs/wrench/app-coverage.json`
+(`{ app, kind, bucket, gaps }` + `{ id, phase, detector }`, reviewed like
+`SIGNATURES.md`). Detectors are mechanical: a widget is generated with
+`@wren-control`; a module is generated as service Y; `registerDynamicApp`'s
+manifest type has field Z (the TypeScript 6 checker reads it); a sample
+exercises kind K. Output per phase (needs / unlocks / open gaps) and
+overall ("N of 65 in-scope apps covered"); printed by the rebuild-catalogs
+job and on demand. **Never a gate**: a toolkit widget PR is not required to
+tag its widget, and an untagged widget is a report line, not a failure.
+
+## 5. Decisions and open questions
+
+### 5.1 Decisions (Eric, 2026-09-24)
+
+1. **Drawing v2.** Measure both the C-shim route (worker-local numeric-slot
+   host calls) and retained scene handles in G4's first task; decide from
+   the numbers (G4).
+2. **Games, wallpapers, screensavers.** Games are ordinary form projects
+   with a `Canvas` control in the normal designer; the registry game
+   category is Make App metadata. Wallpapers and screensavers are a project
+   with one form whose content is a full-desktop `Canvas`; Make App as
+   "Wallpaper" or "Screensaver" runs that canvas behind or over the desktop.
+   There is no code-only project kind and no `Layer` class (G5).
+3. **Scripting verbs** live in a dedicated `Verbs` class in a module, not on
+   the startup form (G3).
+4. **`Net.fetch` has parity with TypeScript apps**: anything the browser
+   allows (CORS and cross-origin isolation still apply), no per-app
+   permission prompt (G6a).
+5. **One phase at a time**, launched sequentially, ordered by leverage with
+   the generator first (§ 6). No parallel waves.
+6. **`DocumentTabs` and `Link` are controls** (G2).
+7. **The coverage report is informational only**, never a gate (§ 4.3).
+8. **Bindings are generated in each PR and re-checked after merge**
+   (Option C, bindings plan § 5.9): the author commits the generated
+   output (one file per class); `bun run typecheck` fails a stale or
+   erroring PR; a post-merge workflow on `main` and `wrench-integration`
+   regenerates and pushes a `chore:` commit only when needed (G0).
+
+Plus the three rules of the directive (§ Principles): no backwards
+compatibility including droplet signatures; JSDoc tags resolve every
+ambiguity; no bespoke per-API code.
+
+### 5.2 Open questions (few, all in the bindings plan § 9)
+
+1. Synchronous callbacks (`rowClass`, `canDrag`…): leave those members out
+   (recommended), change the toolkit API to a value shape per widget, or
+   hide the widget.
+2. `Signal` constructor parameters as generator-owned properties: confirm.
+3. Designer tags (`@wren-control`) living as JSDoc on `sdk/gui` widget
+   classes: confirm.
+4. Deleting `docs/wren/desktop/*.md` in favour of JSDoc + `@example`:
+   confirm.
+5. `@wren-type` versus tightening `unknown` signatures: confirm the mix.
+
+## 6. Schedule — one sequence, by leverage, generator first
+
+| # | Phase | Kind | Depends on | Size | Needs | Unlocks | Cumulative (of 65) |
+|---|---|---|---|---|---|---|---|
+| 1 | **G0** generator + stdlib services | generator + annotation + `js/timers.ts` | — | L | 13 | 0 | 2 |
+| 2 | **G1** widgets, generic host, Wrench regenerated | generator + runtime + annotation | G0 | L | — | 0 | 2 |
+| 3 | **G2** chrome, data, content widgets (+ G8 report) | annotation + 4 generator capabilities | G1 | M | 27 | 2 (hearts, solitaire) | 4 |
+| 4 | **G3** made-app contract | runtime + annotation | G1 | M | 32 | 5 (calc, cards, stickies, tasks, tips) | 9 |
+| 5 | **G4** drawing v2 + Frame | runtime + `@wren-local` | G1 | M | 27 | 2 (pinball, usage) | 11 |
+| 6 | **G5** wallpapers, savers, games | runtime | G3, G4 | S–M | 20 | 19 (every wallpaper, saver and game; asteroids, snake…) | 30 |
+| 7 | **F12** libraries | — | G3, G4 | M | — | 0 | 30 |
+| 8 | **G6a** identity, fetch, formats | annotation + `js/net-fetch.ts` | G0 | S | 13 | 7 (archiver, atlas, flick, glyphs, help, omnia, viewer) | 37 |
+| 9 | **G6b** YoreNet | `js/network/rooms.ts` + annotation | G6a | M | 10 | 7 (beacon, buzz, calendar, chirp, mail, spin, surf) | 44 |
+| 10 | **G6c** audio, MIDI, speech | annotation + thin TS homes | G0 | S–M | 8 | 6 (amp, chopper, egg, glider, groove, tetris) | 50 |
+| 11 | **G6d** system preferences | hoisted seams + annotation | G6a | M | 8 | 8 (the eight settings panels) | 58 |
+| 12 | **F16** bindings + Document view | — | G2 | M | — | 0 | 58 |
+| 13 | **F15** UserControls | — | G2, F12 | M | — | 0 | 58 |
+| 14 | **G7** documents + domain editors | runtime + annotation | G3, G2 | M | 7 | 7 (brush, burst, page, sheet, slide, text, wire) | 65 |
+
+Computed by the closure rule over the gap analysis's per-app table with
+this gap→phase map: L2/L3/L4/L5/L8/S7 → G3; L6 → G5; L7/C10/S5 → G7;
+C1–C5, C7–C9, C11–C14 → G2; C6/P1 → G4; S1/S8 → G6a; S2 → G6b;
+S3/S9/S10 → G0; S4 → G6c; S6 → G6d; P2 closed by generated pushes; P3
+never. Baseline 2 (clock, reversi) + 63 unlocked = 65. Because fetch
+(G6a) now comes after the contract and the visual kinds, the six browsers
+and glyphs land at G6a rather than at the contract step; nothing is
+counted twice.
+
+Sizes total roughly **19 PRs** across 14 steps (11 G-steps + 3 F-steps),
+against the previous revision's 30. The saving is structural: after G1 a
+widget costs its JSDoc and a tag, a service costs a tag and its JSDoc, and
+nothing costs a descriptor, a `build` or a host file. "Unlocks" counts an
+app whose **last** gap closes at that step in this order; most chrome/data
+apps land at G3 (verbs, tray) or G6a (fetch), not at G2 itself.
+
+### Where this is recorded
+
+- The gap analysis's status block points here; its per-app table becomes
+  `docs/wrench/app-coverage.json` in G2's PR.
+- The roadmap's § Modernization order entry 8 and its files table describe
+  the C-phases of the previous revision; they are updated to the G-phases
+  when G0 is launched (the file rows change with the generator).
+- The Wrench plan's decisions log has the 2026-09-24 entry (the directive,
+  the seven decisions, Option C).
+- Each phase, when launched, gets its executable plan under
+  `docs/superpowers/plans/` and a decisions entry in the Wrench plan's log.

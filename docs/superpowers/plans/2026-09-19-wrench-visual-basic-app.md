@@ -2494,3 +2494,48 @@ resizable demo.
   panels, keys, folding, Object Browser) may run beside M1, and M3b folds into
   M1 or waits for M2. F10 runs after F19 (#1084) merges and never beside M1
   or M2 (see the roadmap for that collision).
+
+### 2026-09-24 — Bindings are generated from TypeScript; the Coverage track is resequenced (Eric)
+
+- **The directive: no bespoke API wrappers — every Wren binding is
+  generated from the TypeScript source.** Three rules follow, recorded in
+  [2026-09-23-wren-bindings-generation.md](./2026-09-23-wren-bindings-generation.md)
+  § 0 and restated in the Coverage track's principles: (1) **no backwards
+  compatibility**, including Scribe droplet signatures — the
+  `bindings.test.ts` droplet golden set is deleted and samples, Help
+  examples and droplets are rewritten to the generated API; (2) **JSDoc
+  `@wren-*` tags resolve every ambiguity** (naming, readable-property
+  pairing, blocking/async, callback lifetime, enum mapping, hiding,
+  designer metadata) — never a side table or config file; the complete
+  vocabulary is that plan's § 5.4; (3) **no bespoke code** — the only
+  hand-written code is the generator and API-agnostic runtime
+  infrastructure; a case that cannot be generated is an open question for
+  Eric, with no escape hatch.
+- The 2026-09-23 bindings recommendation (hand-authored typed descriptors)
+  is reversed in spirit: the descriptor DSL stays as the generator's
+  intermediate representation, emitted into committed `js/wren/generated/`
+  modules (one file per class); every authored descriptor, `build` and
+  `.host.ts` from bindings phases 0–3 is deleted and regenerated, with no
+  compatibility layer.
+- **When bindings are generated — Option C:** in each PR the author runs
+  the generator and commits its output; a `--check` gate in `bun run
+  typecheck` fails a stale PR and any generation error; after merge a
+  workflow modelled on `rebuild-catalogs.yml` regenerates on `main` **and
+  `wrench-integration`** and pushes a `chore:` commit only if the output
+  changed (deploy-key push; the ruleset's deploy-keys bypass must cover
+  `wrench-integration`).
+- **The seven Coverage-track decisions:** (1) drawing v2 measures the
+  C-shim numeric-slot route and retained scene handles first, then decides
+  from the numbers; (2) games are ordinary form projects with a `Canvas`
+  control (the game category is Make App metadata); wallpapers and
+  screensavers are a project with one form whose content is a full-desktop
+  `Canvas`, run behind or over the desktop by Make App — no code-only
+  project kind, no `Layer` class; (3) scripting verbs live in a dedicated
+  `Verbs` class in a module; (4) `Net.fetch` has parity with TypeScript
+  apps, no per-app permission prompt; (5) one phase at a time, sequential,
+  generator first; (6) `DocumentTabs` and `Link` are controls; (7) the
+  coverage report is informational only, never a gate.
+- The Coverage track's C-phases become G0–G8 (generator, widgets + generic
+  host, chrome/data/content annotation, made-app contract, drawing v2,
+  visual kinds, services II in four sub-phases, documents, the report), 11
+  phases / ~19 PRs in one sequence; schedule in that plan's § 6.

@@ -113,3 +113,33 @@ already has; every other AST script parses one file at a time.
   cost sections statements instead of hopes.
 - Check the brief against the tree before sequencing. "After M1 lands" meant
   something different once M1 turned out not to exist.
+
+## Postscript (2026-09-24): the recommendation was reversed
+
+A day later the direction came from Eric that the bindings should be
+generated from the TypeScript source itself, with no hand-written per-API
+wrappers at all, and the plan above was revised in place. Two of its four
+reasons for rejecting build-time generation did not survive a second look
+at the tree. The fluent widget API is not write-only: every semantic setter
+writes one key of the widget's public retained state (`WidgetNode.state`),
+so a property reads back from `state.control.value` without a signal
+pairing. And the "second compiler" was already in the loop — four gates
+use the TypeScript 6 API today. What remains true is the sparse JSDoc,
+which became a backfill task with a lint rather than an argument.
+
+The descriptor DSL this post argued for survives as the generator's
+intermediate representation: still the single source the emitter,
+dispatcher, model and round-trip test read, but now written by a script
+from the source, committed one file per class, and checked stale by CI.
+A proof of concept (`scripts/poc/wren-gen.poc.ts`) classified `Slider`
+from its class, drove it through one generic host on the real worker VM,
+generated a tagged service module with its adapter, and emitted every
+toolkit widget in under two thousand lines that boot in under forty
+milliseconds. The revised design, the `@wren-*` tag vocabulary and the
+migration are in the plan's § 4–§ 10; the Coverage track was resequenced
+around it as G0–G8.
+
+The lesson to add to the list: a "cannot be derived" claim about an API is
+a claim about its storage, and storage is something you can read. The
+first draft judged the fluent surface by its signatures and never opened
+`widget-kernel.ts`.

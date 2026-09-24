@@ -102,33 +102,61 @@ describe("blankForm / parse / serialize", () => {
       "tabIndex",
       "props",
     ]);
-    expect(Object.keys(control.props)).toEqual([
-      "text",
-      "enabled",
-      "visible",
-      "toolTip",
-      "tag",
-      "group",
-      "foreColor",
-      "backColor",
-      "fontName",
-      "fontSize",
-      "fontBold",
-      "fontItalic",
-      "fontUnderline",
-      "allowDrop",
-      "cancel",
-      "default",
-      "draggable",
-    ]);
+    // A fresh control writes no props: every value is its default.
+    expect(control.props).toEqual({});
   });
 
   test("props serialize in a fixed order regardless of insertion order", () => {
     const doc = twoControls();
-    const reordered = setProp(setProp(doc, "c_a", "visible", false), "c_a", "text", "Go");
-    expect(Object.keys(JSON.parse(serializeForm(reordered)).controls[0].props).slice(0, 3)).toEqual(
-      ["text", "enabled", "visible"],
-    );
+    let reordered = setProp(setProp(doc, "c_a", "visible", false), "c_a", "text", "Go");
+    reordered = setProp(setProp(reordered, "c_a", "draggable", true), "c_a", "enabled", false);
+    expect(Object.keys(JSON.parse(serializeForm(reordered)).controls[0].props)).toEqual([
+      "text",
+      "enabled",
+      "visible",
+      "draggable",
+    ]);
+  });
+
+  test("every control type: a default is omitted and parses back equal", () => {
+    // A form not named Form1, so a Text left out as "the name" reads back as
+    // THIS form's name, not the blank form's.
+    let doc = renameForm(blankForm(), "Main");
+    doc = { ...doc, form: { ...doc.form, text: "Main" } };
+    for (const [i, kind] of CONTROL_TYPES.entries())
+      doc = addControl(doc, kind.type, { rect: { x: 10, y: 10 + i * 20 }, id: `c_${i}` }).doc;
+    // One renamed control still titled by its old name: that Text is no
+    // longer the default, so it is written.
+    doc = renameControl(doc, "c_0", "renamed");
+    const record = JSON.parse(serializeForm(doc));
+    expect(record.form).toEqual({ name: "Main", width: 480, height: 320 });
+    for (const [i, c] of (record.controls as Record<string, unknown>[]).entries()) {
+      const wanted =
+        i === 0 && "text" in doc.controls[0]!.props ? { text: doc.controls[0]!.props.text } : {};
+      expect([c.type, c.props]).toEqual([CONTROL_TYPES[i]!.type, wanted]);
+    }
+    expect(parseForm(serializeForm(doc))).toEqual(doc);
+  });
+
+  test("a changed prop is written; set back to its default it is gone", () => {
+    const doc = twoControls();
+    const changed = setFormProp(setProp(doc, "c_b", "fontSize", 20), "backColor", "#336699");
+    const record = JSON.parse(serializeForm(changed));
+    expect(record.controls[1].props).toEqual({ fontSize: 20 });
+    expect(record.form.backColor).toBe("#336699");
+    const reset = setFormProp(setProp(changed, "c_b", "fontSize", 14), "backColor", null);
+    expect(serializeForm(reset)).toBe(serializeForm(doc));
+    expect(JSON.parse(serializeForm(reset)).controls[1].props).toEqual({});
+  });
+
+  test("a form's Text left out is its name; a Text that differs is written", () => {
+    const doc = renameForm(blankForm(), "Main");
+    // blankForm's Text is "Form1": after the rename it differs from the name.
+    expect(JSON.parse(serializeForm(doc)).form.text).toBe("Form1");
+    expect(parseForm(serializeForm(doc)).form.text).toBe("Form1");
+    const titled = setFormProp(doc, "text", "Main");
+    expect(JSON.parse(serializeForm(titled)).form.text).toBeUndefined();
+    expect(parseForm(serializeForm(titled)).form.text).toBe("Main");
   });
 
   test("unknown control types are rejected with a readable error", () => {

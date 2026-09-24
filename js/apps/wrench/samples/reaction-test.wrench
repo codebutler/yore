@@ -14,14 +14,7 @@
         "width": 320,
         "height": 220,
         "resizable": false,
-        "titlebar": true,
-        "closable": true,
-        "minimizable": true,
-        "maximizable": false,
-        "backColor": null,
-        "locked": false,
-        "startPosition": "center",
-        "allowDrop": false
+        "maximizable": false
       },
       "controls": [
         {
@@ -34,23 +27,7 @@
           "height": 20,
           "tabIndex": 0,
           "props": {
-            "text": "Click Start, wait for green, then react.",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "left",
-            "allowDrop": false,
-            "draggable": false,
-            "useMnemonic": true
+            "text": "Click Start, wait for green, then react."
           }
         },
         {
@@ -64,22 +41,10 @@
           "tabIndex": 1,
           "props": {
             "text": "Click Start",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
             "foreColor": "#ffffff",
             "backColor": "#808080",
-            "fontName": "",
             "fontSize": 24,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "center",
-            "allowDrop": false,
-            "draggable": false,
-            "useMnemonic": true
+            "alignment": "center"
           }
         },
         {
@@ -92,23 +57,7 @@
           "height": 30,
           "tabIndex": 2,
           "props": {
-            "text": "&Start",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "allowDrop": false,
-            "cancel": false,
-            "default": false,
-            "draggable": false
+            "text": "&Start"
           }
         },
         {
@@ -121,23 +70,7 @@
           "height": 40,
           "tabIndex": 3,
           "props": {
-            "text": "",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "left",
-            "allowDrop": false,
-            "draggable": false,
-            "useMnemonic": true
+            "text": ""
           }
         }
       ],

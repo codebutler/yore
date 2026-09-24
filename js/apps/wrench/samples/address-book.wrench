@@ -14,14 +14,7 @@
         "width": 380,
         "height": 300,
         "resizable": false,
-        "titlebar": true,
-        "closable": true,
-        "minimizable": true,
-        "maximizable": false,
-        "backColor": null,
-        "locked": false,
-        "startPosition": "center",
-        "allowDrop": false
+        "maximizable": false
       },
       "controls": [
         {
@@ -33,24 +26,7 @@
           "width": 240,
           "height": 240,
           "tabIndex": 0,
-          "props": {
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "allowDrop": false,
-            "draggable": false,
-            "items": "",
-            "sorted": false
-          }
+          "props": {}
         },
         {
           "id": "c_add",
@@ -63,22 +39,7 @@
           "tabIndex": 1,
           "props": {
             "text": "&Add…",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "allowDrop": false,
-            "cancel": false,
-            "default": true,
-            "draggable": false
+            "default": true
           }
         },
         {
@@ -91,23 +52,7 @@
           "height": 30,
           "tabIndex": 2,
           "props": {
-            "text": "&Edit…",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "allowDrop": false,
-            "cancel": false,
-            "default": false,
-            "draggable": false
+            "text": "&Edit…"
           }
         },
         {
@@ -120,23 +65,7 @@
           "height": 30,
           "tabIndex": 3,
           "props": {
-            "text": "&Delete",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "allowDrop": false,
-            "cancel": false,
-            "default": false,
-            "draggable": false
+            "text": "&Delete"
           }
         },
         {
@@ -149,23 +78,7 @@
           "height": 30,
           "tabIndex": 4,
           "props": {
-            "text": "",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "left",
-            "allowDrop": false,
-            "draggable": false,
-            "useMnemonic": true
+            "text": ""
           }
         }
       ],
@@ -180,14 +93,8 @@
         "width": 330,
         "height": 190,
         "resizable": false,
-        "titlebar": true,
-        "closable": true,
         "minimizable": false,
-        "maximizable": false,
-        "backColor": null,
-        "locked": false,
-        "startPosition": "center",
-        "allowDrop": false
+        "maximizable": false
       },
       "controls": [
         {
@@ -200,23 +107,7 @@
           "height": 26,
           "tabIndex": 0,
           "props": {
-            "text": "&Name:",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "left",
-            "allowDrop": false,
-            "draggable": false,
-            "useMnemonic": true
+            "text": "&Name:"
           }
         },
         {
@@ -229,26 +120,7 @@
           "height": 30,
           "tabIndex": 1,
           "props": {
-            "text": "",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "left",
-            "allowDrop": false,
-            "draggable": false,
-            "locked": false,
-            "maxLength": 0,
-            "multiline": false,
-            "password": false
+            "text": ""
           }
         },
         {
@@ -261,23 +133,7 @@
           "height": 26,
           "tabIndex": 2,
           "props": {
-            "text": "&Phone:",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "left",
-            "allowDrop": false,
-            "draggable": false,
-            "useMnemonic": true
+            "text": "&Phone:"
           }
         },
         {
@@ -290,26 +146,7 @@
           "height": 30,
           "tabIndex": 3,
           "props": {
-            "text": "",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "left",
-            "allowDrop": false,
-            "draggable": false,
-            "locked": false,
-            "maxLength": 0,
-            "multiline": false,
-            "password": false
+            "text": ""
           }
         },
         {
@@ -322,23 +159,7 @@
           "height": 26,
           "tabIndex": 4,
           "props": {
-            "text": "E&mail:",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "left",
-            "allowDrop": false,
-            "draggable": false,
-            "useMnemonic": true
+            "text": "E&mail:"
           }
         },
         {
@@ -351,26 +172,7 @@
           "height": 30,
           "tabIndex": 5,
           "props": {
-            "text": "",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "left",
-            "allowDrop": false,
-            "draggable": false,
-            "locked": false,
-            "maxLength": 0,
-            "multiline": false,
-            "password": false
+            "text": ""
           }
         },
         {
@@ -384,22 +186,7 @@
           "tabIndex": 6,
           "props": {
             "text": "OK",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "allowDrop": false,
-            "cancel": false,
-            "default": true,
-            "draggable": false
+            "default": true
           }
         },
         {
@@ -413,22 +200,7 @@
           "tabIndex": 7,
           "props": {
             "text": "Cancel",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "allowDrop": false,
-            "cancel": true,
-            "default": false,
-            "draggable": false
+            "cancel": true
           }
         }
       ],

@@ -218,7 +218,9 @@ describe("file format", () => {
     const json = JSON.parse(text);
     // Flat, like the controls: an item names its submenu's owner.
     const menus = json.forms[0].menus as Record<string, unknown>[];
-    expect(Object.keys(menus[0]!)).toEqual(["id", "name", "text", "checked", "enabled", "visible"]);
+    // The switches only when they differ from a new item's.
+    expect(Object.keys(menus[0]!)).toEqual(["id", "name", "text"]);
+    expect(menus.find((m) => m.id === "m_status")?.checked).toBe(true);
     const byId = new Map(menus.map((m) => [m.id, m]));
     expect(byId.get("m_new")?.parent).toBe("m_file");
     expect(byId.get("m_sep")).toEqual({ id: "m_sep", parent: "m_file", separator: true });

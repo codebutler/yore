@@ -14,14 +14,7 @@
         "width": 300,
         "height": 380,
         "resizable": false,
-        "titlebar": true,
-        "closable": true,
-        "minimizable": true,
-        "maximizable": false,
-        "backColor": null,
-        "locked": false,
-        "startPosition": "center",
-        "allowDrop": false
+        "maximizable": false
       },
       "controls": [
         {
@@ -34,26 +27,7 @@
           "height": 240,
           "tabIndex": 0,
           "props": {
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "allowDrop": false,
-            "borderStyle": "none",
-            "currentX": 0,
-            "currentY": 0,
-            "draggable": false,
-            "drawWidth": 1,
-            "picture": "",
-            "stretch": false
+            "borderStyle": "none"
           }
         },
         {
@@ -67,10 +41,6 @@
           "tabIndex": 1,
           "parent": "c_board",
           "props": {
-            "visible": true,
-            "tag": "",
-            "group": "",
-            "borderColor": null,
             "borderWidth": 3,
             "direction": "vertical"
           }
@@ -86,10 +56,6 @@
           "tabIndex": 2,
           "parent": "c_board",
           "props": {
-            "visible": true,
-            "tag": "",
-            "group": "",
-            "borderColor": null,
             "borderWidth": 3,
             "direction": "vertical"
           }
@@ -105,12 +71,7 @@
           "tabIndex": 3,
           "parent": "c_board",
           "props": {
-            "visible": true,
-            "tag": "",
-            "group": "",
-            "borderColor": null,
-            "borderWidth": 3,
-            "direction": "horizontal"
+            "borderWidth": 3
           }
         },
         {
@@ -124,12 +85,7 @@
           "tabIndex": 4,
           "parent": "c_board",
           "props": {
-            "visible": true,
-            "tag": "",
-            "group": "",
-            "borderColor": null,
-            "borderWidth": 3,
-            "direction": "horizontal"
+            "borderWidth": 3
           }
         },
         {
@@ -144,22 +100,9 @@
           "parent": "c_board",
           "props": {
             "text": "",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
             "fontName": "display",
             "fontSize": 48,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "center",
-            "allowDrop": false,
-            "draggable": false,
-            "useMnemonic": true
+            "alignment": "center"
           }
         },
         {
@@ -174,22 +117,9 @@
           "parent": "c_board",
           "props": {
             "text": "",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
             "fontName": "display",
             "fontSize": 48,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "center",
-            "allowDrop": false,
-            "draggable": false,
-            "useMnemonic": true
+            "alignment": "center"
           }
         },
         {
@@ -204,22 +134,9 @@
           "parent": "c_board",
           "props": {
             "text": "",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
             "fontName": "display",
             "fontSize": 48,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "center",
-            "allowDrop": false,
-            "draggable": false,
-            "useMnemonic": true
+            "alignment": "center"
           }
         },
         {
@@ -234,22 +151,9 @@
           "parent": "c_board",
           "props": {
             "text": "",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
             "fontName": "display",
             "fontSize": 48,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "center",
-            "allowDrop": false,
-            "draggable": false,
-            "useMnemonic": true
+            "alignment": "center"
           }
         },
         {
@@ -264,22 +168,9 @@
           "parent": "c_board",
           "props": {
             "text": "",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
             "fontName": "display",
             "fontSize": 48,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "center",
-            "allowDrop": false,
-            "draggable": false,
-            "useMnemonic": true
+            "alignment": "center"
           }
         },
         {
@@ -294,22 +185,9 @@
           "parent": "c_board",
           "props": {
             "text": "",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
             "fontName": "display",
             "fontSize": 48,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "center",
-            "allowDrop": false,
-            "draggable": false,
-            "useMnemonic": true
+            "alignment": "center"
           }
         },
         {
@@ -324,22 +202,9 @@
           "parent": "c_board",
           "props": {
             "text": "",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
             "fontName": "display",
             "fontSize": 48,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "center",
-            "allowDrop": false,
-            "draggable": false,
-            "useMnemonic": true
+            "alignment": "center"
           }
         },
         {
@@ -354,22 +219,9 @@
           "parent": "c_board",
           "props": {
             "text": "",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
             "fontName": "display",
             "fontSize": 48,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "center",
-            "allowDrop": false,
-            "draggable": false,
-            "useMnemonic": true
+            "alignment": "center"
           }
         },
         {
@@ -384,22 +236,9 @@
           "parent": "c_board",
           "props": {
             "text": "",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
             "fontName": "display",
             "fontSize": 48,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "center",
-            "allowDrop": false,
-            "draggable": false,
-            "useMnemonic": true
+            "alignment": "center"
           }
         },
         {
@@ -412,14 +251,7 @@
           "height": 40,
           "tabIndex": 14,
           "props": {
-            "visible": true,
-            "tag": "",
-            "group": "",
-            "borderColor": null,
-            "borderStyle": "solid",
             "borderWidth": 2,
-            "fillColor": null,
-            "fillStyle": "transparent",
             "shape": "roundedRectangle"
           }
         },
@@ -434,22 +266,8 @@
           "tabIndex": 15,
           "props": {
             "text": "X to move",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
             "fontSize": 18,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "center",
-            "allowDrop": false,
-            "draggable": false,
-            "useMnemonic": true
+            "alignment": "center"
           }
         },
         {
@@ -462,23 +280,7 @@
           "height": 30,
           "tabIndex": 16,
           "props": {
-            "text": "&New Game",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "allowDrop": false,
-            "cancel": false,
-            "default": false,
-            "draggable": false
+            "text": "&New Game"
           }
         }
       ],

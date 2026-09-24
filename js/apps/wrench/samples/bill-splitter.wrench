@@ -12,16 +12,7 @@
         "name": "BillSplitter",
         "text": "Bill Splitter",
         "width": 780,
-        "height": 500,
-        "resizable": true,
-        "titlebar": true,
-        "closable": true,
-        "minimizable": true,
-        "maximizable": true,
-        "backColor": null,
-        "locked": false,
-        "startPosition": "center",
-        "allowDrop": false
+        "height": 500
       },
       "controls": [
         {
@@ -34,17 +25,8 @@
           "height": 480,
           "tabIndex": 0,
           "props": {
-            "enabled": true,
-            "visible": true,
-            "tag": "",
-            "group": "",
-            "backColor": null,
             "align": "stretch",
-            "allowDrop": false,
             "anchor": "top bottom left right",
-            "borderStyle": "none",
-            "draggable": false,
-            "justify": "start",
             "padding": 0,
             "spacing": 8
           }
@@ -60,18 +42,8 @@
           "tabIndex": 1,
           "parent": "c_main",
           "props": {
-            "enabled": true,
-            "visible": true,
-            "tag": "",
-            "group": "",
-            "backColor": null,
             "align": "center",
-            "allowDrop": false,
-            "borderStyle": "none",
-            "draggable": false,
-            "justify": "start",
-            "padding": 0,
-            "spacing": 6
+            "padding": 0
           }
         },
         {
@@ -85,23 +57,7 @@
           "tabIndex": 2,
           "parent": "c_peoplerow",
           "props": {
-            "text": "People",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "left",
-            "allowDrop": false,
-            "draggable": false,
-            "useMnemonic": true
+            "text": "People"
           }
         },
         {
@@ -116,25 +72,7 @@
           "parent": "c_peoplerow",
           "props": {
             "text": "",
-            "enabled": true,
-            "visible": true,
             "toolTip": "A name, then Enter",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "left",
-            "allowDrop": false,
-            "draggable": false,
-            "locked": false,
-            "maxLength": 0,
-            "multiline": false,
-            "password": false,
             "sizing": "fill"
           }
         },
@@ -149,23 +87,7 @@
           "tabIndex": 4,
           "parent": "c_peoplerow",
           "props": {
-            "text": "&Add Person",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "allowDrop": false,
-            "cancel": false,
-            "default": false,
-            "draggable": false
+            "text": "&Add Person"
           }
         },
         {
@@ -179,23 +101,7 @@
           "tabIndex": 5,
           "parent": "c_peoplerow",
           "props": {
-            "text": "Re&move",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "allowDrop": false,
-            "cancel": false,
-            "default": false,
-            "draggable": false
+            "text": "Re&move"
           }
         },
         {
@@ -209,19 +115,9 @@
           "tabIndex": 6,
           "parent": "c_main",
           "props": {
-            "enabled": true,
-            "visible": true,
-            "tag": "",
-            "group": "",
-            "backColor": null,
             "align": "stretch",
-            "allowDrop": false,
-            "borderStyle": "none",
-            "draggable": false,
-            "justify": "start",
             "padding": 0,
-            "sizing": "fill",
-            "spacing": 6
+            "sizing": "fill"
           }
         },
         {
@@ -235,16 +131,7 @@
           "tabIndex": 7,
           "parent": "c_lists",
           "props": {
-            "enabled": true,
-            "visible": true,
-            "tag": "",
-            "group": "",
-            "backColor": null,
             "align": "stretch",
-            "allowDrop": false,
-            "borderStyle": "none",
-            "draggable": false,
-            "justify": "start",
             "padding": 0,
             "spacing": 4
           }
@@ -260,23 +147,7 @@
           "tabIndex": 8,
           "parent": "c_left",
           "props": {
-            "text": "Who pays",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "left",
-            "allowDrop": false,
-            "draggable": false,
-            "useMnemonic": true
+            "text": "Who pays"
           }
         },
         {
@@ -290,23 +161,7 @@
           "tabIndex": 9,
           "parent": "c_left",
           "props": {
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "allowDrop": false,
-            "draggable": false,
-            "items": "",
-            "sizing": "fill",
-            "sorted": false
+            "sizing": "fill"
           }
         },
         {
@@ -320,16 +175,7 @@
           "tabIndex": 10,
           "parent": "c_lists",
           "props": {
-            "enabled": true,
-            "visible": true,
-            "tag": "",
-            "group": "",
-            "backColor": null,
             "align": "stretch",
-            "allowDrop": false,
-            "borderStyle": "none",
-            "draggable": false,
-            "justify": "start",
             "padding": 0,
             "sizing": "fill",
             "spacing": 4
@@ -346,23 +192,7 @@
           "tabIndex": 11,
           "parent": "c_right",
           "props": {
-            "text": "Items",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "left",
-            "allowDrop": false,
-            "draggable": false,
-            "useMnemonic": true
+            "text": "Items"
           }
         },
         {
@@ -376,23 +206,7 @@
           "tabIndex": 12,
           "parent": "c_right",
           "props": {
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "allowDrop": false,
-            "draggable": false,
-            "items": "",
-            "sizing": "fill",
-            "sorted": false
+            "sizing": "fill"
           }
         },
         {
@@ -406,18 +220,8 @@
           "tabIndex": 13,
           "parent": "c_main",
           "props": {
-            "enabled": true,
-            "visible": true,
-            "tag": "",
-            "group": "",
-            "backColor": null,
             "align": "center",
-            "allowDrop": false,
-            "borderStyle": "none",
-            "draggable": false,
-            "justify": "start",
-            "padding": 0,
-            "spacing": 6
+            "padding": 0
           }
         },
         {
@@ -432,25 +236,7 @@
           "parent": "c_itemrow",
           "props": {
             "text": "",
-            "enabled": true,
-            "visible": true,
             "toolTip": "What it was",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "left",
-            "allowDrop": false,
-            "draggable": false,
-            "locked": false,
-            "maxLength": 0,
-            "multiline": false,
-            "password": false,
             "sizing": "fill"
           }
         },
@@ -466,25 +252,8 @@
           "parent": "c_itemrow",
           "props": {
             "text": "",
-            "enabled": true,
-            "visible": true,
             "toolTip": "How much, like 12.50",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "right",
-            "allowDrop": false,
-            "draggable": false,
-            "locked": false,
-            "maxLength": 0,
-            "multiline": false,
-            "password": false
+            "alignment": "right"
           }
         },
         {
@@ -498,22 +267,7 @@
           "tabIndex": 16,
           "parent": "c_itemrow",
           "props": {
-            "enabled": true,
-            "visible": true,
-            "toolTip": "Who pays for it",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "allowDrop": false,
-            "draggable": false,
-            "items": "",
-            "sorted": false
+            "toolTip": "Who pays for it"
           }
         },
         {
@@ -529,24 +283,7 @@
           "props": {
             "text": "",
             "enabled": false,
-            "visible": true,
-            "toolTip": "Shares or amounts per person",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "left",
-            "allowDrop": false,
-            "draggable": false,
-            "locked": false,
-            "maxLength": 0,
-            "multiline": false,
-            "password": false
+            "toolTip": "Shares or amounts per person"
           }
         },
         {
@@ -560,23 +297,7 @@
           "tabIndex": 18,
           "parent": "c_itemrow",
           "props": {
-            "text": "Add &Item",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "allowDrop": false,
-            "cancel": false,
-            "default": false,
-            "draggable": false
+            "text": "Add &Item"
           }
         },
         {
@@ -590,23 +311,7 @@
           "tabIndex": 19,
           "parent": "c_itemrow",
           "props": {
-            "text": "Remo&ve Item",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "allowDrop": false,
-            "cancel": false,
-            "default": false,
-            "draggable": false
+            "text": "Remo&ve Item"
           }
         },
         {
@@ -620,18 +325,8 @@
           "tabIndex": 20,
           "parent": "c_main",
           "props": {
-            "enabled": true,
-            "visible": true,
-            "tag": "",
-            "group": "",
-            "backColor": null,
             "align": "center",
-            "allowDrop": false,
-            "borderStyle": "none",
-            "draggable": false,
-            "justify": "start",
-            "padding": 0,
-            "spacing": 6
+            "padding": 0
           }
         },
         {
@@ -645,23 +340,7 @@
           "tabIndex": 21,
           "parent": "c_taxrow",
           "props": {
-            "text": "Tax",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "left",
-            "allowDrop": false,
-            "draggable": false,
-            "useMnemonic": true
+            "text": "Tax"
           }
         },
         {
@@ -679,25 +358,7 @@
           },
           "props": {
             "text": "",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "right",
-            "allowDrop": false,
-            "draggable": false,
-            "locked": false,
-            "maxLength": 0,
-            "multiline": false,
-            "password": false
+            "alignment": "right"
           }
         },
         {
@@ -713,24 +374,7 @@
           "handlers": {
             "Change": "settingsChanged"
           },
-          "props": {
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "allowDrop": false,
-            "draggable": false,
-            "items": "",
-            "sorted": false
-          }
+          "props": {}
         },
         {
           "id": "c_tiplabel",
@@ -744,22 +388,7 @@
           "parent": "c_taxrow",
           "props": {
             "text": "  Tip",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "right",
-            "allowDrop": false,
-            "draggable": false,
-            "useMnemonic": true
+            "alignment": "right"
           }
         },
         {
@@ -776,22 +405,7 @@
             "Click": "settingsChanged"
           },
           "props": {
-            "text": "15%",
-            "value": false,
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "allowDrop": false,
-            "draggable": false
+            "text": "15%"
           }
         },
         {
@@ -808,22 +422,7 @@
             "Click": "settingsChanged"
           },
           "props": {
-            "text": "18%",
-            "value": false,
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "allowDrop": false,
-            "draggable": false
+            "text": "18%"
           }
         },
         {
@@ -840,22 +439,7 @@
             "Click": "settingsChanged"
           },
           "props": {
-            "text": "20%",
-            "value": false,
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "allowDrop": false,
-            "draggable": false
+            "text": "20%"
           }
         },
         {
@@ -872,22 +456,7 @@
             "Click": "settingsChanged"
           },
           "props": {
-            "text": "O&ther",
-            "value": false,
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "allowDrop": false,
-            "draggable": false
+            "text": "O&ther"
           }
         },
         {
@@ -906,24 +475,7 @@
           "props": {
             "text": "",
             "enabled": false,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "right",
-            "allowDrop": false,
-            "draggable": false,
-            "locked": false,
-            "maxLength": 0,
-            "multiline": false,
-            "password": false
+            "alignment": "right"
           }
         },
         {
@@ -941,21 +493,7 @@
           },
           "props": {
             "text": "&After tax",
-            "value": false,
-            "enabled": true,
-            "visible": true,
-            "toolTip": "Tip on the total after tax, not just the items",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "allowDrop": false,
-            "draggable": false
+            "toolTip": "Tip on the total after tax, not just the items"
           }
         },
         {
@@ -970,22 +508,7 @@
           "parent": "c_main",
           "props": {
             "text": "",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": true,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "left",
-            "allowDrop": false,
-            "draggable": false,
-            "useMnemonic": true
+            "fontBold": true
           }
         },
         {
@@ -1000,22 +523,7 @@
           "parent": "c_main",
           "props": {
             "text": "",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": "#b03030",
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "left",
-            "allowDrop": false,
-            "draggable": false,
-            "useMnemonic": true
+            "foreColor": "#b03030"
           }
         },
         {
@@ -1029,18 +537,9 @@
           "tabIndex": 33,
           "parent": "c_main",
           "props": {
-            "enabled": true,
-            "visible": true,
-            "tag": "",
-            "group": "",
-            "backColor": null,
             "align": "center",
-            "allowDrop": false,
-            "borderStyle": "none",
-            "draggable": false,
             "justify": "end",
-            "padding": 0,
-            "spacing": 6
+            "padding": 0
           }
         },
         {
@@ -1054,23 +553,7 @@
           "tabIndex": 34,
           "parent": "c_actions",
           "props": {
-            "text": "&New",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "allowDrop": false,
-            "cancel": false,
-            "default": false,
-            "draggable": false
+            "text": "&New"
           }
         },
         {
@@ -1084,23 +567,7 @@
           "tabIndex": 35,
           "parent": "c_actions",
           "props": {
-            "text": "&Open…",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "allowDrop": false,
-            "cancel": false,
-            "default": false,
-            "draggable": false
+            "text": "&Open…"
           }
         },
         {
@@ -1114,23 +581,7 @@
           "tabIndex": 36,
           "parent": "c_actions",
           "props": {
-            "text": "&Save…",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "allowDrop": false,
-            "cancel": false,
-            "default": false,
-            "draggable": false
+            "text": "&Save…"
           }
         },
         {
@@ -1144,23 +595,7 @@
           "tabIndex": 37,
           "parent": "c_actions",
           "props": {
-            "text": "&Copy Summary",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "allowDrop": false,
-            "cancel": false,
-            "default": false,
-            "draggable": false
+            "text": "&Copy Summary"
           }
         }
       ],

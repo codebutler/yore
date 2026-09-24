@@ -12,16 +12,7 @@
         "name": "Form1",
         "text": "Print Demo",
         "width": 360,
-        "height": 260,
-        "resizable": true,
-        "titlebar": true,
-        "closable": true,
-        "minimizable": true,
-        "maximizable": true,
-        "backColor": null,
-        "locked": false,
-        "startPosition": "center",
-        "allowDrop": false
+        "height": 260
       },
       "controls": [
         {
@@ -34,23 +25,7 @@
           "height": 20,
           "tabIndex": 0,
           "props": {
-            "text": "Shopping list (one item per line):",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "left",
-            "allowDrop": false,
-            "draggable": false,
-            "useMnemonic": true
+            "text": "Shopping list (one item per line):"
           }
         },
         {
@@ -64,25 +39,7 @@
           "tabIndex": 1,
           "props": {
             "text": "Milk\nEggs\nBread\nCoffee",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "left",
-            "allowDrop": false,
-            "draggable": false,
-            "locked": false,
-            "maxLength": 0,
-            "multiline": true,
-            "password": false
+            "multiline": true
           }
         },
         {
@@ -95,23 +52,7 @@
           "height": 30,
           "tabIndex": 2,
           "props": {
-            "text": "Print &Form",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "allowDrop": false,
-            "cancel": false,
-            "default": false,
-            "draggable": false
+            "text": "Print &Form"
           }
         },
         {
@@ -124,23 +65,7 @@
           "height": 30,
           "tabIndex": 3,
           "props": {
-            "text": "Print &List",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "allowDrop": false,
-            "cancel": false,
-            "default": false,
-            "draggable": false
+            "text": "Print &List"
           }
         },
         {
@@ -153,23 +78,7 @@
           "height": 20,
           "tabIndex": 4,
           "props": {
-            "text": "Print the form, or the list as a two-page document.",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "left",
-            "allowDrop": false,
-            "draggable": false,
-            "useMnemonic": true
+            "text": "Print the form, or the list as a two-page document."
           }
         }
       ],

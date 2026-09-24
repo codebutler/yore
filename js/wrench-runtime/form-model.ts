@@ -5,14 +5,18 @@
 // an `id`. `id` is stable identity (selection, retention, undo); `name` is the
 // user-facing + code-facing identifier. Array order is z-order.
 //
-//   { "form": { "name": "Form1", "text": "Form1", "width": 480, "height": 320,
-//               "resizable": true, "titlebar": true, "closable": true,
-//               "minimizable": true, "maximizable": true, "backColor": null,
-//               "locked": false, "startPosition": "center", "allowDrop": false },
+//   { "form": { "name": "Form1", "width": 480, "height": 320, … },
 //     "controls": [ { "id", "type", "name", "x", "y", "width", "height",
 //                     "tabIndex", "locked"?, "hidden"?, "parent"?, "handlers"?,
 //                     "props": { … } } ],
 //     "code": "class Form1 is Form {\n}\n" }
+//
+// The file holds only what differs from the defaults: a form's switches
+// (resizable, backColor…) and Text when it is the name, a control's props
+// that differ from its descriptor's design defaults, a menu item's switches.
+// Identity, type, name, geometry and Tab order are always written. The
+// parser fills the rest from the same defaults, and the in-memory document
+// is always FULL — only formRecord (the file, the YoreLink Y.Doc) is sparse.
 //
 // Every edit operation is `(doc, …) => doc`: the result is a new document, but
 // every control the operation did not touch is the SAME object as before, so a
@@ -944,49 +948,85 @@ function orderedProps(props: Readonly<Record<string, PropValue>>): Record<string
   return out;
 }
 
+/** The form's own properties as the file writes them: the name, the Text
+ *  when it is not the name (a form's Text starts as its name), the size,
+ *  and each switch only when it differs from a blank form's. The parser
+ *  fills what is missing from the same defaults, so an omitted value and
+ *  an explicit default read back the same. */
+export function formSpecRecord(form: FormSpec): Record<string, unknown> {
+  const blank = blankForm().form;
+  const out: Record<string, unknown> = { name: form.name };
+  if (form.text !== form.name) out.text = form.text;
+  out.width = form.width;
+  out.height = form.height;
+  for (const key of FORM_SWITCHES) if (form[key] !== blank[key]) out[key] = form[key];
+  return out;
+}
+
+/** The form's properties that have a blank-form default, in file order. */
+const FORM_SWITCHES = [
+  "resizable",
+  "titlebar",
+  "closable",
+  "minimizable",
+  "maximizable",
+  "backColor",
+  "locked",
+  "startPosition",
+  "allowDrop",
+] as const satisfies readonly (keyof FormSpec)[];
+
+/** A control's stored values that differ from what a new control of its
+ *  type and name starts with (its descriptor's design defaults), in stable
+ *  key order. A value the type does not declare is always kept. */
+export function changedProps(
+  c: Pick<ControlSpec, "type" | "name" | "props">,
+): Record<string, PropValue> {
+  const defaults = controlType(c.type).defaultProps(c.name);
+  const out: Record<string, PropValue> = {};
+  for (const [key, value] of Object.entries(orderedProps(c.props)))
+    if (!(key in defaults) || defaults[key] !== value) out[key] = value;
+  return out;
+}
+
+/** One control as the file writes it: identity, type, name, geometry and
+ *  Tab order always; design-time flags, container and shared handlers only
+ *  when set; `props` only the values that differ from the defaults. */
+export function controlRecord(c: ControlSpec): Record<string, unknown> {
+  return {
+    id: c.id,
+    type: c.type,
+    name: c.name,
+    x: c.x,
+    y: c.y,
+    width: c.width,
+    height: c.height,
+    tabIndex: c.tabIndex,
+    ...(c.locked ? { locked: true } : {}),
+    ...(c.hidden ? { hidden: true } : {}),
+    ...(c.parent ? { parent: c.parent } : {}),
+    ...(c.handlers && Object.keys(c.handlers).length
+      ? { handlers: Object.fromEntries(Object.entries(c.handlers).sort()) }
+      : {}),
+    props: changedProps(c),
+  };
+}
+
 /** The form as a plain object in stable key order (so version-history diffs
- *  are line-clean). A project file (project-model.ts) writes one per form. */
+ *  are line-clean), holding only what differs from the defaults. A project
+ *  file (project-model.ts) writes one per form. */
 export function formRecord(doc: FormDoc): Record<string, unknown> {
   return {
-    form: {
-      name: doc.form.name,
-      text: doc.form.text,
-      width: doc.form.width,
-      height: doc.form.height,
-      resizable: doc.form.resizable,
-      titlebar: doc.form.titlebar,
-      closable: doc.form.closable,
-      minimizable: doc.form.minimizable,
-      maximizable: doc.form.maximizable,
-      backColor: doc.form.backColor,
-      locked: doc.form.locked,
-      startPosition: doc.form.startPosition,
-      allowDrop: doc.form.allowDrop,
-    },
-    controls: doc.controls.map((c) => ({
-      id: c.id,
-      type: c.type,
-      name: c.name,
-      x: c.x,
-      y: c.y,
-      width: c.width,
-      height: c.height,
-      tabIndex: c.tabIndex,
-      // Written only when set, so a project that never used them is unchanged.
-      ...(c.locked ? { locked: true } : {}),
-      ...(c.hidden ? { hidden: true } : {}),
-      ...(c.parent ? { parent: c.parent } : {}),
-      ...(c.handlers && Object.keys(c.handlers).length
-        ? { handlers: Object.fromEntries(Object.entries(c.handlers).sort()) }
-        : {}),
-      props: orderedProps(c.props),
-    })),
+    form: formSpecRecord(doc.form),
+    controls: doc.controls.map(controlRecord),
     menus: doc.menus.map(menuRecord),
     code: doc.code,
   };
 }
 
-/** One menu item in stable key order; optional fields only when set. */
+/** One menu item in stable key order; the switches only when they differ
+ *  from a new item's (unchecked, enabled, visible), optional fields only
+ *  when set. */
 export function menuRecord(m: MenuItemSpec): Record<string, unknown> {
   const parent = m.parent ? { parent: m.parent } : {};
   if (m.separator) return { id: m.id, ...parent, separator: true };
@@ -995,9 +1035,9 @@ export function menuRecord(m: MenuItemSpec): Record<string, unknown> {
     ...parent,
     name: m.name,
     text: m.text,
-    checked: m.checked,
-    enabled: m.enabled,
-    visible: m.visible,
+    ...(m.checked ? { checked: true } : {}),
+    ...(m.enabled ? {} : { enabled: false }),
+    ...(m.visible ? {} : { visible: false }),
     ...(m.shortcut ? { shortcut: m.shortcut } : {}),
     ...(m.handler ? { handler: m.handler } : {}),
     ...(m.tag ? { tag: m.tag } : {}),
@@ -1157,9 +1197,11 @@ export function menuParents(menus: readonly MenuItemSpec[]): Map<string, string 
 export function parseFormRecord(raw: Record<string, unknown>, at = ""): FormDoc {
   if (!isRecord(raw.form)) throw new FormParseError(`${at}form must be an object.`);
   const blank = blankForm().form;
+  const name = str(raw.form.name ?? blank.name, "form.name");
   const form: FormSpec = {
-    name: str(raw.form.name ?? blank.name, "form.name"),
-    text: str(raw.form.text ?? blank.text, "form.text"),
+    name,
+    // A form's Text starts as its name, so a file leaves it out while it is.
+    text: str(raw.form.text ?? name, "form.text"),
     width: Math.max(FORM_MIN.width, num(raw.form.width ?? blank.width, "form.width")),
     height: Math.max(FORM_MIN.height, num(raw.form.height ?? blank.height, "form.height")),
     resizable: raw.form.resizable !== false,

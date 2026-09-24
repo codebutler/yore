@@ -1,0 +1,23 @@
+js/linux/linux-store.ts
+  s_dab5ef3fb4091c::t_4ab7ea6b31576b 142-143
+js/vfs/internal/disk-journal-store.ts
+  s_dab5ef3fb4091c::t_0f999fbec895f3 1-119
+js/vfs/index.ts
+  s_dab5ef3fb4091c::t_4ab7ea6b31576b 68-75
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "d9c9c24ca927749be1e5353f090150c3a2df3809",
+  "prompts": {},
+  "sessions": {
+    "s_dab5ef3fb4091c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2b9e0eb4-1dfb-49ec-b967-cfc016f35659",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

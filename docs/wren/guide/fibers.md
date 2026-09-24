@@ -19,6 +19,9 @@ Desktop calls that wait for something, such as `Dialog.prompt` or
 result. You write them as ordinary calls, top to bottom, with no callbacks:
 
 ```wren
+import "dialog" for Dialog
+import "time" for Time
+
 var name = Dialog.prompt("Your name?")
 Time.sleep(500)
 System.print("Hello, %(name)") //> Hello, Ada

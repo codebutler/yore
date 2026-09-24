@@ -99,13 +99,18 @@ describe("compile-only checks in the real vendored wasm", () => {
   });
   test("full Scribe stdlib compiles as context without host services", async () => {
     const checks = checker(await loadStdlibSource());
-    expect(await checks.checkWren('System.print(App.list())\nDialog.alert("do not show")')).toEqual(
-      [],
-    );
+    expect(
+      await checks.checkWren(
+        'import "scripting/apps" for App\nimport "dialog" for Dialog\nSystem.print(App.list())\nDialog.alert("do not show")',
+      ),
+    ).toEqual([]);
     expect(await checks.checkWren("\nvar answer =")).toEqual([
       { line: 2, message: "Error at end of file: Expected expression." },
     ]);
-    expect((await checks.checkWren("class App {}"))[0]?.message).toContain("already defined");
+    // The bootstrap's own classes are taken; a generated class is not in
+    // scope until imported, so its name is free.
+    expect((await checks.checkWren("class JSON {}"))[0]?.message).toContain("already defined");
+    expect(await checks.checkWren("class App {}")).toEqual([]);
   });
   test("fresh module state between checks, even after a compile failure", async () => {
     const checks = checker();

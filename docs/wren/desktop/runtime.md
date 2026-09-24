@@ -1,12 +1,12 @@
 # Runtime
 
 `Runtime` describes the Wren environment a script is running in: which
-system it is, which versions, and which parts of the Desktop Library are
-loaded. It is plain Wren and never pauses the script. It works everywhere the
+system it is, which versions, and which modules of the Desktop Library a
+program may import. It is plain Wren and never pauses the script. It works everywhere the
 Desktop Library is loaded: Scribe, droplets, and Wrench programs.
 
 ```wren
-System.print("%(Runtime.NAME) %(Runtime.VERSION), Wren %(Runtime.WREN_VERSION)") //> pc 0.1.0, Wren 0.4.0
+System.print("%(Runtime.NAME) %(Runtime.VERSION), Wren %(Runtime.WREN_VERSION)") //> pc 0.2.0, Wren 0.4.0
 ```
 
 A script shared with another Wren system can check `Runtime.NAME` before
@@ -34,40 +34,40 @@ System.print(Runtime.WREN_VERSION) //> 0.4.0
 The version of the Desktop Library, as a [String](help://wren:core:String).
 
 ```wren
-System.print(Runtime.VERSION) //> 0.1.0
+System.print(Runtime.VERSION) //> 0.2.0
 ```
 
-### Runtime.capabilities
+### Runtime.modules
 
-A [List](help://wren:core:List) of short names for the parts of the Desktop
-Library that are loaded, each the class's name in lower case: `json`,
-`ensure` (with [Error](help://wren:desktop:Error) and
-[ArgumentError](help://wren:desktop:ArgumentError)), `vfs`, `dialog`,
-`clipboard`, `time`, `app`, `win`, `bus` and `folderaction`.
+A [List](help://wren:core:List) of the modules a program may import, sorted:
+every module generated from the desktop's TypeScript (named after its
+source file's path, like `"vfs"` or `"scripting/apps"`), the hand-written
+`"wren/stdlib/folder-action"`, and `"apps"` (the scriptable apps' classes).
+`JSON`, `Ensure`, `Error`, `ArgumentError` and `Runtime` itself need no
+import.
 
 ```wren
-System.print(Runtime.capabilities) //> [json, ensure, vfs, dialog, clipboard, time, app, win, bus, folderaction]
-System.print(Runtime.hasCapability("folderaction")) //> true
+System.print(Runtime.modules.contains("vfs")) //> true
 ```
 
-### Runtime.hasCapability(c)
+### Runtime.hasModule(name)
 
-Returns `true` if the [String](help://wren:core:String) `c` is in
-`Runtime.capabilities`.
+Returns `true` if the [String](help://wren:core:String) `name` is in
+`Runtime.modules`: `import name for …` will find it.
 
 ```wren
-System.print(Runtime.hasCapability("vfs")) //> true
-System.print(Runtime.hasCapability("sockets")) //> false
+System.print(Runtime.hasModule("dialog")) //> true
+System.print(Runtime.hasModule("sockets")) //> false
 ```
 
 ### Runtime.details
 
 A [Map](help://wren:core:Map) with all of the above in one place: `name`,
-`wrenVersion`, `version` and `capabilities`. Handy for logging, or for
+`wrenVersion`, `version` and `modules`. Handy for logging, or for
 [JSON.stringify](help://wren:desktop:JSON).
 
 ```wren
 var d = Runtime.details
 System.print(d["name"]) //> pc
-System.print(d["capabilities"].contains("json")) //> true
+System.print(d["modules"].contains("time")) //> true
 ```

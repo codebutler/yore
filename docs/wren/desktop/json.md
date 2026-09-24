@@ -7,9 +7,11 @@ works the same in Scribe, droplets, and Wrench programs, and never pauses the
 script.
 
 ```wren
+import "vfs" for VFS
+
 var settings = {"theme": "dark", "size": 14}
-VFS.write("/Home/Documents/settings.json", JSON.stringify(settings))
-var loaded = JSON.parse(VFS.read("/Home/Documents/settings.json"))
+VFS.writeText("/Home/Documents/settings.json", JSON.stringify(settings))
+var loaded = JSON.parse(VFS.readText("/Home/Documents/settings.json"))
 System.print(loaded["size"] + 1) //> 15
 ```
 

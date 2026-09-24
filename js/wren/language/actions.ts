@@ -622,7 +622,10 @@ export function codeActionsAt(host: ActionsHost, unitId: string, range: Range): 
   ];
   const extract = extractMethod(unit, scopes, range);
   if (extract) refactors.push(extract);
-  return [...fixes, ...refactors];
+  // One action per title: the same import is the fix of every use on the
+  // range's lines, and the refactoring at the caret besides.
+  const seen = new Set<string>();
+  return [...fixes, ...refactors].filter((a) => !seen.has(a.title) && !!seen.add(a.title));
 }
 
 /** The lines of a unit that have a quick fix (the lightbulbs). */

@@ -675,6 +675,35 @@ export const DESKTOP_CLASSES: readonly DesktopClass[] = [
   { name: "Runtime", file: "runtime.wren", module: null },
 ];
 
+/** Every generated class's markdown (its overview, each member's prose and
+ *  `@example` fences), by `<module> <Class>[.member]`: where Help's
+ *  examples for generated classes live (they are JSDoc on the TypeScript). */
+export function generatedDocs(): { readonly name: string; readonly markdown: string }[] {
+  const out: { name: string; markdown: string }[] = [];
+  const members = (prefix: string, list: Readonly<Record<string, { readonly docs?: string }>>) => {
+    for (const [name, m] of Object.entries(list))
+      if (m.docs) out.push({ name: `${prefix}.${name}`, markdown: m.docs });
+  };
+  for (const mod of GENERATED_MODULES)
+    for (const d of mod.descriptors) {
+      if (d.kind === "topic") continue;
+      const prefix = `${mod.path} ${d.name}`;
+      if (d.docs) out.push({ name: prefix, markdown: d.docs });
+      if (d.kind === "service") {
+        members(prefix, d.methods);
+        members(prefix, d.props);
+      } else {
+        members(prefix, d.methods);
+        members(prefix, d.props);
+        for (const [name, entry] of Object.entries(d.constructors))
+          for (const c of Array.isArray(entry) ? entry : [entry])
+            if (c.docs) out.push({ name: `${prefix}.${name}`, markdown: c.docs });
+        if (d.kind === "value") members(prefix, d.statics);
+      }
+    }
+  return out;
+}
+
 /** A generated class's page content, from its descriptor: the class's
  *  JSDoc as the intro, each member's (description, then prose and
  *  `@example` fences) keyed by signature — the shape `parseClassDoc` gives

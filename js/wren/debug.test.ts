@@ -187,10 +187,10 @@ describe("stepping", () => {
 
   test("stdlib frames are marked as library and stepping passes through them", async () => {
     const source = `var seen = null
-var id = BusDispatch_.register(Fn.new {|event|
+var id = Callbacks_.add(Fn.new {|event|
   seen = event["a"]
-})
-BusDispatch_.fire(id, "{\\"a\\": 7}")
+}, null)
+Callbacks_.fire(id, "[{\\"a\\": 7}]")
 System.print(seen)
 `;
     const s = await debugSession(source, [5], { stdlib: true });
@@ -211,7 +211,7 @@ System.print(seen)
       });
       expect(frames.at(-1)).toEqual({ module: "main", library: false, function: "(script)" });
       expect(inside.frames.at(-1)!.line).toBe(5);
-      // Between them: the stdlib's BusDispatch_.fire (at its own bootstrap
+      // Between them: the binding runtime's Callbacks_.fire (at its own bootstrap
       // line) and whatever core code it called.
       const between = frames.slice(1, -1);
       expect(between.length).toBeGreaterThan(0);

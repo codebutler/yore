@@ -12,6 +12,7 @@ import { wrenchLanguageProvider } from "../../apps/wrench/language-provider.ts";
 import type { AppsRegistry } from "../../scripting/dictionary-model.ts";
 import { buzzSeeds, helpExamples, ROOT, wrenchSamples } from "../corpus.test.ts";
 import { compileErrorSpan } from "../diagnostics.ts";
+import { PRELUDE } from "../../apps/buzz/scripts/prelude.ts";
 import { closestNames, editDistance } from "./diagnostics.ts";
 import { loadWrenLibrary, type WrenLibrary } from "./library.ts";
 import { createWrenLanguageService } from "./service.ts";
@@ -25,10 +26,13 @@ beforeAll(async () => {
   );
 });
 
-function script(source: string): readonly LangDiagnostic[] {
+function script(
+  source: string,
+  lib: readonly { id: string; source: string }[] = [],
+): readonly LangDiagnostic[] {
   return createWrenLanguageService({
     library: () => library,
-    provider: { units: () => [{ id: "s", source }] },
+    provider: { units: () => [{ id: "s", source }, ...lib] },
   }).diagnostics("s");
 }
 const brief = (list: readonly LangDiagnostic[]) =>
@@ -94,8 +98,10 @@ describe("the shipped texts are clean", () => {
   });
 
   test("Buzz's seed scripts", () => {
+    // A seed runs in the same module as Buzz's prelude (its Chat, Storage).
+    const prelude = [{ id: "buzz-prelude", source: PRELUDE }];
     for (const { name, source } of buzzSeeds())
-      expect([name, brief(script(source))]).toEqual([name, []]);
+      expect([name, brief(script(source, prelude))]).toEqual([name, []]);
   });
 });
 
@@ -103,22 +109,24 @@ describe("the shipped texts are clean", () => {
 
 describe("unknown member", () => {
   test("on a class, a constructed value and a descriptor's return, with did you mean", () => {
-    const src = `class Bill {
+    const src = `import "dialog" for Dialog
+import "time" for Date
+class Bill {
   construct new() {}
   total { 0 }
 }
 var b = Bill.new()
 System.print(b.totl)
-Dialog.opnFile("Open")
+Dialog.aler("Open")
 var d = Date.now()
 System.print(d.yeer)
 System.print("abc".lenght)
 `;
     expect(brief(script(src))).toEqual([
-      "6:16-20 unknown-member Bill has no member named totl. Did you mean total?",
-      "7:8-15 unknown-member class Dialog has no member named opnFile. Did you mean openFile?",
-      "9:16-20 unknown-member Date has no member named yeer. Did you mean year?",
-      "10:20-26 unknown-member String has no member named lenght.",
+      "8:16-20 unknown-member Bill has no member named totl. Did you mean total?",
+      "9:8-12 unknown-member class Dialog has no member named aler. Did you mean alert?",
+      "11:16-20 unknown-member Date has no member named yeer. Did you mean year?",
+      "12:20-26 unknown-member String has no member named lenght.",
     ]);
     expect(script(src)[0]!.suggestions).toEqual([{ text: "total" }]);
   });
@@ -177,7 +185,8 @@ System.print("%(A.new())")
 
 describe("wrong number of arguments", () => {
   test("a library method, a user method, a property called, a method read", () => {
-    const src = `class Counter {
+    const src = `import "timers" for Timer
+class Counter {
   construct new() {}
   add(n) { n }
   count { 0 }
@@ -191,11 +200,11 @@ list.clear
 "abc".count()
 `;
     expect(brief(script(src))).toEqual([
-      "7:3-6 wrong-arity Counter.add takes 1 argument, not 2.",
-      "8:3-8 wrong-arity Counter.count is a property: read it without parentheses.",
-      "9:7-12 wrong-arity Timer.every takes 2 arguments, not 1.",
-      "11:6-11 wrong-arity List.clear is a method: call it with clear().",
-      "12:7-12 wrong-arity String.count is a property: read it without parentheses.",
+      "8:3-6 wrong-arity Counter.add takes 1 argument, not 2.",
+      "9:3-8 wrong-arity Counter.count is a property: read it without parentheses.",
+      "10:7-12 wrong-arity Timer.every takes 2 arguments, not 1.",
+      "12:6-11 wrong-arity List.clear is a method: call it with clear().",
+      "13:7-12 wrong-arity String.count is a property: read it without parentheses.",
     ]);
   });
 
@@ -203,6 +212,7 @@ list.clear
     const src = `var f = Fn.new {|a, b, c| a }
 f.call(1, 2, 3)
 [1, 2].each {|n| System.print(n) }
+import "apps" for Calc
 Calc.press({"key": "7"})
 `;
     expect(brief(script(src))).toEqual([]);
@@ -284,7 +294,7 @@ import "random" for Random, Shufle as S
 import "meta" for Meta
 `;
     expect(brief(script(src))).toEqual([
-      '1:8-16 missing-import There is no module "randon". The only modules are "random" and "meta"; code in the same program needs no import. Did you mean "random"?',
+      '1:8-16 missing-import There is no module "randon"; code in the same program needs no import. Did you mean "random"?',
       '2:29-35 missing-import Module "random" has no Shufle; it defines Random.',
     ]);
   });

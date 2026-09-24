@@ -32,6 +32,8 @@ import { executeLink } from "./link.ts";
 import { foldRegions, outline, separatorLines } from "../../wren/outline.ts";
 import { createWrenLanguageService } from "../../wren/language/service.ts";
 import { wireCodeLanguage } from "../../wren/language/editor.ts";
+import { referencesPopover } from "../../wren/language/refactor-view.ts";
+import { editorEdits } from "../../wren/language/edits.ts";
 import { goToDefinition } from "../../wren/language/declaration-window.ts";
 import { openWrenHelp, wrenLibrary } from "../../wren/language/desktop.ts";
 import type { HelpRef } from "../../wren/language/types.ts";
@@ -1001,17 +1003,45 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       },
       openHelp: (help: HelpRef) => void openWrenHelp(help, "slide"),
     };
+    // No room for a References panel in this dialog: the list opens under
+    // the caret. A rename is one step in the script editor's own undo.
     const code = wireCodeLanguage(scriptInput, {
       service: language,
       unit: SCRIPT_UNIT,
       window: entry.win,
       goTo: (definition) => void goToDefinition(definition, navigation),
       openHelp: navigation.openHelp,
+      showReferences(result) {
+        const box = scriptInput.caretBounds();
+        if (!box) return;
+        referencesPopover({
+          anchor: box,
+          environment: entry.win.requireEnvironment(),
+          result,
+          unitLabel: () => "this script",
+          reveal(ref, focus) {
+            scriptInput.setSelection({ line: ref.line, col: ref.col });
+            if (focus) scriptInput.focus();
+          },
+          onClose: () => scriptInput.focus(),
+        });
+      },
+      rename: {
+        unitLabel: () => "this script",
+        apply(plan) {
+          const mine = plan.units.find((u) => u.unit === SCRIPT_UNIT);
+          if (mine) scriptInput.applyEdits(editorEdits(mine.edits), plan.label);
+          return null;
+        },
+      },
     });
+    // F12 Go to Definition, Shift+F12 Find All References, F2 Rename Symbol.
     scriptInput.onKeyStroke((key) => {
-      if (key.kind !== "down" || key.key !== "F12") return;
-      if (key.ctrl || key.alt || key.meta || key.shift) return;
-      code.goToDefinition();
+      if (key.kind !== "down" || key.ctrl || key.alt || key.meta) return;
+      if (key.key === "F12" && key.shift) code.findReferences();
+      else if (key.key === "F12") code.goToDefinition();
+      else if (key.key === "F2" && !key.shift) code.renameSymbol();
+      else return;
       return { type: "consume" };
     });
     scriptRow.child(

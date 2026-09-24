@@ -107,6 +107,10 @@ export interface LangHandler {
    *  `Text1_KeyDown(e)` is a KeyEvent. */
   readonly paramTypes?: readonly (TypeRef | null)[];
   readonly description?: string;
+  /** The object whose event it handles (`names` for `names_DblClick`): a
+   *  declared handler is then a reference of that object — Find All
+   *  References lists it, and renaming the object renames its handlers. */
+  readonly object?: string;
 }
 
 /**
@@ -134,6 +138,11 @@ export interface LanguageProvider {
   receiver?(unit: string): string | null;
   /** Methods the runtime calls by name in `unit`. */
   handlers?(unit: string): readonly LangHandler[];
+  /** The program's own rules for renaming a symbol (Wrench: a control's
+   *  name is unique on its form). `name` null asks whether it can be renamed
+   *  at all — a symbol the provider defines (a control) can only be renamed
+   *  when this says so. A refusal message, or null. */
+  checkRename?(symbol: SymbolInfo, name: string | null): string | null;
 }
 
 /** A resolved name or chain: what hover shows, Go to Definition opens, and
@@ -177,3 +186,88 @@ export interface Position {
   readonly line: number;
   readonly col: number;
 }
+
+// ── The symbol index: references and rename (./symbols.ts) ─────────────────
+
+export type SymbolKind =
+  | "class"
+  | "method"
+  | "property"
+  | "constructor"
+  | "field"
+  | "variable"
+  | "parameter"
+  | "object";
+
+/** One named thing the program declares or uses, whoever declared it. */
+export interface SymbolInfo {
+  /** Stable while the program's declarations stand: `class:Book`,
+   *  `member:Book:i:refresh_`, `local:<unit>:<line>:<col>`, `field:…`,
+   *  `provider:<ref>` (a control), `ext:…` (the library's). */
+  readonly key: string;
+  /** As code spells it (a setter's base name: `text`, not `text=`). */
+  readonly name: string;
+  readonly kind: SymbolKind;
+  /** Its class, for a member or field. */
+  readonly owner?: string;
+  readonly definition?: Definition;
+  /** Why it cannot be renamed (the library's, a handler), or null. */
+  readonly fixed: string | null;
+}
+
+/** One place a symbol is written. Offsets and 1-based line/columns. */
+export interface SymbolReference {
+  readonly unit: string;
+  readonly start: number;
+  readonly end: number;
+  readonly line: number;
+  readonly col: number;
+  readonly endCol: number;
+  readonly declaration: boolean;
+  /** A send whose receiver's class is not known, matched by name only. */
+  readonly possible: boolean;
+  /** The prefix of a handler named after the object (`names` in
+   *  `names_DblClick`). */
+  readonly handler: boolean;
+  /** The line's text, for a result list. */
+  readonly lineText: string;
+}
+
+export interface ReferencesResult {
+  readonly symbol: SymbolInfo;
+  /** In program order: unit by unit (the provider's order), then by place. */
+  readonly references: readonly SymbolReference[];
+}
+
+export interface TextEdit {
+  readonly start: number;
+  readonly end: number;
+  readonly line: number;
+  readonly col: number;
+  readonly endCol: number;
+  readonly text: string;
+}
+
+/** A rename's edits to one unit, with its text before and after. */
+export interface UnitEdit {
+  readonly unit: string;
+  readonly label: string;
+  readonly edits: readonly TextEdit[];
+  readonly before: string;
+  readonly after: string;
+}
+
+export type RenamePlan =
+  | { readonly ok: false; readonly error: string; readonly symbol?: SymbolInfo }
+  | {
+      readonly ok: true;
+      readonly symbol: SymbolInfo;
+      readonly oldName: string;
+      readonly newName: string;
+      /** The History step's name: "Rename refresh_ → reload". */
+      readonly label: string;
+      readonly units: readonly UnitEdit[];
+      /** Sends by name to a receiver of unknown class that another class
+       *  also answers — listed, not renamed. */
+      readonly leftAlone: readonly SymbolReference[];
+    };

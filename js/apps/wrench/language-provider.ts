@@ -15,15 +15,17 @@ import {
   type LangMember,
   type LanguageProvider,
   type SourceUnit,
+  type SymbolInfo,
   type TypeRef,
 } from "../../wren/language/types.ts";
-import { handlerName } from "../../wrench-runtime/code-model.ts";
+import { FORM_OBJECT, handlerName } from "../../wrench-runtime/code-model.ts";
 import { controlClass, menuClass, wrenchClasses } from "../../wrench-runtime/object-model.ts";
 import { WRENCH_DESCRIPTORS } from "../../wrench-runtime/model/index.ts";
 import { bindingLangClass } from "../../wren/language/library.ts";
 import { eventObjects, menuObjects } from "../../wrench-runtime/prelude.ts";
 import { controlType } from "../../wrench-runtime/controls/registry.ts";
-import type { ProjectDoc } from "../../wrench-runtime/project-model.ts";
+import { validateClassName, validateControlName } from "../../wrench-runtime/form-model.ts";
+import { projectNames, type ProjectDoc } from "../../wrench-runtime/project-model.ts";
 
 /** Help documents Wrench's classes under this object model. */
 export const WRENCH_OBJECT_MODEL = "wrench";
@@ -36,6 +38,30 @@ export function controlRef(formId: string, controlId: string): string {
 export function parseControlRef(ref: string): { formId: string; controlId: string } | null {
   const m = /^control:([^:]+):(.+)$/.exec(ref);
   return m ? { formId: m[1]!, controlId: m[2]! } : null;
+}
+
+/** M2's naming rules for a rename the language service plans: a control or
+ *  menu item is unique on its form (validateControlName); a form's or
+ *  module's class is a capitalized name unique in the project. `name` null
+ *  asks whether the symbol can be renamed at all. */
+export function wrenchRenameRule(
+  project: ProjectDoc,
+  symbol: SymbolInfo,
+  name: string | null,
+): string | null {
+  if (symbol.definition?.kind === "provider") {
+    const ref = parseControlRef(symbol.definition.ref);
+    const form = ref ? project.forms.find((f) => f.id === ref.formId) : undefined;
+    if (!ref || !form) return `${symbol.name} can't be renamed from code.`;
+    return name === null ? null : validateControlName(form.doc, name, ref.controlId);
+  }
+  if (symbol.kind === "class" && name !== null) {
+    const form = project.forms.find((f) => f.doc.form.name === symbol.name);
+    if (form) return validateClassName(name, undefined, projectNames(project, form.id));
+    const mod = project.modules.find((m) => m.name === symbol.name);
+    if (mod) return validateClassName(name, undefined, projectNames(project, mod.id), "a module");
+  }
+  return null;
 }
 
 /** Wrench's run-time classes, from the binding descriptors the prelude
@@ -183,8 +209,11 @@ export function wrenchLanguageProvider(project: () => ProjectDoc): LanguageProvi
           params: o.params?.[event] ?? [],
           paramTypes: [eventTypeRef(event)],
           description: `The handler for ${o.name}'s ${event} event.`,
+          // A control's or menu item's handler follows its name.
+          ...(o.name === FORM_OBJECT ? {} : { object: o.name }),
         })),
       );
     },
+    checkRename: (symbol, name) => wrenchRenameRule(project(), symbol, name),
   };
 }

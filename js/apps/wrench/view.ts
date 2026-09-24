@@ -69,7 +69,10 @@ import {
   type PrintOptions,
   type Window,
 } from "../../../sdk/gui/toolkit.ts";
-import { root as reactiveRoot } from "../../../sdk/gui/reactive.ts";
+import { onCleanup, root as reactiveRoot } from "../../../sdk/gui/reactive.ts";
+import { createLinkedSteps } from "../../linked-history.ts";
+import { createReferencesView } from "../../wren/language/refactor-view.ts";
+import { createWrenchRefactor } from "./refactor.ts";
 import { openContextMenu, openMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import { formatShortcut, mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { FORMAT_COMMANDS, FORMAT_GROUP_LABELS, type FormatGroup } from "./format.ts";
@@ -248,6 +251,7 @@ export interface WrenchViewHandle {
 const WRENCH_DEFAULT_LAYOUT = [
   "history",
   "menus",
+  "references",
   "output",
   "immediate",
   "watches",
@@ -262,7 +266,10 @@ const WRENCH_DEFAULT_LAYOUT = [
         dockSplit("y", [dockTabs(["toolbox"]), dockTabs(["outline"])], [1, 1]),
         dockSplit(
           "y",
-          [dockCenter(), dockTabs(["output", "immediate", "watches", "locals", "callstack"])],
+          [
+            dockCenter(),
+            dockTabs(["output", "immediate", "watches", "locals", "callstack", "references"]),
+          ],
           // A center split: the center flexes (1) and the bottom group is px.
           [1, 200],
         ),
@@ -377,6 +384,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   cx.action("add-form", () => void project.addForm());
   cx.action("add-module", () => void project.addModule());
   cx.action("project-explorer", () => void dock.show("explorer").activatePanel("explorer"));
+  cx.action("find-references", () => void codeCaret()?.view.findReferences());
+  cx.action("rename-symbol", () => void codeCaret()?.view.renameSymbol());
   // F12: the member or class the caret is on, in the project's own code.
   cx.action("go-to-definition", () => {
     const tab = activeTabInfo.get();
@@ -524,6 +533,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     return [
       menuRow("View Object", "view-object", { icon: "wrench" }),
       menuRow("Go to Definition", "go-to-definition", { icon: "arrow-right" }),
+      menuRow("Find All References", "find-references", { icon: "bulletlist" }),
+      menuRow("Rename Symbol…", "rename-symbol", { icon: "pencil" }),
       { separator: true },
       ...view.menuItems(),
     ];
@@ -1094,6 +1105,47 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     library: () => opts.library.get(),
     provider: wrenchLanguageProvider(() => project.project.get()),
   });
+  // ── Find All References and Rename Symbol ──────────────────────────────
+  // Every rename in the project — F2 in a Code tab, the (Name) row, the
+  // Outline's and Explorer's F2, a menu item's Name — goes through one engine
+  // (refactor.ts). Its pieces land in each file's own history, linked, so
+  // one undo from any tab restores all of them (the window history below).
+  const linked = createLinkedSteps();
+  const refactor = createWrenchRefactor({
+    project,
+    service: () => language,
+    linked,
+    editorOf(unit) {
+      const view = codeViews.get(unit);
+      return view
+        ? {
+            applyEdits: (edits, label) => view.applyEdits(edits, label),
+            history: () => view.history.get(),
+          }
+        : null;
+    },
+  });
+  project.setRenameEngine(refactor);
+  onCleanup(() => project.setRenameEngine(null));
+  const renameOpts = {
+    unitLabel: (unit: string) => unitName(unit),
+    apply: (plan: Parameters<typeof refactor.apply>[0]) => refactor.apply(plan),
+  };
+  const references = createReferencesView({
+    unitLabel: (unit) => unitName(unit),
+    reveal(ref, focus) {
+      const caret = { line: ref.line, col: ref.col };
+      if (focus) openCode(ref.unit)?.reveal(caret);
+      else {
+        project.openCode(ref.unit);
+        codeViews.get(ref.unit)?.reveal(caret, false);
+      }
+    },
+  });
+  function showReferences(result: Parameters<typeof references.show>[0]): void {
+    references.show(result);
+    dock.show("references").activatePanel("references");
+  }
   /** Go to Definition's destination: a place in a form's or module's code,
    *  a class's declaration tab, or a control in its form's designer. */
   function showDefinition(definition: Definition, from: string): void {
@@ -1159,6 +1211,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       openHelp: opts.onHelpClass,
       command: (name) => void cx.dispatch(name),
       shortcut: keyHint,
+      showReferences,
+      rename: renameOpts,
     });
     effect(() => code.setDiagnostics(unitDiagnostics.get().get(unit) ?? []));
     codeViews.set(unit, code);
@@ -1258,7 +1312,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     const tab = activeTabInfo.get();
     codeViewsChanged.get();
     const view = tab?.kind === "code" ? codeViews.get(tab.unit) : undefined;
-    return view ? view.history.get() : project.active.get().history;
+    return linked.wrap(view ? view.history.get() : project.active.get().history);
   });
   effect(() => opts.onWindowHistory(history.get()));
 
@@ -1702,6 +1756,13 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       content: () => callStackPanel,
     })
     .panel({
+      id: "references",
+      title: "References",
+      icon: "bulletlist",
+      minWidth: 200,
+      content: () => references.root,
+    })
+    .panel({
       id: "history",
       title: "History",
       icon: "clock",
@@ -1842,10 +1903,16 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       "redo",
       "print",
       "go-to-definition",
+      "find-references",
+      "rename-symbol",
     ];
-    // F12 means something only in the code (or a declaration).
+    // F12 means something only in the code (or a declaration); Shift+F12
+    // and F2 only in a Code tab (F2 elsewhere is the Outline's and the
+    // Project Explorer's rename).
     const textActive = codeActive() || activeTabInfo.get()?.kind === "decl";
     if (command.type === "go-to-definition" && !textActive) return;
+    if ((command.type === "find-references" || command.type === "rename-symbol") && !codeActive())
+      return;
     if (textActive && !global.includes(command.type) && !command.type.startsWith("debug-")) return;
     if (command.type === "type") {
       if (!store.selected.get().length && store.selectedObject.get() !== "") return;

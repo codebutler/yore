@@ -439,7 +439,9 @@ describe("wrenchKeyCommand", () => {
     expect(key("F11", { ctrl: true })).toBeUndefined();
     expect(key("F12")).toBe("go-to-definition");
     expect(key("F12", { inText: true })).toBe("go-to-definition");
-    expect(key("F12", { shift: true })).toBeUndefined();
+    expect(key("F12", { shift: true })).toBe("find-references");
+    expect(key("F2", { inText: true })).toBe("rename-symbol");
+    expect(key("F2", { shift: true })).toBeUndefined();
   });
 
   test("Ctrl/⌘+P is Print…, even while typing", () => {

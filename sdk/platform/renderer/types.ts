@@ -182,6 +182,7 @@ export type {
   CodeEditorResult,
   CodeEditorSelection,
   CodeEditorState,
+  CodeEditorTextEdit,
 } from "./code-editor-contract.ts";
 export type {
   SheetAction,

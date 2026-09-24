@@ -54,7 +54,13 @@ import {
 import { foldRegions } from "./code-nav.ts";
 import { wireCodeLanguage } from "../../wren/language/editor.ts";
 import type { WrenLanguageService } from "../../wren/language/service.ts";
-import type { Definition, HelpRef } from "../../wren/language/types.ts";
+import type {
+  Definition,
+  HelpRef,
+  ReferencesResult,
+  RenamePlan,
+} from "../../wren/language/types.ts";
+import type { CodeEditorTextEdit } from "../../../sdk/gui/toolkit.ts";
 import { bookmarkCommands, foldCommands } from "../../code-editor-commands.ts";
 import { editorHistory, type HistoryLabel, type HistoryTimeline } from "../../undo-history.ts";
 import type { CodeEditorCollaborationId } from "../../../sdk/platform/renderer/types.ts";
@@ -140,6 +146,13 @@ export interface CodeView {
   /** Go to Definition of the expression at the caret; false when it has
    *  none. */
   goToDefinition(): boolean;
+  /** Find All References of what the caret is on. */
+  findReferences(): boolean;
+  /** Open the Rename prompt for what the caret is on. */
+  renameSymbol(): void;
+  /** Apply a rename's edits to this file as one step named `label` (the
+   *  caret, bookmarks and breakpoints follow the text). */
+  applyEdits(edits: readonly CodeEditorTextEdit[], label: string): void;
   /** The editor's own commands — Find, folding, procedures, bookmarks — as
    *  menu rows (the document menu's Code). */
   menuItems(): MenuItem[];
@@ -165,6 +178,13 @@ export interface CodeViewOpts {
   readonly command: (name: string) => void;
   /** A command's key, as the toolbar's tooltip shows it ("F9"), or null. */
   readonly shortcut: (name: string) => string | null;
+  /** Show Find All References' result (the References panel). */
+  readonly showReferences: (result: ReferencesResult) => void;
+  /** Apply a rename plan through the project's engine (refactor.ts). */
+  readonly rename: {
+    apply(plan: Extract<RenamePlan, { ok: true }>): string | null;
+    unitLabel(unit: string): string;
+  };
 }
 
 export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
@@ -417,6 +437,8 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     window: opts.window,
     goTo: opts.goTo,
     openHelp: opts.openHelp,
+    showReferences: opts.showReferences,
+    rename: opts.rename,
     ...(debug ? { values: { paused: debug.paused, tip: (e: string) => debug.tip(e) } } : {}),
     moreMenuItems: () => [
       { separator: true },
@@ -549,6 +571,14 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     caretLine: () => caretLine.get(),
     expression: () => editor.expressionAtCaret(),
     goToDefinition: () => language.goToDefinition(),
+    findReferences: () => language.findReferences(),
+    renameSymbol: () => language.renameSymbol(),
+    applyEdits(edits, label) {
+      // In a session the shared text's per-peer undo names the step; solo,
+      // CodeMirror's history takes the label with the edit.
+      collab.get()?.history.record(label);
+      editor.applyEdits(edits, label);
+    },
     menuItems,
   };
 }

@@ -90,6 +90,8 @@ import {
   outlineTree,
   parentMap,
   placeInStack,
+  renameControl,
+  renameForm,
   reparentControls,
   setDesignFlag,
   resizeControl,
@@ -205,6 +207,40 @@ export interface WrenchStoreOptions {
    *  Wren module, so those are project-wide; controls and menu items belong
    *  to their form). Read at edit time. */
   readonly projectNames?: () => ProjectNames;
+  /** The project's rename engine (refactor.ts): the (Name) row, the
+   *  Outline's F2 and a menu item's Name go through it, so every code
+   *  reference follows — the form's, other forms' and modules'. Read at
+   *  edit time; null (or absent) renames the object here. The engine returns
+   *  a refusal, or null when done. */
+  readonly rename?: () => ((objectId: string, name: string) => string | null) | null;
+}
+
+/** The designer's half of a rename the engine planned and has already
+ *  applied to the code: an object's (or the form's, objectId "") new name,
+ *  and a method whose shared-handler assignments follow it. */
+export interface ModelRename {
+  readonly objectId?: string;
+  readonly name?: string;
+  readonly method?: { readonly from: string; readonly to: string };
+}
+
+/** Every Events-row and menu Handler assignment of `from` repointed to `to`. */
+export function repointHandlers(doc: FormDoc, from: string, to: string): FormDoc {
+  let changed = false;
+  const controls = doc.controls.map((c) => {
+    if (!c.handlers || !Object.values(c.handlers).includes(from)) return c;
+    changed = true;
+    const handlers = Object.fromEntries(
+      Object.entries(c.handlers).map(([event, method]) => [event, method === from ? to : method]),
+    );
+    return { ...c, handlers };
+  });
+  const menus = doc.menus.map((m) => {
+    if (m.handler !== from) return m;
+    changed = true;
+    return { ...m, handler: to };
+  });
+  return changed ? { ...doc, controls, menus } : doc;
 }
 
 export interface WrenchStore {
@@ -290,6 +326,9 @@ export interface WrenchStore {
    *  the same validation, handler/class rename in code, and one undo step.
    *  Returns the message to show when the name is refused. */
   renameObject(id: string, name: string): string | null;
+  /** Apply the model half of an engine-planned rename as one named step
+   *  (the code is already renamed); a refusal, or null. */
+  applyRename(change: ModelRename, label: string): string | null;
   /** Apply the Outline's multi-selection. The form ("") is never selected
    *  together with controls: when `focus` (the row the gesture acted on) is
    *  the form it is selected alone, otherwise it drops out of `ids`. */
@@ -425,6 +464,8 @@ export type WrenchKeyCommand =
   | { type: "send-back" }
   | { type: "print" }
   | { type: "go-to-definition" }
+  | { type: "find-references" }
+  | { type: "rename-symbol" }
   | { type: DebugCommand }
   | ({ type: "nudge" } & NudgeKey)
   /** A printable key with nothing focused that wants it: type-to-edit. */
@@ -488,6 +529,8 @@ export const WRENCH_SHORTCUTS: Readonly<Partial<Record<WrenchKeyCommand["type"],
   "view-code": "f7",
   "view-object": "shift+f7",
   "go-to-definition": "f12",
+  "find-references": "shift+f12",
+  "rename-symbol": "f2",
   "debug-break": "ctrl+pause",
   "debug-step-into": "f8",
   "debug-step-over": "shift+f8",
@@ -547,9 +590,12 @@ export function wrenchKeyCommand(event: WrenchKey): WrenchKeyCommand | null {
   if (!event.ctrl && !event.meta && !event.alt) {
     if (event.key === "F5") return { type: event.shift ? "restart" : "run" };
     if (event.key === "F7") return { type: event.shift ? "view-object" : "view-code" };
-    // F12 Go to Definition (VS / VS Code; VB6 had Shift+F2, and F2 is the
-    // desktop's).
-    if (event.key === "F12" && !event.shift) return { type: "go-to-definition" };
+    // F12 Go to Definition and Shift+F12 Find All References (VS / VS
+    // Code; VB6 had Shift+F2).
+    if (event.key === "F12") return { type: event.shift ? "find-references" : "go-to-definition" };
+    // F2 renames the symbol at the caret (VS Code's key) — the window only
+    // takes it in a Code tab, so the Outline's and Explorer's F2 stay theirs.
+    if (event.key === "F2" && !event.shift) return { type: "rename-symbol" };
   }
   const debug = debugKey(event);
   if (debug) return { type: debug };
@@ -933,6 +979,14 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
         refresh.set(refresh.get() + 1);
         return null;
       }
+      const engine = key === "name" && ids.length <= 1 ? options.rename?.() : null;
+      if (engine) {
+        // The rename engine renames the object and every reference to it.
+        commit(base, PREVIEW);
+        const refusal = engine(ids[0] ?? "", String(value));
+        if (refusal) refresh.set(refresh.get() + 1);
+        return refusal;
+      }
       let next: FormDoc;
       try {
         next = applyPropertyEdit(base, ids, key, value, "commit", reservedNames, elsewhere());
@@ -1122,6 +1176,8 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
     renameObject(id, name) {
       if (readOnly.get()) return "This copy is read only until the host is back.";
       if (running.get()) return "The program is running. End it to edit the form.";
+      const engine = options.rename?.();
+      if (engine) return engine(id, name);
       // A Properties preview in flight is not part of this step.
       dropPreview();
       let next: FormDoc;
@@ -1140,6 +1196,24 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       }
       const old = id ? controlIn(doc.get(), id)?.name : doc.get().form.name;
       record(next, `Rename ${old} → ${name}`);
+      return null;
+    },
+    applyRename({ objectId, name, method }, label) {
+      if (readOnly.get()) return "This copy is read only until the host is back.";
+      if (running.get()) return "The program is running. End it to edit the form.";
+      dropPreview();
+      let next = doc.get();
+      try {
+        if (objectId !== undefined && name !== undefined) {
+          if (objectId === "") next = renameForm(next, name, reservedNames, elsewhere());
+          else if (controlIn(next, objectId)) next = renameControl(next, objectId, name);
+          else if (menuById(next, objectId)) next = setMenuPropIn(next, objectId, "name", name);
+        }
+        if (method) next = repointHandlers(next, method.from, method.to);
+      } catch (err) {
+        return (err as Error).message;
+      }
+      record(next, label);
       return null;
     },
     selectOutline(ids, focus) {
@@ -1327,11 +1401,26 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       if (readOnly.get()) return "This copy is read only until the host is back.";
       const item = menuById(doc.get(), id);
       if (!item) return null;
+      const engine = options.rename?.();
+      if (engine && key === "name" && !item.separator && item.name !== value)
+        return engine(id, String(value));
       let next: FormDoc;
       try {
         next = setMenuPropIn(doc.get(), id, key, value);
       } catch (err) {
         return (err as Error).message;
+      }
+      // A Text edit that carries the item's suggested name along is a rename
+      // too: the text lands as its own step, then the engine renames the
+      // item and every reference to it.
+      const followed = menuById(next, id)?.name;
+      if (engine && key !== "name" && followed !== undefined && followed !== item.name) {
+        const kept: FormDoc = {
+          ...next,
+          menus: next.menus.map((m) => (m.id === id ? { ...m, name: item.name } : m)),
+        };
+        recordMenu(kept, `${item.name} ${key[0]!.toUpperCase()}${key.slice(1)} → ${String(value)}`);
+        return engine(id, followed);
       }
       // As stored (a shortcut normalized), not as typed.
       const stored = menuById(next, id)?.[key] ?? value;

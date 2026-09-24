@@ -6,18 +6,21 @@
 // the origin-level storage estimate reports ample space. Each Linux memory mode
 // therefore owns a disposable database. Tiny commit manifests remain in /Home;
 // Reset Linux deletes these databases atomically without touching user files.
-
-import type { LinuxMode } from "./mode.ts";
+//
+// VFS persistence: the VFS owns this storage and knows nothing of the Linux
+// host, so a mode is the store's name ("mmu", "nommu") and the host's
+// LinuxMode union passes straight in. The database name must not change: it
+// holds users' installed disks.
 
 const DB_VERSION = 1;
 const STORE = "chunks";
-const connections = new Map<LinuxMode, Promise<IDBDatabase>>();
+const connections = new Map<string, Promise<IDBDatabase>>();
 
-function dbName(mode: LinuxMode): string {
+function dbName(mode: string): string {
   return `yore-linux-disk-${mode}`;
 }
 
-function openDatabase(mode: LinuxMode): Promise<IDBDatabase> {
+function openDatabase(mode: string): Promise<IDBDatabase> {
   const existing = connections.get(mode);
   if (existing) return existing;
 
@@ -54,7 +57,7 @@ function requestResult<T>(request: IDBRequest<T>): Promise<T> {
 }
 
 async function transaction<T>(
-  mode: LinuxMode,
+  mode: string,
   access: IDBTransactionMode,
   operation: (store: IDBObjectStore) => IDBRequest<T>,
 ): Promise<T> {
@@ -69,11 +72,7 @@ async function transaction<T>(
   return result;
 }
 
-export async function writeLinuxDiskChunk(
-  mode: LinuxMode,
-  path: string,
-  blob: Blob,
-): Promise<void> {
+export async function writeLinuxDiskChunk(mode: string, path: string, blob: Blob): Promise<void> {
   await transaction(mode, "readwrite", (store) => store.put(blob, path));
 }
 
@@ -81,7 +80,7 @@ export async function writeLinuxDiskChunk(
  * batches small; this avoids one IndexedDB transaction round-trip per 4 MiB
  * journal chunk without retaining an entire state disk in Blob form. */
 export async function writeLinuxDiskChunks(
-  mode: LinuxMode,
+  mode: string,
   chunks: Array<{ path: string; blob: Blob }>,
 ): Promise<void> {
   if (!chunks.length) return;
@@ -99,12 +98,12 @@ export async function writeLinuxDiskChunks(
   ]);
 }
 
-export async function readLinuxDiskChunk(mode: LinuxMode, path: string): Promise<Blob | undefined> {
+export async function readLinuxDiskChunk(mode: string, path: string): Promise<Blob | undefined> {
   return transaction<Blob | undefined>(mode, "readonly", (store) => store.get(path));
 }
 
 /** Delete one mode's complete disk store so Chromium drops its Blob backend. */
-export async function deleteLinuxDiskChunks(mode: LinuxMode): Promise<void> {
+export async function deleteLinuxDiskChunks(mode: string): Promise<void> {
   const current = connections.get(mode);
   connections.delete(mode);
   if (current) (await current).close();

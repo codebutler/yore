@@ -137,12 +137,14 @@ migration, no shims; old APIs are deleted and samples/help/tests rewritten).
    per-form names and the M1 API). Their place relative to the Coverage
    track is fixed in that plan's § 3 (F12 after C3 and C0; F15 after C1 and
    F12; F16 after C5a).
-8. **Coverage track (C0–C10)** — [2026-09-23-wrench-coverage-track.md](./2026-09-23-wrench-coverage-track.md):
-   the made-app contract, chrome/data/content controls, drawing v2 and the
-   visual kinds, the service descriptors (identity, fetch, YoreNet, audio,
-   system prefs) and document apps, each proven on a rebuilt reference app.
-   Wave 1 (C1, C3, C6, C9) and C0 have no external dependency (M2 merged as
-   #1111) and can start now. Schedule and parallel groups: that plan's § 6.
+8. **Coverage track (G0–G8)** — [2026-09-23-wrench-coverage-track.md](./2026-09-23-wrench-coverage-track.md)
+   (revised 2026-09-24 around the bindings generator): the generator and
+   the stdlib services, widgets + the generic control host, the chrome/
+   data/content annotation pass, the made-app contract, drawing v2, the
+   visual kinds, services II, document apps — each proven on a rebuilt
+   reference app, run **one phase at a time** in that plan's § 6 order,
+   generator first. The C-phase rows in the files table below describe the
+   superseded 2026-09-23 revision and are replaced when G0 is launched.
 
 ### Files each phase touches (for scheduling)
 

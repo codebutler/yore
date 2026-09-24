@@ -1,47 +1,80 @@
 # Generating the Wren bindings from TypeScript
 
-**Status:** proposal, awaiting Eric's review
-**Date:** 2026-09-23
-**Scope:** design and sequencing only. Nothing in the product is migrated by
-this document. A proof of concept under `scripts/poc/` settles the two
-questions the recommendation depends on (§10).
+**Status:** plan, revised 2026-09-24 after Eric's directive; awaiting his
+review of § 9. Nothing is built by this document except the proof of
+concept in § 10.
+**Date:** 2026-09-23, revised 2026-09-24
+**Branch of record:** `wrench-integration` at `760d768cc` (bindings phases
+0–3 landed as § 11–12 describe).
+**Scope:** the generator that turns the TypeScript source of the toolkit and
+the system services into Wren bindings, the JSDoc tag vocabulary it reads,
+its gates, and the migration that deletes every hand-written descriptor.
+Scheduling is the Coverage track's
+([2026-09-23-wrench-coverage-track.md](./2026-09-23-wrench-coverage-track.md)
+§ 2, phases G0–G2).
 
 ## 0. Summary
 
-Every place Wren meets the desktop is described by hand at least twice today:
-once for the VM (a `.wren` class or a Wren string template) and once for the
-host (a `"ns.verb"` string keyed into a JSON-in, JSON-out function). The
-Wrench control surface adds a third and fourth copy (the runtime's `switch`
-on property and method names; the doc-only `LIBRARY_CLASSES` data), and Help,
-Scribe and the tests then re-derive the member lists by regex-parsing the
-`.wren` source. The coverage-gap analysis (#1091) shows the cost: 25 of its
-gaps are "an existing toolkit widget or system service is not exposed to
-Wren", and each exposure is a four-file hand job.
+**The directive (Eric, 2026-09-24).** No bespoke API wrappers: every Wren
+binding is generated from the TypeScript source itself. Three rules follow,
+and they govern this plan and the Coverage track:
 
-**Recommendation: a typed descriptor value is the single source of truth; the
-Wren classes, the host dispatch table, the object model, completions, Help
-member lists, the Properties-grid rows, the event allowlist and a round-trip
-test are all derived from it, at boot or under `bun test`. One generated file
-is committed for review: a human-readable signature snapshot, held current by
-a `--check` gate.** This is option (b) in the brief, plus the committed
-snapshot from option (a). Build-time codegen from TypeScript *types* (option
-(a) proper) is rejected as the primary mechanism: types are erased at runtime,
-TypeScript 7 has no compiler API, the toolkit's JSDoc is too sparse to carry
-docs, and the toolkit's fluent API is write-only and Signal-typed, so a control
-cannot be derived from a widget class anyway. The TypeScript 6 compiler API is
-used in exactly one place, the binding-coverage report, following the one
-checker-backed gate the repo already has.
+1. **No backwards compatibility.** Not for Wrench samples, not for Help
+   examples, not for Scribe droplet signatures. The generated API is the
+   API. The `bindings.test.ts` "droplet compatibility" golden set is
+   deleted, and samples, Help examples and droplets are rewritten to what
+   the generator emits.
+2. **JSDoc resolves every ambiguity.** Where types and naming conventions
+   cannot decide something — a Wren name, whether a write-only fluent setter
+   reads back, whether a Promise is waited on, how long a block is held,
+   whether a widget is a designer control and what it starts as — the
+   answer is a `@wren-*` JSDoc tag on the TypeScript declaration. Never a
+   side table, an allowlist module, or a config file. § 5.4 is the whole
+   vocabulary.
+3. **No bespoke code.** Zero hand-written per-API binding code: no hand
+   descriptors, no per-class host glue, no hand-written Wren classes over
+   host calls. The only hand-written code is the generator and general
+   runtime infrastructure that is specific to no single API (the VM bridge,
+   the dispatcher, the `Callbacks_`/`Refs_` tables, the drawing accumulator
+   as a mechanism, the made-app registration plumbing, pure-Wren library
+   code such as `json.wren`). A case that cannot be generated gets no
+   escape hatch: it is an open question for Eric (§ 9), with the reason.
 
-The repo already runs this pattern twice in production: Wrench's prelude
-emits control classes from `PropSpec`/`EventSpec`/`MethodSpec` data, and
-`synthesizeAppClasses` emits one Wren class per app manifest with `verbs:` at
-stdlib load. This plan closes the gap between those two half-generated islands
-and the hand-written rest; it does not introduce generation.
+**What changes from the 2026-09-23 recommendation.** That version chose a
+hand-authored typed descriptor (option (b)) and rejected build-time codegen
+from TypeScript types (option (a)) for four reasons. Each is answered, not
+waved away:
 
-Start **now, before M1** (§8): a phase-0 that lands the descriptor DSL on the
-two stdlib classes M1 does not touch, so M1's new API (Dialog.openFile,
-Timer.every, Date, Font, PrintDocument) is written as descriptors once, never
-hand-written and then converted.
+| 2026-09-23 objection | Answer now |
+|---|---|
+| Types are erased at runtime | Generation runs at dev time with the TypeScript 6 compiler API (`typescript-api`, the repo's AST-script alias) and its output is committed and gated, exactly like `icon-vectors.ts` and `SIGNATURES.md`. Nothing reflects at runtime. |
+| TypeScript 7 has no compiler API | TypeScript 7 keeps the typecheck; TypeScript 6 (already a dependency, already used by four gates) does the generation. Two compilers were "a cost"; they are the repo's existing arrangement. |
+| Toolkit JSDoc is too sparse | Measured (§ 5.7): 124 of 670 fluent widget methods carry a JSDoc line; the service modules have between none and five. This is a **backfill task with a lint**, not a reason to keep a second source of prose. A generated member without a description is a generation error, so the backfill happens in the same PR that exposes the member. |
+| The fluent API is write-only and Signal-typed, so a control cannot be derived from a widget | False on inspection. Every fluent setter writes the widget's **retained state** (`WidgetNode.state`, public, with `layout`/`paint`/`content`/`control`/`semantics` slots): `Slider.value(v)` is `this.control({ value })`, so the property reads back from `state.control.value`. `bindX(signal)` is the same property with a generator-owned backing signal. § 5.2. |
+
+The descriptor DSL (`js/wren/bindings/`) is **kept as the intermediate
+representation**: `defineClass`/`defineService`/`defineValue` values are now
+*emitted by the generator* into committed modules, never authored. Its
+emitter, dispatcher, model, signatures, lint and round-trip test all keep
+working unchanged on generated input, which is why the migration is a
+deletion of authored files plus a regeneration, not a rewrite of the VM
+side.
+
+**In one paragraph.** `bun scripts/build-wren-bindings.mjs` loads the
+program with TypeScript 6, walks (a) every export of `sdk/gui/toolkit.ts`
+that extends `Widget` and (b) every module carrying a file-level
+`@wren-service <Name>` tag, classifies each public member by its type and
+by what it writes into retained state, reads the `@wren-*` tags that settle
+the rest, and writes `js/wren/generated/**` — descriptor modules (the IR),
+one typed host adapter per service module, and the designer metadata — plus
+`docs/wren/SIGNATURES.md`. A `--check` run in `bun run typecheck` fails
+when the output is stale. At runtime nothing new happens: the existing
+emitter compiles the generated descriptors into the VM bootstrap, the
+existing dispatcher answers them, one **generic widget host** applies a
+control's values through the fluent setters by name and reads them back
+from `state`, and the generated service adapters call the system modules.
+The proof of concept (§ 10) does this for `Slider` and `Clipboard` on the
+real VM.
 
 ## 1. Corrections to the brief
 
@@ -159,499 +192,516 @@ native handle crosses. The dispatcher is one generic function keyed by
 descriptor; it has no `if (class === …)`, so no app-specific branch can
 appear in a shared layer.
 
-## 4. Options
+## 4. Options, revisited (2026-09-24)
 
-### (a) Build-time codegen from TS types (TypeScript 6 compiler API)
+The three options of the first draft are in git history (`754e7535f`,
+§ 4–§ 9 of that revision); this section records only what changed. Option (a) —
+build-time generation from TypeScript with the TypeScript 6 compiler API —
+is chosen, with the descriptor value of option (b) demoted to a generated
+intermediate representation. Option (c), "types → script → descriptors →
+runtime", is in fact what this is, minus the objection that killed it: the
+interface and the descriptor cannot drift, because the descriptor is
+written by the script and a stale one fails the gate.
 
-The source of truth is a TS interface per class (`interface ButtonApi { caption:
-string; readonly name: string; onClick: Event<[]>; move(left: number, top:
-number, width?: number): void }`). A script under `scripts/` loads the program
-with `typescript-api`, walks the interfaces, and writes committed Wren source,
-a descriptor JSON, the object model and docs stubs; a `--check` gate keeps them
-current, as `build-icon-vectors.mjs --check` does for `icon-vectors.ts`.
+What made the difference is not a new argument but two facts about the
+tree that the first draft did not check:
 
-- **DX (add a property):** one line in the interface, run the generator,
-  commit two or three generated files. Implementation is checked because the
-  impl type is the interface itself.
-- **Type safety across the worker:** good on the host side (impl implements
-  the interface); the Wren side is untyped by nature, so the same.
-- **Docs/completions:** JSDoc on interface members is the only channel. The
-  toolkit has 16 `/**` blocks over about 230 `Widget` methods; every
-  description would be new writing either way. Metadata the grid needs (min,
-  max, enum labels, exclusive, theme-colour null) has no home in a type;
-  it needs JSDoc tags (`@min 0`) or branded types, both worse than a value.
-- **Debuggability:** generated `.wren` files are committed and readable; a
-  stack line names a real file. Best of the three here, but §3's dump flag
-  gets (b) most of the way.
-- **Boot performance:** identical to today (the bootstrap is a string either
-  way; fetching a committed `.wren` vs building one in memory is a wash).
-- **Wren constraints:** overload-by-arity needs optional params (`width?:`),
-  fine; getters vs methods needs a convention (`readonly` = getter, a
-  zero-arg method = method); handles vs values needs two branded type
-  families; callbacks are function-typed members. All expressible, all by
-  convention the generator must document.
-- **Architecture rules:** fine, but the no-build-step rule turns every
-  binding edit into "run the script, commit the output", and the TS 6 API is
-  a second compiler with its own resolution quirks (the existing checker-
-  backed gate, `check-public-toolkit-api.mjs`, resolves aliases but inspects
-  identifiers by name because full type inspection was not worth it).
-- **Why not primary:** two compilers; committed generated Wren that reviewers
-  diff on every property change; JSDoc as the metadata channel; and it still
-  cannot derive controls from widget classes (write-only fluent API, Signal
-  params, no read-back). The one thing it does uniquely well, walking
-  `toolkit.ts` exports with a checker, is kept for the coverage report.
+- **The toolkit is readable.** `WidgetNode.state` (`sdk/gui/widget-kernel.ts`)
+  is a public readonly snapshot with five slots, and every semantic fluent
+  setter is one line that writes one slot key. The renderer reports user
+  changes back through `updateControlFromRenderer`, into the same slot. A
+  generator that reads the setter's body knows the property's storage; a
+  generic host reads it back. Nothing is write-only that matters.
+- **The generation seam already exists.** `report-wren-binding-coverage.mjs`
+  already builds a TypeScript 6 program over `toolkit.ts` and the control
+  modules, resolves re-export aliases with the checker, walks class
+  hierarchies to `Widget`, and lists `on*` hooks. The generator is that
+  script's walk plus a classifier, an emitter and a gate.
 
-### (b) Runtime reflection from a typed descriptor value
+The no-build-step rule is respected the way it is for icon vectors, theme
+colours and SIGNATURES.md: the generator runs at dev time, its output is
+committed source, and CI proves the commit is current.
 
-The source of truth is a plain object built with a small DSL
-(`defineClass({ props: { caption: prop(t.string, "…") }, … })`). TS infers the
-implementation contract from it (`Impl<typeof Button>`), so the host code is
-checked member-by-member without a build step. The Wren source, the dispatch
-table, the object model and the completion scope are built from the same
-object when the VM boots (as `synthesizeAppClasses` and `preludeSource` do
-today). One committed artifact: a signature snapshot for review and for the
-droplet-compatibility gate.
+## 5. The generator
 
-- **DX:** one line in the descriptor; the impl fails to typecheck until the
-  accessor exists (§10 proves the five mistake classes are caught under
-  `strict`). No generator to run. Docs prose stays in `docs/wren`.
-- **Type safety:** same host-side strength as (a); additionally the
-  descriptor validates values at runtime from the same object (enum options,
-  min/max, record fields), which closes today's grid-vs-runtime split.
-- **Docs/completions:** the descriptor carries a required one-line
-  `description`; Help and Scribe read the object, not the source. Prose and
-  executed examples stay in `docs/wren/<group>/<Class>.md`, keyed by the
-  canonical signature the descriptor emits, so `wren-ref.test.ts`'s stale-doc
-  check keeps working unchanged.
-- **Debuggability:** generated source is in memory. Mitigations in §3 (library
-  attribution, per-member comment, dump flag, compile test). The snapshot
-  file is the reviewable artifact.
-- **Boot performance:** measured (§10): stdlib + today's whole Wrench prelude
-  (all 21 types, 1 278 lines, 64 KB) boots in 10.5 ms on the main-thread
-  engine and 29 ms in a worker; a synthetic 60-class × 25-prop × 6-method
-  bootstrap (3 540 lines, 170 KB) boots in 41 ms / 63 ms. String assembly is
-  microseconds; the cost is Wren compilation, which is paid today already.
-  The emitted string is memoised per descriptor set, so the second VM pays
-  only compilation.
-- **Wren constraints:** §3, all as data on the descriptor.
-- **Architecture rules:** descriptors are pure values in DOM-free modules;
-  the impl is a separate module (host thread for stdlib, `build` for
-  controls). No native type appears in any descriptor.
-- **Cost:** a DSL to design well once (~300 lines of types + emitter +
-  dispatcher, PoC is 250); a naming policy to write down; the snapshot gate.
+### 5.1 Shape and files
 
-### (c) Hybrid: TS types → script → descriptors → runtime
-
-Interfaces as in (a), a script emits the descriptor objects, the runtime does
-(b) with them. This pays both costs: the generator and its gate from (a), the
-runtime machinery from (b), and the metadata problem of (a) (where does
-`min: 0` live?). It adds one thing (a) lacks: the runtime validators. It adds
-nothing over (b) except "the source looks like an interface", and it loses
-(b)'s inference because the interface and the descriptor are two files that
-can drift until the gate runs. Rejected.
-
-### Comparison
-
-| | (a) build-time from types | (b) typed descriptor, runtime | (c) hybrid |
-|---|---|---|---|
-| Add a property | edit + run script + commit output | edit one line | edit + run script |
-| Host impl checked | yes (interface) | yes (inferred) | yes (generated type) |
-| Runtime value validation | separate | from the same object | from the generated object |
-| Grid/enum/min metadata | JSDoc tags | fields | JSDoc tags |
-| Docs member lists | generated files | in memory + snapshot | generated files |
-| Stack traces | file names | library-attributed + dump flag | file names |
-| Boot | same | same (measured) | same |
-| No-build-step rule | strained (committed output per change) | satisfied (one review snapshot) | strained |
-| Second compiler in the loop | TS 6 API | none (TS 6 API only for the report) | TS 6 API |
-| Precedent in tree | `icon-vectors.ts` | `synthesizeAppClasses`, `preludeSource` | none |
-
-## 5. Recommendation: the source-of-truth format
-
-### 5.1 The DSL (`js/wren/bindings/`)
-
-New DOM-free leaf modules:
-
-- `types.ts`: the vocabulary `t` and the four definers. `t` extends the
-  dictionary's existing `TypeSpec` words so manifest verbs and descriptors
-  share one validator (`validateArgs` is reused, not reimplemented):
-  `t.string t.int t.num t.bool t.list(of) t.record(fields) t.any t.void`
-  plus `t.bytes t.color t.path t.enum(options) t.handle(cls) t.value(cls) t.fn(args)
-  t.oneOf(...) t.optional(x) t.default(x, v)`.
-- `define.ts`: `defineService(name, { members })` (statics: Dialog, VFS,
-  Clipboard, Timer…), `defineClass(name, { props, methods, events })`
-  (instances: controls, `TimerHandle`, `Win`, `Menu`), `defineValue(name, {
-  fields })` (Font, Date, Event, KeyEvent, MouseEvent, DragEvent,
-  PrintDocument), `defineEvent(topic, { payload })` (bus topics, manifest
-  events). Each member takes a required one-line `description`. Optional
-  `design: { label, min, max, exclusive, theme }` carries Properties-grid-only
-  metadata next to the runtime kind so the two cannot disagree.
-- `impl.ts`: `Impl<typeof Desc>` mapped types (the PoC's `Impl`) and
-  `implement(desc, impl)`.
-- `emit-wren.ts`: descriptor → Wren source (the PoC's `wrenClass`, plus
-  services, values, events, arity chains, `oneOf` branches, the `Refs_` and
-  `Callbacks_` tables).
-- `dispatch.ts`: descriptor + impl → the `methods` table `createVM` takes
-  (the PoC's `dispatcher`, plus handle marshalling, `t.fn` registration,
-  validation via `validateArgs`, and the `{__appErr}` envelope for coded
-  errors).
-- `signatures.ts`: descriptor → canonical signatures (`static alert(_,_)`,
-  `caption=(_)`), the same spelling `wren-ref.ts`'s `canonicalSignature`
-  uses, so docs keying and the snapshot share it.
-- `model.ts`: descriptor → `ObjectModelClass[]` (Help, Scribe, Wrench
-  completion and hover all read this; `ModelClass` in `object-model.ts` and
-  the copy in `object-model-doc.ts` collapse into it).
-
-### 5.2 Where descriptors live
-
-- Stdlib services: `js/wren/stdlib/<name>.ts` (descriptor, pure) and
-  `js/wren/stdlib/<name>.host.ts` (`implement(...)`, page thread, may import
-  `js/dialog.ts`, `js/vfs`, `sdk/platform/clipboard.ts`). The `.wren` file
-  for that service is deleted. `json.wren`, `ensure.wren`,
-  `folder-action.wren` stay: they are Wren programs, not bindings.
-- Wrench controls: beside the `build` they belong to,
-  `js/wrench-runtime/controls/<type>.ts` (today `js/apps/wrench/controls/`).
-  The descriptor replaces `props`/`events`/`methods`/`defaultProps`; `build`
-  returns `Impl<typeof Desc>` instead of `ControlInstance`.
-- Wrench library (Form, Program, Screen, Printer, Menu, Event family):
-  `js/wrench-runtime/model/*.ts`, replacing the hand Wren in `prelude.ts` and
-  the doc data in `object-model.ts`.
-- Manifest verbs and events: unchanged shape in `manifest.ts` (they already
-  are descriptors in the dictionary's vocabulary); the Zod schemas in
-  `calc/scripting.ts` are deleted and the handler module becomes
-  `implement(CalcVerbs, { … })`.
-
-### 5.3 Before and after, five bindings
-
-**5.3.1 A control property (`TextBox.text`).** Today: `controls/textbox.ts:27`
-declares `{ key: "text", label: "Text", kind: "multiline", description }`,
-`:58` repeats `text: name` in `defaultProps`, `prelude.ts:118-131` emits the
-accessors, `runtime.ts:705-757` routes `set` through `coerceRuntimeValue`
-then the `firesOnSet` branch, `props.ts` renders the row, `object-model.ts`
-describes it, `test-run.ts:141` re-implements it. After:
-
-```ts
-// js/wrench-runtime/controls/textbox.ts
-export const TextBox = defineClass("TextBox", {
-  extends: VisualControl,
-  props: {
-    text: prop(t.string, "The text in the box.", { default: (name) => name, design: { label: "Text", multiline: true } }),
-    …
-  },
-  events: { Change: event({}, "The text changed because the user typed.") , …INPUT_EVENTS },
-});
-export const textbox = control(TextBox, {
-  icon: "wrench-textbox", namePrefix: "Text", defaultSize: …,
-  build: (mode, values) => implement(TextBox, { props: { text: { get: () => field.value(), set: (v) => field.setValue(v) }, … }, wire: (fire) => field.onInput((v) => fire.Change({})) }),
-});
+```
+scripts/build-wren-bindings.mjs        the CLI: bun, TypeScript 6 (`typescript-api`)
+                                       `--check` byte-compares the committed output
+js/wren/gen/                           pure, DOM-free, bun-tested:
+  program.ts                           load tsconfig, resolve toolkit exports + tagged modules
+  tags.ts                              the @wren-* vocabulary (§ 5.4): parse + validate
+  classify.ts                          member → prop | event | method | ctor | hidden (§ 5.2)
+  types-map.ts                         TS type → `t.*` (§ 5.3); native-type detection
+  widgets.ts                           widget class → ClassDesc IR (+ designer metadata)
+  services.ts                          tagged module → ServiceDesc/ClassDesc/ValueDesc IR
+  probe.ts                             construct a widget headlessly, snapshot `state` → defaults
+  emit-ts.ts                           IR → committed descriptor source + service adapters
+js/wren/generated/                     COMMITTED OUTPUT, never edited by hand — ONE FILE PER
+                                       WREN CLASS so parallel PRs rarely touch the same file:
+  widgets/<Widget>.ts                  defineClass(...) for one widget
+  values/<Value>.ts                    defineValue(...) for one value class (shared by referrers)
+  services/<Name>.ts                   defineService(...) for one service class
+  services/<Name>.host.ts              its typed adapter: implement(Desc, { m: (args) => module.fn(...) })
+  services/<Class>.ts                  a handle class a service module exports (one file each)
+  designer/<Widget>.ts                 one control's Toolbox/Properties metadata (probe defaults)
+  index.ts                             the only many-class file: import + list of everything above
+                                       (append-only one-liners; a merge conflict here is trivial)
+docs/wren/SIGNATURES.md                the human digest (unchanged shape)
+js/wrench-runtime/widget-host.ts       the ONE generic control host (§ 5.5), hand-written infra
 ```
 
-Emitted Wren is unchanged (`text { WrenchHost_.get(…) }`, `text=(value)`);
-the grid row, the runtime coercion, the completion entry, the Help row and
-the round-trip test all come from `TextBox`. The `default` is a field, so
-"prop declared, default missing" is a type error.
+`js/wren/bindings/` (types, define, emit-wren, dispatch, model, signatures,
+lint, roundtrip) is unchanged: it consumes generated descriptors exactly as
+it consumed authored ones. `js/wren/generated/**` is excluded from oxlint's
+hand-edit expectations only in the sense that the generator formats it with
+oxfmt before writing, so `format:check` passes on it too.
 
-**5.3.2 An event with an `Event` object (`Button.Click` after M1.7).** Today
-(F11 branch): `EventSpec { name: "Click", params: [] }`, `eventClassSource()`
-hand-emits `class Event` with `x/y/button/key/keyCode/shift/ctrl/alt`
-getters over a `params_` map, `runtime.ts` builds the positional arg array by
-hand, `routeOf()` picks closure/shared/default, and the boot subclass's
-`raise_` table is generated. After:
+### 5.2 Widgets: from a class to a Wren class
 
-```ts
-export const MouseEvent = defineValue("MouseEvent", { extends: Event, fields: {
-  button: t.enum(["left", "right", "middle"]), buttons: t.list(t.string), x: t.num, y: t.num,
-  shift: t.bool, ctrl: t.bool, alt: t.bool, meta: t.bool } });
-// on the control:
-events: { Click: event(Event, "The button was clicked."), MouseDown: event(MouseEvent, "A mouse button went down.") }
-```
+**Selection.** Every export of `sdk/gui/toolkit.ts` whose declaration is a
+class extending `Widget` (transitively, through re-export aliases) is
+generated, unless its class JSDoc carries `@wren-hidden`. `Widget` and
+`WidgetNode` themselves are generated as the base `Widget` class every
+other one extends. Generics erase: `DataTable<T>` has `T` as `record`,
+`Tabs<T extends string>` has `T` as `string`.
 
-Emitted: `class MouseEvent is Event { construct fromMap_(m) … button { _m["button"] } … }`,
-`onClick(fn) { on_("Click", fn) }` on `Button`, the `raise_` route
-`"Button1_Click"` in the boot subclass, and the host-side `fire.Click(e)`
-whose argument type is `{ sender: Handle<Button>, … }`; the host serialises
-the value from the descriptor, so the arg order and the modifier encoding
-exist in one place. `preventDefault()` is a field of `Event` with a generated
-host reply, not a special case.
+**Member classification**, in this order; the first rule that matches wins,
+and a member the rules cannot place is a generation error naming it (rule 2:
+a tag settles it, nothing else):
 
-**5.3.3 A method returning a value (`ListBox.item(index)` → M1.10's `items`).**
-Today `LIST_METHODS` declares `item(index)` with no return type;
-`run-bridge.ts:60-104` implements it in a switch keyed by name; `test-run.ts`
-does not implement it at all. After:
+| Member shape | Becomes | Readable from |
+|---|---|---|
+| `@wren-hidden` | nothing | — |
+| private (`#x`), `protected`, `static`, `override` of a hidden member, or a name ending in `Event`/`FromRenderer`/`Handle` used by the kernel | nothing | — |
+| `on<Stem>(handler: (a: A, b: B…) => R)` | event `Stem` (PascalCase), with fields named after the handler's parameters; a single object parameter contributes its own fields (`PressSample` → `x`, `y`, `button`…); `R` other than `void`/`WidgetEventResponse` is a generation error (§ 9 #1) | — |
+| `bind<Stem>(signal: ReadSignal<T>)` | property `stem` of `T`, generator-owned backing signal; merged with the fluent setter `stem(v)` when both exist | the backing signal |
+| `<name>(v: T): this` whose body writes one key of `state.control` / `state.content` / `state.semantics` (`this.control({ key: … })`, possibly through one helper on the same class) | property `name` of `T` | `state.<slot>.<key>` |
+| `<name>(v: T): this` whose body writes `state.layout` or `state.paint`, or a `StyleRefinement` (`hover`, `active`, `selected`…), or has no parameters and returns `this` (`flexRow()`, `mono()`, `tint()`) | nothing: **appearance and layout are the designer's** (the form model owns geometry, font, colours, anchors) | — |
+| `<name>(v: T): this` whose body the generator cannot read as a slot write | property `name` if `@wren-reads <slot>.<key>` or `@wren-reads <getter>()` names the reader; otherwise a generation error | as tagged |
+| `is<Stem>(): boolean`, `get<Stem>(): T`, `<stem>(): T` (zero-arg, non-`this` return) | read-only property `stem`, or merged as the reader of the property `stem` a setter declared | the call |
+| `<name>(…): T` with parameters, `T` not `this` | method `name`; a `Promise<T>` return parks the fiber (`@wren-nowait` to return at once); overloads become arity overloads, trailing optionals shorter arities | — |
+| `<name>(…): this` with a parameter of function type that is not an `on*` hook (`rowClass(fn)`, `configureRow(fn)`, `canDrag`) | generation error (§ 9 #1): a worker VM cannot answer a synchronous callback | — |
+| constructor parameters | constructor arities; a `Widget`-typed parameter is a child slot and needs `@wren-slot <name>`; a `Signal<T>` parameter is a property named after the parameter (backing signal); an options object contributes one property per field; other parameters are properties too when a fluent setter of the same name exists, else constructor-only | as above |
 
-```ts
-methods: { item: method({ index: t.int }, t.string, "The text of the item at index (from 0).") }
-```
+Events keep the retained-state contract: the generic host subscribes with
+the widget's own `on*` and fires the Wrench event with the sample's fields
+as a value. A derived class's hook with the same stem as a base hook
+(`Slider.onInput` over `WidgetNode.onInputEvent`) replaces it — the most
+specific declaration wins, no tag.
 
-The impl signature is forced to `(args: { index: number }) => string`; a
-`return 42` fails typecheck; a Wren `List1.item("x")` fails at the host with
-`ListBox.item: index expected int, got string` on the caller's line.
+**What falls out for `Widget` itself** — the property set every control
+inherits — is printed by the generator (`--explain Widget`) and pasted into
+the phase PR; the proof of concept's run is in § 10. The expected members
+are the semantic ones: `text`, `tooltip`, `ariaLabel`, `hidden`/`visible`,
+`inert`, `tabIndex`, `tabKey`, `focusStop`, the input hooks (`Click`,
+`DoubleClick`, `RightClick`, `KeyStroke`, `FocusChange`, `HoverChange`,
+`Wheel`, `Resize`, `Drag`), and nothing from the ~200 layout/paint methods.
 
-**5.3.4 A stdlib service (`Dialog.prompt` today, `Dialog.openFile` new).**
-Today: `dialog.wren:26-35` (two arities, `Ensure` lines, dotted name) and
-`stdlib.ts:297-304` (parse, call `promptDialog`, stringify), plus
-`fakeDesktop()` and `docs/wren/desktop/dialog.md`. After:
+### 5.3 Types: TypeScript → `t.*`
 
-```ts
-// js/wren/stdlib/dialog.ts (pure)
-export const Dialog = defineService("Dialog", {
-  prompt: method({ message: t.string, options: t.optional(t.oneOf(t.string, t.record({ title: t.optional(t.string), default: t.optional(t.string) }))) }, t.optional(t.string), "Asks for a line of text; null on Cancel."),
-  openFile: method({ options: t.optional(t.record({ filter: t.optional(t.string), folder: t.optional(t.path) })) }, t.optional(t.path), "Lets the user pick a file; null on Cancel."),
-});
-// js/wren/stdlib/dialog.host.ts
-export const dialogHost = implement(Dialog, {
-  prompt: async ({ message, options }) => promptDialog(message, typeof options === "string" ? { defaultValue: options } : options),
-  openFile: async ({ options }) => pickPath({ start: options?.folder, filter: options?.filter }),
-});
-```
+| TypeScript | Wren type | Note |
+|---|---|---|
+| `string` | `t.string` | `@wren-text` → `t.text` (any value, taken as text: a Label's text) |
+| `number` | `t.num` | `@wren-int` → `t.int` |
+| `boolean` | `t.bool` | |
+| `"a" \| "b"` | `t.enum(["a","b"])` | labels for the designer from the literal, Title-cased; `@wren-design options=` overrides |
+| `T \| null`, `T \| undefined`, optional parameter | `t.optional(T)` | a default value → `t.default(T, v)` when the initializer is a literal |
+| `readonly T[]` / `T[]` / `Iterable<T>` | `t.list(T)` | |
+| an exported `interface`/`type` literal | `t.value(<Name>)` → a generated `defineValue` class (fields from the members); an inline object literal → `t.record({…})` | `@wren-name` renames the class |
+| a discriminated union of interfaces (`CanvasPrimitive`) | one value class per member and a `t.oneOf` of them; the discriminant becomes the class | § 5.6 |
+| an exported class that is a widget or `@wren-handle` | `t.handle(<Class>)` | identity survives (`Refs_`) |
+| an exported class that is not a widget | `t.value` if it is data (only readonly fields / getters), else `t.handle`; `@wren-value`/`@wren-handle` decides otherwise | |
+| `Uint8Array`, `ArrayBuffer`, `Blob` | `t.bytes` | rides `Host.callBin` |
+| `(a: A) => void` | `t.fn({ a: A })` | `@wren-callback` sets lifetime (§ 5.4) |
+| `Promise<T>` | `T`, the fiber parks | `@wren-nowait` → `t.void`, returns at once |
+| `ReadSignal<T>` / `Signal<T>` | property of `T` | § 5.2 |
+| `Window` (the semantic window widget) as an optional parameter | supplied by the binding context (the calling program's active window), never crosses | a required one is a generation error |
+| `unknown`, `any`, `symbol`, a function returning a value, a generic type parameter without a constraint | generation error | rule 2: `@wren-type <t-expression>` states the wire type |
+| a renderer/native type (the `nativeTypes` list `check-public-toolkit-api.mjs` already keeps: `HTMLElement`, `Event`, `CanvasRenderingContext2D`, `ImageBitmap`…) | generation error naming the member | the platform-layering rule: a handle that would leak fails generation, and `@wren-hidden` is the only response |
 
-Emitted: `class Dialog { static prompt(message) { … } static prompt(message,
-options) { … } static openFile() { … } static openFile(options) { … } }`.
-`dialog.md` gains `### Dialog.openFile(options)` and an executed example; the
-example test's fake desktop becomes `implement(Dialog, fakeImpl)`, typed
-against the same descriptor, so it cannot drift.
+### 5.4 The `@wren-*` tag vocabulary (complete)
 
-**5.3.5 An existing toolkit widget as a Wrench control (`SplitView`, gap C2).**
-Today: not exposed; the cost is a new `controls/splitview.ts` (spec + build),
-a `typeClass` (free), new `runtime.ts` cases for any method, a `test-run.ts`
-copy, prose in `help.md`. After, the whole binding is:
+Every tag is a JSDoc block tag on the declaration it governs. The generator
+rejects an unknown `@wren-` tag, a tag on a declaration kind it does not
+apply to, and a tag whose argument does not parse. This is the whole list;
+adding one is a generator change with a consumer, like adding a widget.
 
-```ts
-export const SplitView = defineClass("SplitView", { extends: Container, props: {
-  axis: prop(t.enum(["x", "y"]), "Which way the divider runs."),
-  position: prop(t.num, "The first pane's size in pixels."),
-  collapsedA: prop(t.bool, "Whether the first pane is hidden."), … },
-  events: { Resize: event(Event, "The divider moved.") } });
-export const splitview = control(SplitView, { icon: "wrench-splitview", namePrefix: "Split", container: "two", build: (mode, values) => {
-  const w = new ToolkitSplitView(paneA, paneB, { axis: values.axis, defaultPx: values.position });
-  return implement(SplitView, { props: { axis: …, position: …, collapsedA: { get: () => a.get(), set: (v) => a.set(v) } }, wire: (fire) => … });
-} });
-```
+| Tag | On | Meaning |
+|---|---|---|
+| `@wren-hidden` | class, member, export, optional parameter | Not generated. The one opt-out. On an optional parameter: dropped from the Wren signature (the host gets `undefined`). |
+| `@wren-name <Ident>` | class, member, export, parameter, event | The Wren spelling when the TypeScript name is wrong for scripts (`readClipboardText` → `read`; `DateValue` → `Date`). |
+| `@wren-service <Name>` | module (file-level JSDoc) | **The one opt-in**: the module's exports are the static members of the Wren class `Name`. Several modules may claim one name (`js/dialog.ts` and `js/file-picker.ts` → `Dialog`); a duplicate member name+arity across them is an error. Opt-in is needed here and nowhere else because "every module under `js/`" is not a public surface; `sdk/gui/toolkit.ts` is. |
+| `@wren-instance` / `@wren-static` | exported function in a service module | An exported function whose first parameter is a generated handle or value type is an instance method of that class by default (`withBold(font, on)` → `font.withBold(on)`); `@wren-static` keeps it static; `@wren-instance` forces the pairing when the first parameter's type is a union. |
+| `@wren-value` / `@wren-handle` | exported class or interface | How instances cross: as a Map copy (value) or an opaque id (handle). Defaults in § 5.3. |
+| `@wren-type <expr>` | member, parameter, field | The wire type where the TypeScript type is `unknown`/`any` or a generic: an expression in the `t.*` vocabulary. |
+| `@wren-int`, `@wren-text` | `number` / `string` member, parameter or field | Refines the scalar (§ 5.3). |
+| `@wren-reads <slot>.<key>` / `@wren-reads <getter>()` | fluent setter | Where the property reads back when the body is not a plain slot write. |
+| `@wren-event <Name>` | `on*` hook | The event's name when the stem is wrong (`onChangeEvent` → `Change` is automatic; `onValue` → `Input` is not). |
+| `@wren-callback once\|held\|<member>` | function-typed parameter | Block lifetime: released after its first call (`Timer.after`); held until the receiver or the returned handle is released (default); or released when `<member>` is called on the returned handle. |
+| `@wren-nowait` | Promise-returning member | The call returns at once; the fiber does not park (an animation, a fire-and-forget send). |
+| `@wren-local` | member of a service module that imports nothing from the DOM/VFS/registry graph | Answered inside the VM worker synchronously through numeric slots (the drawing accumulator, § 5.6). Gate-checked: a `@wren-local` module that reaches the page graph is an error. |
+| `@wren-control [icon=<px-class>] [size=WxH] [min=WxH]` | widget class | The widget is a designer-placeable control: it gets a Toolbox tile and the Wrench `Control` base (§ 5.5). Defaults: icon `wrench-<lowercase name>` (must exist in `css/icons.css`), size from the probe (§ 5.5), min 8×8. |
+| `@wren-container [flow]` | `@wren-control` widget class | Child controls may be placed inside; `flow` lays them out with the surface's flow mode (Toolbar, StatusBar). |
+| `@wren-slot <name>` | `Widget`-typed constructor parameter of a `@wren-control` | A named child container the designer fills (SplitView's panes). |
+| `@wren-design [row=<kind>] [min=] [max=] [step=] [options=a:Label,b:Label] [exclusive=form\|container] [theme]` | property | Properties-window metadata the type alone cannot give: the row kind when the type's default is wrong, bounds, labelled enum options, an exclusive boolean (Button Default/Cancel), a colour that may be null for "follow the theme". |
+| `@wren-default <literal>` | property | The value a NEW control starts with when the probe cannot read it (a property with no initial state). `NAME` is the control's name (`text` of a Button). |
+| `@example` (standard) with a ```` ```wren ```` fence | any documented member | An executed example (`js/apps/help/wren-examples.test.ts` conventions: `//>` expected output, ```` ```wren error ````). |
 
-Everything else (Wren class, dispatch, grid rows, completion, Help page,
-round-trip test, snapshot line) is derived. The one hand-written function is
-`build`, because only it knows the widget. This is the cost the leverage
-order's C1–C5, C7 items pay per widget after this plan: one descriptor and one
-`build`.
+Not tags, by design: categories (Properties is one alphabetical list —
+Eric, 2026-09-22), verb declarations (manifests already declare `verbs:` as
+data), permissions (Decision 4: none).
 
-### 5.4 What stays hand-written
+### 5.5 Wrench controls: the generic host and the designer
 
-- **Naming and ergonomics policy** (written once in `.claude/rules/wren.md`):
-  classes PascalCase, members lowerCamel, events PascalCase names with
-  `on<Event>` methods, no trailing `_` on public members, no VB numbers in
-  enum options, `text` not `caption`, null for "none". A gate checks the
-  mechanical parts.
-- **`build` per control** (the widget mapping) and each stdlib `.host.ts`.
-- **One-line `description` per member** in the descriptor (required; the
-  gate fails without it). **Prose and executed examples** in `docs/wren/`,
-  keyed by canonical signature, including a new `docs/wren/wrench/` (open
-  question #4).
-- **Pure-Wren library code** (`json.wren`, `ensure.wren`,
-  `folder-action.wren`, the Form lifecycle body, the modal loop): Wren logic
-  whose only host contact is through generated members. These are emitted
-  verbatim from `.wren` files, not from templates.
-- **Behavioural tests** (Form lifecycle, modal loop, list semantics, drag
-  sessions). The generated round-trip test covers the plumbing, not the
-  meaning.
+A `@wren-control` widget becomes a Wren class that `is Control`, where
+**`Control` is itself generated** from the runtime's placed-control class
+(`js/wrench-runtime/placed.ts`, a TypeScript class with `left`, `top`,
+`width`, `height`, `visible`, `enabled`, `name`, `tag`, `tabIndex`, anchors,
+flow, `move`, `setFocus`, `zOrder`, and the input events the form routes —
+every one a JSDoc-described member of a real TypeScript class the runtime
+uses for its own bookkeeping). The base is written once, as system code; it
+is the form model's API, not a binding.
 
-## 6. What is generated
+**The generic widget host** (`js/wrench-runtime/widget-host.ts`, replacing
+today's per-control `build` functions and `control-host.ts`'s hand groups)
+does, for any generated widget descriptor:
+
+1. **construct** — `new <Widget>(...ctorArgs)` from the stored values (the
+   descriptor records which values are constructor parameters, in which
+   arity); a `@wren-slot` parameter gets a fresh container `Box` the form
+   model fills; a `Signal<T>` parameter gets the property's backing signal;
+2. **apply** — for each stored value, call the fluent setter recorded for
+   the property (`widget[setter](value)`), or write the backing signal;
+   values are applied in declaration order, constructor parameters first;
+3. **read** — answer a getter from the recorded reader: `state.<slot>.<key>`,
+   a getter call, or the backing signal;
+4. **wire** — subscribe every event's `on*` hook once and fire the Wrench
+   event with the sample's fields; a hook that reports a value the widget
+   also stores (`Slider.onInput(value)`) writes the value back so `get`
+   reads what the user sees (the `changes` rule `controlInstance` has
+   today, now derived: a field whose name matches a property);
+5. **designer defaults** — the **probe** (`js/wren/gen/probe.ts`, run by
+   the generator, not at runtime) constructs each `@wren-control` widget
+   headlessly (sdk/gui is DOM-free and its tests already run under bun)
+   with placeholder slot children and snapshots `state` and the backing
+   signals: those are the values a new control starts with, written into
+   `generated/designer.ts`. A property with no readable initial value needs
+   `@wren-default`. The Properties rows come from the type (§ 5.3) plus
+   `@wren-design`; the Events rows from the events.
+
+Nothing in the host knows a widget's name. `appearance.ts` (font/colour
+application), `layout.ts` (anchors, flow), `mnemonic.ts` and `text-keys.ts`
+are runtime mechanisms and stay, keyed by the generated `Control` base's
+properties, not by control type.
+
+**Forms.** `Form` is generated from two TypeScript sources: the semantic
+`Window` widget (`sdk/gui/widgets/window.ts`: `title`, geometry, `onKey`,
+`isMinimized`, `isActive`, `moveTo`, `setIcon`…) and the runtime's form
+class (`js/wrench-runtime/form-runtime.ts`: `show`, `hide`, `showDialog`,
+`close`, `startUpPosition`, `Load`/`Unload`/`Resize`/`Activate`…). No tag
+merges the pair: the runtime's form class `extends Window` in TypeScript,
+so the generated `Form` inherits the window's members the way any derived
+widget inherits its base's. The Wren-side glue that is
+not an API — the modal loop, `WrenchForms_.ensure_`, the event loop's
+`run_`, the boot class's per-control getters (M2) — stays hand-written in
+`prelude.ts` as runtime infrastructure.
+
+**Program, Screen, Printer, Menu, Color, Align.** Each becomes a
+`@wren-service` module in `js/wrench-runtime/` (Program: the run's
+lifecycle; Screen: the desktop metrics; Printer/PrintDocument:
+`print-model.ts`; Menu: `menu-model.ts` over `sdk/gui/menu.ts`'s
+`MenuItem` value; Color/Align: constant modules). Their hand descriptors
+in `js/wrench-runtime/model/` are deleted.
+
+**Lists.** A widget's list content is a **value pushed whole** (`SelectList`
+`items([...])`, `Tree` `nodes([...])`, `DataTable` `data([...])`): the Wren
+property is a `List`, `items = items + ["x"]` appends. Today's live
+`listOp_` Sequence (`list-ops.ts`, `WrenchItems_`) is deleted with the
+hand descriptors; it was the one shape the descriptor could not describe
+and the generator will not describe it either.
+
+### 5.6 Services and the drawing accumulator
+
+A module tagged `@wren-service <Name>` yields:
+
+- one static method per exported function (parameters in order, return
+  mapped; `async` parks the fiber);
+- one property per exported `busProperty`/signal-shaped export, with a
+  `<Name>Change` event when it is observable;
+- one value class per exported interface a member references; one handle
+  class per exported class (with its public methods as instance methods),
+  plus "extension methods" from functions whose first parameter is that
+  class (§ 5.4 `@wren-instance`);
+- one **typed adapter**, `generated/services/<name>.host.ts`:
+  `implement(Desc, { fn: (args) => module.fn(args.a, args.b) })`. It is
+  generated, but it is *TypeScript the checker compiles against the real
+  module*, so a generator mapping mistake (argument order, a changed
+  signature) is a typecheck failure, not a runtime surprise.
+
+**Every Wren API is a TypeScript API first.** Timer, Date, Font,
+PrintDocument and the YoreNet `Room` have no system module today (the
+current `timer.host.ts` calls `setInterval` inside binding glue). Under
+rule 3 the answer is a real module any TypeScript app can use — `js/timers.ts`
+(`every`/`after` returning a `TimerHandle` class), `js/time.ts` grows the
+date parts, `js/wrench-runtime/print-model.ts` already has `Font` — tagged
+`@wren-service`, then generated. Authoring those is system work the phases
+list under "TypeScript surface to author"; it is not binding code.
+
+**Drawing v2.** `CanvasPrimitive` (`sdk/platform/renderer/types.ts`) is a
+discriminated union of ten interfaces. The generator turns it into the
+`Draw` vocabulary: one value class per member for scenes pushed as values,
+and — on the worker-local accumulator module (`js/wrench-runtime/
+scene-builder.ts`, tagged `@wren-service Draw` with `@wren-local` members)
+— one numeric-slot method per member whose parameters are the interface's
+fields flattened (`line(x1, y1, x2, y2, color, width)`). The accumulator's
+packing, flush and decode are mechanism (hand-written infrastructure); the
+method list, arities, docs and completions are generated from the union.
+Decision 1 (Coverage track § 5) measures this route against retained scene
+handles before the phase commits to it.
+
+### 5.7 Docs, completion, hover — JSDoc is the single source
+
+The member's JSDoc summary is its `description` (required: a generated
+member without one is a generation error that names the declaration, so
+the backfill lands with the exposure). `@param` text becomes parameter
+docs; `@example` fences are executed. Help's Wren reference, the code
+editor's hover, completion and signature help, and SIGNATURES.md all read
+the generated model — nothing parses Wren source and nothing reads a
+second prose file. **`docs/wren/desktop/*.md` is deleted**: the class pages
+are rendered from the model (`js/wren/reference.ts` already renders model
+classes for the Wrench object model), and their executed examples move into
+`@example` blocks on the TypeScript declarations they document.
+
+Measured backfill (2026-09-24, `wrench-integration`): 670 fluent methods in
+`sdk/gui/widgets/` with 124 documented; the § 5.2 rules exclude the ~450
+layout/paint ones, leaving roughly 200 semantic members to document across
+132 widget classes, of which the first two phases touch about 60 (the base
+plus the 21 existing control types and the chrome/data set). Service
+modules: `identity.ts` 5 of 12, `vfs/index.ts` 2 of 42, `tray.ts` 0 of 8,
+`notify.ts` 0 of 2, `audio.ts` 0 of 6, `tts/index.ts` 0 of 6,
+`network/index.ts` 3 of 12. The lint is the generator itself; a report mode
+(`--undocumented`) lists what a phase must write before it can enable a
+module or widget.
+
+### 5.8 Performance and budgets
+
+The compile gate keeps its numbers (100 ms worker boot, 6 000 bootstrap
+lines, measured at 29 ms / 1 278 lines for stdlib + 21 control types) but
+the bootstrap is **assembled per program**, which is what keeps the budget
+independent of the toolkit's size:
+
+- **Services** are always emitted (Scribe droplets, Slide buttons, Wrench):
+  roughly a dozen classes, ~300 lines.
+- **Widget classes** are emitted only for a Wrench program, and only the
+  classes its forms place plus the classes its code names (the compile
+  checker and `code-model.ts` already know both), plus their ancestors. A
+  form with six control types boots six classes, not 132.
+- **Value classes** follow their referrers.
+
+Emission is memoised per class so the second VM pays only compilation, as
+today. The proof of concept (§ 10) measures the full 132-widget emission
+once, headless, to record the ceiling the lazy rule protects against.
+
+### 5.9 When bindings are generated — Option C (Eric, 2026-09-24)
+
+Generation happens twice, and the second run exists only to catch what the
+first cannot see:
+
+1. **In each PR, by the author.** Whoever changes a tagged module, a
+   toolkit widget or a `@wren-*` tag runs `bun run build:wren-bindings` and
+   commits the output with the change. The output is one file per Wren
+   class (§ 5.1), so two PRs generating at once conflict only when they
+   touch the same class, or in `index.ts`, where the conflict is two
+   append-only lines. `bun run typecheck` runs the generator in `--check`
+   mode: **stale output fails the PR**, and so does every generation error
+   (an ambiguity no tag settles, a leaked native handle, an undocumented
+   member, an unknown tag). The PR is therefore reviewable: the generated
+   diff IS the API change, next to the source that caused it.
+2. **After merge, by CI, only if needed.** Merge order can leave the
+   committed output stale even though every PR was green on its own branch
+   (PR A renames a type PR B's widget references; each checks clean against
+   its base). A workflow on the model of `rebuild-catalogs.yml` — same
+   deploy-key push, same concurrency group with `cancel-in-progress`, same
+   retry loop against the latest branch head, same "skip the bot's own
+   commit" guard — regenerates after every push to **`main` and
+   `wrench-integration`** and pushes a `chore: regenerate wren bindings`
+   commit **only when the output changed**. It never runs on
+   `pull_request`/`pull_request_target` (the pwn-request rule in
+   `.claude/rules/ci-workflows.md`). It pushes with the same write deploy
+   key (`CATALOG_DEPLOY_KEY`) because the ruleset's bypass is deploy keys,
+   and `wrench-integration` must be under the same ruleset for the bypass
+   to apply — a one-time settings check listed in G0.
+
+Consequences the phases rely on: a PR never *waits* on the bot (its own
+generated output is what CI checks); a `chore:` commit on the branch is
+the signal that a merge-order drift happened, and the next PR's author
+picks it up by rebasing, as with the catalogs. The same workflow can fold
+the catalogs' regeneration in later; this plan keeps it a separate file
+(`regenerate-wren-bindings.yml`) so the two concurrency groups stay
+independent and a blog-post merge does not re-run the generator.
+
+## 6. What is generated (revised)
 
 | Artifact | From | When | Replaces |
 |---|---|---|---|
-| Wren classes (services, controls, values, events, `Refs_`, `Callbacks_`, the boot subclass `raise_` table, `Forms`) | `emit-wren.ts` | VM boot, memoised | `stdlib/*.wren` wrappers, `prelude.ts` templates, `eventClassSource` |
-| Host dispatch table | `dispatch.ts` | VM boot | `stdlib.ts` handler table, `runtime.ts` `get/set/call` switches, `wrench.program/printer` switches, `test-run.ts`, `fakeDesktop()` |
-| Object model (`ObjectModelClass[]`) | `model.ts` | on demand | `object-model.ts` `LIBRARY_CLASSES`/`FORM_*`, `object-model-doc.ts` copy |
-| Completions and hover | `model.ts` → `CodeEditorCompletionScope` | on demand | `parseWrenSymbols`, `completionSymbols`'s hand `Me` block |
-| Help reference member lists | `model.ts` + `signatures.ts` | Help load | `wren-store.ts`'s `.wren` parsing for desktop classes; `DESKTOP_CLASSES` list (core stays parsed from the fork's source) |
-| Properties-grid rows | descriptor `design` metadata | grid build | `props.ts` `FORM_PROPS`, the kind collapse, the split validators |
-| Collab schema | descriptor prop keys | F19 rename rule | the `["caption","text"]` literal |
-| Event allowlist | `defineEvent` topics + manifest `events:` | boot | `PUBLIC_TOPICS` payload docs become validated shapes; `isPublicTopic`/`isEmittableByScript` derive from the set |
-| Standard Suite | one `defineService("App")` | boot | the three lists |
-| Round-trip tests | `js/wren/bindings/roundtrip.test.ts` iterates every registered descriptor | `bun test` | the untested seams in §2.3 |
-| **Committed:** signature snapshot `docs/wren/SIGNATURES.md` | `signatures.ts` | `scripts/build-wren-signatures.mjs`, `--check` in `bun run typecheck` | nothing; new. One line per member: `Dialog.prompt(_,_) → dialog.prompt`. Reviewers diff it; droplets are protected by it (§8, phase 0). |
-| **On demand:** binding-coverage report | `scripts/report-wren-binding-coverage.mjs` (TS 6 checker over `sdk/gui/toolkit.ts`, the `check-public-toolkit-api.mjs` pattern) | manual, and printed by the rebuild-catalogs job | the hand-kept gap table in #1091 |
+| **Committed** descriptor modules `js/wren/generated/{widgets,services}/*.ts` | TypeScript source + tags | `bun run build:wren-bindings`; `--check` in typecheck | every authored descriptor: `js/wren/stdlib/*.ts`, `js/wrench-runtime/model/*.ts`, the descriptor half of `controls/*.ts` |
+| **Committed** service adapters `generated/services/*.host.ts` | the same | same | every `*.host.ts`; `app.wren`/`bus.wren`/`time.wren`/`win.wren`'s host calls |
+| **Committed** `generated/designer.ts` (control metadata, defaults from the probe) | `@wren-control`, the probe | same | `control()` metadata, `defaultProps`, Toolbox order |
+| **Committed** `docs/wren/SIGNATURES.md` | `signatures.ts` over the generated set | same | itself |
+| Wren classes, dispatch table, object model, completions, Help member lists, Properties rows, round-trip tests | `js/wren/bindings/*` over the generated descriptors | VM boot / on demand / `bun test` | unchanged mechanism, generated input |
+| The generic widget host | `js/wrench-runtime/widget-host.ts` | runtime | every `build` in `controls/*.ts`, `controlInstance`, the hand groups in `control-host.ts` |
+| Coverage report | `scripts/report-wren-binding-coverage.mjs` | on demand, informational (Decision 7) | itself; now lists widgets neither `@wren-control` nor `@wren-hidden`, and undocumented members |
 
-## 7. Gates
+## 7. Gates (revised)
 
-- **`check:wren-signatures`** (in `typecheck.mjs`'s `light` list): regenerate
-  `docs/wren/SIGNATURES.md` in memory, oxfmt it, byte-compare with the
-  committed file; the `icon-vectors` pattern.
-- **Descriptor lint** (`scripts/check-wren-bindings.mjs`, syntax-free: it
-  imports the descriptors under bun and inspects the values): every member
-  has a description; no duplicate name+arity; names follow policy; every
-  `t.enum` has ≥2 options; every `design.min ≤ max`; every control's
-  `default` covers every prop (that one is also a type error).
-- **Compile gate** (bun test): the full generated bootstrap (stdlib +
-  Wrench) compiles in a fresh VM with zero errors; boot time and line count
-  are asserted under a budget (start at 2× today's measured numbers).
-- **Docs gate**: `wren-ref.test.ts` unchanged, now fed by descriptors: every
-  public member has a `### signature` section, no stale section.
-- **Round-trip test per binding**: for each class, set/get each prop through
-  the VM against a recording impl; call each method with a sample of each
-  param type and assert the impl saw typed args; fire each event from the
-  host and assert the Wren handler saw the value fields.
-- **Golden test for droplets** (phase 0 only, then kept): the canonical
-  signature set parsed from today's `stdlib/*.wren` by `wren-ref.ts` must be
-  a subset of the generated set. Real users' Scribe droplets keep working by
-  construction.
-- **Coverage report** is informational, not gating: it lists toolkit widgets
-  with no descriptor, and bound widgets whose public `on*`/setter members
-  have no counterpart, so the leverage order can be re-ranked from data.
+- **`build:wren-bindings --check`** (typecheck's `light` list): regenerate
+  in memory, oxfmt, byte-compare every file under `js/wren/generated/` and
+  `SIGNATURES.md`. Stale output fails the PR (§ 5.9, Option C).
+- **`regenerate-wren-bindings.yml`** on push to `main` and
+  `wrench-integration`: regenerate, push a `chore:` commit only if the
+  output changed. Not a PR gate; it repairs merge-order drift (§ 5.9).
+- **Generation errors are gate failures**: an undocumented exposed member;
+  an unplaceable member (§ 5.2); a leaked native type; a sync-return
+  callback; an unknown or misapplied `@wren-*` tag; a `@wren-local` module
+  that imports the page graph; a `@wren-control` icon that does not exist;
+  a duplicate name+arity across modules sharing a service name.
+- **Descriptor lint, compile gate, round trip, docs gate** — unchanged,
+  over generated input. The docs gate becomes "every generated member has
+  a description" (already enforced by generation) plus "every `@example`
+  runs".
+- **Deleted**: the droplet-compatibility golden set in `bindings.test.ts`
+  (rule 1). Droplets, samples and Help examples are rewritten to the
+  generated signatures in the same PR that changes them.
+- **Coverage report**: informational, never a gate (Decision 7).
 
-## 8. Migration, sequenced against M1/M2/M3 and the leverage order
+## 8. Migration: delete and regenerate, no compatibility layer
 
-Constraints: the roadmap forbids two phases editing the same files at once;
-"never an infra-only PR with no consumer"; M1 rewrites `prelude.ts`,
-`object-model.ts`, `runtime.ts`, `run-bridge.ts`, `controls/*`, `dialog.wren`
-and `time.wren`; F10 moves the runtime directory and must not run beside M1
-or M2; Scribe droplets are user data.
+One sequence, three phases, each one PR-sized or two (Coverage track § 2,
+G0–G2). Nothing is shimmed; a file is deleted the moment its generated
+replacement lands in the same PR.
 
-**Phase 0: DSL + two stdlib services (now, before M1; ~1 PR).**
-`js/wren/bindings/*`, the snapshot gate, the descriptor lint, the round-trip
-test generator, and `model.ts` feeding Help and Scribe. Consumer: `Clipboard`
-and `VFS` converted (M1 touches neither); `clipboard.wren` and `vfs.wren`
-deleted; `fakeDesktop()` for those two becomes `implement(...)`. The golden
-droplet test is written here against today's parsed signatures. Touches
-nothing M1 or F10 move. Also: the coverage report script, run once to update
-#1091's numbers.
+**G0 — generator + services.** `js/wren/gen/*`, the CLI, the `--check`
+gate, the tag reader, `probe.ts` (used from G1), the generated tree for the
+first services. Tag `@wren-service` on `sdk/platform/clipboard.ts`
+(`Clipboard`), `js/vfs/index.ts` (`VFS`), `js/time.ts` (`Time`),
+`js/dialog.ts` + `js/file-picker.ts` (`Dialog`), `js/identity.ts`
+(`Identity`), `js/app-state.ts` (`Storage`), `js/notify.ts` (`Notify`),
+`js/app-registry.ts` + `js/scripting/app-dispatch.ts` (`App`, `Win`),
+`js/bus.ts` (`Bus`), the new `js/timers.ts` (`Timer`, `TimerHandle`).
+JSDoc backfill on every exposed export of those modules. **Delete**:
+`js/wren/stdlib/{vfs,clipboard,dialog,timer,date,font}.ts` and their
+`.host.ts`, `stdlib/{app,bus,time}.wren` (their classes are generated),
+`stdlib/services.ts` (replaced by `generated/index.ts`), the hand host
+table in `js/wren/stdlib.ts` (keeps only bootstrap assembly), the
+`fakeDesktop()` in `wren-examples.test.ts` (replaced by `stub(Desc)` over
+the generated descriptors with the round-trip generator's sample values),
+`docs/wren/desktop/*.md` (examples move to `@example`), the droplet golden
+set. `json.wren`, `ensure.wren`, `runtime.wren` and `folder-action.wren`
+stay: they are Wren library code with no host calls of their own
+(`Runtime.capabilities` becomes generated from the service set).
+`.claude/rules/wren.md` § Bindings is rewritten to the generator recipe.
+Scribe's droplet samples and Help's Wren pages are updated to the generated
+names in the same PR. **Workflow (Option C, § 5.9):** `package.json` gains
+`build:wren-bindings`; `scripts/typecheck.mjs`'s `light` list gains the
+`--check` run; `.github/workflows/regenerate-wren-bindings.yml` is added
+(copied from `rebuild-catalogs.yml`: `on: push` to `main` and
+`wrench-integration` + `workflow_dispatch`, `contents: read`, the
+`CATALOG_DEPLOY_KEY` checkout, `namespace-profile-xs` or the same
+self-hosted runner, its own concurrency group, the retry loop resetting to
+the pushed branch's head, the skip-own-commit guard on the message
+`chore: regenerate wren bindings`); `.claude/rules/ci-workflows.md`'s
+catalog section gains the second regenerating workflow; and a one-time
+settings check that the Default Rules ruleset (deploy-keys bypass) covers
+`wrench-integration` as well as `main` — if it does not, the push fails
+GH013 and Eric extends the ruleset (no tool can do that from here).
 
-**Phase 1: M1 writes its stdlib API as descriptors (inside the M1 PRs).**
-`Dialog` (M1.4/M1.5: `show`, `prompt(message, Map)`, `openFile`, `saveFile`,
-`pickColor`, `pickFont`), `Timer.every/after` + `TimerHandle` (M1.6; the
-first `t.fn` and the first `defineClass` handle in the stdlib), `Date`
-(M1.12), `Font` (M1.15), `PrintDocument` (M1.13) are descriptors from their
-first commit. `dialog.wren` and `time.wren` are deleted in the same PRs. The
-M1.7 `Event`/`KeyEvent`/`MouseEvent` are `defineValue`s in
-`js/wrench-runtime/model/`. This is where "M1's API becomes the first input"
-lands without writing it twice.
+**G1 — widgets + the generic host + Wrench.** `classify.ts`/`widgets.ts`/
+`probe.ts` complete; `@wren-control` + JSDoc on the widgets behind today's
+21 control types (`Button`, `Checkbox`, `Radio`, `Input`, `TextArea`,
+`SelectList`, `Select`, `Label`, `Image`, `Progress`, `Slider`, `Box`,
+`Fieldset`, `Canvas`, `VectorCanvas`, the file lists' widgets…);
+`js/wrench-runtime/placed.ts` and `form-runtime.ts` (the `Control` and
+`Form` TypeScript sources), `widget-host.ts`; `Program`/`Screen`/`Printer`/
+`Menu`/`Color`/`Align` as `@wren-service` modules. **Delete**: every
+`controls/*.ts` (the registry becomes `generated/designer.ts`'s list),
+`controls/{types,instance,list-ops,drawing}.ts`, `js/wrench-runtime/model/*`,
+`control-host.ts`'s hand groups, the descriptor fragments in `prelude.ts`,
+`controls/descriptors.test.ts` (the shared round trip covers generated
+classes). API changes this implies are taken, not bridged: `HSlider`/
+`VSlider` become one `Slider` with `orientation`; `PictureBox`'s VB
+drawing verbs are gone (G4 gives `Canvas.draw`); `Shape`/`Line` become
+`VectorCanvas` content; list `items` are values. Every sample is
+rewritten; `help.md` and the Wrench Help pages regenerate.
 
-**Phase 2: controls (with M1's `controls/*` rewrite, or the PR right after,
-before M2).** `PropSpec`/`EventSpec`/`MethodSpec` become descriptors;
-`ControlInstance` becomes `Impl<…>`; `runtime.ts`'s `get/set/call` switches,
-`run-bridge.ts`'s `coerceRuntimeValue`/`listCall` (M1.10 removes the list
-methods anyway), `test-run.ts`'s host, `object-model.ts`'s hand data and
-`props.ts`'s `FORM_PROPS` are deleted; the Form is a descriptor whose
-lifecycle body is a `.wren` fragment. `prelude.ts` shrinks to the module
-assembly order. Expected delta: roughly −1 500 lines of hand code against
-+400 of descriptors, with `runtime.ts` keeping only the form/window/modal/
-debugger machinery.
+**G2 — the chrome, data and content widgets.** An annotation pass
+(`@wren-control`, `@wren-container`, `@wren-slot`, JSDoc) over Toolbar,
+ToolButton, ToolbarSeparator, Spacer, StatusBar, SplitView, Sidebar, Tabs/
+TabbedPane, Segmented, SearchField, Panel, Notice, Badge, Tree, DataTable,
+VirtualList/ListRow, IconGrid, HtmlView, WebView, CodeEditor, Console,
+MediaPlayer/AudioPlayer/VideoPlayer, LcdDevice, AssistantCharacter,
+DocumentTabs and Link (Decision 6), plus the generator features they need
+(slots, flow containers, `Signal` constructor parameters, generic erasure,
+value classes for `TreeNode`/`DataTableColumn`). The widgets with
+sync-return callbacks wait on § 9 #1. `@wren-hidden` on the system-owned,
+IDE-class and engine widgets (`DesktopIconLabel`, `SelectionMarquee`,
+`PreviewStamp`, `ScreensaverBackdrop`, `DesignSurface`, `PropertyGrid`,
+`DockLayout`, `DockPanelFrame`, `ToolPalette`, `Artboard`,
+`WindowFramePreview`, `HistoryPanel`, `ShareStatus`, `PrintHost`,
+`EngineSurface`, `Wasm4Console`, `FlashConsole`, `CameraSource`,
+`TerminalSurface`, `PdfPages`, `PdfThumbnails`) — an annotation, not a
+list module.
 
-**Phase 3: M2 on the generated side.** Per-form control getters are an
-emitter change (`bootClassSource` emits `button1 { Refs_.get("c_12") }`
-instead of a module `var`); `completionSymbols` per form is a `model.ts`
-filter. No descriptor changes.
+Later services (identity extras, `Net`, YoreNet `Room`, audio/MIDI/speech,
+system preferences, documents) are Coverage-track phases: each is a
+`@wren-service` tag plus JSDoc plus, where no TypeScript API exists yet, the
+system module that should have existed anyway.
 
-**Phase 4: leverage order steps 2 and 4 (C1 Toolbar/StatusBar, C2
-SplitView/Sidebar, C3 Tabs, then C4 Tree, C5 DataTable, C7 lists).** Each is a
-descriptor + `build` (§5.3.5), shipped with the first sample that needs it,
-per #1091's rule. The coverage report tracks the remainder. Step 3
-(drawing v2 + `Frame` event) is a `defineClass("Canvas")` whose batched scene
-is one `t.list(t.record)` method; its display pacing is a host concern, not a
-binding one.
+## 9. Open questions for Eric (2026-09-24)
 
-**Phase 5 (orthogonal, any time after phase 0): verbs, events, allowlist.**
-`App` Standard Suite as one `defineService`; manifest `events:` and
-`PUBLIC_TOPICS` as `defineEvent`s with validated payloads; calc's Zod deleted.
-`synthesizeAppClasses` becomes a call into `emit-wren.ts`.
+Rule 3 forbids an escape hatch, so each of these is a real decision, not a
+default the plan quietly takes.
 
-Do not do: convert M1's targets before M1 (throwaway), or run phase 2 beside
-M2 (same files). If F10 has not merged when phase 2 starts, phase 2 lands in
-`js/apps/wrench/controls/` and F10's rename carries it.
+1. **Synchronous callbacks.** A worker VM cannot answer a host callback that
+   needs a return value now: `DataTable.rowClass(fn)` and `configureRow(fn)`,
+   `CardTable.canDrag`/`canDrop`, `IconGrid`'s tile builder, `Tree`'s
+   `onRename` is fine (a request) but `sortable(accept)` is not. The
+   generator errors on them. Options: (a) leave those members out (the
+   widget is still a control without them; DataTable without `rowClass` is
+   still a table), (b) change the toolkit API to a value shape where the
+   consumer matters to Wrench (`rowClasses: Map<id, class>` pushed whole —
+   a toolkit change with a TypeScript consumer first), (c) hide the widget.
+   Recommended: (a) now, (b) per widget when a sample needs it. **Decide.**
+2. **`Signal` constructor parameters become generator-owned properties**
+   (`Tabs(options, current: Signal<T>)` → `tabs.current`). It is the natural
+   reading and needs no tag; confirm it is the intended contract rather
+   than requiring a `@wren-*` tag per case.
+3. **Where designer tags live.** `@wren-control icon=… size=…` is a JSDoc
+   tag on an `sdk/gui` widget class. It is a comment, not code, and it
+   states a generic fact ("placeable; starts at 120×20"), but it is the
+   first thing in `sdk/` that mentions the designer. Alternative: the
+   runtime's `placed.ts` re-declares each widget it places (a list — which
+   rule 2 forbids). Recommended: the tag. **Confirm.**
+4. **Help prose.** Deleting `docs/wren/desktop/*.md` moves ~1 500 lines of
+   authored prose into JSDoc on the modules. The class-level JSDoc carries
+   the overview, members carry theirs, `@example` fences carry the runnable
+   examples. Confirm the deletion (the alternative keeps a second prose
+   source, which rule 2 argues against).
+5. **`@wren-type` for `unknown`.** Some system functions take `unknown`
+   (`vfs.write(path, record: object)`, `mkdir(path, { icon?: unknown })`).
+   `@wren-type` is the tagged answer; the alternative is tightening the
+   TypeScript signature (better for TypeScript callers too). Recommended:
+   tighten where cheap, tag otherwise. **Confirm.**
 
-## 9. Risks and open questions for Eric
+## 10. Proof of concept (2026-09-24: the generator)
 
-1. **Sequencing.** Recommended: phase 0 before M1, then M1 authors its API as
-   descriptors. Alternative: hand-write M1 as planned, convert afterwards.
-   The alternative writes Dialog/Timer/Date/Font/PrintDocument twice and
-   delays the deletion of `runtime.ts`'s switches by one phase; it costs
-   nothing else. Which?
-2. **Type dispatch inside one arity.** M1.4 specifies `Dialog.prompt(message,
-   x)` branching on `x is Map`. Wren cannot overload on type, so the
-   descriptor needs `t.oneOf` (which emits the branch) or M1.4 changes to
-   arity-only (`prompt(message)`, `prompt(message, options)` with the old
-   `defaultString` form dropped, which breaks a droplet that calls
-   `prompt("?", "Anon")`). The golden test would catch the break. Allow
-   `oneOf`, or change M1.4?
-3. **Descriptor placement after F10.** Beside `build` in
-   `js/wrench-runtime/controls/` (recommended, one file per control), or a
-   separate `js/wrench-runtime/api/` directory so the designer can import
-   descriptors without importing toolkit widgets? Today `props.ts` already
-   imports the registry, so there is no layering gain; the split only helps
-   if the object model must load in a context with no toolkit at all.
-4. **Wrench docs.** Wrench has no `docs/wren/wrench/*.md` and no executed
-   examples; its Help pages are rendered from the one-line descriptions.
-   Adopt the stdlib convention (prose + executed examples, keyed by
-   signature, gated by `wren-ref.test.ts`) for controls too? It needs a
-   headless form host for the examples, which the phase-2 `test-run.ts`
-   replacement provides.
-5. **Snapshot format.** `docs/wren/SIGNATURES.md` (readable in PR diffs,
-   recommended) vs a JSON file (machine-diffable, unreadable). Both can be
-   emitted; commit one.
-6. **Manifest verbs.** Keep them as manifest literals (registry-loaded, no
-   TS inference, validated by `validateArgs` at dispatch) or move each app's
-   verbs into a descriptor module the manifest thunks to (inference, one
-   more file per app)? Recommended: keep literals for apps with verbs and no
-   handler module; use descriptors where a `scripting:` module exists.
-7. **Coverage report gating.** Informational (recommended) or a ceiling
-   ("no new toolkit widget without a descriptor or an explicit `wren:
-   false` mark")? A ceiling turns every toolkit widget PR into a binding
-   decision, which is the #950-era ledger pattern the rules dislike.
-8. **Budget.** The compile gate needs a number. Measured today: 29 ms worker
-   boot for stdlib + all 21 control types; 63 ms for a 60-class synthetic.
-   Proposed ceiling: 100 ms worker boot and 6 000 bootstrap lines on the
-   bench machine, reviewed when either is hit.
+> The 2026-09-23 descriptor PoC that this section described was removed in
+> phase 0 (its five mistake classes are pinned in `impl.typecheck.ts`, its VM
+> round trip is `roundtrip.test.ts`). The section now records the generator
+> proof of concept.
 
-Risks not needing a decision: the `Callbacks_` table must be swept when a
-form unloads (Bus already does this per VM; per-form sweeping is new and is
-where M1.6's "a timer belongs to the form whose event created it" lives);
-`t.handle` identity requires the `Refs_` table to intern by id, or `e.sender
-== Button1` is false; the descriptor lint must run under bun without DOM, so
-descriptor modules must never import a `.host.ts`.
-
-## 10. Proof of concept (committed, marked, not product code)
-
-> **Removed in phase 0.** The real DSL in `js/wren/bindings/` subsumed it:
-> the five mistake classes are pinned in `js/wren/bindings/impl.typecheck.ts`
-> and the VM round trip is `js/wren/bindings/roundtrip.test.ts`. The text
-> below describes the PoC as it was.
-
-`scripts/poc/wren-bindings-descriptor.poc.ts` and
-`scripts/poc/wren-bindings-descriptor.poc.test.ts`. They are outside every
-tsconfig and outside the `bun test` glob; run them with the commands in their
-headers.
-
-What it proves:
-
-1. **Inference is strong enough.** A `defineClass` value with four props
-   (one read-only), three methods (one with two trailing optionals, one
-   returning a string) and two events (one with fields) gives an `Impl<…>`
-   under which five mistake classes are compile errors, each pinned by a
-   `@ts-expect-error` that fails the typecheck if inference stops catching
-   it: a missing prop; a setter with the wrong value type; a method with the
-   wrong return type; an event fired with missing fields; a setter offered
-   for a read-only prop. Verified with TypeScript 7's `tsc --strict`.
-2. **The emitted class runs on the real VM.** The generated Wren compiles as
-   `library`; `b.caption = "Go"`, `b.enabled = false`, three arities of
-   `move`, and a string-returning method round-trip through
-   `Host.callJSON` to a typed impl with one generic dispatcher (no
-   per-property switch). A host-side type error (`b.enabled = "yes"`)
-   surfaces as a Wren runtime error whose stack names the user's line 2,
-   with the generated setter attributed to the library.
-
-Measured boot (this machine, 5-run means, stdlib always loaded):
-
-| Bootstrap | Lines | Size | Main thread | Worker |
-|---|---|---|---|---|
-| stdlib only | — | — | 16.6 ms | 24.6 ms |
-| stdlib + today's Wrench prelude, all 21 types | 1 278 | 64 KB | 10.5 ms | 29.2 ms |
-| stdlib + 60 classes × 25 props × 6 methods | 3 540 | 170 KB | 40.7 ms | 63.4 ms |
-
-(The main-thread "stdlib only" row is higher than the prelude row because
-the first VM in the process pays wasm instantiation.)
-
-The PoC does not cover: `t.handle`/`t.value` marshalling, `t.fn` callback
-tables, `t.oneOf`, services (statics), or the Properties-grid metadata. None
-of those is a feasibility question; each is the same string emission and
-mapped-type shape as what is proven.
+POC_RESULTS_PLACEHOLDER
 
 ## 11. Phase 2 as built
 

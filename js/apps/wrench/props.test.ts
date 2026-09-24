@@ -306,6 +306,7 @@ describe("form start position (F7)", () => {
       expect(kind(bare, key)).toBe("readonly");
     expect(kind(bare, "titlebar")).toBe("boolean");
     expect(() => applyPropertyEdit(bare, [], "closable", false)).toThrow(/Titlebar/);
+    expect(valuesFor(bare, []).values.closable).toBe("True");
   });
 
   test("enum labels are words, without VB's numbers", () => {

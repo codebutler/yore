@@ -333,7 +333,13 @@ export function valuesFor(
   const targets: (ControlSpec | null)[] = controls.length ? controls : [null];
   for (const spec of specs) {
     const first = readProp(doc, targets[0]!, spec.key);
-    values[spec.key] = toGridValue(first);
+    // A read-only switch reads like the editable one does (True/False).
+    values[spec.key] =
+      spec.kind === "readonly" && typeof first === "boolean"
+        ? first
+          ? "True"
+          : "False"
+        : toGridValue(first);
     if (targets.slice(1).some((t) => readProp(doc, t, spec.key) !== first)) mixed.add(spec.key);
   }
   return { values, mixed };

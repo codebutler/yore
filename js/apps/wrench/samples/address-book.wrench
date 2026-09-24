@@ -1,5 +1,5 @@
 {
-  "version": 5,
+  "version": 6,
   "project": {
     "name": "Address Book",
     "description": "A list form and a detail form; contacts saved in Documents.",
@@ -13,22 +13,21 @@
         "text": "Address Book",
         "width": 380,
         "height": 300,
-        "borderStyle": "fixed",
-        "controlBox": true,
-        "minButton": true,
-        "maxButton": false,
+        "resizable": false,
+        "titlebar": true,
+        "closable": true,
+        "minimizable": true,
+        "maximizable": false,
         "backColor": null,
         "locked": false,
         "startPosition": "center",
-        "left": 0,
-        "top": 0,
         "allowDrop": false
       },
       "controls": [
         {
           "id": "c_names",
           "type": "listbox",
-          "name": "Names",
+          "name": "names",
           "x": 10,
           "y": 10,
           "width": 240,
@@ -56,7 +55,7 @@
         {
           "id": "c_add",
           "type": "button",
-          "name": "AddButton",
+          "name": "addButton",
           "x": 270,
           "y": 10,
           "width": 100,
@@ -85,7 +84,7 @@
         {
           "id": "c_edit",
           "type": "button",
-          "name": "EditButton",
+          "name": "editButton",
           "x": 270,
           "y": 50,
           "width": 100,
@@ -114,7 +113,7 @@
         {
           "id": "c_delete",
           "type": "button",
-          "name": "DeleteButton",
+          "name": "deleteButton",
           "x": 270,
           "y": 90,
           "width": 100,
@@ -143,7 +142,7 @@
         {
           "id": "c_status",
           "type": "label",
-          "name": "Status",
+          "name": "status",
           "x": 10,
           "y": 260,
           "width": 360,
@@ -171,7 +170,7 @@
         }
       ],
       "menus": [],
-      "code": "class Book is Form {\n  Form_Load() {\n    Contacts.load()\n    refresh_()\n  }\n\n  // The list shows every contact's name, in the module's order.\n  refresh_() {\n    Names.items = Contacts.all.map {|contact| contact[\"name\"] }\n    var count = Contacts.all.count\n    Status.text = count == 1 ? \"1 contact\" : \"%(count) contacts\"\n  }\n\n  // The card is a dialog: showDialog waits for it and returns what it\n  // passed to close(result) — the contact, or null for Cancel.\n  AddButton_Click() {\n    var blank = {\"name\": \"\", \"phone\": \"\", \"email\": \"\"}\n    var contact = Forms.Card.showDialog({\"contact\": blank, \"title\": \"New Contact\"})\n    if (contact == null) return\n    Contacts.add(contact)\n    refresh_()\n  }\n\n  EditButton_Click() {\n    var index = Names.selectedIndex\n    if (index == null) {\n      Dialog.alert(\"Pick a contact to edit.\", {\"title\": \"Address Book\"})\n      return\n    }\n    var contact = Forms.Card.showDialog({\"contact\": Contacts.all[index], \"title\": \"Edit Contact\"})\n    if (contact == null) return\n    Contacts.replace(index, contact)\n    refresh_()\n  }\n\n  Names_DblClick() { this.EditButton_Click() }\n\n  DeleteButton_Click() {\n    var index = Names.selectedIndex\n    if (index == null) return\n    var name = Contacts.all[index][\"name\"]\n    var answer = Dialog.show(\"Delete %(name)?\", {\n      \"title\": \"Address Book\",\n      \"buttons\": [\"Delete\", \"Cancel\"],\n      \"icon\": \"question\"\n    })\n    if (answer != \"Delete\") return\n    Contacts.removeAt(index)\n    refresh_()\n  }\n}\n"
+      "code": "class Book is Form {\n  Form_Load() {\n    Contacts.load()\n    refresh_()\n  }\n\n  // The list shows every contact's name, in the module's order.\n  refresh_() {\n    names.items = Contacts.all.map {|contact| contact[\"name\"] }\n    var count = Contacts.all.count\n    status.text = count == 1 ? \"1 contact\" : \"%(count) contacts\"\n  }\n\n  // The card is a dialog: showDialog waits for it and returns what it\n  // passed to close(result) — the contact, or null for Cancel.\n  addButton_Click() {\n    var blank = {\"name\": \"\", \"phone\": \"\", \"email\": \"\"}\n    var contact = Forms.Card.showDialog({\"contact\": blank, \"title\": \"New Contact\"})\n    if (contact == null) return\n    Contacts.add(contact)\n    refresh_()\n  }\n\n  editButton_Click() {\n    var index = names.selectedIndex\n    if (index == null) {\n      Dialog.alert(\"Pick a contact to edit.\", {\"title\": \"Address Book\"})\n      return\n    }\n    var contact = Forms.Card.showDialog({\"contact\": Contacts.all[index], \"title\": \"Edit Contact\"})\n    if (contact == null) return\n    Contacts.replace(index, contact)\n    refresh_()\n  }\n\n  names_DblClick() { this.editButton_Click() }\n\n  deleteButton_Click() {\n    var index = names.selectedIndex\n    if (index == null) return\n    var name = Contacts.all[index][\"name\"]\n    var answer = Dialog.show(\"Delete %(name)?\", {\n      \"title\": \"Address Book\",\n      \"buttons\": [\"Delete\", \"Cancel\"],\n      \"icon\": \"question\"\n    })\n    if (answer != \"Delete\") return\n    Contacts.removeAt(index)\n    refresh_()\n  }\n}\n"
     },
     {
       "id": "f_card",
@@ -180,22 +179,21 @@
         "text": "Contact",
         "width": 330,
         "height": 190,
-        "borderStyle": "dialog",
-        "controlBox": true,
-        "minButton": false,
-        "maxButton": false,
+        "resizable": false,
+        "titlebar": true,
+        "closable": true,
+        "minimizable": false,
+        "maximizable": false,
         "backColor": null,
         "locked": false,
         "startPosition": "center",
-        "left": 0,
-        "top": 0,
         "allowDrop": false
       },
       "controls": [
         {
           "id": "c_nl",
           "type": "label",
-          "name": "NameLabel",
+          "name": "nameLabel",
           "x": 10,
           "y": 14,
           "width": 70,
@@ -224,7 +222,7 @@
         {
           "id": "c_name",
           "type": "textbox",
-          "name": "NameText",
+          "name": "nameText",
           "x": 90,
           "y": 10,
           "width": 230,
@@ -256,7 +254,7 @@
         {
           "id": "c_pl",
           "type": "label",
-          "name": "PhoneLabel",
+          "name": "phoneLabel",
           "x": 10,
           "y": 54,
           "width": 70,
@@ -285,7 +283,7 @@
         {
           "id": "c_phone",
           "type": "textbox",
-          "name": "PhoneText",
+          "name": "phoneText",
           "x": 90,
           "y": 50,
           "width": 230,
@@ -317,7 +315,7 @@
         {
           "id": "c_el",
           "type": "label",
-          "name": "EmailLabel",
+          "name": "emailLabel",
           "x": 10,
           "y": 94,
           "width": 70,
@@ -346,7 +344,7 @@
         {
           "id": "c_email",
           "type": "textbox",
-          "name": "EmailText",
+          "name": "emailText",
           "x": 90,
           "y": 90,
           "width": 230,
@@ -378,7 +376,7 @@
         {
           "id": "c_ok",
           "type": "button",
-          "name": "OkButton",
+          "name": "okButton",
           "x": 120,
           "y": 145,
           "width": 95,
@@ -407,7 +405,7 @@
         {
           "id": "c_cancel",
           "type": "button",
-          "name": "CancelButton",
+          "name": "cancelButton",
           "x": 225,
           "y": 145,
           "width": 95,
@@ -435,7 +433,7 @@
         }
       ],
       "menus": [],
-      "code": "class Card is Form {\n  // showDialog(arg) hands the card what to show; close(result) hands the\n  // edited contact back (close() alone is Cancel: null).\n  Form_Load(arg) {\n    this.text = arg[\"title\"]\n    NameText.text = arg[\"contact\"][\"name\"]\n    PhoneText.text = arg[\"contact\"][\"phone\"]\n    EmailText.text = arg[\"contact\"][\"email\"]\n  }\n\n  OkButton_Click() {\n    if (NameText.text.trim() == \"\") {\n      Dialog.show(\"A contact needs a name.\", {\"title\": \"Address Book\", \"icon\": \"warning\"})\n      NameText.setFocus()\n      return\n    }\n    close({\n      \"name\": NameText.text.trim(),\n      \"phone\": PhoneText.text.trim(),\n      \"email\": EmailText.text.trim()\n    })\n  }\n\n  CancelButton_Click() { close() }\n}\n"
+      "code": "class Card is Form {\n  // showDialog(arg) hands the card what to show; close(result) hands the\n  // edited contact back (close() alone is Cancel: null).\n  Form_Load(arg) {\n    this.text = arg[\"title\"]\n    nameText.text = arg[\"contact\"][\"name\"]\n    phoneText.text = arg[\"contact\"][\"phone\"]\n    emailText.text = arg[\"contact\"][\"email\"]\n  }\n\n  okButton_Click() {\n    if (nameText.text.trim() == \"\") {\n      Dialog.show(\"A contact needs a name.\", {\"title\": \"Address Book\", \"icon\": \"warning\"})\n      nameText.setFocus()\n      return\n    }\n    close({\n      \"name\": nameText.text.trim(),\n      \"phone\": phoneText.text.trim(),\n      \"email\": emailText.text.trim()\n    })\n  }\n\n  cancelButton_Click() { close() }\n}\n"
     }
   ],
   "modules": [

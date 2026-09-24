@@ -99,7 +99,7 @@ export interface CodeEditorFoldRange {
 }
 
 /** The expression under the pointer: a name or a dotted chain of names up to
- *  the word the pointer is on (`Text1.text`, `this.count`, `_total`), with
+ *  the word the pointer is on (`text1.text`, `this.count`, `_total`), with
  *  the 1-based line and column it starts at. */
 export interface CodeEditorHover {
   readonly expression: string;

@@ -2,9 +2,10 @@
 // bun-tested. What a Wrench project adds to the language: its forms' and
 // modules' code, the run-time object model (Form, every control type, Menu,
 // the library: Event, Program, Color…), every control and menu item as the
-// module variable it is at run time (`var Names = ListBox.new_(…)` — so a
-// control of ANY form is a bare name), `Forms.<Name>` for each form, and a
-// form's handler names before they are written.
+// member of its form it is at run time (M2: a getter on the form's run
+// class — `names` inside Book's code, `Forms.Book.names` anywhere else),
+// `Forms.<Name>` for each form, and a form's handler names before they are
+// written.
 
 import {
   type Definition,
@@ -127,43 +128,51 @@ export function wrenchLanguageProvider(project: () => ProjectDoc): LanguageProvi
       ];
     },
     classes: () => [...classes, formsClass(project())],
-    globals(): LangGlobal[] {
-      const p = project();
-      const out: LangGlobal[] = [];
-      const seen = new Set<string>();
-      for (const f of p.forms) {
-        for (const c of f.doc.controls) {
-          if (seen.has(c.name)) continue;
-          seen.add(c.name);
+    // A form's controls and menu items are members of its class (the run
+    // class's getters), so `this.names`, bare `names` inside the form and
+    // `Forms.Book.names` resolve through the form — and only that form's.
+    classMembers(className): LangMember[] {
+      const form = project().forms.find((f) => f.doc.form.name === className);
+      if (!form) return [];
+      return [
+        ...form.doc.controls.map((c): LangMember => {
           const type = controlType(c.type).label;
-          out.push({
+          return {
             name: c.name,
-            type: { className: type },
-            detail: `${c.name}: ${type}`,
-            description: `${controlDescription(c.type, c.name)} On ${f.doc.form.name}.`,
-            definition: { kind: "provider", ref: controlRef(f.id, c.id) },
-          });
-        }
-        for (const m of menuObjects(f.doc.menus)) {
-          if (seen.has(m.name)) continue;
-          seen.add(m.name);
-          out.push({
+            kind: "getter",
+            isStatic: false,
+            display: c.name,
+            typed: `${c.name}: ${type}`,
+            description: controlDescription(c.type, c.name),
+            returns: { className: type },
+            definition: { kind: "provider", ref: controlRef(form.id, c.id) },
+          };
+        }),
+        ...menuObjects(form.doc.menus).map(
+          (m): LangMember => ({
             name: m.name,
-            type: { className: "Menu" },
-            detail: `${m.name}: Menu`,
-            description: `${menuDescription} On ${f.doc.form.name}.`,
-            definition: { kind: "provider", ref: controlRef(f.id, m.id) },
-          });
-        }
-      }
-      out.push({
-        name: "Forms",
-        kind: "class",
-        type: { className: "Forms", static: true },
-        detail: "Forms",
-        description: "Every form of the project by name: Forms.Detail.show().",
-      });
-      return out;
+            kind: "getter",
+            isStatic: false,
+            display: m.name,
+            typed: `${m.name}: Menu`,
+            description: menuDescription,
+            returns: { className: "Menu" },
+            definition: { kind: "provider", ref: controlRef(form.id, m.id) },
+          }),
+        ),
+      ];
+    },
+    globals(): LangGlobal[] {
+      return [
+        {
+          name: "Forms",
+          kind: "class",
+          type: { className: "Forms", static: true },
+          detail: "Forms",
+          description:
+            "Every form of the project by name: Forms.Detail.show(), Forms.Detail.button1.",
+        },
+      ];
     },
     handlers(unit): LangHandler[] {
       const form = project().forms.find((f) => f.id === unit);

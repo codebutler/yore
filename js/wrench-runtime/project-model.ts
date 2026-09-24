@@ -3,7 +3,7 @@
 // The `.wrench` file IS the project (one userFS record, so multi-form never
 // collides with one-window-per-inode):
 //
-//   { "version": 5,
+//   { "version": 6,
 //     "project": { "name": "", "description": "", "startup": "f_1" },
 //     "forms":   [ { "id": "f_1", "form": { … }, "controls": [ … ], "code": "…" } ],
 //     "modules": [ { "id": "m_1", "name": "Module1", "code": "class Module1 {\n}\n" } ] }
@@ -14,15 +14,15 @@
 // version is refused, never upgraded (Wrench keeps no backwards compatibility).
 //
 // The whole project compiles into ONE Wren module (the VM's C shim has no
-// module loader), so every control, form and module class name is one
-// module-level name: names are unique across the project, and `projectNames`
-// is what a form's store checks a rename against.
+// module loader), so every form and module class name is one module-level
+// name: those are unique across the project, and `projectNames` is what a
+// rename checks against. Controls and menu items belong to their form (M2):
+// each is a getter on the form's run class, unique on that form only.
 
 import { findClass, outline, renameFormClass } from "./code-model.ts";
 import {
   FormParseError,
-  NAME_RE,
-  RESERVED_NAMES,
+  CLASS_NAME_RE,
   blankForm,
   defaultCode,
   formRecord,
@@ -31,11 +31,12 @@ import {
   shareForm,
   type FormDoc,
   type ProjectNames,
+  validateClassName,
 } from "./form-model.ts";
 
 /** The project format. A change to the stored shape changes this number; the
  *  parser refuses every other one (it never branches on it). */
-export const PROJECT_VERSION = 5 as const;
+export const PROJECT_VERSION = 6 as const;
 /** What opening a file of another format says. */
 export const WRONG_VERSION =
   "This project was made by a different version of Wrench and can't be opened.";
@@ -103,17 +104,12 @@ export function moduleById(p: ProjectDoc, id: string): ModuleDoc | undefined {
   return p.modules.find((m) => m.id === id);
 }
 
-/** Every name the project uses, except the ones owned by `owner` (a form id:
- *  its own name and controls; a module id: its own name) → what uses it. */
+/** Every form and module class name, except the one `owner` (a form or
+ *  module id) has → what uses it. */
 export function projectNames(p: ProjectDoc, owner: string | null = null): ProjectNames {
   const out = new Map<string, string>();
-  for (const f of p.forms) {
-    if (f.id === owner) continue;
-    out.set(f.doc.form.name, `the form ${f.doc.form.name}`);
-    for (const c of f.doc.controls) out.set(c.name, `a control on ${f.doc.form.name}`);
-    for (const m of f.doc.menus)
-      if (!m.separator) out.set(m.name, `a menu item on ${f.doc.form.name}`);
-  }
+  for (const f of p.forms)
+    if (f.id !== owner) out.set(f.doc.form.name, `the form ${f.doc.form.name}`);
   for (const m of p.modules) if (m.id !== owner) out.set(m.name, `the module ${m.name}`);
   return out;
 }
@@ -135,14 +131,7 @@ export function validateModuleName(
   name: string,
   reserved: ReadonlySet<string> = new Set(),
 ): string | null {
-  if (!NAME_RE.test(name))
-    return "Names start with a capital letter and use only letters, digits, and underscores.";
-  if (RESERVED_NAMES.has(name)) return `${name} is already a name in Wren code.`;
-  if (reserved.has(name))
-    return `${name} is the scripting class of an app (${name}.<verb>), so it can't name a module.`;
-  const other = projectNames(p, id).get(name);
-  if (other) return `${name} is already ${other} in this project.`;
-  return null;
+  return validateClassName(name, reserved, projectNames(p, id), "a module");
 }
 
 // ── Edits (each returns a new project; untouched entries keep identity) ────
@@ -356,15 +345,17 @@ export function parseProject(text: string): ProjectDoc {
     const at = `modules[${i}]`;
     if (!isRecord(entry)) throw new FormParseError(`${at} must be an object.`);
     const name = str(entry.name, `${at}.name`);
-    if (!NAME_RE.test(name)) throw new FormParseError(`${at}.name "${name}" is not a valid name.`);
+    if (!CLASS_NAME_RE.test(name))
+      throw new FormParseError(`${at}.name "${name}" is not a valid name.`);
     return {
       id: str(entry.id, `${at}.id`),
       name,
       code: entry.code === undefined ? moduleCode(name) : str(entry.code, `${at}.code`),
     };
   });
-  // Ids are identity (tabs, stores, the run's forms); names are one Wren
-  // module's variables. Either repeated is a file no Wrench wrote.
+  // Ids are identity (tabs, stores, the run's forms); form and module names
+  // are one Wren module's classes (a form's controls are checked by its
+  // parse). Either repeated is a file no Wrench wrote.
   const ids = new Set<string>();
   const names = new Set<string>();
   const claim = (set: Set<string>, value: string, what: string) => {
@@ -374,14 +365,14 @@ export function parseProject(text: string): ProjectDoc {
   for (const f of forms) {
     claim(ids, f.id, "have the id");
     claim(names, f.doc.form.name, "are named");
-    for (const c of f.doc.controls) {
-      claim(ids, c.id, "have the id");
-      claim(names, c.name, "are named");
-    }
-    for (const m of f.doc.menus) {
-      claim(ids, m.id, "have the id");
-      if (!m.separator) claim(names, m.name, "are named");
-    }
+    for (const c of f.doc.controls) claim(ids, c.id, "have the id");
+    for (const m of f.doc.menus) claim(ids, m.id, "have the id");
+    // Controls and menu items are the form's run class's getters: one name
+    // each on their form (another form may reuse it). A YoreLink merge may
+    // briefly hold two (the host renames one); a file never does.
+    const own = new Set<string>();
+    for (const o of [...f.doc.controls, ...f.doc.menus])
+      if (o.name) claim(own, o.name, `on ${f.doc.form.name} are named`);
   }
   for (const m of modules) {
     claim(ids, m.id, "have the id");

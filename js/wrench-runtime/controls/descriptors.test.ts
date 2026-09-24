@@ -50,17 +50,15 @@ describe("every control type's descriptor round-trips through the real host", ()
       const props = new Map<string, PropDesc>();
       for (const c of lineage(kind.desc))
         for (const [k, prop] of Object.entries(c.props)) props.set(k, prop);
-      const lines: string[] = [];
+      // Outside the form's code a control is Forms.<Form>.<name> (M2).
+      const lines: string[] = [`var c = Forms.Form1.${name}`];
       const keys: string[] = [];
       for (const [key, prop] of props) {
         // The designer's props (a list's selection needs items: list-ops.test.ts).
         if (prop.where !== "host" || prop.readOnly || prop.internal || !prop.design) continue;
         const value = sample(key, prop.type);
         if (value === null) continue;
-        lines.push(
-          `${name}.${key} = ${value}`,
-          `System.print("${key} %(${name}.${key} == ${value})")`,
-        );
+        lines.push(`c.${key} = ${value}`, `System.print("${key} %(c.${key} == ${value})")`);
         keys.push(key);
       }
       // Every method is answered (the host was assembled from the descriptor).

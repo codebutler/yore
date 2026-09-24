@@ -122,7 +122,7 @@ export interface RunView {
   reachable(id: string): boolean;
   /** Give the form itself the focus (no control can take it). */
   focusForm(): void;
-  /** `this.add(b)` / `Group1.add(b)`: place a control code made (or took off
+  /** `this.add(b)` / `group1.add(b)`: place a control code made (or took off
    *  a form) on this form, in `parent` (null = the form), at its rect, on
    *  top of its siblings. */
   addControl(control: RunControl, parent: string | null): void;

@@ -1,5 +1,5 @@
 {
-  "version": 5,
+  "version": 6,
   "project": {
     "name": "",
     "description": "",
@@ -13,22 +13,21 @@
         "text": "Countdown",
         "width": 240,
         "height": 150,
-        "borderStyle": "fixed",
-        "controlBox": true,
-        "minButton": true,
-        "maxButton": false,
+        "resizable": false,
+        "titlebar": true,
+        "closable": true,
+        "minimizable": true,
+        "maximizable": false,
         "backColor": null,
         "locked": false,
         "startPosition": "center",
-        "left": 0,
-        "top": 0,
         "allowDrop": false
       },
       "controls": [
         {
           "id": "c_display",
           "type": "label",
-          "name": "Display",
+          "name": "display",
           "x": 20,
           "y": 16,
           "width": 200,
@@ -57,7 +56,7 @@
         {
           "id": "c_startbutton",
           "type": "button",
-          "name": "StartButton",
+          "name": "startButton",
           "x": 70,
           "y": 94,
           "width": 100,
@@ -85,7 +84,7 @@
         }
       ],
       "menus": [],
-      "code": "// Dialog.prompt asks how long; Timer.every counts down once a second;\n// Dialog.show asks with buttons of its own whether to go again, and answers\n// with the label of the one picked.\nclass Form1 is Form {\n  StartButton_Click() {\n    var answer = Dialog.prompt(\"How many seconds?\", {\"title\": \"Countdown\", \"default\": \"5\"})\n    if (answer == null) return\n    var seconds = Num.fromString(answer)\n    if (seconds == null || seconds < 1) {\n      Dialog.show(\"\\\"%(answer)\\\" is not a number of seconds.\", {\"title\": \"Countdown\", \"icon\": \"warning\"})\n      return\n    }\n    _left = seconds.floor\n    Display.text = _left.toString\n    StartButton.enabled = false\n    _tick = Timer.every(1000) { tick() }\n  }\n\n  tick() {\n    _left = _left - 1\n    Display.text = _left.toString\n    if (_left > 0) return\n    _tick.cancel()\n    StartButton.enabled = true\n    var again = Dialog.show(\"Time's up! Again?\", {\n      \"title\": \"Countdown\",\n      \"buttons\": [\"Again\", \"Done\"],\n      \"icon\": \"info\"\n    })\n    if (again == \"Again\") this.StartButton_Click()\n  }\n}\n"
+      "code": "// Dialog.prompt asks how long; Timer.every counts down once a second;\n// Dialog.show asks with buttons of its own whether to go again, and answers\n// with the label of the one picked.\nclass Form1 is Form {\n  startButton_Click() {\n    var answer = Dialog.prompt(\"How many seconds?\", {\"title\": \"Countdown\", \"default\": \"5\"})\n    if (answer == null) return\n    var seconds = Num.fromString(answer)\n    if (seconds == null || seconds < 1) {\n      Dialog.show(\"\\\"%(answer)\\\" is not a number of seconds.\", {\"title\": \"Countdown\", \"icon\": \"warning\"})\n      return\n    }\n    _left = seconds.floor\n    display.text = _left.toString\n    startButton.enabled = false\n    _tick = Timer.every(1000) { tick() }\n  }\n\n  tick() {\n    _left = _left - 1\n    display.text = _left.toString\n    if (_left > 0) return\n    _tick.cancel()\n    startButton.enabled = true\n    var again = Dialog.show(\"Time's up! Again?\", {\n      \"title\": \"Countdown\",\n      \"buttons\": [\"Again\", \"Done\"],\n      \"icon\": \"info\"\n    })\n    if (again == \"Again\") this.startButton_Click()\n  }\n}\n"
     }
   ],
   "modules": []

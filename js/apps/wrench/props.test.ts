@@ -4,8 +4,10 @@ import {
   blankForm,
   controlById,
   setCode,
+  setFormProp,
   type FormDoc,
 } from "../../wrench-runtime/form-model.ts";
+import { CONTROL_TYPES } from "../../wrench-runtime/controls/registry.ts";
 import {
   FORM_PROPS,
   NEW_HANDLER,
@@ -50,7 +52,9 @@ describe("specsFor / sections", () => {
     expect(sectionsSignature(d, ["c_a"])).toBe(sectionsSignature(d, ["c_c"]));
     expect(sectionsSignature(d, ["c_a"])).not.toBe(sectionsSignature(d, ["c_a", "c_c"]));
     expect(sectionsSignature(d, ["c_a", "c_b"])).toBe(sectionsSignature(d, ["c_b", "c_a"]));
-    expect(sectionsSignature(d, [])).toBe("form");
+    expect(sectionsSignature(d, [])).toBe("form|true|true");
+    // The form's window switches decide its read-only rows.
+    expect(sectionsSignature(setFormProp(d, "resizable", false), [])).toBe("form|true|false");
   });
 
   test("one flush alphabetical list with (Name) pinned first, then the Events", () => {
@@ -74,12 +78,12 @@ describe("valuesFor", () => {
   test("reads spec fields and props, null colours as blank", () => {
     const { values, mixed } = valuesFor(doc(), ["c_a"]);
     expect(values).toMatchObject({
-      name: "Button1",
+      name: "button1",
       left: 40,
       top: 60,
       width: 100,
       height: 30,
-      text: "Button1",
+      text: "button1",
       enabled: true,
       backColor: "",
       font: '{"family":"","size":14,"bold":false,"italic":false,"underline":false}',
@@ -88,8 +92,8 @@ describe("valuesFor", () => {
     expect(valuesFor(doc(), []).values).toMatchObject({
       name: "Form1",
       width: 480,
-      borderStyle: "sizable",
-      controlBox: true,
+      resizable: true,
+      titlebar: true,
       backColor: "",
     });
   });
@@ -98,7 +102,7 @@ describe("valuesFor", () => {
     const { values, mixed } = valuesFor(doc(), ["c_a", "c_c"]);
     expect([...mixed].sort()).toEqual(["left", "tabIndex", "text", "top"]);
     expect(values.enabled).toBe(true);
-    expect(values.text).toBe("Button1");
+    expect(values.text).toBe("button1");
   });
 });
 
@@ -110,8 +114,8 @@ describe("applyPropertyEdit", () => {
     expect(controlById(d, "c_a")?.x).toBe(55);
     d = applyPropertyEdit(d, ["c_a"], "width", 5);
     expect(controlById(d, "c_a")?.width).toBe(20); // registry minimum
-    d = applyPropertyEdit(d, ["c_a"], "name", "Go1");
-    expect(controlById(d, "c_a")?.name).toBe("Go1");
+    d = applyPropertyEdit(d, ["c_a"], "name", "go1");
+    expect(controlById(d, "c_a")?.name).toBe("go1");
     d = applyPropertyEdit(d, ["c_a"], "enabled", false);
     expect(controlById(d, "c_a")?.props.enabled).toBe(false);
     d = applyPropertyEdit(d, ["c_a"], "backColor", "#336699");
@@ -126,27 +130,28 @@ describe("applyPropertyEdit", () => {
     expect(d.form.text).toBe("Hello");
     d = applyPropertyEdit(d, [], "width", "50");
     expect(d.form.width).toBe(100); // FORM_MIN
-    d = applyPropertyEdit(d, [], "borderStyle", "dialog");
-    expect(d.form.borderStyle).toBe("dialog");
-    d = applyPropertyEdit(d, [], "maxButton", false);
-    expect(d.form.maxButton).toBe(false);
+    d = applyPropertyEdit(d, [], "resizable", false);
+    expect(d.form.resizable).toBe(false);
+    d = applyPropertyEdit(d, [], "closable", false);
+    expect(d.form.closable).toBe(false);
   });
 
   test("a multi-selection edit applies to every selected control", () => {
     const d = applyPropertyEdit(doc(), ["c_a", "c_c"], "text", "Same");
     expect(controlById(d, "c_a")?.props.text).toBe("Same");
     expect(controlById(d, "c_c")?.props.text).toBe("Same");
-    expect(controlById(d, "c_b")?.props.text).toBe("Label1");
+    expect(controlById(d, "c_b")?.props.text).toBe("label1");
   });
 
   test("bad names, colours, enum values and read-only rows throw the message to show", () => {
-    expect(() => applyPropertyEdit(doc(), ["c_a"], "name", "label")).toThrow(/capital letter/);
-    expect(() => applyPropertyEdit(doc(), ["c_a"], "name", "Label1")).toThrow(/already a control/);
+    expect(() => applyPropertyEdit(doc(), ["c_a"], "name", "Label")).toThrow(/lowercase letter/);
+    expect(() => applyPropertyEdit(doc(), ["c_a"], "name", "label1")).toThrow(/already a control/);
     expect(() => applyPropertyEdit(doc(), ["c_a"], "backColor", "red")).toThrow(PropertyEditError);
     expect(() => applyPropertyEdit(doc(), ["c_b"], "alignment", "diagonal")).toThrow(/no option/);
     expect(applyPropertyEdit(doc(), [], "name", "Main").form.name).toBe("Main");
-    expect(() => applyPropertyEdit(doc(), [], "name", "Button1")).toThrow(/already a control/);
-    expect(() => applyPropertyEdit(doc(), ["c_a"], "name", "TextBox")).toThrow(/already a name/);
+    expect(() => applyPropertyEdit(doc(), [], "name", "button1")).toThrow(/capital letter/);
+    expect(() => applyPropertyEdit(doc(), [], "name", "TextBox")).toThrow(/already a name/);
+    expect(() => applyPropertyEdit(doc(), ["c_a"], "name", "show")).toThrow(/every form/);
     expect(() => applyPropertyEdit(doc(), ["c_a"], "left", "abc")).toThrow(/must be a number/);
     // An unknown key is a no-op, never a throw.
     const d = doc();
@@ -173,7 +178,7 @@ describe("applyPropertyEdit", () => {
 
   test("an unchanged edit keeps the document identity", () => {
     const d = doc();
-    expect(applyPropertyEdit(d, ["c_a"], "text", "Button1")).toBe(d);
+    expect(applyPropertyEdit(d, ["c_a"], "text", "button1")).toBe(d);
     expect(applyPropertyEdit(d, [], "width", 480)).toBe(d);
   });
 });
@@ -264,22 +269,52 @@ describe("defaultsFor", () => {
 
   test("the form's defaults follow a blank form, with the caption tracking its name", () => {
     const defaults = defaultsFor(blankForm(), []);
-    expect(defaults).toMatchObject({ text: "Form1", width: 480, height: 320, controlBox: true });
+    expect(defaults).toMatchObject({ text: "Form1", width: 480, height: 320, titlebar: true });
     expect(defaults.backColor).toBe("");
     expect("name" in defaults).toBe(false);
   });
 });
 
 describe("form start position (F7)", () => {
-  test("Left/Top make StartUpPosition Manual; the enum sets it directly", () => {
+  test("StartUpPosition is Center or Remember position; there is no Left/Top", () => {
     let d = blankForm();
     expect(valuesFor(d, []).values.startPosition).toBe("center");
-    d = applyPropertyEdit(d, [], "left", 120);
-    expect(d.form.left).toBe(120);
-    expect(d.form.startPosition).toBe("manual");
-    d = applyPropertyEdit(d, [], "startPosition", "default");
-    expect(d.form.startPosition).toBe("default");
-    expect(() => applyPropertyEdit(d, [], "startPosition", "sideways")).toThrow(/no option/);
+    const row = specsFor(d, []).find((s) => s.key === "startPosition");
+    expect(row).toMatchObject({
+      kind: "enum",
+      options: [
+        { value: "center", label: "Center" },
+        { value: "remember", label: "Remember position" },
+      ],
+    });
+    expect(specsFor(d, []).some((s) => s.key === "left" || s.key === "top")).toBe(false);
+    d = applyPropertyEdit(d, [], "startPosition", "remember");
+    expect(d.form.startPosition).toBe("remember");
+    expect(() => applyPropertyEdit(d, [], "startPosition", "manual")).toThrow(/no option/);
+  });
+
+  test("window switches: none but Titlebar without one; Maximizable only when resizable", () => {
+    const kind = (d: FormDoc, key: string) => specsFor(d, []).find((s) => s.key === key)?.kind;
+    const d = blankForm();
+    for (const key of ["resizable", "titlebar", "closable", "minimizable", "maximizable"])
+      expect(kind(d, key)).toBe("boolean");
+    const fixed = setFormProp(d, "resizable", false);
+    expect(kind(fixed, "maximizable")).toBe("readonly");
+    expect(kind(fixed, "minimizable")).toBe("boolean");
+    const bare = setFormProp(d, "titlebar", false);
+    for (const key of ["resizable", "closable", "minimizable", "maximizable"])
+      expect(kind(bare, key)).toBe("readonly");
+    expect(kind(bare, "titlebar")).toBe("boolean");
+    expect(() => applyPropertyEdit(bare, [], "closable", false)).toThrow(/Titlebar/);
+    expect(valuesFor(bare, []).values.closable).toBe("True");
+  });
+
+  test("enum labels are words, without VB's numbers", () => {
+    const labels = [...specsFor(blankForm(), []), ...CONTROL_TYPES.flatMap((t) => t.props)].flatMap(
+      (s) => (s.kind === "enum" ? s.options.map((o) => o.label) : []),
+    );
+    expect(labels.length).toBeGreaterThan(10);
+    for (const label of labels) expect(label).not.toMatch(/^\d+ - /);
   });
 
   test("a rename is refused when another form or module uses the name", () => {
@@ -298,7 +333,7 @@ describe("Events rows (F11)", () => {
     d = addControl(d, "label", { rect: { x: 0, y: 40 }, id: "l1" }).doc;
     return setCode(
       d,
-      "class Form1 is Form {\n  digitClick(e) {\n  }\n  Button1_Click() {\n  }\n}\n",
+      "class Form1 is Form {\n  digitClick(e) {\n  }\n  button1_Click() {\n  }\n}\n",
     );
   }
 
@@ -310,7 +345,7 @@ describe("Events rows (F11)", () => {
     const options = (events.specs![0] as { options: { value: string; label: string }[] }).options;
     expect(options.map((o) => o.label)).toEqual([
       "(default)",
-      "Button1_Click",
+      "button1_Click",
       "digitClick",
       "New handler…",
     ]);

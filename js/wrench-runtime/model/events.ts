@@ -30,7 +30,7 @@ const BUTTON = t.enum(["left", "right", "middle"]);
 
 export const Event = defineValue("Event", {
   description:
-    "What every event handler and on<Event> closure receives: Button1_Click(e), digitClick(e) { display.text = display.text + e.sender.text }, Text1.onKeyDown {|e| … }. Key events are a KeyEvent, mouse events a MouseEvent, drags a DragEvent — each is an Event. A handler that declares no parameter just ignores it.",
+    "What every event handler and on<Event> closure receives: button1_Click(e), digitClick(e) { display.text = display.text + e.sender.text }, text1.onKeyDown {|e| … }. Key events are a KeyEvent, mouse events a MouseEvent, drags a DragEvent — each is an Event. A handler that declares no parameter just ignores it.",
   fields: { sender: SENDER, type: t.string },
   fieldDocs: {
     sender: "The control, form or menu item the event happened to.",

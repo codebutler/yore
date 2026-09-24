@@ -16,29 +16,31 @@ test("a default form is an ordinary sizable window with every button", () => {
   expect(Object.values(formFrameFlags(form)).every((flag) => flag === false)).toBe(true);
 });
 
-test("ControlBox off removes every titlebar button", () => {
-  expect(formFrameFlags({ ...form, controlBox: false })).toMatchObject({
+test("each switch does what it says", () => {
+  expect(formFrameFlags({ ...form, closable: false })).toMatchObject({
+    noClose: true,
+    noMinimize: false,
+    noMaximize: false,
+  });
+  expect(formFrameFlags({ ...form, minimizable: false })).toMatchObject({
+    noMinimize: true,
+    noMaximize: false,
+  });
+  expect(formFrameFlags({ ...form, maximizable: false })).toMatchObject({ noMaximize: true });
+  expect(formFrameFlags({ ...form, resizable: false })).toMatchObject({
+    noResize: true,
+    noMaximize: true,
+    noMinimize: false,
+  });
+});
+
+test("without a titlebar the other switches do nothing", () => {
+  expect(formFrameFlags({ ...form, titlebar: false })).toMatchObject({
+    noTitlebar: true,
+    noResize: true,
     noClose: true,
     noMinimize: true,
     noMaximize: true,
     noCollapse: true,
-    noTitlebar: false,
   });
-});
-
-test("Min/Max buttons and the border style reach the frame flags", () => {
-  expect(formFrameFlags({ ...form, minButton: false })).toMatchObject({
-    noMinimize: true,
-    noMaximize: false,
-  });
-  expect(formFrameFlags({ ...form, maxButton: false })).toMatchObject({ noMaximize: true });
-  expect(formFrameFlags({ ...form, borderStyle: "fixed" })).toMatchObject({
-    noResize: true,
-    noMaximize: true,
-  });
-  expect(formFrameFlags({ ...form, borderStyle: "tool" })).toMatchObject({
-    utility: true,
-    noMinimize: true,
-  });
-  expect(formFrameFlags({ ...form, borderStyle: "none" })).toMatchObject({ noTitlebar: true });
 });

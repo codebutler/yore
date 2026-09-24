@@ -33,7 +33,7 @@ const Button = defineClass("Button", {
 
 const okImpl = {
   props: {
-    name: { get: () => "Button1" },
+    name: { get: () => "button1" },
     caption: { get: () => "OK", set: (_v: string) => {} },
     enabled: { get: () => true, set: (_v: boolean) => {} },
     backColor: { get: () => null, set: (_v: string | null) => {} },

@@ -1,5 +1,5 @@
 {
-  "version": 5,
+  "version": 6,
   "project": {
     "name": "Bill Splitter",
     "description": "",
@@ -13,22 +13,21 @@
         "text": "Bill Splitter",
         "width": 780,
         "height": 500,
-        "borderStyle": "sizable",
-        "controlBox": true,
-        "minButton": true,
-        "maxButton": true,
+        "resizable": true,
+        "titlebar": true,
+        "closable": true,
+        "minimizable": true,
+        "maximizable": true,
         "backColor": null,
         "locked": false,
         "startPosition": "center",
-        "left": 0,
-        "top": 0,
         "allowDrop": false
       },
       "controls": [
         {
           "id": "c_main",
           "type": "column",
-          "name": "Main",
+          "name": "main",
           "x": 10,
           "y": 10,
           "width": 760,
@@ -53,7 +52,7 @@
         {
           "id": "c_peoplerow",
           "type": "row",
-          "name": "PeopleRow",
+          "name": "peopleRow",
           "x": 0,
           "y": 0,
           "width": 760,
@@ -78,7 +77,7 @@
         {
           "id": "c_peoplelabel",
           "type": "label",
-          "name": "PeopleLabel",
+          "name": "peopleLabel",
           "x": 0,
           "y": 0,
           "width": 60,
@@ -108,7 +107,7 @@
         {
           "id": "c_personname",
           "type": "textbox",
-          "name": "PersonName",
+          "name": "personName",
           "x": 0,
           "y": 0,
           "width": 120,
@@ -142,7 +141,7 @@
         {
           "id": "c_addpersonbutton",
           "type": "button",
-          "name": "AddPersonButton",
+          "name": "addPersonButton",
           "x": 0,
           "y": 0,
           "width": 120,
@@ -172,7 +171,7 @@
         {
           "id": "c_removepersonbutton",
           "type": "button",
-          "name": "RemovePersonButton",
+          "name": "removePersonButton",
           "x": 0,
           "y": 0,
           "width": 100,
@@ -202,7 +201,7 @@
         {
           "id": "c_lists",
           "type": "row",
-          "name": "Lists",
+          "name": "lists",
           "x": 0,
           "y": 0,
           "width": 760,
@@ -228,7 +227,7 @@
         {
           "id": "c_left",
           "type": "column",
-          "name": "Left",
+          "name": "left",
           "x": 0,
           "y": 0,
           "width": 240,
@@ -253,7 +252,7 @@
         {
           "id": "c_wholabel",
           "type": "label",
-          "name": "WhoLabel",
+          "name": "whoLabel",
           "x": 0,
           "y": 0,
           "width": 100,
@@ -283,7 +282,7 @@
         {
           "id": "c_totals",
           "type": "listbox",
-          "name": "Totals",
+          "name": "totals",
           "x": 0,
           "y": 0,
           "width": 120,
@@ -313,7 +312,7 @@
         {
           "id": "c_right",
           "type": "column",
-          "name": "Right",
+          "name": "right",
           "x": 0,
           "y": 0,
           "width": 400,
@@ -339,7 +338,7 @@
         {
           "id": "c_itemslabel",
           "type": "label",
-          "name": "ItemsLabel",
+          "name": "itemsLabel",
           "x": 0,
           "y": 0,
           "width": 100,
@@ -369,7 +368,7 @@
         {
           "id": "c_items",
           "type": "listbox",
-          "name": "Items",
+          "name": "items",
           "x": 0,
           "y": 0,
           "width": 120,
@@ -399,7 +398,7 @@
         {
           "id": "c_itemrow",
           "type": "row",
-          "name": "ItemRow",
+          "name": "itemRow",
           "x": 0,
           "y": 0,
           "width": 760,
@@ -424,7 +423,7 @@
         {
           "id": "c_itemname",
           "type": "textbox",
-          "name": "ItemName",
+          "name": "itemName",
           "x": 0,
           "y": 0,
           "width": 120,
@@ -458,7 +457,7 @@
         {
           "id": "c_itemamount",
           "type": "textbox",
-          "name": "ItemAmount",
+          "name": "itemAmount",
           "x": 0,
           "y": 0,
           "width": 80,
@@ -491,7 +490,7 @@
         {
           "id": "c_splitmode",
           "type": "combobox",
-          "name": "SplitMode",
+          "name": "splitMode",
           "x": 0,
           "y": 0,
           "width": 150,
@@ -520,7 +519,7 @@
         {
           "id": "c_splitparts",
           "type": "textbox",
-          "name": "SplitParts",
+          "name": "splitParts",
           "x": 0,
           "y": 0,
           "width": 140,
@@ -553,7 +552,7 @@
         {
           "id": "c_additembutton",
           "type": "button",
-          "name": "AddItemButton",
+          "name": "addItemButton",
           "x": 0,
           "y": 0,
           "width": 100,
@@ -583,7 +582,7 @@
         {
           "id": "c_removeitembutton",
           "type": "button",
-          "name": "RemoveItemButton",
+          "name": "removeItemButton",
           "x": 0,
           "y": 0,
           "width": 120,
@@ -613,7 +612,7 @@
         {
           "id": "c_taxrow",
           "type": "row",
-          "name": "TaxRow",
+          "name": "taxRow",
           "x": 0,
           "y": 0,
           "width": 760,
@@ -638,7 +637,7 @@
         {
           "id": "c_taxlabel",
           "type": "label",
-          "name": "TaxLabel",
+          "name": "taxLabel",
           "x": 0,
           "y": 0,
           "width": 34,
@@ -668,7 +667,7 @@
         {
           "id": "c_taxvalue",
           "type": "textbox",
-          "name": "TaxValue",
+          "name": "taxValue",
           "x": 0,
           "y": 0,
           "width": 70,
@@ -704,7 +703,7 @@
         {
           "id": "c_taxmode",
           "type": "combobox",
-          "name": "TaxMode",
+          "name": "taxMode",
           "x": 0,
           "y": 0,
           "width": 56,
@@ -736,7 +735,7 @@
         {
           "id": "c_tiplabel",
           "type": "label",
-          "name": "TipLabel",
+          "name": "tipLabel",
           "x": 0,
           "y": 0,
           "width": 50,
@@ -766,7 +765,7 @@
         {
           "id": "c_tip15",
           "type": "radio",
-          "name": "Tip15",
+          "name": "tip15",
           "x": 0,
           "y": 0,
           "width": 64,
@@ -798,7 +797,7 @@
         {
           "id": "c_tip18",
           "type": "radio",
-          "name": "Tip18",
+          "name": "tip18",
           "x": 0,
           "y": 0,
           "width": 64,
@@ -830,7 +829,7 @@
         {
           "id": "c_tip20",
           "type": "radio",
-          "name": "Tip20",
+          "name": "tip20",
           "x": 0,
           "y": 0,
           "width": 64,
@@ -862,7 +861,7 @@
         {
           "id": "c_tipcustom",
           "type": "radio",
-          "name": "TipCustom",
+          "name": "tipCustom",
           "x": 0,
           "y": 0,
           "width": 80,
@@ -894,7 +893,7 @@
         {
           "id": "c_tipcustomvalue",
           "type": "textbox",
-          "name": "TipCustomValue",
+          "name": "tipCustomValue",
           "x": 0,
           "y": 0,
           "width": 50,
@@ -930,7 +929,7 @@
         {
           "id": "c_tipaftertax",
           "type": "checkbox",
-          "name": "TipAfterTax",
+          "name": "tipAfterTax",
           "x": 0,
           "y": 0,
           "width": 130,
@@ -962,7 +961,7 @@
         {
           "id": "c_summary",
           "type": "label",
-          "name": "Summary",
+          "name": "summary",
           "x": 0,
           "y": 0,
           "width": 100,
@@ -992,7 +991,7 @@
         {
           "id": "c_status",
           "type": "label",
-          "name": "Status",
+          "name": "status",
           "x": 0,
           "y": 0,
           "width": 100,
@@ -1022,7 +1021,7 @@
         {
           "id": "c_actions",
           "type": "row",
-          "name": "Actions",
+          "name": "actions",
           "x": 0,
           "y": 0,
           "width": 760,
@@ -1047,7 +1046,7 @@
         {
           "id": "c_newbutton",
           "type": "button",
-          "name": "NewButton",
+          "name": "newButton",
           "x": 0,
           "y": 0,
           "width": 80,
@@ -1077,7 +1076,7 @@
         {
           "id": "c_openbutton",
           "type": "button",
-          "name": "OpenButton",
+          "name": "openButton",
           "x": 0,
           "y": 0,
           "width": 90,
@@ -1107,7 +1106,7 @@
         {
           "id": "c_savebutton",
           "type": "button",
-          "name": "SaveButton",
+          "name": "saveButton",
           "x": 0,
           "y": 0,
           "width": 90,
@@ -1137,7 +1136,7 @@
         {
           "id": "c_copybutton",
           "type": "button",
-          "name": "CopyButton",
+          "name": "copyButton",
           "x": 0,
           "y": 0,
           "width": 140,
@@ -1166,7 +1165,7 @@
         }
       ],
       "menus": [],
-      "code": "// Bill Splitter: who owes what for a shared meal. The Bill module does the\n// money; this form shows it and turns what the user does into Bill calls.\n// Everything re-splits after every change, so the totals are always the\n// bill as it stands.\nclass BillSplitter is Form {\n  Form_Load() {\n    SplitMode.items = [\"One person\", \"Everyone evenly\", \"By shares\", \"Fixed amounts\"]\n    SplitMode.selectedIndex = 1\n    TaxMode.items = [\"\\%\", \"$\"]\n    TaxMode.selectedIndex = 0\n    // Something to look at: three friends and a dinner.\n    _bill = Bill.new()\n    for (name in [\"Ada\", \"Grace\", \"Linus\"]) _bill.addPerson(name)\n    _bill.addItem(\"Pizza\", 2400, \"even\", null)\n    _bill.addItem(\"Wine\", 3200, \"shares\", [1, 1, 0])\n    _bill.addItem(\"Salad\", 1150, \"person\", [0, 0, 1])\n    TaxValue.text = \"8.875\"\n    _bill.setTax(\"percent\", 8.875)\n    Tip18.value = true\n    show_()\n  }\n\n  // ── People ──────────────────────────────────────────────────────────────\n\n  AddPersonButton_Click() {\n    if (try_ { _bill.addPerson(PersonName.text) }) {\n      PersonName.text = \"\"\n      show_()\n    }\n    PersonName.setFocus()\n  }\n\n  // Enter in the name box adds the person, and stays out of the text.\n  PersonName_KeyDown(e) {\n    if (e.key == \"Enter\") {\n      e.preventDefault()\n      this.AddPersonButton_Click()\n    }\n  }\n\n  RemovePersonButton_Click() {\n    var index = Totals.selectedIndex\n    if (index == null) return say_(\"Pick someone in the list to remove.\")\n    if (try_ { _bill.removePerson(index) }) show_()\n  }\n\n  // ── Items ───────────────────────────────────────────────────────────────\n\n  AddItemButton_Click() {\n    var cents = Bill.cents(ItemAmount.text)\n    if (cents == null) return say_(\"How much was %(ItemName.text.trim() == \"\" ? \"it\" : ItemName.text.trim())? Type an amount like 12.50.\")\n    var split = [\"person\", \"even\", \"shares\", \"fixed\"][SplitMode.selectedIndex]\n    var parts = parts_(split)\n    if (parts == false) return\n    if (try_ { _bill.addItem(ItemName.text, cents, split, parts) }) {\n      ItemName.text = \"\"\n      ItemAmount.text = \"\"\n      SplitParts.text = \"\"\n      show_()\n      ItemName.setFocus()\n    }\n  }\n\n  // The item's parts, one per person; false (and a message) when they can't\n  // be read.\n  parts_(split) {\n    var people = _bill.people\n    if (split == \"even\") return null\n    if (split == \"person\") {\n      var who = Totals.selectedIndex\n      if (who == null) {\n        say_(\"Pick who had it in the list on the left.\")\n        return false\n      }\n      return (0...people.count).map {|i| i == who ? 1 : 0 }.toList\n    }\n    var words = SplitParts.text.split(\",\").map {|w| w.trim() }.toList\n    if (words.count != people.count) {\n      say_(\"Type one %(split == \"shares\" ? \"share\" : \"amount\") per person, in order, with commas: %(people.join(\", \")).\")\n      return false\n    }\n    var parts = []\n    for (w in words) {\n      var n = split == \"shares\" ? Num.fromString(w) : Bill.cents(w)\n      if (n == null) {\n        say_(\"%(w) is not %(split == \"shares\" ? \"a number of shares\" : \"an amount\").\")\n        return false\n      }\n      parts.add(n)\n    }\n    return parts\n  }\n\n  SplitMode_Change() {\n    var split = SplitMode.selectedIndex\n    SplitParts.enabled = split == 2 || split == 3\n    SplitParts.toolTip = split == 2 ? \"Shares per person, like 1, 2, 1\" : \"Amounts per person, like 10, 12.50, 7.50\"\n  }\n\n  RemoveItemButton_Click() {\n    var index = Items.selectedIndex\n    if (index == null) return say_(\"Pick an item to remove.\")\n    _bill.removeItem(index)\n    show_()\n  }\n\n  // ── Tax and tip: every control here shares one handler ──────────────────\n\n  settingsChanged(e) {\n    var tax = TaxMode.selectedIndex == 0 ? Num.fromString(TaxValue.text.trim()) : Bill.cents(TaxValue.text)\n    if (TaxValue.text.trim() == \"\") tax = 0\n    if (tax == null) return say_(\"The tax is a %(TaxMode.selectedIndex == 0 ? \"percent, like 8.875\" : \"dollar amount, like 4.50\").\")\n    var tip = Tip15.value ? 15 : Tip18.value ? 18 : Tip20.value ? 20 : null\n    if (TipCustom.value) tip = Num.fromString(TipCustomValue.text.trim())\n    TipCustomValue.enabled = TipCustom.value\n    if (tip == null) return say_(\"Type the tip as a percent, like 22.\")\n    if (try_ {\n      _bill.setTax(TaxMode.selectedIndex == 0 ? \"percent\" : \"amount\", tax)\n      _bill.setTip(tip, TipAfterTax.value)\n    }) show_()\n  }\n\n  // ── File and clipboard ──────────────────────────────────────────────────\n\n  NewButton_Click() {\n    var answer = Dialog.show(\"Start a new bill? This one is not kept unless you saved it.\", {\n      \"title\": \"Bill Splitter\",\n      \"buttons\": [\"New Bill\", \"Cancel\"],\n      \"icon\": \"question\"\n    })\n    if (answer != \"New Bill\") return\n    _bill = Bill.new()\n    show_()\n  }\n\n  SaveButton_Click() {\n    var path = Dialog.saveFile({\"folder\": \"/Home/Documents\", \"name\": \"Bill.json\", \"title\": \"Save Bill\"})\n    if (path == null) return\n    VFS.write(path, _bill.toJson)\n    say_(\"Saved %(path).\")\n  }\n\n  OpenButton_Click() {\n    var path = Dialog.openFile({\"folder\": \"/Home/Documents\", \"title\": \"Open Bill\"})\n    if (path == null) return\n    var read = Fiber.new { Bill.fromJson(VFS.read(path)) }\n    var bill = read.try()\n    if (read.error != null) {\n      Dialog.alert(\"%(path) could not be opened: %(read.error)\", {\"title\": \"Bill Splitter\"})\n      return\n    }\n    _bill = bill\n    // The tax and tip controls show what the file says.\n    TaxMode.selectedIndex = _bill.tax[\"mode\"] == \"percent\" ? 0 : 1\n    TaxValue.text = _bill.tax[\"mode\"] == \"percent\" ? _bill.tax[\"value\"].toString : Bill.money(_bill.tax[\"value\"])[1..-1]\n    var percent = _bill.tip[\"percent\"]\n    Tip15.value = percent == 15\n    Tip18.value = percent == 18\n    Tip20.value = percent == 20\n    var preset = Tip15.value || Tip18.value || Tip20.value\n    TipCustom.value = !preset\n    TipCustomValue.text = preset ? \"\" : percent.toString\n    TipCustomValue.enabled = !preset\n    TipAfterTax.value = _bill.tip[\"afterTax\"]\n    show_()\n    say_(\"Opened %(path).\")\n  }\n\n  CopyButton_Click() {\n    if (try_ { Clipboard.write(_bill.summary) }) say_(\"Copied the summary.\")\n  }\n\n  // ── Showing it ──────────────────────────────────────────────────────────\n\n  show_() {\n    var shares = []\n    if (!_bill.people.isEmpty) shares = _bill.split()\n    var at = Totals.selectedIndex\n    Totals.items = shares.map {|s| \"%(s[\"name\"]): %(Bill.money(s[\"total\"]))\" }\n    if (at != null && at < shares.count) Totals.selectedIndex = at\n    Items.items = _bill.items.map {|item| describe_(item) }\n    Summary.text = \"Items %(Bill.money(_bill.subtotal))  ·  Tax %(Bill.money(_bill.taxCents))  ·  Tip %(Bill.money(_bill.tipCents))  ·  Total %(Bill.money(_bill.total))\"\n    say_(_bill.people.isEmpty ? \"Add the people who are paying.\" : \"\")\n  }\n\n  describe_(item) {\n    var people = _bill.people\n    var split = item[\"split\"]\n    var who = \"\"\n    if (split == \"even\") {\n      var sharing = (0...people.count).where {|i| item[\"parts\"][i] != 0 }.map {|i| people[i] }.toList\n      who = sharing.count == people.count ? \"everyone\" : sharing.join(\", \")\n    } else if (split == \"person\") {\n      who = people[item[\"parts\"].indexOf(1)]\n    } else if (split == \"shares\") {\n      who = \"shares \" + item[\"parts\"].join(\":\")\n    } else {\n      who = \"fixed \" + item[\"parts\"].map {|c| Bill.money(c) }.join(\" / \")\n    }\n    return \"%(item[\"name\"]) — %(Bill.money(item[\"cents\"])) — %(who)\"\n  }\n\n  say_(text) { Status.text = text }\n\n  // Runs fn; a Bill refusal becomes the status line. True when it worked.\n  try_(fn) {\n    var f = Fiber.new(fn)\n    f.try()\n    if (f.error == null) return true\n    say_(f.error)\n    return false\n  }\n}\n"
+      "code": "// Bill Splitter: who owes what for a shared meal. The Bill module does the\n// money; this form shows it and turns what the user does into Bill calls.\n// Everything re-splits after every change, so the totals are always the\n// bill as it stands.\nclass BillSplitter is Form {\n  Form_Load() {\n    splitMode.items = [\"One person\", \"Everyone evenly\", \"By shares\", \"Fixed amounts\"]\n    splitMode.selectedIndex = 1\n    taxMode.items = [\"\\%\", \"$\"]\n    taxMode.selectedIndex = 0\n    // Something to look at: three friends and a dinner.\n    _bill = Bill.new()\n    for (name in [\"Ada\", \"Grace\", \"Linus\"]) _bill.addPerson(name)\n    _bill.addItem(\"Pizza\", 2400, \"even\", null)\n    _bill.addItem(\"Wine\", 3200, \"shares\", [1, 1, 0])\n    _bill.addItem(\"Salad\", 1150, \"person\", [0, 0, 1])\n    taxValue.text = \"8.875\"\n    _bill.setTax(\"percent\", 8.875)\n    tip18.value = true\n    show_()\n  }\n\n  // ── People ──────────────────────────────────────────────────────────────\n\n  addPersonButton_Click() {\n    if (try_ { _bill.addPerson(personName.text) }) {\n      personName.text = \"\"\n      show_()\n    }\n    personName.setFocus()\n  }\n\n  // Enter in the name box adds the person, and stays out of the text.\n  personName_KeyDown(e) {\n    if (e.key == \"Enter\") {\n      e.preventDefault()\n      this.addPersonButton_Click()\n    }\n  }\n\n  removePersonButton_Click() {\n    var index = totals.selectedIndex\n    if (index == null) return say_(\"Pick someone in the list to remove.\")\n    if (try_ { _bill.removePerson(index) }) show_()\n  }\n\n  // ── Items ───────────────────────────────────────────────────────────────\n\n  addItemButton_Click() {\n    var cents = Bill.cents(itemAmount.text)\n    if (cents == null) return say_(\"How much was %(itemName.text.trim() == \"\" ? \"it\" : itemName.text.trim())? Type an amount like 12.50.\")\n    var split = [\"person\", \"even\", \"shares\", \"fixed\"][splitMode.selectedIndex]\n    var parts = parts_(split)\n    if (parts == false) return\n    if (try_ { _bill.addItem(itemName.text, cents, split, parts) }) {\n      itemName.text = \"\"\n      itemAmount.text = \"\"\n      splitParts.text = \"\"\n      show_()\n      itemName.setFocus()\n    }\n  }\n\n  // The item's parts, one per person; false (and a message) when they can't\n  // be read.\n  parts_(split) {\n    var people = _bill.people\n    if (split == \"even\") return null\n    if (split == \"person\") {\n      var who = totals.selectedIndex\n      if (who == null) {\n        say_(\"Pick who had it in the list on the left.\")\n        return false\n      }\n      return (0...people.count).map {|i| i == who ? 1 : 0 }.toList\n    }\n    var words = splitParts.text.split(\",\").map {|w| w.trim() }.toList\n    if (words.count != people.count) {\n      say_(\"Type one %(split == \"shares\" ? \"share\" : \"amount\") per person, in order, with commas: %(people.join(\", \")).\")\n      return false\n    }\n    var parts = []\n    for (w in words) {\n      var n = split == \"shares\" ? Num.fromString(w) : Bill.cents(w)\n      if (n == null) {\n        say_(\"%(w) is not %(split == \"shares\" ? \"a number of shares\" : \"an amount\").\")\n        return false\n      }\n      parts.add(n)\n    }\n    return parts\n  }\n\n  splitMode_Change() {\n    var split = splitMode.selectedIndex\n    splitParts.enabled = split == 2 || split == 3\n    splitParts.toolTip = split == 2 ? \"Shares per person, like 1, 2, 1\" : \"Amounts per person, like 10, 12.50, 7.50\"\n  }\n\n  removeItemButton_Click() {\n    var index = items.selectedIndex\n    if (index == null) return say_(\"Pick an item to remove.\")\n    _bill.removeItem(index)\n    show_()\n  }\n\n  // ── Tax and tip: every control here shares one handler ──────────────────\n\n  settingsChanged(e) {\n    var tax = taxMode.selectedIndex == 0 ? Num.fromString(taxValue.text.trim()) : Bill.cents(taxValue.text)\n    if (taxValue.text.trim() == \"\") tax = 0\n    if (tax == null) return say_(\"The tax is a %(taxMode.selectedIndex == 0 ? \"percent, like 8.875\" : \"dollar amount, like 4.50\").\")\n    var tip = tip15.value ? 15 : tip18.value ? 18 : tip20.value ? 20 : null\n    if (tipCustom.value) tip = Num.fromString(tipCustomValue.text.trim())\n    tipCustomValue.enabled = tipCustom.value\n    if (tip == null) return say_(\"Type the tip as a percent, like 22.\")\n    if (try_ {\n      _bill.setTax(taxMode.selectedIndex == 0 ? \"percent\" : \"amount\", tax)\n      _bill.setTip(tip, tipAfterTax.value)\n    }) show_()\n  }\n\n  // ── File and clipboard ──────────────────────────────────────────────────\n\n  newButton_Click() {\n    var answer = Dialog.show(\"Start a new bill? This one is not kept unless you saved it.\", {\n      \"title\": \"Bill Splitter\",\n      \"buttons\": [\"New Bill\", \"Cancel\"],\n      \"icon\": \"question\"\n    })\n    if (answer != \"New Bill\") return\n    _bill = Bill.new()\n    show_()\n  }\n\n  saveButton_Click() {\n    var path = Dialog.saveFile({\"folder\": \"/Home/Documents\", \"name\": \"Bill.json\", \"title\": \"Save Bill\"})\n    if (path == null) return\n    VFS.write(path, _bill.toJson)\n    say_(\"Saved %(path).\")\n  }\n\n  openButton_Click() {\n    var path = Dialog.openFile({\"folder\": \"/Home/Documents\", \"title\": \"Open Bill\"})\n    if (path == null) return\n    var read = Fiber.new { Bill.fromJson(VFS.read(path)) }\n    var bill = read.try()\n    if (read.error != null) {\n      Dialog.alert(\"%(path) could not be opened: %(read.error)\", {\"title\": \"Bill Splitter\"})\n      return\n    }\n    _bill = bill\n    // The tax and tip controls show what the file says.\n    taxMode.selectedIndex = _bill.tax[\"mode\"] == \"percent\" ? 0 : 1\n    taxValue.text = _bill.tax[\"mode\"] == \"percent\" ? _bill.tax[\"value\"].toString : Bill.money(_bill.tax[\"value\"])[1..-1]\n    var percent = _bill.tip[\"percent\"]\n    tip15.value = percent == 15\n    tip18.value = percent == 18\n    tip20.value = percent == 20\n    var preset = tip15.value || tip18.value || tip20.value\n    tipCustom.value = !preset\n    tipCustomValue.text = preset ? \"\" : percent.toString\n    tipCustomValue.enabled = !preset\n    tipAfterTax.value = _bill.tip[\"afterTax\"]\n    show_()\n    say_(\"Opened %(path).\")\n  }\n\n  copyButton_Click() {\n    if (try_ { Clipboard.write(_bill.summary) }) say_(\"Copied the summary.\")\n  }\n\n  // ── Showing it ──────────────────────────────────────────────────────────\n\n  show_() {\n    var shares = []\n    if (!_bill.people.isEmpty) shares = _bill.split()\n    var at = totals.selectedIndex\n    totals.items = shares.map {|s| \"%(s[\"name\"]): %(Bill.money(s[\"total\"]))\" }\n    if (at != null && at < shares.count) totals.selectedIndex = at\n    items.items = _bill.items.map {|item| describe_(item) }\n    summary.text = \"Items %(Bill.money(_bill.subtotal))  ·  Tax %(Bill.money(_bill.taxCents))  ·  Tip %(Bill.money(_bill.tipCents))  ·  Total %(Bill.money(_bill.total))\"\n    say_(_bill.people.isEmpty ? \"Add the people who are paying.\" : \"\")\n  }\n\n  describe_(item) {\n    var people = _bill.people\n    var split = item[\"split\"]\n    var who = \"\"\n    if (split == \"even\") {\n      var sharing = (0...people.count).where {|i| item[\"parts\"][i] != 0 }.map {|i| people[i] }.toList\n      who = sharing.count == people.count ? \"everyone\" : sharing.join(\", \")\n    } else if (split == \"person\") {\n      who = people[item[\"parts\"].indexOf(1)]\n    } else if (split == \"shares\") {\n      who = \"shares \" + item[\"parts\"].join(\":\")\n    } else {\n      who = \"fixed \" + item[\"parts\"].map {|c| Bill.money(c) }.join(\" / \")\n    }\n    return \"%(item[\"name\"]) — %(Bill.money(item[\"cents\"])) — %(who)\"\n  }\n\n  say_(text) { status.text = text }\n\n  // Runs fn; a Bill refusal becomes the status line. True when it worked.\n  try_(fn) {\n    var f = Fiber.new(fn)\n    f.try()\n    if (f.error == null) return true\n    say_(f.error)\n    return false\n  }\n}\n"
     }
   ],
   "modules": [

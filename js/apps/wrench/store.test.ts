@@ -23,11 +23,11 @@ describe("createWrenchStore", () => {
       dragged: false,
     });
     const [control] = store.doc.get().controls;
-    expect(control).toMatchObject({ name: "Label1", x: 30, y: 40, width: 100, height: 20 });
+    expect(control).toMatchObject({ name: "label1", x: 30, y: 40, width: 100, height: 20 });
     expect(store.selection.get()).toEqual([control!.id]);
     expect(store.tool.get()).toEqual({ kind: "pointer" });
     expect(edits).toHaveLength(1);
-    expect(store.status.get()).toBe("Label1 — 30, 40 × 100 × 20");
+    expect(store.status.get()).toBe("label1 — 30, 40 × 100 × 20");
   });
 
   test("draw-to-size keeps the rubber-banded rect", () => {
@@ -117,7 +117,7 @@ describe("createWrenchStore", () => {
     expect(store.selection.get()).toEqual([]);
     expect(store.tool.get()).toEqual({ kind: "pointer" });
     expect(edits).toBe(0);
-    expect(store.serialize()).toContain('"name": "Button1"');
+    expect(store.serialize()).toContain('"name": "button1"');
     expect(() => store.armCreate("gizmo")).toThrow(/Unknown control type/);
   });
 });
@@ -193,12 +193,12 @@ describe("history", () => {
     store.editProperty({ key: "text", value: "Go", phase: "commit" });
     expect(store.doc.get().controls[0]?.props.text).toBe("Go");
     store.history.undo();
-    expect(store.doc.get().controls[0]?.props.text).toBe("Button1");
+    expect(store.doc.get().controls[0]?.props.text).toBe("button1");
     // An unchanged commit records nothing.
     store.history.redo();
     store.editProperty({ key: "text", value: "Go", phase: "commit" });
     store.history.undo();
-    expect(store.doc.get().controls[0]?.props.text).toBe("Button1");
+    expect(store.doc.get().controls[0]?.props.text).toBe("button1");
   });
 
   test("undo during a preview keeps the last commit on the redo stack", () => {
@@ -210,7 +210,7 @@ describe("history", () => {
     expect(store.editorEpoch.get()).toBe(0);
     expect(store.history.undo()).toBe(true);
     expect(store.editorEpoch.get()).toBe(1);
-    expect(store.doc.get().controls[0]?.props.text).toBe("Button1");
+    expect(store.doc.get().controls[0]?.props.text).toBe("button1");
     expect(store.doc.get().controls[0]?.x).toBe(40);
     expect(store.history.redo()).toBe(true);
     expect(store.doc.get().controls[0]?.props.text).toBe("Hello");
@@ -220,16 +220,16 @@ describe("history", () => {
   test("a rejected value returns the message and puts the document back", () => {
     const store = createWrenchStore(seeded());
     store.selection.set(["c_a"]);
-    store.editProperty({ key: "name", value: "go", phase: "preview" }); // ignored while typing
-    expect(store.editProperty({ key: "name", value: "go", phase: "commit" })).toMatch(
-      /capital letter/,
+    store.editProperty({ key: "name", value: "Go", phase: "preview" }); // ignored while typing
+    expect(store.editProperty({ key: "name", value: "Go", phase: "commit" })).toMatch(
+      /lowercase letter/,
     );
-    expect(store.doc.get().controls[0]?.name).toBe("Button1");
+    expect(store.doc.get().controls[0]?.name).toBe("button1");
     expect(store.history.canUndo()).toBe(false);
-    expect(store.editProperty({ key: "name", value: "Go", phase: "commit" })).toBeNull();
-    expect(store.doc.get().controls[0]?.name).toBe("Go");
-    expect(store.objects.get().map((o) => o.label)).toEqual(["Form1  Form", "Go  Button"]);
-    expect(store.status.get()).toBe("Go — 40, 60 × 100 × 30");
+    expect(store.editProperty({ key: "name", value: "go", phase: "commit" })).toBeNull();
+    expect(store.doc.get().controls[0]?.name).toBe("go");
+    expect(store.objects.get().map((o) => o.label)).toEqual(["Form1  Form", "go  Button"]);
+    expect(store.status.get()).toBe("go — 40, 60 × 100 × 30");
   });
 
   test("load adopts a new baseline: nothing to undo", () => {
@@ -326,7 +326,7 @@ describe("edit and format commands", () => {
     expect(one.copy()).toBe(true);
     expect(two.canPaste()).toBe(true);
     expect(two.paste()).toBe(true);
-    expect(two.doc.get().controls.map((c) => c.name)).toEqual(["Button1", "Button2"]);
+    expect(two.doc.get().controls.map((c) => c.name)).toEqual(["button1", "button2"]);
     expect(two.selection.get()).toEqual(two.doc.get().controls.map((c) => c.id));
     expect(two.history.undo()).toBe(true);
     expect(two.doc.get().controls).toHaveLength(0);
@@ -338,11 +338,11 @@ describe("edit and format commands", () => {
     expect(store.cut()).toBe(true);
     expect(store.doc.get().controls.map((c) => c.id)).toEqual(["a", "b"]);
     expect(store.paste()).toBe(true);
-    expect(store.doc.get().controls.at(-1)).toMatchObject({ name: "Button3", x: 300 });
+    expect(store.doc.get().controls.at(-1)).toMatchObject({ name: "button3", x: 300 });
     store.selection.set(["a"]);
     expect(store.duplicate()).toBe(true);
     const copy = store.doc.get().controls.at(-1)!;
-    expect(copy).toMatchObject({ name: "Button4", x: 20, y: 21 });
+    expect(copy).toMatchObject({ name: "button4", x: 20, y: 21 });
     expect(store.selection.get()).toEqual([copy.id]);
     store.history.undo();
     store.history.undo();
@@ -396,7 +396,7 @@ describe("edit and format commands", () => {
       });
     place(0);
     place(120);
-    expect(store.doc.get().controls.map((c) => c.name)).toEqual(["Label1", "Label2"]);
+    expect(store.doc.get().controls.map((c) => c.name)).toEqual(["label1", "label2"]);
     expect(store.tool.get()).toEqual({ kind: "create", token: "label" });
     expect(store.sticky.get()).toBe(true);
     store.pointerTool();
@@ -523,10 +523,10 @@ describe("code (F4)", () => {
 
   test("ensureHandler inserts once and returns the caret; code edits are not model undo steps", () => {
     const store = withButton();
-    const caret = store.ensureHandler("Button1", "Click");
+    const caret = store.ensureHandler("button1", "Click");
     expect(caret).toEqual({ line: 3, col: 5 });
-    expect(store.code.get()).toContain("Button1_Click() {");
-    expect(store.ensureHandler("Button1", "Click")).toEqual(caret);
+    expect(store.code.get()).toContain("button1_Click() {");
+    expect(store.ensureHandler("button1", "Click")).toEqual(caret);
     expect(store.history.canUndo()).toBe(false);
     store.setCode(store.code.get().replace("    \n", '    System.print("hi")\n'));
     expect(store.history.canUndo()).toBe(false);
@@ -534,16 +534,16 @@ describe("code (F4)", () => {
 
   test("renaming a control renames its handlers; undo restores the name around live code", () => {
     const store = withButton();
-    store.ensureHandler("Button1", "Click");
-    store.editProperty({ key: "name", value: "Go", phase: "commit" });
-    expect(store.code.get()).toContain("  Go_Click() {");
+    store.ensureHandler("button1", "Click");
+    store.editProperty({ key: "name", value: "go", phase: "commit" });
+    expect(store.code.get()).toContain("  go_Click() {");
     store.setCode(store.code.get().replace("    \n", "    System.print(1)\n"));
     store.history.undo();
-    expect(store.doc.get().controls[0]!.name).toBe("Button1");
+    expect(store.doc.get().controls[0]!.name).toBe("button1");
     // The typed line survives, and the handler follows the name back.
-    expect(store.code.get()).toContain("  Button1_Click() {\n    System.print(1)\n");
+    expect(store.code.get()).toContain("  button1_Click() {\n    System.print(1)\n");
     store.history.redo();
-    expect(store.code.get()).toContain("  Go_Click() {\n    System.print(1)\n");
+    expect(store.code.get()).toContain("  go_Click() {\n    System.print(1)\n");
   });
 
   test("renaming the form renames its class", () => {
@@ -566,8 +566,8 @@ describe("code (F4)", () => {
     expect(store.doc.get().form).toBe(before.form);
     expect(store.doc.get().controls).toBe(before.controls);
     store.setCode(before.code);
-    expect(store.ensureHandler("Button1", "Click")).not.toBeNull();
-    expect(store.code.get()).toContain("Button1_Click()");
+    expect(store.ensureHandler("button1", "Click")).not.toBeNull();
+    expect(store.code.get()).toContain("button1_Click()");
     expect(store.doc.get().controls).toBe(before.controls);
   });
 });
@@ -583,9 +583,9 @@ describe("Outline panel", () => {
   test("the outline follows the document in z-order", () => {
     const store = three();
     expect(store.outline.get().map((e) => e.control.name)).toEqual([
-      "Button1",
-      "Label1",
-      "Button2",
+      "button1",
+      "label1",
+      "button2",
     ]);
     store.selection.set(["c_a"]);
     store.bringToFront();
@@ -594,22 +594,23 @@ describe("Outline panel", () => {
 
   test("rename goes through the (Name) funnel: handlers follow, one undo step, same refusals", () => {
     const store = three();
-    store.ensureHandler("Button1", "Click");
-    expect(store.renameObject("c_a", "Go")).toBeNull();
-    expect(store.doc.get().controls[0]!.name).toBe("Go");
-    expect(store.code.get()).toContain("  Go_Click() {");
+    store.ensureHandler("button1", "Click");
+    expect(store.renameObject("c_a", "go")).toBeNull();
+    expect(store.doc.get().controls[0]!.name).toBe("go");
+    expect(store.code.get()).toContain("  go_Click() {");
     // Not bound to the selection: nothing was selected.
     expect(store.selection.get()).toEqual([]);
-    expect(store.renameObject("c_b", "Go")).toBe("There is already a control named Go.");
-    expect(store.renameObject("c_b", "label")).toMatch(/capital letter/);
-    expect(store.renameObject("c_b", "Form1")).toBe("Form1 is the form's name.");
+    expect(store.renameObject("c_b", "go")).toBe("There is already a control named go on Form1.");
+    expect(store.renameObject("c_b", "Label")).toMatch(/lowercase letter/);
+    expect(store.renameObject("c_b", "hide")).toMatch(/member of every form/);
+    expect(store.renameObject("", "form1")).toMatch(/capital letter/);
     expect(store.renameObject("", "Main")).toBeNull();
     expect(store.code.get()).toStartWith("class Main is Form {");
     store.history.undo();
     expect(store.doc.get().form.name).toBe("Form1");
     store.history.undo();
-    expect(store.doc.get().controls[0]!.name).toBe("Button1");
-    expect(store.code.get()).toContain("  Button1_Click() {");
+    expect(store.doc.get().controls[0]!.name).toBe("button1");
+    expect(store.code.get()).toContain("  button1_Click() {");
     expect(store.history.canUndo()).toBe(false);
   });
 
@@ -728,7 +729,7 @@ describe("containers (F8)", () => {
     expect(pasted.parent).toBe("g");
     expect(store.outline.get().map((e) => e.control.id)).toEqual(["g", "b"]);
     expect(store.outline.get()[0]!.children.map((e) => e.control.id)).toEqual([pasted.id]);
-    // Outline drag of Button1 into the GroupBox keeps it where it is on the form, clamped.
+    // Outline drag of button1 into the GroupBox keeps it where it is on the form, clamped.
     expect(store.placeInStack(["b"], 0, "g")).toBe(true);
     const moved = store.doc.get().controls.find((c) => c.id === "b")!;
     expect(moved.parent).toBe("g");
@@ -747,22 +748,22 @@ describe("named history steps", () => {
     store.applyChange({ type: "move", ids: [button!.id], dx: 10, dy: 0 });
     store.selection.set([button!.id]);
     store.editProperty({ key: "text", value: "Go", phase: "commit" });
-    store.renameObject(button!.id, "OK");
+    store.renameObject(button!.id, "ok");
     store.selection.set([button!.id, label!.id]);
     store.format("align-left");
     store.deleteSelection();
     const labels = () => store.history.timeline().steps.map((s) => s.label);
     expect(labels()).toEqual([
-      "Add Button1",
-      "Add Label1",
-      "Move Button1",
+      "Add button1",
+      "Add label1",
+      "Move button1",
       "Text → Go",
-      "Rename Button1 → OK",
+      "Rename button1 → ok",
       "Align Lefts",
       "Delete 2 controls",
     ]);
     store.history.jumpTo(2);
-    expect(store.doc.get().controls.map((c) => c.name)).toEqual(["Button1", "Label1"]);
+    expect(store.doc.get().controls.map((c) => c.name)).toEqual(["button1", "label1"]);
     expect(labels()).toHaveLength(7);
     expect(store.history.timeline().position).toBe(2);
   });
@@ -776,7 +777,7 @@ describe("named history steps", () => {
     store.selection.set([]);
     store.editProperty({ key: "allowDrop", value: true, phase: "commit" });
     expect(store.history.timeline().steps.map((s) => s.label)).toEqual([
-      "Add List1",
+      "Add list1",
       "Draggable → True",
       "AllowDrop → True",
       "AllowDrop → True",
@@ -791,7 +792,7 @@ describe("named history steps", () => {
     store.restore(blankForm());
     expect(store.doc.get().controls).toEqual([]);
     expect(store.history.timeline().steps.map((s) => s.label)).toEqual([
-      "Add Button1",
+      "Add button1",
       "Restore 10:00",
     ]);
     store.history.undo();
@@ -810,17 +811,17 @@ describe("named history steps", () => {
     store.stepMenu(sep, "up");
     store.deleteMenus([sep]);
     expect(store.history.timeline().steps.map((s) => s.label)).toEqual([
-      "Add menu item NewItem",
-      "NewItem Text → File",
-      "Add menu item FileNewItem",
-      "FileNewItem Text → Open",
-      "FileOpen Shortcut → Ctrl+O",
-      "FileOpen Checked → true",
+      "Add menu item newItem",
+      "newItem Text → File",
+      "Add menu item fileNewItem",
+      "fileNewItem Text → Open",
+      "fileOpen Shortcut → Ctrl+O",
+      "fileOpen Checked → true",
       "Add separator",
       "Move up separator",
       "Delete separator",
     ]);
-    expect(store.doc.get().menus.map((m) => m.name)).toEqual(["File", "FileOpen"]);
+    expect(store.doc.get().menus.map((m) => m.name)).toEqual(["file", "fileOpen"]);
     store.history.undo(); // the delete
     expect(store.doc.get().menus.map((m) => m.separator)).toEqual([false, true, false]);
     store.history.undo(); // the move up
@@ -835,18 +836,18 @@ describe("named history steps", () => {
 
   test("renaming a menu item renames its handler; a control can't take its name", () => {
     let doc = blankForm();
-    doc = { ...doc, code: "class Form1 is Form {\n  Item_Click(event) {\n  }\n}\n" };
+    doc = { ...doc, code: "class Form1 is Form {\n  item_Click(event) {\n  }\n}\n" };
     const store = createWrenchStore(doc);
     const id = store.addMenu(null, 0)!;
-    store.setMenuProp(id, "name", "Item");
-    store.setMenuProp(id, "name", "Quit");
-    expect(store.doc.get().code).toContain("Quit_Click(event)");
+    store.setMenuProp(id, "name", "item");
+    store.setMenuProp(id, "name", "quit");
+    expect(store.doc.get().code).toContain("quit_Click(event)");
     store.applyChange({ type: "create", token: "button", x: 10, y: 10, dragged: false });
     const button = store.doc.get().controls[0]!.id;
-    expect(store.renameObject(button, "Quit")).toMatch(/menu item/);
+    expect(store.renameObject(button, "quit")).toMatch(/menu item/);
     // Its handler is found or created with the event parameter.
     expect(store.ensureMenuHandler(id)).not.toBeNull();
-    expect(store.doc.get().code.match(/Quit_Click/g)).toHaveLength(1);
+    expect(store.doc.get().code.match(/quit_Click/g)).toHaveLength(1);
   });
 });
 
@@ -886,9 +887,9 @@ describe("shared handlers in the designer (F11)", () => {
       "no option",
     );
     expect(store.editProperty({ key: "on:Click", value: "shared", phase: "commit" })).toBeNull();
-    const caret = store.ensureHandler("Label1", "Click");
+    const caret = store.ensureHandler("label1", "Click");
     expect(caret?.line).toBe(3);
-    expect(store.doc.get().code).not.toContain("Label1_Click");
+    expect(store.doc.get().code).not.toContain("label1_Click");
   });
 });
 

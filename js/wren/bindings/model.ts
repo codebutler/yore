@@ -125,7 +125,7 @@ export function inheritedSignatures(desc: ClassDesc | ValueDesc): BindingSignatu
  *  editor's completion and hover): every public member with its
  *  description — inherited ones too, since a page is the whole class a
  *  program uses — one row per setter-less name. `events` adds rows the app
- *  names its own way (Wrench's `Button1_Click(e)` handlers). */
+ *  names its own way (Wrench's `button1_Click(e)` handlers). */
 export function bindingObjectModel(
   desc: Classy,
   opts: {

@@ -55,7 +55,6 @@ import { foldRegions } from "./code-nav.ts";
 import { wireCodeLanguage } from "../../wren/language/editor.ts";
 import type { WrenLanguageService } from "../../wren/language/service.ts";
 import type { Definition, HelpRef } from "../../wren/language/types.ts";
-import { NAME_RE } from "../../wrench-runtime/form-model.ts";
 import { bookmarkCommands, foldCommands } from "../../code-editor-commands.ts";
 import { editorHistory, type HistoryLabel, type HistoryTimeline } from "../../undo-history.ts";
 import type { CodeEditorCollaborationId } from "../../../sdk/platform/renderer/types.ts";
@@ -492,10 +491,17 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     });
     if (ok !== true) return;
     const text = name.getValue().trim();
-    if (!/^[a-z_][A-Za-z0-9_]*$/.test(text) || NAME_RE.test(text)) {
+    // A control's name is a getter of the form's run class: a member named
+    // like it would be hidden by it.
+    const control = store.eventObjects.get().some((o) => o.name === text);
+    if (!/^[a-z_][A-Za-z0-9_]*$/.test(text) || control) {
       await customDialog({
         title: "Add Procedure",
-        body: new Label(`"${text}" is not a procedure name: start it with a lowercase letter.`),
+        body: new Label(
+          control
+            ? `"${text}" is a control on this form; name the procedure something else.`
+            : `"${text}" is not a procedure name: start it with a lowercase letter.`,
+        ),
         okLabel: "OK",
         cancel: false,
         parent: opts.window,

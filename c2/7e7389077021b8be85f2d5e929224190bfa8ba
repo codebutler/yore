@@ -1,0 +1,21 @@
+.github/workflows/regenerate-wren-bindings.yml
+  s_f2bb3afe5dbd8f::t_cc2873a226875c 1-100
+.claude/rules/ci-workflows.md
+  s_f2bb3afe5dbd8f::t_ee57dbd275fec3 135-136,175-189
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "c27e7389077021b8be85f2d5e929224190bfa8ba",
+  "prompts": {},
+  "sessions": {
+    "s_f2bb3afe5dbd8f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "47ef9a7f-e00c-4a16-9f5d-efdb63e2b4a3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

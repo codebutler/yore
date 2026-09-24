@@ -1226,6 +1226,10 @@ already edits them as one value. `Dialog.pickFont` (M1.5) and
 
 ### M2 — per-form control names
 
+*Built (branch `wrench-m2-per-form-names`): as below, menu items included
+(they are the form's too: `fileOpen`, `fileOpen_Click`). Details in the
+bindings plan §12.*
+
 - *Now:* names are project-wide (F7 decision). Every control is a module
   variable, `var Button1 = Button.new_(…)` (`prelude.ts:415-420`). Names must
   match `NAME_RE = /^[A-Z][A-Za-z0-9_]*$/` (`form-model.ts:40`) and differ
@@ -1277,6 +1281,12 @@ already edits them as one value. `Dialog.pickFont` (M1.5) and
   that form, and its `group` lists are per form.
 
 ### M3 — designer
+
+*M3b built on the M2 branch: enum labels, the five window switches,
+Center / Remember position (saved in the window system's geometry store
+under the project's inode or the made app's id, plus the form id), and
+`sliceProcedure`/`spliceProcedure` deleted. The roll-up button follows the
+titlebar (no switch).*
 
 - **Enum labels without VB's numbers.** `"2 - Sizable"` becomes `"Sizable"`
   in `props.ts:79-83,119-121`, `controls/types.ts:337-339`,

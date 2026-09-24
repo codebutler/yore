@@ -1,0 +1,42 @@
+js/apps/wrench/store.test.ts
+  s_3af6f0a8edf8b3::t_b7d67ad557c298 921
+  s_3af6f0a8edf8b3::t_03b8b6ec8e77cf 433-436
+js/wren/language/problems-view.ts
+  s_3af6f0a8edf8b3::t_6ababb13cde4ff 1-150
+js/apps/wrench/code-view.ts
+  s_3af6f0a8edf8b3::t_b7d67ad557c298 153-160,449-450,585-587
+js/apps/wrench/view.ts
+  s_3af6f0a8edf8b3::t_5082e26d68b7e0 76-81,262,279-287,303-306,415-425,581-584,1206-1226,1228-1229,1237-1260,1883-1889,2033-2034,2112-2125
+  s_3af6f0a8edf8b3::t_17e3bc5eae07d0 1230-1236
+  s_3af6f0a8edf8b3::t_768a162de87061 1227
+js/apps/wrench/store.ts
+  s_3af6f0a8edf8b3::t_b7d67ad557c298 469-470,536-537,592-595
+js/wren/language/editor.ts
+  s_3af6f0a8edf8b3::t_0cf155e1e88948 8,16-23,29-36,42-45,75-77,89-99,104-107,189-218,224,228-269,272,274,418-426
+  s_3af6f0a8edf8b3::t_877e6f1e1e6ada 5-7,219-223,225-227
+js/apps/scribe/store.ts
+  s_3af6f0a8edf8b3::t_0bec01af868652 13
+  s_3af6f0a8edf8b3::t_74d968e1c015fe 188-194
+js/apps/scribe/view.ts
+  s_3af6f0a8edf8b3::t_0bec01af868652 66-67
+  s_3af6f0a8edf8b3::t_74d968e1c015fe 72,381,383-385,401,439-464,467-468,470-473,507-520,681-682,687,696-697,736-746,773
+js/apps/slide/slide-window.ts
+  s_3af6f0a8edf8b3::t_17e3bc5eae07d0 19
+  s_3af6f0a8edf8b3::t_1b834eafb67fdb 37,1040-1041,1043-1046,1059-1061,1063-1082
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "5f018597819e554c3dca7f24bc9c32d6fc812b3f",
+  "prompts": {},
+  "sessions": {
+    "s_3af6f0a8edf8b3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5e8a0261-efcf-4e59-8450-cc929658746c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

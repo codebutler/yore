@@ -1,0 +1,107 @@
+js/wren/generated/font/index.ts
+  s_f2bb3afe5dbd8f::t_d9ae99d2cf3267 1-13
+js/font.ts
+  s_f2bb3afe5dbd8f::t_5ccb82e2d0c6fe 1-24,30-108
+  s_f2bb3afe5dbd8f::t_e55f3944d781a0 25-29
+js/wren/generated/timers/Timer.ts
+  s_f2bb3afe5dbd8f::t_d9ae99d2cf3267 1-32
+js/wren/generated/host.ts
+  s_f2bb3afe5dbd8f::t_d9ae99d2cf3267 8-10,12-17
+  s_f2bb3afe5dbd8f::t_d26f480373c51a 1-7,11
+js/wren/gen/ir.ts
+  s_f2bb3afe5dbd8f::t_3a1d49861cc837 1-21,24-135
+  s_f2bb3afe5dbd8f::t_7c3c22bb0e49f6 22-23
+js/clipboard.ts
+  s_f2bb3afe5dbd8f::t_6a99e6e3f61540 8-25,41-56,66-84,90-91,96-112,118-119
+js/time.ts
+  s_f2bb3afe5dbd8f::t_38134a5ad88608 8-25,28-29,36-62,69-164
+js/wren/generated/clipboard/index.ts
+  s_f2bb3afe5dbd8f::t_d26f480373c51a 1-13
+js/wren/bindings/emit-wren.ts
+  s_f2bb3afe5dbd8f::t_0ed3779794fd7e 137-138,492,502-503,505-515,525-526,528,530,534,546-547,556-581
+  s_f2bb3afe5dbd8f::t_451d2e4f5514a2 404,420-422
+  s_f2bb3afe5dbd8f::t_fbc0915094e7ca 63-64,69-77,100,133-136,139-141,165,179,232,249,251
+  s_f2bb3afe5dbd8f::t_5abcc52dd0d4ef 582
+js/wren/gen/tags.ts
+  s_f2bb3afe5dbd8f::t_d26f480373c51a 10-11,145-147,149
+  s_f2bb3afe5dbd8f::t_757c52ebbd79ee 1-9,12-144,148,150-234
+  s_f2bb3afe5dbd8f::t_b1338a4d26923d 235-249
+js/wren/generated/font/host.ts
+  s_f2bb3afe5dbd8f::t_844be2708344e8 5
+  s_f2bb3afe5dbd8f::t_d9ae99d2cf3267 1-4,6-28
+js/wren/bindings/define.ts
+  s_f2bb3afe5dbd8f::t_ce5fc70dc83b68 31,36-49,120-121,139-140,143-148,152-154,156-157,165,184,208,212-216,236,240,243-244,249,251,255-261,265,267-273,292-298,326-332,365-371,385-386,388-389,417-418,424-425,455-456,462-463,485-486,526-527,536-537,577-579,631-648,650-668,672-673
+  s_f2bb3afe5dbd8f::t_9797e087b0ca5a 359-361,387,390-391,510-512,522-524,529,545-547
+  s_f2bb3afe5dbd8f::t_0ed3779794fd7e 669-671
+js/wren/generated/clipboard/Clipboard.ts
+  s_f2bb3afe5dbd8f::t_d26f480373c51a 1-35
+js/wren/generated/font/Font.ts
+  s_f2bb3afe5dbd8f::t_d9ae99d2cf3267 1-59
+js/wren/generated/timers/TimerHandle.ts
+  s_f2bb3afe5dbd8f::t_d9ae99d2cf3267 1-25
+js/wren/generated/time/Time.ts
+  s_f2bb3afe5dbd8f::t_d9ae99d2cf3267 1-24
+js/wren/generated/timers/index.ts
+  s_f2bb3afe5dbd8f::t_d9ae99d2cf3267 1-14
+js/wren/generated/time/host.ts
+  s_f2bb3afe5dbd8f::t_d9ae99d2cf3267 1-23
+js/wren/gen/program.ts
+  s_f2bb3afe5dbd8f::t_7c3c22bb0e49f6 208-209,273-274
+  s_f2bb3afe5dbd8f::t_9797e087b0ca5a 60-63,67-71,73,78-82,172,387,412,435,750-753,769
+  s_f2bb3afe5dbd8f::t_d9ae99d2cf3267 116-120,770-771
+  s_f2bb3afe5dbd8f::t_67fe29d46bd3ec 1-55,58-59,64-66,72,74-77,83-115,121-171,173-207,210-272,275-386,388-411,413-434,436-749,754-768,772-779
+  s_f2bb3afe5dbd8f::t_d26f480373c51a 56-57
+  s_f2bb3afe5dbd8f::t_e9070963f737ad 780-864
+js/wren/generated/clipboard/host.ts
+  s_f2bb3afe5dbd8f::t_d26f480373c51a 1-18
+scripts/build-wren-bindings.mjs
+  s_f2bb3afe5dbd8f::t_2a16459b6521da 1-137
+  s_f2bb3afe5dbd8f::t_1af4e46b85e495 138-148
+js/wren/gen/emit-ts.ts
+  s_f2bb3afe5dbd8f::t_9797e087b0ca5a 15-25
+  s_f2bb3afe5dbd8f::t_844be2708344e8 285-288
+  s_f2bb3afe5dbd8f::t_2bf747bdf8f994 1-14,26-284,289-521
+  s_f2bb3afe5dbd8f::t_848210bc8c4027 522-559
+js/wren/generated/timers/host.ts
+  s_f2bb3afe5dbd8f::t_d9ae99d2cf3267 1-57
+js/wren/bindings/marshal.ts
+  s_f2bb3afe5dbd8f::t_f02b0785af6443 1-119
+js/wren/generated/time/Date.ts
+  s_f2bb3afe5dbd8f::t_d9ae99d2cf3267 1-63
+js/wren/bindings/dispatch.ts
+  s_f2bb3afe5dbd8f::t_e4d14805de341d 359,386-395,401-411,413-420,440-442,468,482-489
+  s_f2bb3afe5dbd8f::t_f395920fc4fe87 14,19,24,52-54,56-59,85,113-115,152,324,328-334,362,366,368-372
+  s_f2bb3afe5dbd8f::t_0ed3779794fd7e 396-400,412
+  s_f2bb3afe5dbd8f::t_200259c9f2014a 490-491
+js/timers.ts
+  s_f2bb3afe5dbd8f::t_639e0dc815351c 155
+  s_f2bb3afe5dbd8f::t_ac4ff40a140db5 1-154,156-159
+  s_f2bb3afe5dbd8f::t_5d642d8bd2c511 160
+js/wren/generated/time/index.ts
+  s_f2bb3afe5dbd8f::t_d9ae99d2cf3267 1-14
+js/wren/signatures-document.ts
+  s_f2bb3afe5dbd8f::t_e6cca13ba7e87e 1-15
+js/wrench-runtime/controls/types.ts
+  s_f2bb3afe5dbd8f::t_f96ff0043918c8 121
+js/wren/generated/index.ts
+  s_f2bb3afe5dbd8f::t_d26f480373c51a 1-5,9
+  s_f2bb3afe5dbd8f::t_d9ae99d2cf3267 6-8,10
+js/wren/gen/module-path.ts
+  s_f2bb3afe5dbd8f::t_10c619c7bd2c48 1-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "d3e8e2faf7ae611b27cd102f070ceec1f8e464b7",
+  "prompts": {},
+  "sessions": {
+    "s_f2bb3afe5dbd8f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "47ef9a7f-e00c-4a16-9f5d-efdb63e2b4a3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

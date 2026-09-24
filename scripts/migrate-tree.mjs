@@ -6,6 +6,7 @@
 //   bun scripts/migrate-tree.mjs --area 1 --dry-run   print the moves and rewrite counts
 //   bun scripts/migrate-tree.mjs --area 1             git mv + commit, then rewrite + commit
 //   bun scripts/migrate-tree.mjs --check              fail on anything a completed area left stale
+//   bun scripts/migrate-tree.mjs --check --unmapped   also list files the map leaves in js/
 //   bun scripts/migrate-tree.mjs --new-files          move + rewrite files a rebased branch
 //                                                     added under old paths
 //
@@ -913,4 +914,12 @@ if (import.meta.main) {
   }
   if (opts.check)
     console.log("✓ migrate-tree --check: no specifier, path or Wren import names a moved file.");
+  if (flag("--unmapped")) {
+    // Files the finished map would leave under js/ (the root area 7 retires).
+    const root = resolve(opts.root ?? ".");
+    const mapper = createPathMapper(loadTreeMap(root, opts.mapPath ?? DEFAULT_MAP));
+    const left = listFiles(root).filter((f) => mapper.final(f).startsWith("js/"));
+    for (const f of left) console.log(`unmapped: ${f}`);
+    console.log(`${left.length} files have no destination in the map.`);
+  }
 }

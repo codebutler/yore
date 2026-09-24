@@ -274,6 +274,7 @@
         "js/dev-hmr-client.ts": "shell/dev-hmr-client.ts",
         "js/run-dialog.ts": "shell/run-dialog.ts",
         "js/classic-workers.test.ts": "shell/classic-workers.test.ts",
+        "js/window-effects/wobbly-model.test.ts": "sdk/platform/renderer/window-effects-wobbly-model.test.ts",
         "js/file-browse-view.ts": "shell/file-manager/file-browse-view.ts",
         "js/folder-view.ts": "shell/file-manager/folder-view.ts",
         "js/path-bar.ts": "shell/file-manager/path-bar.ts",

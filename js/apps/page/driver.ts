@@ -18,14 +18,17 @@ import { createHistory, type HistoryLabel } from "../../undo-history.ts";
 import { markDocumentEdited, type DocWin } from "../../document-window.ts";
 import { setDocumentContext } from "../../awareness-state.ts";
 import { readById, writeById, isWritablePath } from "../../vfs/index.ts";
-import { parseSchemeUrl, hasScheme, dispatchUrl } from "../../url-schemes.ts";
+import { parseSchemeUrl, hasScheme, dispatchUrl, fromExternalLink } from "../../url-schemes.ts";
 import { dialogsFor } from "../../dialog.ts";
 import { notify } from "../../notify.ts";
+import { readSystemClipboard } from "../../clipboard.ts";
+import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import {
   Box,
   Button,
   FieldLabel,
   Input,
+  type RichTextContextMenuRequest,
   type RichTextEditor,
   type RichTextFormatCommand,
   type RichTextRange,
@@ -391,8 +394,7 @@ export function createPageDriver(entry: PageEntry): PageDriver {
     const key = k.key.toLowerCase();
     const modified = k.modifiers.ctrl || k.modifiers.meta;
     if (modified && (key === "z" || key === "y") && entry.history?.isEnabled()) {
-      if (key === "y" || (key === "z" && k.modifiers.shift)) entry.history.redo();
-      else entry.history.undo();
+      undoRedo(key === "y" || (key === "z" && k.modifiers.shift) ? "redo" : "undo");
       return { type: "prevent-default" };
     }
     if (k.key === "Backspace" || k.key === "Delete") {
@@ -437,6 +439,126 @@ export function createPageDriver(entry: PageEntry): PageDriver {
   });
 
   surface.onSelectionChange(() => refreshActiveState());
+
+  // ── context menu ──────────────────────────────────────────────────────────
+  // The Ctrl/⌘ keys stay the primary route; the menu calls the same paths.
+  // Undo/redo: the document history, or the editor's own stack while a live
+  // share disables ours (the keyboard path's rule).
+  function undoRedo(kind: "undo" | "redo"): void {
+    if (entry.history?.isEnabled()) {
+      if (kind === "undo") entry.history.undo();
+      else entry.history.redo();
+    } else surface.format(kind);
+  }
+
+  // Menu Paste cannot ask the browser to paste (`execCommand("paste")` is
+  // refused to pages), so it reads the system clipboard's TEXT — Ctrl/⌘+V
+  // keeps the rich, sanitized paste. A pasted web link to an internal URL
+  // comes back as the internal URL, as the document paste handler does.
+  async function pasteText(at: RichTextRange): Promise<void> {
+    const raw = await readSystemClipboard();
+    if (!raw) {
+      notify("Nothing to paste, or the clipboard is not available to Page.", {
+        title: "Page",
+        timeout: 4000,
+      });
+      return;
+    }
+    const text = fromExternalLink(raw.trim()) ?? raw;
+    surface.focus();
+    surface.pasteText(at, text);
+    markDocumentEdited(entry.win);
+    scheduleSave("Paste");
+    updateStatus();
+  }
+
+  function contextMenuItems(request: RichTextContextMenuRequest): MenuItem[] {
+    const editable = request.editable && entry.writable !== false;
+    const selection = request.selection;
+    const hasText = !!selection && selection.from !== selection.to;
+    const history = entry.history;
+    const sharing = !history?.isEnabled();
+    // Opening the menu takes focus from the editor, and with it the browser
+    // selection; every command puts the request's selection back first.
+    const run = (fn: () => void) => () => {
+      surface.focus();
+      if (selection) surface.select(selection);
+      fn();
+    };
+    return [
+      {
+        label: "Undo",
+        iconName: "undo",
+        shortcut: "Ctrl+Z",
+        disabled: !editable || (!sharing && !history?.canUndo()),
+        action: run(() => undoRedo("undo")),
+      },
+      {
+        label: "Redo",
+        iconName: "redo",
+        shortcut: "Ctrl+Y",
+        disabled: !editable || (!sharing && !history?.canRedo()),
+        action: run(() => undoRedo("redo")),
+      },
+      { separator: true },
+      {
+        label: "Cut",
+        iconName: "cut",
+        shortcut: "Ctrl+X",
+        disabled: !editable || !hasText,
+        action: run(() => surface.format("cut")),
+      },
+      {
+        label: "Copy",
+        iconName: "copy",
+        shortcut: "Ctrl+C",
+        disabled: !hasText,
+        action: run(() => surface.format("copy")),
+      },
+      {
+        label: "Paste",
+        iconName: "clipboard",
+        shortcut: "Ctrl+V",
+        disabled: !editable || !selection,
+        action: () => {
+          if (selection) void pasteText(selection);
+        },
+      },
+      {
+        label: "Select All",
+        shortcut: "Ctrl+A",
+        action: () => {
+          surface.focus();
+          surface.select({ from: 0, to: surface.length() });
+        },
+      },
+      { separator: true },
+      {
+        label: "Bold",
+        iconName: "bold-solid",
+        shortcut: "Ctrl+B",
+        disabled: !editable,
+        action: run(() => exec("bold")),
+      },
+      {
+        label: "Italic",
+        iconName: "italics-solid",
+        shortcut: "Ctrl+I",
+        disabled: !editable,
+        action: run(() => exec("italic")),
+      },
+      {
+        label: request.link ? "Edit Link…" : "Link…",
+        iconName: "link",
+        disabled: !editable,
+        action: run(() => void openLink()),
+      },
+    ];
+  }
+
+  surface.onContextMenu((request) => {
+    openContextMenu(request.x, request.y, contextMenuItems(request), surface.requireEnvironment());
+  });
 
   // Registered BEFORE onEmbedClick: a consumed link click stops the embed
   // handler from also running, reproducing the single click handler's early

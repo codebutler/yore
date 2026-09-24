@@ -9,12 +9,21 @@ import {
   type SheetPosition,
   type SheetSelection,
 } from "../../../sdk/gui/toolkit.ts";
+import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import { createHistory } from "../../undo-history.ts";
 import { markDocumentEdited, type DocWin } from "../../document-window.ts";
 import { readById, writeById, isWritablePath } from "../../vfs/index.ts";
 import { notify } from "../../notify.ts";
 import { recalc } from "./formula.ts";
 import type { SheetViewHandle } from "./view.ts";
+import {
+  applyStructureEdit,
+  structureEditLabel,
+  structureShortcut,
+  STRUCTURE_COMMANDS,
+  type SheetAxis,
+  type SheetStructureKind,
+} from "./structure.ts";
 import {
   cellRef,
   colLetter,
@@ -82,6 +91,8 @@ export interface SheetDriver {
   ready: Promise<void>;
   applyStyle(cmd: string): void;
   applyFmt(fmt: string): void;
+  /** Insert/delete as many rows or columns as the selection spans, at it. */
+  editStructure(axis: SheetAxis, kind: SheetStructureKind): void;
   insertClipart(): void;
   insertFancyText(): void;
   flushSave(): Promise<unknown> | void;
@@ -319,6 +330,86 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     });
   }
 
+  // Insert above/left of the selection, or delete the rows/columns it spans —
+  // as many as it covers. One history step; a refused insert changes nothing.
+  function editStructure(axis: SheetAxis, kind: SheetStructureKind): void {
+    if (!entry.writable) return;
+    const range = activeRange();
+    const edit = {
+      axis,
+      kind,
+      at: axis === "row" ? range.r0 : range.c0,
+      count: axis === "row" ? range.r1 - range.r0 + 1 : range.c1 - range.c0 + 1,
+    };
+    const result = applyStructureEdit(entry.state, edit);
+    if (!result.ok) {
+      notify(
+        `There is no room to insert ${axis === "row" ? "rows" : "columns"}: it would push data off the sheet.`,
+        { title: "Sheet", timeout: 5000 },
+      );
+      return;
+    }
+    entry.history?.record(structureEditLabel(edit));
+    entry.state = result.state;
+    if (!entry.state.images.some((image) => image.id === entry.selectedImageId)) {
+      entry.selectedImageId = null;
+    }
+    try {
+      recalc(entry.state);
+    } catch {
+      // Preserve malformed formula display.
+    }
+    void syncSurface();
+    scheduleSave();
+    updateStatus();
+  }
+
+  function contextMenuItems(): MenuItem[] {
+    const range = activeRange();
+    const rows = range.r1 - range.r0 + 1;
+    const cols = range.c1 - range.c0 + 1;
+    const locked = !entry.writable;
+    const history = entry.history;
+    const plural = (n: number, one: string) => (n === 1 ? one : `${n} ${one}s`);
+    return [
+      {
+        label: "Undo",
+        iconName: "undo",
+        shortcut: "Ctrl+Z",
+        disabled: locked || !history?.isEnabled() || !history.canUndo(),
+        action: () => history?.undo(),
+      },
+      {
+        label: "Redo",
+        iconName: "redo",
+        shortcut: "Ctrl+Y",
+        disabled: locked || !history?.isEnabled() || !history.canRedo(),
+        action: () => history?.redo(),
+      },
+      { separator: true },
+      ...STRUCTURE_COMMANDS.map(({ axis, kind, icon: iconName, shortcut }) => ({
+        label:
+          kind === "insert"
+            ? axis === "row"
+              ? `Insert ${plural(rows, "row")} above`
+              : `Insert ${plural(cols, "column")} left`
+            : `Delete ${plural(axis === "row" ? rows : cols, axis === "row" ? "row" : "column")}`,
+        iconName,
+        shortcut,
+        disabled: locked,
+        action: () => editStructure(axis, kind),
+      })),
+      { separator: true },
+      {
+        label: "Clear contents",
+        iconName: "close",
+        shortcut: "Del",
+        disabled: locked,
+        action: () => clearCells(),
+      },
+    ];
+  }
+
   function applyImageAction(action: SheetImageAction): void {
     if (action.type === "select") {
       entry.selectedImageId = action.imageId;
@@ -469,6 +560,16 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     void syncSurface();
     scheduleSave();
   });
+  sheet.onRightClick((sample) => {
+    openContextMenu(sample.x, sample.y, contextMenuItems(), sheet.requireEnvironment());
+  });
+  sheet.onKeyStroke((key) => {
+    if (key.kind !== "down" || key.inText) return;
+    const command = structureShortcut(key);
+    if (!command) return;
+    editStructure(command[0], command[1]);
+    return { type: "consume" };
+  });
   sheet.onImageAction(applyImageAction);
   sheet.onClear(clearCells);
   sheet.onFill((fill) => fillCells(fill.source, fill.selection));
@@ -526,6 +627,7 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
     ready,
     applyStyle,
     applyFmt,
+    editStructure,
     insertClipart: () =>
       addImage(
         "Insert Clipart",

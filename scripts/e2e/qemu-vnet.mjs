@@ -235,6 +235,23 @@ await page
   .waitForFunction(() => !window.__vmWin?.isConnected, { timeout: 30_000 })
   .catch(() => fail("VM window did not close after guest shutdown"));
 console.log("OK: qemu-ga answered — clean shutdown ran before the stop");
+// The window closes BEFORE the VM is gone: Machines then flushes the disk,
+// saves the snapshot and destroys the backend, and only then releases the
+// VM's Web Lock. Booting step 5's second 512 MB guest into that tail ran two
+// QEMUs at once, and on the loaded CI runner the page died there ("Target
+// page, context or browser has been closed"). Wait for the lock instead.
+// (Polled from here: waitForFunction takes an async predicate's Promise as
+// truthy and returns at once.)
+const vmLockHeld = () =>
+  page.evaluate(async () => {
+    const { held = [] } = await navigator.locks.query();
+    return held.some((l) => l.name?.startsWith("yore.machines.vm:"));
+  });
+for (const end = Date.now() + 60_000; await vmLockHeld(); ) {
+  if (Date.now() > end)
+    fail("the powered-off VM never finished tearing down (its lock is still held)");
+  await page.waitForTimeout(250);
+}
 
 // ── 5. clipboard browser→hub via the qemu clipboard peer (#428 Phase 3) ─────
 // Boot a fresh backend instance directly (the manager VM is gone now), stub

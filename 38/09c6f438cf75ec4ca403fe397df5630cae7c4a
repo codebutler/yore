@@ -1,0 +1,194 @@
+js/apps/chirp/service/notifications.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 1-48
+js/apps/chopper/net.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 29
+js/apps/wire/net.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 153
+js/wasm-worker/basilisk-disk.test.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 4
+js/wren/language/diagnostics.test.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 10,25
+js/apps/chirp/chirp-window.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 43-45,49
+js/mail/protocol.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 1
+scripts/chirp/verify-media-ui.mjs
+  s_4eef699aaecd47::t_aee3cf120a1003 23-25
+scripts/chirp/verify-following.mjs
+  s_4eef699aaecd47::t_aee3cf120a1003 44-45
+js/apps/doom/net.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 52
+scripts/chirp-smoke.mjs
+  s_4eef699aaecd47::t_aee3cf120a1003 38,49,61
+js/apps/wrench/problems.test.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 9,23
+js/linux/state-baseline.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 2
+js/apps/beacon/service/subs.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 1-87
+js/apps/chirp/store.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 3-4,15-20
+js/apps/chirp/service/lists.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 1-369
+js/apps/chirp/service/media.test.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 1-42
+js/linux/linux-store.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 30,145
+js/mail/store.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 1
+js/wasm-worker/disk-overlay.test.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 1-113
+scripts/chirp/verify-media.mjs
+  s_4eef699aaecd47::t_aee3cf120a1003 19-20
+js/apps/chirp/service/net.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 1-471
+js/apps/beacon/service/protocol.test.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 1-72
+js/apps/buzz/chat-room-view.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 33-34
+.claude/rules/linux.md
+  s_4eef699aaecd47::t_aee3cf120a1003 76-78
+js/apps/chirp/service/media.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 1-87
+js/apps/machines/backends/backend-types.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 55
+js/apps/help/wren-store.test.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 8,32-33
+js/apps/chirp/service/protocol.test.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 1-226
+js/app-registry.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 1-7,9-11,50,262-268,270-278,280-287,289,291-293,295-298,301
+js/apps/wrench/references.test.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 9,25
+js/buzz/net.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 28
+js/buzz/sounds.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 11
+js/mail/mail-model.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 1-97
+js/linux/state-baseline-worker.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 1
+js/shell-app-table.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 1-252
+js/apps/chirp/chirp-model.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 4-5
+scripts/chirp/verify-net.mjs
+  s_4eef699aaecd47::t_aee3cf120a1003 10
+js/apps/chirp/view.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 47-48,58-60,63,81,119
+js/wasm-worker/disk-overlay.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 1-407
+js/apps/buzz/im-window-view.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 26-27
+scripts/chirp/verify-blocking.mjs
+  s_4eef699aaecd47::t_aee3cf120a1003 24-25,54,63,74
+js/apps/beacon/service/feed-store.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 1-191
+js/buzz/protocol.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 84-89
+  s_4eef699aaecd47::t_d5a4ade848a14a 90
+js/images.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 1-25
+js/apps/beacon/service/rss.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 1-332
+js/apps/mail/index.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 7,61
+js/apps/buzz/manifest.test.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 1-12
+js/apps/wrench/language-provider.test.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 9,25
+sdk/platform/blob.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 1-3,16-45
+js/main.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 39-40,76-79,158-161
+js/apps/chirp/index.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 9-10,16
+js/vfs/internal/disk-journal-store.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 1-119
+js/apps/beacon/service/net.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 1-202
+js/linux/linux-store.test.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 38
+js/apps/chirp/service/nip.test.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 1-105
+js/scripting/droplets.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 387-389
+js/apps/machines/backends/v86.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 58
+js/apps/beacon/view.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 17,63,70,81,92-93,120,133
+js/apps/machines/backends/basiliskii.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 21
+js/apps/beacon/service/rss.test.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 1-190
+js/apps/chirp/service/nip.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 1-280
+js/apps/machines/backends/mock.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 13
+js/apps/chirp/service/dm.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 1-105
+js/apps/wrench/refactor.test.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 9,28
+js/wren/language/actions.test.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 9,21
+js/apps/chirp/service/interactions.test.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 1-33
+js/apps/beacon/service/protocol.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 1-96
+scripts/chirp/verify-notifications.mjs
+  s_4eef699aaecd47::t_aee3cf120a1003 28-30,46
+js/mail/mail-model.test.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 1-74
+js/apps/beacon/service/feed-store.test.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 1-198
+js/apps/machines/backends/tinyemu-worker.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 25-29
+js/apps/machines/backends/qemu-worker.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 46
+scripts/chirp/verify-interactions.mjs
+  s_4eef699aaecd47::t_aee3cf120a1003 12-13
+vite.config.mts
+  s_4eef699aaecd47::t_aee3cf120a1003 23-25,30,33,41-42
+js/apps/beacon/service/store.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 1-161
+js/apps/linux/no-typed-guest-env.test.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 1-17
+docs/cross-app-scripting.md
+  s_4eef699aaecd47::t_aee3cf120a1003 1227
+js/apps/chirp/service/store.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 1-207
+js/apps/chirp/service/notifications.test.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 1-32
+scripts/chirp/verify-mentions.mjs
+  s_4eef699aaecd47::t_aee3cf120a1003 113,118
+js/app-state.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 89
+js/apps/buzz/store.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 23
+js/apps/chirp/service/protocol.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 1-211
+js/apps/chirp/service/interactions.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 1-29
+scripts/chirp/verify-store.mjs
+  s_4eef699aaecd47::t_aee3cf120a1003 18,36
+js/apps/chirp/service/suggested-follows.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 1-11
+js/apps/mail/view.ts
+  s_4eef699aaecd47::t_aee3cf120a1003 32-38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "3809c6f438cf75ec4ca403fe397df5630cae7c4a",
+  "prompts": {},
+  "sessions": {
+    "s_4eef699aaecd47": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "658f3dca-dec9-4aae-a772-c4c542a1fa43",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

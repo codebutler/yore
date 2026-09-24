@@ -41,8 +41,8 @@ if (checkErrors() || (await checkBsod())) {
 
 // Inject a foreign post directly via the store + follow that author
 await page.evaluate(async () => {
-  const store = await import("/js/chirp/store.ts");
-  const lists = await import("/js/chirp/lists.ts");
+  const store = await import("/js/apps/chirp/service/store.ts");
+  const lists = await import("/js/apps/chirp/service/lists.ts");
   await store.putSeen({
     id: "ext1",
     v: 1,

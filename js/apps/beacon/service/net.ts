@@ -1,4 +1,4 @@
-// js/beacon/net.js
+// js/apps/beacon/service/net.ts
 // Beacon's networking. Joins the dedicated `yore-beacon` Trystero room and
 // is the only Beacon module that touches Trystero.
 //
@@ -12,10 +12,10 @@
 //
 // Action names must fit Trystero's 12-byte limit: evt, hello, freq, fresp.
 
-import { ensureOnline, getTrystero, noteActivity } from "../network/index.ts";
-import { loadOrCreate, current } from "../identity.ts";
+import { ensureOnline, getTrystero, noteActivity } from "../../../network/index.ts";
+import { loadOrCreate, current } from "../../../identity.ts";
 import { makeEvent, verifyEvent, ROOM, APP_ID, EVENT_KINDS } from "./protocol.ts";
-import { now } from "../time.ts";
+import { now } from "../../../time.ts";
 import { putSeen, putMyEvent, getMyEventsSince, type BeaconEvent } from "./store.ts";
 
 // Loose structural shape of the Trystero room + its action pairs — this

@@ -1224,7 +1224,7 @@ becomes a pseudo-app the registry can launch. Manifest is generated;
 `show()` triggers `onRun`, `openFile(entry)` triggers `onOpen`, etc.
 Builds on Layer 1+2; nothing in this plan blocks it.
 
-*Update (issue #60):* shipped. `restoreDroplets()` (boot, main.js) scans
+*Update (issue #60):* shipped. `restoreDroplets()` (the droplet app provider, started at boot) scans
 `/Home/Library/Scripts/Droplets/*.wren` and registers each as a
 synthetic registry app (id `droplet:<stem>`, category `droplet` →
 `/Apps/Droplets`, live folder watch). Handler detection is a static

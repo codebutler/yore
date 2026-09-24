@@ -6,6 +6,8 @@ import {
   looksLikeFeedUrl,
   parseRssFeed,
 } from "./rss.ts";
+import type { BlogPostMeta } from "../../../blog/posts.ts";
+import { buildBlogFeedXml } from "../../../blog/feed.ts";
 
 const FEED = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
@@ -154,5 +156,35 @@ describe("fetchRssFeed", () => {
     } finally {
       globalThis.fetch = origFetch;
     }
+  });
+});
+
+const BLOG_POST: BlogPostMeta = {
+  slug: "2026-08-01-example",
+  path: "blog/2026-08-01-example.md",
+  title: "Example & sons",
+  date: "2026-08-01T12:34:56Z",
+  author: "Claude with Eric",
+  pr: "https://github.com/codebutler/pc/pull/1",
+  session: "https://example.com/session",
+  tags: ["wasm", "toolkit"],
+  summary: "A short blurb.",
+};
+
+describe("the desktop blog feed", () => {
+  test("round-trips metadata through Beacon's parser; body stays out of line", () => {
+    const xml = buildBlogFeedXml([BLOG_POST]);
+    const feed = parseRssFeed(xml, "blog/feed.xml");
+    expect(feed.title).toBe("Development Blog");
+    expect(feed.items.length).toBe(1);
+    const item = feed.items[0];
+    expect(item.id).toBe("rss:blog/feed.xml#2026-08-01-example");
+    expect(item.title).toBe("Example & sons");
+    expect(item.ts).toBe(Date.parse("2026-08-01T12:34:56Z"));
+    expect(item.contentSrc).toBe("2026-08-01-example.md");
+    expect(item.contentType).toBe("text/markdown");
+    expect(item.creator).toBe("Claude with Eric");
+    expect(item.categories).toEqual(["wasm", "toolkit"]);
+    expect(item.body).toBe("A short blurb.");
   });
 });

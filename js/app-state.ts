@@ -12,9 +12,6 @@
 // flat yore-* keys consistently and changing them would invalidate the
 // user's saved state for no clear win.
 
-import { PetRecord } from "./apps/egg/graveyard";
-import { EggState } from "./apps/egg/state";
-import { GrooveState } from "./apps/groove/store";
 import {
   readLocalStorage,
   removeLocalStorage,
@@ -89,7 +86,7 @@ export const storage = {
       return defaultValue;
     }
   },
-  setJson(key: string, value: GrooveState | number[] | EggState | PetRecord[]) {
+  setJson(key: string, value: object) {
     safeSet(key, JSON.stringify(value));
   },
 };

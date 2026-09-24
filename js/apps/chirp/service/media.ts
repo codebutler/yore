@@ -1,4 +1,4 @@
-// js/chirp/media.js
+// js/apps/chirp/service/media.ts
 // Media preparation for Chirp posts. Images are downscaled + recompressed to a
 // bounded JPEG; video and audio are passed through verbatim (browsers can't
 // transcode in-page) but bounded by MAX_MEDIA_BYTES. Either way the result is
@@ -7,10 +7,12 @@
 //
 // `hashBlob` and `mediaKind` are pure leaves (crypto.subtle + Blob only) →
 // bun-testable, as is `prepareMedia`'s video/audio pass-through branch.
-// `prepareImage` needs createImageBitmap + OffscreenCanvas, so the image branch
-// runs in the browser and is exercised via Playwright, not bun.
+// `prepareImage` decodes and re-encodes through js/images.ts's `scaleImage`
+// (createImageBitmap + OffscreenCanvas), so the image branch runs in the
+// browser and is exercised there, not in bun.
 
-import { bytesToHex } from "../hex.ts";
+import { bytesToHex } from "../../../hex.ts";
+import { scaleImage } from "../../../images.ts";
 
 // Cap on a single attachment's transferred bytes. Images are downscaled well
 // under this; video/audio are passed through, so this is the real ceiling on
@@ -69,18 +71,17 @@ export async function prepareMedia(
 
 // Downscale so the longest edge is <= maxDim, re-encode as JPEG q0.85,
 // and hash the encoded bytes. Returns the ref fields + the blob to store.
-export async function prepareImage(fileOrBlob: ImageBitmapSource, maxDim = 1600) {
-  const bitmap = await createImageBitmap(fileOrBlob);
-  const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
-  const w = Math.max(1, Math.round(bitmap.width * scale));
-  const h = Math.max(1, Math.round(bitmap.height * scale));
-  const canvas = new OffscreenCanvas(w, h);
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("2d canvas context unavailable");
-  ctx.drawImage(bitmap, 0, 0, w, h);
-  bitmap.close?.();
+export async function prepareImage(fileOrBlob: Blob, maxDim = 1600) {
   const mime = "image/jpeg";
-  const blob = await canvas.convertToBlob({ type: mime, quality: 0.85 });
+  const {
+    blob,
+    width: w,
+    height: h,
+  } = await scaleImage(fileOrBlob, {
+    maxDim,
+    type: mime,
+    quality: 0.85,
+  });
   const hash = await hashBlob(blob);
   return { blob, mime, w, h, hash };
 }

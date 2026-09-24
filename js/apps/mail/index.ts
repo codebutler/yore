@@ -4,7 +4,7 @@ import { desktopEnvironment } from "../../ui-environment.ts";
 // rail + message list + preview) and the per-session compose windows, both built
 // from toolkit widgets (view.ts / compose-view.ts). The only DOM — the preview
 // body's custom-kind renderer and the two rich dialogs — lives in the
-// mail-window.ts driver. Pure logic is in mail-model.ts. The transport / store /
+// mail-window.ts driver. Pure logic is in js/mail/mail-model.ts. The transport / store /
 // identity / protocol are the shared js/mail/ service dir (Calendar consumes it
 // too) and stay .js. openCompose is re-exported as the registry-level "compose
 // mail" intent (loadAppModule("mail").openCompose(...)).
@@ -58,7 +58,7 @@ import {
   isMailPubkey,
   type MailItem,
   type MailEnvelope,
-} from "./mail-model.ts";
+} from "../../mail/mail-model.ts";
 
 const AUTOSAVE_MS = 400;
 

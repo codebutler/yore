@@ -1,5 +1,5 @@
 import type { LinuxMode } from "./mode.ts";
-import { applyDiskOverlayReadableStreamInPlace } from "../apps/machines/disk-overlay.ts";
+import { applyDiskOverlayReadableStreamInPlace } from "../wasm-worker/disk-overlay.ts";
 import { hasDocumentRuntime } from "../../sdk/platform/runtime.ts";
 
 export const PRESEEDED_STATE_FORMAT = "preseeded-state-v1" as const;

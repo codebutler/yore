@@ -40,13 +40,13 @@ import {
   DEFAULT_RELAYS,
 } from "../../nostr/relays.ts";
 import { ensureNostr } from "../../nostr/ensure.ts";
-import { buildRelayList } from "../../chirp/nip.ts";
-import { MAX_MEDIA_BYTES, MediaTooLargeError, prepareMedia } from "../../chirp/media.ts";
-import { getMedia, hasMedia, putMedia } from "../../chirp/store.ts";
+import { buildRelayList } from "./service/nip.ts";
+import { MAX_MEDIA_BYTES, MediaTooLargeError, prepareMedia } from "./service/media.ts";
+import { getMedia, hasMedia, putMedia } from "./service/store.ts";
 import {
   publishProfile as netPublishProfile,
   requestMedia as netRequestMedia,
-} from "../../chirp/net.ts";
+} from "./service/net.ts";
 
 // Structural slices of the chirp protocol payloads this driver reads
 // (payload typing across chirp is a separate burn-down).

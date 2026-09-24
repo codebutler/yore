@@ -14,7 +14,7 @@ import { desktopEnvironment } from "../../ui-environment.ts";
 // render in sandboxed iframes because they come from untrusted peers.
 //
 // The feed filtering/counting/discovery/backfill data model lives in
-// js/beacon/feed-store.js (issue #438 W3 "views are UI-only" cleanup) — this
+// js/apps/beacon/service/feed-store.ts (issue #438 W3 "views are UI-only" cleanup) — this
 // file keeps only the mutable `knownEvents`/`backfilled` state (tightly
 // wired to the network callbacks + dataTick bump) and thin wrappers that
 // hand that state to the pure feed-store functions.
@@ -60,14 +60,14 @@ import {
   stop as netStop,
   post as netPost,
   backfillFrom as netBackfillFrom,
-} from "../../beacon/net.ts";
+} from "./service/net.ts";
 import {
   getSubs,
   subscribe as doSubscribe,
   unsubscribe as doUnsubscribe,
   TOPIC_SUBS_CHANGED,
   type Subscription,
-} from "../../beacon/subs.ts";
+} from "./service/subs.ts";
 import {
   getSeen,
   getReadIds,
@@ -78,7 +78,7 @@ import {
   markUnread as storeMarkUnread,
   markManyRead,
   deleteMyEvent,
-} from "../../beacon/store.ts";
+} from "./service/store.ts";
 import {
   parseFollowTarget as parseFollowTargetPure,
   eventsForFeed as eventsForFeedPure,
@@ -89,8 +89,8 @@ import {
   refreshAll as refreshAllPure,
   searchEvents,
   isPeerFeedId,
-} from "../../beacon/feed-store.ts";
-import { fetchRssFeed, looksLikeFeedUrl } from "../../beacon/rss.ts";
+} from "./service/feed-store.ts";
+import { fetchRssFeed, looksLikeFeedUrl } from "./service/rss.ts";
 import { dialogsFor } from "../../dialog.ts";
 import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import { mdToHtml, wrapMarkdownHtml, ARTICLE_CSS } from "../../markdown.ts";
@@ -117,7 +117,7 @@ const TRAY_ID = "beacon";
 // inherit the sandbox flags and cannot re-enable scripting.
 const ARTICLE_SANDBOX = "allow-same-origin";
 
-import type { BeaconEvent } from "../../beacon/feed-store.ts";
+import type { BeaconEvent } from "./service/feed-store.ts";
 interface RosterPeer {
   pubkey: string;
   screenName?: string;
@@ -130,7 +130,7 @@ export interface BeaconView {
 }
 
 // Re-exported for API compatibility — the implementation moved to
-// js/beacon/feed-store.js.
+// js/apps/beacon/service/feed-store.ts.
 export function parseFollowTarget(raw: string | null | undefined): string | null {
   return parseFollowTargetPure(raw ?? "");
 }

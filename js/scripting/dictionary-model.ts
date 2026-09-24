@@ -1,12 +1,7 @@
-// Shared, headless dictionary groups and editor completion vocabulary.
+// Shared, headless dictionary groups.
 // Callers supply the registry and Wren source; no app or runtime is loaded here.
 
 import { listDictionaries, verbSnippet, eventSnippet } from "./dictionary.ts";
-import type {
-  CodeEditorCompletionMember,
-  CodeEditorCompletionScope,
-  CodeEditorCompletionSymbol,
-} from "../../sdk/gui/toolkit.ts";
 
 // ── App registry shapes this module reads (the scripting-dictionary field of
 // js/app-registry.js's APPS map — see js/scripting/dictionary.js's own header

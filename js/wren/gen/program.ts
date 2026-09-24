@@ -35,10 +35,8 @@ import type {
   FieldIR,
   FunctionIR,
   MethodIR,
-  ModuleIR,
   ParamIR,
   ProgramIR,
-  PropIR,
   ServiceIR,
   TypeIR,
 } from "./ir.ts";
@@ -100,11 +98,6 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
   const checker = program.getTypeChecker();
   const problems: string[] = [];
   const rel = (sf: ts.SourceFile) => relative(root, sf.fileName).replaceAll("\\", "/");
-  const at = (node: ts.Node, what: string) => {
-    const sf = node.getSourceFile();
-    const { line } = sf.getLineAndCharacterOfPosition(node.getStart());
-    return `${rel(sf)}:${line + 1} ${what}`;
-  };
 
   // ── JSDoc ──────────────────────────────────────────────────────────────
 

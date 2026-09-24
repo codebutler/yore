@@ -478,7 +478,7 @@ function hostFile(m: ModuleIR, classes: Map<string, ClassIR>): [string, string] 
   }
   if (!bindings.length && !wrappers.length) return null;
   const lines = [
-    `import { implement, type ServiceBinding } from ${str(spec(file, "js/wren/bindings/define.ts"))};`,
+    `import { ${bindings.length ? "implement, " : ""}type ServiceBinding } from ${str(spec(file, "js/wren/bindings/define.ts"))};`,
   ];
   if (cx.helpers.size)
     lines.push(

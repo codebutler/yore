@@ -50,7 +50,9 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
   test("a validation failure inside App.launch marks the user's call line", async () => {
     const vm = await vmWith();
     expect(
-      await vm.interpret('import "scripting/apps" for App\nSystem.print("start")\nApp.launch(42)\n\n\n'),
+      await vm.interpret(
+        'import "scripting/apps" for App\nSystem.print("start")\nApp.launch(42)\n\n\n',
+      ),
     ).toBe(2);
     expect(marks(vm)).toEqual([3]);
     expect(printed(vm.errors())[0]).toBe("main:3: Expected 'String' argument for 'id'");

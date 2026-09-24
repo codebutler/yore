@@ -166,7 +166,6 @@ import { Form } from "./model/form.ts";
 import { WRENCH_DESCRIPTORS } from "./model/index.ts";
 import { Program, Screen } from "./model/library.ts";
 import { wrenLiteral } from "../wren/bindings/dispatch.ts";
-import { desktopEnvironment } from "../ui-environment.ts";
 import { Printer } from "./model/printer.ts";
 import { buildRunView, type RunControl, type RunInput, type RunView } from "./run-view.ts";
 import { planSwap, restartReason } from "./edit-continue.ts";

@@ -114,8 +114,7 @@ if (flag("--undocumented")) {
     }
     for (const c of m.classes) {
       note(`${m.module} ${c.name}`, c);
-      for (const f of [...c.statics, ...c.methods])
-        note(`${m.module} ${c.name}.${f.name}`, f);
+      for (const f of [...c.statics, ...c.methods]) note(`${m.module} ${c.name}.${f.name}`, f);
     }
   }
   console.log(missing.length ? missing.join("\n") : "every class and method has an example");

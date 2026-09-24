@@ -1,0 +1,23 @@
+scripts/e2e/qemu-vnet.mjs
+  s_f4912a24edd03b::t_48e3dad1d24747 260-263
+.claude/rules/ci-workflows.md
+  s_f4912a24edd03b::t_48e3dad1d24747 254-262
+blog/2026-09-24-the-flake-was-a-race.md
+  s_f4912a24edd03b::t_6eacd47c31ddd1 151,170-189,234-236
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "979212464eaf4f908401185f5047ef8e2b8a4100",
+  "prompts": {},
+  "sessions": {
+    "s_f4912a24edd03b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5da4c8e7-b9ac-4f82-adb1-7d65f7071b7e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

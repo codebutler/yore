@@ -299,7 +299,7 @@ test("verbSnippet builds a callable with placeholder args", () => {
     args: { to: "string", subject: "string" },
   });
   const { text, cursorOffset } = verbSnippet("Mail", "compose", decl);
-  expect(text).toBe('Mail.compose({"to": "", "subject": ""})');
+  expect(text).toBe('import "apps" for Mail\nMail.compose({"to": "", "subject": ""})');
   // Cursor lands inside the FIRST "" (between the two quotes)
   expect(text[cursorOffset - 1]).toBe('"');
   expect(text[cursorOffset]).toBe('"');
@@ -308,7 +308,7 @@ test("verbSnippet builds a callable with placeholder args", () => {
 test("verbSnippet for no-arg verbs has null cursor offset", () => {
   const decl = normalizeVerb({ args: {} });
   const { text, cursorOffset } = verbSnippet("Finder", "showDesktop", decl);
-  expect(text).toBe("Finder.showDesktop()");
+  expect(text).toBe('import "apps" for Finder\nFinder.showDesktop()');
   expect(cursorOffset).toBeNull();
 });
 
@@ -326,7 +326,7 @@ test("verbSnippet picks the right placeholder for each type", () => {
 test("eventSnippet builds a Bus.on with handler stub", () => {
   const decl = normalizeEvent({ payload: { from: "string", subject: "string" } }, "mail.received");
   const { text, cursorOffset } = eventSnippet("mail.received", decl);
-  expect(text).toContain(`Bus.on("mail.received"`);
+  expect(text).toContain(`import "scripting/bus" for Bus\nBus.on("mail.received")`);
   expect(text).toContain(`|e|`);
   // First payload key gets sampled into the handler body
   expect(text).toContain(`e["from"]`);

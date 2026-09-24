@@ -51,7 +51,7 @@ Wine:
 ## The language service — one resolver for every Wren editor
 
 Hover docs, completion and Go to Definition in any Wren editor (Wrench's
-Code tabs today; Scribe and Slide's script editor next) come from ONE
+Code tabs, Scribe, and Slide's button-script editor) come from ONE
 resolver, `createWrenLanguageService({ library, provider })` in
 `js/wren/language/service.ts`, so the three cannot disagree. It is pure and
 headless (bun-tested in `service.test.ts`); an app never re-implements name
@@ -107,6 +107,12 @@ lookup, and never hand-builds a completion list.
   data tips win over docs. Wrench's provider is
   `js/apps/wrench/language-provider.ts`; the matrix over its samples is
   `language-provider.test.ts`.
+  Scribe's provider is inline in its view (one script unit); Slide's is
+  `js/apps/slide/script-language.ts` (the prelude's `Slide` class + `G`).
+  Editors without tabs open declarations with
+  `js/wren/language/declaration-window.ts` (`goToDefinition`); the view
+  itself is `declaration-view.ts`, and the shared library loader and Help
+  opener are `desktop.ts`.
 - **Debug:** `localStorage["yore.wren.langDebug"]="1"` traces every resolve,
   hover, definition and scope as `[wren-lang]`; Wrench's tab wiring traces
   under `yore.wrench.navDebug` (`[wrench-nav]`).

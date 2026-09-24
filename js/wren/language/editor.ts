@@ -1,5 +1,5 @@
 // A Wren code editor's code intelligence — UI wiring only, for any app's
-// CodeEditor (Wrench's Code and declaration tabs; Scribe and Slide next).
+// CodeEditor (Wrench's Code and declaration tabs, Scribe, Slide's button scripts).
 // Hover docs, Go to Definition (F12 and the right-click menu) and completion
 // all ask the one language service (./service.ts) about the same unit, so
 // they cannot disagree. The app says where a definition goes and how Help

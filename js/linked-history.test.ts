@@ -55,7 +55,8 @@ describe("linked steps", () => {
   test("a later edit in the invoking file undoes first; a member edited since stays", () => {
     const told: string[] = [];
     const linked = createLinkedSteps({
-      onSkipped: (skipped, label, undo) => told.push(`${undo ? "undo" : "redo"} ${label}: ${skipped.join()}`),
+      onSkipped: (skipped, label, undo) =>
+        told.push(`${undo ? "undo" : "redo"} ${label}: ${skipped.join()}`),
     });
     const a = doc("a1");
     let module = "m1";

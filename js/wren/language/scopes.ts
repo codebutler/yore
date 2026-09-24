@@ -331,7 +331,11 @@ export function constructedReturn(
   if (to !== from + 1 || name?.kind !== "ident") return null;
   const local = scopes.locals.find(
     (l) =>
-      l.name === name.text && l.init && l.at.start >= m.start && l.at.start < m.end && l.kind === "local",
+      l.name === name.text &&
+      l.init &&
+      l.at.start >= m.start &&
+      l.at.start < m.end &&
+      l.kind === "local",
   );
   return local?.init ? newCall(local.init[0], local.init[1]) : null;
 }

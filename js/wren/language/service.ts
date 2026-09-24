@@ -573,7 +573,8 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
           break;
         }
       }
-      const element = colon < 0 ? undefined : inferTokens(ctx, colon + 1, itemEnd(colon + 1, k - 1));
+      const element =
+        colon < 0 ? undefined : inferTokens(ctx, colon + 1, itemEnd(colon + 1, k - 1));
       base = { className: "Map", ...(element ? { element } : {}) };
     } else if (first.text === "(") {
       k = skip(from);
@@ -691,13 +692,21 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   function localType(ctx: Context, l: LocalName): TypeRef | undefined {
     const id = `${ctx.unit.id}:${l.at.start}`;
     if (l.kind === "param")
-      return l.block ? inferOnce(ctx, id, () => blockParamType(ctx, l)) : handlerParamType(ctx, l.name);
+      return l.block
+        ? inferOnce(ctx, id, () => blockParamType(ctx, l))
+        : handlerParamType(ctx, l.name);
     if (l.iterates) {
       const [a, b] = l.iterates;
       return inferOnce(ctx, id, () => inferTokens(ctx, a, b)?.element);
     }
     return inferOnce(ctx, id, () =>
-      listFromAdds(ctx, l.init ? inferTokens(ctx, l.init[0], l.init[1]) : undefined, l.name, l.from, l.to),
+      listFromAdds(
+        ctx,
+        l.init ? inferTokens(ctx, l.init[0], l.init[1]) : undefined,
+        l.name,
+        l.from,
+        l.to,
+      ),
     );
   }
   /** A field's class: its first assignment's, or its adds'. */
@@ -754,15 +763,16 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     const passed = block?.blockParams?.[l.block.index];
     if (passed) return passed;
     const element = ELEMENT_BLOCKS[name.text];
-    if (element?.includes(l.block.index) && via.element && lineage(via.className).some((c) => c.name === "Sequence"))
+    if (
+      element?.includes(l.block.index) &&
+      via.element &&
+      lineage(via.className).some((c) => c.name === "Sequence")
+    )
       return via.element;
     return undefined;
   }
   /** Every arity of a member, nearest class first. */
-  function overloadsOf(
-    type: TypeRef,
-    name: string,
-  ): { owner: LangClass; member: LangMember }[] {
+  function overloadsOf(type: TypeRef, name: string): { owner: LangClass; member: LangMember }[] {
     const out: { owner: LangClass; member: LangMember }[] = [];
     const arities = new Set<number>();
     for (const cls of lineage(type.className))
@@ -1255,9 +1265,10 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     const prefix = `${m.kind === "constructor" ? via.className : owner.name}.`;
     // A core primitive's display has no parameter names (`insert(_,_)`);
     // its authored page's heading does, and the library keeps them.
-    const named = m.params?.length && /\(_/.test(m.display)
-      ? `${m.name}(${m.params.map((p) => p.name).join(", ")})`
-      : null;
+    const named =
+      m.params?.length && /\(_/.test(m.display)
+        ? `${m.name}(${m.params.map((p) => p.name).join(", ")})`
+        : null;
     const head = (m.typed ?? named ?? m.display).replace(/^(static|construct) /, "");
     const returned = m.typed
       ? undefined
@@ -1557,7 +1568,8 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     renameSymbol: (symbol, name) => index.renameSymbol(symbol, name),
     indexStats: index.stats,
     rename(unit, at, name) {
-      const declared = declarationClass(unit) !== null ? inQuery(() => declaredSymbolAt(unit, at)) : null;
+      const declared =
+        declarationClass(unit) !== null ? inQuery(() => declaredSymbolAt(unit, at)) : null;
       const plan = declared
         ? index.renameSymbol(declared, name)
         : declarationClass(unit) !== null

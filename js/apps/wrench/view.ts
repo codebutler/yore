@@ -1935,12 +1935,16 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       "find-references",
       "rename-symbol",
     ];
-    // F12 means something only in the code (or a declaration); Shift+F12
-    // and F2 only in a Code tab (F2 elsewhere is the Outline's and the
-    // Project Explorer's rename).
+    // F12, Shift+F12 and F2 mean something only in the code or a
+    // declaration (F2 elsewhere is the Outline's and the Project Explorer's
+    // rename).
     const textActive = codeActive() || activeTabInfo.get()?.kind === "decl";
-    if (command.type === "go-to-definition" && !textActive) return;
-    if ((command.type === "find-references" || command.type === "rename-symbol") && !codeActive())
+    if (
+      (command.type === "go-to-definition" ||
+        command.type === "find-references" ||
+        command.type === "rename-symbol") &&
+      !textActive
+    )
       return;
     if (textActive && !global.includes(command.type) && !command.type.startsWith("debug-")) return;
     if (command.type === "type") {

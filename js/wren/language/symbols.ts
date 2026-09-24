@@ -1050,7 +1050,8 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
         ? `send:${name}`
         : null;
     const handlers = new Map<string, string>();
-    for (const link of idx.links) if (link.objectKey === key) handlers.set(link.methodKey, link.prefix);
+    for (const link of idx.links)
+      if (link.objectKey === key) handlers.set(link.methodKey, link.prefix);
     const tokens = scopes.tokens;
     const tokenAt = (start: number): number => {
       let lo = 0;

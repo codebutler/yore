@@ -123,7 +123,10 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
   }
   function charBeforeCaret(): string {
     const line = editor.getValue().split("\n")[caret.line - 1] ?? "";
-    return line.slice(0, caret.col - 1).trimEnd().slice(-1);
+    return line
+      .slice(0, caret.col - 1)
+      .trimEnd()
+      .slice(-1);
   }
   editor.onUserEdit(() => scheduleSignature(true));
 
@@ -140,9 +143,7 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
       const shown = marks.length > 1 ? marks : [];
       if (!shown.length && !highlighted) return;
       highlighted = shown.length > 0;
-      editor.highlights(
-        shown.map(({ line, col, endCol, kind }) => ({ line, col, endCol, kind })),
-      );
+      editor.highlights(shown.map(({ line, col, endCol, kind }) => ({ line, col, endCol, kind })));
     }, HIGHLIGHT_DELAY_MS);
   }
   editor.own(() => {

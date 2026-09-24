@@ -255,7 +255,8 @@ describe("document highlight", () => {
     const lines = (n: number) =>
       Array.from(
         { length: 240 },
-        (_, i) => `  m${i}_${n}() {\n    var x = ${i}\n    return x + m${(i + 1) % 240}_${n}()\n  }`,
+        (_, i) =>
+          `  m${i}_${n}() {\n    var x = ${i}\n    return x + m${(i + 1) % 240}_${n}()\n  }`,
       ).join("\n");
     let units = Array.from({ length: 20 }, (_, n) => ({
       id: `u${n}`,
@@ -277,7 +278,9 @@ describe("document highlight", () => {
     const warmMs = (performance.now() - started) / 20;
     expect(big.indexStats.reindexed).toBe(before);
     // A keystroke in a body: that unit alone is indexed again.
-    units = units.map((u) => (u.id === "u3" ? { ...u, source: u.source.replace("x = 0", "x = 10") } : u));
+    units = units.map((u) =>
+      u.id === "u3" ? { ...u, source: u.source.replace("x = 0", "x = 10") } : u,
+    );
     started = performance.now();
     big.documentHighlights("u3", at);
     const editMs = performance.now() - started;

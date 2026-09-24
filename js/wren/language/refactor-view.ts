@@ -273,8 +273,7 @@ export function createReferencesView(opts: ReferencesViewOptions): ReferencesVie
   const heading = computed(() => {
     const r = current.get();
     const lost = gone.get();
-    if (lost)
-      return `${lost} is no longer in the program — Find All References (Shift+F12) again.`;
+    if (lost) return `${lost} is no longer in the program — Find All References (Shift+F12) again.`;
     if (!r) return "Find All References (Shift+F12) on a name lists every place it is used.";
     const n = r.references.length;
     const files = new Set(r.references.map((x) => x.unit)).size;

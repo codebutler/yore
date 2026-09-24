@@ -444,7 +444,11 @@ describe("signature help, highlights and inferred chains over the samples", () =
     const i = cell(svc, bill, "f_1", "(0...people.count).map {|i| i == who", "i");
     expect(i.hover?.text).toBe("(parameter) i: Num");
     // fromJson ends `var bill = Bill.new() … return bill`.
-    const fromJson = svc.resolve("m_1", "Bill.fromJson", at(bill, "m_1", "static fromJson(text)", "fromJson"));
+    const fromJson = svc.resolve(
+      "m_1",
+      "Bill.fromJson",
+      at(bill, "m_1", "static fromJson(text)", "fromJson"),
+    );
     expect(fromJson?.type).toEqual({ className: "Bill" });
   });
 
@@ -459,7 +463,10 @@ describe("signature help, highlights and inferred chains over the samples", () =
 
   test("highlight: a control's uses and its handler's prefix; a field; a local", () => {
     const svc = serviceFor(book);
-    const names = svc.documentHighlights("f_book", at(book, "f_book", "var index = names.selectedIndex", "names"));
+    const names = svc.documentHighlights(
+      "f_book",
+      at(book, "f_book", "var index = names.selectedIndex", "names"),
+    );
     const source = book.forms.find((f) => f.id === "f_book")!.doc.code.split("\n");
     const text = names.map((h) => source[h.line - 1]!.slice(h.col - 1, h.endCol - 1));
     expect(text.every((t) => t === "names")).toBe(true);
@@ -470,7 +477,10 @@ describe("signature help, highlights and inferred chains over the samples", () =
     expect(field[0]?.kind).toBe("declaration");
     expect(field.filter((h) => h.kind === "write").length).toBeGreaterThan(1);
     expect(field.length).toBeGreaterThan(20);
-    const count = svc.documentHighlights("f_book", at(book, "f_book", "var count = Contacts.all.count", "count"));
+    const count = svc.documentHighlights(
+      "f_book",
+      at(book, "f_book", "var count = Contacts.all.count", "count"),
+    );
     expect(count.map((h) => h.kind)).toEqual(["declaration", "read", "read"]);
   });
 
@@ -483,7 +493,9 @@ describe("signature help, highlights and inferred chains over the samples", () =
     started = performance.now();
     for (let line = 1; line < 200; line++) svc.documentHighlights("f_1", { line, col: 5 });
     const warm = (performance.now() - started) / 199;
-    console.log(`[perf] Bill Splitter highlight: cold ${cold.toFixed(1)} ms, per caret move ${warm.toFixed(2)} ms`);
+    console.log(
+      `[perf] Bill Splitter highlight: cold ${cold.toFixed(1)} ms, per caret move ${warm.toFixed(2)} ms`,
+    );
     if (!process.env.CI) expect(warm).toBeLessThan(5);
   });
 });

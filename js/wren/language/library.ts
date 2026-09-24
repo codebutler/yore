@@ -184,8 +184,7 @@ function fromWrenClass(
     // A primitive's display is `insert(_,_)`; its page's heading names them.
     const shown = displayParams(m.display);
     const headed = authored ? displayParams(authored.heading.replace(/\*/g, "")) : [];
-    const params =
-      shown.every((p) => p === "_") && headed.length === shown.length ? headed : shown;
+    const params = shown.every((p) => p === "_") && headed.length === shown.length ? headed : shown;
     // The core's primitive `static new(_)` (Fiber, Fn, Random) constructs
     // like a `construct new`.
     const constructs = m.kind === "constructor" || (m.isStatic && name === "new");

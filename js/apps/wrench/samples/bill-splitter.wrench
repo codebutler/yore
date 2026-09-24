@@ -491,6 +491,11 @@ forms:
       // money; this form shows it and turns what the user does into Bill calls.
       // Everything re-splits after every change, so the totals are always the
       // bill as it stands.
+      import "vfs" for VFS
+      import "dialog" for Dialog
+      import "file-picker" for FilePicker
+      import "clipboard" for Clipboard
+
       class BillSplitter is Form {
         Form_Load() {
           splitMode.items = ["One person", "Everyone evenly", "By shares", "Fixed amounts"]
@@ -623,16 +628,16 @@ forms:
         }
 
         saveButton_Click() {
-          var path = Dialog.saveFile({"folder": "/Home/Documents", "name": "Bill.json", "title": "Save Bill"})
+          var path = FilePicker.saveFile({"folder": "/Home/Documents", "name": "Bill.json", "title": "Save Bill"})
           if (path == null) return
-          VFS.write(path, _bill.toJson)
+          VFS.writeText(path, _bill.toJson)
           say_("Saved %(path).")
         }
 
         openButton_Click() {
-          var path = Dialog.openFile({"folder": "/Home/Documents", "title": "Open Bill"})
+          var path = FilePicker.openFile({"folder": "/Home/Documents", "title": "Open Bill"})
           if (path == null) return
-          var read = Fiber.new { Bill.fromJson(VFS.read(path)) }
+          var read = Fiber.new { Bill.fromJson(VFS.readText(path)) }
           var bill = read.try()
           if (read.error != null) {
             Dialog.alert("%(path) could not be opened: %(read.error)", {"title": "Bill Splitter"})

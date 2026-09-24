@@ -1,7 +1,8 @@
 // Sync engine: local subscribe → chg; remote merge → need/chunk; uploads on need.
 
 import {
-  subscribe as vfsSubscribe,
+  watch as vfsWatch,
+  type VfsWatch,
   write as vfsWrite,
   mkdir as vfsMkdir,
   moveToTrash,
@@ -41,7 +42,7 @@ import { getIdentity as getNetFsIdentity } from "../net-fs/identity.ts";
 interface Session {
   share: ShareRecord;
   room: ShareRoom;
-  unsubVfs: () => void;
+  unsubVfs: VfsWatch;
   debounce: ReturnType<typeof setTimeout> | null;
   downloads: Map<string, { assembler: ChunkAssembler; row: TransferRow }>;
   uploads: Map<string, TransferRow>;
@@ -600,7 +601,7 @@ async function startSession(share: ShareRecord): Promise<void> {
   });
 
   const pending = new Set<string>();
-  const unsubVfs = vfsSubscribe(share.localRoot, (evt) => {
+  const unsubVfs = vfsWatch(share.localRoot, (evt) => {
     const s = sessionRef.s;
     if (!s || s.share.paused) return;
     const p = evt.path || evt.to;
@@ -638,7 +639,7 @@ export async function stopSession(shareId: string): Promise<void> {
   if (!s) return;
   if (s.debounce) clearTimeout(s.debounce);
   try {
-    s.unsubVfs();
+    s.unsubVfs.cancel();
   } catch {
     /* */
   }

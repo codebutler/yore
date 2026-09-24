@@ -3,7 +3,8 @@
 
 import { ensureNostr } from "../nostr/ensure.ts";
 import { isMockNostrEnabled, mockInject } from "../nostr/mock.ts";
-import { loadOrCreate, requireCurrent, bytesToHex, signBytes, hexToBytes } from "../identity.ts";
+import { loadOrCreate, requireCurrent, signBytes } from "../identity.ts";
+import { bytesToHex, hexToBytes } from "../hex.ts";
 
 export interface DmMessage {
   id: string;

@@ -94,12 +94,16 @@ file that isn't there, writing outside `/Home`, or passing an argument of the
 wrong type aborts the fiber. Wrap the call in a fiber to handle it:
 
 ```wren
-var result = Fiber.new { VFS.read("/Home/Documents/missing.txt") }.try()
+import "vfs" for VFS
+
+var result = Fiber.new { VFS.readText("/Home/Documents/missing.txt") }.try()
 System.print(result.contains("ENOENT")) //> true
 ```
 
 ```wren
-var fiber = Fiber.new { VFS.read(42) }
+import "vfs" for VFS
+
+var fiber = Fiber.new { VFS.readText(42) }
 fiber.try()
 System.print(fiber.error) //> Expected 'String' argument for 'path'
 ```

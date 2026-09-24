@@ -8,6 +8,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { SEED_SCRIPTS } from "../apps/buzz/scripts/seed.ts";
 import { parseProject, type ProjectDoc } from "../wrench-runtime/project-model.ts";
+import { generatedDocs } from "./reference.ts";
 
 export const ROOT = join(import.meta.dir, "../..");
 
@@ -27,11 +28,15 @@ function walk(dir: string, ext: string): string[] {
  *  the example fails on purpose. */
 export function helpExamples(): (CorpusText & { readonly error: boolean })[] {
   const out: (CorpusText & { error: boolean })[] = [];
-  for (const file of [
-    ...walk(join(ROOT, "docs/wren"), ".md"),
-    join(ROOT, "js/apps/wrench/help.md"),
-  ]) {
-    const lines = readFileSync(file, "utf8").split("\n");
+  const texts = [
+    ...[...walk(join(ROOT, "docs/wren"), ".md"), join(ROOT, "js/apps/wrench/help.md")].map(
+      (file) => ({ name: relative(ROOT, file), markdown: readFileSync(file, "utf8") }),
+    ),
+    // The generated classes' examples: JSDoc on their TypeScript.
+    ...generatedDocs(),
+  ];
+  for (const { name: file, markdown } of texts) {
+    const lines = markdown.split("\n");
     for (let i = 0; i < lines.length; i++) {
       const open = /^\s*```(\S*)\s*(.*)$/.exec(lines[i]!);
       if (!open) continue;
@@ -40,7 +45,7 @@ export function helpExamples(): (CorpusText & { readonly error: boolean })[] {
       while (j < lines.length && !/^\s*```\s*$/.test(lines[j]!)) body.push(lines[j++]!);
       if (open[1] === "wren")
         out.push({
-          name: `${relative(ROOT, file)}:${i + 1}`,
+          name: `${file}:${i + 1}`,
           source: body.join("\n"),
           error: /\berror\b/.test(open[2]!),
         });

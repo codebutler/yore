@@ -220,6 +220,9 @@ forms:
         name: editClearHistory
         text: Clear History
     code: |
+      import "vfs" for VFS
+      import "file-picker" for FilePicker
+
       class Notes is Form {
         Form_Load() {
           body.text = "Resize this window. The toolbar stretches, the notes grow, the History column and the OK button keep to their edges. The title's menu has File and View; right-click the form for Edit."
@@ -272,15 +275,15 @@ forms:
         }
 
         fileOpen_Click() {
-          var path = Dialog.openFile({"folder": "/Home/Documents", "title": "Open"})
+          var path = FilePicker.openFile({"folder": "/Home/Documents", "title": "Open"})
           if (path == null) return
-          body.text = VFS.read(path)
+          body.text = VFS.readText(path)
           countWords_()
           remember_(path)
         }
 
         fileSave_Click() {
-          VFS.write(_path, body.text)
+          VFS.writeText(_path, body.text)
           remember_(_path)
           history.items.add("Saved")
         }
@@ -323,7 +326,7 @@ forms:
           }
           var item = Menu.new(path) {|e|
             _path = e.sender.tag
-            body.text = VFS.read(_path)
+            body.text = VFS.readText(_path)
             countWords_()
           }
           item.tag = path

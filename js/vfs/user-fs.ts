@@ -81,6 +81,11 @@ import type { VfsEntry } from "./entries.ts";
 
 // A stored files-store row: any VfsEntry payload plus the invariants
 // every persisted record carries (see "Record shape" above).
+/**
+ * A stored file's record as a version saved it: its fields, id and name included.
+ *
+ * @wren-name StoredRecord
+ */
 export type UserRecord = VfsEntry & {
   id: string;
   parentId: string | null;
@@ -90,17 +95,41 @@ export type UserRecord = VfsEntry & {
 };
 
 // Rows of the `versions` store (vid is IDB-assigned autoIncrement).
+/**
+ * One saved version of a file, with the record as it was.
+ *
+ * @wren-name FileVersionRecord
+ */
 export type VersionRow = {
+  /** The version's number (VFS.restoreVersionById takes it). */
   vid: number;
+  /** The id of the file it is a version of. */
   recordId: string;
+  /** When it was saved, in milliseconds since 1970. */
   ts: number;
+  /** Its size in bytes. */
   size: number;
+  /** The file's record as it was. */
   snapshot: UserRecord;
 };
 
 // What listVersionsById returns per version (metadata only — the
 // snapshot stays in IDB until readVersionById fetches it).
-export type VersionListRow = { vid: number; ts: number; size: number; type?: string };
+/**
+ * One saved version of a file: its number, when it was saved, and its size.
+ *
+ * @wren-name FileVersion
+ */
+export type VersionListRow = {
+  /** The version's number (VFS.restoreVersionById takes it). */
+  vid: number;
+  /** When it was saved, in milliseconds since 1970. */
+  ts: number;
+  /** Its size in bytes. */
+  size: number;
+  /** The file's type then. */
+  type?: string;
+};
 
 // v1 (pre-inode) record shape, seen only inside the upgrade migration.
 type V1Record = {

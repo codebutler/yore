@@ -28,7 +28,8 @@ import {
   appFolderIcon,
   moveToTrash as vfsMoveToTrash,
   renameById as vfsRenameById,
-  subscribe as vfsSubscribe,
+  watch as vfsWatch,
+  type VfsWatch,
   isWritablePath,
 } from "../../vfs/index.ts";
 import type { VfsEntry } from "../../vfs/entries.ts";
@@ -54,6 +55,7 @@ import {
   nextStickyName,
   pickPlacement,
   migrateLegacyNotes,
+  type StickyRecord,
 } from "./store.ts";
 import {
   liveStickyWindows,
@@ -159,7 +161,7 @@ export function create() {
   let pageHideBound = false;
   let unbindPageHide: (() => void) | null = null;
   let unwireDarkMode: (() => void) | null = null;
-  let unsubscribeDir: (() => void) | null = null;
+  let unsubscribeDir: VfsWatch | null = null;
   let syncTimer: ReturnType<typeof setTimeout> | null = null;
   let trayRegistered = false;
   const instances = new WeakMap<Window, StickyEntry>();
@@ -176,7 +178,7 @@ export function create() {
     });
     unwireDarkMode = wireDarkModeSync();
     if (!unsubscribeDir) {
-      unsubscribeDir = vfsSubscribe(STICKIES_DIR, () => {
+      unsubscribeDir = vfsWatch(STICKIES_DIR, () => {
         if (syncTimer) return;
         syncTimer = setTimeout(() => {
           syncTimer = null;
@@ -288,7 +290,7 @@ export function create() {
     if (entry.focusTimer) clearTimeout(entry.focusTimer);
     entry.focusTimer = setTimeout(() => {
       entry.focusTimer = null;
-      patchById(entry.id, { lastFocused: Date.now() }).catch((e: unknown) => {
+      patchById<StickyRecord>(entry.id, { lastFocused: Date.now() }).catch((e: unknown) => {
         console.error("[stickies] focus save failed:", e);
       });
     }, SAVE_DEBOUNCE_MS);
@@ -299,7 +301,7 @@ export function create() {
     entry.colorId = color || "yellow";
     applyColor(entry.win, color);
     try {
-      await patchById(entry.id, { color });
+      await patchById<StickyRecord>(entry.id, { color });
     } catch (e) {
       console.error("[stickies] color save failed:", e);
     }
@@ -307,7 +309,7 @@ export function create() {
   async function setPinned(entry: StickyEntry, pinned: boolean): Promise<void> {
     applyPinned(entry.win, pinned);
     try {
-      await patchById(entry.id, { pinned });
+      await patchById<StickyRecord>(entry.id, { pinned });
     } catch (e) {
       console.error("[stickies] pin save failed:", e);
     }
@@ -664,7 +666,7 @@ export function create() {
     unwireDarkMode = null;
     pageHideBound = false;
     if (unsubscribeDir) {
-      unsubscribeDir();
+      unsubscribeDir.cancel();
       unsubscribeDir = null;
     }
     if (syncTimer) {

@@ -30,6 +30,6 @@ export function recordFor(meta: ExportFormatMeta, content: unknown, name: string
     mime: meta.mime,
     size: blob.size,
     origName: name,
-    icon: "px-file-text",
+    icon: { base: "px-file-text" },
   };
 }

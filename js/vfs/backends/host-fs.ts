@@ -95,7 +95,7 @@ export function createHostFs({
         type: "folder",
         name: path === "/" ? rootName : node.name,
         path,
-        ...(path === "/" ? { icon } : {}),
+        ...(path === "/" && icon ? { icon: { base: icon } } : {}),
       };
     }
     const mime = mimeForName(node.name);
@@ -109,7 +109,7 @@ export function createHostFs({
       mime,
       ...(node.size === undefined ? {} : { size: node.size }),
       ...(node.modifiedAt === undefined ? {} : { modifiedAt: node.modifiedAt }),
-      ...(glyph ? { icon: glyph } : {}),
+      ...(glyph ? { icon: { base: glyph } } : {}),
     };
   }
 

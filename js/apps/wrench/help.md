@@ -350,6 +350,8 @@ its corner opens a menu.
 Each form has one Wren text, shown in the **Form1 [Code]** tab:
 
 ```wren
+import "dialog" for Dialog
+
 class Form1 is Form {
   helloButton_Click() {
     greeting.text = "Hello, " + nameText.text
@@ -479,8 +481,9 @@ class Form1 is Form {
   - a method with a handler's name that no control or event matches (a typo,
     `buton1_Click`, or a control renamed since): it would never run;
   - a method named like one of the form's controls: the control hides it;
-  - an `import` of a module that does not exist (Wrench's modules need no
-    import — their classes are visible everywhere);
+  - a desktop class used where nothing imports it (fix: **Add import**),
+    and an `import` of a module that does not exist (the project's own
+    modules need no import — their classes are visible everywhere);
   - and the compiler's own errors, at the word they point to.
 
   Wrench only reports what it is sure of: when it can't tell what a value is
@@ -537,13 +540,21 @@ class Form1 is Form {
   `indexOf(text)`, and `for (item in list1.items)`. Assign a whole list with
   `list1.items = ["a", "b"]`. `selectedIndex` is the selected row's index
   and `selected` its text — both **`null`** when nothing is selected.
+- **The desktop library is imported.** Each desktop class comes from the
+  module named after its TypeScript source, and a file that uses one says
+  so at its top: `import "dialog" for Dialog`, `import "timers" for Timer`,
+  `import "vfs" for VFS`, `import "file-picker" for FilePicker`,
+  `import "time" for Date`, `import "font" for Font`. Code that names a
+  class nothing imports is marked, with **Add import** as its fix; picking
+  such a class from the completion list adds the import for you.
 - **Dialogs** are the desktop's [Dialog](help://wren:desktop:Dialog), shown
   as sheets on the running form: `Dialog.alert(text)`, `Dialog.confirm(text)`
-  (true/false), `Dialog.prompt(text, "default")` (a String, or `null`),
-  `Dialog.show(text, {"buttons": ["Save", "Don't Save", "Cancel"], "icon":
-  "question"})` (the label of the button picked), `Dialog.openFile()`,
-  `Dialog.saveFile({"name": "Bill.json"})`, `Dialog.pickColor()` and
-  `Dialog.pickFont(font)`. The handler waits for the answer.
+  (true/false), `Dialog.prompt(text, {"defaultValue": "…"})` (a String, or
+  `null`), `Dialog.show(text, {"buttons": ["Save", "Don't Save", "Cancel"],
+  "icon": "question"})` (the label of the button picked), `Dialog.pickColor()`
+  and `Dialog.pickFont(font)`; [FilePicker](help://wren:desktop:FilePicker)'s
+  `FilePicker.openFile()` and `FilePicker.saveFile({"name": "Bill.json"})`
+  choose files. The handler waits for the answer.
 - **Timers** are code, not controls: `Timer.every(1000) { tick() }` runs a
   block every second, `Timer.after(500) { … }` once. Each returns a
   [TimerHandle](help://wren:desktop:TimerHandle) — keep it to pause
@@ -994,6 +1005,8 @@ note to drag around the form, and a list of dropped files.
   it in one go:
 
   ```wren
+  import "font" for Font
+
   var doc = PrintDocument.new()
   doc.font = Font.new("", 24).withBold(true)
   doc.line("Shopping List")
@@ -1113,7 +1126,7 @@ window.
 The **Examples** tab opens a sample as a new project:
 **Hello** (a greeting and a Dialog), **Bill Splitter** (people, line items
 and shared items, tax and tip, split to the cent; saved and opened with
-`Dialog.saveFile`/`openFile`), **Stopwatch** (`Timer.every`; Enter and
+`FilePicker.saveFile`/`openFile`), **Stopwatch** (`Timer.every`; Enter and
 Escape are its Default and Cancel buttons), **Reaction Test** (key and mouse
 events), **Countdown** (`Dialog.prompt`, `Timer.every`, and `Dialog.show`
 with buttons of its own), **Print Demo** (`this.printForm()` and a two-page

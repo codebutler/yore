@@ -20,9 +20,9 @@
 // `localStorage["yore.wren.langDebug"]="1"` traces each request (`[wren-lang]
 // codeActions`).
 
-import { OPTIONAL_MODULES } from "../reference.ts";
+import { importedNames, importInsertion } from "./imports.ts";
 import { ensureMember } from "../members.ts";
-import { findClass, type Token } from "../outline.ts";
+import { findClass, tokenize, type Token } from "../outline.ts";
 import { offsetOf, type LocalName, type UnitScopes } from "./scopes.ts";
 import { interpolations, WREN_KEYWORDS } from "./symbols.ts";
 import type {
@@ -40,6 +40,8 @@ import type {
 /** What the actions need from the language service. */
 export interface ActionsHost {
   readonly provider: LanguageProvider;
+  /** The module a class must be imported from, or null (always in scope). */
+  classModule(name: string): string | null;
   unitNamed(id: string): SourceUnit | null;
   analyze(source: string): UnitScopes;
   diagnostics(unit: string): readonly LangDiagnostic[];
@@ -189,6 +191,14 @@ function quickFixes(unit: SourceUnit, d: LangDiagnostic): CodeAction[] {
         rename: { unit: unit.id, at: { line: d.line, col: d.col } },
       });
       break;
+    case "not-imported": {
+      const r = d.repair;
+      if (r?.kind !== "import") break;
+      const title = `Add import "${r.module}" for ${name}`;
+      const span = importInsertion(unit.source, tokenize(unit.source), r.module, name);
+      fix(title, title, [span], true);
+      break;
+    }
     case "unreachable-handler":
       break;
   }
@@ -208,58 +218,36 @@ function tokenAt(tokens: readonly Token[], offset: number): number {
   return -1;
 }
 
-/** Add Import: a class an optional module defines (`Random`), named where
- *  no import brings it in. */
-function addImport(unit: SourceUnit, scopes: UnitScopes, at: number): CodeAction[] {
+/** Add Import: a class a module defines (`Random`, `VFS`), named where no
+ *  import brings it in. */
+function addImport(
+  host: ActionsHost,
+  unit: SourceUnit,
+  scopes: UnitScopes,
+  at: number,
+): CodeAction[] {
   const tokens = scopes.tokens;
   const k = tokenAt(tokens, at);
   const t = tokens[k];
   if (!t || t.kind !== "ident" || !/^[A-Z]/.test(t.text) || tokens[k - 1]?.text === ".") return [];
   // Already imported (or declared here: `class Random`).
-  const imports: { module: string; names: Token[]; last: Token }[] = [];
-  for (let j = 0; j < tokens.length; j++) {
-    if (tokens[j]!.text !== "import" || tokens[j + 1]?.kind !== "string") continue;
-    const module = tokens[j + 1]!.text.replace(/^"|"$/g, "");
-    const names: Token[] = [];
-    let m = j + 2;
-    if (tokens[m]?.text === "for") {
-      m++;
-      while (tokens[m]?.kind === "ident") {
-        names.push(tokens[m]!);
-        m++;
-        if (tokens[m]?.text === "as") m += 2;
-        if (tokens[m]?.text !== ",") break;
-        m++;
-      }
-    }
-    imports.push({ module, names, last: tokens[m - 1]! });
-  }
-  if (imports.some((i) => i.names.some((n) => n.text === t.text))) return [];
+  if (importedNames(tokens).has(t.text)) return [];
   if (scopes.outline.classes.some((c) => c.name === t.text)) return [];
   if (scopes.locals.some((l) => l.kind === "module" && l.name === t.text)) return [];
-  const out: CodeAction[] = [];
-  for (const [module, names] of Object.entries(OPTIONAL_MODULES)) {
-    if (!names.includes(t.text)) continue;
-    const title = `Add import "${module}" for ${t.text}`;
-    const existing = imports.find((i) => i.module === module && i.names.length > 0);
-    let span: Span;
-    if (existing) span = { start: existing.last.end, end: existing.last.end, text: `, ${t.text}` };
-    else {
-      const lastImport = imports[imports.length - 1];
-      const at = lastImport
-        ? unit.source.indexOf("\n", lastImport.last.end) + 1 || unit.source.length
-        : 0;
-      const line = `import "${module}" for ${t.text}\n`;
-      span = { start: at, end: at, text: at === unit.source.length && at > 0 ? `\n${line}` : line };
-    }
-    out.push({
+  const module = host.classModule(t.text);
+  if (!module) return [];
+  const title = `Add import "${module}" for ${t.text}`;
+  return [
+    {
       title,
       kind: "refactor",
       preferred: true,
-      edit: { label: title, units: [unitEdit(unit, [span])] },
-    });
-  }
-  return out;
+      edit: {
+        label: title,
+        units: [unitEdit(unit, [importInsertion(unit.source, tokens, module, t.text)])],
+      },
+    },
+  ];
 }
 
 /** Generate Event Handler: on an object the runtime raises events on (a
@@ -629,12 +617,15 @@ export function codeActionsAt(host: ActionsHost, unitId: string, range: Range): 
   fixes.sort((a, b) => Number(b.preferred ?? false) - Number(a.preferred ?? false));
   const at = offsetOf(scopes, range.from.line, range.from.col);
   const refactors: CodeAction[] = [
-    ...addImport(unit, scopes, at),
+    ...addImport(host, unit, scopes, at),
     ...generateHandlers(host, unit, scopes, at),
   ];
   const extract = extractMethod(unit, scopes, range);
   if (extract) refactors.push(extract);
-  return [...fixes, ...refactors];
+  // One action per title: the same import is the fix of every use on the
+  // range's lines, and the refactoring at the caret besides.
+  const seen = new Set<string>();
+  return [...fixes, ...refactors].filter((a) => !seen.has(a.title) && !!seen.add(a.title));
 }
 
 /** The lines of a unit that have a quick fix (the lightbulbs). */

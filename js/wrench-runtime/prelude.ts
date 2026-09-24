@@ -77,7 +77,7 @@ import {
   type EventObject,
   type HandlerWarning,
 } from "./code-model.ts";
-import { emitWren } from "../wren/bindings/emit-wren.ts";
+import { emitWrenModule } from "../wren/bindings/emit-wren.ts";
 import { completionMembers, inheritedSignatures } from "../wren/bindings/model.ts";
 import { WRENCH_DESCRIPTORS } from "./model/index.ts";
 import { Form } from "./model/form.ts";
@@ -434,7 +434,10 @@ let descriptorSource: string | null = null;
 /** The whole prelude for a project's forms. Every registry type gets its
  *  class, used or not, so `is TextBox` checks work whatever is on a form. */
 export function preludeSource(forms: readonly PreludeForm[]): string {
-  descriptorSource ??= emitWren(WRENCH_DESCRIPTORS);
+  // The program's own module ("main"): the Wren classes of other modules
+  // its descriptors name (Font) are loaded by a plain `import`, never bound
+  // into the program's scope.
+  descriptorSource ??= emitWrenModule(WRENCH_DESCRIPTORS, "main");
   const parts = [
     "// Wrench run-time object model (generated).",
     descriptorSource,

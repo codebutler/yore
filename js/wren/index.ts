@@ -65,20 +65,20 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
     throw new Error('wren: a watchdog needs thread: "worker"');
   }
   const vmRef: {
-    vm: WrenVM | null;
     interpretLibrary: ((source: string) => Promise<number>) | null;
     disposers: Array<() => void>;
   } = {
-    vm: null,
     interpretLibrary: null,
     disposers: [],
   };
   // Keep both the wasm and the DOM/VFS graph lazy. Neither is needed merely
   // to import createVM, and the worker never imports stdlib.ts at all.
   const stdlib = opts.stdlib ? await import("./stdlib.ts") : null;
-  const generated = stdlib?.stdlibBindings({ vmRef, ...(opts.hosts ? { hosts: opts.hosts } : {}) });
+  const generated = await stdlib?.stdlibBindings({
+    vmRef,
+    ...(opts.hosts ? { hosts: opts.hosts } : {}),
+  });
   const methods: NonNullable<VMOptions["methods"]> = {
-    ...stdlib?.stdlibMethods({ vmRef }),
     ...generated?.methods,
     ...opts.methods,
   };
@@ -128,6 +128,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
     // The first caller interpret starts just past the bootstrap. Later ones
     // start above that, so a frame's line says which interpret compiled it.
     const bootstrapLines = lineCount(bootstrap);
+    const modules = { ...(stdlib ? await stdlib.loadStdlibModules() : {}), ...opts.modules };
     const debug = opts.debug;
     const engine =
       opts.thread === "worker"
@@ -145,8 +146,11 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
               onPause: (raw) => debug.onPause(attributePause(raw, offset)),
             },
             opts.watchdog,
+            modules,
           )
-        : await (await import("./main.ts")).createMainVM(host, bootstrap);
+        : await (
+            await import("./main.ts")
+          ).createMainVM(host, bootstrap, undefined, undefined, modules);
     offset = bootstrapLines;
     // Each caller interpret takes the next free line range above everything
     // already compiled into "main". See source-lines.ts.
@@ -237,7 +241,6 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
       ...(engine.debugger ? { debugger: engine.debugger } : {}),
       ...(engine.watchdog ? { watchdog: engine.watchdog } : {}),
     };
-    vmRef.vm = vm;
     // Stdlib glue (Bus dispatch) is library code: compiled without the pad, so
     // its frames stay in the bootstrap and are never blamed on the user's
     // source. It runs after Run/REPL have flushed, so settle releases a

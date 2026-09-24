@@ -34,7 +34,7 @@ left, run it, and try expressions interactively on the right.
 - **Signature help**: typing `(` or `,` in a call shows how it is called —
   every way (by how many arguments), the one your arguments match, and the
   argument you are typing underlined; library calls show their types
-  (`Dialog.openFile(options: …) → path?`). `)`, leaving the call or `Escape`
+  (`Dialog.prompt(message: string, opts: …?) → string?`). `)`, leaving the call or `Escape`
   hides it.
 - **Highlights**: rest the caret on a name and its other uses in the script
   are tinted, its declaration outlined and its assignments tinted deeper.

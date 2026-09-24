@@ -46,6 +46,8 @@ import type { WrenLibrary } from "./library.ts";
 import { createSymbolIndex, type SymbolIndex } from "./symbols.ts";
 import { unitDiagnostics } from "./diagnostics.ts";
 import { codeActionsAt, fixableLines } from "./actions.ts";
+import { importedNames, importInsertion } from "./imports.ts";
+import { IMPORTABLE_MODULES } from "../reference.ts";
 import type {
   CodeAction,
   Declaration,
@@ -476,6 +478,31 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       opts.library()?.classes.get(name) ??
       null
     );
+  }
+  /** The module a class must be imported from: the library's, unless the
+   *  program or the provider declares a class of that name. */
+  function classModule(name: string): string | null {
+    if (userClasses().has(name) || providerClasses().has(name)) return null;
+    return opts.library()?.classes.get(name)?.module ?? null;
+  }
+  /** Every module an import can name: the fixed ones, and the library's
+   *  (the scriptable apps' module). */
+  function importableModules(): Readonly<Record<string, readonly string[]>> {
+    const out: Record<string, string[]> = {};
+    for (const [m, names] of Object.entries(IMPORTABLE_MODULES)) out[m] = [...names];
+    for (const cls of opts.library()?.classes.values() ?? [])
+      if (cls.module && !(out[cls.module] ?? []).includes(cls.name))
+        (out[cls.module] ??= []).push(cls.name);
+    return out;
+  }
+  /** The names the program imports, seen from `unitId`: every program
+   *  unit's imports (one module) and the unit's own (a REPL prompt's). */
+  function programImports(unitId: string): Set<string> {
+    const out = new Set<string>();
+    for (const unit of provider.units())
+      if (!unit.scratch || unit.id === unitId)
+        for (const n of importedNames(analyze(unit.source).tokens)) out.add(n);
+    return out;
   }
   function globalsOf(unit: string): readonly LangGlobal[] {
     const cached = memo?.globals.get(unit);
@@ -1197,15 +1224,32 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
         types.set(typeKey(type), cachedRows(type));
 
     const symbols: CodeEditorCompletionSymbol[] = [];
+    // A class a module defines that the program does not import yet is
+    // still offered: accepting it adds the import.
+    const imported = unit ? programImports(unit.id) : new Set<string>();
+    const unitScopes = unit ? analyze(unit.source) : null;
     for (const cls of all.values()) {
       if (cls.name.endsWith("_")) continue;
+      const module = classModule(cls.name);
+      let importEdit: CodeEditorCompletionSymbol["additionalEdits"];
+      if (module && unit && unitScopes && !imported.has(cls.name)) {
+        const span = importInsertion(unit.source, unitScopes.tokens, module, cls.name);
+        const from = positionOf(unitScopes, span.start);
+        const to = positionOf(unitScopes, span.end);
+        importEdit = [
+          { line: from.line, col: from.col, endLine: to.line, endCol: to.col, text: span.text },
+        ];
+      }
       symbols.push({
         name: cls.name,
         kind: "class",
-        detail: cls.library ?? (cls.origin === "user" ? "class" : cls.name),
+        detail: module
+          ? `${cls.library ?? cls.name} — import "${module}"`
+          : (cls.library ?? (cls.origin === "user" ? "class" : cls.name)),
         ...(cls.description ? { info: cls.description } : {}),
         members: [],
         type: typeKey({ className: cls.name, static: true }),
+        ...(importEdit ? { additionalEdits: importEdit } : {}),
       });
     }
     for (const g of provider.globals?.(unitId) ?? []) {
@@ -1596,6 +1640,9 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   }
   const diagnosticsHost = {
     provider,
+    importableModules,
+    classModule: (name: string) => inQuery(() => classModule(name)),
+    programImports: (unit: string) => inQuery(() => programImports(unit)),
     definedBelow,
     unitNamed,
     analyze,
@@ -1667,6 +1714,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   // ── Code actions (./actions.ts) and symbols ──────────────────────────────
   const actionsHost = {
     provider,
+    classModule: (name: string) => inQuery(() => classModule(name)),
     unitNamed,
     analyze,
     diagnostics: diagnosticsOf,

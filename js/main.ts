@@ -37,7 +37,7 @@ import { initRunDialog } from "./run-dialog.ts";
 import { runStartupItems } from "./startup.ts";
 import { restoreDroplets } from "./scripting/droplets.ts";
 import { initScreensaver } from "./screensaver-orchestrator.ts";
-import { initClipboard } from "./clipboard.ts";
+import { initClipboard } from "./internal/clipboard.ts";
 import { consumeLinkOnBoot } from "./url-schemes.ts";
 import { installScriptingBridges } from "./scripting/system-events.ts";
 import {
@@ -47,7 +47,7 @@ import {
   revealDesktop,
 } from "./boot-session.ts";
 import { initNetwork } from "./network/tray.ts";
-import { init as initVFS } from "./vfs/index.ts";
+import { init as initVFS } from "./vfs/internal/boot.ts";
 import { seedSystemDefaults } from "./system-defaults.ts";
 import { finishBootstrap as finishTrayBootstrap } from "./taskbar/tray.ts";
 import { installAwareness } from "./awareness.ts";

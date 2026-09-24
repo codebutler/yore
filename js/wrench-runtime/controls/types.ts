@@ -118,7 +118,7 @@ export interface AnyControlInstance extends InstanceBase {
     readonly props?: Readonly<
       Record<string, { get(): unknown; set?(value: never): unknown } | undefined>
     >;
-    readonly methods?: Readonly<Record<string, (args: never) => unknown>>;
+    readonly methods?: Readonly<Record<string, (args: never, caller: never) => unknown>>;
   };
 }
 

@@ -1,5 +1,6 @@
 import { MailEnvelope } from "../apps/mail/mail-model.ts";
-import { bytesToHex, hexToBytes, signBytes, verifyBytes } from "../identity.ts";
+import { signBytes, verifyBytes } from "../identity.ts";
+import { bytesToHex, hexToBytes } from "../hex.ts";
 
 const enc = new TextEncoder();
 

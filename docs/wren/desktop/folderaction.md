@@ -7,6 +7,9 @@ droplets, and Wrench programs. A droplet is the natural home for one, because
 it keeps running after its script finishes.
 
 ```wren
+import "vfs" for VFS
+import "wren/stdlib/folder-action" for FolderAction
+
 VFS.mkdir("/Home/Inbox")
 var watch = FolderAction.watch("/Home/Inbox", {
   "onAdd": Fn.new {|item| System.print("new: %(item["path"])") }
@@ -52,6 +55,8 @@ and a function with the wrong number of parameters with
 `Expected 'Fn' with 1 parameters argument for 'onAdd'`.
 
 ```wren
+import "wren/stdlib/folder-action" for FolderAction
+
 var watch = FolderAction.watch("/Home/Documents", {
   "onAdd": Fn.new {|item| System.print("added %(item["path"])") },
   "onRemove": Fn.new {|item| System.print("removed %(item["path"])") }
@@ -61,6 +66,8 @@ watch.stop()
 ```
 
 ```wren
+import "wren/stdlib/folder-action" for FolderAction
+
 var err = Fiber.new {
   FolderAction.watch("/Home/Documents", {"onAdd": Fn.new { System.print("no parameter") }})
 }.try()

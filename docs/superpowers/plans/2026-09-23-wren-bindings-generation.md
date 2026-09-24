@@ -357,28 +357,31 @@ adding one is a generator change with a consumer, like adding a widget.
 
 | Tag | On | Meaning |
 |---|---|---|
-| `@wren-hidden` | class, member, export, optional parameter | Not generated. The one opt-out. On an optional parameter: dropped from the Wren signature (the host gets `undefined`). |
-| `@wren-name <Ident>` | class, member, export, parameter, event | The Wren spelling when the TypeScript name is wrong for scripts (`readClipboardText` → `read`; `DateValue` → `Date`). |
-| `@wren-service <Name>` | module (file-level JSDoc) | **The one opt-in**: the module's exports are the static members of the Wren class `Name`. Several modules may claim one name (`js/dialog.ts` and `js/file-picker.ts` → `Dialog`); a duplicate member name+arity across them is an error. Opt-in is needed here and nowhere else because "every module under `js/`" is not a public surface; `sdk/gui/toolkit.ts` is. |
+| `@wren-hidden [<param> \| <reason…>]` | class, member, export, field | Not generated. The one opt-out. With one word on a member: that optional parameter is dropped from the Wren signature (the host gets `undefined`); several words are the reason, for the reader. |
+| `@wren-name <Ident>` / `@wren-name <param> <Ident>` | class, member, export, field | The Wren spelling when the TypeScript name is wrong for scripts (`publicIdentity` → `me`; `LocalDate` → `Date`); the two-word form renames a parameter. |
+| `@wren-service [<Name>]` | module (file-level JSDoc) | **The one opt-in**: the module's exported functions and constants are the static members of a Wren class imported from the module's path (**Wren mirrors the TypeScript tree**, `js/wren/gen/module-path.ts`: `js/vfs/index.ts` → `import "vfs" for …`). The class is named after the file's basename in PascalCase (`file-picker.ts` → `FilePicker`); `<Name>` overrides that when the basename is not the class's name (`js/vfs/index.ts` → `VFS`). No module name is ever written: moving the TypeScript file moves the Wren module. |
 | `@wren-instance` / `@wren-static` | exported function in a service module | An exported function whose first parameter is a generated handle or value type is an instance method of that class by default (`withBold(font, on)` → `font.withBold(on)`); `@wren-static` keeps it static; `@wren-instance` forces the pairing when the first parameter's type is a union. |
 | `@wren-value` / `@wren-handle` | exported class or interface | How instances cross: as a Map copy (value) or an opaque id (handle). Defaults in § 5.3. |
-| `@wren-type <expr>` | member, parameter, field | The wire type where the TypeScript type is `unknown`/`any` or a generic: an expression in the `t.*` vocabulary. |
-| `@wren-int`, `@wren-text` | `number` / `string` member, parameter or field | Refines the scalar (§ 5.3). |
+| `@wren-type <expr>` / `@wren-type <param>=<expr>` | member, field | The wire type where the TypeScript type has no single one (a union of unrelated types): `string int num bool any text color path bytes`, `list(x)`, `optional(x)`. A last resort (Decision 5): tighten the TypeScript first. |
+| `@wren-int [<param>]`, `@wren-text [<param>]` | `number` / `string` member or field | Refines the scalar (§ 5.3); the one-word form names the parameter. |
 | `@wren-reads <slot>.<key>` / `@wren-reads <getter>()` | fluent setter | Where the property reads back when the body is not a plain slot write. |
 | `@wren-event <Name>` | `on*` hook | The event's name when the stem is wrong (`onChangeEvent` → `Change` is automatic; `onValue` → `Input` is not). |
-| `@wren-callback once\|held\|<member>` | function-typed parameter | Block lifetime: released after its first call (`Timer.after`); held until the receiver or the returned handle is released (default); or released when `<member>` is called on the returned handle. |
+| `@wren-callback <param> once\|held\|<member>` | member with a function-typed parameter | Block lifetime: released after its first call (`Timer.after`); held until the receiver or the returned handle is released (default); or released when `<member>` is called on the returned handle. |
 | `@wren-nowait` | Promise-returning member | The call returns at once; the fiber does not park (an animation, a fire-and-forget send). |
 | `@wren-local` | member of a service module that imports nothing from the DOM/VFS/registry graph | Answered inside the VM worker synchronously through numeric slots (the drawing accumulator, § 5.6). Gate-checked: a `@wren-local` module that reaches the page graph is an error. |
 | `@wren-control [icon=<px-class>] [size=WxH] [min=WxH]` | widget class | The widget is a designer-placeable control: it gets a Toolbox tile and the Wrench `Control` base (§ 5.5). Defaults: icon `wrench-<lowercase name>` (must exist in `css/icons.css`), size from the probe (§ 5.5), min 8×8. |
+| `@wren-category <Name>` | `@wren-control` widget class | The Toolbox group the control is listed under (Decision 3). A designer fact about the class, like `@wren-control` itself; the Properties window stays one alphabetical list. |
 | `@wren-container [flow]` | `@wren-control` widget class | Child controls may be placed inside; `flow` lays them out with the surface's flow mode (Toolbar, StatusBar). |
 | `@wren-slot <name>` | `Widget`-typed constructor parameter of a `@wren-control` | A named child container the designer fills (SplitView's panes). |
 | `@wren-design [row=<kind>] [min=] [max=] [step=] [options=a:Label,b:Label] [exclusive=form\|container] [theme]` | property | Properties-window metadata the type alone cannot give: the row kind when the type's default is wrong, bounds, labelled enum options, an exclusive boolean (Button Default/Cancel), a colour that may be null for "follow the theme". |
 | `@wren-default <literal>` | property | The value a NEW control starts with when the probe cannot read it (a property with no initial state). `NAME` is the control's name (`text` of a Button). |
+| `@wren-tray` | class | A non-visual class Wrench's designer shows in its **component tray** (Signal, Computed, Timer; data sources and Room later): the user drops one on a form, its public properties are edited in the Properties window, and its events are handled as `name_Event` like a control's. Built in F15/F16; G0 only reads the tag (Decision 8). |
 | `@example` (standard) with a ```` ```wren ```` fence | any documented member | An executed example (`js/apps/help/wren-examples.test.ts` conventions: `//>` expected output, ```` ```wren error ````). |
 
-Not tags, by design: categories (Properties is one alphabetical list —
-Eric, 2026-09-22), verb declarations (manifests already declare `verbs:` as
-data), permissions (Decision 4: none).
+Not tags, by design: Properties-window categories (Properties is one
+alphabetical list — Eric, 2026-09-22; `@wren-category` groups the TOOLBOX,
+above), verb declarations (manifests already declare `verbs:` as data),
+permissions (Decision 4: none).
 
 ### 5.5 Wrench controls: the generic host and the designer
 
@@ -618,7 +621,7 @@ gate, the tag reader, `probe.ts` (used from G1), the generated tree for the
 first services. Tag `@wren-service` on `sdk/platform/clipboard.ts`
 (`Clipboard`), `js/vfs/index.ts` (`VFS`), `js/time.ts` (`Time`),
 `js/dialog.ts` + `js/file-picker.ts` (`Dialog`), `js/identity.ts`
-(`Identity`), `js/app-state.ts` (`Storage`), `js/notify.ts` (`Notify`),
+(`Identity`), `js/prefs.ts` (`Prefs`), `js/notify.ts` (`Notify`),
 `js/app-registry.ts` + `js/scripting/app-dispatch.ts` (`App`, `Win`),
 `js/bus.ts` (`Bus`), the new `js/timers.ts` (`Timer`, `TimerHandle`).
 JSDoc backfill on every exposed export of those modules. **Delete**:
@@ -719,6 +722,29 @@ These were the open questions; each is now decided.
    loose types with real types in the source, which the platform-layering
    rule wants anyway. `@wren-type` is a last resort, and each use is
    justified in its PR.
+
+6. **Explicit imports everywhere (G0).** A generated class is reachable
+   only by `import`, in Wrench, Scribe and Slide alike; nothing is injected
+   into a program's scope but the hand-written core (`JSON`, `Ensure`,
+   `Error`, `ArgumentError`, `Runtime`). Wrench's implicit prelude
+   injection of desktop classes is gone. Completion offers classes not yet
+   imported and adds the import when one is accepted; a use without an
+   import is the `not-imported` diagnostic, whose quick fix adds it (the
+   #1117 Add Import action). No compatibility: samples, Help and droplets
+   were updated.
+7. **Wren modules mirror the TypeScript tree (G0).** Supersedes the
+   std/system/net/gui/apps taxonomy and any module name in
+   `@wren-service`: a class is imported from the path of the TypeScript
+   file it was generated from (`js/` and `/index` dropped). One function
+   decides it (`wrenModulePath`) and one names a module's service class
+   (`wrenServiceName`, the basename in PascalCase), both in
+   `js/wren/gen/module-path.ts` with a table test, so reorganising the
+   TypeScript (#1123: `sdk/std`, `sdk/system`, … with `VFS` → `Files`) is a
+   data change, not a generator change.
+8. **`@wren-tray`: a component tray (G0 records it; F15/F16 build it).**
+   This reverses M1's "no invisible form controls" rule **for the tray
+   only**: a tray component is a non-visual object dropped on a form and
+   edited in Properties, never an invisible control on the form surface.
 
 Also: Eric is adding the deploy-key bypass for `wrench-integration` to the
 Default Rules ruleset, so G0's post-merge regenerate job runs there too.

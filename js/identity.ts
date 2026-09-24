@@ -11,8 +11,52 @@
 // Keeping autogen out of this layer prevents identity from reaching
 // into app code for a default value.
 
+/**
+ * Who this desktop's user is: the public key that signs what they send, their screen name and profile.
+ *
+ * The same identity signs Buzz, Mail and collaboration messages. Scripts
+ * read its public half; the private key never leaves the desktop.
+ *
+ * @example
+ * ```wren
+ * import "identity" for Identity
+ * var me = Identity.me()
+ * System.print(me.pubkey.count) //> 64
+ * ```
+ *
+ * @wren-service Identity
+ */
+
+import { bytesToHex, hexToBytes } from "./hex.ts";
 import { getIdentity, setIdentity, type IdentityRecord } from "./identity-storage.ts";
 import { schnorr, getSharedSecret, utils as secpUtils } from "../vendor/noble-secp/noble-secp.mjs";
+
+/** The public half of the identity: what a script may read.
+ *  @wren-name IdentityCard */
+export interface PublicIdentity {
+  /** The public key, 64 hex digits: the stable id others know this user by. */
+  readonly pubkey: string;
+  /** The screen name, or null before the user has chosen one. */
+  readonly screenName: string | null;
+  /** The profile text ("" when empty). */
+  readonly profile: string;
+}
+
+/**
+ * This user's public key, screen name and profile.
+ *
+ * @example
+ * ```wren
+ * import "identity" for Identity
+ * System.print(Identity.me().profile is String) //> true
+ * ```
+ *
+ * @wren-name me
+ */
+export async function publicIdentity(): Promise<PublicIdentity> {
+  const id = await loadOrCreate();
+  return { pubkey: id.nostrPubkey, screenName: id.screenName, profile: id.profile };
+}
 
 // The rehydrated in-memory identity. `signing*` / `ecdh*` names are kept
 // so Trystero apps that already pass those fields keep compiling; both
@@ -39,17 +83,8 @@ export type PrefValue = string | boolean | Record<string, unknown>;
 let cached: Identity | null = null;
 let loadPromise: Promise<Identity> | null = null; // in-flight loadOrCreate(), shared by concurrent callers
 
-export function bytesToHex(bytes: ArrayLike<number>) {
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-export function hexToBytes(hex: string): Uint8Array<ArrayBuffer> {
-  const out = new Uint8Array(hex.length / 2);
-  for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.substr(i * 2, 2), 16);
-  return out;
-}
-
-/** Mint a throwaway secp keypair (tests / one-shot). Not persisted. */
+/** Mint a throwaway secp keypair (tests / one-shot). Not persisted.
+ *  @wren-hidden it hands back a private key */
 export function generateKeypair(): {
   nostrPrivKey: Uint8Array<ArrayBuffer>;
   nostrPubkey: string;
@@ -81,6 +116,7 @@ function toIdentity(rec: IdentityRecord): Identity {
   };
 }
 
+/** @wren-hidden the whole identity, private key included; scripts read me() */
 export async function loadOrCreate() {
   if (cached) return cached;
   // Concurrent callers must share ONE load. Otherwise two callers that both
@@ -116,7 +152,10 @@ async function currentRecord(): Promise<IdentityRecord> {
   return rec;
 }
 
-export async function setScreenName(name: string) {
+/**
+ * Changes the user's screen name: what Buzz, Mail and the log-on panel show.
+ */
+export async function setScreenName(name: string): Promise<void> {
   const cur = cached ?? (await loadOrCreate());
   cur.screenName = name;
   const rec = await currentRecord();
@@ -124,7 +163,8 @@ export async function setScreenName(name: string) {
   await setIdentity(rec);
 }
 
-export async function setProfile(text: string) {
+/** Changes the user's profile text (Buzz's Get Info shows it). */
+export async function setProfile(text: string): Promise<void> {
   const cur = cached ?? (await loadOrCreate());
   cur.profile = text;
   const rec = await currentRecord();
@@ -132,6 +172,7 @@ export async function setProfile(text: string) {
   await setIdentity(rec);
 }
 
+/** @wren-hidden it also holds the per-app script permission grants; scripts keep their values with Prefs */
 export async function setPref(key: string, value: PrefValue) {
   const cur = cached ?? (await loadOrCreate());
   cur.prefs[key] = value;
@@ -140,17 +181,20 @@ export async function setPref(key: string, value: PrefValue) {
   await setIdentity(rec);
 }
 
+/** @wren-hidden the whole identity, private key included */
 export function current() {
   return cached;
 }
 
-/** Like `current()`, but throws if `loadOrCreate()` hasn't run yet. */
+/** Like `current()`, but throws if `loadOrCreate()` hasn't run yet.
+ *  @wren-hidden the whole identity, private key included */
 export function requireCurrent(): Identity {
   if (!cached) throw new Error("identity not loaded — call loadOrCreate first");
   return cached;
 }
 
-/** BIP-340 Schnorr sign over `message` bytes. Returns 64-byte signature. */
+/** BIP-340 Schnorr sign over `message` bytes. Returns 64-byte signature.
+ *  @wren-hidden takes a private key; signing as the user lands in G6a */
 export async function signBytes(
   signingPrivateKey: Uint8Array,
   message: Uint8Array,
@@ -159,7 +203,8 @@ export async function signBytes(
   return sig as Uint8Array<ArrayBuffer>;
 }
 
-/** BIP-340 Schnorr verify. `pubkeyHex` is 64-char x-only hex. */
+/** BIP-340 Schnorr verify. `pubkeyHex` is 64-char x-only hex.
+ *  @wren-hidden lands with signing in G6a */
 export async function verifyBytes(
   pubkeyHex: string,
   message: Uint8Array,
@@ -176,6 +221,7 @@ export async function verifyBytes(
  * secp256k1 ECDH shared secret (32-byte x-coordinate) between our priv
  * and a peer's x-only pubkey. Used by Buzz invite sealing; Chirp DMs
  * use NIP-44 (Buzz invites) or NDK messages (Chirp DMs) instead.
+ * @wren-hidden takes a private key
  */
 export async function ecdhSharedSecret(
   ourPrivKey: Uint8Array,

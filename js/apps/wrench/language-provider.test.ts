@@ -76,17 +76,17 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
 
   test("form → a method in the same file", () => {
     const c = cell(svc, p, "f_book", "    refresh_()", "refresh_");
-    expect(c.definition).toEqual({ kind: "source", unit: "f_book", line: 8, col: 3 });
+    expect(c.definition).toEqual({ kind: "source", unit: "f_book", line: 10, col: 3 });
     expect(c.hover?.text).toBe("Book.refresh_()");
     expect(c.hover?.detail).toContain("The list shows every contact's name");
   });
 
   test("form → a module's static method and the module class", () => {
     const load = cell(svc, p, "f_book", "Contacts.load()", "Contacts.load");
-    expect(load.definition).toEqual({ kind: "source", unit: "m_contacts", line: 11, col: 10 });
+    expect(load.definition).toEqual({ kind: "source", unit: "m_contacts", line: 13, col: 10 });
     expect(load.hover?.text).toBe("static Contacts.load()");
     const cls = cell(svc, p, "f_book", "Contacts.load()", "Contacts");
-    expect(cls.definition).toEqual({ kind: "source", unit: "m_contacts", line: 3, col: 7 });
+    expect(cls.definition).toEqual({ kind: "source", unit: "m_contacts", line: 5, col: 7 });
     expect(cls.hover?.text).toBe("class Contacts");
     // `Contacts.` offers the module's statics.
     expect(cls.members).toEqual(expect.arrayContaining(["load", "all", "add", "removeAt"]));
@@ -94,7 +94,7 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
 
   test("form → another form, its methods, and the Form it inherits", () => {
     const card = cell(svc, p, "f_book", 'Forms.Card.showDialog({"contact": b', "Forms.Card");
-    expect(card.definition).toEqual({ kind: "source", unit: "f_card", line: 1, col: 7 });
+    expect(card.definition).toEqual({ kind: "source", unit: "f_card", line: 3, col: 7 });
     expect(card.members).toEqual(
       expect.arrayContaining(["okButton_Click", "showDialog", "close", "text"]),
     );
@@ -159,24 +159,24 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
       member: "text",
     });
     const handler = cell(svc, p, "f_book", "this.editButton_Click()", "this.editButton_Click");
-    expect(handler.definition).toEqual({ kind: "source", unit: "f_book", line: 24, col: 3 });
+    expect(handler.definition).toEqual({ kind: "source", unit: "f_book", line: 26, col: 3 });
   });
 
   test("locals and parameters go to their declaration", () => {
     const contact = cell(svc, p, "f_book", "Contacts.add(contact)", "contact");
-    expect(contact.definition).toMatchObject({ kind: "source", unit: "f_book", line: 18 });
+    expect(contact.definition).toMatchObject({ kind: "source", unit: "f_book", line: 20 });
     expect(contact.hover?.text).toBe("(variable) contact");
     const arg = cell(svc, p, "f_card", "nameText.text = arg", "arg");
-    expect(arg.definition).toEqual({ kind: "source", unit: "f_card", line: 4, col: 13 });
+    expect(arg.definition).toEqual({ kind: "source", unit: "f_card", line: 6, col: 13 });
     expect(arg.hover?.text).toBe("(parameter) arg");
   });
 
   test("module → its own statics, a static field, the stdlib and the core", () => {
     const sort = cell(svc, p, "m_contacts", "    sort_()", "sort_");
-    expect(sort.definition).toMatchObject({ kind: "source", unit: "m_contacts", line: 39 });
+    expect(sort.definition).toMatchObject({ kind: "source", unit: "m_contacts", line: 41 });
     const field = cell(svc, p, "m_contacts", "__all.add(contact)", "__all");
     expect(field.hover?.text).toBe("(field) __all: List");
-    expect(field.definition).toMatchObject({ kind: "source", unit: "m_contacts", line: 7 });
+    expect(field.definition).toMatchObject({ kind: "source", unit: "m_contacts", line: 9 });
     const add = cell(svc, p, "m_contacts", "__all.add(contact)", "__all.add");
     expect(add.definition).toEqual({
       kind: "declaration",
@@ -185,15 +185,15 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
       isStatic: false,
     });
     expect(add.hover?.help).toEqual({ wrenClass: "List" });
-    const read = cell(svc, p, "m_contacts", "VFS.read(path)", "VFS.read");
+    const read = cell(svc, p, "m_contacts", "VFS.readText(path)", "VFS.readText");
     expect(read.definition).toEqual({
       kind: "declaration",
       className: "VFS",
-      member: "read",
+      member: "readText",
       isStatic: true,
     });
-    expect(read.hover?.text).toBe("static VFS.read(path: path) → string");
-    // VFS.read returns a String: `VFS.read(path).` completes String's members.
+    expect(read.hover?.text).toBe("static VFS.readText(path: string) → string");
+    // VFS.readText returns a String: `VFS.readText(path).` completes String's members.
     expect(read.members).toEqual(expect.arrayContaining(["trim", "split", "count"]));
     const json = cell(svc, p, "m_contacts", "JSON.parse(VFS", "JSON.parse");
     expect(json.definition).toMatchObject({
@@ -235,7 +235,7 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
       expect(svc.declaration(name)?.source).toContain(`class ${name}`);
     }
     for (const [expr, cls] of [
-      ["Dialog.openFile", "Dialog"],
+      ["FilePicker.openFile", "FilePicker"],
       ["Timer.every", "Timer"],
       ["Date.now", "Date"],
       ["Fiber.new", "Fiber"],

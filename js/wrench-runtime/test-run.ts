@@ -12,13 +12,22 @@
 import type { MenuItem } from "../../sdk/gui/menu.ts";
 import { createTestVM, type TestVM } from "../wren/test-vm.ts";
 import type { WrenDebugPause, WrenDebugger } from "../wren/types.ts";
-import { implement, stub, type ClassDesc, type Instance } from "../wren/bindings/define.ts";
+import {
+  implement,
+  instanceOf,
+  stub,
+  type ClassDesc,
+  type Instance,
+} from "../wren/bindings/define.ts";
+import type { WrenCallback } from "../wren/bindings/types.ts";
 import { wrenLiteral } from "../wren/bindings/dispatch.ts";
-import { VFS } from "../wren/stdlib/vfs.ts";
-import { Clipboard } from "../wren/stdlib/clipboard.ts";
-import { Dialog } from "../wren/stdlib/dialog.ts";
-import { dateHost } from "../wren/stdlib/date.host.ts";
-import { createTimers } from "../wren/stdlib/timer.host.ts";
+import { VFS } from "../wren/generated/vfs/VFS.ts";
+import { Clipboard } from "../wren/generated/clipboard/Clipboard.ts";
+import { Dialog } from "../wren/generated/dialog/Dialog.ts";
+import { FilePicker } from "../wren/generated/file-picker/FilePicker.ts";
+import { Date as DateDesc } from "../wren/generated/time/Date.ts";
+import { Timer } from "../wren/generated/timers/Timer.ts";
+import { TimerHandle } from "../wren/generated/timers/TimerHandle.ts";
 import { Printer } from "./model/printer.ts";
 import { Form } from "./model/form.ts";
 import { Program, Screen } from "./model/library.ts";
@@ -44,6 +53,22 @@ import { printerDocument, type PrinterDoc } from "./print-model.ts";
 import type { ControlSpec } from "./form-model.ts";
 import { DRAWING_METHODS, EMPTY_DRAWING, drawCall, type Drawing } from "./controls/drawing.ts";
 import { createRunMenus, menuHosts, menuMethod } from "./run-menus.ts";
+
+/** One moment's local date and time, as the Date value's fields. */
+function localFields(ms: number) {
+  const d = new Date(ms);
+  return {
+    year: d.getFullYear(),
+    month: d.getMonth() + 1,
+    day: d.getDate(),
+    weekday: d.getDay(),
+    hour: d.getHours(),
+    minute: d.getMinutes(),
+    second: d.getSeconds(),
+    millisecond: d.getMilliseconds(),
+    epoch: d.getTime(),
+  };
+}
 
 export interface TestRunOptions {
   /** What the Dialog calls that ask return, in order: confirm (true once
@@ -202,27 +227,44 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
    *  now belongs to it. */
   let currentForm: string | null =
     p.project.startup === STARTUP_MAIN ? null : (p.project.startup ?? null);
-  // Timers on a clock that never fires by itself: `tick` runs a timeout.
-  const timeouts = new Map<number, () => void>();
-  let timeoutSerial = 0;
+  // A Timer double on a clock that never fires by itself: `tick` runs one
+  // (js/timers.ts's semantics: an `after` runs once, a cancelled or paused
+  // timer does not tick). Each timer belongs to the form whose code made it.
+  interface FakeTimer {
+    readonly id: number;
+    readonly kind: "every" | "after";
+    ms: number;
+    enabled: boolean;
+    live: boolean;
+    readonly formId: string | null;
+    readonly fn: WrenCallback<Record<string, never>>;
+  }
+  const userTimers: FakeTimer[] = [];
+  let timerSerial = 0;
   let blockForm: string | null = null;
-  const userTimers = createTimers(
-    {
-      setTimeout: (fn) => {
-        timeouts.set(++timeoutSerial, fn);
-        return timeoutSerial;
+  const makeTimer = (
+    kind: "every" | "after",
+    ms: number,
+    fn: WrenCallback<Record<string, never>>,
+  ): Instance<typeof TimerHandle> => {
+    const t: FakeTimer = {
+      id: ++timerSerial,
+      kind,
+      ms,
+      enabled: true,
+      live: true,
+      formId: currentForm,
+      fn,
+    };
+    userTimers.push(t);
+    return instanceOf(TimerHandle, {
+      props: {
+        interval: { get: () => t.ms, set: (v: number) => void (t.ms = v) },
+        enabled: { get: () => t.enabled && t.live, set: (v: boolean) => void (t.enabled = v) },
       },
-      clearTimeout: (id) => void timeouts.delete(id),
-    },
-    {
-      owner: () => currentForm,
-      tick: (t, fire) => {
-        blockForm = t.owner;
-        fire();
-        blockForm = null;
-      },
-    },
-  );
+      methods: { cancel: () => void (t.live = false) },
+    });
+  };
   /** The block interprets a tick queued (runtime.ts's deliverBlock). */
   let blockRun: Promise<number> = Promise.resolve(0);
   const nextAnswer = <T>(fallback: T): T => (answers.length ? (answers.shift() as T) : fallback);
@@ -435,17 +477,17 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     },
     hosts: {
       bindings: [
-        // The three VFS members samples use, typed against the descriptor.
+        // The VFS members samples use, typed against the descriptor.
         stub(VFS, {
           exists: ({ path }) => files.has(path),
-          read: ({ path }) => {
+          readText: ({ path }) => {
             const body = files.get(path);
             if (body === undefined) throw new Error(`ENOENT: ${path}`);
             return body;
           },
-          write: ({ path, body }) => {
-            files.set(path, body);
-            return { path, id: "v_1" };
+          writeText: ({ path, text }) => {
+            files.set(path, text);
+            return { path, id: "v_1", type: "txt", body: text };
           },
         }),
         stub(Clipboard, {
@@ -462,18 +504,28 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
             messages.push(`? ${message}`);
             return nextAnswer<string | null>(null);
           },
-          show: ({ message, options }) => {
+          show: ({ message, opts }) => {
             messages.push(message);
-            return nextAnswer<string | null>(options?.buttons?.[0] ?? "OK");
+            return nextAnswer<string | null>(opts?.buttons?.[0] ?? "OK");
           },
-          openFile: () => nextAnswer<string | null>(null),
-          saveFile: () => nextAnswer<string | null>(null),
           pickColor: () => nextAnswer<string | null>(null),
           pickFont: () => nextAnswer(null),
         }),
-        userTimers.binding,
+        stub(FilePicker, {
+          openFile: () => nextAnswer<string | null>(null),
+          saveFile: () => nextAnswer<string | null>(null),
+        }),
+        stub(Timer, {
+          every: ({ ms, fn }) => makeTimer("every", ms, fn),
+          after: ({ ms, fn }) => makeTimer("after", ms, fn),
+        }),
         // A fixed instant, so a fixture's clock reads 10:08:30 local time.
-        dateHost(() => new Date(2003, 8, 23, 10, 8, 30).getTime()),
+        stub(DateDesc, {
+          statics: {
+            now: () => localFields(new Date(2003, 8, 23, 10, 8, 30).getTime()),
+            fromEpoch: ({ ms }) => localFields(ms),
+          },
+        }),
         stub(Printer, {
           print: ({ doc, options }) => {
             const printedDoc = printerDocument(doc, options ?? null);
@@ -565,24 +617,27 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     prevented,
     // Live views: enabled and ms follow the program's changes.
     timers: () =>
-      userTimers.list().map((t) => ({
-        id: t.id,
-        kind: t.kind,
-        get ms() {
-          return t.ms;
-        },
-        get enabled() {
-          return t.enabled && t.live;
-        },
-        formId: t.owner,
-      })),
+      userTimers
+        .filter((t) => t.live)
+        .map((t) => ({
+          id: t.id,
+          kind: t.kind,
+          get ms() {
+            return t.ms;
+          },
+          get enabled() {
+            return t.enabled && t.live;
+          },
+          formId: t.formId,
+        })),
     async tick(id) {
-      const t = userTimers.list().find((x) => x.id === id);
-      const fn = t?.timeout == null ? undefined : timeouts.get(t.timeout);
-      if (!t || !fn) throw new Error(`timer ${id} is not armed`);
-      timeouts.delete(t.timeout!);
+      const t = userTimers.find((x) => x.id === id);
+      if (!t || !t.live || !t.enabled) throw new Error(`timer ${id} is not armed`);
+      if (t.kind === "after") t.live = false;
       blockRun = Promise.resolve(0);
-      fn();
+      blockForm = t.formId;
+      t.fn({});
+      blockForm = null;
       return blockRun;
     },
     async fire(object, event, data = {}, form) {

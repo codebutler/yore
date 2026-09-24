@@ -44,6 +44,7 @@ export async function createWorkerVM(
   onDeath: () => void,
   debug?: ClientDebug,
   watchdogOpts?: WrenWatchdogOptions,
+  modules: Readonly<Record<string, string>> = {},
 ): Promise<WrenEngine> {
   // GitHub Pages serves the worker script through sw.js. Chromium blocks that
   // reconstructed top-level module worker (ERR_BLOCKED_BY_RESPONSE); the Blob
@@ -322,6 +323,7 @@ export async function createWorkerVM(
       type: "init",
       id: nextRequest++,
       bootstrap,
+      modules: { ...modules },
       ...(control ? { control } : {}),
       ...(mailbox ? { mailbox } : {}),
       ...(debug

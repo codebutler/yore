@@ -9,7 +9,7 @@
 
 import { ctor, defineService, defineValue, method, prop } from "../../wren/bindings/define.ts";
 import { t, type ArgsOf, type HostOf } from "../../wren/bindings/types.ts";
-import { Font } from "../../wren/stdlib/font.ts";
+import { Font } from "../../wren/generated/font/Font.ts";
 
 export const PrintDocument = defineValue("PrintDocument", {
   description:
@@ -21,7 +21,7 @@ export const PrintDocument = defineValue("PrintDocument", {
     new: ctor({}, "An empty document: one page, the default 14-pixel Font.", {
       wren: `
         setMap_({"pages_": [[]]})
-        _font = Font.new("", 14)
+        _font = Refs_.cls("Font").new("", 14)
       `,
     }),
   },

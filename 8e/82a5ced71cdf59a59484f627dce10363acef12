@@ -1,0 +1,21 @@
+.claude/rules/linux.md
+  s_dab5ef3fb4091c::t_04852f8748f959 76-78
+js/apps/linux/no-typed-guest-env.test.ts
+  s_dab5ef3fb4091c::t_b7477d3ae58718 1-17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "8e82a5ced71cdf59a59484f627dce10363acef12",
+  "prompts": {},
+  "sessions": {
+    "s_dab5ef3fb4091c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2b9e0eb4-1dfb-49ec-b967-cfc016f35659",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -24,6 +24,9 @@ import {
   validateModuleName,
   type ProjectDoc,
 } from "./project-model.ts";
+import { readYaml, writeYaml } from "./project-yaml.ts";
+/** A file's YAML as plain values, loosely typed like JSON.parse's. */
+const readFile = (text: string): ReturnType<typeof JSON.parse> => readYaml(text);
 
 function twoForms(): ProjectDoc {
   let p = blankProject();
@@ -49,7 +52,7 @@ describe("blank project / parse / serialize", () => {
     const text = serializeProject(p);
     expect(parseProject(text)).toEqual(p);
     expect(serializeProject(parseProject(text))).toBe(text);
-    const json = JSON.parse(text);
+    const json = readFile(text);
     expect(Object.keys(json)).toEqual(["version", "project", "forms", "modules"]);
     expect(Object.keys(json.forms[0])).toEqual(["id", "form", "controls", "menus", "code"]);
     expect(Object.keys(json.modules[0])).toEqual(["id", "name", "code"]);
@@ -57,14 +60,23 @@ describe("blank project / parse / serialize", () => {
 
   test("a file of any other version is refused, never upgraded", () => {
     for (const version of [1, 2, 3, PROJECT_VERSION + 1, "4", undefined])
-      expect(() => parseProject(JSON.stringify({ version, forms: [] }))).toThrow(WRONG_VERSION);
+      expect(() => parseProject(writeYaml({ version, forms: [] }))).toThrow(WRONG_VERSION);
+  });
+
+  test("an old JSON project is refused as another version, not parsed", () => {
+    const old = JSON.stringify({ version: 6, project: {}, forms: [], modules: [] }, null, 2);
+    expect(() => parseProject(old)).toThrow(WRONG_VERSION);
+    // Even one claiming this version: JSON is Wrench 6's format.
+    expect(() => parseProject(`{"version": ${PROJECT_VERSION}}`)).toThrow(WRONG_VERSION);
   });
 
   test("readable errors", () => {
-    expect(() => parseProject("{nope")).toThrow(/Not a Wrench project/);
+    expect(() => parseProject("version: [7")).toThrow(/Not a Wrench project/);
+    expect(() => parseProject("version: 7\nversion: 7\n")).toThrow(/Not a Wrench project/);
+    expect(() => parseProject("- 1\n- 2\n")).toThrow(/not a mapping/);
     const v = PROJECT_VERSION;
-    expect(() => parseProject(`{"version": ${v}, "forms": {}}`)).toThrow(/forms must be an array/);
-    expect(() => parseProject(`{"version": ${v}, "forms": [{"id": "f_1", "form": 1}]}`)).toThrow(
+    expect(() => parseProject(`version: ${v}\nforms: {}\n`)).toThrow(/forms must be an array/);
+    expect(() => parseProject(`version: ${v}\nforms:\n  - id: f_1\n    form: 1\n`)).toThrow(
       /forms\[0\]\.form must be an object/,
     );
     const p = twoForms();
@@ -89,7 +101,7 @@ describe("blank project / parse / serialize", () => {
 
   test("the made app's icon round-trips, and a project without one writes no key", () => {
     const p = twoForms();
-    expect(JSON.parse(serializeProject(p)).project).not.toHaveProperty("icon");
+    expect(readFile(serializeProject(p)).project).not.toHaveProperty("icon");
     const withIcon = setProjectInfo(p, { icon: "clock" });
     expect(parseProject(serializeProject(withIcon)).project.icon).toBe("clock");
     expect(setProjectInfo(withIcon, { icon: "clock" })).toBe(withIcon);
@@ -194,7 +206,7 @@ describe("shared handlers in the file", () => {
     const p = twoForms();
     const q = replaceForm(p, "f_1", setHandler(p.forms[0]!.doc, ["c_a"], "Click", "digitClick"));
     const text = serializeProject(q);
-    expect(JSON.parse(text).forms[0].controls[0].handlers).toEqual({ Click: "digitClick" });
+    expect(readFile(text).forms[0].controls[0].handlers).toEqual({ Click: "digitClick" });
     expect(parseProject(text)).toEqual(q);
     expect(serializeProject(p)).not.toContain('"handlers"');
   });

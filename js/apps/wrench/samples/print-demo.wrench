@@ -1,181 +1,102 @@
-{
-  "version": 6,
-  "project": {
-    "name": "",
-    "description": "",
-    "startup": "f_1"
-  },
-  "forms": [
-    {
-      "id": "f_1",
-      "form": {
-        "name": "Form1",
-        "text": "Print Demo",
-        "width": 360,
-        "height": 260,
-        "resizable": true,
-        "titlebar": true,
-        "closable": true,
-        "minimizable": true,
-        "maximizable": true,
-        "backColor": null,
-        "locked": false,
-        "startPosition": "center",
-        "allowDrop": false
-      },
-      "controls": [
-        {
-          "id": "c_head",
-          "type": "label",
-          "name": "heading",
-          "x": 20,
-          "y": 16,
-          "width": 320,
-          "height": 20,
-          "tabIndex": 0,
-          "props": {
-            "text": "Shopping list (one item per line):",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "left",
-            "allowDrop": false,
-            "draggable": false,
-            "useMnemonic": true
-          }
-        },
-        {
-          "id": "c_notes",
-          "type": "textbox",
-          "name": "notesText",
-          "x": 20,
-          "y": 42,
-          "width": 320,
-          "height": 110,
-          "tabIndex": 1,
-          "props": {
-            "text": "Milk\nEggs\nBread\nCoffee",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "left",
-            "allowDrop": false,
-            "draggable": false,
-            "locked": false,
-            "maxLength": 0,
-            "multiline": true,
-            "password": false
-          }
-        },
-        {
-          "id": "c_printform",
-          "type": "button",
-          "name": "printFormButton",
-          "x": 20,
-          "y": 166,
-          "width": 150,
-          "height": 30,
-          "tabIndex": 2,
-          "props": {
-            "text": "Print &Form",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "allowDrop": false,
-            "cancel": false,
-            "default": false,
-            "draggable": false
-          }
-        },
-        {
-          "id": "c_printlist",
-          "type": "button",
-          "name": "printListButton",
-          "x": 190,
-          "y": 166,
-          "width": 150,
-          "height": 30,
-          "tabIndex": 3,
-          "props": {
-            "text": "Print &List",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "allowDrop": false,
-            "cancel": false,
-            "default": false,
-            "draggable": false
-          }
-        },
-        {
-          "id": "c_status",
-          "type": "label",
-          "name": "status",
-          "x": 20,
-          "y": 214,
-          "width": 320,
-          "height": 20,
-          "tabIndex": 4,
-          "props": {
-            "text": "Print the form, or the list as a two-page document.",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "left",
-            "allowDrop": false,
-            "draggable": false,
-            "useMnemonic": true
-          }
+version: 7
+project:
+  name: ""
+  description: ""
+  startup: f_1
+forms:
+  - id: f_1
+    form:
+      name: Form1
+      text: Print Demo
+      width: 360
+      height: 260
+    controls:
+      - id: c_head
+        type: label
+        name: heading
+        x: 20
+        "y": 16
+        width: 320
+        height: 20
+        tabIndex: 0
+        props:
+          text: "Shopping list (one item per line):"
+      - id: c_notes
+        type: textbox
+        name: notesText
+        x: 20
+        "y": 42
+        width: 320
+        height: 110
+        tabIndex: 1
+        props:
+          text: |-
+            Milk
+            Eggs
+            Bread
+            Coffee
+          multiline: true
+      - id: c_printform
+        type: button
+        name: printFormButton
+        x: 20
+        "y": 166
+        width: 150
+        height: 30
+        tabIndex: 2
+        props:
+          text: Print &Form
+      - id: c_printlist
+        type: button
+        name: printListButton
+        x: 190
+        "y": 166
+        width: 150
+        height: 30
+        tabIndex: 3
+        props:
+          text: Print &List
+      - id: c_status
+        type: label
+        name: status
+        x: 20
+        "y": 214
+        width: 320
+        height: 20
+        tabIndex: 4
+        props:
+          text: Print the form, or the list as a two-page document.
+    menus: []
+    code: |
+      class Form1 is Form {
+        // this.printForm() prints the form as it looks right now.
+        printFormButton_Click() {
+          this.printForm()
+          status.text = "Sent the form to the printer."
         }
-      ],
-      "menus": [],
-      "code": "class Form1 is Form {\n  // this.printForm() prints the form as it looks right now.\n  printFormButton_Click() {\n    this.printForm()\n    status.text = \"Sent the form to the printer.\"\n  }\n\n  // A PrintDocument is built line by line (each line keeps the font set when\n  // it was added); Printer.print sends it in one go.\n  printListButton_Click() {\n    var items = notesText.text.split(\"\\n\").map {|line| line.trim() }.where {|line| line != \"\" }.toList\n    var doc = PrintDocument.new()\n    doc.font = Font.new(\"\", 28).withBold(true)\n    doc.line(\"Shopping List\")\n    doc.font = Font.new(\"\", 14)\n    doc.line(\"%(items.count) items\")\n    doc.line()\n    var n = 1\n    for (item in items) {\n      doc.line(\"%(n). %(item)\")\n      n = n + 1\n    }\n    doc.pageBreak()\n    doc.font = Font.new(\"code\", 14).withItalic(true)\n    doc.line(\"Page %(doc.pageCount): the list as typed\")\n    doc.font = Font.new(\"code\", 14)\n    doc.line(notesText.text)\n    Printer.print(doc)\n    status.text = \"Printed %(items.count) items on %(doc.pageCount) pages.\"\n  }\n}\n"
-    }
-  ],
-  "modules": []
-}
+
+        // A PrintDocument is built line by line (each line keeps the font set when
+        // it was added); Printer.print sends it in one go.
+        printListButton_Click() {
+          var items = notesText.text.split("\n").map {|line| line.trim() }.where {|line| line != "" }.toList
+          var doc = PrintDocument.new()
+          doc.font = Font.new("", 28).withBold(true)
+          doc.line("Shopping List")
+          doc.font = Font.new("", 14)
+          doc.line("%(items.count) items")
+          doc.line()
+          var n = 1
+          for (item in items) {
+            doc.line("%(n). %(item)")
+            n = n + 1
+          }
+          doc.pageBreak()
+          doc.font = Font.new("code", 14).withItalic(true)
+          doc.line("Page %(doc.pageCount): the list as typed")
+          doc.font = Font.new("code", 14)
+          doc.line(notesText.text)
+          Printer.print(doc)
+          status.text = "Printed %(items.count) items on %(doc.pageCount) pages."
+        }
+      }
+modules: []

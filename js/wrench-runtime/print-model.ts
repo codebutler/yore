@@ -14,7 +14,7 @@
 
 import { FONT_FAMILIES } from "../font-families.ts";
 import { controlType, type PropValue } from "./controls/registry.ts";
-import type { FormDoc } from "./form-model.ts";
+import { changedProps, type FormDoc } from "./form-model.ts";
 import type { PrintDocumentValue, PrintOptionsValue } from "./model/printer.ts";
 
 // ── Page setup ─────────────────────────────────────────────────────────────
@@ -101,11 +101,9 @@ export function formAsText(doc: FormDoc): string {
   );
   for (const control of doc.controls) {
     const kind = controlType(control.type);
-    const defaults = kind.defaultProps(control.name);
-    const changed = Object.keys(control.props)
-      .filter((key) => control.props[key] !== defaults[key])
-      .sort()
-      .map((key) => [key, control.props[key] ?? null] as const);
+    const changed = Object.entries(changedProps(control))
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([key, value]) => [key, value ?? null] as const);
     lines.push(
       "",
       `  ${kind.label} ${control.name}`,

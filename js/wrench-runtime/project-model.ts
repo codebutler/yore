@@ -3,10 +3,30 @@
 // The `.wrench` file IS the project (one userFS record, so multi-form never
 // collides with one-window-per-inode):
 //
-//   { "version": 6,
-//     "project": { "name": "", "description": "", "startup": "f_1" },
-//     "forms":   [ { "id": "f_1", "form": { … }, "controls": [ … ], "code": "…" } ],
-//     "modules": [ { "id": "m_1", "name": "Module1", "code": "class Module1 {\n}\n" } ] }
+//   version: 7
+//   project:
+//     name: Tip Calculator
+//     description: ""
+//     startup: f_1
+//   forms:
+//     - id: f_1
+//       form: { … }            (form-model's form record, block style)
+//       controls: [ … ]
+//       menus: []
+//       code: |
+//         class Form1 is Form {
+//         }
+//   modules:
+//     - id: m_1
+//       name: Module1
+//       code: |
+//         class Module1 {
+//         }
+//
+// The text is YAML, written by project-yaml.ts's canonical emitter (code is
+// a `|` block, so a one-line edit is a one-line diff) and read by the
+// vendored YAML parser; what the parser returns is validated here exactly as
+// before, field by field.
 //
 // A form entry is form-model's form record plus a stable `id`; a module is
 // code only. `startup` is a form id, or STARTUP_MAIN — run `Main.run()` from
@@ -20,6 +40,7 @@
 // each is a getter on the form's run class, unique on that form only.
 
 import { findClass, outline, renameFormClass } from "./code-model.ts";
+import { readYaml, writeYaml } from "./project-yaml.ts";
 import {
   FormParseError,
   CLASS_NAME_RE,
@@ -36,7 +57,7 @@ import {
 
 /** The project format. A change to the stored shape changes this number; the
  *  parser refuses every other one (it never branches on it). */
-export const PROJECT_VERSION = 6 as const;
+export const PROJECT_VERSION = 7 as const;
 /** What opening a file of another format says. */
 export const WRONG_VERSION =
   "This project was made by a different version of Wrench and can't be opened.";
@@ -303,7 +324,7 @@ export function serializeProject(p: ProjectDoc): string {
     forms: p.forms.map((f) => ({ id: f.id, ...formRecord(f.doc) })),
     modules: p.modules.map((m) => ({ id: m.id, name: m.name, code: m.code })),
   };
-  return JSON.stringify(ordered, null, 2) + "\n";
+  return writeYaml(ordered);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -322,13 +343,16 @@ function str(value: unknown, what: string): string {
  *  corruption. */
 export function parseProject(text: string): ProjectDoc {
   if (!text.trim()) return blankProject();
+  // Wrench before version 7 wrote JSON. It is refused like any other old
+  // version (never converted), before the YAML reader sees it.
+  if (text.trimStart().startsWith("{")) throw new FormParseError(WRONG_VERSION);
   let raw: unknown;
   try {
-    raw = JSON.parse(text);
+    raw = readYaml(text);
   } catch (err) {
     throw new FormParseError(`Not a Wrench project: ${(err as Error).message}`);
   }
-  if (!isRecord(raw)) throw new FormParseError("Not a Wrench project: the body is not an object.");
+  if (!isRecord(raw)) throw new FormParseError("Not a Wrench project: the body is not a mapping.");
   if (raw.version !== PROJECT_VERSION) throw new FormParseError(WRONG_VERSION);
   const info = isRecord(raw.project) ? raw.project : {};
   const rawForms = raw.forms ?? [];

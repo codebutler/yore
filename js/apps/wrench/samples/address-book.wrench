@@ -1,446 +1,291 @@
-{
-  "version": 6,
-  "project": {
-    "name": "Address Book",
-    "description": "A list form and a detail form; contacts saved in Documents.",
-    "startup": "f_book"
-  },
-  "forms": [
-    {
-      "id": "f_book",
-      "form": {
-        "name": "Book",
-        "text": "Address Book",
-        "width": 380,
-        "height": 300,
-        "resizable": false,
-        "titlebar": true,
-        "closable": true,
-        "minimizable": true,
-        "maximizable": false,
-        "backColor": null,
-        "locked": false,
-        "startPosition": "center",
-        "allowDrop": false
-      },
-      "controls": [
-        {
-          "id": "c_names",
-          "type": "listbox",
-          "name": "names",
-          "x": 10,
-          "y": 10,
-          "width": 240,
-          "height": 240,
-          "tabIndex": 0,
-          "props": {
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "allowDrop": false,
-            "draggable": false,
-            "items": "",
-            "sorted": false
-          }
-        },
-        {
-          "id": "c_add",
-          "type": "button",
-          "name": "addButton",
-          "x": 270,
-          "y": 10,
-          "width": 100,
-          "height": 30,
-          "tabIndex": 1,
-          "props": {
-            "text": "&Add…",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "allowDrop": false,
-            "cancel": false,
-            "default": true,
-            "draggable": false
-          }
-        },
-        {
-          "id": "c_edit",
-          "type": "button",
-          "name": "editButton",
-          "x": 270,
-          "y": 50,
-          "width": 100,
-          "height": 30,
-          "tabIndex": 2,
-          "props": {
-            "text": "&Edit…",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "allowDrop": false,
-            "cancel": false,
-            "default": false,
-            "draggable": false
-          }
-        },
-        {
-          "id": "c_delete",
-          "type": "button",
-          "name": "deleteButton",
-          "x": 270,
-          "y": 90,
-          "width": 100,
-          "height": 30,
-          "tabIndex": 3,
-          "props": {
-            "text": "&Delete",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "allowDrop": false,
-            "cancel": false,
-            "default": false,
-            "draggable": false
-          }
-        },
-        {
-          "id": "c_status",
-          "type": "label",
-          "name": "status",
-          "x": 10,
-          "y": 260,
-          "width": 360,
-          "height": 30,
-          "tabIndex": 4,
-          "props": {
-            "text": "",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "left",
-            "allowDrop": false,
-            "draggable": false,
-            "useMnemonic": true
-          }
+version: 7
+project:
+  name: Address Book
+  description: A list form and a detail form; contacts saved in Documents.
+  startup: f_book
+forms:
+  - id: f_book
+    form:
+      name: Book
+      text: Address Book
+      width: 380
+      height: 300
+      resizable: false
+      maximizable: false
+    controls:
+      - id: c_names
+        type: listbox
+        name: names
+        x: 10
+        "y": 10
+        width: 240
+        height: 240
+        tabIndex: 0
+        props: {}
+      - id: c_add
+        type: button
+        name: addButton
+        x: 270
+        "y": 10
+        width: 100
+        height: 30
+        tabIndex: 1
+        props:
+          text: "&Add…"
+          default: true
+      - id: c_edit
+        type: button
+        name: editButton
+        x: 270
+        "y": 50
+        width: 100
+        height: 30
+        tabIndex: 2
+        props:
+          text: "&Edit…"
+      - id: c_delete
+        type: button
+        name: deleteButton
+        x: 270
+        "y": 90
+        width: 100
+        height: 30
+        tabIndex: 3
+        props:
+          text: "&Delete"
+      - id: c_status
+        type: label
+        name: status
+        x: 10
+        "y": 260
+        width: 360
+        height: 30
+        tabIndex: 4
+        props:
+          text: ""
+    menus: []
+    code: |
+      class Book is Form {
+        Form_Load() {
+          Contacts.load()
+          refresh_()
         }
-      ],
-      "menus": [],
-      "code": "class Book is Form {\n  Form_Load() {\n    Contacts.load()\n    refresh_()\n  }\n\n  // The list shows every contact's name, in the module's order.\n  refresh_() {\n    names.items = Contacts.all.map {|contact| contact[\"name\"] }\n    var count = Contacts.all.count\n    status.text = count == 1 ? \"1 contact\" : \"%(count) contacts\"\n  }\n\n  // The card is a dialog: showDialog waits for it and returns what it\n  // passed to close(result) — the contact, or null for Cancel.\n  addButton_Click() {\n    var blank = {\"name\": \"\", \"phone\": \"\", \"email\": \"\"}\n    var contact = Forms.Card.showDialog({\"contact\": blank, \"title\": \"New Contact\"})\n    if (contact == null) return\n    Contacts.add(contact)\n    refresh_()\n  }\n\n  editButton_Click() {\n    var index = names.selectedIndex\n    if (index == null) {\n      Dialog.alert(\"Pick a contact to edit.\", {\"title\": \"Address Book\"})\n      return\n    }\n    var contact = Forms.Card.showDialog({\"contact\": Contacts.all[index], \"title\": \"Edit Contact\"})\n    if (contact == null) return\n    Contacts.replace(index, contact)\n    refresh_()\n  }\n\n  names_DblClick() { this.editButton_Click() }\n\n  deleteButton_Click() {\n    var index = names.selectedIndex\n    if (index == null) return\n    var name = Contacts.all[index][\"name\"]\n    var answer = Dialog.show(\"Delete %(name)?\", {\n      \"title\": \"Address Book\",\n      \"buttons\": [\"Delete\", \"Cancel\"],\n      \"icon\": \"question\"\n    })\n    if (answer != \"Delete\") return\n    Contacts.removeAt(index)\n    refresh_()\n  }\n}\n"
-    },
-    {
-      "id": "f_card",
-      "form": {
-        "name": "Card",
-        "text": "Contact",
-        "width": 330,
-        "height": 190,
-        "resizable": false,
-        "titlebar": true,
-        "closable": true,
-        "minimizable": false,
-        "maximizable": false,
-        "backColor": null,
-        "locked": false,
-        "startPosition": "center",
-        "allowDrop": false
-      },
-      "controls": [
-        {
-          "id": "c_nl",
-          "type": "label",
-          "name": "nameLabel",
-          "x": 10,
-          "y": 14,
-          "width": 70,
-          "height": 26,
-          "tabIndex": 0,
-          "props": {
-            "text": "&Name:",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "left",
-            "allowDrop": false,
-            "draggable": false,
-            "useMnemonic": true
-          }
-        },
-        {
-          "id": "c_name",
-          "type": "textbox",
-          "name": "nameText",
-          "x": 90,
-          "y": 10,
-          "width": 230,
-          "height": 30,
-          "tabIndex": 1,
-          "props": {
-            "text": "",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "left",
-            "allowDrop": false,
-            "draggable": false,
-            "locked": false,
-            "maxLength": 0,
-            "multiline": false,
-            "password": false
-          }
-        },
-        {
-          "id": "c_pl",
-          "type": "label",
-          "name": "phoneLabel",
-          "x": 10,
-          "y": 54,
-          "width": 70,
-          "height": 26,
-          "tabIndex": 2,
-          "props": {
-            "text": "&Phone:",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "left",
-            "allowDrop": false,
-            "draggable": false,
-            "useMnemonic": true
-          }
-        },
-        {
-          "id": "c_phone",
-          "type": "textbox",
-          "name": "phoneText",
-          "x": 90,
-          "y": 50,
-          "width": 230,
-          "height": 30,
-          "tabIndex": 3,
-          "props": {
-            "text": "",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "left",
-            "allowDrop": false,
-            "draggable": false,
-            "locked": false,
-            "maxLength": 0,
-            "multiline": false,
-            "password": false
-          }
-        },
-        {
-          "id": "c_el",
-          "type": "label",
-          "name": "emailLabel",
-          "x": 10,
-          "y": 94,
-          "width": 70,
-          "height": 26,
-          "tabIndex": 4,
-          "props": {
-            "text": "E&mail:",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "left",
-            "allowDrop": false,
-            "draggable": false,
-            "useMnemonic": true
-          }
-        },
-        {
-          "id": "c_email",
-          "type": "textbox",
-          "name": "emailText",
-          "x": 90,
-          "y": 90,
-          "width": 230,
-          "height": 30,
-          "tabIndex": 5,
-          "props": {
-            "text": "",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "left",
-            "allowDrop": false,
-            "draggable": false,
-            "locked": false,
-            "maxLength": 0,
-            "multiline": false,
-            "password": false
-          }
-        },
-        {
-          "id": "c_ok",
-          "type": "button",
-          "name": "okButton",
-          "x": 120,
-          "y": 145,
-          "width": 95,
-          "height": 30,
-          "tabIndex": 6,
-          "props": {
-            "text": "OK",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "allowDrop": false,
-            "cancel": false,
-            "default": true,
-            "draggable": false
-          }
-        },
-        {
-          "id": "c_cancel",
-          "type": "button",
-          "name": "cancelButton",
-          "x": 225,
-          "y": 145,
-          "width": 95,
-          "height": 30,
-          "tabIndex": 7,
-          "props": {
-            "text": "Cancel",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "allowDrop": false,
-            "cancel": true,
-            "default": false,
-            "draggable": false
-          }
+
+        // The list shows every contact's name, in the module's order.
+        refresh_() {
+          names.items = Contacts.all.map {|contact| contact["name"] }
+          var count = Contacts.all.count
+          status.text = count == 1 ? "1 contact" : "%(count) contacts"
         }
-      ],
-      "menus": [],
-      "code": "class Card is Form {\n  // showDialog(arg) hands the card what to show; close(result) hands the\n  // edited contact back (close() alone is Cancel: null).\n  Form_Load(arg) {\n    this.text = arg[\"title\"]\n    nameText.text = arg[\"contact\"][\"name\"]\n    phoneText.text = arg[\"contact\"][\"phone\"]\n    emailText.text = arg[\"contact\"][\"email\"]\n  }\n\n  okButton_Click() {\n    if (nameText.text.trim() == \"\") {\n      Dialog.show(\"A contact needs a name.\", {\"title\": \"Address Book\", \"icon\": \"warning\"})\n      nameText.setFocus()\n      return\n    }\n    close({\n      \"name\": nameText.text.trim(),\n      \"phone\": phoneText.text.trim(),\n      \"email\": emailText.text.trim()\n    })\n  }\n\n  cancelButton_Click() { close() }\n}\n"
-    }
-  ],
-  "modules": [
-    {
-      "id": "m_contacts",
-      "name": "Contacts",
-      "code": "// The address book's contacts: a list of maps, kept as JSON in a file in\n// Documents, so they are still there the next time the program runs.\nclass Contacts {\n  static path { \"/Home/Documents/Address Book.json\" }\n\n  static all {\n    if (__all == null) __all = []\n    return __all\n  }\n\n  static load() {\n    __all = []\n    if (VFS.exists(path)) {\n      for (contact in JSON.parse(VFS.read(path))) __all.add(contact)\n    }\n    sort_()\n  }\n\n  static save() { VFS.write(path, JSON.stringify(all)) }\n\n  static add(contact) {\n    all.add(contact)\n    sort_()\n    save()\n  }\n\n  static replace(index, contact) {\n    all[index] = contact\n    sort_()\n    save()\n  }\n\n  static removeAt(index) {\n    all.removeAt(index)\n    save()\n  }\n\n  // By name, as bytes (Wren strings have no <).\n  static sort_() { all.sort {|a, b| before_(a[\"name\"], b[\"name\"]) } }\n  static before_(a, b) {\n    var x = a.bytes\n    var y = b.bytes\n    var i = 0\n    while (i < x.count && i < y.count) {\n      if (x[i] != y[i]) return x[i] < y[i]\n      i = i + 1\n    }\n    return x.count < y.count\n  }\n}\n"
-    }
-  ]
-}
+
+        // The card is a dialog: showDialog waits for it and returns what it
+        // passed to close(result) — the contact, or null for Cancel.
+        addButton_Click() {
+          var blank = {"name": "", "phone": "", "email": ""}
+          var contact = Forms.Card.showDialog({"contact": blank, "title": "New Contact"})
+          if (contact == null) return
+          Contacts.add(contact)
+          refresh_()
+        }
+
+        editButton_Click() {
+          var index = names.selectedIndex
+          if (index == null) {
+            Dialog.alert("Pick a contact to edit.", {"title": "Address Book"})
+            return
+          }
+          var contact = Forms.Card.showDialog({"contact": Contacts.all[index], "title": "Edit Contact"})
+          if (contact == null) return
+          Contacts.replace(index, contact)
+          refresh_()
+        }
+
+        names_DblClick() { this.editButton_Click() }
+
+        deleteButton_Click() {
+          var index = names.selectedIndex
+          if (index == null) return
+          var name = Contacts.all[index]["name"]
+          var answer = Dialog.show("Delete %(name)?", {
+            "title": "Address Book",
+            "buttons": ["Delete", "Cancel"],
+            "icon": "question"
+          })
+          if (answer != "Delete") return
+          Contacts.removeAt(index)
+          refresh_()
+        }
+      }
+  - id: f_card
+    form:
+      name: Card
+      text: Contact
+      width: 330
+      height: 190
+      resizable: false
+      minimizable: false
+      maximizable: false
+    controls:
+      - id: c_nl
+        type: label
+        name: nameLabel
+        x: 10
+        "y": 14
+        width: 70
+        height: 26
+        tabIndex: 0
+        props:
+          text: "&Name:"
+      - id: c_name
+        type: textbox
+        name: nameText
+        x: 90
+        "y": 10
+        width: 230
+        height: 30
+        tabIndex: 1
+        props:
+          text: ""
+      - id: c_pl
+        type: label
+        name: phoneLabel
+        x: 10
+        "y": 54
+        width: 70
+        height: 26
+        tabIndex: 2
+        props:
+          text: "&Phone:"
+      - id: c_phone
+        type: textbox
+        name: phoneText
+        x: 90
+        "y": 50
+        width: 230
+        height: 30
+        tabIndex: 3
+        props:
+          text: ""
+      - id: c_el
+        type: label
+        name: emailLabel
+        x: 10
+        "y": 94
+        width: 70
+        height: 26
+        tabIndex: 4
+        props:
+          text: "E&mail:"
+      - id: c_email
+        type: textbox
+        name: emailText
+        x: 90
+        "y": 90
+        width: 230
+        height: 30
+        tabIndex: 5
+        props:
+          text: ""
+      - id: c_ok
+        type: button
+        name: okButton
+        x: 120
+        "y": 145
+        width: 95
+        height: 30
+        tabIndex: 6
+        props:
+          text: OK
+          default: true
+      - id: c_cancel
+        type: button
+        name: cancelButton
+        x: 225
+        "y": 145
+        width: 95
+        height: 30
+        tabIndex: 7
+        props:
+          text: Cancel
+          cancel: true
+    menus: []
+    code: |
+      class Card is Form {
+        // showDialog(arg) hands the card what to show; close(result) hands the
+        // edited contact back (close() alone is Cancel: null).
+        Form_Load(arg) {
+          this.text = arg["title"]
+          nameText.text = arg["contact"]["name"]
+          phoneText.text = arg["contact"]["phone"]
+          emailText.text = arg["contact"]["email"]
+        }
+
+        okButton_Click() {
+          if (nameText.text.trim() == "") {
+            Dialog.show("A contact needs a name.", {"title": "Address Book", "icon": "warning"})
+            nameText.setFocus()
+            return
+          }
+          close({
+            "name": nameText.text.trim(),
+            "phone": phoneText.text.trim(),
+            "email": emailText.text.trim()
+          })
+        }
+
+        cancelButton_Click() { close() }
+      }
+modules:
+  - id: m_contacts
+    name: Contacts
+    code: |
+      // The address book's contacts: a list of maps, kept as JSON in a file in
+      // Documents, so they are still there the next time the program runs.
+      class Contacts {
+        static path { "/Home/Documents/Address Book.json" }
+
+        static all {
+          if (__all == null) __all = []
+          return __all
+        }
+
+        static load() {
+          __all = []
+          if (VFS.exists(path)) {
+            for (contact in JSON.parse(VFS.read(path))) __all.add(contact)
+          }
+          sort_()
+        }
+
+        static save() { VFS.write(path, JSON.stringify(all)) }
+
+        static add(contact) {
+          all.add(contact)
+          sort_()
+          save()
+        }
+
+        static replace(index, contact) {
+          all[index] = contact
+          sort_()
+          save()
+        }
+
+        static removeAt(index) {
+          all.removeAt(index)
+          save()
+        }
+
+        // By name, as bytes (Wren strings have no <).
+        static sort_() { all.sort {|a, b| before_(a["name"], b["name"]) } }
+        static before_(a, b) {
+          var x = a.bytes
+          var y = b.bytes
+          var i = 0
+          while (i < x.count && i < y.count) {
+            if (x[i] != y[i]) return x[i] < y[i]
+            i = i + 1
+          }
+          return x.count < y.count
+        }
+      }

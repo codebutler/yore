@@ -1,4 +1,4 @@
-import { add as addTray, update as updateTray } from "../../taskbar/tray.ts";
+import { add as addTray, update as updateTray } from "../../tray.ts";
 import { setMailUnread } from "../../awareness-state.ts";
 
 let registered = false;

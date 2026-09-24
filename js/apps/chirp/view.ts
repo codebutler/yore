@@ -39,7 +39,7 @@ import { computed, effect, signal, type ReadSignal } from "../../../sdk/std/sign
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
 import { openMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
-import * as tray from "../../taskbar/tray.ts";
+import * as tray from "../../tray.ts";
 import { dialogsFor } from "../../dialog.ts";
 import { loadAppModule } from "../../app-registry.ts";
 import { networkState } from "../../network/index.ts";

@@ -8,8 +8,8 @@ import { desktopEnvironment } from "../ui-environment.ts";
 // can pick up the CRT chrome cleanly — accent track, accent fill from
 // the bottom, a small thumb on the current value line.
 
-import { add as addTray, update as updateTray } from "./tray.ts";
-import type { TrayClickSample } from "./tray.ts";
+import { add as addTray, update as updateTray } from "../tray.ts";
+import type { TrayClickSample } from "../tray.ts";
 import { getMasterVolume, setMasterVolume, isMuted, setMuted, audioProp } from "../audio.ts";
 
 import { getEdge } from "./edge.ts";

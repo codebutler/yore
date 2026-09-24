@@ -5,7 +5,7 @@
 
 import { toolkitApp } from "../../gui-app.ts";
 import { on as busOn } from "../../bus.ts";
-import * as tray from "../../taskbar/tray.ts";
+import * as tray from "../../tray.ts";
 import { start as netStart, stop as netStop } from "../../chirp/net.ts";
 import { onDm } from "../../chirp/dm.ts";
 import {

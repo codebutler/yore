@@ -752,10 +752,7 @@ for (const { id } of apps) {
     // in an isolated state instead of inheriting the previous app's chrome.
     await page
       .evaluate(async (i) => {
-        const [r, tray] = await Promise.all([
-          import("/js/app-registry.ts"),
-          import("/js/taskbar/tray.ts"),
-        ]);
+        const [r, tray] = await Promise.all([import("/js/app-registry.ts"), import("/js/tray.ts")]);
         tray.remove(i);
         try {
           r.killApp(i);

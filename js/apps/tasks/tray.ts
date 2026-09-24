@@ -6,7 +6,7 @@
 // Counts refresh on store changes (onChange) and on a daily tick so the
 // midnight day-rollover flips due-today → overdue.
 
-import { add as addTray, update as updateTray } from "../../taskbar/tray.ts";
+import { add as addTray, update as updateTray } from "../../tray.ts";
 import { onChange, getAllSync, loadAll } from "./store.ts";
 import { isDue, toDateStr, addDays } from "./dates.ts";
 import { now } from "../../time.ts";

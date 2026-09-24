@@ -10,7 +10,7 @@ import { desktopEnvironment } from "../../ui-environment.ts";
 import { toolkitApp } from "../../gui-app.ts";
 import { toggleAppVisibility, quitApp } from "../../app-registry.ts";
 import { openContextMenu } from "../../../sdk/gui/menu.ts";
-import * as tray from "../../taskbar/tray.ts";
+import * as tray from "../../tray.ts";
 import { hasState, newEggState, setState } from "./state.ts";
 import { ensureSimRunning, runTickNow, stopSim } from "./sim.ts";
 import { startAlerts, stopAlerts } from "./alerts.ts";

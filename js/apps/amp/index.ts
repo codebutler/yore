@@ -41,7 +41,7 @@ import { isMobile } from "../../mobile.ts";
 import { pickPath } from "../../file-picker.ts";
 import { list as vfsList, stat as vfsStat } from "../../vfs/index.ts";
 import type { VfsEntry } from "../../vfs/entries.ts";
-import { add as addTray, remove as removeTray, update as updateTray } from "../../taskbar/tray.ts";
+import { add as addTray, remove as removeTray, update as updateTray } from "../../tray.ts";
 import { openMenu, openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import { Icon, type Window, type WindowKeyInfo } from "../../../sdk/gui/toolkit.ts";
 import { openApp, toggleAppVisibility, quitApp } from "../../app-registry.ts";

@@ -41,10 +41,13 @@ import {
   setHandler,
 } from "./form-model.ts";
 import { CONTROL_TYPES, controlType } from "./controls/registry.ts";
+import { readYaml, writeYaml } from "./project-yaml.ts";
+/** A file's YAML as plain values, loosely typed like JSON.parse's. */
+const readFile = (text: string): ReturnType<typeof JSON.parse> => readYaml(text);
 
 /** One form record's text back into a form (a project's `forms` entry). */
 function parseForm(text: string): FormDoc {
-  return parseFormRecord(JSON.parse(text) as Record<string, unknown>);
+  return parseFormRecord(readFile(text) as Record<string, unknown>);
 }
 
 function twoControls(): FormDoc {
@@ -88,9 +91,9 @@ describe("blankForm / parse / serialize", () => {
   test("serialization has a stable key order and a trailing newline", () => {
     const text = serializeForm(twoControls());
     expect(text.endsWith("}\n")).toBe(true);
-    const keys = Object.keys(JSON.parse(text));
+    const keys = Object.keys(readFile(text));
     expect(keys).toEqual(["form", "controls", "menus", "code"]);
-    const control = JSON.parse(text).controls[0];
+    const control = readFile(text).controls[0];
     expect(Object.keys(control)).toEqual([
       "id",
       "type",
@@ -102,40 +105,65 @@ describe("blankForm / parse / serialize", () => {
       "tabIndex",
       "props",
     ]);
-    expect(Object.keys(control.props)).toEqual([
-      "text",
-      "enabled",
-      "visible",
-      "toolTip",
-      "tag",
-      "group",
-      "foreColor",
-      "backColor",
-      "fontName",
-      "fontSize",
-      "fontBold",
-      "fontItalic",
-      "fontUnderline",
-      "allowDrop",
-      "cancel",
-      "default",
-      "draggable",
-      "heightSizing",
-      "verticalAlignment",
-      "widthSizing",
-    ]);
+    // A fresh control writes no props: every value is its default.
+    expect(control.props).toEqual({});
   });
 
   test("props serialize in a fixed order regardless of insertion order", () => {
     const doc = twoControls();
-    const reordered = setProp(setProp(doc, "c_a", "visible", false), "c_a", "text", "Go");
-    expect(Object.keys(JSON.parse(serializeForm(reordered)).controls[0].props).slice(0, 3)).toEqual(
-      ["text", "enabled", "visible"],
-    );
+    let reordered = setProp(setProp(doc, "c_a", "visible", false), "c_a", "text", "Go");
+    reordered = setProp(setProp(reordered, "c_a", "draggable", true), "c_a", "enabled", false);
+    expect(Object.keys(readFile(serializeForm(reordered)).controls[0].props)).toEqual([
+      "text",
+      "enabled",
+      "visible",
+      "draggable",
+    ]);
+  });
+
+  test("every control type: a default is omitted and parses back equal", () => {
+    // A form not named Form1, so a Text left out as "the name" reads back as
+    // THIS form's name, not the blank form's.
+    let doc = renameForm(blankForm(), "Main");
+    doc = { ...doc, form: { ...doc.form, text: "Main" } };
+    for (const [i, kind] of CONTROL_TYPES.entries())
+      doc = addControl(doc, kind.type, { rect: { x: 10, y: 10 + i * 20 }, id: `c_${i}` }).doc;
+    // One renamed control still titled by its old name: that Text is no
+    // longer the default, so it is written.
+    doc = renameControl(doc, "c_0", "renamed");
+    const record = readFile(serializeForm(doc));
+    expect(record.form).toEqual({ name: "Main", width: 480, height: 320 });
+    for (const [i, c] of (record.controls as Record<string, unknown>[]).entries()) {
+      const wanted =
+        i === 0 && "text" in doc.controls[0]!.props ? { text: doc.controls[0]!.props.text } : {};
+      expect([c.type, c.props]).toEqual([CONTROL_TYPES[i]!.type, wanted]);
+    }
+    expect(parseForm(serializeForm(doc))).toEqual(doc);
+  });
+
+  test("a changed prop is written; set back to its default it is gone", () => {
+    const doc = twoControls();
+    const changed = setFormProp(setProp(doc, "c_b", "fontSize", 20), "backColor", "#336699");
+    const record = readFile(serializeForm(changed));
+    expect(record.controls[1].props).toEqual({ fontSize: 20 });
+    expect(record.form.backColor).toBe("#336699");
+    const reset = setFormProp(setProp(changed, "c_b", "fontSize", 14), "backColor", null);
+    expect(serializeForm(reset)).toBe(serializeForm(doc));
+    expect(readFile(serializeForm(reset)).controls[1].props).toEqual({});
+  });
+
+  test("a form's Text left out is its name; a Text that differs is written", () => {
+    const doc = renameForm(blankForm(), "Main");
+    // blankForm's Text is "Form1": after the rename it differs from the name.
+    expect(readFile(serializeForm(doc)).form.text).toBe("Form1");
+    expect(parseForm(serializeForm(doc)).form.text).toBe("Form1");
+    const titled = setFormProp(doc, "text", "Main");
+    expect(readFile(serializeForm(titled)).form.text).toBeUndefined();
+    expect(parseForm(serializeForm(titled)).form.text).toBe("Main");
   });
 
   test("unknown control types are rejected with a readable error", () => {
-    const text = serializeForm(twoControls()).replace('"type": "label"', '"type": "gizmo"');
+    const text = serializeForm(twoControls()).replace("type: label", "type: gizmo");
     expect(() => parseForm(text)).toThrow(FormParseError);
     expect(() => parseForm(text)).toThrow(/Unknown control type "gizmo"/);
   });
@@ -148,7 +176,7 @@ describe("blankForm / parse / serialize", () => {
 
   test("missing optional fields take defaults; unknown props survive", () => {
     const doc = parseForm(
-      JSON.stringify({
+      writeYaml({
         form: { width: 300, height: 200 },
         controls: [
           {
@@ -180,7 +208,7 @@ describe("blankForm / parse / serialize", () => {
   });
 
   test("duplicate control ids are rejected; form size floors at FORM_MIN", () => {
-    const dup = JSON.stringify({
+    const dup = writeYaml({
       form: {},
       controls: [
         { id: "x", type: "button", name: "a", x: 0, y: 0, width: 50, height: 25 },
@@ -188,17 +216,17 @@ describe("blankForm / parse / serialize", () => {
       ],
     });
     expect(() => parseForm(dup)).toThrow(/Duplicate control id/);
-    const tiny = parseForm(JSON.stringify({ form: { width: 1, height: 1 } }));
+    const tiny = parseForm(writeYaml({ form: { width: 1, height: 1 } }));
     expect(tiny.form.width).toBe(FORM_MIN.width);
     expect(tiny.form.height).toBe(FORM_MIN.height);
-    const foreign = parseForm(JSON.stringify({ form: { backColor: "red" }, controls: [] }));
+    const foreign = parseForm(writeYaml({ form: { backColor: "red" }, controls: [] }));
     expect(foreign.form.backColor).toBeNull();
-    const painted = parseForm(JSON.stringify({ form: { backColor: "#112233" }, controls: [] }));
+    const painted = parseForm(writeYaml({ form: { backColor: "#112233" }, controls: [] }));
     expect(painted.form.backColor).toBe("#112233");
   });
 
   test("the window switches default on; a bad start position is Center", () => {
-    const load = (form: object) => parseForm(JSON.stringify({ form })).form;
+    const load = (form: object) => parseForm(writeYaml({ form })).form;
     expect(load({ resizable: false, maximizable: false })).toMatchObject({
       resizable: false,
       titlebar: true,
@@ -640,11 +668,11 @@ describe("containers (F8)", () => {
   test("parent round-trips and bad parents are dropped at parse", () => {
     const doc = framed();
     const text = serializeForm(doc);
-    expect(text).toContain('"parent": "c_f"');
+    expect(text).toContain("parent: c_f\n");
     expect(parseForm(text).controls[1]!.parent).toBe("c_f");
-    const bad = JSON.parse(text);
+    const bad = readFile(text);
     bad.controls[1].parent = "c_b"; // a Button is not a container
-    expect(parseForm(JSON.stringify(bad)).controls[1]!.parent).toBeUndefined();
+    expect(parseForm(writeYaml(bad)).controls[1]!.parent).toBeUndefined();
   });
 });
 
@@ -740,8 +768,8 @@ describe("shared handlers", () => {
   test("handlers round-trip through the form record; a bad one is refused", () => {
     const doc = setHandler(three(), ["b1"], "Click", "digitClick");
     expect(parseForm(serializeForm(doc))).toEqual(doc);
-    const bad = JSON.parse(serializeForm(doc));
+    const bad = readFile(serializeForm(doc));
     bad.controls[0].handlers.Click = "1x";
-    expect(() => parseForm(JSON.stringify(bad))).toThrow("method name");
+    expect(() => parseForm(writeYaml(bad))).toThrow("method name");
   });
 });

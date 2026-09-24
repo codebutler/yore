@@ -162,7 +162,9 @@ appears in the phase that makes it work, not before.
 
 One userFS record per project: `type: "wrench"`, `creator: "wrench"`, display
 name `Untitled.wrench`, body = **pure JSON** (decided 2026-09-19; code is a
-string field):
+string field). *Superseded 2026-09-24: version 7 is YAML — one document,
+code as `|` blocks, only non-default values; `js/wrench-runtime/project-yaml.ts`
+is the canonical writer. The original JSON sketch follows.*
 
 ```jsonc
 {

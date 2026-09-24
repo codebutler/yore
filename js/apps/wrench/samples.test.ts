@@ -6,7 +6,11 @@
 
 import { describe, expect, test } from "bun:test";
 import { readFileSync, readdirSync } from "node:fs";
-import { parseProject, type ProjectDoc } from "../../wrench-runtime/project-model.ts";
+import {
+  parseProject,
+  serializeProject,
+  type ProjectDoc,
+} from "../../wrench-runtime/project-model.ts";
 import { startTestRun, type TestRunOptions } from "../../wrench-runtime/test-run.ts";
 import type { FormDoc } from "../../wrench-runtime/form-model.ts";
 import { controlArg, formArg } from "../../wrench-runtime/prelude.ts";
@@ -52,6 +56,15 @@ test("every sample parses, and its prelude and code compile", async () => {
     const sample = await run(loadProject(file));
     expect(sample.vm.errors()).toEqual([]);
     sample.vm.dispose();
+  }
+});
+
+test("every sample is in canonical form: parse → write gives the same bytes", () => {
+  // Samples hold only non-default values, in the writer's key order, so a
+  // save in Wrench leaves an untouched sample byte-identical.
+  for (const file of readdirSync(DIR).filter((f) => f.endsWith(".wrench"))) {
+    const text = readFileSync(new URL(file, DIR), "utf8");
+    expect([file, serializeProject(parseProject(text))]).toEqual([file, text]);
   }
 });
 

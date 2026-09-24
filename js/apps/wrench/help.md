@@ -636,7 +636,10 @@ Form_Load() {
 ## Projects
 
 A project is its forms and its code-only **modules**, all in one `.wrench`
-file.
+file. The file is plain YAML text: each form's and module's code is an
+indented block you can read (and diff) line by line, and a property is only
+written when it differs from its default — the Properties window shows those
+values in bold.
 
 - The **Project** panel (the Project Explorer) lists them. Double-click a
   form (or press Enter) to open its designer, a module to open its code; the

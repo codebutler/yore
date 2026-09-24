@@ -65,6 +65,9 @@ test("Text retains its editor, sandboxed preview, status, and collaboration chro
     dataTip: null,
     // …and never folds: no fold gutter.
     foldRanges: null,
+    // No language service: no signature help, no symbol highlights.
+    signatureHelp: null,
+    highlights: [],
     collaboration: null,
   });
   expect(preview?.state.content.webSandbox).toBe("");

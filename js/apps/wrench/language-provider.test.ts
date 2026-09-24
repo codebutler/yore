@@ -379,3 +379,130 @@ describe("Bill Splitter: fields, closures and handler events", () => {
     expect(money.definition).toMatchObject({ kind: "source", unit: "m_1", line: 172 });
   });
 });
+
+// ── LSP slice 2 (+3): signature help, document highlight, and the types
+// that flow through loops, blocks, subscripts and constructed results. ────
+
+/** The active signature, its active parameter bracketed. */
+function signatureAt(
+  svc: WrenLanguageService,
+  p: ProjectDoc,
+  unit: string,
+  lineText: string,
+  after: string,
+): string | null {
+  const source =
+    p.forms.find((f) => f.id === unit)?.doc.code ?? p.modules.find((m) => m.id === unit)!.code;
+  const lines = source.split("\n");
+  const line = lines.findIndex((l) => l.includes(lineText)) + 1;
+  const col = lines[line - 1]!.indexOf(lineText) + lineText.indexOf(after) + after.length + 1;
+  const help = svc.signatureHelp(unit, { line, col });
+  if (!help) return null;
+  const sig = help.signatures[help.active]!;
+  const param = sig.parameters[help.activeParameter];
+  return param
+    ? `${sig.label.slice(0, param.start)}[${sig.label.slice(param.start, param.end)}]${sig.label.slice(param.end)}`
+    : sig.label;
+}
+
+describe("signature help, highlights and inferred chains over the samples", () => {
+  let bill: ProjectDoc;
+  let clock: ProjectDoc;
+  let book: ProjectDoc;
+  beforeAll(async () => {
+    bill = await sample("bill-splitter.wrench");
+    clock = await sample("analog-clock.wrench");
+    book = await sample("address-book.wrench");
+  });
+
+  test("a user method in another file: its parameters, the argument being typed", () => {
+    const svc = serviceFor(bill);
+    expect(
+      signatureAt(svc, bill, "f_1", '_bill.addItem("Wine", 3200, "shares", [1, 1, 0])', "3200, "),
+    ).toBe("Bill.addItem(name, cents, [split], parts)");
+  });
+
+  test("a bare call inside the class: the form's own method", () => {
+    const svc = serviceFor(bill);
+    expect(
+      signatureAt(svc, bill, "f_1", 'return say_("Pick someone in the list to remove.")', "say_("),
+    ).toBe("BillSplitter.say_([text])");
+  });
+
+  test("a stdlib method: Timer.every with its typed parameters and returned handle", () => {
+    const svc = serviceFor(clock);
+    expect(signatureAt(svc, clock, "f_1", "Timer.every(1000)", "Timer.every(")).toBe(
+      "Timer.every([ms: num], fn: Fn()) → TimerHandle",
+    );
+  });
+
+  test("a control's method with overloads: the arity the call has is active", () => {
+    const svc = serviceFor(clock);
+    const pos = at(clock, "f_1", "face.line(cx, cy, x, y, color)", "face.line");
+    const help = svc.signatureHelp("f_1", { line: pos.line, col: pos.col + 5 });
+    expect(help?.signatures.length).toBeGreaterThan(1);
+    expect(help?.signatures[help.active]?.label).toMatch(/color/);
+  });
+
+  test("loop variables, block parameters and constructed results are typed", () => {
+    const svc = serviceFor(bill);
+    const name = cell(svc, bill, "f_1", 'for (name in ["Ada", "Grace", "Linus"])', "name");
+    expect(name.hover?.text).toBe("(variable) name: String");
+    const i = cell(svc, bill, "f_1", "(0...people.count).map {|i| i == who", "i");
+    expect(i.hover?.text).toBe("(parameter) i: Num");
+    // fromJson ends `var bill = Bill.new() … return bill`.
+    const fromJson = svc.resolve(
+      "m_1",
+      "Bill.fromJson",
+      at(bill, "m_1", "static fromJson(text)", "fromJson"),
+    );
+    expect(fromJson?.type).toEqual({ className: "Bill" });
+  });
+
+  test("a form's controls are a List of Control: a subscript completes Control's members", () => {
+    const svc = serviceFor(book);
+    const line = at(book, "f_book", "    refresh_()", "refresh_").line;
+    const members = completionMembersAt(svc.completionScope("f_book"), ["controls", "[]"], line);
+    expect(members?.map((m) => m.name)).toEqual(expect.arrayContaining(["visible", "setFocus"]));
+    const all = completionMembersAt(svc.completionScope("f_book"), ["controls"], line);
+    expect(all?.map((m) => m.name)).toEqual(expect.arrayContaining(["count", "add"]));
+  });
+
+  test("highlight: a control's uses and its handler's prefix; a field; a local", () => {
+    const svc = serviceFor(book);
+    const names = svc.documentHighlights(
+      "f_book",
+      at(book, "f_book", "var index = names.selectedIndex", "names"),
+    );
+    const source = book.forms.find((f) => f.id === "f_book")!.doc.code.split("\n");
+    const text = names.map((h) => source[h.line - 1]!.slice(h.col - 1, h.endCol - 1));
+    expect(text.every((t) => t === "names")).toBe(true);
+    // names.items, two names.selectedIndex and names_DblClick's prefix.
+    expect(names.length).toBe(4);
+    const billSvc = serviceFor(bill);
+    const field = billSvc.documentHighlights("f_1", at(bill, "f_1", "_bill = Bill.new()", "_bill"));
+    expect(field[0]?.kind).toBe("declaration");
+    expect(field.filter((h) => h.kind === "write").length).toBeGreaterThan(1);
+    expect(field.length).toBeGreaterThan(20);
+    const count = svc.documentHighlights(
+      "f_book",
+      at(book, "f_book", "var count = Contacts.all.count", "count"),
+    );
+    expect(count.map((h) => h.kind)).toEqual(["declaration", "read", "read"]);
+  });
+
+  test("highlight is cheap on a caret move over a real sample", () => {
+    const svc = serviceFor(bill);
+    const first = at(bill, "f_1", "_bill = Bill.new()", "_bill");
+    let started = performance.now();
+    svc.documentHighlights("f_1", first);
+    const cold = performance.now() - started;
+    started = performance.now();
+    for (let line = 1; line < 200; line++) svc.documentHighlights("f_1", { line, col: 5 });
+    const warm = (performance.now() - started) / 199;
+    console.log(
+      `[perf] Bill Splitter highlight: cold ${cold.toFixed(1)} ms, per caret move ${warm.toFixed(2)} ms`,
+    );
+    if (!process.env.CI) expect(warm).toBeLessThan(5);
+  });
+});

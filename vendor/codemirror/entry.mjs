@@ -22,6 +22,10 @@ export {
   Annotation,
   EditorSelection,
   RangeSet,
+  // Signature help's popup: a CodeMirror tooltip (so it flips/shrinks inside
+  // the editor like completion), held in a state field.
+  StateField,
+  StateEffect,
 } from "@codemirror/state";
 export {
   EditorView,
@@ -41,6 +45,7 @@ export {
   WidgetType,
   Decoration,
   tooltips,
+  showTooltip,
 } from "@codemirror/view";
 export {
   history,

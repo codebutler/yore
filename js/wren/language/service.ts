@@ -32,12 +32,22 @@ import type {
   CodeEditorCompletionType,
 } from "../../../sdk/gui/toolkit.ts";
 import type { OutlineClass, OutlineMember, Token } from "../outline.ts";
-import { analyzeUnit, offsetOf, positionOf, type UnitScopes } from "./scopes.ts";
+import {
+  analyzeUnit,
+  constructedReturn,
+  offsetOf,
+  positionOf,
+  returnedExpression,
+  tokenIndexFrom,
+  type LocalName,
+  type UnitScopes,
+} from "./scopes.ts";
 import type { WrenLibrary } from "./library.ts";
 import { createSymbolIndex, type SymbolIndex } from "./symbols.ts";
 import type {
   Declaration,
   Definition,
+  DocumentHighlight,
   HoverDoc,
   LangClass,
   LangGlobal,
@@ -48,6 +58,8 @@ import type {
   ReferencesResult,
   RenamePlan,
   Resolution,
+  SignatureHelp,
+  SignatureInfo,
   SourceUnit,
   SymbolInfo,
   TypeRef,
@@ -97,6 +109,12 @@ export interface WrenLanguageService {
   renameSymbol(symbol: SymbolInfo, name: string): RenamePlan;
   /** How many times a unit was (re)indexed — the perf tests' counter. */
   readonly indexStats: { readonly reindexed: number };
+  /** The call the caret is inside, with every overload: signature help.
+   *  Null outside an argument list or when the callee is unknown. */
+  signatureHelp(unit: string, at: Position): SignatureHelp | null;
+  /** Every occurrence, in the same unit, of the symbol at a position:
+   *  document highlight. Empty when the caret is on no symbol. */
+  documentHighlights(unit: string, at: Position): readonly DocumentHighlight[];
 }
 
 export interface LanguageServiceOptions {
@@ -120,11 +138,13 @@ function analyze(source: string): UnitScopes {
 }
 
 /** `//` lines directly above a line: its documentation. */
-function leadingComment(source: string, line: number): string {
-  const lines = source.split("\n");
+function leadingComment(scopes: UnitScopes, line: number): string {
+  const { source, lineStarts } = scopes;
   const out: string[] = [];
   for (let n = line - 1; n >= 1; n--) {
-    const text = (lines[n - 1] ?? "").trim();
+    const from = lineStarts[n - 1] ?? source.length;
+    const next = lineStarts[n];
+    const text = source.slice(from, next === undefined ? undefined : next - 1).trim();
     if (!text.startsWith("//")) break;
     out.unshift(text.replace(/^\/\/+\s?/, ""));
   }
@@ -146,11 +166,15 @@ function outlineMember(unit: SourceUnit, scopes: UnitScopes, m: OutlineMember): 
     : `${m.name.replace(/=$/, "")}${m.name.endsWith("=") ? "=" : ""}(${m.params.join(", ")})`;
   const display =
     kind === "constructor" ? `construct ${head}` : m.isStatic ? `static ${head}` : head;
-  const nameTok = scopes.tokens.find(
-    (t) => t.start >= m.start && t.text === m.name.replace(/=$/, ""),
-  );
+  const base = m.name.replace(/=$/, "");
+  let nameTok: Token | undefined;
+  for (let k = tokenIndexFrom(scopes.tokens, m.start); k < scopes.tokens.length; k++)
+    if (scopes.tokens[k]!.text === base) {
+      nameTok = scopes.tokens[k];
+      break;
+    }
   const pos = positionOf(scopes, nameTok?.start ?? m.start);
-  const description = leadingComment(unit.source, m.startLine);
+  const description = leadingComment(scopes, m.startLine);
   return {
     name: m.name,
     kind,
@@ -163,7 +187,7 @@ function outlineMember(unit: SourceUnit, scopes: UnitScopes, m: OutlineMember): 
 
 function userClass(unit: SourceUnit, scopes: UnitScopes, cls: OutlineClass): LangClass {
   const pos = positionOf(scopes, cls.nameStart);
-  const description = leadingComment(unit.source, cls.startLine);
+  const description = leadingComment(scopes, cls.startLine);
   return {
     name: cls.name,
     origin: "user",
@@ -176,12 +200,171 @@ function userClass(unit: SourceUnit, scopes: UnitScopes, cls: OutlineClass): Lan
 
 const COMPARISON = new Set(["==", "!=", "<", ">", "<=", ">=", "&&", "||", "is", "?"]);
 
+/** A type as the service spells it: `List<Control>`. */
+function typeName(type: TypeRef): string {
+  return `${type.className}${type.element ? `<${typeName(type.element)}>` : ""}`;
+}
 function key(type: TypeRef): string {
-  return `${type.static ? "class" : "instance"}:${type.className}`;
+  return `${type.static ? "class" : "instance"}:${typeName(type)}`;
+}
+
+/** A core Sequence method whose block is called with the receiver's
+ *  elements, and at which block positions (`list.map {|x| … }`,
+ *  `sort {|a, b| … }`, `reduce(start) {|sum, x| … }`). */
+const ELEMENT_BLOCKS: Readonly<Record<string, readonly number[]>> = {
+  each: [0],
+  map: [0],
+  where: [0],
+  all: [0],
+  any: [0],
+  count: [0],
+  sort: [0, 1],
+  reduce: [1],
+};
+
+/** Words that open a parenthesis without calling anything. */
+const NOT_CALLS = new Set(["if", "while", "for", "return", "is", "in", "var"]);
+
+/** A chain as written, subscripts kept as `[]` steps:
+ *  `Contacts.all[0].name` → Contacts, all, [], name. Null when it is not
+ *  one. */
+export function chainParts(expression: string): string[] | null {
+  const parts: string[] = [];
+  const n = expression.length;
+  let k = 0;
+  while (k < n) {
+    const name = /^[A-Za-z_]\w*/.exec(expression.slice(k));
+    if (!name) return null;
+    parts.push(name[0]);
+    k += name[0].length;
+    while (expression[k] === "[") {
+      let depth = 0;
+      let j = k;
+      for (; j < n; j++) {
+        if (expression[j] === "[") depth++;
+        else if (expression[j] === "]" && --depth === 0) break;
+      }
+      if (j >= n) return null;
+      parts.push("[]");
+      k = j + 1;
+    }
+    if (k === n) break;
+    if (expression[k] !== ".") return null;
+    k++;
+  }
+  return parts.length ? parts : null;
+}
+
+/** The index of the bracket that opens the one closing at `close`, or -1. */
+function openerOf(tokens: readonly Token[], close: number): number {
+  const shut = tokens[close]?.text;
+  const open = shut === ")" ? "(" : shut === "]" ? "[" : shut === "}" ? "{" : null;
+  if (!open) return -1;
+  let depth = 0;
+  for (let k = close; k >= 0; k--) {
+    const x = tokens[k]!.text;
+    if (tokens[k]!.kind !== "punct") continue;
+    if (x === shut) depth++;
+    else if (x === open && --depth === 0) return k;
+  }
+  return -1;
+}
+
+/** The index of the bracket that closes the one opening at `open` (or the
+ *  end when it never closes). */
+function closerOf(tokens: readonly Token[], open: number): number {
+  const opened = tokens[open]?.text;
+  const shut = opened === "(" ? ")" : opened === "[" ? "]" : opened === "{" ? "}" : null;
+  let depth = 0;
+  for (let k = open; k < tokens.length; k++) {
+    const x = tokens[k]!.text;
+    if (tokens[k]!.kind !== "punct") continue;
+    if (x === opened) depth++;
+    else if (x === shut && --depth === 0) return k;
+  }
+  return tokens.length;
+}
+
+/** Where the value expression ending at token `idx` starts: back over
+ *  names, dots, calls, subscripts and a leading parenthesized group
+ *  (`(0...n).map`). */
+function chainStart(tokens: readonly Token[], idx: number): number {
+  let k = idx;
+  for (;;) {
+    const t = tokens[k];
+    if (!t) return k + 1;
+    if (t.text === ")" || t.text === "]") {
+      const o = openerOf(tokens, k);
+      if (o < 0) return k + 1;
+      const before = tokens[o - 1];
+      const continues =
+        before &&
+        (before.text === ")" ||
+          before.text === "]" ||
+          (before.kind === "ident" && !NOT_CALLS.has(before.text)));
+      if (continues) {
+        k = o - 1;
+        continue;
+      }
+      return o;
+    }
+    if (t.kind === "ident" || t.kind === "number" || t.kind === "string") {
+      if (tokens[k - 1]?.text === ".") {
+        k -= 2;
+        continue;
+      }
+      return k;
+    }
+    return k + 1;
+  }
+}
+
+/** The label's parameter spans: the names (and types) between its first
+ *  parenthesis and the one that closes it, split at top-level commas. */
+function parameterSpans(label: string, from: number): { start: number; end: number }[] {
+  const open = label.indexOf("(", from);
+  if (open < 0) return [];
+  const spans: { start: number; end: number }[] = [];
+  let depth = 0;
+  let start = open + 1;
+  const push = (end: number) => {
+    let a = start;
+    let b = end;
+    while (a < b && label[a] === " ") a++;
+    while (b > a && label[b - 1] === " ") b--;
+    if (b > a) spans.push({ start: a, end: b });
+  };
+  for (let k = open; k < label.length; k++) {
+    const ch = label[k];
+    if (ch === "(") depth++;
+    else if (ch === ")") {
+      if (--depth === 0) {
+        push(k);
+        break;
+      }
+    } else if (ch === "," && depth === 1) {
+      push(k);
+      start = k + 1;
+    }
+  }
+  return spans;
+}
+
+/** How many parameters a member takes (this arity). */
+function arityOf(m: LangMember): number {
+  return m.params?.length ?? parameterSpans(m.display, 0).length;
 }
 
 export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLanguageService {
   const { provider } = opts;
+  // Every type a completion row has named, by key: a `List<Control>` row is
+  // built from its TypeRef when a scope first needs it.
+  const knownTypes = new Map<string, TypeRef>();
+  const typeKey = (type: TypeRef): string => {
+    const k = key(type);
+    if (!knownTypes.has(k)) knownTypes.set(k, type);
+    return k;
+  };
 
   // ── Classes ──────────────────────────────────────────────────────────────
   // A query (one hover, definition or completion scope) reads the program's
@@ -346,35 +529,70 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     const t = ctx.scopes.tokens;
     const first = t[from];
     if (!first || from >= to) return undefined;
-    const literal = (() => {
-      if (first.kind === "string") return "String";
-      if (first.kind === "number") return "Num";
-      if (first.text === "[") return "List";
-      if (first.text === "{") return "Map";
-      if (first.text === "true" || first.text === "false") return "Bool";
-      return null;
-    })();
-    const skip = (k: number, open: string, close: string) => {
+    const skip = (k: number) => Math.min(closerOf(t, k) + 1, to);
+    /** The end of a list item or map entry starting at `k`. */
+    const itemEnd = (k: number, close: number) => {
       let depth = 0;
-      for (; k < to; k++) {
-        if (t[k]!.text === open) depth++;
-        else if (t[k]!.text === close && --depth === 0) return k + 1;
+      for (; k < close; k++) {
+        const x = t[k]!.text;
+        if (x === "(" || x === "[" || x === "{") depth++;
+        else if (x === ")" || x === "]" || x === "}") depth--;
+        else if (x === "," && depth === 0) break;
       }
-      return to;
+      return k;
     };
+    let base: TypeRef | undefined;
     let k = from;
     const parts: string[] = [];
-    if (literal) {
-      if (first.kind === "string" || first.kind === "number" || literal === "Bool") k = from + 1;
-      else k = first.text === "[" ? skip(from, "[", "]") : skip(from, "{", "}");
+    if (first.kind === "number" && (t[from + 1]?.text === ".." || t[from + 1]?.text === "...")) {
+      // `0...n`: a Range of numbers (nothing chains off it unparenthesized).
+      return { className: "Range", element: { className: "Num" } };
+    } else if (first.kind === "string") {
+      base = { className: "String" };
+      k = from + 1;
+    } else if (first.kind === "number") {
+      base = { className: "Num" };
+      k = from + 1;
+    } else if (first.text === "true" || first.text === "false") {
+      base = { className: "Bool" };
+      k = from + 1;
+    } else if (first.text === "[") {
+      k = skip(from);
+      const element = inferTokens(ctx, from + 1, itemEnd(from + 1, k - 1));
+      base = { className: "List", ...(element ? { element } : {}) };
+    } else if (first.text === "{") {
+      k = skip(from);
+      // A map's value: what follows the first entry's `:`.
+      let colon = -1;
+      for (let j = from + 1, depth = 0; j < k - 1; j++) {
+        const x = t[j]!.text;
+        if (x === "(" || x === "[" || x === "{") depth++;
+        else if (x === ")" || x === "]" || x === "}") depth--;
+        else if (x === ":" && depth === 0) {
+          colon = j;
+          break;
+        }
+      }
+      const element =
+        colon < 0 ? undefined : inferTokens(ctx, colon + 1, itemEnd(colon + 1, k - 1));
+      base = { className: "Map", ...(element ? { element } : {}) };
+    } else if (first.text === "(") {
+      k = skip(from);
+      base = inferTokens(ctx, from + 1, k - 1);
+      if (!base) return undefined;
     } else {
       if (first.kind !== "ident") return undefined;
       parts.push(first.text);
       k = from + 1;
     }
     for (;;) {
-      if (t[k]?.text === "(" && k < to) k = skip(k, "(", ")");
-      if (t[k]?.text === "{" && k < to) k = skip(k, "{", "}");
+      if (t[k]?.text === "(" && k < to) k = skip(k);
+      if (t[k]?.text === "{" && k < to) k = skip(k);
+      if (t[k]?.text === "[" && k < to) {
+        k = skip(k);
+        parts.push("[]");
+        continue;
+      }
       if (t[k]?.text === "." && t[k + 1]?.kind === "ident" && k + 1 < to) {
         parts.push(t[k + 1]!.text);
         k += 2;
@@ -382,13 +600,13 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       }
       break;
     }
-    // A comparison or a subscript makes it something else.
-    if (k < to && (COMPARISON.has(t[k]!.text) || t[k]!.text === "[")) return undefined;
-    if (literal) return walkType({ className: literal }, parts, ctx.inferring);
+    // A comparison makes it something else.
+    if (k < to && COMPARISON.has(t[k]!.text)) return undefined;
+    if (base) return walkType(base, parts, ctx.inferring);
     const at = contextAt(ctx.unit, first.start, ctx.inferring);
     return resolveChain(at, parts)?.type;
   }
-  /** The class after `.a.b` from a value of class `type`. */
+  /** The class after `.a.b` (or `[]`) from a value of class `type`. */
   function walkType(
     type: TypeRef,
     names: readonly string[],
@@ -397,21 +615,38 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     let r: TypeRef | undefined = type;
     for (const name of names) {
       if (!r) return undefined;
-      const found = memberOf(r, name);
-      r = found ? asMember(found, r, inferring).type : undefined;
+      r = step(r, name, inferring)?.type;
     }
     return r;
   }
-  function inferInit(
+  /** One step of a chain from a value of class `via`: a member, or a
+   *  subscript (`[]`) into a List's or Map's elements. */
+  function step(via: TypeRef, name: string, inferring: Set<string>): Resolution | null {
+    if (name === "[]") {
+      const found = memberOf(via, "[]");
+      if (!via.element || via.static) return null;
+      return {
+        kind: "member",
+        name,
+        type: via.element,
+        ...(found ? { owner: found.owner, member: found.member } : {}),
+        ...(found?.member.definition ? { definition: found.member.definition } : {}),
+      };
+    }
+    const found = memberOf(via, name);
+    return found ? asMember(found, via, inferring) : null;
+  }
+  /** Infer once per query: `compute` runs under the cycle guard for `id`. */
+  function inferOnce(
     ctx: Context,
     id: string,
-    init?: readonly [number, number],
+    compute: () => TypeRef | undefined,
   ): TypeRef | undefined {
-    if (!init || ctx.inferring.has(id)) return undefined;
+    if (ctx.inferring.has(id)) return undefined;
     if (memo?.inferred.has(id)) return memo.inferred.get(id);
     ctx.inferring.add(id);
     try {
-      const type = inferTokens(ctx, init[0], init[1]);
+      const type = compute();
       // Only an answer reached without a cycle guard cutting it short is
       // the answer.
       if (memo && ctx.inferring.size === 1) memo.inferred.set(id, type);
@@ -420,16 +655,150 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       ctx.inferring.delete(id);
     }
   }
-  /** A user getter returns the class of what it returns: its body's lone
-   *  expression, or its last top-level `return`. Methods are not guessed. */
+  function inferInit(
+    ctx: Context,
+    id: string,
+    init?: readonly [number, number],
+  ): TypeRef | undefined {
+    if (!init) return undefined;
+    return inferOnce(ctx, id, () => inferTokens(ctx, init[0], init[1]));
+  }
+  /** A List made empty (`_all = []`) takes its element from what code adds
+   *  to it: the first `name.add(x)` in `[from, to)` whose `x` has a class. */
+  function listFromAdds(
+    ctx: Context,
+    type: TypeRef | undefined,
+    name: string,
+    from: number,
+    to: number,
+  ): TypeRef | undefined {
+    if (type?.className !== "List" || type.element || type.static) return type;
+    const t = ctx.scopes.tokens;
+    for (let k = 0; k < t.length; k++) {
+      const x = t[k]!;
+      if (x.start < from) continue;
+      if (x.start >= to) break;
+      if (x.text !== name || t[k - 1]?.text === ".") continue;
+      if (t[k + 1]?.text !== "." || t[k + 2]?.text !== "add" || t[k + 3]?.text !== "(") continue;
+      const close = closerOf(t, k + 3);
+      const element = inferTokens(contextAt(ctx.unit, x.start, ctx.inferring), k + 4, close);
+      if (element) return { ...type, element };
+    }
+    return type;
+  }
+  /** A local's class: a loop variable's is its sequence's element, a block
+   *  parameter's what the callee passes it, a handler parameter's what the
+   *  runtime passes it; else its declaration's value's. */
+  function localType(ctx: Context, l: LocalName): TypeRef | undefined {
+    const id = `${ctx.unit.id}:${l.at.start}`;
+    if (l.kind === "param")
+      return l.block
+        ? inferOnce(ctx, id, () => blockParamType(ctx, l))
+        : handlerParamType(ctx, l.name);
+    if (l.iterates) {
+      const [a, b] = l.iterates;
+      return inferOnce(ctx, id, () => inferTokens(ctx, a, b)?.element);
+    }
+    return inferOnce(ctx, id, () =>
+      listFromAdds(
+        ctx,
+        l.init ? inferTokens(ctx, l.init[0], l.init[1]) : undefined,
+        l.name,
+        l.from,
+        l.to,
+      ),
+    );
+  }
+  /** A field's class: its first assignment's, or its adds'. */
+  function fieldType(
+    ctx: Context,
+    cls: OutlineClass,
+    f: { readonly name: string; readonly at: Token; readonly init?: readonly [number, number] },
+  ): TypeRef | undefined {
+    return inferOnce(ctx, `${ctx.unit.id}:${f.at.start}`, () =>
+      listFromAdds(
+        ctx,
+        f.init ? inferTokens(ctx, f.init[0], f.init[1]) : undefined,
+        f.name,
+        cls.open,
+        cls.close ?? cls.end,
+      ),
+    );
+  }
+  /** A block parameter's class: what the member the block is handed to
+   *  calls it with — a descriptor's `fn({ e: Event })`, or a core Sequence
+   *  method's element (`list.map {|x| … }`). */
+  function blockParamType(ctx: Context, l: LocalName): TypeRef | undefined {
+    if (!l.block) return undefined;
+    const t = ctx.scopes.tokens;
+    let end = l.block.open - 1;
+    let args = 0;
+    if (t[end]?.text === ")") {
+      const open = openerOf(t, end);
+      if (open < 0) return undefined;
+      if (open + 1 < end) {
+        args = 1;
+        for (let k = open + 1, depth = 0; k < end; k++) {
+          const x = t[k]!.text;
+          if (x === "(" || x === "[" || x === "{") depth++;
+          else if (x === ")" || x === "]" || x === "}") depth--;
+          else if (x === "," && depth === 0) args++;
+        }
+      }
+      end = open - 1;
+    }
+    const name = t[end];
+    if (name?.kind !== "ident") return undefined;
+    let via: TypeRef | undefined;
+    if (t[end - 1]?.text === ".") {
+      const start = chainStart(t, end - 2);
+      via = inferTokens(contextAt(ctx.unit, t[start]!.start, ctx.inferring), start, end - 1);
+    } else via = receiverType(contextAt(ctx.unit, name.start, ctx.inferring)) ?? undefined;
+    if (!via) return undefined;
+    const members = overloadsOf(via, name.text);
+    const takes =
+      members.find((m) => arityOf(m.member) === args + 1) ??
+      members.find((m) => m.member.params?.some((p) => p.blockParams));
+    const block = takes?.member.params?.[args] ?? takes?.member.params?.at(-1);
+    const passed = block?.blockParams?.[l.block.index];
+    if (passed) return passed;
+    const element = ELEMENT_BLOCKS[name.text];
+    if (
+      element?.includes(l.block.index) &&
+      via.element &&
+      lineage(via.className).some((c) => c.name === "Sequence")
+    )
+      return via.element;
+    return undefined;
+  }
+  /** Every arity of a member, nearest class first. */
+  function overloadsOf(type: TypeRef, name: string): { owner: LangClass; member: LangMember }[] {
+    const out: { owner: LangClass; member: LangMember }[] = [];
+    const arities = new Set<number>();
+    for (const cls of lineage(type.className))
+      for (const m of ownMembers(cls)) {
+        if (m.name !== name) continue;
+        const onClass = m.isStatic || m.kind === "constructor";
+        if (onClass !== Boolean(type.static)) continue;
+        if (m.kind !== "method" && m.kind !== "constructor") continue;
+        const arity = arityOf(m);
+        if (arities.has(arity)) continue;
+        arities.add(arity);
+        out.push({ owner: cls, member: m });
+      }
+    return out;
+  }
+  /** What a user member gives back: a getter's returned expression's class,
+   *  or a method's when it plainly constructs one (`return Book.new(…)`).
+   *  Other methods are not guessed — their results depend on arguments. */
   function inferMember(
     owner: LangClass,
     member: LangMember,
     inferring: Set<string>,
   ): TypeRef | undefined {
     if (member.returns) return member.returns;
-    if (owner.origin !== "user" || member.kind !== "getter" || member.definition?.kind !== "source")
-      return undefined;
+    if (owner.origin !== "user" || member.definition?.kind !== "source") return undefined;
+    if (member.kind !== "getter" && member.kind !== "method") return undefined;
     const unit = unitNamed(member.definition.unit);
     if (!unit) return undefined;
     const scopes = analyze(unit.source);
@@ -437,31 +806,15 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     const m = scopes.outline.classes
       .flatMap((c) => c.members)
       .find((x) => offset >= x.start && offset <= x.end);
-    if (!m || m.bodyStart === null) return undefined;
-    const tokens = scopes.tokens;
-    const first = tokens.findIndex((x) => x.start >= m.bodyStart!);
-    let end = tokens.findIndex((x) => x.start >= (m.bodyEnd ?? m.end));
-    if (first < 0) return undefined;
-    if (end < 0) end = tokens.length;
-    // The last `return` directly in the body, else the body when it holds
-    // no statement keyword (`people { _people }`).
-    let depth = 0;
-    let from = -1;
-    for (let k = first; k < end; k++) {
-      const x = tokens[k]!.text;
-      if (x === "{") depth++;
-      else if (x === "}") depth--;
-      else if (x === "return" && depth === 0) from = k + 1;
+    if (!m) return undefined;
+    if (member.kind === "method") {
+      const made = constructedReturn(scopes, m);
+      return made && classNamed(made) ? { className: made } : undefined;
     }
-    if (from < 0) {
-      const keyword = tokens
-        .slice(first, end)
-        .some((x) => /^(if|for|while|var|return)$/.test(x.text));
-      if (keyword) return undefined;
-      from = first;
-    }
-    const ctx = contextAt(unit, tokens[from]?.start ?? m.bodyStart, inferring);
-    return inferInit(ctx, `${unit.id}:${m.start}`, [from, end]);
+    const range = returnedExpression(scopes, m);
+    if (!range) return undefined;
+    const ctx = contextAt(unit, scopes.tokens[range[0]]?.start ?? m.start, inferring);
+    return inferInit(ctx, `${unit.id}:${m.start}`, range);
   }
 
   // ── Resolution ───────────────────────────────────────────────────────────
@@ -536,10 +889,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       .filter((l) => l.kind === "module" || l.at.start <= ctx.offset)
       .sort((a, b) => b.from - a.from)[0];
     if (local) {
-      const type =
-        local.kind === "param"
-          ? handlerParamType(ctx, local.name)
-          : inferInit(ctx, `${ctx.unit.id}:${local.at.start}`, local.init);
+      const type = localType(ctx, local);
       return {
         kind: local.kind === "param" ? "param" : "local",
         name,
@@ -550,7 +900,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     if (name.startsWith("_") && ctx.cls) {
       const field = ctx.scopes.fields.get(ctx.cls.name)?.find((f) => f.name === name);
       if (field) {
-        const type = inferInit(ctx, `${ctx.unit.id}:${field.at.start}`, field.init);
+        const type = fieldType(ctx, ctx.cls, field);
         return {
           kind: "field",
           name,
@@ -597,17 +947,15 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     let r = resolveHead(ctx, head);
     for (const name of rest) {
       if (!r?.type) return null;
-      const via: TypeRef = r.type;
-      const found = memberOf(via, name);
-      r = found ? asMember(found, via, ctx.inferring) : null;
+      r = step(r.type, name, ctx.inferring);
     }
     return r;
   }
 
   function resolve(unitId: string, expression: string, at: Position): Resolution | null {
     const unit = unitNamed(unitId);
-    const parts = expression.split(".").filter(Boolean);
-    if (!unit || parts.length === 0) return null;
+    const parts = chainParts(expression);
+    if (!unit || !parts) return null;
     const scopes = analyze(unit.source);
     const ctx = contextAt(unit, offsetOf(scopes, at.line, at.col));
     const r = resolveChain(ctx, parts);
@@ -624,7 +972,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
 
   // ── Hover ────────────────────────────────────────────────────────────────
   function typeLabel(type: TypeRef | undefined): string {
-    return type ? (type.static ? `class ${type.className}` : type.className) : "";
+    return type ? (type.static ? `class ${type.className}` : typeName(type)) : "";
   }
   function lineOfDef(def: Definition | undefined): string {
     return def?.kind === "source" ? `line ${def.line}` : "";
@@ -722,7 +1070,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       ...(m.description || owner.name
         ? { info: [m.description, `${owner.name}`].filter(Boolean).join("\n\n") }
         : {}),
-      ...(type ? { type: key(type) } : {}),
+      ...(type ? { type: typeKey(type) } : {}),
     };
   }
   function typeRows(type: TypeRef): CodeEditorCompletionType {
@@ -737,7 +1085,11 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
           /^[A-Za-z_]/.test(member.name),
       )
       .map(({ owner, member }) => completionMember(owner, member, type));
-    return { name: key(type), members: rows };
+    return {
+      name: typeKey(type),
+      members: rows,
+      ...(type.element && !type.static ? { element: typeKey(type.element) } : {}),
+    };
   }
   /** Completion rows per class, kept while the classes they come from are
    *  the same objects (and, for rows through the program's own classes, the
@@ -773,7 +1125,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     const types = new Map<string, CodeEditorCompletionType>();
     for (const name of all.keys())
       for (const type of [{ className: name }, { className: name, static: true }])
-        types.set(key(type), cachedRows(type));
+        types.set(typeKey(type), cachedRows(type));
 
     const symbols: CodeEditorCompletionSymbol[] = [];
     for (const cls of all.values()) {
@@ -784,7 +1136,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
         detail: cls.library ?? (cls.origin === "user" ? "class" : cls.name),
         ...(cls.description ? { info: cls.description } : {}),
         members: [],
-        type: key({ className: cls.name, static: true }),
+        type: typeKey({ className: cls.name, static: true }),
       });
     }
     for (const g of provider.globals?.(unitId) ?? []) {
@@ -794,7 +1146,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
         ...(g.detail ? { detail: g.detail } : g.type ? { detail: typeLabel(g.type) } : {}),
         ...(g.description ? { info: g.description } : {}),
         members: [],
-        ...(g.type ? { type: key(g.type) } : {}),
+        ...(g.type ? { type: typeKey(g.type) } : {}),
       });
     }
     for (const h of provider.handlers?.(unitId) ?? [])
@@ -815,7 +1167,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
           kind: "object",
           detail: receiver,
           members: [],
-          type: key({ className: receiver }),
+          type: typeKey({ className: receiver }),
         });
       for (const cls of scopes.outline.classes) {
         const lines = { from: cls.startLine, to: cls.endLine };
@@ -825,13 +1177,13 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
           kind: "object",
           detail: cls.name,
           members: [],
-          type: key(self),
+          type: typeKey(self),
           lines,
         });
         // Wren's implicit this: the class's own methods by bare name.
         for (const m of [
-          ...(types.get(key(self))?.members ?? []),
-          ...(types.get(key({ ...self, static: true }))?.members ?? []),
+          ...(types.get(typeKey(self))?.members ?? []),
+          ...(types.get(typeKey({ ...self, static: true }))?.members ?? []),
         ])
           if (/^[a-z_]/.test(m.name) && m.name !== "new")
             symbols.push({
@@ -851,28 +1203,25 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
               kind: "object",
               detail: `class ${cls.name}`,
               members: [],
-              type: key({ ...self, static: true }),
+              type: typeKey({ ...self, static: true }),
               lines: { from: m.startLine, to: m.endLine },
             });
         for (const f of scopes.fields.get(cls.name) ?? []) {
           const ctx = contextAt(unit, f.at.start);
-          const type = inferInit(ctx, `${unit.id}:${f.at.start}`, f.init);
+          const type = fieldType(ctx, cls, f);
           symbols.push({
             name: f.name,
             kind: "object",
             detail: type ? `${f.name}: ${typeLabel(type)}` : f.name,
             members: [],
-            ...(type ? { type: key(type) } : {}),
+            ...(type ? { type: typeKey(type) } : {}),
             lines,
           });
         }
       }
       for (const l of scopes.locals) {
         const ctx = contextAt(unit, l.kind === "param" ? l.from : l.at.start);
-        const type =
-          l.kind === "param"
-            ? handlerParamType(ctx, l.name)
-            : inferInit(ctx, `${unit.id}:${l.at.start}`, l.init);
+        const type = localType(ctx, l);
         symbols.push({
           name: l.name,
           kind: "object",
@@ -882,12 +1231,150 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
               ? "parameter"
               : "variable",
           members: [],
-          ...(type ? { type: key(type) } : {}),
+          ...(type ? { type: typeKey(type) } : {}),
           lines: { from: lineOf(l.kind === "module" ? 0 : l.at.start), to: lineOf(l.to) },
         });
       }
     }
+    // Rows for every type a row or symbol leads to that no class name gave:
+    // `List<Control>` after `controls`, `Control` after its `[]`.
+    const pending: string[] = [];
+    const need = (k: string | undefined) => {
+      if (k && !types.has(k)) pending.push(k);
+    };
+    for (const sym of symbols) need(sym.type);
+    for (const rows of types.values()) {
+      need(rows.element);
+      for (const m of rows.members) need(m.type);
+    }
+    while (pending.length) {
+      const k = pending.pop()!;
+      const type = knownTypes.get(k);
+      if (types.has(k) || !type) continue;
+      const rows = cachedRows(type);
+      types.set(k, rows);
+      need(rows.element);
+      for (const m of rows.members) need(m.type);
+    }
     return { symbols, types: [...types.values()] };
+  }
+
+  // ── Signature help ───────────────────────────────────────────────────────
+  /** The way to call one member, as the popup shows it. */
+  function signatureOf(owner: LangClass, m: LangMember, via: TypeRef): SignatureInfo {
+    const prefix = `${m.kind === "constructor" ? via.className : owner.name}.`;
+    // A core primitive's display has no parameter names (`insert(_,_)`);
+    // its authored page's heading does, and the library keeps them.
+    const named =
+      m.params?.length && /\(_/.test(m.display)
+        ? `${m.name}(${m.params.map((p) => p.name).join(", ")})`
+        : null;
+    const head = (m.typed ?? named ?? m.display).replace(/^(static|construct) /, "");
+    const returned = m.typed
+      ? undefined
+      : m.kind === "constructor"
+        ? { className: via.className }
+        : inferMember(owner, m, new Set());
+    const label = `${prefix}${head}${returned ? ` → ${typeLabel(returned)}` : ""}`;
+    return {
+      label,
+      parameters: parameterSpans(label, prefix.length),
+      ...(m.description ? { documentation: m.description } : {}),
+    };
+  }
+  function signatureHelp(unitId: string, at: Position): SignatureHelp | null {
+    const unit = unitNamed(unitId);
+    if (!unit) return null;
+    const scopes = analyze(unit.source);
+    const tokens = scopes.tokens;
+    const offset = offsetOf(scopes, at.line, at.col);
+    const here = contextAt(unit, offset);
+    // Never look past the member (or class, or file) the caret is in.
+    const floor = here.member?.bodyStart ?? (here.cls ? here.cls.open + 1 : 0);
+    // The last token that starts before the caret; a string or comment the
+    // caret is inside is no place for help.
+    let k = -1;
+    for (let lo = 0, hi = tokens.length - 1; lo <= hi; ) {
+      const mid = (lo + hi) >> 1;
+      if (tokens[mid]!.start < offset) {
+        k = mid;
+        lo = mid + 1;
+      } else hi = mid - 1;
+    }
+    if (k >= 0 && tokens[k]!.kind === "string" && tokens[k]!.end > offset) return null;
+    // Back to the unmatched `(` the caret is inside, counting the commas
+    // that separate the arguments before it.
+    let depth = 0;
+    let commas = 0;
+    for (; k >= 0 && tokens[k]!.start >= floor; k--) {
+      const tok = tokens[k]!;
+      if (tok.kind !== "punct") continue;
+      const x = tok.text;
+      if (x === ")" || x === "]" || x === "}") depth++;
+      else if (x === "(" || x === "[" || x === "{") {
+        if (depth > 0) {
+          depth--;
+          continue;
+        }
+        if (x === "(") break;
+        // In a block's body the caret is among statements, not arguments.
+        if (x === "{") return null;
+        // In a list written as an argument: the commas so far were its own.
+        commas = 0;
+      } else if (x === "," && depth === 0) commas++;
+    }
+    if (k < 0 || tokens[k]!.text !== "(" || tokens[k]!.start < floor) return null;
+    const open = k;
+    const name = tokens[open - 1];
+    if (name?.kind !== "ident" || NOT_CALLS.has(name.text) || name.text === "super") return null;
+    // How many arguments the call has so far — those after the caret count
+    // too, and a block after the parenthesis is the last one.
+    const close = closerOf(tokens, open);
+    let written = 0;
+    if (close > open + 1) {
+      written = 1;
+      for (let j = open + 1, d = 0; j < close; j++) {
+        const x = tokens[j]!.text;
+        if (x === "(" || x === "[" || x === "{") d++;
+        else if (x === ")" || x === "]" || x === "}") d--;
+        else if (x === "," && d === 0) written++;
+      }
+    }
+    if (tokens[close + 1]?.text === "{" && close < tokens.length) written++;
+    const argument = commas;
+    // What is being called.
+    let via: TypeRef | null | undefined;
+    let found: { owner: LangClass; member: LangMember }[] = [];
+    const ctx = contextAt(unit, name.start);
+    if (tokens[open - 2]?.text === ".") {
+      const start = chainStart(tokens, open - 3);
+      via = inferTokens(contextAt(unit, tokens[start]!.start), start, open - 2);
+      if (via) found = overloadsOf(via, name.text);
+    } else {
+      const r = resolveHead(ctx, name.text);
+      if (r?.kind === "member" && r.owner && r.member) {
+        const self = receiverType(ctx);
+        const onClass = r.member.isStatic || r.member.kind === "constructor";
+        via = self ? { className: self.className, ...(onClass ? { static: true } : {}) } : null;
+        if (via) found = overloadsOf(via, name.text);
+      }
+    }
+    if (!via || found.length === 0) return null;
+    found.sort((a, b) => arityOf(a.member) - arityOf(b.member));
+    // An empty call matches the overload with no parameters.
+    const need = written === 0 ? 0 : Math.max(written, argument + 1);
+    let active = found.findIndex((f) => arityOf(f.member) >= need);
+    if (active < 0) active = found.length - 1;
+    const arity = arityOf(found[active]!.member);
+    const pos = positionOf(scopes, tokens[open]!.start);
+    const target: TypeRef = via;
+    return {
+      line: pos.line,
+      col: pos.col,
+      signatures: found.map((f) => signatureOf(f.owner, f.member, target)),
+      active,
+      activeParameter: argument < arity ? argument : -1,
+    };
   }
 
   // ── Declarations ─────────────────────────────────────────────────────────
@@ -983,6 +1470,24 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     receiver: (unit) => provider.receiver?.(unit) ?? null,
   });
 
+  /** In a generated declaration (`decl:Timer`): the class or member whose
+   *  declaration line the position is on — Find All References and Rename
+   *  from a declaration tab ask about what it declares. */
+  function declaredSymbolAt(unit: string, at: Position): SymbolInfo | null {
+    const className = declarationClass(unit);
+    const decl = className ? declaration(className) : null;
+    const cls = className ? classNamed(className) : null;
+    if (!decl || !cls) return null;
+    const lines = decl.source.split("\n");
+    if ((lines[at.line - 1] ?? "").startsWith("class ")) return index.symbolFor(asClass(cls));
+    const member = cls.members.find(
+      (m) => decl.lineOf(m.name, m.isStatic || m.kind === "constructor") === at.line,
+    );
+    return member
+      ? index.symbolFor({ kind: "member", name: member.name, owner: cls, member })
+      : null;
+  }
+
   return {
     resolve: (unit, expression, at) => inQuery(() => resolve(unit, expression, at)),
     hover(unit, expression, at) {
@@ -1011,10 +1516,17 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     },
     declaration: (className) => inQuery(() => declaration(className)),
     classNamed: (name) => inQuery(() => classNamed(name)),
-    symbolAt: (unit, at) => index.symbolAt(unit, at),
+    symbolAt: (unit, at) =>
+      declarationClass(unit) !== null
+        ? inQuery(() => declaredSymbolAt(unit, at))
+        : index.symbolAt(unit, at),
     references(unit, at) {
       const started = performance.now();
-      const result = index.references(unit, at);
+      let result: ReferencesResult | null;
+      if (declarationClass(unit) !== null) {
+        const symbol = inQuery(() => declaredSymbolAt(unit, at));
+        result = symbol ? index.referencesOf(symbol) : null;
+      } else result = index.references(unit, at);
       langDebug("references", {
         unit,
         at,
@@ -1024,12 +1536,45 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       });
       return result;
     },
-    prepareRename: (unit, at) => index.prepareRename(unit, at),
+    prepareRename(unit, at) {
+      if (declarationClass(unit) === null) return index.prepareRename(unit, at);
+      const symbol = inQuery(() => declaredSymbolAt(unit, at));
+      if (!symbol) return { error: "Put the caret on a member's line to rename it." };
+      return symbol.fixed ? { error: symbol.fixed } : { symbol };
+    },
+    signatureHelp(unit, at) {
+      const help = inQuery(() => signatureHelp(unit, at));
+      langDebug("signatureHelp", {
+        unit,
+        at,
+        signatures: help?.signatures.map((x) => x.label) ?? null,
+        active: help?.active ?? null,
+        parameter: help?.activeParameter ?? null,
+      });
+      return help;
+    },
+    documentHighlights(unit, at) {
+      const started = performance.now();
+      const marks = index.highlights(unit, at);
+      langDebug("documentHighlights", {
+        unit,
+        at,
+        count: marks.length,
+        ms: Math.round((performance.now() - started) * 10) / 10,
+      });
+      return marks;
+    },
     referencesOf: (symbol) => index.referencesOf(symbol),
     renameSymbol: (symbol, name) => index.renameSymbol(symbol, name),
     indexStats: index.stats,
     rename(unit, at, name) {
-      const plan = index.rename(unit, at, name);
+      const declared =
+        declarationClass(unit) !== null ? inQuery(() => declaredSymbolAt(unit, at)) : null;
+      const plan = declared
+        ? index.renameSymbol(declared, name)
+        : declarationClass(unit) !== null
+          ? ({ ok: false, error: "Put the caret on a member's line to rename it." } as const)
+          : index.rename(unit, at, name);
       langDebug("rename", {
         unit,
         at,

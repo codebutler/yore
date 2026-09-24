@@ -831,7 +831,18 @@ platform at boot. The document menu's Undo/Redo rows use them.
   the caret there and scrolls it into view (jump-to-handler, jump-to-error;
   queued until the editor has mounted). Completion symbols and members may
   carry `info` (documentation shown beside the list for the highlighted row;
-  Wrench's object model supplies it). **Bookmarks** are editor-owned line
+  Wrench's object model supplies it); a completion TYPE may name an
+  `element` type, so `list[0].` completes the element's members.
+  `.signatureHelp({ line, col, signatures: [{ label, parameters: [{ start,
+  end }], documentation? }], active, activeParameter } | null)` is signature
+  help as a closed value: the app decides when it shows and what it says,
+  the renderer draws every overload with the active parameter marked, in a
+  CodeMirror tooltip hung at the call's `(` (so, like completion, it flips
+  or shrinks inside the editor rather than being clipped by the pane).
+  `.highlights([{ line, col, endCol, kind: "declaration" | "write" |
+  "read" }])` marks document-highlight occurrences; the marks follow edits
+  until the next list, and an empty list (the default) draws nothing. Wren
+  editors get both from `wireCodeLanguage`. **Bookmarks** are editor-owned line
   marks: `toggleBookmark()` (the caret's line), `nextBookmark()` /
   `previousBookmark()` (wrapping), `clearBookmarks()`, `bookmarkCount()`.
   They follow the text through edits; replacing the whole document clears

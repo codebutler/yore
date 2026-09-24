@@ -22,6 +22,8 @@ import {
   ancestorPathIds,
   tryParseJson,
   registryValuePreview,
+  registryValueLanguage,
+  jsonFoldRanges,
   busEventMatchesFilter,
   netEventMatchesFilter,
   netBreakdownRows,
@@ -244,4 +246,20 @@ describe("PerfBucketTracker", () => {
     t.commitBucket(0);
     expect(t.peak()).toBe(40);
   });
+});
+
+test("registry values that parse as JSON edit as JSON", () => {
+  expect(registryValueLanguage('{"a":1}')).toBe("json");
+  expect(registryValueLanguage("[1,2]")).toBe("json");
+  expect(registryValueLanguage("plain words")).toBe(null);
+});
+
+test("JSON folds every multi-line object and array, ignoring braces in strings", () => {
+  const text = JSON.stringify({ a: [1, 2], b: { c: "{not a fold}" }, d: 1 }, null, 2);
+  expect(jsonFoldRanges(text)).toEqual([
+    { from: 1, to: 10 },
+    { from: 2, to: 5 },
+    { from: 6, to: 8 },
+  ]);
+  expect(jsonFoldRanges('{"a": 1}')).toEqual([]);
 });

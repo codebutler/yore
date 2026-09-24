@@ -74,7 +74,7 @@ function setup() {
     onRun: (mode) => calls.push(mode ? `run:${mode}` : "run"),
     onEnd: () => calls.push("end"),
     onRestart: () => calls.push("restart"),
-    libraryScope: signal([]),
+    library: signal(null),
     onHelpClass: (className) => calls.push(`help:${className}`),
     onImmediate: (line) => calls.push(`immediate:${line}`),
     onWatchesChanged: () => calls.push("watches"),

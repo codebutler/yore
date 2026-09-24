@@ -29,6 +29,8 @@ test("languageForPath mirrors the preview kind", () => {
   expect(languageForPath("a.md")).toBe("markdown");
   expect(languageForPath("a.html")).toBe("html");
   expect(languageForPath("a.txt")).toBe(null);
+  expect(languageForPath("prefs.JSON")).toBe("json");
+  expect(languageForPath("hello.wren")).toBe("wren");
 });
 
 test("statusCounts counts words + chars, keeps the caret", () => {

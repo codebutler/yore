@@ -8,6 +8,7 @@
 // new defaults are written. Within a stable version, user changes
 // survive (a deliberately emptied desktop stays empty).
 
+import type { LauncherRecord } from "./taskbar/quick-launch.ts";
 import {
   list,
   stat,
@@ -200,7 +201,7 @@ async function seedQuickLaunch() {
   if (stored === QUICKLAUNCH_SEED_VERSION) return;
   await wipeFolder("/Home/Library/Launcher");
   for (const p of QUICKLAUNCH_PINS) {
-    await mkAlias("/Home/Library/Launcher/" + p.name, p.target, {
+    await mkAlias<LauncherRecord>("/Home/Library/Launcher/" + p.name, p.target, {
       ordinal: p.ordinal,
       icon: p.icon,
     });

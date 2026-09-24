@@ -185,6 +185,31 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
     return d ? rel(d.getSourceFile()) : null;
   }
 
+  const BYTE_TYPES = new Set([
+    "Uint8Array",
+    "ArrayBuffer",
+    "Blob",
+    "ArrayBufferView",
+    "BufferSource",
+    "DataView",
+    "SharedArrayBuffer",
+  ]);
+  function isBytes(type: ts.Type): boolean {
+    const name = type.aliasSymbol?.name ?? type.getSymbol()?.name ?? "";
+    return BYTE_TYPES.has(name);
+  }
+
+  /** js/json-value.ts's JsonValue, when the program includes it. */
+  let jsonType: ts.Type | null | undefined;
+  function jsonValueType(): ts.Type | null {
+    if (jsonType !== undefined) return jsonType;
+    const sf = program.getSourceFile(join(root, "js/json-value.ts"));
+    const sym = sf && checker.getSymbolAtLocation(sf);
+    const alias = sym && checker.getExportsOfModule(sym).find((e) => e.name === "JsonValue");
+    jsonType = alias ? checker.getDeclaredTypeOfSymbol(alias) : null;
+    return jsonType;
+  }
+
   function contextOf(type: ts.Type): ContextIR | null {
     const parts = type.isUnion() ? type.types : [type];
     for (const p of parts) {
@@ -223,7 +248,18 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
     if (ctx.typeExpr) return parseTypeExpr(ctx.typeExpr, ctx.where);
     if (depth > 6)
       return fail("the type is too deep to map; name it (an interface) or use @wren-type.");
-    if (type.aliasSymbol?.name === "JsonValue") return { k: "any" };
+    // A type parameter crosses as its constraint (generics erase).
+    if (type.flags & ts.TypeFlags.TypeParameter) {
+      const constraint = checker.getBaseConstraintOfType(type);
+      if (!constraint || constraint === type || constraint.flags & ts.TypeFlags.Unknown)
+        return fail(
+          `the type parameter ${checker.typeToString(type)} has no constraint to cross as.`,
+        );
+      return mapType(constraint, ctx, depth + 1);
+    }
+    // js/json-value.ts's JsonValue: any value a script has (Wren's JSON).
+    if (type.aliasSymbol?.name === "JsonValue" && declFile(type.aliasSymbol) === "js/json-value.ts")
+      return { k: "any" };
     const flags = type.flags;
     if (flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown))
       return fail(
@@ -240,6 +276,22 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
     }
     if (type.isUnion()) {
       const rest = type.types.filter((t) => !isNullish(t));
+      // `JsonValue | undefined` (an optional JsonValue) flattens and loses
+      // its alias: recognise it by assignability both ways.
+      const json = jsonValueType();
+      if (json && type.types.some((t) => t.flags & ts.TypeFlags.Undefined)) {
+        const defined = type.types.filter((t) => !(t.flags & ts.TypeFlags.Undefined));
+        const within = defined.every((t) => checker.isTypeAssignableTo(t, json));
+        const covers = (json.isUnion() ? json.types : [json]).every((j) =>
+          defined.some((t) => checker.isTypeAssignableTo(j, t)),
+        );
+        if (within && covers) return { k: "any", optional: true };
+      }
+      // Every member a byte container (BufferSource | Blob): raw bytes.
+      if (rest.length > 1 && rest.every(isBytes)) {
+        const bytes: TypeIR = { k: "bytes", native: "Uint8Array" };
+        return rest.length === type.types.length ? bytes : { ...bytes, optional: true };
+      }
       const nullish = rest.length !== type.types.length;
       let inner: TypeIR | null;
       if (rest.length && rest.every((t) => t.isStringLiteral())) {
@@ -281,6 +333,7 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
     }
     if (name === "Uint8Array" || name === "ArrayBuffer" || name === "Blob")
       return { k: "bytes", native: name };
+    if (isBytes(type)) return { k: "bytes", native: "Uint8Array" };
     if (contextOf(type))
       return fail(
         "a Window or AbortSignal is supplied by the caller: it can only be a parameter or an options field.",
@@ -299,8 +352,13 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
       file.includes("typescript")
     )
       return fail(`${checker.typeToString(type)} is a native type: it cannot cross to Wren.`);
-    if (!(flags & ts.TypeFlags.Object)) return fail(`unmapped type ${checker.typeToString(type)}.`);
-    const decl = sym?.declarations?.[0];
+    if (!(flags & (ts.TypeFlags.Object | ts.TypeFlags.Intersection)))
+      return fail(`unmapped type ${checker.typeToString(type)}.`);
+    // A named type alias names the class, even when its target is an
+    // anonymous object literal (whose own symbol is `__type`).
+    const aliasDecl = type.aliasSymbol?.declarations?.[0];
+    const decl =
+      aliasDecl && ts.isTypeAliasDeclaration(aliasDecl) ? aliasDecl : sym?.declarations?.[0];
     if (decl && ts.isClassDeclaration(decl)) {
       const cls = classFor(decl);
       return cls ? { k: cls.kind, cls: cls.name } : null;
@@ -472,9 +530,46 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
     const owner = ir.name;
     const type = checker.getTypeAtLocation(decl);
     if (!ts.isClassDeclaration(decl)) {
-      // An interface or type alias: its properties are the value's fields.
-      const rec = mapRecord(type, { where: `${ir.file}: ${ir.tsName}`, position: "return" }, 0);
-      if (rec) ir.fields = rec.fields;
+      if (ir.kind === "value") {
+        // An interface or type alias: its properties are the value's fields.
+        const rec = mapRecord(type, { where: `${ir.file}: ${ir.tsName}`, position: "return" }, 0);
+        if (rec) ir.fields = rec.fields;
+        return;
+      }
+      // An interface with methods: a handle over the object that
+      // implements it; its properties read (and, unless readonly, write)
+      // that object's.
+      for (const m of members as ts.NodeArray<ts.TypeElement>) {
+        if (!isPublic(m)) continue;
+        const tsName = m.name!.getText();
+        const where = `${ir.file}: ${owner}.${tsName}`;
+        const tags = tagsOf(m, "member", where);
+        if (tags.hidden) continue;
+        if (ts.isMethodSignature(m)) {
+          const fn = readFunction(m, tags.name ?? tsName, where, tags);
+          if (fn) ir.methods.push(fn);
+          continue;
+        }
+        if (ts.isPropertySignature(m)) {
+          const mapped = mapType(checker.getTypeAtLocation(m), {
+            where,
+            position: "return",
+            ...(tags.int ? { int: true } : {}),
+            ...(tags.type ? { typeExpr: tags.type } : {}),
+          });
+          if (!mapped) continue;
+          const readOnly = (ts.getCombinedModifierFlags(m) & ts.ModifierFlags.Readonly) !== 0;
+          ir.props.push({
+            name: tags.name ?? tsName,
+            tsName,
+            type: mapped,
+            readOnly,
+            ...documented(docOf(jsDocs(m)), where),
+          });
+          continue;
+        }
+        problems.push(`${where}: this kind of interface member cannot be generated; hide it.`);
+      }
       return;
     }
     const accessors = new Map<
@@ -638,7 +733,9 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
         ...(tags.paramTypes.has(tsName) ? { typeExpr: tags.paramTypes.get(tsName)! } : {}),
       };
       // An options object: its caller-supplied fields drop out.
-      const nonNull = pt.isUnion() ? pt.types.filter((t) => !isNullish(t)) : [pt];
+      const erased =
+        pt.flags & ts.TypeFlags.TypeParameter ? (checker.getBaseConstraintOfType(pt) ?? pt) : pt;
+      const nonNull = erased.isUnion() ? erased.types.filter((t) => !isNullish(t)) : [erased];
       let mapped: TypeIR | null;
       let contextFields: { tsName: string; context: ContextIR }[] = [];
       const objectLike =

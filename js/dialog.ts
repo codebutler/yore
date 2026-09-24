@@ -13,6 +13,24 @@
 // a dialog cancels the prior one on the SAME target (same window, or the
 // full-screen slot).
 
+/**
+ * Asks the user something in a dialog box and returns the answer.
+ *
+ * Every call pauses the script until the user answers. From a droplet or
+ * Scribe the dialog opens in the middle of the screen, above every window;
+ * from a Wrench program it comes up as a sheet on the form whose code asked.
+ * Cancel (or Escape, or the close box) answers null or false.
+ *
+ * @example
+ * ```wren
+ * import "dialog" for Dialog
+ * var name = Dialog.prompt("What's your name?", {"defaultValue": "Ada"})
+ * if (name != null) Dialog.alert("Hello, %(name)!", {"title": "Greetings"})
+ * ```
+ *
+ * @wren-service Dialog
+ */
+
 import { pushHandler } from "./keyboard.ts";
 import type { KeySample } from "../sdk/platform/input.ts";
 import type { WindowHandle } from "../sdk/platform/window.ts";
@@ -20,6 +38,7 @@ import type { Window } from "../sdk/gui/toolkit.ts";
 import { frameStateFor, nativeWindowHandle } from "./window-manager/semantic-window.ts";
 import { isMobile } from "./mobile.ts";
 import type { WidgetNode } from "../sdk/gui/widget-kernel.ts";
+import { DEFAULT_FONT, Font } from "./font.ts";
 
 /**
  * A user-resizable dialog: the frame's resize grip, opening at `width` ×
@@ -436,20 +455,224 @@ function openDialog({
   return dialogPromise;
 }
 
-export type MessageDialogOptions = Omit<Parameters<typeof openDialog>[0], "message" | "mode">;
+/** How `alertDialog` and `confirmDialog` look. */
+export interface MessageDialogOptions {
+  /** The dialog's title ("Alert" or "Confirm" when it has none). */
+  title?: string;
+  /** The OK button's label. */
+  okLabel?: string;
+  /** The Cancel button's label (confirmDialog). */
+  cancelLabel?: string;
+  /** The window the dialog is a sheet on; none: a centered screen modal. */
+  parent?: DialogParent;
+}
 
-export function alertDialog(message: string, opts: MessageDialogOptions = {}) {
+/**
+ * Shows message with an OK button, and waits until the user closes it.
+ *
+ * @example
+ * ```wren
+ * import "dialog" for Dialog
+ * Dialog.alert("Saved.")
+ * Dialog.alert("Disk full.", {"title": "Error"})
+ * ```
+ *
+ * @wren-name alert
+ */
+export function alertDialog(message: string, opts: MessageDialogOptions = {}): Promise<void> {
   const p = openDialog({ ...opts, message, mode: "alert" });
   // Talking Alerts (Speech control panel): announce the alert through the
   // system voice. The module reads its own prefs and no-ops when disabled;
   // dynamic import keeps the tts service out of the dialog path until an
   // alert actually fires. Passing `p` cancels the announcement on dismiss.
   import("./tts/alerts.ts").then((m) => m.announceAlert(message, p)).catch(() => {});
-  return p;
+  return p.then(() => undefined);
 }
 
-export function confirmDialog(message: string, opts: MessageDialogOptions = {}) {
-  return openDialog({ ...opts, message, mode: "confirm" });
+/**
+ * Asks message with OK and Cancel: true for OK, false otherwise.
+ *
+ * @example
+ * ```wren
+ * import "dialog" for Dialog
+ * if (Dialog.confirm("Delete the draft?")) System.print("gone")
+ * ```
+ *
+ * @wren-name confirm
+ */
+export function confirmDialog(message: string, opts: MessageDialogOptions = {}): Promise<boolean> {
+  return openConfirm(message, opts);
+}
+
+/** A confirm dialog whose answer the caller may withdraw (`dismiss`). */
+function openConfirm(
+  message: string,
+  opts: MessageDialogOptions,
+): Promise<boolean> & { dismiss(): void } {
+  const open = openDialog({ ...opts, message, mode: "confirm" });
+  return Object.assign(
+    open.then((ok) => ok === true),
+    { dismiss: () => open.dismiss() },
+  );
+}
+
+/** The glyph beside a message box's text. */
+export type MessageIcon = "info" | "warning" | "error" | "question";
+
+const MESSAGE_ICONS: Readonly<Record<MessageIcon, string>> = {
+  info: "info-box",
+  warning: "warning-diamond",
+  error: "square-alert",
+  question: "wrench-question",
+};
+
+/** How `messageDialog` looks. */
+export interface MessageBoxOptions {
+  /** The dialog's title. */
+  title?: string;
+  /** The buttons, left to right; the first is the default (Enter). ["OK"] when none. */
+  buttons?: readonly string[];
+  /** The glyph beside the message. */
+  icon?: MessageIcon;
+  /** The window the dialog is a sheet on; none: a centered screen modal. */
+  parent?: DialogParent;
+}
+
+/**
+ * Shows message with buttons of your own; returns the label of the one chosen, or null (Escape).
+ *
+ * @example
+ * ```wren
+ * import "dialog" for Dialog
+ * var answer = Dialog.show("Save changes?", {"buttons": ["Save", "Don't Save", "Cancel"], "icon": "question"})
+ * if (answer == "Save") System.print("saving")
+ * ```
+ *
+ * @wren-name show
+ */
+export async function messageDialog(
+  message: string,
+  opts: MessageBoxOptions = {},
+): Promise<string | null> {
+  const { Box, Label, Icon } = await loadToolkit();
+  const buttons = opts.buttons?.length ? opts.buttons : ["OK"];
+  const text = new Label(message).preWrap().maxW(420);
+  const body = new Box().flexRow().items("start").gap(12);
+  if (opts.icon) body.child(new Icon(MESSAGE_ICONS[opts.icon]).size(32).flexNone());
+  body.child(text);
+  const answer = await customDialog({
+    ...(opts.title ? { title: opts.title } : {}),
+    body,
+    okLabel: buttons[0],
+    cancel: false,
+    extraButtons: buttons.slice(1).map((label) => ({ label, value: label })),
+    parent: opts.parent ?? null,
+  });
+  if (answer === true) return buttons[0] ?? null;
+  return typeof answer === "string" && buttons.includes(answer) ? answer : null;
+}
+
+/** How a picker dialog looks. */
+export interface PickerDialogOptions {
+  /** The dialog's title. */
+  title?: string;
+  /** The window the dialog is a sheet on; none: a centered screen modal. */
+  parent?: DialogParent;
+}
+
+/**
+ * A colour picker starting at color; returns the "#rrggbb" chosen, or null.
+ *
+ * @example
+ * ```wren
+ * import "dialog" for Dialog
+ * var c = Dialog.pickColor("#4a90d9")
+ * if (c != null) System.print(c.count) //> 7
+ * ```
+ *
+ * @wren-name pickColor
+ */
+export async function colorDialog(
+  color?: string | null,
+  opts: PickerDialogOptions = {},
+): Promise<string | null> {
+  const [{ Box, ColorPickerPanel }, { desktopEnvironment }] = await Promise.all([
+    loadToolkit(),
+    import("./ui-environment.ts"),
+  ]);
+  const start = color && /^#[0-9a-f]{6}$/i.test(color) ? color.toLowerCase() : "#000000";
+  const parent = opts.parent;
+  const environment =
+    parent && "requireEnvironment" in parent ? parent.requireEnvironment() : desktopEnvironment();
+  let current = start;
+  const panel = new ColorPickerPanel({ value: start, environment }).onChange(
+    (change: { value: string; phase: string }) => {
+      if (change.phase !== "cancel") current = change.value;
+    },
+  );
+  const ok = await customDialog({
+    title: opts.title || "Color",
+    body: new Box().child(panel),
+    okLabel: "OK",
+    cancelLabel: "Cancel",
+    parent: parent ?? null,
+  });
+  return ok === true ? current : null;
+}
+
+/**
+ * A font picker starting at font; returns the Font chosen, or null.
+ *
+ * @example
+ * ```wren
+ * import "dialog" for Dialog
+ * import "font" for Font
+ * var f = Dialog.pickFont(Font.new("serif", 18))
+ * if (f != null) System.print(f.size > 0) //> true
+ * ```
+ *
+ * @wren-name pickFont
+ */
+export async function fontDialog(
+  font?: Font | null,
+  opts: PickerDialogOptions = {},
+): Promise<Font | null> {
+  const [{ Box, Checkbox, FormRow, Input, Select }, { FONT_FAMILIES }] = await Promise.all([
+    loadToolkit(),
+    import("./font-families.ts"),
+  ]);
+  const initial = font ?? DEFAULT_FONT;
+  const face = new Select(FONT_FAMILIES.map((f) => ({ value: f.value, label: f.label })))
+    .value(initial.name)
+    .w(200);
+  const size = new Input().value(String(initial.size)).w(70);
+  const bold = new Checkbox("Bold", initial.bold);
+  const italic = new Checkbox("Italic", initial.italic);
+  const underline = new Checkbox("Underline", initial.underline);
+  const body = new Box()
+    .flexCol()
+    .gap(8)
+    .children([
+      new FormRow("Font:", face, { labelWidth: 60 }),
+      new FormRow("Size:", size, { labelWidth: 60 }),
+      new Box().flexRow().gap(12).children([bold, italic, underline]),
+    ]);
+  const ok = await customDialog({
+    title: opts.title || "Font",
+    body,
+    okLabel: "OK",
+    cancelLabel: "Cancel",
+    parent: opts.parent ?? null,
+  });
+  if (ok !== true) return null;
+  const px = Number(size.getValue());
+  return new Font(
+    face.getValue(),
+    Number.isFinite(px) ? px : initial.size,
+    bold.isChecked(),
+    italic.isChecked(),
+    underline.isChecked(),
+  );
 }
 
 // customDialog — like confirmDialog but accepts a toolkit Widget as the body
@@ -488,13 +711,8 @@ export function confirmDialog(message: string, opts: MessageDialogOptions = {}) 
 // want a sheet attached to a specific window opt in explicitly with
 // `parent: someWin`. (This is now the rule for ALL dialogs, alert/confirm/
 // prompt included — see `openDialog`'s parent resolution.)
-/**
- * @param {{ title?: any, body?: any, okLabel?: any, cancelLabel?: any,
- *           extraButtons?: { label: string, value: any }[],
- *           parent?: any, cancel?: boolean,
- *           windowClass?: string, growBody?: boolean,
- *           primaryEnabled?: boolean }} [opts]
- */
+/** A dialog around a toolkit body.
+ *  @wren-hidden its body is a widget tree; a script builds that as a Wrench form */
 export function customDialog({
   title,
   body,
@@ -563,13 +781,8 @@ export function customDialog({
 // sheet's marching hatch); call setProgress(frac) to make it a determinate
 // 0..1 bar (setProgress(null) reverts to indeterminate). Returns
 // { setMessage(str), setProgress(frac), close() }.
-/**
- * @param {{ title?: string, message?: string, cancelLabel?: string,
- *           onCancel?: () => void }} [opts]
- * @returns {{ setMessage: (m: string) => void,
- *             setProgress: (frac: number | null) => void,
- *             close: () => void }}
- */
+/** A non-modal "please wait" window the caller closes.
+ *  @wren-hidden it hands back functions, not a handle class */
 export function progressDialog({
   title,
   message = "",
@@ -697,11 +910,18 @@ export function progressDialog({
 //   if (name == null) return; // cancelled
 //
 /**
- * @param {string} message
- * @param {{ title?: string, defaultValue?: string, placeholder?: string,
- *           okLabel?: string, cancelLabel?: string, trim?: boolean,
- *           parent?: any }} [opts]
- * @returns {Promise<string | null>}
+ * Asks for a line of text; returns what the user typed, or null on Cancel.
+ *
+ * The answer is trimmed unless `trim` is false.
+ *
+ * @example
+ * ```wren
+ * import "dialog" for Dialog
+ * var name = Dialog.prompt("Name the file:", {"defaultValue": "Untitled", "okLabel": "Save"})
+ * if (name != null) System.print(name.count > 0) //> true
+ * ```
+ *
+ * @wren-name prompt
  */
 export async function promptDialog(
   message: string,
@@ -747,9 +967,14 @@ export async function promptDialog(
 //   if (due == null) return; // cancelled
 //
 /**
- * @param {{ title?: string, defaultValue?: string, okLabel?: string,
- *           cancelLabel?: string, parent?: any }} [opts]
- * @returns {Promise<string | null>}
+ * Asks for a date; returns it as "YYYY-MM-DD" ("" if the field was cleared), or null on Cancel.
+ *
+ * @example
+ * ```wren
+ * import "dialog" for Dialog
+ * var due = Dialog.promptDate({"title": "Due Date", "defaultValue": "2003-06-30"})
+ * if (due != null && due != "") System.print(due.count) //> 10
+ * ```
  */
 export async function promptDate(
   opts: {
@@ -792,14 +1017,8 @@ export async function promptDate(
 // on OK (`extra` is the secondary field's value, or undefined when
 // `extraField` wasn't passed) or `null` on Cancel/Escape/backdrop — same
 // dismiss contract as promptDialog.
-/**
- * @param {{ title?: string, label?: string, defaultValue?: string,
- *           placeholder?: string, okLabel?: string, cancelLabel?: string,
- *           trim?: boolean, parent?: any,
- *           extraField?: { label: string, defaultValue?: string,
- *                          options: { value: string, label: string }[] } }} [opts]
- * @returns {Promise<{ value: string, extra?: string } | null>}
- */
+/** A prompt with a Select beside it (Spin's New Page).
+ *  @wren-hidden a promptDialog plus a Select; a script builds that as a Wrench form */
 export async function textFieldDialog(
   opts: {
     title?: string;
@@ -878,10 +1097,11 @@ export interface WindowDialogs {
     message: string,
     opts?: Omit<MessageDialogOptions, "parent">,
   ): ReturnType<typeof alertDialog>;
+  /** `dismiss()` closes it as if cancelled, when the question answered itself. */
   confirm(
     message: string,
     opts?: Omit<MessageDialogOptions, "parent">,
-  ): ReturnType<typeof confirmDialog>;
+  ): Promise<boolean> & { dismiss(): void };
   prompt(
     message: string,
     opts?: Omit<Parameters<typeof promptDialog>[1], "parent">,
@@ -893,10 +1113,12 @@ export interface WindowDialogs {
   ): ReturnType<typeof textFieldDialog>;
 }
 
+/** Dialog helpers bound to one window.
+ *  @wren-hidden a TypeScript convenience; scripts' dialogs are bound to their window already */
 export function dialogsFor(parent: DialogParent): WindowDialogs {
   return {
     alert: (message, opts = {}) => alertDialog(message, { ...opts, parent }),
-    confirm: (message, opts = {}) => confirmDialog(message, { ...opts, parent }),
+    confirm: (message, opts = {}) => openConfirm(message, { ...opts, parent }),
     prompt: (message, opts = {}) => promptDialog(message, { ...opts, parent }),
     date: (opts = {}) => promptDate({ ...opts, parent }),
     custom: (opts) => customDialog({ ...opts, parent }),

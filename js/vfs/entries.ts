@@ -14,36 +14,77 @@
 // entries apps see. The payload vocabulary (folder/alias/note/image/
 // music/movie/file) is documented at the top of js/vfs/user-fs.ts; the
 // index signature carries per-type payload fields not named here.
+/** A folder's or file's icon: a `px-*` class, or a folder composited with a glyph. */
+export type VfsIcon = string | { readonly base?: string; readonly inside?: string };
+
 // Deliberately a type alias (not an interface) so anonymous backend
 // records get an implicit index signature and stay assignable.
-export type VfsEntry = {
+/**
+ * A file or folder on the desktop's filesystem, as VFS reports it.
+ *
+ * Every field may be absent (a read-only listing has no id to write back).
+ * The bytes are not here: read them with VFS.readBlob or VFS.readText.
+ */
+export type VfsEntry = VfsRecord & { [key: string]: unknown };
+
+/**
+ * The fields of a file or folder: what VFS.write and VFS.patch take.
+ *
+ * @wren-name VfsRecord
+ */
+export interface VfsRecord {
+  /** Its id: it survives renames and moves (VFS.statById). */
   id?: string;
+  /** Its folder's id. */
   parentId?: string | null;
+  /** Its name, with any extension. */
   name?: string;
+  /** Its kind: "folder", "note", "image", "music", "movie", "file", "alias", "app"… */
   type?: string;
+  /** Its full path. */
   path?: string | null;
+  /** Its folder's path. */
   parent?: string | null;
+  /** When it last changed, in milliseconds since 1970. */
   modifiedAt?: number;
+  /** Whether it can be changed. */
   writable?: boolean;
+  /** Whether overwriting it keeps a version (false: no history). */
   versioning?: boolean;
-  icon?: unknown; // 'px-*' class or a { base, inside } composited spec
-  target?: string; // alias
-  body?: string; // note/image inline payload
-  blob?: Blob; // OS-dragged bytes (single-payload files)
-  /** Append-built multi-part payload from vfs.openWrite — prefer over `blob`. */
+  /** Its icon ('px-*' class or a { base, inside } composited spec).
+   *  @wren-hidden desktop chrome: a string or a composited spec */
+  icon?: VfsIcon | null;
+  /** An alias's target path. */
+  target?: string;
+  /** A note's text, or an image inline as a data URL. */
+  body?: string;
+  /** OS-dragged bytes (single-payload files).
+   *  @wren-hidden bytes: VFS.readBlob */
+  blob?: Blob;
+  /** Append-built multi-part payload from vfs.openWrite — prefer over `blob`.
+   *  @wren-hidden bytes: VFS.readBlob */
   blobs?: Blob[];
-  file?: string; // seeded static asset path
+  /** A seeded file's static asset URL. */
+  file?: string;
+  /** Its media type ("image/png"). */
   mime?: string;
+  /** Its size in bytes. */
   size?: number;
+  /** An app entry's kind ("app", "game", "wallpaper", "saver"). */
   kind?: string;
+  /** The name it arrived with (a dropped file). */
   origName?: string;
+  /** In the Trash: where it came from. */
   originalPath?: string | null;
+  /** Its position on the desktop, left. */
   x?: number;
+  /** Its position on the desktop, top. */
   y?: number;
   /** Present on former-label aliases: list() omits them, stat() still finds them. */
   hidden?: boolean;
-  [key: string]: unknown;
-};
+  /** The app that made it ("script" for a script's). */
+  creator?: string;
+}
 
 // One registry row as consumed by the entry mappers below (structural
 // subset of js/app-registry.ts's APPS entries).

@@ -69,6 +69,7 @@ async function transaction<T>(
   return result;
 }
 
+/** @wren-hidden the Linux app's disk store */
 export async function writeLinuxDiskChunk(
   mode: LinuxMode,
   path: string,
@@ -80,6 +81,7 @@ export async function writeLinuxDiskChunk(
 /** Commit a bounded group of disk chunks in one transaction. The caller keeps
  * batches small; this avoids one IndexedDB transaction round-trip per 4 MiB
  * journal chunk without retaining an entire state disk in Blob form. */
+/** @wren-hidden the Linux app's disk store */
 export async function writeLinuxDiskChunks(
   mode: LinuxMode,
   chunks: Array<{ path: string; blob: Blob }>,
@@ -99,11 +101,13 @@ export async function writeLinuxDiskChunks(
   ]);
 }
 
+/** @wren-hidden the Linux app's disk store */
 export async function readLinuxDiskChunk(mode: LinuxMode, path: string): Promise<Blob | undefined> {
   return transaction<Blob | undefined>(mode, "readonly", (store) => store.get(path));
 }
 
 /** Delete one mode's complete disk store so Chromium drops its Blob backend. */
+/** @wren-hidden the Linux app's disk store */
 export async function deleteLinuxDiskChunks(mode: LinuxMode): Promise<void> {
   const current = connections.get(mode);
   connections.delete(mode);

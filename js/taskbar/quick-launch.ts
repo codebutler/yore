@@ -9,7 +9,14 @@ import {
   resolveAlias,
   mkAlias as vfsMkAlias,
   subscribe as vfsSubscribe,
+  type VfsRecord,
 } from "../vfs/index.ts";
+
+/** A pinned launcher alias: an alias record with its place in the strip. */
+export interface LauncherRecord extends VfsRecord {
+  /** Sort key along the strip (gaps of 100). */
+  ordinal?: number;
+}
 import { APPS, loadAppModule, openApp } from "../app-registry.ts";
 import { openEntry, type OpenableEntry } from "../file-opener.ts";
 import { glyphForEntry, glyphForApp } from "../icon-glyph.ts";
@@ -104,12 +111,12 @@ async function reorder(srcPath: string, refPath: string, after: boolean): Promis
     order.splice(insertIdx, 0, entries[srcIdx]);
     let n = 100;
     for (const entry of order) {
-      await vfsPatch(entry.path, { ordinal: n });
+      await vfsPatch<LauncherRecord>(entry.path, { ordinal: n });
       n += 100;
     }
     return;
   }
-  await vfsPatch(srcPath, { ordinal: newOrd });
+  await vfsPatch<LauncherRecord>(srcPath, { ordinal: newOrd });
 }
 
 // Check whether any pin already resolves to (or directly aliases) a target.
@@ -149,7 +156,7 @@ export async function pinToQuickLaunch(spec: {
   }
   const maxOrd = entries.reduce((m, e) => Math.max(m, e.ordinal ?? 0), 0);
   try {
-    await vfsMkAlias(PIN_DIR + "/" + name, target, {
+    await vfsMkAlias<LauncherRecord>(PIN_DIR + "/" + name, target, {
       ordinal: maxOrd + 100,
       icon: spec.icon || null,
     });

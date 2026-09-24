@@ -228,6 +228,8 @@ interface HostCx {
   /** Handle wrappers used, by class name. */
   readonly wrappers: Set<string>;
   readonly helpers: Set<string>;
+  /** Value classes revived from another module: their class, imported. */
+  readonly revived: Set<string>;
 }
 
 const wrapperName = (cls: string) => `wrap${cls}`;
@@ -250,6 +252,14 @@ function coded(t: TypeIR, cx: HostCx): boolean {
   }
 }
 
+/** The TypeScript class a generated value class stands for, as the adapter
+ *  names it: from the module itself (`M.Font`), or imported (`T_Font`). */
+function classRef(cls: ClassIR, cx: HostCx): string {
+  if (cls.file === cx.module.file) return `M.${cls.tsName}`;
+  cx.revived.add(cls.name);
+  return `T_${cls.name}`;
+}
+
 /** Binding value → what the TypeScript API takes. */
 function toTs(expr: string, t: TypeIR, cx: HostCx): string {
   const inner = (e: string): string => {
@@ -261,7 +271,7 @@ function toTs(expr: string, t: TypeIR, cx: HostCx): string {
         const cls = cx.classes.get(t.cls)!;
         if (cls.declaration !== "class") return e;
         cx.helpers.add("revive");
-        return `revive(M.${cls.tsName}, ${e})`;
+        return `revive(${classRef(cls, cx)}, ${e})`;
       }
       case "list":
         return coded(t.of, cx)
@@ -284,7 +294,8 @@ function toTs(expr: string, t: TypeIR, cx: HostCx): string {
         return `(${names.join(", ")}) => ${e}({ ${args.join(", ")} })`;
       }
       case "bytes":
-        if (t.native === "Uint8Array") return e;
+        // A copy: its buffer is a plain ArrayBuffer, which every byte API takes.
+        if (t.native === "Uint8Array") return `new Uint8Array(${e})`;
         cx.helpers.add("blobOf");
         return t.native === "Blob" ? `blobOf(${e})` : `${e}.slice().buffer`;
       default:
@@ -380,19 +391,33 @@ function implFn(fn: FunctionIR, target: string, cx: HostCx): string {
   const hooks = afterHooks(fn, "r", cx);
   const needsAwait =
     fn.async ||
-    toHost("x", fn.returns, { ...cx, helpers: new Set(), wrappers: new Set() }).includes("await");
+    toHost("x", fn.returns, {
+      ...cx,
+      helpers: new Set(),
+      wrappers: new Set(),
+      revived: new Set(),
+    }).includes("await");
   const got = fn.async ? `await ${call}` : call;
   const used = fn.params.some((p) => !p.hidden && !p.context) ? "a" : "_a";
   const usesCaller = fn.params.some((p) => p.context || p.contextFields?.length);
   const head = `${needsAwait ? "async " : ""}(${used}, ${usesCaller ? "c" : "_c"}) =>`;
   if (fn.returns.k === "void") return `${head} { ${fn.async ? "await " : ""}${call}; }`;
-  if (hooks) return `${head} { const r = ${got}; ${hooks} return ${toHost("r", fn.returns, cx)}; }`;
-  return `${head} ${toHost(got.startsWith("await ") ? `(${got})` : got, fn.returns, cx)}`;
+  const converted = toHost("r", fn.returns, cx);
+  // The result is named once: a conversion may read it twice.
+  if (hooks || converted !== "r")
+    return `${head} { const r = ${got}; ${hooks} return ${converted}; }`;
+  return `${head} ${got}`;
 }
 
 function hostFile(m: ModuleIR, classes: Map<string, ClassIR>): [string, string] | null {
   const file = `${dirOf(m.module)}/host.ts`;
-  const cx: HostCx = { module: m, classes, wrappers: new Set(), helpers: new Set() };
+  const cx: HostCx = {
+    module: m,
+    classes,
+    wrappers: new Set(),
+    helpers: new Set(),
+    revived: new Set(),
+  };
   const bindings: string[] = [];
   const wrappers: string[] = [];
   if (m.service) {
@@ -461,6 +486,10 @@ function hostFile(m: ModuleIR, classes: Map<string, ClassIR>): [string, string] 
     );
   lines.push(`import * as M from ${str(spec(file, m.file))};`);
   lines.push(`import * as D from "./index.ts";`);
+  for (const name of [...cx.revived].sort()) {
+    const cls = classes.get(name)!;
+    lines.push(`import { ${cls.tsName} as T_${name} } from ${str(spec(file, cls.file))};`);
+  }
   for (const name of [...cx.wrappers].sort()) {
     const cls = classes.get(name)!;
     if (cls.module !== m.module)

@@ -345,7 +345,9 @@ async function doWrite(
     if (existing) return { ok: false, error: "EEXIST" };
   } catch {}
 
-  const record: { type: string; body: unknown; creator?: string } = {
+  // A peer's body is inline text; anything else is not a note it can send.
+  if (body != null && typeof body !== "string") return { ok: false, error: "EINVAL" };
+  const record: { type: string; body: string; creator?: string } = {
     type: typeof rp.type === "string" ? rp.type : "page",
     body: body ?? "",
   };

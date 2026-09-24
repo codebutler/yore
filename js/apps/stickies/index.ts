@@ -54,6 +54,7 @@ import {
   nextStickyName,
   pickPlacement,
   migrateLegacyNotes,
+  type StickyRecord,
 } from "./store.ts";
 import {
   liveStickyWindows,
@@ -288,7 +289,7 @@ export function create() {
     if (entry.focusTimer) clearTimeout(entry.focusTimer);
     entry.focusTimer = setTimeout(() => {
       entry.focusTimer = null;
-      patchById(entry.id, { lastFocused: Date.now() }).catch((e: unknown) => {
+      patchById<StickyRecord>(entry.id, { lastFocused: Date.now() }).catch((e: unknown) => {
         console.error("[stickies] focus save failed:", e);
       });
     }, SAVE_DEBOUNCE_MS);
@@ -299,7 +300,7 @@ export function create() {
     entry.colorId = color || "yellow";
     applyColor(entry.win, color);
     try {
-      await patchById(entry.id, { color });
+      await patchById<StickyRecord>(entry.id, { color });
     } catch (e) {
       console.error("[stickies] color save failed:", e);
     }
@@ -307,7 +308,7 @@ export function create() {
   async function setPinned(entry: StickyEntry, pinned: boolean): Promise<void> {
     applyPinned(entry.win, pinned);
     try {
-      await patchById(entry.id, { pinned });
+      await patchById<StickyRecord>(entry.id, { pinned });
     } catch (e) {
       console.error("[stickies] pin save failed:", e);
     }

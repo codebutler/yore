@@ -10,7 +10,10 @@ import * as D from "./index.ts";
 export const bindings: readonly ServiceBinding[] = [
   implement(D.Clipboard, {
     lastCopied: (_a, _c) => M.getClipboardText(),
-    read: async (_a, _c) => nul(await M.readSystemClipboard()),
+    read: async (_a, _c) => {
+      const r = await M.readSystemClipboard();
+      return nul(r);
+    },
     write: async (a, _c) => {
       await M.copyText(a.text);
     },

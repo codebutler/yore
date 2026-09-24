@@ -9,6 +9,7 @@
 // Pure and DOM-free: descriptor modules import this under `bun test`.
 
 import type { TypeSpec } from "../../scripting/dictionary.ts";
+import type { JsonValue } from "../../json-value.ts";
 import type { ClassDesc, Instance, ValueDesc } from "./define.ts";
 
 export type WrenKind =
@@ -80,7 +81,8 @@ export const t = {
   int: scalar<number, "int">("int"),
   num: scalar<number, "num">("num"),
   bool: scalar<boolean, "bool">("bool"),
-  any: scalar<unknown, "any">("any"),
+  /** Any value JSON can carry (a Map, List, String, Num, Bool or null). */
+  any: scalar<JsonValue, "any">("any"),
   void: scalar<void, "void">("void"),
   /** Raw bytes: a Wren String on the VM side, a Uint8Array on the host. A
    *  member with a bytes param or return rides `Host.callBin`. */

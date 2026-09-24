@@ -1,3 +1,20 @@
+/**
+ * Shows a small notice in the corner of the desktop that goes away by itself.
+ *
+ * A click dismisses it early. Use it for news that needs no answer; a
+ * question belongs in a Dialog.
+ *
+ * @example
+ * ```wren
+ * import "notify" for Notify
+ * Notify.show("Copied 12 characters", {"title": "Clipboard"})
+ * var n = Notify.progress("Working…")
+ * n.update({"value": 1, "max": 2})
+ * n.done("Finished")
+ * ```
+ *
+ * @wren-service Notify
+ */
 import { desktopEnvironment } from "./ui-environment.ts";
 // Shared transient desktop notifications. The complete surface is ordinary
 // YoreUI composition; the renderer owns the final screen-level mount.
@@ -16,9 +33,81 @@ import {
 } from "../sdk/gui/toolkit.ts";
 import type { Dispose } from "../sdk/gui/widget-kernel.ts";
 
+/** A button on a notification. */
 export interface NotificationAction {
+  /** The button's label. */
   label: string;
+  /** What pressing it does (it then dismisses the notification). */
   onClick?: () => void;
+}
+
+/** How a notification looks and how long it stays. */
+export interface NotifyOptions {
+  /** A bold line above the text. */
+  title?: string;
+  /** Milliseconds before it goes (4500 when none; 0: until clicked). */
+  timeout?: number;
+  /** Buttons along the bottom.
+   *  @wren-hidden each holds a block, which cannot ride inside a Map */
+  actions?: NotificationAction[];
+}
+
+/** A notification on the desktop: dismiss it early. */
+export class Notification {
+  readonly #dismiss: () => void;
+
+  /** @wren-hidden made by notify() */
+  constructor(dismiss: () => void) {
+    this.#dismiss = dismiss;
+  }
+
+  /** Takes it away now (nothing happens if it is already gone). */
+  dismiss(): void {
+    this.#dismiss();
+  }
+}
+
+/** Progress a long job reports: new text, and how far along it is. */
+export interface ProgressUpdate {
+  /** New text for the notification. */
+  text?: string;
+  /** How much is done, out of max. */
+  value?: number;
+  /** How much there is in all; no value or max: the bar just moves. */
+  max?: number;
+}
+
+/** A notification with a progress bar, for a job that takes a while. */
+export class ProgressNotification {
+  readonly #update: (progress: ProgressUpdate) => void;
+  readonly #done: (text?: string) => void;
+  readonly #dismiss: () => void;
+
+  /** @wren-hidden made by notifyProgress() */
+  constructor(
+    update: (progress: ProgressUpdate) => void,
+    done: (text?: string) => void,
+    dismiss: () => void,
+  ) {
+    this.#update = update;
+    this.#done = done;
+    this.#dismiss = dismiss;
+  }
+
+  /** Changes its text, or moves its bar (value out of max). */
+  update(progress: ProgressUpdate = {}): void {
+    this.#update(progress);
+  }
+
+  /** The job is over: shows text (if given), drops the bar and goes two seconds later. */
+  done(text?: string): void {
+    this.#done(text);
+  }
+
+  /** Takes it away now. */
+  dismiss(): void {
+    this.#dismiss();
+  }
 }
 
 let container: Box | null = null;
@@ -114,33 +203,44 @@ function buildToast(opts: { title?: string } = {}): {
   return { toast, body, dismiss };
 }
 
-export function notify(
-  text: string,
-  opts: {
-    title?: string;
-    timeout?: number;
-    actions?: NotificationAction[];
-  } = {},
-): () => void {
+/**
+ * Shows text as a notification in the corner; it goes by itself after a few seconds.
+ *
+ * @example
+ * ```wren
+ * import "notify" for Notify
+ * var n = Notify.show("Saved", {"timeout": 0})
+ * n.dismiss()
+ * ```
+ *
+ * @wren-name show
+ */
+export function notify(text: string, opts: NotifyOptions = {}): Notification {
   const timeout = opts.timeout ?? 4500;
   const { toast, body, dismiss } = buildToast(opts);
   body.text(text);
   if (opts.actions?.length) toast.child(actionRow(opts.actions, dismiss));
   if (timeout > 0) setTimeout(dismiss, timeout);
-  return dismiss;
+  return new Notification(dismiss);
 }
 
+/**
+ * Shows text with a progress bar that stays until the job says it is done.
+ *
+ * @example
+ * ```wren
+ * import "notify" for Notify
+ * var n = Notify.progress("Copying…", {"title": "Files"})
+ * n.update({"text": "Copying 2 of 3", "value": 2, "max": 3})
+ * n.done("Copied")
+ * ```
+ *
+ * @wren-name progress
+ */
 export function notifyProgress(
   text: string,
-  opts: {
-    title?: string;
-    actions?: NotificationAction[];
-  } = {},
-): {
-  update: (progress?: { text?: string; value?: number; max?: number }) => void;
-  done: (text?: string) => void;
-  dismiss: () => void;
-} {
+  opts: Omit<NotifyOptions, "timeout"> = {},
+): ProgressNotification {
   const { toast, body, dismiss } = buildToast(opts);
   body.text(text);
   const bar = new Progress().wFull().mT(6).h(12).value(null);
@@ -148,18 +248,18 @@ export function notifyProgress(
   const actions = opts.actions?.length ? actionRow(opts.actions, dismiss) : null;
   if (actions) toast.child(actions);
 
-  return {
-    update(progress = {}) {
+  return new ProgressNotification(
+    (progress) => {
       if (progress.text != null) body.text(progress.text);
       if (progress.value == null || !progress.max) bar.value(null);
       else bar.value((progress.value / progress.max) * 100);
     },
-    done(finalText) {
+    (finalText) => {
       if (finalText != null) body.text(finalText);
       bar.dispose();
       actions?.dispose();
       setTimeout(dismiss, 2000);
     },
     dismiss,
-  };
+  );
 }

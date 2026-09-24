@@ -42,16 +42,16 @@ export const bindings: readonly ServiceBinding[] = [
       wrapTimerHandle.after(r, "cancel", () => a.fn.release());
       return wrapTimerHandle.wrap(r);
     },
-    after: (a, c) =>
-      wrapTimerHandle.wrap(
-        M.after(
-          a.ms,
-          () => {
-            a.fn({});
-            a.fn.release();
-          },
-          { signal: c.signal },
-        ),
-      ),
+    after: (a, c) => {
+      const r = M.after(
+        a.ms,
+        () => {
+          a.fn({});
+          a.fn.release();
+        },
+        { signal: c.signal },
+      );
+      return wrapTimerHandle.wrap(r);
+    },
   }),
 ];

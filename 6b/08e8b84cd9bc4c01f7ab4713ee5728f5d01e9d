@@ -1,0 +1,19 @@
+blog/2026-09-24-controls-belong-to-their-form.md
+  s_9371f1a5e31945::t_78761f4f2676b0 167-186
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "6b08e8b84cd9bc4c01f7ab4713ee5728f5d01e9d",
+  "prompts": {},
+  "sessions": {
+    "s_9371f1a5e31945": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dabe4b4d-2c16-4746-b6c4-f15202768908",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

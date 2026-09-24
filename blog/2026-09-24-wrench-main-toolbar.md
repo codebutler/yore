@@ -20,10 +20,10 @@ reach for constantly were still buried: which form runs when you press F5
 was a dropdown inside Project Properties, and "where did it stop?" was a
 status-bar word that said **Break** without saying where.
 
-The approved layout is one row:
-
-**[Start] [End] [Run: Form1 ▾]** · *Paused at Form1:12* · **[Add Form] [Add
-Module]** · **[Make App]** ······ **[search field]**
+The redesign keeps everything on one row. Left to right, it now reads:
+Start and End; a picker showing which form runs; a dim line saying what the
+program is doing; Add Form, Add Module and Make App; then, at the far end, a
+search field.
 
 Before, from `origin/wrench-integration`:
 
@@ -108,8 +108,10 @@ place.
 ![Break mode: the toolbar reads Paused at Module1:6, the debug buttons follow, and line 6 is highlighted](assets/wrench-main-toolbar/after-paused.png)
 
 Getting to that screenshot took one wrong turn. F8 in design is supposed to
-start stopped at the first line. Here `Main.run()` just printed `1` and
-finished. A breakpoint set with F9 got the stop.
+start stopped at the first line. With `Main.run()` as the startup object it
+printed `1` and finished instead. That code path is untouched here and was not
+investigated; it is listed as an open gap. A breakpoint set with F9 got the
+stop.
 
 ## The search field broke overflow
 
@@ -138,8 +140,13 @@ page:
 
 The search field does not do any searching itself. A click, Enter, or the
 first typed character opens the quick-open palette from #1117 (the one behind
-Ctrl+T), passing along what was typed. The palette's own field takes over from
-there, so typing `run` quickly lands every character in the right place.
+Ctrl+T), and the palette's own field takes over from there. The first version
+cleared the toolbar field on the first key, then awaited the command list,
+which has to read recent files and saved versions from IndexedDB. A second key
+typed during that wait landed in an empty field and replaced the first. Review
+caught it; agent-browser's per-character typing delay had hidden it. The
+field now keeps collecting keys until the palette opens and hands it all of
+them. Three back-to-back `Input.insertText` calls over CDP arrive as `run`.
 
 ![Typing "run" in the toolbar search: the palette lists the run method, Main · Module1](assets/wrench-main-toolbar/after-symbols.png)
 

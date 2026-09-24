@@ -512,11 +512,17 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // on each open, so their enablement and key hints are current.
   let palette: PopoverHandle | null = null;
   let paletteRequest = 0;
+  /** What was typed into the toolbar's field while the commands load: the
+   *  field keeps taking keys until the palette opens with all of them. */
+  let typedAhead = "";
   async function openSearch(query: string): Promise<void> {
     const request = ++paletteRequest;
     palette?.close();
     const commands = await windowCommands(window, cx);
     if (request !== paletteRequest) return;
+    query = typedAhead || query;
+    typedAhead = "";
+    searchText.set("");
     const handle: PopoverHandle = symbolPalette({
       symbols: language.workspaceSymbols(),
       scope: "project",
@@ -2144,7 +2150,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       if (pause?.unit) showCodeAt(pause.unit, pause.line);
     });
   // The search field is a trigger: a click, Enter or the first typed key
-  // opens the palette (with that key), whose own field takes the typing.
+  // opens the palette, whose own field takes the typing from there. Keys
+  // typed before it opens (the commands load first) go with it.
   const searchText = signal("");
   const search = new SearchField(searchText, { placeholder: "Search  (> for commands)" })
     .w(240)
@@ -2158,8 +2165,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     )
     .onClick(() => void openSearch(searchText.get()));
   search.inputWidget.onInput((value) => {
+    typedAhead = value;
     if (!value) return;
-    searchText.set("");
     void openSearch(value);
   });
   search.inputWidget.onEnter(() => void openSearch(searchText.get()));

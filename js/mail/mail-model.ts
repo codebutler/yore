@@ -1,8 +1,8 @@
 // mail-model.ts — Mail's pure, browser-free logic: pubkey shortening, relative
 // timestamps, the from/to column text, and the reply/forward body builders. No
-// DOM, no VFS, no network — imported by the view/index and the compose view, and
-// exercised headless by mail-model.test.ts. The transport/store/identity live in
-// the shared js/mail/ service dir (consumed by Calendar too) and stay .js.
+// DOM, no VFS, no network — imported by the Mail app's view/index and by this
+// service's store/protocol (the envelope shape), and exercised headless by
+// mail-model.test.ts.
 
 export interface MailEnvelope {
   v?: number;

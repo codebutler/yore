@@ -6,14 +6,14 @@
 import { toolkitApp } from "../../gui-app.ts";
 import { on as busOn } from "../../bus.ts";
 import * as tray from "../../taskbar/tray.ts";
-import { start as netStart, stop as netStop } from "../../chirp/net.ts";
-import { onDm } from "../../chirp/dm.ts";
+import { start as netStart, stop as netStop } from "./service/net.ts";
+import { onDm } from "./service/dm.ts";
 import {
   TOPIC_BLOCKS_CHANGED,
   TOPIC_FOLLOWS_CHANGED,
   TOPIC_LISTS_CHANGED,
   TOPIC_MUTES_CHANGED,
-} from "../../chirp/lists.ts";
+} from "./service/lists.ts";
 import { decodeNpubOrHex, parseNostrUri } from "../../nostr/ensure.ts";
 import { createChirpStore } from "./store.ts";
 import { buildChirpView, type ChirpViewHandle } from "./view.ts";

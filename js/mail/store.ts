@@ -1,4 +1,4 @@
-import { MailEnvelope } from "../apps/mail/mail-model.js";
+import { MailEnvelope } from "./mail-model.ts";
 import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
 import {
   list as vfsList,

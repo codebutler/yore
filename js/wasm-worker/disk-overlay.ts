@@ -1,4 +1,5 @@
-// disk-overlay.ts — sparse dirty-block overlay for Machines persistent disks.
+// disk-overlay.ts — sparse dirty-block overlay for emulator persistent disks
+// (Machines' backends and the Linux guest's state disk).
 //
 // VirtualBox-style differencing: shared pristine base image + per-VM dirty
 // blocks. Format is backend-private (v86 uses 256-byte blocks; QEMU may use

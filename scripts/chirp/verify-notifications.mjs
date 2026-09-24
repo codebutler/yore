@@ -25,9 +25,9 @@ await page.waitForTimeout(400);
 // loopback path. Easiest deterministic injection: call net.post for mine,
 // then simulate inbound by writing to seen and re-hydrating the feed.
 const counts = await page.evaluate(async () => {
-  const net = await import("/js/chirp/net.ts");
-  const proto = await import("/js/chirp/protocol.ts");
-  const store = await import("/js/chirp/store.ts");
+  const net = await import("/js/apps/chirp/service/net.ts");
+  const proto = await import("/js/apps/chirp/service/protocol.ts");
+  const store = await import("/js/apps/chirp/service/store.ts");
   const id = await import("/js/identity.ts");
   const me = await id.loadOrCreate();
   const mine = await net.post("original post for notifs");
@@ -43,7 +43,7 @@ const counts = await page.evaluate(async () => {
     themKp.nostrPrivKey,
   );
   // Verify the derivation directly.
-  const notifs = await import("/js/chirp/notifications.ts");
+  const notifs = await import("/js/apps/chirp/service/notifications.ts");
   const events = [mine, reply, likeEv];
   const derived = notifs.notificationsFor(events, me.signingPubkey, me.screenName || "");
   // Persist so a re-open would render them, and resolve.

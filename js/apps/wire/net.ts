@@ -150,7 +150,7 @@ interface PingPongPayload {
 
 // A Trystero action pair — [sender, registerReceiver]. Loose structural
 // shape of the Trystero room + its action pairs, same reasoning as
-// js/beacon/net.ts's BeaconRoom / js/chirp/net.ts's ChirpAction: this
+// js/apps/beacon/service/net.ts's BeaconRoom / js/apps/chirp/service/net.ts's ChirpAction: this
 // module only ever calls these members, so a narrow local interface
 // (rather than importing Trystero's full generic Room type) is the
 // right level of typing here.

@@ -1,4 +1,4 @@
-// js/beacon/feed-store.js
+// js/apps/beacon/service/feed-store.ts
 // Beacon's feed data model — DOM-free filtering/counting/discovery over the
 // reader's known-events cache, plus the backfill orchestration that keeps a
 // followed feed's timeline caught up. Extracted out of js/apps/beacon/view.ts
@@ -156,7 +156,7 @@ export function lastTsForAuthor(events: Iterable<BeaconEvent>, pubkey: string) {
 // this session. `backfilled` is a Set the caller owns and this mutates in
 // place (mirrors the view's original module-local Set — a peer is only
 // caught up once per connection, not on every roster tick). `backfillFrom`
-// is the network call (js/beacon/net.js `backfillFrom`), injected so this
+// is the network call (service/net.ts `backfillFrom`), injected so this
 // stays testable without a live Trystero room.
 export async function maybeBackfill(
   roster: RosterEntry[],

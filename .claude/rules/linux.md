@@ -73,5 +73,6 @@ stale, republish the linux channel — do not paper over it by typing. If you
 can't bake it yet, **leave the gap visible** (`cannot open display:`) and say
 so plainly.
 
-The mechanical gate is `js/linux/no-typed-guest-env.test.ts`. Do not weaken
-it to make a workaround compile.
+The mechanical gate is `js/linux/no-typed-guest-env.test.ts` (the host) and
+`js/apps/linux/no-typed-guest-env.test.ts` (the app). Do not weaken either to
+make a workaround compile.

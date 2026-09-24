@@ -1,0 +1,19 @@
+js/app-state.ts
+  s_dab5ef3fb4091c::t_becd2a186747e1 89
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "6cd1e909bdfe06c33e29400a43580ed68382effb",
+  "prompts": {},
+  "sessions": {
+    "s_dab5ef3fb4091c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2b9e0eb4-1dfb-49ec-b967-cfc016f35659",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

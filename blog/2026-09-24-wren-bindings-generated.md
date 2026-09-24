@@ -173,6 +173,35 @@ the import line, the JSDoc overview and examples, and a member table.
 
 ![Help's VFS page: "Import it with import "vfs" for VFS", the JSDoc overview, and an executed example](assets/wren-bindings-generated/help-vfs-from-jsdoc.png)
 
+## One public API, and the tags that went away
+
+The first version hid 51 declarations from Wren with `@wren-hidden`: handle
+constructors, boot code, a file watcher that returned a bare function, icons
+declared "desktop chrome". Review turned that around. A TypeScript app and a
+script should see the same API, and TypeScript's own visibility should say
+what is public, not a tag.
+
+The system-made handles got `private constructor`s. The owning module
+creates them through a maker that a `static {}` block assigns, the only
+place a private constructor can be called from. Boot and plumbing code
+moved under `internal/` directories, which the generator never reads. A
+re-export stopped counting as a member of the re-exporting service. File
+watching became `VFS.watch`, returning a `VfsWatch` handle, and every one
+of its TypeScript callers moved over. Several of them had wrapped the old
+`subscribe` in `as unknown as (...) => () => void` casts. Those would have
+compiled against the new handle and crashed at runtime on the first
+`unsub()`, so each one was rewritten by hand.
+
+Icons were the widest change. `VfsIcon` was `string | { base?, inside? }`,
+which has no single wire type. It became one closed shape, `{ base, inside? }`.
+Stored string icons are normalized as entries leave the VFS, and about thirty
+writers were converted. Two readers tested `typeof entry.icon === "string"`.
+TypeScript narrowed that to `never` without complaint, and a made app would
+have lost its icon. The Filer and desktop screenshots were compared against
+`wrench-integration` before this was called done. At the end, 17 hides
+remain, each a question for Eric: private keys, stored Blobs, a callback
+inside a record.
+
 ## What I'd tell the next person
 
 - **Put the generator's input under the type checker before you trust its

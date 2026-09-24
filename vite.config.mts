@@ -230,7 +230,9 @@ function yoreHmr(): Plugin {
 export default defineConfig({
   root,
   appType: "mpa",
-  assetsInclude: ["**/*.pem"],
+  // Files an app fetches by `new URL(…, import.meta.url)` rather than imports:
+  // Wrench's sample projects are YAML, which import analysis cannot lex.
+  assetsInclude: ["**/*.pem", "**/*.wrench"],
   plugins: [yoreHmr()],
   esbuild: {
     jsx: "automatic",

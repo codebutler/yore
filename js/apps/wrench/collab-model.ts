@@ -25,6 +25,13 @@
 // The SAME field changed by two peers at once is last-writer-wins (Yjs picks
 // one deterministically, every peer agrees). Code is character-merged text.
 //
+// Controls, the form's spec and menu items are stored as their FILE records
+// (form-model's controlRecord / formSpecRecord / menuRecord), which hold only
+// what differs from the defaults: a value set back to its default deletes its
+// key, and an absent key reads as the default. One trade-off follows: a
+// control whose Text is still its name has no Text key, so renaming it writes
+// the old name as an explicit Text — racing a peer's concurrent Text edit.
+//
 // Writes diff the last document known to be in the Y.Doc against the new one
 // and touch only what changed. Code is written as token splices
 // (text-diff.ts), so a rename rewrites whole identifiers and nothing between
@@ -43,7 +50,9 @@ import { CONTROL_TYPES } from "../../wrench-runtime/controls/registry.ts";
 import { nameKeys } from "../../wrench-runtime/controls/types.ts";
 import {
   absoluteRect,
+  controlRecord,
   formCodeMembers,
+  formSpecRecord,
   menuRecord,
   parseFormRecord,
   type ControlSpec,
@@ -223,8 +232,11 @@ function sameValue(a: unknown, b: unknown): boolean {
   return typeof a === "object" && JSON.stringify(a) === JSON.stringify(b);
 }
 
+/** A control is stored as its file record, so a value at its default is
+ *  never a key: setting a prop back to its default deletes `props:<key>`,
+ *  and an omitted key reads back (through the parser) as the default. */
 function writeControl(cy: Field, prev: ControlSpec | undefined, next: ControlSpec): void {
-  writeRecord(cy, prev, next);
+  writeRecord(cy, prev && controlRecord(prev), controlRecord(next));
 }
 
 /** Turn the shared id list into `next` with the fewest moves, so a peer's
@@ -297,7 +309,8 @@ function writeForm(
   tight: boolean,
 ): void {
   const t = formTypes(ydoc, id)!;
-  if (!prev || prev.form !== next.form) writeRecord(t.spec, prev?.form, next.form);
+  if (!prev || prev.form !== next.form)
+    writeRecord(t.spec, prev && formSpecRecord(prev.form), formSpecRecord(next.form));
   if (!prev || prev.controls !== next.controls) {
     const before = new Map((prev?.controls ?? []).map((c) => [c.id, c]));
     for (const c of next.controls) {

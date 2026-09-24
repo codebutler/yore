@@ -1,123 +1,56 @@
-{
-  "version": 6,
-  "project": {
-    "name": "",
-    "description": "",
-    "startup": "f_1"
-  },
-  "forms": [
-    {
-      "id": "f_1",
-      "form": {
-        "name": "Form1",
-        "text": "Hello",
-        "width": 320,
-        "height": 140,
-        "resizable": true,
-        "titlebar": true,
-        "closable": true,
-        "minimizable": true,
-        "maximizable": true,
-        "backColor": null,
-        "locked": false,
-        "startPosition": "center",
-        "allowDrop": false
-      },
-      "controls": [
-        {
-          "id": "c_greeting",
-          "type": "label",
-          "name": "greeting",
-          "x": 20,
-          "y": 20,
-          "width": 280,
-          "height": 20,
-          "tabIndex": 0,
-          "props": {
-            "text": "What's your name?",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "left",
-            "allowDrop": false,
-            "draggable": false,
-            "useMnemonic": true
-          }
-        },
-        {
-          "id": "c_name",
-          "type": "textbox",
-          "name": "nameText",
-          "x": 20,
-          "y": 50,
-          "width": 280,
-          "height": 26,
-          "tabIndex": 1,
-          "props": {
-            "text": "",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "left",
-            "allowDrop": false,
-            "draggable": false,
-            "locked": false,
-            "maxLength": 0,
-            "multiline": false,
-            "password": false
-          }
-        },
-        {
-          "id": "c_hello",
-          "type": "button",
-          "name": "helloButton",
-          "x": 20,
-          "y": 90,
-          "width": 120,
-          "height": 30,
-          "tabIndex": 2,
-          "props": {
-            "text": "Say Hello",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "allowDrop": false,
-            "cancel": false,
-            "default": false,
-            "draggable": false
-          }
+version: 7
+project:
+  name: ""
+  description: ""
+  startup: f_1
+forms:
+  - id: f_1
+    form:
+      name: Form1
+      text: Hello
+      width: 320
+      height: 140
+    controls:
+      - id: c_greeting
+        type: label
+        name: greeting
+        x: 20
+        "y": 20
+        width: 280
+        height: 20
+        tabIndex: 0
+        props:
+          text: What's your name?
+      - id: c_name
+        type: textbox
+        name: nameText
+        x: 20
+        "y": 50
+        width: 280
+        height: 26
+        tabIndex: 1
+        props:
+          text: ""
+      - id: c_hello
+        type: button
+        name: helloButton
+        x: 20
+        "y": 90
+        width: 120
+        height: 30
+        tabIndex: 2
+        props:
+          text: Say Hello
+    menus: []
+    code: |
+      import "dialog" for Dialog
+
+      class Form1 is Form {
+        helloButton_Click() {
+          var name = nameText.text
+          if (name == "") name = "World"
+          greeting.text = "Hello, %(name)!"
+          Dialog.alert("Hello, %(name)!")
         }
-      ],
-      "menus": [],
-      "code": "import \"dialog\" for Dialog\n\nclass Form1 is Form {\n  helloButton_Click() {\n    var name = nameText.text\n    if (name == \"\") name = \"World\"\n    greeting.text = \"Hello, %(name)!\"\n    Dialog.alert(\"Hello, %(name)!\")\n  }\n}\n"
-    }
-  ],
-  "modules": []
-}
+      }
+modules: []

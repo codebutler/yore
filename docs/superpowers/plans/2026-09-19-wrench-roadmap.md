@@ -134,7 +134,17 @@ migration, no shims; old APIs are deleted and samples/help/tests rewritten).
    `form-model.ts`, `project-model.ts`, `runtime.ts` and `code-model.ts` with
    both).
 7. **F12, F15, F16** after M2 (imports, components and bindings build on
-   per-form names and the M1 API).
+   per-form names and the M1 API). Their place relative to the Coverage
+   track is fixed in that plan's § 3 (F12 after C3 and C0; F15 after C1 and
+   F12; F16 after C5a).
+8. **Coverage track (G0–G8)** — [2026-09-23-wrench-coverage-track.md](./2026-09-23-wrench-coverage-track.md)
+   (revised 2026-09-24 around the bindings generator): the generator and
+   the stdlib services, widgets + the generic control host, the chrome/
+   data/content annotation pass, the made-app contract, drawing v2, the
+   visual kinds, services II, document apps — each proven on a rebuilt
+   reference app, run **one phase at a time** in that plan's § 6 order,
+   generator first. The C-phase rows in the files table below describe the
+   superseded 2026-09-23 revision and are replaced when G0 is launched.
 
 ### Files each phase touches (for scheduling)
 
@@ -146,3 +156,13 @@ Paths are under `js/apps/wrench/` unless given in full.
 | **M2** | `prelude.ts`, `object-model.ts` (completion per form), `form-model.ts` (`NAME_RE`, `nextName`, reserved set), `project-model.ts`, `project-store.ts`, `store.ts`, `props.ts` (name validation), `runtime.ts`, `code-model.ts` (stub names), `project-properties-view.ts`, samples, `help.md`, F19's collaboration files (#1084: per-form name check) | M1 (all of it — run after), F10 |
 | **M3a** | `view.ts` (Form Layout, Color Palette, Object Browser panels + toolbar), `code-view.ts` (Procedure View UI), `store.ts` (`debugKey` only), `object-browser.ts` (deleted), `options-view.ts`, `settings.ts`, `sdk/gui/widgets/code-editor.ts` + `sdk/platform/code-editor.ts` (`foldRanges`, design-time hover), `vendor/codemirror/`, `help.md`, `.claude/rules/gui-apps.md` | M1 and M2 only in `store.ts` (`debugKey` vs. their regions) and `help.md` — safe in parallel |
 | **M3b** | `props.ts` (enum labels, window switches, StartUpPosition), `form-model.ts`, `project-model.ts`, `form-chrome.ts`, `runtime.ts` (Remember position at mount), `controls/{types,flowboxes,picturebox,shapes}.ts` (enum labels), `code-model.ts` (delete `sliceProcedure`/`spliceProcedure`) | M1 and M2 (same model files) — fold into M1, or run after M2 |
+| **C0** made-app contract | `js/app-registry.ts` (`registerDynamicApp` fields), `js/scripting/{droplets,droplet-manifest}.ts`, `js/wrench-runtime/{made-app,project-model,runtime,prelude}.ts`, `model/{form,library}.ts`, `js/wren/stdlib/tray{,.host}.ts`, `project-properties-view.ts`, `make-app-view.ts` | C4, C8 (same manifest/made-app files — sequence) |
+| **C1** chrome controls | `js/wrench-runtime/controls/{toolbar,toolbutton,separator,statusbar,splitview,sidebar,tabs,segmented,searchfield,panel,notice,badge}.ts`, `controls/{registry,types}.ts`, `layout.ts`, `js/apps/toolbar-rule.test.ts` | C5 (`controls/types.ts` container options) |
+| **C3** drawing v2 | `vendor/wren/wren_host.c` (local host calls), `js/wren/{index,types,vm-worker,worker-backend}.ts`, `js/wrench-runtime/{scene-builder,scene-decoder,control-host,run-view}.ts`, `controls/{canvas,picturebox,drawing}.ts`, `model/draw.ts` | C4 (consumer), C5 (`control-host.ts`), F12 (`wren_host.c`) |
+| **C4** visual kinds | `js/wrench-runtime/{layer-run,made-app,project-model}.ts`, `model/layer.ts`, `js/scripting/droplets.ts`, `js/app-registry.ts`, `js/apps/wrench/{view,index,new-project,new-project-view,project-properties-view}.ts` | C0, C8 (made-app/project-model) |
+| **C5** data + content controls | `js/wrench-runtime/controls/{tree,table,listview,icongrid,htmlview,webview,codeeditor,console,mediaplayer,cardtable,lcd,character}.ts`, `model/values.ts`, `control-host.ts` | C1, C3 (`control-host.ts`) |
+| **C6** services I | `js/wren/stdlib/{identity,net,markdown,archive,image,storage,notify}{,.host}.ts`, `clipboard*`, `vfs*`, `services.ts`, `stdlib.ts`, `js/scripting/permissions.ts` | none (stdlib tree only) |
+| **C7** YoreNet | `js/wren/stdlib/{net,room,presence,nostr,post}{,.host}.ts`, `runtime.ts` (room sweep, one hook) | C6 (`net.ts`), C9 (the sweep line) |
+| **C8** documents | `js/wrench-runtime/{made-app,runtime,project-model}.ts`, `model/{document,form}.ts`, `controls/{richtext,sheet,slide,vector,pixeleditor,artboard}.ts`, `js/yorelink/program-share.ts`, `project-properties-view.ts`, `.claude/rules/document-windows.md` | C0, C4 (made-app/project-model) |
+| **C9** audio/MIDI/speech | `js/wren/stdlib/{audio,midi,speech}{,.host}.ts`, `runtime.ts` (audio sweep, one hook) | C7 (the sweep line) |
+| **C10** system prefs | `js/wren/stdlib/system{,.host}.ts`, `js/settings/*.ts` (hoisted panel seams) | none |

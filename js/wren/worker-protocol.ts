@@ -11,10 +11,17 @@ export type Request =
       control?: SharedArrayBuffer;
       /** The debugger's mailbox, present with debug. */
       mailbox?: SharedArrayBuffer;
-      debug?: { offset: number; stopOnErrors?: boolean };
+      debug?: { offset: number; stopOnErrors?: boolean; trace?: boolean };
       watchdog?: boolean;
     }
-  | { type: "interpret"; id: number; source: string; debug?: boolean; debugOffset?: number }
+  | {
+      type: "interpret";
+      id: number;
+      source: string;
+      debug?: boolean;
+      debugOffset?: number;
+      stepInto?: boolean;
+    }
   | { type: "replace"; id: number; target: string; source: string }
   | { type: "reply"; id: number; result: string | Uint8Array }
   | { type: "reply"; id: number; error: string };

@@ -361,6 +361,17 @@ function dbg(...args: unknown[]): void {
   if (storage.get("yore.wrench.runDebug") === "1") console.debug("[wrench-run]", ...args);
 }
 
+/** `localStorage["yore.wrench.debugTrace"] = "1"` traces the debugger's
+ *  handshake (`[wrench-debug]`): Step Into from design, each debugged
+ *  interpret, and — from the worker's debug engine — every arm, change in
+ *  the pause word and stop. */
+function debugTraceOn(): boolean {
+  return storage.get("yore.wrench.debugTrace") === "1";
+}
+function dtrace(...args: unknown[]): void {
+  if (debugTraceOn()) console.debug("[wrench-debug]", ...args);
+}
+
 let runSerial = 0;
 let replSerial = 0;
 
@@ -454,6 +465,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   let vm: WrenVM | null = null;
   let chain: Promise<void> = Promise.resolve();
   let busy = 0;
+  /** Step Into from design, until the first stop (see interpret). */
+  let stepPending = false;
   let records: WrenErrorRecord[] = [];
   /** The last interpret's printed value (watches read it). */
   let captured: string[] | null = null;
@@ -1311,9 +1324,16 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       // The runtime's own lines (boot, dispatch, Immediate) are library
       // glue: the project's text stays the source user lines belong to.
       // Debugged glue stops only in the program's lines it calls.
+      // Step Into from design: every debugged interpret starts as a step
+      // until one stops, so the first user line that runs is where it
+      // stops, even when the startup object runs none (a form with no load).
+      const step = debug && stepPending ? { stepInto: true } : {};
+      if (debug && stepPending) dtrace("interpret armed as Step Into");
       const rc = await running.interpret(
         source,
-        dispatch ? { library: true, ...(debug ? { debug: true } : {}) } : { debug },
+        dispatch
+          ? { library: true, ...(debug ? { debug: true, ...step } : {}) }
+          : { debug, ...step },
       );
       return { rc, reports: errorReports(records, dispatch) };
     } catch (error) {
@@ -2232,6 +2252,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   }
 
   async function onPause(raw: WrenDebugPause): Promise<void> {
+    dtrace("paused", raw.reason, "line", raw.line, "frames", raw.frames.length);
+    stepPending = false;
     if (over()) return;
     stopLine = raw.line;
     if (cursorStop !== null) {
@@ -2413,7 +2435,15 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         onError: (type, module, line, message) => {
           records.push({ type, module, line, message });
         },
-        ...(debugging ? { debug: { stopOnErrors: true, onPause: (p) => void onPause(p) } } : {}),
+        ...(debugging
+          ? {
+              debug: {
+                stopOnErrors: true,
+                onPause: (p) => void onPause(p),
+                ...(debugTraceOn() ? { trace: (line: string) => dtrace("engine:", line) } : {}),
+              },
+            }
+          : {}),
         // A handler stuck in a loop gets "Not Responding: End / Wait" on the
         // run window; End aborts that handler and the form keeps running.
         watchdog: notRespondingSheet({
@@ -2471,19 +2501,23 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       return;
     }
     setState("running");
-    // Step Into from design: the next line of the user's own code stops.
-    // That is the startup object's first line (Form_Load, or Main.run()).
-    if (info.breakAtFirstLine) vm.debugger?.pause();
+    // Step Into from design: the startup interpret is armed as a step, so
+    // the first line of the user's own code it runs stops — Form_Load, or
+    // Main.run(). A pause() cannot do it: requested between interprets, the
+    // next one discards it, and nothing reads it before the first line.
+    stepPending = debugging && info.breakAtFirstLine === true;
     // The startup object runs as the first step: the startup form's show()
     // (Form_Load, then its window), or Main.run(). A program that has no
     // form loaded once it returns has ended.
     enqueue(async () => {
       if (state !== "running") return;
       current = startup === STARTUP_MAIN ? null : (forms.get(startup) ?? null);
+      dtrace("startup interpret begins", startup, "stepInto", stepPending);
       const { rc, reports } = await interpret(
         startSource(startup === STARTUP_MAIN ? "main" : { form: startup }),
         true,
       );
+      dtrace("startup interpret returned rc", rc);
       if (rc === 0) return;
       const runtime = reports.find((r) => r.kind === "runtime");
       if (runtime)

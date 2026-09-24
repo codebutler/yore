@@ -1036,10 +1036,14 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
           return null;
         },
       },
+      unitLabel: () => "this script",
     });
     // F12 Go to Definition, Shift+F12 Find All References, F2 Rename Symbol,
-    // Alt+F8 / Alt+Shift+F8 the next / previous problem.
+    // Alt+F8 / Alt+Shift+F8 the next / previous problem; Ctrl+. code
+    // actions, Shift+Alt+F Format Document, Ctrl+Shift+O / Ctrl+T Go to
+    // Symbol (wren/language/keys.ts). No Ctrl+S here: OK keeps the script.
     scriptInput.onKeyStroke((key) => {
+      if (key.kind === "down" && !key.composing && code.handleKey(key)) return { type: "consume" };
       if (key.kind === "down" && key.alt && !key.ctrl && !key.meta && key.key === "F8") {
         code.goToProblem(!key.shift);
         return { type: "consume" };

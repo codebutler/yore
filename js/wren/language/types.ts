@@ -96,6 +96,11 @@ export interface SourceUnit {
   readonly source: string;
   /** The name a hover says it is declared in ("Book", "Contacts.wren"). */
   readonly label?: string;
+  /** A scratch unit — a REPL prompt: it sees the program (completion,
+   *  hover, signature help and diagnostics work in it), but the program does
+   *  not see it: its classes are not the program's, and project-wide
+   *  queries (references, rename, `problems()`) leave it out. */
+  readonly scratch?: boolean;
 }
 
 /** A name visible in a unit beyond Wren's own scoping — a control, `Forms`,
@@ -165,6 +170,15 @@ export interface LanguageProvider {
    *  handler-shaped method no control's event calls). Merged with the
    *  service's; asked as often as they are (per edit, for the unit edited). */
   diagnostics?(unit: string): readonly LangDiagnostic[];
+  /** Fixes for one of the provider's own diagnostics (Wrench: rename an
+   *  unreachable handler, or add the control it names). */
+  codeActions?(unit: string, diagnostic: LangDiagnostic): readonly CodeAction[];
+  /** The class a new handler of `unit` goes in (Wrench: the form's).
+   *  Absent: the class around the caret. */
+  handlerClass?(unit: string): string | null;
+  /** What a class of the program is, for a symbol list's icon (Wrench: a
+   *  form's class, a module's). */
+  classRole?(className: string): "form" | "module" | null;
 }
 
 /** A resolved name or chain: what hover shows, Go to Definition opens, and
@@ -266,6 +280,9 @@ export interface TextEdit {
   readonly end: number;
   readonly line: number;
   readonly col: number;
+  /** The end's line, when it is not `line` (a code action's edit may span
+   *  lines; a rename's never does). */
+  readonly endLine?: number;
   readonly endCol: number;
   readonly text: string;
 }
@@ -356,6 +373,32 @@ export interface DiagnosticSuggestion {
   readonly text: string;
 }
 
+/** A fix a rule knows how to make beyond replacing its span (offsets in the
+ *  unit): what the code actions build their edits from. */
+export type DiagnosticRepair =
+  /** A property called with `()`: delete the parentheses. */
+  | { readonly kind: "strip-parens"; readonly start: number; readonly end: number }
+  /** A method read without them: add `(…)` after the name, with a
+   *  placeholder per parameter of the smallest overload. */
+  | { readonly kind: "add-parens"; readonly at: number; readonly params: readonly string[] }
+  /** A call short of arguments: each overload that takes more, and the
+   *  names of the parameters missing, added before its `)`. */
+  | {
+      readonly kind: "add-args";
+      readonly at: number;
+      readonly written: number;
+      readonly overloads: readonly (readonly string[])[];
+    }
+  /** An unused `var`: the whole statement, and its value's span (none for
+   *  a bare `var x`); `pure` when dropping the value drops no effect. */
+  | {
+      readonly kind: "unused";
+      readonly start: number;
+      readonly end: number;
+      readonly value: { readonly start: number; readonly end: number } | null;
+      readonly pure: boolean;
+    };
+
 /** One problem in one unit: a span on one line, 1-based, end exclusive. */
 export interface LangDiagnostic {
   readonly unit: string;
@@ -368,4 +411,60 @@ export interface LangDiagnostic {
   readonly code: DiagnosticCode;
   readonly message: string;
   readonly suggestions?: readonly DiagnosticSuggestion[];
+  readonly repair?: DiagnosticRepair;
+}
+
+// ── Code actions (./actions.ts) ────────────────────────────────────────────
+
+/** A span of a unit, 1-based, `from` before `to` (equal: the caret). */
+export interface Range {
+  readonly from: Position;
+  readonly to: Position;
+}
+
+/** Something only the app can do (Wrench: add a control to a form). */
+export interface CodeActionCommand {
+  readonly id: string;
+  readonly args: Readonly<Record<string, string>>;
+}
+
+/**
+ * A quick fix for a diagnostic, or a refactoring at a place. What it does is
+ * one of: edits (one named History step, every unit together), a rename (the
+ * Rename prompt at a symbol, or straight to `name`), an app command — or
+ * edits followed by a rename (Extract Method names its new method).
+ */
+export interface CodeAction {
+  readonly title: string;
+  readonly kind: "quickfix" | "refactor";
+  /** The problem it fixes. */
+  readonly diagnostic?: LangDiagnostic;
+  /** The fix to reach for first (Ctrl+. puts it on top). */
+  readonly preferred?: boolean;
+  /** Rows sharing a group show in one submenu ("Generate Event Handler"). */
+  readonly group?: string;
+  readonly edit?: { readonly label: string; readonly units: readonly UnitEdit[] };
+  readonly rename?: { readonly unit: string; readonly at: Position; readonly name?: string };
+  readonly command?: CodeActionCommand;
+  /** Where the caret goes once the edits are in (a new handler's body). */
+  readonly reveal?: { readonly unit: string; readonly at: Position };
+  /** Why it cannot be done here: listed, but not offered (Extract Method
+   *  over a `return`). */
+  readonly disabled?: string;
+}
+
+// ── Symbol search (Go to Symbol) ───────────────────────────────────────────
+
+export type WorkspaceSymbolKind = SymbolKind | "form" | "module" | "control";
+
+/** One thing the program declares, for Go to Symbol. */
+export interface WorkspaceSymbol {
+  readonly name: string;
+  readonly kind: WorkspaceSymbolKind;
+  /** The class it is in (a member, a field, a control). */
+  readonly container?: string;
+  /** Where it is written; a control's is its designer. */
+  readonly definition: Definition;
+  /** The unit it is in, when it has source. */
+  readonly unit?: string;
 }

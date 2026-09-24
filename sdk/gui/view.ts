@@ -15,6 +15,7 @@
 import type { WindowFrameKeyInfo } from "../platform/renderer/window-frame-contract.ts";
 import { signal, root as ownerRoot, untrack, type Dispose } from "./reactive.ts";
 import type { Window } from "./widgets/window.ts";
+import type { Command } from "./commands.ts";
 import { formatShortcut, parseChord, type Chord } from "./shortcuts.ts";
 
 export { formatShortcut } from "./shortcuts.ts";
@@ -65,13 +66,26 @@ export function entity<T>(value: T): Entity<T> {
 
 // ── ViewContext (cx) ──
 // The seam handed to a view setup and, via cx.listener, to handlers.
+/** What a palette shows for an action (`cx.action`'s third argument). */
+export interface ActionMeta {
+  readonly label: string;
+  readonly icon?: string;
+  /** The key hint, when the keys are not bound through `bindKeys`. */
+  readonly shortcut?: string | null;
+}
+
 export interface ViewCx {
   /** The owning semantic application window. */
   readonly window: Window;
   /** Create an owned model/entity — GPUI's `cx.new(...)`. */
   new: <T>(value: T) => Entity<T>;
-  /** Register a named action handler — GPUI's `on_action`. */
-  action(name: string, run: () => void): void;
+  /** Register a named action handler — GPUI's `on_action`. A `label` makes
+   *  it a command a palette lists (`commands()`); give one to commands no
+   *  menu row carries — a menu's rows are listed from the menu. */
+  action(name: string, run: () => void, meta?: ActionMeta): void;
+  /** The labeled actions as palette commands, their key hints from
+   *  `bindKeys` (or the label's own `shortcut` for an app key table). */
+  commands(): Command[];
   /** Run a registered action by name; false if none. Buttons dispatch on click,
    *  the keymap dispatches on keydown, scripting can dispatch programmatically. */
   dispatch(name: string): boolean;
@@ -126,13 +140,29 @@ export function mountView<H extends { root: ViewRoot }>(
   setup: ViewSetup<H>,
 ): H & { dispose: Dispose } {
   const actions = new Map<string, () => void>();
+  const labels = new Map<string, ActionMeta>();
   const bindings: Array<{ chord: Chord; action: string; source: string }> = [];
   let keysBound = false;
 
   const cx: ViewCx = {
     window,
     new: <T>(value: T) => entity<T>(value),
-    action: (name, run) => void actions.set(name, run),
+    action: (name, run, meta) => {
+      actions.set(name, run);
+      if (meta) labels.set(name, meta);
+      else labels.delete(name);
+    },
+    commands: () =>
+      [...labels].map(([name, meta]) => {
+        const shortcut = meta.shortcut ?? cx.shortcut(name);
+        return {
+          label: meta.label,
+          path: "",
+          ...(shortcut ? { shortcut } : {}),
+          ...(meta.icon ? { icon: meta.icon } : {}),
+          run: () => void cx.dispatch(name),
+        };
+      }),
     dispatch: (name) => {
       const run = actions.get(name);
       if (!run) return false;

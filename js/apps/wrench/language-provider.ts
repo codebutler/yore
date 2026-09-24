@@ -8,6 +8,7 @@
 // written.
 
 import {
+  type CodeAction,
   type Definition,
   type LangClass,
   type LangDiagnostic,
@@ -24,9 +25,66 @@ import { controlClass, menuClass, wrenchClasses } from "../../wrench-runtime/obj
 import { WRENCH_DESCRIPTORS } from "../../wrench-runtime/model/index.ts";
 import { bindingLangClass } from "../../wren/language/library.ts";
 import { eventObjects, menuObjects, unreachableHandlers } from "../../wrench-runtime/prelude.ts";
-import { controlType } from "../../wrench-runtime/controls/registry.ts";
+import { CONTROL_TYPES, controlType } from "../../wrench-runtime/controls/registry.ts";
+import { closestNames } from "../../wren/language/diagnostics.ts";
 import { validateClassName, validateControlName } from "../../wrench-runtime/form-model.ts";
 import { projectNames, type ProjectDoc } from "../../wrench-runtime/project-model.ts";
+
+/** The code action command that adds a control to a form (view.ts runs
+ *  it): args `unit` (the form), `type`, `name`. */
+export const ADD_CONTROL_COMMAND = "wrench.addControl";
+
+/** The control type a new control handling `event` gets: a Button for a
+ *  Click, else the first type in the Toolbox that raises it. */
+export function controlTypeFor(event: string): string | null {
+  const raises = (type: string) => controlType(type).events.some((e) => e.name === event);
+  if (raises("button")) return "button";
+  return CONTROL_TYPES.find((t) => t.events.some((e) => e.name === event))?.type ?? null;
+}
+
+/** Fixes for a handler no event reaches (the provider's own rule): the
+ *  form's own event (`Form1_Load` → `Form_Load`), or a control that has the
+ *  event — the one the name was probably meant for, renamed to, or a new
+ *  one by that name. */
+export function unreachableHandlerFixes(
+  project: ProjectDoc,
+  unit: string,
+  diagnostic: LangDiagnostic,
+): CodeAction[] {
+  const form = project.forms.find((f) => f.id === unit);
+  if (!form || diagnostic.code !== "unreachable-handler") return [];
+  const method = form.doc.code.slice(diagnostic.start, diagnostic.end);
+  const shape = /^([A-Za-z_][A-Za-z0-9_]*)_([A-Z][A-Za-z0-9]*)$/.exec(method);
+  if (!shape) return [];
+  const [, object, event] = shape as unknown as [string, string, string];
+  const at = { line: diagnostic.line, col: diagnostic.col };
+  const renameTo = (name: string, preferred = false): CodeAction => ({
+    title: `Rename to ${name}`,
+    kind: "quickfix",
+    diagnostic,
+    ...(preferred ? { preferred } : {}),
+    rename: { unit, at, name },
+  });
+  if (object === form.doc.form.name) return [renameTo(handlerName(FORM_OBJECT, event), true)];
+  const out: CodeAction[] = [];
+  const objects = eventObjects(form.doc.controls, form.doc.menus).filter(
+    (o) => o.name !== FORM_OBJECT && o.events.includes(event),
+  );
+  for (const name of closestNames(
+    object,
+    objects.map((o) => o.name),
+  ))
+    out.push(renameTo(handlerName(name, event), out.length === 0));
+  const type = controlTypeFor(event);
+  if (type && !validateControlName(form.doc, object))
+    out.push({
+      title: `Add a ${controlType(type).label} named ${object}`,
+      kind: "quickfix",
+      diagnostic,
+      command: { id: ADD_CONTROL_COMMAND, args: { unit, type, name: object } },
+    });
+  return out;
+}
 
 /** Help documents Wrench's classes under this object model. */
 export const WRENCH_OBJECT_MODEL = "wrench";
@@ -216,6 +274,14 @@ export function wrenchLanguageProvider(project: () => ProjectDoc): LanguageProvi
       );
     },
     checkRename: (symbol, name) => wrenchRenameRule(project(), symbol, name),
+    codeActions: (unit, diagnostic) => unreachableHandlerFixes(project(), unit, diagnostic),
+    // A new handler goes in the form's class; a module has none.
+    handlerClass: (unit) => project().forms.find((f) => f.id === unit)?.doc.form.name ?? null,
+    classRole(className) {
+      const p = project();
+      if (p.forms.some((f) => f.doc.form.name === className)) return "form";
+      return p.modules.some((m) => m.name === className) ? "module" : null;
+    },
     // A handler-shaped method no object's event calls (M1.1): its name is
     // Wrench's convention, so the rule is Wrench's. The service's own rules
     // cover a misspelt control and a member a control hides.

@@ -3,6 +3,17 @@
 Written 2026-09-23 against `wrench-modernize-plan` (#1085) plus the in-flight
 branches. Research only; no product code changed.
 
+> **Status (2026-09-23, later the same day): superseded for scheduling by
+> [the Coverage track plan](./2026-09-23-wrench-coverage-track.md).** That
+> plan re-verified every gap below against `wrench-integration` at
+> `760d768cc` (its § 0 is the diff): **L1 is closed** (F10 Make App, #1092);
+> L2–L8, C1–C14 and S1–S10 are still open and are scheduled there as
+> phases C0–C10 (plus F12/F15/F16); P2 closes with F16; P3 stays impossible.
+> The ranking and the per-app table below remain the ledger until C1's PR
+> turns the table into `docs/wrench/app-coverage.json` and the automated
+> report (`scripts/report-wrench-app-coverage.mjs`) takes over. Do not update
+> the counts here by hand; regenerate the report.
+
 ## Summary
 
 There are **88 registered apps** (70 `app`, 6 `game`, 8 `wallpaper`, 4 `saver`;

@@ -15,6 +15,7 @@
 import {
   EditorState,
   Compartment,
+  Prec,
   EditorView,
   keymap,
   drawSelection,
@@ -28,6 +29,7 @@ import {
   gutter as markerGutter,
   GutterMarker,
   ViewPlugin,
+  WidgetType,
   search,
   searchKeymap,
   openSearchPanel,
@@ -98,6 +100,7 @@ import {
   completionSymbolsAt,
 } from "./renderer/code-editor-completion.ts";
 import type {
+  CodeEditorBounds,
   CodeEditorCompletionScope,
   CodeEditorCompletionSymbol,
   CodeEditorDataTip,
@@ -217,8 +220,45 @@ const highlightStyle = HighlightStyle.define([
 // resolves against the document. PR previews live under a subpath; an
 // absolute URL built from this module keeps the icon on that same origin.
 const closeIconUrl = new URL("../../img/icons/pixelarticons/close.svg", import.meta.url).href;
+const lightbulbIconUrl = new URL("../../img/icons/pixelarticons/lightbulb.svg", import.meta.url)
+  .href;
 const executionIconUrl = new URL("../../img/icons/pixelarticons/arrow-right.svg", import.meta.url)
   .href;
+
+/** The box of the nearest ancestor (across shadow roots) that is taller
+ *  than `dom` and clips its overflow — where a popup can show without being
+ *  cut off — or the viewport when nothing clips. */
+function clippingSpace(dom: HTMLElement): DOMRect {
+  const own = dom.getBoundingClientRect();
+  let node: Element | null = dom.parentElement;
+  while (node) {
+    const box = node.getBoundingClientRect();
+    if (box.height > own.height && getComputedStyle(node).overflow !== "visible") return box;
+    const root = node.parentElement ? null : node.getRootNode();
+    node = node.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
+  }
+  return new DOMRect(0, 0, innerWidth, innerHeight);
+}
+
+/** The text an empty editor shows (`placeholder` state). */
+class PlaceholderWidget extends WidgetType {
+  constructor(readonly text: string) {
+    super();
+  }
+  override eq(other: PlaceholderWidget): boolean {
+    return other.text === this.text;
+  }
+  toDOM(): HTMLElement {
+    const span = document.createElement("span");
+    span.className = "cm-placeholder";
+    span.setAttribute("aria-hidden", "true");
+    span.textContent = this.text;
+    return span;
+  }
+  override ignoreEvent(): boolean {
+    return false;
+  }
+}
 
 const baseTheme = EditorView.theme({
   "&": {
@@ -243,6 +283,16 @@ const baseTheme = EditorView.theme({
     background: "rgb(var(--c-accent) / 0.25)",
   },
   ".cm-activeLine": { background: "rgb(var(--c-fg) / 0.04)" },
+  // A command line (a REPL prompt) is an input's size: one tight line.
+  "&.cm-command-line .cm-content": { padding: "3px 0" },
+  "&.cm-command-line .cm-line": { padding: "0 6px" },
+  "&.cm-command-line .cm-activeLine": { background: "transparent" },
+  ".cm-placeholder": {
+    color: "rgb(var(--c-fg) / 0.4)",
+    display: "inline-block",
+    verticalAlign: "top",
+    pointerEvents: "none",
+  },
   // Line-number gutter (opt-in via CodeEditor.lineNumbers()).
   ".cm-gutters": {
     background: "transparent",
@@ -284,6 +334,24 @@ const baseTheme = EditorView.theme({
     mask: `url("${executionIconUrl}") center / contain no-repeat`,
     WebkitMask: `url("${executionIconUrl}") center / contain no-repeat`,
   },
+  // Lightbulb gutter (opt-in via CodeEditor.codeActions()): a click opens
+  // the line's code actions. Drawn with the pixelarticons glyph as a mask.
+  ".cm-code-action-gutter .cm-gutterElement": {
+    width: "14px",
+    padding: "0 1px",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  ".cm-code-action-bulb": {
+    width: "12px",
+    height: "12px",
+    cursor: "var(--cursor-pointer)",
+    background: "rgb(var(--c-warn))",
+    mask: `url("${lightbulbIconUrl}") center / contain no-repeat`,
+    WebkitMask: `url("${lightbulbIconUrl}") center / contain no-repeat`,
+  },
+  ".cm-code-action-bulb:hover": { background: "rgb(var(--c-accent))" },
   // The line a stopped program resumes at (CodeEditor.executionLine()).
   ".cm-execution-line, .cm-execution-line.cm-activeLine": {
     background: "rgb(var(--c-accent) / 0.2)",
@@ -556,6 +624,28 @@ class BreakpointMarker extends GutterMarker {
 }
 
 const NO_MARK = new BreakpointMarker(false, false);
+
+class LightbulbMarker extends GutterMarker {
+  constructor(readonly on: boolean) {
+    super();
+  }
+
+  override eq(other: LightbulbMarker): boolean {
+    return other.on === this.on;
+  }
+
+  override toDOM(): Node {
+    const bulb = document.createElement("div");
+    if (this.on) {
+      bulb.className = "cm-code-action-bulb";
+      bulb.setAttribute("aria-label", "Show code actions");
+    }
+    return bulb;
+  }
+}
+
+const NO_BULB = new LightbulbMarker(false);
+const BULB = new LightbulbMarker(true);
 
 function clampLine(state: EditorState, line: number): number {
   return Math.min(Math.max(1, Math.floor(line) || 1), state.doc.lines);
@@ -876,6 +966,12 @@ export function createCodeEditor({
   foldRanges = null,
   signatureHelp = null,
   highlights = [],
+  codeActions = null,
+  onCodeAction,
+  commandLine = false,
+  placeholder = null,
+  onSubmit,
+  onHistory,
   extensions = [],
 }: {
   parent: HTMLElement;
@@ -904,6 +1000,14 @@ export function createCodeEditor({
   foldRanges?: readonly CodeEditorFoldRange[] | null;
   signatureHelp?: CodeEditorSignatureHelp | null;
   highlights?: readonly CodeEditorHighlight[];
+  codeActions?: readonly number[] | null;
+  onCodeAction?: (line: number, bounds: CodeEditorBounds) => void;
+  /** Enter submits, Shift+Enter breaks the line, Up/Down at the first/last
+   *  line step history (see CodeEditorState.commandLine). */
+  commandLine?: boolean;
+  placeholder?: string | null;
+  onSubmit?: (document: string) => void;
+  onHistory?: (direction: "previous" | "next") => void;
   extensions?: Extension[];
 }) {
   const langCompartment = new Compartment();
@@ -939,6 +1043,37 @@ export function createCodeEditor({
             domEventHandlers: {
               mousedown(view, block) {
                 onToggleBreakpoint?.(view.state.doc.lineAt(block.from).number);
+                return true;
+              },
+            },
+          }),
+        ]
+      : [];
+  // Lightbulbs: lines the app offers code actions on. Null = no gutter.
+  const codeActionCompartment = new Compartment();
+  let bulbLines: ReadonlySet<number> | null = codeActions ? new Set(codeActions) : null;
+  const bulbGutter = () =>
+    bulbLines
+      ? [
+          markerGutter({
+            class: "cm-code-action-gutter",
+            initialSpacer: () => NO_BULB,
+            lineMarker(view, block) {
+              const line = view.state.doc.lineAt(block.from).number;
+              return bulbLines?.has(line) ? BULB : null;
+            },
+            domEventHandlers: {
+              mousedown(view, block, event) {
+                const line = view.state.doc.lineAt(block.from).number;
+                if (!bulbLines?.has(line)) return false;
+                const target = event.target instanceof Element ? event.target : null;
+                const box = (target ?? view.dom).getBoundingClientRect();
+                onCodeAction?.(line, {
+                  left: box.left,
+                  top: box.top,
+                  right: box.right,
+                  bottom: box.bottom,
+                });
                 return true;
               },
             },
@@ -990,6 +1125,51 @@ export function createCodeEditor({
           }),
           keymap.of(foldKeymap),
         ]
+      : [];
+  // A command line: its keys sit above the default keymap (Enter would break
+  // the line) and below completion's Prec.highest, so an open list still
+  // takes Enter and the arrows. Shift+Enter is the default Enter command.
+  const commandLineCompartment = new Compartment();
+  const breakLine = defaultKeymap.find((b) => b.key === "Enter")?.run;
+  const historyStep = (view: EditorView, direction: "previous" | "next"): boolean => {
+    const selection = view.state.selection;
+    if (selection.ranges.length > 1 || !selection.main.empty) return false;
+    const line = view.state.doc.lineAt(selection.main.head).number;
+    if (line !== (direction === "previous" ? 1 : view.state.doc.lines)) return false;
+    onHistory?.(direction);
+    return true;
+  };
+  let commandLineOn = commandLine;
+  const commandLineKeys = (on: boolean) =>
+    on
+      ? [
+          EditorView.editorAttributes.of({ class: "cm-command-line" }),
+          Prec.high(
+            keymap.of([
+              {
+                key: "Enter",
+                run: (view) => {
+                  onSubmit?.(view.state.doc.toString());
+                  return true;
+                },
+              },
+              { key: "Shift-Enter", run: (view) => breakLine?.(view) ?? false },
+              { key: "ArrowUp", run: (view) => historyStep(view, "previous") },
+              { key: "ArrowDown", run: (view) => historyStep(view, "next") },
+            ]),
+          ),
+        ]
+      : [];
+  const placeholderCompartment = new Compartment();
+  const placeholderText = (text: string | null) =>
+    text
+      ? EditorView.decorations.of((view) =>
+          view.state.doc.length
+            ? Decoration.none
+            : Decoration.set([
+                Decoration.widget({ widget: new PlaceholderWidget(text), side: 1 }).range(0),
+              ]),
+        )
       : [];
   // setValue marks the transaction so loading a file doesn't look like typing.
   let suppress = false;
@@ -1293,8 +1473,14 @@ export function createCodeEditor({
         // space, opens a completion list below a line near the bottom, and
         // the pane hosting the editor (a split, a dialog field) clips it to
         // nothing. Told the editor's rect, it flips above or shrinks.
-        tooltips({ tooltipSpace: (view) => view.dom.getBoundingClientRect() }),
+        // A command line is one line tall, so its popups take the space of
+        // the pane that clips it (a Console: over its output) instead.
+        tooltips({
+          tooltipSpace: (view) =>
+            commandLineOn ? clippingSpace(view.dom) : view.dom.getBoundingClientRect(),
+        }),
         breakpointCompartment.of(breakpointGutter()),
+        codeActionCompartment.of(bulbGutter()),
         executionCompartment.of([]),
         lintGutterCompartment.of(lintStrip(diagnostics.length > 0)),
         separatorDecorations,
@@ -1303,6 +1489,8 @@ export function createCodeEditor({
         signatureField,
         gutterCompartment.of(gutter(showLineNumbers)),
         foldCompartment.of(folding()),
+        commandLineCompartment.of(commandLineKeys(commandLine)),
+        placeholderCompartment.of(placeholderText(placeholder)),
         wrapCompartment.of(wrapping(wrap)),
         // Tab-routing instrument (see sdk/platform/tab-routing-debug.ts): logs
         // whether a Tab press survived the window-capture broker and reached
@@ -1540,6 +1728,24 @@ export function createCodeEditor({
     setDataTip: showTip,
     setSignatureHelp: applySignatureHelp,
     setHighlights: applyHighlights,
+    setCodeActions(lines: readonly number[] | null) {
+      const hadGutter = bulbLines !== null;
+      bulbLines = lines ? new Set(lines) : null;
+      // Deferred like diagnostics: the usual caller reacts to an edit.
+      queueMicrotask(() => {
+        if (destroyed) return;
+        // A new list redraws the marks; the gutter itself only comes or goes
+        // with null.
+        view.dispatch({ effects: codeActionCompartment.reconfigure(bulbGutter()) });
+        if (hadGutter !== (lines !== null)) view.requestMeasure();
+      });
+    },
+    setCommandLine(on: boolean) {
+      commandLineOn = on;
+      view.dispatch({ effects: commandLineCompartment.reconfigure(commandLineKeys(on)) });
+    },
+    setPlaceholder: (text: string | null) =>
+      view.dispatch({ effects: placeholderCompartment.reconfigure(placeholderText(text)) }),
     setFoldRanges(ranges: readonly CodeEditorFoldRange[] | null) {
       const hadGutter = foldList !== null;
       foldList = ranges;

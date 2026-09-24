@@ -17,6 +17,7 @@ import type {
 } from "./rich-text-contract.ts";
 import type {
   CodeEditorAction,
+  CodeEditorBounds,
   CodeEditorHover,
   CodeEditorResult,
   CodeEditorSelection,
@@ -184,7 +185,9 @@ export type {
   CodeEditorHover,
   CodeEditorLanguage,
   CodeEditorResult,
+  CodeEditorBounds,
   CodeEditorSelection,
+  CodeEditorSelectionRange,
   CodeEditorState,
   CodeEditorTextEdit,
 } from "./code-editor-contract.ts";
@@ -1108,6 +1111,10 @@ export interface PaintState {
   readonly brightness?: number;
   readonly backdropBlur?: number;
   readonly texture?: "felt" | "checkerboard";
+  /** A labeled button that opens a menu of choices draws a caret after its
+   *  label (`MENU_CARET_TRAILING`, in the padding the widget reserves). An
+   *  icon-only menu button gets its corner caret from `hasPopup` instead. */
+  readonly menuCaret?: "trailing";
   readonly typography?: TypographyState;
   readonly cursor?:
     | "default"
@@ -1430,6 +1437,9 @@ export interface InteractionState {
   readonly codeEditorHover?: boolean;
   readonly codeEditorDataTipLink?: boolean;
   readonly codeEditorCompletion?: boolean;
+  readonly codeEditorCodeAction?: boolean;
+  readonly codeEditorSubmit?: boolean;
+  readonly codeEditorHistory?: boolean;
   readonly webViewNavigation?: boolean;
   readonly webViewLoad?: boolean;
   readonly webViewMessage?: boolean;
@@ -1915,6 +1925,26 @@ export type WidgetEvent =
       readonly type: "code-editor-completion";
       readonly id: WidgetId;
       readonly open: boolean;
+    }
+  /** A lightbulb was clicked: its 1-based line, and where it is drawn in
+   *  the page's client coordinates (a menu opens under it). */
+  | {
+      readonly type: "code-editor-code-action";
+      readonly id: WidgetId;
+      readonly line: number;
+      readonly bounds: CodeEditorBounds;
+    }
+  /** A command line's Enter: the document as submitted. */
+  | {
+      readonly type: "code-editor-submit";
+      readonly id: WidgetId;
+      readonly document: string;
+    }
+  /** A command line's Up on its first line or Down on its last. */
+  | {
+      readonly type: "code-editor-history";
+      readonly id: WidgetId;
+      readonly direction: "previous" | "next";
     }
   | {
       readonly type: "web-view-navigation";

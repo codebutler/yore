@@ -65,6 +65,8 @@ import {
 } from "../../window-manager/window-instance.ts";
 import { setWindowHistory } from "../../window-manager/window-policy-state.ts";
 import { editorHistory } from "../../undo-history.ts";
+import { storage } from "../../app-state.ts";
+import { signal } from "../../../sdk/gui/toolkit.ts";
 
 const SAVE_DEBOUNCE_MS = 400;
 
@@ -108,7 +110,11 @@ async function ensureParentFolders(path: string): Promise<void> {
   }
 }
 
+/** Format on Save, for every Scribe window (off until turned on). */
+const FORMAT_ON_SAVE_KEY = "yore.scribe.formatOnSave";
+
 export function create() {
+  const formatOnSave = signal(storage.getBool(FORMAT_ON_SAVE_KEY));
   function liveScribes(): ScribeWin[] {
     return getAllInstanceWindows("scribe");
   }
@@ -228,6 +234,12 @@ export function create() {
           onDebugPause: () => entry && debugPause(entry),
           dataTip: (expression, frame) =>
             entry ? debugDataTip(entry, expression, frame) : Promise.resolve(null),
+          onSave: () => entry && flushSave(entry),
+          formatOnSave,
+          setFormatOnSave(on) {
+            formatOnSave.set(on);
+            storage.setBool(FORMAT_ON_SAVE_KEY, on);
+          },
         }),
     );
     // `mountToolkitWindow` only calls `build()` on a fresh mount. A cache hit

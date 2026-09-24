@@ -120,3 +120,60 @@ describe("Wrench problems", () => {
     ]);
   });
 });
+
+// ── Slice 5: the fixes ─────────────────────────────────────────────────────
+
+describe("Wrench's quick fixes", () => {
+  const service = (project: ProjectDoc) =>
+    createWrenLanguageService({
+      library: () => library,
+      provider: wrenchLanguageProvider(() => project),
+    });
+  const at = (code: string, needle: string) => {
+    const lines = code.slice(0, code.indexOf(needle)).split("\n");
+    return { line: lines.length, col: lines[lines.length - 1]!.length + 1 };
+  };
+
+  test("a handler named after the form: rename it to Form_…, through the rename engine", () => {
+    const code = "class Form1 is Form {\n  Form1_Load() {}\n}\n";
+    const p = form(code);
+    const svc = service(p);
+    const [fix] = svc.codeActions("f_1", {
+      from: at(code, "Form1_Load"),
+      to: at(code, "Form1_Load"),
+    });
+    expect(fix!.title).toBe("Rename to Form_Load");
+    expect(fix!.rename).toEqual({ unit: "f_1", at: { line: 2, col: 3 }, name: "Form_Load" });
+    const plan = svc.rename("f_1", fix!.rename!.at, fix!.rename!.name!);
+    expect(plan.ok && plan.units[0]!.after).toBe("class Form1 is Form {\n  Form_Load() {}\n}\n");
+  });
+
+  test("a control that does not exist: rename to the closest one's, or add it", () => {
+    const code = "class Form1 is Form {\n  buton1_Click() {}\n  quitNow_Click() {}\n}\n";
+    const svc = service(form(code));
+    const titles = (needle: string) =>
+      svc
+        .codeActions("f_1", { from: at(code, needle), to: at(code, needle) })
+        .map((a) => [a.title, a.command?.args ?? a.rename?.name]);
+    expect(titles("buton1_Click")).toEqual([
+      ["Rename to button1_Click", "button1_Click"],
+      ["Add a Button named buton1", { unit: "f_1", type: "button", name: "buton1" }],
+    ]);
+    expect(titles("quitNow_Click")).toEqual([
+      ["Add a Button named quitNow", { unit: "f_1", type: "button", name: "quitNow" }],
+    ]);
+  });
+
+  test("Generate Event Handler on a control, into the form's class", () => {
+    const code = "class Form1 is Form {\n  go() { entries.clear() }\n}\n";
+    const list = service(form(code)).codeActions("f_1", {
+      from: at(code, "entries"),
+      to: at(code, "entries"),
+    });
+    const titles = list.filter((a) => a.group === "Generate Event Handler").map((a) => a.title);
+    expect(titles).toContain("entries_DblClick()");
+    expect(titles).toContain("entries_KeyDown(e)");
+    const dbl = list.find((a) => a.title === "entries_DblClick()")!;
+    expect(dbl.edit!.units[0]!.after).toContain("  entries_DblClick() {\n    \n  }\n}\n");
+  });
+});

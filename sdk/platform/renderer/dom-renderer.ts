@@ -2323,6 +2323,7 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
           ? "linear-gradient(45deg, rgb(var(--c-accent) / .06) 25%, transparent 25%) 0 0 / 16px 16px,linear-gradient(-45deg, rgb(var(--c-accent) / .06) 25%, transparent 25%) 0 8px / 16px 16px,linear-gradient(45deg, transparent 75%, rgb(var(--c-accent) / .06) 75%) 8px -8px / 16px 16px,linear-gradient(-45deg, transparent 75%, rgb(var(--c-accent) / .06) 75%) 8px 0 / 16px 16px"
           : undefined,
     );
+  if ("menuCaret" in changes) setAttribute(element, "data-yore-menu-caret", changes.menuCaret);
   if ("cursor" in changes) setStyle(style, "cursor", cssCursor(changes.cursor));
   if ("pointerEvents" in changes) setStyle(style, "pointer-events", changes.pointerEvents);
   if ("touchAction" in changes) setStyle(style, "touch-action", changes.touchAction);
@@ -3294,6 +3295,15 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
       },
       onCompletionChange: (open) => {
         tree.events({ type: "code-editor-completion", id: attachment.id, open });
+      },
+      onCodeAction: (line, bounds) => {
+        tree.events({ type: "code-editor-code-action", id: attachment.id, line, bounds });
+      },
+      onSubmit: (document) => {
+        tree.events({ type: "code-editor-submit", id: attachment.id, document });
+      },
+      onHistory: (direction) => {
+        tree.events({ type: "code-editor-history", id: attachment.id, direction });
       },
     });
     attachment.codeEditor = surface;

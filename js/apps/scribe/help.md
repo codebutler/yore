@@ -15,7 +15,11 @@ left, run it, and try expressions interactively on the right.
 - **Run** executes the editor source against the shared VM (`Ctrl-R`).
 - The REPL on the right runs single Wren expressions: type one at the prompt
   and press `Enter`. It shares the same VM as the editor, so values and classes
-  you defined are available there too.
+  you defined are available there too. The prompt is a Wren editor with
+  completion, hover and signature help: `Shift+Enter` starts another line, and
+  `Up`/`Down` on its first/last line bring back earlier entries. `Ctrl+.`
+  (or right-click ▸ **Quick Fix…**) fixes a misspelt name there too, and
+  `Ctrl+T` goes to a symbol in the script.
 - **Stop** ends a running script, including an infinite loop, and resets its VM.
   The next Run starts fresh; other Scribe windows keep their state.
 - **Reset VM** clears every defined variable and class to start fresh.
@@ -62,6 +66,20 @@ left, run it, and try expressions interactively on the right.
   them; click the count for the **Problems** tab (next to Console and
   References). `Alt+F8` goes to the next problem and `Alt+Shift+F8` to the
   previous.
+- **Quick fixes**: a lightbulb in the gutter marks a problem Scribe can fix
+  — click it, press `Ctrl+.` (`⌘.` on a Mac) or right-click ▸ **Quick Fix /
+  Refactor…**. Scribe changes a misspelt name to the one it meant, takes
+  the parentheses off a property or puts them on a method, adds a call's
+  missing arguments, and removes a `var` nothing uses. Each fix is one undo
+  step. The same menu has **Extract Method** (inside a class; outside every
+  class the selected lines become a function right where they were) and
+  **Add Import** on `Random` or `Meta`.
+- **Format Document** (`Shift+Alt+F`) and **Format Selection** re-indent and
+  tidy spacing without moving a line break. Turn on **Format on Save** in
+  the **Code** submenu and `Ctrl+S` formats the script before saving it.
+- **Go to Symbol in File** (`Ctrl+Shift+O`, or `Ctrl+T`) lists the script's
+  classes, methods, fields and variables; type part of a name and press
+  `Enter`.
 - These are also in the title menu's **Code** submenu.
 
 ## Keyboard

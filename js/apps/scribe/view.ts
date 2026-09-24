@@ -35,7 +35,13 @@ import {
   type CodeEditorDiagnostic,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
-import { signal, computed, effect, type Signal } from "../../../sdk/gui/reactive.ts";
+import {
+  signal,
+  computed,
+  effect,
+  type ReadSignal,
+  type Signal,
+} from "../../../sdk/gui/reactive.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import type { ThemeColor } from "../../../sdk/platform/renderer/types.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
@@ -95,6 +101,11 @@ export interface ScribeViewOpts {
   /** While stopped: a data tip's text for an expression in the selected
    *  frame, or null for none. */
   dataTip(expression: string, frame: number): Promise<string | null>;
+  /** Ctrl+S: save now (formatted first when Format on Save is on). */
+  onSave(): void;
+  /** Scribe's Format on Save setting (every Scribe window shares it). */
+  readonly formatOnSave: ReadSignal<boolean>;
+  setFormatOnSave(on: boolean): void;
 }
 
 // ── Dictionary panel ─────────────────────────────────────────────────────
@@ -229,6 +240,8 @@ function debugButton(icon: string, tip: string, onClick: () => void): ToolButton
 
 /** The language service's id for the one script a Scribe window edits. */
 const SCRIPT_UNIT = "script";
+/** The Console's prompt: a scratch unit that sees the script. */
+const REPL_UNIT = "repl";
 const OUTLINE_MIN_PX = 120;
 const OUTLINE_DEFAULT_PX = 180;
 const DEBUG_MIN_PX = 220;
@@ -357,9 +370,18 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   // program is this one script; `import "random" for Random` names library
   // classes the service already knows. A stopped program's values win over
   // docs while hovering (data tips in the selected frame).
+  // What is typed at the Console's prompt, for the service. A plain value,
+  // not a signal: typing at the prompt must not re-run the script editor's
+  // language effects (the prompt asks the service itself).
+  let replSource = "";
   const language = createWrenLanguageService({
     library: () => wrenLibrary().get(),
-    provider: { units: () => [{ id: SCRIPT_UNIT, source: source.get(), label: "this script" }] },
+    provider: {
+      units: () => [
+        { id: SCRIPT_UNIT, source: source.get(), label: "this script" },
+        { id: REPL_UNIT, source: replSource, label: "the Console", scratch: true },
+      ],
+    },
   });
   const navigation = {
     app: "scribe",
@@ -419,6 +441,9 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
       paused: computed(() => debugState.get() === "paused"),
       tip: (expression) => opts.dataTip(expression, selectedFrame.get()),
     },
+    unitLabel: () => "this script",
+    formatOnSave: opts.formatOnSave,
+    save: () => opts.onSave(),
     moreMenuItems: () => [
       { separator: true },
       {
@@ -466,7 +491,10 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   // what the caret is on, Shift+F12 finds its references and F2 renames it
   // (VB6 and Visual Studio's keys); Alt+F8 / Alt+Shift+F8 go to the next /
   // previous problem.
+  // Ctrl+. code actions, Shift+Alt+F Format Document, Ctrl+T / Ctrl+Shift+O
+  // Go to Symbol, Ctrl+S save (wren/language/keys.ts).
   editor.onKeyStroke((key) => {
+    if (key.kind === "down" && !key.composing && code.handleKey(key)) return { type: "consume" };
     if (key.kind === "down" && key.alt && !key.ctrl && !key.meta && key.key === "F8") {
       code.goToProblem(!key.shift);
       return { type: "consume" };
@@ -518,6 +546,14 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
         action: () => void code.goToProblem(false),
       },
       { label: "Problems", iconName: "warning-diamond", action: showProblems },
+      { separator: true },
+      ...code.commandMenuItems(),
+      {
+        label: "Format on Save",
+        indicator: "check",
+        current: opts.formatOnSave.get(),
+        action: () => opts.setFormatOnSave(!opts.formatOnSave.get()),
+      },
     ];
   }
 
@@ -673,10 +709,35 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     .minH(60)
     .bindShowB(debugOpen);
 
-  const replPane = new Console({ prompt: { placeholder: "Type a Wren expression…" } })
+  const replPane = new Console({
+    prompt: { placeholder: "Type a Wren expression…", language: "wren" },
+  })
     .minH(60)
     .borderTop(fg(0.15))
     .onSubmit(({ line }) => opts.onReplSubmit(line));
+  // The prompt is a Wren editor on the same service as the script: hover,
+  // completion, signature help and diagnostics; Go to Definition lands in
+  // the script.
+  const replLanguage = wireCodeLanguage(replPane.promptEditor()!, {
+    service: language,
+    unit: REPL_UNIT,
+    window: cx.window,
+    goTo: (definition) => void goToDefinition(definition, navigation),
+    openHelp: navigation.openHelp,
+    commandLine: true,
+  });
+  // Ctrl+. (the prompt's quick fixes) and Ctrl+T (the script's symbols).
+  replPane
+    .promptEditor()!
+    .onKeyStroke((key) =>
+      key.kind === "down" && !key.composing && replLanguage.handleKey(key)
+        ? { type: "consume" }
+        : undefined,
+    );
+  replPane.onPromptChange((text, replaced) => {
+    replSource = text;
+    if (replaced) replLanguage.documentReplaced();
+  });
 
   // The Console alone until Find All References or the Problems list is
   // first asked for; then a Console | References | Problems strip.

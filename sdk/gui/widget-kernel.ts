@@ -371,6 +371,9 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "code-editor-hover") return "codeEditorHover";
   if (type === "code-editor-data-tip-link") return "codeEditorDataTipLink";
   if (type === "code-editor-completion") return "codeEditorCompletion";
+  if (type === "code-editor-code-action") return "codeEditorCodeAction";
+  if (type === "code-editor-submit") return "codeEditorSubmit";
+  if (type === "code-editor-history") return "codeEditorHistory";
   if (type === "web-view-navigation") return "webViewNavigation";
   if (type === "web-view-load") return "webViewLoad";
   if (type === "web-view-message") return "webViewMessage";
@@ -728,11 +731,32 @@ export class WidgetNode {
     return this.#on("code-editor-data-tip-link", handler, phase);
   }
 
+  onCodeEditorSubmitEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-submit" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("code-editor-submit", handler, phase);
+  }
+
+  onCodeEditorHistoryEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-history" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("code-editor-history", handler, phase);
+  }
+
   onCodeEditorCompletionEvent(
     handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-completion" }>>,
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("code-editor-completion", handler, phase);
+  }
+
+  onCodeEditorCodeActionEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-code-action" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("code-editor-code-action", handler, phase);
   }
 
   onWebViewNavigationEvent(
@@ -3185,6 +3209,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     let prevented = false;
     const handled = this.#keyHandler({
       key: input.key,
+      code: input.code,
       ctrl: input.ctrl,
       meta: input.meta,
       alt: input.alt,

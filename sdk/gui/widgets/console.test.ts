@@ -12,26 +12,38 @@ function setup(options: ConstructorParameters<typeof Console>[0] = {}) {
   const renderer = new RecordingRenderer();
   const mounted = widget.mount(renderer, "console");
   const output = widget.snapshot().children[0].id;
-  const prompt = nodes(widget.snapshot()).find((node) => node.kind === "text-field")?.id;
-  const value = () =>
-    nodes(widget.snapshot()).find((node) => node.id === prompt)?.state.control.value;
-  const input = (text: string) => renderer.emit({ type: "input", id: prompt!, value: text });
-  const key = (key: string, caret?: number) => {
-    if (caret !== undefined)
-      renderer.commandResults.push({
-        type: "text-selection",
-        selection: { start: caret, end: caret },
-      });
-    return renderer.emit({
-      type: "key",
-      id: prompt!,
-      kind: "down",
-      key,
-      modifiers: { shift: false, ctrl: false, meta: false, alt: false },
-      repeat: false,
-    });
+  const editor = () => nodes(widget.snapshot()).find((node) => node.kind === "code-editor");
+  const prompt = editor()?.id;
+  // The editor's document: what was typed (a change event, which the widget
+  // does not echo back) until the widget pushes a new state (a recall, a
+  // submit's clear) — every push carries the whole document.
+  let pushed = editor()?.state.content.codeEditor;
+  let typed = pushed?.document ?? "";
+  const value = () => {
+    const latest = editor()?.state.content.codeEditor;
+    if (latest !== pushed) {
+      pushed = latest;
+      typed = latest?.document ?? "";
+    }
+    return typed;
   };
-  return { widget, renderer, mounted, output, prompt, value, input, key };
+  const input = (text: string) => {
+    value();
+    typed = text;
+    renderer.emit({ type: "code-editor-change", id: prompt!, document: text, userEdit: true });
+  };
+  // The command line's keys, as the renderer reports them: Enter submits the
+  // document; Up on the first line / Down on the last ask for history (the
+  // renderer decides the line — see code-editor-vendor.ts).
+  const key = (key: "Enter" | "ArrowUp" | "ArrowDown") =>
+    key === "Enter"
+      ? renderer.emit({ type: "code-editor-submit", id: prompt!, document: value() ?? "" })
+      : renderer.emit({
+          type: "code-editor-history",
+          id: prompt!,
+          direction: key === "ArrowUp" ? "previous" : "next",
+        });
+  return { widget, renderer, mounted, output, prompt, value, input, key, editor };
 }
 /** The batch timer and the follow timer are nested macrotasks. A wall-clock
  * sleep can expire first when the runner is busy, so the assertion sees no
@@ -74,19 +86,19 @@ test("submit emits a frozen value, clears input, and history restores the draft"
   expect(Object.isFrozen(submitted[0])).toBe(true);
   expect(value()).toBe("");
   input("draft");
-  key("ArrowUp", 3);
+  key("ArrowUp");
   expect(value()).toBe("second");
-  key("ArrowUp", 6);
+  key("ArrowUp");
   expect(value()).toBe("first");
-  key("ArrowDown", 5);
+  key("ArrowDown");
   expect(value()).toBe("second");
-  key("ArrowDown", 6);
+  key("ArrowDown");
   expect(value()).toBe("draft");
   expect(widget.getHistory()).toEqual(["first", "second"]);
   mounted.dispose();
 });
 
-test("history setter copies values; blanks and adjacent duplicates are not recorded; Tab is untouched", () => {
+test("history setter copies values; blanks and adjacent duplicates are not recorded", () => {
   const { widget, mounted, input, key } = setup();
   const history = ["saved"];
   widget.setHistory(history);
@@ -97,23 +109,41 @@ test("history setter copies values; blanks and adjacent duplicates are not recor
   key("Enter");
   expect(widget.getHistory()).toEqual(["saved"]);
   expect(Object.isFrozen(widget.getHistory())).toBe(true);
-  expect(key("Tab")).not.toEqual({ type: "consume" });
   mounted.dispose();
 });
 
-test("history keys only intercept the first/last logical line", () => {
-  const { widget, mounted, input, key, value } = setup();
-  widget.setHistory(["saved"]);
+test("the prompt is a code-editor command line that grows with its lines", () => {
+  const { widget, mounted, input, key, value, editor } = setup({
+    prompt: { placeholder: "Type Wren", language: "wren" },
+  });
+  const state = editor()!.state.content.codeEditor!;
+  expect(state).toMatchObject({
+    commandLine: true,
+    language: "wren",
+    placeholder: "Type Wren",
+    wrap: false,
+  });
+  const changes: Array<[string, boolean]> = [];
+  widget.onPromptChange((text, replaced) => changes.push([text, replaced]));
+  const height = () => editor()!.state.layout.height;
+  const one = height();
   input("one\ntwo");
-  key("ArrowUp", 5);
+  expect(height()).not.toEqual(one);
+  // A multi-line entry (Shift+Enter) submits whole, and recalls whole.
+  const submitted: string[] = [];
+  widget.onSubmit(({ line }) => submitted.push(line));
+  key("Enter");
+  expect(submitted).toEqual(["one\ntwo"]);
+  expect(height()).toEqual(one);
+  key("ArrowUp");
   expect(value()).toBe("one\ntwo");
-  key("ArrowUp", 2);
-  expect(value()).toBe("saved");
-  input("a\nb");
-  key("ArrowDown", 1);
-  expect(value()).toBe("a\nb");
-  key("ArrowDown", 3);
-  expect(value()).toBe("one\ntwo");
+  // Typed text, the submit's clear and the recall, each reported once.
+  expect(changes).toEqual([
+    ["one\ntwo", false],
+    ["", true],
+    ["one\ntwo", true],
+  ]);
+  expect(widget.promptEditor()).not.toBeNull();
   mounted.dispose();
 });
 
@@ -189,7 +219,10 @@ test("optional scrollback limit and focusPrompt commands", async () => {
   widget.focusPrompt();
   await settle();
   expect(
-    renderer.commands.some((command) => command.type === "focus" && command.id === prompt),
+    renderer.commands.some(
+      (command) =>
+        command.type === "code-editor" && command.id === prompt && command.action.type === "focus",
+    ),
   ).toBe(true);
   mounted.dispose();
 });
@@ -388,7 +421,7 @@ test("a busy submit from history keeps the next draft", () => {
   const { widget, mounted, input, key, value } = setup();
   widget.setHistory(["saved"]);
   input("in progress");
-  key("ArrowUp", 0);
+  key("ArrowUp");
   expect(value()).toBe("saved");
   widget.recordHistory(false);
   key("Enter");
@@ -396,9 +429,9 @@ test("a busy submit from history keeps the next draft", () => {
   expect(widget.getHistory()).toEqual(["saved"]);
   widget.recordHistory(true);
   input("fresh");
-  key("ArrowUp", 5);
+  key("ArrowUp");
   expect(value()).toBe("saved");
-  key("ArrowDown", 5);
+  key("ArrowDown");
   expect(value()).toBe("fresh");
   mounted.dispose();
 });

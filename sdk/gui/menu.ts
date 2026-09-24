@@ -72,6 +72,10 @@ export interface MenuItem {
   shortcut?: string;
   /** Action runs but the menu stays open (settings rows). */
   keepOpen?: boolean;
+  /** Leave this row — or this submenu and everything in it — out of a
+   *  command palette (commands.ts): its rows are data (recent files, saved
+   *  versions), not commands. */
+  noPalette?: boolean;
 }
 
 export interface MenuHandle {
@@ -811,6 +815,7 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
       );
     });
     row.onPointerPress((event) => {
+      if (event.button !== 0) return;
       event.preventDefault();
       event.consume();
       safeZone.cancelPending();
@@ -843,6 +848,9 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
     };
     const doActivate = activate;
     row.onPointerPress((event) => {
+      // Only the primary button chooses: a right-click on an open menu
+      // leaves it open (and its surface keeps the browser's menu away).
+      if (event.button !== 0) return;
       event.preventDefault();
       event.consume();
       if (!it.keepOpen) closeAllMenus(ctrl.environment);

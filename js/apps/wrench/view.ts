@@ -1,6 +1,7 @@
-// Wrench IDE body — the toolkit tree for ONE project window: an icon toolbar
-// and a Format toolbar (no menubar — the window's titlebar document menu is
-// Wrench's only menu), a DockLayout with the Toolbox and Outline (left), the
+// Wrench IDE body — the toolkit tree for ONE project window: a main toolbar
+// (Run, the startup object, the project's commands and a search field that is
+// also the command palette; no menubar — the window's titlebar document menu
+// is Wrench's only menu), a DockLayout with the Toolbox and Outline (left), the
 // Project Explorer and Properties (right) and the
 // Output / Immediate / Watches / Locals / Call Stack group (bottom) around a
 // DocumentTabs well: a `Form1 [Design]` tab per open form (a DesignSurface
@@ -35,6 +36,7 @@ import {
   EmptyState,
   Label,
   PropertyGrid,
+  SearchField,
   Select,
   Spacer,
   StatusBar,
@@ -58,6 +60,8 @@ import {
   accentColor as accent,
   foregroundColor as fg,
   hexColor,
+  inputColor,
+  transparentColor,
   windowColor as bgWindow,
   type CodeEditorDiagnostic,
   type DesignSize,
@@ -67,10 +71,13 @@ import {
   type Widget,
   type ShareStatusInfo,
   type PrintOptions,
+  type PopoverHandle,
   type Window,
 } from "../../../sdk/gui/toolkit.ts";
+import { commandItems } from "../../../sdk/gui/commands.ts";
+import { windowCommands } from "../../command-palette.ts";
 import { onCleanup, root as reactiveRoot } from "../../../sdk/gui/reactive.ts";
-import { createLinkedSteps } from "../../linked-history.ts";
+import { createLinkedSteps, lastStepId } from "../../linked-history.ts";
 import { notify } from "../../notify.ts";
 import { createReferencesView } from "../../wren/language/refactor-view.ts";
 import {
@@ -88,6 +95,7 @@ import { HEX_COLOR } from "../../wrench-runtime/controls/appearance.ts";
 import { CONTROL_TYPES, controlType } from "../../wrench-runtime/controls/registry.ts";
 import { FORM_MIN, GRID, controlById, type OutlineEntry } from "../../wrench-runtime/form-model.ts";
 import { formFrameLook } from "../../wrench-runtime/form-chrome.ts";
+import { STARTUP_MAIN, hasMainRun, startupLabel } from "../../wrench-runtime/project-model.ts";
 import {
   wrenchKeyCommand,
   wrenchShortcut,
@@ -103,14 +111,20 @@ import {
   type CodeView,
 } from "./code-view.ts";
 import { createWrenLanguageService } from "../../wren/language/service.ts";
+import { wireCodeLanguage } from "../../wren/language/editor.ts";
 import {
   buildDeclarationView,
   declarationCaret,
   type DeclarationView,
 } from "../../wren/language/declaration-view.ts";
 import type { WrenLibrary } from "../../wren/language/library.ts";
-import type { Definition, HelpRef } from "../../wren/language/types.ts";
-import { parseControlRef, wrenchLanguageProvider } from "./language-provider.ts";
+import type { CodeActionCommand, Definition, HelpRef } from "../../wren/language/types.ts";
+import { symbolPalette } from "../../wren/language/editor.ts";
+import {
+  ADD_CONTROL_COMMAND,
+  parseControlRef,
+  wrenchLanguageProvider,
+} from "./language-provider.ts";
 import { FORM_OBJECT } from "../../wrench-runtime/code-model.ts";
 import { navDebug } from "./code-nav.ts";
 import { codeOutlineTree as codeOutlineTreeOf } from "../../wren/code-outline-view.ts";
@@ -144,6 +158,8 @@ export interface WrenchViewOpts {
   onOptions: () => void;
   /** Print… (the dialog lives in index.ts). */
   onPrint: () => void;
+  /** Ctrl+S: save the project now (after Format on Save, when it is on). */
+  onSave: () => void;
   /** The IDE-wide Options (grid size, show grid, snap). */
   settings: ReadSignal<WrenchSettings>;
   /** This window's Run: "idle" before the first, then the runtime's states. */
@@ -171,6 +187,10 @@ export interface WrenchViewOpts {
   projectTitle: ReadSignal<string>;
   /** Project Properties (the sheet lives in index.ts). */
   onProjectProperties: () => void;
+  /** A YoreLink peer's window (no Make App: the project is the host's). */
+  isPeer: boolean;
+  /** Make App (the sheet lives in index.ts). */
+  onMakeApp: () => void;
   /** Remove a form or module (index.ts asks first). */
   onRemove: (unit: string) => void;
   /** The History dock panel's content (js/document-history.ts builds it). */
@@ -303,6 +323,8 @@ const WRENCH_DEFAULT_LAYOUT = [
 /** How long the project must be still before every file's problems are
  *  asked again (the tab being typed in asks about itself sooner). */
 const PROBLEMS_DELAY_MS = 600;
+/** The language service's id for the Immediate window's prompt. */
+const IMMEDIATE_UNIT = "*immediate";
 
 /** The Outline's root row: the form. Control ids are `c_…`; this cannot be one. */
 const OUTLINE_FORM = "*form";
@@ -403,6 +425,38 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   cx.action("view-object", () => project.openDesign(project.activeForm.get()));
   cx.action("add-form", () => void project.addForm());
   cx.action("add-module", () => void project.addModule());
+  cx.action("make-app", () => {
+    if (!running.get() && !opts.isPeer) opts.onMakeApp();
+  });
+  /** The startup object (a form id or `Main.run()`) as one named, undoable
+   *  step. Project-level changes have no history of their own, so the step
+   *  is anchored in the active form's history and linked to the value — the
+   *  way a rename that touched only closed files is (refactor.ts). The
+   *  project store's edit carries it to a YoreLink session. */
+  function setStartup(startup: string): void {
+    const before = untrack(() => project.info.get().startup);
+    if (startup === before || untrack(() => running.get() || project.readOnly.get())) return;
+    const p = untrack(() => project.project.get());
+    const label = `Startup Object → ${startupLabel({ ...p, project: { ...p.project, startup } })}`;
+    project.setInfo({ startup });
+    const anchor = untrack(() => project.active.get().history);
+    const was = lastStepId(anchor);
+    anchor.record(label);
+    const step = lastStepId(anchor);
+    linked.link(label, [
+      {
+        value: {
+          get: () => untrack(() => project.info.get().startup),
+          set: (value) => project.setInfo({ startup: value }),
+        },
+        before,
+        after: startup,
+        label: "Startup Object",
+        order: 0,
+      },
+      ...(step !== null && step !== was ? [{ history: anchor, stepId: step, order: 1 }] : []),
+    ]);
+  }
   cx.action("project-explorer", () => void dock.show("explorer").activatePanel("explorer"));
   // Shift+F12 / F2 in a declaration tab ask about the member on the caret's
   // line (references in the program; a rename is refused unless it is one
@@ -435,6 +489,56 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     else void codeCaret()?.view.goToDefinition();
   });
   cx.action("tab-order", () => tabOrderMode.set(!tabOrderMode.get()));
+  // Slice 5: code actions (Ctrl+.), formatting (Shift+Alt+F; Format on
+  // Save formats every open Code tab before Ctrl+S saves), Go to Symbol
+  // (Ctrl+T from anywhere, Ctrl+Shift+O in a Code tab).
+  cx.action("code-actions", () => void codeCaret()?.view.showCodeActions());
+  cx.action("format-document", () => void codeCaret()?.view.formatDocument());
+  cx.action("format-selection", () => void codeCaret()?.view.formatSelection());
+  cx.action("go-to-file-symbol", () => void codeCaret()?.view.goToSymbol("file"));
+  cx.action("go-to-symbol", () => {
+    const view = codeCaret()?.view;
+    if (view) {
+      view.goToSymbol("project");
+      return;
+    }
+    void openSearch("");
+  });
+  // ⌘/Ctrl+Shift+P: the same search, opened on its commands.
+  cx.action("command-palette", () => void openSearch(">"));
+  // The toolbar's search: the project's symbols (Ctrl+T's list), and after
+  // a `>` every command the window offers — its titlebar menu's rows and
+  // the labeled actions below (js/command-palette.ts). Commands are read
+  // on each open, so their enablement and key hints are current.
+  let palette: PopoverHandle | null = null;
+  let paletteRequest = 0;
+  /** What was typed into the toolbar's field while the commands load: the
+   *  field keeps taking keys until the palette opens with all of them. */
+  let typedAhead = "";
+  async function openSearch(query: string): Promise<void> {
+    const request = ++paletteRequest;
+    palette?.close();
+    const commands = await windowCommands(window, cx);
+    if (request !== paletteRequest) return;
+    query = typedAhead || query;
+    typedAhead = "";
+    searchText.set("");
+    const handle: PopoverHandle = symbolPalette({
+      symbols: language.workspaceSymbols(),
+      scope: "project",
+      anchor: window.measure(),
+      environment: window.requireEnvironment(),
+      unitLabel: unitName,
+      goTo: (definition) => showDefinition(definition, activeUnit() ?? ""),
+      placeholder: "Go to a symbol, or type > for commands",
+      modes: [{ prefix: ">", items: commandItems(commands), empty: "No matching commands" }],
+      query,
+      onClose: () => {
+        if (palette === handle) palette = null;
+      },
+    });
+    palette = handle;
+  }
 
   // ── Toolbar buttons and menu rows over the actions above; their key
   // hints come from the one shortcut table the key mapper is tested against.
@@ -442,6 +546,16 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     const chord = wrenchShortcut(command);
     return chord ? formatShortcut(chord) : null;
   };
+  // Ctrl+S (after Format on Save). The document menu has no Save row once
+  // the project has a file, so the label lists it in the command palette.
+  cx.action(
+    "save",
+    () => {
+      for (const view of codeViews.values()) view.formatForSave();
+      opts.onSave();
+    },
+    { label: "Save Now", icon: "save", shortcut: keyHint("save") },
+  );
   const commandButton = (icon: string, tip: string, command?: string) =>
     new ToolButton()
       .icon(icon)
@@ -478,8 +592,11 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     if (paused.get()) opts.debug.resume("stepInto");
     else if (!running.get()) opts.onRun("step-into");
   });
+  // From design, Step Over starts stopped at the first line too (VB6's
+  // Shift+F8): there is no call yet to step over. Step Out needs a frame.
   cx.action("debug-step-over", () => {
     if (paused.get()) opts.debug.resume("stepOver");
+    else if (!running.get()) opts.onRun("step-into");
   });
   cx.action("debug-step-out", () => {
     if (paused.get()) opts.debug.resume("stepOut");
@@ -544,7 +661,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       row("Break", "debug-break", !running.get() || stopped, "pause"),
       { separator: true },
       row("Step Into", "debug-step-into", running.get() && !stopped, "arrow-bar-down"),
-      row("Step Over", "debug-step-over", !stopped, "forward"),
+      row("Step Over", "debug-step-over", running.get() && !stopped, "forward"),
       row("Step Out", "debug-step-out", !stopped, "arrow-bar-up"),
       row("Run To Cursor", "debug-run-to-cursor", !running.get() || !inCode),
       row("Set Next Statement", "debug-set-next", !stopped || !inCode),
@@ -571,6 +688,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           ...(keyHint("view-code") ? { shortcut: keyHint("view-code")! } : {}),
           disabled: true,
         },
+        menuRow("Go to Symbol in Project…", "go-to-symbol", { icon: "search" }),
       ];
     return [
       menuRow("View Object", "view-object", { icon: "wrench" }),
@@ -581,6 +699,12 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       menuRow("Next Problem", "next-problem", { icon: "arrow-down" }),
       menuRow("Previous Problem", "previous-problem", { icon: "arrow-up" }),
       menuRow("Problems", "problems", { icon: "warning-diamond" }),
+      { separator: true },
+      menuRow("Quick Fix / Refactor…", "code-actions", { icon: "lightbulb" }),
+      menuRow("Format Document", "format-document", { icon: "text-align-left" }),
+      menuRow("Format Selection", "format-selection", { icon: "text-align-left" }),
+      menuRow("Go to Symbol in File…", "go-to-file-symbol", { icon: "search" }),
+      menuRow("Go to Symbol in Project…", "go-to-symbol", { icon: "search" }),
       { separator: true },
       ...view.menuItems(),
     ];
@@ -1147,9 +1271,21 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // The project's Wren language service: hover docs, completion and Go to
   // Definition for every Code tab, over the project's code and Wrench's
   // object model (language-provider.ts) and the Wren library.
+  // The Immediate window's prompt is a scratch unit: it sees the project
+  // (Forms, every class), and the project never sees it. A plain value, not a
+  // signal: typing in Immediate must not re-run every Code tab's language
+  // effects (the prompt asks the service itself).
+  let immediateSource = "";
+  const projectProvider = wrenchLanguageProvider(() => project.project.get());
   const language = createWrenLanguageService({
     library: () => opts.library.get(),
-    provider: wrenchLanguageProvider(() => project.project.get()),
+    provider: {
+      ...projectProvider,
+      units: () => [
+        ...projectProvider.units(),
+        { id: IMMEDIATE_UNIT, source: immediateSource, label: "Immediate", scratch: true },
+      ],
+    },
   });
   // ── Find All References and Rename Symbol ──────────────────────────────
   // Every rename in the project — F2 in a Code tab, the (Name) row, the
@@ -1317,6 +1453,15 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     return declViews.get(className) ?? null;
   }
 
+  /** A code action's command (language-provider.ts): add the control an
+   *  unreachable handler names to its form, one step. */
+  function runLanguageCommand(command: CodeActionCommand): string | null {
+    if (command.id !== ADD_CONTROL_COMMAND) return `Wrench cannot ${command.id}.`;
+    const form = project.storeOf(command.args.unit ?? "");
+    if (!form) return "That form is not open.";
+    return form.addNamedControl(command.args.type ?? "button", command.args.name ?? "");
+  }
+
   function buildCode(unit: string): CodeView {
     const form = project.storeOf(unit);
     const code = buildCodeView(form ? formSource(form, unit) : moduleSource(unit), {
@@ -1331,6 +1476,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       shortcut: keyHint,
       showReferences,
       rename: renameOpts,
+      runCommand: runLanguageCommand,
+      formatOnSave: computed(() => opts.settings.get().formatOnSave),
     });
     effect(() => code.setDiagnostics(unitDiagnostics.get().get(unit) ?? []));
     codeViews.set(unit, code);
@@ -1516,11 +1663,39 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // ── Immediate: System.print, plus a line of Wren run in the running
   // program between events (a bare expression prints its value). ──────────
   const immediate = new Console({
-    prompt: { placeholder: "Wren to run in the running program — e.g. Forms.Form1.text1.text" },
+    prompt: {
+      placeholder: "Wren to run in the running program — e.g. Forms.Form1.text1.text",
+      language: "wren",
+    },
   })
     .grow()
     .minH(0)
     .onSubmit(({ line }) => opts.onImmediate(line));
+  // A Wren editor on the project's language service: completion (Forms and
+  // every class), hover, signature help and diagnostics.
+  const immediateEditor = immediate.promptEditor()!;
+  const immediateLanguage = wireCodeLanguage(immediateEditor, {
+    service: language,
+    unit: IMMEDIATE_UNIT,
+    window,
+    goTo: (definition) =>
+      definition.kind === "source" && definition.unit === IMMEDIATE_UNIT
+        ? immediateEditor.setSelection({ line: definition.line, col: definition.col })
+        : showDefinition(definition, IMMEDIATE_UNIT),
+    openHelp: opts.onHelpClass,
+    commandLine: true,
+  });
+  // The prompt's own Ctrl+. (its quick fixes) and Ctrl+T, before the
+  // window's keymap sends them to the Code tab in front.
+  immediateEditor.onKeyStroke((key) =>
+    key.kind === "down" && !key.composing && immediateLanguage.handleKey(key)
+      ? { type: "consume" }
+      : undefined,
+  );
+  immediate.onPromptChange((text, replaced) => {
+    immediateSource = text;
+    if (replaced) immediateLanguage.documentReplaced();
+  });
 
   // ── Watches: expressions re-evaluated after each event handler finishes
   // (no debugger needed: the values are read between events). ────────────
@@ -1653,7 +1828,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       if (isUnit(id)) renameUnit(id, name);
     })
     .onRowToggle((id, toggle, on) => {
-      if (toggle === "startup" && on) project.setInfo({ startup: id });
+      if (toggle === "startup" && on) setStartup(id);
     })
     .onKeys((key, preventDefault) => {
       const unit = explorerPick.get();
@@ -1739,7 +1914,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
                     iconName: "play",
                     indicator: "check" as const,
                     current: project.info.get().startup === unit,
-                    action: () => project.setInfo({ startup: unit }),
+                    action: () => setStartup(unit),
                   },
                 ]
               : []),
@@ -1907,9 +2082,97 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .minH(0);
 
   // ── The main toolbar: only what applies to the whole project, whatever
-  // tab is in front — Run, the debugger while a program runs, and the panels.
-  // Undo/Redo/History, Print, Options, Help and Make App live in the titlebar
+  // tab is in front — Run (Start, End, the startup object and what the
+  // program is doing), the debugger while a program runs, the project's
+  // domain commands (Add Form, Add Module, Make App), and the search field
+  // on the right. Panels▾ ends the status bar, as in every dock app.
+  // Undo/Redo/History, Print, Options and Help live in the titlebar
   // document menu (and their keys); each tab carries its own commands. ─────
+  /** The Run▾ menu: every form, then Main.run() (offered once a module
+   *  declares it), then Project Properties. */
+  const startupMenuItems = (): MenuItem[] => {
+    const p = project.project.get();
+    const current = p.project.startup;
+    const mainReady = hasMainRun(p);
+    return [
+      { header: "Startup Object" },
+      ...p.forms.map(
+        (f): MenuItem => ({
+          label: f.doc.form.name,
+          iconName: "window-frame",
+          indicator: "radio",
+          current: current === f.id,
+          action: () => setStartup(f.id),
+        }),
+      ),
+      {
+        label: STARTUP_MAIN,
+        iconName: "file-text",
+        indicator: "radio",
+        current: current === STARTUP_MAIN,
+        disabled: !mainReady && current !== STARTUP_MAIN,
+        action: () => setStartup(STARTUP_MAIN),
+      },
+      { separator: true },
+      {
+        label: "Project Properties…",
+        iconName: "settings-cog",
+        action: () => opts.onProjectProperties(),
+      },
+    ];
+  };
+  const startupButton = new ToolButton()
+    .dropdown()
+    .bindText(computed(() => `Run: ${startupLabel(project.project.get())}`))
+    .tooltip("Startup Object")
+    .menu(startupMenuItems)
+    .bindDisabled(computed(() => running.get() || project.readOnly.get()));
+  // What the program is doing: nothing in design, "Running", or where it
+  // stopped — a click there shows that line.
+  const runStateText = computed(() => {
+    const pause = opts.pause.get();
+    if (pause) return pause.unit ? `Paused at ${unitName(pause.unit)}:${pause.line}` : "Paused";
+    const state = opts.runState.get();
+    return state === "running" ? "Running" : state === "starting" ? "Starting…" : "";
+  });
+  const runState = new ToolButton()
+    .bindText(runStateText)
+    .bindTooltip(
+      computed(() => (opts.pause.get()?.unit ? "Show the line the program stopped at" : "")),
+    )
+    .border(transparentColor())
+    .bg(transparentColor())
+    .color(fg(0.6))
+    .size(13)
+    .minW(0)
+    .padX(4)
+    .hover((style) => style.color(fg()))
+    .bindVisible(computed(() => runStateText.get() !== ""))
+    .onClick(() => {
+      const pause = opts.pause.get();
+      if (pause?.unit) showCodeAt(pause.unit, pause.line);
+    });
+  // The search field is a trigger: a click, Enter or the first typed key
+  // opens the palette, whose own field takes the typing from there. Keys
+  // typed before it opens (the commands load first) go with it.
+  const searchText = signal("");
+  const search = new SearchField(searchText, { placeholder: "Search  (> for commands)" })
+    .w(240)
+    .minW(120)
+    .h(22)
+    .padY(0)
+    .bg(inputColor())
+    .border(fg(0.25))
+    .tooltip(
+      `Go to a symbol (${keyHint("go-to-symbol") ?? ""}), or > for commands (${keyHint("command-palette") ?? ""})`,
+    )
+    .onClick(() => void openSearch(searchText.get()));
+  search.inputWidget.onInput((value) => {
+    typedAhead = value;
+    if (!value) return;
+    void openSearch(value);
+  });
+  search.inputWidget.onEnter(() => void openSearch(searchText.get()));
   const toolbar = new Toolbar()
     .flexNone()
     .ariaLabel("Standard")
@@ -1920,6 +2183,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         .bindDisabled(computed(() => running.get() && !paused.get())),
       // End is one click; Restart lives in the titlebar menu and Shift+F5.
       commandButton("stop", "End", "end").bindDisabled(computed(() => !running.get())),
+      startupButton,
+      runState,
       // The debugger's buttons exist only while a program runs.
       new ToolbarSeparator().bindVisible(running),
       commandButton("pause", "Break", "debug-break").bindVisible(running).bindDisabled(paused),
@@ -1934,12 +2199,14 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         .bindDisabled(computed(() => !paused.get())),
       commandButton("zap", "Apply Code Changes", "apply-code").bindVisible(codePending),
       new ToolbarSeparator(),
-      // Panels▾: every dock panel, checked while it is open.
-      new ToolButton()
-        .icon("sidebar")
-        .tooltip("Panels")
-        .ariaLabel("Panels")
-        .menu(() => dock.viewMenuItems()),
+      commandButton("window-frame", "Add Form", "add-form").bindDisabled(locked),
+      commandButton("file-text", "Add Module", "add-module").bindDisabled(locked),
+      new ToolbarSeparator(),
+      commandButton("archive", "Make App", "make-app").bindDisabled(
+        computed(() => running.get() || opts.isPeer),
+      ),
+      new Spacer(),
+      search,
     ]);
 
   // ── Menus: the Format submenu (right-click + document menu), the Order
@@ -2032,7 +2299,21 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       "rename-symbol",
       "next-problem",
       "previous-problem",
+      "code-actions",
+      "format-document",
+      "go-to-file-symbol",
+      "go-to-symbol",
+      "command-palette",
+      "save",
     ];
+    // Ctrl+., Shift+Alt+F and Ctrl+Shift+O act on the Code tab in front.
+    if (
+      (command.type === "code-actions" ||
+        command.type === "format-document" ||
+        command.type === "go-to-file-symbol") &&
+      !codeActive()
+    )
+      return;
     // F12, Shift+F12 and F2 mean something only in the code or a
     // declaration (F2 elsewhere is the Outline's and the Project Explorer's
     // rename).
@@ -2082,33 +2363,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .child(new Spacer())
     .child(new Label().bindText(hint).color(fg(0.6)).ellipsis());
 
-  // ── Run lockout: the designer is read-only while the program runs ────────
-  const lockout = new Notice()
-    .flexNone()
-    .padX(10)
-    .padY(4)
-    .size(13)
-    .bindText(
-      computed(() =>
-        paused.get()
-          ? "Break mode — the program is stopped. Continue (F5) or step (F8); a code edit applies to the stopped program: the stopped call finishes its old code."
-          : "Running — the forms are locked until the program ends. Code edits apply to the running program.",
-      ),
-    )
-    .bindVisible(running);
+  // ── Run lockout: the designer is read-only while the program runs. The
+  // toolbar's run state ("Running", "Paused at …") says so; no banner. ─────
   toolbox.bindInert(locked);
-  const runBadge = new Label()
-    .bindText(
-      computed(() => {
-        const state = opts.runState.get();
-        if (paused.get()) return "Break";
-        return state === "running" ? "Running" : state === "starting" ? "Starting…" : "Design";
-      }),
-    )
-    .color(fg(0.6))
-    .mL(12);
-
-  statusbar.child(runBadge);
   // The program's problems, counted; a click opens the Problems panel.
   const problemCount = new GhostButton()
     .mL(12)
@@ -2125,6 +2382,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   statusbar.child(problemCount);
   const shareStatus = new ShareStatus().mL(10).onClick(() => opts.onShareStatusClick());
   statusbar.child(shareStatus);
+  // Panels▾: every dock panel, checked while it is open.
+  statusbar.child(dock.panelsButton());
   // A YoreLink peer's session line ("Connecting to host…"), as Text shows it.
   const bannerText = signal<string | null>(null);
   const banner = new Notice()
@@ -2137,7 +2396,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   window.flexCol().fill().bg(bgWindow()).color(fg());
   // Print…'s pages are composed here and never show.
   const printHost = new PrintHost();
-  const root = window.children([toolbar, banner, lockout, dock, statusbar, printHost]);
+  const root = window.children([toolbar, banner, dock, statusbar, printHost]);
   function showCodeAt(unit: string, line: number): void {
     openCode(unit)?.reveal({ line, col: 1 });
   }

@@ -10,6 +10,7 @@ test("normalizeSettings defaults, rounds and clamps", () => {
     snapToGrid: false,
     page: { orientation: "portrait", margin: "normal" },
     showNewProjectDialog: true,
+    formatOnSave: false,
   });
   expect(normalizeSettings({ gridSize: 0 }).gridSize).toBe(2);
   expect(normalizeSettings({ gridSize: 999 }).gridSize).toBe(50);
@@ -35,4 +36,10 @@ test("the New Project dialog shows at startup unless turned off", () => {
   expect(normalizeSettings(null).showNewProjectDialog).toBe(true);
   expect(normalizeSettings({ showNewProjectDialog: false }).showNewProjectDialog).toBe(false);
   expect(normalizeSettings({ showNewProjectDialog: "no" }).showNewProjectDialog).toBe(true);
+});
+
+test("Format on Save is off unless turned on", () => {
+  expect(DEFAULT_SETTINGS.formatOnSave).toBe(false);
+  expect(normalizeSettings({ formatOnSave: true }).formatOnSave).toBe(true);
+  expect(normalizeSettings({ formatOnSave: "yes" }).formatOnSave).toBe(false);
 });

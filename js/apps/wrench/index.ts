@@ -358,7 +358,7 @@ export function create() {
       },
       {
         label: "Make App…",
-        iconName: "app",
+        iconName: "archive",
         disabled: isRunning(entryOf(win)) || !!entryOf(win)?.isPeer,
         action: () => {
           const entry = entryOf(win);
@@ -546,6 +546,7 @@ export function create() {
             appliedCode,
             breakpoints,
             pause,
+            false,
           ),
         ),
     );
@@ -654,6 +655,7 @@ export function create() {
     appliedCode: Signal<ReadonlyMap<string, string> | null>,
     breakpoints: BreakpointStore,
     pause: Signal<RunPause | null>,
+    isPeer: boolean,
   ): WrenchViewOpts {
     const runDebug = () => entryOf()?.run?.debug ?? null;
     const title = computed(() => projectTitle(store.project.get(), path.get()));
@@ -669,6 +671,11 @@ export function create() {
       onProjectProperties: () => {
         const entry = entryOf();
         if (entry) void openProjectProperties(entry);
+      },
+      isPeer,
+      onMakeApp: () => {
+        const entry = entryOf();
+        if (entry) void openMakeApp(entry);
       },
       onRemove: (unit) => {
         const entry = entryOf();
@@ -759,6 +766,7 @@ export function create() {
         const win = winOf();
         if (win) void openPrint(win);
       },
+      onSave: () => void flushSave(entryOf() ?? undefined),
       settings,
       historyPanel: (window) => buildDocumentHistoryPanel(window),
       onWindowHistory: (history) => {
@@ -795,7 +803,7 @@ export function create() {
   /** The New Project dialog: a sheet on `parent`, or a screen modal at
    *  startup. Every way of closing it stores the startup checkbox. */
   async function askNewProject(parent: WinHandle | null): Promise<NewProjectResult> {
-    const [{ SAMPLES, TEMPLATES }, { newProjectBody }, { recentRows }, { documentRecents }] =
+    const [{ SAMPLES, TEMPLATES }, { newProjectBody }, { recentRows }, { presentRecents }] =
       await Promise.all([
         import("./sample-catalog.ts"),
         import("./new-project-view.ts"),
@@ -804,15 +812,12 @@ export function create() {
       ]);
     // Only recents that still exist: opening a moved or deleted path would
     // write a blank project there.
-    const rows = recentRows(documentRecents(wrenchDocumentCfg));
-    const present = await Promise.all(
-      rows.map((row) => vfsStat(row.path).then(Boolean, () => false)),
-    );
+    const rows = recentRows(await presentRecents(wrenchDocumentCfg));
     let dialog: ReturnType<typeof customDialog> | null = null;
     const view = newProjectBody({
       templates: TEMPLATES,
       samples: SAMPLES,
-      recents: rows.filter((_, i) => present[i]),
+      recents: rows,
       showAtStartup: settings.get().showNewProjectDialog,
       onOpen: () => dialog?.primary.accept(),
       onChoiceChange: (choice) => dialog?.primary.setEnabled(choice !== null),
@@ -1291,6 +1296,7 @@ export function create() {
             appliedCode,
             breakpoints,
             pause,
+            true,
           ),
         ),
     );

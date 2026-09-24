@@ -11,7 +11,7 @@ import {
   GLYPH_SYNC_PERIOD_MS,
 } from "./glyph-layout.ts";
 import { SkiaIcons } from "./skia-icons.ts";
-import { drawsMenuCaret, MENU_CARET } from "./widget-defaults.ts";
+import { drawsMenuCaret, MENU_CARET, MENU_CARET_TRAILING } from "./widget-defaults.ts";
 import { roundedBox, paddingBoxRect, type RoundedBox } from "./box-geometry.ts";
 import type { Canvas, CanvasKit, Image, Paint } from "../../../vendor/canvaskit/canvaskit.cjs";
 import {
@@ -1097,6 +1097,25 @@ export class SkiaPainter {
                 bottom,
                 width: MENU_CARET.width,
                 height: MENU_CARET.height,
+              },
+              foreground,
+            );
+          }
+          if (node.state.paint.menuCaret === "trailing") {
+            // In the right padding the widget reserves, as the DOM's is.
+            const inset = style.border?.width ?? 0;
+            const right = rect.right - inset - MENU_CARET_TRAILING.right;
+            const top = (rect.top + rect.bottom) / 2 - MENU_CARET_TRAILING.height / 2;
+            this.#icons.draw(
+              canvas,
+              MENU_CARET_TRAILING.icon,
+              {
+                left: right - MENU_CARET_TRAILING.width,
+                top,
+                right,
+                bottom: top + MENU_CARET_TRAILING.height,
+                width: MENU_CARET_TRAILING.width,
+                height: MENU_CARET_TRAILING.height,
               },
               foreground,
             );

@@ -217,6 +217,13 @@ export {
   type ListboxOptions,
 } from "./widgets/listbox.ts";
 export {
+  openQuickOpen,
+  type QuickOpenItem,
+  type QuickOpenMode,
+  type QuickOpenOptions,
+} from "./widgets/quick-open.ts";
+export { fuzzyFilter, fuzzyMatch, type FuzzyMatch } from "./fuzzy.ts";
+export {
   Popover,
   openPopover,
   type PopoverHandle,
@@ -361,7 +368,9 @@ export type {
   CodeEditorHistoryStep,
   CodeEditorHover,
   CodeEditorLanguage,
+  CodeEditorBounds,
   CodeEditorSelection,
+  CodeEditorSelectionRange,
   CodeEditorTextEdit,
   DoomBootPolicy,
   DoomMode,

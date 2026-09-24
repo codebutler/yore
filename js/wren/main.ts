@@ -57,6 +57,8 @@ export type EngineDebug = {
   send(message: DebugMessage): void;
   /** Stop on runtime errors nothing catches. */
   stopOnErrors?: boolean;
+  /** Post trace lines (`{ type: "trace" }`) about arming, polls and stops. */
+  trace?: boolean;
 };
 
 /** A watchdog also needs a thread that may be ended from outside: worker
@@ -173,7 +175,7 @@ export async function createMainVM(
           if (h.watchdog) Atomics.store(h.watchdog, ABORT, 0);
           if (!opts?.debug) return interpret(Module, id, source);
           if (opts.debugOffset !== undefined) h.debug?.setOffset(opts.debugOffset);
-          h.debug?.arm(true);
+          h.debug?.arm(true, opts.stepInto === true);
           try {
             return await interpret(Module, id, source);
           } finally {
@@ -236,6 +238,7 @@ export async function createMainVM(
         debug.offset,
         debug.send,
         debug.stopOnErrors,
+        debug.trace,
       );
     if (watchdog) {
       h.watchdog = new Int32Array(watchdog.control);

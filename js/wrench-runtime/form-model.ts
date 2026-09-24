@@ -641,6 +641,9 @@ export interface AddControlOptions {
   /** The container it is drawn into (null/absent = the form); `rect` is in
    *  that container's frame. */
   readonly parent?: string | null;
+  /** Its name, already checked (validateControlName); absent: the next free
+   *  one for the type (`nextName`). */
+  readonly name?: string;
 }
 
 /** Appends a control of `type` on top (last = frontmost), named by `nextName`,
@@ -652,7 +655,7 @@ export function addControl(
   options: AddControlOptions,
 ): { doc: FormDoc; control: ControlSpec } {
   const kind = controlType(type);
-  const name = nextName(type, doc);
+  const name = options.name ?? nextName(type, doc);
   const into = options.parent ? controlById(doc, options.parent) : undefined;
   const parent = into && isContainerType(into.type) ? into.id : null;
   const rect = clampRect(

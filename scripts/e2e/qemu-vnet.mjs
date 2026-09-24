@@ -35,11 +35,30 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 // Boot windows (Tips / welcome sticky) composite above app windows and eat
 // clicks; sweep them continuously instead of once (see lib/quiet-desktop.mjs).
 await suppressBootWindows(page);
+const T0 = Date.now();
+const stamp = (msg) => console.log(`[+${((Date.now() - T0) / 1000).toFixed(1)}s] ${msg}`);
+// Heartbeat while awaiting page work that has no timeout of its own. The job is
+// killed at run-parallel's bound; these lines are what its log then shows.
+async function watched(what, promise) {
+  const started = Date.now();
+  const beat = setInterval(
+    () => stamp(`still waiting on ${what} (${Math.round((Date.now() - started) / 1000)}s)`),
+    20_000,
+  );
+  try {
+    return await promise;
+  } finally {
+    clearInterval(beat);
+  }
+}
 page.on("console", (m) => {
   const t = m.text();
-  if (/error|warn/i.test(m.type()) && !/favicon|Autoplay/.test(t))
+  if (/^\[(machines-teardown|qemu-vnet)\]/.test(t)) stamp(`[page] ${t}`);
+  else if (/error|warn/i.test(m.type()) && !/favicon|Autoplay/.test(t))
     console.log(`[page:${m.type()}] ${t}`);
 });
+// Trace the powered-off VM's flush + teardown stages (js/apps/machines/index.ts).
+await page.addInitScript(() => localStorage.setItem("yore.machines.teardownDebug", "1"));
 await page.goto(`${BASE}/?user=E2E`, { waitUntil: "domcontentloaded" });
 // Machines is a .ts app — the page must be SW-controlled before openApp fires
 // the manifest's import("./index.ts") thunk (same dance as
@@ -235,6 +254,27 @@ await page
   .waitForFunction(() => !window.__vmWin?.isConnected, { timeout: 30_000 })
   .catch(() => fail("VM window did not close after guest shutdown"));
 console.log("OK: qemu-ga answered — clean shutdown ran before the stop");
+// The window closes BEFORE the VM is gone: Machines then flushes the disk,
+// saves the snapshot and destroys the backend, and only then releases the
+// VM's Web Lock. Booting step 5's second 512 MB guest into that tail ran two
+// QEMUs at once; wait for the lock so step 5 starts from one. (That overlap
+// is NOT why the browser sometimes dies in step 5 under CI load: a traced run
+// had the lock released before the second boot and still lost the browser
+// ~1s into the clipboard probe. See the #1119 notes.)
+// (Polled from here: waitForFunction takes an async predicate's Promise as
+// truthy and returns at once.)
+const vmLockHeld = () =>
+  page.evaluate(async () => {
+    const { held = [] } = await navigator.locks.query();
+    return held.some((l) => l.name?.startsWith("yore.machines.vm:"));
+  });
+stamp("waiting for the powered-off VM to finish tearing down");
+for (const end = Date.now() + 60_000; await watched("navigator.locks.query", vmLockHeld()); ) {
+  if (Date.now() > end)
+    fail("the powered-off VM never finished tearing down (its lock is still held)");
+  await page.waitForTimeout(250);
+}
+stamp("VM lock released; booting a fresh qemu backend for the clipboard probe");
 
 // ── 5. clipboard browser→hub via the qemu clipboard peer (#428 Phase 3) ─────
 // Boot a fresh backend instance directly (the manager VM is gone now), stub
@@ -245,47 +285,54 @@ console.log("OK: qemu-ga answered — clean shutdown ran before the stop");
 // guest→browser direction needs a GUI guest running spice-vdagent, so it's not
 // exercised here.
 const CLIP_TOKEN = `clip-${Math.random().toString(36).slice(2, 8)}`;
-const clipOwns = await page.evaluate(async (token) => {
-  const { qemuBackend } = await import("/js/apps/machines/backends/qemu.ts");
-  const { Box, Surface } = await import("/sdk/gui/toolkit.ts");
-  const { desktopEnvironment } = await import("/js/ui-environment.ts");
-  const profile = qemuBackend.catalog().find((p) => p.id === "qemu-linux-x86_64");
-  // Mount through the toolkit: widgets no longer hand out their element
-  // (`__deprecated_el` is gone), so a body-level Surface hosts the container.
-  const containerWidget = new Box().w(720).h(400);
-  const stage = new Surface({ shadow: false })
-    .fixed()
-    .left(0)
-    .top(0)
-    .children([containerWidget])
-    .open(desktopEnvironment());
-  // Deterministic clipboard source (headless readText would otherwise reject).
-  Object.defineProperty(navigator, "clipboard", {
-    configurable: true,
-    value: { readText: async () => token, writeText: async () => {} },
-  });
-  const handle = await qemuBackend.boot(containerWidget, profile, null, () => {});
-  const canvas = [...document.querySelectorAll("body > * canvas")].find(
-    (c) => !c.closest(".yore-window") && c.width === 720,
-  );
-  if (!canvas) throw new Error("qemu boot mounted no canvas");
-  canvas.focus();
-  // Retry: re-click (each is a fresh clipboard pull) and re-probe until the
-  // hub reflects ownership — the display-refresh drain can lag a slow boot.
-  let owns = false;
-  for (let i = 0; i < 10 && !owns; i++) {
-    // The backend consumes the platform PointerSample stream (pointerdown) —
-    // a real user click fires pointer events; mirror that here (#807 port).
-    canvas.dispatchEvent(
-      new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerId: 1 }),
+const clipOwns = await watched(
+  "the clipboard-probe boot",
+  page.evaluate(async (token) => {
+    const { qemuBackend } = await import("/js/apps/machines/backends/qemu.ts");
+    const { Box, Surface } = await import("/sdk/gui/toolkit.ts");
+    const { desktopEnvironment } = await import("/js/ui-environment.ts");
+    const profile = qemuBackend.catalog().find((p) => p.id === "qemu-linux-x86_64");
+    // Mount through the toolkit: widgets no longer hand out their element
+    // (`__deprecated_el` is gone), so a body-level Surface hosts the container.
+    const containerWidget = new Box().w(720).h(400);
+    const stage = new Surface({ shadow: false })
+      .fixed()
+      .left(0)
+      .top(0)
+      .children([containerWidget])
+      .open(desktopEnvironment());
+    // Deterministic clipboard source (headless readText would otherwise reject).
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { readText: async () => token, writeText: async () => {} },
+    });
+    console.log("[qemu-vnet] booting the clipboard-probe qemu");
+    const handle = await qemuBackend.boot(containerWidget, profile, null, () => {});
+    console.log("[qemu-vnet] clipboard-probe qemu booted");
+    const canvas = [...document.querySelectorAll("body > * canvas")].find(
+      (c) => !c.closest(".yore-window") && c.width === 720,
     );
-    await new Promise((r) => setTimeout(r, 700));
-    owns = await handle.clipboardOwnsProbe();
-  }
-  await handle.destroy();
-  stage.dispose();
-  return owns;
-}, CLIP_TOKEN);
+    if (!canvas) throw new Error("qemu boot mounted no canvas");
+    canvas.focus();
+    // Retry: re-click (each is a fresh clipboard pull) and re-probe until the
+    // hub reflects ownership — the display-refresh drain can lag a slow boot.
+    let owns = false;
+    for (let i = 0; i < 10 && !owns; i++) {
+      // The backend consumes the platform PointerSample stream (pointerdown) —
+      // a real user click fires pointer events; mirror that here (#807 port).
+      canvas.dispatchEvent(
+        new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerId: 1 }),
+      );
+      await new Promise((r) => setTimeout(r, 700));
+      owns = await handle.clipboardOwnsProbe();
+      console.log("[qemu-vnet] clipboard probe", i, owns);
+    }
+    console.log("[qemu-vnet] clipboard probe owns:", owns, "— destroying");
+    await handle.destroy();
+    stage.dispose();
+    return owns;
+  }, CLIP_TOKEN),
+);
 if (!clipOwns) fail("clipboard browser→hub did not take ownership of the qemu clipboard peer");
 console.log("OK: browser clipboard pushed into the guest clipboard hub (peer owns)");
 

@@ -70,6 +70,7 @@ scope.onmessage = ({ data }) => {
               offset: data.debug.offset,
               send: (message) => scope.postMessage(message),
               stopOnErrors: data.debug.stopOnErrors === true,
+              trace: data.debug.trace === true,
             },
           data.watchdog && data.control ? { control: data.control } : undefined,
         );
@@ -78,6 +79,7 @@ scope.onmessage = ({ data }) => {
         result = await vm.interpret(data.source, {
           debug: data.debug,
           debugOffset: data.debugOffset,
+          stepInto: data.stepInto,
         });
       }
       scope.postMessage({ type: "result", id: data.id, result });

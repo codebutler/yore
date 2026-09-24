@@ -185,7 +185,7 @@ interface UnitIndex {
 
 /** The token lists of each `%( … )` inside a string token, with the
  *  unit's offsets (nested interpolations included). */
-function interpolations(tok: Token): Token[][] {
+export function interpolations(tok: Token): Token[][] {
   const text = tok.text;
   if (tok.kind !== "string" || text.startsWith('"""')) return [];
   const out: Token[][] = [];
@@ -305,6 +305,7 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
   function world(): string {
     const parts: string[] = [];
     for (const unit of host.units()) {
+      if (unit.scratch) continue;
       parts.push(`@${unit.id}`, unitSignature(unit.source));
       for (const g of host.globals(unit.id))
         parts.push(`g ${g.name}:${g.type?.className ?? ""}:${defSignature(g.definition)}`);
@@ -657,14 +658,15 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
     return { source: unit.source, world: worldSig, occurrences, links, infos };
   }
 
-  /** Every unit's index, brought up to date. */
+  /** Every program unit's index, brought up to date — or `only`'s, which
+   *  may be a scratch unit (the program-wide set leaves those out). */
   function upToDate(only?: string): Map<string, UnitIndex> {
     const worldSig = world();
     const out = new Map<string, UnitIndex>();
     const live = new Set<string>();
     for (const unit of host.units()) {
       live.add(unit.id);
-      if (only !== undefined && unit.id !== only) continue;
+      if (only !== undefined ? unit.id !== only : unit.scratch) continue;
       let idx = indexes.get(unit.id);
       if (!idx || idx.source !== unit.source || idx.world !== worldSig) {
         idx = indexUnit(unit, worldSig);
@@ -848,6 +850,14 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
       case "property":
       case "constructor":
       case "object":
+        // A handler the runtime calls by name may be capitalized
+        // (`Form_Load`): no code calls it bare.
+        if (
+          symbol.kind === "method" &&
+          symbol.definition?.kind === "source" &&
+          host.handlers(symbol.definition.unit).some((h) => h.name === name)
+        )
+          return null;
         return /^[a-z]/.test(name)
           ? null
           : "A method, property or object name starts with a lowercase letter (inside a class, a capitalized name means a class).";
@@ -878,6 +888,7 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
             ? `There is already a class named ${name}.`
             : `${name} is already a class (${existing.library ?? "the library"}).`;
         for (const unit of host.units()) {
+          if (unit.scratch) continue;
           if (host.globals(unit.id).some((g) => g.name === name))
             return `${name} is already a name the program's runtime provides.`;
           const scopes = host.analyze(unit.source);

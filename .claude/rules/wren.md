@@ -71,7 +71,11 @@ lookup, and never hand-builds a completion list.
   query (cheap reads of current state — no invalidation):
   - `units()` — the program's source files `{ id, source, label }`. Classes
     in any unit are visible from every unit (Wren's `import … for` names
-    resolve through this).
+    resolve through this). A REPL prompt is a unit with `scratch: true`: it
+    sees the program (completion, hover, signature help, diagnostics), but
+    the program does not see it — its classes are not the program's, and
+    references, rename and `problems()` leave it out (Scribe's Console,
+    Wrench's Immediate window).
   - `classes()` — the runtime's object model as `LangClass`es (Wrench's
     Form/Button/Event; Slide's Card/Button). Give each `help: { wrenClass,
     objectModel }` so Open in Help lands in your model's page, `superclass`
@@ -225,6 +229,72 @@ index alone brought up to date) and the resolver.
   Scribe's Problems tab; Slide's dialog shows the count only.
 - **Debug:** `yore.wren.langDebug` adds a `diagnostics` line per unit (count,
   ms) and `editor goToProblem`.
+
+## Code actions, formatting and Go to Symbol (slice 5)
+
+- **Code actions** are `service.codeActions(unit, { from, to })`
+  (`js/wren/language/actions.ts`): quick fixes for the diagnostics on the
+  range's lines, preferred first, then refactorings. A `CodeAction` is a
+  closed value — `edit` (per-unit `UnitEdit`s, one named step; a
+  `TextEdit` may now carry `endLine`), `rename` (the Rename prompt at a
+  place, or straight to `name` through the app's rename path), `command`
+  (`{ id, args }` only the app can do: Wrench's `wrench.addControl`),
+  `reveal` (the caret after), `group` (a submenu), `disabled` (listed with
+  why). Rules attach a `repair` to their diagnostic (`strip-parens`,
+  `add-parens`, `add-args`, `unused`) so the fix never re-derives the rule.
+  Fixes: unknown member/name and missing import → the suggestion;
+  wrong-arity → remove/add parentheses, add missing arguments (named after
+  the parameters); unused-variable → remove it when its value is pure, else
+  keep the value as a statement (never drop a call); hidden-member → Rename.
+  The provider adds its own through `LanguageProvider.codeActions(unit,
+  diagnostic)` (Wrench: `unreachableHandlerFixes`). Refactorings: **Extract
+  Method** (whole statements or one expression inside a member; outer
+  locals it reads become parameters, one declared-inside local used after
+  is returned; refuses `return`, `super`, a `break`/`continue` leaving it,
+  an assignment to an outer local, two results; top-level code becomes a
+  `Fn` declared where the code was), **Generate Event Handler** (on an
+  object with provider handlers not yet declared, into
+  `provider.handlerClass(unit)`, via `js/wren/members.ts` — Wrench's code
+  model uses the same `ensureMember`), **Add Import** (a class
+  `OPTIONAL_MODULES` defines and no import brings in).
+  `service.fixableLines(unit, diagnostics)` are the lightbulb lines.
+- **The formatter** (`js/wren/format.ts`, `formatWren` / `formatEdits`) never
+  adds, moves or joins a line break (Wren's statements end at one): indent
+  two spaces per line that opens brackets, continuation lines one level
+  deeper (or their own deeper alignment), intra-line spacing, at most one
+  blank line, trailing space trimmed. Strings, comments' text and attribute
+  lines pass through. It re-tokenizes its output (`tokenize(source, {
+  trivia: true })`) and returns the source unchanged when anything but
+  layout would change. `format.test.ts` holds every shipped Wren text to
+  idempotence, the same tokens and the same compile result on the real VM
+  (also after stripping every indent), and prints the churn. `formatEdits`
+  gives per-line minimal edits (a range formats only its lines).
+- **Symbols**: `service.workspaceSymbols()` / `documentSymbols(unit)` —
+  classes (`provider.classRole` says form/module), members, fields, module
+  variables, provider controls. `symbolPalette` (`editor.ts`) shows them in
+  the toolkit's `openQuickOpen`.
+- **Editors** (`wireCodeLanguage`): lightbulbs (`CodeEditor.codeActions`),
+  the actions menu (lightbulb click, `showCodeActions`, right-click Quick
+  Fix / Refactor…), `formatDocument` / `formatSelection`, `goToSymbol`,
+  `save` (formats first when `formatOnSave` is on), `commandMenuItems()`
+  for a Code submenu. Keys are `js/wren/language/keys.ts`
+  (`codeKeyCommand`, matched on the physical key: ⌥⇧F types "Ï"): Scribe
+  and Slide call `handleKey` from their editor's key strokes; Wrench maps
+  them in `wrenchKeyCommand`. Edits go through `opts.applyEdits` when the
+  app has one (Wrench: the shared text's named step in a session).
+- **Prompts** (a REPL command line on a scratch unit — Scribe's Console,
+  Wrench's Immediate) pass `commandLine: true`: quick fixes only (Ctrl+.
+  and right-click ▸ Quick Fix…), and Go to Symbol in Project. No lightbulb
+  gutter beside a one-line prompt, no refactorings (Extract Method has no
+  member to extract into), no formatting and no Go to Symbol in File —
+  Shift+Alt+F and Ctrl+Shift+O are swallowed there so they never act on
+  the Code tab behind. The app binds `handleKey` on the prompt editor's own
+  key strokes, which run before Wrench's window keymap.
+- **Debug:** `yore.wren.langDebug` adds `codeActions` (titles, ms),
+  `editor codeAction`, `editor format`, `editor goToSymbol`.
+- **Gaps:** `Ctrl+T` is the browser's new tab outside an installed app (the
+  menu row always works); a compile error (`Variable is used but not
+  defined`) has no lightbulb — Add Import is offered at the caret instead.
 
 ## The symbol index — references, rename, and what comes next
 

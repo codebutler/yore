@@ -277,11 +277,23 @@ Hover a toolbar button for its name and key; a button with a small arrow in
 its corner opens a menu.
 
 - **The main toolbar** has only what applies to the whole project:
-  **Start** (F5; **Continue** in break mode), **End** and **Panels▾**
-  (Restart, Shift+F5, is in the titlebar menu). While a program runs, the debugger's **Break**,
-  **Step Into** (F8), **Step Over** (Shift+F8) and **Step Out**
-  (Ctrl+Shift+F8) appear beside them, and **Apply Code Changes** while code
-  edits have not reached the running program yet.
+  **Start** (F5; **Continue** in break mode), **End** (Restart,
+  Shift+F5, is in the titlebar menu) and **Run: Form1▾**, which picks the
+  startup object — any form, or `Main.run()` once a module declares it
+  (one undo step; in a YoreLink session everyone sees it). Beside them a
+  small line says what the program is doing: nothing in design,
+  **Running**, or **Paused at Form1:12** — click that to go to the line.
+  While a program runs, the debugger's **Break**, **Step Into** (F8),
+  **Step Over** (Shift+F8) and **Step Out** (Ctrl+Shift+F8) follow, and
+  **Apply Code Changes** while code edits have not reached the running
+  program yet. Then **Add Form**, **Add Module** and **Make App** (all
+  three are in the title menu too).
+- **The search field** at the right end of the main toolbar goes anywhere:
+  click it or start typing to search the project's symbols (the same list
+  as `Ctrl+T`). Type **`>`** first to search every command instead — the
+  title menu's, its submenus' and a few that are only keys, each with its
+  key — and `Enter` runs the one you picked. **⌘/Ctrl+Shift+P** opens it
+  straight on the commands.
 - **A Design tab** has its own toolbar: **Tab Order**, **View Code** (F7),
   **Order▾**, **Align▾**, **Make Same Size▾**, **Spacing▾**, **Center in
   Form▾** and **Lock Controls**. Cut, Copy, Paste, Duplicate and Delete are on
@@ -293,7 +305,7 @@ its corner opens a menu.
   **Expand All**, **Add Procedure…**, **Insert File…** and **Bookmarks▾**.
   Find is Ctrl/⌘+F (or the right-click menu).
 - A toolbar too narrow for its buttons moves the last ones into a **»**
-  menu.
+  menu. On the main toolbar the search field shrinks first and stays put.
 
 ## Code
 
@@ -440,6 +452,38 @@ class Form1 is Form {
   click a row to show it, `Enter` or a double-click to go there.
   `Alt+F8` goes to the next problem in the file and `Alt+Shift+F8` to the
   previous (the title menu's **Code** submenu has both, and **Problems**).
+- **Quick fixes**: a lightbulb in the gutter marks a problem Wrench can fix.
+  Click it, press `Ctrl+.` (`⌘.` on a Mac), or right-click and choose
+  **Quick Fix / Refactor…**; each fix is one undo step. Wrench can change a
+  misspelt name to the one it meant, take the parentheses off a property
+  (`"abc".count()`) or put them on a method (`list.clear`), add the
+  arguments a call is missing (named after its parameters, for you to fill
+  in), remove a `var` nothing uses (a call's value stays, as a statement),
+  rename a method a control hides, and fix a handler no event reaches:
+  `Form1_Load` becomes `Form_Load`, `buton1_Click` becomes `button1_Click`,
+  or Wrench adds the control it names to the form.
+- **Refactorings** at the caret, from the same menu: **Extract Method**
+  (select whole lines or one expression: they become a new method on the
+  form, what they read from the method becomes its parameters, and the
+  Rename prompt opens on its name — Wrench refuses code with a `return`, a
+  `break` out of it, or one that assigns a variable declared outside it),
+  **Generate Event Handler** on a control's name (every event it has no
+  handler for yet; `Form_…` events on the form's class name), and **Add
+  Import** on `Random` or `Meta`.
+- **Format Document** (`Shift+Alt+F`) re-indents the file two spaces a
+  level and tidies the spaces within lines — it never moves a line break,
+  so it can't change what the code does; **Format Selection** does the
+  selected lines. Tools ▸ **Options** ▸ **Format code on save** formats
+  every open Code tab when you press `Ctrl+S` (Wrench also saves as you
+  go; `Ctrl+S` saves now).
+- **Go to Symbol in Project** (`Ctrl+T`, from anywhere in Wrench) lists every
+  form, module, class, method, field, variable and control; type part of a
+  name (the letters in order: `nhc` finds `nameText_Change`) and `Enter`
+  goes there — a control is selected in its form's designer. **Go to Symbol
+  in File** (`Ctrl+Shift+O`) lists this file's. The browser keeps `Ctrl+T`
+  for a new tab unless Yore runs as an installed app; the title menu's
+  **Code** submenu has both, and the toolbar's search field is the same
+  list.
 - Controls are objects named after them: `text1.text`, `check1.value`,
   `hSlider1.value`. Every property in the Properties window is readable and
   writable from code. **`text`** is what a control shows — a Button's face,
@@ -575,9 +619,10 @@ file.
   keeps at least one form.
 - **Project Properties…** sets the project's **Name** (what `Program.title`
   says; blank means the file's name), a **Description**, and the **Startup
-  Object**: the form that opens first (the play mark in the Project panel),
-  or `Main.run()` — a module that declares `class Main` with a
-  `static run()` runs that instead, and shows forms itself.
+  Object**: the form that opens first (the play mark in the Project panel,
+  and the toolbar's **Run▾**), or `Main.run()` — a module that declares
+  `class Main` with a `static run()` runs that instead, and shows forms
+  itself.
 - A form's **StartUpPosition** (in Properties) says where its window opens:
   **Center** (the default) centres it every time; **Remember position**
   centres it the first time, then opens it wherever the user last left it
@@ -732,7 +777,13 @@ right-click.
   expression (`Forms.Form1.list1.items.count`) prints its value. It runs at
   the program's top level: `this` means nothing there, so reach a form as
   `Forms.Form1` and its controls through it. In break mode it runs in the
-  stopped method, where the form's controls are members again.
+  stopped method, where the form's controls are members again. The command
+  line is a Wren editor with completion, hover and signature help: **Enter**
+  runs it, **Shift+Enter** starts another line, and **Up**/**Down** on its
+  first/last line bring back earlier entries. `Ctrl+.` (or right-click ▸
+  **Quick Fix…**) offers the same fixes as a Code tab — a misspelt
+  `Forms.Form1.text1.txet` becomes `text` — and `Ctrl+T` goes to any
+  symbol in the project.
 - The **Output** panel logs each run. A run-time error stops the program on
   the line that failed and asks **End**, **Debug** or **Continue**: Debug
   is break mode on that line (see Debugging), Continue lets the error end
@@ -769,16 +820,19 @@ right-click.
   session — they are not saved in the project file. A breakpoint on a
   blank line or a comment never stops.
 - **Break mode.** The program stops before the breakpoint's line: the line
-  is highlighted, the status bar says **Break**, and the Locals and Call
+  is highlighted, the toolbar says **Paused at Form1:12**, and the Locals and Call
   Stack panels open the first time. **Continue** (F5, the Start button)
   runs on. **Break** (Ctrl+Break, or the pause button) stops a running
   program at its next line — the way out of a runaway loop. If nothing is
   running (the program is waiting for an event), Output says so.
 - **Stepping.** **Step Into** (F8) runs one line and stops, following a
   call into its procedure — into another form or a module too. From design
-  mode it starts the program and stops at its first line. A timer's block
-  or an `on<Event>` function stops at its breakpoints like any method. **Step**
-  Over** (Shift+F8) runs the line's calls without stopping in them. **Step
+  mode, Step Into and Step Over start the program and stop at the first line
+  of your code that runs: the startup form's `Form_Load`, `Main.run()`, or —
+  when the startup object runs none — the first handler an event runs. A
+  timer's block or an `on<Event>` function stops at its breakpoints like any
+  method. **Step Over** (Shift+F8) runs the line's calls without stopping in
+  them. **Step
   Out** (Ctrl+Shift+F8) runs to the end of the procedure and stops in its
   caller. **Run To Cursor** (Ctrl+F8) runs until the line the caret is on.
   The Visual Studio keys work as well: **F10** Step Over, **F11** Step Into
@@ -969,7 +1023,7 @@ A PictureBox draws what code tells it to, VB6-style:
 
 ## Make App
 
-**Make App…** (in the title menu) turns the project into an app of
+**Make App…** (the toolbar's box button, or the title menu) turns the project into an app of
 its own: it launches from the Start menu straight into its startup form, with
 no Wrench window, no debugger and its own taskbar button, and quits when its
 last form closes.
@@ -1036,7 +1090,7 @@ board is Buttons made in code with `Button.new()`, each with its own
 
 ## Panels
 
-- **Panels▾** on the toolbar lists every panel — Toolbox, Outline, Project,
+- **Panels▾** at the right end of the status bar lists every panel — Toolbox, Outline, Project,
   Properties, Output, Immediate, Watches, Locals, Call Stack, References,
   Problems, History and the Menu Editor — with a check by each one that is open; choose
   one to show or hide it (**View** in the title menu has the same list).

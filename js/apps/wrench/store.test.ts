@@ -452,7 +452,13 @@ describe("wrenchKeyCommand", () => {
       type: "print",
     });
     expect(wrenchKeyCommand({ ...base, key: "P", meta: true })).toEqual({ type: "print" });
-    expect(wrenchKeyCommand({ ...base, key: "p", ctrl: true, shift: true })).toBeNull();
+    // Shift makes it the command palette (every code editor's key).
+    expect(wrenchKeyCommand({ ...base, key: "p", ctrl: true, shift: true })).toEqual({
+      type: "command-palette",
+    });
+    expect(wrenchKeyCommand({ ...base, key: "P", meta: true, shift: true, inText: true })).toEqual({
+      type: "command-palette",
+    });
     expect(wrenchKeyCommand({ ...base, key: "p" })).toEqual({ type: "type", text: "p" });
   });
 
@@ -880,6 +886,21 @@ describe("shared handlers in the designer (F11)", () => {
     // Undo takes the assignment back; the stub stays (code is the editor's).
     store.history.undo();
     expect(store.doc.get().controls[0]!.handlers).toBeUndefined();
+  });
+
+  test("Add Control (a code action) names the control, below the others; one step", () => {
+    const store = createWrenchStore(two());
+    expect(store.addNamedControl("button", "quitNow")).toBeNull();
+    const added = store.doc.get().controls.find((c) => c.name === "quitNow")!;
+    expect(added.type).toBe("button");
+    expect(added.y).toBeGreaterThan(40);
+    // The form grew to hold it.
+    expect(store.doc.get().form.height).toBeGreaterThanOrEqual(added.y + added.height);
+    expect(store.addNamedControl("button", "quitNow")).toBe(
+      "There is already a control named quitNow on Form1.",
+    );
+    store.history.undo();
+    expect(store.doc.get().controls.some((c) => c.name === "quitNow")).toBe(false);
   });
 
   test("double-click on a control with a shared Click opens that method", () => {

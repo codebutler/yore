@@ -69,6 +69,7 @@ import { DockPanelFrame, type DockPanelGrip } from "./dock-panel-frame.ts";
 import { Icon } from "./icon.ts";
 import { Span } from "./span.ts";
 import { Surface } from "./surface.ts";
+import { ToolButton } from "./tool-button.ts";
 import { Window } from "./window.ts";
 import {
   type Widget,
@@ -599,6 +600,21 @@ export class DockLayout extends Box {
       action: () => this.toggle(spec.id),
     }));
     return [...rows, { separator: true }, { label: "Reset Layout", action: () => this.reset() }];
+  }
+
+  /** The standard Panels▾ button: an icon menu button (the renderer draws
+   *  its caret) whose menu is `viewMenuItems()`, read on every open so the
+   *  checks follow the dock. Every dock app puts it LAST in its status bar,
+   *  at the trailing edge — never in a toolbar. `shortcut` is the hint its
+   *  tooltip names, when the app binds a key to show the menu. */
+  panelsButton(shortcut: string | null = null): ToolButton {
+    return new ToolButton()
+      .icon("sidebar")
+      .tooltip("Panels")
+      .ariaLabel("Panels")
+      .shortcut(shortcut)
+      .menu(() => this.viewMenuItems())
+      .mL(6);
   }
 
   // ── Value plumbing ────────────────────────────────────────────────────────

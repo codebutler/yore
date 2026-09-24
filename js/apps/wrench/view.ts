@@ -1907,7 +1907,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .minH(0);
 
   // ── The main toolbar: only what applies to the whole project, whatever
-  // tab is in front — Run, the debugger while a program runs, and the panels.
+  // tab is in front — Run, and the debugger while a program runs. Panels▾
+  // ends the status bar, as in every dock app.
   // Undo/Redo/History, Print, Options, Help and Make App live in the titlebar
   // document menu (and their keys); each tab carries its own commands. ─────
   const toolbar = new Toolbar()
@@ -1933,13 +1934,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         .bindVisible(running)
         .bindDisabled(computed(() => !paused.get())),
       commandButton("zap", "Apply Code Changes", "apply-code").bindVisible(codePending),
-      new ToolbarSeparator(),
-      // Panels▾: every dock panel, checked while it is open.
-      new ToolButton()
-        .icon("sidebar")
-        .tooltip("Panels")
-        .ariaLabel("Panels")
-        .menu(() => dock.viewMenuItems()),
     ]);
 
   // ── Menus: the Format submenu (right-click + document menu), the Order
@@ -2125,6 +2119,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   statusbar.child(problemCount);
   const shareStatus = new ShareStatus().mL(10).onClick(() => opts.onShareStatusClick());
   statusbar.child(shareStatus);
+  // Panels▾: every dock panel, checked while it is open.
+  statusbar.child(dock.panelsButton());
   // A YoreLink peer's session line ("Connecting to host…"), as Text shows it.
   const bannerText = signal<string | null>(null);
   const banner = new Notice()

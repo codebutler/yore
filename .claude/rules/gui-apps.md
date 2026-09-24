@@ -174,8 +174,8 @@ commands. Menu rows are not scanned — that is where the commands belong.
 
 **Global vs. per-tab.** An app whose window hosts different kinds of document
 (Wrench's Design and Code tabs) keeps its main toolbar for commands that apply
-whatever is in front (Wrench: Start, End, Panels▾, the debugger while a
-program runs) and gives each tab its own toolbar above its content for the
+whatever is in front (Wrench: Start, End, the debugger while a program
+runs) and gives each tab its own toolbar above its content for the
 commands that only apply there. Commands that only matter in one state show
 only then (`bindVisible`) — Wrench's Break/Step buttons exist while a program
 runs, Apply Code Changes while edits are pending. Prefer a standard key over a
@@ -197,8 +197,10 @@ Bookmarks▾). A labeled menubar item is `MenuButton` (Flash, Retro).
 **Panels▾.** An app with a `DockLayout` offers one Panels▾ menu button whose
 menu is `dock.viewMenuItems()` — one checkable row per registered panel
 (checked while open; choosing it toggles the panel) plus Reset Layout — never a
-toggle button per panel. Burst, which has no toolbar, puts it at its status
-bar's trailing edge.
+toggle button per panel. It is `dock.panelsButton(shortcut?)` (the standard
+icon menu button with the caret; pass the hint if the app binds a key), and it
+is the LAST child of the app's status bar, at its trailing edge — never on a
+toolbar, which carries the app's tools. Burst and Wrench place it there.
 
 **Overflow.** `Toolbar` handles a narrow window itself: trailing buttons move
 into a » menu button (the caret standard) and come back when there is room.
@@ -469,8 +471,8 @@ platform at boot. The document menu's Undo/Redo rows use them.
   (five zones over a group, four around the center, four outer edges), tabs
   panels together, closes and reopens them. Commands: `show`/`close`/`toggle`/
   `activatePanel`/`reset`, `isVisible(id)` (a signal), and `viewMenuItems()`
-  (ready-made View rows + Reset Layout — the menu of the app's Panels▾ button,
-  see "Menu buttons"). `persistKey` stores arrangement,
+  (ready-made View rows + Reset Layout — the menu of `panelsButton()`, the
+  Panels▾ button that ends the status bar, see "Panels▾"). `persistKey` stores arrangement,
   sizes AND visibility under `yore-dock.<key>`. Panel content is built once,
   lazily (in its own reactive root, so its computeds and effects outlive the
   render pass that built it), and RE-PARENTED on a re-dock — never rebuilt — so give `content` a

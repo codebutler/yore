@@ -277,8 +277,8 @@ Hover a toolbar button for its name and key; a button with a small arrow in
 its corner opens a menu.
 
 - **The main toolbar** has only what applies to the whole project:
-  **Start** (F5; **Continue** in break mode), **End** and **Panels▾**
-  (Restart, Shift+F5, is in the titlebar menu). While a program runs, the debugger's **Break**,
+  **Start** (F5; **Continue** in break mode) and **End** (Restart,
+  Shift+F5, is in the titlebar menu). While a program runs, the debugger's **Break**,
   **Step Into** (F8), **Step Over** (Shift+F8) and **Step Out**
   (Ctrl+Shift+F8) appear beside them, and **Apply Code Changes** while code
   edits have not reached the running program yet.
@@ -1036,7 +1036,7 @@ board is Buttons made in code with `Button.new()`, each with its own
 
 ## Panels
 
-- **Panels▾** on the toolbar lists every panel — Toolbox, Outline, Project,
+- **Panels▾** at the right end of the status bar lists every panel — Toolbox, Outline, Project,
   Properties, Output, Immediate, Watches, Locals, Call Stack, References,
   Problems, History and the Menu Editor — with a check by each one that is open; choose
   one to show or hide it (**View** in the title menu has the same list).

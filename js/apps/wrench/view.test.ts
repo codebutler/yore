@@ -177,8 +177,9 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
   const s = setup();
   expect(s.renderer.mounts).toHaveLength(1);
   const all = texts(s.view.root);
-  // No menubar. The main toolbar holds only global commands: Start, End
-  // and Panels▾ (the debugger joins them while a program runs).
+  // No menubar. The main toolbar holds only global commands: Start and End
+  // (the debugger joins them while a program runs). Panels▾ ends the status
+  // bar, as in every dock app.
   const main = descendants(s.view.root).find(
     (n) => n.state.semantics.role === "toolbar" && n.state.semantics.label === "Standard",
   )!;
@@ -186,7 +187,11 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
     descendants(bar)
       .filter((n) => n.kind === "button" && !hiddenIn(n, bar))
       .map((n) => n.state.semantics.label);
-  expect(shown(main)).toEqual(["Start", "End", "Panels"]);
+  expect(shown(main)).toEqual(["Start", "End"]);
+  const status = descendants(s.view.root).find((n) => n instanceof StatusBar)!;
+  const statusButtons = descendants(status).filter((n) => n.kind === "button");
+  expect(statusButtons.at(-1)?.state.semantics.label).toBe("Panels");
+  expect(statusButtons.at(-1)?.state.semantics.hasPopup).toBe("menu");
   const tips = descendants(s.view.root)
     .filter((n) => n.kind === "button")
     .map((n) => n.state.content.tooltip)
@@ -212,7 +217,7 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
     descendants(bar)
       .filter((n) => n.state.semantics.hasPopup === "menu" && !hiddenIn(n, bar))
       .map((n) => n.state.semantics.label);
-  expect(popup(main)).toEqual(["Panels"]);
+  expect(popup(main)).toEqual([]);
   expect(popup(designer)).toEqual([
     "Order",
     "Align",
@@ -363,7 +368,7 @@ test("dispose empties the window and leaves the frame mounted", () => {
 
 // ── F2: Properties panel, grid edits → history, type-to-edit, key gating ──
 
-import { Input, MenuButton, Select, TextArea } from "../../../sdk/gui/toolkit.ts";
+import { Input, MenuButton, Select, StatusBar, TextArea } from "../../../sdk/gui/toolkit.ts";
 
 function gridEditor(s: ReturnType<typeof setup>, label: string): WidgetNode | undefined {
   const row = descendants(s.view.grid).find(

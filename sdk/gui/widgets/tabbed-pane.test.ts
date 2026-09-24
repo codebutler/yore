@@ -71,3 +71,73 @@ test("TabbedPane hosts its panes; the strip keeps only its tabs", () => {
   // The host is an ordinary Box: a surface that wants another shape says so.
   expect(tabs.panes.flexRow().state.layout.mode).toBe("row");
 });
+
+test("TabbedPane defaults to connected tabs; its panes carry the frame", () => {
+  const current = signal<"a" | "b">("a");
+  const connected = new TabbedPane(
+    [
+      { value: "a", label: "A" },
+      { value: "b", label: "B" },
+    ],
+    current,
+  );
+  expect(connected.state.paint.recipe).toBe("tabs-connected");
+  expect(connected.childNodes.map((tab) => tab.state.paint.recipe)).toEqual([
+    "tab-connected",
+    "tab-connected",
+  ]);
+  expect(connected.panes.state.paint.recipe).toBe("tab-panel");
+
+  const subtle = new TabbedPane([{ value: "a", label: "A" }], current, { variant: "subtle" });
+  expect(subtle.panes.state.paint.recipe).toBe("plain");
+  const strip = new TabbedPane([{ value: "a", label: "A" }], current, { variant: "strip" });
+  expect(strip.state.paint.recipe).toBe("tabs");
+  expect(strip.panes.state.paint.recipe).toBe("plain");
+});
+
+test("a tab strip is one Tab stop and the arrow keys move the selection", () => {
+  const current = signal<"a" | "b" | "c">("a");
+  const changes: string[] = [];
+  const tabs = new TabbedPane(
+    [
+      { value: "a", label: "A" },
+      { value: "b", label: "B" },
+      { value: "c", label: "C" },
+    ],
+    current,
+  ).onChange((value) => changes.push(value));
+  const renderer = new RecordingRenderer();
+  const mounted = tabs.mount(renderer, "root");
+  const [a, b, c] = tabs.childNodes;
+  const stops = () => tabs.childNodes.map((tab) => tab.state.semantics.tabIndex);
+  expect(stops()).toEqual([0, -1, -1]);
+
+  const key = (id: typeof a.id, name: string) =>
+    renderer.emit({
+      type: "key",
+      id,
+      kind: "down",
+      key: name,
+      code: name,
+      repeat: false,
+      composing: false,
+      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+    });
+
+  key(a.id, "ArrowRight");
+  expect(current.get()).toBe("b");
+  expect(stops()).toEqual([-1, 0, -1]);
+  expect(renderer.focusRequests.at(-1)?.id).toBe(b.id);
+
+  key(b.id, "End");
+  expect(current.get()).toBe("c");
+  key(c.id, "ArrowRight"); // wraps
+  expect(current.get()).toBe("a");
+  key(a.id, "ArrowLeft"); // wraps back
+  expect(current.get()).toBe("c");
+  key(c.id, "Home");
+  expect(current.get()).toBe("a");
+  expect(changes).toEqual(["b", "c", "a", "c", "a"]);
+  expect(renderer.focusRequests.at(-1)?.id).toBe(a.id);
+  mounted.dispose();
+});

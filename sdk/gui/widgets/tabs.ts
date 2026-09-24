@@ -2,15 +2,23 @@
 
 import type { Signal } from "../reactive.ts";
 import { Box } from "./box.ts";
-import { Tab } from "./tab.ts";
-import type { TabOption, TabsOptions } from "./tabs-types.ts";
+import { fillTabStrip, tabStripRecipe } from "./tab.ts";
+import type { TabOption, TabsOptions, TabsVariant } from "./tabs-types.ts";
 
+/** A bare tab strip over a body the caller owns. It has no panel to connect
+ *  to, so it draws `strip` (or `subtle`); a strip over panes that should read
+ *  as one framed control is a `TabbedPane`. */
 export class Tabs<T extends string = string> extends Box {
-  constructor(options: readonly TabOption<T>[], current: Signal<T>, opts: TabsOptions = {}) {
-    const subtle = opts.variant === "subtle" || opts.subtle === true;
-    super(subtle ? "tabs-subtle" : "tabs");
+  constructor(
+    options: readonly TabOption<T>[],
+    current: Signal<T>,
+    opts: Omit<TabsOptions, "variant"> & {
+      readonly variant?: Exclude<TabsVariant, "connected">;
+    } = {},
+  ) {
+    const variant = opts.variant === "subtle" || opts.subtle === true ? "subtle" : "strip";
+    super(tabStripRecipe(variant));
     this.semantics({ role: "tablist" });
-    for (const option of options)
-      this.child(new Tab(option, current, subtle ? "subtle" : undefined));
+    fillTabStrip(this, options, current, variant);
   }
 }

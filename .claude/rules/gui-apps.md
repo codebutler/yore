@@ -621,7 +621,22 @@ platform at boot. The document menu's Undo/Redo rows use them.
   belong, `panes` where the body belongs — and never name the panes a second
   time or build a host Box by hand. `panes` is an ordinary Box defaulting to
   `flexCol().grow().minH(0)`; restyle it when a surface needs another shape
-  (spin's dev panes are a row, help's rail scrolls). spin's devtabs and help's
+  (spin's dev panes are a row, help's rail scrolls). **Three looks**
+  (`variant`): `connected` — TabbedPane's default, the classic tab control:
+  the strip draws the frame's top rule, `panes` draws the other three sides
+  on the window colour, the selected tab shares that colour and breaks the
+  rule under it, unselected tabs sit 2px lower. Place `panes` DIRECTLY under
+  the strip (no `gap` between them — wrap the pair in a gapless column if the
+  parent has one) and pad inside `panes` (`tabs.panes.p(8)`); when the pair
+  fills a window or rail edge to edge, inset it (`.p(8)` on the wrapper) so
+  the frame does not double the window border. `subtle` — a light strip for
+  sub-panels inside a larger surface (spin's devtabs, internals' sub-tabs,
+  scribe's console, viewer's sidebar); `panes` stays unframed. `strip` — the
+  tinted bar, `Tabs`'s default (a bare `Tabs` has no panel to connect to, so
+  it cannot be `connected`). Every variant is ONE Tab stop with
+  Left/Right/Home/End moving the selection (WAI-ARIA tabs). Connected tabs
+  never scroll — a scroll container would clip the overhang — they shrink and
+  ellipsize their labels instead. Wrench's New Project dialog and help's
   Contents/Index are the reference uses — these are FIXED option strips, not
   document/session tabs), `DocumentTabs` (the DYNAMIC tab well
   `TabbedPane` is NOT: a reorderable strip over an app-owned, identity-

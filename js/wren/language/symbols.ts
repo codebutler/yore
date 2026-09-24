@@ -35,9 +35,17 @@
 
 import { tokenize, type Token } from "../outline.ts";
 import type { WrenLibrary } from "./library.ts";
-import { offsetOf, positionOf, type LocalName, type UnitScopes } from "./scopes.ts";
+import {
+  constructedReturn,
+  offsetOf,
+  positionOf,
+  tokenIndexFrom,
+  type LocalName,
+  type UnitScopes,
+} from "./scopes.ts";
 import type {
   Definition,
+  DocumentHighlight,
   LangClass,
   LangGlobal,
   LangHandler,
@@ -85,6 +93,10 @@ export interface SymbolIndex {
    *  designer renames (a control no code mentions yet still has a plan). */
   referencesOf(symbol: SymbolInfo): ReferencesResult;
   renameSymbol(symbol: SymbolInfo, name: string): RenamePlan;
+  /** Every occurrence, in the same unit only, of the symbol at a position —
+   *  document highlight. Only that unit's index is brought up to date, so a
+   *  caret move after an edit costs one unit's re-index at most. */
+  highlights(unit: string, at: Position): DocumentHighlight[];
   /** Units re-indexed since the index was made (the perf test's counter). */
   readonly stats: { reindexed: number };
 }
@@ -208,6 +220,18 @@ function interpolations(tok: Token): Token[][] {
   return out;
 }
 
+/** The `[` matching the `]` at `close`, or -1. */
+function openerBack(tokens: readonly Token[], close: number): number {
+  let depth = 0;
+  for (let k = close; k >= 0; k--) {
+    const x = tokens[k]!;
+    if (x.kind !== "punct") continue;
+    if (x.text === "]") depth++;
+    else if (x.text === "[" && --depth === 0) return k;
+  }
+  return -1;
+}
+
 // ── The index ───────────────────────────────────────────────────────────────
 
 export function createSymbolIndex(host: IndexHost): SymbolIndex {
@@ -225,12 +249,23 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
     for (const cls of scopes.outline.classes) {
       parts.push(`class ${cls.name} is ${cls.superclass ?? ""}`);
       for (const m of cls.members) {
-        // A getter's body types what it returns (service.ts inferMember).
+        // A getter's body types what it returns, and so does a method that
+        // plainly constructs its result (service.ts inferMember).
         const body =
-          !m.parens && m.bodyStart !== null ? source.slice(m.bodyStart, m.bodyEnd ?? m.end) : "";
+          !m.parens && m.bodyStart !== null
+            ? source.slice(m.bodyStart, m.bodyEnd ?? m.end)
+            : m.parens
+              ? `>${constructedReturn(scopes, m) ?? ""}`
+              : "";
         parts.push(`${m.isStatic ? "static " : ""}${m.kind} ${m.name}/${m.params.length}${body}`);
       }
     }
+    // An empty list takes its element from what is added to it
+    // (service.ts listFromAdds): `_all.add(Contact.new(…))`.
+    const t = scopes.tokens;
+    for (let k = 2; k < t.length; k++)
+      if (t[k]!.text === "add" && t[k - 1]!.text === "." && t[k + 1]?.text === "(")
+        parts.push(`+${t[k - 2]!.text}(${t[k + 2]?.text ?? ""}.${t[k + 4]?.text ?? ""}`);
     sig = parts.join("\n");
     unitSignatures.set(source, sig);
     if (unitSignatures.size > 128) unitSignatures.delete(unitSignatures.keys().next().value!);
@@ -462,8 +497,8 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
   // ── Indexing one unit ───────────────────────────────────────────────────
   function memberNameToken(scopes: UnitScopes, m: { start: number; name: string }): Token | null {
     const base = baseName(m.name);
-    for (const t of scopes.tokens) {
-      if (t.start < m.start) continue;
+    for (let k = tokenIndexFrom(scopes.tokens, m.start); k < scopes.tokens.length; k++) {
+      const t = scopes.tokens[k]!;
       if (t.kind !== "ident") return null;
       if (t.text === "foreign" || t.text === "static" || t.text === "construct") continue;
       return t.text === base ? t : null;
@@ -530,9 +565,20 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
         const dotted = prev === ".";
         const parts = [t.text];
         let j = k - 1;
-        while (dotted && tokens[j]?.text === "." && tokens[j - 1]?.kind === "ident") {
-          parts.unshift(tokens[j - 1]!.text);
-          j -= 2;
+        // Back along the chain, subscripts included: `Contacts.all[0].name`.
+        while (dotted && tokens[j]?.text === ".") {
+          let q = j - 1;
+          let subscripts = 0;
+          while (tokens[q]?.text === "]") {
+            const open = openerBack(tokens, q);
+            if (open < 0) break;
+            subscripts++;
+            q = open - 1;
+          }
+          if (tokens[q]?.kind !== "ident") break;
+          for (let s = 0; s < subscripts; s++) parts.unshift("[]");
+          parts.unshift(tokens[q]!.text);
+          j = q - 1;
         }
         // `foo().bar`, `list[0].bar`, `"x".bar`: a receiver of unknown class.
         const unknownReceiver = dotted && tokens[j]?.text === ".";
@@ -975,8 +1021,67 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
     return fixed ? { error: fixed } : t;
   }
 
+  /** Document highlight: the occurrences of the symbol at the caret in its
+   *  own unit — the same keys Find All References uses, without touching any
+   *  other unit's index. */
+  function highlightsIn(unitId: string, at: Position): DocumentHighlight[] {
+    const unit = host.unitNamed(unitId);
+    if (!unit) return [];
+    const idx = upToDate(unitId).get(unitId);
+    if (!idx) return [];
+    const scopes = host.analyze(unit.source);
+    const occurrence = occurrenceAt(idx, offsetOf(scopes, at.line, at.col));
+    if (!occurrence) return [];
+    let key = occurrence.key;
+    if (occurrence.possible) {
+      // A send of unknown receiver is the program member it must be when
+      // exactly one class answers the name; otherwise its namesakes.
+      const families = [...answering(key.slice("send:".length))];
+      if (families.length === 1 && families[0]!.startsWith("member:")) key = families[0]!;
+    }
+    const name = key.startsWith("member:") ? key.split(":").slice(3).join(":") : null;
+    const sends =
+      key.startsWith("member:") && name !== null && [...answering(name)].every((k) => k === key)
+        ? `send:${name}`
+        : null;
+    const handlers = new Map<string, string>();
+    for (const link of idx.links) if (link.objectKey === key) handlers.set(link.methodKey, link.prefix);
+    const tokens = scopes.tokens;
+    const tokenAt = (start: number): number => {
+      let lo = 0;
+      let hi = tokens.length - 1;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        const s = tokens[mid]!.start;
+        if (s === start) return mid;
+        if (s < start) lo = mid + 1;
+        else hi = mid - 1;
+      }
+      return -1;
+    };
+    const out: DocumentHighlight[] = [];
+    for (const o of idx.occurrences) {
+      const prefix = handlers.get(o.key);
+      if (o.key !== key && o.key !== sends && prefix === undefined) continue;
+      const end = prefix !== undefined ? o.start + prefix.length : o.end;
+      const pos = positionOf(scopes, o.start);
+      const k = tokenAt(o.start);
+      const write = k >= 0 && tokens[k + 1]?.text === "=";
+      out.push({
+        start: o.start,
+        end,
+        line: pos.line,
+        col: pos.col,
+        endCol: pos.col + (end - o.start),
+        kind: o.declaration && prefix === undefined ? "declaration" : write ? "write" : "read",
+      });
+    }
+    return out;
+  }
+
   return {
     stats,
+    highlights: (unit, at) => host.inQuery(() => highlightsIn(unit, at)),
     symbolAt: (unit, at) => host.inQuery(() => targetAt(unit, at)?.symbol ?? null),
     references: (unitId, at) =>
       host.inQuery(() => {

@@ -19,6 +19,11 @@ export interface LocalName {
   readonly to: number;
   /** Token index range [start, end) of its initial value, if any. */
   readonly init?: readonly [number, number];
+  /** A loop variable: the token range of what `for (x in …)` walks. */
+  readonly iterates?: readonly [number, number];
+  /** A block parameter: the token index of the block's `{` and the
+   *  parameter's position in `|a, b|`. */
+  readonly block?: { readonly open: number; readonly index: number };
 }
 
 export interface FieldName {
@@ -94,6 +99,7 @@ export function analyzeUnit(source: string): UnitScopes {
       // Block parameters: `{|a, b| … }`.
       if (tokens[k + 1]?.text === "|") {
         let p = k + 2;
+        let index = 0;
         while (p < tokens.length && tokens[p]!.text !== "|") {
           const name = tokens[p]!;
           if (name.kind === "ident")
@@ -103,6 +109,7 @@ export function analyzeUnit(source: string): UnitScopes {
               at: name,
               from: name.start,
               to: endOf(k),
+              block: { open: k, index: index++ },
             });
           p++;
         }
@@ -148,7 +155,15 @@ export function analyzeUnit(source: string): UnitScopes {
           : body
             ? tokens[expressionEnd(tokens, p + 1) - 1]!.end
             : source.length;
-      locals.push({ name: name.text, kind: "local", at: name, from: name.start, to });
+      const iterates = tokens[k + 3]?.text === "in" && p > k + 4 ? ([k + 4, p] as const) : null;
+      locals.push({
+        name: name.text,
+        kind: "local",
+        at: name,
+        from: name.start,
+        to,
+        ...(iterates ? { iterates } : {}),
+      });
     }
   }
 
@@ -156,10 +171,14 @@ export function analyzeUnit(source: string): UnitScopes {
   for (const cls of tree.classes)
     for (const m of cls.members) {
       if (m.bodyStart === null) continue;
+      const head = tokenIndexFrom(tokens, m.start);
       for (const param of m.params) {
-        const at = tokens.find(
-          (x) => x.start >= m.start && x.start < m.bodyStart! && x.text === param,
-        );
+        let at: Token | undefined;
+        for (let k = head; k < tokens.length && tokens[k]!.start < m.bodyStart; k++)
+          if (tokens[k]!.text === param) {
+            at = tokens[k];
+            break;
+          }
         if (at)
           locals.push({
             name: param,
@@ -214,4 +233,105 @@ export function positionOf(scopes: UnitScopes, offset: number): { line: number; 
     else hi = mid - 1;
   }
   return { line: lo + 1, col: offset - scopes.lineStarts[lo]! + 1 };
+}
+
+/** The index of the first token starting at or after `offset`
+ *  (`tokens.length` when none does). */
+export function tokenIndexFrom(tokens: readonly Token[], offset: number): number {
+  let lo = 0;
+  let hi = tokens.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (tokens[mid]!.start < offset) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/** The token range of a member's body: [first, end). */
+export function bodyTokens(
+  scopes: UnitScopes,
+  m: { readonly bodyStart: number | null; readonly bodyEnd: number | null; readonly end: number },
+): readonly [number, number] | null {
+  if (m.bodyStart === null) return null;
+  const tokens = scopes.tokens;
+  const first = tokenIndexFrom(tokens, m.bodyStart);
+  if (first >= tokens.length) return null;
+  return [first, tokenIndexFrom(tokens, m.bodyEnd ?? m.end)];
+}
+
+/** The expression a member's body gives back: its last `return` directly in
+ *  the body, else the whole body when it holds no statement keyword
+ *  (`people { _people }`, `make() { Book.new() }`). Null when neither. */
+export function returnedExpression(
+  scopes: UnitScopes,
+  m: { readonly bodyStart: number | null; readonly bodyEnd: number | null; readonly end: number },
+): readonly [number, number] | null {
+  const body = bodyTokens(scopes, m);
+  if (!body) return null;
+  const [first, end] = body;
+  const tokens = scopes.tokens;
+  let depth = 0;
+  let from = -1;
+  let statement = false;
+  for (let k = first; k < end; k++) {
+    const x = tokens[k]!.text;
+    if (x === "{") depth++;
+    else if (x === "}") depth--;
+    else if (x === "return" && depth === 0) from = k + 1;
+    else if (x === "if" || x === "for" || x === "while" || x === "var" || x === "return")
+      statement = true;
+  }
+  if (from < 0) {
+    if (statement) return null;
+    from = first;
+  }
+  return from < end ? [from, expressionEnd(tokens, from)] : null;
+}
+
+/** The class a METHOD's result is an instance of, read from its shape alone:
+ *  it gives back `ClassName.new(…)`, or a variable of the method declared as
+ *  one (`var bill = Bill.new()` … `return bill`). Methods are otherwise not
+ *  guessed — their results depend on their arguments. */
+export function constructedReturn(
+  scopes: UnitScopes,
+  m: {
+    readonly bodyStart: number | null;
+    readonly bodyEnd: number | null;
+    readonly start: number;
+    readonly end: number;
+  },
+): string | null {
+  const range = returnedExpression(scopes, m);
+  if (!range) return null;
+  const tokens = scopes.tokens;
+  const newCall = (k: number, to: number) => {
+    const cls = tokens[k];
+    if (cls?.kind !== "ident" || !/^[A-Z]/.test(cls.text)) return null;
+    if (tokens[k + 1]?.text !== "." || tokens[k + 2]?.text !== "new") return null;
+    // Nothing may follow the call: `Foo.new().bar` is something else.
+    let depth = 0;
+    let j = k + 3;
+    if (tokens[j]?.text === "(") {
+      for (; j < to; j++) {
+        if (tokens[j]!.text === "(") depth++;
+        else if (tokens[j]!.text === ")" && --depth === 0) {
+          j++;
+          break;
+        }
+      }
+    }
+    if (tokens[j]?.text === "{") return null;
+    return j >= to ? cls.text : null;
+  };
+  const [from, to] = range;
+  const direct = newCall(from, to);
+  if (direct) return direct;
+  const name = tokens[from];
+  if (to !== from + 1 || name?.kind !== "ident") return null;
+  const local = scopes.locals.find(
+    (l) =>
+      l.name === name.text && l.init && l.at.start >= m.start && l.at.start < m.end && l.kind === "local",
+  );
+  return local?.init ? newCall(local.init[0], local.init[1]) : null;
 }

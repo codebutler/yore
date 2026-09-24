@@ -73,7 +73,10 @@
     "unfoldAll",
     "foldedRanges",
     "foldEffect",
-    "tooltips"
+    "tooltips",
+    "StateField",
+    "StateEffect",
+    "showTooltip"
   ],
   "tsNoCheck": true
 }

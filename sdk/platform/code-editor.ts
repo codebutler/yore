@@ -93,6 +93,9 @@ export class CodeEditorSurface {
     if (state.dataTips !== previous.dataTips) handle.setDataTips(state.dataTips);
     if (state.dataTip !== previous.dataTip) handle.setDataTip(state.dataTip);
     if (state.foldRanges !== previous.foldRanges) handle.setFoldRanges(state.foldRanges);
+    if (state.signatureHelp !== previous.signatureHelp)
+      handle.setSignatureHelp(state.signatureHelp);
+    if (state.highlights !== previous.highlights) handle.setHighlights(state.highlights);
     if (state.collaboration !== previous.collaboration) {
       handle.setCollab(
         state.collaboration ? [...codeEditorCollaborationExtensions(state.collaboration)] : null,
@@ -256,6 +259,8 @@ export class CodeEditorSurface {
         onHover: (hover) => this.callbacks.onHover(hover),
         onDataTipLink: (line, col) => this.callbacks.onDataTipLink(line, col),
         foldRanges: state.foldRanges,
+        signatureHelp: state.signatureHelp,
+        highlights: state.highlights,
         onChange: (document) => {
           this.#state = { ...this.#state, document };
           this.callbacks.onChange(document, userEdit);

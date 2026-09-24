@@ -67,6 +67,9 @@ import {
   htmlLanguage,
   json,
   tooltips,
+  showTooltip,
+  StateField,
+  StateEffect,
 } from "../../vendor/codemirror/codemirror.mjs";
 import { tabDbg } from "./tab-routing-debug.ts";
 import { MONO_FONT_STACK } from "./font-assets.ts";
@@ -88,15 +91,21 @@ import type { StreamParser, StringStream } from "@codemirror/language";
 import type { CompletionContext, CompletionResult } from "@codemirror/autocomplete";
 import type { MarkdownParser } from "@lezer/markdown";
 import type { Extension } from "@codemirror/state";
-import type { DecorationSet, ViewUpdate } from "@codemirror/view";
-import { completionMembersAt, completionSymbolsAt } from "./renderer/code-editor-completion.ts";
+import type { DecorationSet, Tooltip, ViewUpdate } from "@codemirror/view";
+import {
+  completionChain,
+  completionMembersAt,
+  completionSymbolsAt,
+} from "./renderer/code-editor-completion.ts";
 import type {
   CodeEditorCompletionScope,
   CodeEditorCompletionSymbol,
   CodeEditorDataTip,
   CodeEditorDiagnostic,
   CodeEditorFoldRange,
+  CodeEditorHighlight,
   CodeEditorHover,
+  CodeEditorSignatureHelp,
   CodeEditorTextEdit,
 } from "./renderer/code-editor-contract.ts";
 
@@ -481,6 +490,35 @@ const baseTheme = EditorView.theme({
   ".cm-lint-marker-warning": { background: "rgb(var(--c-accent))" },
   ".cm-lint-marker-info": { background: "rgb(var(--c-fg) / 0.5)" },
   ".cm-tooltip-lint": { padding: "4px 8px" },
+  // Signature help: every overload on its own line, the matching one at full
+  // strength with the parameter being typed marked, its documentation under
+  // them.
+  ".cm-tooltip.cm-signature-help": {
+    padding: "3px 8px",
+    maxWidth: "40em",
+    whiteSpace: "pre-wrap",
+    lineHeight: "1.2",
+  },
+  ".cm-signature": { color: "rgb(var(--c-fg) / 0.55)" },
+  ".cm-signature.cm-signature-active": { color: "rgb(var(--c-fg))" },
+  ".cm-signature-param-active": {
+    color: "rgb(var(--c-accent))",
+    textDecoration: "underline",
+    textUnderlineOffset: "2px",
+  },
+  ".cm-signature-doc": {
+    color: "rgb(var(--c-fg) / 0.75)",
+    marginTop: "3px",
+    paddingTop: "3px",
+    borderTop: "1px solid rgb(var(--c-fg) / 0.15)",
+  },
+  // Document highlight: every occurrence of the symbol under the caret. A
+  // write is tinted deeper; the declaration also gets an outline.
+  ".cm-symbol-highlight": { background: "rgb(var(--c-accent) / 0.16)" },
+  ".cm-symbol-highlight-write": { background: "rgb(var(--c-accent) / 0.28)" },
+  ".cm-symbol-highlight-declaration": {
+    boxShadow: "inset 0 0 0 1px rgb(var(--c-accent) / 0.6)",
+  },
   ".cm-diagnostic": {
     padding: "2px 0",
     borderLeft: "3px solid rgb(var(--c-fg) / 0.3)",
@@ -522,6 +560,73 @@ const NO_MARK = new BreakpointMarker(false, false);
 function clampLine(state: EditorState, line: number): number {
   return Math.min(Math.max(1, Math.floor(line) || 1), state.doc.lines);
 }
+
+// ── Signature help ──────────────────────────────────────────────────────
+// DATA from the app like everything else here: the renderer never works out
+// which call the caret is in. The popup is a CodeMirror tooltip so the
+// editor's `tooltipSpace` keeps it inside the editor's box — flipped below
+// the line or shrunk rather than clipped by the pane around it.
+
+const setSignatureHelp = StateEffect.define<CodeEditorSignatureHelp | null>();
+
+/** A signature's label as text runs, the active parameter marked. */
+function signatureDom(help: CodeEditorSignatureHelp): HTMLElement {
+  const dom = document.createElement("div");
+  dom.className = "cm-signature-help";
+  dom.setAttribute("role", "tooltip");
+  dom.setAttribute("aria-label", "Signature help");
+  help.signatures.forEach((sig, i) => {
+    const row = document.createElement("div");
+    row.className = i === help.active ? "cm-signature cm-signature-active" : "cm-signature";
+    let at = 0;
+    sig.parameters.forEach((p, j) => {
+      const start = Math.max(at, Math.min(p.start, sig.label.length));
+      const end = Math.max(start, Math.min(p.end, sig.label.length));
+      row.append(sig.label.slice(at, start));
+      const param = document.createElement("span");
+      param.className = "cm-signature-param";
+      if (i === help.active && j === help.activeParameter)
+        param.classList.add("cm-signature-param-active");
+      param.textContent = sig.label.slice(start, end);
+      row.append(param);
+      at = end;
+    });
+    row.append(sig.label.slice(at));
+    dom.append(row);
+  });
+  const doc = help.signatures[help.active]?.documentation;
+  if (doc) {
+    const para = document.createElement("div");
+    para.className = "cm-signature-doc";
+    para.textContent = doc;
+    dom.append(para);
+  }
+  return dom;
+}
+
+function signatureTooltip(state: EditorState, help: CodeEditorSignatureHelp): Tooltip | null {
+  if (help.signatures.length === 0) return null;
+  const doc = state.doc;
+  const line = doc.line(clampLine(state, help.line));
+  const pos = line.from + Math.min(Math.max(0, Math.floor(help.col) - 1), line.length);
+  return {
+    pos,
+    above: true,
+    strictSide: false,
+    create: () => ({ dom: signatureDom(help) }),
+  };
+}
+
+const signatureField = StateField.define<Tooltip | null>({
+  create: () => null,
+  update(tooltip, tr) {
+    for (const e of tr.effects)
+      if (e.is(setSignatureHelp)) return e.value ? signatureTooltip(tr.state, e.value) : null;
+    if (tooltip && tr.docChanged) return { ...tooltip, pos: tr.changes.mapPos(tooltip.pos) };
+    return tooltip;
+  },
+  provide: (field) => showTooltip.from(field),
+});
 
 // ── Completion + diagnostics (I1b) ──────────────────────────────────────
 // Both are fed as DATA from the app (see
@@ -579,15 +684,32 @@ export function expressionAt(text: string, index: number): { start: number; end:
   let start = index;
   for (;;) {
     while (start > 0 && word.test(text[start - 1]!)) start--;
-    // Take the name before a dot, as long as one is there.
-    if (text[start - 1] === "." && word.test(text[start - 2] ?? "") && text[start - 3] !== ".") {
-      start -= 1;
-      continue;
+    // Take the name before a dot, as long as one is there — through its
+    // subscripts (`list[0].name`).
+    if (text[start - 1] === "." && text[start - 2] !== ".") {
+      let k = start - 2;
+      while (text[k] === "]") {
+        let depth = 0;
+        let open = -1;
+        for (let j = k; j >= 0; j--) {
+          if (text[j] === "]") depth++;
+          else if (text[j] === "[" && --depth === 0) {
+            open = j;
+            break;
+          }
+        }
+        if (open < 0) break;
+        k = open - 1;
+      }
+      if (word.test(text[k] ?? "")) {
+        start = k + 1;
+        continue;
+      }
     }
     break;
   }
   const expression = text.slice(start, end);
-  if (!/^[A-Za-z_]\w*(\.[A-Za-z_]\w*)*$/.test(expression)) return null;
+  if (!/^[A-Za-z_]\w*(\[[^\]]*\])*(\.[A-Za-z_]\w*(\[[^\]]*\])*)*$/.test(expression)) return null;
   if (KEYWORDS.has(expression) && expression !== "this") return null;
   if (inLiteralOrComment(text.slice(0, start))) return null;
   return { start, end };
@@ -744,6 +866,8 @@ export function createCodeEditor({
   onHover,
   onDataTipLink,
   foldRanges = null,
+  signatureHelp = null,
+  highlights = [],
   extensions = [],
 }: {
   parent: HTMLElement;
@@ -768,6 +892,8 @@ export function createCodeEditor({
   onHover?: (hover: CodeEditorHover | null) => void;
   onDataTipLink?: (line: number, col: number) => void;
   foldRanges?: readonly CodeEditorFoldRange[] | null;
+  signatureHelp?: CodeEditorSignatureHelp | null;
+  highlights?: readonly CodeEditorHighlight[];
   extensions?: Extension[];
 }) {
   const langCompartment = new Compartment();
@@ -907,6 +1033,52 @@ export function createCodeEditor({
     );
     view.dispatch({});
   }
+  // Document highlight: marks on the occurrences the app names, mapped
+  // through every edit (like bookmarks) until the next list replaces them.
+  // Replacing the whole document (setValue) clears them.
+  let highlightSet: DecorationSet = Decoration.none;
+  const highlightMarks = {
+    declaration: Decoration.mark({
+      class: "cm-symbol-highlight cm-symbol-highlight-declaration",
+    }),
+    write: Decoration.mark({ class: "cm-symbol-highlight cm-symbol-highlight-write" }),
+    read: Decoration.mark({ class: "cm-symbol-highlight" }),
+  };
+  const highlightPlugin = ViewPlugin.define(
+    () => ({
+      update(u: { docChanged: boolean; changes: Parameters<DecorationSet["map"]>[0] }) {
+        if (!u.docChanged) return;
+        highlightSet = suppress ? Decoration.none : highlightSet.map(u.changes);
+      },
+    }),
+    { decorations: () => highlightSet },
+  );
+  /** Deferred like diagnostics (the usual caller reacts to a caret move from
+   *  inside CodeMirror's own update); clamped to the live document. */
+  function applyHighlights(list: readonly CodeEditorHighlight[]): void {
+    queueMicrotask(() => {
+      if (destroyed) return;
+      const doc = view.state.doc;
+      const ranges = list
+        .map((h) => {
+          const n = Math.min(Math.max(1, Math.floor(h.line) || 1), doc.lines);
+          const line = doc.line(n);
+          const from = line.from + Math.min(Math.max(0, Math.floor(h.col) - 1), line.length);
+          const to = line.from + Math.min(Math.max(0, Math.floor(h.endCol) - 1), line.length);
+          return to > from ? highlightMarks[h.kind].range(from, to) : null;
+        })
+        .filter((r): r is NonNullable<typeof r> => r !== null);
+      highlightSet = Decoration.set(ranges, true);
+      view.dispatch({});
+    });
+  }
+  function applySignatureHelp(help: CodeEditorSignatureHelp | null): void {
+    // Deferred: the app answers a keystroke from inside CM's update.
+    queueMicrotask(() => {
+      if (!destroyed) view.dispatch({ effects: setSignatureHelp.of(help) });
+    });
+  }
+
   // Breakpoints follow the text: an edit maps each marked line's start
   // through the change. A line whose whole text was deleted loses its mark;
   // two marks that land on one line become one.
@@ -1024,11 +1196,14 @@ export function createCodeEditor({
     const line = context.state.doc.lineAt(context.pos);
     if (inLiteralOrComment(line.text.slice(0, context.pos - line.from))) return null;
 
-    // A dotted chain: `Contacts.`, `Forms.Card.`, `this.name.`.
-    const member = context.matchBefore(/[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*\.\w*$/);
+    // A dotted chain: `Contacts.`, `Forms.Card.`, `this.name.`, and through
+    // subscripts: `controls[0].`.
+    const member = context.matchBefore(
+      /[A-Za-z_]\w*(?:\[[^[\]]*\])*(?:\.[A-Za-z_]\w*(?:\[[^[\]]*\])*)*\.\w*$/,
+    );
     if (member) {
       const dot = member.text.lastIndexOf(".");
-      const chain = member.text.slice(0, dot).split(".");
+      const chain = completionChain(member.text.slice(0, dot));
       const members = completionMembersAt(scope, chain, line.number);
       if (!members) return null;
       return {
@@ -1107,6 +1282,8 @@ export function createCodeEditor({
         lintGutterCompartment.of(lintStrip(diagnostics.length > 0)),
         separatorDecorations,
         bookmarkPlugin,
+        highlightPlugin,
+        signatureField,
         gutterCompartment.of(gutter(showLineNumbers)),
         foldCompartment.of(folding()),
         wrapCompartment.of(wrapping(wrap)),
@@ -1258,6 +1435,8 @@ export function createCodeEditor({
   }
 
   if (currentLine !== null) applyExecutionLine();
+  if (signatureHelp) applySignatureHelp(signatureHelp);
+  if (highlights.length > 0) applyHighlights(highlights);
 
   return {
     view,
@@ -1335,6 +1514,8 @@ export function createCodeEditor({
       if (!on) leaveHover();
     },
     setDataTip: showTip,
+    setSignatureHelp: applySignatureHelp,
+    setHighlights: applyHighlights,
     setFoldRanges(ranges: readonly CodeEditorFoldRange[] | null) {
       const hadGutter = foldList !== null;
       foldList = ranges;

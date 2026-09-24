@@ -7,6 +7,8 @@ export {
   Annotation,
   EditorSelection,
   RangeSet,
+  StateField,
+  StateEffect,
 } from "@codemirror/state";
 export {
   EditorView,
@@ -24,6 +26,7 @@ export {
   WidgetType,
   Decoration,
   tooltips,
+  showTooltip,
 } from "@codemirror/view";
 export {
   history,

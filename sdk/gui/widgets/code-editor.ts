@@ -8,11 +8,13 @@ import type {
   CodeEditorDataTip,
   CodeEditorDiagnostic,
   CodeEditorFoldRange,
+  CodeEditorHighlight,
   CodeEditorHistory,
   CodeEditorHover,
   CodeEditorLanguage,
   CodeEditorResult,
   CodeEditorSelection,
+  CodeEditorSignatureHelp,
   CodeEditorState,
   CodeEditorTextEdit,
 } from "../../platform/renderer/types.ts";
@@ -34,6 +36,8 @@ export class CodeEditor extends Widget {
     dataTips: false,
     dataTip: null,
     foldRanges: null,
+    signatureHelp: null,
+    highlights: [],
     collaboration: null,
   };
 
@@ -155,6 +159,25 @@ export class CodeEditor extends Widget {
    *  already made follow the text; a region that no longer exists unfolds. */
   foldRanges(ranges: readonly CodeEditorFoldRange[] | null): this {
     return this.#setState({ foldRanges: ranges });
+  }
+
+  /** Signature help: every way to call what the caret is inside, the one
+   *  the arguments match, and the parameter being typed — drawn in a popup
+   *  over the call that, like completion's list, stays inside the editor.
+   *  Data only: the app decides when it shows (a typed `(` or `,`) and
+   *  what it says; null hides it. */
+  signatureHelp(help: CodeEditorSignatureHelp | null): this {
+    if (help === null && this.#state.signatureHelp === null) return this;
+    return this.#setState({ signatureHelp: help });
+  }
+
+  /** Mark every occurrence of the symbol under the caret (document
+   *  highlight): a declaration differently from a use. The marks follow the
+   *  text as it is edited until the next list replaces them; an empty list
+   *  (the default) draws nothing. */
+  highlights(highlights: readonly CodeEditorHighlight[]): this {
+    if (highlights.length === 0 && this.#state.highlights.length === 0) return this;
+    return this.#setState({ highlights });
   }
 
   /** Fold every innermost region `foldRanges` offers (one that holds no

@@ -819,13 +819,20 @@ platform at boot. The document menu's Undo/Redo rows use them.
   tree) comes from `js/wren/outline.ts` + `js/wren/code-outline-view.ts`, and
   the fold/bookmark/find command set from `js/code-editor-commands.ts`, so
   Wrench and Scribe cannot drift.
-  `.completions({ symbols })` and `.diagnostics([{ line, message, severity }])`
-  are closed-VALUE setters, not callbacks: the app hands over a
-  `CodeEditorCompletionScope` (bare words complete from `symbols`, `<Name>.`
-  from that symbol's `members`) and a list of 1-BASED-line markers, and the
-  renderer does the converting, clamping and drawing — no app parsing runs
-  inside it. An empty diagnostics list clears the marks AND removes the lint
-  gutter, so an editor that never diagnoses stays pixel-identical. `.separators(lines)` is the same kind of closed value — 1-based
+  `.completions({ symbols })` and `.diagnostics([{ line, col?, endCol?,
+  message, severity }])` are closed-VALUE setters, not callbacks: the app
+  hands over a `CodeEditorCompletionScope` (bare words complete from
+  `symbols`, `<Name>.` from that symbol's `members`) and a list of
+  1-BASED-line markers — `col`/`endCol` (1-based, end exclusive) narrow the
+  squiggle to a span of the line, absent it underlines the line's text — and
+  the renderer does the converting, clamping and drawing (gutter mark,
+  squiggle, the message on hover) — no app parsing runs inside it. An empty
+  diagnostics list clears the marks AND removes the lint gutter, so an editor
+  that never diagnoses stays pixel-identical. `.onCompletionChange(open)`
+  reports the completion list opening and closing, and `.closeCompletion()`
+  closes it (true when one was open): the keyboard broker runs before the
+  editor, so an editor inside a dialog pushes its own Escape while the list
+  is open (`wireCodeLanguage` does) or the dialog closes instead. `.separators(lines)` is the same kind of closed value — 1-based
   lines that get a thin rule above them (Wrench's procedure separators in Full
   Module view; empty draws nothing) — and `.setSelection({ line, col })` puts
   the caret there and scrolls it into view (jump-to-handler, jump-to-error;

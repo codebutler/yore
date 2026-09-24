@@ -1,0 +1,32 @@
+.claude/rules/wren.md
+  s_4ab5e9b738c9bf::t_ae1d6b4409dc6d 229-286
+js/apps/wrench/store.ts
+  s_4ab5e9b738c9bf::t_8a9cca3c0f2ee7 1376
+  s_4ab5e9b738c9bf::t_1dbb9e93d88319 1368-1369,1373-1375,1377
+js/apps/scribe/help.md
+  s_4ab5e9b738c9bf::t_9960f1d119f6b0 65-78
+js/apps/wrench/help.md
+  s_4ab5e9b738c9bf::t_9960f1d119f6b0 443-473
+.claude/rules/gui-apps.md
+  s_4ab5e9b738c9bf::t_8a9cca3c0f2ee7 773-783,862-869
+js/apps/wrench/store.test.ts
+  s_4ab5e9b738c9bf::t_1dbb9e93d88319 891-892
+js/wren/language/editor.ts
+  s_4ab5e9b738c9bf::t_1dbb9e93d88319 196-197
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "e81e7e205eaae311ded28ce49cf8c8677929d719",
+  "prompts": {},
+  "sessions": {
+    "s_4ab5e9b738c9bf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0284ce49-1e8f-4abd-87c5-fe1ec61dd193",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

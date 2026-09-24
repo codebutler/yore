@@ -1,0 +1,40 @@
+js/wren/gen/program.ts
+  s_f2bb3afe5dbd8f::t_b3708649bc80f2 9-15,62,588,855-856,872,916
+js/vfs/index.ts
+  s_f2bb3afe5dbd8f::t_e2ca734048375b 55,640-651
+docs/wren/SIGNATURES.md
+  s_f2bb3afe5dbd8f::t_974fe3a643f3bc 235
+js/wren/generated/vfs/VFS.ts
+  s_f2bb3afe5dbd8f::t_974fe3a643f3bc 57-64
+js/vfs/user-write-policy.ts
+  s_f2bb3afe5dbd8f::t_e2ca734048375b 11
+js/notify.ts
+  s_f2bb3afe5dbd8f::t_6b3cfee435fdd7 55-57,62-66,86-92,99-104,241,268
+js/scripting/bus.ts
+  s_f2bb3afe5dbd8f::t_afcc46f4f48f86 38-40,45-49,93,118
+js/linux/linux-store.ts
+  s_f2bb3afe5dbd8f::t_89058b5a9b8464 142-147
+js/scripting/apps.ts
+  s_f2bb3afe5dbd8f::t_afcc46f4f48f86 234-236,258,262-273
+js/timers.ts
+  s_f2bb3afe5dbd8f::t_6b3cfee435fdd7 59-63,143,165
+  s_f2bb3afe5dbd8f::t_357377d046a540 34-36
+js/wren/generated/vfs/host.ts
+  s_f2bb3afe5dbd8f::t_974fe3a643f3bc 23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "66e70392f51eb7aed70eccc0155a9451e62a5fdb",
+  "prompts": {},
+  "sessions": {
+    "s_f2bb3afe5dbd8f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "47ef9a7f-e00c-4a16-9f5d-efdb63e2b4a3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

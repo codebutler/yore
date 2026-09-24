@@ -290,9 +290,31 @@ prefix hidden, two setters on one slot key are one property, slot-named
 members hidden, class-name collisions settled by `@wren-name` — are listed
 in § 10.
 
+**Kernel members.** Members declared on `WidgetNode` (`widget-kernel.ts`)
+are renderer plumbing — `mount`, `snapshot`, `own`, the slot writers
+`layout`/`paint`/`content`/`control`/`semantics`/`interactions` — and are
+hidden; only its `on*Event` hooks are events. Members declared on
+`Widget` and below follow the table.
+
+**Events and `Event` subclasses.** Every event delivers ONE argument, `e`,
+a generated value class that `is Event`: a handler whose single parameter
+is an object type (`onClick(handler: (sample: PressSample) => …)`) gets
+`PressSample` generated as `defineValue("PressSample", { extends: Event
+})` with the sample's data fields (its `consume()`/`preventDefault()`
+methods become `e.consume()`/`e.preventDefault()` on the base `Event`, a
+reply the host honours); a handler with scalar parameters
+(`onInput(handler: (value: number) => void)`) gets a generated
+`<Widget><Stem>Event is Event` (`SliderInputEvent { value }`), so
+`tip_Input(e)` reads `e.value`. The event's descriptor is therefore
+`event({ e: t.value(<that class>) })` — the shape Wrench's `Control` base
+already routes as `name_Event(e)` — and the same value class is reused by
+every widget whose hook takes the same sample type. (The proof of concept
+in § 10 emitted the fields positionally, `{ |value| … }`, because it did not
+generate value classes; that is the PoC's shortcut, not the rule.)
+
 Events keep the retained-state contract: the generic host subscribes with
-the widget's own `on*` and fires the Wrench event with the sample's fields
-as a value. A derived class's hook with the same stem as a base hook
+the widget's own `on*` and fires the event with the sample's fields as
+the value. A derived class's hook with the same stem as a base hook
 (`Slider.onInput` over `WidgetNode.onInputEvent`) replaces it — the most
 specific declaration wins, no tag.
 
@@ -804,10 +826,10 @@ annotation pass settles on the base class — a handful of tags, mostly
 - A generated class name that collides with a hand-written stdlib class
   (`Time`, `Clipboard`) is the migration's own signal: G0 deletes the hand
   class in the same PR, so the collision never ships.
-- An event's block takes its fields as POSITIONAL block parameters
-  (`s.onInput { |value| … }`), as the DSL already defines `event(args)`;
-  Wrench's one-`e` convention is `event({ e: t.value(cls) })` and stays a
-  Wrench choice made once in the generated `Control` base, not per widget.
+- The PoC fired an event's fields as positional block parameters
+  (`s.onInput { |value| … }`) because it generated no value classes; the
+  rule (§ 5.2) is one `e` of a generated `Event` subclass, as every Wrench
+  sample assumes.
 - A `Date` return (or parameter) is a native type: `@wren-type` or a
   tightened signature, never a record.
 

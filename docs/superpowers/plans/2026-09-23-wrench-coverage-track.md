@@ -156,7 +156,10 @@ in this phase: `Clipboard` (`sdk/platform/clipboard.ts`), `VFS`
 (`js/vfs/index.ts` — all of it: versions, mounts, xattrs, `readURL`,
 `openWrite` as a handle class), `Time` (`js/time.ts`), `Dialog`
 (`js/dialog.ts` + `js/file-picker.ts`), `Identity` (`js/identity.ts`),
-`Storage` (`js/app-state.ts`), `Notify` (`js/notify.ts`), `App`/`Win`
+`Storage` (`js/app-state.ts` — today it exports one `storage` object, not
+functions; the phase gives it a function surface, `get`/`set`/`remove`/
+`keys` keyed by app id, which is what § 5.6 generates), `Notify`
+(`js/notify.ts`), `App`/`Win`
 (`js/app-registry.ts` + `js/scripting/app-dispatch.ts`), `Bus` (`js/bus.ts`),
 and `Timer`/`TimerHandle` over the **new `js/timers.ts`** (the TypeScript
 API that `timer.host.ts`'s `setInterval` glue should have been). `Date`
@@ -186,7 +189,7 @@ rewritten), Scribe's droplet samples + Help's Wren pages. **Deleted:**
 `js/wren/stdlib/{vfs,clipboard,dialog,timer,date,font}.ts` + `.host.ts`,
 `stdlib/{app,bus,time}.wren`, `stdlib/services.ts`, `docs/wren/desktop/*.md`.
 
-**Apps:** needs 22 / unlocks 0 (its consumers close with G1–G3). **Size: L**
+**Apps:** needs 13 / unlocks 0 (its consumers close at G3 and G6a). **Size: L**
 (three PRs: the generator + Clipboard/Time/VFS; Dialog/Identity/Storage/
 Notify/Timer; App/Win/Bus + the deletions and the workflow).
 
@@ -285,8 +288,8 @@ class Main is Form {
 samples (`cards.wrench`, `usage.wrench` new; `address-book.wrench`
 rewritten onto SplitView + Toolbar), `help.md`.
 
-**Apps:** needs 42 / unlocks 0 on its own (every rail/toolbar/table app
-also needs G3's verbs and tray). **Size: M** (two PRs: chrome + the
+**Apps:** needs 27 / unlocks 2 (hearts, solitaire; every rail/toolbar/
+table app also needs G3's verbs and tray, or G6a's fetch). **Size: M** (two PRs: chrome + the
 generator capabilities; data + content). The generator's undocumented
 report sizes the JSDoc: roughly 120 members.
 
@@ -337,9 +340,11 @@ derives from the set.
 **`Program`** (a `@wren-service` module in G1) gains `onOpen`, `onUrl`,
 `onLaunch` (typed events on the runtime's program class) and `disc(id)`
 (`ensureDisc` → mount path). **`Tray`** is `@wren-service Tray` on
-`js/taskbar/tray.ts` — `add`/`update`/`remove`/`flashActivity` plus the
-click/context samples as events — scoped by the runtime to the calling VM's
-app id; `closeToTray` maps to `hideOnClose` on every form mount.
+`js/taskbar/tray.ts` — `add(spec)`/`update`/`remove`/`flashActivity` with
+`TrayIconSpec` as a generated value class and the click/context samples as
+events (the `onClick`/`onContext` fields of the spec become `Tray.onClick`/
+`Tray.onContext` through the callback rule) — scoped by the runtime to the
+calling VM's app id; `closeToTray` maps to `hideOnClose` on every form mount.
 
 **Instance windows (L8).** Forms become constructible (`construct: true` on
 the user's subclass through the boot class): `Detail.new()` makes a fresh
@@ -356,7 +361,7 @@ class Verbs {
 }
 class Main is Form {
   Form_Load(e) {
-    Tray.add(Tray.icon("sticky", "Stickies"))
+    Tray.add(TrayIconSpec.new({"id": "stickies", "icon": "sticky", "title": "Stickies"}))
     Tray.onContext { |e| e.items = [Menu.item("New Note") { Verbs.newNote({}) }] }
     Program.onOpen { |e| for (p in e.paths) Note.instance(p).show() }
     Program.onUrl { |e| if (e.rest == "new") Verbs.newNote({}) }
@@ -375,10 +380,9 @@ class Note is Form {
 (the `Verbs` check), `js/wren/generated/**`, samples (`stickies.wrench`
 new), `help.md`.
 
-**Apps:** needs 32 / unlocks 22 in § 6's order (every app whose remaining
-gaps were chrome/data controls plus the contract: amp, archiver, atlas,
-calc, cards, egg, flick, hearts, help, omnia, settings-network, solitaire,
-stickies, tasks, tips, viewer, glyphs, usage…). **Size: M.**
+**Apps:** needs 32 / unlocks 5 in § 6's order (calc, cards, stickies,
+tasks, tips; the browsers wait for G6a's fetch, usage for G4's canvas).
+**Size: M.**
 
 ### G4 — drawing v2 and frame pacing
 
@@ -451,8 +455,8 @@ revision's sketch (`canvas_Frame(e)` → `_world.step(e.dt)` → `canvas.draw {
 (`asteroids.wrench` new; `analog-clock.wrench` rewritten), `help.md`,
 `docs/wren-workers.md` (local methods section).
 
-**Apps:** needs 27 / unlocks 1 (pinball) — 20 more of the 27 also need G5.
-**Size: M** (two PRs: the measurement + the mechanism; the `Canvas` control
+**Apps:** needs 27 / unlocks 2 (pinball, usage) — 19 more of the 27 also
+need G5. **Size: M** (two PRs: the measurement + the mechanism; the `Canvas` control
 + samples).
 
 ### G5 — wallpapers, screensavers, games
@@ -502,8 +506,8 @@ class Main is Form {
 {project-properties-view,make-app-view}.ts`, samples (`conway.wrench`,
 `starfield.wrench`, `snake.wrench` new), `help.md`.
 
-**Apps:** needs 20 / unlocks 20 (all 8 wallpapers, 4 savers, 6 games, plus
-asteroids and tetris). **Size: S–M** (one PR, two if the saver pool needs
+**Apps:** needs 20 / unlocks 19 (all 8 wallpapers, 4 savers, 6 games, plus
+asteroids; tetris waits for G6c's audio). **Size: S–M** (one PR, two if the saver pool needs
 its own).
 
 ### G6 — services II (four sub-phases, in this order)
@@ -553,10 +557,11 @@ in the same PR), then tag each: `System.appearance`, `.screensaver`
 `.sync`, `.packages` (`js/packages/install.ts`), `.network` (`js/vnet/`).
 Reference: Settings ▸ Screensaver. **Size: M.**
 
-**Apps (G6 together):** needs 40 / unlocks 21 (beacon, buzz, calendar,
-chirp, chopper, mail, settings-yorenet, spin, surf; glider, groove; the six
-settings panels; glyphs' and atlas' fetch…). Files are the stdlib
-`generated/` tree plus the modules named; nothing under `js/wrench-runtime/`.
+**Apps (G6 together):** needs 39 / unlocks 28 — G6a 7 (archiver, atlas,
+flick, glyphs, help, omnia, viewer), G6b 7 (beacon, buzz, calendar, chirp,
+mail, spin, surf), G6c 6 (amp, chopper, egg, glider, groove, tetris), G6d 8
+(the settings panels). Files are the stdlib `generated/` tree plus the
+modules named; nothing under `js/wrench-runtime/`.
 
 ### G7 — document apps and domain editors
 
@@ -731,27 +736,36 @@ ambiguity; no bespoke per-API code.
 
 | # | Phase | Kind | Depends on | Size | Needs | Unlocks | Cumulative (of 65) |
 |---|---|---|---|---|---|---|---|
-| 1 | **G0** generator + stdlib services | generator + annotation + `js/timers.ts` | — | L | 22 | 0 | 2 |
+| 1 | **G0** generator + stdlib services | generator + annotation + `js/timers.ts` | — | L | 13 | 0 | 2 |
 | 2 | **G1** widgets, generic host, Wrench regenerated | generator + runtime + annotation | G0 | L | — | 0 | 2 |
-| 3 | **G2** chrome, data, content widgets (+ G8 report) | annotation + 4 generator capabilities | G1 | M | 42 | 0 | 2 |
-| 4 | **G3** made-app contract | runtime + annotation | G1 | M | 32 | 22 | 24 |
-| 5 | **G4** drawing v2 + Frame | runtime + `@wren-local` | G1 | M | 27 | 1 | 25 |
-| 6 | **G5** wallpapers, savers, games | runtime | G3, G4 | S–M | 20 | 20 | 45 |
-| 7 | **F12** libraries | — | G3, G4 | M | — | 0 | 45 |
-| 8 | **G6a** identity, fetch, formats | annotation + `js/net-fetch.ts` | G0 | S | 22 | 2 | 47 |
-| 9 | **G6b** YoreNet | `js/network/rooms.ts` + annotation | G6a | M | 10 | 9 | 56 |
-| 10 | **G6c** audio, MIDI, speech | annotation + thin TS homes | G0 | S–M | 8 | 2 | 58 |
-| 11 | **G6d** system preferences | hoisted seams + annotation | G6a | M | 8 | 6 | 64 |
-| 12 | **F16** bindings + Document view | — | G2 | M | 2 | (glyphs, usage counted at G3) | 64 |
-| 13 | **F15** UserControls | — | G2, F12 | M | — | 0 | 64 |
-| 14 | **G7** documents + domain editors | runtime + annotation | G3, G2 | M | 7 | 7 | 65 |
+| 3 | **G2** chrome, data, content widgets (+ G8 report) | annotation + 4 generator capabilities | G1 | M | 27 | 2 (hearts, solitaire) | 4 |
+| 4 | **G3** made-app contract | runtime + annotation | G1 | M | 32 | 5 (calc, cards, stickies, tasks, tips) | 9 |
+| 5 | **G4** drawing v2 + Frame | runtime + `@wren-local` | G1 | M | 27 | 2 (pinball, usage) | 11 |
+| 6 | **G5** wallpapers, savers, games | runtime | G3, G4 | S–M | 20 | 19 (every wallpaper, saver and game; asteroids, snake…) | 30 |
+| 7 | **F12** libraries | — | G3, G4 | M | — | 0 | 30 |
+| 8 | **G6a** identity, fetch, formats | annotation + `js/net-fetch.ts` | G0 | S | 13 | 7 (archiver, atlas, flick, glyphs, help, omnia, viewer) | 37 |
+| 9 | **G6b** YoreNet | `js/network/rooms.ts` + annotation | G6a | M | 10 | 7 (beacon, buzz, calendar, chirp, mail, spin, surf) | 44 |
+| 10 | **G6c** audio, MIDI, speech | annotation + thin TS homes | G0 | S–M | 8 | 6 (amp, chopper, egg, glider, groove, tetris) | 50 |
+| 11 | **G6d** system preferences | hoisted seams + annotation | G6a | M | 8 | 8 (the eight settings panels) | 58 |
+| 12 | **F16** bindings + Document view | — | G2 | M | — | 0 | 58 |
+| 13 | **F15** UserControls | — | G2, F12 | M | — | 0 | 58 |
+| 14 | **G7** documents + domain editors | runtime + annotation | G3, G2 | M | 7 | 7 (brush, burst, page, sheet, slide, text, wire) | 65 |
+
+Computed by the closure rule over the gap analysis's per-app table with
+this gap→phase map: L2/L3/L4/L5/L8/S7 → G3; L6 → G5; L7/C10/S5 → G7;
+C1–C5, C7–C9, C11–C14 → G2; C6/P1 → G4; S1/S8 → G6a; S2 → G6b;
+S3/S9/S10 → G0; S4 → G6c; S6 → G6d; P2 closed by generated pushes; P3
+never. Baseline 2 (clock, reversi) + 63 unlocked = 65. Because fetch
+(G6a) now comes after the contract and the visual kinds, the six browsers
+and glyphs land at G6a rather than at the contract step; nothing is
+counted twice.
 
 Sizes total roughly **19 PRs** across 14 steps (11 G-steps + 3 F-steps),
 against the previous revision's 30. The saving is structural: after G1 a
 widget costs its JSDoc and a tag, a service costs a tag and its JSDoc, and
 nothing costs a descriptor, a `build` or a host file. "Unlocks" counts an
-app whose **last** gap closes at that step in this order; G3 is where the
-chrome/data apps land because G2 alone leaves their verbs/tray gaps open.
+app whose **last** gap closes at that step in this order; most chrome/data
+apps land at G3 (verbs, tray) or G6a (fetch), not at G2 itself.
 
 ### Where this is recorded
 

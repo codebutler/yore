@@ -19,6 +19,7 @@ import {
   signal,
   type CodeEditor,
   type CodeEditorDiagnostic,
+  type PopoverHandle,
   type Window,
 } from "../../../sdk/gui/toolkit.ts";
 import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
@@ -239,6 +240,7 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
     ].sort((a, b) => a.line - b.line || (a.col ?? 0) - (b.col ?? 0)),
   );
   effect(() => void editor.diagnostics(problems.get()));
+  let note: PopoverHandle | null = null;
   function goToProblem(forward: boolean): boolean {
     const list = problems.get();
     if (list.length === 0) return false;
@@ -253,15 +255,21 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
     editor.setSelection(at(target));
     editor.focus();
     langDebug("editor goToProblem", { unit, forward, target });
-    // Say what it is, under the caret, once the editor has moved it.
+    // Say what it is, under the caret, once the editor has moved it (one
+    // note at a time: the next Alt+F8 replaces it).
+    note?.close();
+    note = null;
     setTimeout(() => {
       const box = editor.caretBounds();
       if (!box) return;
-      notePopover({
+      note = notePopover({
         anchor: box,
         environment: opts.window.requireEnvironment(),
         text: target.message,
-        onClose: () => editor.focus(),
+        onClose: () => {
+          note = null;
+          editor.focus();
+        },
       });
     }, 0);
     return true;
@@ -272,6 +280,7 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
     if (diagnosticsTimer) clearTimeout(diagnosticsTimer);
     offEscape?.();
     offCompletionEscape?.();
+    note?.close();
   });
 
   // Completion: the service's scope for this unit (it re-reads the project,

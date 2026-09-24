@@ -756,6 +756,8 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
       editor.setValue(doc);
       source.set(doc);
       editor.readOnly(readOnly);
+      // A load is no edit: ask the language service about the new text.
+      code.refreshDiagnostics();
     },
     getEditorValue(): string {
       return editor.getValue();

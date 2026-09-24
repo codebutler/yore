@@ -646,7 +646,8 @@ test("Start and End lead the toolbar; the debugger shows only while running", ()
   expect(button("End").state.content.tooltip).toBe("End");
   press("End");
   expect(s.calls).toContain("end");
-  expect(texts(s.view.root).some((t) => t.startsWith("Running — the form"))).toBe(true);
+  // The toolbar's run state says it is running: no banner under the toolbar.
+  expect(texts(s.view.root).some((t) => t.startsWith("Running —"))).toBe(false);
   s.key("F5", { shift: true });
   expect(s.calls).toContain("restart");
   s.view.dispose();
@@ -700,6 +701,8 @@ test("the run state reads Running, then where the program paused", () => {
   expect(state()!.state.layout.hidden).not.toBe(true);
   s.pause.set({ reason: "pause", unit: "f_1", line: 2, frames: [], globals: [] });
   expect(state()!.state.content.text).toBe("Paused at Form1:2");
+  // It is the only word on break mode: no banner under the toolbar.
+  expect(texts(s.view.root).some((t) => t.startsWith("Break mode"))).toBe(false);
   // A click shows that line (the Code tab needs a real editor: checked in
   // the browser).
   expect(state()!.state.content.tooltip).toBe("Show the line the program stopped at");
@@ -732,6 +735,10 @@ test("Add Form, Add Module and Make App are toolbar commands, off while running"
 test("F8 in design starts stopped at the first line; in break mode it steps in", () => {
   const s = setup();
   const { button } = pressOf(s);
+  // Step Over starts stopped too (VB6's Shift+F8).
+  s.key("F8", { shift: true });
+  expect(s.calls).toContain("run:step-into");
+  s.calls.length = 0;
   s.key("F8");
   expect(s.calls).toContain("run:step-into");
   s.runState.set("running");

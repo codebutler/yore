@@ -1,0 +1,20 @@
+js/linux/linux-store.ts
+  s_dab5ef3fb4091c::t_82cc5f9e69e026 142
+  s_dab5ef3fb4091c::t_6b1ef8bf4d5b8b 143-147
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "583d615dcdfeae28b3f977f2829335491f08261b",
+  "prompts": {},
+  "sessions": {
+    "s_dab5ef3fb4091c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2b9e0eb4-1dfb-49ec-b967-cfc016f35659",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

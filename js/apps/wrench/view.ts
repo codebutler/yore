@@ -2363,20 +2363,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .child(new Spacer())
     .child(new Label().bindText(hint).color(fg(0.6)).ellipsis());
 
-  // ── Run lockout: the designer is read-only while the program runs ────────
-  const lockout = new Notice()
-    .flexNone()
-    .padX(10)
-    .padY(4)
-    .size(13)
-    .bindText(
-      computed(() =>
-        paused.get()
-          ? "Break mode — the program is stopped. Continue (F5) or step (F8); a code edit applies to the stopped program: the stopped call finishes its old code."
-          : "Running — the forms are locked until the program ends. Code edits apply to the running program.",
-      ),
-    )
-    .bindVisible(running);
+  // ── Run lockout: the designer is read-only while the program runs. The
+  // toolbar's run state ("Running", "Paused at …") says so; no banner. ─────
   toolbox.bindInert(locked);
   // The program's problems, counted; a click opens the Problems panel.
   const problemCount = new GhostButton()
@@ -2408,7 +2396,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   window.flexCol().fill().bg(bgWindow()).color(fg());
   // Print…'s pages are composed here and never show.
   const printHost = new PrintHost();
-  const root = window.children([toolbar, banner, lockout, dock, statusbar, printHost]);
+  const root = window.children([toolbar, banner, dock, statusbar, printHost]);
   function showCodeAt(unit: string, line: number): void {
     openCode(unit)?.reveal({ line, col: 1 });
   }

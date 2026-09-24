@@ -291,3 +291,27 @@ describe("document highlight", () => {
     }
   });
 });
+
+describe("Find All References and Rename from a generated declaration", () => {
+  test("a declaration's member line names the member; the class line the class", () => {
+    const units = [
+      { id: "contacts", source: CONTACTS },
+      { id: "main", source: MAIN },
+    ];
+    const svc = createWrenLanguageService({
+      library: () => library,
+      provider: provider(() => units),
+    });
+    const decl = svc.declaration("Timer")!;
+    const every = { line: decl.lineOf("every", true)!, col: 3 };
+    const refs = svc.references(decl.unit, every);
+    expect(refs?.symbol.name).toBe("every");
+    expect(refs?.references.map((r) => `${r.unit}:${r.line}`)).toEqual(["main:11"]);
+    const classLine = decl.source.split("\n").findIndex((l) => l.startsWith("class ")) + 1;
+    expect(svc.symbolAt(decl.unit, { line: classLine, col: 7 })?.name).toBe("Timer");
+    // The library's: F2 says why not.
+    const rename = svc.prepareRename(decl.unit, every);
+    expect("error" in rename && rename.error).toMatch(/can't be renamed/);
+    expect(svc.prepareRename(decl.unit, { line: 1, col: 1 })).toHaveProperty("error");
+  });
+});

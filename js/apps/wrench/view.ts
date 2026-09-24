@@ -71,6 +71,7 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import { onCleanup, root as reactiveRoot } from "../../../sdk/gui/reactive.ts";
 import { createLinkedSteps } from "../../linked-history.ts";
+import { notify } from "../../notify.ts";
 import { createReferencesView } from "../../wren/language/refactor-view.ts";
 import { createWrenchRefactor } from "./refactor.ts";
 import { openContextMenu, openMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
@@ -384,8 +385,19 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   cx.action("add-form", () => void project.addForm());
   cx.action("add-module", () => void project.addModule());
   cx.action("project-explorer", () => void dock.show("explorer").activatePanel("explorer"));
-  cx.action("find-references", () => void codeCaret()?.view.findReferences());
-  cx.action("rename-symbol", () => void codeCaret()?.view.renameSymbol());
+  // Shift+F12 / F2 in a declaration tab ask about the member on the caret's
+  // line (references in the program; a rename is refused unless it is one
+  // of the program's own declarations).
+  cx.action("find-references", () => {
+    const tab = activeTabInfo.get();
+    if (tab?.kind === "decl") void declViews.get(tab.unit)?.findReferences();
+    else void codeCaret()?.view.findReferences();
+  });
+  cx.action("rename-symbol", () => {
+    const tab = activeTabInfo.get();
+    if (tab?.kind === "decl") declViews.get(tab.unit)?.renameSymbol();
+    else void codeCaret()?.view.renameSymbol();
+  });
   // F12: the member or class the caret is on, in the project's own code.
   cx.action("go-to-definition", () => {
     const tab = activeTabInfo.get();
@@ -1110,7 +1122,15 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // Outline's and Explorer's F2, a menu item's Name — goes through one engine
   // (refactor.ts). Its pieces land in each file's own history, linked, so
   // one undo from any tab restores all of them (the window history below).
-  const linked = createLinkedSteps();
+  const linked = createLinkedSteps({
+    // A file edited since the rename keeps its edits; say so, or the undo
+    // looks like it half-worked.
+    onSkipped: (skipped, label, undo) =>
+      void notify(
+        `${undo ? "Undo" : "Redo"} of "${label}" left ${skipped.join(", ")} as ${skipped.length === 1 ? "it is" : "they are"}: ${skipped.length === 1 ? "it was" : "they were"} edited since.`,
+        { title: "Wrench" },
+      ),
+  });
   const refactor = createWrenchRefactor({
     project,
     service: () => language,
@@ -1133,6 +1153,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   };
   const references = createReferencesView({
     unitLabel: (unit) => unitName(unit),
+    query: (symbol) => language.referencesOf(symbol),
     reveal(ref, focus) {
       const caret = { line: ref.line, col: ref.col };
       if (focus) openCode(ref.unit)?.reveal(caret);
@@ -1141,6 +1162,12 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         codeViews.get(ref.unit)?.reveal(caret, false);
       }
     },
+  });
+  // Any edit or undo in any file re-asks a shown list (debounced), so its
+  // rows keep pointing at the lines they name.
+  effect(() => {
+    project.project.get();
+    references.programChanged();
   });
   function showReferences(result: Parameters<typeof references.show>[0]): void {
     references.show(result);
@@ -1184,6 +1211,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       window,
       goTo: (definition) => showDefinition(definition, decl.unit),
       openHelp: opts.onHelpClass,
+      showReferences,
+      rename: renameOpts,
     });
     declViews.set(className, view);
     codeViewsChanged.set(codeViewsChanged.get() + 1);

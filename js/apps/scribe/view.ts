@@ -384,7 +384,10 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
       caretLine.set(ref.line);
       if (focus) editor.focus();
     },
+    query: (symbol) => language.referencesOf(symbol),
   });
+  // An edit or an undo re-asks a shown list, so its rows keep their lines.
+  editor.onChange(() => references.programChanged());
   const code = wireCodeLanguage(editor, {
     service: language,
     unit: SCRIPT_UNIT,

@@ -1459,6 +1459,24 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     receiver: (unit) => provider.receiver?.(unit) ?? null,
   });
 
+  /** In a generated declaration (`decl:Timer`): the class or member whose
+   *  declaration line the position is on — Find All References and Rename
+   *  from a declaration tab ask about what it declares. */
+  function declaredSymbolAt(unit: string, at: Position): SymbolInfo | null {
+    const className = declarationClass(unit);
+    const decl = className ? declaration(className) : null;
+    const cls = className ? classNamed(className) : null;
+    if (!decl || !cls) return null;
+    const lines = decl.source.split("\n");
+    if ((lines[at.line - 1] ?? "").startsWith("class ")) return index.symbolFor(asClass(cls));
+    const member = cls.members.find(
+      (m) => decl.lineOf(m.name, m.isStatic || m.kind === "constructor") === at.line,
+    );
+    return member
+      ? index.symbolFor({ kind: "member", name: member.name, owner: cls, member })
+      : null;
+  }
+
   return {
     resolve: (unit, expression, at) => inQuery(() => resolve(unit, expression, at)),
     hover(unit, expression, at) {
@@ -1487,10 +1505,17 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     },
     declaration: (className) => inQuery(() => declaration(className)),
     classNamed: (name) => inQuery(() => classNamed(name)),
-    symbolAt: (unit, at) => index.symbolAt(unit, at),
+    symbolAt: (unit, at) =>
+      declarationClass(unit) !== null
+        ? inQuery(() => declaredSymbolAt(unit, at))
+        : index.symbolAt(unit, at),
     references(unit, at) {
       const started = performance.now();
-      const result = index.references(unit, at);
+      let result: ReferencesResult | null;
+      if (declarationClass(unit) !== null) {
+        const symbol = inQuery(() => declaredSymbolAt(unit, at));
+        result = symbol ? index.referencesOf(symbol) : null;
+      } else result = index.references(unit, at);
       langDebug("references", {
         unit,
         at,
@@ -1500,7 +1525,12 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       });
       return result;
     },
-    prepareRename: (unit, at) => index.prepareRename(unit, at),
+    prepareRename(unit, at) {
+      if (declarationClass(unit) === null) return index.prepareRename(unit, at);
+      const symbol = inQuery(() => declaredSymbolAt(unit, at));
+      if (!symbol) return { error: "Put the caret on a member's line to rename it." };
+      return symbol.fixed ? { error: symbol.fixed } : { symbol };
+    },
     signatureHelp(unit, at) {
       const help = inQuery(() => signatureHelp(unit, at));
       langDebug("signatureHelp", {
@@ -1527,7 +1557,12 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     renameSymbol: (symbol, name) => index.renameSymbol(symbol, name),
     indexStats: index.stats,
     rename(unit, at, name) {
-      const plan = index.rename(unit, at, name);
+      const declared = declarationClass(unit) !== null ? inQuery(() => declaredSymbolAt(unit, at)) : null;
+      const plan = declared
+        ? index.renameSymbol(declared, name)
+        : declarationClass(unit) !== null
+          ? ({ ok: false, error: "Put the caret on a member's line to rename it." } as const)
+          : index.rename(unit, at, name);
       langDebug("rename", {
         unit,
         at,

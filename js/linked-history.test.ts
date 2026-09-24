@@ -53,7 +53,10 @@ describe("linked steps", () => {
   });
 
   test("a later edit in the invoking file undoes first; a member edited since stays", () => {
-    const linked = createLinkedSteps();
+    const told: string[] = [];
+    const linked = createLinkedSteps({
+      onSkipped: (skipped, label, undo) => told.push(`${undo ? "undo" : "redo"} ${label}: ${skipped.join()}`),
+    });
     const a = doc("a1");
     let module = "m1";
     const value = { get: () => module, set: (t: string) => void (module = t) };
@@ -72,6 +75,8 @@ describe("linked steps", () => {
     expect(a.get()).toBe("a1");
     expect(module).toBe("m2 edited");
     expect(linked.lastSkipped()).toEqual(["Module"]);
+    // The app is told, so it can say so (Wrench's notice).
+    expect(told).toEqual(["undo Rename: Module"]);
   });
 
   test("a member undone behind the registry's back brings the others along", async () => {

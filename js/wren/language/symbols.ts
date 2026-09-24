@@ -97,6 +97,9 @@ export interface SymbolIndex {
    *  document highlight. Only that unit's index is brought up to date, so a
    *  caret move after an edit costs one unit's re-index at most. */
   highlights(unit: string, at: Position): DocumentHighlight[];
+  /** The symbol a resolved class or member is (a generated declaration's
+   *  member line names one), or null. */
+  symbolFor(resolution: Resolution): SymbolInfo | null;
   /** Units re-indexed since the index was made (the perf test's counter). */
   readonly stats: { reindexed: number };
 }
@@ -426,7 +429,9 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
       : null;
   }
 
-  function symbolOf(r: Resolution, unit: SourceUnit, offset: number): SymbolInfo | null {
+  /** The symbol a resolution is. `unit`/`offset` place a field (its class);
+   *  null when there is no place (a declaration's member). */
+  function symbolOf(r: Resolution, unit: SourceUnit | null, offset: number): SymbolInfo | null {
     switch (r.kind) {
       case "this":
       case "handler":
@@ -440,7 +445,7 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
       case "field": {
         const d = r.definition;
         if (d?.kind !== "source") return null;
-        const owner = host.enclosingClass(unit, offset);
+        const owner = unit ? host.enclosingClass(unit, offset) : null;
         return {
           key: `field:${d.unit}:${d.line}:${d.col}`,
           name: r.name,
@@ -1082,6 +1087,7 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
   return {
     stats,
     highlights: (unit, at) => host.inQuery(() => highlightsIn(unit, at)),
+    symbolFor: (r) => host.inQuery(() => symbolOf(r, null, 0)),
     symbolAt: (unit, at) => host.inQuery(() => targetAt(unit, at)?.symbol ?? null),
     references: (unitId, at) =>
       host.inQuery(() => {

@@ -1,0 +1,39 @@
+js/apps/text/view.test.ts
+  s_6c854f44593331::t_34cc813e548526 68-70
+js/wren/language/scopes.ts
+  s_6c854f44593331::t_03fbefb9cd086a 334-338
+js/wren/language/library.ts
+  s_6c854f44593331::t_03fbefb9cd086a 187
+js/apps/wrench/view.ts
+  s_6c854f44593331::t_7b0ee27a4bb67b 1938-1940,1942-1947
+js/wren/language/editor.ts
+  s_6c854f44593331::t_03fbefb9cd086a 126-129,146
+js/apps/wrench/language-provider.test.ts
+  s_6c854f44593331::t_03fbefb9cd086a 447-451,466-469,480-483,496-498
+js/wren/language/signature-highlight.test.ts
+  s_6c854f44593331::t_03fbefb9cd086a 258-259,281-283
+js/linked-history.test.ts
+  s_6c854f44593331::t_03fbefb9cd086a 58-59
+js/wren/language/refactor-view.ts
+  s_6c854f44593331::t_03fbefb9cd086a 276
+js/wren/language/service.ts
+  s_6c854f44593331::t_03fbefb9cd086a 576-577,695-697,703-709,766-770,775,1268-1271,1571-1572
+js/wren/language/symbols.ts
+  s_6c854f44593331::t_03fbefb9cd086a 1053-1054
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "76e0e5aece50b5739e3d649a5137ce8b8a5b2c59",
+  "prompts": {},
+  "sessions": {
+    "s_6c854f44593331": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1e2b0fad-6806-4371-a28b-f98467e369e7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

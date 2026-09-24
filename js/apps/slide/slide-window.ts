@@ -16,6 +16,7 @@ import {
   CodeEditor,
   Label,
   signal,
+  computed,
   foregroundColor as fg,
   type DesignChange,
   nudgeDesignItems,
@@ -33,6 +34,7 @@ import { foldRegions, outline, separatorLines } from "../../wren/outline.ts";
 import { createWrenLanguageService } from "../../wren/language/service.ts";
 import { wireCodeLanguage } from "../../wren/language/editor.ts";
 import { referencesPopover } from "../../wren/language/refactor-view.ts";
+import { problemsSummary } from "../../wren/language/problems-view.ts";
 import { editorEdits } from "../../wren/language/edits.ts";
 import { goToDefinition } from "../../wren/language/declaration-window.ts";
 import { openWrenHelp, wrenLibrary } from "../../wren/language/desktop.ts";
@@ -1035,8 +1037,13 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
         },
       },
     });
-    // F12 Go to Definition, Shift+F12 Find All References, F2 Rename Symbol.
+    // F12 Go to Definition, Shift+F12 Find All References, F2 Rename Symbol,
+    // Alt+F8 / Alt+Shift+F8 the next / previous problem.
     scriptInput.onKeyStroke((key) => {
+      if (key.kind === "down" && key.alt && !key.ctrl && !key.meta && key.key === "F8") {
+        code.goToProblem(!key.shift);
+        return { type: "consume" };
+      }
       if (key.kind !== "down" || key.ctrl || key.alt || key.meta) return;
       if (key.key === "F12" && key.shift) code.findReferences();
       else if (key.key === "F12") code.goToDefinition();
@@ -1049,12 +1056,30 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       // dialog (the editor's content width would otherwise size the sheet).
       new Box().w(440).h(160).border(fg(0.3)).clip().flexCol().child(scriptInput.grow().minW(0)),
     );
-    // CodeEditor has no placeholder; the example sits under the field.
+    // CodeEditor has no placeholder; the example sits under the field, and
+    // the script's problems are counted beside it (no room for a list: the
+    // squiggles and Alt+F8 show them).
     scriptRow.child(
-      new Label('e.g. Slide.next()  ·  Slide.answer("Hello!")  ·  G["n"] = (G["n"] || 0) + 1')
-        .size(12)
-        .color(fg(0.55))
-        .mT(3),
+      new Box()
+        .flexRow()
+        .mT(3)
+        .gap(8)
+        .w(440)
+        .children([
+          new Label('e.g. Slide.next()  ·  Slide.answer("Hello!")  ·  G["n"] = (G["n"] || 0) + 1')
+            .size(12)
+            .color(fg(0.55))
+            .ellipsis()
+            .minW(0)
+            .grow(),
+          new Label()
+            .bindText(computed(() => problemsSummary(code.problems.get())))
+            .bindVisible(computed(() => code.problems.get().length > 0))
+            .size(12)
+            .color(fg(0.75))
+            .flexNone()
+            .ariaLabel("Problems"),
+        ]),
     );
     body.child(scriptRow);
 

@@ -414,9 +414,32 @@ class Form1 is Form {
   file since, Wrench leaves your edit and says which file it left.
 - **Add Procedure** (the + button) adds a method, getter, setter or static
   method to the form's class.
-- A method with a handler's name that no control or event matches (a typo,
-  `buton1_Click`, or a control renamed since) is marked with a warning: it
-  would never run.
+- **Problems** are marked as you type: a squiggle under the words, a mark in
+  the gutter, and the message when you rest the pointer on either. Errors are
+  what fails when the line runs; warnings are what never runs at all. Wrench
+  marks:
+  - a member a control or class does not have (`button1.txet`,
+    `Dialog.opnFile`), with **Did you mean** the nearest name (`text`);
+  - a name inside the form's code that nothing declares — a misspelt control,
+    or one renamed since (`nameTxt.text`);
+  - a call with the wrong number of arguments (`Timer.every(1000)`), a
+    property called like a method (`"abc".count()`), a method used without
+    its parentheses (`list.clear`), and a read-only property assigned;
+  - a `var` nothing uses;
+  - a method with a handler's name that no control or event matches (a typo,
+    `buton1_Click`, or a control renamed since): it would never run;
+  - a method named like one of the form's controls: the control hides it;
+  - an `import` of a module that does not exist (Wrench's modules need no
+    import — their classes are visible everywhere);
+  - and the compiler's own errors, at the word they point to.
+
+  Wrench only reports what it is sure of: when it can't tell what a value is
+  (a variable assigned twice, a list's item, a parameter) it says nothing.
+  The status bar counts the program's problems (`2 errors, 1 warning`);
+  click the count for the **Problems** panel, which lists every file's —
+  click a row to show it, `Enter` or a double-click to go there.
+  `Alt+F8` goes to the next problem in the file and `Alt+Shift+F8` to the
+  previous (the title menu's **Code** submenu has both, and **Problems**).
 - Controls are objects named after them: `text1.text`, `check1.value`,
   `hSlider1.value`. Every property in the Properties window is readable and
   writable from code. **`text`** is what a control shows — a Button's face,
@@ -1015,7 +1038,7 @@ board is Buttons made in code with `Button.new()`, each with its own
 
 - **Panels▾** on the toolbar lists every panel — Toolbox, Outline, Project,
   Properties, Output, Immediate, Watches, Locals, Call Stack, References,
-  History and the Menu Editor — with a check by each one that is open; choose
+  Problems, History and the Menu Editor — with a check by each one that is open; choose
   one to show or hide it (**View** in the title menu has the same list).
   Locals and Call Stack open by themselves the first time the program stops,
   and References the first time you Find All References. Drag a panel's

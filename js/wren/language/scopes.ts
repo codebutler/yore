@@ -43,6 +43,37 @@ export interface UnitScopes {
   readonly fields: ReadonlyMap<string, readonly FieldName[]>;
   /** Offset of each line's first character (index 0 = line 1). */
   readonly lineStarts: readonly number[];
+  /** Start offsets of every token inside an attribute (`#key`,
+   *  `#!doc(summary = "…")`): not code, so never a name's use. */
+  readonly attributes: ReadonlySet<number>;
+}
+
+/** The tokens of every attribute: `#` (or `#!`), its name, then `= value`
+ *  or a parenthesized group of `key` / `key = value` entries. */
+export function attributeTokens(tokens: readonly Token[]): Set<number> {
+  const out = new Set<number>();
+  for (let k = 0; k < tokens.length; k++) {
+    if (tokens[k]!.text !== "#" || tokens[k]!.kind !== "punct") continue;
+    let j = k;
+    out.add(tokens[j++]!.start);
+    if (tokens[j]?.text === "!") out.add(tokens[j++]!.start);
+    if (tokens[j]?.kind !== "ident") continue;
+    out.add(tokens[j++]!.start);
+    if (tokens[j]?.text === "=") {
+      out.add(tokens[j++]!.start);
+      if (tokens[j]) out.add(tokens[j++]!.start);
+    } else if (tokens[j]?.text === "(") {
+      let depth = 0;
+      for (; j < tokens.length; j++) {
+        out.add(tokens[j]!.start);
+        if (tokens[j]!.text === "(") depth++;
+        else if (tokens[j]!.text === ")" && --depth === 0) break;
+      }
+      j++;
+    }
+    k = j - 1;
+  }
+  return out;
 }
 
 const STOP = new Set(["{", "}"]);
@@ -214,7 +245,15 @@ export function analyzeUnit(source: string): UnitScopes {
     fields.set(cls.name, [...found.values()]);
   }
 
-  return { source, tokens, outline: tree, locals, fields, lineStarts };
+  return {
+    source,
+    tokens,
+    outline: tree,
+    locals,
+    fields,
+    lineStarts,
+    attributes: attributeTokens(tokens),
+  };
 }
 
 /** The offset of a 1-based line and column, clamped. */

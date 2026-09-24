@@ -466,6 +466,8 @@ export type WrenchKeyCommand =
   | { type: "go-to-definition" }
   | { type: "find-references" }
   | { type: "rename-symbol" }
+  | { type: "next-problem" }
+  | { type: "previous-problem" }
   | { type: DebugCommand }
   | ({ type: "nudge" } & NudgeKey)
   /** A printable key with nothing focused that wants it: type-to-edit. */
@@ -531,6 +533,8 @@ export const WRENCH_SHORTCUTS: Readonly<Partial<Record<WrenchKeyCommand["type"],
   "go-to-definition": "f12",
   "find-references": "shift+f12",
   "rename-symbol": "f2",
+  "next-problem": "alt+f8",
+  "previous-problem": "alt+shift+f8",
   "debug-break": "ctrl+pause",
   "debug-step-into": "f8",
   "debug-step-over": "shift+f8",
@@ -585,6 +589,10 @@ export function wrenchShortcutCommands(): readonly string[] {
  *  Properties grid's row navigation) still passes the project's undo and redo
  *  through, as the toolkit keymap passes every chord; the rest wait. */
 export function wrenchKeyCommand(event: WrenchKey): WrenchKeyCommand | null {
+  // Alt+F8 / Alt+Shift+F8: the next / previous problem (VS Code's F8 pair
+  // is VB6's Step Into / Step Over here). From anywhere, like the F-keys.
+  if (event.alt && !event.ctrl && !event.meta && event.key === "F8")
+    return { type: event.shift ? "previous-problem" : "next-problem" };
   // VB6's function keys work from anywhere, the code editor included:
   // F5 Start, Shift+F5 Restart, F7 View Code, Shift+F7 View Object.
   if (!event.ctrl && !event.meta && !event.alt) {

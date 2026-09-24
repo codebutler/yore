@@ -430,7 +430,10 @@ describe("wrenchKeyCommand", () => {
     expect(key("F9", { ctrl: true, shift: true })).toBe("debug-clear-breakpoints");
     expect(key("Cancel", { ctrl: true })).toBe("debug-break");
     expect(key("Pause", { ctrl: true })).toBe("debug-break");
-    expect(key("F8", { alt: true })).toBeUndefined();
+    // Alt+F8 is not a step: it goes to the next problem (Alt+Shift+F8 back).
+    expect(key("F8", { alt: true })).toBe("next-problem");
+    expect(key("F8", { alt: true, shift: true })).toBe("previous-problem");
+    expect(key("F8", { alt: true, ctrl: true })).toBeUndefined();
     // VS / VS Code's steps, as extras beside VB's.
     expect(key("F10")).toBe("debug-step-over");
     expect(key("F11")).toBe("debug-step-into");
@@ -915,7 +918,7 @@ describe("WRENCH_SHORTCUTS", () => {
           key,
           ctrl: parts.includes("ctrl") || (mod && on === "other"),
           meta: mod && on === "mac",
-          alt: false,
+          alt: parts.includes("alt"),
           shift: parts.includes("shift"),
           inText: false,
         };

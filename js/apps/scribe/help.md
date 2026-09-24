@@ -50,6 +50,18 @@ left, run it, and try expressions interactively on the right.
   would collide) and previews every line it changes. `Enter` renames — one
   undo step — and `Escape` leaves it. Names from the Wren library can't be
   renamed.
+- **Problems** are marked as you type: a squiggle, a gutter mark, and the
+  message when you rest the pointer on it. Scribe marks the compiler's errors
+  (at the word they point to), a member a class does not have
+  (`Dialog.opnFile`, with **Did you mean** `openFile`), a name inside a class
+  that nothing declares, a call with the wrong number of arguments, a
+  property called like a method (`"abc".count()`), a `var` inside a block
+  that nothing uses, and an `import` of a module that does not exist (the
+  only ones are `"random"` and `"meta"`). It only reports what it is sure of:
+  a value it can't tell the class of is never marked. The status bar counts
+  them; click the count for the **Problems** tab (next to Console and
+  References). `Alt+F8` goes to the next problem and `Alt+Shift+F8` to the
+  previous.
 - These are also in the title menu's **Code** submenu.
 
 ## Keyboard

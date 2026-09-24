@@ -325,6 +325,14 @@ export const CORE_CLASSES = [
  *  src/optional/*.c), reached with `import "random" for Random`. */
 export const OPTIONAL_CLASSES = ["Random", "Meta"] as const;
 
+/** The modules an `import` can name, with the variables each defines: the
+ *  optional modules only — pc's Wren has no loader for a script's own files
+ *  (docs/wren/guide/modules.md). */
+export const OPTIONAL_MODULES: Readonly<Record<string, readonly string[]>> = {
+  random: ["Random"],
+  meta: ["Meta"],
+};
+
 /** Iterator-protocol and bootstrap members that every sequence has but a
  *  reader never calls; documented once on Sequence, not per class. */
 const PROTOCOL = new Set(["iterate(_)", "iteratorValue(_)"]);

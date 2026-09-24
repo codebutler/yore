@@ -143,7 +143,9 @@ export interface LanguageProvider {
   /** The runtime's object-model classes (Wrench's Form, Button…; Slide's
    *  Card). They win a name clash with a library class. */
   classes?(): readonly LangClass[];
-  /** Members the runtime adds to a user class beyond its source. */
+  /** Members the runtime adds to a user class beyond its source. They are
+   *  the run class's, so they hide a member of the user's class with the
+   *  same name (a diagnostic says so). */
   classMembers?(className: string): readonly LangMember[];
   /** Names visible in `unit` beyond Wren's scoping (module variables the
    *  runtime declares, objects it injects). */
@@ -159,6 +161,10 @@ export interface LanguageProvider {
    *  at all — a symbol the provider defines (a control) can only be renamed
    *  when this says so. A refusal message, or null. */
   checkRename?(symbol: SymbolInfo, name: string | null): string | null;
+  /** The program's own checks of one unit, in its vocabulary (Wrench: a
+   *  handler-shaped method no control's event calls). Merged with the
+   *  service's; asked as often as they are (per edit, for the unit edited). */
+  diagnostics?(unit: string): readonly LangDiagnostic[];
 }
 
 /** A resolved name or chain: what hover shows, Go to Definition opens, and
@@ -318,4 +324,48 @@ export interface DocumentHighlight {
   readonly col: number;
   readonly endCol: number;
   readonly kind: "declaration" | "write" | "read";
+}
+
+// ── Diagnostics (./diagnostics.ts) ─────────────────────────────────────────
+
+export type DiagnosticSeverity = "error" | "warning" | "info";
+
+/** Which rule a diagnostic comes from — slice 5's quick fixes key on it. */
+export type DiagnosticCode =
+  /** A typed receiver's class has no member by that name. */
+  | "unknown-member"
+  /** A bare name inside a class that is no local and no member of `this`
+   *  (a misspelt or renamed control). */
+  | "unknown-name"
+  /** A call whose argument count no overload takes, a property called
+   *  with parentheses, a method read without them, a read-only property
+   *  assigned. */
+  | "wrong-arity"
+  /** A `var` in a block nothing uses. */
+  | "unused-variable"
+  /** A handler-shaped method nothing calls (the provider's rule). */
+  | "unreachable-handler"
+  /** A member hidden by one the runtime adds under its name (a control). */
+  | "hidden-member"
+  /** An `import` of a module that does not exist, or of a name it lacks. */
+  | "missing-import";
+
+/** A text that probably is what was meant: replacing the diagnostic's span
+ *  with it is the quick fix. */
+export interface DiagnosticSuggestion {
+  readonly text: string;
+}
+
+/** One problem in one unit: a span on one line, 1-based, end exclusive. */
+export interface LangDiagnostic {
+  readonly unit: string;
+  readonly start: number;
+  readonly end: number;
+  readonly line: number;
+  readonly col: number;
+  readonly endCol: number;
+  readonly severity: DiagnosticSeverity;
+  readonly code: DiagnosticCode;
+  readonly message: string;
+  readonly suggestions?: readonly DiagnosticSuggestion[];
 }

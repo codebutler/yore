@@ -111,9 +111,11 @@ export class CodeEditor extends Widget {
     return this.#setState({ completions });
   }
 
-  /** Gutter marks + underlines. `line` is 1-based; the renderer clamps to the
-   *  live document, so a stale marker from an earlier run cannot point past
-   *  the end. An empty list clears every mark and hides the lint gutter. */
+  /** Gutter marks + squiggles, each message shown on hover. `line` is
+   *  1-based; `col`/`endCol` narrow the squiggle to a span of the line. The
+   *  renderer clamps to the live document, so a stale marker from an earlier
+   *  run cannot point past the end. An empty list clears every mark and
+   *  hides the lint gutter. */
   diagnostics(diagnostics: readonly CodeEditorDiagnostic[]): this {
     return this.#setState({ diagnostics });
   }
@@ -310,6 +312,16 @@ export class CodeEditor extends Widget {
     return result.value;
   }
 
+  /** Close the completion list; true when one was open. Escape does this
+   *  inside the editor — but a dialog's Escape runs first, so an app whose
+   *  editor sits in one closes the list itself (`onCompletionChange`). */
+  closeCompletion(): boolean {
+    if (this.lifecycle !== "mounted") return false;
+    const result = this.#result({ type: "close-completion" });
+    if (result.type !== "boolean") throw new Error("renderer returned no completion state");
+    return result.value;
+  }
+
   /** Open the in-editor find/replace panel (also bound to mod+f inside the
    * editor). For an app's Edit ▸ Find menu item. */
   openSearch(): this {
@@ -381,6 +393,11 @@ export class CodeEditor extends Widget {
    *  (null). Answer with `dataTip`. */
   onHoverExpression(handler: (hover: CodeEditorHover | null) => void): this {
     return this.onCodeEditorHoverEvent((event) => handler(event.hover));
+  }
+
+  /** The completion list opened (true) or closed (false). */
+  onCompletionChange(handler: (open: boolean) => void): this {
+    return this.onCodeEditorCompletionEvent((event) => handler(event.open));
   }
 
   /** The link of the data tip shown for this place was clicked. */

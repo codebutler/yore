@@ -121,6 +121,30 @@ export function createWrenErrorPrinter(): {
 }
 
 /**
+ * Where on its line a compile error points, from Wren's message (its
+ * errorFn gives no column): `Error at 'tok': …` marks `tok` — the first
+ * whole-token match on the line — and anything else (`at end of file`,
+ * `at newline`, a lexer error) the line itself. 1-based, end exclusive.
+ */
+export function compileErrorSpan(
+  source: string,
+  line: number,
+  message: string,
+): { col: number; endCol: number } | null {
+  const quoted = /^Error at '([^']*)'/.exec(message)?.[1];
+  if (!quoted) return null;
+  const text = source.split("\n")[line - 1];
+  if (text === undefined) return null;
+  const word = /^\w+$/.test(quoted);
+  for (let at = text.indexOf(quoted); at >= 0; at = text.indexOf(quoted, at + 1)) {
+    if (word && (/\w/.test(text[at - 1] ?? "") || /\w/.test(text[at + quoted.length] ?? "")))
+      continue;
+    return { col: at + 1, endCol: at + 1 + quoted.length };
+  }
+  return null;
+}
+
+/**
  * Diagnostic ownership: edits invalidate every older result and clear marks.
  * Run cancels checks and owns marks until the next edit. A run of an older
  * revision may still print its output, but cannot mark the edited document.
@@ -166,7 +190,11 @@ export function createLiveDiagnostics(opts: {
             if (disposed || current !== revision) return;
             checking = false;
             opts.publish([
-              ...diagnostics.map((d) => ({ ...d, severity: "error" as const })),
+              ...diagnostics.map((d) => ({
+                ...d,
+                ...compileErrorSpan(source, d.line, d.message),
+                severity: "error" as const,
+              })),
               ...lints,
             ]);
           },

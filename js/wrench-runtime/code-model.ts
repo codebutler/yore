@@ -11,14 +11,7 @@
 // `<Object>_<Event>` on the form's class; `Form_Load` names the form itself,
 // as in VB6 — never `Form1_Load`.
 
-import {
-  findClass,
-  memberAt,
-  outline,
-  tokenize,
-  type Outline,
-  type OutlineMember,
-} from "../wren/outline.ts";
+import { findClass, memberAt, outline, type Outline, type OutlineMember } from "../wren/outline.ts";
 
 export {
   findClass,
@@ -103,6 +96,9 @@ export function generalMembers(
  *  the method's line in `source`. */
 export interface HandlerWarning {
   readonly line: number;
+  /** The method's name, as offsets into the form's code. */
+  readonly start: number;
+  readonly end: number;
   readonly message: string;
 }
 
@@ -124,8 +120,11 @@ export function unknownHandlers(
     const shape = HANDLER_SHAPE.exec(m.name);
     if (!shape || !eventNames.has(shape[2]!) || known.has(shape[1]!)) continue;
     const [, object, event] = shape;
+    const start = source.indexOf(m.name, m.start);
     out.push({
       line: m.startLine,
+      start,
+      end: start + m.name.length,
       message:
         object === formName
           ? `The form's events are ${FORM_OBJECT}_${event}, whatever the form is called; ${m.name} never runs.`
@@ -159,56 +158,6 @@ export const WREN_KEYWORDS: ReadonlySet<string> = new Set([
   "var",
   "while",
 ]);
-
-/** Bare lowercase names in the form class's instance members that `this`
- *  does not answer (M2). Inside a method Wren compiles such a name to a send
- *  to `this`, so a misspelt control (`buton1.text`) or one renamed since is
- *  no compile error: it fails when the line runs. `known` is what the form
- *  answers — its Form members, its controls and menu items, and the user's
- *  own members. A member's locals are every name it declares anywhere
- *  (parameters, `var`, block parameters, `for` variables), so a warning is
- *  never a guess about scope. One warning per name per member. */
-export function unknownSends(
-  source: string,
-  formName: string,
-  known: ReadonlySet<string>,
-): HandlerWarning[] {
-  const cls = findClass(outline(source), formName);
-  if (!cls) return [];
-  const tokens = tokenize(source);
-  const out: HandlerWarning[] = [];
-  for (const m of cls.members) {
-    if (m.kind === "static" || m.bodyStart === null || m.bodyEnd === null) continue;
-    const from = m.bodyStart;
-    const to = m.bodyEnd;
-    const body = tokens.filter((t) => t.start >= from && t.end <= to);
-    const locals = new Set(m.params);
-    body.forEach((t, i) => {
-      if (t.kind !== "ident") return;
-      const prev = body[i - 1]?.text;
-      if (prev === "var" || (prev === "(" && body[i - 2]?.text === "for")) locals.add(t.text);
-      if (prev === "|" || prev === ",") {
-        // Inside `{|a, b|`: walk back to the opening `{|`.
-        let k = i - 1;
-        while (k > 0 && (body[k]!.kind === "ident" || body[k]!.text === ",")) k--;
-        if (body[k]?.text === "|" && body[k - 1]?.text === "{") locals.add(t.text);
-      }
-    });
-    const seen = new Set<string>();
-    body.forEach((t, i) => {
-      if (t.kind !== "ident" || !/^[a-z]/.test(t.text)) return;
-      if (body[i - 1]?.text === ".") return;
-      const name = t.text;
-      if (WREN_KEYWORDS.has(name) || locals.has(name) || known.has(name) || seen.has(name)) return;
-      seen.add(name);
-      out.push({
-        line: t.line,
-        message: `${formName} has no control, menu item or member named ${name}; this line fails when it runs.`,
-      });
-    });
-  }
-  return out;
-}
 
 // ── Edits ─────────────────────────────────────────────────────────────────
 

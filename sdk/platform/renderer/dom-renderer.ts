@@ -2146,8 +2146,7 @@ function applyVerticalAlignment(
   if (element.tagName === "BUTTON") {
     if (value === undefined) {
       alignedButtons.delete(element);
-      for (const name of ["display", "align-items", "justify-content"])
-        style.removeProperty(name);
+      for (const name of ["display", "align-items", "justify-content"]) style.removeProperty(name);
       return;
     }
     alignedButtons.add(element);

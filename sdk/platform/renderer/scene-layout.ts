@@ -682,8 +682,7 @@ export class SceneLayout {
             contentRect.width,
           );
           const offset =
-            (contentRect.height - height) *
-            (style.layout.verticalAlignment === "middle" ? 0.5 : 1);
+            (contentRect.height - height) * (style.layout.verticalAlignment === "middle" ? 0.5 : 1);
           const top = contentRect.top + offset;
           textRect = { ...contentRect, top, bottom: top + height, height };
           textClipRect = contentRect;

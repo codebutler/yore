@@ -68,7 +68,11 @@ function buildAppsSub(): DataTable<CatalogAppRow> {
         cell: (r) =>
           // Manifest icons are "px-<name>" classes; Icon() takes the bare name.
           r.icon
-            ? new Icon(r.icon.replace(/^px-/, "")).size(18).mR(8).lineAlign("middle").color(fg(0.85))
+            ? new Icon(r.icon.replace(/^px-/, ""))
+                .size(18)
+                .mR(8)
+                .lineAlign("middle")
+                .color(fg(0.85))
             : "",
       },
       {

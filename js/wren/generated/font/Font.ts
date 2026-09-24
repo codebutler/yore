@@ -23,6 +23,16 @@ export const Font = defineValue("Font", {
     italic: "true when the text is italic.",
     underline: "true when the text is underlined.",
   },
+  statics: {
+    default: method(
+      {},
+      t.value(self),
+      "The desktop's default font: the window's face at 14 pixels.",
+      {
+        docs: '```wren\nimport "font" for Font\nSystem.print(Font.default()) //> default 14px\n```',
+      },
+    ),
+  },
   constructors: {
     new: ctor(
       {
@@ -50,5 +60,10 @@ export const Font = defineValue("Font", {
     withBold: method({ bold: t.bool }, t.value(self), "A copy, bold or not."),
     withItalic: method({ italic: t.bool }, t.value(self), "A copy, italic or not."),
     withUnderline: method({ underline: t.bool }, t.value(self), "A copy, underlined or not."),
+    equals: method(
+      { other: t.value(self) },
+      t.bool,
+      "Whether other has the same face, size and styles (what `==` asks).",
+    ),
   },
 });

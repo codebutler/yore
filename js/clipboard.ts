@@ -23,20 +23,9 @@
  * @wren-service Clipboard
  */
 
-import { isInternalUrl, toExternalLink, fromExternalLink } from "./url-schemes.ts";
-import {
-  installPortableLinkClipboard,
-  readClipboardText,
-  writeClipboardText,
-} from "../sdk/platform/clipboard.ts";
-
-// Mirror of the last text pc copied (programmatically via copyText or via a
-// selection copy). The system clipboard can't be read synchronously (it's
-// permission-gated + async), so this mirror is what surfaces want for a
-// best-effort "current clipboard" read — e.g. Linux's /Ctl clipget seam
-// (js/guest-ctl). It reflects pc-side copies, not arbitrary
-// OS copies made outside the page.
-let lastCopied = "";
+import { isInternalUrl, toExternalLink } from "./url-schemes.ts";
+import { readClipboardText, writeClipboardText } from "../sdk/platform/clipboard.ts";
+import { lastCopiedText, rememberCopied } from "./internal/clipboard.ts";
 
 /**
  * The text this desktop last copied, whether or not the system clipboard still holds it.
@@ -54,7 +43,7 @@ let lastCopied = "";
  * @wren-name lastCopied
  */
 export function getClipboardText(): string {
-  return lastCopied;
+  return lastCopiedText();
 }
 
 // `navigator.clipboard` only exists under lib.dom.d.ts (WorkerNavigator has
@@ -86,9 +75,15 @@ export async function readSystemClipboard(): Promise<string | null> {
   return readClipboardText();
 }
 
-/** Write raw text to the system clipboard, verbatim (no internal-URL wrap —
- *  see `copyText` for that). Best-effort; swallows failures.
- *  @wren-hidden emulator guest mirrors only; scripts copy with copyText. */
+/**
+ * Replaces the clipboard's contents with text exactly as given.
+ *
+ * Unlike `write`, a desktop address stays a desktop address instead of
+ * becoming its web link (an emulator mirroring its guest's clipboard wants
+ * the guest's text untouched). A failure is ignored.
+ *
+ * @wren-name writeRaw
+ */
 export async function writeSystemClipboardRaw(text: string): Promise<void> {
   await writeClipboardText(text);
 }
@@ -110,20 +105,7 @@ export async function writeSystemClipboardRaw(text: string): Promise<void> {
  * @wren-name write
  */
 export async function copyText(text: string): Promise<void> {
-  lastCopied = text;
+  rememberCopied(text);
   const out = isInternalUrl(text) ? toExternalLink(text) : text;
   if (!(await writeClipboardText(out))) console.warn("[clipboard] writeText failed");
-}
-
-/** Install the copy/paste link transform (boot only).
- *  @wren-hidden */
-export function initClipboard() {
-  installPortableLinkClipboard({
-    isInternal: isInternalUrl,
-    toExternal: toExternalLink,
-    fromExternal: fromExternalLink,
-    onCopied(text) {
-      lastCopied = text;
-    },
-  });
 }

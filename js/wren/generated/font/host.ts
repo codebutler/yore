@@ -9,7 +9,7 @@ import * as D from "./index.ts";
 /** This module's bindings (its service, its values' host members). */
 export const bindings: readonly ServiceBinding[] = [
   implement(D.Font, {
-    statics: {},
+    statics: { default: (_a, _c) => M.Font.default() },
     constructors: {
       new: (a, _c) => ({
         ...new M.Font(a.name, a.size, opt(a.bold), opt(a.italic), opt(a.underline)),
@@ -21,6 +21,7 @@ export const bindings: readonly ServiceBinding[] = [
       withBold: (a, _c) => revive(M.Font, a.self).withBold(a.bold),
       withItalic: (a, _c) => revive(M.Font, a.self).withItalic(a.italic),
       withUnderline: (a, _c) => revive(M.Font, a.self).withUnderline(a.underline),
+      equals: (a, _c) => revive(M.Font, a.self).equals(revive(M.Font, a.other)),
     },
     props: { toString: (self) => revive(M.Font, self).toString() },
   }),

@@ -1692,23 +1692,6 @@ export async function emptyTrash(): Promise<void> {
   for (const it of items) await remove(it.path as string);
 }
 
-// ── Init / default seed ──────────────────────────────────────────────
-// Idempotent: ensures the user folders exist + seeds /Home/Desktop on
-// first boot. Subsequent boots leave the desktop alone, even if the
-// registry changed (new apps surface only via the Start menu).
-
-// Always go through mkdir (which routes to the backend's idempotent
-// mkdir). Gating on stat() would skip mkdir for synthetic intermediate
-// folders that the dispatcher reports as existing even though the
-// backend has no record for them, leaving subsequent ensureFolder calls
-// on children to ENOENT on the missing parent in the backend.
-async function ensureFolder(
-  path: string,
-  opts?: { icon?: string | { base: string; inside: string } },
-) {
-  await mkdir(path, opts);
-}
-
 // Shorthand for the composited "folder containing app X" icon spec.
 // Exported so each app can stamp its own data folder on launch via
 // mkdir(path, { icon: appFolderIcon('px-X') }) — see /Home/Library and
@@ -1717,64 +1700,6 @@ async function ensureFolder(
 /** A folder icon with an app's glyph inside.
  *  @wren-hidden icons are desktop chrome, not script data */
 export const appFolderIcon = (inside: string) => ({ base: "px-folder", inside });
-
-/** Seed the user folders (boot).
- *  @wren-hidden boot only */
-export async function init() {
-  await userFS.init();
-  await ensureFolder("/Home/Desktop", { icon: appFolderIcon("px-grid-2x2") });
-  await ensureFolder("/Home/Documents", { icon: appFolderIcon("px-file-text") });
-  await ensureFolder("/Home/Music");
-  await ensureFolder("/Home/Movies");
-  await ensureFolder("/Home/Games", { icon: appFolderIcon("px-gamepad") });
-  await ensureFolder("/Home/Shared", { icon: appFolderIcon("px-users") });
-  await ensureFolder("/Home/Sync", { icon: appFolderIcon("px-sync") });
-  await ensureFolder("/Home/Trash", { icon: "px-trash" });
-  // /Home/Library — conventional umbrella for app data
-  // (Mail/Calendar/Cards) plus the taskbar's pinned-app list. It is normal
-  // user-owned /Home content: Filer may rename, move, or delete anything in
-  // it. The folder remains conventionally hidden from PC's top-level view.
-  //
-  // App-owned subfolders here (Library/Mail, Library/Page, …) are NOT
-  // seeded — each owning app creates and icons its own folder on launch
-  // via mkdir(path, { icon: appFolderIcon('px-X') }). Existing users
-  // see their folder icon update on the next launch of each app.
-  await ensureFolder("/Home/Library", { icon: "px-library" });
-  // Migrate legacy top-level system folders into /Home/Library. The
-  // owning apps stamp their icons on next launch; we just need the
-  // data to be in place at the new path.
-  for (const [legacy, modern] of [
-    ["/Home/Mail", "/Home/Library/Mail"],
-    ["/Home/Calendar", "/Home/Library/Calendar"],
-    ["/Home/Cards", "/Home/Library/Cards"],
-    ["/Home/Quick Launch", "/Home/Library/Launcher"],
-  ]) {
-    try {
-      const src = await stat(legacy);
-      if (!src) continue;
-      const dst = await stat(modern);
-      if (dst) continue;
-      await move(legacy, modern);
-    } catch (err) {
-      console.warn("[vfs] /Home/Library migration failed:", legacy, "→", modern, err);
-    }
-  }
-  // Launcher + Startup are system-owned (populated by system-defaults,
-  // not a single app), so they're seeded here with their icons.
-  await ensureFolder("/Home/Library/Launcher", { icon: appFolderIcon("px-zap") });
-  await ensureFolder("/Home/Library/Startup", { icon: appFolderIcon("px-power") });
-  // One-time cleanup: the original net-fs model exposed a single hard-
-  // coded `/Home/Drop Box` as the writable inbox. The current model
-  // (per-host sharedPaths, default `/Shared`) has replaced it. If the
-  // legacy folder exists and is empty, drop it. Non-empty Drop Boxes
-  // are left alone so the user can rescue anything inside.
-  try {
-    const items = await list("/Home/Drop Box");
-    if (items.length === 0) await remove("/Home/Drop Box");
-  } catch {
-    /* never existed — fine */
-  }
-}
 
 // Dev convenience: the whole API as `vfs` in the browser console.
 setDevHook("vfs", vfsApi);

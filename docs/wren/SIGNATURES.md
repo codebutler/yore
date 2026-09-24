@@ -12,6 +12,7 @@ Reads and replaces the text on the system clipboard, the one Copy and Paste use 
 
 - `static lastCopied()` → `clipboard.Clipboard.lastCopied` — `lastCopied() → string`. The text this desktop last copied, whether or not the system clipboard still holds it.
 - `static read()` → `clipboard.Clipboard.read` — `read() → string?`. The text on the system clipboard, or null when the browser will not give it up.
+- `static writeRaw(_)` → `clipboard.Clipboard.writeRaw` — `writeRaw(text: string)`. Replaces the clipboard's contents with text exactly as given.
 - `static write(_)` → `clipboard.Clipboard.write` — `write(text: string)`. Replaces the clipboard's contents with text.
 
 ## Dialog (service, import "dialog")
@@ -52,6 +53,7 @@ A font as one immutable value: face, size in pixels, and three styles.
 - `static new(_,_,_)` (Wren) — `new(name: string, size: num, bold: bool?)`. A Font in face name at size pixels, with the styles given (none by default).
 - `static new(_,_,_,_)` (Wren) — `new(name: string, size: num, bold: bool?, italic: bool?)`. A Font in face name at size pixels, with the styles given (none by default).
 - `static new(_,_,_,_,_)` (Wren) — `new(name: string, size: num, bold: bool?, italic: bool?, underline: bool?)`. A Font in face name at size pixels, with the styles given (none by default).
+- `static default()` → `font.Font.default` — `default() → Font`. The desktop's default font: the window's face at 14 pixels.
 - `name` — `name: string`. The face: "" for the default, or one of the desktop's faces.
 - `size` — `size: num`. The size in pixels, 6 to 96.
 - `bold` — `bold: bool`. true when the text is bold.
@@ -63,6 +65,7 @@ A font as one immutable value: face, size in pixels, and three styles.
 - `withBold(_)` → `font.Font.withBold` — `withBold(bold: bool) → Font`. A copy, bold or not.
 - `withItalic(_)` → `font.Font.withItalic` — `withItalic(italic: bool) → Font`. A copy, italic or not.
 - `withUnderline(_)` → `font.Font.withUnderline` — `withUnderline(underline: bool) → Font`. A copy, underlined or not.
+- `equals(_)` → `font.Font.equals` — `equals(other: Font) → bool`. Whether other has the same face, size and styles (what `==` asks).
 
 ## Identity (service, import "identity")
 

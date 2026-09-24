@@ -28,6 +28,14 @@ export const Clipboard = defineService("Clipboard", {
         docs: 'Permission-gated and best-effort: a refused permission, an unfocused page\nor a clipboard holding no text all read as null.\n\n```wren\nimport "clipboard" for Clipboard\nvar text = Clipboard.read()\nif (text == null) {\n  System.print("Nothing to paste.")\n} else {\n  System.print(text.count) //> 11\n}\n```',
       },
     ),
+    writeRaw: method(
+      { text: t.string },
+      t.void,
+      "Replaces the clipboard's contents with text exactly as given.",
+      {
+        docs: "Unlike `write`, a desktop address stays a desktop address instead of\nbecoming its web link (an emulator mirroring its guest's clipboard wants\nthe guest's text untouched). A failure is ignored.",
+      },
+    ),
     write: method({ text: t.string }, t.void, "Replaces the clipboard's contents with text.", {
       docs: 'A bare desktop address (`help://wren`) is copied as its web link, so it\npastes into other programs as something they can open; pasting it back\nhere gives the desktop address again.\n\n```wren\nimport "clipboard" for Clipboard\nClipboard.write((6 * 7).toString)\nSystem.print(Clipboard.read()) //> 42\n```',
     }),

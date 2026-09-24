@@ -14,6 +14,9 @@ export const bindings: readonly ServiceBinding[] = [
       const r = await M.readSystemClipboard();
       return nul(r);
     },
+    writeRaw: async (a, _c) => {
+      await M.writeSystemClipboardRaw(a.text);
+    },
     write: async (a, _c) => {
       await M.copyText(a.text);
     },

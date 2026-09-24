@@ -25,9 +25,8 @@
 
 import { FONT_FAMILIES } from "./font-families.ts";
 
-/** The size a font gets when it is given none it can use.
- *  @wren-hidden a TypeScript constant */
-export const DEFAULT_FONT_SIZE = 14;
+/** The size a font gets when it is given none it can use. */
+const DEFAULT_FONT_SIZE = 14;
 
 /**
  * A font as one immutable value: face, size in pixels, and three styles.
@@ -89,8 +88,20 @@ export class Font {
   withUnderline(underline: boolean): Font {
     return new Font(this.name, this.size, this.bold, this.italic, underline);
   }
-  /** Whether other has the same face, size and styles.
-   *  @wren-hidden a Wren value compares with == */
+  /**
+   * The desktop's default font: the window's face at 14 pixels.
+   *
+   * @example
+   * ```wren
+   * import "font" for Font
+   * System.print(Font.default()) //> default 14px
+   * ```
+   */
+  static default(): Font {
+    return new Font("", DEFAULT_FONT_SIZE);
+  }
+
+  /** Whether other has the same face, size and styles (what `==` asks). */
   equals(other: Font): boolean {
     return (
       other.name === this.name &&
@@ -107,7 +118,3 @@ export class Font {
     return `${this.name || "default"} ${this.size}px${styles}`;
   }
 }
-
-/** The desktop's default font: the window's face at 14 pixels.
- *  @wren-hidden a TypeScript constant; scripts write Font.new("", 14) */
-export const DEFAULT_FONT = new Font("", DEFAULT_FONT_SIZE);

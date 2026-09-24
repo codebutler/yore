@@ -38,7 +38,7 @@ import type { Window } from "../sdk/gui/toolkit.ts";
 import { frameStateFor, nativeWindowHandle } from "./window-manager/semantic-window.ts";
 import { isMobile } from "./mobile.ts";
 import type { WidgetNode } from "../sdk/gui/widget-kernel.ts";
-import { DEFAULT_FONT, Font } from "./font.ts";
+import { Font } from "./font.ts";
 
 /**
  * A user-resizable dialog: the frame's resize grip, opening at `width` ×
@@ -641,7 +641,7 @@ export async function fontDialog(
     loadToolkit(),
     import("./font-families.ts"),
   ]);
-  const initial = font ?? DEFAULT_FONT;
+  const initial = font ?? Font.default();
   const face = new Select(FONT_FAMILIES.map((f) => ({ value: f.value, label: f.label })))
     .value(initial.name)
     .w(200);

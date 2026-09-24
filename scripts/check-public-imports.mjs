@@ -25,8 +25,34 @@ import { collectEdges, runLedgerGate } from "./tree-imports.mjs";
 
 const PUBLIC_AREA = /^sdk\/(std|gui|system|net|lib)\//;
 /** The Wren tooling a program may use: the VM, its language service, the
- *  outline and the diagnostics (plan § 4.4). */
-const PUBLIC_WREN = /^sdk\/wren\/(index\.ts|outline\.ts|diagnostics\.ts|language\/)/;
+ *  outline and the diagnostics (plan § 4.4), and the app-facing modules of
+ *  Wrench's run-time host (sdk/wren/runtime/, was js/wrench-runtime/). The
+ *  rest of sdk/wren is private; add a module here only when it is a real
+ *  program-facing API, never to silence the gate. */
+const PUBLIC_WREN = new Set(
+  [
+    "index",
+    "outline",
+    "diagnostics",
+    "runtime/runtime",
+    "runtime/project-model",
+    "runtime/form-model",
+    "runtime/code-model",
+    "runtime/menu-model",
+    "runtime/print-model",
+    "runtime/print-view",
+    "runtime/object-model",
+    "runtime/prelude",
+    "runtime/layout",
+    "runtime/form-chrome",
+    "runtime/controls/registry",
+    "runtime/controls/types",
+    "runtime/controls/appearance",
+    "runtime/model/index",
+    "runtime/model/form",
+  ].map((m) => `sdk/wren/${m}.ts`),
+);
+const isPublicWren = (to) => PUBLIC_WREN.has(to) || to.startsWith("sdk/wren/language/");
 
 /** Why `to` is not importable from `from`, or null. */
 export function publicImportViolation(from, to) {
@@ -35,7 +61,7 @@ export function publicImportViolation(from, to) {
   if (to.startsWith("apps/")) return "another app's module";
   if (to.split("/").includes("internal")) return "an internal/ module";
   if (PUBLIC_AREA.test(to)) return null;
-  if (PUBLIC_WREN.test(to)) return null;
+  if (isPublicWren(to)) return null;
   if (to.startsWith("sdk/platform/")) return "the private platform layer";
   if (to.startsWith("sdk/wren/")) return "Wren internals";
   if (to.startsWith("shell/")) return "the desktop shell";

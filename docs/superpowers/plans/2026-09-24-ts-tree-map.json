@@ -12,6 +12,7 @@
       "id": "1",
       "title": "sdk/std",
       "review": [
+        "FIRST commit of area 1, before the codemod runs (decision: explicit imports everywhere): JSON becomes `import \"std/json\" for JSON`. Today json.wren is a bootstrap file (STDLIB_FILES, fetched by a template-literal URL the codemod cannot rewrite) compiled into \"main\", where Host.callJSON and every generated module's `import \"main\" for …, JSON, …` plumbing use it. So: keep the parser in the bootstrap under a plumbing name (JSON_), make sdk/std/json.wren the public module that programs import, add it to the importable modules and the language service (JSON's module: \"std/json\"), and add the import to every Wren sample, doc and test that uses JSON — no back-compat.",
         "Wren strings the codemod notes but does not rewrite (a frame label \"time sleep(_)\", a modules list's contains(\"time\")): fix them in a separate hand-fix commit."
       ],
       "moves": {
@@ -26,7 +27,9 @@
         "js/hex.ts": "sdk/std/hex.ts",
         "js/json-value.ts": "sdk/std/json-value.ts",
         "js/font.ts": "sdk/std/font.ts",
-        "js/font-families.ts": "sdk/std/font/families.ts"
+        "js/font-families.ts": "sdk/std/font/families.ts",
+        "js/wren/stdlib/json.wren": "sdk/std/json.wren",
+        "js/wren/stdlib/LICENSE-brandly-json.txt": "sdk/std/LICENSE-brandly-json.txt"
       }
     },
     {

@@ -17,6 +17,7 @@ describe("public imports", () => {
       "apps/calc/engine.ts",
       "vendor/yjs/yjs.mjs",
       "sdk/wren/index.ts",
+      "sdk/wren/runtime/form-model.ts",
       "sdk/wren/language/service.ts",
     ])
       expect(v(to)).toBe(null);

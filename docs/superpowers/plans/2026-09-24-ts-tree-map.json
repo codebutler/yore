@@ -74,7 +74,6 @@
         "js/vfs/index.ts": "sdk/system/files.ts",
         "js/vfs/": "sdk/system/files/internal/",
         "js/vfs/internal/": "sdk/system/files/internal/",
-        "js/linux/disk-journal-store.ts": "sdk/system/files/internal/disk-journal-store.ts",
         "js/follow-by-id.ts": "sdk/system/files/follow.ts",
         "js/file-opener.ts": "sdk/system/files/internal/file-opener.ts",
         "js/type-detect.ts": "sdk/system/files/internal/type-detect.ts",
@@ -131,6 +130,7 @@
         "js/url-schemes.ts": "sdk/system/urls.ts",
         "js/notify.ts": "sdk/system/notify.ts",
         "js/tray.ts": "sdk/system/tray.ts",
+        "js/images.ts": "sdk/system/images.ts",
         "js/audio.ts": "sdk/system/audio.ts",
         "js/system-sounds.ts": "sdk/system/audio/internal/system-sounds.ts",
         "js/midi-playback.ts": "sdk/system/midi.ts",
@@ -230,6 +230,7 @@
         "js/linux/kernel-service.ts": "sdk/lib/linux.ts",
         "js/linux/": "sdk/lib/linux/internal/",
         "js/wasm-worker/worker-host.ts": "sdk/lib/emulator.ts",
+        "js/wasm-worker/disk-overlay.ts": "sdk/lib/emulator/disk-overlay.ts",
         "js/wasm-worker/": "sdk/lib/emulator/internal/",
         "js/guest-ctl/": "sdk/lib/emulator/internal/guest-ctl/",
         "js/shell/index.ts": "sdk/lib/sh.ts",
@@ -238,8 +239,6 @@
         "js/ifconfig-command.ts": "sdk/lib/sh/internal/commands/ifconfig-command.ts",
         "js/ping-command.ts": "sdk/lib/sh/internal/commands/ping-command.ts",
         "js/blog/": "sdk/lib/blog/",
-        "js/chirp/": "js/apps/chirp/service/",
-        "js/beacon/": "js/apps/beacon/service/",
         "js/gecko/": "js/apps/surf/gecko/",
         "js/guest-agent/": "js/apps/machines/guest-agent/"
       }

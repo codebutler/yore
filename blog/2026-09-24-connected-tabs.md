@@ -58,7 +58,11 @@ One detail was easy to miss. `text-overflow: ellipsis` doesn't apply to an
 `inline-flex` container, and a tab is one, because it can carry a trailing
 badge. So in the connected variant the label goes in its own `Span` with
 `.ellipsis().minW(0)`. The subtle and strip variants keep their old
-structure, so they render exactly as before.
+structure, so they render exactly as before. Dragging Help's rail down to
+its 150px minimum shows the result: three tabs of 41 to 50px, each label cut
+to an ellipsis, and the join still intact.
+
+![Help's rail at its narrowest: the Contents, Index and Search tabs shrink and ellipsize, and the selected tab still opens into the frame.](assets/2026-09-24-connected-tabs/overflow-ellipsis.png)
 
 ## Paint order decides who owns the top border
 
@@ -111,7 +115,9 @@ tab-building loop. That loop is now one function, `fillTabStrip`, so bare
 `Tabs` strips (Internals, Chirp, Wire) got the arrow keys too. In the
 browser, a real ArrowRight from "New" moved the selection and focus to
 "Examples". The tab now had `tabindex=0`, the other three had `-1`, and the
-page recorded no errors.
+page recorded no errors. The dotted focus ring fits inside the raised tab.
+
+![After ArrowRight: Examples is selected, raised, joined to the frame, and carries the dotted focus ring.](assets/2026-09-24-connected-tabs/keyboard-focus.png)
 
 ## The frame doubles at the window edge
 

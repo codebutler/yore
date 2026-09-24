@@ -1,0 +1,23 @@
+scripts/poc/wrench-scene-bench.poc.mjs
+  s_15ee6627288ac9::t_46eb047199abcd 93-94,106
+  s_15ee6627288ac9::t_03d5fae1564b46 1-92,95-105,107-125
+docs/superpowers/plans/2026-09-23-wrench-coverage-track.md
+  s_15ee6627288ac9::t_3a945879772836 67-110
+  s_15ee6627288ac9::t_a5df12824218c2 114-341
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "5aac07ec4a12753db9b82b060a5790d097c83219",
+  "prompts": {},
+  "sessions": {
+    "s_15ee6627288ac9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e6fb80e5-9aa4-4589-9e06-b605db87480f",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

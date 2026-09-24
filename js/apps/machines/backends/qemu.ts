@@ -342,6 +342,24 @@ export const qemuBackend: Backend = {
     const mediaOps = createAsyncOperationQueue();
     const pendingClipProbes = new Map<number, (v: boolean) => void>();
     let clipProbeSeq = 0;
+    // Set when the worker dies. Every request waits for a reply the worker
+    // will now never post, so each one is settled with this error instead,
+    // in flight or issued later.
+    let workerError: string | null = null;
+    const failInFlight = (message: string) => {
+      workerError = message;
+      for (const resolve of pendingSaves.values())
+        resolve({ type: "save-result", id: 0, error: message });
+      for (const resolve of pendingDiskSaves.values())
+        resolve({ type: "save-disk-result", id: 0, error: message });
+      for (const resolve of pendingMedia.values())
+        resolve({ type: "media-result", id: 0, error: message });
+      for (const resolve of pendingClipProbes.values()) resolve(false);
+      pendingSaves.clear();
+      pendingDiskSaves.clear();
+      pendingMedia.clear();
+      pendingClipProbes.clear();
+    };
 
     // Watchdog state (see DISK_STALL_MS): the worker brackets every blocking
     // lazy-disk fetch with "disk-fetch" trace posts, so a stall report can
@@ -370,6 +388,10 @@ export const qemuBackend: Backend = {
           else onProgress({ loaded: m.loaded || 0, total: m.total, fileName: m.fileName });
           break;
         case "frame": {
+          // The window can close before destroy(): Machines flushes the disk
+          // and snapshot first, and the worker keeps drawing meanwhile. With
+          // the surface gone there is nowhere to put the frame.
+          if (cv.lifecycle !== "mounted") break;
           const pixels: CanvasPixels = {
             width: m.width,
             height: m.height,
@@ -464,6 +486,15 @@ export const qemuBackend: Backend = {
           activity.pulse(m.kind, m.id);
           break;
       }
+    };
+    // A worker that dies (an abort, an allocation failure) posts neither
+    // "ready" nor "error", nor any reply after boot; without this, boot and
+    // every in-flight request wait for it forever.
+    worker.onerror = (ev) => {
+      const message = ev.message || "qemu worker crashed";
+      console.error("[qemu] worker died:", message);
+      bootReject(new Error(message));
+      failInFlight(message);
     };
 
     // The watchdog runs host-side on purpose: it must keep ticking while the
@@ -582,6 +613,7 @@ export const qemuBackend: Backend = {
       type: "insert-cd" | "eject-cd",
       image?: ArrayBuffer,
     ): Promise<void> {
+      if (workerError) throw new Error(workerError);
       const id = ++mediaSeq;
       const result = new Promise<MediaResult>((resolve) => {
         pendingMedia.set(id, resolve);
@@ -817,7 +849,7 @@ export const qemuBackend: Backend = {
       // browser→guest clipboard push land? Proves the browser→hub half without
       // a GUI guest. Resolves false when clipboard isn't enabled.
       clipboardOwnsProbe() {
-        if (!config.clipboard) return Promise.resolve(false);
+        if (!config.clipboard || workerError) return Promise.resolve(false);
         const id = ++clipProbeSeq;
         return new Promise<boolean>((resolve) => {
           pendingClipProbes.set(id, resolve);
@@ -834,6 +866,7 @@ export const qemuBackend: Backend = {
         worker.postMessage({ type: "reset" });
       },
       async saveState() {
+        if (workerError) throw new Error(workerError);
         const id = ++saveSeq;
         const result = await new Promise<SaveResult>((resolve) => {
           pendingSaves.set(id, resolve);
@@ -848,6 +881,7 @@ export const qemuBackend: Backend = {
       ...(config.media?.kind === "hda"
         ? {
             async saveDisk() {
+              if (workerError) throw new Error(workerError);
               const id = ++diskSaveSeq;
               const result = await new Promise<SaveDiskResult>((resolve) => {
                 pendingDiskSaves.set(id, resolve);

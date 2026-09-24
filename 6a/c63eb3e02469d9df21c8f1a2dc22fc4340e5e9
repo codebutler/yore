@@ -1,0 +1,29 @@
+js/wren/gen/module-path.ts
+  s_f2bb3afe5dbd8f::t_18ba19172ed1a0 4-5,10-11,28,30,41
+docs/superpowers/plans/2026-09-23-wren-bindings-generation.md
+  s_f2bb3afe5dbd8f::t_3a3619aeb1c8eb 373,381-384
+js/wren/gen/gen.test.ts
+  s_f2bb3afe5dbd8f::t_165d206cc096cc 206-207,233,247
+  s_f2bb3afe5dbd8f::t_fab0eefc5f5e70 114-122
+  s_f2bb3afe5dbd8f::t_18ba19172ed1a0 83-85,95
+.claude/rules/wren.md
+  s_f2bb3afe5dbd8f::t_3a3619aeb1c8eb 428,436-437,529
+js/wren/gen/tags.ts
+  s_f2bb3afe5dbd8f::t_3a3619aeb1c8eb 58-59,94,219,224-233
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "6ac63eb3e02469d9df21c8f1a2dc22fc4340e5e9",
+  "prompts": {},
+  "sessions": {
+    "s_f2bb3afe5dbd8f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "47ef9a7f-e00c-4a16-9f5d-efdb63e2b4a3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

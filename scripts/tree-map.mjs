@@ -65,7 +65,10 @@ export function testOwner(name, siblings) {
   for (const s of siblings) {
     if (s === name || TEST_FILE.test(s) || !SOURCE_FILE.test(s)) continue;
     const base = baseOf(s);
-    if ((name.startsWith(`${base}.`) || name.startsWith(`${base}-`)) && (!best || base.length > baseOf(best).length))
+    if (
+      (name.startsWith(`${base}.`) || name.startsWith(`${base}-`)) &&
+      (!best || base.length > baseOf(best).length)
+    )
       best = s;
   }
   return best;
@@ -74,7 +77,10 @@ export function testOwner(name, siblings) {
 /** The new name of test `name` whose owner `owner` moved to `ownerNew`. */
 export function followTest(name, owner, ownerNew) {
   const base = baseOf(owner);
-  return posix.join(posix.dirname(ownerNew), baseOf(posix.basename(ownerNew)) + name.slice(base.length));
+  return posix.join(
+    posix.dirname(ownerNew),
+    baseOf(posix.basename(ownerNew)) + name.slice(base.length),
+  );
 }
 
 /**
@@ -124,7 +130,12 @@ export function createPathMapper(map) {
         };
     }
     if (dirHit)
-      return { to: dirHit.to + path.slice(dirHit.from.length), area: dirHit.area, kind: "dir", key: dirHit.from };
+      return {
+        to: dirHit.to + path.slice(dirHit.from.length),
+        area: dirHit.area,
+        kind: "dir",
+        key: dirHit.from,
+      };
     return null;
   }
 

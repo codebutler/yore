@@ -62,7 +62,6 @@ import {
 import { join, posix, resolve } from "node:path";
 import {
   DEFAULT_MAP,
-  SOURCE_FILE,
   TEST_FILE,
   createPathMapper,
   followTest,
@@ -83,7 +82,7 @@ const DOC_TEXT = (/** @type {string} */ f) =>
   /^(CLAUDE|AGENTS|README)\.md$/.test(f) ||
   /^\.claude\/rules\/.*\.md$/.test(f) ||
   (/^docs\/.*\.md$/.test(f) && !f.startsWith("docs/superpowers/plans/")) ||
-  (/\.md$/.test(f) && CODE_ROOTS.some((r) => f.startsWith(r)));
+  (f.endsWith(".md") && CODE_ROOTS.some((r) => f.startsWith(r)));
 /** Files that carry Wren programs. */
 const WREN_TEXT = /\.(wren|wrench|md|ts|tsx|js|mjs|ya?ml|json|html)$/;
 /** Never rewritten except for module specifiers: the history (blog, plans),
@@ -105,8 +104,15 @@ const FROZEN = (/** @type {string} */ f) =>
 /** Tracked files (git) or, outside a repo, every file under root. */
 export function listFiles(root) {
   try {
-    const out = execFileSync("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 });
-    return out.split("\0").filter(Boolean).filter((f) => existsSync(join(root, f)));
+    const out = execFileSync("git", ["ls-files", "-z"], {
+      cwd: root,
+      encoding: "utf8",
+      maxBuffer: 1 << 28,
+    });
+    return out
+      .split("\0")
+      .filter(Boolean)
+      .filter((f) => existsSync(join(root, f)));
   } catch {
     const out = [];
     const walk = (/** @type {string} */ rel) => {
@@ -125,7 +131,8 @@ export function listFiles(root) {
 function makeTree(root, files) {
   const set = new Set(files);
   const dirs = new Set();
-  for (const f of files) for (let d = posix.dirname(f); d !== "."; d = posix.dirname(d)) dirs.add(d);
+  for (const f of files)
+    for (let d = posix.dirname(f); d !== "."; d = posix.dirname(d)) dirs.add(d);
   const onDisk = (/** @type {string} */ p, /** @type {boolean} */ dir) => {
     try {
       const s = statSync(join(root, p));
@@ -145,7 +152,7 @@ function makeTree(root, files) {
 
 /**
  * Expand the chosen areas' entries to file moves against `files`.
- * @param {import("./tree-map.mjs").TreeMap} map
+ * @param {{ areas: { id: string, title: string, moves: Record<string, string> }[] }} map
  * @param {string[]} files
  * @param {{ areas?: string[], newFiles?: boolean, isFile: (p: string) => boolean, isDir: (p: string) => boolean, force?: boolean }} opts
  */
@@ -200,10 +207,14 @@ export function planMoves(map, files, opts) {
         if (idx < last && !opts.force) {
           const pending = [
             ...fileEntries.filter(([k]) => fileSet.has(k)).map(([k]) => k),
-            ...dirEntries.filter(([k]) => under(k).some((f) => mapper.stepEntry(f)?.key === k)).map(([k]) => k),
+            ...dirEntries
+              .filter(([k]) => under(k).some((f) => mapper.stepEntry(f)?.key === k))
+              .map(([k]) => k),
           ];
           if (pending.length)
-            errors.push(`area ${area.id} is not applied yet (e.g. ${pending[0]} is still there); run it first or pass --force`);
+            errors.push(
+              `area ${area.id} is not applied yet (e.g. ${pending[0]} is still there); run it first or pass --force`,
+            );
         }
         continue;
       }
@@ -213,7 +224,10 @@ export function planMoves(map, files, opts) {
           moves.set(from, to);
           explicit.set(from, to);
         } else if (opts.isFile(to)) applied.push(from);
-        else warnings.push(`area ${area.id}: ${from} does not exist (seam not landed, or the map is stale)`);
+        else
+          warnings.push(
+            `area ${area.id}: ${from} does not exist (seam not landed, or the map is stale)`,
+          );
       }
       // Tests travel with an explicit sibling, even inside a moving directory.
       for (const f of files) {
@@ -230,7 +244,10 @@ export function planMoves(map, files, opts) {
         for (const f of hits) moves.set(f, to + f.slice(from.length));
         if (!hits.length) {
           if (opts.isDir(to.slice(0, -1))) applied.push(from);
-          else warnings.push(`area ${area.id}: ${from} holds no files (seam not landed, or the map is stale)`);
+          else
+            warnings.push(
+              `area ${area.id}: ${from} holds no files (seam not landed, or the map is stale)`,
+            );
         }
       }
     }
@@ -241,7 +258,8 @@ export function planMoves(map, files, opts) {
   for (const [from, to] of moves) {
     if (targets.has(to)) errors.push(`${from} and ${targets.get(to)} both move to ${to}`);
     targets.set(to, from);
-    if ((fileSet.has(to) || opts.isFile(to)) && !moves.has(to)) errors.push(`${from} → ${to}: the target exists`);
+    if ((fileSet.has(to) || opts.isFile(to)) && !moves.has(to))
+      errors.push(`${from} → ${to}: the target exists`);
     if (from === to) moves.delete(from);
   }
   return { moves, errors, warnings, applied };
@@ -251,7 +269,7 @@ export function planMoves(map, files, opts) {
 
 /** Every module-specifier site in one file: offsets of the literal's text. */
 export function specifierSites(fileName, text) {
-  const kind = /\.tsx$/.test(fileName)
+  const kind = fileName.endsWith(".tsx")
     ? ts.ScriptKind.TSX
     : /\.(js|mjs|cjs)$/.test(fileName)
       ? ts.ScriptKind.JS
@@ -267,7 +285,10 @@ export function specifierSites(fileName, text) {
     else if (n) {
       const head = ts.isTemplateExpression(n) ? n.head.text : ts.isIdentifier(n) ? n.text : null;
       if (head !== null)
-        dynamic.push({ line: sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1, text: n.getText(sf) });
+        dynamic.push({
+          line: sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1,
+          text: n.getText(sf),
+        });
     }
   };
   const isImportMetaUrl = (/** @type {ts.Node | undefined} */ n) =>
@@ -283,7 +304,8 @@ export function specifierSites(fileName, text) {
       lit(n.moduleReference.expression, "import");
     else if (ts.isCallExpression(n) && n.expression.kind === ts.SyntaxKind.ImportKeyword)
       lit(n.arguments[0], "dynamic");
-    else if (ts.isImportTypeNode(n) && ts.isLiteralTypeNode(n.argument)) lit(n.argument.literal, "type");
+    else if (ts.isImportTypeNode(n) && ts.isLiteralTypeNode(n.argument))
+      lit(n.argument.literal, "type");
     else if (
       ts.isNewExpression(n) &&
       ts.isIdentifier(n.expression) &&
@@ -300,7 +322,8 @@ export function specifierSites(fileName, text) {
     const seen = new Set(sites.map((s) => s.start));
     for (const m of text.matchAll(/import\(\s*(["'])([^"'\n]+)\1\s*\)/g)) {
       const start = m.index + m[0].indexOf(m[1]) + 1;
-      if (!seen.has(start)) sites.push({ start, end: start + m[2].length, spec: m[2], kind: "jsdoc" });
+      if (!seen.has(start))
+        sites.push({ start, end: start + m[2].length, spec: m[2], kind: "jsdoc" });
     }
   }
   return { sites, dynamic };
@@ -322,20 +345,25 @@ export function resolveSpecifier(tree, mapper, from, spec) {
   else return null;
   if (base.startsWith("../")) return null;
   const candidates = [];
-  if (path.endsWith("/") || path === "." || path === "..") candidates.push([base.replace(/\/$/, ""), "dir"]);
+  if (path.endsWith("/") || path === "." || path === "..")
+    candidates.push([base.replace(/\/$/, ""), "dir"]);
   else {
     candidates.push([base, "file"]);
-    if (!EXT.test(base)) for (const e of [".ts", ".tsx", ".js", ".mjs"]) candidates.push([base + e, "addExt"]);
-    if (/\.jsx?$/.test(base)) for (const e of [".ts", ".tsx"]) candidates.push([base.replace(/\.jsx?$/, e), "jsToTs"]);
+    if (!EXT.test(base))
+      for (const e of [".ts", ".tsx", ".js", ".mjs"]) candidates.push([base + e, "addExt"]);
+    if (/\.jsx?$/.test(base))
+      for (const e of [".ts", ".tsx"]) candidates.push([base.replace(/\.jsx?$/, e), "jsToTs"]);
     for (const e of ["ts", "tsx", "js", "mjs"]) candidates.push([`${base}/index.${e}`, "index"]);
     candidates.push([base, "dir"]);
   }
   for (const [c, form] of candidates)
-    if (form === "dir" ? tree.isDir(c) : tree.isFile(c)) return { target: c, form, suffix, stale: false, absolute: path.startsWith("/") };
+    if (form === "dir" ? tree.isDir(c) : tree.isFile(c))
+      return { target: c, form, suffix, stale: false, absolute: path.startsWith("/") };
   for (const [c, form] of candidates) {
     if (form === "dir") continue;
     const t = mapper.final(c);
-    if (t !== c && tree.isFile(t)) return { target: c, form, suffix, stale: true, now: t, absolute: path.startsWith("/") };
+    if (t !== c && tree.isFile(t))
+      return { target: c, form, suffix, stale: true, now: t, absolute: path.startsWith("/") };
   }
   return { unresolved: true };
 }
@@ -350,11 +378,14 @@ export function wrenRenames(root, tree, map, moves, check = false) {
   const modules = new Set();
   const genIndexes = tree.files.filter((f) => /(^|\/)wren\/generated\/index\.ts$/.test(f));
   for (const f of genIndexes)
-    for (const m of readFileSync(join(root, f), "utf8").matchAll(/from "\.\/(.+)\/index\.ts"/g)) modules.add(m[1]);
+    for (const m of readFileSync(join(root, f), "utf8").matchAll(/from "\.\/(.+)\/index\.ts"/g))
+      modules.add(m[1]);
   /** @type {Map<string, string>} */
   const renames = new Map();
   const sources = check
-    ? map.areas.flatMap((a) => Object.keys(a.moves)).filter((k) => /\.tsx?$/.test(k) && !tree.isFile(k))
+    ? map.areas
+        .flatMap((a) => Object.keys(a.moves))
+        .filter((k) => /\.tsx?$/.test(k) && !tree.isFile(k))
     : [...moves.keys()].filter((k) => /\.tsx?$/.test(k));
   for (const from of sources) {
     const to = check ? mapper.final(from) : moves.get(from);
@@ -436,7 +467,17 @@ function render(fromNew, targetNew, form, orig, absolute) {
  */
 export function planRewrites(root, tree, map, moves, opts = {}) {
   const mapper = createPathMapper(map);
-  const counts = { import: 0, dynamic: 0, type: 0, jsdoc: 0, url: 0, stale: 0, mention: 0, wren: 0, docMention: 0 };
+  const counts = {
+    import: 0,
+    dynamic: 0,
+    type: 0,
+    jsdoc: 0,
+    url: 0,
+    stale: 0,
+    mention: 0,
+    wren: 0,
+    docMention: 0,
+  };
   const notes = [];
   /** @type {Map<string, {to: string, text: string, kinds: Set<string>}>} */
   const edits = new Map();
@@ -450,7 +491,7 @@ export function planRewrites(root, tree, map, moves, opts = {}) {
   const mentionTarget = (/** @type {string} */ p) => {
     const direct = moves.get(p);
     if (direct) return direct;
-    const js = /\.js$/.test(p) ? moves.get(p.replace(/\.js$/, ".ts")) : undefined;
+    const js = p.endsWith(".js") ? moves.get(p.replace(/\.js$/, ".ts")) : undefined;
     if (js) return js.replace(/\.ts$/, ".js");
     for (let d = p.replace(/\/$/, ""); d !== "."; d = posix.dirname(d)) {
       const to = dirs.get(d);
@@ -463,12 +504,17 @@ export function planRewrites(root, tree, map, moves, opts = {}) {
     return null;
   };
   const rootAlt = [...oldRoots].map((r) => r.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
-  const MENTION = new RegExp(`(?<![\\w.\\/@-])(\\.\\/|\\/)?((?:${rootAlt})\\/[\\w.\\/*-]*[\\w*])`, "g");
+  const MENTION = new RegExp(
+    `(?<![\\w.\\/@-])(\\.\\/|\\/)?((?:${rootAlt})\\/[\\w.\\/*-]*[\\w*])`,
+    "g",
+  );
 
   for (const file of tree.files) {
     const isCode =
       CODE.test(file) &&
-      (CODE_ROOTS.some((r) => file.startsWith(r)) || ROOT_CODE.has(file) || /^vendor\/[^/]+\/pc-[^/]+\.js$/.test(file));
+      (CODE_ROOTS.some((r) => file.startsWith(r)) ||
+        ROOT_CODE.has(file) ||
+        /^vendor\/[^/]+\/pc-[^/]+\.js$/.test(file));
     const isConfig = CONFIG_TEXT(file);
     const isDoc = DOC_TEXT(file) && !isCode;
     const frozen = FROZEN(file);
@@ -495,7 +541,8 @@ export function planRewrites(root, tree, map, moves, opts = {}) {
         const r = resolveSpecifier(tree, mapper, file, s.spec);
         if (!r) continue;
         if (r.unresolved) {
-          if (moves.has(file) && !s.spec.startsWith("/")) notes.push(`${file}: unresolved specifier ${s.spec}`);
+          if (moves.has(file) && !s.spec.startsWith("/"))
+            notes.push(`${file}: unresolved specifier ${s.spec}`);
           continue;
         }
         let targetNew;
@@ -513,7 +560,8 @@ export function planRewrites(root, tree, map, moves, opts = {}) {
         }
       }
       if (moves.has(file))
-        for (const d of parsed.dynamic) notes.push(`${file}:${d.line}: computed specifier ${d.text} — check by hand`);
+        for (const d of parsed.dynamic)
+          notes.push(`${file}:${d.line}: computed specifier ${d.text} — check by hand`);
     }
 
     if ((isCode || isConfig || (isDoc && (opts.docs || opts.countDocs))) && !frozen) {
@@ -574,7 +622,8 @@ function gitMove(root, moves) {
     } else git(root, ["mv", "--", from, to]);
   }
   for (const [dir, sources] of groups)
-    for (let i = 0; i < sources.length; i += 200) git(root, ["mv", "--", ...sources.slice(i, i + 200), `${dir}/`]);
+    for (let i = 0; i < sources.length; i += 200)
+      git(root, ["mv", "--", ...sources.slice(i, i + 200), `${dir}/`]);
   // Drop directories the moves emptied.
   const emptied = new Set([...moves.keys()].map((f) => posix.dirname(f)));
   for (const d of [...emptied].sort((a, b) => b.length - a.length))
@@ -601,7 +650,12 @@ export function migrate(opts) {
   const log = opts.log ?? console.log;
   const plan = opts.check
     ? { moves: new Map(), errors: [], warnings: [], applied: [] }
-    : planMoves(map, files, { ...tree, areas: opts.areas, newFiles: opts.newFiles, force: opts.force });
+    : planMoves(map, files, {
+        ...tree,
+        areas: opts.areas,
+        newFiles: opts.newFiles,
+        force: opts.force,
+      });
   if (plan.errors.length) return { ok: false, errors: plan.errors, plan };
   const wr = wrenRenames(root, tree, map, plan.moves, opts.check);
   if (!opts.check) for (const [a, b] of generatedMoves(tree, wr)) plan.moves.set(a, b);
@@ -616,7 +670,9 @@ export function migrate(opts) {
     const stale = [...rw.edits.keys()];
     if (stale.length) {
       result.ok = false;
-      result.errors = stale.map((f) => `${f}: ${[...rw.edits.get(f).kinds].join(", ")} still name moved paths`);
+      result.errors = stale.map(
+        (f) => `${f}: ${[...rw.edits.get(f).kinds].join(", ")} still name moved paths`,
+      );
     }
     return result;
   }
@@ -625,18 +681,30 @@ export function migrate(opts) {
   if (opts.commit !== false) {
     const staged = spawnSync("git", ["diff", "--cached", "--quiet"], { cwd: root }).status;
     if (staged !== 0)
-      return { ok: false, errors: ["the index has staged changes; commit or unstage them first"], plan };
+      return {
+        ok: false,
+        errors: ["the index has staged changes; commit or unstage them first"],
+        plan,
+      };
     const touched = new Set([...plan.moves.keys(), ...rw.edits.keys()]);
     const dirty = git(root, ["status", "--porcelain", "--untracked-files=no"])
       .split("\n")
       .map((l) => l.slice(3).split(" -> ").pop())
       .filter((f) => f && touched.has(f));
-    if (dirty.length) return { ok: false, errors: [`files to move or edit have local changes: ${dirty.join(", ")}`], plan };
+    if (dirty.length)
+      return {
+        ok: false,
+        errors: [`files to move or edit have local changes: ${dirty.join(", ")}`],
+        plan,
+      };
   }
   const label = opts.newFiles ? "files added under old paths" : `area ${opts.areas.join(", ")}`;
   const title = opts.newFiles
     ? ""
-    : ` (${map.areas.filter((a) => opts.areas.includes(a.id)).map((a) => a.title).join("; ")})`;
+    : ` (${map.areas
+        .filter((a) => opts.areas.includes(a.id))
+        .map((a) => a.title)
+        .join("; ")})`;
   if (plan.moves.size) {
     gitMove(root, plan.moves);
     if (opts.commit !== false) commit(root, `chore(tree): move ${label}${title}`, opts.trailer);
@@ -647,20 +715,36 @@ export function migrate(opts) {
     written.push(e.to);
   }
   const extra = [];
-  if (rw.wren.size || [...plan.moves.keys()].some((f) => /(^|\/)wren\/gen\//.test(f) || isTaggedModule(root, plan.moves.get(f)))) {
-    const gen = spawnSync("bun", ["scripts/build-wren-bindings.mjs"], { cwd: root, encoding: "utf8" });
+  if (
+    rw.wren.size ||
+    [...plan.moves.keys()].some(
+      (f) => /(^|\/)wren\/gen\//.test(f) || isTaggedModule(root, plan.moves.get(f)),
+    )
+  ) {
+    const gen = spawnSync("bun", ["scripts/build-wren-bindings.mjs"], {
+      cwd: root,
+      encoding: "utf8",
+    });
     if (gen.status !== 0) log(`warning: build-wren-bindings failed:\n${gen.stdout}${gen.stderr}`);
     for (const d of ["js/wren/generated", "sdk/wren/generated", "docs/wren/SIGNATURES.md"])
-      if (existsSync(join(root, d)) || files.some((f) => f === d || f.startsWith(`${d}/`))) extra.push(d);
+      if (existsSync(join(root, d)) || files.some((f) => f === d || f.startsWith(`${d}/`)))
+        extra.push(d);
   }
-  const formattable = written.filter((f) => /\.(ts|tsx|js|mjs|json)$/.test(f) && CODE_ROOTS.some((r) => f.startsWith(r)));
+  const formattable = written.filter(
+    (f) => /\.(ts|tsx|js|mjs|json)$/.test(f) && CODE_ROOTS.some((r) => f.startsWith(r)),
+  );
   if (formattable.length && existsSync(join(root, "node_modules/.bin/oxfmt")))
     for (let i = 0; i < formattable.length; i += 200)
-      spawnSync(join(root, "node_modules/.bin/oxfmt"), ["--write", "--threads=1", ...formattable.slice(i, i + 200)], {
-        cwd: root,
-      });
+      spawnSync(
+        join(root, "node_modules/.bin/oxfmt"),
+        ["--write", "--threads=1", ...formattable.slice(i, i + 200)],
+        {
+          cwd: root,
+        },
+      );
   if (opts.commit !== false && (written.length || extra.length)) {
-    for (let i = 0; i < written.length; i += 200) git(root, ["add", "--", ...written.slice(i, i + 200)]);
+    for (let i = 0; i < written.length; i += 200)
+      git(root, ["add", "--", ...written.slice(i, i + 200)]);
     if (extra.length) git(root, ["add", "--", ...extra]);
     if (spawnSync("git", ["diff", "--cached", "--quiet"], { cwd: root }).status !== 0)
       commit(root, `chore(tree): rewrite imports for ${label}`, opts.trailer);
@@ -692,10 +776,17 @@ function report(result, opts) {
   const c = rw.counts;
   log(
     `rewrites: ${rw.edits.size} files — specifiers ${c.import} static, ${c.dynamic} dynamic, ${c.type} type, ${c.jsdoc} jsdoc, ${c.url} new URL, ${c.stale} stale; ${c.mention} path mentions; ${c.wren} Wren imports` +
-      (opts.docs ? `; ${c.docMention} doc mentions` : c.docMention ? ` (${c.docMention} doc mentions left for --docs)` : ""),
+      (opts.docs
+        ? `; ${c.docMention} doc mentions`
+        : c.docMention
+          ? ` (${c.docMention} doc mentions left for --docs)`
+          : ""),
   );
-  if (rw.wren.size) log(`Wren modules: ${[...rw.wren].map(([a, b]) => `"${a}" → "${b}"`).join(", ")}`);
-  if (opts.verbose) for (const [f, e] of rw.edits) log(`  ${f}${e.to !== f ? ` (→ ${e.to})` : ""}: ${[...e.kinds].join(", ")}`);
+  if (rw.wren.size)
+    log(`Wren modules: ${[...rw.wren].map(([a, b]) => `"${a}" → "${b}"`).join(", ")}`);
+  if (opts.verbose)
+    for (const [f, e] of rw.edits)
+      log(`  ${f}${e.to !== f ? ` (→ ${e.to})` : ""}: ${[...e.kinds].join(", ")}`);
   for (const n of rw.notes) log(`note: ${n}`);
 }
 
@@ -727,5 +818,6 @@ if (import.meta.main) {
     for (const e of result.errors) console.error(`✗ ${e}`);
     process.exit(1);
   }
-  if (opts.check) console.log("✓ migrate-tree --check: no specifier, path or Wren import names a moved file.");
+  if (opts.check)
+    console.log("✓ migrate-tree --check: no specifier, path or Wren import names a moved file.");
 }

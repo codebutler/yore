@@ -1,0 +1,69 @@
+js/apps/wrench/samples/countdown.wrench
+  s_f2bb3afe5dbd8f::t_45db429f97ae4e 87
+js/apps/wrench/samples/minesweeper.wrench
+  s_f2bb3afe5dbd8f::t_45db429f97ae4e 241
+js/apps/wrench/samples/print-demo.wrench
+  s_f2bb3afe5dbd8f::t_45db429f97ae4e 177
+js/wrench-runtime/prelude.test.ts
+  s_f2bb3afe5dbd8f::t_8f06533276e70d 83,383-384,415-416,422
+docs/wren/SIGNATURES.md
+  s_f2bb3afe5dbd8f::t_787d3d544abc1d 3-7,9,18,26,47,56,76,84,92,101,107,117,137,148,167,177,184,192,208,215,225,277,285,311,323,332,342
+js/apps/wrench/samples/address-book.wrench
+  s_f2bb3afe5dbd8f::t_45db429f97ae4e 173,436,443
+js/wren/gen/module-path.ts
+  s_f2bb3afe5dbd8f::t_12b35b7fe555a9 15-18,33-48
+  s_f2bb3afe5dbd8f::t_6dffcb9a209366 49
+js/apps/wrench/samples/bill-splitter.wrench
+  s_f2bb3afe5dbd8f::t_45db429f97ae4e 1168
+js/wren/bindings/emit-wren.ts
+  s_f2bb3afe5dbd8f::t_f4f0a88c57c7a7 533-538
+js/wren/generated/font/Font.ts
+  s_f2bb3afe5dbd8f::t_8f06533276e70d 17,38
+js/wren/gen/program.ts
+  s_f2bb3afe5dbd8f::t_12b35b7fe555a9 45,846-847
+  s_f2bb3afe5dbd8f::t_787d3d544abc1d 919-922
+js/apps/wrench/samples/reaction-test.wrench
+  s_f2bb3afe5dbd8f::t_45db429f97ae4e 145
+js/font.ts
+  s_f2bb3afe5dbd8f::t_8f06533276e70d 12-13,56,61-65
+  s_f2bb3afe5dbd8f::t_f4f0a88c57c7a7 92-93
+js/apps/wrench/language-provider.test.ts
+  s_f2bb3afe5dbd8f::t_89cbb99dc0d2b4 89,170,179
+  s_f2bb3afe5dbd8f::t_e58ef82e130913 188,192,195-196
+  s_f2bb3afe5dbd8f::t_adeb7bd4bc11d1 79,86,97,162,167,176,238
+js/apps/wrench/problems.test.ts
+  s_f2bb3afe5dbd8f::t_f08e371732891f 110-111,119-120,122-125
+js/apps/wrench/samples/analog-clock.wrench
+  s_f2bb3afe5dbd8f::t_45db429f97ae4e 90
+js/apps/wrench/samples/hello.wrench
+  s_f2bb3afe5dbd8f::t_45db429f97ae4e 119
+js/apps/wrench/samples/resizable-notes.wrench
+  s_f2bb3afe5dbd8f::t_45db429f97ae4e 511
+js/apps/wrench/samples/stopwatch.wrench
+  s_f2bb3afe5dbd8f::t_45db429f97ae4e 116
+js/apps/wrench/refactor.test.ts
+  s_f2bb3afe5dbd8f::t_6203f24401f6ad 126
+js/wren/language/imports.ts
+  s_f2bb3afe5dbd8f::t_5fb4b037792cfa 18-19,49,64
+js/wrench-runtime/controls/descriptors.test.ts
+  s_f2bb3afe5dbd8f::t_f4f0a88c57c7a7 54
+js/apps/wrench/references.test.ts
+  s_f2bb3afe5dbd8f::t_93273b622cf75b 161
+  s_f2bb3afe5dbd8f::t_6203f24401f6ad 73-77,92-95,147-152,159
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "61f749ea102a1485d6d3fdced89dd95c986f2bbe",
+  "prompts": {},
+  "sessions": {
+    "s_f2bb3afe5dbd8f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "47ef9a7f-e00c-4a16-9f5d-efdb63e2b4a3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

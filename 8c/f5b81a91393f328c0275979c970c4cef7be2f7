@@ -1,0 +1,29 @@
+js/apps/wrench/help.md
+  s_3af6f0a8edf8b3::t_919ebd335e321e 417-442,1041
+.claude/rules/wren.md
+  s_3af6f0a8edf8b3::t_22cf7f799fe313 174-228,232
+js/apps/slide/help.md
+  s_3af6f0a8edf8b3::t_919ebd335e321e 22-25
+.claude/rules/gui-apps.md
+  s_3af6f0a8edf8b3::t_22cf7f799fe313 822-835
+blog/2026-09-24-diagnostics-that-refuse-to-guess.md
+  s_3af6f0a8edf8b3::t_7aa46a1a3636b8 1-243
+js/apps/scribe/help.md
+  s_3af6f0a8edf8b3::t_919ebd335e321e 53-64
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "8cf5b81a91393f328c0275979c970c4cef7be2f7",
+  "prompts": {},
+  "sessions": {
+    "s_3af6f0a8edf8b3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5e8a0261-efcf-4e59-8450-cc929658746c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

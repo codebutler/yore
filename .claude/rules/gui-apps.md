@@ -798,8 +798,9 @@ platform at boot. The document menu's Undo/Redo rows use them.
   contained `<yore-share-status>` — `.show(info)`/`.clear()`; the owning app
   attaches `.onClick` to toggle its share-info dialog; every document editor's
   collab UI — Text now, Page/Sheet/Brush next), `IconButton` (icon-only toolbar affordance, no yore-toolbar
-  dependency), `MenuButton` (a classic LABELED menubar item — `ToolButton.menu()` plus a
-  trailing chevron; `.menu(fn)` is the imperative item source, re-evaluated on
+  dependency), `MenuButton` (a classic LABELED menubar item — `ToolButton.menu()` with a
+  text label and, like a Win32 menubar, no arrow: the renderer's caret is for
+  icon-only menu buttons, never a text glyph; `.menu(fn)` is the imperative item source, re-evaluated on
   every open, and opens the toolkit's own `openMenu` (`sdk/gui/menu.ts`)
   anchored to itself; no longer wraps the retired `<yore-menu-button>` custom element —
   drop these in a `Toolbar` for a Win32 File/Emulation/Help menubar — retro),

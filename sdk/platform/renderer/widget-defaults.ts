@@ -110,8 +110,8 @@ export const MENU_CARET = {
 } as const;
 
 /** Whether a node is an icon-only tool button that opens a menu — the case
- *  that draws `MENU_CARET`. A labeled menu button (a menubar item) says
- *  "menu" with its own trailing affordance. */
+ *  that draws `MENU_CARET`. A labeled menu button (a menubar item) draws no
+ *  caret: like a Win32 menubar item, its label is the affordance. */
 export function drawsMenuCaret(
   recipe: string | undefined,
   hasPopup: string | undefined,

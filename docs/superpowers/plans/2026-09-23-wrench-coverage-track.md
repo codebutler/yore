@@ -68,6 +68,14 @@ below is therefore one of three kinds, named in its header:
 Sizes shrank accordingly (§ 6): 13 phases / ~30 PRs became 11 phases /
 ~19 PRs, and every per-widget or per-service cost after G1 is JSDoc.
 
+The generator's feasibility is measured, not assumed: the proof of concept
+(bindings plan § 10, `scripts/poc/wren-gen.poc.ts`) classifies `Slider`
+from its source, drives it through one generic host on the real worker VM
+(set, read back, a native drag firing the generated event into a Wren
+block), generates a tagged service module with its adapter, and emits all
+115 toolkit widgets in 1 995 lines that boot in 38 ms — inside the budget
+even before the per-program lazy rule.
+
 ## 1. Goal and scope
 
 **Goal.** Every pc app that can sensibly be a Wrench project becomes

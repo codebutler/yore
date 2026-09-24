@@ -285,6 +285,11 @@ a tag settles it, nothing else):
 | `<name>(…): this` with a parameter of function type that is not an `on*` hook (`rowClass(fn)`, `configureRow(fn)`, `canDrag`) | generation error (§ 9 #1): a worker VM cannot answer a synchronous callback | — |
 | constructor parameters | constructor arities; a `Widget`-typed parameter is a child slot and needs `@wren-slot <name>`; a `Signal<T>` parameter is a property named after the parameter (backing signal); an options object contributes one property per field; other parameters are properties too when a fluent setter of the same name exists, else constructor-only | as above |
 
+Further rules the proof of concept added — alias de-duplication, `_`
+prefix hidden, two setters on one slot key are one property, slot-named
+members hidden, class-name collisions settled by `@wren-name` — are listed
+in § 10.
+
 Events keep the retained-state contract: the generic host subscribes with
 the widget's own `on*` and fires the Wrench event with the sample's fields
 as a value. A derived class's hook with the same stem as a base hook
@@ -501,8 +506,12 @@ independent of the toolkit's size:
 - **Value classes** follow their referrers.
 
 Emission is memoised per class so the second VM pays only compilation, as
-today. The proof of concept (§ 10) measures the full 132-widget emission
-once, headless, to record the ceiling the lazy rule protects against.
+today. The proof of concept (§ 10) measured the ceiling — every one of the
+115 widget classes emitted eagerly: 1 995 lines, 38.4 ms worker boot
+against the 100 ms / 6 000-line budget — and the realistic case, a
+six-control form: 242 lines and about 5 ms over the stdlib's own boot. The
+lazy rule is therefore a nicety that keeps the budget flat as the toolkit
+grows, not a requirement to ship.
 
 ### 5.9 When bindings are generated — Option C (Eric, 2026-09-24)
 
@@ -701,7 +710,115 @@ default the plan quietly takes.
 > round trip is `roundtrip.test.ts`). The section now records the generator
 > proof of concept.
 
-POC_RESULTS_PLACEHOLDER
+`scripts/poc/wren-gen.poc.ts` (+ `wren-gen.fixture.ts`, a tagged service
+module). Outside every tsconfig and the `bun test` glob; run with
+`bun scripts/poc/wren-gen.poc.ts` (whole demonstration) or
+`--explain <Widget>` (classify one widget). Measured 2026-09-24 on
+`wrench-coverage-plan` at `507662335`, Apple Silicon, bun 1.3.14,
+TypeScript 6.0.2 as `typescript-api`.
+
+**What it proves, end to end on the real VM (worker backend):**
+
+1. **A widget class becomes a descriptor with no hand input.** `Slider`
+   (`sdk/gui/widgets/slider.ts`) is read with the TypeScript 6 checker; the
+   classifier reads each fluent setter's BODY and finds the retained-state
+   slot it writes: `value` → `state.control.value`, `pageStep` →
+   `state.control.pageStep`, `orientation` → `state.control.orientation`
+   (through the `vertical()` shortcut, one call deep); `bindValue(signal)`
+   merges into `value`; `onInput(handler: (value: number) => void)` becomes
+   the event `Input { value: num }`; `updateControlFromRenderer` is hidden
+   by the kernel-name rule. The JSDoc summaries become descriptions where
+   they exist (`pageStep`, `vertical`) and the report names the four that do
+   not (`orientation`, `value`, `bindValue`, `onInput`) — the backfill list
+   for that widget. The emitted IR is a `defineClass` value the existing
+   emitter compiles.
+2. **One generic host serves the widget.** With no Slider-specific code,
+   `Ui.make("Slider")` constructs the real widget headlessly; the Wren
+   program sets `s.value = 40`, `s.pageStep = 5`, `s.orientation =
+   "vertical"` through the setters by name and reads them back from
+   `state.control` — `[40, 5, vertical]`. A native slider operation
+   (`inputs.beginSliderOperation` + `slider-native-input`, the same call
+   `slider.test.ts` makes) then runs the widget's own `onInput`, the host
+   fires the generated event into the Wren block (`Input 12` printed from
+   Wren), and the property reads what the user saw (`after drag: 12`).
+3. **A service module becomes a class plus a typed adapter.** The tagged
+   fixture (`@wren-service Fixture` in its file-level JSDoc) yields
+   `Fixture.add(2, 3) → 5`, `Fixture.at(["a","b","c"], 1) → b` (renamed by
+   `@wren-name at`, its index refined by `@wren-int index`), `mood("sad") →
+   SAD` (a literal union as an enum), `later(5)` parking the fiber on a
+   Promise (`waited 5`), and `internalReset` hidden by `@wren-hidden`. The
+   untagged `js/time.ts` and `sdk/platform/clipboard.ts` (names given on
+   the command line where the tag would sit) yield `TimeGen.yyyymmdd()` and
+   `ClipboardGen.readClipboardText()` (null headless, no fiber error); the
+   generated adapter source is printed in the `.host.ts` shape of § 5.1.
+   Generation errors report as designed: `installPortableLinkClipboard`
+   (returns a function) and `Time.now()` (returns a `Date`, an object the
+   PoC mapped as a record — the real generator lists `Date` as native and
+   asks for `@wren-type` or a tightened signature).
+4. **The whole toolkit, sized.** All 115 widget classes exported by
+   `toolkit.ts` (after alias de-duplication: `Para`/`Paragraph` are one
+   class) classified and emitted in one bootstrap:
+
+| Measure | Value |
+|---|---|
+| Exposed members | 303 (149 props, 118 events, 36 methods) |
+| Layout/paint members not exposed (the designer's) | 348 |
+| Members that need a tag (`@wren-reads`, `@wren-type`, `@wren-hidden`) | 147 — 58 "body is not a slot write", 19 unions needing `oneOf`/`@wren-type`, 18 sync-return or refinement callbacks, 14 unmapped sample types (`PressSample`, `PointerPressSample`…, which the real generator turns into value classes), the rest records with one unmappable field |
+| Undocumented exposed members | 249 (the backfill) |
+| Emitted Wren | 1 995 lines, 81 KB, 350 signatures |
+| Boot, stdlib + all 115 classes | **13.8 ms** main thread, **38.4 ms** worker (median of 5) |
+| Boot, stdlib + a six-control form's classes (Widget, Button, Checkbox, Input, Slider, SelectList, Label) | 29.7 ms worker, 242 lines |
+| Stdlib alone (bindings plan § 10, 2026-09-23) | 24.6 ms worker |
+
+So even the ceiling — every widget, eagerly — is inside the 100 ms /
+6 000-line budget, and the per-program rule (§ 5.8) makes the realistic
+cost about 5 ms and 250 lines over the stdlib. `Widget` itself falls out
+as: props `text`, `tooltip`, `controlId`, `capturesInput`, `tabKey`,
+`ariaLabel`, `ariaHidden`, `checkedState`, `opacity`, `brightness`,
+`underline`, `italic`, `pointerEnabled`, `visible`, `hidden`, `inert`,
+`rect` (read-only); events `RightClick`, `Pointer`, `KeyStroke`,
+`FocusChange`, `HoverChange`, `Wheel`, `Resize`, `Drag`; 172 layout/paint
+members not exposed; 27 needing a tag (`child`/`children`, the style
+refinement callbacks, the `bind*` of union-typed lengths and colours,
+`onClick`/`onDoubleClick` until `PressSample` is a value class,
+`tabIndex`, which writes two semantics keys). That list is what the G1
+annotation pass settles on the base class — a handful of tags, mostly
+`@wren-hidden` on the composition and style members.
+
+**Rules the PoC added to § 5.2** (each hit by a real declaration):
+
+- One Wren class per declaration: an alias export is the same class, and
+  the declaration's own name is the Wren name (`Paragraph`, not `Para`).
+- A member whose name starts with `_` is hidden (Wren reads `_x` as a
+  field; the toolkit uses the prefix for kernel plumbing:
+  `_mountableAsRoot`).
+- Two setters writing the same slot key (`vertical(bool)` and
+  `orientation(enum)` both write `control.orientation`) are one property,
+  the typed one; the shortcut is hidden.
+- A member named after a slot (`control`, `paint`, `layout`, `content`,
+  `semantics`) is the kernel's generic writer, hidden.
+- A generated class name that collides with an app's synthesized script
+  class (the toolkit's `Slide` widget versus the Slide app's `Slide` verb
+  class, which `synthesizeAppClasses` names after the app) is a generation
+  error settled by `@wren-name` (`SlidePlayer`).
+- A generated class name that collides with a hand-written stdlib class
+  (`Time`, `Clipboard`) is the migration's own signal: G0 deletes the hand
+  class in the same PR, so the collision never ships.
+- An event's block takes its fields as POSITIONAL block parameters
+  (`s.onInput { |value| … }`), as the DSL already defines `event(args)`;
+  Wrench's one-`e` convention is `event({ e: t.value(cls) })` and stays a
+  Wrench choice made once in the generated `Control` base, not per widget.
+- A `Date` return (or parameter) is a native type: `@wren-type` or a
+  tightened signature, never a record.
+
+**Not covered by the PoC**, and why each is not a feasibility question:
+constructor parameters as properties (`Slider(value, min, max, step)` —
+the PoC did not classify constructors, so `s.min` is absent; it is the
+same parameter walk as methods), value classes from exported interfaces
+(`PressSample` → `t.value`; the same field walk the PoC does for inline
+records), the probe for designer defaults (constructing the widget
+headlessly is what section 2 already does), and the committed-output
+`--check` gate (the `icon-vectors` pattern).
 
 ## 11. Phase 2 as built
 

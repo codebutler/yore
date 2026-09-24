@@ -440,6 +440,37 @@ class Form1 is Form {
   click a row to show it, `Enter` or a double-click to go there.
   `Alt+F8` goes to the next problem in the file and `Alt+Shift+F8` to the
   previous (the title menu's **Code** submenu has both, and **Problems**).
+- **Quick fixes**: a lightbulb in the gutter marks a problem Wrench can fix.
+  Click it, press `Ctrl+.` (`⌘.` on a Mac), or right-click and choose
+  **Quick Fix / Refactor…**; each fix is one undo step. Wrench can change a
+  misspelt name to the one it meant, take the parentheses off a property
+  (`"abc".count()`) or put them on a method (`list.clear`), add the
+  arguments a call is missing (named after its parameters, for you to fill
+  in), remove a `var` nothing uses (a call's value stays, as a statement),
+  rename a method a control hides, and fix a handler no event reaches:
+  `Form1_Load` becomes `Form_Load`, `buton1_Click` becomes `button1_Click`,
+  or Wrench adds the control it names to the form.
+- **Refactorings** at the caret, from the same menu: **Extract Method**
+  (select whole lines or one expression: they become a new method on the
+  form, what they read from the method becomes its parameters, and the
+  Rename prompt opens on its name — Wrench refuses code with a `return`, a
+  `break` out of it, or one that assigns a variable declared outside it),
+  **Generate Event Handler** on a control's name (every event it has no
+  handler for yet; `Form_…` events on the form's class name), and **Add
+  Import** on `Random` or `Meta`.
+- **Format Document** (`Shift+Alt+F`) re-indents the file two spaces a
+  level and tidies the spaces within lines — it never moves a line break,
+  so it can't change what the code does; **Format Selection** does the
+  selected lines. Tools ▸ **Options** ▸ **Format code on save** formats
+  every open Code tab when you press `Ctrl+S` (Wrench also saves as you
+  go; `Ctrl+S` saves now).
+- **Go to Symbol in Project** (`Ctrl+T`, from anywhere in Wrench) lists every
+  form, module, class, method, field, variable and control; type part of a
+  name (the letters in order: `nhc` finds `nameText_Change`) and `Enter`
+  goes there — a control is selected in its form's designer. **Go to Symbol
+  in File** (`Ctrl+Shift+O`) lists this file's. The browser keeps `Ctrl+T`
+  for a new tab unless Yore runs as an installed app; the title menu's
+  **Code** submenu has both.
 - Controls are objects named after them: `text1.text`, `check1.value`,
   `hSlider1.value`. Every property in the Properties window is readable and
   writable from code. **`text`** is what a control shows — a Button's face,
@@ -735,7 +766,10 @@ right-click.
   stopped method, where the form's controls are members again. The command
   line is a Wren editor with completion, hover and signature help: **Enter**
   runs it, **Shift+Enter** starts another line, and **Up**/**Down** on its
-  first/last line bring back earlier entries.
+  first/last line bring back earlier entries. `Ctrl+.` (or right-click ▸
+  **Quick Fix…**) offers the same fixes as a Code tab — a misspelt
+  `Forms.Form1.text1.txet` becomes `text` — and `Ctrl+T` goes to any
+  symbol in the project.
 - The **Output** panel logs each run. A run-time error stops the program on
   the line that failed and asks **End**, **Debug** or **Continue**: Debug
   is break mode on that line (see Debugging), Continue lets the error end

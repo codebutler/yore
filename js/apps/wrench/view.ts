@@ -110,8 +110,13 @@ import {
   type DeclarationView,
 } from "../../wren/language/declaration-view.ts";
 import type { WrenLibrary } from "../../wren/language/library.ts";
-import type { Definition, HelpRef } from "../../wren/language/types.ts";
-import { parseControlRef, wrenchLanguageProvider } from "./language-provider.ts";
+import type { CodeActionCommand, Definition, HelpRef } from "../../wren/language/types.ts";
+import { symbolPalette } from "../../wren/language/editor.ts";
+import {
+  ADD_CONTROL_COMMAND,
+  parseControlRef,
+  wrenchLanguageProvider,
+} from "./language-provider.ts";
 import { FORM_OBJECT } from "../../wrench-runtime/code-model.ts";
 import { navDebug } from "./code-nav.ts";
 import { codeOutlineTree as codeOutlineTreeOf } from "../../wren/code-outline-view.ts";
@@ -145,6 +150,8 @@ export interface WrenchViewOpts {
   onOptions: () => void;
   /** Print… (the dialog lives in index.ts). */
   onPrint: () => void;
+  /** Ctrl+S: save the project now (after Format on Save, when it is on). */
+  onSave: () => void;
   /** The IDE-wide Options (grid size, show grid, snap). */
   settings: ReadSignal<WrenchSettings>;
   /** This window's Run: "idle" before the first, then the runtime's states. */
@@ -438,6 +445,32 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     else void codeCaret()?.view.goToDefinition();
   });
   cx.action("tab-order", () => tabOrderMode.set(!tabOrderMode.get()));
+  // Slice 5: code actions (Ctrl+.), formatting (Shift+Alt+F; Format on
+  // Save formats every open Code tab before Ctrl+S saves), Go to Symbol
+  // (Ctrl+T from anywhere, Ctrl+Shift+O in a Code tab).
+  cx.action("code-actions", () => void codeCaret()?.view.showCodeActions());
+  cx.action("format-document", () => void codeCaret()?.view.formatDocument());
+  cx.action("format-selection", () => void codeCaret()?.view.formatSelection());
+  cx.action("go-to-file-symbol", () => void codeCaret()?.view.goToSymbol("file"));
+  cx.action("go-to-symbol", () => {
+    const view = codeCaret()?.view;
+    if (view) {
+      view.goToSymbol("project");
+      return;
+    }
+    symbolPalette({
+      symbols: language.workspaceSymbols(),
+      scope: "project",
+      anchor: window.measure(),
+      environment: window.requireEnvironment(),
+      unitLabel: unitName,
+      goTo: (definition) => showDefinition(definition, activeUnit() ?? ""),
+    });
+  });
+  cx.action("save", () => {
+    for (const view of codeViews.values()) view.formatForSave();
+    opts.onSave();
+  });
 
   // ── Toolbar buttons and menu rows over the actions above; their key
   // hints come from the one shortcut table the key mapper is tested against.
@@ -574,6 +607,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           ...(keyHint("view-code") ? { shortcut: keyHint("view-code")! } : {}),
           disabled: true,
         },
+        menuRow("Go to Symbol in Project…", "go-to-symbol", { icon: "search" }),
       ];
     return [
       menuRow("View Object", "view-object", { icon: "wrench" }),
@@ -584,6 +618,12 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       menuRow("Next Problem", "next-problem", { icon: "arrow-down" }),
       menuRow("Previous Problem", "previous-problem", { icon: "arrow-up" }),
       menuRow("Problems", "problems", { icon: "warning-diamond" }),
+      { separator: true },
+      menuRow("Quick Fix / Refactor…", "code-actions", { icon: "lightbulb" }),
+      menuRow("Format Document", "format-document", { icon: "text-align-left" }),
+      menuRow("Format Selection", "format-selection", { icon: "text-align-left" }),
+      menuRow("Go to Symbol in File…", "go-to-file-symbol", { icon: "search" }),
+      menuRow("Go to Symbol in Project…", "go-to-symbol", { icon: "search" }),
       { separator: true },
       ...view.menuItems(),
     ];
@@ -1332,6 +1372,15 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     return declViews.get(className) ?? null;
   }
 
+  /** A code action's command (language-provider.ts): add the control an
+   *  unreachable handler names to its form, one step. */
+  function runLanguageCommand(command: CodeActionCommand): string | null {
+    if (command.id !== ADD_CONTROL_COMMAND) return `Wrench cannot ${command.id}.`;
+    const form = project.storeOf(command.args.unit ?? "");
+    if (!form) return "That form is not open.";
+    return form.addNamedControl(command.args.type ?? "button", command.args.name ?? "");
+  }
+
   function buildCode(unit: string): CodeView {
     const form = project.storeOf(unit);
     const code = buildCodeView(form ? formSource(form, unit) : moduleSource(unit), {
@@ -1346,6 +1395,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       shortcut: keyHint,
       showReferences,
       rename: renameOpts,
+      runCommand: runLanguageCommand,
+      formatOnSave: computed(() => opts.settings.get().formatOnSave),
     });
     effect(() => code.setDiagnostics(unitDiagnostics.get().get(unit) ?? []));
     codeViews.set(unit, code);
@@ -1551,7 +1602,15 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         ? immediateEditor.setSelection({ line: definition.line, col: definition.col })
         : showDefinition(definition, IMMEDIATE_UNIT),
     openHelp: opts.onHelpClass,
+    commandLine: true,
   });
+  // The prompt's own Ctrl+. (its quick fixes) and Ctrl+T, before the
+  // window's keymap sends them to the Code tab in front.
+  immediateEditor.onKeyStroke((key) =>
+    key.kind === "down" && !key.composing && immediateLanguage.handleKey(key)
+      ? { type: "consume" }
+      : undefined,
+  );
   immediate.onPromptChange((text, replaced) => {
     immediateSource = text;
     if (replaced) immediateLanguage.documentReplaced();
@@ -2061,7 +2120,20 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       "rename-symbol",
       "next-problem",
       "previous-problem",
+      "code-actions",
+      "format-document",
+      "go-to-file-symbol",
+      "go-to-symbol",
+      "save",
     ];
+    // Ctrl+., Shift+Alt+F and Ctrl+Shift+O act on the Code tab in front.
+    if (
+      (command.type === "code-actions" ||
+        command.type === "format-document" ||
+        command.type === "go-to-file-symbol") &&
+      !codeActive()
+    )
+      return;
     // F12, Shift+F12 and F2 mean something only in the code or a
     // declaration (F2 elsewhere is the Outline's and the Project Explorer's
     // rename).

@@ -13,7 +13,9 @@ import type {
   CodeEditorHover,
   CodeEditorLanguage,
   CodeEditorResult,
+  CodeEditorBounds,
   CodeEditorSelection,
+  CodeEditorSelectionRange,
   CodeEditorSignatureHelp,
   CodeEditorState,
   CodeEditorTextEdit,
@@ -38,6 +40,7 @@ export class CodeEditor extends Widget {
     foldRanges: null,
     signatureHelp: null,
     highlights: [],
+    codeActions: null,
     commandLine: false,
     placeholder: null,
     collaboration: null,
@@ -196,6 +199,18 @@ export class CodeEditor extends Widget {
     return this.#setState({ highlights });
   }
 
+  /** Lightbulbs on these 1-based lines (code actions are offered there),
+   *  or null for no lightbulb gutter at all (the default). An empty list
+   *  keeps the gutter, so the text does not shift as lightbulbs come and
+   *  go. A click reports `onCodeActionClick`; the app decides what shows. */
+  codeActions(lines: readonly number[] | null): this {
+    const now = this.#state.codeActions;
+    if (now === lines) return this;
+    if (now && lines && now.length === lines.length && now.every((l, i) => l === lines[i]))
+      return this;
+    return this.#setState({ codeActions: lines });
+  }
+
   /** Fold every innermost region `foldRanges` offers (one that holds no
    *  other): members fold and the classes around them stay open, so the
    *  text reads as its outline. */
@@ -247,6 +262,15 @@ export class CodeEditor extends Widget {
     if (this.lifecycle !== "mounted") return { line: 1, col: 1 };
     const result = this.#result({ type: "read-selection" });
     if (result.type !== "selection") throw new Error("renderer returned no code-editor selection");
+    return result.value;
+  }
+
+  /** The main selection's extent, `from` before `to`; the two are equal
+   *  when nothing is selected. Format Selection and Extract Method read it. */
+  selectionRange(): CodeEditorSelectionRange {
+    if (this.lifecycle !== "mounted") return { from: { line: 1, col: 1 }, to: { line: 1, col: 1 } };
+    const result = this.#result({ type: "read-selection-range" });
+    if (result.type !== "range") throw new Error("renderer returned no selection range");
     return result.value;
   }
 
@@ -423,6 +447,12 @@ export class CodeEditor extends Widget {
   /** The completion list opened (true) or closed (false). */
   onCompletionChange(handler: (open: boolean) => void): this {
     return this.onCodeEditorCompletionEvent((event) => handler(event.open));
+  }
+
+  /** A lightbulb was clicked: its 1-based line and where it is drawn (a
+   *  menu of the line's code actions opens under it). */
+  onCodeActionClick(handler: (line: number, bounds: CodeEditorBounds) => void): this {
+    return this.onCodeEditorCodeActionEvent((event) => handler(event.line, event.bounds));
   }
 
   /** The link of the data tip shown for this place was clicked. */

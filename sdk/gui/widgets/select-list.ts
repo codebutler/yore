@@ -19,6 +19,23 @@ export interface SelectListItem<T = string> {
   /** Draw the row dimmed — still selectable (the History panel's undone
    *  steps, which a click redoes). */
   readonly muted?: boolean;
+  /** Dim text after the label (a quick-open row's class and file). */
+  readonly detail?: string;
+  /** Indexes of the label's characters to mark (what a filter matched). */
+  readonly marks?: readonly number[];
+}
+
+/** The label split into runs of marked and unmarked characters. */
+function labelRuns(label: string, marks: readonly number[]): { text: string; marked: boolean }[] {
+  const set = new Set(marks);
+  const runs: { text: string; marked: boolean }[] = [];
+  for (let i = 0; i < label.length; i++) {
+    const marked = set.has(i);
+    const last = runs[runs.length - 1];
+    if (last && last.marked === marked) last.text += label[i];
+    else runs.push({ text: label[i]!, marked });
+  }
+  return runs;
 }
 
 export interface SelectListOptions<T> {
@@ -37,8 +54,10 @@ export interface SelectListOptions<T> {
 
 class SelectListRow<T> extends Box {
   readonly #item: ReturnType<typeof signal<SelectListItem<T>>>;
-  readonly #label = new Span().ellipsis();
+  readonly #label = new Span().ellipsis().minW(0);
   #leading: WidgetNode | null = null;
+  #detail: Span | null = null;
+  #runs = false;
   #muted = false;
 
   constructor(
@@ -76,7 +95,22 @@ class SelectListRow<T> extends Box {
     this.own(
       effect(() => {
         const next = this.#item.get();
-        this.#label.text(next.label);
+        if (next.marks?.length) {
+          this.#runs = true;
+          this.#label.text("");
+          this.#label.replaceChildren(
+            labelRuns(next.label, next.marks).map((run) =>
+              run.marked
+                ? new Span(run.text).weight("bold").color(accentColor())
+                : new Span(run.text),
+            ),
+          );
+        } else {
+          if (this.#runs) this.#label.replaceChildren([]);
+          this.#runs = false;
+          this.#label.text(next.label);
+        }
+        this.#replaceDetail(next.detail ?? null);
         // Rows that never dim never carry an opacity at all.
         if (next.muted || this.#muted) this.opacity(next.muted ? 0.45 : 1);
         this.#muted = !!next.muted;
@@ -87,6 +121,21 @@ class SelectListRow<T> extends Box {
 
   update(item: SelectListItem<T>): void {
     this.#item.set(item);
+  }
+
+  #replaceDetail(text: string | null): void {
+    if (text === null) {
+      this.#detail?.dispose();
+      this.#detail = null;
+      return;
+    }
+    if (!this.#detail) {
+      this.#detail = new Span().size(12).color(foregroundColor(0.5)).flexNone().nowrap();
+      // The label takes the room between; the detail sits at the right.
+      this.#label.grow();
+      this.child(this.#detail);
+    }
+    this.#detail.text(text);
   }
 
   #replaceLeading(next: WidgetNode | null): void {

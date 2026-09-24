@@ -35,7 +35,13 @@ import {
   type CodeEditorDiagnostic,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
-import { signal, computed, effect, type Signal } from "../../../sdk/gui/reactive.ts";
+import {
+  signal,
+  computed,
+  effect,
+  type ReadSignal,
+  type Signal,
+} from "../../../sdk/gui/reactive.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import type { ThemeColor } from "../../../sdk/platform/renderer/types.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
@@ -95,6 +101,11 @@ export interface ScribeViewOpts {
   /** While stopped: a data tip's text for an expression in the selected
    *  frame, or null for none. */
   dataTip(expression: string, frame: number): Promise<string | null>;
+  /** Ctrl+S: save now (formatted first when Format on Save is on). */
+  onSave(): void;
+  /** Scribe's Format on Save setting (every Scribe window shares it). */
+  readonly formatOnSave: ReadSignal<boolean>;
+  setFormatOnSave(on: boolean): void;
 }
 
 // ── Dictionary panel ─────────────────────────────────────────────────────
@@ -430,6 +441,9 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
       paused: computed(() => debugState.get() === "paused"),
       tip: (expression) => opts.dataTip(expression, selectedFrame.get()),
     },
+    unitLabel: () => "this script",
+    formatOnSave: opts.formatOnSave,
+    save: () => opts.onSave(),
     moreMenuItems: () => [
       { separator: true },
       {
@@ -477,7 +491,10 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   // what the caret is on, Shift+F12 finds its references and F2 renames it
   // (VB6 and Visual Studio's keys); Alt+F8 / Alt+Shift+F8 go to the next /
   // previous problem.
+  // Ctrl+. code actions, Shift+Alt+F Format Document, Ctrl+T / Ctrl+Shift+O
+  // Go to Symbol, Ctrl+S save (wren/language/keys.ts).
   editor.onKeyStroke((key) => {
+    if (key.kind === "down" && !key.composing && code.handleKey(key)) return { type: "consume" };
     if (key.kind === "down" && key.alt && !key.ctrl && !key.meta && key.key === "F8") {
       code.goToProblem(!key.shift);
       return { type: "consume" };
@@ -529,6 +546,14 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
         action: () => void code.goToProblem(false),
       },
       { label: "Problems", iconName: "warning-diamond", action: showProblems },
+      { separator: true },
+      ...code.commandMenuItems(),
+      {
+        label: "Format on Save",
+        indicator: "check",
+        current: opts.formatOnSave.get(),
+        action: () => opts.setFormatOnSave(!opts.formatOnSave.get()),
+      },
     ];
   }
 
@@ -699,7 +724,16 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     window: cx.window,
     goTo: (definition) => void goToDefinition(definition, navigation),
     openHelp: navigation.openHelp,
+    commandLine: true,
   });
+  // Ctrl+. (the prompt's quick fixes) and Ctrl+T (the script's symbols).
+  replPane
+    .promptEditor()!
+    .onKeyStroke((key) =>
+      key.kind === "down" && !key.composing && replLanguage.handleKey(key)
+        ? { type: "consume" }
+        : undefined,
+    );
   replPane.onPromptChange((text, replaced) => {
     replSource = text;
     if (replaced) replLanguage.documentReplaced();

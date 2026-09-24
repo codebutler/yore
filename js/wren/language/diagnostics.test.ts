@@ -6,20 +6,17 @@
 // (controls, handlers) are js/apps/wrench/problems.test.ts.
 
 import { beforeAll, describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join } from "node:path";
 import { APPS } from "../../app-registry.ts";
-import { SEED_SCRIPTS } from "../../apps/buzz/scripts/seed.ts";
 import { wrenchLanguageProvider } from "../../apps/wrench/language-provider.ts";
 import type { AppsRegistry } from "../../scripting/dictionary-model.ts";
-import { parseProject } from "../../wrench-runtime/project-model.ts";
+import { buzzSeeds, helpExamples, ROOT, wrenchSamples } from "../corpus.test.ts";
 import { compileErrorSpan } from "../diagnostics.ts";
 import { closestNames, editDistance } from "./diagnostics.ts";
 import { loadWrenLibrary, type WrenLibrary } from "./library.ts";
 import { createWrenLanguageService } from "./service.ts";
 import type { LangDiagnostic, LanguageProvider } from "./types.ts";
 
-const ROOT = join(import.meta.dir, "../../..");
 let library: WrenLibrary;
 beforeAll(async () => {
   library = await loadWrenLibrary(
@@ -39,35 +36,7 @@ const brief = (list: readonly LangDiagnostic[]) =>
 
 // ── The gate: every shipped text is clean ─────────────────────────────────
 
-function walk(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name);
-    return statSync(path).isDirectory() ? walk(path) : path.endsWith(".md") ? [path] : [];
-  });
-}
-
-/** Help's ```wren blocks, as help/wren-examples.test.ts runs them. */
-function examples(): { name: string; source: string; error: boolean }[] {
-  const out: { name: string; source: string; error: boolean }[] = [];
-  for (const file of [...walk(join(ROOT, "docs/wren")), join(ROOT, "js/apps/wrench/help.md")]) {
-    const lines = readFileSync(file, "utf8").split("\n");
-    for (let i = 0; i < lines.length; i++) {
-      const open = /^\s*```(\S*)\s*(.*)$/.exec(lines[i]!);
-      if (!open) continue;
-      const body: string[] = [];
-      let j = i + 1;
-      while (j < lines.length && !/^\s*```\s*$/.test(lines[j]!)) body.push(lines[j++]!);
-      if (open[1] === "wren")
-        out.push({
-          name: `${relative(ROOT, file)}:${i + 1}`,
-          source: body.join("\n"),
-          error: /\berror\b/.test(open[2]!),
-        });
-      i = j;
-    }
-  }
-  return out;
-}
+const examples = helpExamples;
 
 /** Examples that show a mistake on purpose, and what is reported there. */
 const MEANT: Readonly<Record<string, readonly string[]>> = {
@@ -79,13 +48,11 @@ const MEANT: Readonly<Record<string, readonly string[]>> = {
 
 describe("the shipped texts are clean", () => {
   test("every Wrench sample, every unit", () => {
-    const dir = join(ROOT, "js/apps/wrench/samples");
-    const files = readdirSync(dir).filter((f) => f.endsWith(".wrench"));
+    const files = wrenchSamples();
     expect(files.length).toBeGreaterThan(10);
     const found: string[] = [];
     let units = 0;
-    for (const file of files) {
-      const project = parseProject(readFileSync(join(dir, file), "utf8"));
+    for (const { file, project } of files) {
       const svc = createWrenLanguageService({
         library: () => library,
         provider: wrenchLanguageProvider(() => project),
@@ -127,7 +94,7 @@ describe("the shipped texts are clean", () => {
   });
 
   test("Buzz's seed scripts", () => {
-    for (const [name, source] of Object.entries(SEED_SCRIPTS))
+    for (const { name, source } of buzzSeeds())
       expect([name, brief(script(source))]).toEqual([name, []]);
   });
 });

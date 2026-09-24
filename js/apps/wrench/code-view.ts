@@ -57,6 +57,7 @@ import type { WrenLanguageService } from "../../wren/language/service.ts";
 import type {
   Definition,
   HelpRef,
+  CodeActionCommand,
   ReferencesResult,
   RenamePlan,
 } from "../../wren/language/types.ts";
@@ -164,6 +165,16 @@ export interface CodeView {
   /** The editor's own commands — Find, folding, procedures, bookmarks — as
    *  menu rows (the document menu's Code). */
   menuItems(): MenuItem[];
+  /** Quick fixes and refactorings at the caret (Ctrl+.). */
+  showCodeActions(): void;
+  /** Format this file, or the selected lines; one step each. */
+  formatDocument(): boolean;
+  formatSelection(): boolean;
+  /** Go to Symbol in this file's palette (Ctrl+Shift+O), or the
+   *  project's (Ctrl+T). */
+  goToSymbol(scope: "project" | "file"): void;
+  /** Format first when Format on Save is on (Ctrl+S; the app saves). */
+  formatForSave(): void;
 }
 
 export interface CodeViewOpts {
@@ -193,6 +204,10 @@ export interface CodeViewOpts {
     apply(plan: Extract<RenamePlan, { ok: true }>): string | null;
     unitLabel(unit: string): string;
   };
+  /** A code action's app command (Add Control): a refusal, or null. */
+  readonly runCommand: (command: CodeActionCommand) => string | null;
+  /** Wrench's Format on Save option. */
+  readonly formatOnSave: ReadSignal<boolean>;
 }
 
 export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
@@ -448,6 +463,12 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     rename: opts.rename,
     // The compiler's and a Run's marks, with the language service's own.
     externalDiagnostics: diagnostics,
+    // A fix or a format is one step — in a session, this peer's named step
+    // in the shared text's history (applyEdits below).
+    applyEdits: (edits, label) => applyEdits(edits, label),
+    runCommand: opts.runCommand,
+    formatOnSave: opts.formatOnSave,
+    unitLabel: opts.rename.unitLabel,
     ...(debug ? { values: { paused: debug.paused, tip: (e: string) => debug.tip(e) } } : {}),
     moreMenuItems: () => [
       { separator: true },
@@ -475,6 +496,13 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
       },
     ],
   });
+
+  function applyEdits(edits: readonly CodeEditorTextEdit[], label: string): void {
+    // In a session the shared text's per-peer undo names the step; solo,
+    // CodeMirror's history takes the label with the edit.
+    collab.get()?.history.record(label);
+    editor.applyEdits(edits, label);
+  }
 
   // ── Navigation ──────────────────────────────────────────────────────────
   function reveal(caret: Caret, focus = true): void {
@@ -585,12 +613,14 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     problems: language.problems,
     goToProblem: (forward) => language.goToProblem(forward),
     refreshDiagnostics: () => language.refreshDiagnostics(),
-    applyEdits(edits, label) {
-      // In a session the shared text's per-peer undo names the step; solo,
-      // CodeMirror's history takes the label with the edit.
-      collab.get()?.history.record(label);
-      editor.applyEdits(edits, label);
-    },
+    applyEdits,
     menuItems,
+    showCodeActions: () => language.showCodeActions(),
+    formatDocument: () => language.formatDocument(),
+    formatSelection: () => language.formatSelection(),
+    goToSymbol: (scope) => language.goToSymbol(scope),
+    formatForSave() {
+      if (opts.formatOnSave.get()) language.formatDocument();
+    },
   };
 }

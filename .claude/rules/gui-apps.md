@@ -779,7 +779,17 @@ platform at boot. The document menu's Undo/Redo rows use them.
   `SearchField` (the toolbar/rail search input — atlas/filer), `SelectList` (the
   scrolling single-select list — cards, terminal's remote picker; one Tab
   stop whose rows never take focus: a click focuses the list, and the same
-  navigation keys as `Tree` move the selection through `onChange`), `HtmlDocument`/`HtmlView` (an in-process own-content
+  navigation keys as `Tree` move the selection through `onChange`; an item's
+  `detail` is dim text at the row's right and `marks` bolds the label's
+  matched characters), `openQuickOpen({ anchor, items, placeholder, onPick,
+  onClose?, empty?, width? }, environment)` (the quick-open palette: a query
+  field over a `SelectList` that narrows as it is typed — fuzzy, best first,
+  matches marked (`sdk/gui/fuzzy.ts`'s `fuzzyMatch`/`fuzzyFilter`, which any
+  filter list should reuse) — hung centred from the anchor's top in the menu
+  band; Up/Down/PageUp/PageDown/Enter on the desktop key stack, Escape or a
+  click outside closes. Items are `{ id, label, detail?, icon? }`; Go to
+  Symbol in every Wren editor is the first caller — build other "go to" /
+  command palettes on it), `HtmlDocument`/`HtmlView` (an in-process own-content
   HTML host with a nested shadow root — `.css(sheet)`/`.loadHtml(html)`/
   `.onIntent(fn)`/`.onLink(fn)` (delegated `<a href>` click → href value,
   always consumed — for rendered-markdown links; help's article pane); for
@@ -863,7 +873,14 @@ platform at boot. The document menu's Undo/Redo rows use them.
   `.highlights([{ line, col, endCol, kind: "declaration" | "write" |
   "read" }])` marks document-highlight occurrences; the marks follow edits
   until the next list, and an empty list (the default) draws nothing. Wren
-  editors get both from `wireCodeLanguage`. **Bookmarks** are editor-owned line
+  editors get both from `wireCodeLanguage`. `.codeActions(lines | null)` is
+  the lightbulb gutter: 1-based lines with a lightbulb, `null` (the default)
+  for no gutter at all, `[]` for the gutter with none (so text does not
+  shift as they come and go); a click reports `.onCodeActionClick((line,
+  bounds) => …)` and the app shows what applies (Wren editors: the code
+  actions menu). `.selectionRange()` reads the main selection as `{ from,
+  to }` (1-based, ordered; equal for the caret) — Format Selection and
+  Extract Method. **Bookmarks** are editor-owned line
   marks: `toggleBookmark()` (the caret's line), `nextBookmark()` /
   `previousBookmark()` (wrapping), `clearBookmarks()`, `bookmarkCount()`.
   They follow the text through edits; replacing the whole document clears

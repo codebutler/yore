@@ -3295,6 +3295,9 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
       onCompletionChange: (open) => {
         tree.events({ type: "code-editor-completion", id: attachment.id, open });
       },
+      onCodeAction: (line, bounds) => {
+        tree.events({ type: "code-editor-code-action", id: attachment.id, line, bounds });
+      },
       onSubmit: (document) => {
         tree.events({ type: "code-editor-submit", id: attachment.id, document });
       },

@@ -1,0 +1,274 @@
+// Code actions (./actions.ts) through the real language service and the
+// real library: one fix per rule, applied, and the problem gone afterwards;
+// what a fix must not do (drop a call's effect); and the refactorings —
+// Extract Method (with its refusals), Generate Event Handler, Add Import.
+// Wrench's own (unreachable handlers) are js/apps/wrench/problems.test.ts.
+
+import { beforeAll, describe, expect, test } from "bun:test";
+import { join } from "node:path";
+import { APPS } from "../../app-registry.ts";
+import type { AppsRegistry } from "../../scripting/dictionary-model.ts";
+import { checkWren } from "../compile-check.ts";
+import { ROOT } from "../corpus.test.ts";
+import { loadWrenLibrary, type WrenLibrary } from "./library.ts";
+import { createWrenLanguageService, type WrenLanguageService } from "./service.ts";
+import type { CodeAction, LanguageProvider, Position } from "./types.ts";
+
+let library: WrenLibrary;
+beforeAll(async () => {
+  library = await loadWrenLibrary(
+    (path) => Bun.file(join(ROOT, path)).text(),
+    APPS as AppsRegistry,
+  );
+});
+
+function service(source: string, extra: Partial<LanguageProvider> = {}): WrenLanguageService {
+  return createWrenLanguageService({
+    library: () => library,
+    provider: { units: () => [{ id: "s", source }], ...extra },
+  });
+}
+
+/** The position of the first `needle` in `source` (1-based), plus `shift`. */
+function at(source: string, needle: string, shift = 0): Position {
+  const i = source.indexOf(needle);
+  if (i < 0) throw new Error(`no ${needle}`);
+  const before = source.slice(0, i + shift);
+  const lines = before.split("\n");
+  return { line: lines.length, col: lines[lines.length - 1]!.length + 1 };
+}
+
+function actionsAt(source: string, from: Position, to: Position = from, extra = {}) {
+  return service(source, extra).codeActions("s", { from, to });
+}
+
+function applied(action: CodeAction | undefined): string {
+  if (!action?.edit) throw new Error(`no edit: ${action?.title} ${action?.disabled ?? ""}`);
+  return action.edit.units[0]!.after;
+}
+
+/** The codes still reported after a fix. */
+const codes = (source: string) =>
+  service(source)
+    .diagnostics("s")
+    .map((d) => d.code);
+
+describe("quick fixes, one per rule", () => {
+  test("unknown member: change to the suggestion", () => {
+    const src = 'System.print("abc".cuont)\n';
+    const list = actionsAt(src, at(src, "cuont"));
+    expect(list[0]!.title).toBe("Change to count");
+    expect(list[0]!.preferred).toBe(true);
+    expect(applied(list[0])).toBe('System.print("abc".count)\n');
+    expect(codes(applied(list[0]))).toEqual([]);
+  });
+
+  test("unknown name: change to the member it probably is", () => {
+    const src = "class A {\n  construct new() {}\n  total { 1 }\n  show() { totl }\n}\n";
+    const fix = actionsAt(src, at(src, "totl"))[0]!;
+    expect(fix.title).toBe("Change to total");
+    expect(codes(applied(fix))).toEqual([]);
+  });
+
+  test("a property called with (): remove them; a method read without: add them", () => {
+    const src = 'var n = "abc".count()\n';
+    const strip = actionsAt(src, at(src, "count"))[0]!;
+    expect(strip.title).toBe("Remove the parentheses");
+    expect(applied(strip)).toBe('var n = "abc".count\n');
+    const src2 = "var l = [3, 1]\nl.clear\n";
+    const add = actionsAt(src2, at(src2, "clear"))[0]!;
+    expect(add.title).toBe("Call it: clear()");
+    expect(applied(add)).toBe("var l = [3, 1]\nl.clear()\n");
+    expect(codes(applied(add))).toEqual([]);
+  });
+
+  test("wrong arity: add the missing arguments, named after the parameters", () => {
+    const src =
+      "class A {\n  construct new() {}\n  area(w, h) { w * h }\n  show() { area(2) }\n}\n";
+    const fix = actionsAt(src, at(src, "area(2)"))[0]!;
+    expect(fix.title).toBe("Add missing argument h");
+    expect(applied(fix)).toContain("show() { area(2, h) }");
+    const src2 = 'var s = "abc".replace()\n';
+    const fix2 = actionsAt(src2, at(src2, "replace"))[0]!;
+    expect(fix2.title).toBe("Add missing arguments from, to");
+    expect(applied(fix2)).toBe('var s = "abc".replace(from, to)\n');
+  });
+
+  test("missing import: change the module, or the name", () => {
+    const src = 'import "randm" for Random\n';
+    expect(applied(actionsAt(src, at(src, "randm"))[0])).toBe('import "random" for Random\n');
+    const src2 = 'import "random" for Randm\n';
+    expect(applied(actionsAt(src2, at(src2, "Randm"))[0])).toBe('import "random" for Random\n');
+  });
+
+  test("unused variable: a pure one goes with its line; a call stays", () => {
+    const src = "class A {\n  construct new() {\n    var n = [1, 2]\n    System.print(1)\n  }\n}\n";
+    const fix = actionsAt(src, at(src, "n ="))[0]!;
+    expect(fix.title).toBe("Remove unused variable n");
+    expect(applied(fix)).toBe("class A {\n  construct new() {\n    System.print(1)\n  }\n}\n");
+    const src2 = 'class A {\n  construct new() {\n    var n = Dialog.prompt("x")\n  }\n}\n';
+    const list = actionsAt(src2, at(src2, "n ="));
+    expect(list.map((a) => a.title)).toEqual(["Remove n, keep its value"]);
+    expect(applied(list[0])).toContain('    Dialog.prompt("x")\n');
+  });
+
+  test("hidden member: the Rename prompt, at the member", () => {
+    const src = "class Book {\n  construct new() {}\n  names() { 1 }\n}\n";
+    const list = actionsAt(src, at(src, "names"), at(src, "names"), {
+      classMembers: (c: string) =>
+        c === "Book"
+          ? [
+              {
+                name: "names",
+                kind: "getter" as const,
+                isStatic: false,
+                display: "names",
+                returns: { className: "List" },
+                definition: { kind: "provider" as const, ref: "control:f:1" },
+              },
+            ]
+          : [],
+    });
+    expect(list[0]!.title).toBe("Rename names…");
+    expect(list[0]!.rename).toEqual({ unit: "s", at: { line: 3, col: 3 } });
+  });
+
+  test("the fixable lines are the ones with a fix", () => {
+    const src = 'var a = 1\nSystem.print("x".cuont)\nvar b = Dialog.opnFile("t")\n';
+    const svc = service(src);
+    expect(svc.fixableLines("s", svc.diagnostics("s"))).toEqual([2, 3]);
+  });
+});
+
+describe("refactorings", () => {
+  test("Add Import for a class an optional module defines", () => {
+    const src = "// dice\nvar r = Random.new()\n";
+    const list = actionsAt(src, at(src, "Random"));
+    expect(list.map((a) => a.title)).toEqual(['Add import "random" for Random']);
+    expect(applied(list[0])).toBe('import "random" for Random\n// dice\nvar r = Random.new()\n');
+    const src2 = 'import "random" for Random\nvar r = Random.new()\n';
+    expect(actionsAt(src2, at(src2, "Random.new"))).toEqual([]);
+  });
+
+  test("Generate Event Handler: the object's events with no handler yet", () => {
+    const src =
+      "class Book {\n  construct new() {}\n  names_Click() {}\n  show() { names.clear() }\n}\n";
+    const extra = {
+      handlers: () => [
+        { name: "names_Click", params: [], object: "names" },
+        { name: "names_DblClick", params: ["e"], object: "names" },
+        { name: "Form_Load", params: [] },
+      ],
+      handlerClass: () => "Book",
+    };
+    const list = actionsAt(src, at(src, "names.clear"), undefined, extra);
+    expect(list.map((a) => [a.group, a.title])).toEqual([
+      ["Generate Event Handler", "names_DblClick(e)"],
+    ]);
+    expect(applied(list[0])).toContain("  names_DblClick(e) {\n    \n  }\n}\n");
+    expect(list[0]!.reveal?.at.line).toBe(7);
+    // On the class's name: the form's own events.
+    const form = actionsAt(src, at(src, "Book"), undefined, extra);
+    expect(form.map((a) => a.title)).toEqual(["Form_Load()"]);
+  });
+
+  test("Extract Method: statements, what they read becomes parameters, one result returns", async () => {
+    const src = `class Bill {
+  construct new() {}
+  total(items, tax) {
+    var sum = 0
+    for (i in items) sum = sum + i
+    var withTax = sum * (1 + tax)
+    return withTax
+  }
+}
+`;
+    const list = actionsAt(src, at(src, "var withTax"), at(src, "(1 + tax)", 9));
+    const extract = list.find((a) => a.title === "Extract Method")!;
+    expect(extract.disabled).toBeUndefined();
+    expect(applied(extract)).toBe(`class Bill {
+  construct new() {}
+  total(items, tax) {
+    var sum = 0
+    for (i in items) sum = sum + i
+    var withTax = extracted(sum, tax)
+    return withTax
+  }
+
+  extracted(sum, tax) {
+    var withTax = sum * (1 + tax)
+    return withTax
+  }
+}
+`);
+    expect(extract.rename).toEqual({ unit: "s", at: { line: 10, col: 3 } });
+    expect(await checkWren(applied(extract))).toEqual([]);
+  });
+
+  test("Extract Method: one expression", () => {
+    const src = "class A {\n  construct new() {}\n  f(x) { System.print(x * x + 1) }\n}\n";
+    const e = actionsAt(src, at(src, "x * x"), at(src, "+ 1", 3)).find(
+      (a) => a.title === "Extract Method",
+    )!;
+    expect(applied(e)).toBe(
+      "class A {\n  construct new() {}\n  f(x) { System.print(extracted(x)) }\n\n  extracted(x) {\n    return x * x + 1\n  }\n}\n",
+    );
+  });
+
+  test("Extract Method refuses what it cannot move", () => {
+    const refusal = (src: string, from: string, to: string, shift = 0) =>
+      actionsAt(src, at(src, from), at(src, to, shift)).find((a) => a.title.startsWith("Extract"))
+        ?.disabled;
+    const m = (body: string) => `class A {\n  construct new() {}\n  f(x) {\n${body}\n  }\n}\n`;
+    expect(refusal(m("    if (x) return 1\n    x = 2"), "if", "x = 2", 5)).toBe(
+      "It holds a return.",
+    );
+    expect(refusal(m("    var y = 1\n    x = 2\n    y = 3"), "x = 2", "x = 2", 5)).toBe(
+      "It assigns x, which is declared outside it.",
+    );
+    expect(
+      refusal(m("    var a = 1\n    var b = 2\n    System.print(a + b)"), "var a", "= 2", 3),
+    ).toBe("a and b are used after it.");
+    expect(refusal(m("    while (true) {\n      break\n    }"), "break", "break", 5)).toBe(
+      "Its break leaves a loop outside it.",
+    );
+    expect(refusal(m("    super.f(x)\n    super(x)"), "super(x)", "super(x)", 8)).toBe(
+      'It holds "super".',
+    );
+  });
+
+  test("Extract Function at the top level: the code's variables stay visible", async () => {
+    const src = 'var name = "Ada"\nvar greeting = "Hello, %(name)"\nSystem.print(greeting)\n';
+    const e = actionsAt(src, at(src, "var greeting"), at(src, '(name)"', 7)).find(
+      (a) => a.title === "Extract Function",
+    )!;
+    expect(applied(e)).toBe(
+      'var name = "Ada"\nvar extracted = Fn.new {\n  var greeting = "Hello, %(name)"\n  return greeting\n}\nvar greeting = extracted.call()\nSystem.print(greeting)\n',
+    );
+    expect(await checkWren(applied(e))).toEqual([]);
+  });
+});
+
+describe("symbols", () => {
+  test("every declaration, with its kind and place", () => {
+    const src =
+      "var Count = 0\nclass Book {\n  construct new() { _pages = 1 }\n  pages { _pages }\n  pages=(v) { _pages = v }\n  read(n) {}\n}\n";
+    const svc = service(src);
+    expect(svc.documentSymbols("s").map((s) => `${s.kind} ${s.container ?? ""}.${s.name}`)).toEqual(
+      [
+        "class .Book",
+        "constructor Book.new",
+        "property Book.pages",
+        "method Book.read",
+        "field Book._pages",
+        "variable .Count",
+      ],
+    );
+    expect(svc.workspaceSymbols().find((s) => s.name === "read")!.definition).toEqual({
+      kind: "source",
+      unit: "s",
+      line: 6,
+      col: 3,
+    });
+  });
+});

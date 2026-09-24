@@ -371,6 +371,7 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "code-editor-hover") return "codeEditorHover";
   if (type === "code-editor-data-tip-link") return "codeEditorDataTipLink";
   if (type === "code-editor-completion") return "codeEditorCompletion";
+  if (type === "code-editor-code-action") return "codeEditorCodeAction";
   if (type === "code-editor-submit") return "codeEditorSubmit";
   if (type === "code-editor-history") return "codeEditorHistory";
   if (type === "web-view-navigation") return "webViewNavigation";
@@ -749,6 +750,13 @@ export class WidgetNode {
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("code-editor-completion", handler, phase);
+  }
+
+  onCodeEditorCodeActionEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "code-editor-code-action" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("code-editor-code-action", handler, phase);
   }
 
   onWebViewNavigationEvent(
@@ -3201,6 +3209,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     let prevented = false;
     const handled = this.#keyHandler({
       key: input.key,
+      code: input.code,
       ctrl: input.ctrl,
       meta: input.meta,
       alt: input.alt,

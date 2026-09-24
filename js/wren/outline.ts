@@ -17,7 +17,11 @@ import type { CodeEditorFoldRange, TreeNode } from "../../sdk/gui/toolkit.ts";
 
 // ── Tokens ────────────────────────────────────────────────────────────────
 
-export type TokenKind = "ident" | "number" | "string" | "punct";
+/** `comment` and `newline` come only from `tokenize(source, { trivia: true })`
+ *  (the formatter's view: a line comment runs to its line's end, a block
+ *  comment — nested — to its close; one `newline` per line break outside
+ *  strings and comments). */
+export type TokenKind = "ident" | "number" | "string" | "punct" | "comment" | "newline";
 
 export interface Token {
   readonly kind: TokenKind;
@@ -72,8 +76,10 @@ const PUNCTS = [
 ];
 
 /** Tokenize Wren source. Comments and whitespace are dropped; everything else
- *  becomes a token with its 1-based line. Never throws. */
-export function tokenize(source: string): Token[] {
+ *  becomes a token with its 1-based line. `trivia` keeps comments and line
+ *  breaks as tokens too (spaces and tabs are still dropped). Never throws. */
+export function tokenize(source: string, opts: { trivia?: boolean } = {}): Token[] {
+  const trivia = opts.trivia === true;
   const out: Token[] = [];
   const n = source.length;
   let i = 0;
@@ -125,12 +131,20 @@ export function tokenize(source: string): Token[] {
   while (i < n) {
     const ch = source[i]!;
     if (ch === "\n" || ch === " " || ch === "\t" || ch === "\r") {
+      if (trivia && ch === "\n")
+        out.push({ kind: "newline", text: "\n", start: i, end: i + 1, line });
       advance(i + 1);
       continue;
     }
     if (ch === "/" && source[i + 1] === "/") {
       const eol = source.indexOf("\n", i);
-      advance(eol < 0 ? n : eol);
+      const end = eol < 0 ? n : eol;
+      if (trivia) {
+        // A `\r` before the break belongs to the line ending, not the text.
+        const textEnd = source[end - 1] === "\r" ? end - 1 : end;
+        out.push({ kind: "comment", text: source.slice(i, textEnd), start: i, end: textEnd, line });
+      }
+      advance(end);
       continue;
     }
     if (ch === "/" && source[i + 1] === "*") {
@@ -146,6 +160,7 @@ export function tokenize(source: string): Token[] {
           k += 2;
         } else k++;
       }
+      if (trivia) out.push({ kind: "comment", text: source.slice(i, k), start: i, end: k, line });
       advance(k);
       continue;
     }
@@ -169,9 +184,18 @@ export function tokenize(source: string): Token[] {
     }
     if (DIGIT.test(ch)) {
       let k = i + 1;
+      const hex = ch === "0" && (source[i + 1] === "x" || source[i + 1] === "X");
       while (k < n && /[0-9A-Za-z_.]/.test(source[k]!)) {
         // `1..2` is a range, not a malformed number.
         if (source[k] === "." && !DIGIT.test(source[k + 1] ?? "")) break;
+        // An exponent's sign is the number's: `314.159e-02`.
+        if (
+          !hex &&
+          (source[k] === "e" || source[k] === "E") &&
+          (source[k + 1] === "-" || source[k + 1] === "+") &&
+          DIGIT.test(source[k + 2] ?? "")
+        )
+          k++;
         k++;
       }
       out.push({ kind: "number", text: source.slice(i, k), start: i, end: k, line: startLine });

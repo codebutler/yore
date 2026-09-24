@@ -55,10 +55,27 @@ describe("window-effects platform seam", () => {
     expect(revealBody.slice(0, stamp)).not.toContain("shadow: true");
     const actions = readFileSync(new URL("../../../js/window-actions.ts", import.meta.url), "utf8");
     const showSingle = actions.slice(actions.indexOf("export function showSingleWindow"));
-    expect(showSingle.indexOf("playRevealEffect([win])")).toBeGreaterThan(-1);
-    expect(showSingle.indexOf("playRevealEffect([win])")).toBeLessThan(
+    expect(showSingle.indexOf("playRevealEffect([win]")).toBeGreaterThan(-1);
+    expect(showSingle.indexOf("playRevealEffect([win]")).toBeLessThan(
       showSingle.indexOf("bringToFront(win)"),
     );
+  });
+
+  test("the panel build holds controls before the arrival capture and always plays", () => {
+    const effects = readFileSync(new URL("./dom-window-effects.ts", import.meta.url), "utf8");
+    const reveal = effects.slice(effects.indexOf("async function reveal"));
+    const revealBody = reveal.slice(0, reveal.indexOf("async function morphResize"));
+    const hold = revealBody.indexOf("flicker.hold()");
+    expect(hold).toBeGreaterThan(revealBody.indexOf("await nextFrame()"));
+    expect(hold).toBeLessThan(revealBody.lastIndexOf("await nextFrame();\n  for (const member"));
+    expect(hold).toBeLessThan(revealBody.indexOf("captureWindow"));
+    // The flicker plays from a finally, so a failed capture still brings the controls back.
+    expect(revealBody).toMatch(/finally \{\s*void flickers\.get\(member\)\?\.play\(\);/);
+    // Hosts off still runs the stagger (after the frame's own CSS fade-in).
+    expect(revealBody).toContain("if (stagger) staggerPlain(members)");
+    const actions = readFileSync(new URL("../../../js/window-actions.ts", import.meta.url), "utf8");
+    expect(actions).toContain("cyberFx() && !prefersReducedMotion()");
+    expect(actions).toContain("{ staggerContents: true }");
   });
 
   test("window-manager policy starts wobble on drag and resize", () => {

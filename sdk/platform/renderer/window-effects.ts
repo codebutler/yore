@@ -6,6 +6,7 @@ import type {
   WindowEffectDirection,
   WindowEffectRect,
   WindowEffectsHost,
+  WindowRevealOptions,
   WindowWobbleGesture,
 } from "./window-effects-contract.ts";
 import { windowEffectsCompositor } from "../compositor.ts";
@@ -39,5 +40,6 @@ export type {
   WindowEffectDirection,
   WindowEffectRect,
   WindowEffectsHost,
+  WindowRevealOptions,
   WindowWobbleGesture,
 };

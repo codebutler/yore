@@ -936,7 +936,10 @@ async function doMountWindow(manifest: WindowManifest) {
   // a fade; the genie overlay is what the user sees.
   // A sheet's arrival is its genie; everything else arrives with the fade's
   // tilt in reverse (window-actions.playRevealEffect).
-  const onRevealed = manifest.sheet ? () => void sheetAppear?.() : () => playRevealEffect([frame]);
+  // A mount is always an arrival (its controls build in under Cyber FX).
+  const onRevealed = manifest.sheet
+    ? () => void sheetAppear?.()
+    : () => playRevealEffect([frame], { arrivals: [frame] });
   if (desktopFontsLoaded()) {
     appWindow.reveal(!!manifest.sheet);
     onRevealed();

@@ -51,6 +51,11 @@ export type WindowCloseEffect = "fade" | "burn" | "dust" | "wipe";
  */
 export type WindowRevealEffect = "fade" | "interlace";
 
+export interface WindowRevealOptions {
+  /** Hold the window's controls back and flicker them in after the frame. */
+  readonly staggerContents?: boolean;
+}
+
 export interface WindowEffectsHost {
   readonly hostsEnabled: () => boolean;
   readonly minimizeTarget: (window: WindowHandle) => WindowEffectRect | null;
@@ -90,10 +95,16 @@ export interface WindowEffectsHost {
    * omitted from the composite for the run. Resolves true once at least one
    * window played; false when hosts are off or nothing could be captured
    * (the caller has nothing to undo either way).
+   *
+   * `staggerContents` is the Cyber FX panel build: the controls inside are
+   * held back so the arrival draws an empty panel, then flicker on one by
+   * one in reading order. It also runs with hosts off (after the frame's
+   * plain fade-in), so a caller may ask for it whatever `hostsEnabled` says.
    */
   readonly reveal: (
     members: readonly WindowHandle[],
     style?: WindowRevealEffect,
+    options?: WindowRevealOptions,
   ) => Promise<boolean>;
   readonly morphResize: (window: WindowHandle, apply: () => void) => Promise<void>;
   /**

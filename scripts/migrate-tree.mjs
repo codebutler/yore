@@ -427,6 +427,7 @@ export function resolveSpecifier(tree, mapper, from, spec) {
 export function wrenRenames(root, tree, map, moves, check = false) {
   const mapper = createPathMapper(map);
   const modules = new Set();
+  const notes = [];
   const genIndexes = tree.files.filter((f) => /(^|\/)wren\/generated\/index\.ts$/.test(f));
   for (const f of genIndexes)
     for (const m of readFileSync(join(root, f), "utf8").matchAll(/from "\.\/(.+)\/index\.ts"/g))
@@ -443,9 +444,19 @@ export function wrenRenames(root, tree, map, moves, check = false) {
     if (!/\.tsx?$/.test(to)) continue;
     const a = wrenModulePath(from);
     const b = wrenModulePath(to);
-    if (a !== b && (modules.has(a) || (check && modules.has(b)))) renames.set(a, b);
+    if (a === b || !(modules.has(a) || (check && modules.has(b)))) continue;
+    // The generator never reads internal/: a module moving there stops being
+    // generated. Its classes need a re-export from the area's public file
+    // first; renaming `import "a"` to an internal path would name nothing.
+    if (b.split("/").includes("internal")) {
+      notes.push(
+        `Wren module "${a}" (${from}) moves under internal/ and will stop being generated: re-export its classes from the area's public file, then rewrite \`import "${a}"\` by hand`,
+      );
+      continue;
+    }
+    renames.set(a, b);
   }
-  return { renames, modules, genRoots: genIndexes.map((f) => posix.dirname(f)) };
+  return { renames, modules, notes, genRoots: genIndexes.map((f) => posix.dirname(f)) };
 }
 
 /** The committed generated files of renamed modules move with them, so code
@@ -538,6 +549,7 @@ export function planRewrites(root, tree, map, moves, opts = {}) {
   );
 
   const wren = opts.wren ?? wrenRenames(root, tree, map, moves, opts.check).renames;
+  if (opts.wrenNotes) notes.push(...opts.wrenNotes);
 
   const mentionTarget = (/** @type {string} */ p) => {
     const direct = moves.get(p);
@@ -754,6 +766,7 @@ export function migrate(opts) {
   if (!opts.check) for (const [a, b] of generatedMoves(tree, wr)) plan.moves.set(a, b);
   const rw = planRewrites(root, tree, map, plan.moves, {
     wren: wr.renames,
+    wrenNotes: wr.notes,
     docs: opts.docs,
     countDocs: opts.dryRun,
     check: opts.check,

@@ -200,6 +200,26 @@ describe("Wren modules follow their TypeScript path", () => {
   });
 });
 
+describe("a Wren module moving under internal/", () => {
+  test("is not renamed: it is noted for a re-export by hand", () => {
+    const t = fixture({
+      "js/file-picker.ts": "/**\n * Picks.\n * @wren-service\n */\nexport function pick() {}\n",
+      "js/wren/generated/index.ts": 'import { MODULE as m } from "./file-picker/index.ts";\n',
+      "js/wren/generated/file-picker/index.ts": 'import "../../../file-picker.ts";\n',
+      "docs/wren/pick.md": 'import "file-picker" for FilePicker\n',
+    });
+    const r = run(
+      t.root,
+      { "js/file-picker.ts": "sdk/system/dialog/internal/file-picker.ts" },
+      { dryRun: true },
+    );
+    expect(r.rewrites.wren.size).toBe(0);
+    expect(r.plan.moves.has("js/wren/generated/file-picker/index.ts")).toBe(false);
+    expect(r.rewrites.notes.some((n) => n.includes('Wren module "file-picker"'))).toBe(true);
+    expect(r.rewrites.edits.has("docs/wren/pick.md")).toBe(false);
+  });
+});
+
 describe("modes and safety", () => {
   const files = {
     "js/a.ts": "export const a = 1;\n",

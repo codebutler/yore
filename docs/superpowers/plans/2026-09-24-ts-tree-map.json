@@ -11,6 +11,9 @@
     {
       "id": "1",
       "title": "sdk/std",
+      "review": [
+        "Wren strings the codemod notes but does not rewrite (a frame label \"time sleep(_)\", a modules list's contains(\"time\")): fix them in a separate hand-fix commit."
+      ],
       "moves": {
         "sdk/gui/fuzzy.ts": "sdk/std/fuzzy.ts",
         "js/time.ts": "sdk/std/time.ts",
@@ -69,6 +72,11 @@
     {
       "id": "3a",
       "title": "sdk/system: files, dialog, documents, windows, apps, desktops, prefs, appearance, environment",
+      "review": [
+        "Write the public files the plan's \"re-exports\" rows need (the codemod authors none): sdk/system/environment.ts (boot-flags, mobile, ui-environment), sdk/system/appearance.ts; files.ts re-exporting entries/open-write/iso-mount/openFile/detectKind; dialog.ts re-exporting pickPath. Then point app imports at them and delete their public-imports ledger lines.",
+        "Wren modules that move under internal/ (file-picker, vfs/entries, vfs/open-write, vfs/user-fs) stop being generated: the generator must learn the plan's re-export rule (§ 0) before this area, or these classes vanish from Wren. The codemod notes them and leaves their imports alone.",
+        "Wren class renames are hand work: VFS → Files, App → Apps, Win → Windows (drop the @wren-service <Name> overrides; plan § 2.1 rule 3). The codemod renames modules, never classes."
+      ],
       "moves": {
         "js/vfs/index.ts": "sdk/system/files.ts",
         "js/vfs/": "sdk/system/files/internal/",
@@ -118,6 +126,10 @@
     {
       "id": "3b",
       "title": "sdk/system: identity … shell-server",
+      "review": [
+        "Write sdk/system/awareness.ts's re-exports of its internals, sdk/system/wallpaper.ts, sdk/system/scripting.ts (system-events, permissions, droplet-manifest).",
+        "Timer → Timers is a class rename by hand (plan § 2.1 rule 3)."
+      ],
       "moves": {
         "js/identity.ts": "sdk/system/identity.ts",
         "js/identity-storage.ts": "sdk/system/identity/internal/identity-storage.ts",
@@ -165,6 +177,9 @@
     {
       "id": "3c",
       "title": "sdk/system: the network services; shell/tray",
+      "review": [
+        "sdk/system/mail.ts re-exports mail/internal/net.ts (plan § 2.4). e2e.yml's guest filter: js/network/index.ts + presence.ts become sdk/system/yorenet.ts + sdk/system/presence/internal/protocol.ts (the codemod rewrites exact paths; check the result)."
+      ],
       "moves": {
         "js/network/index.ts": "sdk/system/yorenet.ts",
         "js/network/presence.ts": "sdk/system/presence/internal/protocol.ts",
@@ -204,6 +219,9 @@
     {
       "id": "4",
       "title": "sdk/net, sdk/lib; hoisted app code goes home",
+      "review": [
+        "Write sdk/lib/emscripten.ts (re-exports emscripten-slot, emscripten-types, engine-boot-gate)."
+      ],
       "moves": {
         "js/socket.ts": "sdk/net/socket.ts",
         "js/buzz/net.ts": "sdk/net/chat.ts",
@@ -299,7 +317,8 @@
       "title": "apps/ (js/ disappears)",
       "review": [
         "vite.config.mts appDirOf(): the regex `^js\\/apps\\/([^/]+)\\/(.+)$` becomes `^apps\\/…`; appEntries()'s table regex becomes `\\.\\.\\/apps\\/…`.",
-        "tsconfig*.json, package.json lint/format/test globs and scripts/check-programs-nodom.mjs's `^js/` regex: the `js` root is gone (plan § 4.4)."
+        "tsconfig*.json, package.json lint/format/test globs and scripts/check-programs-nodom.mjs's `^js/` regex: the `js` root is gone (plan § 4.4).",
+        "sw.js and vite.config.mts name the dead jsxImportSource \"/js/ui\" (the directory never existed): delete it or point it at a real path."
       ],
       "moves": {
         "js/apps/": "apps/"

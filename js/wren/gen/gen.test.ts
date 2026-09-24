@@ -185,6 +185,61 @@ export function hello(): string {
   });
 });
 
+describe("a public module re-exports its internals (tree-reorg plan § 0)", () => {
+  const internalFiles = {
+    "js/files/internal/entry.ts": `/** A file's name and size. */
+export class Entry {
+  /** Makes an entry. */
+  constructor(
+    /** The name. */
+    readonly name: string,
+  ) {}
+}
+`,
+    "js/files/internal/open.ts": `import { Entry } from "./entry.ts";
+/** Opens a file by name. */
+export function open(name: string): Entry {
+  return new Entry(name);
+}
+`,
+    "js/other.ts": service(`/** Says hi. */
+export function hi(): string {
+  return "hi";
+}`),
+  };
+
+  test("re-exported functions and classes are the public module's own", () => {
+    const root = fixture({
+      ...internalFiles,
+      "js/files.ts": service(`export { open } from "./files/internal/open.ts";
+export { Entry } from "./files/internal/entry.ts";
+export { hi } from "./other.ts";`),
+    });
+    const ir = readProgram(root, findTaggedModules(root));
+    const files = ir.modules.find((m) => m.module === "files")!;
+    expect(files.service?.functions.map((f) => f.name)).toEqual(["open"]);
+    expect(files.classes.map((c) => [c.name, c.module, c.file])).toEqual([
+      ["Entry", "files", "js/files/internal/entry.ts"],
+    ]);
+    // A re-export of another PUBLIC module stays that module's.
+    expect(
+      ir.modules.find((m) => m.module === "other")!.service?.functions.map((f) => f.name),
+    ).toEqual(["hi"]);
+    expect(ir.modules.map((m) => m.module)).not.toContain("files/internal/entry");
+  });
+
+  test("a class under internal/ reached without a re-export is an error", () => {
+    expect(
+      problems({
+        ...internalFiles,
+        "js/files.ts": service(`export { open } from "./files/internal/open.ts";`),
+      }),
+    ).toEqual([
+      "js/files/internal/entry.ts: Entry: a member's type reaches this class under internal/, and no public module re-exports it; export it from the area's public file.",
+    ]);
+  });
+});
+
 describe("--check", () => {
   /** A fixture tree the real script can run in: its formatter config and
    *  binaries, and a SIGNATURES stand-in (that document has its own gate). */

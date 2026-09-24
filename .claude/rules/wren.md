@@ -492,10 +492,14 @@ non-public in TypeScript itself:
   import from a service module is exposed to Wren too, or it is deleted and
   its callers fixed.
 - **Plumbing and boot code live under an `internal/` directory**, which the
-  generator never reads (the #1123 reorg adds a `check-public-imports` gate
-  so apps cannot import it either). A re-export (`export { x } from
-  "./y.ts"`) is not a member of the re-exporting service: a service is its
-  own file's declarations.
+  generator never reads as a module (`scripts/check-public-imports.mjs`
+  keeps apps out of it too). A re-export of another PUBLIC module
+  (`export { x } from "./y.ts"`) is not a member of the re-exporting
+  service, so nothing is generated twice. A re-export from `internal/` IS:
+  one public file assembles a class from several internal files
+  (`files.ts` re-exporting `files/internal/entries.ts`'s `Entry` makes it
+  `import "system/files" for Entry`). A class under `internal/` that a
+  member's type reaches without any public re-export fails generation.
 - **`@wren-hidden` is for approved exceptions only**: something truly
   inexpressible in Wren (a Blob stored in a record field, which bytes cannot
   ride inside), or an API Eric has ruled scripts must not have. Each one

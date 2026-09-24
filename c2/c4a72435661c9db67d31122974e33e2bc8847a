@@ -1,0 +1,104 @@
+js/desktop/index.ts
+  s_f2bb3afe5dbd8f::t_c326a410a1e3ac 81
+  s_f2bb3afe5dbd8f::t_e6f338730199fb 39
+js/icon-menu.ts
+  s_f2bb3afe5dbd8f::t_da3d7743c94843 18
+  s_f2bb3afe5dbd8f::t_3911e4dc950203 55
+  s_f2bb3afe5dbd8f::t_51d891a0cce02d 114
+  s_f2bb3afe5dbd8f::t_c326a410a1e3ac 27
+docs/wren/SIGNATURES.md
+  s_f2bb3afe5dbd8f::t_2b1a73a0a81990 244,249-251,264-265,276,283,326,340-346,391
+js/scripting/droplet-manifest.ts
+  s_f2bb3afe5dbd8f::t_5247a093128a5e 93-94
+  s_f2bb3afe5dbd8f::t_51d891a0cce02d 101
+  s_f2bb3afe5dbd8f::t_8106aab051e030 114,136-143,195
+js/vfs/internal/icons.ts
+  s_f2bb3afe5dbd8f::t_3911e4dc950203 23-26
+  s_f2bb3afe5dbd8f::t_45f1839d6b2cf7 1-22,27
+js/scripting/droplets.ts
+  s_f2bb3afe5dbd8f::t_8106aab051e030 505,557
+js/vfs/index.ts
+  s_f2bb3afe5dbd8f::t_45f1839d6b2cf7 56,306,490-498,557,563
+  s_f2bb3afe5dbd8f::t_2b1a73a0a81990 907-920,929-931,936-937,940,973,1592-1593,1720-1732
+js/vfs/internal/boot.ts
+  s_f2bb3afe5dbd8f::t_8106aab051e030 32,42
+js/icon-glyph.ts
+  s_f2bb3afe5dbd8f::t_044c8c7098c824 84-86
+  s_f2bb3afe5dbd8f::t_51d891a0cce02d 46,107-116
+js/apps/tips/store.ts
+  s_f2bb3afe5dbd8f::t_5749af1213162b 27-31
+js/taskbar/quick-launch.ts
+  s_f2bb3afe5dbd8f::t_51d891a0cce02d 161
+  s_f2bb3afe5dbd8f::t_5247a093128a5e 22
+js/wren/generated/vfs/entries/VfsEntry.ts
+  s_f2bb3afe5dbd8f::t_2b1a73a0a81990 6,23,47
+js/apps/help/wren-examples.test.ts
+  s_f2bb3afe5dbd8f::t_8fc695d8c0cf93 107,164,234,236,238
+js/doc-export-record.ts
+  s_f2bb3afe5dbd8f::t_c29c6d1fe84b72 33
+js/apps/spin/store.ts
+  s_f2bb3afe5dbd8f::t_bf78d33013e531 62
+  s_f2bb3afe5dbd8f::t_5749af1213162b 275-280
+  s_f2bb3afe5dbd8f::t_8106aab051e030 151,454
+  s_f2bb3afe5dbd8f::t_0278e90ffd9565 25
+js/wren/gen/emit-ts.ts
+  s_f2bb3afe5dbd8f::t_882956b8a1c252 293
+  s_f2bb3afe5dbd8f::t_8ac8d9f1043960 253-254
+  s_f2bb3afe5dbd8f::t_612a420dbaee2b 296
+  s_f2bb3afe5dbd8f::t_f88f01a8ba94f1 244-249,277-281
+js/wren/generated/scripting/apps/host.ts
+  s_f2bb3afe5dbd8f::t_f88f01a8ba94f1 47-50
+js/wren/bindings/marshal.ts
+  s_f2bb3afe5dbd8f::t_3b587034c0ab25 24-33,35-36,39
+js/scripting/droplet-manifest.test.ts
+  s_f2bb3afe5dbd8f::t_4e1d2db4ee9c65 227
+js/wren/generated/vfs/entries/VfsIcon.ts
+  s_f2bb3afe5dbd8f::t_2b1a73a0a81990 1-17
+js/wren/generated/vfs/entries/index.ts
+  s_f2bb3afe5dbd8f::t_2b1a73a0a81990 6-7,9,13
+js/wren/stdlib/json.wren
+  s_f2bb3afe5dbd8f::t_e7f277adc04684 19-23
+  s_f2bb3afe5dbd8f::t_8f692c67bde5f5 89-92
+js/vfs/backends/host-fs.ts
+  s_f2bb3afe5dbd8f::t_8106aab051e030 98
+  s_f2bb3afe5dbd8f::t_c29c6d1fe84b72 112
+js/packages/install.ts
+  s_f2bb3afe5dbd8f::t_8106aab051e030 373
+js/system-defaults.ts
+  s_f2bb3afe5dbd8f::t_5749af1213162b 518-523
+  s_f2bb3afe5dbd8f::t_8106aab051e030 185,206,222,351,420
+js/wren/generated/vfs/VFS.ts
+  s_f2bb3afe5dbd8f::t_2b1a73a0a81990 11,116,164-171,175,191,205,309,340,413-442,446,476-483
+js/wren/generated/vfs/host.ts
+  s_f2bb3afe5dbd8f::t_f88f01a8ba94f1 38-41,116-123
+  s_f2bb3afe5dbd8f::t_882956b8a1c252 51-53,55,64-66,68,70-71,75-76,100-102,104-107,111,137-139,141
+  s_f2bb3afe5dbd8f::t_612a420dbaee2b 54,67,72-74,103,108-110,140
+  s_f2bb3afe5dbd8f::t_8ac8d9f1043960 69,136
+  s_f2bb3afe5dbd8f::t_2b1a73a0a81990 152
+js/wren/generated/vfs/user-fs/StoredRecord.ts
+  s_f2bb3afe5dbd8f::t_2b1a73a0a81990 6,23,47
+js/wren/bindings/emit-wren.ts
+  s_f2bb3afe5dbd8f::t_e7f277adc04684 61-62
+  s_f2bb3afe5dbd8f::t_8f692c67bde5f5 498,567
+js/vfs/entries.ts
+  s_f2bb3afe5dbd8f::t_45f1839d6b2cf7 17-29,65
+  s_f2bb3afe5dbd8f::t_8106aab051e030 150,178,210,222
+js/folder-sync/store.ts
+  s_f2bb3afe5dbd8f::t_8106aab051e030 26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "c2c4a72435661c9db67d31122974e33e2bc8847a",
+  "prompts": {},
+  "sessions": {
+    "s_f2bb3afe5dbd8f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "47ef9a7f-e00c-4a16-9f5d-efdb63e2b4a3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

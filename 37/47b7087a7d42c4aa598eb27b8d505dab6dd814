@@ -1,0 +1,100 @@
+js/apps/wrench/samples/countdown.wrench
+  s_f2bb3afe5dbd8f::t_04290604d86c9c 45-47,50
+  s_f2bb3afe5dbd8f::t_5035b42068cf6d 1-44,48-49,51-55,57-74,76-77
+js/apps/wrench/samples/reaction-test.wrench
+  s_f2bb3afe5dbd8f::t_5035b42068cf6d 1-64,67-102,104-114,116-117
+  s_f2bb3afe5dbd8f::t_04290604d86c9c 65-66
+js/wrench-runtime/project-yaml.ts
+  s_f2bb3afe5dbd8f::t_5035b42068cf6d 1-187
+js/apps/wrench/collab-model.ts
+  s_f2bb3afe5dbd8f::t_5035b42068cf6d 28-34,53,55,235-237,239,312-313
+js/wrench-runtime/project-model.ts
+  s_f2bb3afe5dbd8f::t_5035b42068cf6d 6-29,43,60,327,346-348,351,355
+js/wrench-runtime/form-model.test.ts
+  s_f2bb3afe5dbd8f::t_5035b42068cf6d 44-46,50,94,96,108-116,124-144,146-162,166,179,211,219,222,224,229,671,673,675,770,772
+js/apps/wrench/samples/resizable-notes.wrench
+  s_f2bb3afe5dbd8f::t_5035b42068cf6d 1-216,220-271,273,275-279,281-301,303-319,321-322,324,326-328,330-333,335-336
+  s_f2bb3afe5dbd8f::t_04290604d86c9c 217-219,272,274,280,323
+js/apps/wrench/samples/print-demo.wrench
+  s_f2bb3afe5dbd8f::t_5035b42068cf6d 1-70,73-93,95-101,103-104
+  s_f2bb3afe5dbd8f::t_04290604d86c9c 71-72
+js/apps/wrench/samples/bill-splitter.wrench
+  s_f2bb3afe5dbd8f::t_5035b42068cf6d 1-481,487-519,521-542,544-618,620,622-625,627,629-895,897-935,937
+  s_f2bb3afe5dbd8f::t_04290604d86c9c 482-486,619,621,626,628
+js/apps/wrench/samples/hello.wrench
+  s_f2bb3afe5dbd8f::t_5035b42068cf6d 1-45,48-53,55-56
+  s_f2bb3afe5dbd8f::t_04290604d86c9c 46-47
+js/apps/wrench/samples/minesweeper.wrench
+  s_f2bb3afe5dbd8f::t_5035b42068cf6d 1-100,104-202,204-208,210-223,225-238,240-261,263-269,271-281,283-290,292-293
+  s_f2bb3afe5dbd8f::t_04290604d86c9c 101-103
+js/apps/wrench/store.test.ts
+  s_f2bb3afe5dbd8f::t_5035b42068cf6d 120
+js/wrench-runtime/menu-model.test.ts
+  s_f2bb3afe5dbd8f::t_5035b42068cf6d 28-30,221,224-226,235,237,239,245,251
+docs/superpowers/plans/2026-09-19-wrench-visual-basic-app.md
+  s_f2bb3afe5dbd8f::t_5035b42068cf6d 165-167
+js/apps/wrench/samples/stopwatch.wrench
+  s_f2bb3afe5dbd8f::t_5035b42068cf6d 1-55,58-63,65-79,81-82
+  s_f2bb3afe5dbd8f::t_04290604d86c9c 56-57
+js/apps/wrench/samples/analog-clock.wrench
+  s_f2bb3afe5dbd8f::t_5035b42068cf6d 1-41,45-62,64-83,86-89
+  s_f2bb3afe5dbd8f::t_04290604d86c9c 42-44
+js/wrench-runtime/form-model.ts
+  s_f2bb3afe5dbd8f::t_5035b42068cf6d 8-25,35,958-1021,1023-1025,1027-1028,1034-1037,1045-1047,1054-1056,1058,1207,1209-1211
+js/apps/wrench/samples/address-book.wrench
+  s_f2bb3afe5dbd8f::t_04290604d86c9c 68-69,215-216,248-249,261,266
+  s_f2bb3afe5dbd8f::t_5035b42068cf6d 1-67,70-73,75-97,99-214,217-231,233-247,250-260,263-265,267-293,295,297
+vite.config.mts
+  s_f2bb3afe5dbd8f::t_5035b42068cf6d 233-235
+js/wrench-runtime/project-yaml.test.ts
+  s_f2bb3afe5dbd8f::t_5035b42068cf6d 1-219
+js/apps/wrench/samples/tic-tac-toe.wrench
+  s_f2bb3afe5dbd8f::t_5035b42068cf6d 1-277,279-285,287,289-290
+js/wrench-runtime/project-model.test.ts
+  s_f2bb3afe5dbd8f::t_5035b42068cf6d 27-29,55,63-70,74-76,78-79,104,209
+js/apps/wrench/help.md
+  s_f2bb3afe5dbd8f::t_5035b42068cf6d 612-615
+js/wrench-runtime/print-model.ts
+  s_f2bb3afe5dbd8f::t_5035b42068cf6d 17,104-106
+docs/superpowers/plans/2026-09-24-ts-tree-reorg.md
+  s_f2bb3afe5dbd8f::t_5035b42068cf6d 1-692
+js/apps/wrench/collab-sync.test.ts
+  s_f2bb3afe5dbd8f::t_5035b42068cf6d 11-13,116-155,446-447,457-461,475
+js/apps/wrench/samples/drag-and-drop.wrench
+  s_f2bb3afe5dbd8f::t_5035b42068cf6d 1-145,147-149,151-183,186-196
+js/apps/wrench/samples.test.ts
+  s_f2bb3afe5dbd8f::t_5035b42068cf6d 9-13,62-67
+  s_f2bb3afe5dbd8f::t_0ece10df14accd 68-70
+blog/2026-09-24-wrench-files-sparse-and-yaml.md
+  s_f2bb3afe5dbd8f::t_5035b42068cf6d 1-146
+vendor/package.json
+  s_f2bb3afe5dbd8f::t_5d6eb2bb99a521 60
+vendor/yaml/LICENSE
+  s_f2bb3afe5dbd8f::t_56228bf96c3d00 1-17
+vendor/yaml/SOURCE.md
+  s_f2bb3afe5dbd8f::t_d20fc68cf5e9a3 1-21
+vendor/yaml/build.json
+  s_f2bb3afe5dbd8f::t_ebd40ad1757bca 1-4
+vendor/yaml/entry.mjs
+  s_f2bb3afe5dbd8f::t_c7e0ce301184f2 1-6
+vendor/yaml/yaml.d.mts
+  s_f2bb3afe5dbd8f::t_c0ba8655a841d9 1-15
+vendor/yaml/yaml.mjs
+  s_f2bb3afe5dbd8f::t_0e2012a45d809d 1-129
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "3747b7087a7d42c4aa598eb27b8d505dab6dd814",
+  "prompts": {},
+  "sessions": {
+    "s_f2bb3afe5dbd8f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "47ef9a7f-e00c-4a16-9f5d-efdb63e2b4a3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

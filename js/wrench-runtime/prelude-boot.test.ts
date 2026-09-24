@@ -13,10 +13,12 @@ import { CONTROL_TYPES } from "./controls/registry.ts";
 import { parseProject } from "./project-model.ts";
 import { preludeForms, preludeSource } from "./prelude.ts";
 
-// CI's xs runner is 2 vCPUs shared by `bun test --parallel=4`, so a boot
-// measures several times slower there (153 ms for a ~35 ms local boot). The
-// CI budget still catches a gross regression without flaking the gate.
-const BOOT_BUDGET_MS = process.env.CI ? 300 : 100;
+// Wall-clock is only asserted on a developer machine. CI's xs runner (2 vCPUs
+// under `bun test --parallel=4`) measured the stdlib boot at 153 ms and then
+// 430 ms for a ~35 ms local boot, so no fixed CI budget is honest; the logged
+// numbers still show a creep there, and the compile check below still runs.
+const BOOT_BUDGET_MS = 100;
+const ASSERT_BOOT_TIME = !process.env.CI;
 
 /** The biggest sample's prelude: every control type, its forms, its menus. */
 function library(): string {
@@ -59,6 +61,8 @@ test(`stdlib + prelude: worker boot within ${BOOT_BUDGET_MS} ms`, async () => {
   console.log(
     `[wrench-prelude] ${lineCount(source)} lines; boot median main ${main.toFixed(1)} ms, worker ${worker.toFixed(1)} ms`,
   );
-  expect(worker).toBeLessThan(BOOT_BUDGET_MS);
-  expect(main).toBeLessThan(BOOT_BUDGET_MS);
+  if (ASSERT_BOOT_TIME) {
+    expect(worker).toBeLessThan(BOOT_BUDGET_MS);
+    expect(main).toBeLessThan(BOOT_BUDGET_MS);
+  }
 });

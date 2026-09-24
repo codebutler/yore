@@ -14,7 +14,7 @@ export { signal, computed, effect, untrack } from "./reactive.ts";
 export type { Signal, ReadSignal } from "./reactive.ts";
 export { prefersDark } from "./color-scheme.ts";
 export { prefersReducedMotion } from "./motion-preference.ts";
-export { RichTextEditor } from "./widgets/rich-text-editor.ts";
+export { RichTextEditor, type RichTextContextMenuRequest } from "./widgets/rich-text-editor.ts";
 export {
   Console,
   type ConsoleEntry,

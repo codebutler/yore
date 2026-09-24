@@ -174,7 +174,7 @@ commands. Menu rows are not scanned — that is where the commands belong.
 
 **Global vs. per-tab.** An app whose window hosts different kinds of document
 (Wrench's Design and Code tabs) keeps its main toolbar for commands that apply
-whatever is in front (Wrench: Start, End▾, Panels▾, the debugger while a
+whatever is in front (Wrench: Start, End, Panels▾, the debugger while a
 program runs) and gives each tab its own toolbar above its content for the
 commands that only apply there. Commands that only matter in one state show
 only then (`bindVisible`) — Wrench's Break/Step buttons exist while a program
@@ -191,7 +191,7 @@ label, and an app never draws a caret itself. The items are read
 on every open, so checkmarks and enablement are current; the button stays held
 down while its menu is open; click, Enter, Space and Down open it. Group many
 related commands behind a few menu buttons instead of a row of icons (Wrench's
-Order▾/Align▾/Size▾/Spacing▾/Center▾, End▾ with Restart, the Code tab's
+Order▾/Align▾/Size▾/Spacing▾/Center▾, the Code tab's
 Bookmarks▾). A labeled menubar item is `MenuButton` (Flash, Retro).
 
 **Panels▾.** An app with a `DockLayout` offers one Panels▾ menu button whose

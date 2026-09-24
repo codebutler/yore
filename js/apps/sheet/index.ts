@@ -148,6 +148,12 @@ export function create() {
     return {
       onCmd: (cmd) => getEntry()?.driver?.applyStyle(cmd),
       onFmt: (fmt) => getEntry()?.driver?.applyFmt(fmt),
+      // Back to the grid afterwards, so Ctrl/⌘+Z undoes the edit just made.
+      onStructure: (axis, kind) => {
+        const driver = getEntry()?.driver;
+        driver?.editStructure(axis, kind);
+        driver?.focus();
+      },
       onClipart: () => getEntry()?.driver?.insertClipart(),
       onFancyText: () => getEntry()?.driver?.insertFancyText(),
       onShareStatusClick: () => getEntry()?.shareInfo?.toggle(),

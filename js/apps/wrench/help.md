@@ -269,8 +269,8 @@ Hover a toolbar button for its name and key; a button with a small arrow in
 its corner opens a menu.
 
 - **The main toolbar** has only what applies to the whole project:
-  **Start** (F5; **Continue** in break mode), **End▾** (End, and Restart,
-  Shift+F5) and **Panels▾**. While a program runs, the debugger's **Break**,
+  **Start** (F5; **Continue** in break mode), **End** and **Panels▾**
+  (Restart, Shift+F5, is in the titlebar menu). While a program runs, the debugger's **Break**,
   **Step Into** (F8), **Step Over** (Shift+F8) and **Step Out**
   (Ctrl+Shift+F8) appear beside them, and **Apply Code Changes** while code
   edits have not reached the running program yet.

@@ -1,0 +1,69 @@
+js/wren/language/types.ts
+  s_4ab5e9b738c9bf::t_2af2ec0788bb76 168-176,278-280,371-396,409-443,449-464
+  s_4ab5e9b738c9bf::t_a6e50d0261f7e7 444-448
+sdk/gui/toolkit.ts
+  s_4ab5e9b738c9bf::t_51b8b449e30ea2 364,366
+js/wren/format.test.ts
+  s_4ab5e9b738c9bf::t_54e68deae9d7ec 170
+js/wrench-runtime/code-model.ts
+  s_4ab5e9b738c9bf::t_7619e8b3c07a2d 15-19,168-170,174,182
+  s_4ab5e9b738c9bf::t_54e68deae9d7ec 172
+js/wren/format.ts
+  s_4ab5e9b738c9bf::t_54e68deae9d7ec 429-430,439-446
+js/wren/language/symbols.ts
+  s_4ab5e9b738c9bf::t_a6e50d0261f7e7 188
+sdk/platform/code-editor-vendor.ts
+  s_4ab5e9b738c9bf::t_06afa051b03391 101,303,1628-1629,1631
+  s_4ab5e9b738c9bf::t_720fc05ef9f5e1 221-222,290-302,304-307,581-602,922-923,952-953,995-1025,1376,1622-1627,1630,1632-1633
+js/wren/members.ts
+  s_4ab5e9b738c9bf::t_7619e8b3c07a2d 1-88,92-116
+  s_4ab5e9b738c9bf::t_54e68deae9d7ec 89-91
+js/wren/language/diagnostics.ts
+  s_4ab5e9b738c9bf::t_3ecbac15e12d81 487-495,499-599
+  s_4ab5e9b738c9bf::t_5f9b6b9475b85a 26,59-60,154,168,195,200-207,247,289,308,310,324-326,339-346,351,358-368
+  s_4ab5e9b738c9bf::t_311f1ae14b5ed9 600
+sdk/platform/renderer/types.ts
+  s_4ab5e9b738c9bf::t_3cc974a052d4fa 188
+  s_4ab5e9b738c9bf::t_e257d48c9cf5f6 1436,1923-1929
+  s_4ab5e9b738c9bf::t_9bbeec14638200 20,190
+  s_4ab5e9b738c9bf::t_8a113e60708f00 1930
+sdk/platform/renderer/dom-renderer.ts
+  s_4ab5e9b738c9bf::t_9bbeec14638200 3298-3300
+js/wren/language/actions.test.ts
+  s_4ab5e9b738c9bf::t_4794ee8482e939 1-50,55-85,88-136,138-153,156-209,213-222,226-228,232-234,238-241,243-253,256,267-274
+  s_4ab5e9b738c9bf::t_54e68deae9d7ec 51-54,86-87,137,154-155,210-212,223-225,229-231,235-237,242,254-255,257-266
+sdk/platform/code-editor.ts
+  s_4ab5e9b738c9bf::t_9bbeec14638200 7,11,30,41-51,114,129-130,285-286
+js/wren/language/actions.ts
+  s_4ab5e9b738c9bf::t_57c2adef155ab5 1-130,137-141,148-149,156-160,167-322,332-394,402-443,446-449,457-463,468-475,478-522,530-541,547-565,568-605,610-653
+  s_4ab5e9b738c9bf::t_54e68deae9d7ec 131-136,142-147,150-155,161-166,323-331,395-401,444-445,450-456,476-477,542-546,566-567,606-609
+  s_4ab5e9b738c9bf::t_386279e5961344 464-467,523-529
+sdk/gui/widgets/code-editor.ts
+  s_4ab5e9b738c9bf::t_06afa051b03391 16,18,43,188-199,254-262,427-431
+  s_4ab5e9b738c9bf::t_b1de8f58ee972a 432
+sdk/gui/widget-kernel.ts
+  s_4ab5e9b738c9bf::t_9bbeec14638200 374,739-743
+  s_4ab5e9b738c9bf::t_6c2dd4eb87e21e 744-745
+sdk/platform/renderer/code-editor-contract.ts
+  s_4ab5e9b738c9bf::t_e257d48c9cf5f6 28-34,237-241,248-249,306
+js/wren/language/service.ts
+  s_4ab5e9b738c9bf::t_4607b23ce20314 380-392,1636
+  s_4ab5e9b738c9bf::t_c5bf907e81236d 48,50,62,132-142
+  s_4ab5e9b738c9bf::t_b59647206e2b6e 71,1666-1734,1736-1753
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "df0444f289e19b6d2c3621096343034113b94053",
+  "prompts": {},
+  "sessions": {
+    "s_4ab5e9b738c9bf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0284ce49-1e8f-4abd-87c5-fe1ec61dd193",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

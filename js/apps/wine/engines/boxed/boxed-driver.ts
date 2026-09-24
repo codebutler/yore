@@ -38,6 +38,7 @@ import {
 import { createSab, createServicer } from "../../../../kernel/wasi/futex.ts";
 import { vfsSyncBacking } from "../../../../sync-fs/vfs-backing.ts";
 import type * as VnetModule from "../../../../vnet/index.ts";
+import type * as SocketModule from "../../../../socket.ts";
 import { readLocalStorage } from "../../../../../sdk/platform/storage.ts";
 import { createWorkerCanvas, postCanvasToWorker } from "../../../../../sdk/platform/canvas.ts";
 
@@ -103,23 +104,25 @@ export interface BoxedBootOpts {
 }
 
 function makeHostBackend(): NetBackend {
-  let seam: Promise<typeof VnetModule> | null = null;
-  async function vnetReady() {
-    seam ??= import("../../../../vnet/index.ts");
-    const vnet = await seam;
+  let vnetSeam: Promise<typeof VnetModule> | null = null;
+  let socketSeam: Promise<typeof SocketModule> | null = null;
+  async function socketsReady() {
+    vnetSeam ??= import("../../../../vnet/index.ts");
+    socketSeam ??= import("../../../../socket.ts");
+    const [vnet, sockets] = await Promise.all([vnetSeam, socketSeam]);
     // Ensure the LAN stack is up so hostConnect can hairpin to shell-server
     // (10.0.2.1 / localhost). WAN uplink is optional for LAN destinations.
     if (!vnet.isEnabled()) {
       await vnet.enable({ persist: false });
     }
-    return vnet;
+    return sockets;
   }
   return {
     async connect(host, port) {
-      return (await vnetReady()).hostConnect(host, port);
+      return (await socketsReady()).hostConnect(host, port);
     },
     async udpConnect(host, port) {
-      return (await vnetReady()).hostUdpConnect(host, port);
+      return (await socketsReady()).hostUdpConnect(host, port);
     },
   };
 }

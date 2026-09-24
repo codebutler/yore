@@ -54,12 +54,13 @@ const prep = await page.evaluate(async () => {
   const { setServingEnabled, getStatus } = await import("/js/shell-server/index.ts");
   const { saveWanPrefs } = await import("/js/vnet/wan/config.ts");
   const vnet = await import("/js/vnet/index.ts");
+  const sockets = await import("/js/socket.ts");
   saveWanPrefs({ enabled: true, provider: "wisp-cloudflare" });
   setServingEnabled(true);
   if (!vnet.isEnabled()) await vnet.enable();
   await new Promise((r) => setTimeout(r, 200));
   // Direct seam (same as Wine):
-  const sock = await vnet.hostConnect("10.0.2.1", 23);
+  const sock = await sockets.hostConnect("10.0.2.1", 23);
   let got = [];
   await new Promise((resolve, reject) => {
     const t = setTimeout(() => reject(new Error("no greeting")), 3000);

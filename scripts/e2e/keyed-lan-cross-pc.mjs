@@ -43,7 +43,8 @@ async function boot(label, iid) {
       await new Promise((resolve) => setTimeout(resolve, 250));
       const reach = await import("/js/vnet/reach-policy.ts");
       reach.setReachPolicy(mac, null);
-      window.__meshPc = { vnet, addr, guest, reach, pubkey: me.pubkey, mac };
+      const sockets = await import("/js/socket.ts");
+      window.__meshPc = { vnet, sockets, addr, guest, reach, pubkey: me.pubkey, mac };
       return {
         pubkey: me.pubkey,
         node: addr.toIpv6(addr.IDENTITY_YORE, me.pubkey),
@@ -151,8 +152,8 @@ const gatewayPing = await a.page.evaluate(
 check("host ICMPv6 reaches peer keyed gateway", !!gatewayPing, JSON.stringify(gatewayPing));
 
 await b.page.evaluate(() => {
-  const { vnet } = window.__meshPc;
-  vnet.registerService({
+  const { sockets } = window.__meshPc;
+  sockets.registerService({
     port: 18081,
     label: "mesh echo",
     onConnection(conn) {
@@ -167,7 +168,7 @@ await b.page.evaluate(() => {
       })();
     },
   });
-  vnet.registerUdpService({
+  sockets.registerUdpService({
     port: 18082,
     label: "mesh UDP echo",
     onDatagram(datagram) {
@@ -179,7 +180,7 @@ await b.page.waitForTimeout(100);
 
 dropNextATcpSyn = true;
 const nodeTcp = await a.page.evaluate(async (host) => {
-  const socket = await window.__meshPc.vnet.hostConnect(host, 18081);
+  const socket = await window.__meshPc.sockets.hostConnect(host, 18081);
   const reply = new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("timeout")), 5000);
     socket.onData = (bytes) => {
@@ -194,7 +195,7 @@ check("host TCP reaches peer lwIP listener", nodeTcp === "node-tcp", JSON.string
 check("lwIP retransmits after a dropped overlay TCP SYN", droppedATcpSyns === 1);
 
 const gatewayTcp = await a.page.evaluate(async (host) => {
-  const socket = await window.__meshPc.vnet.hostConnect(host, 18081);
+  const socket = await window.__meshPc.sockets.hostConnect(host, 18081);
   const reply = new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("timeout")), 3000);
     socket.onData = (bytes) => {
@@ -210,7 +211,7 @@ const gatewayTcp = await a.page.evaluate(async (host) => {
 check("host TCP reaches peer keyed gateway", gatewayTcp === "gateway-tcp", gatewayTcp);
 
 const nodeUdp = await a.page.evaluate(async (host) => {
-  const socket = await window.__meshPc.vnet.hostUdpConnect(host, 18082);
+  const socket = await window.__meshPc.sockets.hostUdpConnect(host, 18082);
   const reply = new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("timeout")), 3000);
     socket.onData = (bytes) => {
@@ -226,7 +227,7 @@ const nodeUdp = await a.page.evaluate(async (host) => {
 check("host UDP reaches peer lwIP listener", nodeUdp === "node-udp", JSON.stringify(nodeUdp));
 
 const gatewayUdp = await a.page.evaluate(async (host) => {
-  const socket = await window.__meshPc.vnet.hostUdpConnect(host, 18082);
+  const socket = await window.__meshPc.sockets.hostUdpConnect(host, 18082);
   const reply = new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("timeout")), 3000);
     socket.onData = (bytes) => {

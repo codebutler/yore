@@ -642,6 +642,10 @@ describe("flow containers", () => {
     s.renderer.rects.set(layer.childNodes[1].id, { left: 71, top: 25, width: 44, height: 30 });
     expect(s.surface.placed().find((i) => i.id === "row")).toMatchObject({ width: 100 });
     expect(s.surface.placed().find((i) => i.id === "a")).toMatchObject({ width: 36 });
+    // The selection outline follows the measured (Hug) box, not the stored one.
+    s.selection.set(["row"]);
+    const outline = s.surface.childNodes[2].childNodes[0]!;
+    expect(outline.state.layout.width).toEqual({ unit: "px", value: 104 });
     s.mounted.dispose();
   });
 

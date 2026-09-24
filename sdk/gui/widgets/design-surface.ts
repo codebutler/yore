@@ -496,7 +496,9 @@ export class DesignSurface extends Box {
   }
   /** The item's (previewed) rectangle in surface coordinates. */
   #absolute(item: DesignItem): DesignRect {
-    if ((this.#parents.get(item.id) ?? null) === null) return this.#preview(item);
+    // A Hug item on the surface itself sits where it was measured.
+    if ((this.#parents.get(item.id) ?? null) === null)
+      return this.#preview(this.#viewed(item.id) ?? item);
     return absoluteRect(this.#view(), item.id, (i) => this.#preview(i), this.#parents) ?? item;
   }
   /** A container's frame: its own box, from its top-left; the surface's. */

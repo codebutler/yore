@@ -40,15 +40,16 @@ import {
   type ProjectNames,
   controlById,
   exclusivePeers,
-  flowOfControl,
   isFlowed,
-  parentOf,
 } from "../../wrench-runtime/form-model.ts";
 import {
   ANCHOR_OPTIONS,
   DEFAULT_ANCHOR,
-  flowedSizeKeys,
-  sizingOf,
+  SIZING_OPTIONS,
+  axisMode,
+  modesOf,
+  parseAnchor,
+  anchorValue,
 } from "../../wrench-runtime/layout.ts";
 import { findClass, outline } from "../../wrench-runtime/code-model.ts";
 
@@ -79,37 +80,36 @@ function selectedControls(doc: FormDoc, ids: readonly string[]): ControlSpec[] {
 }
 
 // ── Placement rows (F8) ─────────────────────────────────────────────────
-// A control in a Row or Column is laid out by it: Left/Top are read-only,
-// Width/Height only count along what its Sizing keeps fixed, and it gets
-// Sizing and Weight. Every other visual control gets Anchor.
+// A control in a Row or Column is laid out by it: Left/Top are read-only.
+// Width and Height are each a number with its sizing mode beside it (the
+// grid's size row: Fixed / Hug / Fill). Every other control gets Anchor —
+// the one edge per axis a Fixed or Hug control follows; Fill follows both.
 
-const SIZING_SPEC: PropSpec = {
-  key: "sizing",
-  label: "Sizing",
-  kind: "enum",
-  description:
-    "How the Row or Column sizes this control: Fixed keeps its Width (in a Row) or Height (in a Column); Fill takes the free space and stretches across; Grow takes a Weight share of the free space.",
-  options: [
-    { value: "fixed", label: "Fixed" },
-    { value: "fill", label: "Fill" },
-    { value: "grow", label: "Grow" },
-  ],
-};
-const WEIGHT_SPEC: PropSpec = {
-  key: "weight",
-  label: "Weight",
-  kind: "number",
-  min: 1,
-  description:
-    "With Sizing = Grow: this control's share of the free space (2 takes twice what 1 takes).",
-};
 const ANCHOR_SPEC: PropSpec = {
   key: "anchor",
   label: "Anchor",
   kind: "enum",
   description:
-    "The edges of its container (the form, a GroupBox, a PictureBox) this control keeps its distance to when the container is resized. Anchored to both left and right, it stretches.",
+    "The edge of its container (the form, a GroupBox, a PictureBox) this control keeps its distance to on each axis when the container is resized. To stretch with the container, set Width or Height to Fill instead.",
   options: ANCHOR_OPTIONS,
+};
+
+/** The sizing modes' own rows are shown inside the Width and Height rows. */
+const SIZING_KEYS = new Set(["widthSizing", "heightSizing"]);
+
+/** Icons for the alignment pickers (the grid's segmented rows). */
+const ALIGN_ICONS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  alignment: {
+    left: "text-align-left",
+    center: "text-align-center",
+    right: "text-align-right",
+    justify: "text-align-justify",
+  },
+  verticalAlignment: {
+    top: "text-align-top",
+    middle: "text-align-middle",
+    bottom: "text-align-bottom",
+  },
 };
 
 function readOnly(spec: PropSpec, why: string): PropSpec {
@@ -144,24 +144,10 @@ function placementSpecs(
 ): readonly PropSpec[] {
   const flowed = controls.filter((c) => isFlowed(doc, c.id));
   if (flowed.length === controls.length) {
-    const keeps = controls.map((c) =>
-      flowedSizeKeys(c.props, flowOfControl(controlById(doc, parentOf(doc, c.id)!))!),
-    );
     const byRow = "The Row or Column it is in places it.";
-    const bySizing = "Its Sizing (and the Row's or Column's Align) decide it.";
-    return [
-      ...specs.map((spec) =>
-        spec.key === "left" || spec.key === "top"
-          ? readOnly(spec, byRow)
-          : spec.key === "width" && !keeps.every((k) => k.width)
-            ? readOnly(spec, bySizing)
-            : spec.key === "height" && !keeps.every((k) => k.height)
-              ? readOnly(spec, bySizing)
-              : spec,
-      ),
-      SIZING_SPEC,
-      WEIGHT_SPEC,
-    ];
+    return specs.map((spec) =>
+      spec.key === "left" || spec.key === "top" ? readOnly(spec, byRow) : spec,
+    );
   }
   return flowed.length ? specs : [...specs, ANCHOR_SPEC];
 }
@@ -224,22 +210,40 @@ export function sectionsSignature(doc: FormDoc, ids: readonly string[]): string 
   const types = [...new Set(controls.map((c) => c.type))].sort();
   // Where each sits decides the placement rows (and which are read-only).
   const placement = controls
-    .map((c) => {
-      if (!isFlowed(doc, c.id)) return "p";
-      const keeps = flowedSizeKeys(c.props, flowOfControl(controlById(doc, parentOf(doc, c.id)!))!);
-      return `f${keeps.width ? "w" : ""}${keeps.height ? "h" : ""}`;
-    })
+    .map((c) => (isFlowed(doc, c.id) ? "f" : "p"))
     .sort()
     .join("");
   return `${types.join("+")}|${controls.length > 1 ? "multi" : "one"}|${placement}|${choices}`;
 }
 
-function gridSpec(spec: PropSpec): GridSpec {
+function gridSpec(spec: PropSpec, keys: ReadonlySet<string>): GridSpec {
   const base = {
     key: spec.key,
     label: spec.label,
     description: spec.description,
   };
+  // Width / Height: the number and its sizing mode, one row (Figma's W/H).
+  if ((spec.key === "width" || spec.key === "height") && spec.kind === "number") {
+    const modeKey = spec.key === "width" ? "widthSizing" : "heightSizing";
+    if (keys.has(modeKey))
+      return {
+        ...base,
+        kind: "size",
+        modeKey,
+        modes: SIZING_OPTIONS,
+        fixedMode: "fixed",
+        min: spec.min,
+        max: spec.max,
+        description: `${spec.description} Beside it: Fixed keeps this number; Hug sizes the control to its content (a Row, Column or GroupBox to the controls in it); Fill takes its container's space.`,
+      };
+  }
+  const icons = ALIGN_ICONS[spec.key];
+  if (icons && spec.kind === "enum" && spec.options.every((o) => icons[o.value]))
+    return {
+      ...base,
+      kind: "segmented",
+      options: spec.options.map((o) => ({ ...o, icon: icons[o.value]! })),
+    };
   switch (spec.kind) {
     case "number":
       return { ...base, kind: "number", min: spec.min, max: spec.max, step: spec.step };
@@ -263,12 +267,19 @@ function byLabel(a: PropSpec, b: PropSpec): number {
 
 /** One flush alphabetical list (VB6's default view), `(Name)` pinned first. */
 export function sectionsFor(specs: readonly PropSpec[]): PropertySection[] {
-  const props = specs.filter((s) => eventOfKey(s.key) === null);
+  const keys = new Set(specs.map((s) => s.key));
+  const grid = (spec: PropSpec) => gridSpec(spec, keys);
+  const props = specs.filter(
+    (s) =>
+      eventOfKey(s.key) === null &&
+      // Shown inside Width / Height.
+      !(SIZING_KEYS.has(s.key) && keys.has(s.key === "widthSizing" ? "width" : "height")),
+  );
   const events = specs.filter((s) => eventOfKey(s.key) !== null);
   return [
-    { id: "all", specs: [...props].sort(byLabel).map(gridSpec) },
+    { id: "all", specs: [...props].sort(byLabel).map(grid) },
     // Below the properties, in the registry's order (the default event first).
-    ...(events.length ? [{ id: "events", label: "Events", specs: events.map(gridSpec) }] : []),
+    ...(events.length ? [{ id: "events", label: "Events", specs: events.map(grid) }] : []),
   ];
 }
 
@@ -307,12 +318,14 @@ export function readProp(doc: FormDoc, control: ControlSpec | null, key: string)
       return control.height;
     case "tabIndex":
       return control.tabIndex;
-    case "sizing":
-      return sizingOf(control.props);
-    case "weight":
-      return Number(control.props.weight ?? 1);
+    case "widthSizing":
+      return axisMode(control.props, "width");
+    case "heightSizing":
+      return axisMode(control.props, "height");
     case "anchor":
-      return typeof control.props.anchor === "string" ? control.props.anchor : DEFAULT_ANCHOR;
+      return typeof control.props.anchor === "string"
+        ? anchorValue(parseAnchor(control.props.anchor))
+        : DEFAULT_ANCHOR;
     case "group":
       return typeof control.props.group === "string" ? control.props.group : "";
     default:
@@ -320,13 +333,31 @@ export function readProp(doc: FormDoc, control: ControlSpec | null, key: string)
   }
 }
 
+/** Where the designer laid a control out, when its layout decides its size
+ *  (Hug, Fill): the Width/Height rows show that, not the stored number. */
+export type LaidOut = (id: string) => { readonly width: number; readonly height: number } | null;
+
+/** The control with its Hug/Fill axes at their laid-out size. */
+function asLaidOut(control: ControlSpec, laidOut: LaidOut | undefined): ControlSpec {
+  const modes = modesOf(control.props);
+  if (!laidOut || (modes.width === "fixed" && modes.height === "fixed")) return control;
+  const size = laidOut(control.id);
+  if (!size) return control;
+  return {
+    ...control,
+    ...(modes.width !== "fixed" ? { width: Math.round(size.width) } : {}),
+    ...(modes.height !== "fixed" ? { height: Math.round(size.height) } : {}),
+  };
+}
+
 /** Values for every spec in the selection, plus the keys where the selected
  *  controls disagree (rendered blank; an edit still applies to all). */
 export function valuesFor(
   doc: FormDoc,
   ids: readonly string[],
+  laidOut?: LaidOut,
 ): { values: GridValues; mixed: ReadonlySet<string> } {
-  const controls = selectedControls(doc, ids);
+  const controls = selectedControls(doc, ids).map((c) => asLaidOut(c, laidOut));
   const specs = specsFor(doc, ids);
   const values: Record<string, GridValue> = {};
   const mixed = new Set<string>();
@@ -441,6 +472,7 @@ export function applyPropertyEdit(
   phase: "preview" | "commit" = "commit",
   reserved?: ReadonlySet<string>,
   elsewhere?: ProjectNames,
+  laidOut?: LaidOut,
 ): FormDoc {
   const specs = specsFor(doc, ids);
   const spec = specs.find((p) => p.key === key);
@@ -483,6 +515,17 @@ export function applyPropertyEdit(
       case "height":
         out = resizeControl(out, control.id, { ...control, height: Number(next) });
         break;
+      case "widthSizing":
+      case "heightSizing": {
+        // Back to Fixed keeps the size the layout gave it (Figma).
+        const axis = key === "widthSizing" ? "width" : "height";
+        if (next === "fixed" && axisMode(control.props, axis) !== "fixed") {
+          const size = asLaidOut(control, laidOut)[axis];
+          out = resizeControl(out, control.id, { ...controlById(out, control.id)!, [axis]: size });
+        }
+        out = setProp(out, control.id, key, next);
+        break;
+      }
       case "tabIndex":
         // VB6 renumbers the rest around the new place.
         out = setTabIndex(out, control.id, Number(next));

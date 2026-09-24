@@ -24,13 +24,16 @@ import {
   type DesignHandle,
 } from "../design-surface-geom.ts";
 import { perfPhase } from "../../platform/perf-debug.ts";
+import { Sizing, type AxisSizing, type SizingMode } from "../sizing.ts";
 import { Box } from "./box.ts";
 import { Canvas } from "./canvas.ts";
+import { Label } from "./label.ts";
 import { SelectionMarquee } from "./selection-marquee.ts";
 import {
   Widget,
   accentColor,
   foregroundColor,
+  windowColor,
   type PointerSample,
   type RightClickSample,
 } from "./widget.ts";
@@ -43,7 +46,16 @@ export type {
   DesignTool,
   DesignChange,
   DesignHandle,
+  DesignSizing,
 } from "../design-surface-geom.ts";
+/** A double-click on a selected item's resize handle — Figma's "size to
+ *  content" gesture — for the axes that handle sizes. */
+export interface DesignHandleDoubleClick {
+  readonly id: string;
+  readonly handle: DesignHandle;
+  readonly width: boolean;
+  readonly height: boolean;
+}
 export interface DesignContextMenu extends RightClickSample {
   readonly itemId: string | null;
 }
@@ -85,6 +97,20 @@ const handles: readonly [DesignHandle, number, number][] = [
   ["w", 0, 0.5],
 ];
 
+/** The axes a handle sizes. */
+export function handleAxes(handle: DesignHandle): { width: boolean; height: boolean } {
+  return {
+    width: handle !== "n" && handle !== "s",
+    height: handle !== "e" && handle !== "w",
+  };
+}
+
+const MODE_LABEL: Readonly<Record<SizingMode, string>> = {
+  fixed: "Fixed",
+  hug: "Hug",
+  fill: "Fill",
+};
+
 function handleCursor(
   handle: DesignHandle,
 ): "ns-resize" | "ew-resize" | "nesw-resize" | "nwse-resize" {
@@ -125,6 +151,7 @@ export class DesignSurface extends Box {
   #dismiss: (() => void)[] = [];
   #gestures: ((phase: "begin" | "end") => void)[] = [];
   #contexts: ((sample: DesignContextMenu) => void)[] = [];
+  #handleDoubleClicks: ((sample: DesignHandleDoubleClick) => void)[] = [];
 
   constructor() {
     super();
@@ -139,7 +166,19 @@ export class DesignSurface extends Box {
     this.#capture.onPointer((event) => this.#pointer(event));
     this.#capture.onDoubleClick((event) => {
       const rect = this.measure();
-      const id = this.#hit(event.x - rect.left, event.y - rect.top)?.id ?? null;
+      const x = event.x - rect.left,
+        y = event.y - rect.top;
+      const single = this.#singleSelected();
+      const handle =
+        single && !single.locked && single.resizable !== false
+          ? hitHandle(this.#absolute(single), x, y, 5)
+          : null;
+      if (single && handle) {
+        const sample = { id: single.id, handle, ...handleAxes(handle) };
+        for (const fn of this.#handleDoubleClicks) fn(sample);
+        return;
+      }
+      const id = this.#hit(x, y)?.id ?? null;
       for (const fn of this.#activate) fn(id);
     });
     this.#capture.onRightClick((sample) => {
@@ -179,6 +218,17 @@ export class DesignSurface extends Box {
         });
       }),
     );
+  }
+  /** A selected item's resize handle was double-clicked (size to content). */
+  onHandleDoubleClick(fn: (sample: DesignHandleDoubleClick) => void): this {
+    this.#handleDoubleClicks.push(fn);
+    return this;
+  }
+  #singleSelected(): DesignItem | undefined {
+    const ids = this.#selection.get();
+    if (ids.length !== 1) return undefined;
+    const item = this.#items.find((i) => i.id === ids[0]);
+    return item && this.#shown(item) ? item : undefined;
   }
   grid(step: number): this {
     this.#grid = Number.isFinite(step) ? Math.max(0, step) : 1;
@@ -259,8 +309,13 @@ export class DesignSurface extends Box {
               if (!item.flow || !item.container) continue;
               let layer = this.#flowLayers.get(wrapper);
               if (!layer) {
-                layer = new Box().absolute().inset(0).boxBorder();
+                // In flow, filling the container — or, when the container
+                // Hugs, sizing it (the kernel turns Fill into Hug there).
+                // The container's own content is drawn behind it.
+                layer = new Box().relative().boxBorder().widthSizing("fill").heightSizing("fill");
                 this.#flowLayers.set(wrapper, layer);
+                wrapper.flexCol();
+                this.#contents.get(wrapper)?.absolute().inset(0);
               }
               const flow = item.flow;
               (flow.direction === "row" ? layer.flexRow() : layer.flexCol())
@@ -406,12 +461,19 @@ export class DesignSurface extends Box {
    *  frame. A surface with no flow container is its items, unmeasured. */
   #view(): readonly DesignItem[] {
     if (this.#viewCache) return this.#viewCache;
-    const flowed = this.#items.filter((item) => this.#flowed(item.id));
+    // Laid out by something other than its width/height: in a flow, or
+    // Hugging its content.
+    const flowed = this.#items.filter((item) => {
+      if (this.#flowed(item.id)) return true;
+      const modes = this.#layoutModes(item);
+      return modes.width === "hug" || modes.height === "hug";
+    });
     if (!flowed.length) return (this.#viewCache = this.#items);
     const place = new Map<string, DesignRect>();
     for (const item of flowed) {
       const box = this.#wrappers.get(item.id);
-      const parent = this.#wrappers.get(this.#parents.get(item.id)!);
+      const up = this.#parents.get(item.id) ?? null;
+      const parent = up === null ? this.#itemsView : this.#wrappers.get(up);
       if (!box || !parent || box.lifecycle !== "mounted") continue;
       const at = box.measure();
       const from = parent.measure();
@@ -475,27 +537,46 @@ export class DesignSurface extends Box {
   #bounds(): DesignRect {
     return { x: 0, y: 0, ...this.#size };
   }
-  #position(wrapper: Box, rect: DesignRect): void {
-    wrapper.left(rect.x).top(rect.y).w(rect.width).h(rect.height);
+  /** Placed at x/y. A positioned item that Fills already has its stretched
+   *  rectangle; one that Hugs sizes to its content. */
+  #position(wrapper: Box, rect: DesignRect, modes: DesignModes): void {
+    wrapper
+      .left(rect.x)
+      .top(rect.y)
+      .sizing({
+        width: modes.width === "hug" ? Sizing.hug() : Sizing.fixed(rect.width),
+        height: modes.height === "hug" ? Sizing.hug() : Sizing.fixed(rect.height),
+      });
   }
-  /** A flowed child: in the row/column, sized by its flex (a fixed size
-   *  along the flow, or a share of the free space; stretched across it). */
-  #flowItem(
-    wrapper: Box,
-    rect: DesignRect,
-    flex: DesignItem["flex"],
-    direction: "row" | "column",
-  ): void {
-    const row = direction === "row";
-    const grow = flex?.grow ?? 0;
-    wrapper.relative().left("auto").top("auto").minW(0).minH(0);
-    if (grow > 0) wrapper.grow(grow);
-    else wrapper.flexNone();
-    const main = grow > 0 ? "auto" : row ? rect.width : rect.height;
-    const cross = flex?.stretch ? "auto" : row ? rect.height : rect.width;
-    wrapper.alignSelf(flex?.stretch ? "stretch" : "auto");
-    if (row) wrapper.w(main).h(cross);
-    else wrapper.w(cross).h(main);
+  /** A flowed child: in the row/column, sized per axis by its sizing. */
+  #flowItem(wrapper: Box, rect: DesignRect, modes: DesignModes): void {
+    wrapper.relative().left("auto").top("auto");
+    wrapper.sizing({
+      width: axisSizing(modes.width, rect.width),
+      height: axisSizing(modes.height, rect.height),
+    });
+  }
+  /** The modes the layout realizes: a container whose children are placed
+   *  (not a flow) cannot size to them, so its caller gives it the size its
+   *  Hug means and it is laid out Fixed. */
+  #layoutModes(item: DesignItem): DesignModes {
+    const modes = this.#modes(item);
+    if (!item.container || item.flow) return modes;
+    return {
+      width: modes.width === "hug" ? "fixed" : modes.width,
+      height: modes.height === "hug" ? "fixed" : modes.height,
+    };
+  }
+  /** The item's modes, with the axes a resize in progress is sizing Fixed. */
+  #modes(item: DesignItem): DesignModes {
+    const modes = { width: item.sizing?.width ?? "fixed", height: item.sizing?.height ?? "fixed" };
+    const change = this.#gesture?.change;
+    if (change?.type === "resize" && change.id === item.id) {
+      const axes = handleAxes(change.handle);
+      if (axes.width) modes.width = "fixed";
+      if (axes.height) modes.height = "fixed";
+    }
+    return modes;
   }
   #realize(): void {
     const interacting = this.#tool.kind === "interact";
@@ -521,14 +602,14 @@ export class DesignSurface extends Box {
       const up = this.#parents.get(item.id) ?? null;
       const flow = up === null ? undefined : this.#items.find((i) => i.id === up)?.flow;
       if (flow) {
-        this.#flowItem(wrapper, this.#preview(item), item.flex, flow.direction);
+        this.#flowItem(wrapper, this.#preview(item), this.#layoutModes(item));
         this.#inFlow.add(wrapper);
         continue;
       }
       // Out of a Row/Column (onto the surface or into a frame): placed again.
       if (this.#inFlow.delete(wrapper))
         wrapper.absolute().flexNone().alignSelf("auto").minW("auto").minH("auto");
-      this.#position(wrapper, this.#preview(item));
+      this.#position(wrapper, this.#preview(item), this.#layoutModes(item));
     }
     this.#viewCache = null;
     this.#paintChrome();
@@ -625,6 +706,22 @@ export class DesignSurface extends Box {
               .noPointer(),
           );
       }
+    }
+    // Figma's size readout: under a lone selected item, its width and height
+    // — a number when Fixed, the mode's name when Hug or Fill. A selected
+    // container shows its children's modes the same way, smaller.
+    const lone = selected.length === 1 ? selected[0] : undefined;
+    if (lone?.sizing && !(gesture?.dragged && gesture.operation.kind === "move")) {
+      const rect = this.#absolute(lone);
+      this.#chrome.child(sizeBadge(rect, this.#modes(lone), false));
+      if (lone.container)
+        for (const child of this.#items) {
+          if (this.#parents.get(child.id) !== lone.id || !this.#shown(child) || !child.sizing)
+            continue;
+          const modes = this.#modes(child);
+          if (modes.width === "fixed" && modes.height === "fixed") continue;
+          this.#chrome.child(sizeBadge(this.#absolute(child), modes, true));
+        }
     }
     if (gesture?.operation.kind === "marquee" || gesture?.operation.kind === "create") {
       const change = gesture.change;
@@ -857,6 +954,7 @@ export class DesignSurface extends Box {
       gesture.change = {
         type: "resize",
         id: rect.id,
+        handle: operation.handle,
         x: rect.x,
         y: rect.y,
         width: rect.width,
@@ -934,4 +1032,35 @@ export class DesignSurface extends Box {
     }
     return { type: "prevent-default" } as const;
   }
+}
+
+type DesignModes = { width: SizingMode; height: SizingMode };
+
+function axisSizing(mode: SizingMode, size: number): AxisSizing {
+  return mode === "fill" ? Sizing.fill() : mode === "hug" ? Sizing.hug() : Sizing.fixed(size);
+}
+
+/** "120 × Hug", centred under a rectangle (inside its bottom edge for a
+ *  container's child, so the badges stay with their controls). */
+function sizeBadge(rect: DesignRect, modes: DesignModes, child: boolean): Label {
+  const part = (mode: SizingMode, size: number) =>
+    mode === "fixed" ? String(Math.round(size)) : MODE_LABEL[mode];
+  const text = `${part(modes.width, rect.width)} × ${part(modes.height, rect.height)}`;
+  const width = text.length * (child ? 6 : 7) + 10;
+  const height = child ? 13 : 16;
+  return new Label(text)
+    .absolute()
+    .left(Math.round(rect.x + rect.width / 2 - width / 2))
+    .top(child ? rect.y + rect.height - height - 2 : rect.y + rect.height + 6)
+    .w(width)
+    .h(height)
+    .boxBorder()
+    .textAlign("center")
+    .size(child ? 11 : 12)
+    .lineHeight(`${height}px`)
+    .nowrap()
+    .rounded(3)
+    .bg(accentColor(child ? 0.75 : 1))
+    .color(windowColor())
+    .noPointer();
 }

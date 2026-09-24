@@ -120,6 +120,9 @@ describe("blankForm / parse / serialize", () => {
       "cancel",
       "default",
       "draggable",
+      "heightSizing",
+      "verticalAlignment",
+      "widthSizing",
     ]);
   });
 
@@ -672,7 +675,8 @@ describe("layout containers and anchors (F8)", () => {
       rect: { x: 10, y: 10, width: 200, height: 100 },
       id: "g",
     }).doc;
-    doc = setProp(doc, "g", "anchor", "top left right");
+    // Fill across: follows both the form's left and right edges.
+    doc = setProp(doc, "g", "widthSizing", "fill");
     doc = addControl(doc, "label", {
       rect: { x: 150, y: 20, width: 40, height: 20 },
       id: "l",

@@ -997,6 +997,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       changed: () => {
         if (kind.flow) owner()?.view?.setFlow(id);
       },
+      sizingChanged: () => owner()?.view?.setSizing(id),
     });
     controlHosts.set(c, host);
     hostIds.set(host, id);

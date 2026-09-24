@@ -39,14 +39,15 @@
             "tag": "",
             "group": "",
             "backColor": null,
-            "align": "stretch",
+            "align": "start",
             "allowDrop": false,
-            "anchor": "top left right",
+            "anchor": "top left",
             "borderStyle": "none",
             "draggable": false,
             "justify": "start",
             "padding": 3,
-            "spacing": 6
+            "spacing": 6,
+            "widthSizing": "fill"
           }
         },
         {
@@ -76,7 +77,8 @@
             "allowDrop": false,
             "cancel": false,
             "default": false,
-            "draggable": false
+            "draggable": false,
+            "heightSizing": "fill"
           }
         },
         {
@@ -106,7 +108,8 @@
             "allowDrop": false,
             "cancel": false,
             "default": false,
-            "draggable": false
+            "draggable": false,
+            "heightSizing": "fill"
           }
         },
         {
@@ -136,7 +139,8 @@
             "allowDrop": false,
             "cancel": false,
             "default": false,
-            "draggable": false
+            "draggable": false,
+            "heightSizing": "fill"
           }
         },
         {
@@ -166,9 +170,9 @@
             "alignment": "right",
             "allowDrop": false,
             "draggable": false,
-            "sizing": "grow",
             "useMnemonic": true,
-            "weight": 1
+            "widthSizing": "fill",
+            "heightSizing": "fill"
           }
         },
         {
@@ -196,12 +200,14 @@
             "fontUnderline": false,
             "alignment": "left",
             "allowDrop": false,
-            "anchor": "top bottom left right",
+            "anchor": "top left",
             "draggable": false,
             "locked": false,
             "maxLength": 0,
             "multiline": true,
-            "password": false
+            "password": false,
+            "widthSizing": "fill",
+            "heightSizing": "fill"
           }
         },
         {
@@ -219,14 +225,15 @@
             "tag": "",
             "group": "",
             "backColor": null,
-            "align": "stretch",
+            "align": "start",
             "allowDrop": false,
-            "anchor": "top bottom right",
+            "anchor": "top right",
             "borderStyle": "none",
             "draggable": false,
             "justify": "start",
             "padding": 0,
-            "spacing": 6
+            "spacing": 6,
+            "heightSizing": "fill"
           }
         },
         {
@@ -256,7 +263,8 @@
             "alignment": "left",
             "allowDrop": false,
             "draggable": false,
-            "useMnemonic": true
+            "useMnemonic": true,
+            "widthSizing": "fill"
           }
         },
         {
@@ -285,8 +293,9 @@
             "allowDrop": false,
             "draggable": false,
             "items": "",
-            "sizing": "fill",
-            "sorted": false
+            "sorted": false,
+            "heightSizing": "fill",
+            "widthSizing": "fill"
           }
         },
         {
@@ -316,7 +325,8 @@
             "allowDrop": false,
             "cancel": false,
             "default": false,
-            "draggable": false
+            "draggable": false,
+            "widthSizing": "fill"
           }
         },
         {

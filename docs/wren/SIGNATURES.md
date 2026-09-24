@@ -163,6 +163,10 @@ The base of every control: its name, where it is, whether it shows, its tag and 
 - `width=(_)` → `control.width=` — `width=(value: num)`. Width of the control, in pixels.
 - `height` → `control.height` — `height: num`. Height of the control, in pixels.
 - `height=(_)` → `control.height=` — `height=(value: num)`. Height of the control, in pixels.
+- `widthSizing` → `control.widthSizing` — `widthSizing: "fixed" | "hug" | "fill"`. How the control's width is decided: "fixed" (its Width), "hug" (its content's width — a Row, Column or GroupBox hugs the controls in it) or "fill" (its container's space: a share of a Row's free width, stretched across a Column, or stretched to the form or box keeping its margins).
+- `widthSizing=(_)` → `control.widthSizing=` — `widthSizing=(value: "fixed" | "hug" | "fill")`. How the control's width is decided: "fixed" (its Width), "hug" (its content's width — a Row, Column or GroupBox hugs the controls in it) or "fill" (its container's space: a share of a Row's free width, stretched across a Column, or stretched to the form or box keeping its margins).
+- `heightSizing` → `control.heightSizing` — `heightSizing: "fixed" | "hug" | "fill"`. How the control's height is decided: "fixed" (its Height), "hug" (its content's height) or "fill" (its container's space: a share of a Column's free height, stretched across a Row, or stretched to the form or box keeping its margins).
+- `heightSizing=(_)` → `control.heightSizing=` — `heightSizing=(value: "fixed" | "hug" | "fill")`. How the control's height is decided: "fixed" (its Height), "hug" (its content's height) or "fill" (its container's space: a share of a Column's free height, stretched across a Row, or stretched to the form or box keeping its margins).
 - `visible` → `control.visible` — `visible: bool`. Whether the control is shown at run time. The designer always shows it.
 - `visible=(_)` → `control.visible=` — `visible=(value: bool)`. Whether the control is shown at run time. The designer always shows it.
 - `tag` (Wren) — `tag: any`. Text to keep with the control. In code, tag holds any value (a Map, a List, a number) and starts as this text.
@@ -246,8 +250,10 @@ Text the user reads: a caption, a result, an access key for the next control.
 - `static new()` (Wren) — `new()`. Makes a Label at run time, with its default properties. Set them, give it handlers, then this.add(it).
 - `text` → `label.text` — `text: text`. The text displayed in the label. Line breaks are kept. An & before a letter makes it an access key that moves the focus to the next control in Tab order.
 - `text=(_)` → `label.text=` — `text=(value: text)`. The text displayed in the label. Line breaks are kept. An & before a letter makes it an access key that moves the focus to the next control in Tab order.
-- `alignment` → `label.alignment` — `alignment: "left" | "right" | "center"`. How the text is aligned inside the label.
-- `alignment=(_)` → `label.alignment=` — `alignment=(value: "left" | "right" | "center")`. How the text is aligned inside the label.
+- `alignment` → `label.alignment` — `alignment: "left" | "right" | "center" | "justify"`. How the text's lines are aligned inside the label: left, right, centred, or justified to both edges.
+- `alignment=(_)` → `label.alignment=` — `alignment=(value: "left" | "right" | "center" | "justify")`. How the text's lines are aligned inside the label: left, right, centred, or justified to both edges.
+- `verticalAlignment` → `label.verticalAlignment` — `verticalAlignment: "top" | "middle" | "bottom"`. Where the text sits between the label's top and bottom.
+- `verticalAlignment=(_)` → `label.verticalAlignment=` — `verticalAlignment=(value: "top" | "middle" | "bottom")`. Where the text sits between the label's top and bottom.
 - `useMnemonic` → `label.useMnemonic` — `useMnemonic: bool`. Whether an & in the text marks an access key. Off shows every & as written.
 - `useMnemonic=(_)` → `label.useMnemonic=` — `useMnemonic=(value: bool)`. Whether an & in the text marks an access key. Off shows every & as written.
 - `onClick(_)` (Wren) — `onClick(fn: Fn(e))`. The user clicked the label.
@@ -269,6 +275,8 @@ An editable text field (one line, or several).
 - `text=(_)` → `textbox.text=` — `text=(value: text)`. The text in the box.
 - `alignment` → `textbox.alignment` — `alignment: "left" | "right" | "center"`. How the text is aligned inside the box.
 - `alignment=(_)` → `textbox.alignment=` — `alignment=(value: "left" | "right" | "center")`. How the text is aligned inside the box.
+- `verticalAlignment` → `textbox.verticalAlignment` — `verticalAlignment: "top" | "middle" | "bottom"`. Where a single line of text sits between the box's top and bottom. A multi-line box starts at the top and scrolls.
+- `verticalAlignment=(_)` → `textbox.verticalAlignment=` — `verticalAlignment=(value: "top" | "middle" | "bottom")`. Where a single line of text sits between the box's top and bottom. A multi-line box starts at the top and scrolls.
 - `multiline` → `textbox.multiline` — `multiline: bool`. Whether the box holds several lines.
 - `multiline=(_)` → `textbox.multiline=` — `multiline=(value: bool)`. Whether the box holds several lines.
 - `password` → `textbox.password` — `password: bool`. Whether typed characters are hidden behind dots (a password field).
@@ -321,6 +329,8 @@ A push button: the user clicks it (or presses its access key) to act.
 - `default=(_)` → `button.default=` — `default=(value: bool)`. Whether Enter clicks this button at run time (unless another button has the focus). One per form.
 - `cancel` → `button.cancel` — `cancel: bool`. Whether Escape clicks this button at run time. One per form.
 - `cancel=(_)` → `button.cancel=` — `cancel=(value: bool)`. Whether Escape clicks this button at run time. One per form.
+- `verticalAlignment` → `button.verticalAlignment` — `verticalAlignment: "top" | "middle" | "bottom"`. Where the caption sits between the button's top and bottom.
+- `verticalAlignment=(_)` → `button.verticalAlignment=` — `verticalAlignment=(value: "top" | "middle" | "bottom")`. Where the caption sits between the button's top and bottom.
 - `onClick(_)` (Wren) — `onClick(fn: Fn(e))`. The button was clicked (or its key was pressed).
 - `onGotFocus(_)` (Wren) — `onGotFocus(fn: Fn(e))`. The control received the keyboard focus.
 - `onLostFocus(_)` (Wren) — `onLostFocus(fn: Fn(e))`. The control lost the keyboard focus.
@@ -343,6 +353,8 @@ An on/off option with a caption.
 - `text=(_)` → `checkbox.text=` — `text=(value: text)`. The text beside the box. An & before a letter makes it the access key.
 - `value` → `checkbox.value` — `value: bool`. Whether the box is checked.
 - `value=(_)` → `checkbox.value=` — `value=(value: bool)`. Whether the box is checked.
+- `verticalAlignment` → `checkbox.verticalAlignment` — `verticalAlignment: "top" | "middle" | "bottom"`. Where the box and its caption sit between the control's top and bottom.
+- `verticalAlignment=(_)` → `checkbox.verticalAlignment=` — `verticalAlignment=(value: "top" | "middle" | "bottom")`. Where the box and its caption sit between the control's top and bottom.
 - `onClick(_)` (Wren) — `onClick(fn: Fn(e))`. The user checked or cleared the box.
 - `onGotFocus(_)` (Wren) — `onGotFocus(fn: Fn(e))`. The control received the keyboard focus.
 - `onLostFocus(_)` (Wren) — `onLostFocus(fn: Fn(e))`. The control lost the keyboard focus.
@@ -365,6 +377,8 @@ One of a set of exclusive options: the RadioButtons in one container are one set
 - `text=(_)` → `radiobutton.text=` — `text=(value: text)`. The text beside the button. An & before a letter makes it the access key.
 - `value` → `radiobutton.value` — `value: bool`. Whether this option is the chosen one. Choosing it clears the others in its container.
 - `value=(_)` → `radiobutton.value=` — `value=(value: bool)`. Whether this option is the chosen one. Choosing it clears the others in its container.
+- `verticalAlignment` → `radiobutton.verticalAlignment` — `verticalAlignment: "top" | "middle" | "bottom"`. Where the button and its caption sit between the control's top and bottom.
+- `verticalAlignment=(_)` → `radiobutton.verticalAlignment=` — `verticalAlignment=(value: "top" | "middle" | "bottom")`. Where the button and its caption sit between the control's top and bottom.
 - `onClick(_)` (Wren) — `onClick(fn: Fn(e))`. The user chose this option.
 - `onGotFocus(_)` (Wren) — `onGotFocus(fn: Fn(e))`. The control received the keyboard focus.
 - `onLostFocus(_)` (Wren) — `onLostFocus(fn: Fn(e))`. The control lost the keyboard focus.
@@ -628,8 +642,8 @@ A layout box whose controls flow from left to right, spaced and aligned.
 - `padding=(_)` → `row.padding=` — `padding=(value: num)`. The space inside the box's edges, in pixels.
 - `justify` → `row.justify` — `justify: "start" | "center" | "end" | "between"`. Where the controls sit from left to right: packed at the start, centred, at the end, or spread out.
 - `justify=(_)` → `row.justify=` — `justify=(value: "start" | "center" | "end" | "between")`. Where the controls sit from left to right: packed at the start, centred, at the end, or spread out.
-- `align` → `row.align` — `align: "start" | "center" | "end" | "stretch"`. Where the controls sit across the box; Stretch makes them fill it.
-- `align=(_)` → `row.align=` — `align=(value: "start" | "center" | "end" | "stretch")`. Where the controls sit across the box; Stretch makes them fill it.
+- `align` → `row.align` — `align: "start" | "center" | "end"`. Where the controls sit across the box. A control that should fill it across sets its WidthSizing (in a Column) or HeightSizing (in a Row) to Fill.
+- `align=(_)` → `row.align=` — `align=(value: "start" | "center" | "end")`. Where the controls sit across the box. A control that should fill it across sets its WidthSizing (in a Column) or HeightSizing (in a Row) to Fill.
 - `borderStyle` → `row.borderStyle` — `borderStyle: "none" | "fixed"`. Whether the box draws a border at run time.
 - `borderStyle=(_)` → `row.borderStyle=` — `borderStyle=(value: "none" | "fixed")`. Whether the box draws a border at run time.
 - `add(_)` (Wren) — `add(control: Control) → Control`. Puts a control made at run time inside this one, at its Left/Top.
@@ -661,8 +675,8 @@ A layout box whose controls flow from top to bottom, spaced and aligned.
 - `padding=(_)` → `column.padding=` — `padding=(value: num)`. The space inside the box's edges, in pixels.
 - `justify` → `column.justify` — `justify: "start" | "center" | "end" | "between"`. Where the controls sit from top to bottom: packed at the start, centred, at the end, or spread out.
 - `justify=(_)` → `column.justify=` — `justify=(value: "start" | "center" | "end" | "between")`. Where the controls sit from top to bottom: packed at the start, centred, at the end, or spread out.
-- `align` → `column.align` — `align: "start" | "center" | "end" | "stretch"`. Where the controls sit across the box; Stretch makes them fill it.
-- `align=(_)` → `column.align=` — `align=(value: "start" | "center" | "end" | "stretch")`. Where the controls sit across the box; Stretch makes them fill it.
+- `align` → `column.align` — `align: "start" | "center" | "end"`. Where the controls sit across the box. A control that should fill it across sets its WidthSizing (in a Column) or HeightSizing (in a Row) to Fill.
+- `align=(_)` → `column.align=` — `align=(value: "start" | "center" | "end")`. Where the controls sit across the box. A control that should fill it across sets its WidthSizing (in a Column) or HeightSizing (in a Row) to Fill.
 - `borderStyle` → `column.borderStyle` — `borderStyle: "none" | "fixed"`. Whether the box draws a border at run time.
 - `borderStyle=(_)` → `column.borderStyle=` — `borderStyle=(value: "none" | "fixed")`. Whether the box draws a border at run time.
 - `add(_)` (Wren) — `add(control: Control) → Control`. Puts a control made at run time inside this one, at its Left/Top.

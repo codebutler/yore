@@ -1,11 +1,10 @@
-// A Row's or Column's flow box, and a flowed control's host in it — the
-// toolkit's row/column layout (layout.ts decides the sizes). Shared by the
-// run window (run-view.ts) and the printed form image (print-view.ts); the
-// designer gets the same layout from DesignSurface's flow mode.
+// A Row's or Column's flow box, and how a control's host is sized — the
+// toolkit's row/column layout and per-axis sizing (layout.ts decides the
+// modes). Shared by the run window (run-view.ts) and the printed form image
+// (print-view.ts); the designer gets the same layout from DesignSurface.
 
 import { Box } from "../../sdk/gui/toolkit.ts";
-import type { PropValue } from "./controls/types.ts";
-import { flexOf, type FlowProps } from "./layout.ts";
+import { hostSizing, placedSizing, type ControlModes, type FlowProps } from "./layout.ts";
 
 /** Put `flow` onto a box (a new layer, or one already on screen). */
 export function applyFlow(layer: Box, flow: FlowProps): Box {
@@ -16,25 +15,29 @@ export function applyFlow(layer: Box, flow: FlowProps): Box {
     .p(flow.padding);
 }
 
-/** The box a Row/Column's controls flow in, filling it. */
+/** The box a Row's or Column's controls flow in. It is in flow inside the
+ *  container's host (a column), filling it — or, when the container Hugs,
+ *  sizing it to the controls (the toolkit turns Fill into Hug there). The
+ *  container's own face is drawn behind it. */
 export function flowLayer(flow: FlowProps): Box {
-  return applyFlow(new Box().absolute().inset(0).boxBorder(), flow);
+  return applyFlow(new Box().relative().boxBorder().widthSizing("fill").heightSizing("fill"), flow);
 }
 
-/** A flowed control's host: in the flow, sized by its Sizing. */
+/** A flowed control's host: in the flow, sized per axis. */
 export function flowHost(
   host: Box,
-  rect: { readonly width: number; readonly height: number },
-  props: Readonly<Record<string, PropValue>>,
-  flow: FlowProps,
+  size: { readonly width: number; readonly height: number },
+  modes: ControlModes,
 ): Box {
-  const { grow, stretch } = flexOf(props, flow);
-  const row = flow.direction === "row";
-  host.relative().left("auto").top("auto").minW(0).minH(0);
-  if (grow > 0) host.grow(grow);
-  else host.flexNone();
-  host.alignSelf(stretch ? "stretch" : "auto");
-  const main = grow > 0 ? "auto" : row ? rect.width : rect.height;
-  const cross = stretch ? "auto" : row ? rect.height : rect.width;
-  return row ? host.w(main).h(cross) : host.w(cross).h(main);
+  return host.relative().left("auto").top("auto").sizing(hostSizing(modes, size));
+}
+
+/** A placed control's host at its rectangle: Fixed and Fill axes at the
+ *  rectangle's size (anchors stretch a Fill one), Hug to its content. */
+export function placedHost(
+  host: Box,
+  rect: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
+  modes: ControlModes,
+): Box {
+  return host.absolute().left(rect.x).top(rect.y).sizing(placedSizing(modes, rect));
 }

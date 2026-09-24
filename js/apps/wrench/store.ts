@@ -95,6 +95,8 @@ import {
   renameForm,
   reparentControls,
   setDesignFlag,
+  setProp,
+  fitHuggingBoxes,
   resizeControl,
   selectionLabel,
   sendToBack,
@@ -124,7 +126,7 @@ import {
   type MenuPropKey,
   type MenuStep,
 } from "../../wrench-runtime/menu-model.ts";
-import { flexOf, flowedSizeKeys } from "../../wrench-runtime/layout.ts";
+import { SIZING_KEY, axisMode, modesOf, type Axis } from "../../wrench-runtime/layout.ts";
 import {
   CODE_ACTIONS_CHORD,
   FORMAT_DOCUMENT_CHORD,
@@ -142,6 +144,7 @@ import {
   specsFor,
   typeToEditKey,
   valuesFor,
+  type LaidOut,
 } from "./props.ts";
 
 export const UNDO_MAX = 100;
@@ -300,6 +303,15 @@ export interface WrenchStore {
   applyChange(change: DesignChange): void;
   /** The form artboard's resize handles committed a size (one undo step). */
   resizeForm(width: number, height: number): void;
+  /** A resize handle was double-clicked: those axes Hug their content (one
+   *  undo step). */
+  hugContents(id: string, axes: readonly Axis[]): void;
+  /** Where the designer lays a control out (its Hug/Fill size; null before
+   *  it is on screen). Set by the form's designer; null when it closes. */
+  setLaidOut(fn: LaidOut | null): void;
+  /** The designer laid the controls out again: the Properties Width/Height of
+   *  a Hug or Fill control re-read their laid-out size. */
+  layoutChanged(): void;
   /** Keep the armed Toolbox tool for repeated placements (a double-click). */
   lockTool(type: string): void;
   /** Arm click-to-place / draw-to-size for a registry type. `sticky` keeps
@@ -676,8 +688,19 @@ export function wrenchKeyCommand(event: WrenchKey): WrenchKeyCommand | null {
  *  its own code is left alone. */
 /** A Properties commit's step name: "Text → OK" (an enum shows its
  *  option's label; long or multi-line text is cut short). */
+/** The axes a DesignSurface handle sizes. */
+function handleAxesOf(handle: string): Axis[] {
+  const axes: Axis[] = [];
+  if (handle !== "n" && handle !== "s") axes.push("width");
+  if (handle !== "e" && handle !== "w") axes.push("height");
+  return axes;
+}
+
 export function propertyStepName(spec: PropSpec | undefined, value: unknown): string {
   if (!spec) return "Edit";
+  // The sizing modes live in the Width / Height rows: "Width → Fill".
+  const label =
+    spec.key === "widthSizing" ? "Width" : spec.key === "heightSizing" ? "Height" : spec.label;
   let shown =
     spec.kind === "enum"
       ? (spec.options.find((o) => o.value === String(value))?.label ?? String(value))
@@ -688,7 +711,7 @@ export function propertyStepName(spec: PropSpec | undefined, value: unknown): st
         : String(value ?? "");
   shown = shown.replace(/\s+/g, " ").trim();
   if (shown.length > 24) shown = shown.slice(0, 23) + "…";
-  return `${spec.label} → ${shown || "(none)"}`;
+  return `${label} → ${shown || "(none)"}`;
 }
 
 export function followNames(prev: FormDoc, next: FormDoc): FormDoc {
@@ -745,11 +768,9 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       const parent = parents.get(control.id) ?? undefined;
       const container = isContainerType(control.type);
       const flow = flowOfControl(control) ?? undefined;
-      const parentFlow = parent ? flowOfControl(controlIn(next, parent)) : null;
-      const flex = parentFlow ? flexOf(control.props, parentFlow) : undefined;
-      // In a Row/Column a Fill control has no size of its own to drag.
-      const keeps = parentFlow ? flowedSizeKeys(control.props, parentFlow) : null;
-      const resizable = !keeps || keeps.width || keeps.height;
+      const sizing = modesOf(control.props);
+      // Every control can be sized by hand: a handle makes its axis Fixed.
+      const resizable = true;
       keep.add(control.id);
       const min = controlType(control.type).minSize;
       let item = retained.get(control.id);
@@ -768,7 +789,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
           ...(parent ? { parent } : {}),
           ...(container ? { container } : {}),
           ...(flow ? { flow } : {}),
-          ...(flex ? { flex } : {}),
+          sizing,
           control,
         };
         retained.set(control.id, item);
@@ -781,7 +802,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
         item.hidden = control.hidden === true;
         item.parent = parent;
         item.flow = flow;
-        item.flex = flex;
+        item.sizing = sizing;
         item.resizable = resizable;
         item.control = control;
       }
@@ -800,7 +821,8 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
     if (readOnly.get()) return;
     if (running.get() && (proposed.form !== current.form || proposed.controls !== current.controls))
       return;
-    const next = followNames(doc.get(), proposed);
+    // A hugging GroupBox/PictureBox follows the controls placed in it.
+    const next = fitHuggingBoxes(followNames(doc.get(), proposed));
     if (next === doc.get()) return;
     publish(next, info);
   }
@@ -894,9 +916,12 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
   // Bumped when an edit is rejected or cancelled with the document unchanged,
   // so the grid re-seeds its editors from the (unchanged) values.
   const refresh = signal(0);
+  const layoutTick = signal(0);
+  let laidOut: LaidOut | undefined;
   const gridState = computed(() => {
     refresh.get();
-    return valuesFor(doc.get(), selectedIds.get());
+    layoutTick.get();
+    return valuesFor(doc.get(), selectedIds.get(), laidOut);
   });
   const propertySpec = computed(() => {
     const key = propertyKey.get();
@@ -1006,7 +1031,16 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
         editBase ??= { key, doc: doc.get() };
         try {
           commit(
-            applyPropertyEdit(doc.get(), ids, key, value, "preview", reservedNames, elsewhere()),
+            applyPropertyEdit(
+              doc.get(),
+              ids,
+              key,
+              value,
+              "preview",
+              reservedNames,
+              elsewhere(),
+              laidOut,
+            ),
             PREVIEW,
           );
         } catch {
@@ -1031,7 +1065,16 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       }
       let next: FormDoc;
       try {
-        next = applyPropertyEdit(base, ids, key, value, "commit", reservedNames, elsewhere());
+        next = applyPropertyEdit(
+          base,
+          ids,
+          key,
+          value,
+          "commit",
+          reservedNames,
+          elsewhere(),
+          laidOut,
+        );
       } catch (err) {
         commit(base, PREVIEW);
         refresh.set(refresh.get() + 1);
@@ -1098,17 +1141,39 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       } else if (change.type === "resize") {
         // A control in a Row/Column keeps its (meaningless) Left/Top.
         const control = controlIn(current, change.id);
-        record(
-          resizeControl(
-            current,
-            change.id,
-            control && isFlowed(current, change.id)
-              ? { ...change, x: control.x, y: control.y }
-              : change,
-          ),
-          `Resize ${namesOf([change.id])}`,
+        let next = resizeControl(
+          current,
+          change.id,
+          control && isFlowed(current, change.id)
+            ? { ...change, x: control.x, y: control.y }
+            : change,
         );
+        // Sizing an axis by hand makes it Fixed (Figma).
+        for (const axis of handleAxesOf(change.handle))
+          if (control && axisMode(control.props, axis) !== "fixed")
+            next = setProp(next, change.id, SIZING_KEY[axis], "fixed");
+        record(next, `Resize ${namesOf([change.id])}`);
       }
+    },
+    setLaidOut(fn) {
+      laidOut = fn ?? undefined;
+      layoutTick.set(layoutTick.get() + 1);
+    },
+    layoutChanged() {
+      layoutTick.set(layoutTick.get() + 1);
+    },
+    hugContents(id, axes) {
+      if (readOnly.get() || running.get()) return;
+      const current = doc.get();
+      const control = controlIn(current, id);
+      if (!control) return;
+      let next = current;
+      for (const axis of axes)
+        if (axisMode(control.props, axis) !== "hug")
+          next = setProp(next, id, SIZING_KEY[axis], "hug");
+      if (next === current) return;
+      const what = axes.length === 2 ? "Size" : axes[0] === "width" ? "Width" : "Height";
+      record(next, `${what} → Hug: ${control.name}`);
     },
     resizeForm(width, height) {
       record(

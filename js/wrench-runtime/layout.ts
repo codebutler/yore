@@ -1,28 +1,49 @@
-// Layout rules for Row/Column children and anchors — pure, bun-tested.
+// Layout rules for sizing and anchors — pure, bun-tested.
 //
-// Row and Column controls FLOW their children (the toolkit's row/column box
-// does the layout, at design and at run time); each child says how it is
-// sized along the flow: Fixed (its Width in a Row, Height in a Column),
-// Fill (takes the free space and stretches across), or Grow (a Weight share
-// of the free space). Everything else is placed at Left/Top and may be
-// ANCHORED to any of its container's edges: when the container (the form, a
-// GroupBox, a PictureBox) changes size, an anchored edge keeps its distance.
+// Every control sizes each axis one of three ways (Figma auto layout's
+// resizing modes, the toolkit's `Sizing`): Fixed (its Width / Height), Hug
+// (its content's size — VB's AutoSize; a Row, Column or GroupBox Hugs its
+// children) or Fill (its container's space). In a Row or Column, Fill along
+// the flow shares the free space with the other Fill children and Fill
+// across it stretches. Placed at Left/Top (on the form, in a GroupBox or a
+// PictureBox), Fill stretches to the container keeping the margins it was
+// drawn with — what anchoring to both edges used to say.
+//
+// Anchor says the rest: which ONE edge of its container a Fixed or Hug
+// control follows on each axis when the container changes size (left or
+// right, top or bottom; neither keeps its place relative to the middle).
+// A Fill axis follows both edges, so there is exactly one way to stretch.
 
 import type { PropValue } from "./controls/types.ts";
+import { Sizing, type AxisSizing, type WidgetSizing } from "../../sdk/gui/sizing.ts";
 
-export type Sizing = "fixed" | "fill" | "grow";
-export const SIZINGS: readonly Sizing[] = ["fixed", "fill", "grow"];
+export type SizingMode = "fixed" | "hug" | "fill";
+export const SIZING_MODES: readonly SizingMode[] = ["fixed", "hug", "fill"];
+export const SIZING_OPTIONS: readonly { readonly value: SizingMode; readonly label: string }[] = [
+  { value: "fixed", label: "Fixed" },
+  { value: "hug", label: "Hug" },
+  { value: "fill", label: "Fill" },
+];
+export type Axis = "width" | "height";
+
+/** The stored key of an axis's mode. */
+export const SIZING_KEY = { width: "widthSizing", height: "heightSizing" } as const;
+
+export interface ControlModes {
+  readonly width: SizingMode;
+  readonly height: SizingMode;
+}
 
 export interface FlowProps {
   readonly direction: "row" | "column";
   readonly gap: number;
   readonly padding: number;
   readonly justify: "start" | "center" | "end" | "between";
-  readonly align: "start" | "center" | "end" | "stretch";
+  readonly align: "start" | "center" | "end";
 }
 
 const JUSTIFY = ["start", "center", "end", "between"] as const;
-const ALIGN = ["start", "center", "end", "stretch"] as const;
+const ALIGN = ["start", "center", "end"] as const;
 
 function pick<T extends string>(value: PropValue, options: readonly T[], fallback: T): T {
   return options.includes(value as T) ? (value as T) : fallback;
@@ -48,34 +69,59 @@ export function flowOf(
   };
 }
 
-export function sizingOf(props: Readonly<Record<string, PropValue>>): Sizing {
-  return pick(props.sizing ?? null, SIZINGS, "fixed");
+/** One axis's mode (absent: Fixed). */
+export function axisMode(props: Readonly<Record<string, PropValue>>, axis: Axis): SizingMode {
+  return pick(props[SIZING_KEY[axis]] ?? null, SIZING_MODES, "fixed");
 }
 
-/** How a flowed child sizes: `grow` 0 keeps its size along the flow;
- *  `stretch` fills across (Fill, or the container's Align = Stretch). */
-export function flexOf(
-  props: Readonly<Record<string, PropValue>>,
-  flow: FlowProps,
-): { grow: number; stretch: boolean } {
-  const sizing = sizingOf(props);
-  const weight = Math.max(0.1, count(props.weight ?? null, 1) || 1);
+export function modesOf(props: Readonly<Record<string, PropValue>>): ControlModes {
+  return { width: axisMode(props, "width"), height: axisMode(props, "height") };
+}
+
+/** The modes the layout realizes: a GroupBox or PictureBox places its
+ *  controls at Left/Top, so the layout cannot size it to them — the form
+ *  model does (form-model.ts fitHuggingBoxes) and its Hug is laid out as
+ *  that Fixed size. */
+export function realizedModes(modes: ControlModes, placesChildren: boolean): ControlModes {
+  if (!placesChildren) return modes;
   return {
-    grow: sizing === "fill" ? 1 : sizing === "grow" ? weight : 0,
-    stretch: sizing === "fill" || flow.align === "stretch",
+    width: modes.width === "hug" ? "fixed" : modes.width,
+    height: modes.height === "hug" ? "fixed" : modes.height,
   };
 }
 
-/** Which of Width/Height a flowed child's own value still decides. */
-export function flowedSizeKeys(
-  props: Readonly<Record<string, PropValue>>,
-  flow: FlowProps,
-): { width: boolean; height: boolean } {
-  const { grow, stretch } = flexOf(props, flow);
-  const row = flow.direction === "row";
-  const main = grow === 0;
-  const cross = !stretch;
-  return row ? { width: main, height: cross } : { width: cross, height: main };
+/** The toolkit sizing of a control's host: Fixed at its stored size. */
+export function hostSizing(
+  modes: ControlModes,
+  size: { readonly width: number; readonly height: number },
+): WidgetSizing {
+  const axis = (mode: SizingMode, n: number): AxisSizing =>
+    mode === "fill" ? Sizing.fill() : mode === "hug" ? Sizing.hug() : Sizing.fixed(n);
+  return { width: axis(modes.width, size.width), height: axis(modes.height, size.height) };
+}
+
+/** A placed (not flowed) control's host sizing: a Fill axis is already the
+ *  stretched rectangle anchors keep, so only Hug is left to the layout. */
+export function placedSizing(
+  modes: ControlModes,
+  size: { readonly width: number; readonly height: number },
+): WidgetSizing {
+  return hostSizing(
+    {
+      width: modes.width === "hug" ? "hug" : "fixed",
+      height: modes.height === "hug" ? "hug" : "fixed",
+    },
+    size,
+  );
+}
+
+/** Which of Width/Height the stored value decides: the Fixed axes. */
+export function fixedAxes(props: Readonly<Record<string, PropValue>>): {
+  width: boolean;
+  height: boolean;
+} {
+  const m = modesOf(props);
+  return { width: m.width === "fixed", height: m.height === "fixed" };
 }
 
 // ── Anchors ──────────────────────────────────────────────────────────────
@@ -90,14 +136,17 @@ export interface Anchors {
 export const DEFAULT_ANCHOR = "top left";
 
 /** An Anchor value: the edges it holds, space-separated in this order
- *  ("top left", "top bottom left right", "none"). */
+ *  ("top left", "bottom right", "none"). At most one edge per axis counts —
+ *  stretching is Fill's job — so "left right" reads as left. */
 export function parseAnchor(value: PropValue): Anchors {
   const words = typeof value === "string" ? value.split(/\s+/) : ["top", "left"];
+  const top = words.includes("top"),
+    left = words.includes("left");
   return {
-    top: words.includes("top"),
-    bottom: words.includes("bottom"),
-    left: words.includes("left"),
-    right: words.includes("right"),
+    top,
+    bottom: !top && words.includes("bottom"),
+    left,
+    right: !left && words.includes("right"),
   };
 }
 
@@ -108,23 +157,30 @@ export function anchorValue(a: Anchors): string {
   return words.length ? words.join(" ") : "none";
 }
 
-/** Every combination, for the Anchor dropdown (the common ones first). */
+/** The edges a control holds: its Anchor's pins, and both edges on a Fill
+ *  axis. */
+export function effectiveAnchors(props: Readonly<Record<string, PropValue>>): Anchors {
+  const pins = parseAnchor(props.anchor ?? null);
+  const modes = modesOf(props);
+  return modes.width === "fill" || modes.height === "fill"
+    ? {
+        ...pins,
+        ...(modes.width === "fill" ? { left: true, right: true } : {}),
+        ...(modes.height === "fill" ? { top: true, bottom: true } : {}),
+      }
+    : pins;
+}
+
+/** Every pin combination, for the Anchor dropdown (the common ones first). */
 export const ANCHOR_OPTIONS: readonly { readonly value: string; readonly label: string }[] = [
   ["top left", "Top, Left"],
   ["top right", "Top, Right"],
   ["bottom left", "Bottom, Left"],
   ["bottom right", "Bottom, Right"],
-  ["top left right", "Top, Left, Right"],
-  ["bottom left right", "Bottom, Left, Right"],
-  ["top bottom left", "Top, Bottom, Left"],
-  ["top bottom right", "Top, Bottom, Right"],
-  ["top bottom left right", "All four edges"],
-  ["left right", "Left, Right"],
-  ["top bottom", "Top, Bottom"],
-  ["top", "Top"],
-  ["bottom", "Bottom"],
-  ["left", "Left"],
-  ["right", "Right"],
+  ["top", "Top (centred across)"],
+  ["bottom", "Bottom (centred across)"],
+  ["left", "Left (centred down)"],
+  ["right", "Right (centred down)"],
   ["none", "None (keeps its place in the middle)"],
 ].map(([value, label]) => ({ value: value!, label: label! }));
 

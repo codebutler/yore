@@ -3,7 +3,7 @@
 // display form with parameter names, the host method it reaches, and a typed
 // one-liner. model.ts builds Help's member lists and Scribe's completions from
 // these; `signaturesMarkdown` is the committed docs/wren/SIGNATURES.md snapshot
-// (scripts/build-wren-signatures.mjs, checked in `bun run typecheck`).
+// (scripts/build-wren-bindings.mjs, checked in `bun run typecheck`).
 //
 // Internal members (plumbing, `name_`) and design-only props (no Wren
 // member) have no signature: nothing public names them.

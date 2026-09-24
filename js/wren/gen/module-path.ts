@@ -24,8 +24,8 @@ export function wrenModulePath(tsPath: string): string {
     .replaceAll("\\", "/")
     .replace(/^\.\//, "")
     .replace(/\.(ts|tsx|js|mjs)$/, "")
-    .replace(/\/index$/, "");
-  const module = path.startsWith("js/") ? path.slice(3) : path;
+    .replace(/^js\//, "");
+  const module = path.replace(/\/index$/, "");
   if (!module || module === "index" || module === "main")
     throw new Error(`${tsPath}: no Wren module can be named after this path.`);
   return module;

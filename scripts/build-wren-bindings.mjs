@@ -10,7 +10,9 @@
 //                                                   (bun run typecheck)
 //   bun scripts/build-wren-bindings.mjs --explain X  print the IR of class/service X
 //   bun scripts/build-wren-bindings.mjs --undocumented
-//                                                   list exposed members with no JSDoc
+//                                                   list exposed members with no @example
+//                                                   (a member with no JSDoc description
+//                                                   already fails generation)
 //
 // Options (tests): --root <dir> reads and writes another tree.
 
@@ -99,6 +101,27 @@ if (flag("--explain")) {
   process.exit(0);
 }
 
+if (flag("--undocumented")) {
+  const hasExample = (doc) => /```wren/.test(doc.docs);
+  const missing = [];
+  const note = (where, doc) => {
+    if (!hasExample(doc)) missing.push(where);
+  };
+  for (const m of program.modules) {
+    if (m.service) {
+      note(`${m.module} ${m.service.name}`, m.service);
+      for (const f of m.service.functions) note(`${m.module} ${m.service.name}.${f.name}`, f);
+    }
+    for (const c of m.classes) {
+      note(`${m.module} ${c.name}`, c);
+      for (const f of [...c.statics, ...c.methods])
+        note(`${m.module} ${c.name}.${f.name}`, f);
+    }
+  }
+  console.log(missing.length ? missing.join("\n") : "every class and method has an example");
+  process.exit(0);
+}
+
 const files = format(emitProgram(program));
 const existing = listFiles(GENERATED_DIR);
 
@@ -140,6 +163,7 @@ if (check) {
     process.exit(1);
   }
 } else {
+  mkdirSync(dirname(signaturesPath), { recursive: true });
   writeFileSync(signaturesPath, markdown);
   const count = program.modules.reduce((n, m) => n + m.classes.length + (m.service ? 1 : 0), 0);
   console.log(

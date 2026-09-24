@@ -1,0 +1,21 @@
+js/apps/chirp/service/media.ts
+  s_dab5ef3fb4091c::t_35971e2fb15100 1,10-12,15,74,76-84
+sdk/platform/blob.ts
+  s_dab5ef3fb4091c::t_35971e2fb15100 1-3,16-45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "1bdeebdce60c9561ce77d1e446c1e2948e9d56a7",
+  "prompts": {},
+  "sessions": {
+    "s_dab5ef3fb4091c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2b9e0eb4-1dfb-49ec-b967-cfc016f35659",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

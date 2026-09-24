@@ -615,6 +615,291 @@ options in `controls/types.ts`), #1107 merged (the language service the
 `toolkit.ts`/rich-text contract churn) for C5b only. **Parallel with:** C0,
 C4, C6, C7, C9, C10.
 
+### C6 — services I: identity, fetch, formats, storage, notifications, clipboard
+
+**Gaps:** S1 fetch · S3 identity · S8 formats · S9 VFS depth · S10 clipboard
+formats · plus per-app storage and notifications (used by most apps; not
+numbered in the gap analysis because `App`/`Bus` were assumed to cover them —
+they do not).
+
+**Design.** Six stdlib services, each `defineService` + `.host.ts` over the
+existing `js/` module, no new mechanism:
+
+| Service | Members | Host module |
+|---|---|---|
+| `Identity` | `pubkey`, `screenName`, `profile` (read); `setScreenName`, `setProfile`; `sign(bytes)` → bytes and `verify(pubkey, bytes, sig)` over `callBin` (BIP-340, the Nostr keypair) | `js/identity.ts` |
+| `Net` | `fetch(url)` → `Response` value (`status`, `text`, `json`, `bytes`) — **same-origin and the pc-controlled package host only** in this phase (repo assets, tiles, disc pointers); any other origin raises `PermissionError` | `fetch` behind `js/scripting/permissions.ts` |
+| `Markdown` | `toHtml(text)`, `toText(text)` | the Help/Omnia renderer, hoisted to `js/markdown.ts` if it is not already shared |
+| `Archive` | `list(path)`, `read(path, entry)` → bytes, `extract(path, entry, dest)`, `create(paths, dest)` | `js/archive*` |
+| `Image` | `info(path)`, `encode(pixels, w, h, format)` → bytes, `decode(bytes)` → pixels, `resize(...)` | the canvas pixel helpers under `sdk/platform/canvas.ts`, wrapped host-side (never a context handout) |
+| `Storage` | `get(key)`, `set(key, value)`, `remove(key)`, `keys()` — per-app, JSON values, persisted (`js/app-state.js` keyed by the app id) | `js/app-state.js` |
+| `Notify` | `show(title, body, options)` (actions, icon), `progress(id, fraction, text)` | `js/notify.ts` |
+| `Clipboard` (extend) | `readImage()`/`writeImage(bytes)`, `readFiles()`/`writeFiles(paths)`, `has(format)` | `sdk/platform/clipboard.ts` |
+| `VFS` (extend) | `versions(path)`, `readVersion(path, id)`, `restoreVersion(path, id)`, `mounts()`, `eject(path)`, `readURL(path)` (an object URL for `Image`/`MediaPlayer` paths), `xattr(path, key)`/`setXattr` | `js/vfs/index.ts` |
+
+**Fetch permission (the deferred design in `js/wren/FUTURE.md`).** Decided
+here as: same-origin + the package host (`pc-previews.<sub>.workers.dev`)
+need no prompt — that is what every in-scope app fetches (glyph manifests,
+atlas tiles, disc pointers). Any other origin is an error in this phase;
+a per-app "may reach `<origin>`" grant with a one-time prompt is § 5's
+open question #4, not built until a sample needs it.
+
+**What the author writes** — Glyphs (§ 4.1: manifest fetch + icon grid +
+search + sidebar):
+
+```wren
+class Main is Form {
+  Form_Load(e) {
+    var sets = JSON.parse(Net.fetch("img/icons/manifest.json").text)
+    sets.value = sets.keys.toList
+    sets.onChange { |e| showSet(e.value) }
+    search.onChange { |e| grid.items = _all.where { |g| g.name.contains(search.text) }.toList }
+    grid.onChange { |e| status.text = "%(e.value)  —  %(Storage.get("recent").count) recent" }
+    grid.onActivate { |e| Clipboard.write("<span class=\"px-icon px-%(e.value)\"></span>"); Notify.show("Copied", e.value) }
+  }
+}
+```
+
+**Files.** `js/wren/stdlib/{identity,net,markdown,archive,image,storage,
+notify}.ts` + `.host.ts` (new), `clipboard.ts`/`clipboard.host.ts` and
+`vfs.ts`/`vfs.host.ts` (extended), `services.ts`, `stdlib.ts`,
+`js/scripting/permissions.ts` (fetch origins), `js/markdown.ts` (hoist if
+needed), `docs/wren/desktop/{identity,net,markdown,archive,image,storage,
+notify}.md`, `js/apps/help/wren-examples.test.ts` (fake desktop), samples
+(`glyphs.wrench` new), Scribe droplets gain these for free.
+
+**Apps:** needs 22 / unlocks 6 (archiver, atlas, flick, help, omnia,
+viewer). **Size: M.** **Depends on:** nothing. **Parallel with:** every
+control phase (C1, C3, C4, C5) and C0, C9, C10 — the stdlib tree and the
+Wrench tree do not overlap.
+
+### C7 — services II: YoreNet
+
+**Gaps:** S2 YoreNet fabric.
+
+**Design.** The fabric only, as values, with the safety rules the
+TypeScript apps follow: `ensureOnline()` is the one way online (never a
+per-app probe), rooms are Trystero rooms through the central proxy (TURN
+comes from `js/network/index.ts`, never from a program), presence is the
+shared `installPresenceProtocol`, and leaving a room is automatic when the
+run ends (the runtime sweeps every room a VM joined, like timers).
+
+| Service / class | Members |
+|---|---|
+| `Net` (extend C6's) | `online()` → connects with the system toast if needed; `isOnline`, `state`, `peers`; `onState { \|e\| … }` |
+| `Room` (class) | `Room.join(name)` → handle; `send(action, payload, peer?)`, `on(action) { \|e\| e.peer, e.payload }`, `peers`, `onJoin`/`onLeave`, `leave()`; payloads are JSON values; bytes ride `callBin` (`sendBytes`) |
+| `Presence` | `roster` (List of `Peer` values: pubkey, screenName, status, rooms), `status=`, `awayMessage=`, `onChange`, `publishRoom(name)` (the "room list" Doom uses) |
+| `Nostr` | `publish(kind, content, tags)`, `subscribe(filter) { \|e\| … }`, `relays`; `upload(bytes)` → a Blossom URL — `js/nostr/` is already the hoisted service |
+| `Post` (YorePost) | `send(envelope)`, `onReceived { \|e\| … }` — `js/mail/api.ts` + `net.ts` |
+
+Not exposed: raw Trystero, TURN config, relay URLs (read-only through
+`Nostr.relays`), the proxy-peer machinery.
+
+**What the author writes** — Wire (§ 4.1: transfers over a room):
+
+```wren
+class Main is Form {
+  Form_Load(e) {
+    Net.online()
+    _room = Room.join("yore-wire")
+    _room.on("offer") { |e| offers.rows = offers.rows + [{"id": e.payload["id"], "from": Presence.peer(e.peer).screenName, "name": e.payload["name"], "size": e.payload["size"]}] }
+    _room.on("chunk") { |e| _incoming[e.payload["id"]].append(e.bytes) }
+    sendButton.onClick { |e| for (p in Dialog.openFiles()) offer(p) }
+    Tray.show(Tray.icon("wire", "YoreWire"))
+  }
+  offer(path) { _room.send("offer", {"id": Identity.pubkey + Time.now, "name": VFS.name(path), "size": VFS.stat(path)["size"]}) }
+}
+```
+
+**Files.** `js/wren/stdlib/{net,room,presence,nostr,post}.ts` + `.host.ts`
+(`net.ts` extends C6's), `services.ts`, `stdlib.ts`, `js/wrench-runtime/
+runtime.ts` (room sweep on end — one hook next to the timer sweep),
+`docs/wren/desktop/{room,presence,nostr,post}.md`, `wren-examples.test.ts`,
+samples (`wire.wrench` new — verified on a PR preview deploy, since relays
+do not exist in the sandbox; the samples test covers it with a recording
+host).
+
+**Apps:** needs 10 / unlocks 7 (beacon, buzz, calendar, chirp, mail, spin,
+surf). **Size: L** (the one expensive service on the list). **Depends on:**
+C6 (`Identity`, `Net.fetch` share `net.ts`), C1/C5 for the reference app's
+UI. **Parallel with:** C0, C3, C4, C8, C9, C10.
+
+### C8 — document apps and domain editors
+
+**Gaps:** L7 document-window lifecycle · C10 domain document capabilities ·
+S5 YoreLink collaboration for a made app.
+
+**Design — L7.** The app manifest (C0) gains a `document` block, the
+project-level twin of `DocumentCfg` (`js/document-window.ts`):
+
+```ts
+readonly document?: { type: string; ext: string; label: string; icon: string; draft: string };
+```
+
+With it, the **startup form is a document window**: `made-app.ts` mounts
+it through `mountToolkitInstanceWindow({ instanceKey: inode, document, … })`
+instead of `mountToolkitWindow`, so drafts, recents, promotion, the
+titlebar document menu (Undo/Redo/History/Revert/Print…), rename-follow and
+the close prompt are the shared chrome — nothing is re-implemented. The
+form's `Document` value is the seam: `this.document.path`, `.edited`,
+`.markEdited()`, `.onOpen { |e| … }` (the file's contents on first show and
+on Revert — the program loads its own format), `.onSave { |e| … }` (the
+program returns the bytes/text to write), `.history` (a `History` value:
+`record(label)`, `commit(label)`, `undo/redo` — installed as `win._history`
+so the document menu drives it), `.share()` (S5, below). `Program.onOpen`
+(C0) routes a second file to a second instance (`instanceKey`), the same
+way Text does. A document app declares `launch: "new-window"` implicitly.
+
+**Design — C10, as controls.** The domain widgets are mounted as controls
+with their **existing closed value contracts**, not a new command
+vocabulary: `RichText` (`RichTextEditor`: `html`, `selection`, `format(cmd)`,
+`FormatState` value, `Input`, `LinkClick`), `Sheet` (`Sheet`: `document`
+value in/out, `CellCommit`, `SelectionChange`), `Slide` (`Slide` player:
+`document`, `mode`, `PlayLink`), `Vector` (`VectorCanvas`: `nodes`,
+`tool`, `VectorPointer`), `PixelEditor` (`CanvasPixelEditor` through C3's
+`Canvas.pixels`), `Artboard` as the host for the last two. Each is one
+descriptor + `build`; the phase does **not** try to expose every method of
+these editors — the contract the TypeScript app uses is the contract the
+control exposes, and a gap found by a sample is added then.
+
+**Design — S5.** `this.document.share()` starts a YoreLink session over the
+program's document value the same way Text's `share.ts` does: `joinSession`
+with the program's model as the Y.Doc payload (`Document.model` — a Map the
+program keeps current; the runtime diffs it with `model-diff.ts`), the
+invite minted by `buildJoinUrl({ scheme: <app scheme> })` and dispatched
+through C0's `Program.onUrl` (`<scheme>:join?s=…`), the `ShareStatus` chip
+in the shared document chrome, peers read-only until a verified host is
+present. The program sees `document.onRemoteChange { |e| … }` and
+`document.peers`. Not exposed: Y.Doc, awareness, the transport.
+
+**What the author writes** — Text (§ 4.1: plain-text editor with drafts,
+recents, TTS read-aloud, collab):
+
+```wren
+// Project Properties ▸ App ▸ Document: type "text", ext "txt", label "Text Document", draft "".
+class Main is Form {
+  Form_Load(e) {
+    editor.language = "plain"
+    this.document.onOpen { |e| editor.text = e.text }
+    this.document.onSave { |e| e.text = editor.text }
+    editor.onChange { |e| this.document.markEdited() }
+    this.document.history = editor.history          // CodeMirror's own steps, labeled
+    speak.onClick { |e| Speech.say(editor.selectedText.count > 0 ? editor.selectedText : editor.text) }
+    this.document.onRemoteChange { |e| editor.text = e.model["text"] }
+  }
+  // titlebar menu gains Share… through the document chrome; nothing to write.
+}
+```
+
+**Files.** `js/wrench-runtime/made-app.ts` (instance mount), `runtime.ts`
+(document windows, `_history`/`_revert` install, share), `project-model.ts`
+(`document` block), `model/document.ts` (new: `Document`, `History` values),
+`model/form.ts` (`document` prop), `controls/{richtext,sheet,slide,vector,
+pixeleditor,artboard}.ts` (new), `share.ts` hoisted from `js/apps/text/
+share.ts` to `js/yorelink/program-share.ts` if the two can be one, `js/apps/
+wrench/project-properties-view.ts` (Document page), samples (`text.wrench`
+new), `help.md`, `.claude/rules/document-windows.md` (made apps section).
+
+**Apps:** needs 7 / unlocks 6 (brush, burst, page, sheet, slide, wire).
+**Size: L.** **Depends on:** C0 (manifest, `Program.onUrl`, instance
+windows — same files), C5b (`CodeEditor` control), #1106 merged (Text's
+`index.ts`/`view.ts` are the reference for the sample), #1109 merged
+(`Sheet`/`RichTextEditor` contracts). **Parallel with:** C6, C7, C9, C10.
+Not with C4 (both extend `made-app.ts` and `project-model.ts`).
+
+### C9 — audio, MIDI and speech
+
+**Gaps:** S4.
+
+**Design.** Values over `sdk/platform/audio.ts`'s mechanisms and the
+existing engines; no worklet authoring from Wren (P3):
+
+| Service | Members | Host |
+|---|---|---|
+| `Audio` | `tone(freq, ms, options)` (the DAC tone bus), `play(path)`/`play(bytes)` → `Sound` handle (`stop`, `volume=`, `loop=`, `onEnded`), `stream(sampleRate, channels)` → `PcmStream` handle (`write(bytes)`, `latency`) for programs that synthesise in Wren (chiptune-class; measured against the frame budget), `volume`/`muted` (read, system), `analyser()` → `FrequencyData`/`WaveData` snapshots (visualisers) | `createDacToneBus`, `createPcmPlayer`, `createPcmStream`, `readFrequencyData`/`readWaveData`, `js/audio.ts` |
+| `Midi` | `play(path)`/`play(bytes)` → handle (`stop`, `pause`, `position`, `onEnded`), `noteOn(ch, note, vel)`/`noteOff`, `program(ch, n)` | `js/midi-fluidsynth.js` (one backend per VM, like Tetris/Amp), `midi-playback.js` |
+| `Speech` | `say(text, options)` → handle (`stop`, `onProgress`, `waveform`), `voices`, `voice=`, `rate=` | `js/tts/index.ts` (`createVoice`, `preferredEngine`) |
+
+Buffers ride `callBin`; a `Sound`/`Midi`/`Speech` handle is `defineClass`
+with `Refs_` identity, swept when the run ends (audio must stop in
+`onQuit` — the runtime's sweep is the guarantee).
+
+**What the author writes** — Groove (§ 4.1: step sequencer):
+
+```wren
+class Main is Form {
+  Form_Load(e) {
+    _kit = ["kick", "snare", "hat"].map { |n| Audio.load("/System/Sounds/%(n).wav") }.toList
+    Timer.every(60000 / tempo.value / 4) { step() }
+    canvas.animate = true
+  }
+  step() {
+    for (r in 0...3) if (_pattern[r][_pos]) _kit[r].play()
+    _pos = (_pos + 1) % 16
+  }
+  canvas_Frame(e) { canvas.draw { |d| for (b in Audio.analyser().bars(32)) d.rect(b.x, e.height - b.h, 8, b.h, Color.theme("accent")) } }
+}
+```
+
+**Files.** `js/wren/stdlib/{audio,midi,speech}.ts` + `.host.ts`,
+`services.ts`, `stdlib.ts`, `js/wrench-runtime/runtime.ts` (audio sweep
+hook), `docs/wren/desktop/{audio,midi,speech}.md`, `wren-examples.test.ts`,
+samples (`groove.wrench` new), `help.md`.
+
+**Apps:** needs 8 / unlocks 7 (amp, chopper, egg, glider, groove, tetris,
+text). **Size: M.** **Depends on:** nothing (C3 for the reference sample's
+visualiser only). **Parallel with:** everything except C7 (both add a sweep
+hook in `runtime.ts` — one-line, sequence them).
+
+### C10 — services III: system preferences
+
+**Gaps:** S6.
+
+**Design.** One `System` service with typed sub-objects, each a thin
+`implement` over the module the TypeScript settings panel calls today —
+so a settings panel rebuilt in Wrench is a form over the same seam, and
+nothing in the panels' logic moves into shared layers:
+
+| Sub-object | Members | Host |
+|---|---|---|
+| `System.appearance` | `accent`, `effects`, `snap`, `theme` (read/write), `onChange` | the display panel's store |
+| `System.screensaver` | `savers` (List, from the registry), `current`, `idleMinutes`, `lock`, `preview(id)`, `activate(id)`, `lockNow()` | `js/screensaver-orchestrator.ts` |
+| `System.speech` | `voices`, `defaultVoice=`, `rate=` | `js/tts/index.ts` (shared with C9's `Speech`) |
+| `System.yorenet` | `relays`, `nostrRelays`, `autoConnect`, `peers` (the tree of Neighbors) | `js/network/`, `js/nostr/relays.ts` |
+| `System.security` | `Identity` (C6) + `regenerate()`, `export()`/`import(bytes)` behind a confirm sheet | `js/identity.ts` |
+| `System.sync` | `status`, `configure(opts)` | the sync panel's store |
+| `System.packages` | `list()` (catalog + status), `install(id)`, `remove(id)`, `update(id)` | `js/packages/install.ts` + the Add/Remove panel's store |
+| `System.network` | the virtual TCP/IP panel's seam (`interfaces`, `leases`, `ports`) | `js/vnet/` |
+
+Where a panel's write API is a closure inside the panel's `store.ts`, the
+phase hoists it to a `js/settings/<name>.ts` service first (the "shared
+code is hoisted" rule) and points both the panel and the descriptor at it.
+
+**What the author writes** — Settings ▸ Screensaver (§ 4.1):
+
+```wren
+class Main is Form {
+  Form_Load(e) {
+    savers.items = System.screensaver.savers.map { |s| s.label }.toList
+    savers.value = System.screensaver.current
+    savers.onChange { |e| System.screensaver.current = e.value; preview.draw { |d| d.image(System.screensaver.thumbnail(e.value), 0, 0) } }
+    previewButton.onClick { |e| System.screensaver.preview(savers.value) }
+    idle.value = System.screensaver.idleMinutes
+    idle.onChange { |e| System.screensaver.idleMinutes = idle.value }
+  }
+}
+```
+
+**Files.** `js/wren/stdlib/system.ts` + `system.host.ts` (+ one
+`system-<sub>.ts` per sub-object if the file grows past ~300 lines),
+`js/settings/*.ts` (hoisted seams, one per panel that lacks one),
+`services.ts`, `stdlib.ts`, `docs/wren/desktop/system.md`,
+`wren-examples.test.ts`, samples (`settings-screensaver.wrench` new).
+
+**Apps:** needs 8 / unlocks 8 (all eight settings panels). **Size: M.**
+**Depends on:** C6 (`Identity`). **Parallel with:** every other phase (only
+the stdlib tree and `js/settings/`).
+
 ## 3. F12 / F15 / F16 placement
 
 _(filled in below)_

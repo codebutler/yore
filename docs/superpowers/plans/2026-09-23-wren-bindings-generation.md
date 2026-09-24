@@ -370,6 +370,7 @@ adding one is a generator change with a consumer, like adding a widget.
 | `@wren-nowait` | Promise-returning member | The call returns at once; the fiber does not park (an animation, a fire-and-forget send). |
 | `@wren-local` | member of a service module that imports nothing from the DOM/VFS/registry graph | Answered inside the VM worker synchronously through numeric slots (the drawing accumulator, § 5.6). Gate-checked: a `@wren-local` module that reaches the page graph is an error. |
 | `@wren-control [icon=<px-class>] [size=WxH] [min=WxH]` | widget class | The widget is a designer-placeable control: it gets a Toolbox tile and the Wrench `Control` base (§ 5.5). Defaults: icon `wrench-<lowercase name>` (must exist in `css/icons.css`), size from the probe (§ 5.5), min 8×8. |
+| `@wren-category <Name>` | `@wren-control` widget class | The Toolbox group the control is listed under (Decision 3). A designer fact about the class, like `@wren-control` itself; the Properties window stays one alphabetical list. |
 | `@wren-container [flow]` | `@wren-control` widget class | Child controls may be placed inside; `flow` lays them out with the surface's flow mode (Toolbar, StatusBar). |
 | `@wren-slot <name>` | `Widget`-typed constructor parameter of a `@wren-control` | A named child container the designer fills (SplitView's panes). |
 | `@wren-design [row=<kind>] [min=] [max=] [step=] [options=a:Label,b:Label] [exclusive=form\|container] [theme]` | property | Properties-window metadata the type alone cannot give: the row kind when the type's default is wrong, bounds, labelled enum options, an exclusive boolean (Button Default/Cancel), a colour that may be null for "follow the theme". |
@@ -377,9 +378,10 @@ adding one is a generator change with a consumer, like adding a widget.
 | `@wren-tray` | class | A non-visual class Wrench's designer shows in its **component tray** (Signal, Computed, Timer; data sources and Room later): the user drops one on a form, its public properties are edited in the Properties window, and its events are handled as `name_Event` like a control's. Built in F15/F16; G0 only reads the tag (Decision 8). |
 | `@example` (standard) with a ```` ```wren ```` fence | any documented member | An executed example (`js/apps/help/wren-examples.test.ts` conventions: `//>` expected output, ```` ```wren error ````). |
 
-Not tags, by design: categories (Properties is one alphabetical list —
-Eric, 2026-09-22), verb declarations (manifests already declare `verbs:` as
-data), permissions (Decision 4: none).
+Not tags, by design: Properties-window categories (Properties is one
+alphabetical list — Eric, 2026-09-22; `@wren-category` groups the TOOLBOX,
+above), verb declarations (manifests already declare `verbs:` as data),
+permissions (Decision 4: none).
 
 ### 5.5 Wrench controls: the generic host and the designer
 

@@ -80,8 +80,9 @@ describe("Wren mirrors the TypeScript tree", () => {
     ["js/vfs/index.ts", "vfs", "Vfs"],
     ["js/vfs/open-write.ts", "vfs/open-write", "OpenWrite"],
     ["js/scripting/bus.ts", "scripting/bus", "Bus"],
-    ["sdk/system/files.ts", "sdk/system/files", "Files"],
-    ["sdk/gui/toolkit.tsx", "sdk/gui/toolkit", "Toolkit"],
+    ["sdk/system/files.ts", "system/files", "Files"],
+    ["sdk/std/json.ts", "std/json", "Json"],
+    ["sdk/gui/toolkit.tsx", "gui/toolkit", "Toolkit"],
     ["./js/app-state.ts", "app-state", "AppState"],
   ])("%s → import %p for %s", (path, module, name) => {
     expect(wrenModulePath(path)).toBe(module);
@@ -91,6 +92,7 @@ describe("Wren mirrors the TypeScript tree", () => {
   test("a path that names no module is refused", () => {
     expect(() => wrenModulePath("js/index.ts")).toThrow();
     expect(() => wrenModulePath("js/main.ts")).toThrow();
+    expect(() => wrenModulePath("sdk/index.ts")).toThrow();
   });
 });
 
@@ -107,6 +109,15 @@ describe("tags", () => {
   test("a tag in the wrong place is an error", () => {
     const { errors } = readTags([tag("wren-tray")], "member", "js/x.ts: f");
     expect(errors[0]).toContain("@wren-tray does not apply to a member (only: class)");
+  });
+
+  test("@wren-category names a control's Toolbox group, on a class only", () => {
+    const { tags, errors } = readTags([tag("wren-category", "Data")], "class", "js/x.ts: Grid");
+    expect(errors).toEqual([]);
+    expect(tags.category).toBe("Data");
+    expect(readTags([tag("wren-category", "Data")], "member", "js/x.ts: f").errors[0]).toContain(
+      "does not apply to a member",
+    );
   });
 
   test("@wren-tray marks a class for the component tray", () => {
@@ -192,6 +203,8 @@ export function hello(name: string): string {
     symlinkSync(join(REPO, "node_modules"), join(root, "node_modules"));
     return root;
   }
+  // Each run is a subprocess that type-checks and formats: seconds, more on
+  // a loaded runner, hence the explicit test timeouts below.
   const run = (root: string, ...args: string[]) =>
     spawnSync("bun", [join(REPO, "scripts/build-wren-bindings.mjs"), "--root", root, ...args], {
       encoding: "utf8",
@@ -217,7 +230,7 @@ export function hello(name: string): string {
     const stray = run(root, "--check");
     expect(stray.status).toBe(1);
     expect(stray.stderr).toContain("left over js/wren/generated/greeter/Old.ts");
-  });
+  }, 60_000);
 
   test("fails when generation errors", () => {
     const root = scriptRoot();
@@ -231,5 +244,5 @@ export function keep(value: unknown): void {
     const result = run(root, "--check");
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("Wren binding generation failed");
-  });
+  }, 60_000);
 });

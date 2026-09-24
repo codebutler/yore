@@ -55,6 +55,8 @@ export interface Tags {
   readonly reads?: string;
   readonly event?: string;
   readonly control?: string;
+  /** `@wren-category <Name>`: the Toolbox group a `@wren-control` sits in. */
+  readonly category?: string;
   readonly container?: string;
   readonly slot?: string;
   readonly design?: string;
@@ -89,6 +91,7 @@ export const TAG_VOCABULARY: Readonly<Record<string, TagSpec>> = {
   "wren-nowait": { sites: ["member"], arg: "none" },
   "wren-local": { sites: ["member"], arg: "none" },
   "wren-control": { sites: ["class"], arg: "text" },
+  "wren-category": { sites: ["class"], arg: "text" },
   "wren-container": { sites: ["class"], arg: "text" },
   "wren-slot": { sites: ["member"], arg: "text" },
   "wren-design": { sites: ["member"], arg: "text" },
@@ -213,11 +216,21 @@ export function readTags(
         break;
       case "wren-reads":
       case "wren-control":
+      case "wren-category":
       case "wren-container":
       case "wren-slot":
       case "wren-design":
       case "wren-default":
-        t[name.slice(5) as "reads" | "control" | "container" | "slot" | "design" | "default"] =
+        t[
+          name.slice(5) as
+            | "reads"
+            | "control"
+            | "category"
+            | "container"
+            | "slot"
+            | "design"
+            | "default"
+        ] =
           text;
         break;
     }

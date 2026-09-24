@@ -1,0 +1,21 @@
+js/wren/language/editor.ts
+  s_7ad20ac49a08d3::t_28328ca045a5d5 2
+.claude/rules/wren.md
+  s_7ad20ac49a08d3::t_28328ca045a5d5 54,110-115
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "b3f39048ce7fdc39e44254f22e206179751d3ab3",
+  "prompts": {},
+  "sessions": {
+    "s_7ad20ac49a08d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "70273246-4ef3-4fa8-8eb0-4214ec79c2b8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

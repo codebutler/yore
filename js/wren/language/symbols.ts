@@ -906,13 +906,15 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
     const { symbol } = t;
     const name = rawName.trim();
     if (name === symbol.name) return { ok: false, error: "That is already its name.", symbol };
+    // The program's own rules speak first: they know its vocabulary (M2's
+    // "Control and menu item names start with…").
+    const rule = provider.checkRename?.(symbol, name) ?? null;
+    if (rule) return { ok: false, error: rule, symbol };
     const shape = shapeError(symbol, name);
     if (shape) return { ok: false, error: shape, symbol };
     const found = occurrencesOf(symbol, t.all);
     const conflict = conflictError(t, name, found);
     if (conflict) return { ok: false, error: conflict, symbol };
-    const rule = provider.checkRename?.(symbol, name) ?? null;
-    if (rule) return { ok: false, error: rule, symbol };
 
     const unique =
       symbol.key.startsWith("member:") &&

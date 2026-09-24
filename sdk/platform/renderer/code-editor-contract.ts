@@ -183,6 +183,9 @@ export type CodeEditorAction =
   /** The selected text when it is on one line, else the expression at the
    *  caret (as a hover reports one); "" when there is none. */
   | { readonly type: "read-expression" }
+  /** Where the caret is drawn, in the page's client coordinates (what a
+   *  right-click reports), or null while it is not laid out. */
+  | { readonly type: "read-caret-bounds" }
   | { readonly type: "set-document"; readonly document: string }
   | { readonly type: "insert-at-cursor"; readonly text: string }
   | {
@@ -231,4 +234,13 @@ export type CodeEditorResult =
   | { readonly type: "boolean"; readonly value: boolean }
   | { readonly type: "number"; readonly value: number }
   | { readonly type: "selection"; readonly value: CodeEditorSelection }
-  | { readonly type: "history"; readonly value: CodeEditorHistory };
+  | { readonly type: "history"; readonly value: CodeEditorHistory }
+  | { readonly type: "bounds"; readonly value: CodeEditorBounds | null };
+
+/** A box in the page's client coordinates. */
+export interface CodeEditorBounds {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}

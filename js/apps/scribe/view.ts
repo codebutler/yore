@@ -20,6 +20,7 @@ import {
   GhostButton,
   Spacer,
   SplitView,
+  TabbedPane,
   EmptyState,
   CodeEditor,
   DataTable,
@@ -60,7 +61,14 @@ import {
 import { APPS } from "../../app-registry.ts";
 import type { MenuItem } from "../../../sdk/gui/menu.ts";
 import { createWrenLanguageService } from "../../wren/language/service.ts";
-import { wireCodeLanguage } from "../../wren/language/editor.ts";
+import {
+  FIND_REFERENCES_CHORD,
+  RENAME_SYMBOL_CHORD,
+  wireCodeLanguage,
+} from "../../wren/language/editor.ts";
+import { createReferencesView } from "../../wren/language/refactor-view.ts";
+import { editorEdits } from "../../wren/language/edits.ts";
+import { formatShortcut } from "../../../sdk/gui/shortcuts.ts";
 import { goToDefinition } from "../../wren/language/declaration-window.ts";
 import { openWrenHelp, wrenLibrary } from "../../wren/language/desktop.ts";
 import type { HelpRef } from "../../wren/language/types.ts";
@@ -365,12 +373,37 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     iconName: c.icon,
     action: () => c.run(),
   });
+  // Find All References lists into the References tab under the editor (the
+  // Console's neighbour); a rename is one step in this script's history.
+  const bottomTab = signal<"console" | "references">("console");
+  const referencesUsed = signal(false);
+  const references = createReferencesView({
+    unitLabel: () => "this script",
+    reveal(ref, focus) {
+      editor.setSelection({ line: ref.line, col: ref.col });
+      caretLine.set(ref.line);
+      if (focus) editor.focus();
+    },
+  });
   const code = wireCodeLanguage(editor, {
     service: language,
     unit: SCRIPT_UNIT,
     window: cx.window,
     goTo: (definition) => void goToDefinition(definition, navigation),
     openHelp: navigation.openHelp,
+    showReferences(result) {
+      references.show(result);
+      referencesUsed.set(true);
+      bottomTab.set("references");
+    },
+    rename: {
+      unitLabel: () => "this script",
+      apply(plan) {
+        const mine = plan.units.find((u) => u.unit === SCRIPT_UNIT);
+        if (mine) editor.applyEdits(editorEdits(mine.edits), plan.label);
+        return null;
+      },
+    },
     values: {
       paused: computed(() => debugState.get() === "paused"),
       tip: (expression) => opts.dataTip(expression, selectedFrame.get()),
@@ -392,15 +425,45 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     ],
   });
 
-  // F9 toggles the caret line's breakpoint and F12 goes to the definition of
-  // what the caret is on (VB6 and Visual Studio's keys).
+  // F9 toggles the caret line's breakpoint, F12 goes to the definition of
+  // what the caret is on, Shift+F12 finds its references and F2 renames it
+  // (VB6 and Visual Studio's keys).
   editor.onKeyStroke((key) => {
-    if (key.kind !== "down" || key.ctrl || key.alt || key.meta || key.shift) return;
+    if (key.kind !== "down" || key.ctrl || key.alt || key.meta) return;
+    if (key.shift) {
+      if (key.key !== "F12") return;
+      code.findReferences();
+      return { type: "consume" };
+    }
     if (key.key === "F9") opts.onToggleBreakpoint(caretLine.get());
     else if (key.key === "F12") code.goToDefinition();
+    else if (key.key === "F2") code.renameSymbol();
     else return;
     return { type: "consume" };
   });
+  /** The titlebar menu's Code submenu. */
+  function codeMenuItems(): MenuItem[] {
+    return [
+      {
+        label: "Go to Definition",
+        iconName: "arrow-right",
+        shortcut: "F12",
+        action: () => void code.goToDefinition(),
+      },
+      {
+        label: "Find All References",
+        iconName: "bulletlist",
+        shortcut: formatShortcut(FIND_REFERENCES_CHORD),
+        action: () => void code.findReferences(),
+      },
+      {
+        label: "Rename Symbol…",
+        iconName: "pencil",
+        shortcut: formatShortcut(RENAME_SYMBOL_CHORD),
+        action: () => code.renameSymbol(),
+      },
+    ];
+  }
 
   cx.action("run", () => opts.onRun());
   cx.action("stop", () => opts.onStop());
@@ -559,7 +622,24 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     .borderTop(fg(0.15))
     .onSubmit(({ line }) => opts.onReplSubmit(line));
 
-  const verticalSplit = new SplitView(editorArea, replPane, {
+  // The Console alone until Find All References is first used; then a
+  // Console | References strip over the two.
+  const bottomTabs = new TabbedPane(
+    [
+      { value: "console", label: "Console" },
+      { value: "references", label: "References" },
+    ],
+    bottomTab,
+    { variant: "subtle" },
+  )
+    .flexNone()
+    .borderTop(fg(0.15))
+    .bindVisible(referencesUsed)
+    .pane("console", replPane.grow().minH(0))
+    .pane("references", references.root.bg(bgInput()));
+  const bottomPane = new Box().flexCol().minH(60).child(bottomTabs).child(bottomTabs.panes);
+
+  const verticalSplit = new SplitView(editorArea, bottomPane, {
     axis: "y",
     mode: "ratio",
     min: SPLIT_MIN,
@@ -603,6 +683,7 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   return {
     root,
     editor,
+    codeMenuItems,
     mountEditor(doc: string, readOnly: boolean) {
       editor.setValue(doc);
       source.set(doc);

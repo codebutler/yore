@@ -169,6 +169,16 @@ export class CodeEditor extends Widget {
     return this.#write({ type: "unfold-all" });
   }
 
+  /** Where the caret is drawn, in the page's client coordinates (the space a
+   *  right-click reports and a popover anchors in), or null before the
+   *  editor is laid out. An inline prompt (Rename) anchors here. */
+  caretBounds(): { left: number; top: number; right: number; bottom: number } | null {
+    if (this.lifecycle !== "mounted") return null;
+    const result = this.#result({ type: "read-caret-bounds" });
+    if (result.type !== "bounds") throw new Error("renderer returned no caret bounds");
+    return result.value;
+  }
+
   /** The selected text when it is on one line, else the expression at the
    *  caret ("text1.text"); "" when there is none. For a Quick Watch. */
   expressionAtCaret(): string {

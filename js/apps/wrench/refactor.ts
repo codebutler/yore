@@ -30,7 +30,8 @@ import {
   type LinkableHistory,
 } from "../../linked-history.ts";
 import type { WrenLanguageService } from "../../wren/language/service.ts";
-import type { Position, RenamePlan, SymbolInfo, TextEdit } from "../../wren/language/types.ts";
+import type { Position, RenamePlan, SymbolInfo } from "../../wren/language/types.ts";
+import { editorEdits } from "../../wren/language/edits.ts";
 import { menuById } from "../../wrench-runtime/menu-model.ts";
 import { controlRef, parseControlRef } from "./language-provider.ts";
 import type { ProjectStore, RenameEngine } from "./project-store.ts";
@@ -63,17 +64,6 @@ export interface WrenchRefactor extends RenameEngine {
   /** Apply a plan: every file, the designer, one linked step. A refusal, or
    *  null. */
   apply(plan: RenamePlan): string | null;
-}
-
-/** A plan's edits as a CodeEditor takes them (1-based, one line each). */
-export function editorEdits(edits: readonly TextEdit[]): CodeEditorTextEdit[] {
-  return edits.map((e) => ({
-    line: e.line,
-    col: e.col,
-    endLine: e.line,
-    endCol: e.endCol,
-    text: e.text,
-  }));
 }
 
 export function createWrenchRefactor(opts: WrenchRefactorOptions): WrenchRefactor {

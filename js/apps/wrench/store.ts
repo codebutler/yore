@@ -464,6 +464,8 @@ export type WrenchKeyCommand =
   | { type: "send-back" }
   | { type: "print" }
   | { type: "go-to-definition" }
+  | { type: "find-references" }
+  | { type: "rename-symbol" }
   | { type: DebugCommand }
   | ({ type: "nudge" } & NudgeKey)
   /** A printable key with nothing focused that wants it: type-to-edit. */
@@ -527,6 +529,8 @@ export const WRENCH_SHORTCUTS: Readonly<Partial<Record<WrenchKeyCommand["type"],
   "view-code": "f7",
   "view-object": "shift+f7",
   "go-to-definition": "f12",
+  "find-references": "shift+f12",
+  "rename-symbol": "f2",
   "debug-break": "ctrl+pause",
   "debug-step-into": "f8",
   "debug-step-over": "shift+f8",
@@ -586,9 +590,12 @@ export function wrenchKeyCommand(event: WrenchKey): WrenchKeyCommand | null {
   if (!event.ctrl && !event.meta && !event.alt) {
     if (event.key === "F5") return { type: event.shift ? "restart" : "run" };
     if (event.key === "F7") return { type: event.shift ? "view-object" : "view-code" };
-    // F12 Go to Definition (VS / VS Code; VB6 had Shift+F2, and F2 is the
-    // desktop's).
-    if (event.key === "F12" && !event.shift) return { type: "go-to-definition" };
+    // F12 Go to Definition and Shift+F12 Find All References (VS / VS
+    // Code; VB6 had Shift+F2).
+    if (event.key === "F12") return { type: event.shift ? "find-references" : "go-to-definition" };
+    // F2 renames the symbol at the caret (VS Code's key) — the window only
+    // takes it in a Code tab, so the Outline's and Explorer's F2 stay theirs.
+    if (event.key === "F2" && !event.shift) return { type: "rename-symbol" };
   }
   const debug = debugKey(event);
   if (debug) return { type: debug };

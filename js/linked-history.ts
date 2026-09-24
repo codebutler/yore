@@ -88,6 +88,12 @@ export function createLinkedSteps(opts: { max?: number } = {}): LinkedSteps {
   let skipped: string[] = [];
   let moving = false;
 
+  /** Whether any linked step lives in `history` — a history in none is
+   *  passed straight through, without reading its timeline. */
+  function linkedIn(history: LinkableHistory): boolean {
+    return groups.some((g) => g.members.some((m) => "history" in m && m.history === history));
+  }
+
   function groupAt(history: LinkableHistory, stepId: number | null): Group | null {
     if (stepId === null) return null;
     for (const g of groups)
@@ -125,12 +131,14 @@ export function createLinkedSteps(opts: { max?: number } = {}): LinkedSteps {
     const known = wrappers.get(history);
     if (known) return known as H;
     const undo = () => {
-      const g = moving ? null : groupAt(history, topApplied(history));
+      if (moving || !linkedIn(history)) return history.undo();
+      const g = groupAt(history, topApplied(history));
       if (g?.applied) return move(g, true);
       return history.undo();
     };
     const redo = () => {
-      const g = moving ? null : groupAt(history, nextRedo(history));
+      if (moving || !linkedIn(history)) return history.redo();
+      const g = groupAt(history, nextRedo(history));
       if (g && !g.applied) return move(g, false);
       return history.redo();
     };
@@ -139,6 +147,7 @@ export function createLinkedSteps(opts: { max?: number } = {}): LinkedSteps {
       undo,
       redo,
       jumpTo(position: number) {
+        if (!linkedIn(history)) return history.jumpTo?.(position);
         const t = history.timeline();
         const lo = Math.min(position, t.position);
         const hi = Math.max(position, t.position);

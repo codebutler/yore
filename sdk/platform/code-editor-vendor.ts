@@ -1293,6 +1293,10 @@ export function createCodeEditor({
       if (label) pendingEditLabel = label;
       view.dispatch({ changes, userEvent: "input.rename" });
     },
+    caretBounds() {
+      const box = view.coordsAtPos(view.state.selection.main.head);
+      return box ? { left: box.left, top: box.top, right: box.right, bottom: box.bottom } : null;
+    },
     focus: () => view.focus(),
     setReadOnly: (ro: boolean) =>
       view.dispatch({ effects: roCompartment.reconfigure(EditorState.readOnly.of(ro)) }),

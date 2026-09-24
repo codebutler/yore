@@ -125,6 +125,11 @@ export function create() {
     // move is inode-preserving, so this window follows via followById.
     extraMenuItems: (win: DocWin) => [
       { separator: true },
+      {
+        label: "Code",
+        iconName: "script",
+        items: () => getWindowInstance(win, scribeWindowInstanceKey)?.view.codeMenuItems() ?? [],
+      },
       ...findMenuItems(() => getWindowInstance(win, scribeWindowInstanceKey)?.view.editor),
       { separator: true },
       {

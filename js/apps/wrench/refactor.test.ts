@@ -16,7 +16,7 @@ import { applyCodeEditorEdits } from "../../../sdk/platform/renderer/code-editor
 import { blankProject, parseProject, type ProjectDoc } from "../../wrench-runtime/project-model.ts";
 import { bindProjectSync } from "./collab-sync.ts";
 import { wrenchLanguageProvider } from "./language-provider.ts";
-import { createProjectStore, type ProjectStore } from "./project-store.ts";
+import { createProjectStore } from "./project-store.ts";
 import { createWrenchRefactor, type RefactorEditor } from "./refactor.ts";
 
 const ROOT = join(import.meta.dir, "../../..");

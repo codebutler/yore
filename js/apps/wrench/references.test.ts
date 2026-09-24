@@ -136,7 +136,7 @@ describe("Address Book", () => {
     // Taken names: another form, the app scripting classes, the library.
     expect(
       svc.rename("f_book", at(p, "f_book", "Contacts.load()", "Contacts"), "Card"),
-    ).toMatchObject({ ok: false, error: "There is already a class named Card." });
+    ).toMatchObject({ ok: false, error: "Card is already the form Card in this project." });
 
     const all = svc.references("m_contacts", at(p, "m_contacts", "static all {", "all"))!;
     expect(all.symbol.key).toBe("member:Contacts:s:all");

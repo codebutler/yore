@@ -577,7 +577,8 @@ test("document undo follows the Code tab instead of the form history", () => {
   s.pointer("down", 20, 30);
   s.pointer("up", 20, 30);
   expect(s.store.doc.get().controls).toHaveLength(1);
-  expect(s.view.history.get()).toBe(s.store.history);
+  // The form's own history (behind the rename engine's linked-step wrapper).
+  expect(s.view.history.get().timeline()).toEqual(s.store.history.timeline());
   expect(
     s.view.history
       .get()

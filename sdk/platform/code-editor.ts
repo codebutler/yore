@@ -109,6 +109,8 @@ export class CodeEditorSurface {
         return { type: "selection", value: selection(handle) };
       case "read-expression":
         return { type: "string", value: handle?.expressionAtCaret() ?? "" };
+      case "read-caret-bounds":
+        return { type: "bounds", value: handle?.caretBounds() ?? null };
       case "set-document":
         this.#state = { ...this.#state, document: action.document };
         handle?.setValue(action.document);

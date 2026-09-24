@@ -392,9 +392,10 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     goTo: (definition) => void goToDefinition(definition, navigation),
     openHelp: navigation.openHelp,
     showReferences(result) {
-      references.show(result);
+      // The tab first: a tree filled while hidden measures its rows at zero.
       referencesUsed.set(true);
       bottomTab.set("references");
+      references.show(result);
     },
     rename: {
       unitLabel: () => "this script",
@@ -637,7 +638,7 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     .bindVisible(referencesUsed)
     .pane("console", replPane.grow().minH(0))
     .pane("references", references.root.bg(bgInput()));
-  const bottomPane = new Box().flexCol().minH(60).child(bottomTabs).child(bottomTabs.panes);
+  const bottomPane = new Box().flexCol().grow().minH(60).child(bottomTabs).child(bottomTabs.panes);
 
   const verticalSplit = new SplitView(editorArea, bottomPane, {
     axis: "y",

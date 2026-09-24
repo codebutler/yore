@@ -74,6 +74,27 @@ describe("linked steps", () => {
     expect(linked.lastSkipped()).toEqual(["Module"]);
   });
 
+  test("a member undone behind the registry's back brings the others along", async () => {
+    const linked = createLinkedSteps();
+    const a = doc("a1");
+    const b = doc("b1");
+    a.edit("a2", "Rename");
+    b.edit("b2", "Rename");
+    linked.link("Rename", [
+      { history: a.history, stepId: lastStepId(a.history)! },
+      { history: b.history, stepId: lastStepId(b.history)! },
+    ]);
+    // A code editor's own ⌘Z: the raw history, not the wrapper.
+    a.history.undo();
+    expect(b.get()).toBe("b2");
+    await Promise.resolve();
+    expect([a.get(), b.get()]).toEqual(["a1", "b1"]);
+    expect(linked.lastSkipped()).toEqual([]);
+    b.history.redo();
+    await Promise.resolve();
+    expect([a.get(), b.get()]).toEqual(["a2", "b2"]);
+  });
+
   test("members move in order, both ways", () => {
     const linked = createLinkedSteps();
     const seen: string[] = [];

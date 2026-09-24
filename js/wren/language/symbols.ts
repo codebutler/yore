@@ -746,7 +746,8 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
       line: pos.line,
       col: pos.col,
       endCol: pos.col + (end - o.start),
-      declaration: o.declaration,
+      // A handler's own declaration is not the object's.
+      declaration: o.declaration && prefix === undefined,
       possible: o.possible,
       handler: prefix !== undefined,
       lineText: unit.source.slice(lineStart, lineEnd < 0 ? undefined : lineEnd),

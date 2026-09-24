@@ -5,9 +5,13 @@
 // Each touched file keeps its own undo history (a code editor's, a form's
 // model history), and the rename records ONE labeled step in each of them, so
 // every history's own timeline shows "Rename a → b" where it happened. A
-// LinkedSteps registry remembers which steps belong together, and `wrap(h)`
-// returns a history whose undo/redo/jumpTo, on reaching one of those steps,
-// moves ALL of them: undo in any file restores every file.
+// LinkedSteps registry remembers which steps belong together, and moves ALL
+// of them when one moves: undo in any file restores every file. Two doors
+// lead there. `wrap(h)` returns a history whose undo/redo/jumpTo move the
+// group directly (the window's Undo, the History panel). And every member
+// history is subscribed, so a step undone behind the registry's back — a code
+// editor's own ⌘Z keymap, which runs before the window sees the key — brings
+// the others along on the next microtask (after the editor's update ends).
 //
 // A file with no history of its own (a module whose code tab is closed) joins
 // as a VALUE member: it is restored by writing its text back — but only while
@@ -41,6 +45,8 @@ export interface LinkableHistory {
   redo(): unknown;
   timeline(): HistoryTimeline;
   jumpTo?(position: number): unknown;
+  /** Told of every change (all the histories here have it). */
+  subscribe?(fn: () => void): () => void;
 }
 
 export type LinkedMember =
@@ -60,6 +66,7 @@ interface Group {
   readonly label: string;
   readonly members: readonly LinkedMember[];
   applied: boolean;
+  readonly unsubscribe: readonly (() => void)[];
 }
 
 export interface LinkedSteps {
@@ -79,6 +86,12 @@ const topApplied = (h: LinkableHistory) => {
 const nextRedo = (h: LinkableHistory) => {
   const t = h.timeline();
   return t.steps[t.position]?.id ?? null;
+};
+/** Where a step is: applied, undone (on the redo side), or gone. */
+const sideOf = (h: LinkableHistory, stepId: number): "applied" | "undone" | "gone" => {
+  const t = h.timeline();
+  const at = t.steps.findIndex((s) => s.id === stepId);
+  return at < 0 ? "gone" : at < t.position ? "applied" : "undone";
 };
 
 export function createLinkedSteps(opts: { max?: number } = {}): LinkedSteps {
@@ -113,7 +126,11 @@ export function createLinkedSteps(opts: { max?: number } = {}): LinkedSteps {
           if (at === m.stepId) {
             if (undo) m.history.undo();
             else m.history.redo();
-          } else skipped.push(`step ${m.stepId}`);
+          } else if (sideOf(m.history, m.stepId) !== (undo ? "undone" : "applied")) {
+            // Already moved (the editor's own undo started this) is fine;
+            // edited since is not.
+            skipped.push(`step ${m.stepId}`);
+          }
         } else {
           const from = undo ? m.after : m.before;
           if (m.value.get() === from) m.value.set(undo ? m.before : m.after);
@@ -168,11 +185,38 @@ export function createLinkedSteps(opts: { max?: number } = {}): LinkedSteps {
     return wrapped as H;
   }
 
+  /** A member moved on its own: bring the group along (after the change
+   *  that told us has finished). */
+  function followed(g: Group): void {
+    if (moving || !groups.includes(g)) return;
+    for (const m of g.members) {
+      if (!("history" in m)) continue;
+      const side = sideOf(m.history, m.stepId);
+      if (g.applied && side === "undone") {
+        queueMicrotask(() => {
+          if (g.applied && groups.includes(g)) move(g, true);
+        });
+        return;
+      }
+      if (!g.applied && side === "applied") {
+        queueMicrotask(() => {
+          if (!g.applied && groups.includes(g)) move(g, false);
+        });
+        return;
+      }
+    }
+  }
+
   return {
     link(label, members) {
       if (members.length === 0) return;
-      groups.push({ label, members, applied: true });
-      if (groups.length > max) groups.shift();
+      const unsubscribe: (() => void)[] = [];
+      const group: Group = { label, members, applied: true, unsubscribe };
+      for (const m of members)
+        if ("history" in m && m.history.subscribe)
+          unsubscribe.push(m.history.subscribe(() => followed(group)));
+      groups.push(group);
+      if (groups.length > max) for (const off of groups.shift()!.unsubscribe) off();
       dbg(
         "link",
         label,

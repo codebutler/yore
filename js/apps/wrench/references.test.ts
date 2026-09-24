@@ -91,7 +91,7 @@ describe("Address Book", () => {
     expect(places([...refs.references])).toEqual([
       "f_book:9",
       "f_book:25",
-      "f_book:36*h",
+      "f_book:36h",
       "f_book:39",
     ]);
     const plan = svc.rename("f_book", at(p, "f_book", "names.items =", "names"), "people");

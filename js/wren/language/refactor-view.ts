@@ -30,6 +30,7 @@ import {
   type TreeNode,
 } from "../../../sdk/gui/toolkit.ts";
 import type { UiEnvironment } from "../../../sdk/platform/ui-environment.ts";
+import { pushHandler } from "../../keyboard.ts";
 import type { ReferencesResult, RenamePlan, SymbolInfo, SymbolReference } from "./types.ts";
 
 const KIND_WORD: Readonly<Record<SymbolInfo["kind"], string>> = {
@@ -139,7 +140,20 @@ export function renamePrompt(opts: RenamePromptOptions): PopoverHandle {
   function close(): void {
     handle?.close();
   }
-  input.onEnter(() => run()).onEscape(() => close());
+  // Enter and Escape are the prompt's while it is open: on the desktop's key
+  // stack above whatever opened it — a dialog around the editor (Slide's
+  // button script) would otherwise take Enter as its OK.
+  const offKeys = pushHandler("wren-rename", (e) => {
+    if (e.key === "Enter") {
+      run();
+      return true;
+    }
+    if (e.key === "Escape") {
+      close();
+      return true;
+    }
+    return false;
+  });
 
   const renameButton = new Button("Rename")
     .onClick(() => run())
@@ -169,7 +183,10 @@ export function renamePrompt(opts: RenamePromptOptions): PopoverHandle {
       content,
       placement: "bottom-start",
       band: "menu",
-      onDismiss: () => opts.onClose?.(),
+      onDismiss: () => {
+        offKeys();
+        opts.onClose?.();
+      },
     },
     opts.environment,
   );
@@ -194,13 +211,21 @@ export function notePopover(opts: {
     .shadow(fg(0.3), 0, 4, 14)
     .ariaLabel(opts.text)
     .child(new Label(opts.text).size(13));
+  const offKeys = pushHandler("wren-note", (e) => {
+    if (e.key !== "Escape") return false;
+    handle.close();
+    return true;
+  });
   const handle = openPopover(
     {
       anchor: opts.anchor,
       content,
       placement: "bottom-start",
       band: "menu",
-      onDismiss: () => opts.onClose?.(),
+      onDismiss: () => {
+        offKeys();
+        opts.onClose?.();
+      },
     },
     opts.environment,
   );
@@ -220,6 +245,9 @@ export interface ReferencesViewOptions {
 export interface ReferencesView {
   readonly root: Box;
   show(result: ReferencesResult | null): void;
+  /** Go to the row last selected (Enter where the key stack is not the
+   *  tree's); false when none is. */
+  activateSelected(): boolean;
 }
 
 const MAX_LINE = 90;
@@ -227,12 +255,14 @@ const MAX_LINE = 90;
 export function createReferencesView(opts: ReferencesViewOptions): ReferencesView {
   const current = signal<ReferencesResult | null>(null);
   const byId = new Map<string, SymbolReference>();
+  let selected: SymbolReference | null = null;
   const heading = computed(() => {
     const r = current.get();
     if (!r) return "Find All References (Shift+F12) on a name lists every place it is used.";
     const n = r.references.length;
     const files = new Set(r.references.map((x) => x.unit)).size;
-    return `${r.symbol.name} — ${n} ${n === 1 ? "reference" : "references"} in ${files} ${files === 1 ? "file" : "files"}`;
+    const where = r.symbol.definition?.kind === "provider" ? " · declared in the designer" : "";
+    return `${r.symbol.name} — ${n} ${n === 1 ? "reference" : "references"} in ${files} ${files === 1 ? "file" : "files"}${where}`;
   });
   const tree = new Tree().grow().minH(0);
   const nodes = computed((): TreeNode[] => {
@@ -280,6 +310,7 @@ export function createReferencesView(opts: ReferencesViewOptions): ReferencesVie
   tree
     .onSelect((id, kind) => {
       const ref = kind === "leaf" ? byId.get(id) : undefined;
+      selected = ref ?? null;
       if (ref) opts.reveal(ref, false);
     })
     .onActivate((id) => {
@@ -297,7 +328,15 @@ export function createReferencesView(opts: ReferencesViewOptions): ReferencesVie
     ]);
   return {
     root,
-    show: (result) => current.set(result),
+    show(result) {
+      selected = null;
+      current.set(result);
+    },
+    activateSelected() {
+      if (!selected) return false;
+      opts.reveal(selected, true);
+      return true;
+    },
   };
 }
 
@@ -320,6 +359,16 @@ export function referencesPopover(opts: {
     },
   });
   view.show(opts.result);
+  // Above a dialog's Enter-is-OK (Slide's button script): Enter goes to the
+  // selected row, Escape closes the list.
+  const offKeys = pushHandler("wren-references", (e) => {
+    if (e.key === "Enter") return view.activateSelected() || true;
+    if (e.key === "Escape") {
+      handle?.close();
+      return true;
+    }
+    return false;
+  });
   const content = new Box()
     .flexCol()
     .w(420)
@@ -334,7 +383,10 @@ export function referencesPopover(opts: {
       content,
       placement: "bottom-start",
       band: "menu",
-      onDismiss: () => opts.onClose?.(),
+      onDismiss: () => {
+        offKeys();
+        opts.onClose?.();
+      },
     },
     opts.environment,
   );

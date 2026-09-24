@@ -978,7 +978,10 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
     items,
     formSize: computed(() => ({ width: doc.get().form.width, height: doc.get().form.height })),
     formName: computed(() => doc.get().form.name),
-    status: computed(() => selectionLabel(doc.get(), selection.get())),
+    status: computed(() => {
+      layoutTick.get();
+      return selectionLabel(doc.get(), selection.get(), laidOut);
+    }),
     editorEpoch,
     history: {
       canUndo: () => (shared ? shared.canUndo() : history.canUndo()),

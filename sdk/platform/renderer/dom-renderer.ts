@@ -2146,11 +2146,15 @@ function applyVerticalAlignment(
   if (element.tagName === "BUTTON") {
     if (value === undefined) {
       alignedButtons.delete(element);
-      for (const name of ["display", "align-items", "justify-content"]) style.removeProperty(name);
+      for (const name of ["display", "align-items", "justify-content", "white-space-collapse"])
+        style.removeProperty(name);
       return;
     }
     alignedButtons.add(element);
     style.setProperty("display", "flex");
+    // Each inline piece is now a flex item, and an item's edge spaces
+    // collapse away: "Save " + underlined "A" + "s" would read "SaveAs".
+    style.setProperty("white-space-collapse", "preserve");
     style.setProperty("align-items", VERTICAL_ALIGNMENT[value]);
     style.setProperty("justify-content", BUTTON_JUSTIFY[style.textAlign] ?? "center");
     return;
@@ -2521,6 +2525,8 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
       setStyle(style, "white-space", typography.ellipsis ? "nowrap" : "normal");
       setStyle(style, "overflow", typography.ellipsis ? "hidden" : "visible");
     }
+    // The white-space shorthand just reset its collapse half.
+    if (alignedButtons.has(element)) style.setProperty("white-space-collapse", "preserve");
   }
   if ("states" in changes) applyNamedPaintStates(element, changes.states);
   if ("recipe" in changes) setAttribute(element, "data-yore-recipe", changes.recipe);

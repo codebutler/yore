@@ -715,7 +715,11 @@ export class DesignSurface extends Box {
     const lone = selected.length === 1 ? selected[0] : undefined;
     if (lone?.sizing && !(gesture?.dragged && gesture.operation.kind === "move")) {
       const rect = this.#absolute(lone);
-      this.#chrome.child(sizeBadge(rect, this.#modes(lone), false));
+      const badge = sizeBadge(rect, this.#modes(lone), false);
+      // No room below the item (it reaches the artboard's bottom): inside it.
+      if (rect.y + rect.height + 24 > this.#size.height)
+        badge.top(Math.max(0, rect.y + rect.height - 22));
+      this.#chrome.child(badge);
       if (lone.container)
         for (const child of this.#items) {
           if (this.#parents.get(child.id) !== lone.id || !this.#shown(child) || !child.sizing)
@@ -1042,27 +1046,36 @@ function axisSizing(mode: SizingMode, size: number): AxisSizing {
   return mode === "fill" ? Sizing.fill() : mode === "hug" ? Sizing.hug() : Sizing.fixed(size);
 }
 
-/** "120 × Hug", centred under a rectangle (inside its bottom edge for a
- *  container's child, so the badges stay with their controls). */
+/** Figma's size readout: "120 × Hug", centred under a lone selected item.
+ *  A selected container's children get a compact one — "Hug" when both
+ *  axes say it, "Fill × Hug" otherwise, a dash for a Fixed axis — tucked in
+ *  their bottom-right corner so it covers as little as it can. */
 function sizeBadge(rect: DesignRect, modes: DesignModes, child: boolean): Label {
   const part = (mode: SizingMode, size: number) =>
-    mode === "fixed" ? String(Math.round(size)) : MODE_LABEL[mode];
-  const text = `${part(modes.width, rect.width)} × ${part(modes.height, rect.height)}`;
-  const width = text.length * (child ? 6 : 7) + 10;
-  const height = child ? 13 : 16;
+    mode === "fixed" ? (child ? "–" : String(Math.round(size))) : MODE_LABEL[mode];
+  const text =
+    child && modes.width === modes.height
+      ? MODE_LABEL[modes.width]
+      : `${part(modes.width, rect.width)} × ${part(modes.height, rect.height)}`;
+  const width = text.length * (child ? 5 : 7) + (child ? 6 : 10);
+  const height = child ? 11 : 16;
   return new Label(text)
     .absolute()
-    .left(Math.round(rect.x + rect.width / 2 - width / 2))
-    .top(child ? rect.y + rect.height - height - 2 : rect.y + rect.height + 6)
+    .left(
+      child
+        ? Math.round(rect.x + rect.width - width - 1)
+        : Math.round(rect.x + rect.width / 2 - width / 2),
+    )
+    .top(child ? rect.y + rect.height - height - 1 : rect.y + rect.height + 6)
     .w(width)
     .h(height)
     .boxBorder()
     .textAlign("center")
-    .size(child ? 11 : 12)
+    .size(child ? 10 : 12)
     .lineHeight(`${height}px`)
     .nowrap()
-    .rounded(3)
-    .bg(accentColor(child ? 0.75 : 1))
+    .rounded(child ? 2 : 3)
+    .bg(accentColor(child ? 0.8 : 1))
     .color(windowColor())
     .noPointer();
 }

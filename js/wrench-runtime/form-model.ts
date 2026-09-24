@@ -1253,11 +1253,17 @@ export function pathLabel(path: string | null | undefined): string {
 }
 
 /** The status-bar readout: the selection's name + geometry, or the form's. */
-export function selectionLabel(doc: FormDoc, selection: readonly string[]): string {
+export function selectionLabel(
+  doc: FormDoc,
+  selection: readonly string[],
+  /** A Hug or Fill control's laid-out size, when the designer has one. */
+  laidOut?: (id: string) => { readonly width: number; readonly height: number } | null,
+): string {
   const selected = doc.controls.filter((c) => selection.includes(c.id));
   if (selected.length === 1) {
     const c = selected[0]!;
-    return `${c.name} — ${c.x}, ${c.y} × ${c.width} × ${c.height}`;
+    const size = laidOut?.(c.id) ?? c;
+    return `${c.name} — ${c.x}, ${c.y} × ${Math.round(size.width)} × ${Math.round(size.height)}`;
   }
   if (selected.length > 1) return `${selected.length} controls selected`;
   return `${doc.form.name} — ${doc.form.width} × ${doc.form.height}`;

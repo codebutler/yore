@@ -238,12 +238,17 @@ function gridSpec(spec: PropSpec, keys: ReadonlySet<string>): GridSpec {
       };
   }
   const icons = ALIGN_ICONS[spec.key];
-  if (icons && spec.kind === "enum" && spec.options.every((o) => icons[o.value]))
+  if (icons && spec.kind === "enum" && spec.options.every((o) => icons[o.value])) {
+    // In the picker's reading order (left, centre, right), not the stored one.
+    const order = Object.keys(icons);
     return {
       ...base,
       kind: "segmented",
-      options: spec.options.map((o) => ({ ...o, icon: icons[o.value]! })),
+      options: [...spec.options]
+        .sort((a, b) => order.indexOf(a.value) - order.indexOf(b.value))
+        .map((o) => ({ ...o, icon: icons[o.value]! })),
     };
+  }
   switch (spec.kind) {
     case "number":
       return { ...base, kind: "number", min: spec.min, max: spec.max, step: spec.step };

@@ -8,6 +8,7 @@ import { FileVersionRecord } from "./user-fs/FileVersionRecord.ts";
 import { MountInfo } from "./MountInfo.ts";
 import { VfsChange } from "./VfsChange.ts";
 import { VfsEntry } from "./entries/VfsEntry.ts";
+import { VfsIcon } from "./entries/VfsIcon.ts";
 import { VfsWatch } from "./VfsWatch.ts";
 import { VfsWriter } from "./open-write/VfsWriter.ts";
 
@@ -112,6 +113,7 @@ export const VFS = defineService("VFS", {
           modifiedAt: t.optional(t.num),
           writable: t.optional(t.bool),
           versioning: t.optional(t.bool),
+          icon: t.optional(t.record({ base: t.string, inside: t.optional(t.string) })),
           target: t.optional(t.string),
           body: t.optional(t.string),
           file: t.optional(t.string),
@@ -159,11 +161,18 @@ export const VFS = defineService("VFS", {
       },
     ),
     mkdir: method(
-      { path: t.string },
+      {
+        path: t.string,
+        opts: t.optional(
+          t.record({
+            icon: t.optional(t.record({ base: t.string, inside: t.optional(t.string) })),
+          }),
+        ),
+      },
       t.value(VfsEntry),
       "Creates the folder at path (its parent must exist) and returns it; a folder already there is kept.",
       {
-        docs: '```wren\nimport "vfs" for VFS\nSystem.print(VFS.mkdir("/Home/Documents/Letters").type) //> folder\n```',
+        docs: 'An icon in the options is the folder\'s own (an app\'s data folder wears\none); a folder that already has an icon keeps it.\n\n```wren\nimport "vfs" for VFS\nSystem.print(VFS.mkdir("/Home/Documents/Letters").type) //> folder\nvar f = VFS.mkdir("/Home/Documents/Recipes", {"icon": VFS.appFolderIcon("px-book-open")})\nSystem.print(f.icon.inside) //> px-book-open\n```',
       },
     ),
     patch: method(
@@ -179,6 +188,7 @@ export const VFS = defineService("VFS", {
           modifiedAt: t.optional(t.num),
           writable: t.optional(t.bool),
           versioning: t.optional(t.bool),
+          icon: t.optional(t.record({ base: t.string, inside: t.optional(t.string) })),
           target: t.optional(t.string),
           body: t.optional(t.string),
           file: t.optional(t.string),
@@ -192,6 +202,7 @@ export const VFS = defineService("VFS", {
           hidden: t.optional(t.bool),
           creator: t.optional(t.string),
         }),
+        opts: t.optional(t.record({ bookkeeping: t.optional(t.bool) })),
       },
       t.value(VfsEntry),
       "Changes some of the fields of the entry at path and returns it.",
@@ -295,6 +306,7 @@ export const VFS = defineService("VFS", {
           modifiedAt: t.optional(t.num),
           writable: t.optional(t.bool),
           versioning: t.optional(t.bool),
+          icon: t.optional(t.record({ base: t.string, inside: t.optional(t.string) })),
           target: t.optional(t.string),
           body: t.optional(t.string),
           file: t.optional(t.string),
@@ -325,6 +337,7 @@ export const VFS = defineService("VFS", {
           modifiedAt: t.optional(t.num),
           writable: t.optional(t.bool),
           versioning: t.optional(t.bool),
+          icon: t.optional(t.record({ base: t.string, inside: t.optional(t.string) })),
           target: t.optional(t.string),
           body: t.optional(t.string),
           file: t.optional(t.string),
@@ -397,11 +410,40 @@ export const VFS = defineService("VFS", {
       "The path of the entry with id now, or null if it is gone.",
     ),
     mkAlias: method(
-      { path: t.string, target: t.string },
+      {
+        path: t.string,
+        target: t.string,
+        extra: t.optional(
+          t.record({
+            id: t.optional(t.string),
+            parentId: t.optional(t.string),
+            name: t.optional(t.string),
+            type: t.optional(t.string),
+            path: t.optional(t.string),
+            parent: t.optional(t.string),
+            modifiedAt: t.optional(t.num),
+            writable: t.optional(t.bool),
+            versioning: t.optional(t.bool),
+            icon: t.optional(t.record({ base: t.string, inside: t.optional(t.string) })),
+            target: t.optional(t.string),
+            body: t.optional(t.string),
+            file: t.optional(t.string),
+            mime: t.optional(t.string),
+            size: t.optional(t.num),
+            kind: t.optional(t.string),
+            origName: t.optional(t.string),
+            originalPath: t.optional(t.string),
+            x: t.optional(t.num),
+            y: t.optional(t.num),
+            hidden: t.optional(t.bool),
+            creator: t.optional(t.string),
+          }),
+        ),
+      },
       t.value(VfsEntry),
       "Creates an alias at path that opens target; returns it.",
       {
-        docs: '```wren\nimport "vfs" for VFS\nVFS.mkAlias("/Home/Desktop/Notes", "/Home/Documents")\nSystem.print(VFS.resolveAlias("/Home/Desktop/Notes").path) //> /Home/Documents\n```',
+        docs: '```wren\nimport "vfs" for VFS\nVFS.mkAlias("/Home/Desktop/Notes", "/Home/Documents")\nSystem.print(VFS.resolveAlias("/Home/Desktop/Notes").path) //> /Home/Documents\n```\n\n`extra` adds fields to the alias\'s record, such as its own icon:\n`VFS.mkAlias(path, target, {"icon": {"base": "px-star"}})`.',
       },
     ),
     resolveAlias: method(
@@ -431,5 +473,13 @@ export const VFS = defineService("VFS", {
       "Moves an item out of the Trash to where it was (beside it, if that name is taken); returns its path.",
     ),
     emptyTrash: method({}, t.void, "Deletes everything in the Trash for good."),
+    appFolderIcon: method(
+      { inside: t.string },
+      t.value(VfsIcon),
+      "A folder icon with glyph inside it: how an app marks the folder it keeps its files in.",
+      {
+        docs: '```wren\nimport "vfs" for VFS\nvar icon = VFS.appFolderIcon("px-mail")\nSystem.print([icon.base, icon.inside]) //> [px-folder, px-mail]\n```',
+      },
+    ),
   },
 });

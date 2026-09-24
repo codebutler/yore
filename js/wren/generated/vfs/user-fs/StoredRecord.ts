@@ -3,6 +3,7 @@
 
 import { defineValue } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { VfsIcon } from "../entries/VfsIcon.ts";
 
 export const StoredRecord = defineValue("StoredRecord", {
   module: "vfs/user-fs",
@@ -19,6 +20,7 @@ export const StoredRecord = defineValue("StoredRecord", {
     modifiedAt: t.num,
     writable: t.optional(t.bool),
     versioning: t.optional(t.bool),
+    icon: t.optional(t.value(VfsIcon)),
     target: t.optional(t.string),
     body: t.optional(t.string),
     file: t.optional(t.string),
@@ -42,6 +44,7 @@ export const StoredRecord = defineValue("StoredRecord", {
     modifiedAt: "When it last changed, in milliseconds since 1970.",
     writable: "Whether it can be changed.",
     versioning: "Whether overwriting it keeps a version (false: no history).",
+    icon: "Its icon, when it has its own (a folder an app made, a shortcut).",
     target: "An alias's target path.",
     body: "A note's text, or an image inline as a data URL.",
     file: "A seeded file's static asset URL.",

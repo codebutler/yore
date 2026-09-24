@@ -21,14 +21,22 @@ export function nul<T>(value: T | null | undefined): T | null {
   return value ?? null;
 }
 
+/** A record with its null fields dropped (`Compact<T>`). */
+export type Compact<T> = {
+  [K in keyof T as null extends T[K] ? never : undefined extends T[K] ? never : K]: T[K];
+} & {
+  [K in keyof T as null extends T[K] ? K : undefined extends T[K] ? K : never]?: Exclude<
+    T[K],
+    null | undefined
+  >;
+};
+
 /** An options record with every null field dropped, so each reads as
- *  absent (a TypeScript optional). */
-export function compact<T extends object>(
-  record: T | null | undefined,
-): { [K in keyof T]?: Exclude<T[K], null> } {
+ *  absent (a TypeScript optional); required fields stay required. */
+export function compact<T extends object>(record: T | null | undefined): Compact<T> {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(record ?? {})) if (v != null) out[k] = v;
-  return out as { [K in keyof T]?: Exclude<T[K], null> };
+  return out as Compact<T>;
 }
 
 /** A value's fields as an instance of the TypeScript class it was generated

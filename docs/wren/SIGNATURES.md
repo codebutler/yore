@@ -241,12 +241,14 @@ Reads and writes files on the desktop's filesystem, the same one Filer shows.
 - `static isWritablePath(_)` → `vfs.VFS.isWritablePath` — `isWritablePath(path: string) → bool`. Whether path can be written: it lies under a mount that accepts changes there.
 - `static isSharedPath(_)` → `vfs.VFS.isSharedPath` — `isSharedPath(path: string) → bool`. Whether path is a folder this desktop shares with its neighbors on YoreNet.
 - `static read(_)` → `vfs.VFS.read` — `read(path: string) → VfsEntry`. The entry at path; aborts with `ENOENT: <path>` if nothing is there.
-- `static write(_,_)` → `vfs.VFS.write` — `write(path: string, record: {id: string?, parentId: string?, name: string?, type: string?, path: string?, parent: string?, modifiedAt: num?, writable: bool?, versioning: bool?, target: string?, body: string?, file: string?, mime: string?, size: num?, kind: string?, origName: string?, originalPath: string?, x: num?, y: num?, hidden: bool?, creator: string?}) → VfsEntry`. Writes an entry to path and returns it as stored.
+- `static write(_,_)` → `vfs.VFS.write` — `write(path: string, record: {id: string?, parentId: string?, name: string?, type: string?, path: string?, parent: string?, modifiedAt: num?, writable: bool?, versioning: bool?, icon: {base: string, inside: string?}?, target: string?, body: string?, file: string?, mime: string?, size: num?, kind: string?, origName: string?, originalPath: string?, x: num?, y: num?, hidden: bool?, creator: string?}) → VfsEntry`. Writes an entry to path and returns it as stored.
 - `static openWrite(_)` → `vfs.VFS.openWrite` — `openWrite(path: string) → VfsWriter`. Opens a file for writing piece by piece (created or emptied, or appended to), as a VfsWriter.
 - `static openWrite(_,_)` → `vfs.VFS.openWrite` — `openWrite(path: string, opts: {append: bool?, mime: string?, versioning: bool?, deferPersistence: bool?}?) → VfsWriter`. Opens a file for writing piece by piece (created or emptied, or appended to), as a VfsWriter.
 - `static storageQuotaShortfall(_)` → `vfs.VFS.storageQuotaShortfall` — `storageQuotaShortfall(bytesNeeded: num) → string?`. null when bytesNeeded more bytes fit in the browser's storage, else why they do not.
 - `static mkdir(_)` → `vfs.VFS.mkdir` — `mkdir(path: string) → VfsEntry`. Creates the folder at path (its parent must exist) and returns it; a folder already there is kept.
-- `static patch(_,_)` → `vfs.VFS.patch` — `patch(path: string, partial: {id: string?, parentId: string?, name: string?, type: string?, path: string?, parent: string?, modifiedAt: num?, writable: bool?, versioning: bool?, target: string?, body: string?, file: string?, mime: string?, size: num?, kind: string?, origName: string?, originalPath: string?, x: num?, y: num?, hidden: bool?, creator: string?}) → VfsEntry`. Changes some of the fields of the entry at path and returns it.
+- `static mkdir(_,_)` → `vfs.VFS.mkdir` — `mkdir(path: string, opts: {icon: {base: string, inside: string?}?}?) → VfsEntry`. Creates the folder at path (its parent must exist) and returns it; a folder already there is kept.
+- `static patch(_,_)` → `vfs.VFS.patch` — `patch(path: string, partial: {id: string?, parentId: string?, name: string?, type: string?, path: string?, parent: string?, modifiedAt: num?, writable: bool?, versioning: bool?, icon: {base: string, inside: string?}?, target: string?, body: string?, file: string?, mime: string?, size: num?, kind: string?, origName: string?, originalPath: string?, x: num?, y: num?, hidden: bool?, creator: string?}) → VfsEntry`. Changes some of the fields of the entry at path and returns it.
+- `static patch(_,_,_)` → `vfs.VFS.patch` — `patch(path: string, partial: {id: string?, parentId: string?, name: string?, type: string?, path: string?, parent: string?, modifiedAt: num?, writable: bool?, versioning: bool?, icon: {base: string, inside: string?}?, target: string?, body: string?, file: string?, mime: string?, size: num?, kind: string?, origName: string?, originalPath: string?, x: num?, y: num?, hidden: bool?, creator: string?}, opts: {bookkeeping: bool?}?) → VfsEntry`. Changes some of the fields of the entry at path and returns it.
 - `static rename(_,_)` → `vfs.VFS.rename` — `rename(srcPath: string, dstPath: string) → VfsEntry`. Renames (or moves, within one volume) the item at srcPath to dstPath; returns it.
 - `static copy(_,_)` → `vfs.VFS.copy` — `copy(srcPath: string, dstPath: string) → VfsEntry`. Copies the file at srcPath to dstPath (across volumes too) and returns the copy.
 - `static move(_,_)` → `vfs.VFS.move` — `move(srcPath: string, dstPath: string) → VfsEntry`. Moves the item at srcPath to dstPath within one volume; returns it.
@@ -259,8 +261,8 @@ Reads and writes files on the desktop's filesystem, the same one Filer shows.
 - `static remove(_)` → `vfs.VFS.remove` — `remove(path: string)`. Deletes the item at path for good, with its version history. Moving it to the Trash is kinder: `moveToTrash`.
 - `static statById(_)` → `vfs.VFS.statById` — `statById(id: string) → VfsEntry?`. The entry with id (it survives renames and moves), or null if it is gone.
 - `static readById(_)` → `vfs.VFS.readById` — `readById(id: string) → VfsEntry`. The entry with id; aborts with `ENOENT` if it is gone.
-- `static writeById(_,_)` → `vfs.VFS.writeById` — `writeById(id: string, record: {id: string?, parentId: string?, name: string?, type: string?, path: string?, parent: string?, modifiedAt: num?, writable: bool?, versioning: bool?, target: string?, body: string?, file: string?, mime: string?, size: num?, kind: string?, origName: string?, originalPath: string?, x: num?, y: num?, hidden: bool?, creator: string?}) → VfsEntry`. Replaces the entry with id (wherever it now is) with record; returns it.
-- `static patchById(_,_)` → `vfs.VFS.patchById` — `patchById(id: string, partial: {id: string?, parentId: string?, name: string?, type: string?, path: string?, parent: string?, modifiedAt: num?, writable: bool?, versioning: bool?, target: string?, body: string?, file: string?, mime: string?, size: num?, kind: string?, origName: string?, originalPath: string?, x: num?, y: num?, hidden: bool?, creator: string?}) → VfsEntry`. Changes some fields of the entry with id; returns it.
+- `static writeById(_,_)` → `vfs.VFS.writeById` — `writeById(id: string, record: {id: string?, parentId: string?, name: string?, type: string?, path: string?, parent: string?, modifiedAt: num?, writable: bool?, versioning: bool?, icon: {base: string, inside: string?}?, target: string?, body: string?, file: string?, mime: string?, size: num?, kind: string?, origName: string?, originalPath: string?, x: num?, y: num?, hidden: bool?, creator: string?}) → VfsEntry`. Replaces the entry with id (wherever it now is) with record; returns it.
+- `static patchById(_,_)` → `vfs.VFS.patchById` — `patchById(id: string, partial: {id: string?, parentId: string?, name: string?, type: string?, path: string?, parent: string?, modifiedAt: num?, writable: bool?, versioning: bool?, icon: {base: string, inside: string?}?, target: string?, body: string?, file: string?, mime: string?, size: num?, kind: string?, origName: string?, originalPath: string?, x: num?, y: num?, hidden: bool?, creator: string?}) → VfsEntry`. Changes some fields of the entry with id; returns it.
 - `static removeById(_)` → `vfs.VFS.removeById` — `removeById(id: string)`. Deletes the entry with id for good. Nothing happens if it is already gone.
 - `static renameById(_)` → `vfs.VFS.renameById` — `renameById(id: string) → VfsEntry`. Renames the entry with id, or moves it into the folder with parentId; returns it.
 - `static renameById(_,_)` → `vfs.VFS.renameById` — `renameById(id: string, options: {name: string?, parentId: string?}?) → VfsEntry`. Renames the entry with id, or moves it into the folder with parentId; returns it.
@@ -271,12 +273,14 @@ Reads and writes files on the desktop's filesystem, the same one Filer shows.
 - `static deleteVersionById(_,_)` → `vfs.VFS.deleteVersionById` — `deleteVersionById(id: string, vid: num)`. Forgets one saved version of the file with id.
 - `static pathFor(_)` → `vfs.VFS.pathFor` — `pathFor(id: string) → string?`. The path of the entry with id now, or null if it is gone.
 - `static mkAlias(_,_)` → `vfs.VFS.mkAlias` — `mkAlias(path: string, target: string) → VfsEntry`. Creates an alias at path that opens target; returns it.
+- `static mkAlias(_,_,_)` → `vfs.VFS.mkAlias` — `mkAlias(path: string, target: string, extra: {id: string?, parentId: string?, name: string?, type: string?, path: string?, parent: string?, modifiedAt: num?, writable: bool?, versioning: bool?, icon: {base: string, inside: string?}?, target: string?, body: string?, file: string?, mime: string?, size: num?, kind: string?, origName: string?, originalPath: string?, x: num?, y: num?, hidden: bool?, creator: string?}?) → VfsEntry`. Creates an alias at path that opens target; returns it.
 - `static resolveAlias(_)` → `vfs.VFS.resolveAlias` — `resolveAlias(path: string) → VfsEntry?`. The entry an alias at path finally leads to (path's own entry if it is no alias), or null if a link is missing.
 - `static resolveAlias(_,_)` → `vfs.VFS.resolveAlias` — `resolveAlias(path: string, limit: int?) → VfsEntry?`. The entry an alias at path finally leads to (path's own entry if it is no alias), or null if a link is missing.
 - `static uniqueName(_,_)` → `vfs.VFS.uniqueName` — `uniqueName(parent: string, base: string) → string`. base, or base with " (2)", " (3)"… before its extension: the first name not taken in the folder parent.
 - `static moveToTrash(_)` → `vfs.VFS.moveToTrash` — `moveToTrash(path: string) → string`. Moves the item at path to the Trash and returns its path there.
 - `static restoreFromTrash(_)` → `vfs.VFS.restoreFromTrash` — `restoreFromTrash(trashPath: string) → string`. Moves an item out of the Trash to where it was (beside it, if that name is taken); returns its path.
 - `static emptyTrash()` → `vfs.VFS.emptyTrash` — `emptyTrash()`. Deletes everything in the Trash for good.
+- `static appFolderIcon(_)` → `vfs.VFS.appFolderIcon` — `appFolderIcon(inside: string) → VfsIcon`. A folder icon with glyph inside it: how an app marks the folder it keeps its files in.
 
 ## MountInfo (value, import "vfs")
 
@@ -319,6 +323,7 @@ A file or folder on the desktop's filesystem, as VFS reports it.
 - `modifiedAt` — `modifiedAt: num?`. When it last changed, in milliseconds since 1970.
 - `writable` — `writable: bool?`. Whether it can be changed.
 - `versioning` — `versioning: bool?`. Whether overwriting it keeps a version (false: no history).
+- `icon` — `icon: VfsIcon?`. Its icon, when it has its own (a folder an app made, a shortcut).
 - `target` — `target: string?`. An alias's target path.
 - `body` — `body: string?`. A note's text, or an image inline as a data URL.
 - `file` — `file: string?`. A seeded file's static asset URL.
@@ -331,6 +336,13 @@ A file or folder on the desktop's filesystem, as VFS reports it.
 - `y` — `y: num?`. Its position on the desktop, top.
 - `hidden` — `hidden: bool?`. Present on former-label aliases: list() omits them, stat() still finds them.
 - `creator` — `creator: string?`. The app that made it ("script" for a script's).
+
+## VfsIcon (value, import "vfs/entries")
+
+A file's or folder's icon: a glyph, with an optional second glyph inside it.
+
+- `base` — `base: string`. The glyph ("px-folder").
+- `inside` — `inside: string?`. A glyph drawn inside base ("px-mail"), if any.
 
 ## VfsWriter (class, import "vfs/open-write")
 
@@ -376,6 +388,7 @@ A stored file's record as a version saved it: its fields, id and name included.
 - `modifiedAt` — `modifiedAt: num`. When it last changed, in milliseconds since 1970.
 - `writable` — `writable: bool?`. Whether it can be changed.
 - `versioning` — `versioning: bool?`. Whether overwriting it keeps a version (false: no history).
+- `icon` — `icon: VfsIcon?`. Its icon, when it has its own (a folder an app made, a shortcut).
 - `target` — `target: string?`. An alias's target path.
 - `body` — `body: string?`. A note's text, or an image inline as a data URL.
 - `file` — `file: string?`. A seeded file's static asset URL.

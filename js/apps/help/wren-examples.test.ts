@@ -104,6 +104,7 @@ interface FakeEntry {
   body?: string;
   bytes?: Uint8Array;
   target?: string;
+  icon?: { base: string; inside?: string };
 }
 
 function fakeDesktop() {
@@ -160,6 +161,7 @@ function fakeDesktop() {
     size: bytesOf(e).length,
     ...(e.body !== undefined ? { body: e.body } : {}),
     ...(e.target !== undefined ? { target: e.target } : {}),
+    ...(e.icon !== undefined ? { icon: e.icon } : {}),
   });
   const text = (path: string, body: string) => {
     erofs(path);
@@ -229,10 +231,11 @@ function fakeDesktop() {
         methods: { cancel: () => void (active = false) },
       });
     },
-    mkdir: ({ path }) => {
+    mkdir: ({ path, opts }) => {
       erofs(path);
-      return view(put(path, { type: "folder" }));
+      return view(put(path, { type: "folder", ...(opts?.icon ? { icon: opts.icon } : {}) }));
     },
+    appFolderIcon: ({ inside }) => ({ base: "px-folder", inside }),
     copy: ({ srcPath, dstPath }) => {
       erofs(dstPath);
       const e = get(srcPath);

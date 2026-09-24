@@ -19,7 +19,7 @@ export interface LauncherRecord extends VfsRecord {
 }
 import { APPS, loadAppModule, openApp } from "../app-registry.ts";
 import { openEntry, type OpenableEntry } from "../file-opener.ts";
-import { glyphForEntry, glyphForApp } from "../icon-glyph.ts";
+import { glyphForEntry, glyphForApp, fileIconForGlyph } from "../icon-glyph.ts";
 import type { GlyphSpec } from "../icon-glyph.ts";
 import { isMobile } from "../mobile.ts";
 import { isVertical, taskbarEdge } from "./edge.ts";
@@ -158,7 +158,7 @@ export async function pinToQuickLaunch(spec: {
   try {
     await vfsMkAlias<LauncherRecord>(PIN_DIR + "/" + name, target, {
       ordinal: maxOrd + 100,
-      icon: spec.icon || null,
+      icon: fileIconForGlyph(spec.icon || null),
     });
   } catch (err) {
     console.error("[quick-launch] pin failed:", err);

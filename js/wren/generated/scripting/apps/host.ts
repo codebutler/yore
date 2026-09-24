@@ -44,7 +44,10 @@ export const wrapWin = handleWrapper(D.Win, (o: M.AppWindow) => ({
 /** This module's bindings (its service, its values' host members). */
 export const bindings: readonly ServiceBinding[] = [
   implement(D.App, {
-    list: async (_a, _c) => await M.list(),
+    list: async (_a, _c) => {
+      const r = await M.list();
+      return r.map((x) => x);
+    },
     exists: async (a, _c) => await M.exists(a.id),
     isRunning: async (a, _c) => await M.isRunning(a.id),
     launch: async (a, c) => {

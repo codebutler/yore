@@ -241,12 +241,17 @@ function coded(t: TypeIR, cx: HostCx): boolean {
     case "fn":
     case "bytes":
       return true;
-    case "value":
-      return cx.classes.get(t.cls)?.declaration === "class";
+    case "value": {
+      // A class is revived; an interface with optional fields has Wren's
+      // nulls dropped (TypeScript's optional is absent, not null).
+      const cls = cx.classes.get(t.cls);
+      return cls?.declaration === "class" || !!cls?.fields.some((f) => f.type.optional);
+    }
     case "list":
       return coded(t.of, cx);
     case "record":
-      return t.fields.some((f) => coded(f.type, cx));
+      // A nested record is compacted too (its Wren nulls dropped).
+      return t.fields.some((f) => f.type.k === "record" || coded(f.type, cx));
     default:
       return false;
   }
@@ -269,7 +274,11 @@ function toTs(expr: string, t: TypeIR, cx: HostCx): string {
         return `${wrapperName(t.cls)}.unwrap(${e})`;
       case "value": {
         const cls = cx.classes.get(t.cls)!;
-        if (cls.declaration !== "class") return e;
+        if (cls.declaration !== "class") {
+          if (!coded(t, cx)) return e;
+          cx.helpers.add("compact");
+          return `compact(${e})`;
+        }
         cx.helpers.add("revive");
         return `revive(${classRef(cls, cx)}, ${e})`;
       }
@@ -281,10 +290,10 @@ function toTs(expr: string, t: TypeIR, cx: HostCx): string {
         cx.helpers.add("compact");
         if (!coded(t, cx)) return `compact(${e})`;
         const conv = t.fields
-          .filter((f) => coded(f.type, cx))
+          .filter((f) => f.type.k === "record" || coded(f.type, cx))
           .map(
             (f) =>
-              `${str(f.tsName)}: ${f.type.optional ? `r.${f.name} == null ? undefined : ` : ""}${toTs(`r.${f.name}`, { ...f.type, optional: false }, cx)}`,
+              `${str(f.tsName)}: ${f.type.optional ? `r?.${f.name} == null ? undefined : ` : ""}${toTs(`r${t.optional ? "?" : ""}.${f.name}`, { ...f.type, optional: false }, cx)}`,
           );
         return `((r) => ({ ...compact(r), ${conv.join(", ")} }))(${e})`;
       }

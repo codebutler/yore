@@ -35,7 +35,10 @@ export const bindings: readonly ServiceBinding[] = [
       wrapVfsWatch.after(r, "cancel", () => a.fn.release());
       return wrapVfsWatch.wrap(r);
     },
-    list: async (a, _c) => await M.list(a.path),
+    list: async (a, _c) => {
+      const r = await M.list(a.path);
+      return r.map((x) => x);
+    },
     stat: async (a, _c) => {
       const r = await M.stat(a.path);
       return nul(r);
@@ -45,7 +48,11 @@ export const bindings: readonly ServiceBinding[] = [
     isWritablePath: (a, _c) => M.isWritablePath(a.path),
     isSharedPath: (a, _c) => M.isSharedPath(a.path),
     read: async (a, _c) => await M.read(a.path),
-    write: async (a, _c) => await M.write(a.path, compact(a.record)),
+    write: async (a, _c) =>
+      await M.write(
+        a.path,
+        ((r) => ({ ...compact(r), icon: r?.icon == null ? undefined : compact(r.icon) }))(a.record),
+      ),
     openWrite: async (a, _c) => {
       const r = await M.openWrite(a.path, compact(a.opts));
       return wrapVfsWriter.wrap(r);
@@ -54,8 +61,19 @@ export const bindings: readonly ServiceBinding[] = [
       const r = await M.storageQuotaShortfall(a.bytesNeeded);
       return nul(r);
     },
-    mkdir: async (a, _c) => await M.mkdir(a.path, undefined),
-    patch: async (a, _c) => await M.patch(a.path, compact(a.partial), undefined),
+    mkdir: async (a, _c) =>
+      await M.mkdir(
+        a.path,
+        ((r) => ({ ...compact(r), icon: r?.icon == null ? undefined : compact(r?.icon) }))(a.opts),
+      ),
+    patch: async (a, _c) =>
+      await M.patch(
+        a.path,
+        ((r) => ({ ...compact(r), icon: r?.icon == null ? undefined : compact(r.icon) }))(
+          a.partial,
+        ),
+        compact(a.opts),
+      ),
     rename: async (a, _c) => await M.rename(a.srcPath, a.dstPath),
     copy: async (a, _c) => await M.copy(a.srcPath, a.dstPath),
     move: async (a, _c) => await M.move(a.srcPath, a.dstPath),
@@ -79,14 +97,30 @@ export const bindings: readonly ServiceBinding[] = [
       return nul(r);
     },
     readById: async (a, _c) => await M.readById(a.id),
-    writeById: async (a, _c) => await M.writeById(a.id, compact(a.record)),
-    patchById: async (a, _c) => await M.patchById(a.id, compact(a.partial)),
+    writeById: async (a, _c) =>
+      await M.writeById(
+        a.id,
+        ((r) => ({ ...compact(r), icon: r?.icon == null ? undefined : compact(r.icon) }))(a.record),
+      ),
+    patchById: async (a, _c) =>
+      await M.patchById(
+        a.id,
+        ((r) => ({ ...compact(r), icon: r?.icon == null ? undefined : compact(r.icon) }))(
+          a.partial,
+        ),
+      ),
     removeById: async (a, _c) => {
       await M.removeById(a.id);
     },
     renameById: async (a, _c) => await M.renameById(a.id, compact(a.options)),
-    listVersionsById: async (a, _c) => await M.listVersionsById(a.id),
-    listVersions: async (a, _c) => await M.listVersions(a.path),
+    listVersionsById: async (a, _c) => {
+      const r = await M.listVersionsById(a.id);
+      return r.map((x) => x);
+    },
+    listVersions: async (a, _c) => {
+      const r = await M.listVersions(a.path);
+      return r.map((x) => x);
+    },
     readVersionById: async (a, _c) => {
       const r = await M.readVersionById(a.id, a.vid);
       return nul(r);
@@ -99,7 +133,12 @@ export const bindings: readonly ServiceBinding[] = [
       const r = await M.pathFor(a.id);
       return nul(r);
     },
-    mkAlias: async (a, _c) => await M.mkAlias(a.path, a.target, undefined),
+    mkAlias: async (a, _c) =>
+      await M.mkAlias(
+        a.path,
+        a.target,
+        ((r) => ({ ...compact(r), icon: r?.icon == null ? undefined : compact(r?.icon) }))(a.extra),
+      ),
     resolveAlias: async (a, _c) => {
       const r = await M.resolveAlias(a.path, opt(a.limit));
       return nul(r);
@@ -110,5 +149,6 @@ export const bindings: readonly ServiceBinding[] = [
     emptyTrash: async (_a, _c) => {
       await M.emptyTrash();
     },
+    appFolderIcon: (a, _c) => M.appFolderIcon(a.inside),
   }),
 ];

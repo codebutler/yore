@@ -53,6 +53,7 @@ import {
 } from "./entries.ts";
 import { getSharedPathsSync } from "../net-fs/identity.ts";
 import { addChangeListener, notifyChange } from "./internal/changes.ts";
+import { withVfsIcon } from "./internal/icons.ts";
 import { isUserReadOnly as userReadOnly } from "./user-write-policy.ts";
 import {
   createWriter,
@@ -302,7 +303,7 @@ export function isEjectable(path: string) {
 
 // Xattrs for the synthesized root listing (`/`) — which has no mount of
 // its own, just the four mount-point rows under it.
-const ROOT_XATTRS = { icon: "px-computer" };
+const ROOT_XATTRS = { icon: { base: "px-computer" } };
 
 // Folder xattrs for `sub` on `mount`. Checks the mount entry's direct
 // xattrs map first, then falls back to the backend's own xattrsFor() —
@@ -486,12 +487,15 @@ function derivedFolders(path: string) {
       const full = prefix + firstSeg;
       // The synthesized row represents the child mount's root from the
       // parent's perspective — its xattrs come from that mount.
-      seen.set(firstSeg, {
-        type: "folder",
-        name: firstSeg,
-        path: full,
-        ...mountXattrs(m, "/"),
-      });
+      seen.set(
+        firstSeg,
+        withVfsIcon({
+          type: "folder",
+          name: firstSeg,
+          path: full,
+          ...mountXattrs(m, "/"),
+        }),
+      );
     }
   }
   return [...seen.values()];
@@ -550,13 +554,13 @@ function reshape(backend: Mount, records: Array<object | null>) {
     // didn't already declare so a user-customized xattr wins.
     const overlay = r.type === "folder" ? mountXattrs(backend, sub) : null;
     const fill = overlay ? overlayMissing(r, overlay) : null;
-    return {
+    return withVfsIcon({
       ...r,
       path: fullPath,
       parent: r.parent != null ? backend.path + (r.parent === "/" ? "" : r.parent) : undefined,
       writable,
       ...fill,
-    };
+    });
   });
 }
 
@@ -900,6 +904,20 @@ export async function storageQuotaShortfall(bytesNeeded: number): Promise<string
   }
 }
 
+/** What `VFS.mkdir` may set on a new folder. */
+export interface MkdirOptions {
+  /** The folder's own icon. */
+  icon?: VfsIcon;
+}
+
+/** How `VFS.patch` records a change. */
+export interface PatchOptions {
+  /** True when the change only stamps bookkeeping (Trash's originalPath),
+   *  not new content: watchers see it as `bookkeeping`, and it is not a
+   *  script's `vfs.itemChanged`. */
+  bookkeeping?: boolean;
+}
+
 // `opts` carries optional folder xattrs (currently just `icon`). On
 // fresh creates they're stamped into the initial record; on existing
 // folders that haven't been tagged yet, the dispatcher backfills them
@@ -908,15 +926,18 @@ export async function storageQuotaShortfall(bytesNeeded: number): Promise<string
 /**
  * Creates the folder at path (its parent must exist) and returns it; a folder already there is kept.
  *
+ * An icon in the options is the folder's own (an app's data folder wears
+ * one); a folder that already has an icon keeps it.
+ *
  * @example
  * ```wren
  * import "vfs" for VFS
  * System.print(VFS.mkdir("/Home/Documents/Letters").type) //> folder
+ * var f = VFS.mkdir("/Home/Documents/Recipes", {"icon": VFS.appFolderIcon("px-book-open")})
+ * System.print(f.icon.inside) //> px-book-open
  * ```
- *
- * @wren-hidden opts
  */
-export async function mkdir(path: string, opts?: { icon?: VfsIcon }): Promise<VfsEntry> {
+export async function mkdir(path: string, opts?: MkdirOptions): Promise<VfsEntry> {
   path = normalize(path);
   const backend = writableBackend("mkdir", path);
   const sub = subPathFor(backend, path);
@@ -945,13 +966,11 @@ export async function mkdir(path: string, opts?: { icon?: VfsIcon }): Promise<Vf
  * var e = VFS.patch("/Home/Documents/hello.txt", {"body": "Hello again"})
  * System.print(VFS.readText(e.path)) //> Hello again
  * ```
- *
- * @wren-hidden opts
  */
 export async function patch<R extends VfsRecord>(
   path: string,
   partial: R,
-  opts?: { bookkeeping?: boolean },
+  opts?: PatchOptions,
 ): Promise<VfsEntry> {
   path = normalize(path);
   const backend = writableBackend("patch", path);
@@ -1570,7 +1589,8 @@ export async function pathFor(id: string): Promise<string | null> {
  * System.print(VFS.resolveAlias("/Home/Desktop/Notes").path) //> /Home/Documents
  * ```
  *
- * @wren-hidden extra
+ * `extra` adds fields to the alias's record, such as its own icon:
+ * `VFS.mkAlias(path, target, {"icon": {"base": "px-star"}})`.
  */
 export async function mkAlias<R extends VfsRecord>(
   path: string,
@@ -1697,9 +1717,19 @@ export async function emptyTrash(): Promise<void> {
 // mkdir(path, { icon: appFolderIcon('px-X') }) — see /Home/Library and
 // /Home/Documents subfolders owned by Mail, Calendar, Cards, Stickies,
 // and the document apps. The seed below stays out of per-app layout.
-/** A folder icon with an app's glyph inside.
- *  @wren-hidden icons are desktop chrome, not script data */
-export const appFolderIcon = (inside: string) => ({ base: "px-folder", inside });
+/**
+ * A folder icon with glyph inside it: how an app marks the folder it keeps its files in.
+ *
+ * @example
+ * ```wren
+ * import "vfs" for VFS
+ * var icon = VFS.appFolderIcon("px-mail")
+ * System.print([icon.base, icon.inside]) //> [px-folder, px-mail]
+ * ```
+ */
+export function appFolderIcon(inside: string): VfsIcon {
+  return { base: "px-folder", inside };
+}
 
 // Dev convenience: the whole API as `vfs` in the browser console.
 setDevHook("vfs", vfsApi);

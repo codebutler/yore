@@ -3,11 +3,12 @@
 
 import type { AnyDesc } from "../../../bindings/define.ts";
 import { VfsEntry } from "./VfsEntry.ts";
-export { VfsEntry };
+import { VfsIcon } from "./VfsIcon.ts";
+export { VfsEntry, VfsIcon };
 
-/** `import "vfs/entries" for VfsEntry` */
+/** `import "vfs/entries" for VfsEntry, VfsIcon` */
 export const MODULE = {
   path: "vfs/entries",
   file: "js/vfs/entries.ts",
-  descriptors: [VfsEntry] as readonly AnyDesc[],
+  descriptors: [VfsEntry, VfsIcon] as readonly AnyDesc[],
 } as const;

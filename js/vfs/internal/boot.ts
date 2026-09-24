@@ -29,7 +29,7 @@ export async function init(): Promise<void> {
   await ensureFolder("/Home/Games", { icon: appFolderIcon("px-gamepad") });
   await ensureFolder("/Home/Shared", { icon: appFolderIcon("px-users") });
   await ensureFolder("/Home/Sync", { icon: appFolderIcon("px-sync") });
-  await ensureFolder("/Home/Trash", { icon: "px-trash" });
+  await ensureFolder("/Home/Trash", { icon: { base: "px-trash" } });
   // /Home/Library — conventional umbrella for app data
   // (Mail/Calendar/Cards) plus the taskbar's pinned-app list. It is normal
   // user-owned /Home content: Filer may rename, move, or delete anything in
@@ -39,7 +39,7 @@ export async function init(): Promise<void> {
   // seeded — each owning app creates and icons its own folder on launch
   // via mkdir(path, { icon: appFolderIcon('px-X') }). Existing users
   // see their folder icon update on the next launch of each app.
-  await ensureFolder("/Home/Library", { icon: "px-library" });
+  await ensureFolder("/Home/Library", { icon: { base: "px-library" } });
   // Migrate legacy top-level system folders into /Home/Library. The
   // owning apps stamp their icons on next launch; we just need the
   // data to be in place at the new path.

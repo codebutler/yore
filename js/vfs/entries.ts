@@ -14,8 +14,19 @@
 // entries apps see. The payload vocabulary (folder/alias/note/image/
 // music/movie/file) is documented at the top of js/vfs/user-fs.ts; the
 // index signature carries per-type payload fields not named here.
-/** A folder's or file's icon: a `px-*` class, or a folder composited with a glyph. */
-export type VfsIcon = string | { readonly base?: string; readonly inside?: string };
+/**
+ * A file's or folder's icon: a glyph, with an optional second glyph inside it.
+ *
+ * `{"base": "px-folder", "inside": "px-mail"}` is a folder with a letter
+ * in it, the icon Mail's folder wears; `{"base": "px-file-text"}` is one
+ * glyph. Glyph names are the `px-*` icon names.
+ */
+export interface VfsIcon {
+  /** The glyph ("px-folder"). */
+  readonly base: string;
+  /** A glyph drawn inside base ("px-mail"), if any. */
+  readonly inside?: string;
+}
 
 // Deliberately a type alias (not an interface) so anonymous backend
 // records get an implicit index signature and stay assignable.
@@ -51,8 +62,7 @@ export interface VfsRecord {
   writable?: boolean;
   /** Whether overwriting it keeps a version (false: no history). */
   versioning?: boolean;
-  /** Its icon ('px-*' class or a { base, inside } composited spec).
-   *  @wren-hidden desktop chrome: a string or a composited spec */
+  /** Its icon, when it has its own (a folder an app made, a shortcut). */
   icon?: VfsIcon | null;
   /** An alias's target path. */
   target?: string;
@@ -137,7 +147,7 @@ export function appEntry(row: RegistryRow) {
     path: base + name,
     appId: row.id,
     label: row.label,
-    icon: row.icon || null,
+    icon: row.icon ? { base: row.icon } : null,
     kind: row.kind,
     category: cat,
   };
@@ -165,7 +175,7 @@ export function formerAppAliases(row: RegistryRow, currentPath: string): VfsEntr
         hidden: true,
         appId: row.id,
         label,
-        icon: row.icon || null,
+        icon: row.icon ? { base: row.icon } : null,
         kind: "alias",
         category: cat,
       };
@@ -197,7 +207,7 @@ export function wpEntry(row: RegistryRow) {
     path: "/System/Toys/" + basename(row.label, ".wp"),
     appId: row.id,
     label: row.label,
-    icon: row.icon || null,
+    icon: row.icon ? { base: row.icon } : null,
     kind: "wallpaper",
   };
 }
@@ -209,7 +219,7 @@ export function saverEntry(row: RegistryRow) {
     path: "/System/Savers/" + basename(row.label, ".sav"),
     appId: row.id,
     label: row.label,
-    icon: row.icon || null,
+    icon: row.icon ? { base: row.icon } : null,
     kind: "saver",
   };
 }

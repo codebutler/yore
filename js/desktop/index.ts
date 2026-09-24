@@ -36,6 +36,7 @@ import {
   isWritablePath,
   isSharedPath,
   isUserReadOnly,
+  type VfsIcon,
 } from "../vfs/index.ts";
 import { openEntry as openFileEntry } from "../file-opener.ts";
 import { isGameActive } from "../app-registry.ts";
@@ -77,7 +78,7 @@ type DesktopEntry = {
   type?: string;
   path: string;
   target?: string;
-  icon?: string;
+  icon?: VfsIcon | null;
   label?: string;
   name?: string;
   x?: number | null;

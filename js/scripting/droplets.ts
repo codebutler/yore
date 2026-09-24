@@ -502,7 +502,7 @@ export async function madeAppFor(sourceId: string): Promise<MadeAppInfo | null> 
   return {
     path: entry.path,
     name: dropletStem(entry.name),
-    icon: typeof entry.icon === "string" ? entry.icon.replace(/^px-/, "") : "",
+    icon: entry.icon?.base.replace(/^px-/, "") ?? "",
     startMenu: entry.startMenu !== false,
     desktop: (await desktopAliases([entry.path])).length > 0,
   };
@@ -554,7 +554,7 @@ export async function makeApp(req: MakeAppRequest): Promise<{ id: string; update
   } else if (req.desktop) {
     for (const alias of aliases) {
       // A patch, so the shortcut keeps its place on the desktop.
-      if (alias.target !== path || alias.icon !== record.icon)
+      if (alias.target !== path || alias.icon?.base !== record.icon.base)
         await patchById(alias.id as string, { target: path, icon: record.icon });
     }
   } else {

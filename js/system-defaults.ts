@@ -182,7 +182,7 @@ async function seedDesktop() {
   await wipeFolder("/Home/Desktop");
   for (const item of DESKTOP_ITEMS) {
     const path = "/Home/Desktop/" + item.name;
-    const meta = { ordinal: item.ordinal, icon: item.icon };
+    const meta = { ordinal: item.ordinal, icon: { base: item.icon } };
     if (item.kind === "shortcut") {
       await write(path, { type: "shortcut", target: item.target, ...meta });
     } else {
@@ -203,7 +203,7 @@ async function seedQuickLaunch() {
   for (const p of QUICKLAUNCH_PINS) {
     await mkAlias<LauncherRecord>("/Home/Library/Launcher/" + p.name, p.target, {
       ordinal: p.ordinal,
-      icon: p.icon,
+      icon: { base: p.icon },
     });
   }
   try {
@@ -219,7 +219,7 @@ async function seedStartup() {
   await wipeFolder("/Home/Library/Startup");
   for (const item of STARTUP_ITEMS) {
     const path = "/Home/Library/Startup/" + item.name;
-    await write(path, { type: "shortcut", target: item.target, icon: item.icon });
+    await write(path, { type: "shortcut", target: item.target, icon: { base: item.icon } });
   }
   try {
     writeLocalStorage(STARTUP_SEED_VERSION_KEY, String(STARTUP_SEED_VERSION));
@@ -348,7 +348,7 @@ async function reconcileDesktop() {
     const expectedType = item.kind === "shortcut" ? "shortcut" : "alias";
     if (entry.type !== expectedType) continue;
     const patches: Record<string, unknown> = {};
-    if (entry.icon !== item.icon) patches.icon = item.icon;
+    if (entry.icon?.base !== item.icon || entry.icon.inside) patches.icon = { base: item.icon };
     if (entry.target !== item.target) patches.target = item.target;
     // Also reconcile `ordinal`: the Home/Neighbors conversion renumbered
     // every seed item, so an already-seeded profile would otherwise keep
@@ -417,7 +417,7 @@ under \`/Neighbors/<your hostname>/Shared\`.
   try {
     await write(path, {
       type: "webpage",
-      icon: "px-file-text",
+      icon: { base: "px-file-text" },
       title,
       body,
     });
@@ -515,7 +515,12 @@ web server.*
 `;
   try {
     if (!(await stat(indexPath).catch(() => null))) {
-      await write(indexPath, { type: "webpage", icon: "px-file-text", title: "Home", body });
+      await write(indexPath, {
+        type: "webpage",
+        icon: { base: "px-file-text" },
+        title: "Home",
+        body,
+      });
     }
   } catch (err) {
     console.warn("[system-defaults] site index write failed:", err);

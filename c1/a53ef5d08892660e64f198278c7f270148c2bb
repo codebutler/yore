@@ -1,0 +1,24 @@
+scripts/e2e/run-parallel.mjs
+  s_02f655e49d1cc1::t_8598a1e08433af 12,30-40,50,53-55,79-80,91-144,157-158,174,178,181,186-190,194-215,217-219,245,253-261
+.claude/rules/ci-workflows.md
+  s_02f655e49d1cc1::t_308d27404d2005 246,270-299
+.github/workflows/e2e.yml
+  s_02f655e49d1cc1::t_6f854831b0c6bc 356-364,370-374,376-380
+  s_02f655e49d1cc1::t_5810e683874c11 375
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "c1a53ef5d08892660e64f198278c7f270148c2bb",
+  "prompts": {},
+  "sessions": {
+    "s_02f655e49d1cc1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "10dcd3e9-8828-412a-bf6f-e7f4ed578e19",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

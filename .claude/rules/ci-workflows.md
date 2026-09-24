@@ -239,6 +239,18 @@ serially once. Two rules came out of building it:
   timeout at `--jobs 4`.
 - **Keep it in ONE job, not a matrix.** A runner job per scenario would pay the
   `namespace-profile-md` queue wait (40s–3min, measured) eleven times over.
+- **Every job is bounded** (`--job-timeout`, default 300s). The scripts await
+  page work with no timeout of their own, so one wedged guest used to hold its
+  slot until the workflow's 15-minute limit cancelled everything: no retry, no
+  summary, and the hung job's buffered output never printed (#1098 lost four
+  runs that way). A job past the bound is killed with its process group and
+  reported with what it printed. Don't raise the bound to make a slow job pass.
+- **"Passes alone, fails in parallel" is a race, not load.** Contention only
+  widens a window that is already there. keyed-prefix-slaac's `Error: rst` was
+  `vnet.enable()`/`disable()` overlapping boot's `restore()`, which left the
+  :80 listener on a dead stack (`js/vnet/enable-reentry.test.ts`). To reproduce
+  CI locally, run the suite in `docker run --platform linux/arm64 --cpus=3`
+  on the Playwright noble image. A roomy local machine never hits it.
 
 **The boot-window race this exposed** (`scripts/e2e/lib/quiet-desktop.mjs`):
 the machines/vnet scripts killed the Tip of the Day + welcome sticky windows

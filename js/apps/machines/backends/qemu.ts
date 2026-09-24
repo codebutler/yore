@@ -370,6 +370,10 @@ export const qemuBackend: Backend = {
           else onProgress({ loaded: m.loaded || 0, total: m.total, fileName: m.fileName });
           break;
         case "frame": {
+          // The window can close before destroy(): Machines flushes the disk
+          // and snapshot first, and the worker keeps drawing meanwhile. With
+          // the surface gone there is nowhere to put the frame.
+          if (cv.lifecycle !== "mounted") break;
           const pixels: CanvasPixels = {
             width: m.width,
             height: m.height,
@@ -465,6 +469,9 @@ export const qemuBackend: Backend = {
           break;
       }
     };
+    // A worker that dies (an abort, an allocation failure) posts neither
+    // "ready" nor "error"; without this, boot waits for it forever.
+    worker.onerror = (ev) => bootReject(new Error(ev.message || "qemu worker crashed"));
 
     // The watchdog runs host-side on purpose: it must keep ticking while the
     // WORKER's thread is the thing that parked. A blocking lazy-disk fetch

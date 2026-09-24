@@ -9,7 +9,7 @@
 // with no coordination.
 //
 // Usage:
-//   node scripts/e2e/run-parallel.mjs [--jobs N] [--retries N] "label=cmd" ...
+//   node scripts/e2e/run-parallel.mjs [--jobs N] [--retries N] [--job-timeout SEC] "label=cmd" ...
 //
 // Concurrency defaults to E2E_JOBS, else one job per two cores (min 2). Two per
 // four cores is the measured safe ratio: at one job per core the guests boot ~3x
@@ -26,6 +26,14 @@
 // passes is reported as FLAKY and does not fail the run; a retry that fails
 // again is a real failure. Retries are serial and bounded, so the worst case is
 // one extra pass over the failures.
+//
+// Every job is bounded (--job-timeout / E2E_JOB_TIMEOUT, default 300s — the
+// slowest job measured under load took ~170s). The scripts await page work with
+// no timeout of their own, so a wedged guest used to hold its slot forever: the
+// runner never reached the retry or the summary, the workflow's 15-minute limit
+// cancelled the job, and the hung script's buffered output was never printed.
+// A job past the bound is killed with its whole process group (the script AND
+// its chromium) and reported as a failure with whatever it printed so far.
 
 import { spawn } from "node:child_process";
 import { cpus } from "node:os";
@@ -33,6 +41,7 @@ import { cpus } from "node:os";
 const args = process.argv.slice(2);
 let jobs = Number(process.env.E2E_JOBS || Math.max(2, Math.floor(cpus().length / 2)));
 let retries = 1;
+let jobTimeoutSec = Number(process.env.E2E_JOB_TIMEOUT || 300);
 const specs = [];
 for (let i = 0; i < args.length; i++) {
   if (args[i] === "--jobs") {
@@ -41,6 +50,10 @@ for (let i = 0; i < args.length; i++) {
   }
   if (args[i] === "--retries") {
     retries = Number(args[++i]);
+    continue;
+  }
+  if (args[i] === "--job-timeout") {
+    jobTimeoutSec = Number(args[++i]);
     continue;
   }
   const eq = args[i].indexOf("=");
@@ -55,6 +68,7 @@ if (!specs.length) {
   process.exit(2);
 }
 if (!Number.isFinite(jobs) || jobs < 1) jobs = 1;
+if (!Number.isFinite(jobTimeoutSec) || jobTimeoutSec <= 0) jobTimeoutSec = 300;
 
 const fmt = (ms) => `${(ms / 1000).toFixed(1)}s`;
 
@@ -64,14 +78,31 @@ function runOne(spec) {
     console.log(`::group::▶ ${spec.label}`);
     console.log(`$ ${spec.cmd}`);
     console.log("::endgroup::");
-    const child = spawn("bash", ["-lc", spec.cmd], { stdio: ["ignore", "pipe", "pipe"] });
+    // detached: the job leads its own process group, so a timeout can kill
+    // the chromium it launched along with it.
+    const child = spawn("bash", ["-lc", spec.cmd], {
+      stdio: ["ignore", "pipe", "pipe"],
+      detached: true,
+    });
     let out = "";
+    let timedOut = false;
     child.stdout.on("data", (d) => (out += d));
     child.stderr.on("data", (d) => (out += d));
+    const timer = setTimeout(() => {
+      timedOut = true;
+      out += `\n[run-parallel] ${spec.label} still running after ${jobTimeoutSec}s — killed\n`;
+      try {
+        process.kill(-child.pid, "SIGKILL");
+      } catch {
+        child.kill("SIGKILL");
+      }
+    }, jobTimeoutSec * 1000);
     child.on("close", (code) => {
+      clearTimeout(timer);
       const ms = Date.now() - started;
-      const ok = code === 0;
-      console.log(`::group::${ok ? "✅" : "❌"} ${spec.label} (${fmt(ms)})`);
+      const ok = code === 0 && !timedOut;
+      const mark = timedOut ? "⏱️" : ok ? "✅" : "❌";
+      console.log(`::group::${mark} ${spec.label} (${fmt(ms)})`);
       process.stdout.write(out.endsWith("\n") || !out ? out : out + "\n");
       console.log("::endgroup::");
       resolve({ ...spec, ok, code, ms, out });

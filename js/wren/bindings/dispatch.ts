@@ -11,14 +11,17 @@
 
 import { validateArgs } from "../../scripting/dictionary.ts";
 import {
+  ctorList,
   instanceClass,
   isA,
   lineage,
   type AnyDesc,
+  type Caller,
   type ClassDesc,
   type EventDesc,
   type Instance,
   type MethodDesc,
+  type PropDesc,
   type ServiceBinding,
 } from "./define.ts";
 import { eventMethodName, reachable } from "./emit-wren.ts";
@@ -46,7 +49,14 @@ export interface BindContext {
   readonly callbacks?: {
     fire(id: number, json: string): void;
     release(id: number): void;
+    /** A block just crossed to the host (the embedder may note who owns
+     *  it: the Wrench form whose code handed it over). */
+    adopt?(id: number): void;
   };
+  /** Who is calling, for each host call: the window a dialog sheets onto,
+   *  the signal that ends what the call starts. Default: no window, and a
+   *  signal aborted when these bindings are disposed (the VM ends). */
+  readonly caller?: () => Caller;
   /** Classes to dispatch beyond those the services' types reach — a
    *  subclass only ever handed over as its parent type, say. */
   readonly classes?: readonly ClassDesc[];
@@ -72,7 +82,7 @@ export interface HostBindings {
   dispose(): void;
 }
 
-type ErasedMethod = (args: Record<string, unknown>) => unknown;
+type ErasedMethod = (args: Record<string, unknown>, caller: Caller) => unknown;
 type ErasedInstance = {
   readonly props: Record<string, { get(): unknown; set?(value: unknown): unknown }>;
   readonly methods: Record<string, ErasedMethod>;
@@ -100,6 +110,9 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   const methods: Record<string, JsonMethod> = {};
   const binMethods: Record<string, BinMethod> = {};
   let disposed = false;
+  // The default caller's lifetime: the VM's.
+  const lifetime = new AbortController();
+  const caller = ctx.caller ?? (() => ({ window: null, signal: lifetime.signal }));
   let nextId = 0;
   const ids = new Map<object, string>();
   const live = new Map<
@@ -136,6 +149,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   }
 
   function callback(id: number, params: Params, where: string) {
+    ctx.callbacks?.adopt?.(id);
     let released = false;
     const call = (args: Record<string, unknown>) => {
       if (!released) fireCallback(id, blockArgs(params, args ?? {}, where));
@@ -307,10 +321,17 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     wire: string,
     params: Params,
     returns: WrenType,
-    run: (raw: Record<string, unknown>, args: Record<string, unknown>) => unknown,
+    body: (raw: Record<string, unknown>, args: Record<string, unknown>) => unknown,
   ): void {
     if (methods[wire] || binMethods[wire])
       throw new Error(`wren bindings: two bindings claim host method ${wire}.`);
+    const run = async (raw: Record<string, unknown>, a: Record<string, unknown>) => {
+      try {
+        return await body(raw, a);
+      } catch (error) {
+        throw coded(error);
+      }
+    };
     const bytesParam = Object.keys(params).find((k) => params[k]!.type === "bytes");
     if (bytesParam !== undefined || returns.type === "bytes") {
       binMethods[wire] = async (bytes) => {
@@ -335,16 +356,21 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   function bindService(b: ServiceBinding): void {
     const impl = b.impl as Record<string, ErasedMethod | undefined> & {
       props?: ErasedInstance["props"];
+      statics?: Record<string, ErasedMethod | undefined>;
     };
     const members = b.desc.kind === "service" ? b.desc.methods : b.desc.statics;
+    const group = b.desc.kind === "service" ? impl : (impl.statics ?? {});
     for (const [name, m] of Object.entries(members) as [string, MethodDesc][]) {
-      const fn = impl[name];
       // A stub leaves the member to whatever the VM already has; a VM
       // member has no host side.
+      const fn = group[name] as ErasedMethod | undefined;
       if (!fn || m.where !== "host") continue;
-      register(`${b.desc.wire}.${name}`, m.params, m.returns, (_raw, a) => fn(a));
+      register(`${b.desc.wire}.${name}`, m.params, m.returns, (_raw, a) => fn(a, caller()));
     }
-    if (b.desc.kind !== "service") return;
+    if (b.desc.kind === "value") {
+      bindValue(b);
+      return;
+    }
     for (const [name, p] of Object.entries(b.desc.props)) {
       const accessor = impl.props?.[name];
       if (!accessor || p.where !== "host") continue;
@@ -354,6 +380,41 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         register(`${wire}=`, { value: p.type }, { type: "void" }, async (_raw, a) => {
           await accessor.set!(a.value);
         });
+    }
+  }
+
+  /** A value's host constructors and host instance members: the value
+   *  crosses as its fields, `self`. */
+  function bindValue(b: ServiceBinding): void {
+    if (b.desc.kind !== "value") return;
+    const v = b.desc;
+    const impl = b.impl as {
+      constructors?: Record<string, ErasedMethod | undefined>;
+      methods?: Record<string, ErasedMethod | undefined>;
+      props?: Record<string, ((self: unknown) => unknown) | undefined>;
+    };
+    const self: WrenType = {
+      type: "value",
+      cls: { name: v.name, kind: "value" },
+      fields: v.allFields,
+    };
+    const valueType: WrenType = self;
+    for (const [name, entry] of Object.entries(v.constructors)) {
+      for (const c of ctorList(entry)) {
+        const fn = impl.constructors?.[name];
+        if (!fn || c.where !== "host") continue;
+        register(`${v.wire}.${name}`, c.params, valueType, (_raw, a) => fn(a, caller()));
+      }
+    }
+    for (const [name, m] of Object.entries(v.methods) as [string, MethodDesc][]) {
+      const fn = impl.methods?.[name];
+      if (!fn || m.where !== "host") continue;
+      register(`${v.wire}.${name}`, { self, ...m.params }, m.returns, (_raw, a) => fn(a, caller()));
+    }
+    for (const [name, p] of Object.entries(v.props) as [string, PropDesc][]) {
+      const fn = impl.props?.[name];
+      if (!fn || p.where !== "host") continue;
+      register(`${v.wire}.${name}`, { self }, p.type, (_raw, a) => fn(a.self));
     }
   }
 
@@ -376,7 +437,9 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     for (const [name, m] of Object.entries(c.methods) as [string, MethodDesc][]) {
       if (m.where !== "host") continue;
       const wire = `${c.wire}.${name}`;
-      register(wire, m.params, m.returns, (raw, a) => self(raw, wire).instance.methods[name]!(a));
+      register(wire, m.params, m.returns, (raw, a) =>
+        self(raw, wire).instance.methods[name]!(a, caller()),
+      );
     }
     // Events the VM delivers itself (listeners "vm") have no host side.
     for (const name of c.listeners === "host" ? Object.keys(c.events) : []) {
@@ -402,6 +465,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     dispose() {
       if (disposed) return;
       disposed = true;
+      lifetime.abort();
       for (const entry of live.values()) {
         try {
           entry.unwire?.();
@@ -413,6 +477,16 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       ids.clear();
     },
   };
+}
+
+/** A thrown error as the script sees it. An error that carries a string
+ *  `code` (a YoreError: UNKNOWN_APP, PERMISSION_DENIED) leads its message
+ *  with it, so a script can tell failures apart: `UNKNOWN_APP: no app "x"`. */
+function coded(error: unknown): unknown {
+  if (!(error instanceof Error)) return error;
+  const code = (error as { code?: unknown }).code;
+  if (typeof code !== "string" || !code || error.message.startsWith(`${code}:`)) return error;
+  return new Error(`${code}: ${error.message}`);
 }
 
 /** Events declared on a class and its ancestors. */

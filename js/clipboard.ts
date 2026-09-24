@@ -5,6 +5,24 @@
 // events — not the OS clipboard globally — which is exactly the
 // PC↔system boundary we want.
 
+/**
+ * Reads and replaces the text on the system clipboard, the one Copy and Paste use in every app.
+ *
+ * Both calls wait for the browser, so the script pauses until the clipboard
+ * answers. The browser may ask the user for permission the first time a page
+ * reads the clipboard. Only text is supported: pictures and files on the
+ * clipboard read as nothing.
+ *
+ * @example
+ * ```wren
+ * import "clipboard" for Clipboard
+ * Clipboard.write("\"quoted\"")
+ * System.print(Clipboard.read()) //> "quoted"
+ * ```
+ *
+ * @wren-service Clipboard
+ */
+
 import { isInternalUrl, toExternalLink, fromExternalLink } from "./url-schemes.ts";
 import {
   installPortableLinkClipboard,
@@ -20,8 +38,22 @@ import {
 // OS copies made outside the page.
 let lastCopied = "";
 
-/** Best-effort current clipboard text (pc-side copies). */
-export function getClipboardText() {
+/**
+ * The text this desktop last copied, whether or not the system clipboard still holds it.
+ *
+ * It never asks the browser, so it answers at once and never prompts; it
+ * does not see text copied in other programs.
+ *
+ * @example
+ * ```wren
+ * import "clipboard" for Clipboard
+ * Clipboard.write("remembered")
+ * System.print(Clipboard.lastCopied()) //> remembered
+ * ```
+ *
+ * @wren-name lastCopied
+ */
+export function getClipboardText(): string {
   return lastCopied;
 }
 
@@ -31,25 +63,60 @@ export function getClipboardText() {
 // arbitrary text verbatim, bypassing `copyText`'s internal-URL wrap (Machines'
 // basiliskii/qemu backends).
 
-/** Read the system clipboard as plain text — best-effort (permission-gated,
- *  async, unavailable in some contexts). Resolves null on any failure. */
+/**
+ * The text on the system clipboard, or null when the browser will not give it up.
+ *
+ * Permission-gated and best-effort: a refused permission, an unfocused page
+ * or a clipboard holding no text all read as null.
+ *
+ * @example
+ * ```wren
+ * import "clipboard" for Clipboard
+ * var text = Clipboard.read()
+ * if (text == null) {
+ *   System.print("Nothing to paste.")
+ * } else {
+ *   System.print(text.count) //> 11
+ * }
+ * ```
+ *
+ * @wren-name read
+ */
 export async function readSystemClipboard(): Promise<string | null> {
   return readClipboardText();
 }
 
 /** Write raw text to the system clipboard, verbatim (no internal-URL wrap —
- *  see `copyText` for that). Best-effort; swallows failures. */
+ *  see `copyText` for that). Best-effort; swallows failures.
+ *  @wren-hidden emulator guest mirrors only; scripts copy with copyText. */
 export async function writeSystemClipboardRaw(text: string): Promise<void> {
   await writeClipboardText(text);
 }
 
-// Copy `text`, wrapping a bare internal URL into its portable web link.
-export async function copyText(text: string) {
+/**
+ * Replaces the clipboard's contents with text.
+ *
+ * A bare desktop address (`help://wren`) is copied as its web link, so it
+ * pastes into other programs as something they can open; pasting it back
+ * here gives the desktop address again.
+ *
+ * @example
+ * ```wren
+ * import "clipboard" for Clipboard
+ * Clipboard.write((6 * 7).toString)
+ * System.print(Clipboard.read()) //> 42
+ * ```
+ *
+ * @wren-name write
+ */
+export async function copyText(text: string): Promise<void> {
   lastCopied = text;
   const out = isInternalUrl(text) ? toExternalLink(text) : text;
   if (!(await writeClipboardText(out))) console.warn("[clipboard] writeText failed");
 }
 
+/** Install the copy/paste link transform (boot only).
+ *  @wren-hidden */
 export function initClipboard() {
   installPortableLinkClipboard({
     isInternal: isInternalUrl,

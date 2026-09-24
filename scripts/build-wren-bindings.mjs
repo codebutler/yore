@@ -1,0 +1,148 @@
+#!/usr/bin/env bun
+// Generates the Wren bindings from the TypeScript source (bindings plan § 5):
+// every module whose file-level JSDoc says `@wren-service` becomes a Wren
+// module named after its path (js/wren/gen/module-path.ts), written to the
+// committed tree js/wren/generated/ (one file per Wren class), plus the
+// docs/wren/SIGNATURES.md digest. See .claude/rules/wren.md § Bindings.
+//
+//   bun scripts/build-wren-bindings.mjs              regenerate
+//   bun scripts/build-wren-bindings.mjs --check      fail if stale or erroring
+//                                                   (bun run typecheck)
+//   bun scripts/build-wren-bindings.mjs --explain X  print the IR of class/service X
+//   bun scripts/build-wren-bindings.mjs --undocumented
+//                                                   list exposed members with no JSDoc
+//
+// Options (tests): --root <dir> reads and writes another tree.
+
+import { spawnSync } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, relative } from "node:path";
+import { pathToFileURL } from "node:url";
+import { GenerationError, findTaggedModules, readProgram } from "../js/wren/gen/program.ts";
+import { GENERATED_DIR, emitProgram } from "../js/wren/gen/emit-ts.ts";
+
+const args = process.argv.slice(2);
+const flag = (name) => args.includes(name);
+const option = (name) => {
+  const i = args.indexOf(name);
+  return i >= 0 ? args[i + 1] : undefined;
+};
+const root = option("--root") ?? join(import.meta.dirname, "..");
+const check = flag("--check");
+const signaturesPath = join(root, "docs/wren/SIGNATURES.md");
+
+/** Every file under `dir` (repo-relative paths). */
+function listFiles(dir) {
+  const out = [];
+  const walk = (d) => {
+    if (!existsSync(join(root, d))) return;
+    for (const entry of readdirSync(join(root, d), { withFileTypes: true })) {
+      const rel = `${d}/${entry.name}`;
+      if (entry.isDirectory()) walk(rel);
+      else out.push(rel);
+    }
+  };
+  walk(dir);
+  return out.sort();
+}
+
+/** Format generated sources with the repo's oxfmt config. */
+function format(files) {
+  const tmp = mkdtempSync(join(tmpdir(), "wren-gen-"));
+  try {
+    for (const [path, text] of files) {
+      mkdirSync(dirname(join(tmp, path)), { recursive: true });
+      writeFileSync(join(tmp, path), text);
+    }
+    const oxfmt = join(root, "node_modules/.bin/oxfmt");
+    const run = spawnSync(
+      existsSync(oxfmt) ? oxfmt : "oxfmt",
+      ["--write", "--threads=1", "-c", join(root, ".oxfmtrc.json"), tmp],
+      { encoding: "utf8" },
+    );
+    if (run.status !== 0) throw new Error(`oxfmt failed:\n${run.stdout}${run.stderr}`);
+    const out = new Map();
+    for (const path of files.keys()) out.set(path, readFileSync(join(tmp, path), "utf8"));
+    return out;
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+let program;
+try {
+  program = readProgram(root, findTaggedModules(root));
+} catch (error) {
+  if (error instanceof GenerationError) {
+    console.error(error.message);
+    process.exit(1);
+  }
+  throw error;
+}
+
+if (flag("--explain")) {
+  const name = option("--explain");
+  for (const m of program.modules) {
+    if (m.service?.name === name)
+      console.log(JSON.stringify({ module: m.module, ...m.service }, null, 2));
+    for (const c of m.classes) if (c.name === name) console.log(JSON.stringify(c, null, 2));
+  }
+  process.exit(0);
+}
+
+const files = format(emitProgram(program));
+const existing = listFiles(GENERATED_DIR);
+
+if (check) {
+  const problems = [];
+  for (const [path, text] of files) {
+    const have = existsSync(join(root, path)) ? readFileSync(join(root, path), "utf8") : null;
+    if (have === null) problems.push(`missing ${path}`);
+    else if (have !== text) problems.push(`stale ${path}`);
+  }
+  for (const path of existing) if (!files.has(path)) problems.push(`left over ${path}`);
+  if (problems.length) {
+    console.error(
+      `The generated Wren bindings are stale; run bun run build:wren-bindings and commit the result.\n  ${problems.join("\n  ")}`,
+    );
+    process.exit(1);
+  }
+} else {
+  for (const path of existing) if (!files.has(path)) rmSync(join(root, path));
+  for (const [path, text] of files) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    const full = join(root, path);
+    if (!existsSync(full) || readFileSync(full, "utf8") !== text) writeFileSync(full, text);
+  }
+}
+
+// SIGNATURES.md: from the (now current) generated descriptors, plus the
+// descriptor sets not generated yet (Wrench's object model, until G1).
+const { signaturesDocument } = await import(
+  pathToFileURL(join(root, "js/wren/signatures-document.ts")).href
+);
+const markdown = await signaturesDocument();
+if (check) {
+  const current = existsSync(signaturesPath) ? readFileSync(signaturesPath, "utf8") : "";
+  if (current !== markdown) {
+    console.error(
+      "docs/wren/SIGNATURES.md is stale; run bun run build:wren-bindings and commit it.",
+    );
+    process.exit(1);
+  }
+} else {
+  writeFileSync(signaturesPath, markdown);
+  const count = program.modules.reduce((n, m) => n + m.classes.length + (m.service ? 1 : 0), 0);
+  console.log(
+    `wren bindings: ${program.modules.length} modules, ${count} classes → ${relative(root, join(root, GENERATED_DIR))}/`,
+  );
+}

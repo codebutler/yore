@@ -468,6 +468,39 @@ left-over file, or the generator errors. After a merge to `main` or
 `wrench-integration`, `regenerate-wren-bindings.yml` pushes a
 `chore: regenerate wren bindings` commit when two merged PRs left it stale.
 
+**One public API: TypeScript visibility decides, not tags.** A TypeScript
+app and a Wren script see exactly the same public API. Everything a
+`@wren-service` module exports is generated; what Wren must not see is made
+non-public in TypeScript itself:
+
+- **System-made handles** (a Win, a bus Subscription, a TimerHandle, a
+  Notification) get a `private constructor`. The owning module creates them
+  through a maker assigned in the class's `static {}` block — the only code
+  that may call a private constructor:
+  ```ts
+  let timer: (ms: number, repeat: boolean, fn: () => void) => TimerHandle;
+  export class TimerHandle {
+    static {
+      timer = (ms, repeat, fn) => new TimerHandle(ms, repeat, fn);
+    }
+    private constructor(ms: number, repeat: boolean, fn: () => void) { … }
+  }
+  ```
+  The generator omits private and protected members, a private
+  constructor included.
+- **No TypeScript-only public helpers.** A convenience a TypeScript app can
+  import from a service module is exposed to Wren too, or it is deleted and
+  its callers fixed.
+- **Plumbing and boot code live under an `internal/` directory**, which the
+  generator never reads (the #1123 reorg adds a `check-public-imports` gate
+  so apps cannot import it either). A re-export (`export { x } from
+  "./y.ts"`) is not a member of the re-exporting service: a service is its
+  own file's declarations.
+- **`@wren-hidden` is for approved exceptions only**: something truly
+  inexpressible in Wren (a Blob stored in a record field, which bytes cannot
+  ride inside), or an API Eric has ruled scripts must not have. Each one
+  says why in its tag text. A new one needs Eric's approval.
+
 **Expose something to Wren:**
 
 1. Give the module a file-level JSDoc with `@wren-service` (plus the
@@ -518,7 +551,7 @@ sees. An error with a string `.code` reads `CODE: message`.
 | Tag | On | Meaning |
 |---|---|---|
 | `@wren-service [Name]` | module | The opt-in; `Name` only overrides the basename rule. |
-| `@wren-hidden [param \| reason…]` | class, member, field | Not generated; one word hides that optional parameter. |
+| `@wren-hidden [param \| reason…]` | class, member, field | Approved exceptions only (see "One public API" above); one word hides that optional parameter. |
 | `@wren-name [param] Name` | class, member, field | The Wren spelling (`publicIdentity` → `me`, `LocalDate` → `Date`). |
 | `@wren-value` / `@wren-handle` | class | Force how instances cross. |
 | `@wren-type [param=]expr` | member, field | Last resort wire type (`text`, `list(num)`, `optional(path)`…). |

@@ -230,8 +230,7 @@ export function readTags(
             | "slot"
             | "design"
             | "default"
-        ] =
-          text;
+        ] = text;
         break;
     }
   }

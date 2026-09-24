@@ -5,11 +5,17 @@
 // an `id`. `id` is stable identity (selection, retention, undo); `name` is the
 // user-facing + code-facing identifier. Array order is z-order.
 //
-//   { "form": { "name": "Form1", "width": 480, "height": 320, … },
-//     "controls": [ { "id", "type", "name", "x", "y", "width", "height",
-//                     "tabIndex", "locked"?, "hidden"?, "parent"?, "handlers"?,
-//                     "props": { … } } ],
-//     "code": "class Form1 is Form {\n}\n" }
+//   form:
+//     name: Form1
+//     width: 480
+//     height: 320
+//   controls:
+//     - id: c_1                (then type, name, x, y, width, height, tabIndex,
+//       …                       locked?, hidden?, parent?, handlers?, props)
+//   menus: []
+//   code: |
+//     class Form1 is Form {
+//     }
 //
 // The file holds only what differs from the defaults: a form's switches
 // (resizable, backColor…) and Text when it is the name, a control's props
@@ -26,6 +32,7 @@ import { controlType, CONTROL_TYPES } from "./controls/registry.ts";
 import { FORM_MEMBER_NAMES, PRELUDE_CLASS_NAMES } from "./prelude.ts";
 import { WREN_KEYWORDS, findClass, outline } from "./code-model.ts";
 import { anchoredRect, flowOf, parseAnchor, type FlowProps } from "./layout.ts";
+import { writeYaml, type YamlRecord, type YamlValue } from "./project-yaml.ts";
 
 /** The desktop's cell size — VB's dotted grid, in pixels (no twips). */
 export const GRID = 10;
@@ -953,9 +960,9 @@ function orderedProps(props: Readonly<Record<string, PropValue>>): Record<string
  *  and each switch only when it differs from a blank form's. The parser
  *  fills what is missing from the same defaults, so an omitted value and
  *  an explicit default read back the same. */
-export function formSpecRecord(form: FormSpec): Record<string, unknown> {
+export function formSpecRecord(form: FormSpec): YamlRecord {
   const blank = blankForm().form;
-  const out: Record<string, unknown> = { name: form.name };
+  const out: Record<string, YamlValue> = { name: form.name };
   if (form.text !== form.name) out.text = form.text;
   out.width = form.width;
   out.height = form.height;
@@ -992,7 +999,7 @@ export function changedProps(
 /** One control as the file writes it: identity, type, name, geometry and
  *  Tab order always; design-time flags, container and shared handlers only
  *  when set; `props` only the values that differ from the defaults. */
-export function controlRecord(c: ControlSpec): Record<string, unknown> {
+export function controlRecord(c: ControlSpec): YamlRecord {
   return {
     id: c.id,
     type: c.type,
@@ -1015,7 +1022,7 @@ export function controlRecord(c: ControlSpec): Record<string, unknown> {
 /** The form as a plain object in stable key order (so version-history diffs
  *  are line-clean), holding only what differs from the defaults. A project
  *  file (project-model.ts) writes one per form. */
-export function formRecord(doc: FormDoc): Record<string, unknown> {
+export function formRecord(doc: FormDoc): YamlRecord {
   return {
     form: formSpecRecord(doc.form),
     controls: doc.controls.map(controlRecord),
@@ -1027,7 +1034,7 @@ export function formRecord(doc: FormDoc): Record<string, unknown> {
 /** One menu item in stable key order; the switches only when they differ
  *  from a new item's (unchecked, enabled, visible), optional fields only
  *  when set. */
-export function menuRecord(m: MenuItemSpec): Record<string, unknown> {
+export function menuRecord(m: MenuItemSpec): YamlRecord {
   const parent = m.parent ? { parent: m.parent } : {};
   if (m.separator) return { id: m.id, ...parent, separator: true };
   return {
@@ -1044,11 +1051,11 @@ export function menuRecord(m: MenuItemSpec): Record<string, unknown> {
   };
 }
 
-/** One form's record as text (stable key order, two-space indent, trailing
- *  newline): what a form's store hands out, and what tests compare. A file
- *  is always a project (project-model.ts's serializeProject). */
+/** One form's record as YAML text (the project file's canonical form): what
+ *  a form's store hands out, and what tests compare. A file is always a
+ *  project (project-model.ts's serializeProject). */
 export function serializeForm(doc: FormDoc): string {
-  return JSON.stringify(formRecord(doc), null, 2) + "\n";
+  return writeYaml(formRecord(doc));
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

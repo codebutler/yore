@@ -25,6 +25,9 @@ import {
   replaceForm,
   serializeProject,
 } from "./project-model.ts";
+import { readYaml, writeYaml } from "./project-yaml.ts";
+/** A file's YAML as plain values, loosely typed like JSON.parse's. */
+const readFile = (text: string): ReturnType<typeof JSON.parse> => readYaml(text);
 
 /** File (New, Open, -, Save), View (Status Bar). */
 function fileMenu(): FormDoc {
@@ -215,7 +218,7 @@ describe("file format", () => {
     const p = replaceForm(blankProject(), "f_1", doc);
     const text = serializeProject(p);
     expect(parseProject(text)).toEqual(p);
-    const json = JSON.parse(text);
+    const json = readFile(text);
     // Flat, like the controls: an item names its submenu's owner.
     const menus = json.forms[0].menus as Record<string, unknown>[];
     // The switches only when they differ from a new item's.
@@ -229,23 +232,23 @@ describe("file format", () => {
 
   test("a menu name used twice on a form is refused", () => {
     const doc = addControl(fileMenu(), "button", { rect: { x: 0, y: 0 }, id: "c_1" }).doc;
-    const json = JSON.parse(serializeProject(replaceForm(blankProject(), "f_1", doc)));
+    const json = readFile(serializeProject(replaceForm(blankProject(), "f_1", doc)));
     json.forms[0].menus[1].name = "button1";
-    expect(() => parseProject(JSON.stringify(json))).toThrow(/named "button1"/);
+    expect(() => parseProject(writeYaml(json))).toThrow(/named "button1"/);
     json.forms[0].menus[1].name = "bad name";
-    expect(() => parseProject(JSON.stringify(json))).toThrow(/start with a lowercase letter/);
+    expect(() => parseProject(writeYaml(json))).toThrow(/start with a lowercase letter/);
   });
 });
 
 describe("a flat list", () => {
   test("a parent that is gone, a separator or a cycle puts the item at the top", () => {
-    const json = JSON.parse(serializeProject(replaceForm(blankProject(), "f_1", fileMenu())));
+    const json = readFile(serializeProject(replaceForm(blankProject(), "f_1", fileMenu())));
     const menus = json.forms[0].menus as Record<string, unknown>[];
     const item = (id: string) => menus.find((m) => m.id === id)!;
     item("m_new").parent = "m_gone";
     item("m_open").parent = "m_sep";
     item("m_file").parent = "m_save";
-    const doc = parseProject(JSON.stringify(json)).forms[0]!.doc;
+    const doc = parseProject(writeYaml(json)).forms[0]!.doc;
     const top = menuTree(doc.menus).map((n) => n.item.id);
     expect(top).toContain("m_new");
     expect(top).toContain("m_open");

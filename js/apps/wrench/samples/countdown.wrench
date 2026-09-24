@@ -1,56 +1,74 @@
-{
-  "version": 6,
-  "project": {
-    "name": "",
-    "description": "",
-    "startup": "f_1"
-  },
-  "forms": [
-    {
-      "id": "f_1",
-      "form": {
-        "name": "Form1",
-        "text": "Countdown",
-        "width": 240,
-        "height": 150,
-        "resizable": false,
-        "maximizable": false
-      },
-      "controls": [
-        {
-          "id": "c_display",
-          "type": "label",
-          "name": "display",
-          "x": 20,
-          "y": 16,
-          "width": 200,
-          "height": 56,
-          "tabIndex": 0,
-          "props": {
-            "text": "0",
-            "fontName": "display",
-            "fontSize": 44,
-            "alignment": "center"
+version: 7
+project:
+  name: ""
+  description: ""
+  startup: f_1
+forms:
+  - id: f_1
+    form:
+      name: Form1
+      text: Countdown
+      width: 240
+      height: 150
+      resizable: false
+      maximizable: false
+    controls:
+      - id: c_display
+        type: label
+        name: display
+        x: 20
+        "y": 16
+        width: 200
+        height: 56
+        tabIndex: 0
+        props:
+          text: "0"
+          fontName: display
+          fontSize: 44
+          alignment: center
+      - id: c_startbutton
+        type: button
+        name: startButton
+        x: 70
+        "y": 94
+        width: 100
+        height: 30
+        tabIndex: 1
+        props:
+          text: "&Start"
+          default: true
+    menus: []
+    code: |
+      // Dialog.prompt asks how long; Timer.every counts down once a second;
+      // Dialog.show asks with buttons of its own whether to go again, and answers
+      // with the label of the one picked.
+      class Form1 is Form {
+        startButton_Click() {
+          var answer = Dialog.prompt("How many seconds?", {"title": "Countdown", "default": "5"})
+          if (answer == null) return
+          var seconds = Num.fromString(answer)
+          if (seconds == null || seconds < 1) {
+            Dialog.show("\"%(answer)\" is not a number of seconds.", {"title": "Countdown", "icon": "warning"})
+            return
           }
-        },
-        {
-          "id": "c_startbutton",
-          "type": "button",
-          "name": "startButton",
-          "x": 70,
-          "y": 94,
-          "width": 100,
-          "height": 30,
-          "tabIndex": 1,
-          "props": {
-            "text": "&Start",
-            "default": true
-          }
+          _left = seconds.floor
+          display.text = _left.toString
+          startButton.enabled = false
+          _tick = Timer.every(1000) { tick() }
         }
-      ],
-      "menus": [],
-      "code": "// Dialog.prompt asks how long; Timer.every counts down once a second;\n// Dialog.show asks with buttons of its own whether to go again, and answers\n// with the label of the one picked.\nclass Form1 is Form {\n  startButton_Click() {\n    var answer = Dialog.prompt(\"How many seconds?\", {\"title\": \"Countdown\", \"default\": \"5\"})\n    if (answer == null) return\n    var seconds = Num.fromString(answer)\n    if (seconds == null || seconds < 1) {\n      Dialog.show(\"\\\"%(answer)\\\" is not a number of seconds.\", {\"title\": \"Countdown\", \"icon\": \"warning\"})\n      return\n    }\n    _left = seconds.floor\n    display.text = _left.toString\n    startButton.enabled = false\n    _tick = Timer.every(1000) { tick() }\n  }\n\n  tick() {\n    _left = _left - 1\n    display.text = _left.toString\n    if (_left > 0) return\n    _tick.cancel()\n    startButton.enabled = true\n    var again = Dialog.show(\"Time's up! Again?\", {\n      \"title\": \"Countdown\",\n      \"buttons\": [\"Again\", \"Done\"],\n      \"icon\": \"info\"\n    })\n    if (again == \"Again\") this.startButton_Click()\n  }\n}\n"
-    }
-  ],
-  "modules": []
-}
+
+        tick() {
+          _left = _left - 1
+          display.text = _left.toString
+          if (_left > 0) return
+          _tick.cancel()
+          startButton.enabled = true
+          var again = Dialog.show("Time's up! Again?", {
+            "title": "Countdown",
+            "buttons": ["Again", "Done"],
+            "icon": "info"
+          })
+          if (again == "Again") this.startButton_Click()
+        }
+      }
+modules: []

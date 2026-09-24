@@ -8,6 +8,9 @@ import { formTypes, readProject, writeProject } from "./collab-model.ts";
 import { addForm, blankProject, type ProjectDoc } from "../../wrench-runtime/project-model.ts";
 import { createProjectStore, type ProjectStore } from "./project-store.ts";
 import type { WrenchStore } from "./store.ts";
+import { readYaml } from "../../wrench-runtime/project-yaml.ts";
+/** A file's YAML as plain values, loosely typed like JSON.parse's. */
+const readFile = (text: string): ReturnType<typeof JSON.parse> => readYaml(text);
 
 /** Two Y.Docs passing updates to each other; offline() queues them so two
  *  edits can be made "at once", online() delivers the backlog. */
@@ -130,7 +133,7 @@ describe("Wrench collaboration — sync", () => {
       expect(key(doc, "props:toolTip")).toBe(true);
     }
     expect(control(form(host), "button1").props.text).toBe("button1");
-    const file = JSON.parse(host.serialize()).forms[0].controls[0];
+    const file = readFile(host.serialize()).forms[0].controls[0];
     expect(file.props).toEqual({ toolTip: "Press me" });
     converged(host, peer);
   });

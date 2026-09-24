@@ -65,6 +65,8 @@ import {
   parseMixed,
   markdownLanguage,
   htmlLanguage,
+  json,
+  tooltips,
 } from "../../vendor/codemirror/codemirror.mjs";
 import { tabDbg } from "./tab-routing-debug.ts";
 import { MONO_FONT_STACK } from "./font-assets.ts";
@@ -87,8 +89,10 @@ import type { CompletionContext, CompletionResult } from "@codemirror/autocomple
 import type { MarkdownParser } from "@lezer/markdown";
 import type { Extension } from "@codemirror/state";
 import type { DecorationSet, ViewUpdate } from "@codemirror/view";
+import { completionMembersAt, completionSymbolsAt } from "./renderer/code-editor-completion.ts";
 import type {
   CodeEditorCompletionScope,
+  CodeEditorCompletionSymbol,
   CodeEditorDataTip,
   CodeEditorDiagnostic,
   CodeEditorFoldRange,
@@ -635,8 +639,8 @@ export function mapBreakpointLines(
   return moved ? next : null;
 }
 
-function completionOptions(scope: CodeEditorCompletionScope) {
-  return scope.symbols.map((symbol) => ({
+function completionOptions(symbols: readonly CodeEditorCompletionSymbol[]) {
+  return symbols.map((symbol) => ({
     label: symbol.name,
     type: COMPLETION_TYPE[symbol.kind],
     detail: symbol.detail,
@@ -673,8 +677,8 @@ function toCmDiagnostics(state: EditorState, list: readonly CodeEditorDiagnostic
 const wrenLang = new LanguageSupport(StreamLanguage.define(wrenStreamParser));
 
 // Language keys are file-shaped: 'markdown' for .md pages, 'html' for .html,
-// 'wren' for .wren scripts.
-const LANGS = { markdown: mdWren, html: htmlWren, wren: wrenLang };
+// 'wren' for .wren scripts, 'json' for JSON values (the official grammar).
+const LANGS = { markdown: mdWren, html: htmlWren, wren: wrenLang, json: json() };
 type LangKey = keyof typeof LANGS;
 
 /**
@@ -727,6 +731,7 @@ export function createCodeEditor({
   onFocus,
   readOnly = false,
   lineNumbers: showLineNumbers = false,
+  wrap = false,
   completions = null,
   diagnostics = [],
   separators = [],
@@ -749,6 +754,8 @@ export function createCodeEditor({
   onFocus?: () => void;
   readOnly?: boolean;
   lineNumbers?: boolean;
+  /** Soft-wrap long lines; off, they scroll horizontally. */
+  wrap?: boolean;
   completions?: CodeEditorCompletionScope | null;
   diagnostics?: readonly CodeEditorDiagnostic[];
   separators?: readonly number[];
@@ -766,6 +773,8 @@ export function createCodeEditor({
   const roCompartment = new Compartment();
   const collabCompartment = new Compartment();
   const gutterCompartment = new Compartment();
+  const wrapCompartment = new Compartment();
+  const wrapping = (on: boolean) => (on ? EditorView.lineWrapping : []);
   const lintGutterCompartment = new Compartment();
   const gutter = (on: boolean) => (on ? [lineNumbers(), highlightActiveLineGutter()] : []);
   // The lint gutter reserves a ~1.4em strip even with no markers, so it is
@@ -1014,15 +1023,16 @@ export function createCodeEditor({
     const line = context.state.doc.lineAt(context.pos);
     if (inLiteralOrComment(line.text.slice(0, context.pos - line.from))) return null;
 
-    const member = context.matchBefore(/[A-Za-z_]\w*\.\w*$/);
+    // A dotted chain: `Contacts.`, `Forms.Card.`, `this.name.`.
+    const member = context.matchBefore(/[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*\.\w*$/);
     if (member) {
       const dot = member.text.lastIndexOf(".");
-      const owner = member.text.slice(0, dot);
-      const symbol = scope.symbols.find((s) => s.name === owner);
-      if (!symbol) return null;
+      const chain = member.text.slice(0, dot).split(".");
+      const members = completionMembersAt(scope, chain, line.number);
+      if (!members) return null;
       return {
         from: member.from + dot + 1,
-        options: symbol.members.map((m) => ({
+        options: members.map((m) => ({
           label: m.name,
           type: COMPLETION_TYPE[m.kind],
           detail: m.detail,
@@ -1039,7 +1049,11 @@ export function createCodeEditor({
       context.explicit,
     );
     if (from === null) return null;
-    return { from, options: completionOptions(scope), validFor: /^\w*$/ };
+    return {
+      from,
+      options: completionOptions(completionSymbolsAt(scope, line.number)),
+      validFor: /^\w*$/,
+    };
   }
 
   // CodeMirror binds Enter to acceptCompletion for us (completionKeymap at
@@ -1081,6 +1095,12 @@ export function createCodeEditor({
         // CHARACTERS, which the project's icon rule forbids; the `type` on
         // each option still drives the a11y role.
         autocompletion({ icons: false, override: [completionSource] }),
+        // Popups (completion, its info panel, lint) stay inside the editor's
+        // own box. CodeMirror otherwise treats the whole viewport as free
+        // space, opens a completion list below a line near the bottom, and
+        // the pane hosting the editor (a split, a dialog field) clips it to
+        // nothing. Told the editor's rect, it flips above or shrinks.
+        tooltips({ tooltipSpace: (view) => view.dom.getBoundingClientRect() }),
         breakpointCompartment.of(breakpointGutter()),
         executionCompartment.of([]),
         lintGutterCompartment.of(lintStrip(diagnostics.length > 0)),
@@ -1088,7 +1108,7 @@ export function createCodeEditor({
         bookmarkPlugin,
         gutterCompartment.of(gutter(showLineNumbers)),
         foldCompartment.of(folding()),
-        EditorView.lineWrapping,
+        wrapCompartment.of(wrapping(wrap)),
         // Tab-routing instrument (see sdk/platform/tab-routing-debug.ts): logs
         // whether a Tab press survived the window-capture broker and reached
         // the editor's own DOM at all. An OBSERVER, not a handler: CodeMirror
@@ -1257,6 +1277,7 @@ export function createCodeEditor({
       view.dispatch({ effects: roCompartment.reconfigure(EditorState.readOnly.of(ro)) }),
     setLineNumbers: (on: boolean) =>
       view.dispatch({ effects: gutterCompartment.reconfigure(gutter(on)) }),
+    setWrap: (on: boolean) => view.dispatch({ effects: wrapCompartment.reconfigure(wrapping(on)) }),
     setCompletions: (next: CodeEditorCompletionScope | null) => {
       scope = next;
     },

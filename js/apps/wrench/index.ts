@@ -19,7 +19,6 @@ import { followById } from "../../follow-by-id.ts";
 import { YoreError } from "../../errors.ts";
 import { showWindowGroup, hideWindowGroup, destroyWindowGroup } from "../../window-actions.ts";
 import { getAllInstanceWindows } from "../../app-mount.ts";
-import { loadAppModule } from "../../app-registry.ts";
 import {
   frontmostAppWindow,
   mountToolkitInstanceWindow,
@@ -41,11 +40,13 @@ import {
 import { alertDialog, confirmDialog, customDialog, promptDialog } from "../../dialog.ts";
 import { storage } from "../../app-state.ts";
 import { computed, effect, signal, type Signal } from "../../../sdk/gui/reactive.ts";
-import { Label, type CodeEditorCompletionSymbol } from "../../../sdk/gui/toolkit.ts";
+import { Label } from "../../../sdk/gui/toolkit.ts";
 import { APPS } from "../../app-registry.ts";
 import { createWrenChecker } from "../../wren/compile-check.ts";
 import { createLiveDiagnostics } from "../../wren/diagnostics.ts";
-import { buildCompletionScope, type AppsRegistry } from "../../scripting/dictionary-model.ts";
+import type { AppsRegistry } from "../../scripting/dictionary-model.ts";
+import { openWrenHelp, wrenLibrary, wrenLibraryState } from "../../wren/language/desktop.ts";
+import type { HelpRef } from "../../wren/language/types.ts";
 import { scriptClassFor } from "../../scripting/dictionary.ts";
 import { handlerWarnings, preludeForms, preludeSource } from "../../wrench-runtime/prelude.ts";
 import {
@@ -266,9 +267,11 @@ export function create() {
     storage.set(SETTINGS_KEY, JSON.stringify(next));
   }
   let printWhat: PrintWhat = DEFAULT_PRINT_WHAT;
-  // The Wren stdlib + scriptable apps, for the code editor's completion (and
-  // the stdlib source the compile checks declare). Loaded once, on demand.
-  const libraryScope = signal<readonly CodeEditorCompletionSymbol[]>([]);
+  // The Wren library (core, desktop library, scriptable apps) the language
+  // service's hover, completion and declarations read — shared with every
+  // Wren editor (js/wren/language/desktop.ts) — and the stdlib source the
+  // compile checks declare. Loaded once, on demand.
+  const library = wrenLibraryState;
   let stdlibSource: Promise<string> | null = null;
   function loadStdlib(): Promise<string> {
     return (stdlibSource ||= import("../../wren/stdlib.ts").then((m) => m.loadStdlibSource()));
@@ -282,20 +285,7 @@ export function create() {
       return name ? [name] : [];
     }),
   );
-  let scopeLoading = false;
-  function loadLibraryScope(): void {
-    if (scopeLoading) return;
-    scopeLoading = true;
-    void loadStdlib()
-      .then((source) =>
-        libraryScope.set(buildCompletionScope(APPS as AppsRegistry, source).symbols),
-      )
-      .catch((error: unknown) => {
-        // Completion is a convenience: a failed fetch must not stop the IDE.
-        console.error("[wrench] completion scope unavailable:", error);
-        scopeLoading = false;
-      });
-  }
+  const loadLibrary = (): void => void wrenLibrary();
 
   const wrenchDocumentCfg: DocumentCfg = {
     type: "wrench",
@@ -527,7 +517,7 @@ export function create() {
     const appliedCode = cached?.appliedCode ?? signal<ReadonlyMap<string, string> | null>(null);
     const breakpoints = cached?.breakpoints ?? createBreakpointStore();
     const pause = cached?.pause ?? signal<RunPause | null>(null);
-    loadLibraryScope();
+    loadLibrary();
 
     const { win, value: view } = await mountToolkitInstanceWindow(
       {
@@ -688,7 +678,7 @@ export function create() {
         const entry = entryOf();
         if (entry) void applyCode(entry, true);
       },
-      libraryScope,
+      library,
       projectTitle: title,
       onProjectProperties: () => {
         const entry = entryOf();
@@ -761,7 +751,7 @@ export function create() {
         const entry = entryOf();
         if (entry) void restart(entry);
       },
-      onHelpClass: (className) => void openHelp(className),
+      onHelpClass: (help) => void openHelp(help),
       onRejected: (message) => void alertDialog(message, { title: "Wrench" }),
       promptHandlerName: (event, suggestion) =>
         promptDialog(
@@ -994,12 +984,11 @@ export function create() {
 
   /** Wrench's help page, or Help's page for a class, read in Wrench's object
    *  model first (Help decides which page that is). */
-  async function openHelp(className?: string): Promise<void> {
-    const help = (await loadAppModule("help")) as {
-      show?: (opts: { app?: string; wrenClass?: string; objectModel?: string }) => Promise<void>;
-    } | null;
-    await help?.show?.(
-      className ? { wrenClass: className, objectModel: "wrench" } : { app: "wrench" },
+  async function openHelp(page?: HelpRef): Promise<void> {
+    // Wrench's own classes are documented under its object model.
+    await openWrenHelp(
+      page ? { ...page, objectModel: page.objectModel ?? "wrench" } : null,
+      "wrench",
     );
   }
 
@@ -1275,7 +1264,7 @@ export function create() {
     hostPubkey: string;
   }): Promise<void> {
     bindLifecycleListeners();
-    loadLibraryScope();
+    loadLibrary();
     const store = createProjectStore(blankProject(), {
       clipboard,
       reservedNames: appClasses,
@@ -1465,6 +1454,7 @@ export function create() {
         mode: "ide",
         title,
         path: folder,
+        placeKey: entry.id,
         page: settings.get().page,
         ...(breakAtFirstLine ? { breakAtFirstLine: true } : {}),
       },

@@ -103,7 +103,7 @@ A font as one immutable value: face, size in pixels, and three styles.
 
 ## Event (value)
 
-What every event handler and on<Event> closure receives: Button1_Click(e), digitClick(e) { display.text = display.text + e.sender.text }, Text1.onKeyDown {|e| … }. Key events are a KeyEvent, mouse events a MouseEvent, drags a DragEvent — each is an Event. A handler that declares no parameter just ignores it.
+What every event handler and on<Event> closure receives: button1_Click(e), digitClick(e) { display.text = display.text + e.sender.text }, text1.onKeyDown {|e| … }. Key events are a KeyEvent, mouse events a MouseEvent, drags a DragEvent — each is an Event. A handler that declares no parameter just ignores it.
 
 - `sender` — `sender: Control | Form | Menu`. The control, form or menu item the event happened to.
 - `type` — `type: string`. The event's name: "Click", "KeyDown", "MouseMove" …
@@ -154,7 +154,7 @@ The one event object every drag and drop handler receives — an Event (sender, 
 
 The base of every control: its name, where it is, whether it shows, its tag and group, and the focus and stacking methods.
 
-- `name` (Wren) — `name: string? (read-only)`. The identifier code uses for this control. Starts with a capital letter; letters, digits and underscores only.
+- `name` (Wren) — `name: string? (read-only)`. The identifier code uses for this control: a member of its form (button1, or Forms.Main.button1 from elsewhere). Starts with a lowercase letter; letters, digits and underscores only.
 - `left` → `control.left` — `left: num`. Distance from the left edge of the form, in pixels.
 - `left=(_)` → `control.left=` — `left=(value: num)`. Distance from the left edge of the form, in pixels.
 - `top` → `control.top` — `top: num`. Distance from the top edge of the form, in pixels.
@@ -195,8 +195,8 @@ The base of every control with a face: enabled, the Tab order, a tooltip, colour
 - `toolTip=(_)` → `visualcontrol.toolTip=` — `toolTip=(value: text)`. Text shown when the pointer rests on the control at run time.
 - `foreColor` → `visualcontrol.foreColor` — `foreColor: color?`. Text colour. Theme follows the desktop's light/dark palette.
 - `foreColor=(_)` → `visualcontrol.foreColor=` — `foreColor=(value: color?)`. Text colour. Theme follows the desktop's light/dark palette.
-- `font` → `visualcontrol.font` — `font: Font`. The text's Font: face, size and styles, as one value. Change it with the Font's with… methods: Title.font = Title.font.withSize(24).withBold(true).
-- `font=(_)` → `visualcontrol.font=` — `font=(value: Font)`. The text's Font: face, size and styles, as one value. Change it with the Font's with… methods: Title.font = Title.font.withSize(24).withBold(true).
+- `font` → `visualcontrol.font` — `font: Font`. The text's Font: face, size and styles, as one value. Change it with the Font's with… methods: title.font = title.font.withSize(24).withBold(true).
+- `font=(_)` → `visualcontrol.font=` — `font=(value: Font)`. The text's Font: face, size and styles, as one value. Change it with the Font's with… methods: title.font = title.font.withSize(24).withBold(true).
 
 ## PictureBox (class is VisualControl)
 

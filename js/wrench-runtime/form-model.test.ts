@@ -14,13 +14,15 @@ import {
   parseFormRecord,
   pathLabel,
   renameControl,
+  renameForm,
   resizeControl,
   selectionLabel,
   serializeForm,
   setCode,
   setFormProp,
   setProp,
-  validateName,
+  validateClassName,
+  validateControlName,
   type FormDoc,
   setTabIndex,
   tabOrder,
@@ -62,15 +64,14 @@ describe("blankForm / parse / serialize", () => {
       text: "Form1",
       width: 480,
       height: 320,
-      borderStyle: "sizable",
-      controlBox: true,
-      minButton: true,
-      maxButton: true,
+      resizable: true,
+      titlebar: true,
+      closable: true,
+      minimizable: true,
+      maximizable: true,
       backColor: null,
       locked: false,
       startPosition: "center",
-      left: 0,
-      top: 0,
       allowDrop: false,
     });
     expect(doc.controls).toEqual([]);
@@ -150,7 +151,7 @@ describe("blankForm / parse / serialize", () => {
           {
             id: "x",
             type: "button",
-            name: "Go",
+            name: "go",
             x: 1,
             y: 2,
             width: 50,
@@ -161,12 +162,12 @@ describe("blankForm / parse / serialize", () => {
       }),
     );
     expect(doc.form.name).toBe("Form1");
-    expect(doc.form.borderStyle).toBe("sizable");
-    expect(doc.form.controlBox).toBe(true);
+    expect(doc.form.resizable).toBe(true);
+    expect(doc.form.titlebar).toBe(true);
     expect(doc.code).toBe("class Form1 is Form {\n}\n");
     expect(doc.controls[0]?.tabIndex).toBe(0);
     expect(doc.controls[0]?.props).toMatchObject({
-      text: "Go",
+      text: "go",
       enabled: true,
       visible: true,
       fontSize: 14,
@@ -179,8 +180,8 @@ describe("blankForm / parse / serialize", () => {
     const dup = JSON.stringify({
       form: {},
       controls: [
-        { id: "x", type: "button", name: "A", x: 0, y: 0, width: 50, height: 25 },
-        { id: "x", type: "button", name: "B", x: 0, y: 0, width: 50, height: 25 },
+        { id: "x", type: "button", name: "a", x: 0, y: 0, width: 50, height: 25 },
+        { id: "x", type: "button", name: "b", x: 0, y: 0, width: 50, height: 25 },
       ],
     });
     expect(() => parseForm(dup)).toThrow(/Duplicate control id/);
@@ -193,51 +194,71 @@ describe("blankForm / parse / serialize", () => {
     expect(painted.form.backColor).toBe("#112233");
   });
 
-  test("a bad border style falls back to sizable; the buttons default on", () => {
+  test("the window switches default on; a bad start position is Center", () => {
     const load = (form: object) => parseForm(JSON.stringify({ form })).form;
-    expect(load({ borderStyle: "dialog" }).borderStyle).toBe("dialog");
-    expect(load({ borderStyle: "wobbly" }).borderStyle).toBe("sizable");
-    expect(load({ controlBox: false, maxButton: false })).toMatchObject({
-      controlBox: false,
-      minButton: true,
-      maxButton: false,
+    expect(load({ resizable: false, maximizable: false })).toMatchObject({
+      resizable: false,
+      titlebar: true,
+      closable: true,
+      minimizable: true,
+      maximizable: false,
     });
+    expect(load({ startPosition: "remember" }).startPosition).toBe("remember");
+    expect(load({ startPosition: "manual" }).startPosition).toBe("center");
   });
 });
 
 describe("naming", () => {
-  test("nextName counts per prefix and skips taken ordinals", () => {
+  test("nextName counts per stem, lowercase-first, and skips what the form uses", () => {
     const doc = twoControls();
-    expect(nextName("button", doc.controls)).toBe("Button2");
-    expect(nextName("label", doc.controls)).toBe("Label2");
-    const renamed = renameControl(doc, "c_a", "Button3");
-    expect(nextName("button", renamed.controls)).toBe("Button1");
+    expect(nextName("button", doc)).toBe("button2");
+    expect(nextName("label", doc)).toBe("label2");
+    expect(nextName("hslider", doc)).toBe("hSlider1");
+    const renamed = renameControl(doc, "c_a", "button3");
+    expect(nextName("button", renamed)).toBe("button1");
+    // A member the form's code declares is taken too.
+    const coded = setCode(doc, "class Form1 is Form {\n  button2() {}\n}\n");
+    expect(nextName("button", coded)).toBe("button3");
   });
 
-  test("validateName enforces the Wren-capitalization rule and uniqueness", () => {
+  test("validateControlName: lowercase-first, per form, not a Form member or a keyword", () => {
     const doc = twoControls();
-    expect(validateName("Ok_1", doc.controls)).toBeNull();
-    expect(validateName("ok", doc.controls)).toMatch(/capital letter/);
-    expect(validateName("1Up", doc.controls)).toMatch(/capital letter/);
-    expect(validateName("My Button", doc.controls)).toMatch(/capital letter/);
-    expect(validateName("Button1", doc.controls, "c_b")).toMatch(/already a control/);
-    expect(validateName("Button1", doc.controls, "c_a")).toBeNull();
-    expect(validateName("Form1", doc.controls, null, "Form1")).toMatch(/form's name/);
+    expect(validateControlName(doc, "ok_1")).toBeNull();
+    expect(validateControlName(doc, "Ok")).toMatch(/lowercase letter/);
+    expect(validateControlName(doc, "1up")).toMatch(/lowercase letter/);
+    expect(validateControlName(doc, "my button")).toMatch(/lowercase letter/);
+    expect(validateControlName(doc, "helper_")).toMatch(/not ending in one/);
+    expect(validateControlName(doc, "button1", "c_b")).toMatch(/already a control named/);
+    expect(validateControlName(doc, "button1", "c_a")).toBeNull();
+    expect(validateControlName(doc, "text")).toMatch(/member of every form/);
+    expect(validateControlName(doc, "while")).toMatch(/Wren reserves/);
+    const coded = setCode(doc, "class Form1 is Form {\n  total { 1 }\n}\n");
+    expect(validateControlName(coded, "total")).toMatch(/code already declares/);
+  });
+
+  test("form names are classes: capitalised, project-wide", () => {
+    expect(validateClassName("Main")).toBeNull();
+    expect(validateClassName("main")).toMatch(/capital letter/);
+    expect(validateClassName("Form")).toMatch(/already a name in Wren/);
+    expect(validateClassName("Store", new Set(), new Map([["Store", "the module Store"]]))).toMatch(
+      /the module Store/,
+    );
+    expect(() => renameForm(twoControls(), "button1")).toThrow(/capital letter/);
   });
 
   test("renameControl throws the same readable reason", () => {
-    expect(() => renameControl(twoControls(), "c_b", "Button1")).toThrow(/already a control/);
+    expect(() => renameControl(twoControls(), "c_b", "button1")).toThrow(/already a control/);
     const same = twoControls();
-    expect(renameControl(same, "c_a", "Button1")).toBe(same);
+    expect(renameControl(same, "c_a", "button1")).toBe(same);
   });
 });
 
 describe("edit operations", () => {
   test("addControl names, sizes, and clamps a click-to-place; the registry's size is the default", () => {
     const { doc, control } = addControl(blankForm(), "button", { rect: { x: 40, y: 60 } });
-    expect(control.name).toBe("Button1");
+    expect(control.name).toBe("button1");
     expect(control).toMatchObject({ x: 40, y: 60, width: 100, height: 30, tabIndex: 0 });
-    expect(control.props).toMatchObject({ text: "Button1", enabled: true, visible: true });
+    expect(control.props).toMatchObject({ text: "button1", enabled: true, visible: true });
     expect(doc.controls).toEqual([control]);
     expect(controlType("button").defaultSize).toEqual({ width: 100, height: 30 });
   });
@@ -279,7 +300,7 @@ describe("edit operations", () => {
 
   test("setProp / setCode / setFormProp are identity-preserving no-ops when unchanged", () => {
     const doc = twoControls();
-    expect(setProp(doc, "c_a", "text", "Button1")).toBe(doc);
+    expect(setProp(doc, "c_a", "text", "button1")).toBe(doc);
     expect(setProp(doc, "c_a", "text", "Go").controls[0]?.props.text).toBe("Go");
     expect(setCode(doc, doc.code)).toBe(doc);
     expect(setCode(doc, "x").code).toBe("x");
@@ -333,25 +354,25 @@ describe("F3 controls", () => {
     for (const kind of CONTROL_TYPES)
       doc = addControl(doc, kind.type, { rect: { x: 0, y: 0 } }).doc;
     expect(doc.controls.map((c) => c.name)).toEqual([
-      "Picture1",
-      "Label1",
-      "Text1",
-      "Group1",
-      "Button1",
-      "Check1",
-      "Radio1",
-      "Combo1",
-      "List1",
-      "HSlider1",
-      "VSlider1",
-      "Image1",
-      "Progress1",
-      "Dir1",
-      "File1",
-      "Shape1",
-      "Line1",
-      "Row1",
-      "Column1",
+      "picture1",
+      "label1",
+      "text1",
+      "group1",
+      "button1",
+      "check1",
+      "radio1",
+      "combo1",
+      "list1",
+      "hSlider1",
+      "vSlider1",
+      "image1",
+      "progress1",
+      "dir1",
+      "file1",
+      "shape1",
+      "line1",
+      "row1",
+      "column1",
     ]);
     for (const c of doc.controls) {
       const kind = controlType(c.type);
@@ -385,7 +406,7 @@ describe("presentation", () => {
   test("selectionLabel narrates the form, one control, or a count", () => {
     const doc = twoControls();
     expect(selectionLabel(doc, [])).toBe("Form1 — 480 × 320");
-    expect(selectionLabel(doc, ["c_a"])).toBe("Button1 — 40, 60 × 100 × 30");
+    expect(selectionLabel(doc, ["c_a"])).toBe("button1 — 40, 60 × 100 × 30");
     expect(selectionLabel(doc, ["c_a", "c_b"])).toBe("2 controls selected");
     expect(selectionLabel(doc, ["gone"])).toBe("Form1 — 480 × 320");
   });
@@ -438,12 +459,14 @@ describe("presentation", () => {
 });
 
 describe("F5 names and tab order", () => {
-  test("names the scripting system's app classes are refused when reserved", () => {
-    const doc = addControl(blankForm(), "button", { rect: { x: 0, y: 0 } }).doc;
-    const id = doc.controls[0]!.id;
-    expect(() => renameControl(doc, id, "Mail", new Set(["Mail"]))).toThrow("scripting class");
-    expect(() => renameControl(doc, id, "KeyEvent")).toThrow("already a name");
-    expect(renameControl(doc, id, "Mailer", new Set(["Mail"])).controls[0]!.name).toBe("Mailer");
+  test("a form cannot take the scripting system's app classes when reserved", () => {
+    const doc = blankForm();
+    expect(() => renameForm(doc, "Mail", new Set(["Mail"]))).toThrow("scripting class");
+    expect(() => renameForm(doc, "KeyEvent")).toThrow("already a name");
+    expect(renameForm(doc, "Mailer", new Set(["Mail"])).form.name).toBe("Mailer");
+    // A control's lowercase name can never be a class: `mail` is fine.
+    const one = addControl(doc, "button", { rect: { x: 0, y: 0 } }).doc;
+    expect(renameControl(one, one.controls[0]!.id, "mail").controls[0]!.name).toBe("mail");
   });
 
   test("setTabIndex renumbers every control around the new place (VB6)", () => {
@@ -700,7 +723,7 @@ describe("shared handlers", () => {
     // A Line has no Click: left alone.
     expect(controlById(doc, "t1")!.handlers).toBeUndefined();
     expect(handlerOf(controlById(doc, "b1")!, "GotFocus")).toEqual({
-      method: "Button1_GotFocus",
+      method: "button1_GotFocus",
       shared: false,
     });
     // Back to the default: the field goes away entirely.

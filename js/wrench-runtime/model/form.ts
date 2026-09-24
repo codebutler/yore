@@ -1,7 +1,7 @@
 // Form — the base of the user's `class Form1 is Form`, as a binding
 // descriptor. Pure. Its properties are the Properties window's form rows
-// (the design-only ones — BorderStyle, StartUpPosition… — have no Wren
-// member) and the Wren class's accessors; its lifecycle is written in Wren
+// (the design-only ones — the window switches, StartUpPosition — have no
+// Wren member) and the Wren class's accessors; its lifecycle is written in Wren
 // (VM members), so Form_Load and Form_Unload run in place inside show(),
 // showDialog() and close(), as VB6's Show and Unload do.
 //
@@ -50,37 +50,42 @@ export const Form = defineClass("Form", {
         description: "Height of the form's client area, in pixels.",
       },
     }),
-    borderStyle: prop(
-      t.enum(["none", "fixed", "sizable", "dialog", "tool"]),
-      "The form's window frame: whether it has a titlebar, can be resized, and which buttons it may show.",
-      {
-        designOnly: true,
-        design: {
-          label: "BorderStyle",
-          options: [
-            option("none", "0 - None"),
-            option("fixed", "1 - Fixed Single"),
-            option("sizable", "2 - Sizable"),
-            option("dialog", "3 - Fixed Dialog"),
-            option("tool", "4 - Fixed ToolWindow"),
-          ],
-        },
-      },
-    ),
-    controlBox: prop(
-      t.bool,
-      "Whether the form's titlebar has its close, minimize, maximize and roll-up buttons.",
-      { designOnly: true, design: { label: "ControlBox" } },
-    ),
-    minButton: prop(t.bool, "Whether the form has a Minimize button.", {
+    resizable: prop(t.bool, "Whether the user can resize the form's window.", {
       designOnly: true,
-      design: { label: "MinButton" },
+      design: {
+        label: "Resizable",
+        description:
+          "Whether the user can resize the form's window by its edges (and maximize it). Off while Titlebar is off.",
+      },
     }),
-    maxButton: prop(
-      t.bool,
-      "Whether the form has a Maximize button. A fixed frame never shows one.",
-      { designOnly: true, design: { label: "MaxButton" } },
-    ),
+    titlebar: prop(t.bool, "Whether the form's window has a titlebar.", {
+      designOnly: true,
+      design: {
+        label: "Titlebar",
+        description:
+          "Whether the form's window has a titlebar. Without one it has no title, buttons or resize edges, and the other window switches do nothing.",
+      },
+    }),
+    closable: prop(t.bool, "Whether the form's titlebar has a Close button.", {
+      designOnly: true,
+      design: {
+        label: "Closable",
+        description:
+          "Whether the titlebar has a Close button. Code can still close the form (close()).",
+      },
+    }),
+    minimizable: prop(t.bool, "Whether the form's titlebar has a Minimize button.", {
+      designOnly: true,
+      design: { label: "Minimizable", description: "Whether the titlebar has a Minimize button." },
+    }),
+    maximizable: prop(t.bool, "Whether the form's titlebar has a Maximize button.", {
+      designOnly: true,
+      design: {
+        label: "Maximizable",
+        description:
+          "Whether the titlebar has a Maximize button. Only a resizable form can be maximized.",
+      },
+    }),
     backColor: prop(t.optional(t.color), "Background colour.", {
       design: {
         label: "BackColor",
@@ -89,17 +94,15 @@ export const Form = defineClass("Form", {
       },
     }),
     startPosition: prop(
-      t.enum(["manual", "center", "default"]),
-      "Where the form's window opens when it is shown: at Left/Top (Manual — drag it in Form Layout), centred on the screen, or where the desktop puts new windows.",
+      t.enum(["center", "remember"]),
+      "Where the form's window opens when it is shown: centred on the screen, or where the user last left it.",
       {
         designOnly: true,
         design: {
           label: "StartUpPosition",
-          options: [
-            option("manual", "0 - Manual"),
-            option("center", "2 - Center Screen"),
-            option("default", "3 - Windows Default"),
-          ],
+          description:
+            "Where the form's window opens: Center centres it on the screen every time; Remember position centres it the first time, then opens it where the user last left it.",
+          options: [option("center", "Center"), option("remember", "Remember position")],
         },
       },
     ),
@@ -129,16 +132,6 @@ export const Form = defineClass("Form", {
             "Whether things can be dropped on the running form: dragged controls and files from Filer raise Form_DragOver and Form_Drop. A control with its own AllowDrop on takes what lands on it.",
         },
       },
-    ),
-    left: prop(
-      t.num,
-      "Where the window's left edge opens on the desktop, in pixels. Setting it makes StartUpPosition Manual.",
-      { designOnly: true, design: { label: "Left", min: 0 } },
-    ),
-    top: prop(
-      t.num,
-      "Where the window's top edge opens on the desktop, in pixels. Setting it makes StartUpPosition Manual.",
-      { designOnly: true, design: { label: "Top", min: 0 } },
     ),
     controls: prop(
       t.list(t.handle(classRef("Control"))),

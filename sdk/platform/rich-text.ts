@@ -162,6 +162,24 @@ export interface HtmlNode {
   readonly outerHTML: string;
 }
 
+/** A context-menu request over the editor, flattened. The caret has already
+ *  been moved to the pressed place when that fell outside the selection. */
+export interface ContextMenuSample {
+  readonly clientX: number;
+  readonly clientY: number;
+  readonly modifiers: {
+    readonly shift: boolean;
+    readonly alt: boolean;
+    readonly ctrl: boolean;
+    readonly meta: boolean;
+  };
+  readonly selection: TextSelection | null;
+  readonly selectedText: string;
+  readonly link: LinkInfo | null;
+  readonly embed: EmbedInfo | null;
+  readonly editable: boolean;
+}
+
 export interface RichTextOpts {
   /** Class placed on the contenteditable element (`contentCss` styles it). */
   className: string;
@@ -256,7 +274,15 @@ function asDomNode(n: OffsetNode): Node {
 
 export class RichTextSurface {
   private readonly editor: HTMLElement;
-  private readonly root: SelectionRoot;
+  // Resolved on every read, never cached: the renderer builds the surface
+  // before its host is rooted in the window's shadow root, so the root at
+  // construction is the document — and a document selection is retargeted to
+  // the shadow host once the browser itself moves it (a click, a drag,
+  // execCommand), which made `selection()` read null.
+  private get root(): SelectionRoot {
+    const rootNode = this.editor.getRootNode();
+    return rootNode instanceof ShadowRoot ? rootNode : document;
+  }
   private readonly policy: HtmlPolicy;
   private readonly rules: readonly EmbedRule[];
   private readonly embedSelector: string;
@@ -301,8 +327,6 @@ export class RichTextSurface {
     hostNode.appendChild(editor);
     this.editor = editor;
 
-    const rootNode = hostNode.getRootNode();
-    this.root = rootNode instanceof ShadowRoot ? rootNode : document;
     if (!adoptMicroSheet(host, opts.contentCss))
       this.disposers.push(adoptElementWhenRooted(host, opts.contentCss));
 
@@ -565,6 +589,28 @@ export class RichTextSurface {
     range.deleteContents();
     range.insertNode(frag);
     range.collapse(false);
+    this.applyRange(range);
+  }
+
+  /** Paste-shaped plain-text insert over `at`: each line break becomes a
+   *  `<br>` (a bare `\n` in a text node would render as a space), and the
+   *  caret lands after the text. Like `insertHtml`, it fires no `input`. */
+  pasteText(text: string, at: TextRange): void {
+    const frag = document.createDocumentFragment();
+    text
+      .replace(/\r\n?/g, "\n")
+      .split("\n")
+      .forEach((line, i) => {
+        if (i > 0) frag.appendChild(document.createElement("br"));
+        if (line) frag.appendChild(document.createTextNode(line));
+      });
+    const last = frag.lastChild;
+    const range = this.rangeFor(this.map(), at);
+    if (!range || !last) return;
+    range.deleteContents();
+    range.insertNode(frag);
+    range.setStartAfter(last);
+    range.collapse(true);
     this.applyRange(range);
   }
 
@@ -972,6 +1018,75 @@ export class RichTextSurface {
       if (fn(href)) {
         evt.preventDefault();
         evt.stopImmediatePropagation();
+      }
+    });
+  }
+
+  /** The flat offset of the caret position under a client point, or null
+   *  when the point is not over the editor's text. Shadow roots between the
+   *  document and the editor are passed along so the hit test can see in. */
+  private offsetAtPoint(x: number, y: number): number | null {
+    const shadowRoots: ShadowRoot[] = [];
+    for (let root = this.editor.getRootNode(); root instanceof ShadowRoot; ) {
+      shadowRoots.push(root);
+      root = root.host.getRootNode();
+    }
+    const doc = this.editor.ownerDocument;
+    let node: Node | null = null;
+    let offset = 0;
+    const position = doc.caretPositionFromPoint?.(x, y, { shadowRoots });
+    if (position) {
+      node = position.offsetNode;
+      offset = position.offset;
+    } else {
+      const range = doc.caretRangeFromPoint?.(x, y);
+      if (range) {
+        node = range.startContainer;
+        offset = range.startOffset;
+      }
+    }
+    if (!node || !this.editor.contains(node)) return null;
+    return this.map().offsetOf(asOffsetNode(node), offset);
+  }
+
+  /** A context-menu request (right-click or the menu key) inside the editor.
+   *  A press outside the current selection first moves the caret there, so the
+   *  menu acts on what was clicked (as CodeEditor does). `true` means the
+   *  program showed its own menu: the browser's is suppressed. */
+  onContextMenu(fn: (sample: ContextMenuSample) => boolean): Dispose {
+    return this.listen(this.editor, "contextmenu", (evt) => {
+      const e = evt as MouseEvent;
+      const target = e.target instanceof Element ? e.target : null;
+      const embedEl = this.embedSelector ? target?.closest(this.embedSelector) : null;
+      // A keyboard-invoked menu reports (0, 0) or the focus point; only a
+      // pointer press moves the caret.
+      const fromPointer = e.button === 2 || e.detail > 0 || e.clientX !== 0 || e.clientY !== 0;
+      if (fromPointer && !embedEl) {
+        const at = this.offsetAtPoint(e.clientX, e.clientY);
+        const current = this.selection();
+        const inside =
+          current != null &&
+          current.from !== current.to &&
+          at != null &&
+          at >= Math.min(current.from, current.to) &&
+          at <= Math.max(current.from, current.to);
+        if (at != null && !inside) this.select({ from: at, to: at });
+      }
+      const selection = this.selection();
+      const caret = selection ? Math.min(selection.from, selection.to) : null;
+      const handled = fn({
+        clientX: e.clientX,
+        clientY: e.clientY,
+        modifiers: { shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey, meta: e.metaKey },
+        selection,
+        selectedText: this.selectedText(),
+        link: caret == null ? null : this.linkAt(caret),
+        embed: embedEl ? this.infoFor(embedEl, this.offsetOfEmbed(embedEl)) : null,
+        editable: this.editor.getAttribute("contenteditable") === "true",
+      });
+      if (handled) {
+        e.preventDefault();
+        e.stopPropagation();
       }
     });
   }

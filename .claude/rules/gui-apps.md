@@ -174,7 +174,7 @@ commands. Menu rows are not scanned — that is where the commands belong.
 
 **Global vs. per-tab.** An app whose window hosts different kinds of document
 (Wrench's Design and Code tabs) keeps its main toolbar for commands that apply
-whatever is in front (Wrench: Start, End▾, Panels▾, the debugger while a
+whatever is in front (Wrench: Start, End, Panels▾, the debugger while a
 program runs) and gives each tab its own toolbar above its content for the
 commands that only apply there. Commands that only matter in one state show
 only then (`bindVisible`) — Wrench's Break/Step buttons exist while a program
@@ -191,7 +191,7 @@ label, and an app never draws a caret itself. The items are read
 on every open, so checkmarks and enablement are current; the button stays held
 down while its menu is open; click, Enter, Space and Down open it. Group many
 related commands behind a few menu buttons instead of a row of icons (Wrench's
-Order▾/Align▾/Size▾/Spacing▾/Center▾, End▾ with Restart, the Code tab's
+Order▾/Align▾/Size▾/Spacing▾/Center▾, the Code tab's
 Bookmarks▾). A labeled menubar item is `MenuButton` (Flash, Retro).
 
 **Panels▾.** An app with a `DockLayout` offers one Panels▾ menu button whose
@@ -809,6 +809,16 @@ platform at boot. The document menu's Undo/Redo rows use them.
   or `.openSearch()`/`.findNext()`/`.findPrevious()` for an Edit menu — are on
   for every consumer; the line-number gutter is opt-in via `.lineNumbers()`,
   because prose editors read better without one.
+  **Long lines never wrap by default** — they scroll horizontally, as in any
+  code editor; `.lineWrap()` opts into soft wrap (Text's persisted Word Wrap
+  menu row is the one caller). `Widget.wrap()` is flex-wrap, not this.
+  Languages: `"wren"`, `"html"` (nested CSS/JS/`<?wren ?>`), `"markdown"`,
+  `"json"`, or `null`. **Every surface that edits code is a `CodeEditor`** —
+  never a `TextArea` (Slide's button script and Internals' registry values
+  were converted); the Wren structure (folds, separators, the code Outline
+  tree) comes from `js/wren/outline.ts` + `js/wren/code-outline-view.ts`, and
+  the fold/bookmark/find command set from `js/code-editor-commands.ts`, so
+  Wrench and Scribe cannot drift.
   `.completions({ symbols })` and `.diagnostics([{ line, message, severity }])`
   are closed-VALUE setters, not callbacks: the app hands over a
   `CodeEditorCompletionScope` (bare words complete from `symbols`, `<Name>.`

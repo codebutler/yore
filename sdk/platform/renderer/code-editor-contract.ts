@@ -2,7 +2,7 @@
 // Documents, languages, selections, and editing operations cross this seam;
 // CodeMirror views, extensions, DOM nodes, CSS, and browser events do not.
 
-export type CodeEditorLanguage = "markdown" | "html" | "wren" | null;
+export type CodeEditorLanguage = "markdown" | "html" | "wren" | "json" | null;
 export type CodeEditorCollaborationId = string & {
   readonly __codeEditorCollaborationId: unique symbol;
 };
@@ -34,6 +34,9 @@ export interface CodeEditorCompletionMember {
   readonly detail?: string;
   /** Documentation shown beside the list while this row is highlighted. */
   readonly info?: string;
+  /** The scope `types` entry whose members follow `<chain>.<name>.` —
+   *  `Forms.Card.` offers Card's members. None: the chain stops here. */
+  readonly type?: string;
 }
 
 /** A top-level completable name — what an editor offers on a bare word. */
@@ -44,10 +47,22 @@ export interface CodeEditorCompletionSymbol {
   /** Documentation shown beside the list while this row is highlighted. */
   readonly info?: string;
   readonly members: readonly CodeEditorCompletionMember[];
+  /** A `types` entry whose members `<name>.` offers instead of `members`. */
+  readonly type?: string;
+  /** Only visible on these 1-based lines (a local, a parameter, `this` in
+   *  one class). A scoped symbol shadows an unscoped one of its name. */
+  readonly lines?: { readonly from: number; readonly to: number };
+}
+
+/** Members shared by every name of one class, so a scope names them once. */
+export interface CodeEditorCompletionType {
+  readonly name: string;
+  readonly members: readonly CodeEditorCompletionMember[];
 }
 
 export interface CodeEditorCompletionScope {
   readonly symbols: readonly CodeEditorCompletionSymbol[];
+  readonly types?: readonly CodeEditorCompletionType[];
 }
 
 /** A marker in the gutter plus an underline on the line's text. `line` is
@@ -84,7 +99,7 @@ export interface CodeEditorFoldRange {
 }
 
 /** The expression under the pointer: a name or a dotted chain of names up to
- *  the word the pointer is on (`Text1.text`, `this.count`, `_total`), with
+ *  the word the pointer is on (`text1.text`, `this.count`, `_total`), with
  *  the 1-based line and column it starts at. */
 export interface CodeEditorHover {
   readonly expression: string;
@@ -99,6 +114,10 @@ export interface CodeEditorState {
   /** Show the line-number gutter. Off by default: prose editors (Text, Weave's
    * Markdown pages) read better without it; code editors opt in. */
   readonly lineNumbers: boolean;
+  /** Soft-wrap long lines at the editor's width. Off by default: a code
+   *  editor scrolls long lines horizontally, as every IDE does; an editor
+   *  that shows prose (Text's Word Wrap) opts in. */
+  readonly wrap: boolean;
   /** Completion vocabulary, or null for no completion at all. */
   readonly completions: CodeEditorCompletionScope | null;
   /** Current markers. Empty (the default) shows no lint gutter at all, so an

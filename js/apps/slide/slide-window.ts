@@ -13,7 +13,10 @@ import {
   Input,
   Select,
   Slide,
-  TextArea,
+  CodeEditor,
+  Label,
+  signal,
+  foregroundColor as fg,
   type DesignChange,
   nudgeDesignItems,
 } from "../../../sdk/gui/toolkit.ts";
@@ -26,6 +29,13 @@ import { pickPath } from "../../file-picker.ts";
 import { openClipartPicker } from "../../clipart.ts";
 import { dialogsFor } from "../../dialog.ts";
 import { executeLink } from "./link.ts";
+import { foldRegions, outline, separatorLines } from "../../wren/outline.ts";
+import { createWrenLanguageService } from "../../wren/language/service.ts";
+import { wireCodeLanguage } from "../../wren/language/editor.ts";
+import { goToDefinition } from "../../wren/language/declaration-window.ts";
+import { openWrenHelp, wrenLibrary } from "../../wren/language/desktop.ts";
+import type { HelpRef } from "../../wren/language/types.ts";
+import { SCRIPT_UNIT, slideScriptProvider } from "./script-language.ts";
 import {
   addBackgroundAfter,
   addCardAfter,
@@ -962,15 +972,60 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
 
     const scriptRow = new Box().mB(8).setHidden();
     scriptRow.child(new FieldLabel("Script (Wren)").flexCol().mB(2));
-    const scriptInput = new TextArea()
-      .rows(6)
-      .spellcheck(false)
-      .placeholder(
-        'Slide.next()\nSlide.answer("Hello!")\nG["n"] = (G["n"] || 0) + 1  // persists across clicks',
-      )
-      .value(draft.script)
-      .resize("vertical");
-    scriptRow.child(scriptInput);
+    // A real Wren code editor, compact: highlighting, brackets, find, folds,
+    // line numbers, completion; long lines scroll rather than wrap.
+    const scriptInput = new CodeEditor()
+      .language("wren")
+      .lineNumbers()
+      .doc(draft.script)
+      .onChange((source) => {
+        scriptSource.set(source);
+        const tree = outline(source);
+        scriptInput.foldRanges(foldRegions(tree)).separators(separatorLines(tree, source));
+      });
+    const scriptSource = signal(draft.script);
+    scriptInput.foldRanges(foldRegions(outline(draft.script)));
+    // Hover docs, completion and Go to Definition (F12, right-click) from the
+    // shared Wren language service, over what a button script can name
+    // (script-language.ts). A library class opens in a declaration window.
+    const language = createWrenLanguageService({
+      library: () => wrenLibrary().get(),
+      provider: slideScriptProvider(() => scriptSource.get()),
+    });
+    const navigation = {
+      app: "slide",
+      service: language,
+      goTo: (place: { line: number; col: number }) => {
+        scriptInput.setSelection({ line: place.line, col: place.col });
+        scriptInput.focus();
+      },
+      openHelp: (help: HelpRef) => void openWrenHelp(help, "slide"),
+    };
+    const code = wireCodeLanguage(scriptInput, {
+      service: language,
+      unit: SCRIPT_UNIT,
+      window: entry.win,
+      goTo: (definition) => void goToDefinition(definition, navigation),
+      openHelp: navigation.openHelp,
+    });
+    scriptInput.onKeyStroke((key) => {
+      if (key.kind !== "down" || key.key !== "F12") return;
+      if (key.ctrl || key.alt || key.meta || key.shift) return;
+      code.goToDefinition();
+      return { type: "consume" };
+    });
+    scriptRow.child(
+      // A fixed box: a long line scrolls inside it instead of widening the
+      // dialog (the editor's content width would otherwise size the sheet).
+      new Box().w(440).h(160).border(fg(0.3)).clip().flexCol().child(scriptInput.grow().minW(0)),
+    );
+    // CodeEditor has no placeholder; the example sits under the field.
+    scriptRow.child(
+      new Label('e.g. Slide.next()  ·  Slide.answer("Hello!")  ·  G["n"] = (G["n"] || 0) + 1')
+        .size(12)
+        .color(fg(0.55))
+        .mT(3),
+    );
     body.child(scriptRow);
 
     const syncRows = (): void => {

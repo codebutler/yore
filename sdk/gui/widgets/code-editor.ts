@@ -23,6 +23,7 @@ export class CodeEditor extends Widget {
     language: null,
     readOnly: false,
     lineNumbers: false,
+    wrap: false,
     completions: null,
     diagnostics: [],
     separators: [],
@@ -88,6 +89,13 @@ export class CodeEditor extends Widget {
 
   lineNumbers(lineNumbers = true): this {
     return this.#setState({ lineNumbers });
+  }
+
+  /** Soft-wrap long lines at the editor's width. Off by default: long lines
+   *  scroll horizontally, as in any code editor. Opt in for prose (Text's
+   *  Word Wrap). (`wrap()` is Widget's flex-wrap; this is the text's.) */
+  lineWrap(on = true): this {
+    return this.#setState({ wrap: on });
   }
 
   /** The completion vocabulary: bare words complete from `symbols`, and
@@ -160,7 +168,7 @@ export class CodeEditor extends Widget {
   }
 
   /** The selected text when it is on one line, else the expression at the
-   *  caret ("Text1.text"); "" when there is none. For a Quick Watch. */
+   *  caret ("text1.text"); "" when there is none. For a Quick Watch. */
   expressionAtCaret(): string {
     if (this.lifecycle !== "mounted") return "";
     const result = this.#result({ type: "read-expression" });

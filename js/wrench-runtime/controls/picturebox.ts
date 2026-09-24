@@ -54,8 +54,8 @@ export const PictureBox = defineClass("PictureBox", {
       "BorderStyle",
       "Whether the box has a border.",
       [
-        ["none", "0 - None"],
-        ["fixed", "1 - Fixed Single"],
+        ["none", "None"],
+        ["fixed", "Border"],
       ],
       "fixed",
     ),

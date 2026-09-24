@@ -14,7 +14,7 @@ import {
 
 const LIVE = `// Hello
 class Form1 is Form {
-  Button1_Click() {
+  button1_Click() {
     Dialog.alert("hi")
   }
 }
@@ -75,10 +75,10 @@ describe("restartReason", () => {
     ).toBe("adds, removes or reorders a field of Form1 (_count)");
     expect(
       restartReason(
-        { status: "restart-required", reason: "method-removed", detail: "Button1_Click()" },
+        { status: "restart-required", reason: "method-removed", detail: "button1_Click()" },
         "Form1",
       ),
-    ).toBe("removes Button1_Click() or changes its parameters");
+    ).toBe("removes button1_Click() or changes its parameters");
     expect(
       restartReason(
         { status: "restart-required", reason: "superclass-changed", detail: null },
@@ -92,14 +92,14 @@ describe("restartReason", () => {
 
 describe("Edit and Continue on the real VM", () => {
   const TYPES = CONTROL_TYPES.map((t) => t.type);
-  const CONTROLS = [{ id: "c_btn", name: "Button1", type: "button" }];
+  const CONTROLS = [{ id: "c_btn", name: "button1", type: "button" }];
   const FORMS = [{ id: "f_1", name: "Form1", controls: CONTROLS }];
   // The form lifecycle's host call (show() loads and shows the form).
   const LIFECYCLE = { "wrench.form": () => "null" };
-  const boot = (handlers: BootHandler[] = [{ method: "Button1_Click", arity: 0 }]) =>
-    bootSource([{ id: "f_1", name: "Form1", userConstructor: false, handlers }]);
+  const boot = (handlers: BootHandler[] = [{ method: "button1_Click", arity: 0 }]) =>
+    bootSource([{ id: "f_1", name: "Form1", userConstructor: false, handlers, objects: CONTROLS }]);
   const FORM = `class Form1 is Form {
-  Button1_Click() {
+  button1_Click() {
     _clicks = (_clicks || 0) + 1
     System.print("hello %(_clicks)")
   }
@@ -126,7 +126,7 @@ var Greeting = "hi"
       const rc = await vm.interpret(
         eventSource(
           "f_1",
-          { method: "Button1_Click", listen: false, sender: null },
+          { method: "button1_Click", listen: false, sender: null },
           { type: "Click" },
         ),
         { library: true },
@@ -158,7 +158,7 @@ var Greeting = "hi"
       if (plan.kind !== "swap") throw new Error(plan.kind);
       expect(await vm.hotSwap(plan.source, "Form1")).toEqual({ status: "ok" });
       expect((await click()).rc).toBe(2);
-      expect(errors.filter((e) => e.startsWith("2 main:"))).toEqual(["2 main:4 Button1_Click()"]);
+      expect(errors.filter((e) => e.startsWith("2 main:"))).toEqual(["2 main:4 button1_Click()"]);
     } finally {
       vm.dispose();
     }
@@ -197,22 +197,22 @@ var Greeting = "hi"
     });
     try {
       expect(await vm.interpret(FORM)).toBe(0);
-      const handlers = [{ method: "Button1_Click", arity: 0 }];
+      const handlers = [{ method: "button1_Click", arity: 0 }];
       expect(await vm.interpret(boot(handlers), { library: true })).toBe(0);
       const code = FORM.replace(
         "\n}\nvar Greeting",
-        '\n  Button1_DblClick() {\n    System.print("double")\n  }\n}\nvar Greeting',
+        '\n  button1_DblClick() {\n    System.print("double")\n  }\n}\nvar Greeting',
       );
       const plan = planSwap(FORM, code, "Form1");
       if (plan.kind !== "swap") throw new Error(plan.kind);
       expect(await vm.hotSwap(plan.source, "Form1")).toEqual({ status: "ok" });
-      const raise = 'System.print(WrenchForms_.byId_("f_1").raise_("Button1_DblClick", []))';
+      const raise = 'System.print(WrenchForms_.byId_("f_1").raise_("button1_DblClick", []))';
       out.length = 0;
       expect(await vm.interpret(raise, { library: true })).toBe(0);
       expect(out.join("")).toBe("null\n"); // the old table does not know it
-      const table = [...handlers, { method: "Button1_DblClick", arity: 0 }];
+      const table = [...handlers, { method: "button1_DblClick", arity: 0 }];
       const source = bootClassSource(
-        { id: "f_1", name: "Form1", userConstructor: false, handlers: table },
+        { id: "f_1", name: "Form1", userConstructor: false, handlers: table, objects: CONTROLS },
         true,
       );
       expect(await vm.hotSwap(source, runClassName("Form1"), { library: true })).toEqual({
@@ -221,6 +221,14 @@ var Greeting = "hi"
       out.length = 0;
       expect(await vm.interpret(raise, { library: true })).toBe(0);
       expect(out.join("")).toBe("double\nnull\n");
+      // The re-swapped run class still has the form's control getters (M2).
+      out.length = 0;
+      expect(
+        await vm.interpret('System.print(WrenchForms_.byId_("f_1").button1.name)', {
+          library: true,
+        }),
+      ).toBe(0);
+      expect(out.join("")).toBe("button1\n");
     } finally {
       vm.dispose();
     }
@@ -231,7 +239,7 @@ var Greeting = "hi"
     const errors: { line: number; message: string }[] = [];
     const TWO = [
       ...FORMS,
-      { id: "f_2", name: "Form2", controls: [{ id: "c_b2", name: "Button2", type: "button" }] },
+      { id: "f_2", name: "Form2", controls: [{ id: "c_b2", name: "button2", type: "button" }] },
     ];
     const vm = await createVM({
       thread: "worker",
@@ -244,7 +252,7 @@ var Greeting = "hi"
       },
     });
     const FORM2 = `class Form2 is Form {
-  Button2_Click() {
+  button2_Click() {
     System.print("two")
   }
 }
@@ -252,12 +260,18 @@ var Greeting = "hi"
     try {
       // The project's one text: Form1 at lines 1-7, Form2 at 8-12.
       expect(await vm.interpret(FORM + FORM2)).toBe(0);
-      const click2 = [{ method: "Button2_Click", arity: 0 }];
+      const click2 = [{ method: "button2_Click", arity: 0 }];
       expect(
         await vm.interpret(
           bootSource([
-            { id: "f_1", name: "Form1", userConstructor: false, handlers: [] },
-            { id: "f_2", name: "Form2", userConstructor: false, handlers: click2 },
+            { id: "f_1", name: "Form1", userConstructor: false, handlers: [], objects: CONTROLS },
+            {
+              id: "f_2",
+              name: "Form2",
+              userConstructor: false,
+              handlers: click2,
+              objects: TWO[1]!.controls,
+            },
           ]),
           { library: true },
         ),
@@ -274,14 +288,14 @@ var Greeting = "hi"
         await vm.interpret(
           eventSource(
             "f_2",
-            { method: "Button2_Click", listen: false, sender: null },
+            { method: "button2_Click", listen: false, sender: null },
             { type: "Click" },
           ),
           { library: true },
         ),
       ).toBe(2);
       // Form2's line 3, in the swap's own range — never Form1's line 3.
-      expect(errors[0]).toEqual({ line: start + 2, message: "Button2_Click()" });
+      expect(errors[0]).toEqual({ line: start + 2, message: "button2_Click()" });
     } finally {
       vm.dispose();
     }

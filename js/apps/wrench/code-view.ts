@@ -32,13 +32,12 @@ import {
   untrack,
   inputColor as bgInput,
   foregroundColor as fg,
-  type CodeEditorCompletionSymbol,
   type CodeEditorDiagnostic,
   type ReadSignal,
   type Window,
 } from "../../../sdk/gui/toolkit.ts";
 import { customDialog } from "../../dialog.ts";
-import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
+import type { MenuItem } from "../../../sdk/gui/menu.ts";
 import {
   DECLARATIONS,
   GENERAL,
@@ -52,15 +51,11 @@ import {
   type EventObject,
   type ProcedureKind,
 } from "../../wrench-runtime/code-model.ts";
-import {
-  definitionOf,
-  foldRegions,
-  hoverDoc,
-  type CodeTarget,
-  type CodeUnit,
-  type HoverDoc,
-} from "./code-nav.ts";
-import { NAME_RE } from "../../wrench-runtime/form-model.ts";
+import { foldRegions } from "./code-nav.ts";
+import { wireCodeLanguage } from "../../wren/language/editor.ts";
+import type { WrenLanguageService } from "../../wren/language/service.ts";
+import type { Definition, HelpRef } from "../../wren/language/types.ts";
+import { bookmarkCommands, foldCommands } from "../../code-editor-commands.ts";
 import { editorHistory, type HistoryLabel, type HistoryTimeline } from "../../undo-history.ts";
 import type { CodeEditorCollaborationId } from "../../../sdk/platform/renderer/types.ts";
 
@@ -95,8 +90,6 @@ export interface CodeSource {
   readonly running: ReadSignal<boolean>;
   /** Nothing may be typed (a YoreLink peer with no verified host). */
   readonly readOnly: ReadSignal<boolean>;
-  /** This file's completion symbols (the library scope is merged in). */
-  readonly completion: ReadSignal<readonly CodeEditorCompletionSymbol[]>;
   /** Add Procedure's first choice: Method on a form, Static on a module. */
   readonly procedureKind: ProcedureKind;
   setCode(code: string): void;
@@ -144,8 +137,8 @@ export interface CodeView {
   caretLine(): number;
   /** The selection, or the expression at the caret (Quick Watch). */
   expression(): string;
-  /** Go to Definition of the expression at the caret; false when it is not
-   *  the project's own code. */
+  /** Go to Definition of the expression at the caret; false when it has
+   *  none. */
   goToDefinition(): boolean;
   /** The editor's own commands — Find, folding, procedures, bookmarks — as
    *  menu rows (the document menu's Code). */
@@ -153,22 +146,20 @@ export interface CodeView {
 }
 
 export interface CodeViewOpts {
-  /** Stdlib/app completion symbols (loaded once, merged with the form's). */
-  readonly libraryScope: ReadSignal<readonly CodeEditorCompletionSymbol[]>;
+  /** The project's Wren language service: hover, completion, definitions. */
+  readonly language: WrenLanguageService;
   /** The IDE window (Add Procedure's sheet parent). */
   readonly window: Window;
   /** The Code tab should become the active tab. */
   readonly onShow: () => void;
   /** Insert File: pick a file and read its text; null when cancelled. */
   readonly pickText: () => Promise<string | null>;
-  /** This file's id, and every file of the project (hover docs and Go to
-   *  Definition read their outlines). */
+  /** This file's unit id in the language service. */
   readonly unit: string;
-  readonly units: ReadSignal<readonly CodeUnit[]>;
-  /** Show a place in some file's Code tab (Go to Definition). */
-  readonly goTo: (target: CodeTarget) => void;
+  /** Show a definition (Go to Definition). */
+  readonly goTo: (definition: Definition) => void;
   /** Open Help at the page for a class (a hover's Open in Help). */
-  readonly openHelp: (className: string) => void;
+  readonly openHelp: (help: HelpRef) => void;
   /** Run one of the IDE's commands (View Object, the debugger's) — the same
    *  actions its keys and menus run. */
   readonly command: (name: string) => void;
@@ -315,8 +306,7 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
       ),
       ideButton("arrow-right", "Go to Definition", "go-to-definition"),
       new ToolbarSeparator(),
-      editorButton("minus-box", "Collapse All", () => editor.foldAll()),
-      editorButton("plus-box", "Expand All", () => editor.unfoldAll()),
+      ...foldCommands(editor).map((c) => editorButton(c.icon, c.label, c.run)),
       new ToolbarSeparator(),
       addProcedure,
       insertFile,
@@ -326,49 +316,44 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
         .ariaLabel("Bookmarks")
         .menu(() => bookmarkMenuItems()),
     ]);
+  /** A menu row that runs an editor command and hands the editor back the
+   *  keyboard. */
+  const editRow = (
+    c: { label: string; icon: string; run(): void },
+    disabled = false,
+  ): MenuItem => ({
+    label: c.label,
+    iconName: c.icon,
+    disabled,
+    action: () => {
+      c.run();
+      editor.focus();
+    },
+  });
   function menuItems(): MenuItem[] {
-    const edit = (label: string, iconName: string, run: () => void, disabled = false) => ({
-      label,
-      iconName,
-      disabled,
-      action: () => {
-        run();
-        editor.focus();
-      },
-    });
     return [
-      { ...edit("Find…", "search", () => editor.openSearch()), shortcut: standardShortcut("find") },
-      edit("Collapse All", "minus-box", () => editor.foldAll()),
-      edit("Expand All", "plus-box", () => editor.unfoldAll()),
+      {
+        ...editRow({ label: "Find…", icon: "search", run: () => editor.openSearch() }),
+        shortcut: standardShortcut("find"),
+      },
+      ...foldCommands(editor).map((c) => editRow(c)),
       { separator: true },
-      edit("Add Procedure…", "plus", () => void openAddProcedure(), readOnly.get()),
-      edit("Insert File…", "file-text", () => void insertFromFile(), readOnly.get()),
+      editRow(
+        { label: "Add Procedure…", icon: "plus", run: () => void openAddProcedure() },
+        readOnly.get(),
+      ),
+      editRow(
+        { label: "Insert File…", icon: "file-text", run: () => void insertFromFile() },
+        readOnly.get(),
+      ),
       { separator: true },
       { label: "Bookmarks", iconName: "bookmark", items: bookmarkMenuItems },
     ];
   }
+  /** Toggle, then Next / Previous / Clear All — which need a bookmark. */
   function bookmarkMenuItems(): MenuItem[] {
-    const row = (label: string, iconName: string, run: () => void): MenuItem => ({
-      label,
-      iconName,
-      action: () => {
-        run();
-        editor.focus();
-      },
-    });
     const none = editor.bookmarkCount() === 0;
-    return [
-      row("Toggle Bookmark", "bookmark", () => editor.toggleBookmark()),
-      { ...row("Next Bookmark", "chevron-down", () => editor.nextBookmark()), disabled: none },
-      {
-        ...row("Previous Bookmark", "chevron-up", () => editor.previousBookmark()),
-        disabled: none,
-      },
-      {
-        ...row("Clear All Bookmarks", "close", () => editor.clearBookmarks()),
-        disabled: none,
-      },
-    ];
+    return bookmarkCommands(editor).map((c, i) => editRow(c, i > 0 && none));
   }
 
   // ── Text ⇄ store ────────────────────────────────────────────────────────
@@ -398,12 +383,6 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     });
   });
 
-  // Completion: the file's own scope (this, every control, Forms, Wrench's
-  // library classes, handler names), then the Wren stdlib and scriptable apps.
-  effect(() => {
-    editor.completions({ symbols: [...store.completion.get(), ...opts.libraryScope.get()] });
-  });
-
   // Separators above procedures; every class and member folds.
   effect(() => {
     editor.separators(separatorLines(tree.get(), store.code.get()));
@@ -425,93 +404,21 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     editor.breakpoints(null);
   }
 
-  // ── Hover: a stopped program's value, else what the name is ────────────
-  // Always on: at design time a hover answers from code-nav (the user's own
-  // code, or the object model's descriptions); in break mode the debugger's
-  // value wins and the docs are the fallback.
-  editor.dataTips(true);
-  const docFor = (expression: string): HoverDoc | null => {
-    const library = opts.libraryScope.get();
-    return hoverDoc(
-      expression,
-      opts.unit,
-      opts.units.get(),
-      [...store.completion.get(), ...library],
-      library,
-    );
-  };
-  let hoverSerial = 0;
-  let shownHelp: string | null = null;
-  editor.onHoverExpression((hover) => {
-    const serial = ++hoverSerial;
-    shownHelp = null;
-    if (!hover) {
-      editor.dataTip(null);
-      return;
-    }
-    const docTip = () => {
-      const doc = docFor(hover.expression);
-      if (!doc) return;
-      shownHelp = doc.helpClass ?? null;
-      editor.dataTip({
-        line: hover.line,
-        col: hover.col,
-        text: doc.text,
-        ...(doc.detail ? { detail: doc.detail } : {}),
-        ...(doc.helpClass ? { link: "Open in Help" } : {}),
-      });
-    };
-    if (!debug?.paused.get()) {
-      docTip();
-      return;
-    }
-    void debug.tip(hover.expression).then((text) => {
-      if (serial !== hoverSerial) return;
-      if (text === null) docTip();
-      else editor.dataTip({ line: hover.line, col: hover.col, text });
-    });
-  });
-  editor.onDataTipLink(() => {
-    if (shownHelp) opts.openHelp(shownHelp);
-  });
-
-  // ── Go to Definition (F12, or the right-click menu) ─────────────────────
-  const definitionAtCaret = (): CodeTarget | null => {
-    const expression = editor.expressionAtCaret();
-    return expression ? definitionOf(expression, opts.unit, opts.units.get()) : null;
-  };
-  function goToDefinition(): boolean {
-    const target = definitionAtCaret();
-    if (target) opts.goTo(target);
-    return target !== null;
-  }
+  // ── Hover, completion, Go to Definition (wren/language/editor.ts) ──────
+  // Always on: at design time a hover answers from the language service; in
+  // break mode the debugger's value wins and the docs are the fallback.
   const shortcutOf = (command: string) => {
     const shortcut = opts.shortcut(command);
     return shortcut ? { shortcut } : {};
   };
-  // The editor has already moved the caret to the pressed place.
-  editor.onRightClick((sample) => {
-    const target = definitionAtCaret();
-    const expression = editor.expressionAtCaret();
-    const doc = expression ? docFor(expression) : null;
-    const items: MenuItem[] = [
-      {
-        label: "Go to Definition",
-        iconName: "arrow-right",
-        ...shortcutOf("go-to-definition"),
-        disabled: target === null,
-        action: () => {
-          if (target) opts.goTo(target);
-        },
-      },
-      {
-        label: "Open in Help",
-        iconName: "book",
-        disabled: !doc?.helpClass,
-        action: () => {
-          if (doc?.helpClass) opts.openHelp(doc.helpClass);
-        },
-      },
+  const language = wireCodeLanguage(editor, {
+    service: opts.language,
+    unit: opts.unit,
+    window: opts.window,
+    goTo: opts.goTo,
+    openHelp: opts.openHelp,
+    ...(debug ? { values: { paused: debug.paused, tip: (e: string) => debug.tip(e) } } : {}),
+    moreMenuItems: () => [
       { separator: true },
       ...(debug
         ? [
@@ -535,8 +442,7 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
         shortcut: standardShortcut("find"),
         action: () => void editor.openSearch(),
       },
-    ];
-    openContextMenu(sample.x, sample.y, items, opts.window.requireEnvironment());
+    ],
   });
 
   // ── Navigation ──────────────────────────────────────────────────────────
@@ -585,10 +491,17 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     });
     if (ok !== true) return;
     const text = name.getValue().trim();
-    if (!/^[a-z_][A-Za-z0-9_]*$/.test(text) || NAME_RE.test(text)) {
+    // A control's name is a getter of the form's run class: a member named
+    // like it would be hidden by it.
+    const control = store.eventObjects.get().some((o) => o.name === text);
+    if (!/^[a-z_][A-Za-z0-9_]*$/.test(text) || control) {
       await customDialog({
         title: "Add Procedure",
-        body: new Label(`"${text}" is not a procedure name: start it with a lowercase letter.`),
+        body: new Label(
+          control
+            ? `"${text}" is a control on this form; name the procedure something else.`
+            : `"${text}" is not a procedure name: start it with a lowercase letter.`,
+        ),
         okLabel: "OK",
         cancel: false,
         parent: opts.window,
@@ -635,7 +548,7 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     },
     caretLine: () => caretLine.get(),
     expression: () => editor.expressionAtCaret(),
-    goToDefinition,
+    goToDefinition: () => language.goToDefinition(),
     menuItems,
   };
 }

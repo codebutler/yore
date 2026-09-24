@@ -14,6 +14,7 @@ import {
   newControlId,
   nextName,
   settleExclusive,
+  validateControlName,
   withDescendants,
   type ControlSpec,
   type FormDoc,
@@ -32,19 +33,12 @@ export function copyControls(doc: FormDoc, ids: readonly string[]): ClipboardPay
   return controls.length ? { kind: "wrench-controls", controls } : null;
 }
 
-/** A pasted control keeps its name when it is free; otherwise it takes the
- *  type's next ordinal (`Button1` → `Button2`), counting the controls pasted
- *  before it so one paste never reuses a name twice. */
-export function pasteName(
-  control: Pick<ControlSpec, "name" | "type">,
-  taken: readonly Pick<ControlSpec, "name">[],
-  formName: string,
-  elsewhere: ReadonlySet<string> = new Set(),
-): string {
-  const names = new Set(taken.map((c) => c.name));
-  if (control.name !== formName && !names.has(control.name) && !elsewhere.has(control.name))
-    return control.name;
-  return nextName(control.type, taken, elsewhere);
+/** A pasted control keeps its name when the form can take it; otherwise
+ *  it takes the type's next ordinal (`button1` → `button2`). `doc` holds
+ *  the controls pasted before it, so one paste never reuses a name twice. */
+export function pasteName(control: Pick<ControlSpec, "name" | "type">, doc: FormDoc): string {
+  if (validateControlName(doc, control.name) === null) return control.name;
+  return nextName(control.type, doc);
 }
 
 function coincides(a: ControlSpec, b: ControlSpec): boolean {
@@ -108,7 +102,6 @@ export function pasteControls(
   doc: FormDoc,
   payload: ClipboardPayload,
   grid = GRID,
-  elsewhere: ReadonlySet<string> = new Set(),
   into: string | null = null,
 ): { doc: FormDoc; ids: string[] } {
   const sources = payload.controls.filter((c) => {
@@ -137,7 +130,7 @@ export function pasteControls(
   // the control they were set on.
   for (const original of sources) {
     const { locked: _locked, hidden: _hidden, ...source } = placed.get(original.id) ?? original;
-    const name = pasteName(source, [...doc.controls, ...pasted], doc.form.name, elsewhere);
+    const name = pasteName(source, { ...doc, controls: [...doc.controls, ...pasted] });
     const parent = isRoot(original) ? source.parent : ids.get(original.parent!);
     const { parent: _old, ...rest } = source;
     pasted.push({
@@ -166,11 +159,10 @@ export function duplicateControls(
   doc: FormDoc,
   ids: readonly string[],
   grid = GRID,
-  elsewhere: ReadonlySet<string> = new Set(),
 ): { doc: FormDoc; ids: string[] } {
   const payload = copyControls(doc, ids);
   if (!payload) return { doc, ids: [] };
   // The copy lands next to its original, in the same container.
   const first = doc.controls.find((c) => ids.includes(c.id));
-  return pasteControls(doc, payload, grid, elsewhere, first?.parent ?? null);
+  return pasteControls(doc, payload, grid, first?.parent ?? null);
 }

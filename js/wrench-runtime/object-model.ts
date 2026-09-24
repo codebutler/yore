@@ -8,7 +8,7 @@
 // Screen, Color, Align). A page lists every member — inherited ones too,
 // since a page is the whole class a program uses — and, for a form, a
 // control or a menu item, its events as the handlers they are written as
-// (`Button1_Click(e)`).
+// (`button1_Click(e)`).
 
 import type { ClassDesc } from "../wren/bindings/define.ts";
 import { bindingObjectModel } from "../wren/bindings/model.ts";
@@ -16,6 +16,7 @@ import type { ObjectModelClass, ObjectModelMember } from "../scripting/object-mo
 import { FORM_OBJECT } from "./code-model.ts";
 import { CONTROL_TYPES, controlType } from "./controls/registry.ts";
 import { eventSpecs } from "./controls/types.ts";
+import { nameStem } from "./form-model.ts";
 import { DragEvent, Event, KeyEvent, MouseEvent } from "./model/events.ts";
 import { Form } from "./model/form.ts";
 import { Align, Color, Program, Screen } from "./model/library.ts";
@@ -46,11 +47,11 @@ export function formClass(): ModelClass {
 }
 
 /** A control type's page, for a control named `name` (its type's first
- *  name, `Text1`, when none). */
+ *  name, `text1`, when none). */
 export function controlClass(type: string, name?: string): ModelClass {
   const kind = controlType(type);
-  const owner = name ?? kind.namePrefix + "1";
-  // `Text1_<Event>` would read as a tag in Help's markdown: name two.
+  const owner = name ?? nameStem(type) + "1";
+  // `text1_<Event>` would read as a tag in Help's markdown: name two.
   const handlers = eventSpecs(kind.desc)
     .slice(0, 2)
     .map((e) => `${owner}_${e.name}`);

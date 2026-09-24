@@ -109,7 +109,7 @@ export function madeAppInstance(id: string, deps: MadeAppDeps): MadeAppInstance 
         code: (unit) => codeOf(program.project, unit),
         projectName: () => program.title,
       },
-      { app: id, mode: "app", title: program.title, path: program.path },
+      { app: id, mode: "app", title: program.title, path: program.path, placeKey: id },
     );
     // A run that ended before startRun returned is already over.
     if (!over) handle = run;

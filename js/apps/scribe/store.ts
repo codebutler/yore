@@ -327,6 +327,21 @@ export function debugResume(entry: ScribeRuntimeState, action: WrenDebugAction):
   entry.vm.debugger.resume(action);
 }
 
+/** While stopped: `expression = value` in stack frame `frame`, for a data
+ *  tip; null when it is not stopped or the expression does not evaluate.
+ *  Evaluating runs the expression (a getter's side effects included), as a
+ *  debugger's hover does. */
+export async function debugDataTip(
+  entry: ScribeRuntimeState,
+  expression: string,
+  frame: number,
+): Promise<string | null> {
+  const dbg = entry.debugState === "paused" ? entry.vm?.debugger : null;
+  if (!dbg) return null;
+  const result = await dbg.evaluate(expression, { frame, expression: true });
+  return result.ok ? `${expression} = ${result.value.value}` : null;
+}
+
 export function debugPause(entry: ScribeRuntimeState): void {
   if (entry.debugState === "running") entry.vm?.debugger?.pause();
 }

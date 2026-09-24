@@ -79,3 +79,44 @@ test("RichTextEditor converts renderer events into typed domain callbacks", () =
     }),
   ).toEqual({ type: "rich-text-url-policy", allowed: true });
 });
+
+test("RichTextEditor reports a context-menu request with position and selection", () => {
+  const renderer = new RecordingRenderer();
+  const editor = new RichTextEditor("word-processor");
+  editor.mount(renderer, "page");
+  const sample = {
+    clientX: 40,
+    clientY: 60,
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+    selection: { from: 2, to: 7, direction: "forward" as const },
+    selectedText: "llo w",
+    link: { from: 0, to: 11, href: "yore://Home", text: "hello world" },
+    embed: null,
+    editable: true,
+  };
+
+  // No handler: the renderer leaves the native menu alone.
+  expect(renderer.emit({ type: "rich-text-context-menu", id: editor.id, sample })).toEqual({
+    type: "ignored",
+  });
+
+  const requests: unknown[] = [];
+  editor.onContextMenu((request) => requests.push(request));
+  const bounds = { left: 0, top: 0, right: 300, bottom: 200, width: 300, height: 200 };
+  renderer.commandResults.push({ type: "rect", rect: bounds });
+  expect(renderer.emit({ type: "rich-text-context-menu", id: editor.id, sample })).toEqual({
+    type: "consume",
+  });
+  expect(requests).toHaveLength(1);
+  expect(requests[0]).toMatchObject({
+    x: 40,
+    y: 60,
+    bounds,
+    modifiers: sample.modifiers,
+    selection: sample.selection,
+    selectedText: "llo w",
+    link: sample.link,
+    embed: null,
+    editable: true,
+  });
+});

@@ -107,28 +107,28 @@ const CODE = `class Form1 is Form {
     _log = []
   }
   log { _log }
-  FileNew_Click(event) {
+  fileNew_Click(event) {
     _log.add("new " + event.sender.name)
   }
-  FileOpen_Click() {
+  fileOpen_Click() {
     _log.add("open")
   }
   Recent_Click(event) {
     _log.add("recent " + event.sender.tag)
   }
-  ViewStatusBar_Click(event) {
+  viewStatusBar_Click(event) {
     event.sender.checked = !event.sender.checked
-    FileOpen.enabled = event.sender.checked
-    FileNew.text = "New (" + event.sender.checked.toString + ")"
+    fileOpen.enabled = event.sender.checked
+    fileNew.text = "New (" + event.sender.checked.toString + ")"
   }
   Form_Load() {
     var made = Menu.new("Made") {|event|
       _log.add("made " + event.sender.text + " on " + this.name)
     }
-    FileRecent.add(made)
+    fileRecent.add(made)
   }
   Form_MouseUp(e) {
-    this.popup([FileNew, Menu.new("Closure") {|m| _log.add("closure") }], e.x, e.y)
+    this.popup([fileNew, Menu.new("Closure") {|m| _log.add("closure") }], e.x, e.y)
   }
 }
 `;
@@ -146,16 +146,16 @@ describe("run-time dispatch (real VM)", () => {
 
   test("named handlers get an event whose sender is the item; one handler serves two", async () => {
     const { run, log } = await start();
-    expect(await run.menu("FileNew")).toBe(0);
-    expect(await run.menu("FileOpen")).toBe(0);
-    expect(await run.menu("FileRecentOne")).toBe(0);
-    expect(await run.menu("FileRecentTwo")).toBe(0);
-    expect(await log()).toBe("[new FileNew, open, recent /Home/one.txt, recent /Home/two.txt]");
+    expect(await run.menu("fileNew")).toBe(0);
+    expect(await run.menu("fileOpen")).toBe(0);
+    expect(await run.menu("fileRecentOne")).toBe(0);
+    expect(await run.menu("fileRecentTwo")).toBe(0);
+    expect(await log()).toBe("[new fileNew, open, recent /Home/one.txt, recent /Home/two.txt]");
   });
 
   test("code changes checked/enabled/text; the menu shows it next time it opens", async () => {
     const { run } = await start();
-    expect(await run.menu("ViewStatusBar")).toBe(0);
+    expect(await run.menu("viewStatusBar")).toBe(0);
     const file = (run.menuRows()[0]!.items as () => ReturnType<typeof run.menuRows>)();
     expect(file[0]!.label).toBe("New (false)");
     expect(file.find((r) => r.label === "Open")!.disabled).toBe(true);

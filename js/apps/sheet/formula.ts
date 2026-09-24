@@ -7,19 +7,22 @@
 //   evaluate(ast, ctx) — evaluate AST. ctx = { lookup(ref) → value }.
 //   dependencies(ast)  — flat list of cell refs the AST reads (ranges expanded).
 //   recalc(state)      — recompute every cell with a `.f` in state.cells; sets `.v` in place.
+//   shiftFormulaRefs   — rewrite a formula's references for an inserted/deleted row or column.
 //
 // Errors propagate as string values starting with '#': '#REF', '#NAME',
 // '#VALUE', '#DIV/0', '#CIRCULAR'. paintCell in index.js styles cells
 // whose value starts with '#' as errors.
 
-import { cellRef, parseRef, SheetState } from "./sheet-model.ts";
+import { cellRef, colLetter, letterCol, parseRef, SheetState } from "./sheet-model.ts";
 
 // ── Tokenizer ──────────────────────────────────────────────────────────
 
+// `#REF!` is what a reference to a deleted row/column becomes
+// (shiftFormulaRefs); it parses as a literal that evaluates to "#REF".
 const TOKEN_RE =
-  /\s+|("(?:[^"\\]|\\.)*")|(\$?[A-Za-z]+\$?\d+)|([A-Za-z_][A-Za-z0-9_]*)|(\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)|(<=|>=|<>|[=<>+\-*/^(),:&])/g;
+  /\s+|("(?:[^"\\]|\\.)*")|(\$?[A-Za-z]+\$?\d+)|([A-Za-z_][A-Za-z0-9_]*)|(\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)|(<=|>=|<>|[=<>+\-*/^(),:&])|(#REF!)/gi;
 
-type TokenKind = "str" | "ref" | "ident" | "bool" | "num" | "op";
+type TokenKind = "str" | "ref" | "ident" | "bool" | "num" | "op" | "err";
 type TokenValue = string | number | boolean;
 interface Token {
   kind: TokenKind;
@@ -44,6 +47,8 @@ function tokenize(src: string): Token[] {
       toks.push({ kind: "num", value: Number(m[4]) });
     } else if (m[5] != null) {
       toks.push({ kind: "op", value: m[5] });
+    } else if (m[6] != null) {
+      toks.push({ kind: "err", value: "#REF" });
     }
   }
   return toks;
@@ -62,6 +67,10 @@ interface StrNode {
 interface BoolNode {
   kind: "bool";
   value: boolean;
+}
+interface ErrNode {
+  kind: "err";
+  value: string;
 }
 interface RefNode {
   kind: "ref";
@@ -88,7 +97,16 @@ interface CallNode {
   name: string;
   args: AstNode[];
 }
-type AstNode = NumNode | StrNode | BoolNode | RefNode | RangeNode | UnaryNode | OpNode | CallNode;
+type AstNode =
+  | NumNode
+  | StrNode
+  | BoolNode
+  | ErrNode
+  | RefNode
+  | RangeNode
+  | UnaryNode
+  | OpNode
+  | CallNode;
 
 // ── Parser ─────────────────────────────────────────────────────────────
 
@@ -183,6 +201,10 @@ function parse(src: string): AstNode {
       i++;
       return { kind: "bool", value: t.value as boolean };
     }
+    if (t.kind === "err") {
+      i++;
+      return { kind: "err", value: t.value as string };
+    }
     if (t.kind === "op" && t.value === "(") {
       eat("op");
       const e = expr();
@@ -232,6 +254,7 @@ function dependencies(ast: AstNode): string[] {
       case "num":
       case "str":
       case "bool":
+      case "err":
         return;
       case "ref": {
         out.add(n.value.replace(/\$/g, ""));
@@ -309,6 +332,8 @@ function evalNode(n: AstNode, ctx: EvalCtx): EvalResult {
     case "str":
       return n.value;
     case "bool":
+      return n.value;
+    case "err":
       return n.value;
     case "ref": {
       const ref = n.value.replace(/\$/g, "");
@@ -599,6 +624,119 @@ function recalc(state: SheetState): void {
 function evaluate(ast: AstNode, ctx: EvalCtx): CellValue {
   const v = evalNode(ast, ctx);
   return flatten(v);
+}
+
+// ── Structural reference shifting ─────────────────────────────────────
+
+/** One inserted or deleted band of rows/columns. `at` is the first 1-based
+ *  row/column of the band; `count` is how many. */
+export interface RefShift {
+  readonly axis: "row" | "col";
+  readonly kind: "insert" | "delete";
+  readonly at: number;
+  readonly count: number;
+}
+
+const REF_PARTS_RE = /^(\$?)([A-Za-z]+)(\$?)(\d+)$/;
+
+/** Where coordinate `n` on the shifted axis lands, or null when a delete
+ *  removes it. Inserting moves everything at or after `at` along; deleting
+ *  closes the gap. */
+function shiftIndex(n: number, shift: RefShift): number | null {
+  if (shift.kind === "insert") return n >= shift.at ? n + shift.count : n;
+  const last = shift.at + shift.count - 1;
+  if (n < shift.at) return n;
+  if (n > last) return n - shift.count;
+  return null;
+}
+
+function rewriteRef(token: string, axisValue: number): string {
+  const m = REF_PARTS_RE.exec(token)!;
+  return `${m[1]}${m[2]}${m[3]}${axisValue}`;
+}
+
+function refAxisValue(token: string, axis: RefShift["axis"]): number {
+  const m = REF_PARTS_RE.exec(token)!;
+  return axis === "row" ? Number(m[4]) : letterCol(m[2].toUpperCase());
+}
+
+function withAxisValue(token: string, axis: RefShift["axis"], value: number): string {
+  if (axis === "row") return rewriteRef(token, value);
+  const m = REF_PARTS_RE.exec(token)!;
+  return `${m[1]}${colLetter(value)}${m[3]}${m[4]}`;
+}
+
+/** Rewrite formula source `src` for an inserted or deleted band of rows or
+ *  columns, the way a spreadsheet does: references past the band move with
+ *  their cells, a reference INTO a deleted band becomes `#REF!`, and a range
+ *  grows on insert and shrinks on delete (it becomes `#REF!` only when the
+ *  whole range is deleted). `$` markers are kept but do not pin — a
+ *  structural edit moves absolute references too. Everything that is not a
+ *  reference (strings, names, spacing) is left byte-for-byte. */
+export function shiftFormulaRefs(src: string, shift: RefShift): string {
+  const toks = [...String(src).matchAll(TOKEN_RE)].map((m) => ({
+    text: m[0],
+    start: m.index,
+    ref: m[2] != null,
+    colon: m[5] === ":",
+    blank: m[0].trim() === "",
+  }));
+  const edits: { start: number; end: number; text: string }[] = [];
+  const next = (i: number): number => {
+    let j = i + 1;
+    while (j < toks.length && toks[j].blank) j++;
+    return j;
+  };
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i];
+    if (!t.ref) continue;
+    const colonAt = next(i);
+    const endAt = next(colonAt);
+    if (toks[colonAt]?.colon && toks[endAt]?.ref) {
+      const e = toks[endAt];
+      const a = refAxisValue(t.text, shift.axis);
+      const b = refAxisValue(e.text, shift.axis);
+      const lo = Math.min(a, b);
+      const hi = Math.max(a, b);
+      let nlo: number | null;
+      let nhi: number | null;
+      if (shift.kind === "insert") {
+        nlo = shiftIndex(lo, shift);
+        nhi = shiftIndex(hi, shift);
+      } else {
+        const last = shift.at + shift.count - 1;
+        if (lo >= shift.at && hi <= last) nlo = nhi = null;
+        else {
+          nlo = lo < shift.at ? lo : lo > last ? lo - shift.count : shift.at;
+          nhi = hi > last ? hi - shift.count : hi < shift.at ? hi : shift.at - 1;
+        }
+      }
+      const end = e.start + e.text.length;
+      if (nlo == null || nhi == null) edits.push({ start: t.start, end, text: "#REF!" });
+      else {
+        // Keep the written order: a reversed range (B5:B1) stays reversed.
+        const [na, nb] = a <= b ? [nlo, nhi] : [nhi, nlo];
+        edits.push({
+          start: t.start,
+          end: t.start + t.text.length,
+          text: withAxisValue(t.text, shift.axis, na),
+        });
+        edits.push({ start: e.start, end, text: withAxisValue(e.text, shift.axis, nb) });
+      }
+      i = endAt;
+      continue;
+    }
+    const moved = shiftIndex(refAxisValue(t.text, shift.axis), shift);
+    edits.push({
+      start: t.start,
+      end: t.start + t.text.length,
+      text: moved == null ? "#REF!" : withAxisValue(t.text, shift.axis, moved),
+    });
+  }
+  let out = String(src);
+  for (const edit of edits.reverse())
+    out = out.slice(0, edit.start) + edit.text + out.slice(edit.end);
+  return out;
 }
 
 export { parse, evaluate, dependencies, recalc };

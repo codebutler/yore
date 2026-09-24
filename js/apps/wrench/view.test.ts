@@ -74,7 +74,7 @@ function setup() {
     onRun: (mode) => calls.push(mode ? `run:${mode}` : "run"),
     onEnd: () => calls.push("end"),
     onRestart: () => calls.push("restart"),
-    libraryScope: signal([]),
+    library: signal(null),
     onHelpClass: (className) => calls.push(`help:${className}`),
     onImmediate: (line) => calls.push(`immediate:${line}`),
     onWatchesChanged: () => calls.push("watches"),
@@ -177,7 +177,7 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
   const s = setup();
   expect(s.renderer.mounts).toHaveLength(1);
   const all = texts(s.view.root);
-  // No menubar. The main toolbar holds only global commands: Start, End▾
+  // No menubar. The main toolbar holds only global commands: Start, End
   // and Panels▾ (the debugger joins them while a program runs).
   const main = descendants(s.view.root).find(
     (n) => n.state.semantics.role === "toolbar" && n.state.semantics.label === "Standard",
@@ -212,7 +212,7 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
     descendants(bar)
       .filter((n) => n.state.semantics.hasPopup === "menu" && !hiddenIn(n, bar))
       .map((n) => n.state.semantics.label);
-  expect(popup(main)).toEqual(["End", "Panels"]);
+  expect(popup(main)).toEqual(["Panels"]);
   expect(popup(designer)).toEqual([
     "Order",
     "Align",
@@ -253,14 +253,14 @@ test("click-to-place and draw-to-size land in the model as real retained control
   s.pointer("down", 43, 61);
   s.pointer("up", 43, 61);
   const [button] = s.store.doc.get().controls;
-  expect(button).toMatchObject({ name: "Button1", x: 40, y: 60, width: 100, height: 30 });
+  expect(button).toMatchObject({ name: "button1", x: 40, y: 60, width: 100, height: 30 });
   expect(s.store.tool.get()).toEqual({ kind: "pointer" });
   expect(s.store.selection.get()).toEqual([button!.id]);
-  expect(texts(s.view.root)).toContain("Button1 — 40, 60 × 100 × 30");
+  expect(texts(s.view.root)).toContain("button1 — 40, 60 × 100 × 30");
   // The wrapper hosts a real Button widget carrying the caption.
   expect(s.wrappers()).toHaveLength(1);
   const buttonNode = descendants(s.wrappers()[0]!).find((n) => n.kind === "button");
-  expect(buttonNode?.state.content.text).toBe("Button1");
+  expect(buttonNode?.state.content.text).toBe("button1");
   expect(s.wrappers()[0]!.state.semantics.inert).toBe(true);
 
   s.store.armCreate("label");
@@ -268,7 +268,7 @@ test("click-to-place and draw-to-size land in the model as real retained control
   s.pointer("move", 290, 150);
   s.pointer("up", 290, 150);
   const label = s.store.doc.get().controls[1];
-  expect(label).toMatchObject({ name: "Label1", x: 200, y: 100, width: 90, height: 50 });
+  expect(label).toMatchObject({ name: "label1", x: 200, y: 100, width: 90, height: 50 });
   expect(s.wrappers()).toHaveLength(2);
   s.view.dispose();
 });
@@ -386,8 +386,10 @@ test("the Properties panel shows the form's rows, then a selected control's, wit
   for (const label of [
     "(Name)",
     "Text",
-    "BorderStyle",
-    "ControlBox",
+    "Resizable",
+    "Titlebar",
+    "Closable",
+    "StartUpPosition",
     "BackColor",
     "Width",
     "Height",
@@ -413,9 +415,9 @@ test("the Properties panel shows the form's rows, then a selected control's, wit
     "ToolTipText",
   ])
     expect(after).toContain(label);
-  expect((gridEditor(s, "(Name)") as Input).getValue()).toBe("Button1");
+  expect((gridEditor(s, "(Name)") as Input).getValue()).toBe("button1");
   expect((gridEditor(s, "Left") as Input).getValue()).toBe("40");
-  expect(after).toContain("Button1  Button");
+  expect(after).toContain("button1  Button");
 
   // Selecting a row shows its description; the key sticks across objects.
   s.store.propertyKey.set("text");
@@ -443,8 +445,8 @@ test("a grid edit previews live, commits one undo step, and a bad name is reject
   s.renderer.emit({ type: "change", id: caption.id, value: "Go", checked: null });
   expect(s.store.doc.get().controls[0]?.props.text).toBe("Go");
   s.store.history.undo();
-  expect(s.store.doc.get().controls[0]?.props.text).toBe("Button1");
-  expect(button?.state.content.text).toBe("Button1");
+  expect(s.store.doc.get().controls[0]?.props.text).toBe("button1");
+  expect(button?.state.content.text).toBe("button1");
   s.store.history.undo();
   expect(s.store.doc.get().controls).toHaveLength(0);
   expect(s.store.history.undo()).toBe(false);
@@ -453,10 +455,10 @@ test("a grid edit previews live, commits one undo step, and a bad name is reject
   s.store.selection.set([s.store.doc.get().controls[0]!.id]);
   const name = gridEditor(s, "(Name)")!;
   s.renderer.emit({ type: "change", id: name.id, value: "bad name", checked: null });
-  expect(s.store.doc.get().controls[0]?.name).toBe("Button1");
-  expect((name as Input).getValue()).toBe("Button1");
+  expect(s.store.doc.get().controls[0]?.name).toBe("button1");
+  expect((name as Input).getValue()).toBe("button1");
   expect(s.calls).toEqual([
-    "rejected:Names start with a capital letter and use only letters, digits, and underscores.",
+    "rejected:Control and menu item names start with a lowercase letter and use only letters, digits, and underscores (not ending in one).",
   ]);
   s.view.dispose();
 });
@@ -478,7 +480,7 @@ test("type-to-edit lands the typed key in Caption; keys in a field never reach t
   // Undo/redo chords from the designer.
   s.renderer.emit({ type: "change", id: gridEditor(s, "Text")!.id, value: "G", checked: null });
   expect(s.key("z", { meta: true }).handled).toBe(true);
-  expect(s.store.doc.get().controls[0]?.props.text).toBe("Button1");
+  expect(s.store.doc.get().controls[0]?.props.text).toBe("button1");
   s.view.dispose();
 });
 
@@ -581,7 +583,7 @@ test("document undo follows the Code tab instead of the form history", () => {
       .get()
       .timeline()
       .steps.map((step) => step.label),
-  ).toEqual(["Add Button1"]);
+  ).toEqual(["Add button1"]);
   expect(s.view.history.get().canUndo()).toBe(true);
   s.view.history.get().undo();
   expect(s.store.doc.get().controls).toHaveLength(0);
@@ -606,9 +608,9 @@ test("document undo follows the Code tab instead of the form history", () => {
   s.view.dispose();
 });
 
-test("Start and End▾ lead the toolbar; the debugger shows only while running", async () => {
+test("Start and End lead the toolbar; the debugger shows only while running", () => {
   const s = setup();
-  const { button } = pressOf(s);
+  const { button, press } = pressOf(s);
   expect(button("Start").state.content.tooltip).toBe("Start (F5)");
   expect(button("Start").state.control.enabled).not.toBe(false);
   expect(button("End").state.control.enabled).toBe(false);
@@ -623,13 +625,9 @@ test("Start and End▾ lead the toolbar; the debugger shows only while running",
     expect(button(label).state.layout.hidden).toBe(false);
   expect(button("Step Into").state.content.tooltip).toBe("Step Into (F8)");
   expect(button("Step Out").state.content.tooltip).toBe("Step Out (Ctrl+Shift+F8)");
-  // End▾ holds End and Restart.
-  const end = await (
-    (button("End") as ToolButton).asMenuRow().items as () => Promise<MenuItem[]>
-  )();
-  expect(labels(end)).toEqual(["End", "Restart"]);
-  expect(end[1]!.shortcut).toBe("Shift+F5");
-  end[0]!.action!();
+  // End is one plain click; Restart is the titlebar menu's and Shift+F5.
+  expect(button("End").state.content.tooltip).toBe("End");
+  press("End");
   expect(s.calls).toContain("end");
   expect(texts(s.view.root).some((t) => t.startsWith("Running — the form"))).toBe(true);
   s.key("F5", { shift: true });

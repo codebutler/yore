@@ -1,7 +1,7 @@
 // Descriptor → the member models Help and the editors read, so neither has to
 // parse generated Wren back out of the bootstrap:
 //   - `bindingClass` is the shape Help's reference builds a class page from
-//     (js/apps/help/wren-ref.ts `WrenClass`), members keyed by the canonical
+//     (js/wren/reference.ts `WrenClass`), members keyed by the canonical
 //     signature docs/wren/**.md headings use;
 //   - `bindingObjectModel` is an app's object-model class
 //     (js/scripting/object-model-doc.ts): Help's "<App> Object Model" pages
@@ -125,7 +125,7 @@ export function inheritedSignatures(desc: ClassDesc | ValueDesc): BindingSignatu
  *  editor's completion and hover): every public member with its
  *  description — inherited ones too, since a page is the whole class a
  *  program uses — one row per setter-less name. `events` adds rows the app
- *  names its own way (Wrench's `Button1_Click(e)` handlers). */
+ *  names its own way (Wrench's `button1_Click(e)` handlers). */
 export function bindingObjectModel(
   desc: Classy,
   opts: {

@@ -125,11 +125,11 @@ describe("forms and modules", () => {
     expect(removeModule(p, "m_x")).toBe(p);
   });
 
-  test("renaming a module renames its class line; names are project-wide", () => {
+  test("renaming a module renames its class line; class names are project-wide", () => {
     const p = twoForms();
     const renamed = renameModule(p, "m_1", "Store");
     expect(renamed.modules[0]!.code).toBe("class Store {\n}\n");
-    expect(validateModuleName(p, "m_1", "Button1")).toMatch(/a control on Form1/);
+    expect(validateModuleName(p, "m_1", "button1")).toMatch(/capital letter/);
     expect(validateModuleName(p, "m_1", "Form2")).toMatch(/the form Form2/);
     expect(validateModuleName(p, "m_1", "Dialog")).toMatch(/already a name in Wren/);
     expect(validateModuleName(p, "m_1", "store")).toMatch(/capital letter/);
@@ -141,10 +141,11 @@ describe("forms and modules", () => {
     const p = twoForms();
     const forForm1 = projectNames(p, "f_1");
     expect(forForm1.has("Form1")).toBe(false);
-    expect(forForm1.has("Button1")).toBe(false);
+    expect(forForm1.has("button1")).toBe(false);
     expect(forForm1.get("Form2")).toBe("the form Form2");
     expect(forForm1.get("Module1")).toBe("the module Module1");
-    expect(projectNames(p, "f_2").get("Button1")).toBe("a control on Form1");
+    // Controls belong to their form (M2): not project names.
+    expect(projectNames(p).has("button1")).toBe(false);
   });
 
   test("edits keep untouched entries by identity", () => {

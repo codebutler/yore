@@ -701,3 +701,32 @@ Phase 2 landed on `wrench-integration` after M1 (#1096). What changed from
 module `var`s with per-form getters (`button1 { Refs_.get(...) }` on the
 form's boot class, or generated members on a per-form class), and filter
 `completionSymbols` per form. The control descriptors do not change.
+
+## 12. Phase 3 (M2) as built
+
+- **Controls and menu items are getters on each form's run class**, not
+  module variables. The prelude still builds every object eagerly and keeps
+  it by id (`WrenchForms_.keep_("c_9f2", Button.new_("c_9f2").bind_("button1",
+  "f_1"))`); `bootClassSource` adds `button1 { WrenchForms_.own_("c_9f2") }`
+  per control and named menu item (`formObjects`). §8's
+  `Refs_.get("c_12")` sketch was wrong (`Refs_.get` takes a ref map, and
+  allocating one per access is waste). Edit and Continue's boot-class
+  re-swap passes the same getters.
+- **Names**: controls and menu items are lowercase-first
+  (`CONTROL_NAME_RE`), never ending in `_`, unique on their form only, and
+  never a Form member (`FORM_MEMBER_NAMES`, derived from the descriptor), a
+  Wren keyword or a member of the form's own code. Forms and modules keep
+  `CLASS_NAME_RE` and project-wide uniqueness (`validateClassName`,
+  `projectNames` now lists only them). Handlers are `button1_Click`; the
+  form's own stay `Form_Load`.
+- **Completion** (`completionSymbols(here, members, forms)`): `this` and the
+  bare words list only the edited form's controls; one symbol per form
+  (`Main`) lists that form's controls, so the editor's one-level
+  `Forms.Main.` completion works.
+- **Lint**: a lowercase bare name inside a form method compiles to a send to
+  `this`, so a typo is no longer a compile error. `unknownSends`
+  (code-model) warns at the line when nothing on the form answers it, and
+  `handlerWarnings` also flags a member a control would hide.
+- **Collab**: `uniqueNames` settles clashes per form for controls and menu
+  items, project-wide for forms and modules.
+- **Format 6**; every sample rewritten. No descriptor changed.

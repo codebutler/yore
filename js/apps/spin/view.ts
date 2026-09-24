@@ -554,7 +554,9 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     treeSel = path;
     const rec = await loadPageRecord(path);
     editor.setValue(rec && typeof rec.body === "string" ? rec.body : "");
-    editor.language(isHtmlPath(path) ? "html" : "markdown");
+    // HTML pages are code (with nested CSS, JS and <?wren ?>): line numbers.
+    // Markdown pages are prose and read better without a gutter.
+    editor.language(isHtmlPath(path) ? "html" : "markdown").lineNumbers(isHtmlPath(path));
     editor.readOnly(false);
     // Page-specific simulator state doesn't apply to the new page — reset so
     // the preview starts as a plain GET of it.

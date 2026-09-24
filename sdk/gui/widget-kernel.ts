@@ -359,6 +359,7 @@ function interactionFor(type: WidgetEvent["type"]): keyof InteractionState {
   if (type === "rich-text-paste") return "richTextPaste";
   if (type === "rich-text-selection") return "richTextSelection";
   if (type === "rich-text-link") return "richTextLink";
+  if (type === "rich-text-context-menu") return "richTextContextMenu";
   if (type === "rich-text-embed") return "richTextEmbed";
   if (type === "rich-text-embed-geometry") return "richTextEmbedGeometry";
   if (type === "rich-text-url-policy") return "richTextUrlPolicy";
@@ -647,6 +648,13 @@ export class WidgetNode {
     phase: WidgetEventPhase = "bubble",
   ): this {
     return this.#on("rich-text-link", handler, phase);
+  }
+
+  onRichTextContextMenuEvent(
+    handler: WidgetEventHandler<Extract<WidgetEvent, { type: "rich-text-context-menu" }>>,
+    phase: WidgetEventPhase = "bubble",
+  ): this {
+    return this.#on("rich-text-context-menu", handler, phase);
   }
 
   onRichTextEmbedEvent(

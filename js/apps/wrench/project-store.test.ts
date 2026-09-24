@@ -29,14 +29,13 @@ describe("project store", () => {
     const store = createProjectStore(blankProject());
     const two = store.addForm();
     store.follow.applyChange({ type: "create", token: "button", x: 10, y: 10, dragged: false });
-    // Form1 had no button, but a project is one Wren module: Form2's first
-    // button is Button1 only because nothing else took the name.
+    // Names belong to their form (M2): each form's first button is button1.
     expect(
       store
         .storeOf(two)!
         .doc.get()
         .controls.map((c) => c.name),
-    ).toEqual(["Button1"]);
+    ).toEqual(["button1"]);
     store.openDesign("f_1");
     store.follow.applyChange({ type: "create", token: "button", x: 10, y: 10, dragged: false });
     expect(
@@ -44,7 +43,7 @@ describe("project store", () => {
         .storeOf("f_1")!
         .doc.get()
         .controls.map((c) => c.name),
-    ).toEqual(["Button2"]);
+    ).toEqual(["button1"]);
     expect(store.follow.history.canUndo()).toBe(true);
     store.follow.history.undo();
     expect(store.storeOf("f_1")!.doc.get().controls).toEqual([]);

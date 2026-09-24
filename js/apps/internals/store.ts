@@ -224,6 +224,34 @@ export function registryValuePreview(raw: string): string {
   return parsed !== undefined ? (JSON.stringify(parsed, null, 2) ?? raw) : raw;
 }
 
+/** The code editor's language for a registry value: JSON when it parses. */
+export function registryValueLanguage(raw: string): "json" | null {
+  return tryParseJson(raw) !== undefined ? "json" : null;
+}
+
+/** Fold regions of a JSON text: every object or array that spans more than
+ *  one line (1-based; strings are skipped, so a brace inside one is text). */
+export function jsonFoldRanges(text: string): { from: number; to: number }[] {
+  const out: { from: number; to: number }[] = [];
+  const open: number[] = [];
+  let line = 1;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === "\n") line++;
+    else if (ch === '"') {
+      for (i++; i < text.length && text[i] !== '"'; i++) {
+        if (text[i] === "\\") i++;
+        else if (text[i] === "\n") line++;
+      }
+    } else if (ch === "{" || ch === "[") open.push(line);
+    else if ((ch === "}" || ch === "]") && open.length) {
+      const from = open.pop()!;
+      if (line > from) out.push({ from, to: line });
+    }
+  }
+  return out.sort((a, b) => a.from - b.from || b.to - a.to);
+}
+
 export function tryParseJson(s: string): unknown {
   if (typeof s !== "string") return undefined;
   const t = s.trim();

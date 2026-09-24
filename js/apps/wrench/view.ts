@@ -59,7 +59,6 @@ import {
   foregroundColor as fg,
   hexColor,
   windowColor as bgWindow,
-  type CodeEditorCompletionSymbol,
   type CodeEditorDiagnostic,
   type DesignSize,
   type DocumentTab,
@@ -93,9 +92,18 @@ import {
   type CodeSource,
   type CodeView,
 } from "./code-view.ts";
-import { FORM_OBJECT, outline as outlineOf } from "../../wrench-runtime/code-model.ts";
-import { memberHead, type CodeUnit } from "./code-nav.ts";
-import { completionSymbols, preludeForms } from "../../wrench-runtime/prelude.ts";
+import { createWrenLanguageService } from "../../wren/language/service.ts";
+import {
+  buildDeclarationView,
+  declarationCaret,
+  type DeclarationView,
+} from "../../wren/language/declaration-view.ts";
+import type { WrenLibrary } from "../../wren/language/library.ts";
+import type { Definition, HelpRef } from "../../wren/language/types.ts";
+import { parseControlRef, wrenchLanguageProvider } from "./language-provider.ts";
+import { FORM_OBJECT } from "../../wrench-runtime/code-model.ts";
+import { navDebug } from "./code-nav.ts";
+import { codeOutlineTree as codeOutlineTreeOf } from "../../wren/code-outline-view.ts";
 import { parseTabId, type ProjectStore } from "./project-store.ts";
 import type { RunOutput, RunPause, RunState } from "../../wrench-runtime/runtime.ts";
 import type {
@@ -115,7 +123,7 @@ import { absoluteRect, hitItem } from "../../../sdk/gui/design-surface-geom.ts";
 
 export interface WrenchViewOpts {
   /** Help at a class's page (a code hover's Open in Help). */
-  onHelpClass: (className: string) => void;
+  onHelpClass: (help: HelpRef) => void;
   /** A property value was refused (a bad name, a bad colour); show why. */
   onRejected: (message: string) => void;
   /** Events ▸ New handler…: the new method's name, or null (Cancel). */
@@ -140,8 +148,9 @@ export interface WrenchViewOpts {
   onRun: (mode?: "step-into") => void;
   onEnd: () => void;
   onRestart: () => void;
-  /** Stdlib + scriptable-app completion symbols, loaded once. */
-  libraryScope: ReadSignal<readonly CodeEditorCompletionSymbol[]>;
+  /** The Wren library (core, desktop, app classes) the language service
+   *  reads; null until it has loaded. */
+  library: ReadSignal<WrenLibrary | null>;
   /** The Immediate window's command line: one line of Wren. */
   onImmediate: (line: string) => void;
   /** Watches changed (added or removed): re-evaluate them. */
@@ -369,7 +378,11 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   cx.action("add-module", () => void project.addModule());
   cx.action("project-explorer", () => void dock.show("explorer").activatePanel("explorer"));
   // F12: the member or class the caret is on, in the project's own code.
-  cx.action("go-to-definition", () => void codeCaret()?.view.goToDefinition());
+  cx.action("go-to-definition", () => {
+    const tab = activeTabInfo.get();
+    if (tab?.kind === "decl") void declViews.get(tab.unit)?.goToDefinition();
+    else void codeCaret()?.view.goToDefinition();
+  });
   cx.action("tab-order", () => tabOrderMode.set(!tabOrderMode.get()));
 
   // ── Toolbar buttons and menu rows over the actions above; their key
@@ -1024,7 +1037,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   /** Each unit's marks (live checks, a Run's errors), kept while its Code
    *  tab is closed so it shows them when it opens. */
   const unitDiagnostics = signal<ReadonlyMap<string, readonly CodeEditorDiagnostic[]>>(new Map());
-  const projectForms = computed(() => preludeForms(project.project.get().forms));
   const moduleName = (id: string) =>
     computed(() => project.modules.get().find((m) => m.id === id)?.name ?? "");
   const unitName = (id: string) => project.storeOf(id)?.formName.get() ?? moduleName(id).get();
@@ -1036,18 +1048,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       eventObjects: form.eventObjects,
       running: form.running,
       readOnly: form.readOnly,
-      completion: computed(() => {
-        const own =
-          outlineOf(form.code.get()).classes.find((c) => c.name === form.formName.get())?.members ??
-          [];
-        return completionSymbols(
-          form.doc.get().controls,
-          own,
-          projectForms.get(),
-          form.doc.get().controls,
-          form.doc.get().menus,
-        );
-      }),
       procedureKind: "method",
       setCode: (code) => form.setCode(code),
       ensureHandler: (object, event) => form.ensureHandler(object, event),
@@ -1080,7 +1080,6 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       eventObjects: { get: () => [] },
       running: project.running,
       readOnly: project.readOnly,
-      completion: computed(() => completionSymbols([], [], projectForms.get(), null)),
       procedureKind: "static",
       setCode: (code) => project.setModuleCode(id, code),
       ensureHandler: () => null,
@@ -1088,24 +1087,75 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       debug: codeDebug(id),
     };
   }
-  /** Every form's and module's code, for hover docs and Go to Definition. */
-  const codeUnits = computed((): readonly CodeUnit[] => {
-    const p = project.project.get();
-    return [
-      ...p.forms.map((f) => ({ id: f.id, className: f.doc.form.name, source: f.doc.code })),
-      ...p.modules.map((m) => ({ id: m.id, className: m.name, source: m.code })),
-    ];
+  // The project's Wren language service: hover docs, completion and Go to
+  // Definition for every Code tab, over the project's code and Wrench's
+  // object model (language-provider.ts) and the Wren library.
+  const language = createWrenLanguageService({
+    library: () => opts.library.get(),
+    provider: wrenchLanguageProvider(() => project.project.get()),
   });
+  /** Go to Definition's destination: a place in a form's or module's code,
+   *  a class's declaration tab, or a control in its form's designer. */
+  function showDefinition(definition: Definition, from: string): void {
+    navDebug("goTo", { from, definition });
+    switch (definition.kind) {
+      case "source":
+        (definition.unit.startsWith("decl:")
+          ? openDeclaration(definition.unit.slice(5))
+          : openCode(definition.unit)
+        )?.reveal({ line: definition.line, col: definition.col });
+        return;
+      case "declaration": {
+        const view = openDeclaration(definition.className);
+        const decl = language.declaration(definition.className);
+        if (decl) view?.reveal(declarationCaret(decl, definition));
+        return;
+      }
+      case "provider": {
+        const control = parseControlRef(definition.ref);
+        if (control) {
+          project.openDesign(control.formId);
+          project.storeOf(control.formId)?.selectOnly(control.controlId);
+          return;
+        }
+        if (definition.ref.startsWith("form:")) project.openDesign(definition.ref.slice(5));
+      }
+    }
+  }
+  /** Declaration tabs, by class name. */
+  const declViews = new Map<string, DeclarationView>();
+  function buildDeclaration(className: string): Widget {
+    const decl = language.declaration(className);
+    if (!decl) return new EmptyState(`${className} has no declaration.`);
+    const view = buildDeclarationView(decl, {
+      language,
+      window,
+      goTo: (definition) => showDefinition(definition, decl.unit),
+      openHelp: opts.onHelpClass,
+    });
+    declViews.set(className, view);
+    codeViewsChanged.set(codeViewsChanged.get() + 1);
+    view.pane.own(() => {
+      if (declViews.get(className) === view) declViews.delete(className);
+      codeViewsChanged.set(codeViewsChanged.get() + 1);
+    });
+    return view.pane;
+  }
+  /** A class's declaration tab, open and in front. */
+  function openDeclaration(className: string): DeclarationView | null {
+    project.openDeclaration(className);
+    return declViews.get(className) ?? null;
+  }
+
   function buildCode(unit: string): CodeView {
     const form = project.storeOf(unit);
     const code = buildCodeView(form ? formSource(form, unit) : moduleSource(unit), {
-      libraryScope: opts.libraryScope,
+      language,
       window,
       onShow: () => project.openCode(unit),
       pickText: opts.pickText,
       unit,
-      units: codeUnits,
-      goTo: (target) => openCode(target.unit)?.reveal({ line: target.line, col: target.col }),
+      goTo: (definition) => showDefinition(definition, unit),
       openHelp: opts.onHelpClass,
       command: (name) => void cx.dispatch(name),
       shortcut: keyHint,
@@ -1149,76 +1199,42 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   /** The unit the well is showing (a form or module id), if any. */
   const activeUnit = () => activeTabInfo.get()?.unit ?? null;
 
-  // In front of a Code tab the Outline lists that file's classes and
-  // members instead (code-model's outline): a click puts the caret on the
-  // member, a double-click or Enter goes there. The row the caret is in is
-  // the selected one.
-  const codeOutlineUnit = computed(() => {
+  // In front of a Code tab or a declaration tab the Outline lists that
+  // file's classes and members instead (js/wren/code-outline-view.ts): a
+  // click puts the caret on the member, a double-click or Enter goes there.
+  // The row the caret is in is the selected one.
+  const codeOutlineTab = computed(() => {
     const tab = activeTabInfo.get();
-    return tab?.kind === "code" ? tab.unit : null;
+    return tab && (tab.kind === "code" || tab.kind === "decl")
+      ? { kind: tab.kind, unit: tab.unit }
+      : null;
   });
-  const codeOutline = computed(() => {
-    const unit = codeOutlineUnit.get();
-    if (!unit) return null;
-    const source = project.storeOf(unit)?.code.get() ?? project.moduleCode(unit).get();
-    const rows = new Map<string, number>();
-    const nodes = outlineOf(source).classes.map(
-      (cls): TreeNode => ({
-        id: `c:${cls.name}:${cls.startLine}`,
-        label: cls.name,
-        icon: "script",
-        children: cls.members.map((m) => {
-          const id = `m:${cls.name}:${m.signature}:${m.startLine}`;
-          rows.set(id, m.startLine);
-          return {
-            id,
-            label: memberHead(source, m),
-            icon: m.kind === "getter" || m.kind === "setter" ? "settings-cog" : "zap",
-          };
-        }),
-      }),
-    );
-    for (const node of nodes) rows.set(node.id, Number(node.id.split(":").pop()));
-    return { unit, nodes, rows };
-  });
-  const codeOutlineTree = new Tree()
-    .ariaLabel("Code Outline")
-    .onSelect((id) => {
-      const o = codeOutline.get();
-      const line = o?.rows.get(id);
-      if (o && line) codeViews.get(o.unit)?.reveal({ line, col: 1 }, false);
-    })
-    .onActivate((id) => {
-      const o = codeOutline.get();
-      const line = o?.rows.get(id);
-      if (o && line) openCode(o.unit)?.reveal({ line, col: 1 });
-    });
-  codeOutlineTree.own(
-    effect(() => {
-      const o = codeOutline.get();
-      codeViewsChanged.get();
-      const caret = o ? (codeViews.get(o.unit)?.caretLine() ?? 0) : 0;
-      untrack(() => {
-        if (!o) return;
-        // The innermost row whose lines hold the caret.
-        let at: string | null = null;
-        const tree = outlineOf(
-          project.storeOf(o.unit)?.code.get() ?? project.moduleCode(o.unit).get(),
-        );
-        for (const cls of tree.classes) {
-          if (caret < cls.startLine || caret > cls.endLine) continue;
-          at = `c:${cls.name}:${cls.startLine}`;
-          const m = cls.members.find((x) => caret >= x.startLine && caret <= x.endLine);
-          if (m) at = `m:${cls.name}:${m.signature}:${m.startLine}`;
-        }
-        codeOutlineTree
-          .nodes(o.nodes)
-          .expanded(o.nodes.map((n) => n.id))
-          .value(at);
-      });
+  const codeOutlineTree = codeOutlineTreeOf({
+    source: computed(() => {
+      const tab = codeOutlineTab.get();
+      if (!tab) return null;
+      if (tab.kind === "decl") return language.declaration(tab.unit)?.source ?? null;
+      return project.storeOf(tab.unit)?.code.get() ?? project.moduleCode(tab.unit).get();
     }),
-  );
-  const inCode = computed(() => codeOutlineUnit.get() !== null);
+    caretLine: computed(() => {
+      const tab = codeOutlineTab.get();
+      codeViewsChanged.get();
+      if (!tab) return 0;
+      const view = tab.kind === "decl" ? declViews.get(tab.unit) : codeViews.get(tab.unit);
+      return view?.caretLine() ?? 0;
+    }),
+    reveal(line, focus) {
+      const tab = untrack(() => codeOutlineTab.get());
+      if (!tab) return;
+      const caret = { line, col: 1 };
+      if (tab.kind === "decl") {
+        if (focus) openDeclaration(tab.unit)?.reveal(caret);
+        else declViews.get(tab.unit)?.reveal(caret, false);
+      } else if (focus) openCode(tab.unit)?.reveal(caret);
+      else codeViews.get(tab.unit)?.reveal(caret, false);
+    },
+  });
+  const inCode = computed(() => codeOutlineTab.get() !== null);
   const outline = new Box()
     .flexCol()
     .grow()
@@ -1255,10 +1271,19 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         const isModule = !project.storeOf(tab.unit);
         entry = {
           id: tab.id,
-          title: computed(
-            () => `${unitName(tab.unit)} [${tab.kind === "design" ? "Design" : "Code"}]`,
+          title: computed(() =>
+            tab.kind === "decl"
+              ? `${tab.unit} [Declaration]`
+              : `${unitName(tab.unit)} [${tab.kind === "design" ? "Design" : "Code"}]`,
           ),
-          icon: tab.kind === "design" ? "wrench" : isModule ? "file-text" : "script",
+          icon:
+            tab.kind === "design"
+              ? "wrench"
+              : tab.kind === "decl"
+                ? "book"
+                : isModule
+                  ? "file-text"
+                  : "script",
           closable: true,
         };
         tabObjects.set(tab.id, entry);
@@ -1279,7 +1304,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           const pane: Widget =
             info.kind === "design" && form
               ? buildDesigner(info.unit, form)
-              : buildCode(info.unit).pane;
+              : info.kind === "decl"
+                ? buildDeclaration(info.unit)
+                : buildCode(info.unit).pane;
           pane.own(dispose);
           return pane;
         }),
@@ -1816,10 +1843,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       "print",
       "go-to-definition",
     ];
-    // F12 means something only in the code.
-    if (command.type === "go-to-definition" && !codeActive()) return;
-    if (codeActive() && !global.includes(command.type) && !command.type.startsWith("debug-"))
-      return;
+    // F12 means something only in the code (or a declaration).
+    const textActive = codeActive() || activeTabInfo.get()?.kind === "decl";
+    if (command.type === "go-to-definition" && !textActive) return;
+    if (textActive && !global.includes(command.type) && !command.type.startsWith("debug-")) return;
     if (command.type === "type") {
       if (!store.selected.get().length && store.selectedObject.get() !== "") return;
       const key = store.typeToEditKey();

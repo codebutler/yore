@@ -171,6 +171,7 @@ export type {
   CodeEditorCompletionMember,
   CodeEditorCompletionScope,
   CodeEditorCompletionSymbol,
+  CodeEditorCompletionType,
   CodeEditorDataTip,
   CodeEditorDiagnostic,
   CodeEditorFoldRange,

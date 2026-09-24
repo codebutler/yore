@@ -31,6 +31,10 @@ export interface KeySample {
   readonly inText: boolean;
   /** Whether the transition landed on a renderer-owned local control. */
   readonly inLocalControl?: boolean;
+  /** Whether it landed in a MULTI-LINE text control (a textarea, a code or
+   *  rich-text editor), where Enter types a new line rather than accepting
+   *  the surrounding dialog. */
+  readonly inMultilineText?: boolean;
   readonly composing: boolean;
   preventDefault(): void;
   /** Stop lower semantic/native routing without suppressing the browser default. */
@@ -47,6 +51,15 @@ export function eventInText(event: Event): boolean {
   return target instanceof HTMLElement && target.isContentEditable;
 }
 
+/** A textarea or a contentEditable host (CodeMirror, the rich-text editor):
+ *  somewhere Enter inserts a line. */
+export function eventInMultilineText(event: Event): boolean {
+  const target = event.composedPath()[0] ?? event.target;
+  if (!(target instanceof Element)) return false;
+  if (target.tagName === "TEXTAREA") return true;
+  return target instanceof HTMLElement && target.isContentEditable;
+}
+
 export function keySampleFrom(event: KeyboardEvent, kind: "down" | "up"): KeySample {
   return {
     kind,
@@ -60,6 +73,7 @@ export function keySampleFrom(event: KeyboardEvent, kind: "down" | "up"): KeySam
     ctrl: event.ctrlKey,
     meta: event.metaKey,
     inText: eventInText(event),
+    inMultilineText: eventInMultilineText(event),
     inLocalControl: event
       .composedPath()
       .some((node) => node instanceof Element && node.hasAttribute("data-yore-local-keys")),

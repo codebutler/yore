@@ -1,7 +1,7 @@
 // Descriptor → the member models Help and the editors read, so neither has to
 // parse generated Wren back out of the bootstrap:
 //   - `bindingClass` is the shape Help's reference builds a class page from
-//     (js/apps/help/wren-ref.ts `WrenClass`), members keyed by the canonical
+//     (js/wren/reference.ts `WrenClass`), members keyed by the canonical
 //     signature docs/wren/**.md headings use;
 //   - `bindingObjectModel` is an app's object-model class
 //     (js/scripting/object-model-doc.ts): Help's "<App> Object Model" pages

@@ -403,9 +403,12 @@ function openDialog({
             return true;
           }
           // A disabled primary button swallows Enter the way it swallows a
-          // click; the key goes on to the focused control instead.
+          // click; the key goes on to the focused control instead. So does a
+          // plain Enter in a multi-line field (a textarea, a code editor),
+          // where it types a new line; Ctrl/Cmd+Enter still accepts.
           if (e.key === "Enter") {
             if (!primaryOn) return false;
+            if (e.inMultilineText && !e.ctrl && !e.meta) return false;
             resolveWith(okValue);
             return true;
           }

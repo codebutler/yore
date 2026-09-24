@@ -148,8 +148,7 @@ flushes the disk overlay, saves a snapshot, destroys the backend and only
 then releases the VM's Web Lock (`yore.machines.vm:<id>`). For that whole
 time the first QEMU is alive and still drawing into a canvas that no longer
 exists, which is where the flood comes from. The second QEMU booted into
-the middle of it. On a memory-limited runner, two guests at once is the
-most plausible way for the browser to die.
+the middle of it, which looked like the obvious way to run out of memory.
 
 The script now waits for the lock. The first version of that wait was
 vacuous:
@@ -167,6 +166,26 @@ takes the async predicate's Promise as a truthy value, so the check never
 waited at all. The shipped version polls from Node instead, and on a fast
 machine it waits about half a second. Without the probe, the fix would
 have looked finished and done nothing.
+
+It also turned out not to be the answer. On the PR's own CI run, a
+teardown trace (`localStorage["yore.machines.teardownDebug"]`, left in the
+tree) showed every stage finishing in 1.7 s and the lock releasing before
+the second boot. The browser still died, about a second into the clipboard
+probe, with **one** QEMU running. The wait stays, because starting step 5
+from a clean slate is right. But the overlap theory was wrong, and it was
+only caught because the trace was on when the failure happened.
+
+The rest of the explanation was on the host. The `lima` label in
+`runs-on` is a VM called `gha` (8 CPUs, 14 GiB) running on the same 32 GB,
+10-core Mac as Docker's VM and every local agent's test suite. During that
+run the Mac's load average was 32 and 7.7 of its 9 GB of swap was in use,
+and some of that was this investigation's own docker replicas. "Flaky
+under parallel load" on this runner partly means "whatever else the host
+was doing". That is the measured reason the flake got worse during a week
+of many agents working on Wrench in parallel. The step-5 browser death
+predates Wrench (main's 35825747444 shows it), and it still happens under
+that contention. It passes on the serial retry, and this post leaves it at
+that rather than guess at a fix.
 
 ## The hang, bounded
 
@@ -212,3 +231,6 @@ the whole job with it.
   wait turns one bug into a lost CI run with no evidence.
 - **Prove a wait waits.** Log the state before it and time it. A check
   that is always satisfied looks exactly like a fixed bug.
+- **Know where your runner lives.** A self-hosted runner that shares a
+  machine with your own experiments makes your load part of the
+  experiment.

@@ -251,6 +251,15 @@ serially once. Two rules came out of building it:
   :80 listener on a dead stack (`js/vnet/enable-reentry.test.ts`). To reproduce
   CI locally, run the suite in `docker run --platform linux/arm64 --cpus=3`
   on the Playwright noble image. A roomy local machine never hits it.
+- **The e2e runner shares a host.** `runs-on: [self-hosted, linux, ARM64,
+  lima]` is the `gha` lima VM (8 CPUs, 14 GiB) on the same 32 GB, 10-core
+  Mac that runs Docker's VM and every local agent's test runs. When that host
+  is busy (load average 30+, swap nearly full, measured during #1119), CI's
+  "parallel load" is really host contention. Don't run a local docker replica
+  while a CI e2e job is running; it skews both. qemu-vnet's step 5 still
+  sometimes loses the whole browser under that contention, with one QEMU
+  running (traced via `yore.machines.teardownDebug`). It passes on the serial
+  retry.
 
 **The boot-window race this exposed** (`scripts/e2e/lib/quiet-desktop.mjs`):
 the machines/vnet scripts killed the Tip of the Day + welcome sticky windows

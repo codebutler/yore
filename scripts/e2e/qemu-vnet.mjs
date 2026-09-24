@@ -257,8 +257,10 @@ console.log("OK: qemu-ga answered — clean shutdown ran before the stop");
 // The window closes BEFORE the VM is gone: Machines then flushes the disk,
 // saves the snapshot and destroys the backend, and only then releases the
 // VM's Web Lock. Booting step 5's second 512 MB guest into that tail ran two
-// QEMUs at once, and on the loaded CI runner the page died there ("Target
-// page, context or browser has been closed"). Wait for the lock instead.
+// QEMUs at once; wait for the lock so step 5 starts from one. (That overlap
+// is NOT why the browser sometimes dies in step 5 under CI load: a traced run
+// had the lock released before the second boot and still lost the browser
+// ~1s into the clipboard probe. See the #1119 notes.)
 // (Polled from here: waitForFunction takes an async predicate's Promise as
 // truthy and returns at once.)
 const vmLockHeld = () =>

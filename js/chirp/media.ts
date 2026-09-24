@@ -10,7 +10,7 @@
 // `prepareImage` needs createImageBitmap + OffscreenCanvas, so the image branch
 // runs in the browser and is exercised via Playwright, not bun.
 
-import { bytesToHex } from "../identity.ts";
+import { bytesToHex } from "../hex.ts";
 
 // Cap on a single attachment's transferred bytes. Images are downscaled well
 // under this; video/audio are passed through, so this is the real ceiling on

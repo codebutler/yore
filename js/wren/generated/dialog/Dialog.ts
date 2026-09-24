@@ -4,6 +4,7 @@
 import { defineService, method } from "../../bindings/define.ts";
 import { t } from "../../bindings/types.ts";
 import { Font } from "../font/Font.ts";
+import { ProgressDialog } from "./ProgressDialog.ts";
 
 export const Dialog = defineService("Dialog", {
   module: "dialog",
@@ -80,6 +81,23 @@ export const Dialog = defineService("Dialog", {
       "A font picker starting at font; returns the Font chosen, or null.",
       {
         docs: '```wren\nimport "dialog" for Dialog\nimport "font" for Font\nvar f = Dialog.pickFont(Font.new("serif", 18))\nif (f != null) System.print(f.size > 0) //> true\n```',
+      },
+    ),
+    progress: method(
+      {
+        options: t.optional(
+          t.record({
+            title: t.optional(t.string),
+            message: t.optional(t.string),
+            cancelLabel: t.optional(t.string),
+          }),
+        ),
+        onCancel: t.optional(t.fn({})),
+      },
+      t.handle(ProgressDialog),
+      'Opens a "please wait" window with a progress bar, which stays until closed.',
+      {
+        docs: 'It does not block the desktop. The Cancel button (or the window\'s close\nbox) calls onCancel once and closes the window; `close()` is the\nsuccess path and does not call it.\n\n```wren\nimport "dialog" for Dialog\nvar p = Dialog.progress({"title": "Copy", "message": "Copying…"}) { System.print("cancelled") }\np.setProgress(0.5)\np.close()\n```',
       },
     ),
     prompt: method(

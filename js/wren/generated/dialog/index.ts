@@ -3,11 +3,12 @@
 
 import type { AnyDesc } from "../../bindings/define.ts";
 import { Dialog } from "./Dialog.ts";
-export { Dialog };
+import { ProgressDialog } from "./ProgressDialog.ts";
+export { Dialog, ProgressDialog };
 
-/** `import "dialog" for Dialog` */
+/** `import "dialog" for Dialog, ProgressDialog` */
 export const MODULE = {
   path: "dialog",
   file: "js/dialog.ts",
-  descriptors: [Dialog] as readonly AnyDesc[],
+  descriptors: [Dialog, ProgressDialog] as readonly AnyDesc[],
 } as const;

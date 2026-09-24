@@ -29,6 +29,7 @@ import { generatedDocs } from "../../wren/reference.ts";
 import { Prefs } from "../../wren/generated/prefs/Prefs.ts";
 import { Clipboard } from "../../wren/generated/clipboard/Clipboard.ts";
 import { Dialog } from "../../wren/generated/dialog/Dialog.ts";
+import { ProgressDialog } from "../../wren/generated/dialog/ProgressDialog.ts";
 import { FilePicker } from "../../wren/generated/file-picker/FilePicker.ts";
 import { Identity } from "../../wren/generated/identity/Identity.ts";
 import { Notify } from "../../wren/generated/notify/Notify.ts";
@@ -306,6 +307,10 @@ function fakeDesktop() {
     prompt: ({ opts }) => opts?.defaultValue ?? "Ada",
     promptDate: ({ opts }) => opts?.defaultValue ?? "2003-06-30",
     pickColor: ({ color }) => color ?? "#4a90d9",
+    progress: () =>
+      implement(ProgressDialog, {
+        methods: { setMessage: () => {}, setProgress: () => {}, close: () => {} },
+      }),
     pickFont: ({ font }) =>
       font ?? { name: "serif", size: 18, bold: true, italic: false, underline: false },
   });

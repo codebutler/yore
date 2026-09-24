@@ -767,8 +767,8 @@ export function customDialog({
 // It's the standard chrome for a background step (compiling, loading,
 // connecting) the user can back out of.
 //
-//   const p = progressDialog({ title: 'Notepad', message: 'Starting…',
-//                              onCancel: () => abort() });
+//   const p = progressDialog({ title: 'Notepad', message: 'Starting…' },
+//                            () => abort());
 //   p.setMessage('Loading…');
 //   ...
 //   p.close();               // work done — dismiss it
@@ -779,25 +779,84 @@ export function customDialog({
 // close() is idempotent and does NOT invoke onCancel (it's the success path).
 // The bar starts indeterminate (a fresh <progress> with no value → the base
 // sheet's marching hatch); call setProgress(frac) to make it a determinate
-// 0..1 bar (setProgress(null) reverts to indeterminate). Returns
-// { setMessage(str), setProgress(frac), close() }.
-/** A non-modal "please wait" window the caller closes.
- *  @wren-hidden it hands back functions, not a handle class */
-export function progressDialog({
-  title,
-  message = "",
-  cancelLabel,
-  onCancel,
-}: {
+// 0..1 bar (setProgress(null) reverts to indeterminate).
+
+/** Makes a ProgressDialog: assigned by its static block (the constructor is private). */
+let progressHandle: (
+  setMessage: (m: string) => void,
+  setProgress: (frac: number | null) => void,
+  close: () => void,
+) => ProgressDialog;
+
+/** A "please wait" window `Dialog.progress` opened: update it, then close it. */
+export class ProgressDialog {
+  readonly #setMessage: (m: string) => void;
+  readonly #setProgress: (frac: number | null) => void;
+  readonly #close: () => void;
+
+  static {
+    progressHandle = (setMessage, setProgress, close) =>
+      new ProgressDialog(setMessage, setProgress, close);
+  }
+
+  private constructor(
+    setMessage: (m: string) => void,
+    setProgress: (frac: number | null) => void,
+    close: () => void,
+  ) {
+    this.#setMessage = setMessage;
+    this.#setProgress = setProgress;
+    this.#close = close;
+  }
+
+  /** Changes the text over the bar. */
+  setMessage(message: string): void {
+    this.#setMessage(message);
+  }
+
+  /** Moves the bar to fraction (0 to 1), or null for a bar that just moves. */
+  setProgress(fraction: number | null): void {
+    this.#setProgress(fraction);
+  }
+
+  /** Takes the window away (the work is done); its cancel is not called. */
+  close(): void {
+    this.#close();
+  }
+}
+
+/** What `Dialog.progress` shows. */
+export interface ProgressDialogOptions {
+  /** The window's title. */
   title?: string;
+  /** The text over the bar. */
   message?: string;
+  /** The cancel button's label (default "Cancel"). */
   cancelLabel?: string;
-  onCancel?: () => void;
-} = {}): {
-  setMessage: (m: string) => void;
-  setProgress: (frac: number | null) => void;
-  close: () => void;
-} {
+}
+
+/**
+ * Opens a "please wait" window with a progress bar, which stays until closed.
+ *
+ * It does not block the desktop. The Cancel button (or the window's close
+ * box) calls onCancel once and closes the window; `close()` is the
+ * success path and does not call it.
+ *
+ * @example
+ * ```wren
+ * import "dialog" for Dialog
+ * var p = Dialog.progress({"title": "Copy", "message": "Copying…"}) { System.print("cancelled") }
+ * p.setProgress(0.5)
+ * p.close()
+ * ```
+ *
+ * @wren-name progress
+ * @wren-callback onCancel once
+ */
+export function progressDialog(
+  { title, message = "", cancelLabel }: ProgressDialogOptions = {},
+  onCancel?: () => void,
+): ProgressDialog {
   let settled = false;
   let win: WindowHandle | null = null;
   let labelRef: { text: (s: string) => void } | null = null;
@@ -884,21 +943,19 @@ export function progressDialog({
     },
   );
 
-  return {
-    setMessage(m) {
+  return progressHandle(
+    (m) => {
       message = m;
       labelRef?.text(m);
     },
     // Set the bar to a fraction 0..1 (determinate), or null for the
     // indeterminate marching hatch. Buffered until the async mount resolves.
-    setProgress(frac: number | null) {
+    (frac) => {
       pendingFrac = frac;
       barRef?.value(frac == null ? null : frac * 100);
     },
-    close() {
-      teardown();
-    },
-  };
+    () => teardown(),
+  );
 }
 
 // promptDialog — single-line text input. Drop-in replacement for

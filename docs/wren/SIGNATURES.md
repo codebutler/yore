@@ -31,10 +31,22 @@ Asks the user something in a dialog box and returns the answer.
 - `static pickFont()` → `dialog.Dialog.pickFont` — `pickFont() → Font?`. A font picker starting at font; returns the Font chosen, or null.
 - `static pickFont(_)` → `dialog.Dialog.pickFont` — `pickFont(font: Font?) → Font?`. A font picker starting at font; returns the Font chosen, or null.
 - `static pickFont(_,_)` → `dialog.Dialog.pickFont` — `pickFont(font: Font?, opts: {title: string?}?) → Font?`. A font picker starting at font; returns the Font chosen, or null.
+- `static progress()` → `dialog.Dialog.progress` — `progress() → ProgressDialog`. Opens a "please wait" window with a progress bar, which stays until closed.
+- `static progress(_)` → `dialog.Dialog.progress` — `progress(options: {title: string?, message: string?, cancelLabel: string?}?) → ProgressDialog`. Opens a "please wait" window with a progress bar, which stays until closed.
+- `static progress(_,_)` → `dialog.Dialog.progress` — `progress(options: {title: string?, message: string?, cancelLabel: string?}?, onCancel: Fn()?) → ProgressDialog`. Opens a "please wait" window with a progress bar, which stays until closed.
 - `static prompt(_)` → `dialog.Dialog.prompt` — `prompt(message: string) → string?`. Asks for a line of text; returns what the user typed, or null on Cancel.
 - `static prompt(_,_)` → `dialog.Dialog.prompt` — `prompt(message: string, opts: {title: string?, defaultValue: string?, placeholder: string?, okLabel: string?, cancelLabel: string?, trim: bool?}?) → string?`. Asks for a line of text; returns what the user typed, or null on Cancel.
 - `static promptDate()` → `dialog.Dialog.promptDate` — `promptDate() → string?`. Asks for a date; returns it as "YYYY-MM-DD" ("" if the field was cleared), or null on Cancel.
 - `static promptDate(_)` → `dialog.Dialog.promptDate` — `promptDate(opts: {title: string?, defaultValue: string?, okLabel: string?, cancelLabel: string?}?) → string?`. Asks for a date; returns it as "YYYY-MM-DD" ("" if the field was cleared), or null on Cancel.
+
+## ProgressDialog (class, import "dialog")
+
+A "please wait" window `Dialog.progress` opened: update it, then close it.
+
+- `setMessage(_)` → `dialog.ProgressDialog.setMessage` — `setMessage(message: string)`. Changes the text over the bar.
+- `setProgress()` → `dialog.ProgressDialog.setProgress` — `setProgress()`. Moves the bar to fraction (0 to 1), or null for a bar that just moves.
+- `setProgress(_)` → `dialog.ProgressDialog.setProgress` — `setProgress(fraction: num?)`. Moves the bar to fraction (0 to 1), or null for a bar that just moves.
+- `close()` → `dialog.ProgressDialog.close` — `close()`. Takes the window away (the work is done); its cancel is not called.
 
 ## FilePicker (service, import "file-picker")
 

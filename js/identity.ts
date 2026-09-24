@@ -27,6 +27,7 @@
  * @wren-service Identity
  */
 
+import { bytesToHex, hexToBytes } from "./hex.ts";
 import { getIdentity, setIdentity, type IdentityRecord } from "./identity-storage.ts";
 import { schnorr, getSharedSecret, utils as secpUtils } from "../vendor/noble-secp/noble-secp.mjs";
 
@@ -81,18 +82,6 @@ export type PrefValue = string | boolean | Record<string, unknown>;
 
 let cached: Identity | null = null;
 let loadPromise: Promise<Identity> | null = null; // in-flight loadOrCreate(), shared by concurrent callers
-
-/** @wren-hidden a byte helper, not identity */
-export function bytesToHex(bytes: ArrayLike<number>) {
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-/** @wren-hidden a byte helper, not identity */
-export function hexToBytes(hex: string): Uint8Array<ArrayBuffer> {
-  const out = new Uint8Array(hex.length / 2);
-  for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.substr(i * 2, 2), 16);
-  return out;
-}
 
 /** Mint a throwaway secp keypair (tests / one-shot). Not persisted.
  *  @wren-hidden it hands back a private key */

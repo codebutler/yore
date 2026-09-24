@@ -150,6 +150,14 @@ export interface CodeView {
   findReferences(): boolean;
   /** Open the Rename prompt for what the caret is on. */
   renameSymbol(): void;
+  /** Every mark in this file (the compiler's, a Run's, the language
+   *  service's), line order. */
+  readonly problems: ReadSignal<readonly CodeEditorDiagnostic[]>;
+  /** The caret to the next / previous problem in this file; false when it
+   *  has none. */
+  goToProblem(forward: boolean): boolean;
+  /** Another file changed: ask the language service again. */
+  refreshDiagnostics(): void;
   /** Apply a rename's edits to this file as one step named `label` (the
    *  caret, bookmarks and breakpoints follow the text). */
   applyEdits(edits: readonly CodeEditorTextEdit[], label: string): void;
@@ -408,7 +416,6 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     editor.separators(separatorLines(tree.get(), store.code.get()));
     editor.foldRanges(foldRegions(tree.get()));
   });
-  effect(() => void editor.diagnostics(diagnostics.get()));
 
   // ── Debugger ────────────────────────────────────────────────────────────
   // The gutter is always there in Wrench (a breakpoint can be set before a
@@ -439,6 +446,8 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     openHelp: opts.openHelp,
     showReferences: opts.showReferences,
     rename: opts.rename,
+    // The compiler's and a Run's marks, with the language service's own.
+    externalDiagnostics: diagnostics,
     ...(debug ? { values: { paused: debug.paused, tip: (e: string) => debug.tip(e) } } : {}),
     moreMenuItems: () => [
       { separator: true },
@@ -573,6 +582,9 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     goToDefinition: () => language.goToDefinition(),
     findReferences: () => language.findReferences(),
     renameSymbol: () => language.renameSymbol(),
+    problems: language.problems,
+    goToProblem: (forward) => language.goToProblem(forward),
+    refreshDiagnostics: () => language.refreshDiagnostics(),
     applyEdits(edits, label) {
       // In a session the shared text's per-peer undo names the step; solo,
       // CodeMirror's history takes the label with the edit.

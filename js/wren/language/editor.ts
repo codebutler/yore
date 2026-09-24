@@ -2,9 +2,10 @@
 // CodeEditor (Wrench's Code and declaration tabs, Scribe, Slide's button scripts).
 // Hover docs, Go to Definition (F12 and the right-click menu), completion,
 // signature help (a typed `(` or `,`), document highlight (the caret's
-// symbol, everywhere in the file), Find All References (Shift+F12) and
-// Rename Symbol (F2) all ask the one language service (./service.ts) about
-// the same unit, so they cannot disagree. The app says where a definition
+// symbol, everywhere in the file), Find All References (Shift+F12), Rename
+// Symbol (F2) and diagnostics (squiggles, Alt+F8 / Shift+Alt+F8 to the next /
+// previous) all ask the one language service (./service.ts) about the
+// same unit, so they cannot disagree. The app says where a definition
 // goes, how Help opens, where a references list is shown and how a rename's
 // plan is applied; everything else is here (the prompt and the list are
 // ./refactor-view.ts).
@@ -12,18 +13,36 @@
 // `localStorage["yore.wren.langDebug"]="1"` traces what the editor asked and
 // what the service answered (`[wren-lang]`).
 
-import { effect, type CodeEditor, type Window } from "../../../sdk/gui/toolkit.ts";
+import {
+  computed,
+  effect,
+  signal,
+  type CodeEditor,
+  type CodeEditorDiagnostic,
+  type Window,
+} from "../../../sdk/gui/toolkit.ts";
 import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import { formatShortcut } from "../../../sdk/gui/shortcuts.ts";
 import { langDebug, type WrenLanguageService } from "./service.ts";
 import { notePopover, renamePrompt } from "./refactor-view.ts";
 import { pushHandler } from "../../keyboard.ts";
-import type { Definition, HelpRef, Position, ReferencesResult, RenamePlan } from "./types.ts";
+import type {
+  Definition,
+  HelpRef,
+  LangDiagnostic,
+  Position,
+  ReferencesResult,
+  RenamePlan,
+} from "./types.ts";
 
 /** Find All References' key in every Wren editor. */
 export const FIND_REFERENCES_CHORD = "shift+f12";
 /** Rename Symbol's key in every Wren editor. */
 export const RENAME_SYMBOL_CHORD = "f2";
+/** Next / previous problem in every Wren editor (VS Code's F8 pair is the
+ *  debugger's here: Step Into / Step Over). */
+export const NEXT_PROBLEM_CHORD = "alt+f8";
+export const PREVIOUS_PROBLEM_CHORD = "alt+shift+f8";
 
 /** A stopped program's side of hovering (break mode's data tips). */
 export interface HoverValues {
@@ -53,6 +72,9 @@ export interface CodeLanguageOpts {
     /** A unit's name in the preview. */
     unitLabel(unit: string): string;
   };
+  /** Marks the app owns for this unit — the compiler's, a run's error —
+   *  shown with the service's own. */
+  readonly externalDiagnostics?: { get(): readonly CodeEditorDiagnostic[] };
 }
 
 export interface CodeLanguage {
@@ -64,10 +86,25 @@ export interface CodeLanguage {
   /** Open the Rename prompt for what the caret is on (at `at`, client
    *  coordinates, or under the caret). */
   renameSymbol(at?: { x: number; y: number }): void;
+  /** Every mark in the editor — the app's and the service's — in line
+   *  order: a status bar's count. */
+  readonly problems: { get(): readonly CodeEditorDiagnostic[] };
+  /** The service's own, as it gave them (with their rule codes). */
+  readonly serviceDiagnostics: { get(): readonly LangDiagnostic[] };
+  /** Move the caret to the next (or previous) problem, wrapping, and say
+   *  what it is; false when there is none. */
+  goToProblem(forward: boolean): boolean;
+  /** The program changed outside this unit (another file's declarations,
+   *  a control renamed): ask again once typing rests. */
+  refreshDiagnostics(): void;
 }
 
 /** How long the caret rests before its symbol's occurrences are marked. */
 const HIGHLIGHT_DELAY_MS = 60;
+/** How long typing rests before the service's diagnostics are asked again:
+ *  long enough that a half-typed name (`button1.te`) is not flagged
+ *  mid-word. */
+const DIAGNOSTICS_DELAY_MS = 300;
 
 export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): CodeLanguage {
   const { service, unit } = opts;
@@ -149,9 +186,92 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
       editor.highlights(shown.map(({ line, col, endCol, kind }) => ({ line, col, endCol, kind })));
     }, HIGHLIGHT_DELAY_MS);
   }
+  // ── The completion list's Escape: CodeMirror closes the list on Escape,
+  // but the keyboard broker runs first, so a dialog around the editor
+  // (Slide's button script) would close instead. While the list is open,
+  // Escape closes the list and nothing else.
+  let offCompletionEscape: (() => void) | null = null;
+  editor.onCompletionChange((open) => {
+    if (open && !offCompletionEscape)
+      offCompletionEscape = pushHandler("wren-completion", (e) => {
+        if (e.key !== "Escape") return false;
+        editor.closeCompletion();
+        return true;
+      });
+    else if (!open && offCompletionEscape) {
+      offCompletionEscape();
+      offCompletionEscape = null;
+    }
+  });
+
+  // ── Diagnostics: the service's for this unit, asked once typing rests
+  // (one unit's index — cheap), shown with the app's own marks.
+  const own = signal<readonly LangDiagnostic[]>([]);
+  let diagnosticsTimer: ReturnType<typeof setTimeout> | null = null;
+  function scheduleDiagnostics(delay = DIAGNOSTICS_DELAY_MS): void {
+    if (diagnosticsTimer) clearTimeout(diagnosticsTimer);
+    diagnosticsTimer = setTimeout(() => {
+      diagnosticsTimer = null;
+      own.set(service.diagnostics(unit));
+    }, delay);
+  }
+  editor.onChange(() => scheduleDiagnostics());
+  scheduleDiagnostics(0);
+  // The library loads late, and until it has, no receiver's class is known:
+  // ask again when it lands. (Asking for a core class subscribes this effect
+  // to the load; once it is in, the effect reads nothing and never reruns.)
+  let libraryIn = false;
+  effect(() => {
+    if (libraryIn) return;
+    libraryIn = service.classNamed("Object") !== null;
+    if (libraryIn) scheduleDiagnostics(0);
+  });
+  const problems = computed((): readonly CodeEditorDiagnostic[] =>
+    [
+      ...(opts.externalDiagnostics?.get() ?? []),
+      ...own.get().map(({ line, col, endCol, message, severity }) => ({
+        line,
+        col,
+        endCol,
+        message,
+        severity,
+      })),
+    ].sort((a, b) => a.line - b.line || (a.col ?? 0) - (b.col ?? 0)),
+  );
+  effect(() => void editor.diagnostics(problems.get()));
+  function goToProblem(forward: boolean): boolean {
+    const list = problems.get();
+    if (list.length === 0) return false;
+    const at = (d: CodeEditorDiagnostic) => ({ line: d.line, col: d.col ?? 1 });
+    const after = (d: CodeEditorDiagnostic) =>
+      at(d).line > caret.line || (at(d).line === caret.line && at(d).col > caret.col);
+    const before = (d: CodeEditorDiagnostic) =>
+      at(d).line < caret.line || (at(d).line === caret.line && at(d).col < caret.col);
+    const target = forward
+      ? (list.find(after) ?? list[0]!)
+      : ([...list].reverse().find(before) ?? list[list.length - 1]!);
+    editor.setSelection(at(target));
+    editor.focus();
+    langDebug("editor goToProblem", { unit, forward, target });
+    // Say what it is, under the caret, once the editor has moved it.
+    setTimeout(() => {
+      const box = editor.caretBounds();
+      if (!box) return;
+      notePopover({
+        anchor: box,
+        environment: opts.window.requireEnvironment(),
+        text: target.message,
+        onClose: () => editor.focus(),
+      });
+    }, 0);
+    return true;
+  }
+
   editor.own(() => {
     if (highlightTimer) clearTimeout(highlightTimer);
+    if (diagnosticsTimer) clearTimeout(diagnosticsTimer);
     offEscape?.();
+    offCompletionEscape?.();
   });
 
   // Completion: the service's scope for this unit (it re-reads the project,
@@ -295,5 +415,13 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
     openContextMenu(sample.x, sample.y, items, opts.window.requireEnvironment());
   });
 
-  return { goToDefinition, findReferences, renameSymbol };
+  return {
+    goToDefinition,
+    findReferences,
+    renameSymbol,
+    problems,
+    serviceDiagnostics: own,
+    goToProblem,
+    refreshDiagnostics: () => scheduleDiagnostics(),
+  };
 }

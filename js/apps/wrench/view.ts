@@ -73,6 +73,12 @@ import { onCleanup, root as reactiveRoot } from "../../../sdk/gui/reactive.ts";
 import { createLinkedSteps } from "../../linked-history.ts";
 import { notify } from "../../notify.ts";
 import { createReferencesView } from "../../wren/language/refactor-view.ts";
+import {
+  createProblemsView,
+  problemsSummary,
+  sortProblems,
+  type Problem,
+} from "../../wren/language/problems-view.ts";
 import { createWrenchRefactor } from "./refactor.ts";
 import { openContextMenu, openMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import { formatShortcut, mountView, type ViewCx } from "../../../sdk/gui/view.ts";
@@ -253,6 +259,7 @@ const WRENCH_DEFAULT_LAYOUT = [
   "history",
   "menus",
   "references",
+  "problems",
   "output",
   "immediate",
   "watches",
@@ -269,7 +276,15 @@ const WRENCH_DEFAULT_LAYOUT = [
           "y",
           [
             dockCenter(),
-            dockTabs(["output", "immediate", "watches", "locals", "callstack", "references"]),
+            dockTabs([
+              "output",
+              "immediate",
+              "watches",
+              "locals",
+              "callstack",
+              "references",
+              "problems",
+            ]),
           ],
           // A center split: the center flexes (1) and the bottom group is px.
           [1, 200],
@@ -284,6 +299,10 @@ const WRENCH_DEFAULT_LAYOUT = [
     ),
   ),
 );
+
+/** How long the project must be still before every file's problems are
+ *  asked again (the tab being typed in asks about itself sooner). */
+const PROBLEMS_DELAY_MS = 600;
 
 /** The Outline's root row: the form. Control ids are `c_…`; this cannot be one. */
 const OUTLINE_FORM = "*form";
@@ -393,6 +412,17 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     if (tab?.kind === "decl") void declViews.get(tab.unit)?.findReferences();
     else void codeCaret()?.view.findReferences();
   });
+  // Alt+F8 / Alt+Shift+F8: the next / previous problem in the Code tab in
+  // front; with none there (or no Code tab), the program's first or last.
+  const goToProblem = (forward: boolean) => {
+    if (codeCaret()?.view.goToProblem(forward)) return;
+    const list = problemList.get();
+    const target = forward ? list[0] : list[list.length - 1];
+    if (target) revealProblem(target, true);
+  };
+  cx.action("next-problem", () => goToProblem(true));
+  cx.action("previous-problem", () => goToProblem(false));
+  cx.action("problems", () => void dock.show("problems").activatePanel("problems"));
   cx.action("rename-symbol", () => {
     const tab = activeTabInfo.get();
     if (tab?.kind === "decl") declViews.get(tab.unit)?.renameSymbol();
@@ -547,6 +577,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       menuRow("Go to Definition", "go-to-definition", { icon: "arrow-right" }),
       menuRow("Find All References", "find-references", { icon: "bulletlist" }),
       menuRow("Rename Symbol…", "rename-symbol", { icon: "pencil" }),
+      { separator: true },
+      menuRow("Next Problem", "next-problem", { icon: "arrow-down" }),
+      menuRow("Previous Problem", "previous-problem", { icon: "arrow-up" }),
+      menuRow("Problems", "problems", { icon: "warning-diamond" }),
       { separator: true },
       ...view.menuItems(),
     ];
@@ -1168,6 +1202,61 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   effect(() => {
     project.project.get();
     references.programChanged();
+  });
+  // ── Problems: every file's, the compiler's with the language service's.
+  // Each open Code tab asks the service about its own file as it is typed
+  // in (wren/language/editor.ts); the whole program is asked again once
+  // the project has been still for a moment.
+  function revealProblem(p: Problem, focus: boolean): void {
+    const caret = { line: p.line, col: p.col };
+    if (focus) openCode(p.unit)?.reveal(caret);
+    else {
+      project.openCode(p.unit);
+      codeViews.get(p.unit)?.reveal(caret, false);
+    }
+  }
+  const problemsView = createProblemsView({
+    unitLabel: (unit) => unitName(unit),
+    reveal: revealProblem,
+  });
+  const problemList = signal<readonly Problem[]>([]);
+  let problemsTimer: ReturnType<typeof setTimeout> | null = null;
+  function recomputeProblems(): void {
+    const compiled = unitDiagnostics.get();
+    const found: Problem[] = [];
+    for (const list of language.problems().values()) found.push(...list);
+    for (const [unit, list] of compiled)
+      for (const d of list)
+        found.push({
+          unit,
+          line: d.line,
+          col: d.col ?? 1,
+          severity: d.severity,
+          message: d.message,
+        });
+    const order = project.project.get();
+    const list = sortProblems(found, [
+      ...order.forms.map((f) => f.id),
+      ...order.modules.map((m) => m.id),
+    ]);
+    problemList.set(list);
+    problemsView.show(list);
+  }
+  effect(() => {
+    project.project.get();
+    unitDiagnostics.get();
+    opts.library.get();
+    untrack(() => {
+      for (const view of codeViews.values()) view.refreshDiagnostics();
+      if (problemsTimer) clearTimeout(problemsTimer);
+      problemsTimer = setTimeout(() => {
+        problemsTimer = null;
+        recomputeProblems();
+      }, PROBLEMS_DELAY_MS);
+    });
+  });
+  onCleanup(() => {
+    if (problemsTimer) clearTimeout(problemsTimer);
   });
   function showReferences(result: Parameters<typeof references.show>[0]): void {
     references.show(result);
@@ -1792,6 +1881,13 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       content: () => references.root,
     })
     .panel({
+      id: "problems",
+      title: "Problems",
+      icon: "warning-diamond",
+      minWidth: 200,
+      content: () => problemsView.root,
+    })
+    .panel({
       id: "history",
       title: "History",
       icon: "clock",
@@ -1934,6 +2030,8 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       "go-to-definition",
       "find-references",
       "rename-symbol",
+      "next-problem",
+      "previous-problem",
     ];
     // F12, Shift+F12 and F2 mean something only in the code or a
     // declaration (F2 elsewhere is the Outline's and the Project Explorer's
@@ -2011,6 +2109,20 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     .mL(12);
 
   statusbar.child(runBadge);
+  // The program's problems, counted; a click opens the Problems panel.
+  const problemCount = new GhostButton()
+    .mL(12)
+    .padX(4)
+    .color(fg(0.6))
+    .child(
+      new Label().bindText(
+        computed(() => (problemList.get().length ? problemsSummary(problemList.get()) : "")),
+      ),
+    )
+    .bindVisible(computed(() => problemList.get().length > 0))
+    .tooltip("Problems")
+    .onClick(() => void cx.dispatch("problems"));
+  statusbar.child(problemCount);
   const shareStatus = new ShareStatus().mL(10).onClick(() => opts.onShareStatusClick());
   statusbar.child(shareStatus);
   // A YoreLink peer's session line ("Connecting to host…"), as Text shows it.

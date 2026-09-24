@@ -18,6 +18,10 @@
 // wren-ref.test.ts fails when a member has no description, or a description
 // names a member that no longer exists.
 
+import { GENERATED_MODULES } from "./generated/index.ts";
+import type { ClassDesc, ServiceDesc, ValueDesc } from "./bindings/define.ts";
+import { bindingSignatures } from "./bindings/signatures.ts";
+import { inheritedSignatures } from "./bindings/model.ts";
 import type { ObjectModelClass, ObjectModelMember } from "../scripting/object-model-doc.ts";
 
 // ── Signatures ───────────────────────────────────────────────────────────
@@ -325,13 +329,31 @@ export const CORE_CLASSES = [
  *  src/optional/*.c), reached with `import "random" for Random`. */
 export const OPTIONAL_CLASSES = ["Random", "Meta"] as const;
 
-/** The modules an `import` can name, with the variables each defines: the
- *  optional modules only — pc's Wren has no loader for a script's own files
- *  (docs/wren/guide/modules.md). */
-export const OPTIONAL_MODULES: Readonly<Record<string, readonly string[]>> = {
+/** Every module an `import` can name, with the classes each defines: Wren's
+ *  optional modules, every module generated from the TypeScript source
+ *  (named after its TypeScript path: `import "vfs" for VFS`) and the
+ *  hand-written library modules. pc's Wren has no loader for a script's own
+ *  files (docs/wren/guide/modules.md). The per-app verb classes' module
+ *  ("apps") depends on the registry; the language service adds it. */
+export const IMPORTABLE_MODULES: Readonly<Record<string, readonly string[]>> = {
   random: ["Random"],
   meta: ["Meta"],
+  ...Object.fromEntries(
+    GENERATED_MODULES.map((m) => [
+      m.path,
+      m.descriptors.flatMap((d) => (d.kind === "topic" ? [] : [d.name])),
+    ]),
+  ),
+  "wren/stdlib/folder-action": ["FolderAction"],
 };
+
+/** The module that defines a class a program must import, or null for a
+ *  class in scope without one (Wren's core, the bootstrap's JSON/Ensure). */
+export function moduleOfClass(name: string): string | null {
+  for (const [module, names] of Object.entries(IMPORTABLE_MODULES))
+    if (names.includes(name)) return module;
+  return null;
+}
 
 /** Iterator-protocol and bootstrap members that every sequence has but a
  *  reader never calls; documented once on Sequence, not per class. */
@@ -624,29 +646,59 @@ export function modelClassMarkdown(cls: ObjectModelClass, opts: { footer?: strin
 
 // ── The desktop library (pc's stdlib) ───────────────────────────────────
 
-/** The stdlib classes documented as the Desktop Library, in page order,
- *  with the stdlib file that declares each — `null` for a class generated
- *  from a binding descriptor (js/wren/stdlib/services.ts), whose member list
- *  comes from the descriptor, not from parsing source. */
-export const DESKTOP_CLASSES: readonly { readonly name: string; readonly file: string | null }[] = [
-  { name: "VFS", file: null },
-  { name: "Dialog", file: null },
-  { name: "Clipboard", file: null },
-  { name: "Timer", file: null },
-  { name: "TimerHandle", file: null },
-  { name: "Date", file: null },
-  { name: "Font", file: null },
-  { name: "Time", file: "time.wren" },
-  { name: "App", file: "app.wren" },
-  { name: "Win", file: "app.wren" },
-  { name: "Bus", file: "bus.wren" },
-  { name: "FolderAction", file: "folder-action.wren" },
-  { name: "JSON", file: "json.wren" },
-  { name: "Ensure", file: "ensure.wren" },
-  { name: "Error", file: "ensure.wren" },
-  { name: "ArgumentError", file: "ensure.wren" },
-  { name: "Runtime", file: "runtime.wren" },
+/** One Desktop Library class: where it is declared and how a program
+ *  reaches it. */
+export interface DesktopClass {
+  readonly name: string;
+  /** The stdlib `.wren` file that declares it, or null for a class
+   *  generated from the TypeScript source (its members, docs and examples
+   *  come from its descriptor, js/wren/generated/). */
+  readonly file: string | null;
+  /** The module a program imports it from, or null when it is in scope
+   *  without an import (the bootstrap's JSON, Ensure, Error, Runtime). */
+  readonly module: string | null;
+}
+
+/** The classes documented as the Desktop Library, in page order: every
+ *  generated class (by module), then the hand-written Wren library. */
+export const DESKTOP_CLASSES: readonly DesktopClass[] = [
+  ...GENERATED_MODULES.flatMap((m) =>
+    m.descriptors.flatMap((d) =>
+      d.kind === "topic" ? [] : [{ name: d.name, file: null, module: m.path }],
+    ),
+  ),
+  { name: "FolderAction", file: "folder-action.wren", module: "wren/stdlib/folder-action" },
+  { name: "JSON", file: "json.wren", module: null },
+  { name: "Ensure", file: "ensure.wren", module: null },
+  { name: "Error", file: "ensure.wren", module: null },
+  { name: "ArgumentError", file: "ensure.wren", module: null },
+  { name: "Runtime", file: "runtime.wren", module: null },
 ];
+
+/** A generated class's page content, from its descriptor: the class's
+ *  JSDoc as the intro, each member's (description, then prose and
+ *  `@example` fences) keyed by signature — the shape `parseClassDoc` gives
+ *  an authored page. */
+export function descriptorClassDoc(desc: ServiceDesc | ClassDesc | ValueDesc): ClassDoc {
+  const members = new Map<string, MemberDoc>();
+  const order: string[] = [];
+  const signatures = desc.kind === "service" ? bindingSignatures(desc) : inheritedSignatures(desc);
+  for (const s of signatures) {
+    if (s.kind === "setter") continue;
+    const body = [s.description, s.docs ?? ""].filter(Boolean).join("\n\n");
+    members.set(s.signature, {
+      heading: s.isStatic ? `${desc.name}.${s.display}` : s.display,
+      body,
+    });
+    order.push(s.signature);
+  }
+  return {
+    title: desc.name,
+    intro: [desc.description, desc.docs].filter(Boolean).join("\n\n"),
+    members,
+    order,
+  };
+}
 
 /** Public stdlib classes that are implementation, not API: the JSON
  *  library's parser/scanner machinery. A NEW stdlib class must be added to

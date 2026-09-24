@@ -249,6 +249,10 @@ export type VMHosts = {
    *  embedder's own instances (see BindContext). */
   readonly classes?: BindContext["classes"];
   readonly instances?: BindContext["instances"];
+  /** Who calls, per host call: the window a dialog sheets onto and the
+   *  signal that ends what the call starts (a Wrench run's dispatching
+   *  form). Default: no window, the VM's lifetime. */
+  readonly caller?: BindContext["caller"];
 };
 
 export type VMHost = {

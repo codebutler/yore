@@ -18,7 +18,7 @@
 // with the time they took (`[wren-lang] diagnostics`).
 
 import type { Token } from "../outline.ts";
-import { OPTIONAL_MODULES } from "../reference.ts";
+import { importSpans } from "./imports.ts";
 import { positionOf, type UnitScopes } from "./scopes.ts";
 import { WREN_KEYWORDS, type IndexOccurrence } from "./symbols.ts";
 import type {
@@ -37,6 +37,14 @@ import type {
 /** What the rules need from the language service. */
 export interface DiagnosticsHost {
   readonly provider: LanguageProvider;
+  /** Every module an import can name, with the classes it defines. */
+  importableModules(): Readonly<Record<string, readonly string[]>>;
+  /** The module a class must be imported from, or null (always in scope,
+   *  or the program's own). */
+  classModule(name: string): string | null;
+  /** The names the program's imports bring into scope, seen from a unit:
+   *  every program unit's (they share one module) and the unit's own. */
+  programImports(unit: string): ReadonlySet<string>;
   unitNamed(id: string): SourceUnit | null;
   analyze(source: string): UnitScopes;
   /** The unit's index, up to date. Asked before `strict` runs. */
@@ -171,7 +179,8 @@ export function unitDiagnostics(host: DiagnosticsHost, unitId: string): LangDiag
     memberRules(host, unit, scopes, occurrences, report);
     unusedRule(unit, scopes, occurrences, report);
     hiddenMembers(host, scopes, report);
-    importRule(scopes, report);
+    importRule(host, scopes, report);
+    notImportedRule(host, unitId, scopes, report);
     return found;
   });
   out.push(...(host.provider.diagnostics?.(unitId) ?? []));
@@ -629,17 +638,52 @@ function hiddenMembers(host: DiagnosticsHost, scopes: UnitScopes, report: Report
   }
 }
 
+/** A class a module defines, used where the program imports it from
+ *  nowhere: it is not in scope (every generated class is reached through
+ *  its module's import). Program-wide: the program's units share one
+ *  module, so an import in any of them brings the name in. */
+function notImportedRule(
+  host: DiagnosticsHost,
+  unitId: string,
+  scopes: UnitScopes,
+  report: Report,
+): void {
+  const tokens = scopes.tokens;
+  const imported = host.programImports(unitId);
+  const spans = importSpans(tokens);
+  const declared = new Set(scopes.locals.filter((l) => l.kind === "module").map((l) => l.name));
+  for (let k = 0; k < tokens.length; k++) {
+    const t = tokens[k]!;
+    if (t.kind !== "ident" || !/^[A-Z]/.test(t.text)) continue;
+    if (tokens[k - 1]?.text === "." || tokens[k - 1]?.text === "class") continue;
+    if (imported.has(t.text) || declared.has(t.text)) continue;
+    if (spans.some(([a, b]) => t.start >= a && t.end <= b)) continue;
+    const module = host.classModule(t.text);
+    if (!module) continue;
+    report(
+      t.start,
+      t.end,
+      "error",
+      "not-imported",
+      `${t.text} is in module "${module}": add import "${module}" for ${t.text}.`,
+      [],
+      { kind: "import", module },
+    );
+  }
+}
+
 /** `import "x" for Y`: the module must be one the VM links, and Y one of
  *  its variables. */
-function importRule(scopes: UnitScopes, report: Report): void {
+function importRule(host: DiagnosticsHost, scopes: UnitScopes, report: Report): void {
   const tokens = scopes.tokens;
-  const modules = Object.keys(OPTIONAL_MODULES);
+  const importable = host.importableModules();
+  const modules = Object.keys(importable);
   for (let k = 0; k < tokens.length; k++) {
     if (tokens[k]!.text !== "import" || tokens[k]!.kind !== "ident") continue;
     const path = tokens[k + 1];
     if (path?.kind !== "string" || path.text.startsWith('"""')) continue;
     const name = path.text.slice(1, path.text.endsWith('"') ? -1 : undefined);
-    const names = OPTIONAL_MODULES[name];
+    const names = importable[name];
     if (!names) {
       const guess = closestNames(name, modules);
       report(
@@ -647,7 +691,7 @@ function importRule(scopes: UnitScopes, report: Report): void {
         path.end,
         "error",
         "missing-import",
-        `There is no module "${name}". The only modules are ${modules.map((m) => `"${m}"`).join(" and ")}; code in the same program needs no import.${didYouMean(guess.map((g) => `"${g}"`))}`,
+        `There is no module "${name}"; code in the same program needs no import.${didYouMean(guess.map((g) => `"${g}"`))}`,
         guess.map((g) => `"${g}"`),
       );
       continue;

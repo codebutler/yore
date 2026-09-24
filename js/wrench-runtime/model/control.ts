@@ -27,7 +27,7 @@ import {
   type EventDesc,
 } from "../../wren/bindings/define.ts";
 import { t, type Params } from "../../wren/bindings/types.ts";
-import { Font } from "../../wren/stdlib/font.ts";
+import { Font } from "../../wren/generated/font/Font.ts";
 import { DragEvent, Event, KeyEvent, MouseEvent } from "./events.ts";
 
 type EventClass = typeof Event | typeof KeyEvent | typeof MouseEvent | typeof DragEvent;

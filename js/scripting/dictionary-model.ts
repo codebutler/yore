@@ -3,7 +3,7 @@
 
 import { listDictionaries, verbSnippet, eventSnippet } from "./dictionary.ts";
 import { bindingCompletionSymbols } from "../wren/bindings/model.ts";
-import { STDLIB_SERVICES } from "../wren/stdlib/services.ts";
+import { GENERATED_MODULES } from "../wren/generated/index.ts";
 import type {
   CodeEditorCompletionMember,
   CodeEditorCompletionScope,
@@ -414,7 +414,7 @@ export function buildCompletionScope<T extends AppRegistryEntry>(
   // Generated classes (VFS, Clipboard) carry their descriptors' typed
   // signatures and descriptions. They enrich the same classes parsed out of
   // the source; a source without them offers none.
-  const fromBindings = bindingCompletionSymbols(STDLIB_SERVICES);
+  const fromBindings = bindingCompletionSymbols(GENERATED_MODULES.flatMap((m) => m.descriptors));
   const used = new Set<CodeEditorCompletionSymbol>();
   const symbols = parseWrenSymbols(stdlibSource).map((symbol) => {
     const match =

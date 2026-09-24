@@ -1,0 +1,61 @@
+#!/usr/bin/env bun
+// Public-imports gate (plan docs/superpowers/plans/2026-09-24-ts-tree-reorg.md
+// § 2.1 rule 2, § 4.4): a program under apps/ imports only
+//
+//   - its own app directory,
+//   - a PUBLIC module: sdk/{std,gui,system,net,lib}/** with no `internal/`
+//     path segment,
+//   - the Wren tooling programs use (PUBLIC_WREN below),
+//   - vendor/.
+//
+// Everything else — sdk/platform (the private browser realization), a module
+// under an internal/ directory, the rest of sdk/wren, shell/, another app —
+// is a violation. Paths are judged in the reorganized layout
+// (scripts/tree-imports.mjs virtualizes today's js/… paths through the map),
+// so this gate means the same thing before, during and after the moves.
+//
+// The edges programs have today are listed in
+// scripts/check-public-imports.ledger.json. The ledger is DELETE-ONLY: a new
+// edge fails, and so does a listed edge that no longer exists. Fix an edge by
+// importing the public module (add a re-export to the area's public file if
+// it lacks one), then delete its line. `--write-ledger` re-seeds it and is
+// for the reorg PRs only.
+
+import { collectEdges, runLedgerGate } from "./tree-imports.mjs";
+
+const PUBLIC_AREA = /^sdk\/(std|gui|system|net|lib)\//;
+/** The Wren tooling a program may use: the VM, its language service, the
+ *  outline and the diagnostics (plan § 4.4). */
+const PUBLIC_WREN = /^sdk\/wren\/(index\.ts|outline\.ts|diagnostics\.ts|language\/)/;
+
+/** Why `to` is not importable from `from`, or null. */
+export function publicImportViolation(from, to) {
+  const app = /^apps\/([^/]+)\//.exec(from)?.[1];
+  if (to.startsWith(`apps/${app}/`) || to.startsWith("vendor/")) return null;
+  if (to.startsWith("apps/")) return "another app's module";
+  if (to.split("/").includes("internal")) return "an internal/ module";
+  if (PUBLIC_AREA.test(to)) return null;
+  if (PUBLIC_WREN.test(to)) return null;
+  if (to.startsWith("sdk/platform/")) return "the private platform layer";
+  if (to.startsWith("sdk/wren/")) return "Wren internals";
+  if (to.startsWith("shell/")) return "the desktop shell";
+  return "not a public module";
+}
+
+if (import.meta.main) {
+  const root = process.cwd();
+  const violations = collectEdges(root, (f) => f.startsWith("apps/"))
+    .map((e) => ({ ...e, why: publicImportViolation(e.from, e.to) }))
+    .filter((e) => e.why);
+  const ok = runLedgerGate({
+    root,
+    name: "public-imports gate",
+    ledgerFile: "scripts/check-public-imports.ledger.json",
+    violations,
+    explain:
+      "a program imports a module that is not public. Import the area's public file (sdk/{std,gui,system,net,lib}, no internal/) instead.",
+    ok: (n) =>
+      `✓ public-imports gate: apps import public modules only, apart from ${n} ledgered edges (delete-only).`,
+  });
+  if (!ok) process.exit(1);
+}

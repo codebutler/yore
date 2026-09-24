@@ -1,0 +1,41 @@
+js/dialog.ts
+  s_f2bb3afe5dbd8f::t_af0c207eda85e5 41,644
+js/font.ts
+  s_f2bb3afe5dbd8f::t_af0c207eda85e5 28-29,91-103
+  s_f2bb3afe5dbd8f::t_944ffb42e36599 104
+js/internal/clipboard.ts
+  s_f2bb3afe5dbd8f::t_9a24fb059ad02f 1-36
+docs/wren/SIGNATURES.md
+  s_f2bb3afe5dbd8f::t_af0c207eda85e5 15,56,68
+js/clipboard.ts
+  s_f2bb3afe5dbd8f::t_9a24fb059ad02f 26-28,46,78-86,108
+js/vfs/internal/boot.ts
+  s_f2bb3afe5dbd8f::t_7f766829e8f100 1-77
+js/wren/generated/clipboard/Clipboard.ts
+  s_f2bb3afe5dbd8f::t_af0c207eda85e5 31-38
+js/wren/generated/clipboard/host.ts
+  s_f2bb3afe5dbd8f::t_af0c207eda85e5 17-19
+js/wren/generated/font/host.ts
+  s_f2bb3afe5dbd8f::t_af0c207eda85e5 12,24
+js/main.ts
+  s_f2bb3afe5dbd8f::t_7f766829e8f100 50
+  s_f2bb3afe5dbd8f::t_9a24fb059ad02f 40
+js/wren/generated/font/Font.ts
+  s_f2bb3afe5dbd8f::t_af0c207eda85e5 26-35,63-67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "756a02d8e3acb59893225d297906c98f2aa365b0",
+  "prompts": {},
+  "sessions": {
+    "s_f2bb3afe5dbd8f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "47ef9a7f-e00c-4a16-9f5d-efdb63e2b4a3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -1365,11 +1365,16 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       const current = doc.get();
       const refused = validateControlName(current, name);
       if (refused) return refused;
-      // Below every control on the form itself, at the grid's first column.
+      // Below every control on the form itself, at the grid's first column;
+      // the form grows to hold it.
       const bottom = current.controls
         .filter((c) => !c.parent)
         .reduce((y, c) => Math.max(y, c.y + c.height), 0);
-      const added = addControl(current, type, { rect: { x: 10, y: bottom + 10 }, name });
+      const y = bottom + 10;
+      const height = y + controlType(type).defaultSize.height + 10;
+      const base =
+        current.form.height < height ? { ...current, form: { ...current.form, height } } : current;
+      const added = addControl(base, type, { rect: { x: 10, y }, name });
       record(added.doc, `Add ${name}`);
       selection.set([added.control.id]);
       return null;

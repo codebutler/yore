@@ -193,6 +193,8 @@ export function symbolPalette(opts: {
           s.container,
           opts.scope === "project" && s.unit ? (opts.unitLabel?.(s.unit) ?? s.unit) : null,
         ]
+          // A form's code is its unit: "Form1 · Form1" says it once.
+          .filter((part, i, all) => part !== all[i - 1])
           .filter(Boolean)
           .join(" · "),
       })),

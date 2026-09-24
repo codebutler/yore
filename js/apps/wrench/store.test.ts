@@ -888,6 +888,8 @@ describe("shared handlers in the designer (F11)", () => {
     const added = store.doc.get().controls.find((c) => c.name === "quitNow")!;
     expect(added.type).toBe("button");
     expect(added.y).toBeGreaterThan(40);
+    // The form grew to hold it.
+    expect(store.doc.get().form.height).toBeGreaterThanOrEqual(added.y + added.height);
     expect(store.addNamedControl("button", "quitNow")).toBe(
       "There is already a control named quitNow on Form1.",
     );

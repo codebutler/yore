@@ -1,0 +1,68 @@
+js/apps/scribe/index.ts
+  s_0fdb5ed5d0d080::t_b9d2a74db917df 128-132
+js/apps/wrench/code-view.ts
+  s_0fdb5ed5d0d080::t_1290acb782e732 574-581
+  s_0fdb5ed5d0d080::t_74dbb6b6d317f0 57-63,149-155,181-187,440-441
+js/wren/language/edits.ts
+  s_0fdb5ed5d0d080::t_09e8c155f8d55b 1-16
+js/apps/wrench/view.test.ts
+  s_0fdb5ed5d0d080::t_bf4267be4b0b30 580-581
+js/apps/wrench/references.test.ts
+  s_0fdb5ed5d0d080::t_e3dcced83e7f3f 139
+js/apps/wrench/store.test.ts
+  s_0fdb5ed5d0d080::t_74dbb6b6d317f0 442-444
+js/wren/language/symbols.ts
+  s_0fdb5ed5d0d080::t_bf4267be4b0b30 909-912
+js/wren/language/editor.ts
+  s_0fdb5ed5d0d080::t_a84ee72d64137d 18
+  s_0fdb5ed5d0d080::t_f57427449f89ba 3-8,15,17,20-23,43-52,58-63,128-161,167,179-200,214
+  s_0fdb5ed5d0d080::t_a87da4f0d6b952 19
+sdk/platform/renderer/code-editor-contract.ts
+  s_0fdb5ed5d0d080::t_ac531b862b4e55 186-188,237-246
+js/wren/language/refactor-view.ts
+  s_0fdb5ed5d0d080::t_f57427449f89ba 181-210
+  s_0fdb5ed5d0d080::t_be4383b9e5f7cb 154
+  s_0fdb5ed5d0d080::t_5908f7f77556a1 303-342
+  s_0fdb5ed5d0d080::t_20d990ab2156bc 21,24,32,110-112,124-127,150,162,274-279
+  s_0fdb5ed5d0d080::t_a84ee72d64137d 113-123
+  s_0fdb5ed5d0d080::t_311252da34bd14 1-20,22-23,25-31,33-109,128-149,151-153,155-161,163-180,211-273,280-302
+js/apps/wrench/view.ts
+  s_0fdb5ed5d0d080::t_31330538ed9dc7 72-75,254,269-272,387-388,536-537,1108-1148,1214-1215,1315,1758-1764,1906-1907,1909-1911,1914-1915
+js/linked-history.ts
+  s_0fdb5ed5d0d080::t_4275d8d6bd826b 91-96,134-135,140-141,150
+sdk/gui/widgets/code-editor.ts
+  s_0fdb5ed5d0d080::t_ac531b862b4e55 172-181
+js/apps/wrench/store.ts
+  s_0fdb5ed5d0d080::t_3711ff8fd9e1c1 467-468,532-533,595-598
+  s_0fdb5ed5d0d080::t_74dbb6b6d317f0 593-594
+sdk/platform/code-editor.ts
+  s_0fdb5ed5d0d080::t_ac531b862b4e55 112-113
+js/apps/wrench/refactor.ts
+  s_0fdb5ed5d0d080::t_09e8c155f8d55b 33-34
+js/apps/slide/slide-window.ts
+  s_0fdb5ed5d0d080::t_5908f7f77556a1 35-36,1006-1007,1014-1036,1038,1040-1044
+js/apps/wrench/refactor.test.ts
+  s_0fdb5ed5d0d080::t_c8e08acceaeeee 19
+sdk/platform/code-editor-vendor.ts
+  s_0fdb5ed5d0d080::t_ac531b862b4e55 1296-1299
+js/apps/scribe/view.ts
+  s_0fdb5ed5d0d080::t_a84ee72d64137d 23,448-453,640
+  s_0fdb5ed5d0d080::t_b9d2a74db917df 64-71,376-387,394-406,428-430,432-437,440,444-447,454-466,625-639,642,686
+  s_0fdb5ed5d0d080::t_e048de8ec79731 641
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "ec8fc3b77808df3743e224f25cff5a015d99bc26",
+  "prompts": {},
+  "sessions": {
+    "s_0fdb5ed5d0d080": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "26d8e90a-6f50-409c-9a66-4f094e3c5f2f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

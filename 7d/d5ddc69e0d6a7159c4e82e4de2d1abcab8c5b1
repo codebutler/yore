@@ -1,0 +1,71 @@
+js/apps/help/wren-examples.test.ts
+  s_f2bb3afe5dbd8f::t_721e1d80be9de9 32,310-313
+js/buzz/protocol.ts
+  s_f2bb3afe5dbd8f::t_1a2ede27f40de8 18-19
+js/chirp/media.ts
+  s_f2bb3afe5dbd8f::t_1a2ede27f40de8 13
+js/wren/generated/dialog/Dialog.ts
+  s_f2bb3afe5dbd8f::t_2368d588a025b6 7,86-101
+  s_f2bb3afe5dbd8f::t_5402ce24f88ee2 102
+docs/wren/SIGNATURES.md
+  s_f2bb3afe5dbd8f::t_2368d588a025b6 34-36,42-49
+  s_f2bb3afe5dbd8f::t_2b8a14e40f4313 50
+js/net-fs/hello.ts
+  s_f2bb3afe5dbd8f::t_1a2ede27f40de8 6-7
+js/nostr/blossom.ts
+  s_f2bb3afe5dbd8f::t_1a2ede27f40de8 5-6
+js/nostr/mock.ts
+  s_f2bb3afe5dbd8f::t_1a2ede27f40de8 5
+js/apps/archiver/extract.ts
+  s_f2bb3afe5dbd8f::t_2368d588a025b6 274-275
+js/folder-sync/hash.ts
+  s_f2bb3afe5dbd8f::t_1a2ede27f40de8 3
+js/beacon/protocol.ts
+  s_f2bb3afe5dbd8f::t_1a2ede27f40de8 11-12
+js/buzz/proxy/guest-identity.test.ts
+  s_f2bb3afe5dbd8f::t_1a2ede27f40de8 7-9
+js/buzz/proxy/guest-identity.ts
+  s_f2bb3afe5dbd8f::t_1a2ede27f40de8 5-6
+js/chirp/protocol.ts
+  s_f2bb3afe5dbd8f::t_1a2ede27f40de8 15-16
+js/nostr/ensure.ts
+  s_f2bb3afe5dbd8f::t_1a2ede27f40de8 3-4
+js/chirp/dm.ts
+  s_f2bb3afe5dbd8f::t_1a2ede27f40de8 6-7
+js/folder-sync/sign.ts
+  s_f2bb3afe5dbd8f::t_1a2ede27f40de8 3-4
+js/identity.ts
+  s_f2bb3afe5dbd8f::t_1a2ede27f40de8 30
+js/nostr/local-upload.ts
+  s_f2bb3afe5dbd8f::t_1a2ede27f40de8 8
+js/hex.ts
+  s_f2bb3afe5dbd8f::t_1a2ede27f40de8 1-14
+js/identity.test.ts
+  s_f2bb3afe5dbd8f::t_1a2ede27f40de8 2-3
+js/mail/protocol.ts
+  s_f2bb3afe5dbd8f::t_1a2ede27f40de8 2-3
+js/dialog.ts
+  s_f2bb3afe5dbd8f::t_2368d588a025b6 770-771,782-830,832,834,836-859,946-947,953,957-958
+js/wren/generated/dialog/index.ts
+  s_f2bb3afe5dbd8f::t_2368d588a025b6 6-7,9,13
+js/wren/generated/dialog/ProgressDialog.ts
+  s_f2bb3afe5dbd8f::t_2368d588a025b6 1-25
+js/wren/generated/dialog/host.ts
+  s_f2bb3afe5dbd8f::t_2368d588a025b6 5,10-24,48-54
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "7dd5ddc69e0d6a7159c4e82e4de2d1abcab8c5b1",
+  "prompts": {},
+  "sessions": {
+    "s_f2bb3afe5dbd8f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "47ef9a7f-e00c-4a16-9f5d-efdb63e2b4a3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

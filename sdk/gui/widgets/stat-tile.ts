@@ -1,6 +1,6 @@
 // Retained StatTile widget (#950).
 
-import type { ReadSignal } from "../reactive.ts";
+import type { ReadSignal } from "../../std/signal.ts";
 import { Box } from "./box.ts";
 import { Label } from "./label.ts";
 import { foregroundColor } from "./widget.ts";

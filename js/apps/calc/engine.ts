@@ -1,8 +1,8 @@
 // engine.ts — calc's arithmetic state machine + keypad layout + dispatch, with
-// no view code. Kept dependency-light (only sdk/gui/reactive.ts's signal) so
+// no view code. Kept dependency-light (only sdk/std/signal.ts's signal) so
 // it stays importable headless for bun tests and for scripting.ts.
 
-import { signal } from "../../../sdk/gui/reactive.ts";
+import { signal } from "../../../sdk/std/signal.ts";
 
 export type Op = "+" | "-" | "*" | "/";
 const MAX = 12;

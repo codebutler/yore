@@ -19,7 +19,7 @@ import {
   foregroundColor as fg,
   type TreeNode,
 } from "../../../sdk/gui/toolkit.ts";
-import { signal, type Signal } from "../../../sdk/gui/reactive.ts";
+import { signal, type Signal } from "../../../sdk/std/signal.ts";
 import { mountView } from "../../../sdk/gui/view.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import type { TreeNodeData } from "./store.ts";

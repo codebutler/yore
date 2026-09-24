@@ -14,7 +14,7 @@ import {
   type DockLayoutValue,
   type DockTree,
 } from "../dock-layout-model.ts";
-import { computed, signal } from "../reactive.ts";
+import { computed, signal } from "../../std/signal.ts";
 import { Box } from "./box.ts";
 import {
   DOCK_DEFAULT_MODE,

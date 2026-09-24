@@ -1,7 +1,7 @@
 // Retained ToolButton widget (#950).
 
 import type { MenuHandle, MenuItem } from "../menu.ts";
-import type { ReadSignal } from "../reactive.ts";
+import type { ReadSignal } from "../../std/signal.ts";
 import type { Bounds } from "../floating-layer.ts";
 import { Button } from "./button.ts";
 import { MENU_CARET_TRAILING } from "../../platform/renderer/widget-defaults.ts";

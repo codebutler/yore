@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer, type WidgetNode } from "../widget-kernel.ts";
-import { signal } from "../reactive.ts";
+import { signal } from "../../std/signal.ts";
 import type { RenderSnapshot, WidgetId } from "../../platform/renderer/types.ts";
 import {
   FRAME_DEFAULTS,

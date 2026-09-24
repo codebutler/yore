@@ -14,7 +14,7 @@
 // Pure toolkit UI (no DOM): the app list is a reactive signal and launching
 // is a callback, both supplied by index.ts (which owns the manager + VFS).
 
-import { signal, type ReadSignal } from "../../../sdk/gui/reactive.ts";
+import { signal, type ReadSignal } from "../../../sdk/std/signal.ts";
 import { mountView } from "../../../sdk/gui/view.ts";
 import {
   Box,

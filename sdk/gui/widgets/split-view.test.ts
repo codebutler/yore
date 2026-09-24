@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { RecordingRenderer } from "../widget-kernel.ts";
 import type { Rect, WidgetEvent, WidgetId } from "../../platform/renderer/types.ts";
 import { setPersistentValueStore } from "../../platform/renderer/persistent-storage.ts";
-import { signal } from "../reactive.ts";
+import { signal } from "../../std/signal.ts";
 import { Box } from "./box.ts";
 import { SplitView } from "./split-view.ts";
 

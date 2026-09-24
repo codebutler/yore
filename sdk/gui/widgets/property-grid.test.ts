@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { WidgetEvent } from "../../platform/renderer/types.ts";
 import { setPersistentValueStore } from "../../platform/renderer/persistent-storage.ts";
-import { signal } from "../reactive.ts";
+import { signal } from "../../std/signal.ts";
 import { RecordingRenderer, type WidgetNode } from "../widget-kernel.ts";
 import { recordingEnvironment } from "../test-environment.ts";
 import { Box } from "./box.ts";

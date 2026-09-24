@@ -24,7 +24,7 @@ try {
     async ({ reference }) => {
       const { mountToolkitWindow, onWindowClose } = await import("/js/gui-app.ts");
       const { showWindowGroup } = await import("/js/window-actions.ts");
-      const { signal, computed } = await import("/sdk/gui/reactive.ts");
+      const { signal, computed } = await import("/sdk/std/signal.ts");
       const { buildArchiverView } = await import("/js/apps/archiver/view.ts");
 
       const archiveOpen = signal(true);

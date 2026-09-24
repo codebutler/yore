@@ -9,7 +9,7 @@ import {
   px,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
-import { computed, type ReadSignal, type Signal } from "../../../sdk/gui/reactive.ts";
+import { computed, type ReadSignal, type Signal } from "../../../sdk/std/signal.ts";
 import { monSelectableRow } from "./chrome.ts";
 import { formatBytes, formatTs, shortPeer, type NetLogEvent } from "./store.ts";
 

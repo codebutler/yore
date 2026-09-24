@@ -14,7 +14,7 @@ import { desktopEnvironment } from "../../ui-environment.ts";
 // Pure logic (paper palette, path/placement math, VFS migration) lives in
 // store.ts. The body widgets (banner + textarea) live in view.ts.
 
-import { signal } from "../../../sdk/gui/reactive.ts";
+import { signal } from "../../../sdk/std/signal.ts";
 import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import {

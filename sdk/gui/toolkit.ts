@@ -4,14 +4,14 @@
 // fluent methods (`.bg(accentColor(.12))`, `.padX(12)`, `.rounded()`), GPUI-style.
 // Pseudo-states (hover / press / focus / selected) are style refinements
 // composed in TypeScript and resolved by the renderer.
-// Reactivity is the TC39-shaped signal seam (reactive.ts), re-exported so apps
+// Reactivity is the TC39-shaped signal seam (sdk/std/signal.ts), re-exported so apps
 // import only the toolkit. Model: Solid-style fine-grained + persistent tree.
 //
 // Widgets own a semantic tree, never a native element. The renderer owns DOM
 // mechanics, and the semantic Window owns typed title, key, and frame commands.
 
-export { signal, computed, effect, untrack } from "./reactive.ts";
-export type { Signal, ReadSignal } from "./reactive.ts";
+export { signal, computed, effect, untrack } from "../std/signal.ts";
+export type { Signal, ReadSignal } from "../std/signal.ts";
 export { prefersDark } from "./color-scheme.ts";
 export { prefersReducedMotion } from "./motion-preference.ts";
 export { RichTextEditor, type RichTextContextMenuRequest } from "./widgets/rich-text-editor.ts";

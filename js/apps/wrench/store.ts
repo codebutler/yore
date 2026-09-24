@@ -40,7 +40,7 @@ import {
   type ShortcutPlatform,
   type StandardCommand,
 } from "../../../sdk/gui/shortcuts.ts";
-import { computed, signal, type ReadSignal, type Signal } from "../../../sdk/gui/reactive.ts";
+import { computed, signal, type ReadSignal, type Signal } from "../../../sdk/std/signal.ts";
 import type {
   DesignChange,
   DesignItem,

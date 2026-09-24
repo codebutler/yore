@@ -25,7 +25,7 @@ import {
   windowColor,
   prefersReducedMotion,
 } from "../../sdk/gui/toolkit.ts";
-import type { Dispose } from "../../sdk/gui/reactive.ts";
+import type { Dispose } from "../../sdk/std/signal.ts";
 import { viewport } from "../../sdk/platform/dom.ts";
 
 function openContextMenu(x: number, y: number, items: MenuItem[]) {

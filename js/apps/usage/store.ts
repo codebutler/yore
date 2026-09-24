@@ -2,7 +2,7 @@
 // is dynamic-imported inside scan() (it pulls in app-registry and friends),
 // so this module stays importable headless alongside usage-model.ts.
 
-import { signal } from "../../../sdk/gui/reactive.ts";
+import { signal } from "../../../sdk/std/signal.ts";
 import type { UsageNode } from "./usage-model.ts";
 
 export interface ScanRoot {

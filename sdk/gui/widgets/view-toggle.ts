@@ -1,6 +1,6 @@
 // Retained ViewToggle widget (#950).
 
-import type { ReadSignal, Signal } from "../reactive.ts";
+import type { ReadSignal, Signal } from "../../std/signal.ts";
 import { Box } from "./box.ts";
 import { Button } from "./button.ts";
 import { Icon } from "./icon.ts";

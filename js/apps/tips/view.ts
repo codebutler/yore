@@ -11,7 +11,7 @@
 // app's own URL scheme, see js/url-schemes.js) so a boot-time launch lands in
 // openUrl() — same as Stickies. system-defaults.js seeds it on first run.
 
-import { signal, computed } from "../../../sdk/gui/reactive.ts";
+import { signal, computed } from "../../../sdk/std/signal.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import {
   Box,

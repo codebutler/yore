@@ -7,7 +7,7 @@
 // the window mount goes through gui-app's mountToolkitInstanceWindow seam.
 
 import { each } from "../../../sdk/gui/each.ts";
-import { computed, signal } from "../../../sdk/gui/reactive.ts";
+import { computed, signal } from "../../../sdk/std/signal.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import {
   Box,

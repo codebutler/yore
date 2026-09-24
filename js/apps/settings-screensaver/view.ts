@@ -5,7 +5,7 @@
 // Config reads/writes flow through the orchestrator (`getConfig`/`setConfig`/
 // `previewSaver`), which owns persistence — this window is a view onto it.
 
-import { signal, computed } from "../../../sdk/gui/reactive.ts";
+import { signal, computed } from "../../../sdk/std/signal.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import {
   Box,

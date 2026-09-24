@@ -9,7 +9,7 @@
 // them per session too, and storing them would make every F9 a document
 // edit (dirty flag, undo, a save) of a file that did not change.
 
-import { signal, type ReadSignal } from "../../../sdk/gui/reactive.ts";
+import { signal, type ReadSignal } from "../../../sdk/std/signal.ts";
 import type { TreeNode } from "../../../sdk/gui/toolkit.ts";
 import type { WrenDebugVariable, WrenValueRef } from "../../wren/index.ts";
 import type { RunFrame, RunPause } from "../../wrench-runtime/runtime.ts";

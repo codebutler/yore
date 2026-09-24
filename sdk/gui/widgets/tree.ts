@@ -8,7 +8,7 @@ import {
   listPageSize,
   listViewportHeight,
 } from "../list-navigation.ts";
-import { type ReadSignal, effect, root, signal, untrack } from "../reactive.ts";
+import { type ReadSignal, effect, root, signal, untrack } from "../../std/signal.ts";
 import { Box } from "./box.ts";
 import { Icon } from "./icon.ts";
 import { Input } from "./input.ts";

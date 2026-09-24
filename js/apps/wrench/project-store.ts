@@ -21,7 +21,7 @@ import {
   untrack,
   type ReadSignal,
   type Signal,
-} from "../../../sdk/gui/reactive.ts";
+} from "../../../sdk/std/signal.ts";
 import { ensureMember, type Caret, type ProcedureKind } from "../../wrench-runtime/code-model.ts";
 import {
   PROJECT_VERSION,

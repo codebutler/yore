@@ -20,7 +20,7 @@ import {
   type HistoryTimeline,
   type HistoryTimelineStep,
 } from "../history-timeline.ts";
-import { computed, effect, type ReadSignal } from "../reactive.ts";
+import { computed, effect, type ReadSignal } from "../../std/signal.ts";
 import { Box } from "./box.ts";
 import { Button } from "./button.ts";
 import { Icon } from "./icon.ts";

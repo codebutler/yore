@@ -39,7 +39,7 @@ import {
 } from "../../document-window.ts";
 import { alertDialog, confirmDialog, customDialog, promptDialog } from "../../dialog.ts";
 import { storage } from "../../app-state.ts";
-import { computed, effect, signal, type Signal } from "../../../sdk/gui/reactive.ts";
+import { computed, effect, signal, type Signal } from "../../../sdk/std/signal.ts";
 import { Label } from "../../../sdk/gui/toolkit.ts";
 import { APPS } from "../../app-registry.ts";
 import { createWrenChecker } from "../../wren/compile-check.ts";

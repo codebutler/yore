@@ -1,7 +1,7 @@
 import type { Dispose, MountedWidgetTree, WidgetId, WidgetMountOptions } from "../widget-kernel.ts";
 import type { UiEnvironment } from "../../platform/ui-environment.ts";
 import type { WidgetRenderer } from "../../platform/renderer/types.ts";
-import { computed, signal, type ReadSignal } from "../reactive.ts";
+import { computed, signal, type ReadSignal } from "../../std/signal.ts";
 import { buildApplicationWindow } from "../internal/window-frame/application-window.ts";
 import type { WindowFrameNode } from "../internal/window-frame/frame-node.ts";
 import { WindowFramePolicyController } from "../internal/window-frame/policy-controller.ts";

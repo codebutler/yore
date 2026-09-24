@@ -4,7 +4,7 @@
 // the checkboxes stay disabled with a short explanation. Snap-to-grid
 // and accent are always available.
 
-import { signal, computed, type Signal } from "../../../sdk/gui/reactive.ts";
+import { signal, computed, type Signal } from "../../../sdk/std/signal.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import {
   Box,

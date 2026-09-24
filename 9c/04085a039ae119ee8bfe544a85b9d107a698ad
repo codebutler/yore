@@ -1,0 +1,42 @@
+js/wren/language/refactor-view.ts
+  s_6c854f44593331::t_4ac5220e7d8b4f 243-247,250-252,256-258,268-269,272,275-277,346-365,370,373-379
+  s_6c854f44593331::t_a5f9fcf77fbaad 380
+js/linked-history.ts
+  s_6c854f44593331::t_d869580c58bf52 21-22,118-125,172
+js/wren/language/symbols.ts
+  s_6c854f44593331::t_e926f576a08d2c 432-434,448,1090
+  s_6c854f44593331::t_25221fa5f7a9d0 100-102
+js/wren/language/declaration-view.ts
+  s_6c854f44593331::t_7762482e7c091a 21,36-40,48-50,75-76,116-117
+js/apps/wrench/language-provider.test.ts
+  s_6c854f44593331::t_48b7c7af448054 394-399,434-435,470
+  s_6c854f44593331::t_62e6e0de47aab8 382-393,400-433,436-469,471-489
+js/wren/language/signature-highlight.test.ts
+  s_6c854f44593331::t_29bf1c14e6ee8a 294-317
+js/apps/scribe/view.ts
+  s_6c854f44593331::t_05a65b181bcdb6 387,389-390
+js/wren/language/service.ts
+  s_6c854f44593331::t_25221fa5f7a9d0 1462-1479,1508-1511,1514-1518,1528-1533,1560-1565
+js/apps/wrench/view.ts
+  s_6c854f44593331::t_7762482e7c091a 388-400,1214-1215
+  s_6c854f44593331::t_05a65b181bcdb6 1156,1166-1170
+  s_6c854f44593331::t_d869580c58bf52 74,1125-1133,1171
+js/linked-history.test.ts
+  s_6c854f44593331::t_44bcdd80ec9a9b 56-59,78-79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "9c04085a039ae119ee8bfe544a85b9d107a698ad",
+  "prompts": {},
+  "sessions": {
+    "s_6c854f44593331": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1e2b0fad-6806-4371-a28b-f98467e369e7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

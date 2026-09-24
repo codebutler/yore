@@ -172,7 +172,7 @@ export async function setProfile(text: string): Promise<void> {
   await setIdentity(rec);
 }
 
-/** @wren-hidden apps' own settings; scripts keep theirs with Storage */
+/** @wren-hidden it also holds the per-app script permission grants; scripts keep their values with Prefs */
 export async function setPref(key: string, value: PrefValue) {
   const cur = cached ?? (await loadOrCreate());
   cur.prefs[key] = value;

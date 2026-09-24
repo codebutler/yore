@@ -14,6 +14,11 @@ show.
   starts a fresh background.
 - The paint toolbar (pencil, brush, eraser, line, rectangle, ellipse, fill,
   color, size) draws directly onto the card.
+- Double-click a button to edit it. With **Link to: Run script…** its Wren
+  script editor has the same code help as Scribe and Wrench: hover a name,
+  `F12` to its definition, `Shift+F12` for its references, `F2` to rename,
+  signature help when you type `(` or `,` (`Escape` closes the help, not the
+  dialog), and the caret's name highlighted wherever else it is used.
 
 ## Stack size
 

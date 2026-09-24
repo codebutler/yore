@@ -1,11 +1,13 @@
 // A Wren code editor's code intelligence — UI wiring only, for any app's
 // CodeEditor (Wrench's Code and declaration tabs, Scribe, Slide's button scripts).
 // Hover docs, Go to Definition (F12 and the right-click menu), completion,
-// Find All References (Shift+F12) and Rename Symbol (F2) all ask the one
-// language service (./service.ts) about the same unit, so they cannot
-// disagree. The app says where a definition goes, how Help opens, where a
-// references list is shown and how a rename's plan is applied; everything
-// else is here (the prompt and the list are ./refactor-view.ts).
+// signature help (a typed `(` or `,`), document highlight (the caret's
+// symbol, everywhere in the file), Find All References (Shift+F12) and
+// Rename Symbol (F2) all ask the one language service (./service.ts) about
+// the same unit, so they cannot disagree. The app says where a definition
+// goes, how Help opens, where a references list is shown and how a rename's
+// plan is applied; everything else is here (the prompt and the list are
+// ./refactor-view.ts).
 //
 // `localStorage["yore.wren.langDebug"]="1"` traces what the editor asked and
 // what the service answered (`[wren-lang]`).
@@ -15,6 +17,7 @@ import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import { formatShortcut } from "../../../sdk/gui/shortcuts.ts";
 import { langDebug, type WrenLanguageService } from "./service.ts";
 import { notePopover, renamePrompt } from "./refactor-view.ts";
+import { pushHandler } from "../../keyboard.ts";
 import type { Definition, HelpRef, Position, ReferencesResult, RenamePlan } from "./types.ts";
 
 /** Find All References' key in every Wren editor. */
@@ -63,11 +66,92 @@ export interface CodeLanguage {
   renameSymbol(at?: { x: number; y: number }): void;
 }
 
+/** How long the caret rests before its symbol's occurrences are marked. */
+const HIGHLIGHT_DELAY_MS = 60;
+
 export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): CodeLanguage {
   const { service, unit } = opts;
   let caret: Position = { line: 1, col: 1 };
   editor.onSelectionChange((selection) => {
     caret = selection;
+    scheduleSignature(false);
+    scheduleHighlights();
+  });
+
+  // ── Signature help: a typed `(` or `,` opens it; while it is open every
+  // edit and caret move asks again, and the service's null (the caret left
+  // the call, a `)` closed it) hides it. Escape hides it too — pushed on the
+  // keyboard broker, which runs before the enclosing window or dialog, so
+  // Escape closes the help and nothing else. Asked on a microtask: the
+  // editor reports the edit before the caret move, and the app's own change
+  // handler (which hands the service the new text) may run after this one.
+  let signatureShown = false;
+  let signatureQueued = false;
+  let typed = false;
+  let offEscape: (() => void) | null = null;
+  function hideSignature(): void {
+    if (!signatureShown) return;
+    signatureShown = false;
+    offEscape?.();
+    offEscape = null;
+    editor.signatureHelp(null);
+  }
+  function scheduleSignature(edit: boolean): void {
+    if (edit) typed = true;
+    if (signatureQueued) return;
+    signatureQueued = true;
+    queueMicrotask(() => {
+      signatureQueued = false;
+      const trigger = typed && /[(,]/.test(charBeforeCaret());
+      typed = false;
+      if (!signatureShown && !trigger) return;
+      const help = service.signatureHelp(unit, caret);
+      if (!help) {
+        hideSignature();
+        return;
+      }
+      editor.signatureHelp(help);
+      if (!signatureShown) {
+        signatureShown = true;
+        // Escape always hides the help, but only takes the key while typing
+        // is where it went: after a click into the designer the key is the
+        // designer's again.
+        offEscape = pushHandler("wren-signature-help", (e) => {
+          if (e.key !== "Escape") return false;
+          hideSignature();
+          return e.inText;
+        });
+      }
+    });
+  }
+  function charBeforeCaret(): string {
+    const line = editor.getValue().split("\n")[caret.line - 1] ?? "";
+    return line
+      .slice(0, caret.col - 1)
+      .trimEnd()
+      .slice(-1);
+  }
+  editor.onUserEdit(() => scheduleSignature(true));
+
+  // ── Document highlight: once the caret rests, every occurrence of its
+  // symbol in this file is marked, the declaration differently.
+  let highlightTimer: ReturnType<typeof setTimeout> | null = null;
+  let highlighted = false;
+  function scheduleHighlights(): void {
+    if (highlightTimer) clearTimeout(highlightTimer);
+    highlightTimer = setTimeout(() => {
+      highlightTimer = null;
+      const marks = service.documentHighlights(unit, caret);
+      // A lone occurrence says nothing.
+      const shown = marks.length > 1 ? marks : [];
+      if (!shown.length && !highlighted) return;
+      highlighted = shown.length > 0;
+      editor.highlights(shown.map(({ line, col, endCol, kind }) => ({ line, col, endCol, kind })));
+    }, HIGHLIGHT_DELAY_MS);
+  }
+  editor.own(() => {
+    if (highlightTimer) clearTimeout(highlightTimer);
+    offEscape?.();
   });
 
   // Completion: the service's scope for this unit (it re-reads the project,

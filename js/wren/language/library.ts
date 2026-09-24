@@ -22,10 +22,11 @@ import {
 import { STDLIB_FILES } from "../stdlib-files.ts";
 import { STDLIB_SERVICES } from "../stdlib/services.ts";
 import { bindingSignatures } from "../bindings/signatures.ts";
-import type { AnyDesc, MethodDesc } from "../bindings/define.ts";
+import { ctorList, type AnyDesc, type MethodDesc } from "../bindings/define.ts";
+import { eventMethodName } from "../bindings/emit-wren.ts";
 import type { WrenType } from "../bindings/types.ts";
 import { listDictionaries } from "../../scripting/dictionary.ts";
-import type { LangClass, LangMember, LangMemberKind, TypeRef } from "./types.ts";
+import type { LangClass, LangMember, LangMemberKind, LangParam, TypeRef } from "./types.ts";
 
 export interface WrenLibrary {
   /** Every library class by name. */
@@ -73,6 +74,19 @@ export function memberName(display: string): string {
   const setter = /^([A-Za-z_]\w*)=\(/.exec(d);
   if (setter) return `${setter[1]}=`;
   return d.replace(/[([].*$/, "");
+}
+
+/** The parameter names a display spells: `insert(index, item)` → index,
+ *  item; a getter has none. */
+export function displayParams(display: string): string[] {
+  const open = display.indexOf("(");
+  const close = display.lastIndexOf(")");
+  if (open < 0 || close < open) return [];
+  return display
+    .slice(open + 1, close)
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean);
 }
 
 function wrenMemberKind(m: WrenMember): LangMemberKind {
@@ -165,7 +179,12 @@ function fromWrenClass(
 ): LangClass {
   const members = cls.members.map((m): LangMember => {
     const name = memberName(m.display);
-    const description = docSummary(doc?.members.get(m.signature)?.body);
+    const authored = doc?.members.get(m.signature);
+    const description = docSummary(authored?.body);
+    // A primitive's display is `insert(_,_)`; its page's heading names them.
+    const shown = displayParams(m.display);
+    const headed = authored ? displayParams(authored.heading.replace(/\*/g, "")) : [];
+    const params = shown.every((p) => p === "_") && headed.length === shown.length ? headed : shown;
     // The core's primitive `static new(_)` (Fiber, Fn, Random) constructs
     // like a `construct new`.
     const constructs = m.kind === "constructor" || (m.isStatic && name === "new");
@@ -175,6 +194,7 @@ function fromWrenClass(
       isStatic: m.isStatic,
       display: m.display,
       ...(description ? { description } : {}),
+      params: params.map((n) => ({ name: n })),
       ...(constructs
         ? { returns: { className: cls.name } }
         : CORE_RETURNS[cls.name]?.[name] && origin === "core"
@@ -212,8 +232,10 @@ function bindingReturn(type: WrenType | undefined): TypeRef | undefined {
       return { className: "Num" };
     case "bool":
       return { className: "Bool" };
-    case "list":
-      return { className: "List" };
+    case "list": {
+      const element = bindingReturn(type.of);
+      return { className: "List", ...(element ? { element } : {}) };
+    }
     case "record":
       return { className: "Map" };
     case "handle":
@@ -236,6 +258,45 @@ function methodDesc(desc: ClassyDesc, name: string, isStatic: boolean): MethodDe
 function bindingPropType(desc: ClassyDesc, name: string): WrenType | undefined {
   if (desc.kind === "value" && desc.fields[name]) return desc.fields[name];
   return desc.props[name]?.type;
+}
+
+/** A binding type's own class, looking through `optional`/`default`. */
+function paramOf(name: string, type: WrenType | undefined): LangParam {
+  if (!type) return { name };
+  const cls = bindingReturn(type);
+  const block =
+    type.type === "fn" && type.params ? Object.values(type.params).map(bindingReturn) : null;
+  return {
+    name,
+    ...(cls ? { type: cls } : {}),
+    ...(block ? { blockParams: block.map((b) => b ?? null) } : {}),
+  };
+}
+
+/** The typed parameters of one signature of a descriptor member. */
+function bindingParams(
+  desc: ClassyDesc,
+  s: { kind: string; display: string; isStatic: boolean },
+): LangParam[] {
+  const name = memberName(s.display);
+  const names = displayParams(s.display);
+  let params: Readonly<Record<string, WrenType>> | undefined;
+  if (s.kind === "constructor" && desc.kind !== "service") {
+    const entry = desc.constructors[name];
+    params = entry
+      ? ctorList(entry).find((c) => names.every((n) => n in c.params))?.params
+      : undefined;
+  } else if (s.kind === "method") {
+    params = methodDesc(desc, name, s.isStatic)?.params;
+    if (!params && desc.kind === "class") {
+      // `on<Event>(fn)`: the block gets the event's arguments.
+      const event = Object.entries(desc.events).find(([e]) => eventMethodName(e) === name);
+      if (event) return [paramOf("fn", { type: "fn", params: event[1].args })];
+    }
+  } else if (s.kind === "setter") {
+    params = { value: bindingPropType(desc, name.replace(/=$/, ""))! };
+  }
+  return names.map((n) => paramOf(n, params?.[n]));
 }
 
 /** A descriptor-generated class (VFS, Timer — and an app's object model,
@@ -265,6 +326,7 @@ export function bindingLangClass(
       typed: s.typed,
       ...(description ? { description } : {}),
       ...(returns ? { returns } : {}),
+      params: bindingParams(desc, s),
       definition: { kind: "declaration", className: desc.name, member: name, isStatic: s.isStatic },
     };
   });

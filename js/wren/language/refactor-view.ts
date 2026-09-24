@@ -240,11 +240,22 @@ export interface ReferencesViewOptions {
   /** Show a reference: `focus` false keeps the keyboard in the list (a
    *  click, an arrow); true hands it to the editor (Enter, double-click). */
   reveal(reference: SymbolReference, focus: boolean): void;
+  /** Ask again for a symbol's references (the service's `referencesOf`):
+   *  after the program changes (an edit, an undo) the list is re-asked, so
+   *  its rows never point at lines that moved. Absent: the list stays as
+   *  it was shown. */
+  query?(symbol: SymbolInfo): ReferencesResult;
 }
+
+/** How long the program must be still before a shown list is re-asked. */
+const REFRESH_DELAY_MS = 150;
 
 export interface ReferencesView {
   readonly root: Box;
   show(result: ReferencesResult | null): void;
+  /** The program changed: re-ask the shown list (debounced). A symbol no
+   *  longer in the program empties it with a note. */
+  programChanged(): void;
   /** Go to the row last selected (Enter where the key stack is not the
    *  tree's); false when none is. */
   activateSelected(): boolean;
@@ -254,10 +265,15 @@ const MAX_LINE = 90;
 
 export function createReferencesView(opts: ReferencesViewOptions): ReferencesView {
   const current = signal<ReferencesResult | null>(null);
+  /** The name of a symbol the program no longer has (after an undo). */
+  const gone = signal<string | null>(null);
   const byId = new Map<string, SymbolReference>();
   let selected: SymbolReference | null = null;
+  let refreshTimer: ReturnType<typeof setTimeout> | null = null;
   const heading = computed(() => {
     const r = current.get();
+    const lost = gone.get();
+    if (lost) return `${lost} is no longer in the program — Find All References (Shift+F12) again.`;
     if (!r) return "Find All References (Shift+F12) on a name lists every place it is used.";
     const n = r.references.length;
     const files = new Set(r.references.map((x) => x.unit)).size;
@@ -326,11 +342,40 @@ export function createReferencesView(opts: ReferencesViewOptions): ReferencesVie
       new Label("").bindText(heading).size(12).color(fg(0.7)).padX(6).padY(4).flexNone(),
       tree,
     ]);
+  /** The places a result lists, for telling a real change from none. */
+  const places = (r: ReferencesResult) =>
+    r.references.map((x) => `${x.unit}:${x.start}:${x.end}:${x.lineText}`).join("\n");
+  function refresh(): void {
+    const r = current.get();
+    if (!r || !opts.query) return;
+    const next = opts.query(r.symbol);
+    if (next.references.length === 0) {
+      selected = null;
+      gone.set(r.symbol.name);
+      current.set(null);
+      return;
+    }
+    if (places(next) === places(r)) return;
+    selected = null;
+    current.set(next);
+  }
+  root.own(() => {
+    if (refreshTimer) clearTimeout(refreshTimer);
+  });
   return {
     root,
     show(result) {
       selected = null;
+      gone.set(null);
       current.set(result);
+    },
+    programChanged() {
+      if (!current.get() || !opts.query) return;
+      if (refreshTimer) clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(() => {
+        refreshTimer = null;
+        refresh();
+      }, REFRESH_DELAY_MS);
     },
     activateSelected() {
       if (!selected) return false;

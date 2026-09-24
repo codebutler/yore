@@ -116,12 +116,60 @@ lookup, and never hand-builds a completion list.
 - **Debug:** `localStorage["yore.wren.langDebug"]="1"` traces every resolve,
   hover, definition and scope as `[wren-lang]`; Wrench's tab wiring traces
   under `yore.wrench.navDebug` (`[wrench-nav]`).
-- **Known gaps:** values are typed only from declarations (`var x =
-  Foo.new()`, `_x = …`), a member's declared/known return, or a getter's
-  single returned expression — a method's result, a subscript
-  (`list[0].`), or a parameter the runtime does not describe is untyped, and
-  chains through it stop. Completion offers the members of a typed chain,
-  never of an untyped one.
+- **Types (slice 3):** a `TypeRef` may carry an `element` (`List<Control>`,
+  `Map<Contact>`, `Range<Num>`): a descriptor's `t.list(of)` return, a list
+  or map literal's first item, and an empty list's first `name.add(x)`
+  (`__all = []` … `__all.add(Contact.new(…))`, found in the class or the
+  local's scope). A subscript is a `[]` chain step (`chainParts`,
+  `completionChain`; hover expressions and completion chains keep
+  `list[0]`), and a completion type names its `element` key. A `for`
+  variable is its sequence's element (`LocalName.iterates`); a block
+  parameter is what the callee passes it (`LocalName.block` → the member's
+  `LangParam.blockParams`, from a descriptor's `t.fn({…})` or an event's
+  args; core Sequence methods use `ELEMENT_BLOCKS`); a user METHOD is typed
+  only when it plainly constructs its result (`constructedReturn`: `return
+  Foo.new(…)`, a lone `Foo.new(…)` body, or a local made that way). `Timer.every`'s
+  block gets no argument (`t.fn({})`), so `{|t| … }` is untyped by design.
+- **Known gaps:** a method's other results, a record's fields by string
+  (`VFS.list(p)[0]["name"]`), a parameter the runtime does not describe,
+  and generics beyond one element level are untyped; chains through them
+  stop. Completion offers the members of a typed chain, never of an
+  untyped one.
+
+## Signature help and document highlight (slice 2)
+
+- **Signature help** is `service.signatureHelp(unit, at)`: from the caret,
+  back over balanced brackets to the unmatched `(` (a `{` first means a
+  block body — none; a `[` resets the comma count), the callee chain before
+  it resolved like any chain, and EVERY arity of that member
+  (`overloadsOf`, nearest class first — `membersOf` keeps one per name).
+  Labels come from `typed` (descriptors), the outline's parameter names
+  (user), or a core page's heading (`insert(_,_)` → `insert(index,
+  item)`); `LangMember.params` carries them. The active signature is the
+  smallest arity ≥ the arguments written (an empty call: the smallest);
+  the active parameter is the comma count. A trailing block counts as an
+  argument.
+- **Document highlight** is `service.documentHighlights(unit, at)` →
+  `SymbolIndex.highlights`: the occurrence under the caret, then that one
+  unit's occurrences with the same key (plus `send:` namesakes when the
+  member is unique, plus handler prefixes), kinds `declaration`, `write`
+  (followed by `=`) or `read`. Only that unit's index is brought up to
+  date, so a caret move costs microseconds and an edit one unit's re-index.
+- **UI** (`wireCodeLanguage`): a typed `(` or `,` asks; while shown, every
+  edit and caret move asks again and a null hides it. Escape pushes on the
+  keyboard broker while the help is up, so it closes the help and not the
+  window or dialog around the editor (Slide's). Highlights run 60 ms after
+  the caret rests, and a lone occurrence marks nothing. The editor carries
+  both as closed values: `CodeEditor.signatureHelp(value | null)` (a
+  CodeMirror tooltip, so `tooltipSpace` keeps it inside the editor like
+  completion) and `CodeEditor.highlights(list)` (mark decorations that
+  follow edits until replaced).
+- **Declaration units** (`decl:Timer`) answer `symbolAt`/`references`/
+  `prepareRename`/`rename` for the member on the caret's LINE
+  (`declaredSymbolAt`), so Shift+F12 and F2 work in Wrench's declaration
+  tabs; library members refuse the rename with why.
+- **Debug:** `yore.wren.langDebug` adds `signatureHelp` and
+  `documentHighlights` lines (with their ms).
 
 ## The symbol index — references, rename, and what comes next
 
@@ -190,6 +238,12 @@ applied by the service.
 - **Debug:** `yore.wren.langDebug` (`references`/`rename` lines),
   `yore.wrench.renameDebug` (`[wrench-rename]`), `yore.history.linkDebug`
   (`[linked-history]`).
+- **Keeping up:** `createReferencesView({ query })` re-asks a shown list
+  (`referencesOf`) 150 ms after `programChanged()` — Wrench calls it on every
+  project change, Scribe on every edit — so rows follow edits and undos; a
+  symbol that is gone empties the list with a note. A linked undo that must
+  leave a member alone (edited since) reports it through
+  `createLinkedSteps({ onSkipped })`; Wrench shows a notification.
 - **Gaps (slice 1):** a rename's undo in a YoreLink session is this peer's
   per-file undo, linked the same way, but a closed file's share is
   restored by value (a new edit the others receive); sends through an untyped

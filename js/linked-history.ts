@@ -18,7 +18,8 @@
 // it still holds exactly what the step left, so nothing typed since is lost.
 // A history member moves only while its step is the one it would undo (or
 // redo) next; if the user has edited that file since, it is left as it is and
-// the step reports what it could not move (`lastSkipped`).
+// the step reports what it could not move (`lastSkipped`, and `onSkipped` —
+// the app shows it: a silent partial undo reads as a bug).
 //
 // Members move in `order` (ascending) both ways: Wrench moves the code before
 // the form's model, because the model's own restore renames handler
@@ -114,7 +115,14 @@ const sideOf = (h: LinkableHistory, stepId: number): "applied" | "undone" | "gon
   return at < 0 ? "gone" : at < t.position ? "applied" : "undone";
 };
 
-export function createLinkedSteps(opts: { max?: number } = {}): LinkedSteps {
+export interface LinkedStepsOptions {
+  readonly max?: number;
+  /** A group move left members as they were (edited since): their labels,
+   *  the step's label, and which way it moved. */
+  readonly onSkipped?: (skipped: readonly string[], label: string, undo: boolean) => void;
+}
+
+export function createLinkedSteps(opts: LinkedStepsOptions = {}): LinkedSteps {
   const max = opts.max ?? 50;
   const groups: Group[] = [];
   const wrappers = new WeakMap<LinkableHistory, LinkableHistory>();
@@ -161,6 +169,7 @@ export function createLinkedSteps(opts: { max?: number } = {}): LinkedSteps {
     } finally {
       moving = false;
     }
+    if (skipped.length) opts.onSkipped?.(skipped, g.label, undo);
   }
 
   function wrap<H extends LinkableHistory>(history: H): H {

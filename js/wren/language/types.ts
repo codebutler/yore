@@ -28,6 +28,20 @@ export type Definition =
 export interface TypeRef {
   readonly className: string;
   readonly static?: boolean;
+  /** What a subscript or a `for` over it gives, when known: a List's (or a
+   *  Range's, a Sequence's) element, a Map's value — `List<Control>`. */
+  readonly element?: TypeRef;
+}
+
+/** One parameter of a method, constructor or block-taking member. */
+export interface LangParam {
+  readonly name: string;
+  /** The class the argument is, when the declaration says (a descriptor's
+   *  `t.string` is a String). */
+  readonly type?: TypeRef;
+  /** A block argument: the class of each value it is called with, by
+   *  position (null: unknown) — `onClick {|e| … }`'s `e` is an Event. */
+  readonly blockParams?: readonly (TypeRef | null)[];
 }
 
 export type LangMemberKind = "method" | "getter" | "setter" | "constructor" | "event" | "constant";
@@ -46,6 +60,8 @@ export interface LangMember {
   /** What a read or call returns, when known (`Date.now()` → Date). A
    *  constructor always returns an instance of its class. */
   readonly returns?: TypeRef;
+  /** Its parameters, for a method, constructor or setter (this arity). */
+  readonly params?: readonly LangParam[];
   /** Where it is written; a library member's is its declaration. */
   readonly definition?: Definition;
 }
@@ -271,3 +287,35 @@ export type RenamePlan =
        *  also answers — listed, not renamed. */
       readonly leftAlone: readonly SymbolReference[];
     };
+
+// ── Signature help and document highlight ──────────────────────────────────
+
+/** One way to call a member: its label (`Timer.every(ms: num, fn: Fn) →
+ *  TimerHandle`) and where each parameter is written in it. */
+export interface SignatureInfo {
+  readonly label: string;
+  readonly parameters: readonly { readonly start: number; readonly end: number }[];
+  readonly documentation?: string;
+}
+
+/** The call the caret is inside: every overload (by arity), the one the
+ *  arguments written so far match, and the argument being typed. `line` and
+ *  `col` are the call's opening parenthesis (1-based). */
+export interface SignatureHelp {
+  readonly line: number;
+  readonly col: number;
+  readonly signatures: readonly SignatureInfo[];
+  readonly active: number;
+  /** -1 when the argument is past the active signature's last parameter. */
+  readonly activeParameter: number;
+}
+
+/** One occurrence of the symbol under the caret, in the same unit. */
+export interface DocumentHighlight {
+  readonly start: number;
+  readonly end: number;
+  readonly line: number;
+  readonly col: number;
+  readonly endCol: number;
+  readonly kind: "declaration" | "write" | "read";
+}

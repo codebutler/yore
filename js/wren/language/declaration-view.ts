@@ -18,7 +18,7 @@ import {
   type Window,
 } from "../../../sdk/gui/toolkit.ts";
 import { foldRegions, outline, separatorLines } from "../outline.ts";
-import { wireCodeLanguage } from "./editor.ts";
+import { wireCodeLanguage, type CodeLanguageOpts } from "./editor.ts";
 import type { WrenLanguageService } from "./service.ts";
 import type { Declaration, Definition, HelpRef, Position } from "./types.ts";
 
@@ -33,6 +33,11 @@ export interface DeclarationView {
   /** The caret's line (the code Outline follows it). */
   caretLine(): number;
   goToDefinition(): boolean;
+  /** Find All References of the member (or class) on the caret's line. */
+  findReferences(): boolean;
+  /** Rename it — refused, with why, unless it stands for the program's own
+   *  declaration (Wrench's `Forms.Book`). */
+  renameSymbol(): void;
 }
 
 export interface DeclarationViewOpts {
@@ -40,6 +45,9 @@ export interface DeclarationViewOpts {
   readonly window: Window;
   readonly goTo: (definition: Definition) => void;
   readonly openHelp: (help: HelpRef) => void;
+  /** Where Find All References lists (as in a Code tab); absent: not offered. */
+  readonly showReferences?: CodeLanguageOpts["showReferences"];
+  readonly rename?: CodeLanguageOpts["rename"];
 }
 
 /** A class with no user source (a core, desktop, app or object-model class)
@@ -64,6 +72,8 @@ export function buildDeclarationView(
     window: opts.window,
     goTo: opts.goTo,
     openHelp: opts.openHelp,
+    ...(opts.showReferences ? { showReferences: opts.showReferences } : {}),
+    ...(opts.rename ? { rename: opts.rename } : {}),
   });
   const help = decl.help;
   const band = new Notice()
@@ -103,6 +113,8 @@ export function buildDeclarationView(
     },
     caretLine: () => caretLine.get(),
     goToDefinition: () => language.goToDefinition(),
+    findReferences: () => language.findReferences(),
+    renameSymbol: () => language.renameSymbol(),
   };
 }
 

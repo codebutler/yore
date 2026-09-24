@@ -58,6 +58,9 @@ export interface CodeEditorCompletionSymbol {
 export interface CodeEditorCompletionType {
   readonly name: string;
   readonly members: readonly CodeEditorCompletionMember[];
+  /** The `types` entry a subscript gives (`list[0].` offers a
+   *  `List<Control>`'s Control members). None: a subscript stops the chain. */
+  readonly element?: string;
 }
 
 export interface CodeEditorCompletionScope {
@@ -88,6 +91,46 @@ export interface CodeEditorDataTip {
   /** A link at the foot of the tip, by its label ("Open in Help"). A click
    *  reports a data-tip-link event; the app knows which tip it showed. */
   readonly link?: string;
+}
+
+/** One parameter of a signature: where it is written in the label
+ *  (`[start, end)` string offsets), so the one being typed can be marked. */
+export interface CodeEditorSignatureParameter {
+  readonly start: number;
+  readonly end: number;
+}
+
+/** One way to call something: `every(ms: num, fn: Fn) → TimerHandle`. */
+export interface CodeEditorSignature {
+  readonly label: string;
+  readonly parameters: readonly CodeEditorSignatureParameter[];
+  /** A paragraph under the list while this signature is the active one. */
+  readonly documentation?: string;
+}
+
+/** Signature help: the ways to call what the caret is inside (every
+ *  overload), which one the arguments written so far match, and the
+ *  parameter being typed. The app decides all three; the renderer only
+ *  draws them, in a popup that hangs from `line`/`col` (1-based — the
+ *  call's opening parenthesis) and, like completion's list, stays inside
+ *  the editor's box. */
+export interface CodeEditorSignatureHelp {
+  readonly line: number;
+  readonly col: number;
+  readonly signatures: readonly CodeEditorSignature[];
+  readonly active: number;
+  /** In the active signature; -1 when the argument is past its last. */
+  readonly activeParameter: number;
+}
+
+/** One occurrence of the symbol under the caret (document highlight):
+ *  1-based line and columns, the end exclusive. A `declaration` is drawn
+ *  differently from a use; a `write` is an assignment. */
+export interface CodeEditorHighlight {
+  readonly line: number;
+  readonly col: number;
+  readonly endCol: number;
+  readonly kind: "declaration" | "write" | "read";
 }
 
 /** A replacement of one span of the document, 1-BASED lines and columns
@@ -174,6 +217,12 @@ export interface CodeEditorState {
    *  default: an editor that never folds stays pixel-identical). Clamped to
    *  the live document; a range of one line folds nothing. */
   readonly foldRanges: readonly CodeEditorFoldRange[] | null;
+  /** The signature popup, or null (the default: none). */
+  readonly signatureHelp: CodeEditorSignatureHelp | null;
+  /** Marked occurrences of the symbol under the caret. Empty (the default)
+   *  draws nothing. Marks follow the text until the next list replaces
+   *  them; offsets clamp to the live document. */
+  readonly highlights: readonly CodeEditorHighlight[];
   readonly collaboration: CodeEditorCollaborationId | null;
 }
 

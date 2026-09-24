@@ -84,10 +84,10 @@ describe("a multi-file program (Scribe's shape)", () => {
     expect(refs.symbol).toMatchObject({ key: "member:Greeter:i:greet", kind: "method" });
     const where = refs.references.map((r) => `${r.unit}:${r.line}${r.declaration ? "*" : ""}`);
     // Greeter's declaration, shout's bare call, Loud's override, g.greet(),
-    // people[0].greet() (no other class answers greet) and Helper's
-    // untyped parameter.
+    // people[0].greet() (typed: `people` is a List of Loud) and Helper's
+    // untyped parameter (no other class answers greet).
     expect(where).toEqual(["main:3*", "main:6", "main:11*", "main:15", "main:20", "other:2"]);
-    expect(refs.references.filter((r) => r.possible).map((r) => r.line)).toEqual([20, 2]);
+    expect(refs.references.filter((r) => r.possible).map((r) => r.line)).toEqual([2]);
     // The override finds the same symbol.
     expect(svc().symbolAt("main", pos(MAIN, '  greet() { System.print("HELLO', "greet"))?.key).toBe(
       "member:Greeter:i:greet",

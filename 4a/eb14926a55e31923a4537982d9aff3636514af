@@ -1,0 +1,19 @@
+docs/superpowers/plans/2026-09-24-ts-tree-reorg.md
+  s_576c59e34e6f6c::t_18a3e2468ad4f4 1-682
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "4aeb14926a55e31923a4537982d9aff3636514af",
+  "prompts": {},
+  "sessions": {
+    "s_576c59e34e6f6c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ae4c1cc6-1204-467c-8dd2-5c97924b3ef4",
+        "model": "unknown"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

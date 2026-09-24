@@ -192,8 +192,9 @@ index alone brought up to date) and the resolver.
   read without them; a read-only property assigned), `unused-variable` (a
   `var` in a block), `hidden-member` (a user member a provider
   `classMembers` entry hides — they are the run class's and win, and
-  `ownMembers` lists them first), `missing-import` (a module other than
-  `OPTIONAL_MODULES`' `random`/`meta`, or a name it lacks), and
+  `ownMembers` lists them first), `missing-import` (a module that is not
+  importable, or a name it lacks), `not-imported` (a library class used
+  with no `import` bringing it in — see "Imports" below), and
   `unreachable-handler` — Wrench's, through the provider hook
   `LanguageProvider.diagnostics(unit)` (`unreachableHandlers` in
   `wrench-runtime/prelude.ts`). Compile errors stay the checker's;
@@ -243,6 +244,7 @@ index alone brought up to date) and the resolver.
   why). Rules attach a `repair` to their diagnostic (`strip-parens`,
   `add-parens`, `add-args`, `unused`) so the fix never re-derives the rule.
   Fixes: unknown member/name and missing import → the suggestion;
+  not-imported → add the import;
   wrong-arity → remove/add parentheses, add missing arguments (named after
   the parameters); unused-variable → remove it when its value is pure, else
   keep the value as a statement (never drop a call); hidden-member → Rename.
@@ -255,8 +257,10 @@ index alone brought up to date) and the resolver.
   `Fn` declared where the code was), **Generate Event Handler** (on an
   object with provider handlers not yet declared, into
   `provider.handlerClass(unit)`, via `js/wren/members.ts` — Wrench's code
-  model uses the same `ensureMember`), **Add Import** (a class
-  `OPTIONAL_MODULES` defines and no import brings in).
+  model uses the same `ensureMember`), **Add Import** (a class an
+  importable module defines — `IMPORTABLE_MODULES` in `js/wren/reference.ts`:
+  every generated module, `random`/`meta`, the hand-written library
+  modules — and no import brings in).
   `service.fixableLines(unit, diagnostics)` are the lightbulb lines.
 - **The formatter** (`js/wren/format.ts`, `formatWren` / `formatEdits`) never
   adds, moves or joins a line break (Wren's statements end at one): indent
@@ -391,44 +395,147 @@ Afterwards run `bun test js/wren js/apps/scribe`, and measure the hook's cost
 with `bun scripts/bench-wren-hook.mjs <baseline wren.mjs>` when the
 interpreter changed.
 
-## Bindings — every Wren API the desktop exposes is a descriptor
+## Imports — nothing but the core is in scope
 
-The Wren classes a script calls into (the stdlib's `VFS`, `Clipboard`, and
-from M1 on `Dialog`, `Timer`, `Date`, …) are generated from a typed
-**descriptor**, never hand-written as a `.wren` wrapper plus a hand-parsed
-host handler. One value drives the Wren class, the host dispatch, Help's
-member list, Scribe's completions, the round-trip test and the committed
-signature snapshot. The DSL lives in `js/wren/bindings/`; the plan is
+A Wren program sees only Wren's core, the bootstrap (`JSON`, `Ensure`,
+`Error`, `ArgumentError`, `Runtime`, plus `Host` and `_`-suffixed
+plumbing), and what it imports. Every other Desktop Library class is
+reached with `import`, in Scribe, droplets, Slide and Wrench alike (Wrench's
+old implicit prelude of desktop classes is gone):
+
+```wren
+import "vfs" for VFS
+import "dialog" for Dialog
+import "scripting/apps" for App, Win
+```
+
+The VM loads a module lazily on its first `import` (`wren_host.c`'s
+`loadModuleFn` → the per-VM modules map `createVM({ modules })` carries;
+`loadStdlibModules()` builds it). A top-level import may repeat (the fork's
+provenance check), so two modules can both import `vfs`.
+
+The language service keeps imports cheap to write: completion offers
+classes not yet imported and adds the import line when one is accepted
+(`CodeEditorCompletionSymbol.additionalEdits`); a use without an import is
+the `not-imported` diagnostic, whose quick fix adds it; Add Import is on the
+right-click menu. The import helpers are `js/wren/language/imports.ts`.
+Help's generated pages open with the import line. `Runtime.modules` lists
+what a program may import.
+
+## Wren mirrors the TypeScript tree
+
+A generated class is imported from the path of the TypeScript file it was
+generated from, `js/` and a trailing `/index` dropped:
+
+| TypeScript | Wren |
+|---|---|
+| `js/time.ts` | `import "time" for Time, Date` |
+| `js/vfs/index.ts` | `import "vfs" for VFS` |
+| `js/vfs/entries.ts` | `import "vfs/entries" for VfsEntry` |
+| `js/scripting/bus.ts` | `import "scripting/bus" for Bus, Subscription` |
+| `sdk/system/files.ts` (#1123) | `import "sdk/system/files" for Files` |
+
+There is no module table and no module tag: `wrenModulePath` in
+`js/wren/gen/module-path.ts` is the whole rule, and `wrenServiceName` beside
+it names a module's service class after the file's basename in PascalCase
+(`file-picker.ts` → `FilePicker`). `@wren-service <Name>` only overrides the
+class name when the basename is not it (`js/vfs/index.ts` → `VFS`). Both are
+table-tested in `js/wren/gen/gen.test.ts`, so moving TypeScript files (the
+#1123 reorg) is a data change: the classes follow their files. The
+hand-written library modules follow the same rule by their own path
+(`js/wren/stdlib/folder-action.wren` → `"wren/stdlib/folder-action"`), and
+`"apps"` holds the scriptable apps' generated classes.
+
+## Bindings — generated from the TypeScript
+
+Every Wren class a script calls into on the host is **generated from the
+TypeScript source** by `bun run build:wren-bindings`
+(`scripts/build-wren-bindings.mjs`, on the TypeScript 6 API via
+`typescript-api`). There are no hand-written descriptors, host adapters or
+per-API Wren wrappers, and no side tables: the TypeScript types plus JSDoc
+`@wren-*` tags settle everything, and anything the generator cannot place is
+an error naming the declaration — never a guess. The plan is
 `docs/superpowers/plans/2026-09-23-wren-bindings-generation.md`.
 
-**Add a binding (a stdlib service):**
+The output is committed, one file per Wren class, under
+`js/wren/generated/<module>/` (`<Class>.ts` descriptors, `host.ts` typed
+adapters that call the real TypeScript, `index.ts`), plus the root
+`index.ts` (`GENERATED_MODULES`) / `host.ts` (`GENERATED_BINDINGS`) and
+`docs/wren/SIGNATURES.md`. `bun run typecheck` runs
+`build-wren-bindings --check`, which fails when the tree is stale, has a
+left-over file, or the generator errors. After a merge to `main` or
+`wrench-integration`, `regenerate-wren-bindings.yml` pushes a
+`chore: regenerate wren bindings` commit when two merged PRs left it stale.
 
-1. `js/wren/stdlib/<name>.ts` — the descriptor, pure (no DOM, no VFS, never
-   imports its host file):
-   ```ts
-   export const Clipboard = defineService("Clipboard", {
-     description: "Reads and replaces the text on the system clipboard.",
-     methods: {
-       read: method({}, t.string, "The text on the clipboard."),
-       write: method({ text: t.string }, t.void, "Replaces the clipboard's contents with text."),
-     },
-   });
-   ```
-2. `js/wren/stdlib/<name>.host.ts` — `implement(Desc, { member: async (args) => … })`.
-   The compiler checks every member: a missing one, a wrong arg or return
-   type, a setter on a read-only prop. Throw to abort the calling fiber; the
-   message is what the script sees.
-3. Register it: add the descriptor to `STDLIB_SERVICES`
-   (`js/wren/stdlib/services.ts`) and the binding to `stdlibBindings` in
-   `js/wren/stdlib.ts`. Add its class to `DESKTOP_CLASSES` in
-   `js/wren/reference.ts` with `file: null`.
-4. `bun scripts/build-wren-signatures.mjs` and commit `docs/wren/SIGNATURES.md`
-   (`bun run typecheck` fails while it is stale). Review that diff: a removed
-   or re-spelled line breaks users' droplets.
-5. Write `docs/wren/desktop/<name>.md` — one `### Class.member(args)` section
-   per signature, with executed examples; `wren-ref.test.ts` fails on a
-   member without one. Give the Help examples' fake desktop
-   (`js/apps/help/wren-examples.test.ts`) an `implement(Desc, …)` of it.
+**Expose something to Wren:**
+
+1. Give the module a file-level JSDoc with `@wren-service` (plus the
+   module's overview and an `@example`). Its exported functions and
+   literal constants become static members of the service class; its
+   exported classes become generated classes (below).
+2. Document every exported member with JSDoc: the first sentence is the
+   one-line description (required: a member without one fails generation),
+   then prose, then `@example` fences with ```` ```wren ```` (run by
+   `js/apps/help/wren-examples.test.ts`: `//>` expected output). Examples
+   `import` what they use.
+3. Type it properly. `unknown`/`any` is refused; tighten the signature
+   (a `JsonValue` from `js/json-value.ts` is any script value). Use a tag
+   only for what the types cannot say. `bun scripts/build-wren-bindings.mjs
+   --explain <Class>` prints what the generator made of it;
+   `--undocumented` lists members with no example.
+4. `bun run build:wren-bindings` and commit the generated tree and
+   SIGNATURES.md. Review the SIGNATURES diff: a removed or re-spelled line
+   breaks users' droplets.
+5. If the host behaviour cannot run headless, give the Help examples' fake
+   desktop (`wren-examples.test.ts`) a `stub(Desc, …)` of it.
+
+**How TypeScript maps.** A function is a static method; a `Promise` return
+parks the fiber until it settles. A class with only public readonly data (or
+`@wren-value`) is a VALUE: it crosses as its fields, and its methods,
+getters and constructor run on the host against a revived copy (`Font`); an
+interface a member returns is a value too, and one it takes is a record (a
+Map literal). Any other class is a HANDLE: it crosses as an id and its
+accessors and methods run on the live host object (`TimerHandle`,
+`Notification`). A union of string literals is an enum; `T | undefined` is
+optional (trailing optional parameters become shorter overloads); a function
+parameter is a block. A class's Wren module is its own file's, whether or
+not that file is tagged.
+
+**Caller context.** A parameter, or a field of a top-level options
+parameter, typed `Window` (the semantic `sdk/gui` window) or `AbortSignal`
+never crosses: the binding supplies the calling program's window and its
+lifetime (`Caller`, `BindContext.caller` in `js/wren/bindings/`). So
+`every(ms, fn, { signal })` stops when the script ends, and a dialog is
+owned by the program's window, without the script passing either.
+
+**Errors.** Throw to abort the calling fiber; the message is what the script
+sees. An error with a string `.code` reads `CODE: message`.
+
+**The tags** (`js/wren/gen/tags.ts`, the complete vocabulary — an unknown
+`@wren-*` tag or one in the wrong place fails generation):
+
+| Tag | On | Meaning |
+|---|---|---|
+| `@wren-service [Name]` | module | The opt-in; `Name` only overrides the basename rule. |
+| `@wren-hidden [param \| reason…]` | class, member, field | Not generated; one word hides that optional parameter. |
+| `@wren-name [param] Name` | class, member, field | The Wren spelling (`publicIdentity` → `me`, `LocalDate` → `Date`). |
+| `@wren-value` / `@wren-handle` | class | Force how instances cross. |
+| `@wren-type [param=]expr` | member, field | Last resort wire type (`text`, `list(num)`, `optional(path)`…). |
+| `@wren-int [param]`, `@wren-text [param]` | member, field | Refine a number to an integer, a string to "any value's text". |
+| `@wren-callback param once\|held\|<member>` | member | Block lifetime: after one call, until the handle is released, or until `<member>` is called on the result. |
+| `@wren-instance`, `@wren-static` | member | Pair a function with its first parameter's class, or keep it static. |
+| `@wren-reads`, `@wren-event`, `@wren-nowait`, `@wren-local` | member | Widget/service refinements (plan § 5.4). |
+| `@wren-control`, `@wren-container`, `@wren-slot`, `@wren-design`, `@wren-default` | widget class / member | Designer metadata (G1, plan § 5.5). |
+| `@wren-tray` | class | A non-visual class Wrench shows in its **component tray**: dropped on a form, its public properties edited in Properties, its events handled as `name_Event` like a control's (F15/F16 build it; reverses M1's "no invisible form controls" for the tray only). |
+
+**Hand-written Wren that stays:** the bootstrap (`js/wren/stdlib/{json,
+ensure,runtime}.wren`, in `STDLIB_FILES`) and library modules written in
+Wren (`folder-action.wren`, in `STDLIB_MODULE_FILES`). They are not
+bindings: they call generated classes through imports like any program.
+
+**Descriptors below the generator.** The DSL the generated files use lives
+in `js/wren/bindings/`; Wrench's object model (`js/wrench-runtime/model/`)
+still authors descriptors in it by hand until G1 generates the widgets.
 
 **The vocabulary** (`t.*`, `js/wren/bindings/types.ts`): `string int num bool
 any void bytes color path`, `text` (any value, the host gets its text: a
@@ -447,7 +554,7 @@ params become shorter arity overloads; the host sees null), `default(x, v)`.
 
 **Where a member runs.** A member is the HOST's unless it says otherwise. A
 member with a `wren` body is answered in the VM — a value's constructor or
-copy (`Font.new`, `Font.withBold`), state only the VM holds
+copy written in Wren, state only the VM holds
 (`PrintDocument.line`, a Wrench control's `tag`), a lifecycle written in Wren
 (`Form.showDialog`). It is still declared, so Help, completions, the
 snapshot (`(Wren)` instead of a host method) and the lint see it; the host
@@ -492,8 +599,8 @@ the round trip (`controls/descriptors.test.ts`) — follows.
 lowerCamel with no trailing `_` or reserved word (an internal member's name
 ends in `_`; a VM method may be an operator), every member described in one
 line, a VM member has a body (a settable VM prop a setter), a class
-constructor has a body, a value's props and methods are VM members, design
-options match the enum, optionals trail, at most one `t.bytes` per member and
+constructor has a body, design options match the enum, constants UPPER_SNAKE
+or lowerCamel, optionals trail, at most one `t.bytes` per member and
 never nested, enums of two or more, no two members with one Wren signature.
 
 **`js/wren/bindings/impl.typecheck.ts` is a gate, not dead code.** Nothing
@@ -505,7 +612,8 @@ produces none, the pins have stopped working.
 **What the generated code guarantees:** arguments are checked in Wren with
 `Ensure` (same messages as the hand-written stdlib; a setter's names its
 prop); the wire arg is a Map by
-param name to `<lowercased class>.<member>`; a `t.bytes` member rides
+param name to `<module>.<Class>.<member>` (a hand-authored descriptor
+without a module: `<lowercased class>.<member>`); a `t.bytes` member rides
 `Host.callBin`; generated frames are library frames. Test doubles use
 `stub(Desc, { member })` (partial) or `implement` (full) through `bindHost`,
 never a hand-written `"ns.member"` JSON handler.

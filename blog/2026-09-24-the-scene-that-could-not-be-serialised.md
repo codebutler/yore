@@ -97,7 +97,7 @@ task, because the foreign that would prove it does not exist yet.
 
 ## What the plan says
 
-Eleven C-phases plus the three rewritten F-phases, each with the widgets it
+Ten C-phases plus the three rewritten F-phases, each with the widgets it
 exposes, the Wren an author writes, the files it touches, and the apps it
 unlocks — the last computed by a closure script over the gap table rather
 than eyeballed, because the numbers change with the order. Eight reference

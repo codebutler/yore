@@ -43,7 +43,7 @@ toolbar work (#1101/#1104), the code-editor and language-service work
 | **L4** scripting verbs | blocked (14) | open | no `verbs`/`scripting`/`events` on the dynamic manifest; F10 decisions record "No scripting verbs yet". `createAppDispatcher` + `js/scripting/dictionary.ts` (`jsMethod`, `scriptClass`) are the dispatcher. |
 | **L5** tray / background | blocked (13) | open | no `hideOnClose`/`trayIds` on the dynamic manifest; `taskbar/tray.ts` `add/update/remove/flashActivity` has no stdlib service. |
 | **L6** visual kinds | blocked (20) | open | `registerDynamicApp` takes a `kind` string but the module shape is windowed-only; `registerLayer` (`js/canvas-grid.ts:160`) already takes `CanvasPrimitive`s through `GridDrawState.add`, so the layer kind and drawing v2 share one vocabulary. |
-| **L7** document windows | blocked (9) | open | `runtime.ts:601` mounts every form with `mountToolkitWindow({ app: info.app, … })`; no `mountToolkitInstanceWindow`, no `document:` cfg. |
+| **L7** document windows | blocked (9) | open | `runtime.ts:611` mounts every form with `mountToolkitWindow({ app: info.app, … })`; no `mountToolkitInstanceWindow`, no `document:` cfg. |
 | **L8** N windows of a form | blocked (8) | open | `Form` is `construct: false`, one instance per class registered by the boot source; M2 (#1111) keeps that shape. |
 | **C1** Toolbar/StatusBar | blocked (35) | open | coverage report: `Toolbar`, `ToolButton`, `StatusBar`, `Spacer`, `ToolbarSeparator` bound by no control. #1104 gave the toolkit the menu caret, overflow and shortcut hints, so a Wrench Toolbar control inherits them. |
 | **C2** SplitView/Sidebar | blocked (20) | open | unbound. |
@@ -113,7 +113,7 @@ internals. Those stay TypeScript apps.
 
 ## 2. Phases
 
-Eleven C-phases plus the three rewritten F-phases (§ 3). Each phase entry
+Ten C-phases (C0, C1, C3–C10 — the gap analysis's C2 is folded into C1) plus the three rewritten F-phases (§ 3). Each phase entry
 has the same eight parts: gaps · design · what the author writes · files ·
 apps · size · depends on · parallelism. Sizes: **S** one PR, **M** two or
 three PRs, **L** four or more. "Apps: needs N / unlocks M" — N apps have a gap
@@ -160,6 +160,7 @@ export interface AppManifest {
   readonly openExts?: readonly string[];
   readonly creates?: readonly { label: string; type: string; defaultName: string }[];
   readonly verbs?: Record<string, VerbDecl>; // the dictionary's own vocabulary
+  readonly events?: Record<string, EventDecl>; // topics the app emits (validated payloads)
   readonly packages?: readonly string[];    // ensureApp on first launch
   readonly launch: "raise" | "new-window";  // second launch: raise, or a new Main
   readonly closeToTray: boolean;            // hideOnClose + the app keeps running
@@ -167,8 +168,8 @@ export interface AppManifest {
 ```
 
 `registerDynamicApp` gains the same optional fields the static `AppManifest`
-already has (`scheme`, `opens`, `openExts`, `creates`, `verbs`, `packages`,
-`hideOnClose`, `trayIds`) — a pass-through, since every reader (`url-schemes`,
+already has (`scheme`, `opens`, `openExts`, `creates`, `verbs`, `events`,
+`packages`, `hideOnClose`, `trayIds`) — a pass-through, since every reader (`url-schemes`,
 `file-handlers`, the "New" submenu, `appPackages`, the dictionary) reads
 `APPS[id]`. `droplets.ts` `registerAs` copies the stamped block onto the row.
 The made-app module (`made-app.ts`) gains `openUrl(url, parsed)` and a
@@ -194,6 +195,14 @@ typed in Project Properties ▸ Scripting with the dictionary's `TypeSpec`
 vocabulary and lands in the manifest. Made apps get a synthesized script
 class (`Notes.addNote(…)`) in every other Wren surface for free — the
 dictionary already does that from `APPS`.
+
+**Events on made apps.** The manifest's `events` block declares the topics
+the app emits (name → payload shape, the same vocabulary as verbs; bindings
+phase 5's `defineEvent` is the mechanism), and the program raises them with
+`Bus.emit("<topic>", payload)` — the stdlib `Bus` already exists; what is
+new is that a made app's topics are *declared*, so they validate, appear in
+the dictionary for other scripts (`Stickies.onNoteCreated`) and in Help,
+and `isEmittableByScript` derives from the set instead of an allowlist.
 
 **Tray** is a code API, not a control (no invisible controls): a stdlib
 service owned by the calling VM's app id.
@@ -282,6 +291,9 @@ values. Decided list:
 | `Panel` | `Panel` | titled bordered container, `text`, `headerBand` |
 | `Notice` | `Notice` | `text`, `tone: "info" \| "error" \| "warning"` |
 | `Badge` | `Badge` | `text`, `tone` |
+
+`ProgressBar`, `HSlider` and `VSlider` already exist as controls (over
+`Progress` and `Slider`); the brief's Progress/Slider rows are closed.
 
 Containers use F8's machinery: `Toolbar`/`StatusBar`/`SplitView` panes/
 `TabPage`s are `container: true` design items; the DesignSurface's flow
@@ -418,10 +430,17 @@ frame as one transferable buffer:
   logged under `yore.wrench.frameDebug`). Under the compositor the scene
   commit is the toolkit's retained `canvas.scene()`, so the renderer's own
   dirty tracking applies; there is no polling repaint.
+- **The local foreign takes numeric slots, not a string.** The bench's
+  string-builder row (~35–65 µs per primitive) is mostly Wren-side number
+  formatting; a `Host.callLocal(name, arg)` that took a string argument
+  would pay that again. `Draw.line(x1, y1, x2, y2, color, width)` is a
+  foreign with one `wrenGetSlotDouble` per numeric parameter and a string
+  table index for colours, so nothing is formatted in Wren. This is the
+  requirement the budget rests on.
 - **Budget** (a hypothesis until the phase's first task measures it, since
   the local-method foreign does not exist yet): `Draw.*` ≤ 5 µs per call in
-  the worker (a plain EM_JS call; no asyncify) → 2 000 primitives ≈ 10 ms of
-  VM time per frame, 60 fps with headroom; page side ≤ 2 ms per frame for
+  the worker (a plain EM_JS call reading slots; no asyncify) → 2 000
+  primitives ≈ 10 ms of VM time per frame, 60 fps with headroom; page side ≤ 2 ms per frame for
   decode + `scene()` at 2 000 primitives (the PoC measured 1 ms for parse
   alone). If the local call measures above 20 µs, the budget drops to ~500
   primitives per frame and `Draw.pixels` is the documented route for
@@ -664,8 +683,8 @@ class Main is Form {
 **Files.** `js/wren/stdlib/{identity,net,markdown,archive,image,storage,
 notify}.ts` + `.host.ts` (new), `clipboard.ts`/`clipboard.host.ts` and
 `vfs.ts`/`vfs.host.ts` (extended), `services.ts`, `stdlib.ts`,
-`js/scripting/permissions.ts` (fetch origins), `js/markdown.ts` (hoist if
-needed), `docs/wren/desktop/{identity,net,markdown,archive,image,storage,
+`js/scripting/permissions.ts` (fetch origins), `js/wren/FUTURE.md` (the
+Net.fetch deferral is resolved), `js/markdown.ts` (hoist if needed), `docs/wren/desktop/{identity,net,markdown,archive,image,storage,
 notify}.md`, `js/apps/help/wren-examples.test.ts` (fake desktop), samples
 (`glyphs.wrench` new), Scribe droplets gain these for free.
 
@@ -1026,9 +1045,11 @@ the rebuild-catalogs job and on demand):
 ## 5. Risks and open questions for Eric
 
 1. **Drawing v2 needs a C-shim change (worker-local synchronous host
-   methods).** The PoC proves the Wren-side encoding cannot carry a scene;
-   the accumulator design depends on `fn_call_local` over the existing
-   `host_call_sync`, which nobody has measured. Proposed: C3's first task is
+   methods with numeric slots).** The PoC proves the Wren-side encoding
+   cannot carry a scene; the accumulator design depends on a slot-reading
+   `fn_call_local` over the existing `host_call_sync`, which nobody has
+   measured, and it only pays off if the foreign reads numbers from slots
+   rather than a string Wren formatted. Proposed: C3's first task is
    that measurement (a second PoC in the same file); the budget in C3 is
    revised from the number, and the phase reports it. Alternative if the
    local call is slow too: retained scene handles with batched transform
@@ -1060,7 +1081,11 @@ the rebuild-catalogs job and on demand):
    bindings plan's answer to the same question) or a ceiling ("a toolkit
    widget PR must add a descriptor or a `wren: false` mark")?
 
-Risks not needing a decision: the compile-budget gate will be hit by C5
+Risks not needing a decision: the same serialisation wall applies to
+anything that produces per-frame bytes in Wren — `Draw.pixels` and C9's
+`Audio.stream` are for buffers a program computes rarely (a fractal, a
+chiptune pattern), not per frame, and their Help pages say so; the
+compile-budget gate will be hit by C5
 (~20 classes) and needs a deliberate raise; `Refs_` sweeping per run must
 cover rooms, sounds and tray icons (C7/C9/C0 each add one hook next to the
 timer sweep — same file, sequence them); the layer kind's Escape handling

@@ -100,7 +100,9 @@ for (const thread of ["worker"]) {
               ? payload.startsWith("[")
                 ? parseFlat(JSON.parse(payload))
                 : parseText(payload)
-              : parseFlat(payload);
+              : Array.isArray(payload) && typeof payload[0] === "object"
+                ? payload
+                : parseFlat(payload);
           count = prims.length;
           hostMs += performance.now() - t;
           return "null";

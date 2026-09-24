@@ -1,0 +1,22 @@
+js/apps/machines/index.ts
+  s_f4912a24edd03b::t_3d09179585fcec 27,83-91,195-197,201,218,220,228,234
+scripts/e2e/qemu-vnet.mjs
+  s_f4912a24edd03b::t_43c6b9dd31a0be 286-311,313-333
+  s_f4912a24edd03b::t_b02ea7548b8b44 38-53,56-57,60-61,269-270,275
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "7359b8f50c40392ea9634ce06c4760abbde30460",
+  "prompts": {},
+  "sessions": {
+    "s_f4912a24edd03b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5da4c8e7-b9ac-4f82-adb1-7d65f7071b7e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

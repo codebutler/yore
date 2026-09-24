@@ -1,0 +1,23 @@
+.claude/rules/gui-apps.md
+  s_cad84ad077d605::t_672287be0fd8f6 801-803
+sdk/platform/renderer/widget-defaults.ts
+  s_cad84ad077d605::t_672287be0fd8f6 113-114
+sdk/gui/widgets/menu-button.ts
+  s_cad84ad077d605::t_672287be0fd8f6 8-13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "7462e7b2ac632ddce0061e2a6a77ab3e557df7d5",
+  "prompts": {},
+  "sessions": {
+    "s_cad84ad077d605": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "13fdc605-2285-44e0-b79c-0a638e6564f1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

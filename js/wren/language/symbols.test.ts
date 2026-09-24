@@ -244,3 +244,36 @@ describe("incremental and cheap", () => {
     if (!process.env.CI) expect(warm).toBeLessThan(cold);
   });
 });
+
+describe("a scratch unit (a REPL prompt)", () => {
+  const REPL = `class Scratch {}
+g.greet()`;
+  const svc = () =>
+    createWrenLanguageService({
+      library: () => library,
+      provider: provider(() => [
+        { id: "main", source: MAIN, label: "main.wren" },
+        { id: "repl", source: REPL, scratch: true },
+      ]),
+    });
+
+  test("sees the program: its classes complete and its sends resolve", () => {
+    const s = svc();
+    const scope = s.completionScope("repl");
+    expect(scope.symbols.some((sym) => sym.name === "Greeter")).toBe(true);
+    expect(s.hover("repl", "Greeter", { line: 2, col: 1 })).not.toBeNull();
+  });
+
+  test("the program does not see it", () => {
+    const s = svc();
+    // Its class is not the program's.
+    expect(s.classNamed("Scratch")).toBeNull();
+    // References and a rename stay in the program.
+    const refs = s.references("main", pos(MAIN, "g.greet()", "greet"))!;
+    expect(refs.references.some((r) => r.unit === "repl")).toBe(false);
+    const plan = s.rename("main", pos(MAIN, "g.greet()", "greet"), "welcome");
+    expect(plan.ok && plan.units.map((u) => u.unit)).toEqual(["main"]);
+    // Problems are the program's files.
+    expect([...s.problems().keys()]).toEqual(["main"]);
+  });
+});

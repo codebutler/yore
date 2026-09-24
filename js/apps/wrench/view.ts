@@ -103,6 +103,7 @@ import {
   type CodeView,
 } from "./code-view.ts";
 import { createWrenLanguageService } from "../../wren/language/service.ts";
+import { wireCodeLanguage } from "../../wren/language/editor.ts";
 import {
   buildDeclarationView,
   declarationCaret,
@@ -303,6 +304,8 @@ const WRENCH_DEFAULT_LAYOUT = [
 /** How long the project must be still before every file's problems are
  *  asked again (the tab being typed in asks about itself sooner). */
 const PROBLEMS_DELAY_MS = 600;
+/** The language service's id for the Immediate window's prompt. */
+const IMMEDIATE_UNIT = "*immediate";
 
 /** The Outline's root row: the form. Control ids are `c_…`; this cannot be one. */
 const OUTLINE_FORM = "*form";
@@ -1147,9 +1150,21 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // The project's Wren language service: hover docs, completion and Go to
   // Definition for every Code tab, over the project's code and Wrench's
   // object model (language-provider.ts) and the Wren library.
+  // The Immediate window's prompt is a scratch unit: it sees the project
+  // (Forms, every class), and the project never sees it. A plain value, not a
+  // signal: typing in Immediate must not re-run every Code tab's language
+  // effects (the prompt asks the service itself).
+  let immediateSource = "";
+  const projectProvider = wrenchLanguageProvider(() => project.project.get());
   const language = createWrenLanguageService({
     library: () => opts.library.get(),
-    provider: wrenchLanguageProvider(() => project.project.get()),
+    provider: {
+      ...projectProvider,
+      units: () => [
+        ...projectProvider.units(),
+        { id: IMMEDIATE_UNIT, source: immediateSource, label: "Immediate", scratch: true },
+      ],
+    },
   });
   // ── Find All References and Rename Symbol ──────────────────────────────
   // Every rename in the project — F2 in a Code tab, the (Name) row, the
@@ -1516,11 +1531,31 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // ── Immediate: System.print, plus a line of Wren run in the running
   // program between events (a bare expression prints its value). ──────────
   const immediate = new Console({
-    prompt: { placeholder: "Wren to run in the running program — e.g. Forms.Form1.text1.text" },
+    prompt: {
+      placeholder: "Wren to run in the running program — e.g. Forms.Form1.text1.text",
+      language: "wren",
+    },
   })
     .grow()
     .minH(0)
     .onSubmit(({ line }) => opts.onImmediate(line));
+  // A Wren editor on the project's language service: completion (Forms and
+  // every class), hover, signature help and diagnostics.
+  const immediateEditor = immediate.promptEditor()!;
+  const immediateLanguage = wireCodeLanguage(immediateEditor, {
+    service: language,
+    unit: IMMEDIATE_UNIT,
+    window,
+    goTo: (definition) =>
+      definition.kind === "source" && definition.unit === IMMEDIATE_UNIT
+        ? immediateEditor.setSelection({ line: definition.line, col: definition.col })
+        : showDefinition(definition, IMMEDIATE_UNIT),
+    openHelp: opts.onHelpClass,
+  });
+  immediate.onPromptChange((text, replaced) => {
+    immediateSource = text;
+    if (replaced) immediateLanguage.documentReplaced();
+  });
 
   // ── Watches: expressions re-evaluated after each event handler finishes
   // (no debugger needed: the values are read between events). ────────────

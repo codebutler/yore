@@ -38,6 +38,8 @@ export class CodeEditor extends Widget {
     foldRanges: null,
     signatureHelp: null,
     highlights: [],
+    commandLine: false,
+    placeholder: null,
     collaboration: null,
   };
 
@@ -100,6 +102,18 @@ export class CodeEditor extends Widget {
   /** Soft-wrap long lines at the editor's width. Off by default: long lines
    *  scroll horizontally, as in any code editor. Opt in for prose (Text's
    *  Word Wrap). (`wrap()` is Widget's flex-wrap; this is the text's.) */
+  /** A command line (a REPL prompt): Enter reports `onSubmit` (Shift+Enter
+   *  breaks the line), and Up on the first line or Down on the last reports
+   *  `onHistoryStep`. An open completion list keeps those keys. */
+  commandLine(on = true): this {
+    return this.#setState({ commandLine: on });
+  }
+
+  /** Text shown while the document is empty; null for none. */
+  placeholder(text: string | null): this {
+    return this.#setState({ placeholder: text });
+  }
+
   lineWrap(on = true): this {
     return this.#setState({ wrap: on });
   }
@@ -393,6 +407,17 @@ export class CodeEditor extends Widget {
    *  (null). Answer with `dataTip`. */
   onHoverExpression(handler: (hover: CodeEditorHover | null) => void): this {
     return this.onCodeEditorHoverEvent((event) => handler(event.hover));
+  }
+
+  /** With `commandLine()`: Enter submitted this document. */
+  onSubmit(handler: (document: string) => void): this {
+    return this.onCodeEditorSubmitEvent((event) => handler(event.document));
+  }
+
+  /** With `commandLine()`: Up on the first line (previous) or Down on the
+   *  last (next) asked for a history step. */
+  onHistoryStep(handler: (direction: "previous" | "next") => void): this {
+    return this.onCodeEditorHistoryEvent((event) => handler(event.direction));
   }
 
   /** The completion list opened (true) or closed (false). */

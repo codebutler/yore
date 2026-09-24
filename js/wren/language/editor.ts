@@ -98,6 +98,10 @@ export interface CodeLanguage {
   /** The program changed outside this unit (another file's declarations,
    *  a control renamed): ask again once typing rests. */
   refreshDiagnostics(): void;
+  /** The program replaced this unit's text (a load, a REPL prompt cleared or
+   *  recalled — no edit event): drop what described the old text (signature
+   *  help, highlights) and ask diagnostics again. */
+  documentReplaced(): void;
 }
 
 /** How long the caret rests before its symbol's occurrences are marked. */
@@ -432,5 +436,12 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
     serviceDiagnostics: own,
     goToProblem,
     refreshDiagnostics: () => scheduleDiagnostics(),
+    documentReplaced() {
+      hideSignature();
+      if (highlightTimer) clearTimeout(highlightTimer);
+      if (highlighted) editor.highlights([]);
+      highlighted = false;
+      scheduleDiagnostics(0);
+    },
   };
 }

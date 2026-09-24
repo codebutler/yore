@@ -732,7 +732,10 @@ right-click.
   expression (`Forms.Form1.list1.items.count`) prints its value. It runs at
   the program's top level: `this` means nothing there, so reach a form as
   `Forms.Form1` and its controls through it. In break mode it runs in the
-  stopped method, where the form's controls are members again.
+  stopped method, where the form's controls are members again. The command
+  line is a Wren editor with completion, hover and signature help: **Enter**
+  runs it, **Shift+Enter** starts another line, and **Up**/**Down** on its
+  first/last line bring back earlier entries.
 - The **Output** panel logs each run. A run-time error stops the program on
   the line that failed and asks **End**, **Debug** or **Continue**: Debug
   is break mode on that line (see Debugging), Continue lets the error end

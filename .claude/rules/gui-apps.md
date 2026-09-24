@@ -662,7 +662,14 @@ platform at boot. The document menu's Undo/Redo rows use them.
   to their line) — batched appends, virtualised long
   transcripts, optional prompt, submission value events, get/set history with
   draft preservation, clear/focus commands; Scribe and droplets are the first
-  consumers — evaluation and persistence stay in the application),
+  consumers — evaluation and persistence stay in the application. The prompt
+  is a `CodeEditor` command line (`prompt: { placeholder, language }`): Enter
+  submits, Shift+Enter breaks the line, Up/Down on the first/last line walk
+  the history, no wrap, growing to six lines. A Wren console wires
+  `promptEditor()` with `wireCodeLanguage` on a `scratch` unit and feeds the
+  service from `onPromptChange(text, replaced)`, calling the wiring's
+  `documentReplaced()` when the Console replaced the text — Scribe's Console
+  and Wrench's Immediate window),
   `each`/`bindWidget`, `Listbox`, `VirtualList`, `Canvas`, `VectorCanvas`, `LcdDevice`
   (a retained handheld shell whose screen accepts closed canvas-scene values
   and whose buttons emit A/B/C domain actions),
@@ -817,8 +824,12 @@ platform at boot. The document menu's Undo/Redo rows use them.
   menu row is the one caller). `Widget.wrap()` is flex-wrap, not this.
   Languages: `"wren"`, `"html"` (nested CSS/JS/`<?wren ?>`), `"markdown"`,
   `"json"`, or `null`. **Every surface that edits code is a `CodeEditor`** —
-  never a `TextArea` (Slide's button script and Internals' registry values
-  were converted); the Wren structure (folds, separators, the code Outline
+  never a `TextArea` or an `Input` (Slide's button script, Internals' registry
+  values and the REPL prompts were converted). `.commandLine()` makes one a
+  REPL prompt — Enter reports `onSubmit(document)`, Shift+Enter breaks the
+  line, Up on the first line / Down on the last report `onHistoryStep`, and an
+  open completion list keeps those keys; its popups use the space of the pane
+  that clips it — and `.placeholder(text)` shows text while it is empty; the Wren structure (folds, separators, the code Outline
   tree) comes from `js/wren/outline.ts` + `js/wren/code-outline-view.ts`, and
   the fold/bookmark/find command set from `js/code-editor-commands.ts`, so
   Wrench and Scribe cannot drift.

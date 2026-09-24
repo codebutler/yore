@@ -15,7 +15,9 @@ left, run it, and try expressions interactively on the right.
 - **Run** executes the editor source against the shared VM (`Ctrl-R`).
 - The REPL on the right runs single Wren expressions: type one at the prompt
   and press `Enter`. It shares the same VM as the editor, so values and classes
-  you defined are available there too.
+  you defined are available there too. The prompt is a Wren editor with
+  completion, hover and signature help: `Shift+Enter` starts another line, and
+  `Up`/`Down` on its first/last line bring back earlier entries.
 - **Stop** ends a running script, including an infinite loop, and resets its VM.
   The next Run starts fresh; other Scribe windows keep their state.
 - **Reset VM** clears every defined variable and class to start fresh.

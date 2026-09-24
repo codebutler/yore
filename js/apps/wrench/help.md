@@ -363,6 +363,27 @@ class Form1 is Form {
   methods or classes — `refresh_()`, `this.total`, `Contacts.load()` in a
   module, `Forms.Card`. It opens that file's Code tab. The right-click menu
   also has **Open in Help**, **Toggle Breakpoint** and **Toggle Bookmark**.
+- **Signature help**: typing `(` or `,` in a call shows how it is called
+  above the line — every way it can be called (Wren tells methods apart by
+  how many arguments they take, so `face.line(x1, y1, x2, y2)` and
+  `face.line(x1, y1, x2, y2, color)` are both listed), the one your
+  arguments so far match at full strength, and the argument you are typing
+  underlined. Your own methods show their parameter names; Desktop Library
+  and Wrench calls show their types and what they return
+  (`Timer.every(ms: num, fn: Fn()) → TimerHandle`). It follows the caret,
+  and goes away when you type `)`, leave the call, or press `Escape`.
+- **Highlights**: rest the caret on a name and every other place it is
+  used in the file is tinted — a variable, a field, a method, a control,
+  with its handlers' names. Where it is declared is outlined; where it is
+  assigned is tinted deeper.
+- Wrench works out what a value is from how it was made, so a hover,
+  completion or Go to Definition keeps going along a chain: a `for` loop's
+  variable is the kind of thing in what it loops over (`for (c in
+  controls)` makes `c` a Control), a block's parameter is what the call
+  hands it (`list.map {|x| … }`), a subscript is the list's element
+  (`this.controls[0].` completes a Control's members), a list you add
+  `Card.new(…)` to is a list of Cards, and a method that ends
+  `return Bill.new()` gives a Bill.
 - **Find All References** (`Shift+F12`, or right-click a name) lists every
   place a method, property, control, class, field or variable is used, in
   every form and module, in the **References** panel: grouped by file, the
@@ -384,6 +405,13 @@ class Form1 is Form {
   value whose class Wrench can't tell (`list[0].refresh_()`) is renamed when
   only one of your classes has that method, and left alone — and listed in
   the preview — when another class answers it too.
+- The **References** panel keeps up: edit, undo or redo and its rows move
+  with the lines they name; if what it listed is gone (renamed, undone), it
+  says so. In a Wren or Desktop Library class's page (F12 on `Timer`),
+  `Shift+F12` on a member's line lists where your code uses it, and `F2`
+  says why it can't be renamed.
+- If an undo of a rename can't restore a file because you have edited that
+  file since, Wrench leaves your edit and says which file it left.
 - **Add Procedure** (the + button) adds a method, getter, setter or static
   method to the form's class.
 - A method with a handler's name that no control or event matches (a typo,

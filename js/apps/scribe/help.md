@@ -27,12 +27,24 @@ left, run it, and try expressions interactively on the right.
 - **Hover** a name for what it is, with **Open in Help** for a library class.
 - **Go to Definition** (`F12`, or right-click a name) jumps to where it is
   declared.
+- **Signature help**: typing `(` or `,` in a call shows how it is called —
+  every way (by how many arguments), the one your arguments match, and the
+  argument you are typing underlined; library calls show their types
+  (`Dialog.openFile(options: …) → path?`). `)`, leaving the call or `Escape`
+  hides it.
+- **Highlights**: rest the caret on a name and its other uses in the script
+  are tinted, its declaration outlined and its assignments tinted deeper.
+- A value's class follows how it was made: a `for` loop's variable is the
+  kind of thing it walks (`for (i in 0...3)` is a Num), a block's parameter
+  what the call hands it, `list[0]` the list's element, and a method that
+  ends `return Point.new(…)` gives a Point — so hover and completion keep
+  going along the chain.
 - **Find All References** (`Shift+F12`, or right-click) lists every place a
   class, method, field or variable is used in the **References** tab under
   the editor (next to the Console), the declaration flagged. Click a row to
   show it; `Enter` or a double-click puts the caret there. It follows what
   the name means: a variable declared inside a loop is not the one of the
-  same name outside it.
+  same name outside it. The list follows your edits and undos.
 - **Rename Symbol** (`F2`, or right-click) opens a prompt under the name,
   checks the new name as you type (legal Wren, not already taken where it
   would collide) and previews every line it changes. `Enter` renames — one

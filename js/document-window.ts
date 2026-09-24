@@ -227,7 +227,9 @@ export async function openDocumentMenu(
   const path = await currentPath(win);
   const writable = path ? isWritablePath(path) : false;
   const draft = isDraftPath(documentCfg, path);
-  const recents = loadRecents(documentCfg).filter((p) => p !== path);
+  // Only recents that still exist: `open` on a moved or deleted path would
+  // write a blank document there.
+  const recents = (await presentRecents(documentCfg)).filter((p) => p !== path);
   const items: MenuItem[] = [
     documentCfg.newDocument
       ? { label: "New…", action: () => documentCfg.newDocument?.(win) }
@@ -699,10 +701,14 @@ const RECENTS_LIMIT = 10;
 function recentsKey(documentCfg: DocumentCfg) {
   return `yore.document.recents:${documentCfg.appLabel}`;
 }
-/** The app's recently opened documents, newest first (the titlebar menu's
- *  Recents). Drafts never appear; a path may since have moved or gone. */
-export function documentRecents(documentCfg: DocumentCfg): string[] {
-  return loadRecents(documentCfg);
+/** The app's recently opened documents that still exist, newest first —
+ *  what a Recents list (the titlebar menu's, Wrench's New Project dialog)
+ *  may offer to open. Drafts never appear. A path that has moved or gone is
+ *  left out but stays stored, so one on an unmounted volume returns with it. */
+export async function presentRecents(documentCfg: DocumentCfg): Promise<string[]> {
+  const recents = loadRecents(documentCfg);
+  const present = await Promise.all(recents.map((p) => vfsStat(p).then(Boolean, () => false)));
+  return recents.filter((_, i) => present[i]);
 }
 function loadRecents(documentCfg: DocumentCfg): string[] {
   try {

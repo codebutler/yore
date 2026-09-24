@@ -69,32 +69,70 @@ can hold other rows, columns and containers.
   drag out to place it on the form again.
 - The box's **Spacing** is the gap between its controls, **Padding** the
   space inside its edges; **Justify** packs them at the start, centre or end
-  (or spreads them out), and **Align** places them across the box —
-  **Stretch** makes them all fill it.
-- Each control inside has **Sizing**: **Fixed** keeps its Width (in a Row)
-  or Height (in a Column); **Fill** takes the free space and stretches
-  across; **Grow** takes a share of the free space by its **Weight**.
-  **Left** and **Top** are read-only there (the box places it), and so is
-  any Width or Height its Sizing does not use.
+  (or spreads them out), and **Align** places them across the box.
+- **Left** and **Top** are read-only there: the box places the control.
 - The box is invisible when the program runs unless **BorderStyle** gives it
   a border; the designer outlines it with a dashed line.
 
+### Sizing: Fixed, Hug and Fill
+
+Every control's width and height are each sized one of three ways (Figma's
+auto layout resizing). In **Properties**, **Width** and **Height** each show
+a number with the mode beside it:
+
+- **Fixed** — the number you give it.
+- **Hug** — the size of its content: a Label or Button as big as its
+  caption (VB's AutoSize), a Row or Column as big as the controls in it,
+  a GroupBox or PictureBox as big as what is placed in it (plus the margin
+  its first control keeps). The number shows the laid-out size, dimmed.
+- **Fill** — its container's space. In a Row, a control that fills its
+  width shares the Row's free width with the other Fill controls, and one
+  that fills its height stretches across the Row; a Column is the same on
+  the other axis. Placed on the form (or in a GroupBox or PictureBox), Fill
+  stretches it with its container, keeping the margins it was drawn with.
+
+On the canvas:
+
+- Dragging a resize handle makes that axis **Fixed** (an edge handle one
+  axis, a corner both).
+- **Double-clicking** a resize handle makes that axis **Hug** its content.
+- A selected control shows its size under it — a number when Fixed, *Hug*
+  or *Fill* otherwise — and a selected Row or Column shows the modes of the
+  controls inside it.
+
+Every change is one step in History (*Width → Fill*, *Resize text1*,
+*Size → Hug: label1*). From code: `label1.widthSizing = "hug"`,
+`list1.heightSizing = "fill"`.
+
+A Fill control inside a container that Hugs the same axis has no space to
+fill, so it Hugs too.
+
 ### Anchors
 
-Every control that is not in a Row or Column has an **Anchor**: the edges of
-its container (the form, a GroupBox, a PictureBox) it keeps its distance to
-when that container changes size. The default is Top, Left — it stays put.
+A control placed on the form, a GroupBox or a PictureBox has an **Anchor**:
+the edge of its container it follows on each axis when that container
+changes size. The default is Top, Left — it stays put.
 
 - Right (or Bottom) keeps it that far from the right (or bottom) edge.
-- Left **and** Right stretches it with the container; Top and Bottom
-  likewise. All four edges make it grow in both directions.
-- None keeps its place relative to the middle.
+- None on an axis keeps its place relative to the middle.
+- Anchor never stretches a control — to stretch with the container, set
+  that axis to **Fill** (it then follows both edges). There is one way to
+  stretch, not two.
 - Drag the form's resize handle in the designer to see the anchored
   controls move with it; letting go keeps the result (one undo step).
   Resizing a GroupBox or PictureBox does the same for what is inside.
 - At run time, resizing a sizable form's window moves them live, and
   **Form_Resize** runs (also when the form first shows, and when code sets
   `this.width` / `this.height`).
+
+### Text alignment
+
+A Label's text has **Alignment** (left, centre, right, or justified to both
+edges) and **VerticalAlignment** (top, middle or bottom of the label). A
+Button, CheckBox, RadioButton and a single-line TextBox have
+VerticalAlignment too (Buttons, CheckBoxes and RadioButtons start in the
+middle; a Label at the top). Properties shows both as icon pickers. A
+multi-line TextBox always starts at the top and scrolls.
 
 ## Outline
 
@@ -1081,7 +1119,7 @@ card shown with `showDialog` to add or edit a contact, and the contacts
 saved in Documents so they are there next run), **Analog Clock** (a
 PictureBox's Paint draws the face, `Timer.every` refreshes it), **Tic-Tac-Toe** (Lines draw the grid inside a PictureBox board,
 nine Labels are the cells, a Shape frames the result) and **Resizable
-Notes** (resize the window: a Row toolbar stretches, the anchored notes
+Notes** (resize the window: a Row toolbar stretches, the Fill notes
 grow, a Column keeps to the right edge, and Form_Resize reports the size),
 **Drag and Drop** (drag fruit between two lists, drag a note across the
 form, drop files from Filer to list their paths) and **Minesweeper** (the

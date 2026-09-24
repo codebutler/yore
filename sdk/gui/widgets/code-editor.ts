@@ -14,7 +14,9 @@ import type {
   CodeEditorResult,
   CodeEditorSelection,
   CodeEditorState,
+  CodeEditorTextEdit,
 } from "../../platform/renderer/types.ts";
+import { applyCodeEditorEdits } from "../../platform/renderer/code-editor-contract.ts";
 import { Widget } from "./widget.ts";
 
 export class CodeEditor extends Widget {
@@ -220,6 +222,19 @@ export class CodeEditor extends Widget {
     const result = this.#result({ type: "read-history" });
     if (result.type !== "history") throw new Error("renderer returned no code-editor history");
     return result.value;
+  }
+
+  /** Replace spans of the document (1-based, end exclusive) as ONE undo
+   *  step named `label` — a rename's edits. Unlike `setValue`, the caret,
+   *  bookmarks, folds and breakpoints follow the text, and the change is
+   *  reported through `onChange` as the user's edit. */
+  applyEdits(edits: readonly CodeEditorTextEdit[], label?: string): this {
+    if (edits.length === 0) return this;
+    if (this.lifecycle !== "mounted") {
+      this.#state = { ...this.#state, document: applyCodeEditorEdits(this.#state.document, edits) };
+      return this;
+    }
+    return this.#write({ type: "apply-edits", edits, label: label ?? null });
   }
 
   /** Name the undo step of the next document change the program makes

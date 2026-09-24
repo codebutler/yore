@@ -75,6 +75,13 @@ export function parseTabId(id: string): ProjectTab | null {
   return { id, kind, unit: id.slice(at + 1) };
 }
 
+/** What a project's renames go through (refactor.ts's WrenchRefactor). */
+export interface RenameEngine {
+  /** A control, a menu item, or the form itself (objectId ""). */
+  renameObject(formId: string, objectId: string, name: string): string | null;
+  renameModule(moduleId: string, name: string): string | null;
+}
+
 export interface FormEntry {
   readonly id: string;
   readonly store: WrenchStore;
@@ -111,8 +118,15 @@ export interface ProjectStore {
   /** Refused (a message) when it is the project's last form. */
   removeForm(formId: string): string | null;
   removeModule(moduleId: string): void;
-  /** The message to show when the name is refused. */
+  /** The message to show when the name is refused. Through the rename
+   *  engine when one is set, so every reference follows. */
   renameModule(moduleId: string, name: string): string | null;
+  /** Rename the module itself (name and class line), not its references:
+   *  the engine's model half. */
+  applyModuleRename(moduleId: string, name: string): string | null;
+  /** The rename engine (refactor.ts) the forms' (Name) rows and the
+   *  modules' renames go through; null renames the object alone. */
+  setRenameEngine(engine: RenameEngine | null): void;
   moduleCode(moduleId: string): ReadSignal<string>;
   setModuleCode(moduleId: string, code: string): void;
   /** Add Procedure on a module: find or insert a member on its class. */
@@ -178,6 +192,7 @@ export function createProjectStore(
   // While applySynced reconciles several form stores, their own edits are
   // reported once, together.
   let batching = false;
+  let renameEngine: RenameEngine | null = null;
 
   function assemble(): ProjectDoc {
     return {
@@ -201,6 +216,10 @@ export function createProjectStore(
       // A project is one Wren module: the other forms' names, their
       // controls, and the modules are taken.
       projectNames: () => projectNames(untrack(assemble), id),
+      rename: () => {
+        const engine = renameEngine;
+        return engine ? (objectId, name) => engine.renameObject(id, objectId, name) : null;
+      },
     });
     store.running.set(runningFlag.get());
     store.readOnly.set(readOnlyFlag.get());
@@ -294,6 +313,18 @@ export function createProjectStore(
     }
   }
 
+  function applyModuleRename(moduleId: string, name: string): string | null {
+    if (readOnlyFlag.get()) return READ_ONLY;
+    if (runningFlag.get()) return "The program is running. End it to change the project.";
+    try {
+      const next = renameModuleIn(untrack(assemble), moduleId, name, options.reservedNames);
+      if (next !== untrack(assemble)) editProject(next);
+      return null;
+    } catch (err) {
+      return (err as Error).message;
+    }
+  }
+
   function editProject(next: ProjectDoc): void {
     modules.set(next.modules);
     info.set(next.project);
@@ -362,17 +393,14 @@ export function createProjectStore(
       closeTabsOf(moduleId);
       editProject(removeModuleFrom(untrack(assemble), moduleId));
     },
-    renameModule(moduleId, name) {
-      if (readOnlyFlag.get()) return READ_ONLY;
-      if (runningFlag.get()) return "The program is running. End it to change the project.";
-      try {
-        const next = renameModuleIn(untrack(assemble), moduleId, name, options.reservedNames);
-        if (next !== untrack(assemble)) editProject(next);
-        return null;
-      } catch (err) {
-        return (err as Error).message;
-      }
+    setRenameEngine(engine) {
+      renameEngine = engine;
     },
+    renameModule(moduleId, name) {
+      if (renameEngine) return renameEngine.renameModule(moduleId, name);
+      return applyModuleRename(moduleId, name);
+    },
+    applyModuleRename,
     moduleCode: (moduleId) =>
       computed(() => modules.get().find((m) => m.id === moduleId)?.code ?? ""),
     // Code stays editable while the program runs (Edit and Continue).
@@ -537,6 +565,7 @@ export function createFollowStore(active: ReadSignal<WrenchStore>): WrenchStore 
     selectOnly: (id) => now().selectOnly(id),
     outline: read((x) => x.outline),
     renameObject: (id, name) => now().renameObject(id, name),
+    applyRename: (change, label) => now().applyRename(change, label),
     selectOutline: (ids, focus) => now().selectOutline(ids, focus),
     placeInStack: (ids, index, parent) => now().placeInStack(ids, index, parent),
     previewFormSize: (size) => now().previewFormSize(size),

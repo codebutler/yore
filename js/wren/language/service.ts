@@ -91,6 +91,10 @@ export interface WrenLanguageService {
   /** Every edit renaming the symbol at a position to `name` takes, or why
    *  it cannot. Nothing is applied: the editor applies the plan. */
   rename(unit: string, at: Position, name: string): RenamePlan;
+  /** References and a rename plan for a symbol named by its key — what a
+   *  designer renames (a control no code mentions yet). */
+  referencesOf(symbol: SymbolInfo): ReferencesResult;
+  renameSymbol(symbol: SymbolInfo, name: string): RenamePlan;
   /** How many times a unit was (re)indexed — the perf tests' counter. */
   readonly indexStats: { readonly reindexed: number };
 }
@@ -1021,6 +1025,8 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       return result;
     },
     prepareRename: (unit, at) => index.prepareRename(unit, at),
+    referencesOf: (symbol) => index.referencesOf(symbol),
+    renameSymbol: (symbol, name) => index.renameSymbol(symbol, name),
     indexStats: index.stats,
     rename(unit, at, name) {
       const plan = index.rename(unit, at, name);

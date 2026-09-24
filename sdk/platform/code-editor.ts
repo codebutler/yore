@@ -10,6 +10,7 @@ import type {
   CodeEditorState,
 } from "./renderer/code-editor-contract.ts";
 import { EMPTY_CODE_EDITOR_HISTORY } from "./code-editor-history.ts";
+import { applyCodeEditorEdits } from "./renderer/code-editor-contract.ts";
 import { codeEditorCollaborationExtensions } from "./code-editor-collaboration.ts";
 import { deliverSearch, runSearch, type PendingSearch } from "./code-editor-search.ts";
 
@@ -188,6 +189,14 @@ export class CodeEditorSurface {
         });
         return null;
       }
+      case "apply-edits":
+        if (handle) handle.applyEdits(action.edits, action.label);
+        else {
+          const document = applyCodeEditorEdits(this.#state.document, action.edits);
+          this.#state = { ...this.#state, document };
+          this.callbacks.onChange(document, true);
+        }
+        return null;
       case "replace-all":
         if (handle) {
           handle.view.dispatch({

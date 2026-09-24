@@ -90,6 +90,36 @@ export interface CodeEditorDataTip {
   readonly link?: string;
 }
 
+/** A replacement of one span of the document, 1-BASED lines and columns
+ *  (the end is exclusive). A rename's edits are a list of these. */
+export interface CodeEditorTextEdit {
+  readonly line: number;
+  readonly col: number;
+  readonly endLine: number;
+  readonly endCol: number;
+  readonly text: string;
+}
+
+/** A document with `edits` applied (spans of the ORIGINAL text; they must
+ *  not overlap). Pure: the unmounted editor's state and tests use it. */
+export function applyCodeEditorEdits(
+  document: string,
+  edits: readonly CodeEditorTextEdit[],
+): string {
+  const starts = [0];
+  for (let i = 0; i < document.length; i++) if (document.charCodeAt(i) === 10) starts.push(i + 1);
+  const offset = (line: number, col: number) => {
+    const at = starts[Math.max(0, Math.min(line, starts.length) - 1)] ?? 0;
+    return Math.min(document.length, at + Math.max(0, col - 1));
+  };
+  const spans = edits
+    .map((e) => ({ from: offset(e.line, e.col), to: offset(e.endLine, e.endCol), text: e.text }))
+    .sort((a, b) => b.from - a.from);
+  let out = document;
+  for (const s of spans) out = out.slice(0, s.from) + s.text + out.slice(s.to);
+  return out;
+}
+
 /** A foldable region: `from` is the line that stays visible (a member's
  *  header), `to` its last line, both 1-BASED. A last line that ends in a
  *  closing bracket keeps that bracket visible (`foo() {…}`). */
@@ -162,6 +192,14 @@ export type CodeEditorAction =
     }
   | { readonly type: "append-line"; readonly text: string }
   | { readonly type: "replace-all"; readonly text: string }
+  /** Replace spans of the document in ONE transaction — one undo step
+   *  (named `label` in the history), counted as the user's edit. The caret,
+   *  bookmarks, folds and breakpoints follow the text, as with typing. */
+  | {
+      readonly type: "apply-edits";
+      readonly edits: readonly CodeEditorTextEdit[];
+      readonly label: string | null;
+    }
   | { readonly type: "can-undo" }
   /** The undo history's step names, applied and undone (History panel). */
   | { readonly type: "read-history" }

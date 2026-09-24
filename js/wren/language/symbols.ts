@@ -81,6 +81,10 @@ export interface SymbolIndex {
   references(unit: string, at: Position): ReferencesResult | null;
   prepareRename(unit: string, at: Position): { symbol: SymbolInfo } | { error: string };
   rename(unit: string, at: Position, name: string): RenamePlan;
+  /** The same, for a symbol named by its key rather than a place — what a
+   *  designer renames (a control no code mentions yet still has a plan). */
+  referencesOf(symbol: SymbolInfo): ReferencesResult;
+  renameSymbol(symbol: SymbolInfo, name: string): RenamePlan;
   /** Units re-indexed since the index was made (the perf test's counter). */
   readonly stats: { reindexed: number };
 }
@@ -689,7 +693,7 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
   }
 
   /** Why a symbol cannot be renamed, or null. */
-  function fixedReason(t: Target): string | null {
+  function fixedReason(t: Pick<Target, "symbol" | "all">): string | null {
     const { symbol, all } = t;
     if (symbol.fixed) return symbol.fixed;
     for (const idx of all.values())
@@ -749,6 +753,17 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
     };
   }
 
+  /** Sends of unknown receivers count only when this member is the one
+   *  program member answering the name; otherwise they are dropped. */
+  function visibleReferences(symbol: SymbolInfo, all: Map<string, UnitIndex>): SymbolReference[] {
+    const sendsCount =
+      symbol.key.startsWith("member:") &&
+      [...answering(symbol.name)].every((k) => k === symbol.key);
+    return occurrencesOf(symbol, all)
+      .filter((f) => !f.occurrence.possible || sendsCount)
+      .map(reference);
+  }
+
   // ── Rename rules ────────────────────────────────────────────────────────
   function shapeError(symbol: SymbolInfo, name: string): string | null {
     if (!NAME_RE.test(name))
@@ -784,7 +799,11 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
     return `${unit.label ?? unit.id}, line ${line}`;
   }
 
-  function conflictError(t: Target, name: string, found: readonly Found[]): string | null {
+  function conflictError(
+    t: Pick<Target, "symbol" | "all">,
+    name: string,
+    found: readonly Found[],
+  ): string | null {
     const { symbol, all } = t;
     switch (symbol.kind) {
       case "class": {
@@ -883,6 +902,69 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
     return null;
   }
 
+  function planRename(t: Pick<Target, "symbol" | "all">, rawName: string): RenamePlan {
+    const { symbol } = t;
+    const name = rawName.trim();
+    if (name === symbol.name) return { ok: false, error: "That is already its name.", symbol };
+    const shape = shapeError(symbol, name);
+    if (shape) return { ok: false, error: shape, symbol };
+    const found = occurrencesOf(symbol, t.all);
+    const conflict = conflictError(t, name, found);
+    if (conflict) return { ok: false, error: conflict, symbol };
+    const rule = provider.checkRename?.(symbol, name) ?? null;
+    if (rule) return { ok: false, error: rule, symbol };
+
+    const unique =
+      symbol.key.startsWith("member:") &&
+      [...answering(symbol.name)].every((k) => k === symbol.key);
+    const leftAlone: SymbolReference[] = [];
+    const byUnit = new Map<string, TextEdit[]>();
+    for (const f of found) {
+      if (f.occurrence.possible && !unique) {
+        leftAlone.push(reference(f));
+        continue;
+      }
+      const ref = reference(f);
+      let edits = byUnit.get(f.unit);
+      if (!edits) byUnit.set(f.unit, (edits = []));
+      edits.push({
+        start: ref.start,
+        end: ref.end,
+        line: ref.line,
+        col: ref.col,
+        endCol: ref.endCol,
+        text: name,
+      });
+    }
+    const units: UnitEdit[] = [];
+    for (const unit of host.units()) {
+      const edits = byUnit.get(unit.id);
+      if (!edits?.length) continue;
+      edits.sort((a, b) => a.start - b.start);
+      let after = unit.source;
+      for (let i = edits.length - 1; i >= 0; i--) {
+        const e = edits[i]!;
+        after = after.slice(0, e.start) + e.text + after.slice(e.end);
+      }
+      units.push({
+        unit: unit.id,
+        label: unit.label ?? unit.id,
+        edits,
+        before: unit.source,
+        after,
+      });
+    }
+    return {
+      ok: true,
+      symbol,
+      oldName: symbol.name,
+      newName: name,
+      label: `Rename ${symbol.name} → ${name}`,
+      units,
+      leftAlone,
+    };
+  }
+
   function prepare(unitId: string, at: Position): Target | { error: string } {
     const t = targetAt(unitId, at);
     if (!t) return { error: "Put the caret on a name to rename it." };
@@ -896,17 +978,7 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
     references: (unitId, at) =>
       host.inQuery(() => {
         const t = targetAt(unitId, at);
-        if (!t) return null;
-        const found = occurrencesOf(t.symbol, t.all);
-        // Sends of unknown receivers count only when this member is the one
-        // program member answering the name; otherwise they're dropped.
-        const sendsCount =
-          t.symbol.key.startsWith("member:") &&
-          [...answering(t.symbol.name)].every((k) => k === t.symbol.key);
-        return {
-          symbol: t.symbol,
-          references: found.filter((f) => !f.occurrence.possible || sendsCount).map(reference),
-        };
+        return t ? { symbol: t.symbol, references: visibleReferences(t.symbol, t.all) } : null;
       }),
     prepareRename: (unitId, at) =>
       host.inQuery(() => {
@@ -916,67 +988,15 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
     rename: (unitId, at, rawName) =>
       host.inQuery((): RenamePlan => {
         const t = prepare(unitId, at);
-        if ("error" in t) return { ok: false, error: t.error };
-        const { symbol } = t;
-        const name = rawName.trim();
-        if (name === symbol.name) return { ok: false, error: "That is already its name.", symbol };
-        const shape = shapeError(symbol, name);
-        if (shape) return { ok: false, error: shape, symbol };
-        const found = occurrencesOf(symbol, t.all);
-        const conflict = conflictError(t, name, found);
-        if (conflict) return { ok: false, error: conflict, symbol };
-        const rule = provider.checkRename?.(symbol, name) ?? null;
-        if (rule) return { ok: false, error: rule, symbol };
-
-        const unique =
-          symbol.key.startsWith("member:") &&
-          [...answering(symbol.name)].every((k) => k === symbol.key);
-        const leftAlone: SymbolReference[] = [];
-        const byUnit = new Map<string, TextEdit[]>();
-        for (const f of found) {
-          if (f.occurrence.possible && !unique) {
-            leftAlone.push(reference(f));
-            continue;
-          }
-          const ref = reference(f);
-          let edits = byUnit.get(f.unit);
-          if (!edits) byUnit.set(f.unit, (edits = []));
-          edits.push({
-            start: ref.start,
-            end: ref.end,
-            line: ref.line,
-            col: ref.col,
-            endCol: ref.endCol,
-            text: name,
-          });
-        }
-        const units: UnitEdit[] = [];
-        for (const unit of host.units()) {
-          const edits = byUnit.get(unit.id);
-          if (!edits?.length) continue;
-          edits.sort((a, b) => a.start - b.start);
-          let after = unit.source;
-          for (let i = edits.length - 1; i >= 0; i--) {
-            const e = edits[i]!;
-            after = after.slice(0, e.start) + e.text + after.slice(e.end);
-          }
-          units.push({
-            unit: unit.id,
-            label: unit.label ?? unit.id,
-            edits,
-            before: unit.source,
-            after,
-          });
-        }
-        return {
-          ok: true,
-          symbol,
-          oldName: symbol.name,
-          newName: name,
-          label: `Rename ${symbol.name} → ${name}`,
-          units,
-          leftAlone,
-        };
+        return "error" in t ? { ok: false, error: t.error } : planRename(t, rawName);
+      }),
+    referencesOf: (symbol) =>
+      host.inQuery(() => ({ symbol, references: visibleReferences(symbol, upToDate()) })),
+    renameSymbol: (symbol, rawName) =>
+      host.inQuery((): RenamePlan => {
+        const all = upToDate();
+        const fixed = fixedReason({ symbol, all });
+        return fixed ? { ok: false, error: fixed, symbol } : planRename({ symbol, all }, rawName);
       }),
   };
 }

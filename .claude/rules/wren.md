@@ -282,6 +282,14 @@ index alone brought up to date) and the resolver.
   and Slide call `handleKey` from their editor's key strokes; Wrench maps
   them in `wrenchKeyCommand`. Edits go through `opts.applyEdits` when the
   app has one (Wrench: the shared text's named step in a session).
+- **Prompts** (a REPL command line on a scratch unit — Scribe's Console,
+  Wrench's Immediate) pass `commandLine: true`: quick fixes only (Ctrl+.
+  and right-click ▸ Quick Fix…), and Go to Symbol in Project. No lightbulb
+  gutter beside a one-line prompt, no refactorings (Extract Method has no
+  member to extract into), no formatting and no Go to Symbol in File —
+  Shift+Alt+F and Ctrl+Shift+O are swallowed there so they never act on
+  the Code tab behind. The app binds `handleKey` on the prompt editor's own
+  key strokes, which run before Wrench's window keymap.
 - **Debug:** `yore.wren.langDebug` adds `codeActions` (titles, ms),
   `editor codeAction`, `editor format`, `editor goToSymbol`.
 - **Gaps:** `Ctrl+T` is the browser's new tab outside an installed app (the

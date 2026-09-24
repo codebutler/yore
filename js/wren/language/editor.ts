@@ -583,8 +583,9 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
         action: () => goToSymbol("project"),
       },
     ];
-    // A prompt keeps Quick Fix and the project's symbols.
-    return prompt ? [all[0]!, all[all.length - 1]!] : all;
+    // A prompt keeps its quick fixes (no refactorings) and the project's
+    // symbols.
+    return prompt ? [{ ...all[0]!, label: "Quick Fix…" }, all[all.length - 1]!] : all;
   }
 
   editor.own(() => {
@@ -732,10 +733,8 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
         },
       },
       { separator: true },
-      ...commandMenuItems().map((item) =>
-        item.label === "Quick Fix / Refactor…"
-          ? { ...item, action: () => showCodeActions({ x: sample.x, y: sample.y }) }
-          : item,
+      ...commandMenuItems().map((item, i) =>
+        i === 0 ? { ...item, action: () => showCodeActions({ x: sample.x, y: sample.y }) } : item,
       ),
       ...(opts.moreMenuItems?.() ?? []),
     ];

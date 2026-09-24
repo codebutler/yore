@@ -766,7 +766,10 @@ right-click.
   stopped method, where the form's controls are members again. The command
   line is a Wren editor with completion, hover and signature help: **Enter**
   runs it, **Shift+Enter** starts another line, and **Up**/**Down** on its
-  first/last line bring back earlier entries.
+  first/last line bring back earlier entries. `Ctrl+.` (or right-click ▸
+  **Quick Fix…**) offers the same fixes as a Code tab — a misspelt
+  `Forms.Form1.text1.txet` becomes `text` — and `Ctrl+T` goes to any
+  symbol in the project.
 - The **Output** panel logs each run. A run-time error stops the program on
   the line that failed and asks **End**, **Debug** or **Continue**: Debug
   is break mode on that line (see Debugging), Continue lets the error end

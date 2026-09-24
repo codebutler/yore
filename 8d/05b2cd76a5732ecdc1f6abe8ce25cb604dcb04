@@ -1,0 +1,22 @@
+js/wren/bindings/bindings.test.ts
+  s_02f655e49d1cc1::t_a3875287b01db3 70
+  s_02f655e49d1cc1::t_5ea3ec861a1b73 88,93-95,97,99-102,105
+  s_02f655e49d1cc1::t_aa11ef2d10eb72 103-104
+  s_02f655e49d1cc1::t_1140d2bbe19f82 106-107,109,111,113,119,126,132-133,141
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "8d05b2cd76a5732ecdc1f6abe8ce25cb604dcb04",
+  "prompts": {},
+  "sessions": {
+    "s_02f655e49d1cc1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "10dcd3e9-8828-412a-bf6f-e7f4ed578e19",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

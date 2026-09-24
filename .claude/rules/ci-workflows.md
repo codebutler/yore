@@ -242,8 +242,8 @@ serially once. Two rules came out of building it:
 - **Every job is bounded** (`--job-timeout`, default 300s). The scripts await
   page work with no timeout of their own, so one wedged guest used to hold its
   slot until the workflow's 15-minute limit cancelled everything: no retry, no
-  summary, and the hung job's buffered output never printed (#1098 lost four
-  runs that way). A job past the bound is killed with its process group and
+  summary, and the hung job's buffered output never printed (#1098 lost three
+  runs to the wall that way). A job past the bound is killed with its process group and
   reported with what it printed. Don't raise the bound to make a slow job pass.
 - **"Passes alone, fails in parallel" is a race, not load.** Contention only
   widens a window that is already there. keyed-prefix-slaac's `Error: rst` was

@@ -1,0 +1,19 @@
+docs/superpowers/plans/2026-09-23-wren-bindings-generation.md
+  s_1be064f89bff0a::t_a3aff53202439c 692-724
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "22f8f029aeede34d4c2e604b413e9f4f1676f14b",
+  "prompts": {},
+  "sessions": {
+    "s_1be064f89bff0a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "77f755de-3715-4ac9-8ca7-487aa4319518",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

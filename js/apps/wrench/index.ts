@@ -358,7 +358,7 @@ export function create() {
       },
       {
         label: "Make App…",
-        iconName: "app",
+        iconName: "archive",
         disabled: isRunning(entryOf(win)) || !!entryOf(win)?.isPeer,
         action: () => {
           const entry = entryOf(win);

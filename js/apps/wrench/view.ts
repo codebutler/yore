@@ -1,6 +1,7 @@
-// Wrench IDE body — the toolkit tree for ONE project window: an icon toolbar
-// and a Format toolbar (no menubar — the window's titlebar document menu is
-// Wrench's only menu), a DockLayout with the Toolbox and Outline (left), the
+// Wrench IDE body — the toolkit tree for ONE project window: a main toolbar
+// (Run, the startup object, the project's commands and a search field that is
+// also the command palette; no menubar — the window's titlebar document menu
+// is Wrench's only menu), a DockLayout with the Toolbox and Outline (left), the
 // Project Explorer and Properties (right) and the
 // Output / Immediate / Watches / Locals / Call Stack group (bottom) around a
 // DocumentTabs well: a `Form1 [Design]` tab per open form (a DesignSurface
@@ -2191,7 +2192,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       commandButton("window-frame", "Add Form", "add-form").bindDisabled(locked),
       commandButton("file-text", "Add Module", "add-module").bindDisabled(locked),
       new ToolbarSeparator(),
-      commandButton("app", "Make App", "make-app").bindDisabled(
+      commandButton("archive", "Make App", "make-app").bindDisabled(
         computed(() => running.get() || opts.isPeer),
       ),
       new Spacer(),

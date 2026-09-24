@@ -25,6 +25,7 @@ test("a menu's runnable rows become commands, submenus walked with their path", 
       ],
     },
     { label: "No action" },
+    { label: "Recents", noPalette: true, items: [{ label: "a.txt", action: () => {} }] },
   ];
   const commands = await menuCommands(menu);
   expect(commands.map((c) => [c.label, c.path, c.shortcut ?? null])).toEqual([

@@ -27,7 +27,9 @@ async function rowsOf(item: MenuItem): Promise<readonly MenuItem[]> {
 
 /** Every row of `items` that runs something, submenus walked (their rows
  *  carry the submenu's path). Separators, headers and disabled rows are left
- *  out: a palette lists what can run now. A trailing "…" stays in the label
+ *  out: a palette lists what can run now — and so is a row marked
+ *  `noPalette` (a submenu of recent files or saved versions). A trailing "…"
+ *  stays in the label
  *  (the row still opens a dialog). */
 export async function menuCommands(
   items: readonly MenuItem[],
@@ -36,6 +38,7 @@ export async function menuCommands(
   const out: Command[] = [];
   for (const item of items) {
     if (item.separator || item.header !== undefined || item.disabled || !item.label) continue;
+    if (item.noPalette) continue;
     if (item.items) {
       out.push(...(await menuCommands(await rowsOf(item), [...path, item.label])));
       continue;

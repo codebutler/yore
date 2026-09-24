@@ -248,6 +248,7 @@ export async function documentMenuItems(
     {
       label: "Recents",
       disabled: recents.length === 0,
+      noPalette: true,
       items: recents.map((p) => ({
         label: basename(p),
         action: () => documentCfg.open(p),
@@ -316,6 +317,7 @@ export async function documentMenuItems(
     items.push({
       label: "Revert to",
       disabled: !revertEnabled || versions.length === 0,
+      noPalette: true,
       // `versions` is only ever non-empty when `inode` resolved above, so
       // the cast just recovers what the runtime already guarantees.
       items: versions.slice(0, REVERT_MENU_LIMIT).map((v) => ({

@@ -72,6 +72,10 @@ export interface MenuItem {
   shortcut?: string;
   /** Action runs but the menu stays open (settings rows). */
   keepOpen?: boolean;
+  /** Leave this row — or this submenu and everything in it — out of a
+   *  command palette (commands.ts): its rows are data (recent files, saved
+   *  versions), not commands. */
+  noPalette?: boolean;
 }
 
 export interface MenuHandle {

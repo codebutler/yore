@@ -811,6 +811,7 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
       );
     });
     row.onPointerPress((event) => {
+      if (event.button !== 0) return;
       event.preventDefault();
       event.consume();
       safeZone.cancelPending();
@@ -843,6 +844,9 @@ function buildRow(it: MenuItem, ctrl: LevelCtrl, openedAt: number): { el: Box; k
     };
     const doActivate = activate;
     row.onPointerPress((event) => {
+      // Only the primary button chooses: a right-click on an open menu
+      // leaves it open (and its surface keeps the browser's menu away).
+      if (event.button !== 0) return;
       event.preventDefault();
       event.consume();
       if (!it.keepOpen) closeAllMenus(ctrl.environment);

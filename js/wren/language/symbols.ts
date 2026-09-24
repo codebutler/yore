@@ -305,6 +305,7 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
   function world(): string {
     const parts: string[] = [];
     for (const unit of host.units()) {
+      if (unit.scratch) continue;
       parts.push(`@${unit.id}`, unitSignature(unit.source));
       for (const g of host.globals(unit.id))
         parts.push(`g ${g.name}:${g.type?.className ?? ""}:${defSignature(g.definition)}`);
@@ -657,14 +658,15 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
     return { source: unit.source, world: worldSig, occurrences, links, infos };
   }
 
-  /** Every unit's index, brought up to date. */
+  /** Every program unit's index, brought up to date — or `only`'s, which
+   *  may be a scratch unit (the program-wide set leaves those out). */
   function upToDate(only?: string): Map<string, UnitIndex> {
     const worldSig = world();
     const out = new Map<string, UnitIndex>();
     const live = new Set<string>();
     for (const unit of host.units()) {
       live.add(unit.id);
-      if (only !== undefined && unit.id !== only) continue;
+      if (only !== undefined ? unit.id !== only : unit.scratch) continue;
       let idx = indexes.get(unit.id);
       if (!idx || idx.source !== unit.source || idx.world !== worldSig) {
         idx = indexUnit(unit, worldSig);
@@ -878,6 +880,7 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
             ? `There is already a class named ${name}.`
             : `${name} is already a class (${existing.library ?? "the library"}).`;
         for (const unit of host.units()) {
+          if (unit.scratch) continue;
           if (host.globals(unit.id).some((g) => g.name === name))
             return `${name} is already a name the program's runtime provides.`;
           const scopes = host.analyze(unit.source);

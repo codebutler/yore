@@ -419,6 +419,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     if (memo?.user) return memo.user;
     const out = new Map<string, LangClass>();
     for (const unit of provider.units()) {
+      if (unit.scratch) continue;
       let cached = unitClasses.get(unit.id);
       if (cached?.source !== unit.source) {
         const scopes = analyze(unit.source);
@@ -1638,7 +1639,8 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     diagnostics: diagnosticsOf,
     problems() {
       const out = new Map<string, readonly LangDiagnostic[]>();
-      for (const unit of provider.units()) out.set(unit.id, diagnosticsOf(unit.id));
+      for (const unit of provider.units())
+        if (!unit.scratch) out.set(unit.id, diagnosticsOf(unit.id));
       return out;
     },
     resolve: (unit, expression, at) => inQuery(() => resolve(unit, expression, at)),

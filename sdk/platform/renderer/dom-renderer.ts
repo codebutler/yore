@@ -3295,6 +3295,12 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
       onCompletionChange: (open) => {
         tree.events({ type: "code-editor-completion", id: attachment.id, open });
       },
+      onSubmit: (document) => {
+        tree.events({ type: "code-editor-submit", id: attachment.id, document });
+      },
+      onHistory: (direction) => {
+        tree.events({ type: "code-editor-history", id: attachment.id, direction });
+      },
     });
     attachment.codeEditor = surface;
     attachment.capabilityFocus = () => void surface.command({ type: "focus" });

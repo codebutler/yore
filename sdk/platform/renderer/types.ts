@@ -1430,6 +1430,8 @@ export interface InteractionState {
   readonly codeEditorHover?: boolean;
   readonly codeEditorDataTipLink?: boolean;
   readonly codeEditorCompletion?: boolean;
+  readonly codeEditorSubmit?: boolean;
+  readonly codeEditorHistory?: boolean;
   readonly webViewNavigation?: boolean;
   readonly webViewLoad?: boolean;
   readonly webViewMessage?: boolean;
@@ -1915,6 +1917,18 @@ export type WidgetEvent =
       readonly type: "code-editor-completion";
       readonly id: WidgetId;
       readonly open: boolean;
+    }
+  /** A command line's Enter: the document as submitted. */
+  | {
+      readonly type: "code-editor-submit";
+      readonly id: WidgetId;
+      readonly document: string;
+    }
+  /** A command line's Up on its first line or Down on its last. */
+  | {
+      readonly type: "code-editor-history";
+      readonly id: WidgetId;
+      readonly direction: "previous" | "next";
     }
   | {
       readonly type: "web-view-navigation";

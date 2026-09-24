@@ -115,8 +115,10 @@ draws them in.
   and `Ctrl/⌘-Z` still undoes.
 - **Rename** with `F2` or a double-click on a row, then `Enter` (or click
   away) to keep it or `Escape` to cancel. Renaming goes through the same
-  rules as **(Name)** in Properties: a refused name says why, and the
-  control's event handlers in code are renamed with it.
+  rules as **(Name)** in Properties: a refused name says why, and every
+  reference in code follows — the control's event handlers, `names.items`
+  in its form, and `Forms.Book.names` in other forms and modules (see
+  **Rename Symbol** under Code).
 - Controls inside a GroupBox or PictureBox are listed under it (open or
   close it with its arrow).
 - **Drag a row** up or down to restack that control among its container's
@@ -191,7 +193,9 @@ History panel next to Properties. Every step has a name — "Add button1",
 "Move 3 controls", "Caption → OK", "Rename button1 → OK", "Align Lefts" —
 and clicking one jumps there; saved versions are listed above them. The
 panel follows the tab in front: a Code tab shows its typing steps, a
-designer its form's steps (each form keeps its own history).
+designer its form's steps (each form keeps its own history). A rename
+(Rename Symbol, or a control's (Name)) is a step in every file it touched,
+and undoing it in any one of them undoes all of them.
 
 ## Format
 
@@ -359,6 +363,27 @@ class Form1 is Form {
   methods or classes — `refresh_()`, `this.total`, `Contacts.load()` in a
   module, `Forms.Card`. It opens that file's Code tab. The right-click menu
   also has **Open in Help**, **Toggle Breakpoint** and **Toggle Bookmark**.
+- **Find All References** (`Shift+F12`, or right-click a name) lists every
+  place a method, property, control, class, field or variable is used, in
+  every form and module, in the **References** panel: grouped by file, the
+  declaration flagged, a control's handlers (`names_DblClick`) marked as
+  such. Click a row to show it; `Enter` or a double-click goes there. It
+  finds what the name *means*, not the word: Card's `nameText` and another
+  form's `nameText` are different controls, and a local `count` is not a
+  `count` property.
+- **Rename Symbol** (`F2`, or right-click a name) opens a small prompt under
+  the name. Type the new name: it is checked as you type (a legal Wren name,
+  not taken where it would collide, a control's name unique on its form)
+  and a preview lists every line it will change, in every file. `Enter`
+  renames, `Escape` leaves it. A control renamed here renames in the
+  designer too, with its handlers; a form or module renamed here renames
+  the form or module. Renaming anything is **one** undo step — undo it from
+  any tab and every file, and the designer, goes back. Wren core, Desktop
+  Library and Wrench object-model names (`text`, `count`, `showDialog`)
+  can't be renamed; a handler is renamed through its control. A call on a
+  value whose class Wrench can't tell (`list[0].refresh_()`) is renamed when
+  only one of your classes has that method, and left alone — and listed in
+  the preview — when another class answers it too.
 - **Add Procedure** (the + button) adds a method, getter, setter or static
   method to the form's class.
 - A method with a handler's name that no control or event matches (a typo,
@@ -961,10 +986,11 @@ board is Buttons made in code with `Button.new()`, each with its own
 ## Panels
 
 - **Panels▾** on the toolbar lists every panel — Toolbox, Outline, Project,
-  Properties, Output, Immediate, Watches, Locals, Call Stack, History and the
-  Menu Editor — with a check by each one that is open; choose one to show or
-  hide it (**View** in the title menu has the same list). Locals and Call
-  Stack open by themselves the first time the program stops. Drag a panel's
+  Properties, Output, Immediate, Watches, Locals, Call Stack, References,
+  History and the Menu Editor — with a check by each one that is open; choose
+  one to show or hide it (**View** in the title menu has the same list).
+  Locals and Call Stack open by themselves the first time the program stops,
+  and References the first time you Find All References. Drag a panel's
   header to dock it elsewhere. **Reset Layout** (at the bottom of Panels▾)
   restores the default arrangement. The arrangement is
   remembered across sessions.

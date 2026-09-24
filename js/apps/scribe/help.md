@@ -22,6 +22,24 @@ left, run it, and try expressions interactively on the right.
 - **Clear** empties the REPL output.
 - **Dictionary** toggles a reference panel of available script API.
 
+## Code navigation
+
+- **Hover** a name for what it is, with **Open in Help** for a library class.
+- **Go to Definition** (`F12`, or right-click a name) jumps to where it is
+  declared.
+- **Find All References** (`Shift+F12`, or right-click) lists every place a
+  class, method, field or variable is used in the **References** tab under
+  the editor (next to the Console), the declaration flagged. Click a row to
+  show it; `Enter` or a double-click puts the caret there. It follows what
+  the name means: a variable declared inside a loop is not the one of the
+  same name outside it.
+- **Rename Symbol** (`F2`, or right-click) opens a prompt under the name,
+  checks the new name as you type (legal Wren, not already taken where it
+  would collide) and previews every line it changes. `Enter` renames — one
+  undo step — and `Escape` leaves it. Names from the Wren library can't be
+  renamed.
+- These are also in the title menu's **Code** submenu.
+
 ## Keyboard
 
 - `Tab` indents in the editor and `Shift-Tab` dedents; with a completion

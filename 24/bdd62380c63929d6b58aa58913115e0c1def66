@@ -1,0 +1,406 @@
+js/virtual-desktops.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 28
+js/apps/classicube/view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 14
+js/apps/solitaire/view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 11
+sdk/gui/widgets/data-table.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 4
+js/gui-app.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 24
+sdk/gui/toolkit.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 13-14
+  s_4eef699aaecd47::t_7b1216699dcf4e 7
+sdk/gui/widgets/status-toggle.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 3
+js/apps/text/view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 29
+sdk/gui/widgets/history-panel.test.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 4
+sdk/gui/widgets/tab.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 3-4
+scripts/e2e/retained-dom-renderer.mjs
+  s_4eef699aaecd47::t_5c32b7f47e6078 2401
+js/apps/terminal/store.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 8
+sdk/gui/widgets/dock-layout.test.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 17
+sdk/gui/widgets/console.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 3
+js/apps/machines/gallery-view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 24
+sdk/gui/widgets/select-list.test.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 3
+sdk/gui/widgets/view-toggle.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 3
+sdk/platform/renderer/skia-connected-tabs.test.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 5
+js/apps/butler/butler-window.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 9
+sdk/gui/widgets/color-picker-panel.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 38
+js/apps/wrench/store.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 43
+js/apps/mail/view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 29
+sdk/gui/widgets/document-tabs.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 24
+sdk/gui/widgets/segmented.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 3
+sdk/gui/widgets/tool-palette.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 35
+sdk/gui/widgets/toolbar.test.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 3
+sdk/platform/renderer/skia-grid.test.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 5
+js/apps/terminal/store.test.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 2
+sdk/std/signal.test.ts
+  s_4eef699aaecd47::t_7b1216699dcf4e 4,10
+  s_4eef699aaecd47::t_5c32b7f47e6078 1-3,5-9,11-226
+js/apps/groove/sequencer.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 16
+scripts/e2e/retained-buzz-buddy-list.mjs
+  s_4eef699aaecd47::t_5c32b7f47e6078 24
+sdk/gui/widgets/tool-button.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 4
+js/apps/wrench/debug-view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 24
+js/document-history.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 25
+sdk/gui/widgets/list-row.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 4
+js/apps/surf/view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 51
+sdk/gui/color-scheme.test.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 3
+js/apps/buzz/buddy-list-view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 21
+sdk/gui/each.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 1
+sdk/gui/widgets/check-control.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 5
+sdk/platform/renderer/skia-painter.test.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 18
+sdk/gui/widgets/list-scheduling.test.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 3
+js/apps/internals/network-log-view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 12
+js/apps/buzz/im-window-view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 8
+js/apps/settings-packages/view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 11
+js/apps/clock/view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 25
+js/apps/tama/store.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 11
+js/apps/usage/store.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 5
+js/apps/wrench/debug-model.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 12
+js/apps/spin/view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 55
+sdk/gui/widgets/selection-model.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 3
+js/apps/settings-sync/view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 3
+scripts/e2e/retained-buzz-im.mjs
+  s_4eef699aaecd47::t_5c32b7f47e6078 27
+sdk/gui/widgets/slide-paint-layer.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 1-2
+sdk/gui/widgets/quick-open.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 21
+sdk/gui/widgets/split-view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 8
+js/apps/beacon/view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 55
+js/apps/flash/view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 8
+js/apps/internals/network-log-view.test.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 3
+sdk/gui/widgets/dock-panel-frame.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 3
+sdk/gui/view.test.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 3
+sdk/gui/widgets/select-list.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 9
+sdk/gui/widgets/select.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 4
+sdk/gui/widgets/web-view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 3
+sdk/gui/widgets/window-frame-preview.test.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 3
+js/apps/butler/store.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 11
+js/apps/settings-display/view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 7
+js/apps/executor/hub-view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 17
+js/apps/archiver/store.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 12
+js/taskbar/clock.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 11
+js/apps/calc/view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 7
+sdk/gui/widgets/dock-layout.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 65
+js/clipart.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 25
+sdk/gui/widgets/image.test.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 2
+js/apps/settings-security/view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 9
+scripts/e2e/retained-split-view-callers.mjs
+  s_4eef699aaecd47::t_5c32b7f47e6078 28
+sdk/gui/bind-widget.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 1
+sdk/gui/widgets/img.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 3
+sdk/gui/widgets/window-frame-preview.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 18
+sdk/gui/widgets/progress.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 3
+sdk/gui/widgets/text-control.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 4
+sdk/gui/widgets/virtual-list.test.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 3
+js/apps/executor/compat-view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 34
+js/apps/omnia/view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 40
+js/apps/wire/view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 12
+scripts/e2e/fixtures/canvas-host.mjs
+  s_4eef699aaecd47::t_5c32b7f47e6078 12
+js/apps/machines/screen-host.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 15
+sdk/gui/widgets/design-surface.test.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 3
+js/apps/tasks/view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 7
+sdk/gui/widgets/widget-interactions.test.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 4
+js/apps/wrench/view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 79
+sdk/gui/bind-keyed.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 1
+js/apps/page/float.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 26
+sdk/gui/widgets/window.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 4
+js/window-manager/deferred-window-reveals.test.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 3
+js/apps/filer/view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 22
+js/apps/help/view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 48
+sdk/gui/view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 16,25
+js/apps/settings-yorenet/view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 11
+js/apps/scribe/view.ts
+  s_4eef699aaecd47::t_c1350d9a37824f 38
+js/apps/wrench/project-store.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 24
+js/apps/calc/engine.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 5
+  s_4eef699aaecd47::t_7b1216699dcf4e 2
+js/apps/chirp/view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 38
+sdk/gui/widgets/slider.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 3
+sdk/gui/widgets/widget-inert.test.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 2
+js/taskbar/edge.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 17
+js/apps/slide/slide-window.test.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 2
+sdk/gui/widgets/assistant-character.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 4
+scripts/e2e/retained-archiver.mjs
+  s_4eef699aaecd47::t_5c32b7f47e6078 27
+tsconfig.gui.nodom.json
+  s_4eef699aaecd47::t_85919fdb3cce6a 2,18-19
+js/apps/buzz/buddy-list-view.test.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 2
+sdk/gui/widgets/slide-content.test.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 3
+sdk/gui/widgets/property-grid.test.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 4
+js/apps/installer/view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 8
+sdk/gui/widgets/icon.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 3
+js/apps/archiver/view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 29
+js/taskbar/start-menu.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 23
+js/apps/stickies/view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 17
+js/apps/machines/vm-view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 24
+sdk/gui/widgets/button.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 3
+sdk/gui/widgets/property-grid.ts
+  s_4eef699aaecd47::t_c1350d9a37824f 55-62
+js/apps/settings-yorenet/status-view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 8
+sdk/gui/widgets/artboard.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 15
+js/apps/terminal/remote-picker.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 22
+sdk/gui/widgets/split-view.test.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 5
+sdk/gui/widgets/tree.test.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 5
+js/apps/groove/view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 23
+sdk/gui/widgets/design-surface.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 3
+sdk/gui/widgets/widget.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 24
+sdk/gui/inline-completion.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 27
+js/apps/machines/images-view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 18
+js/apps/page/view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 32
+sdk/gui/widgets/list.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 4
+js/apps/internals/view-network.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 19
+js/apps/wrench/view.test.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 13
+sdk/gui/widgets/canvas.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 19
+sdk/gui/widgets/artboard.test.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 3
+sdk/gui/widgets/nav-group.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 3
+js/apps/wine/catalog-view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 23
+sdk/gui/widgets/listbox.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 11
+sdk/gui/widgets/sidebar.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 3
+js/apps/flick/view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 22
+sdk/gui/widgets/button.test.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 2
+sdk/gui/widgets/image.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 3
+sdk/gui/widgets/tool-palette.test.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 4
+sdk/gui/widgets/window.test.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 10
+js/apps/page/find.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 28
+js/apps/settings-screensaver/view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 8
+js/apps/terminal/terminal-window.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 4
+js/apps/buzz/signon-view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 7
+sdk/gui/widgets/color-picker.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 9
+sdk/gui/widgets/search-field.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 4
+sdk/gui/color-scheme.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 3
+js/apps/settings-yorenet/sharing-view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 10
+js/apps/archiver/view.test.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 2
+sdk/gui/widgets/tree.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 11
+js/apps/buzz/store.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 10
+sdk/gui/widgets/select.test.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 2
+.claude/rules/gui-apps.md
+  s_4eef699aaecd47::t_7b1216699dcf4e 26
+sdk/gui/widgets/media-player.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 3
+js/apps/machines/view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 33
+sdk/std/signal.ts
+  s_4eef699aaecd47::t_7b1216699dcf4e 1-107
+sdk/gui/widgets/throbber.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 3
+js/apps/reversi/view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 7
+js/apps/wire/browse-window.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 10
+sdk/gui/widgets/document-tabs.test.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 6
+sdk/gui/widgets/tabbed-pane.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 3
+sdk/gui/widgets/tabs.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 3
+js/apps/settings-network/view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 8
+js/apps/chirp/store.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 11
+js/apps/amp/view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 12
+js/apps/wrench/index.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 42
+js/apps/settings-speech/view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 9
+js/apps/settings-yorenet/server-view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 12
+sdk/gui/widgets/tabbed-pane.test.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 2
+sdk/gui/widgets/stat-tile.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 3
+js/apps/machines/settings-view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 23
+js/apps/amp/store.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 11
+js/apps/buzz/dialogs.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 19
+js/apps/stickies/index.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 17
+js/apps/wire/store.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 13
+scripts/e2e/fixtures/network-log-subgrid.mjs
+  s_4eef699aaecd47::t_5c32b7f47e6078 2
+js/apps/hearts/view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 9
+sdk/gui/widgets/dot.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 4
+js/taskbar/volume.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 28
+sdk/gui/widgets/slide-object-view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 2
+js/apps/machines/download-view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 19
+js/apps/teapot/view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 6
+js/apps/tips/view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 14
+sdk/gui/widgets/virtual-list.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 3
+js/apps/tama/view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 22
+js/apps/usage/view.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 27
+sdk/gui/widgets/history-panel.ts
+  s_4eef699aaecd47::t_5c32b7f47e6078 23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "24bdd62380c63929d6b58aa58913115e0c1def66",
+  "prompts": {},
+  "sessions": {
+    "s_4eef699aaecd47": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "658f3dca-dec9-4aae-a772-c4c542a1fa43",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

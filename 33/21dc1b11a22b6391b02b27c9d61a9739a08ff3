@@ -1,0 +1,25 @@
+js/wren/gen/program.ts
+  s_4870583864100c::t_c8dceb293eb2b1 13-22,114-120,492-498,532,542,855-862,868-870,874-877,903-905,999
+  s_4870583864100c::t_d69170da4cf7a7 863-867,871-873
+js/wren/gen/gen.test.ts
+  s_4870583864100c::t_001aa4106373e1 192
+  s_4870583864100c::t_d69170da4cf7a7 188-191,193-242
+.claude/rules/wren.md
+  s_4870583864100c::t_2dd3aa76369abf 495-502
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "3321dc1b11a22b6391b02b27c9d61a9739a08ff3",
+  "prompts": {},
+  "sessions": {
+    "s_4870583864100c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2f292d62-06bb-4c10-b9b6-56a69ecf1e83",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

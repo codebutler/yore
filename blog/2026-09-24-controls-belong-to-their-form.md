@@ -164,13 +164,28 @@ Enum labels lost their numbers ("2 - Sizable", "0 - Left Justify").
 `sliceProcedure`/`spliceProcedure` were deleted; Procedure View had already
 gone in M3a.
 
+## The language service, mid-flight
+
+Partway through, the shared Wren language service (#1107, landed through
+#1106) arrived on the integration branch. It resolved every control as a
+module global, from any form: exactly the model M2 removes. Its provider
+interface already had the right seam. `classMembers(className)` adds members
+to a user class beyond its source. So the fix was to move each form's
+controls and menu items out of `globals()` and into `classMembers(formName)`,
+as getters typed by their control class. After that, `this.names`, bare
+`names` inside Book and `Forms.Book.names` from anywhere all resolve through
+the form's class. Completion follows because the service builds it from the
+same classes, and Go to Definition still opens the control in its designer.
+The navigation matrix gained the rows that pin it: `Forms.Card.nameText`
+resolves from a form and from a module, and a bare `nameText` in Book
+resolves to nothing.
+
+![Other's code: completion for Forms.Main.la through the language service offers Main's label1, with its documentation](assets/2026-09-24-controls-belong-to-their-form/service-completion.png)
+
+![Go to Definition on Forms.Main.label1 in Other's code opens Main's designer with that label1 selected](assets/2026-09-24-controls-belong-to-their-form/service-go-to-definition.png)
+
 ## What's left
 
-- **The shared language service.** #1107 resolves controls as module
-  variables. When it lands, the Wrench provider's controls move from
-  `globals()` into `classMembers(formName)`. The service already asks for
-  those per class, so `this.button1`, bare `button1` inside the form and
-  `Forms.Main.button1` resolve through the form's class.
 - **Renames still don't rewrite call sites.** The lint now marks them, which
   is the honest version of the old behaviour, but a real rename refactor is
   still to do.

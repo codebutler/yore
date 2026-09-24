@@ -25,6 +25,13 @@ export interface CodeEditorSelection {
   readonly col: number;
 }
 
+/** The main selection's extent, 1-based, `from` before `to` whichever way
+ *  it was made; equal when nothing is selected (the caret). */
+export interface CodeEditorSelectionRange {
+  readonly from: CodeEditorSelection;
+  readonly to: CodeEditorSelection;
+}
+
 /** One completable member of a symbol — what an editor offers after
  *  `<Symbol>.`. Pure data: the renderer never asks the app to compute a
  *  completion list, so no parsing or app knowledge crosses this seam. */
@@ -227,12 +234,19 @@ export interface CodeEditorState {
    *  draws nothing. Marks follow the text until the next list replaces
    *  them; offsets clamp to the live document. */
   readonly highlights: readonly CodeEditorHighlight[];
+  /** 1-based lines with a lightbulb (code actions are offered there), or
+   *  null for no lightbulb gutter at all (the default: an editor without
+   *  code actions stays pixel-identical). An empty list keeps the gutter
+   *  with no marks, so the text does not shift as lightbulbs come and go. */
+  readonly codeActions: readonly number[] | null;
   readonly collaboration: CodeEditorCollaborationId | null;
 }
 
 export type CodeEditorAction =
   | { readonly type: "read-document" }
   | { readonly type: "read-selection" }
+  /** The main selection's extent (`range` result). */
+  | { readonly type: "read-selection-range" }
   /** The selected text when it is on one line, else the expression at the
    *  caret (as a hover reports one); "" when there is none. */
   | { readonly type: "read-expression" }
@@ -289,6 +303,7 @@ export type CodeEditorResult =
   | { readonly type: "boolean"; readonly value: boolean }
   | { readonly type: "number"; readonly value: number }
   | { readonly type: "selection"; readonly value: CodeEditorSelection }
+  | { readonly type: "range"; readonly value: CodeEditorSelectionRange }
   | { readonly type: "history"; readonly value: CodeEditorHistory }
   | { readonly type: "bounds"; readonly value: CodeEditorBounds | null };
 

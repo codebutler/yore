@@ -17,6 +17,7 @@ import type {
 } from "./rich-text-contract.ts";
 import type {
   CodeEditorAction,
+  CodeEditorBounds,
   CodeEditorHover,
   CodeEditorResult,
   CodeEditorSelection,
@@ -184,7 +185,9 @@ export type {
   CodeEditorHover,
   CodeEditorLanguage,
   CodeEditorResult,
+  CodeEditorBounds,
   CodeEditorSelection,
+  CodeEditorSelectionRange,
   CodeEditorState,
   CodeEditorTextEdit,
 } from "./code-editor-contract.ts";
@@ -1430,6 +1433,7 @@ export interface InteractionState {
   readonly codeEditorHover?: boolean;
   readonly codeEditorDataTipLink?: boolean;
   readonly codeEditorCompletion?: boolean;
+  readonly codeEditorCodeAction?: boolean;
   readonly webViewNavigation?: boolean;
   readonly webViewLoad?: boolean;
   readonly webViewMessage?: boolean;
@@ -1915,6 +1919,14 @@ export type WidgetEvent =
       readonly type: "code-editor-completion";
       readonly id: WidgetId;
       readonly open: boolean;
+    }
+  /** A lightbulb was clicked: its 1-based line, and where it is drawn in
+   *  the page's client coordinates (a menu opens under it). */
+  | {
+      readonly type: "code-editor-code-action";
+      readonly id: WidgetId;
+      readonly line: number;
+      readonly bounds: CodeEditorBounds;
     }
   | {
       readonly type: "web-view-navigation";

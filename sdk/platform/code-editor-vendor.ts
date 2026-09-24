@@ -98,6 +98,7 @@ import {
   completionSymbolsAt,
 } from "./renderer/code-editor-completion.ts";
 import type {
+  CodeEditorBounds,
   CodeEditorCompletionScope,
   CodeEditorCompletionSymbol,
   CodeEditorDataTip,
@@ -217,6 +218,8 @@ const highlightStyle = HighlightStyle.define([
 // resolves against the document. PR previews live under a subpath; an
 // absolute URL built from this module keeps the icon on that same origin.
 const closeIconUrl = new URL("../../img/icons/pixelarticons/close.svg", import.meta.url).href;
+const lightbulbIconUrl = new URL("../../img/icons/pixelarticons/lightbulb.svg", import.meta.url)
+  .href;
 const executionIconUrl = new URL("../../img/icons/pixelarticons/arrow-right.svg", import.meta.url)
   .href;
 
@@ -284,6 +287,24 @@ const baseTheme = EditorView.theme({
     mask: `url("${executionIconUrl}") center / contain no-repeat`,
     WebkitMask: `url("${executionIconUrl}") center / contain no-repeat`,
   },
+  // Lightbulb gutter (opt-in via CodeEditor.codeActions()): a click opens
+  // the line's code actions. Drawn with the pixelarticons glyph as a mask.
+  ".cm-code-action-gutter .cm-gutterElement": {
+    width: "14px",
+    padding: "0 1px",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  ".cm-code-action-bulb": {
+    width: "12px",
+    height: "12px",
+    cursor: "var(--cursor-pointer)",
+    background: "rgb(var(--c-warn))",
+    mask: `url("${lightbulbIconUrl}") center / contain no-repeat`,
+    WebkitMask: `url("${lightbulbIconUrl}") center / contain no-repeat`,
+  },
+  ".cm-code-action-bulb:hover": { background: "rgb(var(--c-accent))" },
   // The line a stopped program resumes at (CodeEditor.executionLine()).
   ".cm-execution-line, .cm-execution-line.cm-activeLine": {
     background: "rgb(var(--c-accent) / 0.2)",
@@ -556,6 +577,28 @@ class BreakpointMarker extends GutterMarker {
 }
 
 const NO_MARK = new BreakpointMarker(false, false);
+
+class LightbulbMarker extends GutterMarker {
+  constructor(readonly on: boolean) {
+    super();
+  }
+
+  override eq(other: LightbulbMarker): boolean {
+    return other.on === this.on;
+  }
+
+  override toDOM(): Node {
+    const bulb = document.createElement("div");
+    if (this.on) {
+      bulb.className = "cm-code-action-bulb";
+      bulb.setAttribute("aria-label", "Show code actions");
+    }
+    return bulb;
+  }
+}
+
+const NO_BULB = new LightbulbMarker(false);
+const BULB = new LightbulbMarker(true);
 
 function clampLine(state: EditorState, line: number): number {
   return Math.min(Math.max(1, Math.floor(line) || 1), state.doc.lines);
@@ -876,6 +919,8 @@ export function createCodeEditor({
   foldRanges = null,
   signatureHelp = null,
   highlights = [],
+  codeActions = null,
+  onCodeAction,
   extensions = [],
 }: {
   parent: HTMLElement;
@@ -904,6 +949,8 @@ export function createCodeEditor({
   foldRanges?: readonly CodeEditorFoldRange[] | null;
   signatureHelp?: CodeEditorSignatureHelp | null;
   highlights?: readonly CodeEditorHighlight[];
+  codeActions?: readonly number[] | null;
+  onCodeAction?: (line: number, bounds: CodeEditorBounds) => void;
   extensions?: Extension[];
 }) {
   const langCompartment = new Compartment();
@@ -939,6 +986,37 @@ export function createCodeEditor({
             domEventHandlers: {
               mousedown(view, block) {
                 onToggleBreakpoint?.(view.state.doc.lineAt(block.from).number);
+                return true;
+              },
+            },
+          }),
+        ]
+      : [];
+  // Lightbulbs: lines the app offers code actions on. Null = no gutter.
+  const codeActionCompartment = new Compartment();
+  let bulbLines: ReadonlySet<number> | null = codeActions ? new Set(codeActions) : null;
+  const bulbGutter = () =>
+    bulbLines
+      ? [
+          markerGutter({
+            class: "cm-code-action-gutter",
+            initialSpacer: () => NO_BULB,
+            lineMarker(view, block) {
+              const line = view.state.doc.lineAt(block.from).number;
+              return bulbLines?.has(line) ? BULB : null;
+            },
+            domEventHandlers: {
+              mousedown(view, block, event) {
+                const line = view.state.doc.lineAt(block.from).number;
+                if (!bulbLines?.has(line)) return false;
+                const target = event.target instanceof Element ? event.target : null;
+                const box = (target ?? view.dom).getBoundingClientRect();
+                onCodeAction?.(line, {
+                  left: box.left,
+                  top: box.top,
+                  right: box.right,
+                  bottom: box.bottom,
+                });
                 return true;
               },
             },
@@ -1295,6 +1373,7 @@ export function createCodeEditor({
         // nothing. Told the editor's rect, it flips above or shrinks.
         tooltips({ tooltipSpace: (view) => view.dom.getBoundingClientRect() }),
         breakpointCompartment.of(breakpointGutter()),
+        codeActionCompartment.of(bulbGutter()),
         executionCompartment.of([]),
         lintGutterCompartment.of(lintStrip(diagnostics.length > 0)),
         separatorDecorations,
@@ -1540,6 +1619,18 @@ export function createCodeEditor({
     setDataTip: showTip,
     setSignatureHelp: applySignatureHelp,
     setHighlights: applyHighlights,
+    setCodeActions(lines: readonly number[] | null) {
+      const hadGutter = bulbLines !== null;
+      bulbLines = lines ? new Set(lines) : null;
+      // Deferred like diagnostics: the usual caller reacts to an edit.
+      queueMicrotask(() => {
+        if (destroyed) return;
+        // A new list redraws the marks; the gutter itself only comes or goes
+        // with null.
+        view.dispatch({ effects: codeActionCompartment.reconfigure(bulbGutter()) });
+        if (hadGutter !== (lines !== null)) view.requestMeasure();
+      });
+    },
     setFoldRanges(ranges: readonly CodeEditorFoldRange[] | null) {
       const hadGutter = foldList !== null;
       foldList = ranges;

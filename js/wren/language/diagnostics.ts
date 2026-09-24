@@ -23,6 +23,7 @@ import { positionOf, type UnitScopes } from "./scopes.ts";
 import { WREN_KEYWORDS, type IndexOccurrence } from "./symbols.ts";
 import type {
   DiagnosticCode,
+  DiagnosticRepair,
   DiagnosticSeverity,
   LangClass,
   LangDiagnostic,
@@ -55,6 +56,8 @@ export interface DiagnosticsHost {
   /** How many arguments a method takes; null when it cannot be counted
    *  (variadic, or an app verb's args map). */
   arityOf(owner: LangClass, member: LangMember): number | null;
+  /** Its parameters' names, as its declaration spells them (`path`). */
+  paramNames(member: LangMember): readonly string[];
   /** The names a class's descendants declare (a value typed as the class
    *  may be one of them). */
   definedBelow(className: string): ReadonlySet<string>;
@@ -148,6 +151,7 @@ export function unitDiagnostics(host: DiagnosticsHost, unitId: string): LangDiag
       code: DiagnosticCode,
       message: string,
       suggestions: readonly string[] = [],
+      repair?: DiagnosticRepair,
     ) => {
       const pos = positionOf(scopes, from);
       found.push({
@@ -161,6 +165,7 @@ export function unitDiagnostics(host: DiagnosticsHost, unitId: string): LangDiag
         code,
         message,
         ...(suggestions.length ? { suggestions: suggestions.map((text) => ({ text })) } : {}),
+        ...(repair ? { repair } : {}),
       });
     };
     memberRules(host, unit, scopes, occurrences, report);
@@ -187,11 +192,19 @@ type Report = (
   code: DiagnosticCode,
   message: string,
   suggestions?: readonly string[],
+  repair?: DiagnosticRepair,
 ) => void;
 
 /** How a member is used where it is written. */
 type Use =
-  | { readonly kind: "call"; readonly args: number; readonly parens: boolean }
+  | {
+      readonly kind: "call";
+      readonly args: number;
+      readonly parens: boolean;
+      /** The `(` and `)` token indexes, when written with parentheses. */
+      readonly open?: number;
+      readonly close?: number;
+    }
   | { readonly kind: "read" }
   | { readonly kind: "assign" };
 
@@ -231,7 +244,7 @@ function useAt(tokens: readonly Token[], k: number, blockCall: boolean): Use | n
       }
     }
     if (tokens[close + 1]?.text === "{") args++;
-    return { kind: "call", args, parens: true };
+    return { kind: "call", args, parens: true, open: k + 1, close };
   }
   if (next?.text === "{" && blockCall) return { kind: "call", args: 1, parens: false };
   return { kind: "read" };
@@ -273,6 +286,7 @@ function memberRules(
     members: readonly { owner: LangClass; member: LangMember }[],
     use: Use,
   ): void => {
+    const overloads: { arity: number; params: readonly string[] }[] = [];
     const name = at.text;
     const who = via.className;
     // A subclass may declare the name again with another shape.
@@ -291,7 +305,9 @@ function memberRules(
       const n = host.arityOf(m.owner, m.member);
       if (n === null) return; // variadic (`Fn.call(...)`)
       arities.push(n);
+      overloads.push({ arity: n, params: host.paramNames(m.member) });
     }
+    overloads.sort((a, b) => a.arity - b.arity);
     switch (use.kind) {
       case "assign":
         if (setters.length === 0 && getters.length > 0 && methods.length === 0)
@@ -305,6 +321,9 @@ function memberRules(
             "error",
             "wrong-arity",
             `${who}.${name} is a method: call it with ${arities.includes(0) ? `${name}()` : "parentheses"}.`,
+            [],
+            // A trailing block is an argument already: no parentheses there.
+            { kind: "add-parens", at: at.end, params: overloads[0]?.params ?? [] },
           );
         return;
       case "call":
@@ -317,16 +336,36 @@ function memberRules(
             "error",
             "wrong-arity",
             `${who}.${name} is a property: read it without parentheses.`,
+            [],
+            use.open !== undefined && use.close !== undefined
+              ? {
+                  kind: "strip-parens",
+                  start: tokens[use.open]!.start,
+                  end: tokens[use.close]!.end,
+                }
+              : undefined,
           );
           return;
         }
         if (methods.length > 0) {
+          const more = overloads.filter((o) => o.arity > use.args);
           report(
             at.start,
             at.end,
             "error",
             "wrong-arity",
             `${who}.${name} takes ${aritiesText(arities)}, not ${use.args}.`,
+            [],
+            // Short of arguments, and no trailing block that would count as
+            // the last one: the missing parameters go before the `)`.
+            more.length && use.close !== undefined && tokens[use.close + 1]?.text !== "{"
+              ? {
+                  kind: "add-args",
+                  at: tokens[use.close]!.start,
+                  written: use.args,
+                  overloads: more.map((o) => o.params),
+                }
+              : undefined,
           );
           return;
         }
@@ -445,9 +484,119 @@ function unusedRule(
     if (tokens[k - 1]?.text !== "var") continue;
     const pos = positionOf(scopes, l.at.start);
     if ((uses.get(`local:${unit.id}:${pos.line}:${pos.col}`) ?? 0) > 1) continue;
-    report(l.at.start, l.at.end, "warning", "unused-variable", `${l.name} is never used.`);
+    report(
+      l.at.start,
+      l.at.end,
+      "warning",
+      "unused-variable",
+      `${l.name} is never used.`,
+      [],
+      unusedRepair(scopes, k),
+    );
   }
 }
+
+/** Punctuation a value may hold and still do nothing when dropped: no
+ *  call, no member read, no assignment. */
+const PURE_PUNCT = new Set([
+  "[",
+  "]",
+  "{",
+  "}",
+  "(",
+  ")",
+  ",",
+  ":",
+  "+",
+  "-",
+  "*",
+  "/",
+  "%",
+  "!",
+  "~",
+  "<",
+  ">",
+  "<=",
+  ">=",
+  "==",
+  "!=",
+  "&&",
+  "||",
+  "?",
+  "..",
+  "...",
+]);
+
+/** The statement `var name [= value]` whose name is token `k`: where it
+ *  starts and ends, where its value is, and whether that value is pure
+ *  (literals, names and operators — dropping it drops no effect). */
+function unusedRepair(scopes: UnitScopes, k: number): DiagnosticRepair {
+  const tokens = scopes.tokens;
+  const source = scopes.source;
+  const start = tokens[k - 1]!.start;
+  if (tokens[k + 1]?.text !== "=")
+    return { kind: "unused", start, end: tokens[k]!.end, value: null, pure: true };
+  const first = k + 2;
+  let depth = 0;
+  let last = first;
+  for (let j = first; j < tokens.length; j++) {
+    const t = tokens[j]!;
+    if (j > first && depth === 0) {
+      const prev = tokens[j - 1]!;
+      const broke = source.slice(prev.end, t.start).includes("\n");
+      // A line break ends the statement unless an operator continues it.
+      if (broke && !(prev.kind === "punct" && CONTINUES.has(prev.text))) break;
+    }
+    if (t.kind === "punct") {
+      if (t.text === "(" || t.text === "[" || t.text === "{") depth++;
+      else if (t.text === ")" || t.text === "]" || t.text === "}") {
+        if (depth === 0) break; // the block the statement is in closes
+        depth--;
+      }
+    }
+    last = j;
+  }
+  const value = { start: tokens[first]?.start ?? start, end: tokens[last]?.end ?? start };
+  let pure = true;
+  for (let j = first; j <= last && pure; j++) {
+    const t = tokens[j]!;
+    const next = tokens[j + 1];
+    if (t.kind === "string") pure = !t.text.includes("%(");
+    else if (t.kind === "ident")
+      pure = j === last || (next!.text !== "(" && next!.text !== "{" && next!.text !== ".");
+    else if (t.kind === "punct") pure = PURE_PUNCT.has(t.text);
+  }
+  return { kind: "unused", start, end: value.end, value, pure };
+}
+
+/** An operator a line may end in and the statement go on. */
+const CONTINUES = new Set([
+  "+",
+  "-",
+  "*",
+  "/",
+  "%",
+  "<",
+  ">",
+  "<=",
+  ">=",
+  "==",
+  "!=",
+  "&&",
+  "||",
+  "&",
+  "|",
+  "^",
+  "<<",
+  ">>",
+  "=",
+  "?",
+  ":",
+  ".",
+  "..",
+  "...",
+  ",",
+]);
 
 /** A member of the user's class that one the runtime adds (a control's
  *  getter) hides: it never runs. */

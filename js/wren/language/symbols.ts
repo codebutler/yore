@@ -185,7 +185,7 @@ interface UnitIndex {
 
 /** The token lists of each `%( … )` inside a string token, with the
  *  unit's offsets (nested interpolations included). */
-function interpolations(tok: Token): Token[][] {
+export function interpolations(tok: Token): Token[][] {
   const text = tok.text;
   if (tok.kind !== "string" || text.startsWith('"""')) return [];
   const out: Token[][] = [];

@@ -426,7 +426,8 @@ export function formatEdits(source: string, range?: LineRange): FormatEdit[] {
       // A run of removed (blank) lines goes with its line breaks.
       let end = l;
       while (end + 1 <= before.length && inRange(end + 1) && !kept.has(end + 1)) end++;
-      if (end < before.length) edits.push({ line: l, col: 1, endLine: end + 1, endCol: 1, text: "" });
+      if (end < before.length)
+        edits.push({ line: l, col: 1, endLine: end + 1, endCol: 1, text: "" });
       else if (l > 1)
         edits.push({
           line: l - 1,
@@ -435,7 +436,14 @@ export function formatEdits(source: string, range?: LineRange): FormatEdit[] {
           endCol: before[end - 1]!.length + 1,
           text: "",
         });
-      else edits.push({ line: 1, col: 1, endLine: end, endCol: before[end - 1]!.length + 1, text: "" });
+      else
+        edits.push({
+          line: 1,
+          col: 1,
+          endLine: end,
+          endCol: before[end - 1]!.length + 1,
+          text: "",
+        });
       l = end + 1;
       continue;
     }

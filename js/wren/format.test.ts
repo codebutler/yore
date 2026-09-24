@@ -167,7 +167,7 @@ class A {
 }
 `;
     const out = formatWren(src);
-    expect(out).toContain("#!doc = \"x\"\n#key(a=1,b = 2)\n");
+    expect(out).toContain('#!doc = "x"\n#key(a=1,b = 2)\n');
     expect(out).toContain('"total: %( 1+2 ) and %("nested %(3+4)")"');
     expect(out).toContain('"""\n  keep   these\n    lines   exactly\n"""');
     expect(out).toContain('"line one\n   line two  "');

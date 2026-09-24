@@ -4,9 +4,11 @@
 import type { createCodeEditor } from "./code-editor-vendor.ts";
 import type {
   CodeEditorAction,
+  CodeEditorBounds,
   CodeEditorHover,
   CodeEditorResult,
   CodeEditorSelection,
+  CodeEditorSelectionRange,
   CodeEditorState,
 } from "./renderer/code-editor-contract.ts";
 import { EMPTY_CODE_EDITOR_HISTORY } from "./code-editor-history.ts";
@@ -25,6 +27,7 @@ export interface CodeEditorCallbacks {
   readonly onHover: (hover: CodeEditorHover | null) => void;
   readonly onDataTipLink: (line: number, col: number) => void;
   readonly onCompletionChange: (open: boolean) => void;
+  readonly onCodeAction: (line: number, bounds: CodeEditorBounds) => void;
 }
 
 function selection(handle: CodeEditorHandle | null): CodeEditorSelection {
@@ -33,6 +36,17 @@ function selection(handle: CodeEditorHandle | null): CodeEditorSelection {
   const head = state.selection.main.head;
   const line = state.doc.lineAt(head);
   return { line: line.number, col: head - line.from + 1 };
+}
+
+function selectionRange(handle: CodeEditorHandle | null): CodeEditorSelectionRange {
+  if (!handle) return { from: { line: 1, col: 1 }, to: { line: 1, col: 1 } };
+  const state = handle.view.state;
+  const at = (offset: number): CodeEditorSelection => {
+    const line = state.doc.lineAt(offset);
+    return { line: line.number, col: offset - line.from + 1 };
+  };
+  const { from, to } = state.selection.main;
+  return { from: at(from), to: at(to) };
 }
 
 export class CodeEditorSurface {
@@ -97,6 +111,7 @@ export class CodeEditorSurface {
     if (state.signatureHelp !== previous.signatureHelp)
       handle.setSignatureHelp(state.signatureHelp);
     if (state.highlights !== previous.highlights) handle.setHighlights(state.highlights);
+    if (state.codeActions !== previous.codeActions) handle.setCodeActions(state.codeActions);
     if (state.collaboration !== previous.collaboration) {
       handle.setCollab(
         state.collaboration ? [...codeEditorCollaborationExtensions(state.collaboration)] : null,
@@ -111,6 +126,8 @@ export class CodeEditorSurface {
         return { type: "string", value: handle?.getValue() ?? this.#state.document };
       case "read-selection":
         return { type: "selection", value: selection(handle) };
+      case "read-selection-range":
+        return { type: "range", value: selectionRange(handle) };
       case "read-expression":
         return { type: "string", value: handle?.expressionAtCaret() ?? "" };
       case "read-caret-bounds":
@@ -265,6 +282,8 @@ export class CodeEditorSurface {
         foldRanges: state.foldRanges,
         signatureHelp: state.signatureHelp,
         highlights: state.highlights,
+        codeActions: state.codeActions,
+        onCodeAction: (line, bounds) => this.callbacks.onCodeAction(line, bounds),
         onChange: (document) => {
           this.#state = { ...this.#state, document };
           this.callbacks.onChange(document, userEdit);

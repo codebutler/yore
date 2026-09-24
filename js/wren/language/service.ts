@@ -45,7 +45,9 @@ import {
 import type { WrenLibrary } from "./library.ts";
 import { createSymbolIndex, type SymbolIndex } from "./symbols.ts";
 import { unitDiagnostics } from "./diagnostics.ts";
+import { codeActionsAt, fixableLines } from "./actions.ts";
 import type {
+  CodeAction,
   Declaration,
   Definition,
   DocumentHighlight,
@@ -57,6 +59,7 @@ import type {
   LangMember,
   LanguageProvider,
   Position,
+  Range,
   ReferencesResult,
   RenamePlan,
   Resolution,
@@ -65,6 +68,7 @@ import type {
   SourceUnit,
   SymbolInfo,
   TypeRef,
+  WorkspaceSymbol,
 } from "./types.ts";
 
 export function langDebug(...args: unknown[]): void {
@@ -125,6 +129,17 @@ export interface WrenLanguageService {
   /** Every unit's problems, by unit id in the provider's order — for a
    *  Problems list; ask it on save or when typing pauses. */
   problems(): ReadonlyMap<string, readonly LangDiagnostic[]>;
+  /** Quick fixes for the problems on a range's lines, then the
+   *  refactorings that apply there (./actions.ts). */
+  codeActions(unit: string, range: Range): readonly CodeAction[];
+  /** The lines of these diagnostics (one unit's) that have a quick fix:
+   *  where the editor draws lightbulbs. */
+  fixableLines(unit: string, diagnostics: readonly LangDiagnostic[]): readonly number[];
+  /** Everything the program declares — classes, members, fields, module
+   *  variables, the provider's controls — for Go to Symbol in Project. */
+  workspaceSymbols(): readonly WorkspaceSymbol[];
+  /** The same for one unit: Go to Symbol in File. */
+  documentSymbols(unit: string): readonly WorkspaceSymbol[];
 }
 
 export interface LanguageServiceOptions {
@@ -360,6 +375,19 @@ function parameterSpans(label: string, from: number): { start: number; end: numb
     }
   }
   return spans;
+}
+
+/** A member's parameter names as its declaration spells them — `path` in
+ *  `read(path: path)`; a core `_` becomes `arg1`, `arg2`… (a placeholder
+ *  an Add Missing Arguments fix writes). */
+function paramNames(m: LangMember): string[] {
+  const names = m.params
+    ? m.params.map((p) => p.name)
+    : parameterSpans(m.display, 0).map((s) => m.display.slice(s.start, s.end));
+  return names.map((raw, i) => {
+    const name = raw.split(":")[0]!.trim();
+    return /^[a-z][A-Za-z0-9_]*$/.test(name) ? name : `arg${i + 1}`;
+  });
 }
 
 /** How many parameters a member takes (this arity). */
@@ -1605,6 +1633,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     // An app's verbs take an args map (scripting/dictionary.ts), whatever
     // names the library shows for its fields: never counted.
     arityOf: (owner: LangClass, m: LangMember) => (owner.origin === "app" ? null : fixedArity(m)),
+    paramNames,
   };
   function allMembersOf(type: TypeRef): { owner: LangClass; member: LangMember }[] | null {
     if (!lineageKnown(type.className)) return null;
@@ -1634,7 +1663,94 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     return list;
   }
 
+  // ── Code actions (./actions.ts) and symbols ──────────────────────────────
+  const actionsHost = {
+    provider,
+    unitNamed,
+    analyze,
+    diagnostics: diagnosticsOf,
+    handlers: (unit: string) => inQuery(() => handlersOf(unit)),
+  };
+
+  /** What one unit declares, for Go to Symbol. */
+  function symbolsOf(unit: SourceUnit): WorkspaceSymbol[] {
+    const scopes = analyze(unit.source);
+    const out: WorkspaceSymbol[] = [];
+    const at = (offset: number): Definition => {
+      const pos = positionOf(scopes, offset);
+      return { kind: "source", unit: unit.id, line: pos.line, col: pos.col };
+    };
+    for (const cls of scopes.outline.classes) {
+      out.push({
+        name: cls.name,
+        kind: provider.classRole?.(cls.name) ?? "class",
+        definition: at(cls.nameStart),
+        unit: unit.id,
+      });
+      const seen = new Set<string>();
+      for (const m of cls.members) {
+        const name = m.name.replace(/=$/, "");
+        if (!/^[A-Za-z_]/.test(name)) continue;
+        const kind =
+          m.kind === "constructor"
+            ? "constructor"
+            : m.kind === "getter" || m.kind === "setter" || m.name.endsWith("=") || !m.parens
+              ? "property"
+              : "method";
+        const id = `${kind}:${m.isStatic ? "s" : "i"}:${name}:${kind === "property" ? "" : m.params.length}`;
+        if (seen.has(id)) continue;
+        seen.add(id);
+        let nameAt = m.start;
+        for (let k = tokenIndexFrom(scopes.tokens, m.start); k < scopes.tokens.length; k++)
+          if (scopes.tokens[k]!.text === name) {
+            nameAt = scopes.tokens[k]!.start;
+            break;
+          }
+        out.push({ name, kind, container: cls.name, definition: at(nameAt), unit: unit.id });
+      }
+      for (const f of scopes.fields.get(cls.name) ?? [])
+        out.push({
+          name: f.name,
+          kind: "field",
+          container: cls.name,
+          definition: at(f.at.start),
+          unit: unit.id,
+        });
+      for (const m of provider.classMembers?.(cls.name) ?? [])
+        if (m.definition?.kind === "provider")
+          out.push({
+            name: m.name,
+            kind: "control",
+            container: cls.name,
+            definition: m.definition,
+            unit: unit.id,
+          });
+    }
+    for (const l of scopes.locals)
+      if (l.kind === "module")
+        out.push({ name: l.name, kind: "variable", definition: at(l.at.start), unit: unit.id });
+    return out;
+  }
+
   return {
+    codeActions(unit, range) {
+      const started = performance.now();
+      const list = declarationClass(unit) !== null ? [] : codeActionsAt(actionsHost, unit, range);
+      langDebug("codeActions", {
+        unit,
+        range,
+        titles: list.map((a) => (a.disabled ? `(${a.title}: ${a.disabled})` : a.title)),
+        ms: Math.round((performance.now() - started) * 10) / 10,
+      });
+      return list;
+    },
+    fixableLines: (unit, diagnostics) =>
+      declarationClass(unit) !== null ? [] : fixableLines(actionsHost, unit, diagnostics),
+    workspaceSymbols: () => provider.units().flatMap((u) => symbolsOf(u)),
+    documentSymbols(unit) {
+      const u = declarationClass(unit) === null ? unitNamed(unit) : null;
+      return u ? symbolsOf(u) : [];
+    },
     diagnostics: diagnosticsOf,
     problems() {
       const out = new Map<string, readonly LangDiagnostic[]>();

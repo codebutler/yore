@@ -592,8 +592,11 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     if (paused.get()) opts.debug.resume("stepInto");
     else if (!running.get()) opts.onRun("step-into");
   });
+  // From design, Step Over starts stopped at the first line too (VB6's
+  // Shift+F8): there is no call yet to step over. Step Out needs a frame.
   cx.action("debug-step-over", () => {
     if (paused.get()) opts.debug.resume("stepOver");
+    else if (!running.get()) opts.onRun("step-into");
   });
   cx.action("debug-step-out", () => {
     if (paused.get()) opts.debug.resume("stepOut");
@@ -658,7 +661,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       row("Break", "debug-break", !running.get() || stopped, "pause"),
       { separator: true },
       row("Step Into", "debug-step-into", running.get() && !stopped, "arrow-bar-down"),
-      row("Step Over", "debug-step-over", !stopped, "forward"),
+      row("Step Over", "debug-step-over", running.get() && !stopped, "forward"),
       row("Step Out", "debug-step-out", !stopped, "arrow-bar-up"),
       row("Run To Cursor", "debug-run-to-cursor", !running.get() || !inCode),
       row("Set Next Statement", "debug-set-next", !stopped || !inCode),

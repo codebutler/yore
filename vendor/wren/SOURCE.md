@@ -3,7 +3,7 @@
 The source of record is the codebutler/wren fork. VM changes go there first
 (see `.claude/rules/wren.md`); never patch the VM here or contact wren-lang/wren.
 
-Built by `vendor/wren/build.sh` on 2026-09-23T11:49:07Z.
+Built by `vendor/wren/build.sh` on 2026-09-24T16:04:20Z.
 
 **Do not hand-edit `wren.mjs` / `wren.wasm` — re-run `vendor/wren/build.sh`.**
 The embedder shim `wren_host.c` IS source — edit it, then rebuild.
@@ -16,7 +16,7 @@ The embedder shim `wren_host.c` IS source — edit it, then rebuild.
 Artifacts:
 - wren_host.c  — embedder shim (foreign-function bridge, method replacement, debugger and watchdog surface for js/wren/)
 - wren.mjs     (21921 bytes) — Emscripten ES6 glue
-- wren.wasm    (329036 bytes) — VM + shim
+- wren.wasm    (329055 bytes) — VM + shim
 - LICENSE      — Wren (MIT), from the fork
 
 Build flags of note: MODULARIZE + EXPORT_ES6 (default factory `createWrenModule`),

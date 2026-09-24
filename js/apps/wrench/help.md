@@ -827,9 +827,12 @@ right-click.
   running (the program is waiting for an event), Output says so.
 - **Stepping.** **Step Into** (F8) runs one line and stops, following a
   call into its procedure — into another form or a module too. From design
-  mode it starts the program and stops at its first line. A timer's block
-  or an `on<Event>` function stops at its breakpoints like any method. **Step**
-  Over** (Shift+F8) runs the line's calls without stopping in them. **Step
+  mode, Step Into and Step Over start the program and stop at the first line
+  of your code that runs: the startup form's `Form_Load`, `Main.run()`, or —
+  when the startup object runs none — the first handler an event runs. A
+  timer's block or an `on<Event>` function stops at its breakpoints like any
+  method. **Step Over** (Shift+F8) runs the line's calls without stopping in
+  them. **Step
   Out** (Ctrl+Shift+F8) runs to the end of the procedure and stops in its
   caller. **Run To Cursor** (Ctrl+F8) runs until the line the caret is on.
   The Visual Studio keys work as well: **F10** Step Over, **F11** Step Into

@@ -732,6 +732,10 @@ test("Add Form, Add Module and Make App are toolbar commands, off while running"
 test("F8 in design starts stopped at the first line; in break mode it steps in", () => {
   const s = setup();
   const { button } = pressOf(s);
+  // Step Over starts stopped too (VB6's Shift+F8).
+  s.key("F8", { shift: true });
+  expect(s.calls).toContain("run:step-into");
+  s.calls.length = 0;
   s.key("F8");
   expect(s.calls).toContain("run:step-into");
   s.runState.set("running");

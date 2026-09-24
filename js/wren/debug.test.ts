@@ -15,7 +15,7 @@ type Session = {
 async function debugSession(
   source: string,
   breakpoints: number[],
-  opts: { stdlib?: boolean } = {},
+  opts: { stdlib?: boolean; stepInto?: boolean } = {},
 ): Promise<Session> {
   const stops: WrenDebugPause[] = [];
   const waiting: Array<(pause: WrenDebugPause) => void> = [];
@@ -35,7 +35,7 @@ async function debugSession(
   vm.debugger!.setBreakpoints(breakpoints);
   return {
     vm,
-    done: vm.interpret(source, { debug: true }),
+    done: vm.interpret(source, { debug: true, ...(opts.stepInto ? { stepInto: true } : {}) }),
     output: () => chunks.join(""),
     next: () => {
       const stop = stops.shift();
@@ -180,6 +180,54 @@ describe("stepping", () => {
       d().resume("continue");
       expect(await s.done).toBe(0);
       expect(s.output()).toBe("0\n1\ndone\n");
+    } finally {
+      s.vm.dispose();
+    }
+  });
+
+  test("an interpret armed as Step Into stops on its first line with no breakpoint", async () => {
+    const s = await debugSession("var a = 1\nvar b = a + 1\nSystem.print(b)\n", [], {
+      stepInto: true,
+    });
+    try {
+      const first = await s.next();
+      expect(first.reason).toBe("step");
+      expect(first.line).toBe(1);
+      expect(s.output()).toBe("");
+      s.vm.debugger!.resume("stepOver");
+      expect((await s.next()).line).toBe(2);
+      s.vm.debugger!.resume("continue");
+      expect(await s.done).toBe(0);
+      expect(s.output()).toBe("2\n");
+    } finally {
+      s.vm.dispose();
+    }
+  });
+
+  test("Step Into glue stops on the first line of the program it calls (Wrench's startup)", async () => {
+    const program = `class Main {
+  static run() {
+    var greeting = "hi"
+    System.print(greeting)
+  }
+}
+`;
+    const s = await debugSession(program, []);
+    try {
+      expect(await s.done).toBe(0);
+      const glue = s.vm.interpret("Main.run()", { library: true, debug: true, stepInto: true });
+      const first = await s.next();
+      expect(first.reason).toBe("step");
+      expect(first.line).toBe(3);
+      expect(first.frames[0]).toMatchObject({ function: "run()", line: 3, library: false });
+      s.vm.debugger!.resume("stepInto");
+      expect((await s.next()).line).toBe(4);
+      s.vm.debugger!.resume("continue");
+      expect(await glue).toBe(0);
+      expect(s.output()).toBe("hi\n");
+      // The step belonged to that interpret: the next one runs through.
+      expect(await s.vm.interpret("Main.run()", { library: true, debug: true })).toBe(0);
+      expect(s.output()).toBe("hi\nhi\n");
     } finally {
       s.vm.dispose();
     }
@@ -489,6 +537,20 @@ describe("pause and stop", () => {
       expect(errors).toEqual(["1 :-1 boom", "2 main:2 (script)"]);
     } finally {
       vm.dispose();
+    }
+  });
+
+  test("stepInto without debug stops nothing (a made app's VM has no debugger)", async () => {
+    const stops: WrenDebugPause[] = [];
+    const vm = await createVM({ thread: "worker", debug: { onPause: (p) => stops.push(p) } });
+    const plain = await createVM({ thread: "worker" });
+    try {
+      expect(await vm.interpret("var a = 1\nvar b = 2", { stepInto: true })).toBe(0);
+      expect(await plain.interpret("var a = 1\nvar b = 2", { stepInto: true })).toBe(0);
+      expect(stops).toEqual([]);
+    } finally {
+      vm.dispose();
+      plain.dispose();
     }
   });
 

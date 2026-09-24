@@ -141,17 +141,64 @@ Enter through to such a field. Ctrl/Cmd+Enter still accepts.
 
 ![Slide's Button dialog with a compact Wren code editor: line numbers, highlighting, and a long comment that scrolls rather than widening the dialog](./assets/2026-09-23-no-wrap-and-a-real-script-editor/slide-after.png)
 
+## Part B: the language service, and a popup that was there all along
+
+Another session was building one Wren resolver for every editor —
+`createWrenLanguageService({ library, provider })` in `js/wren/language/`,
+with Wrench as its first client. Its branch was merged in, and Scribe and
+Slide each got a provider. The providers are small because the rest is shared:
+
+- **Scribe** supplies one unit, its script. `import "random" for Random` names
+  library classes the service already knows, so nothing more is needed.
+- **Slide** is the honest one. A button script runs as a handler body on top
+  of a prelude that defines one class, `Slide`, and a `G` map. There is no
+  `this`, no card object and no message handlers, so the provider offers
+  none. It reads the `Slide` class from the prelude text itself
+  (`script-prelude.ts`, now shared with the runtime), so completion cannot
+  offer a member the runtime lacks.
+
+More hoisting made both work without copying Wrench:
+
+- The declaration view (a library class as read-only Wren) moved to
+  `js/wren/language/declaration-view.ts`.
+- The library loader and the Help opener moved to `desktop.ts`.
+- Editors without tabs get `declaration-window.ts`: F12 on `System` opens
+  `System (declaration)` in a window of its own.
+
+![Scribe: hovering System shows its documentation and an Open in Help link](./assets/2026-09-23-no-wrap-and-a-real-script-editor/scribe-hover-docs.png)
+
+![Slide's script editor offering name and next() after "Slide.n"](./assets/2026-09-23-no-wrap-and-a-real-script-editor/slide-completion.png)
+
+Then the "no popup" gap from Part A fell apart. The popup had been there the
+whole time. The probe found `.cm-tooltip-autocomplete` in the DOM, positioned
+below the last visible line and clipped to nothing by the split pane under
+Scribe's editor. CodeMirror treats the whole viewport as free space by
+default. One line fixes it for every `CodeEditor`:
+
+```ts
+tooltips({ tooltipSpace: (view) => view.dom.getBoundingClientRect() }),
+```
+
+Told the editor's own box, CodeMirror flips the list above the line or shrinks
+it.
+
+![Scribe's completion list for System.pr opening above the line, inside the editor](./assets/2026-09-23-no-wrap-and-a-real-script-editor/scribe-completion.png)
+
+Wrench's Code tab took a second merge on the way: #1104 rebuilt its toolbar
+(View Object, Toggle Breakpoint, Quick Watch, Go to Definition, a Bookmarks
+menu) while the language service was rewriting the same file. Both are kept.
+The toolbar's Go to Definition opens the service's declaration tab, and the
+code Outline now follows declaration tabs as well as code tabs.
+
+![Wrench: a System declaration tab, with the code Outline listing its members](./assets/2026-09-23-no-wrap-and-a-real-script-editor/wrench-declaration-outline.png)
+
 ## What's still open
 
-- **Completion shows no popup in Scribe**, and it shows none in the reference
-  build either — measured, not assumed, so it is not a regression from this
-  work. The shared language service will replace the completion scope anyway,
-  and wiring Scribe and Slide to it is the next step.
 - **Escape in a dialog still cancels the dialog**, even when a completion popup
   is open inside a code editor in it. The broker sees Escape before
   CodeMirror does, and the key sample can't tell whether a popup is open.
-- **Hover docs and Go to Definition** in Scribe and Slide wait on that same
-  service.
+- **Slide scripts have no object model** (`this`, the card, handlers). That's a
+  runtime feature, not an editor one; the provider will grow with it.
 - The REPL prompts (Scribe's console, Wrench's Immediate window) are
   single-line inputs, not editors.
 
@@ -168,3 +215,7 @@ Enter through to such a field. Ctrl/Cmd+Enter still accepts.
   the dialog", and every multi-line field in every dialog got it.
 - **Look at the screenshot, every time.** The overflowing toolbar and the
   screen-wide dialog both passed typecheck, lint and 5,315 tests.
+- **"Absent" and "invisible" are different findings.** The completion gap was
+  recorded as pre-existing because the reference build showed no popup
+  either. That was true and also wrong: the popup existed on both builds,
+  clipped. Probing the DOM for it, not the screenshot, found the one-line fix.

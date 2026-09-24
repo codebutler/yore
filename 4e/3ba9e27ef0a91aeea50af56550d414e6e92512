@@ -1,0 +1,22 @@
+js/taskbar/tray.test.ts
+  s_4eef699aaecd47::t_3f9f3e1fb9999d 80-96
+js/taskbar/tray.ts
+  s_4eef699aaecd47::t_60555e139f5c0b 186-191
+  s_4eef699aaecd47::t_3f9f3e1fb9999d 192-193,209
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "4e3ba9e27ef0a91aeea50af56550d414e6e92512",
+  "prompts": {},
+  "sessions": {
+    "s_4eef699aaecd47": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "658f3dca-dec9-4aae-a772-c4c542a1fa43",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

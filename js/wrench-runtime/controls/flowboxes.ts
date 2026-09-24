@@ -46,8 +46,8 @@ function flowProps(along: string) {
       ["stretch", "Stretch"],
     ]),
     borderStyle: enumProp("BorderStyle", "Whether the box draws a border at run time.", [
-      ["none", "0 - None"],
-      ["fixed", "1 - Fixed Single"],
+      ["none", "None"],
+      ["fixed", "Border"],
     ]),
   };
 }

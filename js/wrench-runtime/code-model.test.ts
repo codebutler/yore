@@ -14,8 +14,6 @@ import {
   renameFormClass,
   renameHandlers,
   separatorLines,
-  sliceProcedure,
-  spliceProcedure,
   tokenize,
   unknownHandlers,
 } from "./code-model.ts";
@@ -238,18 +236,6 @@ class Helper {
   Button1_Click() {}
 }
 `);
-  });
-});
-
-describe("Procedure View", () => {
-  test("slice and splice round-trip", () => {
-    const range = { startLine: 6, endLine: 8 };
-    const text = sliceProcedure(FORM, range);
-    expect(text).toBe(`  greet(name) {\n    return "hi %(name)"\n  }`);
-    expect(spliceProcedure(FORM, range, text).source).toBe(FORM);
-    const grown = spliceProcedure(FORM, range, `  greet(name) {\n    var x = 1\n    return x\n  }`);
-    expect(grown.range).toEqual({ startLine: 6, endLine: 9 });
-    expect(outline(grown.source).classes[0]!.members[1]!.endLine).toBe(9);
   });
 });
 

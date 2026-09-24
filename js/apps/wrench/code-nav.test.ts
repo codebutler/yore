@@ -11,8 +11,8 @@ const FORM1 = `class Form1 is Form {
     return bill + tip
   }
 
-  Command1_Click() {
-    Label1.text = total(1, 2).toString
+  button1_Click() {
+    label1.text = total(1, 2).toString
     this.total(1, 2)
     Module1.helper
     Forms.Form2.greet()

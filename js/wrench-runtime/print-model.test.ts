@@ -10,12 +10,12 @@ const hello = parseProject(
 test("formAsText lists the form, then each control's geometry and changed props", () => {
   const text = formAsText(hello);
   expect(text.startsWith('Form Form1\n  text        = "Hello"\n  width       = 320\n')).toBe(true);
-  expect(text).toContain("  Label Greeting\n    left     = 20\n");
+  expect(text).toContain("  Label greeting\n    left     = 20\n");
   expect(text).toContain('    text     = "What\'s your name?"\n  End');
   // Defaults are left out: a Label's alignment, a TextBox's multiline.
   expect(text).not.toContain("alignment");
   expect(text).not.toContain("multiline");
-  expect(text).toContain("  Button HelloButton\n");
+  expect(text).toContain("  Button helloButton\n");
   expect(text.endsWith("End\n")).toBe(true);
 });
 
@@ -86,8 +86,8 @@ test("bad Printer values are the program's errors", () => {
   expect(() =>
     printerDocument({ pages_: [[{ text: "x", font: font("Arial", 12) }]] }, null),
   ).toThrow("Printer.print: the font must be one of");
-  expect(() => printerFontOf(font("Arial", 12), "Label1.font")).toThrow(
-    "Label1.font: the font must be one of",
+  expect(() => printerFontOf(font("Arial", 12), "label1.font")).toThrow(
+    "label1.font: the font must be one of",
   );
-  expect(() => printerFontOf({ name: "", size: 0 }, "Label1.font")).toThrow("above 0");
+  expect(() => printerFontOf({ name: "", size: 0 }, "label1.font")).toThrow("above 0");
 });

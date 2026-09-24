@@ -182,22 +182,22 @@ async function writeKeysProject() {
     `class Form1 is Form {
   Form_Load() {
     _clicks = 0
-    Text1.text = "from code"
+    text1.text = "from code"
   }
   // Code set the text above: this runs only for the user's typing.
-  Text1_Change() { Label2.text = "changed: " + Text1.text }
-  Text1_KeyDown(e) {
+  text1_Change() { label2.text = "changed: " + text1.text }
+  text1_KeyDown(e) {
     if (e.key == "x") e.preventDefault()
   }
   Form_KeyDown(e) {
     if (e.ctrl && e.key == "s") {
       e.preventDefault()
-      Label1.text = "saved " + Text1.text
+      label1.text = "saved " + text1.text
     }
   }
-  Button1_Click() {
+  button1_Click() {
     _clicks = _clicks + 1
-    Button1.text = "clicks %(_clicks)"
+    button1.text = "clicks %(_clicks)"
   }
 }
 `,
@@ -536,7 +536,7 @@ await start("drag-and-drop.wrench");
 // picked first: the ListBox picks on the press, so the drag carries Banana.
 await dragAt([60, 70], [265, 110]);
 await until("Banana moved to the Basket", () =>
-  /Moved Banana to Basket/.test(window.__smokeRunText()),
+  /Moved Banana to basket/.test(window.__smokeRunText()),
 );
 // The note (Draggable Label at 20, 222) dropped on the form's background.
 await dragAt([75, 237], [400, 285]);

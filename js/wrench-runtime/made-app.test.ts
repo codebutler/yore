@@ -68,6 +68,7 @@ describe("made app lifecycle", () => {
       mode: "app",
       title: "Clock",
       path: "/Home/Library",
+      placeKey: "droplet:Clock",
     });
   });
 

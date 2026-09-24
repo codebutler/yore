@@ -21,7 +21,7 @@
 //   modules     Y.Map    module id → Y.Map { name, code: Y.Text }
 //
 // Every field is its own map key, so two peers changing DIFFERENT things
-// merge — one moves Button1 while the other sets its Text, both stick.
+// merge — one moves button1 while the other sets its Text, both stick.
 // The SAME field changed by two peers at once is last-writer-wins (Yjs picks
 // one deterministically, every peer agrees). Code is character-merged text.
 //
@@ -43,6 +43,7 @@ import { CONTROL_TYPES } from "../../wrench-runtime/controls/registry.ts";
 import { nameKeys } from "../../wrench-runtime/controls/types.ts";
 import {
   absoluteRect,
+  formCodeMembers,
   menuRecord,
   parseFormRecord,
   type ControlSpec,
@@ -240,7 +241,7 @@ function writeOrder(arr: Y.Array<string>, next: readonly string[]): void {
 
 /** Whole-token splices; `tight` trims each to the characters that differ.
  *  An app edit replaces whole identifiers, so two peers renaming the same
- *  handler at once merge as a clean concatenation (`OK_ClickCancel_Click`)
+ *  handler at once merge as a clean concatenation (`ok_Clickcancel_Click`)
  *  that repairRenames can recognise. A repair deletes only the characters it
  *  must, so two peers making the same repair delete the same items. */
 function writeCode(text: Y.Text, next: string, tight = false): void {
@@ -499,10 +500,10 @@ export function readProject(ydoc: Y.Doc): ProjectDoc | null {
  * Two peers renamed the same control (or form, or module) at once. The name
  * is one field — last writer wins, and both peers agree which. But each
  * rename also rewrote the handler names in the code, and those token
- * rewrites both land: `Button1_Click` renamed to OK by one peer and Cancel
- * by the other merges as `OK_ClickCancel_Click`. The peer whose name LOST
+ * rewrites both land: `button1_Click` renamed to ok by one peer and cancel
+ * by the other merges as `ok_Clickcancel_Click`. The peer whose name LOST
  * sees its name change from L (its own) to W, and it alone knows L — so it
- * takes its own rewrite back out, leaving `Cancel_Click`. Deleting the same
+ * takes its own rewrite back out, leaving `cancel_Click`. Deleting the same
  * characters is idempotent in Yjs, so even two peers doing it converge.
  */
 export function repairRenames(before: ProjectDoc, after: ProjectDoc): ProjectDoc {
@@ -611,38 +612,52 @@ export function rescueOrphans(before: ProjectDoc, after: ProjectDoc): ProjectDoc
 
 /**
  * Two peers each added a control at once and both took the next free name
- * (`Button3`). Names are project-wide (one Wren module), so the host — the
- * one writer every session has — keeps the name on the lower id and gives
- * each other one the next free name (a form's or module's class line
- * follows). A control's handlers are left alone: both controls' would be
- * `Button3_…`, and nothing says which is whose.
+ * (`button3`). The host — the one writer every session has — keeps the name
+ * on the lower id and gives each other one the next free name. Controls and
+ * menu items clash only on their own form (M2: they are the form's getters;
+ * two peers may add `button1` to different forms); forms and modules clash
+ * across the project (one Wren module's classes), and a form's or module's
+ * class line follows. A control's handlers are left alone: both controls'
+ * would be `button3_…`, and nothing says which is whose.
  */
 export function uniqueNames(p: ProjectDoc): ProjectDoc {
-  type Owner = { kind: "form" | "control" | "menu" | "module"; id: string; form?: string };
-  const byName = new Map<string, Owner[]>();
-  const add = (name: string, owner: Owner) =>
-    byName.set(name, [...(byName.get(name) ?? []), owner]);
-  for (const f of p.forms) {
-    add(f.doc.form.name, { kind: "form", id: f.id });
-    for (const c of f.doc.controls) add(c.name, { kind: "control", id: c.id, form: f.id });
-    for (const m of f.doc.menus)
-      if (!m.separator) add(m.name, { kind: "menu", id: m.id, form: f.id });
-  }
-  for (const m of p.modules) add(m.name, { kind: "module", id: m.id });
-  const clashes = [...byName.entries()].filter(([, owners]) => owners.length > 1);
-  if (!clashes.length) return p;
-  const taken = new Set(byName.keys());
+  type Owner = { id: string };
   const renamed = new Map<string, string>(); // owner id → new name
-  for (const [name, owners] of clashes) {
-    const stem = name.replace(/\d+$/, "");
-    const sorted = [...owners].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-    for (const owner of sorted.slice(1)) {
-      let n = 1;
-      while (taken.has(`${stem}${n}`)) n++;
-      taken.add(`${stem}${n}`);
-      renamed.set(owner.id, `${stem}${n}`);
+  /** Rename every owner of a clashing name but the lowest id. */
+  const settle = (named: readonly (Owner & { name: string })[], ok: (name: string) => boolean) => {
+    const byName = new Map<string, Owner[]>();
+    for (const o of named) byName.set(o.name, [...(byName.get(o.name) ?? []), o]);
+    const taken = new Set(byName.keys());
+    for (const [name, owners] of byName) {
+      if (owners.length < 2) continue;
+      const stem = name.replace(/\d+$/, "");
+      const sorted = [...owners].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+      for (const owner of sorted.slice(1)) {
+        let n = 1;
+        while (taken.has(`${stem}${n}`) || !ok(`${stem}${n}`)) n++;
+        taken.add(`${stem}${n}`);
+        renamed.set(owner.id, `${stem}${n}`);
+      }
     }
+  };
+  settle(
+    [
+      ...p.forms.map((f) => ({ id: f.id, name: f.doc.form.name })),
+      ...p.modules.map((m) => ({ id: m.id, name: m.name })),
+    ],
+    () => true,
+  );
+  for (const f of p.forms) {
+    const members = formCodeMembers(f.doc);
+    settle(
+      [
+        ...f.doc.controls.map((c) => ({ id: c.id, name: c.name })),
+        ...f.doc.menus.filter((m) => !m.separator).map((m) => ({ id: m.id, name: m.name })),
+      ],
+      (name) => !members.has(name),
+    );
   }
+  if (!renamed.size) return p;
   return {
     ...p,
     forms: p.forms.map((f) => {
@@ -678,7 +693,7 @@ export function uniqueNames(p: ProjectDoc): ProjectDoc {
   };
 }
 
-/** A new control's text is its name (Button3) — every prop its descriptor
+/** A new control's text is its name (button3) — every prop its descriptor
  *  starts as the name; follow the rename while it still is. */
 function renameText(c: ControlSpec, name: string): ControlSpec["props"] {
   const props = { ...c.props };

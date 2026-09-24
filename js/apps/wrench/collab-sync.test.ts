@@ -5,7 +5,7 @@ import { describe, expect, test } from "bun:test";
 import { Y } from "../../../vendor/yjs/yjs.mjs";
 import { bindProjectSync } from "./collab-sync.ts";
 import { formTypes, readProject, writeProject } from "./collab-model.ts";
-import { blankProject, type ProjectDoc } from "../../wrench-runtime/project-model.ts";
+import { addForm, blankProject, type ProjectDoc } from "../../wrench-runtime/project-model.ts";
 import { createProjectStore, type ProjectStore } from "./project-store.ts";
 import type { WrenchStore } from "./store.ts";
 
@@ -75,9 +75,9 @@ describe("Wrench collaboration — sync", () => {
     const { host, peer } = session();
     expect(peer.forms.get().map((f) => f.id)).toEqual(["f_1"]);
     place(form(host), "button");
-    expect(names(form(peer))).toEqual(["Button1"]);
+    expect(names(form(peer))).toEqual(["button1"]);
     place(form(peer), "label", 100, 60);
-    expect(names(form(host))).toEqual(["Button1", "Label1"]);
+    expect(names(form(host))).toEqual(["button1", "label1"]);
     const mod = host.addModule();
     expect(peer.modules.get().map((m) => m.id)).toEqual([mod]);
     converged(host, peer);
@@ -88,7 +88,7 @@ describe("Wrench collaboration — sync", () => {
     place(form(host), "button");
     place(form(host), "label", 100, 60);
     const items = form(peer).items.get();
-    const label = control(form(peer), "Label1");
+    const label = control(form(peer), "label1");
     const button = form(host).doc.get().controls[0]!;
     form(host).applyChange({ type: "move", ids: [button.id], dx: 20, dy: 0 });
     const after = form(peer).items.get();
@@ -96,7 +96,7 @@ describe("Wrench collaboration — sync", () => {
     expect(after[1]).toBe(items[1]!);
     expect(after[0]!.x).toBe(button.x + 20);
     // The label was not touched, so it is the very same object.
-    expect(control(form(peer), "Label1")).toBe(label);
+    expect(control(form(peer), "label1")).toBe(label);
   });
 
   test("a Properties preview stays local; only its commit is shared", () => {
@@ -105,9 +105,9 @@ describe("Wrench collaboration — sync", () => {
     form(host).selection.set([button.id]);
     form(host).editProperty({ key: "text", value: "Dra", phase: "preview" });
     form(host).editProperty({ key: "text", value: "Draft", phase: "preview" });
-    expect(control(form(peer), "Button1").props.text).toBe("Button1");
+    expect(control(form(peer), "button1").props.text).toBe("button1");
     form(host).editProperty({ key: "text", value: "Done", phase: "commit" });
-    expect(control(form(peer), "Button1").props.text).toBe("Done");
+    expect(control(form(peer), "button1").props.text).toBe("Done");
   });
 
   test("drag and drop settings sync: a control's Draggable/AllowDrop and the form's AllowDrop (F17)", () => {
@@ -116,8 +116,8 @@ describe("Wrench collaboration — sync", () => {
     form(host).selection.set([list.id]);
     form(host).editProperty({ key: "draggable", value: true, phase: "commit" });
     form(host).editProperty({ key: "allowDrop", value: true, phase: "commit" });
-    expect(control(form(peer), "List1").props.draggable).toBe(true);
-    expect(control(form(peer), "List1").props.allowDrop).toBe(true);
+    expect(control(form(peer), "list1").props.draggable).toBe(true);
+    expect(control(form(peer), "list1").props.allowDrop).toBe(true);
     form(peer).selection.set([]);
     form(peer).editProperty({ key: "allowDrop", value: true, phase: "commit" });
     expect(form(host).doc.get().form.allowDrop).toBe(true);
@@ -130,8 +130,8 @@ describe("Wrench collaboration — sync", () => {
     form(host).selection.set([list.id]);
     form(host).editProperty({ key: "draggable", value: true, phase: "commit" });
     form(host).editProperty({ key: "allowDrop", value: true, phase: "commit" });
-    expect(control(form(peer), "List1").props.draggable).toBe(true);
-    expect(control(form(peer), "List1").props.allowDrop).toBe(true);
+    expect(control(form(peer), "list1").props.draggable).toBe(true);
+    expect(control(form(peer), "list1").props.allowDrop).toBe(true);
     form(peer).selection.set([]);
     form(peer).editProperty({ key: "allowDrop", value: true, phase: "commit" });
     expect(form(host).doc.get().form.allowDrop).toBe(true);
@@ -145,9 +145,9 @@ describe("Wrench collaboration — sync", () => {
     form(peer).editProperty({ key: "text", value: "Draft", phase: "preview" });
     form(host).setCode(form(host).code.get() + "// host\n");
     expect(form(peer).code.get()).toContain("// host");
-    expect(control(form(peer), "Button1").props.text).toBe("Draft");
+    expect(control(form(peer), "button1").props.text).toBe("Draft");
     form(peer).editProperty({ key: "text", value: "Final", phase: "commit" });
-    expect(control(form(host), "Button1").props.text).toBe("Final");
+    expect(control(form(host), "button1").props.text).toBe("Final");
     expect(form(host).code.get()).toContain("// host");
   });
 
@@ -161,7 +161,7 @@ describe("Wrench collaboration — sync", () => {
     expect(form(host).code.get()).not.toBe("nope");
     // The host's edits still arrive.
     place(form(host), "label");
-    expect(names(form(peer))).toEqual(["Label1"]);
+    expect(names(form(peer))).toEqual(["label1"]);
   });
 
   test("a remote change is reported as remote (Edit and Continue stays local)", () => {
@@ -204,23 +204,23 @@ describe("Wrench collaboration — undo is per peer", () => {
     place(form(peer), "label", 100, 60);
     expect(form(host).history.canUndo()).toBe(true);
     form(host).history.undo();
-    expect(names(form(host))).toEqual(["Label1"]);
-    expect(names(form(peer))).toEqual(["Label1"]);
+    expect(names(form(host))).toEqual(["label1"]);
+    expect(names(form(peer))).toEqual(["label1"]);
     form(host).history.redo();
-    expect(names(form(peer)).sort()).toEqual(["Button1", "Label1"]);
+    expect(names(form(peer)).sort()).toEqual(["button1", "label1"]);
   });
 
   test("undoing a rename takes its handler renames back with it", () => {
     const { host, peer } = session();
     const button = place(form(host), "button");
-    form(host).ensureHandler("Button1", "Click");
-    expect(form(peer).code.get()).toContain("Button1_Click");
-    expect(form(host).renameObject(button.id, "OK")).toBeNull();
-    expect(form(peer).code.get()).toContain("OK_Click");
+    form(host).ensureHandler("button1", "Click");
+    expect(form(peer).code.get()).toContain("button1_Click");
+    expect(form(host).renameObject(button.id, "ok")).toBeNull();
+    expect(form(peer).code.get()).toContain("ok_Click");
     form(host).history.undo();
-    expect(control(form(peer), "Button1")).toBeDefined();
-    expect(form(peer).code.get()).toContain("Button1_Click");
-    expect(form(peer).code.get()).not.toContain("OK_Click");
+    expect(control(form(peer), "button1")).toBeDefined();
+    expect(form(peer).code.get()).toContain("button1_Click");
+    expect(form(peer).code.get()).not.toContain("ok_Click");
   });
 
   test("steps carry names across undo and redo (the History panel's contract)", () => {
@@ -245,8 +245,8 @@ describe("Wrench collaboration — conflicts", () => {
     form(peer).selection.set([button.id]);
     form(peer).editProperty({ key: "text", value: "Go", phase: "commit" });
     net.online();
-    expect(control(form(host), "Button1").x).toBe(button.x + 30);
-    expect(control(form(host), "Button1").props.text).toBe("Go");
+    expect(control(form(host), "button1").x).toBe(button.x + 30);
+    expect(control(form(host), "button1").props.text).toBe("Go");
     converged(host, peer);
   });
 
@@ -259,26 +259,26 @@ describe("Wrench collaboration — conflicts", () => {
     form(peer).selection.set([button.id]);
     form(peer).editProperty({ key: "text", value: "Peer", phase: "commit" });
     net.online();
-    expect(["Host", "Peer"]).toContain(control(form(host), "Button1").props.text);
+    expect(["Host", "Peer"]).toContain(control(form(host), "button1").props.text);
     converged(host, peer);
   });
 
   test("two peers rename the same control at once: one name wins and its handlers are clean", () => {
     const { host, peer, net } = session();
     const button = place(form(host), "button");
-    form(host).ensureHandler("Button1", "Click");
-    form(host).ensureHandler("Button1", "GotFocus");
+    form(host).ensureHandler("button1", "Click");
+    form(host).ensureHandler("button1", "GotFocus");
     net.offline();
-    expect(form(host).renameObject(button.id, "OK")).toBeNull();
-    expect(form(peer).renameObject(button.id, "Cancel")).toBeNull();
+    expect(form(host).renameObject(button.id, "ok")).toBeNull();
+    expect(form(peer).renameObject(button.id, "cancel")).toBeNull();
     net.online();
     const won = form(host).doc.get().controls[0]!.name;
-    expect(["OK", "Cancel"]).toContain(won);
+    expect(["ok", "cancel"]).toContain(won);
     for (const side of [host, peer]) {
       const code = form(side).code.get();
       expect(code).toContain(`${won}_Click()`);
       expect(code).toContain(`${won}_GotFocus()`);
-      expect(code).not.toMatch(/OK_\w*Cancel|Cancel_\w*OK/);
+      expect(code).not.toMatch(/ok_\w*cancel|cancel_\w*ok/);
     }
     converged(host, peer);
   });
@@ -328,9 +328,9 @@ describe("Wrench collaboration — conflicts", () => {
   test("concurrent code edits on the same handler both land, character by character", () => {
     const { host, peer, net } = session();
     place(form(host), "button");
-    form(host).ensureHandler("Button1", "Click");
+    form(host).ensureHandler("button1", "Click");
     const code = form(host).code.get();
-    const body = code.indexOf("Button1_Click() {") + "Button1_Click() {".length;
+    const body = code.indexOf("button1_Click() {") + "button1_Click() {".length;
     net.offline();
     form(host).setCode(code.slice(0, body) + "\n    System.print(1)" + code.slice(body));
     form(peer).setCode(code.slice(0, body) + "\n    System.print(2)" + code.slice(body));
@@ -348,10 +348,21 @@ describe("Wrench collaboration — conflicts", () => {
     place(form(peer), "button", 200, 100);
     net.online();
     const got = names(form(host)).sort();
-    expect(got).toEqual(["Button1", "Button2"]);
+    expect(got).toEqual(["button1", "button2"]);
     expect(new Set(names(form(peer)))).toEqual(new Set(got));
     // The renamed control's caption followed its name.
     for (const c of form(host).doc.get().controls) expect(c.props.text).toBe(c.name);
+    converged(host, peer);
+  });
+
+  test("two peers add button1 to different forms at once: both keep it (names are per form)", () => {
+    const { host, peer, net } = session(addForm(blankProject(), "f_2").project);
+    net.offline();
+    place(form(host, "f_1"), "button");
+    place(form(peer, "f_2"), "button", 200, 100);
+    net.online();
+    expect(names(form(host, "f_1"))).toEqual(["button1"]);
+    expect(names(form(host, "f_2"))).toEqual(["button1"]);
     converged(host, peer);
   });
 
@@ -443,8 +454,8 @@ describe("Wrench collaboration — menus (F6)", () => {
       form(peer)
         .doc.get()
         .menus.map((m) => m.name),
-    ).toEqual(["File", "FileNew", "FileOpen", "View"]);
-    expect(menu(form(peer), "FileOpen").parent).toBe(menu(form(peer), "File").id);
+    ).toEqual(["file", "fileNew", "fileOpen", "view"]);
+    expect(menu(form(peer), "fileOpen").parent).toBe(menu(form(peer), "file").id);
     converged(host, peer);
   });
 
@@ -453,14 +464,14 @@ describe("Wrench collaboration — menus (F6)", () => {
     const file = fileMenu(form(host));
     net.offline();
     // The host reorders File's submenu; the peer checks View and renames Open.
-    form(host).stepMenu(menu(form(host), "FileOpen").id, "up");
-    form(peer).setMenuProp(menu(form(peer), "View").id, "checked", true);
-    form(peer).setMenuProp(menu(form(peer), "FileOpen").id, "text", "Open…");
+    form(host).stepMenu(menu(form(host), "fileOpen").id, "up");
+    form(peer).setMenuProp(menu(form(peer), "view").id, "checked", true);
+    form(peer).setMenuProp(menu(form(peer), "fileOpen").id, "text", "Open…");
     net.online();
     for (const s of [form(host), form(peer)]) {
       const kids = s.doc.get().menus.filter((m) => m.parent === file);
       expect(kids.map((m) => m.text)).toEqual(["Open…", "New"]);
-      expect(menu(s, "View").checked).toBe(true);
+      expect(menu(s, "view").checked).toBe(true);
     }
     converged(host, peer);
   });
@@ -497,9 +508,9 @@ describe("Wrench collaboration — menus (F6)", () => {
     const { host, peer } = session();
     const file = fileMenu(form(host));
     form(peer).setMenuProp(file, "enabled", false);
-    expect(menu(form(host), "File").enabled).toBe(false);
+    expect(menu(form(host), "file").enabled).toBe(false);
     expect(form(peer).history.undo()).toBe(true);
-    expect(menu(form(host), "File").enabled).toBe(true);
+    expect(menu(form(host), "file").enabled).toBe(true);
     converged(host, peer);
   });
 });

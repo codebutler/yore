@@ -5,10 +5,10 @@
 // class, the host dispatch, the Properties rows and their defaults, Help's
 // pages, completions — comes from them.
 //
-// A control's host id is the designer's (`c_9f2`): the prelude declares one
-// module variable per control (`Button.new_("c_9f2").bind_("Button1",
-// "f_1")`) and the runtime resolves the id on every call (BindContext.
-// instances). Touching a control loads its form first: its `id_` — what
+// A control's host id is the designer's (`c_9f2`): the prelude makes one
+// object per control (`Button.new_("c_9f2").bind_("button1", "f_1")`), its
+// form's run class answers the control's getter with it (`button1`, M2), and
+// the runtime resolves the id on every call (BindContext.instances). Touching a control loads its form first: its `id_` — what
 // every host member sends as `self` — runs WrenchForms_.ensure_, so
 // Form_Load runs in place, as VB6 loads a form the first time code touches it.
 //
@@ -114,7 +114,7 @@ export const pathProp = (
 const CONTROL_PROPS = {
   name: prop(
     t.optional(t.string),
-    "The identifier code uses for this control. Starts with a capital letter; letters, digits and underscores only.",
+    "The identifier code uses for this control: a member of its form (button1, or Forms.Main.button1 from elsewhere). Starts with a lowercase letter; letters, digits and underscores only.",
     {
       readOnly: true,
       wren: { get: "return _name" },
@@ -203,7 +203,7 @@ const VISUAL_PROPS = {
   ),
   font: prop(
     t.value(Font),
-    "The text's Font: face, size and styles, as one value. Change it with the Font's with… methods: Title.font = Title.font.withSize(24).withBold(true).",
+    "The text's Font: face, size and styles, as one value. Change it with the Font's with… methods: title.font = title.font.withSize(24).withBold(true).",
     {
       design: {
         label: "Font",

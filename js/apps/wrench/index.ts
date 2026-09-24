@@ -1454,6 +1454,7 @@ export function create() {
         mode: "ide",
         title,
         path: folder,
+        placeKey: entry.id,
         page: settings.get().page,
         ...(breakAtFirstLine ? { breakAtFirstLine: true } : {}),
       },

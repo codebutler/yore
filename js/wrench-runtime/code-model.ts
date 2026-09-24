@@ -11,7 +11,14 @@
 // `<Object>_<Event>` on the form's class; `Form_Load` names the form itself,
 // as in VB6 — never `Form1_Load`.
 
-import { findClass, memberAt, outline, type Outline, type OutlineMember } from "../wren/outline.ts";
+import {
+  findClass,
+  memberAt,
+  outline,
+  tokenize,
+  type Outline,
+  type OutlineMember,
+} from "../wren/outline.ts";
 
 export {
   findClass,
@@ -128,6 +135,81 @@ export function unknownHandlers(
   return out;
 }
 
+/** Wren's reserved words. */
+export const WREN_KEYWORDS: ReadonlySet<string> = new Set([
+  "as",
+  "break",
+  "class",
+  "construct",
+  "continue",
+  "else",
+  "false",
+  "for",
+  "foreign",
+  "if",
+  "import",
+  "in",
+  "is",
+  "null",
+  "return",
+  "static",
+  "super",
+  "this",
+  "true",
+  "var",
+  "while",
+]);
+
+/** Bare lowercase names in the form class's instance members that `this`
+ *  does not answer (M2). Inside a method Wren compiles such a name to a send
+ *  to `this`, so a misspelt control (`buton1.text`) or one renamed since is
+ *  no compile error: it fails when the line runs. `known` is what the form
+ *  answers — its Form members, its controls and menu items, and the user's
+ *  own members. A member's locals are every name it declares anywhere
+ *  (parameters, `var`, block parameters, `for` variables), so a warning is
+ *  never a guess about scope. One warning per name per member. */
+export function unknownSends(
+  source: string,
+  formName: string,
+  known: ReadonlySet<string>,
+): HandlerWarning[] {
+  const cls = findClass(outline(source), formName);
+  if (!cls) return [];
+  const tokens = tokenize(source);
+  const out: HandlerWarning[] = [];
+  for (const m of cls.members) {
+    if (m.kind === "static" || m.bodyStart === null || m.bodyEnd === null) continue;
+    const from = m.bodyStart;
+    const to = m.bodyEnd;
+    const body = tokens.filter((t) => t.start >= from && t.end <= to);
+    const locals = new Set(m.params);
+    body.forEach((t, i) => {
+      if (t.kind !== "ident") return;
+      const prev = body[i - 1]?.text;
+      if (prev === "var" || (prev === "(" && body[i - 2]?.text === "for")) locals.add(t.text);
+      if (prev === "|" || prev === ",") {
+        // Inside `{|a, b|`: walk back to the opening `{|`.
+        let k = i - 1;
+        while (k > 0 && (body[k]!.kind === "ident" || body[k]!.text === ",")) k--;
+        if (body[k]?.text === "|" && body[k - 1]?.text === "{") locals.add(t.text);
+      }
+    });
+    const seen = new Set<string>();
+    body.forEach((t, i) => {
+      if (t.kind !== "ident" || !/^[a-z]/.test(t.text)) return;
+      if (body[i - 1]?.text === ".") return;
+      const name = t.text;
+      if (WREN_KEYWORDS.has(name) || locals.has(name) || known.has(name) || seen.has(name)) return;
+      seen.add(name);
+      out.push({
+        line: t.line,
+        message: `${formName} has no control, menu item or member named ${name}; this line fails when it runs.`,
+      });
+    });
+  }
+  return out;
+}
+
 // ── Edits ─────────────────────────────────────────────────────────────────
 
 export interface Caret {
@@ -235,7 +317,7 @@ export function ensureMember(
   return { source: next, caret: { line: headerLine + 1, col: BODY_INDENT.length + 1 } };
 }
 
-/** `ensureMember` for an event handler (`Button1_Click() { … }`). */
+/** `ensureMember` for an event handler (`button1_Click() { … }`). */
 export function ensureHandler(
   source: string,
   formName: string,
@@ -273,40 +355,6 @@ export function renameHandlers(source: string, formName: string, from: string, t
   for (const at of edits.sort((a, b) => b - a))
     out = out.slice(0, at) + to + out.slice(at + from.length);
   return out;
-}
-
-// ── Procedure View ────────────────────────────────────────────────────────
-
-export interface LineRange {
-  readonly startLine: number;
-  readonly endLine: number;
-}
-
-function splitLines(source: string): string[] {
-  return source.split("\n");
-}
-
-/** The text of whole lines `startLine..endLine` (Procedure View's buffer). */
-export function sliceProcedure(source: string, range: LineRange): string {
-  return splitLines(source)
-    .slice(range.startLine - 1, range.endLine)
-    .join("\n");
-}
-
-/** Replace lines `startLine..endLine` with `text`; returns the new source and
- *  the range the text now occupies. */
-export function spliceProcedure(
-  source: string,
-  range: LineRange,
-  text: string,
-): { source: string; range: LineRange } {
-  const lines = splitLines(source);
-  const replacement = splitLines(text);
-  lines.splice(range.startLine - 1, range.endLine - range.startLine + 1, ...replacement);
-  return {
-    source: lines.join("\n"),
-    range: { startLine: range.startLine, endLine: range.startLine + replacement.length - 1 },
-  };
 }
 
 // ── The Code tab's Object / Procedure dropdowns ─────────────────────────────

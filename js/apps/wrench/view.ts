@@ -1344,7 +1344,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // ── Immediate: System.print, plus a line of Wren run in the running
   // program between events (a bare expression prints its value). ──────────
   const immediate = new Console({
-    prompt: { placeholder: "Wren to run in the running program — e.g. Text1.text" },
+    prompt: { placeholder: "Wren to run in the running program — e.g. Forms.Form1.text1.text" },
   })
     .grow()
     .minH(0)

@@ -96,7 +96,7 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
     const card = cell(svc, p, "f_book", 'Forms.Card.showDialog({"contact": b', "Forms.Card");
     expect(card.definition).toEqual({ kind: "source", unit: "f_card", line: 1, col: 7 });
     expect(card.members).toEqual(
-      expect.arrayContaining(["OkButton_Click", "showDialog", "close", "text"]),
+      expect.arrayContaining(["okButton_Click", "showDialog", "close", "text"]),
     );
     const show = cell(
       svc,
@@ -113,20 +113,31 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
     expect(show.hover?.help).toEqual({ wrenClass: "Form", objectModel: "wrench" });
   });
 
-  test("a control — of this form or another — is its designer, typed by its class", () => {
-    const names = cell(svc, p, "f_book", "Names.items =", "Names");
+  test("a control is a member of its form (M2): its designer, typed by its class", () => {
+    const names = cell(svc, p, "f_book", "names.items =", "names");
     expect(parseControlRef((names.definition as { ref: string }).ref)).toEqual({
       formId: "f_book",
       controlId: "c_names",
     });
-    expect(names.hover?.text).toBe("Names: ListBox");
+    expect(names.hover?.text).toBe("Book.names: ListBox");
     expect(names.members).toEqual(expect.arrayContaining(["items", "selectedIndex", "selected"]));
     expect(names.members).not.toContain("addItem");
-    // Controls are module variables: Card's NameText is a bare name in Book too.
-    const nameText = svc.resolve("f_book", "NameText", { line: 3, col: 5 });
+    // The same control through `this`, inside its form.
+    const self = svc.resolve("f_book", "this.names", at(p, "f_book", "names.items =", "names"));
+    expect(self?.definition).toEqual({ kind: "provider", ref: "control:f_book:c_names" });
+    // Another form's control is reached through that form, from anywhere…
+    const nameText = svc.resolve("f_book", "Forms.Card.nameText", { line: 3, col: 5 });
     expect(nameText?.definition).toEqual({ kind: "provider", ref: "control:f_card:c_name" });
-    // A property is typed, so the chain goes on: NameText.text.trim → String.
-    const trim = cell(svc, p, "f_card", "NameText.text.trim() ==", "NameText.text.trim");
+    expect(
+      svc.resolve("m_contacts", "Forms.Card.nameText", { line: 3, col: 5 })?.definition,
+    ).toEqual({ kind: "provider", ref: "control:f_card:c_name" });
+    const card = cell(svc, p, "f_book", 'Forms.Card.showDialog({"contact": b', "Forms.Card");
+    expect(card.members).toEqual(expect.arrayContaining(["nameText", "okButton"]));
+    expect(card.members).not.toContain("names");
+    // …never as a bare name in another form: Book has no nameText.
+    expect(svc.resolve("f_book", "nameText", at(p, "f_book", "names.items =", "names"))).toBeNull();
+    // A property is typed, so the chain goes on: nameText.text.trim → String.
+    const trim = cell(svc, p, "f_card", "nameText.text.trim() ==", "nameText.text.trim");
     expect(trim.definition).toEqual({
       kind: "declaration",
       className: "String",
@@ -147,7 +158,7 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
       className: "Form",
       member: "text",
     });
-    const handler = cell(svc, p, "f_book", "this.EditButton_Click()", "this.EditButton_Click");
+    const handler = cell(svc, p, "f_book", "this.editButton_Click()", "this.editButton_Click");
     expect(handler.definition).toEqual({ kind: "source", unit: "f_book", line: 24, col: 3 });
   });
 
@@ -155,7 +166,7 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
     const contact = cell(svc, p, "f_book", "Contacts.add(contact)", "contact");
     expect(contact.definition).toMatchObject({ kind: "source", unit: "f_book", line: 18 });
     expect(contact.hover?.text).toBe("(variable) contact");
-    const arg = cell(svc, p, "f_card", "NameText.text = arg", "arg");
+    const arg = cell(svc, p, "f_card", "nameText.text = arg", "arg");
     expect(arg.definition).toEqual({ kind: "source", unit: "f_card", line: 4, col: 13 });
     expect(arg.hover?.text).toBe("(parameter) arg");
   });
@@ -259,22 +270,26 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
   });
 
   test("things that are not Wren resolve to nothing", () => {
-    // Controls are module variables, not members of the form.
     expect(
-      svc.resolve("f_book", "this.Names", at(p, "f_book", "Names.items =", "Names")),
+      svc.resolve("f_book", "this.nameText", at(p, "f_book", "names.items =", "names")),
     ).toBeNull();
-    expect(svc.resolve("f_book", "Forms.Card.NameText", { line: 3, col: 5 })).toBeNull();
     expect(svc.resolve("f_book", "nothingHere", { line: 3, col: 5 })).toBeNull();
   });
 
   test("completion: the file's scope has locals, this, handlers and the library", () => {
     const scope = svc.completionScope("f_book");
     const names = new Set(scope.symbols.map((s) => s.name));
-    for (const name of ["this", "Forms", "Names", "NameText", "Contacts", "List", "VFS", "Calc"])
+    for (const name of ["this", "Forms", "names", "status", "Contacts", "List", "VFS", "Calc"])
       expect(names).toContain(name);
+    // Completion is per form: Card's controls are not Book's bare words, and
+    // a module has no controls at all (they are Forms.<Name>.<control>).
+    expect(names).not.toContain("nameText");
+    const module = new Set(svc.completionScope("m_contacts").symbols.map((s) => s.name));
+    expect(module).not.toContain("names");
+    expect(module).not.toContain("nameText");
     // Handlers complete as bare words with their parameters.
-    const handler = scope.symbols.find((s) => s.name === "Names_KeyDown");
-    expect(handler?.detail).toBe("Names_KeyDown(e)");
+    const handler = scope.symbols.find((s) => s.name === "names_KeyDown");
+    expect(handler?.detail).toBe("names_KeyDown(e)");
     // The forms first; a class object also answers Class's members.
     expect(
       completionMembersAt(scope, ["Forms"], 3)

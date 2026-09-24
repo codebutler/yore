@@ -1,5 +1,5 @@
 {
-  "version": 5,
+  "version": 6,
   "project": {
     "name": "",
     "description": "",
@@ -13,22 +13,21 @@
         "text": "Tic-Tac-Toe",
         "width": 300,
         "height": 380,
-        "borderStyle": "fixed",
-        "controlBox": true,
-        "minButton": true,
-        "maxButton": false,
+        "resizable": false,
+        "titlebar": true,
+        "closable": true,
+        "minimizable": true,
+        "maximizable": false,
         "backColor": null,
         "locked": false,
         "startPosition": "center",
-        "left": 0,
-        "top": 0,
         "allowDrop": false
       },
       "controls": [
         {
           "id": "c_board",
           "type": "picturebox",
-          "name": "Board",
+          "name": "board",
           "x": 30,
           "y": 20,
           "width": 240,
@@ -60,7 +59,7 @@
         {
           "id": "c_v1",
           "type": "line",
-          "name": "GridV1",
+          "name": "gridV1",
           "x": 75,
           "y": 0,
           "width": 10,
@@ -79,7 +78,7 @@
         {
           "id": "c_v2",
           "type": "line",
-          "name": "GridV2",
+          "name": "gridV2",
           "x": 155,
           "y": 0,
           "width": 10,
@@ -98,7 +97,7 @@
         {
           "id": "c_h1",
           "type": "line",
-          "name": "GridH1",
+          "name": "gridH1",
           "x": 0,
           "y": 75,
           "width": 240,
@@ -117,7 +116,7 @@
         {
           "id": "c_h2",
           "type": "line",
-          "name": "GridH2",
+          "name": "gridH2",
           "x": 0,
           "y": 155,
           "width": 240,
@@ -136,7 +135,7 @@
         {
           "id": "c_cell0",
           "type": "label",
-          "name": "Cell0",
+          "name": "cell0",
           "x": 5,
           "y": 5,
           "width": 70,
@@ -166,7 +165,7 @@
         {
           "id": "c_cell1",
           "type": "label",
-          "name": "Cell1",
+          "name": "cell1",
           "x": 85,
           "y": 5,
           "width": 70,
@@ -196,7 +195,7 @@
         {
           "id": "c_cell2",
           "type": "label",
-          "name": "Cell2",
+          "name": "cell2",
           "x": 165,
           "y": 5,
           "width": 70,
@@ -226,7 +225,7 @@
         {
           "id": "c_cell3",
           "type": "label",
-          "name": "Cell3",
+          "name": "cell3",
           "x": 5,
           "y": 85,
           "width": 70,
@@ -256,7 +255,7 @@
         {
           "id": "c_cell4",
           "type": "label",
-          "name": "Cell4",
+          "name": "cell4",
           "x": 85,
           "y": 85,
           "width": 70,
@@ -286,7 +285,7 @@
         {
           "id": "c_cell5",
           "type": "label",
-          "name": "Cell5",
+          "name": "cell5",
           "x": 165,
           "y": 85,
           "width": 70,
@@ -316,7 +315,7 @@
         {
           "id": "c_cell6",
           "type": "label",
-          "name": "Cell6",
+          "name": "cell6",
           "x": 5,
           "y": 165,
           "width": 70,
@@ -346,7 +345,7 @@
         {
           "id": "c_cell7",
           "type": "label",
-          "name": "Cell7",
+          "name": "cell7",
           "x": 85,
           "y": 165,
           "width": 70,
@@ -376,7 +375,7 @@
         {
           "id": "c_cell8",
           "type": "label",
-          "name": "Cell8",
+          "name": "cell8",
           "x": 165,
           "y": 165,
           "width": 70,
@@ -406,7 +405,7 @@
         {
           "id": "c_banner",
           "type": "shape",
-          "name": "Banner",
+          "name": "banner",
           "x": 30,
           "y": 276,
           "width": 240,
@@ -427,7 +426,7 @@
         {
           "id": "c_status",
           "type": "label",
-          "name": "Status",
+          "name": "status",
           "x": 40,
           "y": 284,
           "width": 220,
@@ -456,7 +455,7 @@
         {
           "id": "c_new",
           "type": "button",
-          "name": "NewButton",
+          "name": "newButton",
           "x": 100,
           "y": 330,
           "width": 100,
@@ -484,7 +483,7 @@
         }
       ],
       "menus": [],
-      "code": "class Game is Form {\n  Form_Load() {\n    newGame_()\n  }\n\n  NewButton_Click() {\n    newGame_()\n  }\n\n  Cell0_Click() { play_(0) }\n  Cell1_Click() { play_(1) }\n  Cell2_Click() { play_(2) }\n  Cell3_Click() { play_(3) }\n  Cell4_Click() { play_(4) }\n  Cell5_Click() { play_(5) }\n  Cell6_Click() { play_(6) }\n  Cell7_Click() { play_(7) }\n  Cell8_Click() { play_(8) }\n\n  newGame_() {\n    _board = List.filled(9, \"\")\n    _turn = \"X\"\n    _over = false\n    for (cell in cells_) cell.text = \"\"\n    Status.text = \"X to move\"\n    Banner.borderColor = null\n  }\n\n  cells_ { [Cell0, Cell1, Cell2, Cell3, Cell4, Cell5, Cell6, Cell7, Cell8] }\n\n  play_(i) {\n    if (_over || _board[i] != \"\") return\n    _board[i] = _turn\n    cells_[i].text = _turn\n    var won = winner_\n    if (won != null) {\n      Status.text = \"%(won) wins!\"\n      Banner.borderColor = Color.red\n      _over = true\n    } else if (!_board.contains(\"\")) {\n      Status.text = \"A draw.\"\n      _over = true\n    } else {\n      _turn = _turn == \"X\" ? \"O\" : \"X\"\n      Status.text = \"%(_turn) to move\"\n    }\n  }\n\n  winner_ {\n    var lines = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]]\n    for (line in lines) {\n      var a = _board[line[0]]\n      if (a != \"\" && a == _board[line[1]] && a == _board[line[2]]) return a\n    }\n    return null\n  }\n}\n"
+      "code": "class Game is Form {\n  Form_Load() {\n    newGame_()\n  }\n\n  newButton_Click() {\n    newGame_()\n  }\n\n  cell0_Click() { play_(0) }\n  cell1_Click() { play_(1) }\n  cell2_Click() { play_(2) }\n  cell3_Click() { play_(3) }\n  cell4_Click() { play_(4) }\n  cell5_Click() { play_(5) }\n  cell6_Click() { play_(6) }\n  cell7_Click() { play_(7) }\n  cell8_Click() { play_(8) }\n\n  newGame_() {\n    _board = List.filled(9, \"\")\n    _turn = \"X\"\n    _over = false\n    for (cell in cells_) cell.text = \"\"\n    status.text = \"X to move\"\n    banner.borderColor = null\n  }\n\n  cells_ { [cell0, cell1, cell2, cell3, cell4, cell5, cell6, cell7, cell8] }\n\n  play_(i) {\n    if (_over || _board[i] != \"\") return\n    _board[i] = _turn\n    cells_[i].text = _turn\n    var won = winner_\n    if (won != null) {\n      status.text = \"%(won) wins!\"\n      banner.borderColor = Color.red\n      _over = true\n    } else if (!_board.contains(\"\")) {\n      status.text = \"A draw.\"\n      _over = true\n    } else {\n      _turn = _turn == \"X\" ? \"O\" : \"X\"\n      status.text = \"%(_turn) to move\"\n    }\n  }\n\n  winner_ {\n    var lines = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]]\n    for (line in lines) {\n      var a = _board[line[0]]\n      if (a != \"\" && a == _board[line[1]] && a == _board[line[2]]) return a\n    }\n    return null\n  }\n}\n"
     }
   ],
   "modules": []

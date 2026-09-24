@@ -38,6 +38,7 @@
 
 import { appsByCategory } from "../app-registry.ts";
 import { setDevHook } from "../../sdk/platform/dev-hooks.ts";
+import * as vfsApi from "./index.ts";
 import { YoreError } from "../errors.ts";
 import { userFS, type VersionListRow, type VersionRow } from "./user-fs.ts";
 import { staticFs } from "./static-fs.ts";
@@ -51,7 +52,7 @@ import {
   type VfsRecord,
 } from "./entries.ts";
 import { getSharedPathsSync } from "../net-fs/identity.ts";
-import { createVfsBroadcast } from "./broadcast.ts";
+import { addChangeListener, notifyChange } from "./internal/changes.ts";
 import { isUserReadOnly as userReadOnly } from "./user-write-policy.ts";
 import {
   createWriter,
@@ -112,23 +113,30 @@ type BackendFs = {
 
 type Mount = { path: string; fs: BackendFs; xattrs?: Record<string, Xattrs>; removable?: boolean };
 
-// The change events subscribers receive (see notifyChange below).
-type VfsEvent = {
-  path?: string;
-  kind?: string;
-  id?: string;
-  from?: string;
-  to?: string;
-  fromId?: string;
-  toId?: string;
-  // Trash/Restore stamp originalPath (and a baked alias icon) after the
-  // move. That write is bookkeeping, not a content change: subscribers
-  // still refresh, but the script bridge does not emit a vfs.* event.
-  bookkeeping?: boolean;
-};
-// Bivariance hack: listeners annotated with narrower event shapes at
-// their own call sites must stay assignable.
-type VfsListener = { fire(evt: VfsEvent): unknown }["fire"];
+/** One change under a watched folder, as `VFS.watch` reports it. */
+export interface VfsChange {
+  /** The path that changed. */
+  readonly path: string;
+  /** How: "remove", "move", "mount", "unmount"; absent for a write. */
+  readonly kind?: string;
+  /** The changed file's id (it survives renames and moves). */
+  readonly id?: string;
+  /** A move's old path. */
+  readonly from?: string;
+  /** A move's new path. */
+  readonly to?: string;
+  /** A move's id before it (the same file). */
+  readonly fromId?: string;
+  /** A move's id after it (the same file). */
+  readonly toId?: string;
+  /** True when the write only stamps bookkeeping (Trash's originalPath),
+   *  not new content: refresh a view, but the file did not change. */
+  readonly bookkeeping?: boolean;
+}
+
+// Bivariance hack: listeners annotated with narrower change shapes at their
+// own call sites must stay assignable.
+type VfsListener = { fire(change: VfsChange): unknown }["fire"];
 
 // Synthesize a stable id for read-only entries that aren't backed by
 // IDB. These ids don't persist anywhere — they're computed once per
@@ -340,49 +348,67 @@ export function listMounts(): MountInfo[] {
   });
 }
 
-// ── Subscriptions ────────────────────────────────────────────────────
-// Callers subscribe to a path prefix; mutations under that prefix call
-// the listener. Used by desktop icons (/Home/Desktop), Filer windows
-// (current folder), trash-icon glyph (/Home/Trash), etc.
+// ── Watching ─────────────────────────────────────────────────────────
+// Callers watch a path prefix; mutations under it call the listener. Used by
+// desktop icons (/Home/Desktop), Filer windows (the current folder), the
+// Trash glyph (/Home/Trash), scripts, etc. The listener table is
+// internal/changes.ts.
 
-const subscribers = new Set<{ prefix: string; fn: VfsListener }>();
-const postBroadcast = createVfsBroadcast(
-  typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("yore-vfs"),
-  (event) => notifyChange(event.path, event, true),
-);
+/** Makes a VfsWatch: assigned by its static block (the constructor is private). */
+let vfsWatch: (stop: () => void, signal?: AbortSignal) => VfsWatch;
 
-/** Call fn when anything under prefix changes.
- *  @wren-hidden it hands back a function; scripts watch files with Bus */
-export function subscribe(prefix: string, fn: VfsListener) {
-  const entry = { prefix, fn };
-  subscribers.add(entry);
-  return () => subscribers.delete(entry);
-}
+/** A watch `VFS.watch` started: cancel it to stop hearing changes. */
+export class VfsWatch {
+  #stop: (() => void) | null;
 
-// External hook for backend-driven changes (e.g. netFS's peer roster
-// gaining/losing entries → /Neighbors's listing changes without any
-// userFS write). Calls every subscriber whose prefix matches.
-/** Tell subscribers path changed (a backend's own change).
- *  @wren-hidden backend plumbing */
-export function invalidate(path: string, extra: VfsEvent = {}) {
-  notifyChange(path, extra);
-}
-
-// Notify subscribers of a change. `extra` (optional) is merged into the
-// event payload so callers can distinguish kinds. Modern subscribers
-// look at `id` (the inode) for rename-tolerant tracking; `kind: 'move'`
-// events carry both fromId/toId (same inode) for legacy bandaid code.
-function notifyChange(path: string, extra: VfsEvent = {}, remoteTab = false) {
-  for (const s of subscribers) {
-    if (path.startsWith(s.prefix)) {
-      try {
-        s.fn({ path, ...extra });
-      } catch (e) {
-        console.error("[vfs] subscriber:", e);
-      }
-    }
+  static {
+    vfsWatch = (stop, signal) => new VfsWatch(stop, signal);
   }
-  if (!remoteTab) postBroadcast({ path, ...extra });
+
+  private constructor(stop: () => void, signal?: AbortSignal) {
+    this.#stop = stop;
+    if (signal?.aborted) this.cancel();
+    else signal?.addEventListener("abort", () => this.cancel(), { once: true });
+  }
+
+  /** Whether it still reports changes. */
+  get active(): boolean {
+    return this.#stop !== null;
+  }
+
+  /** Stops it for good. */
+  cancel(): void {
+    const stop = this.#stop;
+    this.#stop = null;
+    stop?.();
+  }
+}
+
+/** A watch's options. */
+export interface WatchOptions {
+  /** Ends the watch when aborted (a script's run supplies its own). */
+  signal?: AbortSignal;
+}
+
+/**
+ * Calls fn with each change to anything under prefix, until the watch is cancelled.
+ *
+ * A change is reported after it is stored, including changes made in the
+ * desktop's other tabs. The watch ends by itself when the script does.
+ *
+ * @example
+ * ```wren
+ * import "vfs" for VFS
+ * var w = VFS.watch("/Home/Documents") {|c| System.print("changed " + c.path) }
+ * VFS.writeText("/Home/Documents/w.txt", "hi")
+ * w.cancel()
+ * System.print(w.active) //> false
+ * ```
+ *
+ * @wren-callback fn cancel
+ */
+export function watch(prefix: string, fn: VfsListener, options: WatchOptions = {}): VfsWatch {
+  return vfsWatch(addChangeListener(prefix, fn), options.signal);
 }
 
 // True when every field named in `partial` already holds an equivalent
@@ -1750,52 +1776,5 @@ export async function init() {
   }
 }
 
-// Convenience aggregate for callers that want the whole API as one object.
-/** The whole API as one object.
- *  @wren-hidden a TypeScript convenience */
-export const vfs = {
-  init,
-  list,
-  stat,
-  read,
-  readBlob,
-  readURL,
-  readFork,
-  isWritablePath,
-  mount,
-  unmount,
-  isEjectable,
-  write,
-  openWrite,
-  storageQuotaShortfall,
-  mkdir,
-  patch,
-  move,
-  rename,
-  remove,
-  copy,
-  mkAlias,
-  resolveAlias,
-  moveToTrash,
-  restoreFromTrash,
-  emptyTrash,
-  subscribe,
-  invalidate,
-  // Id-keyed: editors hold these across renames.
-  statById,
-  readById,
-  writeById,
-  patchById,
-  removeById,
-  renameById,
-  pathFor,
-  // Version history.
-  listVersions,
-  listVersionsById,
-  readVersionById,
-  restoreVersionById,
-  deleteVersionById,
-};
-
-// Dev convenience: vfs in the browser console.
-setDevHook("vfs", vfs);
+// Dev convenience: the whole API as `vfs` in the browser console.
+setDevHook("vfs", vfsApi);

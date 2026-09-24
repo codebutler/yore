@@ -28,7 +28,8 @@ import {
   appFolderIcon,
   moveToTrash as vfsMoveToTrash,
   renameById as vfsRenameById,
-  subscribe as vfsSubscribe,
+  watch as vfsWatch,
+  type VfsWatch,
   isWritablePath,
 } from "../../vfs/index.ts";
 import type { VfsEntry } from "../../vfs/entries.ts";
@@ -160,7 +161,7 @@ export function create() {
   let pageHideBound = false;
   let unbindPageHide: (() => void) | null = null;
   let unwireDarkMode: (() => void) | null = null;
-  let unsubscribeDir: (() => void) | null = null;
+  let unsubscribeDir: VfsWatch | null = null;
   let syncTimer: ReturnType<typeof setTimeout> | null = null;
   let trayRegistered = false;
   const instances = new WeakMap<Window, StickyEntry>();
@@ -177,7 +178,7 @@ export function create() {
     });
     unwireDarkMode = wireDarkModeSync();
     if (!unsubscribeDir) {
-      unsubscribeDir = vfsSubscribe(STICKIES_DIR, () => {
+      unsubscribeDir = vfsWatch(STICKIES_DIR, () => {
         if (syncTimer) return;
         syncTimer = setTimeout(() => {
           syncTimer = null;
@@ -665,7 +666,7 @@ export function create() {
     unwireDarkMode = null;
     pageHideBound = false;
     if (unsubscribeDir) {
-      unsubscribeDir();
+      unsubscribeDir.cancel();
       unsubscribeDir = null;
     }
     if (syncTimer) {

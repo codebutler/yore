@@ -15,7 +15,11 @@
 import { PetRecord } from "./apps/egg/graveyard";
 import { EggState } from "./apps/egg/state";
 import { GrooveState } from "./apps/groove/store";
-import { readLocalStorage, removeLocalStorage, writeLocalStorage } from "../sdk/platform/storage.ts";
+import {
+  readLocalStorage,
+  removeLocalStorage,
+  writeLocalStorage,
+} from "../sdk/platform/storage.ts";
 
 function safeGet(k: string) {
   try {

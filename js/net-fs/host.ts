@@ -16,7 +16,8 @@ import {
   stat as vfsStat,
   write as vfsWrite,
   isWritablePath,
-  subscribe as vfsSubscribe,
+  watch as vfsWatch,
+  type VfsWatch,
 } from "../vfs/index.ts";
 import {
   KIND_LIST,
@@ -82,7 +83,7 @@ const watches = new WatchTable();
 const coalescer = new EventCoalescer(EVT_DEBOUNCE_MS, (peerId, dir, kind) => {
   getActions()?.sendEvt({ v: PROTOCOL_VERSION, t: "chg", dir, kind }, peerTarget(peerId));
 });
-let unsubVfs: (() => void) | null = null;
+let unsubVfs: VfsWatch | null = null;
 let unsubLeave: (() => void) | null = null;
 let unsubEnabled: (() => void) | null = null;
 let unsubShared: (() => void) | null = null;
@@ -92,7 +93,7 @@ export function start() {
   const actions = getActions();
   if (!actions) return;
   actions.recvReq(handleRequest);
-  unsubVfs = vfsSubscribe(HOME, handleLocalChange);
+  unsubVfs = vfsWatch(HOME, handleLocalChange);
   unsubLeave = onPeerLeave((peerId) => watches.purgePeer(peerId));
   unsubEnabled = sharingEnabledProp.on((enabled) => {
     if (!enabled) clearPushState();
@@ -103,7 +104,7 @@ export function start() {
 
 export function stop() {
   started = false;
-  unsubVfs?.();
+  unsubVfs?.cancel();
   unsubLeave?.();
   unsubEnabled?.();
   unsubShared?.();

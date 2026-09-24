@@ -230,6 +230,7 @@ Reads and writes files on the desktop's filesystem, the same one Filer shows.
 - `static unmount(_)` → `vfs.VFS.unmount` — `unmount(path: string)`. Ejects the removable volume mounted at path (a disc); its files stay stored.
 - `static isEjectable(_)` → `vfs.VFS.isEjectable` — `isEjectable(path: string) → bool`. Whether path is a removable volume Eject would unmount (a mounted disc).
 - `static listMounts()` → `vfs.VFS.listMounts` — `listMounts() → List<MountInfo>`. Every mounted volume: where it is, what stores it, and whether it can be written.
+- `static watch(_,_)` → `vfs.VFS.watch` — `watch(prefix: string, fn: Fn(change)) → VfsWatch`. Calls fn with each change to anything under prefix, until the watch is cancelled.
 - `static list(_)` → `vfs.VFS.list` — `list(path: string) → List<VfsEntry>`. The files and folders in the folder at path, as VfsEntry values.
 - `static stat(_)` → `vfs.VFS.stat` — `stat(path: string) → VfsEntry?`. The entry at path, or null if nothing is there.
 - `static isUserReadOnly(_)` → `vfs.VFS.isUserReadOnly` — `isUserReadOnly(path: string) → bool`. Whether Filer treats path as read-only for the user (system folders under /Home such as the Trash itself).
@@ -281,6 +282,26 @@ One mounted volume, as listMounts reports it.
 - `path` — `path: string`. Where it is mounted.
 - `backend` — `backend: string`. Its kind of storage ("user-fs", "static-fs", "net-fs", …).
 - `writable` — `writable: "yes" | "partial" | "no"`. Whether it can be written: every path, some paths, or none.
+
+## VfsChange (value, import "vfs")
+
+One change under a watched folder, as `VFS.watch` reports it.
+
+- `path` — `path: string`. The path that changed.
+- `kind` — `kind: string?`. How: "remove", "move", "mount", "unmount"; absent for a write.
+- `id` — `id: string?`. The changed file's id (it survives renames and moves).
+- `from` — `from: string?`. A move's old path.
+- `to` — `to: string?`. A move's new path.
+- `fromId` — `fromId: string?`. A move's id before it (the same file).
+- `toId` — `toId: string?`. A move's id after it (the same file).
+- `bookkeeping` — `bookkeeping: bool?`. True when the write only stamps bookkeeping (Trash's originalPath), not new content: refresh a view, but the file did not change.
+
+## VfsWatch (class, import "vfs")
+
+A watch `VFS.watch` started: cancel it to stop hearing changes.
+
+- `active` → `vfs.VfsWatch.active` — `active: bool (read-only)`. Whether it still reports changes.
+- `cancel()` → `vfs.VfsWatch.cancel` — `cancel()`. Stops it for good.
 
 ## VfsEntry (value, import "vfs/entries")
 

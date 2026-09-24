@@ -6,7 +6,9 @@ import { t } from "../../bindings/types.ts";
 import { FileVersion } from "./user-fs/FileVersion.ts";
 import { FileVersionRecord } from "./user-fs/FileVersionRecord.ts";
 import { MountInfo } from "./MountInfo.ts";
+import { VfsChange } from "./VfsChange.ts";
 import { VfsEntry } from "./entries/VfsEntry.ts";
+import { VfsWatch } from "./VfsWatch.ts";
 import { VfsWriter } from "./open-write/VfsWriter.ts";
 
 export const VFS = defineService("VFS", {
@@ -36,6 +38,14 @@ export const VFS = defineService("VFS", {
       "Every mounted volume: where it is, what stores it, and whether it can be written.",
       {
         docs: '```wren\nimport "vfs" for VFS\nfor (m in VFS.listMounts()) if (m.path == "/Home") System.print(m.writable) //> yes\n```',
+      },
+    ),
+    watch: method(
+      { prefix: t.string, fn: t.fn({ change: t.value(VfsChange) }) },
+      t.handle(VfsWatch),
+      "Calls fn with each change to anything under prefix, until the watch is cancelled.",
+      {
+        docs: 'A change is reported after it is stored, including changes made in the\ndesktop\'s other tabs. The watch ends by itself when the script does.\n\n```wren\nimport "vfs" for VFS\nvar w = VFS.watch("/Home/Documents") {|c| System.print("changed " + c.path) }\nVFS.writeText("/Home/Documents/w.txt", "hi")\nw.cancel()\nSystem.print(w.active) //> false\n```',
       },
     ),
     list: method(

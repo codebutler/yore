@@ -145,15 +145,15 @@ export async function bootEngine({ host }: BootEngineOptions): Promise<EngineIns
     // Evict each servicer read-cache when its VFS subtree changes under us (a
     // cart added/removed in Filer while playing) so the guest never sees stale
     // bytes; the guest's own writes stay self-consistent through the cache.
+    const ticWatch = vfs.watch(TIC_DIR, (e) => {
+      if (e.path) mainBacking.invalidatePath(e.path);
+    });
+    const libraryWatch = vfs.watch(LIBRARY_DIR, (e) => {
+      if (e.path) localBacking.invalidatePath(e.path);
+    });
     cleanups.push(
-      vfs.subscribe(TIC_DIR, (e) => {
-        if (e.path) mainBacking.invalidatePath(e.path);
-      }),
-    );
-    cleanups.push(
-      vfs.subscribe(LIBRARY_DIR, (e) => {
-        if (e.path) localBacking.invalidatePath(e.path);
-      }),
+      () => ticWatch.cancel(),
+      () => libraryWatch.cancel(),
     );
 
     worker.onmessage = (e: MessageEvent) => {

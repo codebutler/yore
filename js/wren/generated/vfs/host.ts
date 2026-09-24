@@ -2,10 +2,19 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 import { implement, type ServiceBinding } from "../../bindings/define.ts";
-import { bytesOf, compact, nul, opt } from "../../bindings/marshal.ts";
+import { bytesOf, compact, handleWrapper, nul, opt } from "../../bindings/marshal.ts";
 import * as M from "../../../vfs/index.ts";
 import * as D from "./index.ts";
 import { wrapVfsWriter } from "./open-write/host.ts";
+
+export const wrapVfsWatch = handleWrapper(D.VfsWatch, (o: M.VfsWatch) => ({
+  props: { active: { get: () => o.active } },
+  methods: {
+    cancel: (_a, _c) => {
+      o.cancel();
+    },
+  },
+}));
 
 /** This module's bindings (its service, its values' host members). */
 export const bindings: readonly ServiceBinding[] = [
@@ -15,6 +24,17 @@ export const bindings: readonly ServiceBinding[] = [
     },
     isEjectable: (a, _c) => M.isEjectable(a.path),
     listMounts: (_a, _c) => M.listMounts(),
+    watch: (a, c) => {
+      const r = M.watch(
+        a.prefix,
+        (p0) => {
+          a.fn({ change: p0 });
+        },
+        { signal: c.signal },
+      );
+      wrapVfsWatch.after(r, "cancel", () => a.fn.release());
+      return wrapVfsWatch.wrap(r);
+    },
     list: async (a, _c) => await M.list(a.path),
     stat: async (a, _c) => {
       const r = await M.stat(a.path);

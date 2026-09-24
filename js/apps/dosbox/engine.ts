@@ -112,11 +112,10 @@ export async function bootEngine({
       servicer = createServicer(sab, backing);
       // Evict the read-cache when /Home/Library/DOS changes under us (a file
       // dropped in Filer); the guest's own writes stay self-consistent.
-      cleanups.push(
-        vfs.subscribe(DOS_DIR, (e) => {
-          if (e.path) backing.invalidatePath(e.path);
-        }),
-      );
+      const dosWatch = vfs.watch(DOS_DIR, (e) => {
+        if (e.path) backing.invalidatePath(e.path);
+      });
+      cleanups.push(() => dosWatch.cancel());
     }
 
     // ── main-thread audio: schedule the worker's PCM gaplessly on master gain ──

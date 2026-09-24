@@ -18,7 +18,7 @@
 // on every change event (and matches across move endpoints), there's
 // no path-string juggling.
 
-import { subscribe as vfsSubscribe, statById } from "./vfs/index.ts";
+import { watch as vfsWatch, statById } from "./vfs/index.ts";
 
 // The change-event fields this module dispatches on (vfs/index.js stamps
 // them on every invalidate — see its file header).
@@ -41,8 +41,6 @@ export function followById(
   { onPath, onGone, onChange }: FollowCallbacks = {},
 ) {
   if (!id) return () => {};
-  // Cast: js/vfs's subscribe still carries a call-site-union handler type
-  // mid-conversion; the handler receives the invalidate event object.
   const handler = async (evt: FollowEvent) => {
     const eventId = evt.id || evt.fromId || evt.toId;
     if (eventId !== id) return;
@@ -59,5 +57,6 @@ export function followById(
     // Plain write/patch / mkdir on this id.
     if (onChange) onChange(await statById(id).catch(() => null));
   };
-  return vfsSubscribe("/", handler as Parameters<typeof vfsSubscribe>[1]);
+  const w = vfsWatch("/", handler);
+  return () => w.cancel();
 }

@@ -38,6 +38,7 @@ import { App } from "../../wren/generated/scripting/apps/App.ts";
 import { Win } from "../../wren/generated/scripting/apps/Win.ts";
 import { VFS } from "../../wren/generated/vfs/VFS.ts";
 import { VfsWriter } from "../../wren/generated/vfs/open-write/VfsWriter.ts";
+import { VfsWatch } from "../../wren/generated/vfs/VfsWatch.ts";
 
 const ROOT = join(import.meta.dir, "../../..");
 const DOCS = join(ROOT, "docs/wren");
@@ -220,6 +221,14 @@ function fakeDesktop() {
       });
     },
     storageQuotaShortfall: () => null,
+    // A watch that reports nothing: the fake's writes notify no one.
+    watch: () => {
+      let active = true;
+      return implement(VfsWatch, {
+        props: { active: { get: () => active } },
+        methods: { cancel: () => void (active = false) },
+      });
+    },
     mkdir: ({ path }) => {
       erofs(path);
       return view(put(path, { type: "folder" }));

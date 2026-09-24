@@ -29,7 +29,7 @@ import {
   stat as vfsStat,
   patch as vfsPatch,
   resolveAlias,
-  subscribe as vfsSubscribe,
+  watch as vfsWatch,
   remove as vfsRemove,
   moveToTrash as vfsMoveToTrash,
   emptyTrash,
@@ -587,8 +587,8 @@ export async function initDesktop() {
     },
     { tier: "global" },
   );
-  vfsSubscribe("/Home/Desktop", rerender);
+  vfsWatch("/Home/Desktop", rerender);
   // Trash glyph + drop-target hit-testing depend on /Home/Trash contents.
-  vfsSubscribe("/Home/Trash", rerender);
+  vfsWatch("/Home/Trash", rerender);
   await restoreWallpaper();
 }

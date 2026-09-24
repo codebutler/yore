@@ -18,7 +18,7 @@ import {
   removeById,
   mkdir as vfsMkdir,
   appFolderIcon,
-  subscribe as vfsSubscribe,
+  watch as vfsWatch,
 } from "../../vfs/index.ts";
 import { emit as busEmit, on as busOn } from "../../bus.ts";
 import type { CalEvent } from "./views/common.ts";
@@ -201,7 +201,7 @@ let watchInstalled = false;
 export function watchVfs() {
   if (watchInstalled) return;
   watchInstalled = true;
-  vfsSubscribe(ROOT, async (evt: { path: string }) => {
+  vfsWatch(ROOT, async (evt: { path: string }) => {
     // Reload on any mutation under /Home/Library/Calendar. Cheap — the folder
     // typically holds tens of files, not thousands. If the event count
     // ever spikes, swap this for a per-id reconciliation.

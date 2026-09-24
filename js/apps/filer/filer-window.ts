@@ -2,7 +2,7 @@
 // #627/#807: mounting via mountToolkitInstanceWindow (instanceKey = folder
 // inode id, reuse-by-content across windows exactly like the classic
 // openFiler), adopting the shared js/path-bar.ts and js/folder-view.ts
-// elements into the view's host boxes, followById/vfsSubscribe wiring, the
+// elements into the view's host boxes, followById/vfsWatch wiring, the
 // window key handler (arrow nav / Enter / Space / Quick Look / Ctrl-F), and
 // the recursive Find walk driving the toolkit SearchField. view.ts builds
 // the reactive chrome; this file is the only place that creates/destroys
@@ -19,7 +19,7 @@
 import { mountToolkitInstanceWindow } from "../../gui-app.ts";
 import { getAllInstanceWindows } from "../../app-mount.ts";
 import {
-  subscribe as vfsSubscribe,
+  watch as vfsWatch,
   stat as vfsStat,
   moveToTrash as vfsMoveToTrash,
 } from "../../vfs/index.ts";
@@ -431,7 +431,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
 
   // Broad VFS subscription for child updates inside the visible folder —
   // move events on the current folder itself are handled by followById.
-  const unsub = vfsSubscribe("/", async (evt: { path?: string; kind?: string; id?: string }) => {
+  const folderWatch = vfsWatch("/", async (evt) => {
     if (!live()) return;
     const filer = state!;
     const current = filer.currentPath;
@@ -443,7 +443,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
 
   win.own(() => {
     unfollow?.();
-    unsub();
+    folderWatch.cancel();
     tree.destroy();
     clearFilerWindowState(win!);
   });

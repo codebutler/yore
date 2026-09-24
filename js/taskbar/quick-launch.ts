@@ -8,7 +8,7 @@ import {
   remove as vfsRemove,
   resolveAlias,
   mkAlias as vfsMkAlias,
-  subscribe as vfsSubscribe,
+  watch as vfsWatch,
   type VfsRecord,
 } from "../vfs/index.ts";
 
@@ -418,7 +418,8 @@ export function createQuickLaunch(onLaunch: () => void): Box {
   );
   host.child(stripHost);
   host.own(onMediaConditionChange("(max-width: 640px)", (matches) => narrowViewport.set(matches)));
-  host.own(vfsSubscribe(PIN_DIR, () => void rebuild()));
+  const pinWatch = vfsWatch(PIN_DIR, () => void rebuild());
+  host.own(() => pinWatch.cancel());
   host.own(() => {
     disposed = true;
     revision++;

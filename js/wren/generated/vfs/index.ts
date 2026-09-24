@@ -4,11 +4,13 @@
 import type { AnyDesc } from "../../bindings/define.ts";
 import { VFS } from "./VFS.ts";
 import { MountInfo } from "./MountInfo.ts";
-export { VFS, MountInfo };
+import { VfsChange } from "./VfsChange.ts";
+import { VfsWatch } from "./VfsWatch.ts";
+export { VFS, MountInfo, VfsChange, VfsWatch };
 
-/** `import "vfs" for VFS, MountInfo` */
+/** `import "vfs" for VFS, MountInfo, VfsChange, VfsWatch` */
 export const MODULE = {
   path: "vfs",
   file: "js/vfs/index.ts",
-  descriptors: [VFS, MountInfo] as readonly AnyDesc[],
+  descriptors: [VFS, MountInfo, VfsChange, VfsWatch] as readonly AnyDesc[],
 } as const;

@@ -1,0 +1,27 @@
+js/file-picker.ts
+  s_4eef699aaecd47::t_5161744c1b3a3c 37-41,65,72-73,85,200-201,204,209,251-252,256-261,285-286,293,320
+js/main.ts
+  s_4eef699aaecd47::t_f4da84f7177f13 37,95-100
+  s_4eef699aaecd47::t_b631d2b74f685e 101
+js/file-picker-browse.ts
+  s_4eef699aaecd47::t_f4da84f7177f13 66-68
+  s_4eef699aaecd47::t_97409f0403446e 1-65,69-71
+js/file-browse-view.ts
+  s_4eef699aaecd47::t_ce2c1a7e605238 1-222
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "11124a88f043aed6dacb035043e0b5b7a072d9ad",
+  "prompts": {},
+  "sessions": {
+    "s_4eef699aaecd47": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "658f3dca-dec9-4aae-a772-c4c542a1fa43",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

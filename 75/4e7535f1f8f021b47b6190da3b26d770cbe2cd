@@ -1,0 +1,23 @@
+blog/2026-09-24-the-scene-that-could-not-be-serialised.md
+  s_15ee6627288ac9::t_6858ab8ba54e53 100
+scripts/poc/wrench-scene-bench.poc.mjs
+  s_15ee6627288ac9::t_6858ab8ba54e53 103-105
+docs/superpowers/plans/2026-09-23-wrench-coverage-track.md
+  s_15ee6627288ac9::t_6858ab8ba54e53 46,116,163,171-172,199-206,295-297,433-439,442-443,686-687,1048-1052,1084-1088
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "754e7535f1f8f021b47b6190da3b26d770cbe2cd",
+  "prompts": {},
+  "sessions": {
+    "s_15ee6627288ac9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e6fb80e5-9aa4-4589-9e06-b605db87480f",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

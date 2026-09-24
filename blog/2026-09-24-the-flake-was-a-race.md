@@ -83,9 +83,10 @@ Two concurrent `enable()` calls go wrong in a similar way. Both pass
 `if (enabled) return`, and two stacks get built. qemu-vnet's step one
 calls `vnet.enable()` about 1.5 s after page load, straight into boot's
 restore. Its CI failures included "`/mnt/yore` auto-mount write not visible".
-That means 9P on port 564 couldn't be reached. That is consistent with the
-same bug on a different port: the listener reads `listening` while the guest
-sits on the other stack. The log alone can't prove it, though.
+That means 9P on port 564 couldn't be reached, and it looked like the same
+bug on a different port. It wasn't, or not only: the PR's own CI run hit
+that failure again with the fix in place. Under load, the guest's DHCP and
+its `/mnt/yore` auto-mount simply take longer than the script's 40 s allows.
 
 ## Proving it without CI
 

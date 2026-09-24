@@ -256,10 +256,11 @@ serially once. Two rules came out of building it:
   Mac that runs Docker's VM and every local agent's test runs. When that host
   is busy (load average 30+, swap nearly full, measured during #1119), CI's
   "parallel load" is really host contention. Don't run a local docker replica
-  while a CI e2e job is running; it skews both. qemu-vnet's step 5 still
-  sometimes loses the whole browser under that contention, with one QEMU
-  running (traced via `yore.machines.teardownDebug`). It passes on the serial
-  retry.
+  while a CI e2e job is running; it skews both. qemu-vnet still fails in
+  parallel under that contention, and it passes on the serial retry. Two
+  failure modes have been seen: the browser dying ~1s into step 5 with one
+  QEMU running (traced via `yore.machines.teardownDebug`), and the
+  `/mnt/yore` write not showing up within 40s.
 
 **The boot-window race this exposed** (`scripts/e2e/lib/quiet-desktop.mjs`):
 the machines/vnet scripts killed the Tip of the Day + welcome sticky windows

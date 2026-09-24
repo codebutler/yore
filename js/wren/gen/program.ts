@@ -308,7 +308,10 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
       if (!inner) return null;
       if (!nullish) return inner;
       if (inner.k === "void") return inner;
-      return { ...inner, optional: true };
+      const nullOnly =
+        type.types.some((t) => t.flags & ts.TypeFlags.Null) &&
+        !type.types.some((t) => t.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Void));
+      return { ...inner, optional: true, ...(nullOnly ? { nullable: true } : {}) };
     }
     if (checker.isArrayType(type) || checker.isTupleType(type)) {
       const args = checker.getTypeArguments(type as ts.TypeReference);

@@ -14,7 +14,7 @@ export const wrapProgressDialog = handleWrapper(D.ProgressDialog, (o: M.Progress
       o.setMessage(a.message);
     },
     setProgress: (a, _c) => {
-      o.setProgress(opt(a.fraction));
+      o.setProgress(nul(a.fraction));
     },
     close: (_a, _c) => {
       o.close();
@@ -46,10 +46,16 @@ export const bindings: readonly ServiceBinding[] = [
       return nul(r);
     },
     progress: (a, _c) => {
-      const r = M.progressDialog(compact(a.options), () => {
-        a.onCancel({});
-        a.onCancel.release();
-      });
+      const r = M.progressDialog(
+        compact(a.options),
+        ((f) =>
+          f == null
+            ? undefined
+            : () => {
+                f({});
+                f.release();
+              })(a.onCancel),
+      );
       return wrapProgressDialog.wrap(r);
     },
     prompt: async (a, c) => {

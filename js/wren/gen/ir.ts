@@ -6,6 +6,8 @@
 /** A wire type: the `t.*` vocabulary (js/wren/bindings/types.ts). */
 export type TypeIR = {
   readonly optional?: boolean;
+  /** Optional as `T | null` with no undefined: the API takes null, not absent. */
+  readonly nullable?: boolean;
 } & (
   | {
       readonly k: "string" | "int" | "num" | "bool" | "any" | "void" | "text" | "color" | "path";

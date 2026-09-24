@@ -247,7 +247,11 @@ function openDialog({
       sheetDialogs.get(parentWin)?.reject();
     } else if (screenDialog) screenDialog.reject();
 
-    const defaultTitle = mode === "confirm" ? "Confirm" : mode === "custom" ? "" : "Alert";
+    // Untitled: the window it is a sheet on names it (a Wrench form's text,
+    // an app's window), as a classic message box takes its program's title;
+    // on the screen, what kind of box it is.
+    const defaultTitle =
+      parentWin?.label() || (mode === "confirm" ? "Confirm" : mode === "custom" ? "" : "Alert");
 
     // Single settle path: clears the concurrency slot, drops the key handler,
     // and tears down the host/sheet (via the hooks set by mountWindow), whose
@@ -457,7 +461,8 @@ function openDialog({
 
 /** How `alertDialog` and `confirmDialog` look. */
 export interface MessageDialogOptions {
-  /** The dialog's title ("Alert" or "Confirm" when it has none). */
+  /** The dialog's title. None: its parent window's title, or "Alert" /
+   *  "Confirm" on the screen. */
   title?: string;
   /** The OK button's label. */
   okLabel?: string;

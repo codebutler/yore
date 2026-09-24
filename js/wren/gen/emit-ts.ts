@@ -313,11 +313,16 @@ function toTs(expr: string, t: TypeIR, cx: HostCx): string {
   };
   if (!t.optional) return inner(expr);
   if (t.k === "record") return inner(expr);
+  // `T | null` (no undefined) takes Wren's null as is; otherwise absent.
   if (!coded(t, cx)) {
+    if (t.nullable) {
+      cx.helpers.add("nul");
+      return `nul(${expr})`;
+    }
     cx.helpers.add("opt");
     return `opt(${expr})`;
   }
-  return `(${expr} == null ? undefined : ${inner(expr)})`;
+  return `(${expr} == null ? ${t.nullable ? "null" : "undefined"} : ${inner(expr)})`;
 }
 
 /** What the TypeScript API returned → the binding value. */
@@ -371,8 +376,11 @@ function fnArg(p: ParamIR, arg: string, cx: HostCx): string {
   const t = p.type as Extract<TypeIR, { k: "fn" }>;
   const names = t.params.map((_q, i) => `p${i}`);
   const args = t.params.map((q, i) => `${str(q.name)}: ${toHost(`p${i}`, q.type, cx)}`);
-  const release = p.lifetime?.kind === "once" ? ` ${arg}.release();` : "";
-  return `(${names.join(", ")}) => { ${arg}({ ${args.join(", ")} });${release} }`;
+  // An optional block the script left out: the API gets none.
+  const f = p.type.optional ? "f" : arg;
+  const release = p.lifetime?.kind === "once" ? ` ${f}.release();` : "";
+  const fn = `(${names.join(", ")}) => { ${f}({ ${args.join(", ")} });${release} }`;
+  return p.type.optional ? `((f) => (f == null ? undefined : ${fn}))(${arg})` : fn;
 }
 
 /** A `@wren-callback <param> <member>` lifetime: the returned handle

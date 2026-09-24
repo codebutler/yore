@@ -128,6 +128,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
     // The first caller interpret starts just past the bootstrap. Later ones
     // start above that, so a frame's line says which interpret compiled it.
     const bootstrapLines = lineCount(bootstrap);
+    const modules = { ...(stdlib ? await stdlib.loadStdlibModules() : {}), ...opts.modules };
     const debug = opts.debug;
     const engine =
       opts.thread === "worker"
@@ -144,8 +145,11 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
               onPause: (raw) => debug.onPause(attributePause(raw, offset)),
             },
             opts.watchdog,
+            modules,
           )
-        : await (await import("./main.ts")).createMainVM(host, bootstrap);
+        : await (
+            await import("./main.ts")
+          ).createMainVM(host, bootstrap, undefined, undefined, modules);
     offset = bootstrapLines;
     // Each caller interpret takes the next free line range above everything
     // already compiled into "main". See source-lines.ts.

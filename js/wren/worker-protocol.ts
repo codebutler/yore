@@ -7,6 +7,8 @@ export type Request =
       type: "init";
       id: number;
       bootstrap: string;
+      /** Sources `import` may load, by module name (main.ts). */
+      modules?: Record<string, string>;
       /** The control block (debug-protocol.ts), present with debug or watchdog. */
       control?: SharedArrayBuffer;
       /** The debugger's mailbox, present with debug. */

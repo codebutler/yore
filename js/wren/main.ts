@@ -39,6 +39,8 @@ const hosts = new Map<number, Host>();
 const noop = () => {};
 
 type Host = VMHost & {
+  /** Sources of the modules `import` may load, by name (not "main"). */
+  modules: Readonly<Record<string, string>>;
   error: string;
   disposed: boolean;
   debug: DebugEngine | null;
@@ -70,6 +72,12 @@ export type EngineWatchdog = { control: SharedArrayBuffer };
   write(id: number, text: string) {
     const h = hosts.get(id);
     if (h && !h.disposed) h.write(text);
+  },
+  // An `import`'s module source (wren_host.c's loadModuleFn): synchronous,
+  // registered with the VM before it ran anything. null: no such module.
+  loadModule(id: number, name: string) {
+    const h = hosts.get(id);
+    return h && Object.hasOwn(h.modules, name) ? h.modules[name] : null;
   },
   error(id: number, type: number, module: string, line: number, message: string) {
     const h = hosts.get(id);
@@ -151,11 +159,12 @@ export async function createMainVM(
   bootstrap: string,
   debug?: EngineDebug,
   watchdog?: EngineWatchdog,
+  modules: Readonly<Record<string, string>> = {},
 ): Promise<WrenEngine> {
   const Module = await loadModule();
   const id = await enqueue(() => Module.ccall("wren_vm_new", "number", [], []) as number);
   if (id < 0) throw new Error("wren: VM table full");
-  const h: Host = { ...host, error: "", disposed: false, debug: null, watchdog: null };
+  const h: Host = { ...host, modules, error: "", disposed: false, debug: null, watchdog: null };
   hosts.set(id, h);
   const pending = new Set<(error: Error) => void>();
   const vm: WrenEngine = {

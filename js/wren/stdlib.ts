@@ -178,6 +178,11 @@ export async function loadStdlibSource() {
   return cachedSource;
 }
 
+/** The modules a stdlib VM may import, by name. */
+export async function loadStdlibModules(): Promise<Record<string, string>> {
+  return {};
+}
+
 // Glue between the JS bus-bridge and the host-call envelope. Same
 // wrap/error pattern as appMethods; per-VM cleanup hangs off vmRef.disposers
 // so Bus.on subscriptions get released on vm.dispose().

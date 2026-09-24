@@ -7,6 +7,10 @@
 //   wren_vm_replace_methods(id, target, source) -> int (WrenReplaceResult)
 //   wren_vm_replace_detail()      -> const char* (what the last replace named)
 //
+// Modules other than "main" come from the embedder: `import "desktop" for VFS`
+// asks JS for the module's source (host_load_module) the first time a VM
+// imports it, so a module no program imports is never compiled.
+//
 // plus a debugger surface (wren_debug_*) over the fork's line hook and a
 // watchdog (wren_watchdog_*) over its interrupt hook, at the end of this file.
 //
@@ -84,6 +88,14 @@ EM_JS(void, host_call_bin_sync, (int id, const char* name, const uint8_t* arg, i
   HEAP32[outLen >> 2] = bytes.length;
 });
 
+// A module's source, or 0 when the embedder has no module by that name (Wren
+// then aborts the import with "Could not load module"). Synchronous: the
+// sources are registered with the VM before it runs anything.
+EM_JS(char*, host_load_module, (int id, const char* name), {
+  const source = globalThis.__wrenHosts.loadModule(id, UTF8ToString(name));
+  return source == null ? 0 : stringToNewUTF8(String(source));
+});
+
 // Nonzero while code runs nested inside a stop (see host_call_sync).
 static int g_nested;
 
@@ -124,6 +136,19 @@ static WrenForeignMethodFn bindMethod(WrenVM* vm, const char* module,
   return NULL;
 }
 
+static void loadModuleComplete(WrenVM* vm, const char* name, WrenLoadModuleResult result) {
+  (void)vm;
+  (void)name;
+  free((void*)result.source);
+}
+
+static WrenLoadModuleResult loadModuleFn(WrenVM* vm, const char* name) {
+  WrenLoadModuleResult result = {0};
+  result.source = host_load_module((int)(intptr_t)wrenGetUserData(vm), name);
+  if (result.source != NULL) result.onComplete = loadModuleComplete;
+  return result;
+}
+
 static void writeFn(WrenVM* vm, const char* text) {
   host_write((int)(intptr_t)wrenGetUserData(vm), text);
 }
@@ -149,6 +174,7 @@ int wren_vm_new(void) {
       config.writeFn = writeFn;
       config.errorFn = errorFn;
       config.bindForeignMethodFn = bindMethod;
+      config.loadModuleFn = loadModuleFn;
       WrenVM* vm = wrenNewVM(&config);
       wrenSetUserData(vm, (void*)(intptr_t)id);
       g_vms[id] = vm;

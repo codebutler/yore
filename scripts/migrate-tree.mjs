@@ -70,6 +70,8 @@ import {
   wrenModulePath,
 } from "./tree-map.mjs";
 
+/** A call whose literal arguments are path segments. */
+const JOIN_CALLEE = /^(path\.|posix\.)?(join|resolve)$/;
 const CODE = /\.(ts|tsx|js|mjs|cjs|mts)$/;
 const CODE_ROOTS = ["js/", "sdk/", "shell/", "apps/", "scripts/"];
 const ROOT_CODE = new Set(["boot.js", "sw.js", "vite.config.mts"]);
@@ -130,7 +132,7 @@ export function listFiles(root) {
   }
 }
 
-function makeTree(root, files) {
+export function makeTree(root, files) {
   const set = new Set(files);
   const dirs = new Set();
   for (const f of files)
@@ -264,7 +266,10 @@ export function planMoves(map, files, opts) {
       errors.push(`${from} → ${to}: the target exists`);
     if (from === to) moves.delete(from);
   }
-  return { moves, errors, warnings, applied };
+  const review = opts.newFiles
+    ? []
+    : map.areas.filter((a) => opts.areas?.includes(a.id)).flatMap((a) => a.review ?? []);
+  return { moves, errors, warnings, applied, review };
 }
 
 // ─── 2. rewrites ─────────────────────────────────────────────────────────────
@@ -281,9 +286,22 @@ export function specifierSites(fileName, text) {
   const sites = [];
   /** @type {{line: number, text: string}[]} */
   const dynamic = [];
-  const lit = (/** @type {ts.Node | undefined} */ n, /** @type {string} */ k) => {
+  /** @type {{start: number, end: number, segs: string[], quote: string}[]} */
+  const joins = [];
+  const lit = (
+    /** @type {ts.Node | undefined} */ n,
+    /** @type {string} */ k,
+    /** @type {boolean} */ typeOnly = false,
+  ) => {
     if (n && (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)))
-      sites.push({ start: n.getStart(sf) + 1, end: n.getEnd() - 1, spec: n.text, kind: k });
+      sites.push({
+        start: n.getStart(sf) + 1,
+        end: n.getEnd() - 1,
+        spec: n.text,
+        kind: k,
+        typeOnly,
+        line: sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1,
+      });
     else if (n) {
       const head = ts.isTemplateExpression(n) ? n.head.text : ts.isIdentifier(n) ? n.text : null;
       if (head !== null)
@@ -301,13 +319,17 @@ export function specifierSites(fileName, text) {
     n.expression.keywordToken === ts.SyntaxKind.ImportKeyword;
   const visit = (/** @type {ts.Node} */ n) => {
     if ((ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) && n.moduleSpecifier)
-      lit(n.moduleSpecifier, "import");
+      lit(
+        n.moduleSpecifier,
+        "import",
+        ts.isImportDeclaration(n) ? !!n.importClause?.isTypeOnly : n.isTypeOnly,
+      );
     else if (ts.isImportEqualsDeclaration(n) && ts.isExternalModuleReference(n.moduleReference))
       lit(n.moduleReference.expression, "import");
     else if (ts.isCallExpression(n) && n.expression.kind === ts.SyntaxKind.ImportKeyword)
       lit(n.arguments[0], "dynamic");
     else if (ts.isImportTypeNode(n) && ts.isLiteralTypeNode(n.argument))
-      lit(n.argument.literal, "type");
+      lit(n.argument.literal, "type", true);
     else if (
       ts.isNewExpression(n) &&
       ts.isIdentifier(n.expression) &&
@@ -316,6 +338,25 @@ export function specifierSites(fileName, text) {
       isImportMetaUrl(n.arguments[1])
     )
       lit(n.arguments[0], "url");
+    else if (ts.isCallExpression(n) && JOIN_CALLEE.test(n.expression.getText(sf))) {
+      // path.join(root, "js", "apps", dir): a run of literal segments is a path.
+      let run = [];
+      const flush = () => {
+        if (run.length)
+          joins.push({
+            start: run[0].getStart(sf),
+            end: run.at(-1).getEnd(),
+            segs: run.map((a) => a.text),
+            quote: run[0].getText(sf)[0],
+          });
+        run = [];
+      };
+      for (const a of n.arguments) {
+        if (ts.isStringLiteral(a)) run.push(a);
+        else flush();
+      }
+      flush();
+    }
     ts.forEachChild(n, visit);
   };
   visit(sf);
@@ -325,10 +366,17 @@ export function specifierSites(fileName, text) {
     for (const m of text.matchAll(/import\(\s*(["'])([^"'\n]+)\1\s*\)/g)) {
       const start = m.index + m[0].indexOf(m[1]) + 1;
       if (!seen.has(start))
-        sites.push({ start, end: start + m[2].length, spec: m[2], kind: "jsdoc" });
+        sites.push({
+          start,
+          end: start + m[2].length,
+          spec: m[2],
+          kind: "jsdoc",
+          typeOnly: true,
+          line: text.slice(0, start).split("\n").length,
+        });
     }
   }
-  return { sites, dynamic };
+  return { sites, dynamic, joins };
 }
 
 const EXT = /\.(ts|tsx|js|jsx|mjs|cjs|mts)$/;
@@ -536,7 +584,7 @@ export function planRewrites(root, tree, map, moves, opts = {}) {
         parsed = specifierSites(file, text);
       } catch (e) {
         notes.push(`${file}: could not parse (${e.message})`);
-        parsed = { sites: [], dynamic: [] };
+        parsed = { sites: [], dynamic: [], joins: [] };
       }
       for (const s of parsed.sites) {
         taken.push([s.start, s.end]);
@@ -560,6 +608,22 @@ export function planRewrites(root, tree, map, moves, opts = {}) {
         if (value !== s.spec) {
           out.push({ start: s.start, end: s.end, value, kind: r.stale ? "stale" : s.kind });
         }
+      }
+      for (const j of parsed.joins) {
+        const joined = posix.normalize(j.segs.join("/")).replace(/\/$/, "");
+        if (!oldRoots.has(joined.split("/")[0])) continue;
+        const to = mentionTarget(joined);
+        if (!to || to === joined) continue;
+        out.push({
+          start: j.start,
+          end: j.end,
+          value: to
+            .split("/")
+            .map((seg) => j.quote + seg + j.quote)
+            .join(", "),
+          kind: "mention",
+        });
+        taken.push([j.start, j.end]);
       }
       if (moves.has(file))
         for (const d of parsed.dynamic)
@@ -796,6 +860,7 @@ function report(result, opts) {
   const log = console.log;
   for (const w of plan.warnings ?? []) log(`warning: ${w}`);
   if (plan.applied?.length) log(`already applied (skipped): ${plan.applied.join(", ")}`);
+  for (const r of plan.review ?? []) log(`review: ${r}`);
   if (!opts.check) {
     log(`moves: ${plan.moves.size} files`);
     if (opts.verbose) for (const [a, b] of plan.moves) log(`  ${a} → ${b}`);

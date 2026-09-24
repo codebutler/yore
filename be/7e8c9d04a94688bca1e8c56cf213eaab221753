@@ -1,0 +1,19 @@
+blog/2026-09-24-right-click-one-line-and-a-scratch-unit.md
+  s_cad84ad077d605::t_3d4eb52e41b738 1-183
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "be7e8c9d04a94688bca1e8c56cf213eaab221753",
+  "prompts": {},
+  "sessions": {
+    "s_cad84ad077d605": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "13fdc605-2285-44e0-b79c-0a638e6564f1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

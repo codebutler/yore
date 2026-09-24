@@ -68,6 +68,8 @@ test("Text retains its editor, sandboxed preview, status, and collaboration chro
     // No language service: no signature help, no symbol highlights.
     signatureHelp: null,
     highlights: [],
+    commandLine: false,
+    placeholder: null,
     collaboration: null,
   });
   expect(preview?.state.content.webSandbox).toBe("");

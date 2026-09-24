@@ -1,8 +1,9 @@
 import type { MenuHandle } from "../menu.ts";
 import type { RenderCommand } from "../../platform/renderer/types.ts";
 import { signal } from "../reactive.ts";
+import type { CodeEditorLanguage } from "../../platform/renderer/types.ts";
 import { Box } from "./box.ts";
-import { Input } from "./input.ts";
+import { CodeEditor } from "./code-editor.ts";
 import { Span } from "./span.ts";
 import { VirtualList } from "./virtual-list.ts";
 import { accentColor, foregroundColor, inputColor, warningColor } from "./widget.ts";
@@ -19,8 +20,13 @@ export interface ConsoleSubmission {
   readonly line: string;
 }
 export interface ConsoleOptions {
-  /** A read-only print sink has no prompt, history keys, or focus target. */
-  readonly prompt?: false | { readonly placeholder?: string };
+  /** A read-only print sink has no prompt, history keys, or focus target.
+   *  The prompt is a one-line `CodeEditor` command line in `language`:
+   *  Enter submits, Shift+Enter breaks the line, Up/Down on the first/last
+   *  line walk the history. It never wraps and grows to `PROMPT_MAX_ROWS`. */
+  readonly prompt?:
+    | false
+    | { readonly placeholder?: string; readonly language?: CodeEditorLanguage };
   /** Code uses the monospace face; transcript uses the desktop UI face. */
   readonly appearance?: "code" | "transcript";
   /** Omit to retain the whole session, as both original consumers did. */
@@ -30,20 +36,28 @@ export interface ConsoleOptions {
 const BATCH_SIZE = 128;
 const VIRTUAL_THRESHOLD = 256;
 const ROW_ESTIMATE = 19.5;
+/** The prompt's line box (13px at line-height 1.5) and its padding, from the
+ *  code editor's command-line face; it grows with its lines up to this many,
+ *  then scrolls. */
+const PROMPT_LINE = 19.5;
+const PROMPT_PAD = 6 + 2; // + the 1px border, top and bottom
+const PROMPT_MAX_ROWS = 6;
 
 /** An output transcript and optional command line. Evaluation, continuation
- * parsing, and persistence belong to the caller. Tab is deliberately untouched. */
+ * parsing, and persistence belong to the caller. The command line is a code
+ * editor, so Tab indents (and accepts an open completion), as in any. */
 export class Console extends Box {
   readonly #entries: ConsoleEntry[] = [];
   #pending: ConsoleEntry[] = [];
   #pendingIndex = 0;
   readonly #source = signal<readonly ConsoleEntry[]>([]);
   readonly #output = new Box();
-  readonly #prompt: Input | null;
+  readonly #prompt: CodeEditor | null;
   readonly #promptLabel = new Span(">");
   readonly #subscribers: Array<(event: ConsoleSubmission) => void> = [];
   readonly #historySubscribers: Array<(history: readonly string[]) => void> = [];
   readonly #linkSubscribers: Array<(entry: ConsoleEntry) => void> = [];
+  readonly #promptSubscribers: Array<(text: string, replaced: boolean) => void> = [];
   readonly #options: ConsoleOptions;
   #virtual: VirtualList<ConsoleEntry> | null = null;
   #history: string[] = [];
@@ -51,6 +65,8 @@ export class Console extends Box {
   #copyMenu: MenuHandle | null = null;
   #cursor = 0;
   #draft = "";
+  /** What the prompt holds (its edits and our own replacements). */
+  #promptText = "";
   #stick = true;
   #scrollTop = 0;
   /** Last scroll sample's content height. Used only to map a detached reader's
@@ -89,58 +105,30 @@ export class Console extends Box {
       return { type: "consume" };
     });
     this.child(this.#output);
-    this.#prompt =
-      options.prompt === false
-        ? null
-        : new Input()
-            .grow()
-            .minW(0)
-            .h(24)
-            .padX(6)
-            .padY(4)
-            .color(foregroundColor(0.9))
-            .size(14)
-            .letterSpacing(0.03)
-            .focusStyle((s) => s.outline(accentColor(0.6), 1, -1))
-            .placeholder(options.prompt?.placeholder ?? "Enter a command…")
-            .onEnter((line) => this.#submit(line))
-            .onKey((event) => {
-              if (
-                event.kind !== "down" ||
-                event.composing ||
-                event.modifiers.shift ||
-                event.modifiers.ctrl ||
-                event.modifiers.meta ||
-                event.modifiers.alt
-              )
-                return;
-              if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
-              const prompt = this.#prompt!;
-              const value = prompt.getValue();
-              const selection = prompt.getSelection();
-              if (!selection || selection.from !== selection.to) return;
-              if (event.key === "ArrowUp" && value.slice(0, selection.from).includes("\n")) return;
-              if (event.key === "ArrowDown" && value.slice(selection.to).includes("\n")) return;
-              if (!this.#history.length) return;
-              if (event.key === "ArrowUp") {
-                if (this.#cursor === this.#history.length) this.#draft = value;
-                this.#cursor = Math.max(0, this.#cursor - 1);
-              } else {
-                if (this.#cursor === this.#history.length) return;
-                this.#cursor++;
-              }
-              const recalled = this.#history[this.#cursor] ?? this.#draft;
-              prompt.value(recalled).setSelectionRange(recalled.length, recalled.length);
-              return { type: "consume" };
-            });
+    const promptOptions = options.prompt === false ? null : (options.prompt ?? {});
+    const prompt = promptOptions ? new CodeEditor() : null;
+    this.#prompt = prompt;
+    if (prompt && promptOptions) {
+      prompt
+        .language(promptOptions.language ?? null)
+        .commandLine()
+        .placeholder(promptOptions.placeholder ?? "Enter a command…")
+        .grow()
+        .minW(0)
+        .h(this.#promptHeight(1))
+        // The text field's face it replaced: a thin accent border.
+        .border(accentColor(0.4))
+        .focusStyle((s) => s.outline(accentColor(0.6), 1, -1))
+        .onSubmit((line) => this.#submit(line))
+        .onHistoryStep((direction) => this.#recall(direction))
+        .onChange((text) => this.#setPromptText(text, false));
+    }
     if (this.#prompt) {
-      // What is typed at a code console's prompt is code, like its output.
-      if (!transcript) this.#prompt.codeFont().size(13);
-      this.#promptLabel.codeFont().size(13).color(accentColor());
+      this.#promptLabel.codeFont().size(13).lineHeight(1.5).padT(3).color(accentColor());
       this.child(
         new Box()
           .flexRow()
-          .items("center")
+          .items("start")
           .gap(6)
           .padT(4)
           .padX(10)
@@ -233,6 +221,20 @@ export class Console extends Box {
     return this;
   }
 
+  /** The prompt's text changed: typed (`replaced` false), or put there by
+   *  the Console — a submit's clear, a history recall — which the editor
+   *  reports as no edit of its own. */
+  onPromptChange(handler: (text: string, replaced: boolean) => void): this {
+    this.#promptSubscribers.push(handler);
+    return this;
+  }
+
+  /** The prompt's editor, for a language service to wire (completion,
+   *  hover, signature help); null for a print sink. */
+  promptEditor(): CodeEditor | null {
+    return this.#prompt;
+  }
+
   focusPrompt(): this {
     if (this.#prompt) this.afterMount(() => this.#prompt?.focus());
     return this;
@@ -275,8 +277,40 @@ export class Console extends Box {
     }
   }
 
+  /** Record the prompt's text and size it to its lines; `replace` also puts
+   *  the text in the editor (a recall, a submit's clear). */
+  #setPromptText(text: string, replace: boolean): void {
+    const prompt = this.#prompt!;
+    this.#promptText = text;
+    if (replace) prompt.setValue(text);
+    prompt.h(this.#promptHeight(text.split("\n").length));
+    for (const handler of this.#promptSubscribers) handler(text, replace);
+  }
+
+  #promptHeight(lines: number): number {
+    return Math.ceil(Math.min(Math.max(1, lines), PROMPT_MAX_ROWS) * PROMPT_LINE + PROMPT_PAD);
+  }
+
+  /** Up on the prompt's first line / Down on its last: the history entry
+   *  before or after, keeping what was being typed as the last stop. */
+  #recall(direction: "previous" | "next"): void {
+    const prompt = this.#prompt;
+    if (!prompt || !this.#history.length) return;
+    if (direction === "previous") {
+      if (this.#cursor === this.#history.length) this.#draft = this.#promptText;
+      this.#cursor = Math.max(0, this.#cursor - 1);
+    } else {
+      if (this.#cursor === this.#history.length) return;
+      this.#cursor++;
+    }
+    const recalled = this.#history[this.#cursor] ?? this.#draft;
+    const lines = recalled.split("\n");
+    this.#setPromptText(recalled, true);
+    prompt.setSelection({ line: lines.length, col: lines.at(-1)!.length + 1 });
+  }
+
   #submit(line: string): void {
-    this.#prompt!.clear();
+    this.#setPromptText("", true);
     if (this.#recordHistory && line.trim() && this.#history.at(-1) !== line) {
       this.#history.push(line);
       for (const handler of this.#historySubscribers) handler(this.getHistory());

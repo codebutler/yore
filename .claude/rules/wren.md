@@ -71,7 +71,11 @@ lookup, and never hand-builds a completion list.
   query (cheap reads of current state — no invalidation):
   - `units()` — the program's source files `{ id, source, label }`. Classes
     in any unit are visible from every unit (Wren's `import … for` names
-    resolve through this).
+    resolve through this). A REPL prompt is a unit with `scratch: true`: it
+    sees the program (completion, hover, signature help, diagnostics), but
+    the program does not see it — its classes are not the program's, and
+    references, rename and `problems()` leave it out (Scribe's Console,
+    Wrench's Immediate window).
   - `classes()` — the runtime's object model as `LangClass`es (Wrench's
     Form/Button/Event; Slide's Card/Button). Give each `help: { wrenClass,
     objectModel }` so Open in Help lands in your model's page, `superclass`

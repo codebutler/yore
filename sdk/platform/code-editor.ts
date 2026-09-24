@@ -28,6 +28,8 @@ export interface CodeEditorCallbacks {
   readonly onDataTipLink: (line: number, col: number) => void;
   readonly onCompletionChange: (open: boolean) => void;
   readonly onCodeAction: (line: number, bounds: CodeEditorBounds) => void;
+  readonly onSubmit: (document: string) => void;
+  readonly onHistory: (direction: "previous" | "next") => void;
 }
 
 function selection(handle: CodeEditorHandle | null): CodeEditorSelection {
@@ -112,6 +114,8 @@ export class CodeEditorSurface {
       handle.setSignatureHelp(state.signatureHelp);
     if (state.highlights !== previous.highlights) handle.setHighlights(state.highlights);
     if (state.codeActions !== previous.codeActions) handle.setCodeActions(state.codeActions);
+    if (state.commandLine !== previous.commandLine) handle.setCommandLine(state.commandLine);
+    if (state.placeholder !== previous.placeholder) handle.setPlaceholder(state.placeholder);
     if (state.collaboration !== previous.collaboration) {
       handle.setCollab(
         state.collaboration ? [...codeEditorCollaborationExtensions(state.collaboration)] : null,
@@ -284,6 +288,10 @@ export class CodeEditorSurface {
         highlights: state.highlights,
         codeActions: state.codeActions,
         onCodeAction: (line, bounds) => this.callbacks.onCodeAction(line, bounds),
+        commandLine: state.commandLine,
+        placeholder: state.placeholder,
+        onSubmit: (document) => this.callbacks.onSubmit(document),
+        onHistory: (direction) => this.callbacks.onHistory(direction),
         onChange: (document) => {
           this.#state = { ...this.#state, document };
           this.callbacks.onChange(document, userEdit);

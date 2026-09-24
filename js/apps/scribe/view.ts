@@ -240,6 +240,8 @@ function debugButton(icon: string, tip: string, onClick: () => void): ToolButton
 
 /** The language service's id for the one script a Scribe window edits. */
 const SCRIPT_UNIT = "script";
+/** The Console's prompt: a scratch unit that sees the script. */
+const REPL_UNIT = "repl";
 const OUTLINE_MIN_PX = 120;
 const OUTLINE_DEFAULT_PX = 180;
 const DEBUG_MIN_PX = 220;
@@ -368,9 +370,18 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   // program is this one script; `import "random" for Random` names library
   // classes the service already knows. A stopped program's values win over
   // docs while hovering (data tips in the selected frame).
+  // What is typed at the Console's prompt, for the service. A plain value,
+  // not a signal: typing at the prompt must not re-run the script editor's
+  // language effects (the prompt asks the service itself).
+  let replSource = "";
   const language = createWrenLanguageService({
     library: () => wrenLibrary().get(),
-    provider: { units: () => [{ id: SCRIPT_UNIT, source: source.get(), label: "this script" }] },
+    provider: {
+      units: () => [
+        { id: SCRIPT_UNIT, source: source.get(), label: "this script" },
+        { id: REPL_UNIT, source: replSource, label: "the Console", scratch: true },
+      ],
+    },
   });
   const navigation = {
     app: "scribe",
@@ -698,10 +709,35 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     .minH(60)
     .bindShowB(debugOpen);
 
-  const replPane = new Console({ prompt: { placeholder: "Type a Wren expression…" } })
+  const replPane = new Console({
+    prompt: { placeholder: "Type a Wren expression…", language: "wren" },
+  })
     .minH(60)
     .borderTop(fg(0.15))
     .onSubmit(({ line }) => opts.onReplSubmit(line));
+  // The prompt is a Wren editor on the same service as the script: hover,
+  // completion, signature help and diagnostics; Go to Definition lands in
+  // the script.
+  const replLanguage = wireCodeLanguage(replPane.promptEditor()!, {
+    service: language,
+    unit: REPL_UNIT,
+    window: cx.window,
+    goTo: (definition) => void goToDefinition(definition, navigation),
+    openHelp: navigation.openHelp,
+    commandLine: true,
+  });
+  // Ctrl+. (the prompt's quick fixes) and Ctrl+T (the script's symbols).
+  replPane
+    .promptEditor()!
+    .onKeyStroke((key) =>
+      key.kind === "down" && !key.composing && replLanguage.handleKey(key)
+        ? { type: "consume" }
+        : undefined,
+    );
+  replPane.onPromptChange((text, replaced) => {
+    replSource = text;
+    if (replaced) replLanguage.documentReplaced();
+  });
 
   // The Console alone until Find All References or the Problems list is
   // first asked for; then a Console | References | Problems strip.

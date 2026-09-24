@@ -96,6 +96,11 @@ export interface SourceUnit {
   readonly source: string;
   /** The name a hover says it is declared in ("Book", "Contacts.wren"). */
   readonly label?: string;
+  /** A scratch unit — a REPL prompt: it sees the program (completion,
+   *  hover, signature help and diagnostics work in it), but the program does
+   *  not see it: its classes are not the program's, and project-wide
+   *  queries (references, rename, `problems()`) leave it out. */
+  readonly scratch?: boolean;
 }
 
 /** A name visible in a unit beyond Wren's own scoping — a control, `Forms`,

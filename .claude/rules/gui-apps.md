@@ -174,8 +174,8 @@ commands. Menu rows are not scanned — that is where the commands belong.
 
 **Global vs. per-tab.** An app whose window hosts different kinds of document
 (Wrench's Design and Code tabs) keeps its main toolbar for commands that apply
-whatever is in front (Wrench: Start, End, Panels▾, the debugger while a
-program runs) and gives each tab its own toolbar above its content for the
+whatever is in front (Wrench: Start, End, the debugger while a program
+runs) and gives each tab its own toolbar above its content for the
 commands that only apply there. Commands that only matter in one state show
 only then (`bindVisible`) — Wrench's Break/Step buttons exist while a program
 runs, Apply Code Changes while edits are pending. Prefer a standard key over a
@@ -197,8 +197,10 @@ Bookmarks▾). A labeled menubar item is `MenuButton` (Flash, Retro).
 **Panels▾.** An app with a `DockLayout` offers one Panels▾ menu button whose
 menu is `dock.viewMenuItems()` — one checkable row per registered panel
 (checked while open; choosing it toggles the panel) plus Reset Layout — never a
-toggle button per panel. Burst, which has no toolbar, puts it at its status
-bar's trailing edge.
+toggle button per panel. It is `dock.panelsButton(shortcut?)` (the standard
+icon menu button with the caret; pass the hint if the app binds a key), and it
+is the LAST child of the app's status bar, at its trailing edge — never on a
+toolbar, which carries the app's tools. Burst and Wrench place it there.
 
 **Overflow.** `Toolbar` handles a narrow window itself: trailing buttons move
 into a » menu button (the caret standard) and come back when there is room.
@@ -469,8 +471,8 @@ platform at boot. The document menu's Undo/Redo rows use them.
   (five zones over a group, four around the center, four outer edges), tabs
   panels together, closes and reopens them. Commands: `show`/`close`/`toggle`/
   `activatePanel`/`reset`, `isVisible(id)` (a signal), and `viewMenuItems()`
-  (ready-made View rows + Reset Layout — the menu of the app's Panels▾ button,
-  see "Menu buttons"). `persistKey` stores arrangement,
+  (ready-made View rows + Reset Layout — the menu of `panelsButton()`, the
+  Panels▾ button that ends the status bar, see "Panels▾"). `persistKey` stores arrangement,
   sizes AND visibility under `yore-dock.<key>`. Panel content is built once,
   lazily (in its own reactive root, so its computeds and effects outlive the
   render pass that built it), and RE-PARENTED on a re-dock — never rebuilt — so give `content` a
@@ -660,7 +662,14 @@ platform at boot. The document menu's Undo/Redo rows use them.
   to their line) — batched appends, virtualised long
   transcripts, optional prompt, submission value events, get/set history with
   draft preservation, clear/focus commands; Scribe and droplets are the first
-  consumers — evaluation and persistence stay in the application),
+  consumers — evaluation and persistence stay in the application. The prompt
+  is a `CodeEditor` command line (`prompt: { placeholder, language }`): Enter
+  submits, Shift+Enter breaks the line, Up/Down on the first/last line walk
+  the history, no wrap, growing to six lines. A Wren console wires
+  `promptEditor()` with `wireCodeLanguage` on a `scratch` unit and feeds the
+  service from `onPromptChange(text, replaced)`, calling the wiring's
+  `documentReplaced()` when the Console replaced the text — Scribe's Console
+  and Wrench's Immediate window),
   `each`/`bindWidget`, `Listbox`, `VirtualList`, `Canvas`, `VectorCanvas`, `LcdDevice`
   (a retained handheld shell whose screen accepts closed canvas-scene values
   and whose buttons emit A/B/C domain actions),
@@ -808,8 +817,9 @@ platform at boot. The document menu's Undo/Redo rows use them.
   contained `<yore-share-status>` — `.show(info)`/`.clear()`; the owning app
   attaches `.onClick` to toggle its share-info dialog; every document editor's
   collab UI — Text now, Page/Sheet/Brush next), `IconButton` (icon-only toolbar affordance, no yore-toolbar
-  dependency), `MenuButton` (a classic LABELED menubar item — `ToolButton.menu()` plus a
-  trailing chevron; `.menu(fn)` is the imperative item source, re-evaluated on
+  dependency), `MenuButton` (a classic LABELED menubar item — `ToolButton.menu()` with a
+  text label and, like a Win32 menubar, no arrow: the renderer's caret is for
+  icon-only menu buttons, never a text glyph; `.menu(fn)` is the imperative item source, re-evaluated on
   every open, and opens the toolkit's own `openMenu` (`sdk/gui/menu.ts`)
   anchored to itself; no longer wraps the retired `<yore-menu-button>` custom element —
   drop these in a `Toolbar` for a Win32 File/Emulation/Help menubar — retro),
@@ -824,8 +834,12 @@ platform at boot. The document menu's Undo/Redo rows use them.
   menu row is the one caller). `Widget.wrap()` is flex-wrap, not this.
   Languages: `"wren"`, `"html"` (nested CSS/JS/`<?wren ?>`), `"markdown"`,
   `"json"`, or `null`. **Every surface that edits code is a `CodeEditor`** —
-  never a `TextArea` (Slide's button script and Internals' registry values
-  were converted); the Wren structure (folds, separators, the code Outline
+  never a `TextArea` or an `Input` (Slide's button script, Internals' registry
+  values and the REPL prompts were converted). `.commandLine()` makes one a
+  REPL prompt — Enter reports `onSubmit(document)`, Shift+Enter breaks the
+  line, Up on the first line / Down on the last report `onHistoryStep`, and an
+  open completion list keeps those keys; its popups use the space of the pane
+  that clips it — and `.placeholder(text)` shows text while it is empty; the Wren structure (folds, separators, the code Outline
   tree) comes from `js/wren/outline.ts` + `js/wren/code-outline-view.ts`, and
   the fold/bookmark/find command set from `js/code-editor-commands.ts`, so
   Wrench and Scribe cannot drift.

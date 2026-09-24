@@ -239,6 +239,13 @@ export interface CodeEditorState {
    *  code actions stays pixel-identical). An empty list keeps the gutter
    *  with no marks, so the text does not shift as lightbulbs come and go. */
   readonly codeActions: readonly number[] | null;
+  /** A command line (a REPL prompt): Enter reports a submit instead of
+   *  breaking the line (Shift+Enter breaks it), and Up on the first line or
+   *  Down on the last reports a history step instead of moving the caret.
+   *  An open completion list keeps Enter and the arrows. Off by default. */
+  readonly commandLine: boolean;
+  /** Text shown while the document is empty, or null (the default). */
+  readonly placeholder: string | null;
   readonly collaboration: CodeEditorCollaborationId | null;
 }
 

@@ -109,6 +109,11 @@ export interface CodeLanguageOpts {
   readonly save?: () => void;
   /** A unit's name in a symbol list (Wrench: its form's). */
   readonly unitLabel?: (unit: string) => string;
+  /** The editor is a command line (a REPL prompt on a scratch unit): quick
+   *  fixes only — no lightbulb gutter beside a one-line prompt, no
+   *  refactorings, no formatting and no Go to Symbol in File (a prompt is
+   *  one command, not a file); Go to Symbol in Project stays. */
+  readonly commandLine?: boolean;
 }
 
 export interface CodeLanguage {
@@ -148,6 +153,10 @@ export interface CodeLanguage {
   /** The Code submenu's (and right-click menu's) rows for these commands,
    *  their keys shown. */
   commandMenuItems(): MenuItem[];
+  /** The program replaced this unit's text (a load, a REPL prompt cleared or
+   *  recalled — no edit event): drop what described the old text (signature
+   *  help, highlights) and ask diagnostics again. */
+  documentReplaced(): void;
 }
 
 /** A symbol kind's glyph in a symbol list. */
@@ -385,8 +394,11 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
 
   // ── Code actions: lightbulbs on the lines with a fix, Ctrl+. at the caret
   // (the selection's lines, for Extract Method), a menu of what applies.
-  editor.codeActions([]);
-  effect(() => void editor.codeActions(service.fixableLines(unit, own.get())));
+  const prompt = opts.commandLine === true;
+  if (!prompt) {
+    editor.codeActions([]);
+    effect(() => void editor.codeActions(service.fixableLines(unit, own.get())));
+  }
   editor.onCodeActionClick((line, bounds) =>
     showActionsMenu({ from: { line, col: 1 }, to: { line, col: 1 } }, bounds.left, bounds.bottom),
   );
@@ -441,7 +453,9 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
       disabled: a.disabled !== undefined,
       action: () => runAction(a),
     });
-    const usable = list.filter((a) => !a.command || opts.runCommand);
+    const usable = list.filter(
+      (a) => (!a.command || opts.runCommand) && (!prompt || a.kind === "quickfix"),
+    );
     const fixes = usable.filter((a) => a.kind === "quickfix").map(row);
     const refactors: MenuItem[] = [];
     const groups = new Map<string, CodeAction[]>();
@@ -480,6 +494,7 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
 
   // ── Formatting (../format.ts): the smallest edits, one named step. ──────
   function format(range?: LineRange): boolean {
+    if (prompt) return false;
     const edits = formatEdits(editor.getValue(), range);
     langDebug("editor format", { unit, range: range ?? "document", edits: edits.length });
     if (!edits.length) return false;
@@ -499,6 +514,7 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
 
   // ── Go to Symbol ────────────────────────────────────────────────────────
   function goToSymbol(scope: "project" | "file"): void {
+    if (prompt && scope === "file") return;
     const symbols = scope === "file" ? service.documentSymbols(unit) : service.workspaceSymbols();
     const unitLabel = opts.unitLabel ?? opts.rename?.unitLabel;
     symbolPalette({
@@ -536,7 +552,7 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
     }
   }
   function commandMenuItems(): MenuItem[] {
-    return [
+    const all: MenuItem[] = [
       {
         label: "Quick Fix / Refactor…",
         iconName: "lightbulb",
@@ -567,6 +583,8 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
         action: () => goToSymbol("project"),
       },
     ];
+    // A prompt keeps Quick Fix and the project's symbols.
+    return prompt ? [all[0]!, all[all.length - 1]!] : all;
   }
 
   editor.own(() => {
@@ -739,5 +757,12 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
     save,
     handleKey,
     commandMenuItems,
+    documentReplaced() {
+      hideSignature();
+      if (highlightTimer) clearTimeout(highlightTimer);
+      if (highlighted) editor.highlights([]);
+      highlighted = false;
+      scheduleDiagnostics(0);
+    },
   };
 }

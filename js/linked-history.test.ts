@@ -95,6 +95,34 @@ describe("linked steps", () => {
     expect([a.get(), b.get()]).toEqual(["a2", "b2"]);
   });
 
+  test("a member whose step is gone (its editor closed) restores by value", () => {
+    const linked = createLinkedSteps();
+    const a = doc("a1");
+    let text = "b2";
+    // An editor that was closed: its history no longer holds the step.
+    const closed = {
+      ...doc("x").history,
+      timeline: () => ({ steps: [], position: 0, enabled: true, reset: null, dropped: 0 }),
+    };
+    a.edit("a2", "Rename");
+    linked.link("Rename", [
+      { history: a.history, stepId: lastStepId(a.history)! },
+      {
+        history: closed,
+        stepId: 12345,
+        fallback: {
+          value: { get: () => text, set: (t) => void (text = t) },
+          before: "b1",
+          after: "b2",
+          label: "B",
+        },
+      },
+    ]);
+    linked.wrap(a.history).undo();
+    expect([a.get(), text]).toEqual(["a1", "b1"]);
+    expect(linked.lastSkipped()).toEqual([]);
+  });
+
   test("members move in order, both ways", () => {
     const linked = createLinkedSteps();
     const seen: string[] = [];

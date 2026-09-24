@@ -50,8 +50,14 @@ export interface LinkableHistory {
 }
 
 export type LinkedMember =
-  /** A history holding the step as `stepId`. */
-  | { readonly history: LinkableHistory; readonly stepId: number; readonly order?: number }
+  /** A history holding the step as `stepId`. `fallback` restores by value
+   *  when the step is gone (its editor was closed, its history trimmed). */
+  | {
+      readonly history: LinkableHistory;
+      readonly stepId: number;
+      readonly order?: number;
+      readonly fallback?: ValueFallback;
+    }
   /** A value with no history: restore `before` while it still reads `after`. */
   | {
       readonly value: { get(): string; set(text: string): void };
@@ -61,6 +67,20 @@ export type LinkedMember =
       readonly label: string;
       readonly order?: number;
     };
+
+interface ValueFallback {
+  readonly value: { get(): string; set(text: string): void };
+  readonly before: string;
+  readonly after: string;
+  readonly label: string;
+}
+
+/** Restore by value, only while it still reads what the other side left. */
+function moveValue(m: ValueFallback, undo: boolean, skipped: string[]): void {
+  const from = undo ? m.after : m.before;
+  if (m.value.get() === from) m.value.set(undo ? m.before : m.after);
+  else if (m.value.get() !== (undo ? m.before : m.after)) skipped.push(m.label);
+}
 
 interface Group {
   readonly label: string;
@@ -123,19 +143,18 @@ export function createLinkedSteps(opts: { max?: number } = {}): LinkedSteps {
       for (const m of members) {
         if ("history" in m) {
           const at = undo ? topApplied(m.history) : nextRedo(m.history);
+          const side = sideOf(m.history, m.stepId);
           if (at === m.stepId) {
             if (undo) m.history.undo();
             else m.history.redo();
-          } else if (sideOf(m.history, m.stepId) !== (undo ? "undone" : "applied")) {
+          } else if (side === "gone" && m.fallback) {
+            moveValue(m.fallback, undo, skipped);
+          } else if (side !== (undo ? "undone" : "applied")) {
             // Already moved (the editor's own undo started this) is fine;
             // edited since is not.
-            skipped.push(`step ${m.stepId}`);
+            skipped.push(m.fallback?.label ?? `step ${m.stepId}`);
           }
-        } else {
-          const from = undo ? m.after : m.before;
-          if (m.value.get() === from) m.value.set(undo ? m.before : m.after);
-          else skipped.push(m.label);
-        }
+        } else moveValue(m, undo, skipped);
       }
       g.applied = !undo;
       dbg(undo ? "undo" : "redo", g.label, { members: g.members.length, skipped });

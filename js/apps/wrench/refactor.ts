@@ -115,8 +115,11 @@ export function createWrenchRefactor(opts: WrenchRefactorOptions): WrenchRefacto
     const was = value.get();
     write();
     const step = history ? lastStepId(history) : null;
-    if (history && step !== null && step !== before) return { history, stepId: step, order };
-    return { value, before: was, after: value.get(), label: value.label, order };
+    const fallback = { value, before: was, after: value.get(), label: value.label };
+    // A closed tab (or a trimmed history) loses the step: then by value.
+    if (history && step !== null && step !== before)
+      return { history, stepId: step, order, fallback };
+    return { ...fallback, order };
   }
 
   function apply(plan: RenamePlan): string | null {

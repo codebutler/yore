@@ -1,120 +1,80 @@
-{
-  "version": 6,
-  "project": {
-    "name": "",
-    "description": "",
-    "startup": "f_1"
-  },
-  "forms": [
-    {
-      "id": "f_1",
-      "form": {
-        "name": "Form1",
-        "text": "Stopwatch",
-        "width": 260,
-        "height": 150,
-        "resizable": false,
-        "titlebar": true,
-        "closable": true,
-        "minimizable": true,
-        "maximizable": false,
-        "backColor": null,
-        "locked": false,
-        "startPosition": "center",
-        "allowDrop": false
-      },
-      "controls": [
-        {
-          "id": "c_display",
-          "type": "label",
-          "name": "display",
-          "x": 20,
-          "y": 16,
-          "width": 220,
-          "height": 50,
-          "tabIndex": 0,
-          "props": {
-            "text": "0.0",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "display",
-            "fontSize": 40,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "center",
-            "allowDrop": false,
-            "draggable": false,
-            "useMnemonic": true
+version: 7
+project:
+  name: ""
+  description: ""
+  startup: f_1
+forms:
+  - id: f_1
+    form:
+      name: Form1
+      text: Stopwatch
+      width: 260
+      height: 150
+      resizable: false
+      maximizable: false
+    controls:
+      - id: c_display
+        type: label
+        name: display
+        x: 20
+        "y": 16
+        width: 220
+        height: 50
+        tabIndex: 0
+        props:
+          text: "0.0"
+          fontName: display
+          fontSize: 40
+          alignment: center
+      - id: c_startbutton
+        type: button
+        name: startButton
+        x: 20
+        "y": 90
+        width: 100
+        height: 30
+        tabIndex: 1
+        props:
+          text: "&Start"
+          default: true
+      - id: c_resetbutton
+        type: button
+        name: resetButton
+        x: 140
+        "y": 90
+        width: 100
+        height: 30
+        tabIndex: 2
+        props:
+          text: "&Reset"
+          cancel: true
+    menus: []
+    code: |
+      // Timer.every ticks ten times a second while the stopwatch runs. Enter is
+      // Start/Stop (the Default button), Escape is Reset (the Cancel button), and
+      // Alt+S / Alt+R are the access keys the & in each Text makes.
+      class Form1 is Form {
+        Form_Load() {
+          _tenths = 0
+          _tick = Timer.every(100) {
+            _tenths = _tenths + 1
+            showTime()
           }
-        },
-        {
-          "id": "c_startbutton",
-          "type": "button",
-          "name": "startButton",
-          "x": 20,
-          "y": 90,
-          "width": 100,
-          "height": 30,
-          "tabIndex": 1,
-          "props": {
-            "text": "&Start",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "allowDrop": false,
-            "cancel": false,
-            "default": true,
-            "draggable": false
-          }
-        },
-        {
-          "id": "c_resetbutton",
-          "type": "button",
-          "name": "resetButton",
-          "x": 140,
-          "y": 90,
-          "width": 100,
-          "height": 30,
-          "tabIndex": 2,
-          "props": {
-            "text": "&Reset",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "allowDrop": false,
-            "cancel": true,
-            "default": false,
-            "draggable": false
-          }
+          _tick.enabled = false
         }
-      ],
-      "menus": [],
-      "code": "// Timer.every ticks ten times a second while the stopwatch runs. Enter is\n// Start/Stop (the Default button), Escape is Reset (the Cancel button), and\n// Alt+S / Alt+R are the access keys the & in each Text makes.\nclass Form1 is Form {\n  Form_Load() {\n    _tenths = 0\n    _tick = Timer.every(100) {\n      _tenths = _tenths + 1\n      showTime()\n    }\n    _tick.enabled = false\n  }\n\n  startButton_Click() {\n    _tick.enabled = !_tick.enabled\n    startButton.text = _tick.enabled ? \"&Stop\" : \"&Start\"\n  }\n\n  resetButton_Click() {\n    _tenths = 0\n    showTime()\n  }\n\n  showTime() {\n    display.text = \"%((_tenths / 10).floor).%(_tenths % 10)\"\n  }\n}\n"
-    }
-  ],
-  "modules": []
-}
+
+        startButton_Click() {
+          _tick.enabled = !_tick.enabled
+          startButton.text = _tick.enabled ? "&Stop" : "&Start"
+        }
+
+        resetButton_Click() {
+          _tenths = 0
+          showTime()
+        }
+
+        showTime() {
+          display.text = "%((_tenths / 10).floor).%(_tenths % 10)"
+        }
+      }
+modules: []

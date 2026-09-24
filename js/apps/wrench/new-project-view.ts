@@ -19,7 +19,6 @@ import {
   effect,
   signal,
   foregroundColor as fg,
-  accentColor,
   type KeyStrokeSample,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
@@ -134,7 +133,7 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
       .minH(0)
       .gap(6)
       .children([
-        new Box().flexCol().grow().minH(0).border(accentColor(0.35)).child(grid),
+        new Box().flexCol().grow().minH(0).child(grid),
         // Two lines' room, so a longer line wraps instead of being cut.
         new Label().h(40).lineHeight(1.25).color(fg(0.8)).bindText(computed(description)),
       ]);
@@ -211,7 +210,6 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
     .flexCol()
     .grow()
     .minH(0)
-    .border(accentColor(0.35))
     .onKeyStroke((sample) => {
       if (sample.kind !== "down" || sample.composing) return;
       const handled = folderView.handleArrowKey({
@@ -265,18 +263,18 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
   )
     .grow()
     .minH(0)
-    .scrollY()
-    .border(accentColor(0.35));
+    .scrollY();
   const recentPane = new Box().flexCol().grow().minH(0).child(recentList);
 
   // ── Tabs, and the startup checkbox under them ─────────────────────────
+  // Connected tabs: the panes' frame is the only border around each tab's
+  // content, so the grids and lists inside it carry none of their own.
   const tabs = new TabbedPane<NewProjectTab>(NEW_PROJECT_TABS, tab)
     .pane("new", newPane)
     .pane("examples", examplesPane)
     .pane("existing", existingPane)
-    .pane("recent", recentPane)
-    .onChange((value) => tab.set(value));
-  tabs.panes.padT(8);
+    .pane("recent", recentPane);
+  tabs.panes.p(8);
   const focusOf = (value: NewProjectTab): Widget =>
     value === "new"
       ? templateGrid
@@ -292,7 +290,10 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
     startup = checked;
   });
 
-  const body = new Box().flexCol().grow().minH(0).gap(8).children([tabs, tabs.panes, startupBox]);
+  // The strip and its panes touch (a gap would open the join); the gap is
+  // only above the checkbox.
+  const sheet = new Box().flexCol().grow().minH(0).children([tabs, tabs.panes]);
+  const body = new Box().flexCol().grow().minH(0).gap(8).children([sheet, startupBox]);
 
   const stop = effect(() => opts.onChoiceChange(current.get()));
   let first = true;

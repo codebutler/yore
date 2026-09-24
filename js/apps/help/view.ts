@@ -314,6 +314,7 @@ function helpView(cx: ViewCx): Omit<HelpView, "dispose"> & { root: Window } {
   const leftPane = new Box()
     .flexCol()
     .minH(0)
+    .p(6)
     .bg(accent(0.04))
     .child(paneTabs)
     .child(paneTabs.panes);

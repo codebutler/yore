@@ -44,6 +44,10 @@ interface WidgetRecipeDefaults {
   readonly disabled?: PaintState;
   readonly semanticPressed?: PaintRefinementState;
   readonly semanticSelected?: PaintRefinementState;
+  /** Geometry that changes with semantic selection (a connected tab rises
+   *  above its neighbours and overhangs the rule under the strip). Merged
+   *  over `layout`, under the widget's authored layout. */
+  readonly semanticSelectedLayout?: LayoutState;
   readonly disabledDirectIcon?: PaintState;
   readonly disabledHover?: PaintRefinementState;
   readonly firstSibling?: PaintState;
@@ -385,6 +389,99 @@ export const TAB_SUBTLE_DEFAULTS = {
   disabledHover: { foreground: { token: "foreground", opacity: 0.9 } },
 } as const satisfies WidgetRecipeDefaults;
 
+// Connected tabs: the classic tab control. The strip draws the frame's top
+// rule; the selected tab shares the panel's background and overhangs that
+// rule by one pixel, so the line breaks under it and tab and panel read as one
+// frame. Unselected tabs sit two pixels lower, on the rule. The panel
+// (`tab-panel`) draws the other three sides. There is no scroll container:
+// scrolling would clip the overhang, so tabs shrink (their labels ellipsize)
+// when the strip runs out of room.
+const CONNECTED_TAB_RULE = {
+  width: 1,
+  pattern: "solid",
+  color: { token: "accent", opacity: 0.4 },
+} as const;
+
+export const TABS_CONNECTED_DEFAULTS = {
+  layout: {
+    boxSizing: "border-box",
+    mode: "row",
+    wrap: false,
+    align: "end",
+    gap: 2,
+    padding: { top: 2, right: 0, bottom: 0, left: 0 },
+  },
+  paint: {
+    borderBottom: CONNECTED_TAB_RULE,
+    background: { rgb: [0, 0, 0], opacity: 0 },
+  },
+} as const satisfies WidgetRecipeDefaults;
+
+export const TAB_CONNECTED_DEFAULTS = {
+  layout: {
+    boxSizing: "border-box",
+    mode: "row",
+    inline: true,
+    align: "center",
+    grow: 0,
+    shrink: 1,
+    basis: { unit: "auto" },
+    minWidth: { unit: "px", value: 40 },
+    gap: 6,
+    margin: { top: 0, right: 0, bottom: 0, left: 0 },
+    padding: { top: 3, right: 12, bottom: 4, left: 12 },
+  },
+  paint: {
+    border: { width: 1, pattern: "solid", color: { token: "accent", opacity: 0.3 } },
+    borderBottom: { width: 0, pattern: "solid", color: { token: "accent", opacity: 0.3 } },
+    radius: { topLeft: 2, topRight: 2, bottomRight: 0, bottomLeft: 0 },
+    outline: "none",
+    background: { token: "accent", opacity: 0.06 },
+    foreground: { token: "foreground", opacity: 0.65 },
+    typography: { family: "ui", align: "center", size: 14, nowrap: true },
+    cursor: "pointer",
+    states: {
+      hover: {
+        background: { token: "accent", opacity: 0.12 },
+        foreground: { token: "foreground", opacity: 0.9 },
+      },
+      focus: {
+        outline: {
+          color: { token: "accent", opacity: 0.85 },
+          width: 1,
+          offset: -3,
+          pattern: "dotted",
+        },
+      },
+    },
+  },
+  semanticSelected: {
+    border: CONNECTED_TAB_RULE,
+    // The panel's own colour, so the bottom edge erases the strip's rule.
+    borderBottom: { width: 1, pattern: "solid", color: { token: "window" } },
+    background: { token: "window" },
+    foreground: { token: "foreground", opacity: 0.95 },
+  },
+  // Two pixels taller on top, and one pixel down over the rule; the extra
+  // padding keeps the label on the same baseline as its neighbours'.
+  semanticSelectedLayout: {
+    margin: { top: 0, right: 0, bottom: -1, left: 0 },
+    padding: { top: 5, right: 12, bottom: 4, left: 12 },
+  },
+  disabledHover: { foreground: { token: "foreground", opacity: 0.9 } },
+} as const satisfies WidgetRecipeDefaults;
+
+export const TAB_PANEL_DEFAULTS = {
+  layout: { boxSizing: "border-box" },
+  paint: {
+    borderTop: { width: 0, pattern: "solid", color: CONNECTED_TAB_RULE.color },
+    borderRight: CONNECTED_TAB_RULE,
+    borderBottom: CONNECTED_TAB_RULE,
+    borderLeft: CONNECTED_TAB_RULE,
+    background: { token: "window" },
+  },
+} as const satisfies WidgetRecipeDefaults;
+
 export interface WidgetPaintContext {
   readonly enabled?: boolean;
   readonly hovered?: boolean;
@@ -444,8 +541,19 @@ export function resolveWidgetStyle(
                                 ? TABS_SUBTLE_DEFAULTS
                                 : paint.recipe === "tab-subtle"
                                   ? TAB_SUBTLE_DEFAULTS
-                                  : undefined;
-  const resolvedLayout: LayoutState = { ...base?.layout, ...defaults?.layout, ...defined(layout) };
+                                  : paint.recipe === "tabs-connected"
+                                    ? TABS_CONNECTED_DEFAULTS
+                                    : paint.recipe === "tab-connected"
+                                      ? TAB_CONNECTED_DEFAULTS
+                                      : paint.recipe === "tab-panel"
+                                        ? TAB_PANEL_DEFAULTS
+                                        : undefined;
+  const resolvedLayout: LayoutState = {
+    ...base?.layout,
+    ...defaults?.layout,
+    ...(context.semanticSelected ? defaults?.semanticSelectedLayout : undefined),
+    ...defined(layout),
+  };
   let resolvedPaint: PaintState = { ...base?.paint, ...defaults?.paint };
   const apply = (refinement: PaintRefinementState | undefined) => {
     if (!refinement) return;

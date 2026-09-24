@@ -1,94 +1,86 @@
-{
-  "version": 6,
-  "project": {
-    "name": "",
-    "description": "",
-    "startup": "f_1"
-  },
-  "forms": [
-    {
-      "id": "f_1",
-      "form": {
-        "name": "AnalogClock",
-        "text": "Analog Clock",
-        "width": 280,
-        "height": 310,
-        "resizable": false,
-        "titlebar": true,
-        "closable": true,
-        "minimizable": true,
-        "maximizable": false,
-        "backColor": null,
-        "locked": false,
-        "startPosition": "center",
-        "allowDrop": false
-      },
-      "controls": [
-        {
-          "id": "c_face",
-          "type": "picturebox",
-          "name": "face",
-          "x": 20,
-          "y": 16,
-          "width": 240,
-          "height": 240,
-          "tabIndex": 0,
-          "props": {
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "allowDrop": false,
-            "borderStyle": "none",
-            "currentX": 0,
-            "currentY": 0,
-            "draggable": false,
-            "drawWidth": 2,
-            "picture": "",
-            "stretch": false
+version: 7
+project:
+  name: ""
+  description: ""
+  startup: f_1
+forms:
+  - id: f_1
+    form:
+      name: AnalogClock
+      text: Analog Clock
+      width: 280
+      height: 310
+      resizable: false
+      maximizable: false
+    controls:
+      - id: c_face
+        type: picturebox
+        name: face
+        x: 20
+        "y": 16
+        width: 240
+        height: 240
+        tabIndex: 0
+        props:
+          borderStyle: none
+          drawWidth: 2
+      - id: c_digital
+        type: label
+        name: digital
+        x: 20
+        "y": 268
+        width: 240
+        height: 28
+        tabIndex: 1
+        props:
+          text: ""
+          fontName: display
+          fontSize: 22
+          alignment: center
+    menus: []
+    code: |
+      class AnalogClock is Form {
+        // A timer asks the face to repaint once a second; Paint draws it all.
+        Form_Load() {
+          Timer.every(1000) { face.refresh() }
+        }
+
+        face_Paint() {
+          var cx = face.width / 2
+          var cy = face.height / 2
+          var r = cx.min(cy) - 4
+          face.cls()
+          face.drawWidth = 2
+          face.circle(cx, cy, r)
+          for (i in 0...60) {
+            var a = i * Num.pi / 30
+            var inner = i % 5 == 0 ? r - 14 : r - 6
+            face.drawWidth = i % 5 == 0 ? 3 : 1
+            face.line(cx + inner * a.sin, cy - inner * a.cos, cx + r * a.sin, cy - r * a.cos)
           }
-        },
-        {
-          "id": "c_digital",
-          "type": "label",
-          "name": "digital",
-          "x": 20,
-          "y": 268,
-          "width": 240,
-          "height": 28,
-          "tabIndex": 1,
-          "props": {
-            "text": "",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "display",
-            "fontSize": 22,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "center",
-            "allowDrop": false,
-            "draggable": false,
-            "useMnemonic": true
+          // One read of the clock, so the three hands always agree.
+          var now = Date.now()
+          var h = now.hour
+          var m = now.minute
+          var s = now.second
+          hand_(cx, cy, (h % 12 + m / 60) * Num.pi / 6, r * 0.5, 6, null)
+          hand_(cx, cy, (m + s / 60) * Num.pi / 30, r * 0.75, 4, null)
+          hand_(cx, cy, s * Num.pi / 30, r * 0.85, 2, Color.red)
+          face.fillCircle(cx, cy, 5, Color.red)
+          digital.text = pad_(h) + ":" + pad_(m) + ":" + pad_(s)
+        }
+
+        hand_(cx, cy, angle, length, width, color) {
+          face.drawWidth = width
+          var x = cx + length * angle.sin
+          var y = cy - length * angle.cos
+          if (color == null) {
+            face.line(cx, cy, x, y)
+          } else {
+            face.line(cx, cy, x, y, color)
           }
         }
-      ],
-      "menus": [],
-      "code": "class AnalogClock is Form {\n  // A timer asks the face to repaint once a second; Paint draws it all.\n  Form_Load() {\n    Timer.every(1000) { face.refresh() }\n  }\n\n  face_Paint() {\n    var cx = face.width / 2\n    var cy = face.height / 2\n    var r = cx.min(cy) - 4\n    face.cls()\n    face.drawWidth = 2\n    face.circle(cx, cy, r)\n    for (i in 0...60) {\n      var a = i * Num.pi / 30\n      var inner = i % 5 == 0 ? r - 14 : r - 6\n      face.drawWidth = i % 5 == 0 ? 3 : 1\n      face.line(cx + inner * a.sin, cy - inner * a.cos, cx + r * a.sin, cy - r * a.cos)\n    }\n    // One read of the clock, so the three hands always agree.\n    var now = Date.now()\n    var h = now.hour\n    var m = now.minute\n    var s = now.second\n    hand_(cx, cy, (h % 12 + m / 60) * Num.pi / 6, r * 0.5, 6, null)\n    hand_(cx, cy, (m + s / 60) * Num.pi / 30, r * 0.75, 4, null)\n    hand_(cx, cy, s * Num.pi / 30, r * 0.85, 2, Color.red)\n    face.fillCircle(cx, cy, 5, Color.red)\n    digital.text = pad_(h) + \":\" + pad_(m) + \":\" + pad_(s)\n  }\n\n  hand_(cx, cy, angle, length, width, color) {\n    face.drawWidth = width\n    var x = cx + length * angle.sin\n    var y = cy - length * angle.cos\n    if (color == null) {\n      face.line(cx, cy, x, y)\n    } else {\n      face.line(cx, cy, x, y, color)\n    }\n  }\n\n  pad_(n) { n < 10 ? \"0%(n)\" : \"%(n)\" }\n}\n"
-    }
-  ],
-  "modules": []
-}
+
+        pad_(n) { n < 10 ? "0%(n)" : "%(n)" }
+      }
+modules: []

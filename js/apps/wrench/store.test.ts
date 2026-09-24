@@ -117,7 +117,7 @@ describe("createWrenchStore", () => {
     expect(store.selection.get()).toEqual([]);
     expect(store.tool.get()).toEqual({ kind: "pointer" });
     expect(edits).toBe(0);
-    expect(store.serialize()).toContain('"name": "button1"');
+    expect(store.serialize()).toContain("name: button1\n");
     expect(() => store.armCreate("gizmo")).toThrow(/Unknown control type/);
   });
 });

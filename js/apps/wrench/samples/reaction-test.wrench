@@ -1,149 +1,115 @@
-{
-  "version": 6,
-  "project": {
-    "name": "",
-    "description": "",
-    "startup": "f_1"
-  },
-  "forms": [
-    {
-      "id": "f_1",
-      "form": {
-        "name": "Form1",
-        "text": "Reaction Test",
-        "width": 320,
-        "height": 220,
-        "resizable": false,
-        "titlebar": true,
-        "closable": true,
-        "minimizable": true,
-        "maximizable": false,
-        "backColor": null,
-        "locked": false,
-        "startPosition": "center",
-        "allowDrop": false
-      },
-      "controls": [
-        {
-          "id": "c_prompt",
-          "type": "label",
-          "name": "prompt",
-          "x": 20,
-          "y": 12,
-          "width": 280,
-          "height": 20,
-          "tabIndex": 0,
-          "props": {
-            "text": "Click Start, wait for green, then react.",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "left",
-            "allowDrop": false,
-            "draggable": false,
-            "useMnemonic": true
-          }
-        },
-        {
-          "id": "c_light",
-          "type": "label",
-          "name": "light",
-          "x": 20,
-          "y": 40,
-          "width": 280,
-          "height": 90,
-          "tabIndex": 1,
-          "props": {
-            "text": "Click Start",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": "#ffffff",
-            "backColor": "#808080",
-            "fontName": "",
-            "fontSize": 24,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "center",
-            "allowDrop": false,
-            "draggable": false,
-            "useMnemonic": true
-          }
-        },
-        {
-          "id": "c_startbutton",
-          "type": "button",
-          "name": "startButton",
-          "x": 20,
-          "y": 144,
-          "width": 100,
-          "height": 30,
-          "tabIndex": 2,
-          "props": {
-            "text": "&Start",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "allowDrop": false,
-            "cancel": false,
-            "default": false,
-            "draggable": false
-          }
-        },
-        {
-          "id": "c_result",
-          "type": "label",
-          "name": "result",
-          "x": 130,
-          "y": 150,
-          "width": 170,
-          "height": 40,
-          "tabIndex": 3,
-          "props": {
-            "text": "",
-            "enabled": true,
-            "visible": true,
-            "toolTip": "",
-            "tag": "",
-            "group": "",
-            "foreColor": null,
-            "backColor": null,
-            "fontName": "",
-            "fontSize": 14,
-            "fontBold": false,
-            "fontItalic": false,
-            "fontUnderline": false,
-            "alignment": "left",
-            "allowDrop": false,
-            "draggable": false,
-            "useMnemonic": true
-          }
+version: 7
+project:
+  name: ""
+  description: ""
+  startup: f_1
+forms:
+  - id: f_1
+    form:
+      name: Form1
+      text: Reaction Test
+      width: 320
+      height: 220
+      resizable: false
+      maximizable: false
+    controls:
+      - id: c_prompt
+        type: label
+        name: prompt
+        x: 20
+        "y": 12
+        width: 280
+        height: 20
+        tabIndex: 0
+        props:
+          text: Click Start, wait for green, then react.
+      - id: c_light
+        type: label
+        name: light
+        x: 20
+        "y": 40
+        width: 280
+        height: 90
+        tabIndex: 1
+        props:
+          text: Click Start
+          foreColor: "#ffffff"
+          backColor: "#808080"
+          fontSize: 24
+          alignment: center
+      - id: c_startbutton
+        type: button
+        name: startButton
+        x: 20
+        "y": 144
+        width: 100
+        height: 30
+        tabIndex: 2
+        props:
+          text: "&Start"
+      - id: c_result
+        type: label
+        name: result
+        x: 130
+        "y": 150
+        width: 170
+        height: 40
+        tabIndex: 3
+        props:
+          text: ""
+    menus: []
+    code: |
+      // Key and mouse handlers get one event: Light_MouseDown reads which button
+      // and where on the light you clicked (e.button, e.x, e.y); Form_KeyDown hears
+      // every key in the window (e.key is " " for Space).
+      class Form1 is Form {
+        Form_Load() {
+          _state = "idle"
+          _seed = 1
         }
-      ],
-      "menus": [],
-      "code": "// Key and mouse handlers get one event: Light_MouseDown reads which button\n// and where on the light you clicked (e.button, e.x, e.y); Form_KeyDown hears\n// every key in the window (e.key is \" \" for Space).\nclass Form1 is Form {\n  Form_Load() {\n    _state = \"idle\"\n    _seed = 1\n  }\n\n  startButton_Click() {\n    _state = \"waiting\"\n    startButton.enabled = false\n    result.text = \"\"\n    light.backColor = Color.red\n    light.text = \"Wait for green...\"\n    _seed = (_seed * 7919 + (System.clock * 1000).floor) % 10007\n    _delay = Timer.after(1000 + _seed % 2000) { go() }\n  }\n\n  go() {\n    _state = \"go\"\n    _started = System.clock\n    light.backColor = Color.green\n    light.text = \"Now! Click, or press Space\"\n  }\n\n  light_MouseDown(e) {\n    react(\"%(e.button) click at %(e.x), %(e.y)\")\n  }\n\n  Form_KeyDown(e) {\n    if (e.key == \" \") react(\"Space\")\n  }\n\n  react(how) {\n    if (_state == \"waiting\") {\n      _delay.cancel()\n      finish(\"Too soon!\")\n      return\n    }\n    if (_state != \"go\") return\n    var ms = ((System.clock - _started) * 1000).round\n    finish(\"%(ms) ms (%(how))\")\n  }\n\n  finish(text) {\n    _state = \"idle\"\n    result.text = text\n    light.backColor = Color.rgb(128, 128, 128)\n    light.text = \"Click Start\"\n    startButton.enabled = true\n  }\n}\n"
-    }
-  ],
-  "modules": []
-}
+
+        startButton_Click() {
+          _state = "waiting"
+          startButton.enabled = false
+          result.text = ""
+          light.backColor = Color.red
+          light.text = "Wait for green..."
+          _seed = (_seed * 7919 + (System.clock * 1000).floor) % 10007
+          _delay = Timer.after(1000 + _seed % 2000) { go() }
+        }
+
+        go() {
+          _state = "go"
+          _started = System.clock
+          light.backColor = Color.green
+          light.text = "Now! Click, or press Space"
+        }
+
+        light_MouseDown(e) {
+          react("%(e.button) click at %(e.x), %(e.y)")
+        }
+
+        Form_KeyDown(e) {
+          if (e.key == " ") react("Space")
+        }
+
+        react(how) {
+          if (_state == "waiting") {
+            _delay.cancel()
+            finish("Too soon!")
+            return
+          }
+          if (_state != "go") return
+          var ms = ((System.clock - _started) * 1000).round
+          finish("%(ms) ms (%(how))")
+        }
+
+        finish(text) {
+          _state = "idle"
+          result.text = text
+          light.backColor = Color.rgb(128, 128, 128)
+          light.text = "Click Start"
+          startButton.enabled = true
+        }
+      }
+modules: []

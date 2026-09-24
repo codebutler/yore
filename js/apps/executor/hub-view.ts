@@ -253,7 +253,10 @@ function executorHubView(window: Window, opts: ExecutorHubOpts): ExecutorHubHand
   );
 
   const root = window;
-  root.fill().minH(0).child(tabs).child(tabs.panes).child(footer);
+  // Inset from the window edge, so the tab frame does not double the
+  // window's own border.
+  const sheet = new Box().flexCol().grow().minH(0).p(8).child(tabs).child(tabs.panes);
+  root.fill().minH(0).child(sheet).child(footer);
   return { root };
 }
 

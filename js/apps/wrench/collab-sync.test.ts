@@ -8,6 +8,9 @@ import { formTypes, readProject, writeProject } from "./collab-model.ts";
 import { addForm, blankProject, type ProjectDoc } from "../../wrench-runtime/project-model.ts";
 import { createProjectStore, type ProjectStore } from "./project-store.ts";
 import type { WrenchStore } from "./store.ts";
+import { readYaml } from "../../wrench-runtime/project-yaml.ts";
+/** A file's YAML as plain values, loosely typed like JSON.parse's. */
+const readFile = (text: string): ReturnType<typeof JSON.parse> => readYaml(text);
 
 /** Two Y.Docs passing updates to each other; offline() queues them so two
  *  edits can be made "at once", online() delivers the backlog. */
@@ -108,6 +111,46 @@ describe("Wrench collaboration — sync", () => {
     expect(control(form(peer), "button1").props.text).toBe("button1");
     form(host).editProperty({ key: "text", value: "Done", phase: "commit" });
     expect(control(form(peer), "button1").props.text).toBe("Done");
+  });
+
+  test("a prop set back to its default leaves the Y.Doc and the file on both peers", () => {
+    const { host, peer, hostDoc, peerDoc } = session();
+    const button = place(form(host), "button");
+    const key = (doc: Y.Doc, k: string) => formTypes(doc, "f_1")!.controls.get(button.id)!.has(k);
+    // A fresh control stores no props at all.
+    expect(key(hostDoc, "props:text")).toBe(false);
+    form(host).selection.set([button.id]);
+    form(host).editProperty({ key: "text", value: "OK", phase: "commit" });
+    form(host).editProperty({ key: "toolTip", value: "Press me", phase: "commit" });
+    for (const doc of [hostDoc, peerDoc]) expect(key(doc, "props:text")).toBe(true);
+    expect(control(form(peer), "button1").props.text).toBe("OK");
+    // The PEER resets Text to its default (the name): the key is deleted,
+    // and the host reads the default back — not a stale "OK".
+    form(peer).selection.set([button.id]);
+    form(peer).editProperty({ key: "text", value: "button1", phase: "commit" });
+    for (const doc of [hostDoc, peerDoc]) {
+      expect(key(doc, "props:text")).toBe(false);
+      expect(key(doc, "props:toolTip")).toBe(true);
+    }
+    expect(control(form(host), "button1").props.text).toBe("button1");
+    const file = readFile(host.serialize()).forms[0].controls[0];
+    expect(file.props).toEqual({ toolTip: "Press me" });
+    converged(host, peer);
+  });
+
+  test("an omitted prop and an explicit default read the same from the Y.Doc", () => {
+    const { host } = session();
+    const button = place(form(host), "button");
+    const sparse = new Y.Doc();
+    writeProject(sparse, null, host.snapshot());
+    // A Y.Doc that spells the default out (as a hand-edited file would).
+    const explicit = new Y.Doc();
+    writeProject(explicit, null, host.snapshot());
+    const cy = formTypes(explicit, "f_1")!.controls.get(button.id)!;
+    for (const [k, v] of Object.entries(button.props)) cy.set(`props:${k}`, v);
+    formTypes(explicit, "f_1")!.spec.set("resizable", true);
+    expect(readProject(explicit)).toEqual(readProject(sparse)!);
+    expect(readProject(sparse)).toEqual(host.snapshot());
   });
 
   test("drag and drop settings sync: a control's Draggable/AllowDrop and the form's AllowDrop (F17)", () => {
@@ -400,8 +443,8 @@ describe("Wrench collaboration — the model", () => {
 
   test("a field this module never names syncs, a nested map one entry at a time", () => {
     // F11 adds a control group and per-event handler names to the file
-    // format. Nothing here lists fields, so such fields sync as they are;
-    // two peers setting different handlers of one control both stick.
+    // format. Nothing here lists fields: what the file record holds syncs as
+    // it is; two peers setting different handlers of one control both stick.
     const store = createProjectStore(blankProject());
     const button = place(form(store), "button");
     const base = store.snapshot();
@@ -411,7 +454,11 @@ describe("Wrench collaboration — the model", () => {
         id: f.id,
         doc: {
           ...f.doc,
-          controls: f.doc.controls.map((c) => Object.assign({}, c, { group: "Digits", handlers })),
+          controls: f.doc.controls.map((c) => ({
+            ...c,
+            handlers,
+            props: { ...c.props, group: "Digits" },
+          })),
         },
       })),
     });
@@ -425,7 +472,7 @@ describe("Wrench collaboration — the model", () => {
     Y.applyUpdate(b, Y.encodeStateAsUpdate(a));
     for (const doc of [a, b]) {
       const fields = formTypes(doc, "f_1")!.controls.get(button.id)!.toJSON();
-      expect(fields.group).toBe("Digits");
+      expect(fields["props:group"]).toBe("Digits");
       expect(fields["handlers:Click"]).toBe("Digit_Click");
       expect(fields["handlers:GotFocus"]).toBe("Digit_Focus");
     }

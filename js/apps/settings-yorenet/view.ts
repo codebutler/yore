@@ -11,6 +11,7 @@
 import { signal, computed, type ReadSignal } from "../../../sdk/gui/reactive.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import {
+  Box,
   Dot,
   TabbedPane,
   StatusBar,
@@ -114,8 +115,9 @@ function yoreNetSettingsView(
   const root = cx.window;
   root.fill().clip().size(16).color(fg(0.9));
   root
-    .child(tabs)
-    .child(tabs.panes)
+    // Inset from the window edge, so the tab frame does not double the
+    // window's own border (a classic property sheet).
+    .child(new Box().flexCol().grow().minH(0).p(8).child(tabs).child(tabs.panes))
     .child(
       new StatusBar().flexNone().wFull().selectable().child(new Span().bindText(statusBarText)),
     );

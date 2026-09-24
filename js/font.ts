@@ -9,8 +9,8 @@
  * Immutable, so `x.font.withBold(true)` can never be mistaken for changing
  * x's font in place: assign the copy back. `name` is one of the desktop's
  * faces: "" (the default), "display", "code", "classic-mono", "serif",
- * "workbench", "technical", "chat" or "handwriting". A face it does not
- * know becomes the default; the size is kept between 6 and 96 pixels.
+ * "workbench", "technical", "chat" or "handwriting"; any other face is an
+ * error. The size is kept between 6 and 96 pixels.
  *
  * @example
  * ```wren
@@ -53,12 +53,16 @@ export class Font {
    * ```wren
    * import "font" for Font
    * System.print(Font.new("code", 12, true, false, false)) //> code 12px bold
-   * System.print(Font.new("nowhere", 400).size) //> 96
+   * System.print(Font.new("serif", 400).size) //> 96
    * ```
    */
   constructor(name: string, size: number, bold = false, italic = false, underline = false) {
     const px = Math.round(Number(size));
-    this.name = FONT_FAMILIES.some((f) => f.value === name) ? name : "";
+    if (!FONT_FAMILIES.some((f) => f.value === name))
+      throw new Error(
+        `Font: "${name}" is not a face; the faces are ${FONT_FAMILIES.map((f) => JSON.stringify(f.value)).join(", ")}.`,
+      );
+    this.name = name;
     this.size = Number.isFinite(px) ? Math.max(6, Math.min(96, px)) : DEFAULT_FONT_SIZE;
     this.bold = bold === true;
     this.italic = italic === true;
@@ -85,7 +89,8 @@ export class Font {
   withUnderline(underline: boolean): Font {
     return new Font(this.name, this.size, this.bold, this.italic, underline);
   }
-  /** Whether other has the same face, size and styles. */
+  /** Whether other has the same face, size and styles.
+   *  @wren-hidden a Wren value compares with == */
   equals(other: Font): boolean {
     return (
       other.name === this.name &&

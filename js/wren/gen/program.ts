@@ -42,7 +42,7 @@ import type {
   ServiceIR,
   TypeIR,
 } from "./ir.ts";
-import { wrenModulePath } from "./module-path.ts";
+import { wrenModulePath, wrenServiceName } from "./module-path.ts";
 import { readTags, type RawTag, type TagSite, type Tags } from "./tags.ts";
 
 export class GenerationError extends Error {
@@ -843,7 +843,8 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
     }
     const { tags: mtags, errors } = readTags(rawTags([mdoc]), "module", file);
     problems.push(...errors);
-    const serviceName = mtags.service?.name ?? null;
+    // The naming rule (module-path.ts), unless the tag names the class.
+    const serviceName = mtags.service?.name ?? wrenServiceName(file);
     const moduleSym = checker.getSymbolAtLocation(sf);
     const functions: FunctionIR[] = [];
     const constants: ConstantIR[] = [];
@@ -915,7 +916,10 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
       );
     }
     let service: ServiceIR | null = null;
-    if (serviceName) {
+    // A module that exports only classes forms no service class, unless one
+    // of its classes takes the name (its JSDoc is then that class's overview).
+    const namesClass = [...classes.values()].some((c) => c.file === file && c.name === serviceName);
+    if (functions.length || constants.length || namesClass) {
       claimName(serviceName, file);
       service = {
         name: serviceName,

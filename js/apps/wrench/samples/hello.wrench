@@ -116,7 +116,7 @@
         }
       ],
       "menus": [],
-      "code": "class Form1 is Form {\n  helloButton_Click() {\n    var name = nameText.text\n    if (name == \"\") name = \"World\"\n    greeting.text = \"Hello, %(name)!\"\n    Dialog.alert(\"Hello, %(name)!\")\n  }\n}\n"
+      "code": "import \"dialog\" for Dialog\n\nclass Form1 is Form {\n  helloButton_Click() {\n    var name = nameText.text\n    if (name == \"\") name = \"World\"\n    greeting.text = \"Hello, %(name)!\"\n    Dialog.alert(\"Hello, %(name)!\")\n  }\n}\n"
     }
   ],
   "modules": []

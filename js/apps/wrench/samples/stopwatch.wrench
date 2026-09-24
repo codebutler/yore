@@ -113,7 +113,7 @@
         }
       ],
       "menus": [],
-      "code": "// Timer.every ticks ten times a second while the stopwatch runs. Enter is\n// Start/Stop (the Default button), Escape is Reset (the Cancel button), and\n// Alt+S / Alt+R are the access keys the & in each Text makes.\nclass Form1 is Form {\n  Form_Load() {\n    _tenths = 0\n    _tick = Timer.every(100) {\n      _tenths = _tenths + 1\n      showTime()\n    }\n    _tick.enabled = false\n  }\n\n  startButton_Click() {\n    _tick.enabled = !_tick.enabled\n    startButton.text = _tick.enabled ? \"&Stop\" : \"&Start\"\n  }\n\n  resetButton_Click() {\n    _tenths = 0\n    showTime()\n  }\n\n  showTime() {\n    display.text = \"%((_tenths / 10).floor).%(_tenths % 10)\"\n  }\n}\n"
+      "code": "// Timer.every ticks ten times a second while the stopwatch runs. Enter is\n// Start/Stop (the Default button), Escape is Reset (the Cancel button), and\n// Alt+S / Alt+R are the access keys the & in each Text makes.\nimport \"timers\" for Timer\n\nclass Form1 is Form {\n  Form_Load() {\n    _tenths = 0\n    _tick = Timer.every(100) {\n      _tenths = _tenths + 1\n      showTime()\n    }\n    _tick.enabled = false\n  }\n\n  startButton_Click() {\n    _tick.enabled = !_tick.enabled\n    startButton.text = _tick.enabled ? \"&Stop\" : \"&Start\"\n  }\n\n  resetButton_Click() {\n    _tenths = 0\n    showTime()\n  }\n\n  showTime() {\n    display.text = \"%((_tenths / 10).floor).%(_tenths % 10)\"\n  }\n}\n"
     }
   ],
   "modules": []

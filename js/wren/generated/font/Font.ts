@@ -14,7 +14,7 @@ export const Font = defineValue("Font", {
   module: "font",
   wire: "font.Font",
   description: "A font as one immutable value: face, size in pixels, and three styles.",
-  docs: 'Immutable, so `x.font.withBold(true)` can never be mistaken for changing\nx\'s font in place: assign the copy back. `name` is one of the desktop\'s\nfaces: "" (the default), "display", "code", "classic-mono", "serif",\n"workbench", "technical", "chat" or "handwriting". A face it does not\nknow becomes the default; the size is kept between 6 and 96 pixels.\n\n```wren\nimport "font" for Font\nvar f = Font.new("serif", 18)\nf = f.withBold(true).withSize(24)\nSystem.print(f) //> serif 24px bold\n```',
+  docs: 'Immutable, so `x.font.withBold(true)` can never be mistaken for changing\nx\'s font in place: assign the copy back. `name` is one of the desktop\'s\nfaces: "" (the default), "display", "code", "classic-mono", "serif",\n"workbench", "technical", "chat" or "handwriting"; any other face is an\nerror. The size is kept between 6 and 96 pixels.\n\n```wren\nimport "font" for Font\nvar f = Font.new("serif", 18)\nf = f.withBold(true).withSize(24)\nSystem.print(f) //> serif 24px bold\n```',
   fields: { name: t.string, size: t.num, bold: t.bool, italic: t.bool, underline: t.bool },
   fieldDocs: {
     name: 'The face: "" for the default, or one of the desktop\'s faces.',
@@ -35,7 +35,7 @@ export const Font = defineValue("Font", {
       "A Font in face name at size pixels, with the styles given (none by default).",
       {
         host: true,
-        docs: '```wren\nimport "font" for Font\nSystem.print(Font.new("code", 12, true, false, false)) //> code 12px bold\nSystem.print(Font.new("nowhere", 400).size) //> 96\n```',
+        docs: '```wren\nimport "font" for Font\nSystem.print(Font.new("code", 12, true, false, false)) //> code 12px bold\nSystem.print(Font.new("serif", 400).size) //> 96\n```',
       },
     ),
   },
@@ -50,10 +50,5 @@ export const Font = defineValue("Font", {
     withBold: method({ bold: t.bool }, t.value(self), "A copy, bold or not."),
     withItalic: method({ italic: t.bool }, t.value(self), "A copy, italic or not."),
     withUnderline: method({ underline: t.bool }, t.value(self), "A copy, underlined or not."),
-    equals: method(
-      { other: t.value(self) },
-      t.bool,
-      "Whether other has the same face, size and styles.",
-    ),
   },
 });

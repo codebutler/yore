@@ -80,7 +80,7 @@ describe("prelude source", () => {
     // The Font row is one Font value, on VisualControl.
     expect(textboxClass).not.toContain("fontBold");
     expect(classOf("VisualControl")).toContain(
-      'Refs_.value(Font, Host.callJSON("visualcontrol.font"',
+      'Refs_.value("Font", Host.callJSON("visualcontrol.font"',
     );
     // A list's items are a live sequence; its selection is null-able.
     const listClass = classOf("ListBox");
@@ -380,7 +380,8 @@ describe("M1.13: PrintDocument, Printer.print and printForm (real VM)", () => {
   test("a document is built line by line, each line keeping its Font", async () => {
     const run = await startTestRun(project(`class Form1 is Form {}`));
     expect(
-      await run.vm.interpret(`var doc = PrintDocument.new()
+      await run.vm.interpret(`import "font" for Font
+var doc = PrintDocument.new()
 doc.font = Font.new("", 20).withBold(true)
 doc.line("Invoice")
 doc.font = Font.new("", 14)
@@ -411,13 +412,14 @@ Printer.print(doc, {"orientation": "landscape"})`),
     const run = await startTestRun(project(`class Form1 is Form {}`));
     expect(await run.vm.interpret(`PrintDocument.new().font = "big"`)).toBe(2);
     expect(await run.vm.interpret(`Printer.print("not a document")`)).toBe(2);
-    const doc = `var d = PrintDocument.new()
+    const doc = `import "font" for Font
+var d = PrintDocument.new()
 d.font = Font.new("Arial", 12)
 d.line("x")
 Printer.print(d)`;
     expect(await run.vm.interpret(doc)).toBe(2);
     expect(run.vm.errors().map((e) => e.message)).toContain(
-      'Printer.print: the font must be one of "", "display", "code", "classic-mono", "serif", "workbench", "technical", "chat", "handwriting".',
+      'Font: "Arial" is not a face; the faces are "", "display", "code", "classic-mono", "serif", "workbench", "technical", "chat", "handwriting".',
     );
     expect(run.printed).toEqual([]);
     run.vm.dispose();

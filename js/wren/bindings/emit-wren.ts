@@ -530,6 +530,12 @@ function valueSource(v: ValueDesc): string {
     lines.push(...methodLines(v.name, name, m, `${v.wire}.${name}`, self, false));
   if (!v.extends && !Object.hasOwn(v.props, "toString"))
     lines.push(`  toString { "%(type.name)%(JSON.stringify(toMap_))" }`);
+  // A value is its fields: two are equal when their fields are.
+  if (!v.extends && !Object.hasOwn(v.methods, "=="))
+    lines.push(
+      `  ==(other) { other is ${v.name} && JSON.stringify(toMap_) == JSON.stringify(other.toMap_) }`,
+      `  !=(other) { !(this == other) }`,
+    );
   lines.push(...fragment(v.wren), "}");
   lines.push(`Refs_.registerClass(${wrenString(v.name)}, ${v.name})`);
   return lines.join("\n");

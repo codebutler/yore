@@ -15,6 +15,8 @@ export interface ImportStatement {
     readonly source: string;
     readonly token: Token;
   }[];
+  /** The `import` keyword. */
+  readonly first: Token;
   /** The statement's last token (a name list grows after it). */
   readonly last: Token;
 }
@@ -44,7 +46,7 @@ export function parseImports(tokens: readonly Token[]): ImportStatement[] {
         m++;
       }
     }
-    out.push({ module, names, last: tokens[m - 1]! });
+    out.push({ module, names, first: tokens[j]!, last: tokens[m - 1]! });
   }
   return out;
 }
@@ -59,12 +61,7 @@ export function importedNames(tokens: readonly Token[]): Set<string> {
 /** Offsets that are part of an import statement (its module string and
  *  names): a use there is the import itself. */
 export function importSpans(tokens: readonly Token[]): Array<[number, number]> {
-  return parseImports(tokens).map((i) => {
-    const first = tokens.find(
-      (t) => t.text === "import" && t.start <= i.last.start && t.kind === "ident",
-    );
-    return [first ? first.start : i.last.start, i.last.end];
-  });
+  return parseImports(tokens).map((i) => [i.first.start, i.last.end]);
 }
 
 /** The edit that imports `name` from `module`: appended to an existing

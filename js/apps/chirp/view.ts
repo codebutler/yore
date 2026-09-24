@@ -44,8 +44,8 @@ import { dialogsFor } from "../../dialog.ts";
 import { loadAppModule } from "../../app-registry.ts";
 import { networkState } from "../../network/index.ts";
 import { now } from "../../time.ts";
-import { setLastReadTs } from "../../chirp/store.ts";
-import { getMedia, hasMedia, putMedia, type MediaRec } from "../../chirp/store.ts";
+import { setLastReadTs } from "./service/store.ts";
+import { getMedia, hasMedia, putMedia, type MediaRec } from "./service/store.ts";
 import {
   react as netReact,
   post as netPost,
@@ -55,12 +55,12 @@ import {
   resolveMention,
   search as netSearch,
   deleteNote as netDelete,
-} from "../../chirp/net.ts";
-import { sendDm, listMockDms } from "../../chirp/dm.ts";
-import { SUGGESTED_FOLLOWS } from "../../chirp/suggested-follows.ts";
+} from "./service/net.ts";
+import { sendDm, listMockDms } from "./service/dm.ts";
+import { SUGGESTED_FOLLOWS } from "./service/suggested-follows.ts";
 import { decodeNpubOrHex } from "../../nostr/ensure.ts";
 import { verifyNip05, type Nip05Status } from "../../nostr/nip05.ts";
-import { MAX_MEDIA_BYTES, MediaTooLargeError, mediaKind, prepareMedia } from "../../chirp/media.ts";
+import { MAX_MEDIA_BYTES, MediaTooLargeError, mediaKind, prepareMedia } from "./service/media.ts";
 import {
   addToList,
   createList,
@@ -78,7 +78,7 @@ import {
   unbookmark as doUnbookmark,
   getBookmarks,
   type AuthorList,
-} from "../../chirp/lists.ts";
+} from "./service/lists.ts";
 import {
   linkLabel,
   MAX_CHARS,
@@ -116,7 +116,7 @@ const TOKEN_RE = /(^|[^\w])([@#])([A-Za-z0-9_]{1,32})/g;
 const TRAY_ID = "chirp";
 
 // A queued composer/reply attachment, mirroring prepareMedia's resolved shape
-// (js/chirp/media.ts) plus the local object URL used for the preview.
+// (js/apps/chirp/service/media.ts) plus the local object URL used for the preview.
 interface PendingMedia {
   hash: string;
   mime: string;

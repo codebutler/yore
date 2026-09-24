@@ -36,7 +36,8 @@ import { initVirtualDesktops } from "./virtual-desktops.ts";
 import { initRunDialog } from "./run-dialog.ts";
 import { providePickerBrowseView } from "./file-picker-browse.ts";
 import { runStartupItems } from "./startup.ts";
-import { restoreDroplets } from "./scripting/droplets.ts";
+import { installAppTable } from "./shell-app-table.ts";
+import { startAppProviders } from "./app-registry.ts";
 import { initScreensaver } from "./screensaver-orchestrator.ts";
 import { initClipboard } from "./internal/clipboard.ts";
 import { consumeLinkOnBoot } from "./url-schemes.ts";
@@ -72,6 +73,10 @@ mountBootCurtain();
 installCursorPaths();
 // Shortcut hints spell keys for this keyboard ("⇧⌘Z" on a Mac).
 setShortcutPlatform(isApplePlatform() ? "mac" : "other");
+// Hand the registry the shipped apps (and the droplet provider, started
+// below) before anything — the VFS's /Apps listing, the login panel, the
+// taskbar — can look an app up.
+installAppTable();
 // The service worker (sw.js — the .ts transpiler + gh-pages cache-defeat +
 // isolation-header stamp) is registered by boot.js BEFORE this module is
 // imported: the whole js/ tree is TypeScript, so this file itself only parses
@@ -150,10 +155,10 @@ async function startSession() {
   // tray icon IS the "this app is running" indicator — no pre-registering
   // from the system.
 
-  // Register Wren droplets (/Home/Library/Scripts/Droplets/*.wren) as
-  // synthetic apps BEFORE the Startup folder runs, so a Startup alias to
-  // a droplet resolves like any other app.
-  await restoreDroplets();
+  // Start the app providers — Wren droplets and made apps
+  // (/Home/Library/Scripts/Droplets/) — BEFORE the Startup folder runs, so
+  // a Startup alias to a droplet resolves like any other app.
+  await startAppProviders();
 
   // Boot-time autostart: open every entry in /Home/Library/Startup via
   // the standard file-opener. Empty on a fresh install. Replaces the

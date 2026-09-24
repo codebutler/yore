@@ -12,7 +12,7 @@ import {
   matchesQuery,
 } from "./protocol.ts";
 
-import { generateKeypair } from "../identity.ts";
+import { generateKeypair } from "../../../identity.ts";
 
 // Generate a throwaway secp keypair + its raw-hex public key.
 function makeKeypair() {

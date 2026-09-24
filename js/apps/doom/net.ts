@@ -49,7 +49,7 @@ const DOOM_WSS_URL = "ws://router/";
 // Loose structural shape of the Trystero room + its action pairs — this
 // module only ever calls these members, so a narrow local interface (rather
 // than importing Trystero's full types) is the right level of typing here
-// (same convention as js/beacon/net.ts, js/chirp/net.ts, js/mail/net.ts).
+// (same convention as js/apps/beacon/service/net.ts, js/apps/chirp/service/net.ts, js/mail/net.ts).
 type DoomAction<T = unknown> = [
   (data: T, peerId?: string) => void,
   (fn: (data: T, peerId: string) => void) => void,

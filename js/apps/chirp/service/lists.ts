@@ -1,4 +1,4 @@
-// js/chirp/lists.js
+// js/apps/chirp/service/lists.ts
 // Chirp's private follow list. Stored as a JSON file under /Home (the
 // only writable VFS root), NOT broadcast — who you follow is local.
 // Emits TOPIC_FOLLOWS_CHANGED on the bus after a successful write so the
@@ -9,8 +9,8 @@
 //   { type: "file", blob: Blob, mime, size, origName }
 // readBlob(path) returns rec.blob when present, which we then call .text() on.
 
-import { stat, readBlob, write, mkdir } from "../vfs/index.ts";
-import { emit as busEmit } from "../bus.ts";
+import { stat, readBlob, write, mkdir } from "../../../vfs/index.ts";
+import { emit as busEmit } from "../../../bus.ts";
 
 // A single follow/block/mute list entry — a pubkey plus the screen name it
 // was recorded under (so the UI has something to render before a roster

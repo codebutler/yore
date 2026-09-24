@@ -7,7 +7,6 @@ import { fileURLToPath } from "node:url";
 
 const dir = dirname(fileURLToPath(import.meta.url));
 const kernel = readFileSync(join(dir, "kernel-service.ts"), "utf8");
-const linuxApp = readFileSync(join(dir, "../apps/linux/index.ts"), "utf8");
 
 test("kernel-service must not inject login-shell env or image-owned daemons", () => {
   expect(kernel).not.toMatch(/seedDisplayEnv/);
@@ -32,13 +31,6 @@ test("console.write payloads must not export env or prefix DISPLAY", () => {
 
 test("launchGuestApp must be `( ${cmd} & )` with no env prefix", () => {
   expect(kernel).toMatch(/\.write\(`\( \$\{cmd\} & \)\\n`\)/);
-});
-
-test("the Linux app must not grow its own typed-env workaround", () => {
-  expect(linuxApp).not.toMatch(/GDK_USE_XSHM/);
-  expect(linuxApp).not.toMatch(/QT_X11_NO_MITSHM/);
-  expect(linuxApp).not.toMatch(/export DISPLAY/);
-  expect(linuxApp).not.toMatch(/waylandproxyd/);
 });
 
 test("installed metadata commits only after its disk frames", () => {

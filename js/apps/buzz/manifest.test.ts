@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { manifest } from "../../apps/buzz/manifest.ts";
+import { manifest } from "./manifest.ts";
 
 describe("buzz proxy service manifest", () => {
   test("advertises only IRC + primary OSCAR ports", () => {

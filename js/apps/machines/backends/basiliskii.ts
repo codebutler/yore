@@ -18,7 +18,7 @@ import { DISK_BLOCK_SIZE } from "../../../wasm-worker/basilisk-protocol.ts";
 import { collectExtfsSeed } from "../../../wasm-worker/basilisk-extfs-seed.ts";
 import { acquireSlot, releaseSlot } from "../../../emscripten-slot.ts";
 import { createActivityEmitter } from "./device-activity.ts";
-import { applyDiskOverlay, packDiskOverlay } from "../disk-overlay.ts";
+import { applyDiskOverlay, packDiskOverlay } from "../../../wasm-worker/disk-overlay.ts";
 import { createNetBridge } from "./v86-net-bridge.ts";
 import { createV86NetworkStream } from "../../../../vendor/tcpip/tcpip.mjs";
 import * as vnet from "../../../vnet/index.ts";

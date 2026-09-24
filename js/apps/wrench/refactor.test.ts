@@ -6,7 +6,7 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { Y } from "../../../vendor/yjs/yjs.mjs";
-import { APPS } from "../../app-registry.ts";
+import { APP_TABLE } from "../../shell-app-table.ts";
 import { createLinkedSteps, type LinkableHistory } from "../../linked-history.ts";
 import { createHistory } from "../../undo-history.ts";
 import { loadWrenLibrary, type WrenLibrary } from "../../wren/language/library.ts";
@@ -25,7 +25,7 @@ let addressBook: ProjectDoc;
 beforeAll(async () => {
   library = await loadWrenLibrary(
     (path) => Bun.file(join(ROOT, path)).text(),
-    APPS as AppsRegistry,
+    APP_TABLE as AppsRegistry,
   );
   addressBook = parseProject(
     await Bun.file(join(import.meta.dir, "samples", "address-book.wrench")).text(),

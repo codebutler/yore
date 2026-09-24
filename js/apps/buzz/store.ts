@@ -20,6 +20,7 @@ import {
 import { getLobbyActions, sign, newMsgId, type PeerTarget } from "../../buzz/net.ts";
 import { SELF } from "../../network/index.ts";
 import { deliverLocalImToGuest } from "../../buzz/proxy/chat-bridge.ts";
+import type { Body } from "../../buzz/protocol.ts";
 import { messageDing } from "../../buzz/sounds.ts";
 import {
   addMessage,
@@ -48,12 +49,6 @@ import {
   statusPhrase,
   warnDecayLevel,
 } from "./buzz-model.ts";
-
-export interface Body {
-  text?: string;
-  style?: { bold?: boolean; italic?: boolean; underline?: boolean; color?: string };
-  action?: boolean;
-}
 
 export interface ImMsg {
   key: number; // storage ts — stable identity for each() retention

@@ -83,6 +83,8 @@ const DOC_TEXT = (/** @type {string} */ f) =>
   /^\.claude\/rules\/.*\.md$/.test(f) ||
   (/^docs\/.*\.md$/.test(f) && !f.startsWith("docs/superpowers/plans/")) ||
   (f.endsWith(".md") && CODE_ROOTS.some((r) => f.startsWith(r)));
+/** Where Wren programs and their tests live: residual module names are noted. */
+const WREN_PLACE = /(^|\/)(wren|wrench[\w-]*|scribe)\/|^docs\/wren\//;
 /** Files that carry Wren programs. */
 const WREN_TEXT = /\.(wren|wrench|md|ts|tsx|js|mjs|ya?ml|json|html)$/;
 /** Never rewritten except for module specifiers: the history (blog, plans),
@@ -582,13 +584,39 @@ export function planRewrites(root, tree, map, moves, opts = {}) {
     }
 
     if (wantsWren) {
-      for (const m of text.matchAll(/(\bimport\s+)(\\?["'])([A-Za-z0-9_/-]+)(\\?["'])/g)) {
+      // `import "time" for …`, `Runtime.hasModule("time")`, `in module "time"`.
+      const WREN_MODULE =
+        /(\bimport\s+|\bhasModule\(\s*|\bmodule\s+)(\\?["'])([A-Za-z0-9_/-]+)(\\?["'])/g;
+      for (const m of text.matchAll(WREN_MODULE)) {
         if (m[2] !== m[4] || !wren.has(m[3])) continue;
         const start = m.index + m[1].length + m[2].length;
         const end = start + m[3].length;
         if (taken.some(([a, b]) => start < b && end > a)) continue;
         out.push({ start, end, value: wren.get(m[3]), kind: "wren" });
+        taken.push([start, end]);
       }
+      // Anything else that quotes a renamed module is for a human: a frame
+      // label ("time sleep(_)"), a module list's contains("time").
+      if (WREN_PLACE.test(file) || out.some((e) => e.kind === "wren"))
+        for (const [a] of wren)
+          for (const m of text.matchAll(
+            new RegExp(
+              `((?:contains\\(\\s*)?\\\\?["'])${a.replace(/[/-]/g, "\\$&")}(?= \\w+\\(|\\\\?["']\\))`,
+              "g",
+            ),
+          )) {
+            const start = m.index + m[1].length;
+            if (
+              !m[1].startsWith("contains") &&
+              !/ \w+\(/.test(text.slice(start + a.length, start + a.length + 40))
+            )
+              continue;
+            if (taken.some(([x, y]) => start < y && start + a.length > x)) continue;
+            const line = text.slice(0, m.index).split("\n").length;
+            notes.push(
+              `${file}:${line}: quotes Wren module "${a}" outside an import — check by hand`,
+            );
+          }
     }
 
     if (!out.length) continue;

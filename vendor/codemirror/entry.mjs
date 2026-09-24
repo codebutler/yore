@@ -40,6 +40,7 @@ export {
   ViewPlugin,
   WidgetType,
   Decoration,
+  tooltips,
 } from "@codemirror/view";
 export {
   history,
@@ -76,6 +77,7 @@ export { tags, Tag } from "@lezer/highlight";
 export { parseMixed } from "@lezer/common";
 export { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 export { html, htmlLanguage } from "@codemirror/lang-html";
+export { json, jsonLanguage } from "@codemirror/lang-json";
 export {
   search,
   searchKeymap,

@@ -67,6 +67,18 @@ test("CodeEditor line numbers are opt-in retained state", () => {
   });
 });
 
+test("CodeEditor does not wrap unless asked", () => {
+  expect(new CodeEditor().snapshot()).toMatchObject({
+    state: { content: { codeEditor: { wrap: false } } },
+  });
+  expect(new CodeEditor().lineWrap().snapshot()).toMatchObject({
+    state: { content: { codeEditor: { wrap: true } } },
+  });
+  expect(new CodeEditor().lineWrap().lineWrap(false).snapshot()).toMatchObject({
+    state: { content: { codeEditor: { wrap: false } } },
+  });
+});
+
 test("CodeEditor routes find commands through its renderer", () => {
   const renderer = new RecordingRenderer();
   const editor = new CodeEditor();

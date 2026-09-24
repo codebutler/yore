@@ -1,5 +1,7 @@
-// Pure builders for Help's generated Wren reference pages — string in, string
-// out, no DOM/fetch, so it imports cleanly under `bun test`.
+// The Wren reference, parsed from source: Help renders its class pages from
+// it, and the Wren language service (js/wren/language/) its hover docs and
+// declaration tabs. String in, string out, no DOM/fetch, so it imports
+// cleanly under `bun test`.
 //
 // Member LISTS come from source, never from prose, so the reference cannot
 // drift from what runs:
@@ -16,7 +18,7 @@
 // wren-ref.test.ts fails when a member has no description, or a description
 // names a member that no longer exists.
 
-import type { ObjectModelClass, ObjectModelMember } from "../../scripting/object-model-doc.ts";
+import type { ObjectModelClass, ObjectModelMember } from "../scripting/object-model-doc.ts";
 
 // ── Signatures ───────────────────────────────────────────────────────────
 

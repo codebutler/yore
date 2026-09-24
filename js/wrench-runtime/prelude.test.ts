@@ -5,7 +5,6 @@ import {
   bootClassSource,
   bootSource,
   closeFormSource,
-  completionSymbols,
   controlArg,
   eventObjects,
   eventSource,
@@ -157,35 +156,7 @@ describe("prelude source", () => {
     expect(closeFormSource("f_2")).toBe('WrenchForms_.byId_("f_2").close()');
   });
 
-  test("completion scope: this, controls with members, the library", () => {
-    const symbols = completionSymbols({ controls: CONTROLS }, [], FORMS);
-    const names = symbols.map((s) => s.name);
-    expect(names.slice(0, 7)).toEqual([
-      "this",
-      "Forms",
-      "Form1",
-      "button1",
-      "text1",
-      "label1",
-      "list1",
-    ]);
-    for (const gone of ["Me", "Keys", "Modifiers", "Mouse"]) expect(names).not.toContain(gone);
-    for (const kept of ["Event", "KeyEvent", "MouseEvent", "DragEvent", "Color", "Align"])
-      expect(names).toContain(kept);
-    // Handlers complete as bare words; a key or mouse handler takes the Event.
-    expect(symbols.find((s) => s.name === "text1_KeyDown")?.detail).toBe("text1_KeyDown(e)");
-    expect(symbols.find((s) => s.name === "button1_Click")?.detail).toBe("button1_Click()");
-    expect(symbols.find((s) => s.name === "Forms")!.members.map((m) => m.name)).toEqual(["Form1"]);
-    const text1 = symbols.find((s) => s.name === "text1")!;
-    expect(text1.detail).toBe("TextBox");
-    expect(text1.members.map((m) => m.name)).toContain("text");
-    expect(text1.members.map((m) => m.name)).toContain("onKeyDown");
-    const list1 = symbols.find((s) => s.name === "list1")!.members.map((m) => m.name);
-    expect(list1).toEqual(expect.arrayContaining(["items", "selectedIndex", "selected"]));
-    expect(list1).not.toContain("addItem");
-    expect(symbols.find((s) => s.name === "this")!.members.map((m) => m.name)).toEqual(
-      expect.arrayContaining(["showDialog", "close", "onResize", "button1", "list1"]),
-    );
+  test("event objects: the form first, then each control with its events", () => {
     expect(eventObjects(CONTROLS)[0]!.events.slice(0, 2)).toEqual(["Load", "Unload"]);
     expect(eventObjects(CONTROLS)[2]!.params?.KeyDown).toEqual(["e"]);
     expect(eventObjects(CONTROLS)[2]!.events).not.toContain("KeyPress");
@@ -204,28 +175,6 @@ describe("per-form names (M2)", () => {
       ],
     },
   ];
-
-  test("completion lists only this form's controls; another form's are under its name", () => {
-    const log = completionSymbols(TWO[1]!, [], TWO);
-    const bare = log.filter((s) => s.kind === "object").map((s) => s.name);
-    expect(bare).toEqual(["this", "Form1", "Log", "button1", "entries"]);
-    expect(bare).not.toContain("text1");
-    const members = (name: string) => log.find((s) => s.name === name)!.members.map((m) => m.name);
-    expect(members("this")).toEqual(expect.arrayContaining(["button1", "entries", "show"]));
-    expect(members("this")).not.toContain("text1");
-    // `Forms.Form1.` completes Form1's controls (the editor reads `Form1.`).
-    expect(members("Form1")).toEqual(expect.arrayContaining(["button1", "text1", "list1", "show"]));
-    expect(members("Form1")).not.toContain("entries");
-    expect(
-      log.find((s) => s.name === "Form1")!.members.find((m) => m.name === "text1"),
-    ).toMatchObject({ kind: "property", detail: "text1: TextBox" });
-    // Handlers complete for this form's controls only.
-    expect(log.some((s) => s.name === "entries_Click")).toBe(true);
-    expect(log.some((s) => s.name === "text1_Change")).toBe(false);
-    // A module: no `this`, no bare controls, every form by name.
-    const module = completionSymbols(null, [], TWO).filter((s) => s.kind === "object");
-    expect(module.map((s) => s.name)).toEqual(["Form1", "Log"]);
-  });
 
   test("the lint: an unknown name, and a member a control hides; locals are not sends", () => {
     const code = `class Log is Form {

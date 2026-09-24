@@ -74,7 +74,7 @@ function setup() {
     onRun: (mode) => calls.push(mode ? `run:${mode}` : "run"),
     onEnd: () => calls.push("end"),
     onRestart: () => calls.push("restart"),
-    libraryScope: signal([]),
+    library: signal(null),
     onHelpClass: (className) => calls.push(`help:${className}`),
     onImmediate: (line) => calls.push(`immediate:${line}`),
     onWatchesChanged: () => calls.push("watches"),
@@ -177,7 +177,7 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
   const s = setup();
   expect(s.renderer.mounts).toHaveLength(1);
   const all = texts(s.view.root);
-  // No menubar. The main toolbar holds only global commands: Start, End▾
+  // No menubar. The main toolbar holds only global commands: Start, End
   // and Panels▾ (the debugger joins them while a program runs).
   const main = descendants(s.view.root).find(
     (n) => n.state.semantics.role === "toolbar" && n.state.semantics.label === "Standard",
@@ -212,7 +212,7 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
     descendants(bar)
       .filter((n) => n.state.semantics.hasPopup === "menu" && !hiddenIn(n, bar))
       .map((n) => n.state.semantics.label);
-  expect(popup(main)).toEqual(["End", "Panels"]);
+  expect(popup(main)).toEqual(["Panels"]);
   expect(popup(designer)).toEqual([
     "Order",
     "Align",
@@ -608,9 +608,9 @@ test("document undo follows the Code tab instead of the form history", () => {
   s.view.dispose();
 });
 
-test("Start and End▾ lead the toolbar; the debugger shows only while running", async () => {
+test("Start and End lead the toolbar; the debugger shows only while running", () => {
   const s = setup();
-  const { button } = pressOf(s);
+  const { button, press } = pressOf(s);
   expect(button("Start").state.content.tooltip).toBe("Start (F5)");
   expect(button("Start").state.control.enabled).not.toBe(false);
   expect(button("End").state.control.enabled).toBe(false);
@@ -625,13 +625,9 @@ test("Start and End▾ lead the toolbar; the debugger shows only while running",
     expect(button(label).state.layout.hidden).toBe(false);
   expect(button("Step Into").state.content.tooltip).toBe("Step Into (F8)");
   expect(button("Step Out").state.content.tooltip).toBe("Step Out (Ctrl+Shift+F8)");
-  // End▾ holds End and Restart.
-  const end = await (
-    (button("End") as ToolButton).asMenuRow().items as () => Promise<MenuItem[]>
-  )();
-  expect(labels(end)).toEqual(["End", "Restart"]);
-  expect(end[1]!.shortcut).toBe("Shift+F5");
-  end[0]!.action!();
+  // End is one plain click; Restart is the titlebar menu's and Shift+F5.
+  expect(button("End").state.content.tooltip).toBe("End");
+  press("End");
   expect(s.calls).toContain("end");
   expect(texts(s.view.root).some((t) => t.startsWith("Running — the form"))).toBe(true);
   s.key("F5", { shift: true });

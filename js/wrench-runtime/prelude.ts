@@ -68,17 +68,12 @@
 // It returns when the dialog unloads — with what it passed to close(result),
 // or null when the user closed its window.
 
-import type {
-  CodeEditorCompletionMember,
-  CodeEditorCompletionScope,
-} from "../../sdk/gui/toolkit.ts";
 import type { FormDoc, MenuItemSpec } from "./form-model.ts";
 import { CONTROL_TYPES, controlType } from "./controls/registry.ts";
 import { eventSpecs } from "./controls/types.ts";
 import {
   FORM_OBJECT,
   findClass,
-  handlerName,
   outline,
   unknownHandlers,
   unknownSends,
@@ -87,10 +82,8 @@ import {
 } from "./code-model.ts";
 import { emitWren } from "../wren/bindings/emit-wren.ts";
 import { completionMembers, inheritedSignatures } from "../wren/bindings/model.ts";
-import { bindingSignatures } from "../wren/bindings/signatures.ts";
 import { WRENCH_DESCRIPTORS } from "./model/index.ts";
 import { Form } from "./model/form.ts";
-import { Menu } from "./model/menu.ts";
 
 /** A control as the prelude needs it. */
 export interface PreludeControl {
@@ -650,163 +643,6 @@ export function menuClickSource(formId: string, itemId: string, method: string |
  *  Form_Unload, then the window goes. */
 export function closeFormSource(formId: string): string {
   return `WrenchForms_.byId_(${wrenString(formId)}).close()`;
-}
-
-// ── Completion scope (the same descriptors, as editor data) ────────────────
-
-/** One of the user's own members on the form class, for `this.`. */
-export interface UserMember {
-  readonly name: string;
-  readonly kind: "method" | "getter" | "setter" | "static" | "constructor";
-  readonly params: readonly string[];
-}
-
-const isControlClass = (name: string) => CONTROL_TYPES.some((t) => t.desc.name === name);
-
-/** The form being edited, as completion needs it. */
-export interface CompletionForm {
-  readonly controls: readonly PreludeControl[];
-  readonly menus?: readonly MenuItemSpec[];
-}
-
-/** A form's controls and menu items as members of the form (`this.button1`,
- *  `Forms.Main.button1`). */
-function objectMembers(form: CompletionForm): CodeEditorCompletionMember[] {
-  return [
-    ...form.controls.map((c) => {
-      const desc = controlType(c.type).desc;
-      return {
-        name: c.name,
-        kind: "property" as const,
-        detail: `${c.name}: ${desc.name}`,
-        info: desc.description,
-      };
-    }),
-    ...menuObjects(form.menus).map((m) => ({
-      name: m.name,
-      kind: "property" as const,
-      detail: `${m.name}: Menu`,
-      info: `A menu item of the form's titlebar menu (${m.text.replace(/&/g, "")}).`,
-    })),
-  ];
-}
-
-/** Completion for one file. `here` is the form being edited (null: a
- *  module): `this` is it — the form's members, its controls and menu items
- *  (M2: they are the form's), and the user's own — and each of its controls
- *  and items is a bare word too, with a handler-name row per event. Every
- *  form is `Forms.<Name>`, and `<Name>.` lists that form's members and
- *  controls (so `Forms.Main.button1` completes). Then the library classes.
- *  The caller merges the stdlib scope in. */
-export function completionSymbols(
-  here: CompletionForm | null,
-  userMembers: readonly UserMember[] = [],
-  forms: readonly PreludeForm[] = [],
-): CodeEditorCompletionScope["symbols"] {
-  const own = userMembers
-    .filter((m) => m.kind === "method" || m.kind === "getter")
-    .map((m) => ({
-      name: m.name,
-      kind: m.kind === "method" ? ("method" as const) : ("property" as const),
-      detail: m.kind === "method" ? `${m.name}(${m.params.join(", ")})` : m.name,
-      info: "Declared in this form's code.",
-    }));
-  const form = completionMembers(inheritedSignatures(Form));
-  const merged = (...lists: (readonly CodeEditorCompletionMember[])[]) => {
-    const seen = new Set<string>();
-    return lists.flat().filter((m) => !seen.has(m.name) && seen.add(m.name));
-  };
-  const handlers = (here ? eventObjects(here.controls, here.menus) : []).flatMap((o) =>
-    o.events.map((event) => {
-      const params = o.params?.[event] ?? [];
-      return {
-        name: handlerName(o.name, event),
-        kind: "function" as const,
-        detail: `${handlerName(o.name, event)}(${params.join(", ")})`,
-        info: `The handler for ${o.name}'s ${event} event.`,
-        members: [],
-      };
-    }),
-  );
-  const instance = (desc: Parameters<typeof inheritedSignatures>[0]) =>
-    completionMembers(inheritedSignatures(desc).filter((s) => s.kind !== "constructor"));
-  // The library: every class a program names itself (not Form, the control
-  // bases or the control types, which have rows of their own).
-  const library = WRENCH_DESCRIPTORS.filter(
-    (d) =>
-      d !== Form && d.name !== "Control" && d.name !== "VisualControl" && !isControlClass(d.name),
-  );
-  return [
-    ...(here
-      ? [
-          {
-            name: "this",
-            kind: "object" as const,
-            detail: "this form",
-            info: "The form whose code this is: its properties, methods, controls, and the members your code declares.",
-            members: merged(objectMembers(here), form, own),
-          },
-        ]
-      : []),
-    ...(forms.length
-      ? [
-          {
-            name: "Forms",
-            kind: "class" as const,
-            detail: "Forms",
-            info: "Every form of the project by name: Forms.Detail.show(), Forms.Detail.button1.",
-            members: forms.map((f) => ({
-              name: f.name,
-              kind: "property" as const,
-              detail: f.name,
-              info: `The form ${f.name}. Reading it (or anything on it) loads the form.`,
-            })),
-          },
-          ...forms.map((f) => ({
-            name: f.name,
-            kind: "object" as const,
-            detail: `Forms.${f.name}`,
-            info: `The form ${f.name}: its properties, methods, controls and menu items.`,
-            members: merged(objectMembers(f), form),
-          })),
-        ]
-      : []),
-    ...(here?.controls ?? []).map((c) => {
-      const desc = controlType(c.type).desc;
-      return {
-        name: c.name,
-        kind: "object" as const,
-        detail: desc.name,
-        info: desc.description,
-        members: instance(desc),
-      };
-    }),
-    ...menuObjects(here?.menus).map((m) => ({
-      name: m.name,
-      kind: "object" as const,
-      detail: "Menu",
-      info: `A menu item of the form's titlebar menu. Its Click handler is ${m.name}_Click(e) — e.sender is the item — or the method named in its Handler property.`,
-      members: instance(Menu),
-    })),
-    ...library.map((desc) => ({
-      name: desc.name,
-      kind: "class" as const,
-      detail: desc.name,
-      info: desc.description,
-      members: completionMembers(
-        desc.kind === "service" ? bindingSignatures(desc) : inheritedSignatures(desc),
-      ),
-    })),
-    ...handlers,
-    // Button.new() — every control type makes controls at run time.
-    ...CONTROL_TYPES.map((t) => ({
-      name: t.label,
-      kind: "class" as const,
-      detail: t.label,
-      info: `The ${t.label} class: ${t.label}.new() makes one at run time; this.add(it) puts it on the form.`,
-      members: completionMembers(bindingSignatures(t.desc).filter((s) => s.kind === "constructor")),
-    })),
-  ];
 }
 
 /** The form's events as handler rows (Form_Load(), Form_KeyDown(e)). */

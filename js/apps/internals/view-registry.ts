@@ -7,7 +7,7 @@
 import {
   Box,
   Label,
-  TextArea,
+  CodeEditor,
   EmptyState,
   Tree,
   ListDetail,
@@ -30,6 +30,9 @@ import {
   toTreeViewNodes,
   ancestorPathIds,
   registryValuePreview,
+  registryValueLanguage,
+  jsonFoldRanges,
+  REGISTRY_LARGE_THRESHOLD,
 } from "./store.ts";
 import { monBtn, monToolbar } from "./chrome.ts";
 
@@ -173,6 +176,16 @@ export function buildRegistryTab(win: Window): Box {
     return wrap;
   }
 
+  function valueEditor(raw: string, text: string): CodeEditor {
+    return new CodeEditor()
+      .language(registryValueLanguage(raw))
+      .lineNumbers()
+      .doc(text)
+      .foldRanges(jsonFoldRanges(text))
+      .bg(accent(0.03))
+      .grow();
+  }
+
   function renderLeafDetail(key: string): Widget {
     const raw = getItem(key);
     const wrap = new Box().flexCol().gap(8).grow().minH(0);
@@ -185,18 +198,9 @@ export function buildRegistryTab(win: Window): Box {
 
     if (editing.get()) {
       // .mon-reg-edit
-      const ta = new TextArea()
-        .value(raw)
-        .size(13)
-        .padY(6)
-        .padX(8)
-        .border(accent(0.4))
-        .bg(accent(0.03))
-        .color(fg(0.95))
-        .resize("vertical")
-        .minH(120)
-        .grow()
-        .spellcheck(false);
+      // A code editor: JSON values highlight, match brackets and fold.
+      const ta = valueEditor(raw, raw).border(accent(0.4)).minH(120);
+      ta.onChange((text) => void ta.foldRanges(jsonFoldRanges(text)));
       queueMicrotask(() => void ta.focus());
       const actions = new Box()
         .flexRow()
@@ -221,21 +225,21 @@ export function buildRegistryTab(win: Window): Box {
       return wrap;
     }
 
-    // .mon-reg-value
+    // .mon-reg-value — read-only, pretty-printed; a large value is a note.
+    const preview = registryValuePreview(raw);
     wrap.child(
-      new Label()
-        .size(13)
-        .padY(6)
-        .padX(8)
-        .border(accent(0.25))
-        .bg(accent(0.03))
-        .scroll()
-        .pre()
-        .grow()
-        .minH(60)
-        .color(fg(0.9))
-        .selectable()
-        .text(registryValuePreview(raw)),
+      raw.length > REGISTRY_LARGE_THRESHOLD
+        ? new Label()
+            .size(13)
+            .padY(6)
+            .padX(8)
+            .border(accent(0.25))
+            .bg(accent(0.03))
+            .grow()
+            .minH(60)
+            .color(fg(0.9))
+            .text(preview)
+        : valueEditor(raw, preview).readOnly(true).border(accent(0.25)).minH(60),
     );
     wrap.child(
       new Box()

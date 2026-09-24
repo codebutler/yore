@@ -16,6 +16,8 @@ import {
   Console,
   type ConsoleEntryKind,
   StatusBar,
+  StatusToggle,
+  GhostButton,
   Spacer,
   SplitView,
   EmptyState,
@@ -29,7 +31,6 @@ import {
   inputColor as bgInput,
   transparentColor as transparent,
   percent,
-  type CodeEditorCompletionScope,
   type CodeEditorDiagnostic,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
@@ -57,6 +58,15 @@ import {
   type Snippet,
 } from "../../scripting/dictionary-model.ts";
 import { APPS } from "../../app-registry.ts";
+import type { MenuItem } from "../../../sdk/gui/menu.ts";
+import { createWrenLanguageService } from "../../wren/language/service.ts";
+import { wireCodeLanguage } from "../../wren/language/editor.ts";
+import { goToDefinition } from "../../wren/language/declaration-window.ts";
+import { openWrenHelp, wrenLibrary } from "../../wren/language/desktop.ts";
+import type { HelpRef } from "../../wren/language/types.ts";
+import { bookmarkCommands, findMenuItems, foldCommands } from "../../code-editor-commands.ts";
+import { foldRegions, outline, separatorLines } from "../../wren/outline.ts";
+import { codeOutlineTree } from "../../wren/code-outline-view.ts";
 
 export interface ScribeViewOpts {
   onRun(): void;
@@ -71,6 +81,9 @@ export interface ScribeViewOpts {
   onBreakpointsMoved(lines: readonly number[]): void;
   onDebugResume(action: WrenDebugAction): void;
   onDebugPause(): void;
+  /** While stopped: a data tip's text for an expression in the selected
+   *  frame, or null for none. */
+  dataTip(expression: string, frame: number): Promise<string | null>;
 }
 
 // ── Dictionary panel ─────────────────────────────────────────────────────
@@ -203,6 +216,10 @@ function debugButton(icon: string, tip: string, onClick: () => void): ToolButton
 
 // ── Debugger pane: Call Stack over Locals ────────────────────────────────
 
+/** The language service's id for the one script a Scribe window edits. */
+const SCRIPT_UNIT = "script";
+const OUTLINE_MIN_PX = 120;
+const OUTLINE_DEFAULT_PX = 180;
 const DEBUG_MIN_PX = 220;
 const DEBUG_DEFAULT_PX = 300;
 
@@ -293,6 +310,11 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   const selectedFrame = signal(0);
   // Opens at the first stop of a Run and stays for its steps.
   const debugOpen = signal(false);
+  const outlineOpen = signal(false);
+  // The editor's text and caret, for the outline, folds and separators.
+  const source = signal("");
+  const caretLine = signal(1);
+  const structure = computed(() => outline(source.get()));
 
   const editor = new CodeEditor()
     .grow()
@@ -302,9 +324,83 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     .breakpoints([])
     .onToggleBreakpoint((line) => opts.onToggleBreakpoint(line))
     .onBreakpointsMoved((lines) => opts.onBreakpointsMoved(lines))
-    .onChange((v) => opts.onEditorChange(v))
+    .onChange((v) => {
+      source.set(v);
+      opts.onEditorChange(v);
+    })
     .onUserEdit(() => opts.onEditorUserEdit())
-    .onSelectionChange(({ line, col }) => statusLineText.set(`Line ${line}, Col ${col}`));
+    .onSelectionChange(({ line, col }) => {
+      caretLine.set(line);
+      statusLineText.set(`Line ${line}, Col ${col}`);
+    });
+
+  // Every class and member folds; a rule sits above each later member.
+  effect(() => {
+    const tree = structure.get();
+    editor.foldRanges(foldRegions(tree));
+    editor.separators(separatorLines(tree, source.get()));
+  });
+
+  // Code intelligence: hover docs with Open in Help, completion, and Go to
+  // Definition (F12, right-click) from the shared Wren language service. The
+  // program is this one script; `import "random" for Random` names library
+  // classes the service already knows. A stopped program's values win over
+  // docs while hovering (data tips in the selected frame).
+  const language = createWrenLanguageService({
+    library: () => wrenLibrary().get(),
+    provider: { units: () => [{ id: SCRIPT_UNIT, source: source.get(), label: "this script" }] },
+  });
+  const navigation = {
+    app: "scribe",
+    service: language,
+    goTo: (place: { line: number; col: number }) => {
+      editor.setSelection({ line: place.line, col: place.col });
+      editor.focus();
+    },
+    openHelp: (help: HelpRef) => void openWrenHelp(help, "scribe"),
+  };
+  // The editor has already moved the caret to the pressed place.
+  const commandItem = (c: { icon: string; label: string; run(): void }): MenuItem => ({
+    label: c.label,
+    iconName: c.icon,
+    action: () => c.run(),
+  });
+  const code = wireCodeLanguage(editor, {
+    service: language,
+    unit: SCRIPT_UNIT,
+    window: cx.window,
+    goTo: (definition) => void goToDefinition(definition, navigation),
+    openHelp: navigation.openHelp,
+    values: {
+      paused: computed(() => debugState.get() === "paused"),
+      tip: (expression) => opts.dataTip(expression, selectedFrame.get()),
+    },
+    moreMenuItems: () => [
+      { separator: true },
+      {
+        label: "Toggle Breakpoint",
+        iconName: "circle",
+        shortcut: "F9",
+        action: () => opts.onToggleBreakpoint(caretLine.get()),
+      },
+      { separator: true },
+      ...bookmarkCommands(editor).map(commandItem),
+      { separator: true },
+      ...foldCommands(editor).map(commandItem),
+      { separator: true },
+      ...findMenuItems(() => editor),
+    ],
+  });
+
+  // F9 toggles the caret line's breakpoint and F12 goes to the definition of
+  // what the caret is on (VB6 and Visual Studio's keys).
+  editor.onKeyStroke((key) => {
+    if (key.kind !== "down" || key.ctrl || key.alt || key.meta || key.shift) return;
+    if (key.key === "F9") opts.onToggleBreakpoint(caretLine.get());
+    else if (key.key === "F12") code.goToDefinition();
+    else return;
+    return { type: "consume" };
+  });
 
   cx.action("run", () => opts.onRun());
   cx.action("stop", () => opts.onStop());
@@ -377,8 +473,69 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   // the same rule); the CodeEditor widget's flex/min-height above is enough,
   // no extra wrapper needed.
   const editorPane = new Box().flexCol().grow().minH(60).clip().child(editor);
+  // The code Outline: the script's classes and members, left of the text.
+  const outlinePane = new Box()
+    .flexCol()
+    .bg(bgWindow())
+    .borderRight(fg(0.15))
+    .clip()
+    .child(
+      // Collapse All / Expand All fold the text the outline lists.
+      new Box()
+        .flexRow()
+        .items("center")
+        .flexNone()
+        .borderBottom(fg(0.15))
+        .child(new SectionHeader("Outline").grow().padX(10).padY(6))
+        .children(
+          foldCommands(editor).map((c) =>
+            new GhostButton()
+              .child(new Icon(c.icon).w(14).h(14))
+              .tooltip(c.label)
+              .ariaLabel(c.label)
+              .mR(4)
+              .onClick(() => {
+                c.run();
+                editor.focus();
+              }),
+          ),
+        ),
+    )
+    .child(
+      new Box()
+        .grow()
+        .minH(0)
+        .scrollY()
+        .thinScrollbar()
+        .child(
+          codeOutlineTree({
+            source,
+            caretLine,
+            reveal(line, focus) {
+              editor.setSelection({ line, col: 1 });
+              caretLine.set(line);
+              if (focus) editor.focus();
+            },
+          }),
+        ),
+    );
+  const codePane = new SplitView(outlinePane, editorPane, {
+    axis: "x",
+    mode: "px",
+    fixedPane: "a",
+    min: OUTLINE_MIN_PX,
+    defaultPx: OUTLINE_DEFAULT_PX,
+    persistKey: "scribe.outlineWidth",
+    dividerPx: 5,
+    dividerColor: fg(0.15),
+    dividerHoverColor: accent(0.4),
+  })
+    .grow()
+    .minW(0)
+    .minH(60)
+    .bindShowA(outlineOpen, { persist: true });
   const editorArea = new SplitView(
-    editorPane,
+    codePane,
     debugPaneView(pause, selectedFrame, () => debugState.get() === "running"),
     {
       axis: "x",
@@ -429,7 +586,13 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     dividerHoverColor: accent(0.4),
   }).bindShowB(dictOpen, { persist: true });
 
+  const outlineToggle = new StatusToggle(outlineOpen, {
+    icon: "sidebar",
+    tipOn: "Hide the Outline",
+    tipOff: "Show the Outline",
+  }).mR(6);
   const statusBar = new StatusBar()
+    .child(outlineToggle)
     .child(new Span().bindText(vmLabel).bindForeground(computed(() => statusColor(vmState.get()))))
     .child(new Span("·").mL(8).mR(8).opacity(0.4))
     .child(new Span().bindText(statusLineText));
@@ -439,8 +602,10 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
 
   return {
     root,
+    editor,
     mountEditor(doc: string, readOnly: boolean) {
       editor.setValue(doc);
+      source.set(doc);
       editor.readOnly(readOnly);
     },
     getEditorValue(): string {
@@ -454,9 +619,6 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     },
     destroyEditor() {
       editor.dispose();
-    },
-    setCompletions(scope: CodeEditorCompletionScope) {
-      editor.completions(scope);
     },
     setDiagnostics(list: readonly CodeEditorDiagnostic[]) {
       editor.diagnostics(list);

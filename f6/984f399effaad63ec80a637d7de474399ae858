@@ -1,0 +1,72 @@
+js/apps/egg/index.ts
+  s_4eef699aaecd47::t_1d726057444342 13
+js/apps/stickies/index.ts
+  s_4eef699aaecd47::t_1d726057444342 39
+js/apps/buzz/scripts/console.ts
+  s_4eef699aaecd47::t_1d726057444342 6
+js/apps/mail/tray.ts
+  s_4eef699aaecd47::t_1d726057444342 1
+js/apps/wire/index.ts
+  s_4eef699aaecd47::t_1d726057444342 14
+scripts/chirp/verify-tray.mjs
+  s_4eef699aaecd47::t_1d726057444342 26
+js/apps/beacon/view.ts
+  s_4eef699aaecd47::t_1d726057444342 102
+js/taskbar/volume.ts
+  s_4eef699aaecd47::t_1d726057444342 11-12
+js/taskbar/index.ts
+  s_4eef699aaecd47::t_1d726057444342 35
+js/tray.ts
+  s_4eef699aaecd47::t_0dd4893b5fad88 1-144
+js/apps/amp/index.ts
+  s_4eef699aaecd47::t_1d726057444342 44
+js/apps/chirp/index.ts
+  s_4eef699aaecd47::t_1d726057444342 8
+js/apps/butler/index.ts
+  s_4eef699aaecd47::t_1d726057444342 22
+js/apps/tasks/tray.ts
+  s_4eef699aaecd47::t_1d726057444342 9
+js/taskbar/tray.test.ts
+  s_4eef699aaecd47::t_1d726057444342 7-8
+js/folder-sync/tray.ts
+  s_4eef699aaecd47::t_1d726057444342 9
+js/app-registry.ts
+  s_4eef699aaecd47::t_50120a8fc90f2a 719
+js/apps/chirp/view.ts
+  s_4eef699aaecd47::t_1d726057444342 42
+js/apps/linux/index.ts
+  s_4eef699aaecd47::t_1d726057444342 19
+js/taskbar/tray.ts
+  s_4eef699aaecd47::t_fd0bfe8265da1c 61,63-65,84,105,116,120,122,125,134-149,152-157,160-165,177,182-204,225,239-249
+  s_4eef699aaecd47::t_20916576f88c17 2-7,11,30,35-38,43
+CLAUDE.md
+  s_4eef699aaecd47::t_50120a8fc90f2a 67,108
+js/apps/egg/alerts.ts
+  s_4eef699aaecd47::t_1d726057444342 16
+js/apps/calendar/tray.ts
+  s_4eef699aaecd47::t_1d726057444342 9
+js/network/tray.ts
+  s_4eef699aaecd47::t_1d726057444342 18
+js/tray.test.ts
+  s_4eef699aaecd47::t_b16c9023d6c68f 1-40
+scripts/visual/shoot-windows.mjs
+  s_4eef699aaecd47::t_ebbf88fd4712ef 755
+js/apps/buzz/index.ts
+  s_4eef699aaecd47::t_1d726057444342 24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "f6984f399effaad63ec80a637d7de474399ae858",
+  "prompts": {},
+  "sessions": {
+    "s_4eef699aaecd47": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "658f3dca-dec9-4aae-a772-c4c542a1fa43",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

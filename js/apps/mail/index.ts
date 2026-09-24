@@ -45,7 +45,7 @@ import {
 import { requireCurrent as currentIdentity, loadOrCreate as loadIdentity } from "../../identity.ts";
 import { signEnvelope, newMsgId } from "../../mail/protocol.ts";
 import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
-import { ensureTray, updateUnread } from "./tray.ts";
+import { createMailTray } from "./tray.ts";
 import { buildMailView, type MailViewHandle, type MailViewOpts } from "./view.ts";
 import { buildComposeView, type ComposeViewHandle } from "./compose-view.ts";
 import { createMailPreview, pubkeyDialog, newCardDialog, type MailPreview } from "./mail-window.ts";
@@ -72,6 +72,7 @@ export function create() {
   const busUnsubs: Array<() => void> = [];
   let busWired = false;
   let pageHideUnbind: (() => void) | null = null;
+  const tray = createMailTray({ onClick: () => toggleAppVisibility("mail") });
 
   // ── main window ─────────────────────────────────────────────────────────────
   // The mailbox window, captured at mount so dialogs raised from it (add
@@ -120,7 +121,7 @@ export function create() {
     await ensureAllFolders();
     await seedDefaultsIfNeeded(me);
     await app.show();
-    ensureTray({ onClick: () => toggleAppVisibility("mail") });
+    tray.ensure();
     wireBusOnce();
     if (!pageHideUnbind) {
       pageHideUnbind = onPageHide(() => {
@@ -269,7 +270,7 @@ export function create() {
       const unread = inbox.filter((x: MailItem) => !x.envelope.readAt).length;
       const outbox = await listFolder("Outbox");
       view?.setCounts(unread, outbox.length);
-      updateUnread(unread);
+      tray.updateUnread(unread);
     } catch (e) {
       console.error("[mail] refreshUnread:", e);
     }
@@ -634,6 +635,7 @@ export function create() {
     busUnsubs.length = 0;
     pageHideUnbind?.();
     pageHideUnbind = null;
+    tray.dispose();
     app.onQuit();
   }
 

@@ -8,11 +8,12 @@
 import { toolkitApp } from "../../gui-app.ts";
 import { toggleAppVisibility } from "../../app-registry.ts";
 import { loadAll, getAllSync, getTask, createTask, setDone } from "./store.ts";
-import { ensureTray } from "./tray.ts";
+import { createTasksTray } from "./tray.ts";
 import { buildTasksView, type TasksView } from "./view.ts";
 import { YoreError } from "../../errors.ts";
 
 export function create() {
+  const tray = createTasksTray({ onClick: () => toggleAppVisibility("tasks") });
   const win = toolkitApp<TasksView>(
     {
       app: "tasks",
@@ -30,11 +31,14 @@ export function create() {
     (window) => buildTasksView(window),
     {
       async onShow(view) {
-        ensureTray({ onClick: () => toggleAppVisibility("tasks") });
+        tray.ensure();
         await loadAll();
         view.focusInput();
       },
-      onQuit: (view) => view.dispose(),
+      onQuit: (view) => {
+        tray.dispose();
+        view.dispose();
+      },
     },
   );
 

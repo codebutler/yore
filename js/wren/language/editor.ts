@@ -1,17 +1,26 @@
 // A Wren code editor's code intelligence — UI wiring only, for any app's
 // CodeEditor (Wrench's Code and declaration tabs, Scribe, Slide's button scripts).
-// Hover docs, Go to Definition (F12 and the right-click menu) and completion
-// all ask the one language service (./service.ts) about the same unit, so
-// they cannot disagree. The app says where a definition goes and how Help
-// opens; everything else is here.
+// Hover docs, Go to Definition (F12 and the right-click menu), completion,
+// Find All References (Shift+F12) and Rename Symbol (F2) all ask the one
+// language service (./service.ts) about the same unit, so they cannot
+// disagree. The app says where a definition goes, how Help opens, where a
+// references list is shown and how a rename's plan is applied; everything
+// else is here (the prompt and the list are ./refactor-view.ts).
 //
 // `localStorage["yore.wren.langDebug"]="1"` traces what the editor asked and
 // what the service answered (`[wren-lang]`).
 
 import { effect, type CodeEditor, type Window } from "../../../sdk/gui/toolkit.ts";
 import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
+import { formatShortcut } from "../../../sdk/gui/shortcuts.ts";
 import { langDebug, type WrenLanguageService } from "./service.ts";
-import type { Definition, HelpRef, Position } from "./types.ts";
+import { notePopover, renamePrompt } from "./refactor-view.ts";
+import type { Definition, HelpRef, Position, ReferencesResult, RenamePlan } from "./types.ts";
+
+/** Find All References' key in every Wren editor. */
+export const FIND_REFERENCES_CHORD = "shift+f12";
+/** Rename Symbol's key in every Wren editor. */
+export const RENAME_SYMBOL_CHORD = "f2";
 
 /** A stopped program's side of hovering (break mode's data tips). */
 export interface HoverValues {
@@ -31,11 +40,27 @@ export interface CodeLanguageOpts {
   readonly values?: HoverValues;
   /** Rows after Go to Definition / Open in Help in the right-click menu. */
   readonly moreMenuItems?: () => MenuItem[];
+  /** Find All References: show the result (a References panel). Absent: the
+   *  command is not offered. */
+  readonly showReferences?: (result: ReferencesResult) => void;
+  /** Rename Symbol: apply the plan the prompt settled on (a refusal, or
+   *  null). Absent: the command is not offered. */
+  readonly rename?: {
+    apply(plan: Extract<RenamePlan, { ok: true }>): string | null;
+    /** A unit's name in the preview. */
+    unitLabel(unit: string): string;
+  };
 }
 
 export interface CodeLanguage {
   /** Go to Definition of what the caret is on; false when it has none. */
   goToDefinition(): boolean;
+  /** Find All References of what the caret is on; false when it is no
+   *  symbol. */
+  findReferences(): boolean;
+  /** Open the Rename prompt for what the caret is on (at `at`, client
+   *  coordinates, or under the caret). */
+  renameSymbol(at?: { x: number; y: number }): void;
 }
 
 export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): CodeLanguage {
@@ -100,11 +125,46 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
     if (definition) opts.goTo(definition);
     return definition !== null;
   }
+  // ── Find All References (Shift+F12) and Rename Symbol (F2) ─────────────
+  function findReferences(): boolean {
+    const show = opts.showReferences;
+    const result = show ? service.references(unit, caret) : null;
+    langDebug("editor references", { unit, at: caret, count: result?.references.length ?? null });
+    if (!show || !result) return false;
+    show(result);
+    return true;
+  }
+  function renameSymbol(at?: { x: number; y: number }): void {
+    const rename = opts.rename;
+    if (!rename) return;
+    const box = editor.caretBounds();
+    const anchor = at
+      ? { left: at.x, top: at.y, right: at.x, bottom: at.y }
+      : (box ?? { left: 0, top: 0, right: 0, bottom: 0 });
+    const environment = opts.window.requireEnvironment();
+    const where = caret;
+    const prepared = service.prepareRename(unit, where);
+    if ("error" in prepared) {
+      notePopover({ anchor, environment, text: prepared.error, onClose: () => editor.focus() });
+      return;
+    }
+    renamePrompt({
+      anchor,
+      environment,
+      symbol: prepared.symbol,
+      unitLabel: rename.unitLabel,
+      plan: (name) => service.rename(unit, where, name),
+      apply: (plan) => rename.apply(plan),
+      onClose: () => editor.focus(),
+    });
+  }
+
   // The editor has already moved the caret to the pressed place.
   editor.onRightClick((sample) => {
     const definition = definitionAtCaret();
     const expression = editor.expressionAtCaret();
     const help = expression ? (service.hover(unit, expression, caret)?.help ?? null) : null;
+    const symbol = opts.showReferences || opts.rename ? service.symbolAt(unit, caret) : null;
     const items: MenuItem[] = [
       {
         label: "Go to Definition",
@@ -116,6 +176,28 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
           if (definition) opts.goTo(definition);
         },
       },
+      ...(opts.showReferences
+        ? [
+            {
+              label: "Find All References",
+              iconName: "bulletlist",
+              shortcut: formatShortcut(FIND_REFERENCES_CHORD),
+              disabled: symbol === null,
+              action: () => void findReferences(),
+            },
+          ]
+        : []),
+      ...(opts.rename
+        ? [
+            {
+              label: "Rename Symbol…",
+              iconName: "pencil",
+              shortcut: formatShortcut(RENAME_SYMBOL_CHORD),
+              disabled: symbol === null,
+              action: () => renameSymbol({ x: sample.x, y: sample.y }),
+            },
+          ]
+        : []),
       {
         label: "Open in Help",
         iconName: "book",
@@ -129,5 +211,5 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
     openContextMenu(sample.x, sample.y, items, opts.window.requireEnvironment());
   });
 
-  return { goToDefinition };
+  return { goToDefinition, findReferences, renameSymbol };
 }

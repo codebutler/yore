@@ -123,6 +123,79 @@ lookup, and never hand-builds a completion list.
   chains through it stop. Completion offers the members of a typed chain,
   never of an untyped one.
 
+## The symbol index — references, rename, and what comes next
+
+Find All References and Rename Symbol (and the later LSP-parity slices:
+signature help, document highlight, diagnostics, semantic colouring) stand
+on ONE project-wide index, `js/wren/language/symbols.ts`, built from the
+service's own resolver (an `IndexHost` it hands in), so references can never
+disagree with hover or Go to Definition. Query it through the service:
+`symbolAt`, `references`, `prepareRename`, `rename(unit, at, name)`, and the
+key-based `referencesOf(symbol)` / `renameSymbol(symbol, name)` a designer
+uses (a control no code mentions yet still has a plan). A rename is a
+`RenamePlan` — per-unit `TextEdit`s with before/after text — and nothing is
+applied by the service.
+
+- **Symbol keys** (`SymbolInfo.key`): `class:Book`; `member:<Root>:i|s:<name>`
+  keyed by the TOPMOST program class declaring it, so an override is the same
+  symbol and a getter/setter pair and every arity are one; `field:` and
+  `local:` at their declaration; `provider:<ref>` for what the provider
+  defines (Wrench's controls, `control:<form>:<id>`); `ext:…` for the
+  library's (found, never renamed). An object-model member whose definition
+  is a program declaration (Wrench's `Forms.Book`) IS that declaration's
+  symbol.
+- **Sends of unknown receivers** (`list[0].refresh_()`, an untyped
+  parameter) are `send:<name>` occurrences: counted as references of — and
+  renamed with — the one program member with that name when no other class
+  (program, provider or library) answers it; otherwise listed as left alone.
+- **Handlers:** a provider's `LangHandler.object` links a declared
+  `names_DblClick` to `names`: Find References lists it, a rename of the
+  object renames its prefix everywhere the method is used, and renaming the
+  handler itself is refused (rename the object).
+- **Provider rules:** `LanguageProvider.checkRename(symbol, name | null)`
+  speaks first (M2's control/form/module name rules in Wrench's
+  `wrenchRenameRule`); `null` asks whether a provider symbol is renamable at
+  all — without the hook, provider symbols are fixed.
+- **Interpolation** (`"%(count) items"`) is re-tokenized, so names inside it
+  are ordinary occurrences.
+- **Incremental:** a unit is re-indexed when its own text changes, or when
+  the program's DECLARATIONS change anywhere (the "world" signature: class
+  and member heads, getter bodies, provider classes/controls/globals/
+  handlers, the library). Typing in a method body re-indexes one unit;
+  nothing runs per keystroke. `symbols.test.ts` and Wrench's
+  `references.test.ts` carry the perf checks (asserted only off CI);
+  `indexStats.reindexed` counts re-indexes.
+- **Applying a plan** is the app's: `CodeEditor.applyEdits(edits, label)`
+  lands one unit's edits as ONE named undo step with the caret, bookmarks and
+  breakpoints following (`editorEdits` in `js/wren/language/edits.ts`
+  converts). Scribe and Slide apply their one unit; Wrench's engine
+  (`js/apps/wrench/refactor.ts`) applies every file plus the designer's half
+  and is the ONLY rename path in a project — (Name), the Outline's and
+  Explorer's F2 and a menu item's Name (Text edits that carry the name
+  along included) go through it via `ProjectStore.setRenameEngine`.
+- **One undo across files:** `js/linked-history.ts` links the step each
+  history got; `wrap(h)` moves the group from the window's Undo/History
+  panel, and every member is subscribed, so a code editor's own ⌘Z (which
+  runs before the window sees the key) brings the rest along on a
+  microtask. Files with no open editor join by value (restored only while
+  they still hold what the rename left). Code members move before the form
+  model (`order`), because the model's restore re-runs followNames.
+- **UI** (`js/wren/language/refactor-view.ts`, wired by `wireCodeLanguage`'s
+  `showReferences`/`rename` options): the Rename prompt pushes its own
+  keyboard-broker handler so Enter/Escape are its own above a dialog's
+  Enter-is-OK; `createReferencesView` is the grouped list (Wrench's
+  References dock panel, Scribe's References tab) and `referencesPopover`
+  the dialog-sized one (Slide). Keys: `FIND_REFERENCES_CHORD` (Shift+F12)
+  and `RENAME_SYMBOL_CHORD` (F2) from `editor.ts`; no toolbar buttons.
+- **Debug:** `yore.wren.langDebug` (`references`/`rename` lines),
+  `yore.wrench.renameDebug` (`[wrench-rename]`), `yore.history.linkDebug`
+  (`[linked-history]`).
+- **Gaps (slice 1):** a rename's undo in a YoreLink session is this peer's
+  per-file undo, linked the same way, but a closed file's share is
+  restored by value (a new edit the others receive); sends through an untyped
+  chain are matched by name only; string keys (`G["n"]`) and `Forms` members
+  by string are not symbols.
+
 ## Rebuilding
 
 Needs `emcc`. On macOS with Homebrew's emscripten, the bundled cache dir is

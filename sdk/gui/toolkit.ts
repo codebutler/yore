@@ -358,6 +358,7 @@ export type {
   CodeEditorHover,
   CodeEditorLanguage,
   CodeEditorSelection,
+  CodeEditorTextEdit,
   DoomBootPolicy,
   DoomMode,
   DoomSurfaceController,

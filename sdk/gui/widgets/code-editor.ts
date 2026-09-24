@@ -14,7 +14,9 @@ import type {
   CodeEditorResult,
   CodeEditorSelection,
   CodeEditorState,
+  CodeEditorTextEdit,
 } from "../../platform/renderer/types.ts";
+import { applyCodeEditorEdits } from "../../platform/renderer/code-editor-contract.ts";
 import { Widget } from "./widget.ts";
 
 export class CodeEditor extends Widget {
@@ -167,6 +169,16 @@ export class CodeEditor extends Widget {
     return this.#write({ type: "unfold-all" });
   }
 
+  /** Where the caret is drawn, in the page's client coordinates (the space a
+   *  right-click reports and a popover anchors in), or null before the
+   *  editor is laid out. An inline prompt (Rename) anchors here. */
+  caretBounds(): { left: number; top: number; right: number; bottom: number } | null {
+    if (this.lifecycle !== "mounted") return null;
+    const result = this.#result({ type: "read-caret-bounds" });
+    if (result.type !== "bounds") throw new Error("renderer returned no caret bounds");
+    return result.value;
+  }
+
   /** The selected text when it is on one line, else the expression at the
    *  caret ("text1.text"); "" when there is none. For a Quick Watch. */
   expressionAtCaret(): string {
@@ -220,6 +232,19 @@ export class CodeEditor extends Widget {
     const result = this.#result({ type: "read-history" });
     if (result.type !== "history") throw new Error("renderer returned no code-editor history");
     return result.value;
+  }
+
+  /** Replace spans of the document (1-based, end exclusive) as ONE undo
+   *  step named `label` — a rename's edits. Unlike `setValue`, the caret,
+   *  bookmarks, folds and breakpoints follow the text, and the change is
+   *  reported through `onChange` as the user's edit. */
+  applyEdits(edits: readonly CodeEditorTextEdit[], label?: string): this {
+    if (edits.length === 0) return this;
+    if (this.lifecycle !== "mounted") {
+      this.#state = { ...this.#state, document: applyCodeEditorEdits(this.#state.document, edits) };
+      return this;
+    }
+    return this.#write({ type: "apply-edits", edits, label: label ?? null });
   }
 
   /** Name the undo step of the next document change the program makes

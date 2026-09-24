@@ -1,0 +1,236 @@
+// Wrench's rename engine — headless, bun-tested (refactor.test.ts). One path
+// for every rename in a project, wherever it starts: F2 in a Code tab, the
+// designer's (Name) row, the Outline's and Project Explorer's F2, a menu
+// item's Name. The Wren language service plans it (js/wren/language/
+// symbols.ts: every reference across the forms and modules, handlers named
+// after a control, `Forms.Book.names`, M2's naming rules); this file applies
+// the plan:
+//
+//   - each file's edits land in that file's open code editor as one named
+//     step ("Rename names → people"), or through the store when its tab is
+//     closed;
+//   - the designer follows: a control's, a menu item's or the form's name,
+//     a module's name, and shared-handler assignments of a renamed method;
+//   - every piece is linked (js/linked-history.ts), so ONE undo anywhere —
+//     the Code tab, the designer, the History panel — restores all of it.
+//
+// In a YoreLink session each piece is this peer's own step in its file's
+// shared history (collab-sync.ts), and the link undoes them together; the
+// other peers receive the edits as ordinary changes.
+//
+// `localStorage["yore.wrench.renameDebug"]="1"` traces each rename as
+// `[wrench-rename]` lines (and `yore.history.linkDebug` its undo).
+
+import { readLocalStorage } from "../../../sdk/platform/storage.ts";
+import type { CodeEditorTextEdit } from "../../../sdk/gui/toolkit.ts";
+import {
+  lastStepId,
+  type LinkedMember,
+  type LinkedSteps,
+  type LinkableHistory,
+} from "../../linked-history.ts";
+import type { WrenLanguageService } from "../../wren/language/service.ts";
+import type { Position, RenamePlan, SymbolInfo } from "../../wren/language/types.ts";
+import { editorEdits } from "../../wren/language/edits.ts";
+import { menuById } from "../../wrench-runtime/menu-model.ts";
+import { controlRef, parseControlRef } from "./language-provider.ts";
+import type { ProjectStore, RenameEngine } from "./project-store.ts";
+import { repointHandlers, type ModelRename } from "./store.ts";
+
+function dbg(...args: unknown[]): void {
+  if (readLocalStorage("yore.wrench.renameDebug") === "1")
+    console.debug("[wrench-rename]", ...args);
+}
+
+/** A unit's open code editor, where its share of a rename lands. */
+export interface RefactorEditor {
+  /** Apply the edits as one step named `label`. */
+  applyEdits(edits: readonly CodeEditorTextEdit[], label: string): void;
+  /** The history the step lands in. */
+  history(): LinkableHistory;
+}
+
+export interface WrenchRefactorOptions {
+  readonly project: ProjectStore;
+  readonly service: () => WrenLanguageService;
+  readonly linked: LinkedSteps;
+  /** The unit's open code editor, if its Code tab exists. */
+  readonly editorOf?: (unit: string) => RefactorEditor | null;
+}
+
+export interface WrenchRefactor extends RenameEngine {
+  /** The plan for renaming what is written at a place in a unit. */
+  plan(unit: string, at: Position, name: string): RenamePlan;
+  /** Apply a plan: every file, the designer, one linked step. A refusal, or
+   *  null. */
+  apply(plan: RenamePlan): string | null;
+}
+
+export function createWrenchRefactor(opts: WrenchRefactorOptions): WrenchRefactor {
+  const { project } = opts;
+
+  const codeOf = (unit: string): string =>
+    project.storeOf(unit)?.doc.get().code ??
+    project.modules.get().find((m) => m.id === unit)?.code ??
+    "";
+  function writeCode(unit: string, code: string): void {
+    const store = project.storeOf(unit);
+    if (store) store.setCode(code);
+    else project.setModuleCode(unit, code);
+  }
+
+  /** What the designer must follow for this symbol. */
+  function designerHalf(
+    symbol: SymbolInfo,
+    name: string,
+  ): { formId: string; change: ModelRename } | { moduleId: string } | null {
+    if (symbol.definition?.kind === "provider") {
+      const ref = parseControlRef(symbol.definition.ref);
+      if (ref) return { formId: ref.formId, change: { objectId: ref.controlId, name } };
+    }
+    if (symbol.kind === "class") {
+      const form = project.forms.get().find((f) => f.store.doc.get().form.name === symbol.name);
+      if (form) return { formId: form.id, change: { objectId: "", name } };
+      const mod = project.modules.get().find((m) => m.name === symbol.name);
+      if (mod) return { moduleId: mod.id };
+    }
+    if (symbol.kind === "method" && symbol.owner) {
+      const form = project.forms.get().find((f) => f.store.doc.get().form.name === symbol.owner);
+      const doc = form?.store.doc.get();
+      if (form && doc && repointHandlers(doc, symbol.name, name) !== doc)
+        return { formId: form.id, change: { method: { from: symbol.name, to: name } } };
+    }
+    return null;
+  }
+
+  /** Run `write`, and say how to undo it: as the step it left in `history`,
+   *  or — when it left none — by value. */
+  function member(
+    history: LinkableHistory | null,
+    write: () => void,
+    value: { get(): string; set(v: string): void; label: string },
+    order: number,
+  ): LinkedMember {
+    const before = history ? lastStepId(history) : null;
+    const was = value.get();
+    write();
+    const step = history ? lastStepId(history) : null;
+    const fallback = { value, before: was, after: value.get(), label: value.label };
+    // A closed tab (or a trimmed history) loses the step: then by value.
+    if (history && step !== null && step !== before)
+      return { history, stepId: step, order, fallback };
+    return { ...fallback, order };
+  }
+
+  function apply(plan: RenamePlan): string | null {
+    if (!plan.ok) return plan.error;
+    if (project.readOnly.get()) return "This copy is read only until the host is back.";
+    const designer = designerHalf(plan.symbol, plan.newName);
+    if (designer && project.running.get())
+      return `The program is running. End it to rename ${plan.oldName}.`;
+    const members: LinkedMember[] = [];
+    for (const u of plan.units) {
+      const value = {
+        get: () => codeOf(u.unit),
+        set: (code: string) => writeCode(u.unit, code),
+        label: u.label,
+      };
+      const editor = opts.editorOf?.(u.unit) ?? null;
+      if (editor) {
+        const history = editor.history();
+        members.push(
+          member(history, () => editor.applyEdits(editorEdits(u.edits), plan.label), value, 0),
+        );
+      } else {
+        const history = project.storeOf(u.unit)?.history ?? null;
+        members.push(member(history, () => writeCode(u.unit, u.after), value, 0));
+      }
+    }
+    if (designer && "moduleId" in designer) {
+      const id = designer.moduleId;
+      const name = () => project.modules.get().find((m) => m.id === id)?.name ?? "";
+      const refusal = project.applyModuleRename(id, plan.newName);
+      if (refusal) return refusal;
+      members.push({
+        value: { get: name, set: (n) => void project.applyModuleRename(id, n) },
+        before: plan.oldName,
+        after: plan.newName,
+        label: plan.oldName,
+        order: 1,
+      });
+    } else if (designer) {
+      const store = project.storeOf(designer.formId);
+      if (store) {
+        const before = lastStepId(store.history);
+        const refusal = store.applyRename(designer.change, plan.label);
+        if (refusal) return refusal;
+        const step = lastStepId(store.history);
+        if (step !== null && step !== before)
+          members.push({ history: store.history, stepId: step, order: 1 });
+      }
+    }
+    // A rename that left no step in any history (a module renamed from the
+    // Project Explorer, its references in closed files) is anchored in the
+    // active form's history, so it is still one undo away.
+    if (!members.some((m) => "history" in m)) {
+      const anchor = project.active.get().history;
+      const before = lastStepId(anchor);
+      anchor.record(plan.label);
+      const step = lastStepId(anchor);
+      if (step !== null && step !== before)
+        members.push({ history: anchor, stepId: step, order: 2 });
+    }
+    opts.linked.link(plan.label, members);
+    dbg("apply", plan.label, {
+      units: plan.units.map((u) => `${u.label}:${u.edits.length}`),
+      designer,
+      members: members.map((m) => ("history" in m ? `step ${m.stepId}` : m.label)),
+    });
+    return null;
+  }
+
+  function renameSymbol(symbol: SymbolInfo, name: string): string | null {
+    if (name === symbol.name) return null;
+    const plan = opts.service().renameSymbol(symbol, name);
+    return apply(plan);
+  }
+
+  return {
+    plan: (unit, at, name) => opts.service().rename(unit, at, name),
+    apply,
+    renameObject(formId, objectId, name) {
+      const store = project.storeOf(formId);
+      if (!store) return null;
+      const doc = store.doc.get();
+      if (objectId === "")
+        return renameSymbol(
+          { key: `class:${doc.form.name}`, name: doc.form.name, kind: "class", fixed: null },
+          name,
+        );
+      const control = doc.controls.find((c) => c.id === objectId);
+      const menu = control ? null : menuById(doc, objectId);
+      const old = control?.name ?? menu?.name;
+      if (old === undefined) return null;
+      const ref = controlRef(formId, objectId);
+      return renameSymbol(
+        {
+          key: `provider:${ref}`,
+          name: old,
+          kind: "object",
+          owner: doc.form.name,
+          definition: { kind: "provider", ref },
+          fixed: null,
+        },
+        name,
+      );
+    },
+    renameModule(moduleId, name) {
+      const mod = project.modules.get().find((m) => m.id === moduleId);
+      if (!mod) return null;
+      return renameSymbol(
+        { key: `class:${mod.name}`, name: mod.name, kind: "class", fixed: null },
+        name,
+      );
+    },
+  };
+}

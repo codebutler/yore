@@ -97,6 +97,7 @@ import type {
   CodeEditorDiagnostic,
   CodeEditorFoldRange,
   CodeEditorHover,
+  CodeEditorTextEdit,
 } from "./renderer/code-editor-contract.ts";
 
 const WREN_KW =
@@ -1271,6 +1272,30 @@ export function createCodeEditor({
       // A replace that changed nothing must not name the next keystroke.
       pendingEditLabel = null;
       suppress = false;
+    },
+    /** Replace spans (1-based, end exclusive) in one transaction: one undo
+     *  step, named when `label` is given, counted as the user's edit
+     *  (`input.rename` — not a joinable typing event). */
+    applyEdits(edits: readonly CodeEditorTextEdit[], label: string | null) {
+      const doc = view.state.doc;
+      const offset = (line: number, col: number) => {
+        const n = Math.min(Math.max(1, Math.floor(line) || 1), doc.lines);
+        const target = doc.line(n);
+        return target.from + Math.min(Math.max(0, Math.floor(col) - 1), target.length);
+      };
+      const changes = edits
+        .map((e) => ({
+          from: offset(e.line, e.col),
+          to: offset(e.endLine, e.endCol),
+          insert: e.text,
+        }))
+        .sort((a, b) => a.from - b.from);
+      if (label) pendingEditLabel = label;
+      view.dispatch({ changes, userEvent: "input.rename" });
+    },
+    caretBounds() {
+      const box = view.coordsAtPos(view.state.selection.main.head);
+      return box ? { left: box.left, top: box.top, right: box.right, bottom: box.bottom } : null;
     },
     focus: () => view.focus(),
     setReadOnly: (ro: boolean) =>

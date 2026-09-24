@@ -34,17 +34,22 @@ import type {
 import type { OutlineClass, OutlineMember, Token } from "../outline.ts";
 import { analyzeUnit, offsetOf, positionOf, type UnitScopes } from "./scopes.ts";
 import type { WrenLibrary } from "./library.ts";
+import { createSymbolIndex, type SymbolIndex } from "./symbols.ts";
 import type {
   Declaration,
   Definition,
   HoverDoc,
   LangClass,
   LangGlobal,
+  LangHandler,
   LangMember,
   LanguageProvider,
   Position,
+  ReferencesResult,
+  RenamePlan,
   Resolution,
   SourceUnit,
+  SymbolInfo,
   TypeRef,
 } from "./types.ts";
 
@@ -72,6 +77,26 @@ export interface WrenLanguageService {
   declaration(className: string): Declaration | null;
   /** The class by name, whoever defined it. */
   classNamed(name: string): LangClass | null;
+  /** The symbol written at a position (the caret on or just after a
+   *  name), or null. */
+  symbolAt(unit: string, at: Position): SymbolInfo | null;
+  /** Every place the symbol at a position is declared or used, across the
+   *  provider's whole program. */
+  references(unit: string, at: Position): ReferencesResult | null;
+  /** Whether the symbol at a position can be renamed: it, or why not. */
+  prepareRename(
+    unit: string,
+    at: Position,
+  ): { readonly symbol: SymbolInfo } | { readonly error: string };
+  /** Every edit renaming the symbol at a position to `name` takes, or why
+   *  it cannot. Nothing is applied: the editor applies the plan. */
+  rename(unit: string, at: Position, name: string): RenamePlan;
+  /** References and a rename plan for a symbol named by its key — what a
+   *  designer renames (a control no code mentions yet). */
+  referencesOf(symbol: SymbolInfo): ReferencesResult;
+  renameSymbol(symbol: SymbolInfo, name: string): RenamePlan;
+  /** How many times a unit was (re)indexed — the perf tests' counter. */
+  readonly indexStats: { readonly reindexed: number };
 }
 
 export interface LanguageServiceOptions {
@@ -167,11 +192,15 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     user?: Map<string, LangClass>;
     provider?: Map<string, LangClass>;
     members: Map<string, { owner: LangClass; member: LangMember }[]>;
+    globals: Map<string, readonly LangGlobal[]>;
+    handlers: Map<string, readonly LangHandler[]>;
+    /** Inferred classes of locals and fields, by declaration id. */
+    inferred: Map<string, TypeRef | undefined>;
   }
   let memo: QueryMemo | null = null;
   function inQuery<T>(fn: () => T): T {
     if (memo) return fn();
-    memo = { members: new Map() };
+    memo = { members: new Map(), globals: new Map(), handlers: new Map(), inferred: new Map() };
     try {
       return fn();
     } finally {
@@ -212,6 +241,20 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       opts.library()?.classes.get(name) ??
       null
     );
+  }
+  function globalsOf(unit: string): readonly LangGlobal[] {
+    const cached = memo?.globals.get(unit);
+    if (cached) return cached;
+    const out = provider.globals?.(unit) ?? [];
+    memo?.globals.set(unit, out);
+    return out;
+  }
+  function handlersOf(unit: string): readonly LangHandler[] {
+    const cached = memo?.handlers.get(unit);
+    if (cached) return cached;
+    const out = provider.handlers?.(unit) ?? [];
+    memo?.handlers.set(unit, out);
+    return out;
   }
   /** A class's own members plus what the provider adds to it. */
   function ownMembers(cls: LangClass): readonly LangMember[] {
@@ -365,9 +408,14 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     init?: readonly [number, number],
   ): TypeRef | undefined {
     if (!init || ctx.inferring.has(id)) return undefined;
+    if (memo?.inferred.has(id)) return memo.inferred.get(id);
     ctx.inferring.add(id);
     try {
-      return inferTokens(ctx, init[0], init[1]);
+      const type = inferTokens(ctx, init[0], init[1]);
+      // Only an answer reached without a cycle guard cutting it short is
+      // the answer.
+      if (memo && ctx.inferring.size === 1) memo.inferred.set(id, type);
+      return type;
     } finally {
       ctx.inferring.delete(id);
     }
@@ -462,7 +510,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   function handlerParamType(ctx: Context, param: string): TypeRef | undefined {
     const m = ctx.member;
     if (!m || m.bodyStart === null || ctx.offset < m.bodyStart) return undefined;
-    const handler = (provider.handlers?.(ctx.unit.id) ?? []).find((h) => h.name === m.name);
+    const handler = handlersOf(ctx.unit.id).find((h) => h.name === m.name);
     const at = m.params.indexOf(param);
     return (at >= 0 ? handler?.paramTypes?.[at] : null) ?? undefined;
   }
@@ -523,7 +571,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       const m = implicit();
       if (m) return m;
     }
-    const global = (provider.globals?.(ctx.unit.id) ?? []).find((g) => g.name === name);
+    const global = globalsOf(ctx.unit.id).find((g) => g.name === name);
     if (global)
       return {
         kind: "global",
@@ -538,7 +586,7 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
       const m = implicit();
       if (m) return m;
     }
-    const handler = (provider.handlers?.(ctx.unit.id) ?? []).find((h) => h.name === name);
+    const handler = handlersOf(ctx.unit.id).find((h) => h.name === name);
     if (handler) return { kind: "handler", name, handler };
     return null;
   }
@@ -909,6 +957,32 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     return decl;
   }
 
+  // ── The symbol index (./symbols.ts) ──────────────────────────────────────
+  // What the program declares and every place it is used, resolved by the
+  // same rules as the rest of this file.
+  const index: SymbolIndex = createSymbolIndex({
+    provider,
+    library: opts.library,
+    units: () => provider.units(),
+    unitNamed,
+    analyze,
+    inQuery,
+    classNamed,
+    lineage,
+    ownMembers,
+    handlers: handlersOf,
+    globals: globalsOf,
+    userClasses: () => [...userClasses().values()],
+    providerClasses: () => [...providerClasses().values()],
+    resolveAt(unit, offset, parts) {
+      return resolveChain(contextAt(unit, offset), parts);
+    },
+    enclosingClass(unit, offset) {
+      return contextAt(unit, offset).cls?.name ?? null;
+    },
+    receiver: (unit) => provider.receiver?.(unit) ?? null,
+  });
+
   return {
     resolve: (unit, expression, at) => inQuery(() => resolve(unit, expression, at)),
     hover(unit, expression, at) {
@@ -937,5 +1011,35 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
     },
     declaration: (className) => inQuery(() => declaration(className)),
     classNamed: (name) => inQuery(() => classNamed(name)),
+    symbolAt: (unit, at) => index.symbolAt(unit, at),
+    references(unit, at) {
+      const started = performance.now();
+      const result = index.references(unit, at);
+      langDebug("references", {
+        unit,
+        at,
+        symbol: result?.symbol.key ?? null,
+        count: result?.references.length ?? 0,
+        ms: Math.round(performance.now() - started),
+      });
+      return result;
+    },
+    prepareRename: (unit, at) => index.prepareRename(unit, at),
+    referencesOf: (symbol) => index.referencesOf(symbol),
+    renameSymbol: (symbol, name) => index.renameSymbol(symbol, name),
+    indexStats: index.stats,
+    rename(unit, at, name) {
+      const plan = index.rename(unit, at, name);
+      langDebug("rename", {
+        unit,
+        at,
+        name,
+        ok: plan.ok,
+        ...(plan.ok
+          ? { symbol: plan.symbol.key, units: plan.units.map((u) => [u.unit, u.edits.length]) }
+          : { error: plan.error }),
+      });
+      return plan;
+    },
   };
 }

@@ -1,0 +1,88 @@
+js/apps/wrench/view.test.ts
+  s_a3a73f341fb5f8::t_177f0020979676 688,703-708
+  s_a3a73f341fb5f8::t_a02e66a9c56877 84-85,182-185,192-198,227-231,655-687,689-702,709-730
+  s_a3a73f341fb5f8::t_bb219dd9e704a9 731
+sdk/platform/renderer/widget-defaults.ts
+  s_a3a73f341fb5f8::t_a4e2515a1f4170 112-123
+js/apps/wrench/view.ts
+  s_a3a73f341fb5f8::t_35e8882c2ffe13 542-543
+  s_a3a73f341fb5f8::t_82ba26565a97b1 1821,1907,2075-2079,2081-2154,2158-2164,2175-2176,2190-2198,2295
+  s_a3a73f341fb5f8::t_bb3b653c215e57 38,62-63,73,76-77,79,427-458,504-519,526-531,533-534,544-551
+  s_a3a73f341fb5f8::t_a02e66a9c56877 97,2155-2157
+  s_a3a73f341fb5f8::t_7128b55d2d26a4 189-192
+sdk/platform/renderer/types.ts
+  s_a3a73f341fb5f8::t_a4e2515a1f4170 1114-1117
+sdk/platform/renderer/skia-painter.ts
+  s_a3a73f341fb5f8::t_0ceaeefcd23085 14,1104-1118
+  s_a3a73f341fb5f8::t_e5e2f25568f896 1119-1122
+sdk/gui/widgets/quick-open.test.ts
+  s_a3a73f341fb5f8::t_9453070a490e99 1,14-15,21-22,25
+  s_a3a73f341fb5f8::t_70a47a2737a651 2-13,16-20,23-24
+sdk/gui/widgets/quick-open.ts
+  s_a3a73f341fb5f8::t_70a47a2737a651 8-12,69,71-89,103,105
+  s_a3a73f341fb5f8::t_a2cb0b7950155d 37-48,64-68,101-102,107,114,118,129,140,205
+  s_a3a73f341fb5f8::t_97711b2ef236c6 70
+sdk/gui/toolkit.ts
+  s_a3a73f341fb5f8::t_a2cb0b7950155d 219-224
+js/apps/wrench/index.ts
+  s_a3a73f341fb5f8::t_7128b55d2d26a4 549,658,675-679,1299
+js/document-window.ts
+  s_a3a73f341fb5f8::t_a02e66a9c56877 233-236
+  s_a3a73f341fb5f8::t_6d40f38f15c4a6 227-232,334-345,415-416,420-421
+  s_a3a73f341fb5f8::t_b6df805a6f2122 427-430
+sdk/platform/renderer/base-styles.ts
+  s_a3a73f341fb5f8::t_0ceaeefcd23085 5,1172-1185
+  s_a3a73f341fb5f8::t_9cd2877c19995a 1186-1187
+js/apps/wrench/store.ts
+  s_a3a73f341fb5f8::t_ee3a2931cc071a 487-488,561,640-643
+js/apps/wrench/store.test.ts
+  s_a3a73f341fb5f8::t_a02e66a9c56877 459-461
+  s_a3a73f341fb5f8::t_96f9ae9f24bcdc 455-458
+js/wren/language/editor.ts
+  s_a3a73f341fb5f8::t_dad686682b6795 27-28
+  s_a3a73f341fb5f8::t_0a62067a99e312 179-203,206-207,216-218,225-227,229-230,232-233
+sdk/gui/view.test.ts
+  s_a3a73f341fb5f8::t_c4e124e52102b9 73-94
+sdk/platform/renderer/dom-renderer.ts
+  s_a3a73f341fb5f8::t_a4e2515a1f4170 2326
+sdk/gui/widgets/tool-button.ts
+  s_a3a73f341fb5f8::t_905b810f12b1f3 87
+  s_a3a73f341fb5f8::t_28447b273e44f7 7,81-86
+  s_a3a73f341fb5f8::t_adfe8a381e3e51 88-89
+sdk/gui/widgets/toolbar.test.ts
+  s_a3a73f341fb5f8::t_68482591f2ba43 163-183
+sdk/gui/commands.ts
+  s_a3a73f341fb5f8::t_2f7af337a795a5 1-58,63-80,84,86-91
+  s_a3a73f341fb5f8::t_5f272bec1651d8 81-83,85
+  s_a3a73f341fb5f8::t_a02e66a9c56877 59-62
+sdk/gui/view.ts
+  s_a3a73f341fb5f8::t_5f272bec1651d8 18,69-76,82-88,143,150-165
+js/command-palette.ts
+  s_a3a73f341fb5f8::t_b6df805a6f2122 1-18
+sdk/gui/widgets/toolbar.ts
+  s_a3a73f341fb5f8::t_d485e584fa5fa1 11-16,39-50,159-170,174
+sdk/gui/widgets/select-list.ts
+  s_a3a73f341fb5f8::t_a2cb0b7950155d 50-52,175-179
+  s_a3a73f341fb5f8::t_9047918ac93c46 141-142,144-146
+  s_a3a73f341fb5f8::t_e9772a24425e53 24-26,65,120,151-162
+  s_a3a73f341fb5f8::t_a02e66a9c56877 220
+  s_a3a73f341fb5f8::t_830e013cf57aa9 163-164
+sdk/gui/commands.test.ts
+  s_a3a73f341fb5f8::t_c4e124e52102b9 1-57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "524be59eb085a4ad028e5e67b17bf0b462b0288f",
+  "prompts": {},
+  "sessions": {
+    "s_a3a73f341fb5f8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a027ed22-cbb8-48f9-b36f-54a65b7174fd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

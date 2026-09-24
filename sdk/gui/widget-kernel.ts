@@ -31,6 +31,7 @@ import {
   type RootKeyRoute,
 } from "./input-routing-scope.ts";
 import type { FocusChange, FocusRequest } from "./focus-scope.ts";
+import { resolveSizing, type SizingContext, type WidgetSizing } from "./sizing.ts";
 import {
   createMountedGroupRoot,
   createSemanticGroupScope,
@@ -451,6 +452,9 @@ export class WidgetNode {
   #fileDragPrepared = false;
   #fileDragPreparing = false;
   #fileDragGeneration = 0;
+  /** Per-axis sizing (sizing.ts): resolved against the container whenever
+   *  either changes, so it survives a re-parent or a direction change. */
+  #sizing: WidgetSizing | null = null;
   #handlers = new Map<
     WidgetEvent["type"],
     { capture: WidgetEventHandler[]; bubble: WidgetEventHandler[] }
@@ -491,7 +495,45 @@ export class WidgetNode {
 
   layout(changes: Partial<LayoutState>): this {
     validateGridAutoFillLayout(changes);
-    return this.#update("layout", changes);
+    this.#update("layout", changes);
+    // What this box is to its children (a row, a column, positioned) and
+    // to itself (positioned or in flow) decides what their sizing means.
+    if ("position" in changes) this.#resolveSizing();
+    if ("mode" in changes || "align" in changes)
+      for (const child of this.childNodes) child.#resolveSizing();
+    return this;
+  }
+
+  /** Set one axis's sizing (or both); `undefined` leaves an axis as it is. */
+  sizing(value: WidgetSizing): this {
+    this.#sizing = { ...this.#sizing, ...value };
+    this.#resolveSizing();
+    // A child that Fills an axis this box now Hugs Hugs too.
+    for (const child of this.childNodes) child.#resolveSizing();
+    return this;
+  }
+
+  /** The sizing last set, per axis (null: never set). */
+  get sizingValue(): WidgetSizing | null {
+    return this.#sizing;
+  }
+
+  #resolveSizing(): void {
+    if (!this.#sizing || this.lifecycle === "disposed") return;
+    this.#update("layout", resolveSizing(this.#sizing, this.#sizingContext()));
+  }
+
+  #sizingContext(): SizingContext {
+    const own = this.state.layout.position;
+    if (own === "absolute" || own === "fixed") return { container: "absolute" };
+    const parent = this.parent;
+    if (!parent) return { container: "block" };
+    const { mode, align } = parent.state.layout;
+    return {
+      container: mode === "row" || mode === "column" ? mode : "block",
+      ...(align !== undefined ? { align } : {}),
+      ...(parent.#sizing ? { containerSizing: parent.#sizing } : {}),
+    };
   }
 
   paint(changes: Partial<PaintState>): this {
@@ -1195,6 +1237,7 @@ export class WidgetNode {
     const at = Math.max(0, Math.min(index, this.childNodes.length));
     this.childNodes.splice(at, 0, child);
     child.parent = this;
+    if (oldParent !== this) child.#resolveSizing();
 
     if (oldParent !== this) bumpAttachmentGeneration(child);
 

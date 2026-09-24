@@ -2113,15 +2113,50 @@ function applyLayout(element: HTMLElement, changes: Partial<LayoutState>): void 
     setStyle(style, "position", changes.stickyTop === undefined ? undefined : "sticky");
     setStyle(style, "top", px(changes.stickyTop));
   }
-  if ("verticalAlign" in changes)
+  if ("lineAlign" in changes)
     setStyle(
       style,
       "vertical-align",
-      typeof changes.verticalAlign === "number"
-        ? `${changes.verticalAlign}em`
-        : changes.verticalAlign,
+      typeof changes.lineAlign === "number" ? `${changes.lineAlign}em` : changes.lineAlign,
     );
+  if ("verticalAlignment" in changes) applyVerticalAlignment(element, changes.verticalAlignment);
   if ("hidden" in changes) element.hidden = changes.hidden ?? false;
+}
+
+const VERTICAL_ALIGNMENT = { top: "start", middle: "center", bottom: "end" } as const;
+const BUTTON_JUSTIFY: Readonly<Record<string, string>> = {
+  left: "flex-start",
+  right: "flex-end",
+  center: "center",
+  justify: "center",
+};
+/** Buttons whose content is vertically aligned (their justify follows the
+ *  text's horizontal alignment, applyPaint). */
+const alignedButtons = new WeakSet<HTMLElement>();
+
+/** A box's content alignment between its top and bottom. A block box uses
+ *  `align-content` (block alignment); a native button ignores that — it
+ *  always centres its content — so it becomes a flex row whose cross axis is
+ *  the alignment and whose main axis follows its text alignment. */
+function applyVerticalAlignment(
+  element: HTMLElement,
+  value: LayoutState["verticalAlignment"],
+): void {
+  const style = element.style;
+  if (element.tagName === "BUTTON") {
+    if (value === undefined) {
+      alignedButtons.delete(element);
+      for (const name of ["display", "align-items", "justify-content"])
+        style.removeProperty(name);
+      return;
+    }
+    alignedButtons.add(element);
+    style.setProperty("display", "flex");
+    style.setProperty("align-items", VERTICAL_ALIGNMENT[value]);
+    style.setProperty("justify-content", BUTTON_JUSTIFY[style.textAlign] ?? "center");
+    return;
+  }
+  setStyle(style, "align-content", value && VERTICAL_ALIGNMENT[value]);
 }
 
 function layoutRect(element: HTMLElement): Rect {
@@ -2395,6 +2430,8 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
           : typography?.lineHeight && length(typography.lineHeight),
     );
     setStyle(style, "text-align", typography?.align);
+    if (alignedButtons.has(element))
+      style.setProperty("justify-content", BUTTON_JUSTIFY[style.textAlign] ?? "center");
     setStyle(
       style,
       "text-transform",

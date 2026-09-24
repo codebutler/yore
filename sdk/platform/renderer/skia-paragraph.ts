@@ -127,7 +127,9 @@ export class SkiaParagraphText {
             ? this.kit.TextAlign.Right
             : style.align === "center"
               ? this.kit.TextAlign.Center
-              : this.kit.TextAlign.Left,
+              : style.align === "justify"
+                ? this.kit.TextAlign.Justify
+                : this.kit.TextAlign.Left,
         textStyle: {
           fontFamilies: [...fontFamilies],
           fontSize: size,

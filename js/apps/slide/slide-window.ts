@@ -840,7 +840,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       .value(String(object.strokeWidth ?? 2))
       .numericBounds({ min: 1, max: 20 })
       .mL(8)
-      .vAlign("middle");
+      .lineAlign("middle");
     strokeRow.child(strokeColor).child(strokeWidth);
     body.child(strokeRow);
 

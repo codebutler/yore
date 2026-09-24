@@ -6,15 +6,6 @@ when it is stale. Change the TypeScript, then regenerate — never this file. Ea
 line is the canonical Wren signature, the host method it reaches (`(Wren)`:
 answered in the VM), and its types. See `.claude/rules/wren.md` § Bindings.
 
-## Storage (service, import "app-state")
-
-Keeps a script's own values between runs: small settings, a high score, recent files.
-
-- `static get(_,_)` → `app-state.Storage.get` — `get(app: string, key: string) → any`. The value stored under key for app, or null when there is none.
-- `static set(_,_,_)` → `app-state.Storage.set` — `set(app: string, key: string, value: any)`. Stores value under key for app, replacing what was there.
-- `static remove(_,_)` → `app-state.Storage.remove` — `remove(app: string, key: string)`. Forgets the value stored under key for app.
-- `static keys(_)` → `app-state.Storage.keys` — `keys(app: string) → List<string>`. The keys app has stored values under, sorted.
-
 ## Clipboard (service, import "clipboard")
 
 Reads and replaces the text on the system clipboard, the one Copy and Paste use in every app.
@@ -113,6 +104,15 @@ A notification with a progress bar, for a job that takes a while.
 - `done()` → `notify.ProgressNotification.done` — `done()`. The job is over: shows text (if given), drops the bar and goes two seconds later.
 - `done(_)` → `notify.ProgressNotification.done` — `done(text: string?)`. The job is over: shows text (if given), drops the bar and goes two seconds later.
 - `dismiss()` → `notify.ProgressNotification.dismiss` — `dismiss()`. Takes it away now.
+
+## Prefs (service, import "prefs")
+
+Keeps a script's own values between runs: small settings, a high score, recent files.
+
+- `static get(_,_)` → `prefs.Prefs.get` — `get(app: string, key: string) → any`. The value stored under key for app, or null when there is none.
+- `static set(_,_,_)` → `prefs.Prefs.set` — `set(app: string, key: string, value: any)`. Stores value under key for app, replacing what was there.
+- `static remove(_,_)` → `prefs.Prefs.remove` — `remove(app: string, key: string)`. Forgets the value stored under key for app.
+- `static keys(_)` → `prefs.Prefs.keys` — `keys(app: string) → List<string>`. The keys app has stored values under, sorted.
 
 ## App (service, import "scripting/apps")
 

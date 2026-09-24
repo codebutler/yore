@@ -2,13 +2,13 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 // The generated Wren modules, one per tagged TypeScript module. Pure.
-import { MODULE as m_app_state } from "./app-state/index.ts";
 import { MODULE as m_clipboard } from "./clipboard/index.ts";
 import { MODULE as m_dialog } from "./dialog/index.ts";
 import { MODULE as m_file_picker } from "./file-picker/index.ts";
 import { MODULE as m_font } from "./font/index.ts";
 import { MODULE as m_identity } from "./identity/index.ts";
 import { MODULE as m_notify } from "./notify/index.ts";
+import { MODULE as m_prefs } from "./prefs/index.ts";
 import { MODULE as m_scripting_apps } from "./scripting/apps/index.ts";
 import { MODULE as m_scripting_bus } from "./scripting/bus/index.ts";
 import { MODULE as m_time } from "./time/index.ts";
@@ -19,13 +19,13 @@ import { MODULE as m_vfs_open_write } from "./vfs/open-write/index.ts";
 import { MODULE as m_vfs_user_fs } from "./vfs/user-fs/index.ts";
 
 export const GENERATED_MODULES = [
-  m_app_state,
   m_clipboard,
   m_dialog,
   m_file_picker,
   m_font,
   m_identity,
   m_notify,
+  m_prefs,
   m_scripting_apps,
   m_scripting_bus,
   m_time,

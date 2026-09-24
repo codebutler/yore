@@ -26,7 +26,7 @@ import { join, relative } from "node:path";
 import { createTestVM, tick } from "../../wren/test-vm.ts";
 import { implement, stub } from "../../wren/bindings/define.ts";
 import { generatedDocs } from "../../wren/reference.ts";
-import { Storage } from "../../wren/generated/app-state/Storage.ts";
+import { Prefs } from "../../wren/generated/prefs/Prefs.ts";
 import { Clipboard } from "../../wren/generated/clipboard/Clipboard.ts";
 import { Dialog } from "../../wren/generated/dialog/Dialog.ts";
 import { FilePicker } from "../../wren/generated/file-picker/FilePicker.ts";
@@ -305,7 +305,7 @@ function fakeDesktop() {
 
   const stored = new Map<string, Map<string, unknown>>();
   const bucket = (app: string) => stored.get(app) ?? stored.set(app, new Map()).get(app)!;
-  const storage = stub(Storage, {
+  const prefs = stub(Prefs, {
     get: ({ app, key }) => (bucket(app).get(key) ?? null) as never,
     set: ({ app, key, value }) => void bucket(app).set(key, value),
     remove: ({ app, key }) => void bucket(app).delete(key),
@@ -388,7 +388,7 @@ function fakeDesktop() {
     },
   });
 
-  return { hosts: { bindings: [vfs, board, dialog, picker, storage, identity, notify, app] } };
+  return { hosts: { bindings: [vfs, board, dialog, picker, prefs, identity, notify, app] } };
 }
 
 // ── The run ─────────────────────────────────────────────────────────────

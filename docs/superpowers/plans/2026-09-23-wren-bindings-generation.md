@@ -621,7 +621,7 @@ gate, the tag reader, `probe.ts` (used from G1), the generated tree for the
 first services. Tag `@wren-service` on `sdk/platform/clipboard.ts`
 (`Clipboard`), `js/vfs/index.ts` (`VFS`), `js/time.ts` (`Time`),
 `js/dialog.ts` + `js/file-picker.ts` (`Dialog`), `js/identity.ts`
-(`Identity`), `js/app-state.ts` (`Storage`), `js/notify.ts` (`Notify`),
+(`Identity`), `js/prefs.ts` (`Prefs`), `js/notify.ts` (`Notify`),
 `js/app-registry.ts` + `js/scripting/app-dispatch.ts` (`App`, `Win`),
 `js/bus.ts` (`Bus`), the new `js/timers.ts` (`Timer`, `TimerHandle`).
 JSDoc backfill on every exposed export of those modules. **Delete**:

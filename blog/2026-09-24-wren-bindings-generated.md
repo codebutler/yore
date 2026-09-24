@@ -22,7 +22,7 @@ drifted. When they drifted, nothing failed until a script did.
 [The planning post](2026-09-23-generating-wren-bindings.md) argued that most
 of this could be generated. This session built the generator's first phase
 (G0) and moved every desktop service onto it: VFS, Clipboard, Dialog,
-FilePicker, Time and Date, Timer, Font, Identity, Storage, Notify, the app
+FilePicker, Time and Date, Timer, Font, Identity, Prefs, Notify, the app
 and window scripting classes, and the script bus. The PR deletes 3,052
 lines across 31 files. Each of those lines was a copy of a fact that already
 existed in TypeScript.

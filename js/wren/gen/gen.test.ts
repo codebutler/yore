@@ -83,7 +83,7 @@ describe("Wren mirrors the TypeScript tree", () => {
     ["sdk/system/files.ts", "system/files", "Files"],
     ["sdk/std/json.ts", "std/json", "Json"],
     ["sdk/gui/toolkit.tsx", "gui/toolkit", "Toolkit"],
-    ["./js/app-state.ts", "app-state", "AppState"],
+    ["./js/prefs.ts", "prefs", "Prefs"],
   ])("%s → import %p for %s", (path, module, name) => {
     expect(wrenModulePath(path)).toBe(module);
     expect(wrenServiceName(path)).toBe(name);

@@ -114,7 +114,7 @@ Every change is a named History step:
 
 ![History: VerticalAlignment → Bottom, Width → Hug, Resize labelMiddle, Width → Hug: labelMiddle.](assets/2026-09-24-fill-hug-fixed/history-steps.png)
 
-The advisor review caught a bug before the browser did. For a Hug item on
+A review pass before the browser step caught a bug. For a Hug item on
 the surface itself, the selection outline and handles used the **stored**
 rectangle, not the measured one, so they'd have floated at the wrong size.
 The fix was one line, `#preview(this.#viewed(item.id) ?? item)`, plus an

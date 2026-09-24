@@ -1,8 +1,8 @@
 // A CLASSIC worker (no `{ type: "module" }`) cannot contain a runtime `import`
 // declaration: the browser throws "Cannot use import statement outside a
 // module" when it parses the file. `import type` is fine — the transpiler
-// erases it. BoxedWine's worker shipped a value import for two weeks (#971) and
-// every launch blue-screened; nothing caught it because tsc accepts the file
+// erases it. Three engines' workers shipped a value import for two weeks (#971)
+// and every launch blue-screened; nothing caught it because tsc accepts the file
 // and bun never loads it as a classic script. This does.
 import { expect, test } from "bun:test";
 import { Glob } from "bun";

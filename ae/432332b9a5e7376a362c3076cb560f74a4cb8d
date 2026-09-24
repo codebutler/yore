@@ -1,0 +1,19 @@
+blog/2026-09-24-wrench-main-toolbar.md
+  s_a3a73f341fb5f8::t_3f1b1051519309 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "ae432332b9a5e7376a362c3076cb560f74a4cb8d",
+  "prompts": {},
+  "sessions": {
+    "s_a3a73f341fb5f8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a027ed22-cbb8-48f9-b36f-54a65b7174fd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

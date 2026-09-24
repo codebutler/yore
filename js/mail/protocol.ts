@@ -1,4 +1,4 @@
-import { MailEnvelope } from "../apps/mail/mail-model.ts";
+import { MailEnvelope } from "./mail-model.ts";
 import { signBytes, verifyBytes } from "../identity.ts";
 import { bytesToHex, hexToBytes } from "../hex.ts";
 

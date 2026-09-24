@@ -8,7 +8,7 @@ import { isPageHidden } from "../../sdk/platform/lifecycle.ts";
 
 // Tone.js ships with no .d.ts (vendor/tone/tone.mjs is a bare bundle), so
 // this is a narrow structural view of exactly the surface this file
-// touches — same "loose local interface" reasoning as js/beacon/net.ts's
+// touches — same "loose local interface" reasoning as js/apps/beacon/service/net.ts's
 // BeaconRoom for an untyped third-party shape.
 interface ToneParam {
   value: number;

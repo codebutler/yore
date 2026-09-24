@@ -27,7 +27,7 @@ import {
   inspectDiskOverlayStream,
   splitDiskOverlayStream,
   TINYEMU_BLOCK_SIZE,
-} from "../apps/machines/disk-overlay.ts";
+} from "../wasm-worker/disk-overlay.ts";
 import type { LinuxMode } from "./mode.ts";
 import {
   applyLinuxStateBaseline,

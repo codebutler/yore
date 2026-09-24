@@ -10,8 +10,8 @@
 // `<content src>` (RFC 4287 §4.1.3.2) which fetchRssFeed dereferences.
 // pubDate/published→ts.
 
-import { mdToHtml } from "../markdown.ts";
-import { parseFrontmatter } from "../blog/posts.ts";
+import { mdToHtml } from "../../../markdown.ts";
+import { parseFrontmatter } from "../../../blog/posts.ts";
 
 export interface RssRelatedLink {
   href: string;

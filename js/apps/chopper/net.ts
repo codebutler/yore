@@ -26,7 +26,7 @@ const MATCH_ROOM_PREFIX = "yore-chopper-match-";
 // Loose structural shape of the Trystero room + its action pairs — this
 // module only ever calls these members, so a narrow local interface (rather
 // than importing Trystero's full types) is the right level of typing here.
-// Same convention as js/beacon/net.ts / js/chirp/net.ts.
+// Same convention as js/apps/beacon/service/net.ts / js/apps/chirp/service/net.ts.
 type ChopperAction<T = unknown> = [
   (data: T, peerId?: string) => void,
   (fn: (data: T, peerId: string) => void) => void,

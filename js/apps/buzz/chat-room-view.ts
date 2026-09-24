@@ -30,7 +30,8 @@ import { current as currentIdentity } from "../../identity.ts";
 import { isOwnerOrOpOf, roomTopic, setTopic, kickFromRoom } from "./rooms.ts";
 import { createComposer } from "./buzz-window.ts";
 import { clockLabel, containsMentionOf, messageTokens } from "./buzz-model.ts";
-import type { Body, BuzzStore, RoomMsg } from "./store.ts";
+import type { BuzzStore, RoomMsg } from "./store.ts";
+import type { Body } from "../../buzz/protocol.ts";
 
 export interface RoomViewCallbacks {
   onOpenIm: (pubkey: string) => void;

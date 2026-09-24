@@ -1,0 +1,19 @@
+blog/2026-09-24-the-flake-was-a-race.md
+  s_f4912a24edd03b::t_18573149cd1639 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "1d594d1111256a18d3c98de2f30fad5ecb4a3243",
+  "prompts": {},
+  "sessions": {
+    "s_f4912a24edd03b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5da4c8e7-b9ac-4f82-adb1-7d65f7071b7e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

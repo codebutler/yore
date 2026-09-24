@@ -1,0 +1,87 @@
+js/apps/wrench/help.md
+  s_eb824e9f1b7285::t_cc5204d79f6da4 280-281,766-769,1073
+.claude/rules/gui-apps.md
+  s_eb824e9f1b7285::t_cc5204d79f6da4 177-178,200-203,474-475,665-672,820-822,837-842
+js/apps/text/view.test.ts
+  s_eb824e9f1b7285::t_cc5204d79f6da4 71-72
+sdk/gui/widget-kernel.ts
+  s_eb824e9f1b7285::t_cc5204d79f6da4 375-376,734-746
+  s_eb824e9f1b7285::t_61c2ae9ba752dd 747
+sdk/gui/widgets/console.test.ts
+  s_eb824e9f1b7285::t_cc5204d79f6da4 15-28,30-46,89,91,93,95,101,115-129,131-138,140-146,222-225,424,432,434
+sdk/platform/renderer/code-editor-contract.ts
+  s_eb824e9f1b7285::t_cc5204d79f6da4 242-248
+js/document-window.ts
+  s_eb824e9f1b7285::t_cc5204d79f6da4 230-232,704-711
+sdk/gui/widgets/console.ts
+  s_eb824e9f1b7285::t_cc5204d79f6da4 4,6,23-29,39-44,47-48,55,60,68-69,108-125,127,131,224-237,280-311,313
+sdk/gui/widgets/menu-button.ts
+  s_eb824e9f1b7285::t_cc5204d79f6da4 8-13
+blog/2026-09-24-right-click-one-line-and-a-scratch-unit.md
+  s_eb824e9f1b7285::t_cc5204d79f6da4 1-183
+js/apps/scribe/view.ts
+  s_eb824e9f1b7285::t_94c79a6bb96625 730-736
+  s_eb824e9f1b7285::t_e43094484fabb2 727,729
+  s_eb824e9f1b7285::t_cc5204d79f6da4 243-244,373-376,379-384,712-714,718-726,728,737-740
+js/apps/burst/view.ts
+  s_eb824e9f1b7285::t_cc5204d79f6da4 229-230,232
+js/apps/scribe/help.md
+  s_eb824e9f1b7285::t_cc5204d79f6da4 18-20
+sdk/gui/widgets/dock-layout.ts
+  s_eb824e9f1b7285::t_cc5204d79f6da4 72,605-617
+  s_eb824e9f1b7285::t_af3e53028e9754 618-619
+js/wren/language/types.ts
+  s_eb824e9f1b7285::t_cc5204d79f6da4 99-103
+.claude/rules/wren.md
+  s_eb824e9f1b7285::t_cc5204d79f6da4 74-78
+sdk/platform/code-editor.ts
+  s_eb824e9f1b7285::t_cc5204d79f6da4 31-32,117-118,291-294
+sdk/platform/renderer/widget-defaults.ts
+  s_eb824e9f1b7285::t_cc5204d79f6da4 113-114
+sdk/gui/menu.ts
+  s_eb824e9f1b7285::t_cc5204d79f6da4 814,847-849
+sdk/platform/renderer/types.ts
+  s_eb824e9f1b7285::t_cc5204d79f6da4 1437-1438,1933-1944
+sdk/gui/widgets/menu-surface.ts
+  s_eb824e9f1b7285::t_cc5204d79f6da4 15-18
+js/wren/language/editor.ts
+  s_eb824e9f1b7285::t_1e0c8014547d96 112-116,397-401,456-458,497,517,555,586-587
+  s_eb824e9f1b7285::t_cc5204d79f6da4 760-766
+  s_eb824e9f1b7285::t_e87e454975d861 156-159
+js/wren/language/symbols.ts
+  s_eb824e9f1b7285::t_cc5204d79f6da4 308,661-662,669,891
+js/apps/wrench/index.ts
+  s_eb824e9f1b7285::t_cc5204d79f6da4 799,808,813
+sdk/platform/code-editor-vendor.ts
+  s_eb824e9f1b7285::t_cc5204d79f6da4 18,32,228-262,286-295,971-974,1005-1010,1129-1173,1476-1481,1492-1493,1743-1748
+js/apps/wrench/view.ts
+  s_eb824e9f1b7285::t_cc5204d79f6da4 106,314-315,1193-1198,1201-1207,1585-1588,1593-1604,1606,1614-1617,2004-2005,2229-2230
+  s_eb824e9f1b7285::t_e43094484fabb2 1605,1607-1613
+sdk/gui/widgets/code-editor.ts
+  s_eb824e9f1b7285::t_cc5204d79f6da4 44-45,108-119,436-445
+  s_eb824e9f1b7285::t_d35d5ed9fb3030 446
+js/apps/wrench/view.test.ts
+  s_eb824e9f1b7285::t_cc5204d79f6da4 180-182,190-194,220,371
+js/wren/language/service.ts
+  s_eb824e9f1b7285::t_cc5204d79f6da4 450,1758-1759
+sdk/platform/renderer/dom-renderer.ts
+  s_eb824e9f1b7285::t_cc5204d79f6da4 3301-3306
+js/wren/language/symbols.test.ts
+  s_eb824e9f1b7285::t_cc5204d79f6da4 247-279
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "d162899daeb9d1985c3fb51c3b65659262edcd28",
+  "prompts": {},
+  "sessions": {
+    "s_eb824e9f1b7285": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9affa352-745e-40fe-9a59-a14d9e1a6845",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

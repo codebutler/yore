@@ -848,6 +848,14 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
       case "property":
       case "constructor":
       case "object":
+        // A handler the runtime calls by name may be capitalized
+        // (`Form_Load`): no code calls it bare.
+        if (
+          symbol.kind === "method" &&
+          symbol.definition?.kind === "source" &&
+          host.handlers(symbol.definition.unit).some((h) => h.name === name)
+        )
+          return null;
         return /^[a-z]/.test(name)
           ? null
           : "A method, property or object name starts with a lowercase letter (inside a class, a capitalized name means a class).";

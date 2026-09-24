@@ -13,6 +13,8 @@ import {
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import { GRID_MAX, GRID_MIN, normalizeSettings, type WrenchSettings } from "./settings.ts";
+import { formatShortcut } from "../../../sdk/gui/shortcuts.ts";
+import { SAVE_CHORD } from "../../wren/language/keys.ts";
 
 export interface OptionsBody {
   readonly body: Widget;
@@ -46,6 +48,13 @@ export function optionsDialogBody(initial: WrenchSettings, onResetLayout: () => 
   startup.onChange((checked) => {
     current = { ...current, showNewProjectDialog: checked };
   });
+  const formatOnSave = new Checkbox(
+    `Format code on save (${formatShortcut(SAVE_CHORD)})`,
+    initial.formatOnSave,
+  );
+  formatOnSave.onChange((checked) => {
+    current = { ...current, formatOnSave: checked };
+  });
   const head = (text: string) => new SectionHeader(text).divider().mT(4);
   const body = new Box()
     .flexCol()
@@ -61,6 +70,8 @@ export function optionsDialogBody(initial: WrenchSettings, onResetLayout: () => 
       }),
       show,
       snap,
+      head("Editor"),
+      formatOnSave,
       head("Startup"),
       startup,
       head("Docking"),

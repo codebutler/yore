@@ -3193,6 +3193,7 @@ class MountedRoot<TTarget, TTree> implements RootKeyRoute {
     let prevented = false;
     const handled = this.#keyHandler({
       key: input.key,
+      code: input.code,
       ctrl: input.ctrl,
       meta: input.meta,
       alt: input.alt,

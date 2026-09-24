@@ -4,12 +4,13 @@
 import type { CodeEditorTextEdit } from "../../../sdk/gui/toolkit.ts";
 import type { TextEdit } from "./types.ts";
 
-/** The service's edits (one line each) as CodeEditor spans, 1-based. */
+/** The service's edits as CodeEditor spans, 1-based (a rename's are one
+ *  line each; a code action's may span lines). */
 export function editorEdits(edits: readonly TextEdit[]): CodeEditorTextEdit[] {
   return edits.map((e) => ({
     line: e.line,
     col: e.col,
-    endLine: e.line,
+    endLine: e.endLine ?? e.line,
     endCol: e.endCol,
     text: e.text,
   }));

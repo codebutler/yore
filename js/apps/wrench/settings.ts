@@ -24,6 +24,8 @@ export interface WrenchSettings {
   /** A cold launch with no drafts to restore opens the New Project dialog;
    *  off, it opens a blank project straight away. */
   readonly showNewProjectDialog: boolean;
+  /** Ctrl+S formats every open Code tab before it saves. Off by default. */
+  readonly formatOnSave: boolean;
 }
 
 export const SETTINGS_KEY = "yore.wrench.options";
@@ -36,6 +38,7 @@ export const DEFAULT_SETTINGS: WrenchSettings = {
   snapToGrid: true,
   page: DEFAULT_PAGE_SETUP,
   showNewProjectDialog: true,
+  formatOnSave: false,
 };
 
 /** Whatever was stored (or typed), as usable settings: unknown keys dropped,
@@ -55,6 +58,10 @@ export function normalizeSettings(raw: unknown): WrenchSettings {
       typeof record.showNewProjectDialog === "boolean"
         ? record.showNewProjectDialog
         : DEFAULT_SETTINGS.showNewProjectDialog,
+    formatOnSave:
+      typeof record.formatOnSave === "boolean"
+        ? record.formatOnSave
+        : DEFAULT_SETTINGS.formatOnSave,
   };
 }
 

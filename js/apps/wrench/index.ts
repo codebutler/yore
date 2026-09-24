@@ -759,6 +759,7 @@ export function create() {
         const win = winOf();
         if (win) void openPrint(win);
       },
+      onSave: () => void flushSave(entryOf() ?? undefined),
       settings,
       historyPanel: (window) => buildDocumentHistoryPanel(window),
       onWindowHistory: (history) => {

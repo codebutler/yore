@@ -78,6 +78,7 @@ import {
   GRID,
   absoluteRect,
   addControl,
+  validateControlName,
   bringToFront,
   deleteControls,
   applyRects,
@@ -124,6 +125,15 @@ import {
   type MenuStep,
 } from "../../wrench-runtime/menu-model.ts";
 import { flexOf, flowedSizeKeys } from "../../wrench-runtime/layout.ts";
+import {
+  CODE_ACTIONS_CHORD,
+  FORMAT_DOCUMENT_CHORD,
+  GO_TO_FILE_SYMBOL_CHORD,
+  GO_TO_SYMBOL_CHORD,
+  SAVE_CHORD,
+  codeKeyCommand,
+  type CodeKeyCommand,
+} from "../../wren/language/keys.ts";
 import {
   applyPropertyEdit,
   defaultsFor,
@@ -365,6 +375,10 @@ export interface WrenchStore {
    *  new method `name(e)` (one step), and write its stub. The caret for its
    *  body, or the message to show when refused. */
   newHandler(event: string, name: string): { caret: Caret } | { error: string };
+  /** A code action's Add Control: a `type` named `name`, below the form's
+   *  other controls (one step, "Add <name>"). The message to show when the
+   *  name is refused, or null. */
+  addNamedControl(type: string, name: string): string | null;
   /** Tab-order view: give a control the next place in the Tab order (one
    *  undo step). */
   setTabIndex(id: string, index: number): boolean;
@@ -438,6 +452,8 @@ export interface SharedHistory {
 
 export interface WrenchKey {
   readonly key: string;
+  /** The physical key: ⌥⇧F types "Ï" on a Mac, and is still KeyF. */
+  readonly code?: string;
   readonly ctrl: boolean;
   readonly meta: boolean;
   readonly alt: boolean;
@@ -468,6 +484,7 @@ export type WrenchKeyCommand =
   | { type: "rename-symbol" }
   | { type: "next-problem" }
   | { type: "previous-problem" }
+  | { type: CodeKeyCommand }
   | { type: DebugCommand }
   | ({ type: "nudge" } & NudgeKey)
   /** A printable key with nothing focused that wants it: type-to-edit. */
@@ -535,6 +552,11 @@ export const WRENCH_SHORTCUTS: Readonly<Partial<Record<WrenchKeyCommand["type"],
   "rename-symbol": "f2",
   "next-problem": "alt+f8",
   "previous-problem": "alt+shift+f8",
+  "code-actions": CODE_ACTIONS_CHORD,
+  "format-document": FORMAT_DOCUMENT_CHORD,
+  "go-to-symbol": GO_TO_SYMBOL_CHORD,
+  "go-to-file-symbol": GO_TO_FILE_SYMBOL_CHORD,
+  save: SAVE_CHORD,
   "debug-break": "ctrl+pause",
   "debug-step-into": "f8",
   "debug-step-over": "shift+f8",
@@ -589,6 +611,11 @@ export function wrenchShortcutCommands(): readonly string[] {
  *  Properties grid's row navigation) still passes the project's undo and redo
  *  through, as the toolkit keymap passes every chord; the rest wait. */
 export function wrenchKeyCommand(event: WrenchKey): WrenchKeyCommand | null {
+  // Every Wren editor's keys (wren/language/keys.ts): Ctrl+. code actions,
+  // Shift+Alt+F Format Document, Ctrl+T / Ctrl+Shift+O Go to Symbol, Ctrl+S
+  // save. From anywhere; the window decides which need a Code tab.
+  const code = codeKeyCommand(event);
+  if (code) return { type: code };
   // Alt+F8 / Alt+Shift+F8: the next / previous problem (VS Code's F8 pair
   // is VB6's Step Into / Step Over here). From anywhere, like the F-keys.
   if (event.alt && !event.ctrl && !event.meta && event.key === "F8")
@@ -1330,6 +1357,22 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       const edit = ensureMember(d.code, d.form.name, "method", name, [SHARED_PARAM]);
       commit(withCode(d, edit.source));
       return { caret: edit.caret };
+    },
+    addNamedControl(type, name) {
+      if (readOnly.get() || running.get())
+        return "The program is running. End it to edit the form.";
+      dropPreview();
+      const current = doc.get();
+      const refused = validateControlName(current, name);
+      if (refused) return refused;
+      // Below every control on the form itself, at the grid's first column.
+      const bottom = current.controls
+        .filter((c) => !c.parent)
+        .reduce((y, c) => Math.max(y, c.y + c.height), 0);
+      const added = addControl(current, type, { rect: { x: 10, y: bottom + 10 }, name });
+      record(added.doc, `Add ${name}`);
+      selection.set([added.control.id]);
+      return null;
     },
     addProcedure(kind, name, params = []) {
       if (readOnly.get()) return null;

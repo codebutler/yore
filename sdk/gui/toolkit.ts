@@ -216,6 +216,8 @@ export {
   type ListboxHandle,
   type ListboxOptions,
 } from "./widgets/listbox.ts";
+export { openQuickOpen, type QuickOpenItem, type QuickOpenOptions } from "./widgets/quick-open.ts";
+export { fuzzyFilter, fuzzyMatch, type FuzzyMatch } from "./fuzzy.ts";
 export {
   Popover,
   openPopover,

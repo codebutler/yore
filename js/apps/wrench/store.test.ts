@@ -882,6 +882,19 @@ describe("shared handlers in the designer (F11)", () => {
     expect(store.doc.get().controls[0]!.handlers).toBeUndefined();
   });
 
+  test("Add Control (a code action) names the control, below the others; one step", () => {
+    const store = createWrenchStore(two());
+    expect(store.addNamedControl("button", "quitNow")).toBeNull();
+    const added = store.doc.get().controls.find((c) => c.name === "quitNow")!;
+    expect(added.type).toBe("button");
+    expect(added.y).toBeGreaterThan(40);
+    expect(store.addNamedControl("button", "quitNow")).toBe(
+      "There is already a control named quitNow on Form1.",
+    );
+    store.history.undo();
+    expect(store.doc.get().controls.some((c) => c.name === "quitNow")).toBe(false);
+  });
+
   test("double-click on a control with a shared Click opens that method", () => {
     const store = createWrenchStore(
       setCode(two(), "class Form1 is Form {\n  shared(e) {\n    System.print(e)\n  }\n}\n"),

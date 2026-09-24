@@ -1,0 +1,21 @@
+js/apps/wrench/props.ts
+  s_9371f1a5e31945::t_0d9791db2105ef 336-342
+js/apps/wrench/props.test.ts
+  s_9371f1a5e31945::t_0d9791db2105ef 309
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "cb2de5615d8d2f08d15fa6d22f8fb2f7b417e5b6",
+  "prompts": {},
+  "sessions": {
+    "s_9371f1a5e31945": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dabe4b4d-2c16-4746-b6c4-f15202768908",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

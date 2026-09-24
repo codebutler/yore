@@ -1,0 +1,25 @@
+.claude/rules/wren.md
+  s_eb824e9f1b7285::t_f00066c34a697b 285-292
+js/apps/scribe/help.md
+  s_eb824e9f1b7285::t_f00066c34a697b 20-22
+js/apps/wrench/help.md
+  s_eb824e9f1b7285::t_f00066c34a697b 769-772
+js/wren/language/editor.ts
+  s_eb824e9f1b7285::t_5e06d86827cf46 586-588,736-737
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "8fe5dc3b2fdd0c4103896a87f054f29987243163",
+  "prompts": {},
+  "sessions": {
+    "s_eb824e9f1b7285": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9affa352-745e-40fe-9a59-a14d9e1a6845",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

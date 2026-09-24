@@ -2,9 +2,10 @@
 
 **Status:** plan, awaiting Eric's review. Nothing is built by this document.
 **Date:** 2026-09-23
-**Branch of record:** `wrench-integration` at `cd6770f1e` (#1104) plus the
-open PRs #1106–#1109 and the local `wrench-m2-per-form-names` branch (M2 +
-M3b; not on origin yet).
+**Branch of record:** `wrench-integration` at `760d768cc` — M2 + M3b
+(#1111), the code-editor/language-service work (#1106, which contains
+#1107), #1108 and #1109 all merged on 2026-09-24 while this plan was being
+written; the re-verification below was re-run against that commit.
 **Supersedes for scheduling:** the gap analysis
 [2026-09-23-wrench-app-coverage-gaps.md](./2026-09-23-wrench-app-coverage-gaps.md)
 (which ranks but does not schedule) and bindings phase 4 in
@@ -30,8 +31,9 @@ control is a descriptor + `build`, a new service is a descriptor + `.host.ts`
 
 The gap analysis was written against `wrench-modernize-plan` (#1085). Since
 then M1 (#1096), bindings phases 0–2, F6/F11/F17, F10 Make App (#1092), the
-toolbar work (#1101/#1104) and the code-editor work have landed on
-`wrench-integration`. Every gap was re-checked against `cd6770f1e`:
+toolbar work (#1101/#1104), the code-editor and language-service work
+(#1106/#1107), M2 + M3b (#1111) and #1108/#1109 have landed on
+`wrench-integration`. Every gap was re-checked against `760d768cc`:
 
 | Gap | Then | Now | Evidence |
 |---|---|---|---|
@@ -42,13 +44,13 @@ toolbar work (#1101/#1104) and the code-editor work have landed on
 | **L5** tray / background | blocked (13) | open | no `hideOnClose`/`trayIds` on the dynamic manifest; `taskbar/tray.ts` `add/update/remove/flashActivity` has no stdlib service. |
 | **L6** visual kinds | blocked (20) | open | `registerDynamicApp` takes a `kind` string but the module shape is windowed-only; `registerLayer` (`js/canvas-grid.ts:160`) already takes `CanvasPrimitive`s through `GridDrawState.add`, so the layer kind and drawing v2 share one vocabulary. |
 | **L7** document windows | blocked (9) | open | `runtime.ts:601` mounts every form with `mountToolkitWindow({ app: info.app, … })`; no `mountToolkitInstanceWindow`, no `document:` cfg. |
-| **L8** N windows of a form | blocked (8) | open | `Form` is `construct: false`, one instance per class registered by the boot source; M2 (local branch) keeps that shape. |
+| **L8** N windows of a form | blocked (8) | open | `Form` is `construct: false`, one instance per class registered by the boot source; M2 (#1111) keeps that shape. |
 | **C1** Toolbar/StatusBar | blocked (35) | open | coverage report: `Toolbar`, `ToolButton`, `StatusBar`, `Spacer`, `ToolbarSeparator` bound by no control. #1104 gave the toolkit the menu caret, overflow and shortcut hints, so a Wrench Toolbar control inherits them. |
 | **C2** SplitView/Sidebar | blocked (20) | open | unbound. |
 | **C3** Tabs/Segmented | blocked (15) | open | unbound. |
-| **C4** Tree · **C5** DataTable · **C7** virtual lists/IconGrid · **C8** HtmlView/WebView · **C9** CodeEditor · **C11** media · **C12** CardTable · **C13** Console · **C14** LcdDevice | blocked | open | all unbound. #1106/#1107 grow `CodeEditor`'s value surface and add `js/wren/language/` (one resolver for hover, completion, Go to Definition) — a Wrench `CodeEditor` control gets those for free once #1107 merges. |
+| **C4** Tree · **C5** DataTable · **C7** virtual lists/IconGrid · **C8** HtmlView/WebView · **C9** CodeEditor · **C11** media · **C12** CardTable · **C13** Console · **C14** LcdDevice | blocked | open | all unbound. #1106 (with #1107) grew `CodeEditor`'s value surface and added `js/wren/language/` (one resolver for hover, completion, Go to Definition) — a Wrench `CodeEditor` control gets those for free. |
 | **C6/P1** drawing v2 | blocked (30) | open, unchanged | `controls/drawing.ts` is still an op list (`drawCall` appends; PictureBox commits `canvas.scene(drawingScene(drawing))` when calls pause), one host call per graphics call, no frame event. `Canvas.onWorkerFrameDue` exists in the toolkit and is unbound. |
-| **C10** domain documents | blocked (5) | open | unbound; #1109 changes `Sheet`/`RichTextEditor` contracts (wait for it). |
+| **C10** domain documents | blocked (5) | open | unbound; #1109's `Sheet`/`RichTextEditor` contract changes are in. |
 | **S1–S10** services | blocked | open | `STDLIB_SERVICES` = VFS, Clipboard, Dialog, Timer, TimerHandle, Date, Font (descriptors) + hand-written `App`/`Bus`/`Win`/`Time`/`JSON`/`Runtime`/`FolderAction` `.wren`. No identity, network, audio, prefs, notify, formats. |
 | **P2** property round trips | open | open | every getter is one host call (`prelude.ts`); no batch read. Closed by F16's bindings (below), not by a C-phase. |
 | **P3** engine-class | impossible | impossible | unchanged. |
@@ -94,7 +96,7 @@ rebuild.
 | **In scope** | 65 | everything else: 2 feasible now (clock, reversi) + 63 blocked | Each is a real gap, closed by a C-phase below. |
 
 The 88 registered apps were recounted from `js/apps/*/manifest.ts` at
-`cd6770f1e`: 70 `app`, 8 `wallpaper`, 6 `game`, 4 `saver` — the gap
+`760d768cc`: 70 `app`, 8 `wallpaper`, 6 `game`, 4 `saver` — the gap
 analysis's numbers hold.
 
 ### 1.2 What a made app can and cannot be after this track
@@ -123,7 +125,7 @@ in § 6).
 line to each of: `js/wrench-runtime/controls/registry.ts` (`CONTROL_TYPES`)
 or `js/wren/stdlib/services.ts` (`STDLIB_SERVICES`) + `js/wren/stdlib.ts`;
 `docs/wren/SIGNATURES.md` (regenerated, `bun scripts/build-wren-signatures.mjs`);
-`js/apps/help/wren-ref.ts` (`DESKTOP_CLASSES`); and, for a service, a new
+`js/wren/reference.ts` (`DESKTOP_CLASSES`); and, for a service, a new
 `docs/wren/desktop/<name>.md` with executed examples plus an
 `implement(Desc, …)` in the Help examples' fake desktop
 (`js/apps/help/wren-examples.test.ts`). These are **append-only one-liners**:
@@ -252,11 +254,11 @@ library.ts` (`Program` events + `disc`), `js/wren/stdlib/tray.ts` + `tray.host.t
 `make-app-view.ts`, samples (`stickies.wrench` new; `hello`/`address-book`
 unchanged), `help.md`, `docs/wren/desktop/tray.md` + `program.md`.
 
-**Apps:** needs 32 / unlocks 3 (calc, stickies, tips). **Size: M.**
-**Depends on:** M2 merged (it rewrites `prelude.ts`, `form-model.ts`,
-`project-model.ts`, `runtime.ts` — the local `wrench-m2-per-form-names`
-branch). **Parallel with:** C1, C3, C6, C9, C10 (no file overlap). Not
-with C4 or C8 (both extend the manifest and `made-app.ts`).
+**Apps:** needs 32 / unlocks 7 in the § 6 order (amp, atlas, calc, cards, stickies, tasks, tips). **Size: M.**
+**Depends on:** nothing (M2, which rewrote `prelude.ts`, `form-model.ts`,
+`project-model.ts` and `runtime.ts`, merged as #1111). **Parallel with:**
+C1, C3, C6, C9, C10 (no file overlap). Not with C4 or C8 (both extend the
+manifest and `made-app.ts`).
 
 ### C1 — chrome controls
 
@@ -335,7 +337,7 @@ options), `js/wrench-runtime/layout.ts` (edge docking for Toolbar/StatusBar),
 `js/apps/toolbar-rule.test.ts`, samples (`cards.wrench` new;
 `address-book.wrench` rewritten onto SplitView + Toolbar), `help.md`.
 
-**Apps:** needs 22 / unlocks 2 (cards, tasks). **Size: M.** **Depends on:**
+**Apps:** needs 22 / unlocks 0 on its own in the § 6 order (cards and tasks also need C0's verbs and tray; every rail/toolbar app needs it). **Size: M.** **Depends on:**
 nothing (M2 does not touch `controls/`). **Parallel with:** C0, C3, C6, C7,
 C9, C10. Not with C5 (same `registry.ts` region is fine; `types.ts` container
 options overlap).
@@ -461,7 +463,7 @@ becomes the `Draw` value descriptors), `model/draw.ts` (the `Draw` service
 `run-view.ts`, samples (`asteroids.wrench` new; `analog-clock.wrench`
 rewritten), `help.md`, `docs/wren-workers.md` (local methods section).
 
-**Apps:** needs 27 / unlocks 1 (pinball) — the count is small because 19
+**Apps:** needs 27 / unlocks 1 (pinball) — the count is small because 20
 more of the 27 also need C4, which builds on this. **Size: L.** **Depends
 on:** nothing (M2 does not touch these files; `controls/picturebox.ts` and
 `drawing.ts` are 4-line diffs on the M2 branch — trivial to rebase).
@@ -534,9 +536,9 @@ new-project,new-project-view,project-properties-view}.ts` (layer projects:
 no designer, windowed preview, templates), samples (`conway.wrench`,
 `starfield.wrench`, `snake.wrench` new), `help.md`.
 
-**Apps:** needs 20 / unlocks 19 (all 8 wallpapers, 4 savers, 6 games,
-asteroids' wallpaper twin via its scheme — every `game`/`wallpaper`/`saver`
-registration in pc). **Size: M.** **Depends on:** C3 (the accumulator and
+**Apps:** needs 20 / unlocks 20 (all 8 wallpapers, 4 savers, 6 games, plus
+asteroids and tetris, whose wallpaper twins ride their scheme — every
+`game`/`wallpaper`/`saver` registration in pc). **Size: M.** **Depends on:** C3 (the accumulator and
 `Draw`), C0 (the manifest and `registerDynamicApp` fields — same files).
 **Parallel with:** C5, C6, C7, C9, C10.
 
@@ -571,7 +573,7 @@ these controls (the bulk read seam is F16's bindings).
 |---|---|---|
 | `HtmlView` | `HtmlDocument` | `html` (a string the program renders itself — `Markdown.toHtml` from C6 is the usual source), `css`; `Link(e)` (href) — help's article pane, omnia's reader |
 | `WebView` | `WebView` | `url` (yore:// and same-origin only — its Gecko/engine mode is P3), `Navigate(e)`, `Message(e)` (`postMessage` both ways as JSON) — surf's `yore://` pane, spin's preview |
-| `CodeEditor` | `CodeEditor` | `text`, `language`, `lineNumbers`, `readOnly`, `diagnostics` (List of values), `completions` (a scope value), `foldRanges`, `bookmarks`, `selection`; `Change`, `SelectionChange`, `Save` (mod+S). The shared language service (#1107) answers hover/completion when `language == "wren"`. Every code field in a made app is this control — never a `TextBox` (Eric's rule) |
+| `CodeEditor` | `CodeEditor` | `text`, `language`, `lineNumbers`, `readOnly`, `diagnostics` (List of values), `completions` (a scope value), `foldRanges`, `bookmarks`, `selection`; `Change`, `SelectionChange`, `Save` (mod+S). The shared language service (`js/wren/language/`, #1106) answers hover/completion when `language == "wren"`. Every code field in a made app is this control — never a `TextBox` (Eric's rule) |
 | `Console` | `Console` | `append(text, kind)`, `clear()`, `prompt` (bool), `history`; `Submit(e)`, `LinkActivate(e)` |
 | `MediaPlayer` | `MediaPlayer`/`AudioPlayer`/`VideoPlayer` | `path`, `playing`, `position`, `duration`, `volume`, `video` (bool); `Loaded`, `Time`, `Ended` |
 | `CardTable` | `CardTable` | `piles`, `canDrag`/`canDrop` predicates as Wren blocks, `place/moveCards/flip/dealAnimate`, `snapshot`; `Move`, `Tap`, `DoubleTap`, `PileTap` — solitaire/hearts |
@@ -607,13 +609,12 @@ node marshalling, id reconciliation), `js/apps/wrench/props.ts` only if a
 from code), samples (`usage.wrench` new; `help-lite` not a sample),
 `help.md`.
 
-**Apps:** needs 20 / unlocks 2 (hearts, solitaire) — the browsers and
-managers (help, viewer, mail, omnia, archiver, wire, spin, settings-yorenet)
-also need C6/C7. **Size: L** (two PRs). **Depends on:** C1 (container
-options in `controls/types.ts`), #1107 merged (the language service the
-`CodeEditor` control's completions ride), #1109 merged (its
-`toolkit.ts`/rich-text contract churn) for C5b only. **Parallel with:** C0,
-C4, C6, C7, C9, C10.
+**Apps:** needs 20 / unlocks 9 in the § 6 order (archiver, egg, flick,
+hearts, help, omnia, settings-network, solitaire, viewer); mail, wire, spin
+and settings-yorenet also need C7/C8. **Size: L** (two PRs). **Depends on:** C1 (container
+options in `controls/types.ts`); the language service (#1106/#1107) and the
+`Sheet`/`RichTextEditor` contracts (#1109) it builds on are merged.
+**Parallel with:** C0, C4, C6, C7, C9, C10.
 
 ### C6 — services I: identity, fetch, formats, storage, notifications, clipboard
 
@@ -668,8 +669,9 @@ needed), `docs/wren/desktop/{identity,net,markdown,archive,image,storage,
 notify}.md`, `js/apps/help/wren-examples.test.ts` (fake desktop), samples
 (`glyphs.wrench` new), Scribe droplets gain these for free.
 
-**Apps:** needs 22 / unlocks 6 (archiver, atlas, flick, help, omnia,
-viewer). **Size: M.** **Depends on:** nothing. **Parallel with:** every
+**Apps:** needs 22 / unlocks 0 on its own in the § 6 order (its six
+browsers — archiver, atlas, flick, help, omnia, viewer — close with C0 and
+C5). **Size: M.** **Depends on:** nothing. **Parallel with:** every
 control phase (C1, C3, C4, C5) and C0, C9, C10 — the stdlib tree and the
 Wrench tree do not overlap.
 
@@ -719,8 +721,8 @@ samples (`wire.wrench` new — verified on a PR preview deploy, since relays
 do not exist in the sandbox; the samples test covers it with a recording
 host).
 
-**Apps:** needs 10 / unlocks 7 (beacon, buzz, calendar, chirp, mail, spin,
-surf). **Size: L** (the one expensive service on the list). **Depends on:**
+**Apps:** needs 10 / unlocks 9 (beacon, buzz, calendar, chirp, chopper,
+mail, settings-yorenet, spin, surf). **Size: L** (the one expensive service on the list). **Depends on:**
 C6 (`Identity`, `Net.fetch` share `net.ts`), C1/C5 for the reference app's
 UI. **Parallel with:** C0, C3, C4, C8, C9, C10.
 
@@ -800,11 +802,11 @@ share.ts` to `js/yorelink/program-share.ts` if the two can be one, `js/apps/
 wrench/project-properties-view.ts` (Document page), samples (`text.wrench`
 new), `help.md`, `.claude/rules/document-windows.md` (made apps section).
 
-**Apps:** needs 7 / unlocks 6 (brush, burst, page, sheet, slide, wire).
-**Size: L.** **Depends on:** C0 (manifest, `Program.onUrl`, instance
-windows — same files), C5b (`CodeEditor` control), #1106 merged (Text's
-`index.ts`/`view.ts` are the reference for the sample), #1109 merged
-(`Sheet`/`RichTextEditor` contracts). **Parallel with:** C6, C7, C9, C10.
+**Apps:** needs 7 / unlocks 7 (brush, burst, page, sheet, slide, text,
+wire). **Size: L.** **Depends on:** C0 (manifest, `Program.onUrl`, instance
+windows — same files), C5b (`CodeEditor` control). Text's `index.ts`/
+`view.ts` after #1106 are the reference for the sample. **Parallel with:**
+C6, C7, C9, C10.
 Not with C4 (both extend `made-app.ts` and `project-model.ts`).
 
 ### C9 — audio, MIDI and speech
@@ -846,8 +848,8 @@ class Main is Form {
 hook), `docs/wren/desktop/{audio,midi,speech}.md`, `wren-examples.test.ts`,
 samples (`groove.wrench` new), `help.md`.
 
-**Apps:** needs 8 / unlocks 7 (amp, chopper, egg, glider, groove, tetris,
-text). **Size: M.** **Depends on:** nothing (C3 for the reference sample's
+**Apps:** needs 8 / unlocks 2 in the § 6 order (glider, groove; amp, egg,
+chopper, tetris and text close with C0/C5/C7/C4/C8). **Size: M.** **Depends on:** nothing (C3 for the reference sample's
 visualiser only). **Parallel with:** everything except C7 (both add a sweep
 hook in `runtime.ts` — one-line, sequence them).
 
@@ -896,22 +898,221 @@ class Main is Form {
 `services.ts`, `stdlib.ts`, `docs/wren/desktop/system.md`,
 `wren-examples.test.ts`, samples (`settings-screensaver.wrench` new).
 
-**Apps:** needs 8 / unlocks 8 (all eight settings panels). **Size: M.**
+**Apps:** needs 8 / unlocks 6 (display, packages, screensaver, security,
+speech, sync; network needs C5's Table, yorenet needs C7). **Size: M.**
 **Depends on:** C6 (`Identity`). **Parallel with:** every other phase (only
 the stdlib tree and `js/settings/`).
 
 ## 3. F12 / F15 / F16 placement
 
-_(filled in below)_
+The three rewritten F-phases are part of this track's order because each
+one is a prerequisite for a class of app, not IDE polish:
+
+- **F12 — libraries (`import "<path>.wrench" for …`)** — after **C3**, before
+  **F15/F16**. It needs Wren's `loadModuleFn` in `vendor/wren/wren_host.c`
+  (pc source) and a bridge change in `js/wren/`; C3 touches the same C file
+  (`fn_call_local`), so F12 follows it rather than racing it. Any C-API gap
+  goes fork-first to `codebutler/wren`. It unblocks no app by itself but is
+  what makes a rebuilt app *maintainable*: Cards' contact store, Usage's
+  treemap layout and Text's format helpers are libraries, not copies in each
+  form. It also touches `prelude.ts` (module assembly) — sequence after C0.
+- **F15 — UserControls + Make Component from selection** — after **C1** and
+  **F12**. A UserControl is always visual; packs in
+  `/Home/Library/Wrench/Controls/` are libraries discovered automatically.
+  The chrome controls are what a component is made of (a search-and-filter
+  bar, a transport strip); without C1 there is nothing worth componentising.
+  Files: `js/apps/wrench/{view,store,form-model}.ts`, `project-model.ts`,
+  `controls/registry.ts` (packs), `code-model.ts`.
+- **F16 — reactive data binding + Document view** — after **C5a**. The
+  `Table` value (CSV / Sheet document / JSON / net-web kv / a List of Maps)
+  and `bindItems`/`bind("text", table, "selected.email")` are the **P2
+  answer**: a bound control receives pushes, so a 1 000-row grid is one
+  push, not 1 000 getters. Its consumers are C5a's `Table`/`ListView`/`Tree`
+  and the C1 chrome (`Sidebar.items`), so it cannot land before them. The
+  Document view control (any VFS document through the Quick Look
+  renderers, `path` property, double-click opens the app) lands here too.
+  Files: `model/table.ts` + `model/binding.ts` (new), `prelude.ts`,
+  `control-host.ts` (push path), `controls/documentview.ts`, samples
+  (`address-book.wrench` rewritten onto bindings).
+
+Order relative to the C-phases: C1 → C3 → F12 → (C0, C5a) → F15 and F16 in
+parallel → C4/C8 unaffected. F12/F15/F16 keep their existing design text in
+the Wrench plan; this section only places them.
 
 ## 4. Acceptance strategy
 
-_(filled in below)_
+### 4.1 Reference apps — one per phase, eight in all
+
+Each is a committed sample under `js/apps/wrench/samples/`, listed in
+`sample-catalog.ts`, run by `samples.test.ts` and driven in a real browser by
+`scripts/e2e/wrench-samples-smoke.mjs`. "Proves" names the behaviours the
+sample must reproduce from the real app (the acceptance list the phase PR
+checks off with screenshots against the real app running beside it).
+
+| Phase | Reference app | Proves |
+|---|---|---|
+| C0 | **Stickies** | one window per note file (`Note.instance(path)`), `stickies:new` scheme, `opens: ["note"]` + a "New ▸ Sticky Note" entry, close-to-tray with a tray menu, `newNote` verb reachable from Scribe (`Stickies.newNote(...)`), re-make in place |
+| C1 | **Cards** | Toolbar (New/Delete/search) + StatusBar + SplitView master/detail (persisted position) + Tabs (Details/Notes) + `addContact` verb; toolbar-rule test passes on the sample |
+| C3 | **Asteroids** (windowed) | 60 fps at the measured budget (frame-clock watch shows no stall; `yore.wrench.frameDebug` reports skipped frames = 0 at rest), paths + text + groups, keyboard through `KeyDown`, `Draw.pixels` exercised by a second, tiny `mandelbrot` snippet in help |
+| C4 | **Conway** (wallpaper) + **Starfield** (saver) | obstacles from window rects, Escape/any-input stop, appears in the wallpaper picker and the saver pool + Settings preview + Lock; **Snake** as the game kind (Start ▸ Games, keys) — three registrations, one runtime |
+| C5 | **Usage** | VFS scan in Wren, `Table` with sort/persisted columns/row activate, treemap on `Canvas`, SplitView, status bar; `CodeEditor` control proven by Text (C8) |
+| C6 | **Glyphs** | `Net.fetch` of the icon manifest, `IconGrid` with 1 000+ tiles (virtualised — scroll stays smooth), `SearchField`, `Sidebar`, `Storage` recents, `Clipboard`/`Notify` |
+| C7 | **Wire** | `Net.online`, a `Room` with offers/chunks (`sendBytes`), `Presence` roster, tray; verified on a PR preview deploy with two browsers |
+| C8 | **Text** | document window: drafts, recents, titlebar menu (Undo/Redo/History/Revert/Print), rename-follow, close prompt; `CodeEditor` body; `Speech.say` (C9); Share… with a second browser as peer |
+
+C9 and C10 share a sample each with a smaller app: **Groove** (C9: step
+sequencer over `Audio` + a `Frame` visualiser) and **Settings ▸ Screensaver**
+(C10: the pool, preview, lock). They are listed as secondary so the count
+stays at eight primaries.
+
+### 4.2 Per-phase tests
+
+Every phase ships all four, in the phase PR:
+
+1. **Round trip** — `controls/descriptors.test.ts` (controls) /
+   `js/wren/bindings/roundtrip.test.ts` (services) iterate every registered
+   descriptor: each prop set/get through the real VM against a recording
+   impl, each method called with a sample of each param type, each event
+   fired from the host and seen by a Wren handler. New descriptors are
+   covered by registering them; a phase adds fixtures only for value types
+   the generator cannot sample (`t.bytes` scenes, `TreeNode` trees).
+2. **Samples** — `samples.test.ts` boots the phase's sample on
+   `startTestRun` (the in-memory host) and asserts the sample's promise
+   (rows sorted, a scene of N primitives flushed, the tray icon added,
+   `Program.onUrl` routed). Pure, under `bun test`.
+3. **Browser smoke** — `scripts/e2e/wrench-samples-smoke.mjs` gains one
+   scenario per sample: open in the IDE, F5, drive with real input, assert
+   the visible result; then Make App and launch from Start. Screenshots of
+   the sample beside the real app go in the PR (R2 links).
+4. **Gates** — the four CI gates plus the bindings gates: SIGNATURES.md
+   check, descriptor lint, the compile-budget test (100 ms worker boot /
+   6 000 bootstrap lines — C1+C5 add ~20 classes; re-measure and raise
+   deliberately if hit), `wren-ref.test.ts` (every member documented with an
+   executed example).
+
+Frame-paced phases (C3, C4, C9's visualiser) additionally record a
+`yoreFrameClock.dump()` from the smoke run: zero stalls with
+`longestTask ≈ gap` (our code) is the acceptance line; a browser-throttle
+stall (`longestTask = 0`) is noted, not blamed.
+
+### 4.3 The coverage report — the gap analysis, re-run automatically
+
+`scripts/report-wren-binding-coverage.mjs` already answers "which widgets
+and services can Wren reach" (17/116 today). This track extends it into
+**`scripts/report-wrench-app-coverage.mjs`** (bun, informational, printed by
+the rebuild-catalogs job and on demand):
+
+- **A checked-in ledger**, `docs/wrench/app-coverage.json`: the gap
+  analysis's per-app table as data — `{ app, kind, bucket: "in-scope" |
+  "impossible" | "out-of-scope", gaps: ["L2", "C1", …] }` — plus a `gaps`
+  table: `{ id, phase, detector }`. The ledger is reviewed like SIGNATURES.md
+  (a PR that closes a gap edits the `phase`/status line; the closure test
+  fails if a detector passes for a gap still marked open, or fails for one
+  marked closed).
+- **One detector per gap**, all mechanical: a control binds widget X (the
+  existing checker-backed widget scan); `STDLIB_SERVICES` contains Y (or a
+  member with a given name); `registerDynamicApp`'s manifest type has field
+  Z (the TS 6 checker reads the parameter type); a sample under
+  `samples/` exercises kind K; the `Draw` descriptor exists. P3 has no
+  detector (never closes).
+- **Output**: per phase — apps that need it, apps it unlocks now, closed/
+  open gaps; overall — "N of 65 in-scope apps covered (M %)", the eight
+  reference apps' sample status, and the widget/service totals from the
+  existing report. The Markdown lands in the PR description of each phase
+  and replaces the hand-kept table in the gap analysis.
+- The closure rule is the one used for § 6: an app is covered when every
+  gap on its row is closed.
 
 ## 5. Risks and open questions for Eric
 
-_(filled in below)_
+1. **Drawing v2 needs a C-shim change (worker-local synchronous host
+   methods).** The PoC proves the Wren-side encoding cannot carry a scene;
+   the accumulator design depends on `fn_call_local` over the existing
+   `host_call_sync`, which nobody has measured. Proposed: C3's first task is
+   that measurement (a second PoC in the same file); the budget in C3 is
+   revised from the number, and the phase reports it. Alternative if the
+   local call is slow too: retained scene handles with batched transform
+   updates. **Decide:** accept the C-shim route?
+2. **Layer projects have no designer.** A wallpaper/saver/game is code plus
+   a windowed preview. That is the honest shape (nothing to place), but it
+   is the first Wrench project kind without a Design tab. **Decide:** fine,
+   or should a layer project still show a form-shaped preview surface with
+   size/grid properties in the Properties window?
+3. **Verbs dispatch to the startup form's instance.** Simple and mirrors the
+   dictionary's `jsMethod` rule, but a verb then needs the main form
+   running (the registry launches the app first, so it is). Alternative: a
+   separate `Verbs` class in a module. **Decide:** startup-form methods
+   (recommended) or a dedicated class?
+4. **`Net.fetch` beyond same-origin + the package host.** C6 stops there.
+   A per-app origin grant with a one-time prompt (recorded on the made
+   app's record, shown in Add/Remove) is the natural next step; no
+   in-scope app needs it today (surf's foreign browsing is the Gecko
+   engine, P3). **Decide:** design it in C6 anyway, or wait for a sample?
+5. **Start now?** Every branch this plan waited on has merged (#1106,
+   #1108, #1109, #1111), so wave 1 (C1, C3, C6, C9) and C0 have no external
+   dependency left. **Decide:** launch wave 1 plus C0 as five agents at
+   once, or hold C0 until C1/C3 have proved the descriptor recipe at scale?
+6. **Widget list decisions (C1/C5)** — the "not controls" list is a
+   judgement call. The two most arguable: `DocumentTabs` (excluded; N
+   instance windows instead) and `Link` (excluded; a Label with a `Click`).
+   **Decide:** any to pull back in?
+7. **Coverage report gating.** Informational (recommended, matching the
+   bindings plan's answer to the same question) or a ceiling ("a toolkit
+   widget PR must add a descriptor or a `wren: false` mark")?
+
+Risks not needing a decision: the compile-budget gate will be hit by C5
+(~20 classes) and needs a deliberate raise; `Refs_` sweeping per run must
+cover rooms, sounds and tray icons (C7/C9/C0 each add one hook next to the
+timer sweep — same file, sequence them); the layer kind's Escape handling
+must run before the program's `KeyDown` or a game can swallow the exit key.
 
 ## 6. Schedule
 
-_(filled in below)_
+Leverage-ordered: apps unlocked per unit of work, with the parallel groups
+an orchestrator can run in separate worktrees at once. "Unlocks" is the
+number of apps whose **last** gap closes with that phase *in this order*
+(computed by the closure script over the gap analysis table; the
+cumulative column is the coverage count the report will print). "Needs" is
+the number of in-scope apps with a gap in the phase.
+
+| Wave | Phase | Parallel group | Depends on | Size | Needs | Unlocks | Cumulative (of 65) |
+|---|---|---|---|---|---|---|---|
+| 1 | **C1** chrome controls | A | — | M | 22 | 0 | 2 |
+| 1 | **C3** drawing v2 + Frame | A | — (C-shim PoC first) | L | 27 | 1 (pinball) | 3 |
+| 1 | **C6** services I | A | — | M | 22 | 0 | 3 |
+| 1 | **C9** audio/MIDI/speech | A | — | M | 8 | 2 (glider, groove) | 5 |
+| 2 | **C0** made-app contract | B | — (M2 merged) | M | 32 | 7 (amp, atlas, calc, cards, stickies, tasks, tips) | 12 |
+| 2 | **C10** system prefs | B | C6 | M | 8 | 6 (six settings panels) | 18 |
+| 2 | **F12** libraries | B | C3 (C shim), C0 (prelude) | M | — | 0 | 18 |
+| 2 | **C5** data + content controls | B | C1 | L | 20 | 9 (archiver, egg, flick, hearts, help, omnia, settings-network, solitaire, viewer) | 27 |
+| 3 | **C7** YoreNet | C | C6 (+C1/C5 for the sample) | L | 10 | 9 (beacon, buzz, calendar, chirp, chopper, mail, settings-yorenet, spin, surf) | 36 |
+| 3 | **C4** visual kinds | C | C3, C0 | M | 20 | 20 (every wallpaper, saver and game) | 56 |
+| 3 | **F15** UserControls | C | C1, F12 | M | — | 0 | 56 |
+| 3 | **F16** bindings + Document view | C | C5a | M | 2 | 2 (glyphs, usage) | 58 |
+| 4 | **C8** documents + domain editors | D | C0, C5b | L | 7 | 7 (brush, burst, page, sheet, slide, text, wire) | 65 |
+
+C0 has no dependency left either and may join group A (see § 5 #5). Group
+A runs four agents at once (no file overlap: `controls/` new files
+vs. `scene-builder`/`canvas` vs. the stdlib tree vs. the stdlib tree —
+C6 and C9 add different service files; both append to `services.ts`).
+Group B: C0 and C5 overlap only in `registry.ts` one-liners; C10 and F12
+touch neither. Group C: C7 (stdlib), C4 (`layer-run`, made-app), F15
+(designer), F16 (model/bindings) are disjoint except `prelude.ts`, which
+F12, F16 and C0 all edit — F16 waits for F12 to merge. Group D is C8 alone.
+
+Total: 13 phases, roughly 30 PRs, each shipped with its sample and the
+four tests in § 4.2. After wave 2 the count is 27 of 65 and every chrome
+and data control exists; after wave 3, 58 of 65 with all 18 visual apps;
+wave 4 closes the document editors. The 23 apps in the other two buckets
+stay where they are, by design.
+
+### Where this is recorded
+
+- The gap analysis's status block points here; its per-app table becomes
+  `docs/wrench/app-coverage.json` in C1's PR (the first phase to close a
+  gap), and the report replaces the hand table from then on.
+- The roadmap's § Modernization order gains a "Coverage track" entry with
+  one row per C-phase in its files-touched table (done in this PR).
+- Each phase, when launched, gets its executable plan under
+  `docs/superpowers/plans/` and a decisions entry in the Wrench plan's log,
+  as every F-phase has.

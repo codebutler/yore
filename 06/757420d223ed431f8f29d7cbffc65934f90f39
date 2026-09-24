@@ -1,0 +1,25 @@
+docs/superpowers/plans/2026-09-23-wrench-coverage-track.md
+  s_15ee6627288ac9::t_22ab1fab4a653e 5-8,34-36,47,51,53,99,128,257-261,340,466,539-541,576,612-617,672-674,724-725,805-809,851-852,901-902,908-940,944-1024,1028-1067,1071-1118
+blog/2026-09-24-the-scene-that-could-not-be-serialised.md
+  s_15ee6627288ac9::t_e6cff868174f94 1-112
+docs/superpowers/plans/2026-09-19-wrench-roadmap.md
+  s_15ee6627288ac9::t_22ab1fab4a653e 137-145,157-166
+docs/superpowers/plans/2026-09-23-wrench-app-coverage-gaps.md
+  s_15ee6627288ac9::t_22ab1fab4a653e 6-16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "06757420d223ed431f8f29d7cbffc65934f90f39",
+  "prompts": {},
+  "sessions": {
+    "s_15ee6627288ac9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e6fb80e5-9aa4-4589-9e06-b605db87480f",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

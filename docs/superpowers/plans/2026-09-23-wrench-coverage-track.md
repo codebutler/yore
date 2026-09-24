@@ -340,6 +340,281 @@ nothing (M2 does not touch `controls/`). **Parallel with:** C0, C3, C6, C7,
 C9, C10. Not with C5 (same `registry.ts` region is fine; `types.ts` container
 options overlap).
 
+### C3 — drawing v2 and frame pacing
+
+**Gaps:** C6/P1 drawing surface + throughput.
+
+**The measured constraint (PoC, this branch).**
+`scripts/poc/wrench-scene-bench.poc.mjs` sends one scene of N line
+primitives per frame from a worker VM, in three encodings, and times the
+frame (VM build + serialise + host call + host parse), median of 30:
+
+| Encoding | N=500 | N=2000 | Per primitive |
+|---|---|---|---|
+| List of Maps via `Host.callJSON` (what `t.list(t.value)` emits) | 122 ms | 841 ms | ~240–420 µs |
+| flat List of numbers/strings via `Host.callJSON` | 165 ms | 1 947 ms | ~330–970 µs |
+| Wren string builder via `Host.call` (no JSON) | 17 ms | 115 ms | ~33–57 µs |
+| host-side parse of any of the above | 0.2–1.0 ms | | |
+
+And `scripts/bench-wren.mjs`: one worker host call ≈ **0.09 ms** round trip
+(postMessage + asyncify), so "one call per primitive" is 180 ms for 2 000.
+
+The conclusion is not a budget number but a design rule: **a per-frame scene
+cannot be built as Wren values and serialised by Wren.** Pure-Wren
+`JSON.stringify` is the whole cost; the host parse is noise. Even the best
+Wren-side encoding (a string builder) caps a frame at ~300 primitives with
+the VM doing nothing else. That rules out the gap analysis's sketch
+("`defineClass("Canvas")` whose batched scene is one `t.list(t.record)`
+method").
+
+**Design.** The scene is accumulated **host-side, inside the VM's worker**,
+by synchronous worker-local host methods, and flushed to the page once per
+frame as one transferable buffer:
+
+- `js/wren/` gains **worker-local methods**: a `createVM({ localMethods })`
+  table that the VM worker itself answers, synchronously, without the
+  asyncify suspend or a message to the page. The C shim already has the
+  non-suspending twin (`host_call_sync` in `vendor/wren/wren_host.c`, used
+  while a debugger stop is nested); a `Host.callLocal(name, arg)` foreign
+  routes to it. Pure, DOM-free, no page state — exactly the kind of method
+  the worker may own (`docs/wren-workers.md`: the worker never imports the
+  DOM/VFS/registry graph).
+- `js/wrench-runtime/scene-builder.ts` (pure, bun-tested, runs in the VM
+  worker): `Draw.*` calls append packed primitives to a growable
+  `Float32Array` + a string table; `flush()` returns `{ buffer, strings }`
+  (transferred) and the page's `scene-decoder.ts` turns it into
+  `CanvasPrimitive[]` for `canvas.scene(...)`. One decoder, one encoder, one
+  round-trip test over every primitive kind.
+- The **whole `CanvasPrimitive` vocabulary** is exposed, nothing more:
+  line, rectangle, circle, ellipse, sector, text (family/weight/align/
+  baseline), path (move/line/quadratic/cubic/arc/close), image, pixels,
+  group (transform/clip/opacity), fills (colour, linear/radial/conic
+  gradient), shadow, dither. A colour is a `Color` value or a theme token
+  (`Color.theme("fg", 0.5)`), so a made app flips with the theme.
+- **`Canvas` control** (new) replaces PictureBox's drawing. `PictureBox`
+  keeps its picture and container roles; `cls/line/box/circle/pset/print/
+  refresh`, `currentX/Y`, `autoRedraw` and `Paint` are **deleted** (no
+  compatibility; the analog-clock sample is rewritten). `Canvas` props:
+  `pixelated`, `background`, `animate` (bool: Frame events on), `captured`
+  (pointer capture, read-only), `locked` (pointer lock request). Methods:
+  `draw { |d| … }` (runs the block with a `Draw` accumulator and commits the
+  scene once), `pixels(bytes, x, y, w, h)` (a `t.bytes` member over
+  `callBin` for per-pixel effects — mandelbrot), `capture()`/`release()`,
+  `image(path)` (an image handle cached host-side by VFS path). Events:
+  `Frame(e)` (`e.dt`, `e.now`, `e.width`, `e.height`), the shared
+  `MouseMove/Down/Up/Wheel` with `x/y`, `KeyDown/Up`.
+- **Frame pacing.** `animate = true` subscribes the control host to the
+  page's frame clock (`requestAnimationFrame` on the main thread; the toolkit
+  `Canvas.onWorkerFrameDue` is the same signal when the surface is
+  display-paced). Each tick, the host **draws the last scene it has** and
+  cues the VM with one `Frame` event; the VM's handler ends with `draw`,
+  whose flush arrives before the next tick. So a frame is: one event
+  message page→worker, N local calls inside the worker, one transferable
+  worker→page. **One frame of latency by construction**; the main thread
+  never waits on the worker (a `Frame` is skipped, not queued, while the
+  previous one is still being handled — the event loop's coalescing rule,
+  logged under `yore.wrench.frameDebug`). Under the compositor the scene
+  commit is the toolkit's retained `canvas.scene()`, so the renderer's own
+  dirty tracking applies; there is no polling repaint.
+- **Budget** (a hypothesis until the phase's first task measures it, since
+  the local-method foreign does not exist yet): `Draw.*` ≤ 5 µs per call in
+  the worker (a plain EM_JS call; no asyncify) → 2 000 primitives ≈ 10 ms of
+  VM time per frame, 60 fps with headroom; page side ≤ 2 ms per frame for
+  decode + `scene()` at 2 000 primitives (the PoC measured 1 ms for parse
+  alone). If the local call measures above 20 µs, the budget drops to ~500
+  primitives per frame and `Draw.pixels` is the documented route for
+  per-pixel effects — reported in the phase PR, not hidden.
+- **Not in this phase:** rasterising in a worker. `renderCanvasScene` lives
+  only in `sdk/platform/renderer/dom-renderer.ts`; there is no worker
+  rasteriser for scene values, and building one is a renderer change that
+  no measurement yet calls for. The VM (the simulation) already runs off
+  the main thread, which is what `workers.md` asks. Recorded as an open
+  question (§ 5).
+
+**What the author writes** — Asteroids (windowed, § 4.1):
+
+```wren
+class Main is Form {
+  Form_Load(e) { canvas.animate = true }
+  canvas_Frame(e) {
+    _world.step(e.dt)
+    canvas.draw { |d|
+      d.rect(0, 0, e.width, e.height, Color.black)
+      for (a in _world.asteroids) d.path(a.outline, null, Color.white, 1)
+      d.group(Draw.transform(_ship.x, _ship.y, _ship.angle)) { |g|
+        g.path([[10, 0], [-6, 6], [-6, -6]], Color.white, null, 0)
+      }
+      d.text(8, 8, "Score %(_score)", Color.theme("fg"), 14, "mono")
+    }
+  }
+  canvas_KeyDown(e) { if (e.key == Keys.left) _ship.turn(-1) }
+}
+```
+
+**Files.** `vendor/wren/wren_host.c` (`fn_call_local` over `host_call_sync`;
+pc source, rebuilt with `vendor/wren/build.sh`), `js/wren/{index,types,
+vm-worker,worker-backend}.ts` (`localMethods`), `js/wrench-runtime/
+scene-builder.ts` + `scene-decoder.ts` (+ tests), `controls/canvas.ts` (new),
+`controls/picturebox.ts` + `drawing.ts` (drawing deleted; `drawing.ts`
+becomes the `Draw` value descriptors), `model/draw.ts` (the `Draw` service
++ primitive values), `control-host.ts` (frame clock + coalescing),
+`run-view.ts`, samples (`asteroids.wrench` new; `analog-clock.wrench`
+rewritten), `help.md`, `docs/wren-workers.md` (local methods section).
+
+**Apps:** needs 27 / unlocks 1 (pinball) — the count is small because 19
+more of the 27 also need C4, which builds on this. **Size: L.** **Depends
+on:** nothing (M2 does not touch these files; `controls/picturebox.ts` and
+`drawing.ts` are 4-line diffs on the M2 branch — trivial to rebase).
+**Parallel with:** C0, C1, C6, C7, C9, C10. Not with C4 (C4 consumes the
+scene builder and the `Draw` descriptors) or C5 (shared `control-host.ts`).
+
+### C4 — visual kinds: wallpaper, screensaver, game
+
+**Gaps:** L6.
+
+**Design.** A project has a **kind**: `app` (forms) or `layer`. A layer
+project has no form; its startup object is `class Main is Layer`, one class
+per project, and Project Properties ▸ App picks which layer it is —
+`wallpaper`, `saver` or `game` — which becomes the registry `kind` on Make
+App. The three kinds are one runtime shape with three registrations, exactly
+as `js/lib/toy-shell.ts` already treats them:
+
+| Kind | Registered as | Input | Stops when |
+|---|---|---|---|
+| wallpaper | `kind: "wallpaper"` → the wallpaper picker | none (pointer optional: `Main.pointer = true` opts in) | another wallpaper is picked |
+| saver | `kind: "saver"` → the saver pool + Settings preview + Lock | none; any input ends it (the orchestrator's rule) | the orchestrator says so |
+| game | `kind: "game"` (category `wallpaper`) → Start ▸ Games | keys through `keyboard.ts` `pushHandler`, pointer through the grid canvas | Escape, or `Program.end()` |
+
+`Layer` is a descriptor (`model/layer.ts`, `listeners: "vm"`) whose one
+surface is the desktop grid canvas: the run registers a `registerLayer(fn)`
+draw callback that **paints the last flushed scene** through
+`GridDrawState.add(...primitives)` (the same `CanvasPrimitive`s — the grid
+already takes them) and raises `Frame(e)` per tick with `e.dt`, `e.now`,
+`e.width`, `e.height`, `e.cell` (the 10px grid), `e.obstacles` (window
+rects from `desktop-obstacles.ts`, so a layer respects windows like Snow
+and Conway do). Drawing is C3's `Draw` accumulator; `Layer.draw { |d| … }`.
+Keys: `KeyDown/KeyUp` (game only; `Escape` ends the run before the handler
+sees it). Pointer: `MouseMove/Down/Up` in desktop coordinates when
+`pointer = true`. `Layer.theme` exposes the grid theme colours. Saver mode
+(`enterSaverMode`) is the orchestrator's; a layer does not know which
+registration it is running under except through `Program.kind`.
+
+The IDE: a layer project has no designer tab — the Design tab shows a
+`Canvas`-sized preview of the layer running windowed (the toy shell's
+`makeWindowedHost` is the model: same code, a window instead of the
+desktop), so Run in the IDE never takes over the desktop; Make App is where
+it becomes the real thing. Made layers use `registerDynamicApp` with the
+kind and a `start/stop/isActive` module (`layer-run.ts`) — the second module
+shape `registerDynamicApp` accepts, mirrored from static visual apps.
+
+**What the author writes** — Conway (wallpaper) and Starfield (saver), § 4.1:
+
+```wren
+class Main is Layer {
+  construct new() { _cells = null }
+  Frame(e) {
+    if (_cells == null || _cells.cols != e.cols) _cells = Life.new(e.cols, e.rows)
+    _cells.mark(e.obstacles, e.cell)          // windows are permanently alive
+    if (e.now - _last > 110) { _cells.step(); _last = e.now }
+    this.draw { |d|
+      for (c in _cells.alive) d.rect(c.x * e.cell, c.y * e.cell, e.cell, e.cell, Color.theme("accent", 0.5))
+    }
+  }
+  KeyDown(e) { if (e.key == Keys.space) _paused = !_paused }   // game/wallpaper only
+}
+```
+
+**Files.** `js/wrench-runtime/layer-run.ts` (new: registerLayer + frame
+loop + obstacles + keys + the three registrations), `model/layer.ts` (new),
+`model/index.ts`, `project-model.ts` (`kind`, layer startup object),
+`made-app.ts` (a `start/stop/isActive` module for layers), `js/scripting/
+droplets.ts` (`kind` from the stamp), `js/app-registry.ts`
+(`registerDynamicApp` visual-module shape), `js/apps/wrench/{view,index,
+new-project,new-project-view,project-properties-view}.ts` (layer projects:
+no designer, windowed preview, templates), samples (`conway.wrench`,
+`starfield.wrench`, `snake.wrench` new), `help.md`.
+
+**Apps:** needs 20 / unlocks 19 (all 8 wallpapers, 4 savers, 6 games,
+asteroids' wallpaper twin via its scheme — every `game`/`wallpaper`/`saver`
+registration in pc). **Size: M.** **Depends on:** C3 (the accumulator and
+`Draw`), C0 (the manifest and `registerDynamicApp` fields — same files).
+**Parallel with:** C5, C6, C7, C9, C10.
+
+### C5 — data and content controls
+
+**Gaps:** C4 Tree · C5 DataTable · C7 virtual lists/IconGrid · C8 HtmlView/
+WebView · C9 CodeEditor · C11 media players · C12 CardTable · C13 Console ·
+C14 LcdDevice/AssistantCharacter.
+
+Two PRs by shape (C5a rows-and-trees, C5b content surfaces); one phase
+because they share `control-host.ts`'s value-marshalling additions (row
+records, node trees) and the same reference app.
+
+**Design — C5a.**
+
+| Control | Widget | Values in / events out |
+|---|---|---|
+| `Tree` | `Tree` | `nodes` (a List of `TreeNode` values: `id`, `text`, `icon`, `children`, `toggles`, `muted`, `renamable`), `value`/`values` (multi-select opt-in), `expanded`; `Select`, `Activate` (double-click/Enter), `Rename` (a request), `Toggle`, `Move` (dnd), `Reorder` (sortable), `Context` (right-click → the app opens a `Menu.popup`) |
+| `Table` | `DataTable` | `columns` (List of `Column` values: `id`, `text`, `width`, `align`, `sortable`), `rows` (List of Maps keyed by column id), `sort`, `value` (selected row id), persisted column state under form+name; `RowClick`, `RowActivate`, `RowContext`, `SortChange` |
+| `ListView` | `VirtualList` + `ListRow` | a virtualised list of `items` (text, detail, icon, badge) with `value`; `Change`, `Activate`, `Context` — the mail-list / omnia-results shape ListBox is not (ListBox stays the small `SelectList`) |
+| `IconGrid` | `IconGrid` + `IconGridLabel` | `items` (icon or image path + label), `value`/`values`, marquee, `Change`, `Activate`, `Context` |
+
+Rows and nodes are **values, pushed whole**: `table.rows = …` replaces the
+list; the host reconciles by id (the toolkit's `each()` identity rule) so a
+re-push of unchanged rows keeps their DOM. Reads are by id
+(`table.row(id)`), never a per-cell getter — this is what keeps P2 out of
+these controls (the bulk read seam is F16's bindings).
+
+**Design — C5b.**
+
+| Control | Widget | Notes |
+|---|---|---|
+| `HtmlView` | `HtmlDocument` | `html` (a string the program renders itself — `Markdown.toHtml` from C6 is the usual source), `css`; `Link(e)` (href) — help's article pane, omnia's reader |
+| `WebView` | `WebView` | `url` (yore:// and same-origin only — its Gecko/engine mode is P3), `Navigate(e)`, `Message(e)` (`postMessage` both ways as JSON) — surf's `yore://` pane, spin's preview |
+| `CodeEditor` | `CodeEditor` | `text`, `language`, `lineNumbers`, `readOnly`, `diagnostics` (List of values), `completions` (a scope value), `foldRanges`, `bookmarks`, `selection`; `Change`, `SelectionChange`, `Save` (mod+S). The shared language service (#1107) answers hover/completion when `language == "wren"`. Every code field in a made app is this control — never a `TextBox` (Eric's rule) |
+| `Console` | `Console` | `append(text, kind)`, `clear()`, `prompt` (bool), `history`; `Submit(e)`, `LinkActivate(e)` |
+| `MediaPlayer` | `MediaPlayer`/`AudioPlayer`/`VideoPlayer` | `path`, `playing`, `position`, `duration`, `volume`, `video` (bool); `Loaded`, `Time`, `Ended` |
+| `CardTable` | `CardTable` | `piles`, `canDrag`/`canDrop` predicates as Wren blocks, `place/moveCards/flip/dealAnimate`, `snapshot`; `Move`, `Tap`, `DoubleTap`, `PileTap` — solitaire/hearts |
+| `Lcd` | `LcdDevice` | `scene` (C3's `Draw`), buttons `A/B/C` → `Action(e)` — egg |
+| `Character` | `AssistantCharacter` | `gesture`, `sleeping`, `speaking`, `say(text)` — cheap; butler itself stays P3 |
+
+**What the author writes** — Usage (§ 4.1: VFS scan + treemap + table):
+
+```wren
+class Main is Form {
+  Form_Load(e) {
+    table.columns = [Column.new("name", "Name", 240), Column.new("size", "Size", 90).align("right").sortable()]
+    scan("/Home")
+    table.onRowActivate { |e| scan(e.row["path"]) }
+    table.onSortChange { |e| table.rows = _sorted(e.column, e.direction) }
+    canvas.animate = false
+  }
+  scan(path) {
+    _tree = Usage.scan(path)                              // pure Wren over VFS.list
+    table.rows = _tree.children.map { |n| {"id": n.path, "name": n.name, "size": n.bytes, "path": n.path} }.toList
+    canvas.draw { |d| for (r in Treemap.layout(_tree, canvas.width, canvas.height)) d.rect(r.x, r.y, r.w, r.h, r.color, Color.theme("fg", 0.3), 1) }
+    status.text = "%(Bytes.format(_tree.bytes)) in %(path)"
+  }
+}
+```
+
+**Files.** `js/wrench-runtime/controls/{tree,table,listview,icongrid}.ts`
+(C5a) and `{htmlview,webview,codeeditor,console,mediaplayer,cardtable,lcd,
+character}.ts` (C5b), `model/values.ts` (TreeNode, Column, Row, Diagnostic,
+CompletionScope values), `controls/registry.ts`, `control-host.ts` (record/
+node marshalling, id reconciliation), `js/apps/wrench/props.ts` only if a
+`nodes`/`rows` design-time editor is wanted (recommended: none — data comes
+from code), samples (`usage.wrench` new; `help-lite` not a sample),
+`help.md`.
+
+**Apps:** needs 20 / unlocks 2 (hearts, solitaire) — the browsers and
+managers (help, viewer, mail, omnia, archiver, wire, spin, settings-yorenet)
+also need C6/C7. **Size: L** (two PRs). **Depends on:** C1 (container
+options in `controls/types.ts`), #1107 merged (the language service the
+`CodeEditor` control's completions ride), #1109 merged (its
+`toolkit.ts`/rich-text contract churn) for C5b only. **Parallel with:** C0,
+C4, C6, C7, C9, C10.
+
 ## 3. F12 / F15 / F16 placement
 
 _(filled in below)_

@@ -1,0 +1,21 @@
+docs/superpowers/plans/2026-09-23-wren-bindings-generation.md
+  s_b3d6aa549441a7::t_4aae6e696e2312 293-314,316-317,829-832
+docs/superpowers/plans/2026-09-23-wrench-coverage-track.md
+  s_b3d6aa549441a7::t_4aae6e696e2312 159-162,192,291-292,343-347,364,383-385,458-459,509-510,560-564,739,741-761,767-768
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "260dcef64de4195803181bd73565019170733617",
+  "prompts": {},
+  "sessions": {
+    "s_b3d6aa549441a7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3afba2ff-1477-4df9-9a7d-64e389d6588f",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

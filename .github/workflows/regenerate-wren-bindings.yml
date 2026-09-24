@@ -80,10 +80,9 @@ jobs:
 
             bun run build:wren-bindings
 
-            # -A limited to the generated tree: it adds new classes and
-            # removes ones whose TypeScript went away.
-            git add -A js/wren/generated
-            git add docs/wren/SIGNATURES.md
+            # A path add stages new classes and the removal of ones whose
+            # TypeScript went away.
+            git add js/wren/generated docs/wren/SIGNATURES.md
             if git diff --cached --quiet; then
               echo "Wren bindings already up to date."
               exit 0

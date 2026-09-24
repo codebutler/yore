@@ -1,0 +1,21 @@
+js/wren/gen/tags.ts
+  s_f2bb3afe5dbd8f::t_f1792ef45e391f 233
+.claude/rules/wren.md
+  s_f2bb3afe5dbd8f::t_78bd68b7925f5b 471-503,554
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "9f389dc376b6a97203684e7f8d703b8acc055a27",
+  "prompts": {},
+  "sessions": {
+    "s_f2bb3afe5dbd8f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "47ef9a7f-e00c-4a16-9f5d-efdb63e2b4a3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

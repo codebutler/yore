@@ -1,0 +1,19 @@
+blog/2026-09-24-signature-help-and-the-list-that-knew-its-element.md
+  s_6c854f44593331::t_9e8fcc6fe25e85 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "7de18f9b9a9ce4262e8783ec68069019efc76df5",
+  "prompts": {},
+  "sessions": {
+    "s_6c854f44593331": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1e2b0fad-6806-4371-a28b-f98467e369e7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

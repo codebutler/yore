@@ -669,38 +669,24 @@ new gates.
   using `--new-files`; the freeze day is announced on the Wrench
   orchestration table.
 
-## 5. Open questions for Eric
+## 5. Decisions (Eric, 2026-09-24)
 
-1. **Root rename.** Areas 6–7 rename `js/` to `shell/` + `apps/`. It is the
-   cleanest end state (`js/` would hold only the shell and the apps, and
-   nothing in it is JavaScript) and is fully mechanical, but it is also the
-   churn that touches every e2e script, workflow and doc. Alternative: stop
-   after area 5 and keep `js/{apps,…}` as the programs root. My
-   recommendation: do it; the Wren mirror does not depend on it, so it can
-   be the last PR and dropped without unwinding anything.
-2. **Where `Signal` lives.** The brief puts it in the pure library
-   (`std/signal`); today it is `sdk/gui/reactive.ts`. Moving it makes
-   `sdk/gui` import `sdk/std` (harmless; std imports nothing). Keeping it
-   under `gui/` reads as "Signal is a UI thing", which F16's data binding
-   contradicts. Recommendation: `std/signal`.
-3. **Retire `@wren-service`.** § 9 of the bindings plan decided on one
-   opt-in tag. With the path rule, the opt-in is the location and the
-   opt-out is file-level `@wren-hidden`; the tag would only duplicate the
-   filename. The same rule names the classes by basename, which renames
-   G0's `VFS`/`App`/`Win`/`Timer` to `Files`/`Apps`/`Windows`/`Timers`.
-   Recommendation: retire the tag, name by basename, and add `@wren-hidden`
-   on a module to § 5.4.
-4. **`wrench-runtime` → `sdk/wren/runtime/`.** It is the run-time host for
-   any Wren program (made apps included), so it is neither Wrench's nor
-   public. Alternative: `apps/wrench/runtime/` with made apps importing an
-   app (banned) or `sdk/lib/forms/` as a public library. G1 shrinks it to
-   Form/Program/made-app. Recommendation: `sdk/wren/runtime/`.
-5. **Reorg before G0's generator, with a freeze day.** The alternative is
-   G0 first (its generator hard-codes `js/` paths, then moves). The freeze
-   costs one day of merges on `wrench-integration`; the alternative costs a
-   second pass over the generator and its docs. Recommendation: reorg first.
-6. **The file manager's home.** `shell/file-manager/` (chrome; Filer's one
-   ledgered `apps → shell` import) or `sdk/system/files/internal/ui/` (a
-   public `system/files/browser` for Filer, no `apps → shell` edge, but a
-   1258-line view inside a service). Recommendation: `shell/file-manager/`
-   — Filer is the shell's file manager wearing an app manifest.
+These were the open questions; each is now decided.
+
+1. **Root rename goes all the way.** `js/` becomes `apps/` + `shell/`, as
+   the last PR.
+2. **`Signal` lives in `std/signal`.**
+3. **Class names come from the file basename,** PascalCased. `@wren-name`
+   only fixes brand spellings (YoreNet, YoreLink, JSON). `@wren-service` no
+   longer places anything. G0's classes are renamed by the move: `VFS` →
+   `Files`, `App` → `Apps`, `Win` → `Windows`, `Timer` → `Timers`.
+4. **Wrench's runtime moves to `sdk/wren/runtime/`.**
+5. **G0 lands first, then the reorg.** #1124 merges on today's tree. The
+   generator's path→module rule (which strips `js/` and `sdk/`) and its
+   basename→class rule are single functions, so each move PR just
+   regenerates the Wren output. There's no freeze day before G0.
+6. **The file manager moves to `shell/file-manager/`.** Filer keeps its one
+   ledgered `apps → shell` import.
+
+Also decided: the key/value settings service is **`Prefs`**
+(`system/prefs.ts`), not `Storage`.

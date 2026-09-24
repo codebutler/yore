@@ -31,7 +31,7 @@ function fail(msg) {
 }
 
 const browser = await chromium.launch({ args: ["--no-sandbox"] });
-const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+let page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 // Boot windows (Tips / welcome sticky) composite above app windows and eat
 // clicks; sweep them continuously instead of once (see lib/quiet-desktop.mjs).
 await suppressBootWindows(page);
@@ -51,12 +51,13 @@ async function watched(what, promise) {
     clearInterval(beat);
   }
 }
-page.on("console", (m) => {
+const onConsole = (m) => {
   const t = m.text();
   if (/^\[(machines-teardown|qemu-vnet)\]/.test(t)) stamp(`[page] ${t}`);
   else if (/error|warn/i.test(m.type()) && !/favicon|Autoplay/.test(t))
     console.log(`[page:${m.type()}] ${t}`);
-});
+};
+page.on("console", onConsole);
 // Trace the powered-off VM's flush + teardown stages (js/apps/machines/index.ts).
 await page.addInitScript(() => localStorage.setItem("yore.machines.teardownDebug", "1"));
 await page.goto(`${BASE}/?user=E2E`, { waitUntil: "domcontentloaded" });
@@ -256,11 +257,8 @@ await page
 console.log("OK: qemu-ga answered — clean shutdown ran before the stop");
 // The window closes BEFORE the VM is gone: Machines then flushes the disk,
 // saves the snapshot and destroys the backend, and only then releases the
-// VM's Web Lock. Booting step 5's second 512 MB guest into that tail ran two
-// QEMUs at once; wait for the lock so step 5 starts from one. (That overlap
-// is NOT why the browser sometimes dies in step 5 under CI load: a traced run
-// had the lock released before the second boot and still lost the browser
-// ~1s into the clipboard probe. See the #1119 notes.)
+// VM's Web Lock. Wait for the lock, so the teardown finishes (and is checked)
+// before this page goes away.
 // (Polled from here: waitForFunction takes an async predicate's Promise as
 // truthy and returns at once.)
 const vmLockHeld = () =>
@@ -274,7 +272,23 @@ for (const end = Date.now() + 60_000; await watched("navigator.locks.query", vmL
     fail("the powered-off VM never finished tearing down (its lock is still held)");
   await page.waitForTimeout(250);
 }
-stamp("VM lock released; booting a fresh qemu backend for the clipboard probe");
+stamp("VM lock released");
+// …and give step 5 a page of its own. The lock is released before the memory:
+// a destroyed QEMU worker holds its ~1.6 GB (512 MB guest, 500 MB TB cache,
+// JIT) for another ~2.3 s while Chromium tears it down (measured: destroy()
+// resolves in <50 ms, the renderer drops at 2.1–2.3 s; terminating the
+// pthreads first does not shorten it, and measureUserAgentSpecificMemory()
+// never resolves headless). Booting straight into that tail put two QEMUs in
+// one renderer — 2.8 GB — which is what lost the browser here under CI (the
+// runner container's 4500 MiB cap, #1098). Closing the page ends its renderer
+// process, which returns the memory at once.
+await page.close();
+page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+await suppressBootWindows(page);
+page.on("console", onConsole);
+await page.goto(`${BASE}/?user=E2E`, { waitUntil: "domcontentloaded" });
+await page.waitForFunction(() => !!navigator.serviceWorker.controller, { timeout: 20_000 });
+stamp("fresh page up; booting a fresh qemu backend for the clipboard probe");
 
 // ── 5. clipboard browser→hub via the qemu clipboard peer (#428 Phase 3) ─────
 // Boot a fresh backend instance directly (the manager VM is gone now), stub

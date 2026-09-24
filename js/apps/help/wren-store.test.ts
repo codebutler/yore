@@ -187,8 +187,9 @@ describe("Wren section", () => {
       sources.push([leaf.id, await loadMarkdown(leaf.id, apps, emptyIndex, wren)]);
     const broken: string[] = [];
     let checked = 0;
+    // An address in a code span (`help://wren`) is text, not a link.
     for (const [where, md] of sources)
-      for (const m of md.matchAll(/help:\/\/([^)\s"'>]+)/g)) {
+      for (const m of md.matchAll(/(?<!`)help:\/\/([^)\s"'>]+)/g)) {
         checked++;
         if (!leaves.has(m[1]!)) broken.push(`${where} → ${m[1]}`);
       }

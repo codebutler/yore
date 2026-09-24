@@ -67,7 +67,7 @@ type DispatchWm = {
   activateWindow(win: unknown): void;
   restoreWindow?(win: unknown): void;
   frontmostWindow?(app: string): DispatchWin | null | undefined;
-  clampToViewport?(win: unknown, left: number, top: number): { left: number; top: number };
+  clampToViewport?(win: DispatchWin, left: number, top: number): { left: number; top: number };
 };
 // The slice of a normalized verb declaration the dispatcher reads/relays.
 type VerbDeclLike = { args?: Record<string, unknown>; jsMethod?: string; raises?: boolean };

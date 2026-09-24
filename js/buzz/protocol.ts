@@ -15,7 +15,8 @@
 // key; private rooms keep password-derived AES-GCM.
 
 import type { Body } from "../apps/buzz/store.js";
-import { bytesToHex, hexToBytes, signBytes, verifyBytes } from "../identity.ts";
+import { signBytes, verifyBytes } from "../identity.ts";
+import { bytesToHex, hexToBytes } from "../hex.ts";
 import { nip44 as nip44Raw } from "../../vendor/nostr-tools/nostr-tools.mjs";
 
 const nip44 = nip44Raw as {

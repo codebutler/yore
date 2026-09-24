@@ -29,13 +29,14 @@ import {
   stat as vfsStat,
   patch as vfsPatch,
   resolveAlias,
-  subscribe as vfsSubscribe,
+  watch as vfsWatch,
   remove as vfsRemove,
   moveToTrash as vfsMoveToTrash,
   emptyTrash,
   isWritablePath,
   isSharedPath,
   isUserReadOnly,
+  type VfsIcon,
 } from "../vfs/index.ts";
 import { openEntry as openFileEntry } from "../file-opener.ts";
 import { isGameActive } from "../app-registry.ts";
@@ -77,7 +78,7 @@ type DesktopEntry = {
   type?: string;
   path: string;
   target?: string;
-  icon?: string;
+  icon?: VfsIcon | null;
   label?: string;
   name?: string;
   x?: number | null;
@@ -587,8 +588,8 @@ export async function initDesktop() {
     },
     { tier: "global" },
   );
-  vfsSubscribe("/Home/Desktop", rerender);
+  vfsWatch("/Home/Desktop", rerender);
   // Trash glyph + drop-target hit-testing depend on /Home/Trash contents.
-  vfsSubscribe("/Home/Trash", rerender);
+  vfsWatch("/Home/Trash", rerender);
   await restoreWallpaper();
 }

@@ -4,6 +4,7 @@
 // applies it to the control's stored state (items newline-joined, the
 // selected index).
 
+import type { JsonValue } from "../../json-value.ts";
 import { listItems, type ControlStore } from "./instance.ts";
 import type { PropValue } from "./types.ts";
 
@@ -58,8 +59,8 @@ export function listOp(
   owner: string,
   state: ListState,
   op: string,
-  args: readonly unknown[],
-): { state: ListState; result: unknown } {
+  args: readonly JsonValue[],
+): { state: ListState; result: JsonValue } {
   const items = state.items;
   const text = (value: unknown, what: string): string => {
     if (typeof value !== "string") throw new Error(`${owner}.${what}: an item is text.`);
@@ -171,7 +172,7 @@ function apply(store: ControlStore, next: ListState): void {
  *  selection, Sorted (the selection stays on its item), and the items'
  *  operations. `owner` names the control in an error. */
 export function listMembers(store: ControlStore, owner: () => string) {
-  const op = (name: string, args: readonly unknown[]) => {
+  const op = (name: string, args: readonly JsonValue[]) => {
     const before = listStateOf(store);
     const out = listOp(owner(), before, name, args);
     if (out.state !== before) apply(store, out.state);
@@ -202,7 +203,7 @@ export function listMembers(store: ControlStore, owner: () => string) {
       },
     },
     methods: {
-      listOp_: ({ op: name, args }: { op: string; args: unknown[] }) => op(name, args),
+      listOp_: ({ op: name, args }: { op: string; args: JsonValue[] }) => op(name, args),
     },
   };
 }

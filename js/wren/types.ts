@@ -223,6 +223,10 @@ export type VMOptions = {
    *  it are reported under module "stdlib" (see source-lines.ts), never at a
    *  line of the caller's source. */
   library?: string;
+  /** Modules a program may `import` by name (`import "desktop" for VFS`),
+   *  beside the stdlib's own. A module compiles the first time it is
+   *  imported; its frames are its own module's, never the caller's. */
+  modules?: Readonly<Record<string, string>>;
   write?: (text: string) => void;
   onError?: (type: number, module: string, line: number, message: string) => void;
   /** Fires after a library interpret (Bus dispatch) settles, success or failure. */
@@ -258,6 +262,10 @@ export type VMHosts = {
    *  embedder's own instances (see BindContext). */
   readonly classes?: BindContext["classes"];
   readonly instances?: BindContext["instances"];
+  /** Who calls, per host call: the window a dialog sheets onto and the
+   *  signal that ends what the call starts (a Wrench run's dispatching
+   *  form). Default: no window, the VM's lifetime. */
+  readonly caller?: BindContext["caller"];
 };
 
 export type VMHost = {

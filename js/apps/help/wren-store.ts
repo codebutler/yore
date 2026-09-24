@@ -10,9 +10,10 @@
 // there); js/wren/reference.ts joins the two.
 
 import { listDictionaries } from "../../scripting/dictionary.ts";
-import { STDLIB_FILES } from "../../wren/stdlib-files.ts";
-import { STDLIB_SERVICES } from "../../wren/stdlib/services.ts";
+import { STDLIB_FILES, STDLIB_MODULE_FILES } from "../../wren/stdlib-files.ts";
+import { GENERATED_MODULES } from "../../wren/generated/index.ts";
 import { bindingClass } from "../../wren/bindings/model.ts";
+import type { ClassDesc, ServiceDesc, ValueDesc } from "../../wren/bindings/define.ts";
 import type { ObjectModelClass } from "../../scripting/object-model-doc.ts";
 import {
   CORE_CLASSES,
@@ -20,6 +21,7 @@ import {
   OPTIONAL_CLASSES,
   classDocPath,
   classPageMarkdown,
+  descriptorClassDoc,
   coreClasses,
   modelClassMarkdown,
   parseClassDoc,
@@ -181,6 +183,7 @@ export function createWrenCatalog(
   let loading: Promise<void> | null = null;
   let core = new Map<string, WrenClass>();
   const desktop = new Map<string, WrenClass>();
+  const generated = new Map<string, ServiceDesc | ClassDesc | ValueDesc>();
   const models = new Map<string, { label: string; classes: readonly ObjectModelClass[] }>();
 
   const coreNames = new Set<string>([...CORE_CLASSES, ...OPTIONAL_CLASSES]);
@@ -198,13 +201,21 @@ export function createWrenCatalog(
       fetchText("vendor/wren-docs/src/wren_core.wren"),
       fetchText("vendor/wren-docs/src/wren_opt_random.wren"),
       fetchText("vendor/wren-docs/src/wren_opt_meta.wren"),
-      ...STDLIB_FILES.map((f) => fetchText(`js/wren/stdlib/${f}`)),
+      ...[...STDLIB_FILES, ...Object.values(STDLIB_MODULE_FILES)].map((f) =>
+        fetchText(`js/wren/stdlib/${f}`),
+      ),
     ]);
     core = coreClasses({ c: c!, wren: wren!, optional: [random!, meta!] });
     for (const source of stdlib)
       for (const cls of parseWrenClasses(source))
         if (desktopNames.has(cls.name)) desktop.set(cls.name, cls);
-    for (const service of STDLIB_SERVICES) desktop.set(service.name, bindingClass(service));
+    // Generated classes: members, docs and examples from their descriptors.
+    for (const m of GENERATED_MODULES)
+      for (const d of m.descriptors)
+        if (d.kind !== "topic") {
+          desktop.set(d.name, bindingClass(d));
+          generated.set(d.name, d);
+        }
     for (const [id, app] of Object.entries(apps)) {
       if (!app.objectModel) continue;
       try {
@@ -424,9 +435,14 @@ export function createWrenCatalog(
       const desk = /^wren:desktop:(.+)$/.exec(value);
       if (desk && desktop.has(desk[1]!)) {
         const name = desk[1]!;
-        const doc = parseClassDoc(await fetchText(classDocPath("desktop", name)));
+        const desc = generated.get(name);
+        const doc = desc
+          ? descriptorClassDoc(desc)
+          : parseClassDoc(await fetchText(classDocPath("desktop", name)));
+        const module = DESKTOP_CLASSES.find((c) => c.name === name)?.module;
         return classPageMarkdown(desktop.get(name)!, doc, {
           linkFor,
+          ...(module ? { importLine: `import "${module}" for ${name}` } : {}),
           footer:
             "See also: [Desktop Library](help://wren), [App Classes](help://wren:desktop-apps).",
         });

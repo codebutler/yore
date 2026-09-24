@@ -8,6 +8,7 @@
 
 const USER_READONLY_PREFIXES = ["/Home/Trash"];
 
+/** Whether Filer treats path as read-only for the user (VFS.isUserReadOnly). */
 export function isUserReadOnly(path: string): boolean {
   if (typeof path !== "string") return false;
   return USER_READONLY_PREFIXES.some((prefix) => path === prefix || path.startsWith(prefix + "/"));

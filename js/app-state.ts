@@ -41,6 +41,9 @@ function safeRemove(k: string) {
   } catch {}
 }
 
+/** The typed localStorage accessors apps use (desktop and app settings
+ *  under their own flat keys). Scripts keep their values with Prefs
+ *  (js/prefs.ts). */
 export const storage = {
   // Raw string accessors — return defaultValue if the key is absent.
   get(key: string, defaultValue = null) {

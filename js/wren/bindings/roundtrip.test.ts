@@ -12,7 +12,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { createTestVM, tick, type TestVM } from "../test-vm.ts";
-import { STDLIB_SERVICES } from "../stdlib/services.ts";
+import { GENERATED_MODULES } from "../generated/index.ts";
 import {
   classRef,
   constant,
@@ -172,6 +172,8 @@ async function roundTripService(desc: Callable, library?: string): Promise<void>
       },
     },
   });
+  // A generated class is reached only by import; a fixture lives in "main".
+  const head = desc.module === "main" ? "" : `import "${desc.module}" for ${desc.name}\n`;
   try {
     for (const [member, m] of Object.entries(staticsOf(desc))) {
       const types = Object.values(m.params);
@@ -190,7 +192,7 @@ async function roundTripService(desc: Callable, library?: string): Promise<void>
         seen.length = 0;
         echoed.length = 0;
         vm.reset();
-        const rc = await vm.interpret(`${echo}\n`);
+        const rc = await vm.interpret(`${head}${echo}\n`);
         const label = `${call} [arity ${arity}]`;
         expect({ label, errors: vm.errors() }).toEqual({ label, errors: [] });
         expect(rc).toBe(0);
@@ -214,7 +216,7 @@ async function roundTripService(desc: Callable, library?: string): Promise<void>
         const args = names.map((p, j) => (j === i ? bad[0] : wrenValue(sample(m.params[p]!))));
         seen.length = 0;
         vm.reset();
-        const rc = await vm.interpret(`${desc.name}.${member}(${args.join(", ")})\n`);
+        const rc = await vm.interpret(`${head}${desc.name}.${member}(${args.join(", ")})\n`);
         expect(rc).toBe(2);
         const message = vm.errors().find((e) => e.type === 1)?.message ?? "";
         expect(message).toContain(bad[1]);
@@ -312,7 +314,7 @@ const Kit = defineService("RtKit", {
 describe("generated round trip, every registered descriptor", () => {
   // A class (TimerHandle) has no static members: its instances are the
   // handle round trip below.
-  for (const desc of STDLIB_SERVICES) {
+  for (const desc of GENERATED_MODULES.flatMap((m) => m.descriptors)) {
     if (desc.kind === "class") continue;
     test(desc.name, async () => {
       await roundTripService(desc);

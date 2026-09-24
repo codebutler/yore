@@ -59,6 +59,10 @@ export interface CodeEditorCompletionSymbol {
   /** Only visible on these 1-based lines (a local, a parameter, `this` in
    *  one class). A scoped symbol shadows an unscoped one of its name. */
   readonly lines?: { readonly from: number; readonly to: number };
+  /** Edits made with the name when it is accepted, in the document as the
+   *  scope was computed (a class's `import` line). They must not overlap
+   *  the word being completed. */
+  readonly additionalEdits?: readonly CodeEditorTextEdit[];
 }
 
 /** Members shared by every name of one class, so a scope names them once. */

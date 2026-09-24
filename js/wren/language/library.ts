@@ -11,6 +11,7 @@ import {
   DESKTOP_CLASSES,
   OPTIONAL_CLASSES,
   classDocPath,
+  descriptorClassDoc,
   coreClasses,
   parseClassDoc,
   parseWrenClasses,
@@ -19,14 +20,18 @@ import {
   type WrenClass,
   type WrenMember,
 } from "../reference.ts";
-import { STDLIB_FILES } from "../stdlib-files.ts";
-import { STDLIB_SERVICES } from "../stdlib/services.ts";
+import { STDLIB_FILES, STDLIB_MODULE_FILES } from "../stdlib-files.ts";
+import { GENERATED_MODULES } from "../generated/index.ts";
 import { bindingSignatures } from "../bindings/signatures.ts";
 import { ctorList, type AnyDesc, type MethodDesc } from "../bindings/define.ts";
 import { eventMethodName } from "../bindings/emit-wren.ts";
 import type { WrenType } from "../bindings/types.ts";
 import { listDictionaries } from "../../scripting/dictionary.ts";
 import type { LangClass, LangMember, LangMemberKind, LangParam, TypeRef } from "./types.ts";
+
+/** The module the scriptable apps' classes are imported from
+ *  (`import "apps" for Calc`), assembled at boot (js/wren/stdlib.ts). */
+export const APPS_MODULE = "apps";
 
 export interface WrenLibrary {
   /** Every library class by name. */
@@ -385,17 +390,31 @@ export function buildWrenLibrary(src: LibrarySources): WrenLibrary {
     const md = src.docs.get(name);
     return md ? parseClassDoc(md) : null;
   };
-  for (const [name, cls] of coreClasses(src.core))
-    classes.set(name, fromWrenClass(cls, "core", doc(name), "Wren core library"));
-  const desktop = new Set(DESKTOP_CLASSES.map((c) => c.name));
+  for (const [name, cls] of coreClasses(src.core)) {
+    const optional = (OPTIONAL_CLASSES as readonly string[]).includes(name);
+    const lang = fromWrenClass(cls, "core", doc(name), "Wren core library");
+    classes.set(name, optional ? { ...lang, module: name.toLowerCase() } : lang);
+  }
+  const desktop = new Map(DESKTOP_CLASSES.map((c) => [c.name, c]));
   for (const source of src.stdlib)
-    for (const cls of parseWrenClasses(source))
-      if (desktop.has(cls.name))
-        classes.set(cls.name, fromWrenClass(cls, "desktop", doc(cls.name), "Desktop library"));
-  for (const service of STDLIB_SERVICES)
-    classes.set(service.name, bindingLangClass(service, doc(service.name)));
+    for (const cls of parseWrenClasses(source)) {
+      const entry = desktop.get(cls.name);
+      if (!entry) continue;
+      const lang = fromWrenClass(cls, "desktop", doc(cls.name), "Desktop library");
+      classes.set(cls.name, entry.module ? { ...lang, module: entry.module } : lang);
+    }
+  // Every class generated from the TypeScript source: its members, docs
+  // and module from its descriptor.
+  for (const m of GENERATED_MODULES)
+    for (const desc of m.descriptors) {
+      if (desc.kind === "topic") continue;
+      classes.set(desc.name, {
+        ...bindingLangClass(desc, descriptorClassDoc(desc)),
+        module: m.path,
+      });
+    }
   for (const app of appLangClasses(src.apps ?? {}))
-    if (!classes.has(app.name)) classes.set(app.name, app);
+    if (!classes.has(app.name)) classes.set(app.name, { ...app, module: APPS_MODULE });
   return { classes };
 }
 
@@ -408,7 +427,9 @@ export function librarySourcePaths(): {
   const docs = new Map<string, string>();
   for (const name of [...CORE_CLASSES, ...OPTIONAL_CLASSES])
     docs.set(name, classDocPath("core", name));
-  for (const { name } of DESKTOP_CLASSES) docs.set(name, classDocPath("desktop", name));
+  // Generated classes' docs are in their descriptors (their JSDoc).
+  for (const { name, file } of DESKTOP_CLASSES)
+    if (file) docs.set(name, classDocPath("desktop", name));
   return {
     core: {
       c: "vendor/wren-docs/src/wren_core.c",
@@ -418,7 +439,9 @@ export function librarySourcePaths(): {
         "vendor/wren-docs/src/wren_opt_meta.wren",
       ],
     },
-    stdlib: STDLIB_FILES.map((f) => `js/wren/stdlib/${f}`),
+    stdlib: [...STDLIB_FILES, ...Object.values(STDLIB_MODULE_FILES)].map(
+      (f) => `js/wren/stdlib/${f}`,
+    ),
     docs,
   };
 }

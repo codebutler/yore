@@ -68,6 +68,8 @@ forms:
           text: Print the form, or the list as a two-page document.
     menus: []
     code: |
+      import "font" for Font
+
       class Form1 is Form {
         // this.printForm() prints the form as it looks right now.
         printFormButton_Click() {

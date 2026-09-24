@@ -16,7 +16,7 @@
 import ts from "typescript-api";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { STDLIB_SERVICES } from "../js/wren/stdlib/services.ts";
+import { GENERATED_MODULES } from "../js/wren/generated/index.ts";
 import { bindingSignatures } from "../js/wren/bindings/signatures.ts";
 
 const root = process.cwd();
@@ -105,10 +105,11 @@ const rows = [...widgets.keys()].sort().map((name) => ({
   eventHooks: eventHooks(widgets.get(name)),
 }));
 const bound = rows.filter((r) => r.controls.length);
-const services = STDLIB_SERVICES.map((d) => ({
-  name: d.name,
-  members: bindingSignatures(d).length,
-}));
+const services = GENERATED_MODULES.flatMap((m) =>
+  m.descriptors.flatMap((d) =>
+    d.kind === "service" ? [{ name: d.name, members: bindingSignatures(d).length }] : [],
+  ),
+);
 
 if (process.argv.includes("--json")) {
   console.log(JSON.stringify({ widgets: rows, services }, null, 2));
@@ -118,7 +119,7 @@ if (process.argv.includes("--json")) {
     "",
     `Toolkit widgets: ${rows.length}; reachable from Wren through a Wrench control: ${bound.length}` +
       ` (${Math.round((100 * bound.length) / Math.max(1, rows.length))}%).`,
-    `Descriptor-generated stdlib services: ${services.length} (${services
+    `Generated services: ${services.length} (${services
       .map((s) => `${s.name} ${s.members}`)
       .join(", ")} members).`,
     "",

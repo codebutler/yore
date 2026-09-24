@@ -1,0 +1,14 @@
+// Bytes ↔ lowercase hex, for keys, signatures and content hashes. A leaf:
+// no imports, safe under bun test.
+
+/** bytes as lowercase hex, two digits each. */
+export function bytesToHex(bytes: ArrayLike<number>): string {
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** The bytes hex spells (two digits each). */
+export function hexToBytes(hex: string): Uint8Array<ArrayBuffer> {
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.substr(i * 2, 2), 16);
+  return out;
+}

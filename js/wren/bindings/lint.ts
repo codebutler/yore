@@ -14,6 +14,7 @@ const PASCAL = /^[A-Z][A-Za-z0-9]*$/;
 /** Wren's overloadable operators (a VM method may be one). */
 const OPERATOR = /^(==|!=|<|>|<=|>=|\+|-|\*|\/|%|!|~|&|\||\^|<<|>>|\.\.|\.\.\.|\[\]|\[\]=)$/;
 const CAMEL = /^[a-z][A-Za-z0-9]*$/;
+const CONSTANT = /^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$/;
 /** Wren's reserved words, plus the wire map's own keys. */
 const RESERVED = new Set([
   "as",
@@ -157,7 +158,9 @@ export function lintDescriptor(desc: AnyDesc): string[] {
 
   if (desc.kind === "service") {
     for (const [member, c] of Object.entries(desc.constants)) {
-      memberName(member);
+      // Constants keep their TypeScript spelling: UPPER_SNAKE (`VFS.TRASH`,
+      // like the hand-written `Runtime.NAME`) or lowerCamel.
+      if (!CONSTANT.test(member)) memberName(member);
       if (!c.description.trim()) out.push(`${at(member)}: needs a description.`);
     }
     for (const [member, p] of Object.entries(desc.props)) checkProp(member, p);
@@ -207,12 +210,10 @@ export function lintDescriptor(desc: AnyDesc): string[] {
     for (const [member, p] of Object.entries(desc.props)) {
       if (Object.hasOwn(desc.fields, member))
         out.push(`${at(member)}: a property shares a field's name.`);
-      if (p.where !== "vm") out.push(`${at(member)}: a value's properties are VM members.`);
       checkProp(member, p);
     }
     for (const [member, m] of Object.entries(desc.methods)) {
       memberName(member, m.internal === true, true);
-      if (m.where !== "vm") out.push(`${at(member)}: a value's methods are VM members.`);
       checkMethod(member, m);
     }
   }

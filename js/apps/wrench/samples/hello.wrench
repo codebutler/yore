@@ -43,6 +43,8 @@ forms:
           text: Say Hello
     menus: []
     code: |
+      import "dialog" for Dialog
+
       class Form1 is Form {
         helloButton_Click() {
           var name = nameText.text

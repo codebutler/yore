@@ -160,15 +160,12 @@ import {
   type ErrorReport,
 } from "./run-bridge.ts";
 import { DEFAULT_PAGE_SETUP, printerDocument, type PageSetup } from "./print-model.ts";
-import { dialogHost } from "../wren/stdlib/dialog.host.ts";
-import { createTimers } from "../wren/stdlib/timer.host.ts";
-import { implement, type ClassDesc, type Instance } from "../wren/bindings/define.ts";
+import { implement, type Caller, type ClassDesc, type Instance } from "../wren/bindings/define.ts";
 import { controlHost } from "./control-host.ts";
 import { Form } from "./model/form.ts";
 import { WRENCH_DESCRIPTORS } from "./model/index.ts";
 import { Program, Screen } from "./model/library.ts";
 import { wrenLiteral } from "../wren/bindings/dispatch.ts";
-import { desktopEnvironment } from "../ui-environment.ts";
 import { Printer } from "./model/printer.ts";
 import { buildRunView, type RunControl, type RunInput, type RunView } from "./run-view.ts";
 import { planSwap, restartReason } from "./edit-continue.ts";
@@ -550,7 +547,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     unregister();
     for (const id of timers) proc.clearTimeout(id);
     timers.clear();
-    userTimers.cancelAll();
+    runLifetime.abort();
+    for (const life of formLifetimes.values()) life.abort();
+    formLifetimes.clear();
     blocks.clear();
     for (const m of modals.splice(0)) m.waiter?.(null);
     drag = null;
@@ -704,8 +703,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
 
   function unloadForm(f: RunForm): void {
     dbg("unload", f.form.name);
-    // Its timers stop with it (Timer.every/after made while it ran).
-    userTimers.cancelOwned(f.id);
+    // What its code started stops with it (Timer.every/after, Bus.on).
+    formLifetimes.get(f.id)?.abort();
+    formLifetimes.delete(f.id);
     dropWindow(f);
     finishModal(f);
     f.view?.dispose();
@@ -1160,37 +1160,26 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     return f?.form.text ?? info.title ?? "Wrench";
   }
 
-  // ── The stdlib's Dialog and Timer, the Printer (their descriptors) ──────
-  // A Dialog is a sheet on the form whose code asked, titled with its text.
-  const runDialogs = dialogHost({
-    parent: () => dialogParent(),
-    title: () => titleFor(),
-    environment: () => dialogParent()?.requireEnvironment() ?? desktopEnvironment(),
-  });
-
-  // Timers run on the app's process record and belong to the form whose
-  // code made them (the form whose event is running). A tick is the block
-  // called back on that form: deliverBlock queues it.
-  /** The form a block about to be delivered belongs to (a timer's owner). */
-  let blockForm: RunForm | null = null;
-  const userTimers = createTimers(
-    {
-      setTimeout: (fn, ms) => proc.setTimeout(fn, ms),
-      clearTimeout: (id) => proc.clearTimeout(id),
-    },
-    {
-      owner: () => current?.id ?? null,
-      tick: (t, fire) => {
-        blockForm = t.owner === null ? null : (forms.get(t.owner) ?? null);
-        try {
-          fire();
-        } finally {
-          blockForm = null;
-        }
-      },
-      debug: dbg,
-    },
-  );
+  // ── Who calls the generated services (Dialog, Timer, Bus…) ───────────
+  // A Dialog comes up as a sheet on the form whose code asked. What a call
+  // starts (a timer, a bus subscription) belongs to that form: it ends when
+  // the form unloads, and everything ends when the program does.
+  const runLifetime = new AbortController();
+  const formLifetimes = new Map<string, AbortController>();
+  function formLifetime(id: string): AbortSignal {
+    let life = formLifetimes.get(id);
+    if (!life) formLifetimes.set(id, (life = new AbortController()));
+    return life.signal;
+  }
+  function caller(): Caller {
+    return {
+      window: dialogParent(),
+      signal: current ? formLifetime(current.id) : runLifetime.signal,
+    };
+  }
+  /** The form each block handed to the host belongs to (a timer's tick
+   *  runs on it): the form whose code handed it over. */
+  const blockOwners = new Map<number, string | null>();
 
   const programHost = implement(Program, {
     props: {
@@ -1223,7 +1212,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
    *  or — while a dialog waits — in the dialog's loop. */
   function deliverBlock(op: "fire" | "release", id: number, json: string | null): void {
     if (over()) return;
-    const f = blockForm ?? current;
+    const owner = blockOwners.get(id);
+    if (op === "release") blockOwners.delete(id);
+    const f = (owner != null ? forms.get(owner) : null) ?? current;
     const loop = activeModal();
     if (loop) {
       deliverModal(
@@ -1300,12 +1291,6 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     // Watches read an expression's value through here.
     "wrench.watch": (arg: string) => {
       captured?.push(String(JSON.parse(arg)));
-      return "null";
-    },
-    // Time.sleep through the app's process record, so killApp sweeps it.
-    "time.sleep": async (arg: string) => {
-      const ms = Math.max(0, Number(JSON.parse(arg)) || 0);
-      await new Promise<void>((resolve) => later(ms, resolve));
       return "null";
     },
   };
@@ -2409,7 +2394,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         library: preludeSource(preludeForms(project.forms)),
         methods,
         hosts: {
-          bindings: [runDialogs, userTimers.binding, printerHost, programHost, screenHost],
+          bindings: [printerHost, programHost, screenHost],
+          caller,
           classes: WRENCH_DESCRIPTORS.filter((d) => d.kind === "class"),
           instances: {
             resolve: hostOf,
@@ -2426,6 +2412,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           callbacks: {
             fire: (id, json) => deliverBlock("fire", id, json),
             release: (id) => deliverBlock("release", id, null),
+            adopt: (id) => blockOwners.set(id, current?.id ?? null),
           },
         },
         write: (text) => {

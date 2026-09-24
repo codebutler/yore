@@ -31,8 +31,7 @@ import {
   writeById,
   renameById,
   pathFor,
-  subscribe as vfsSubscribe,
-  invalidate as vfsInvalidate,
+  watch as vfsWatch,
   write as vfsWrite,
   patchById,
   mkAlias,
@@ -40,6 +39,7 @@ import {
   uniqueName,
   TRASH,
 } from "../vfs/index.ts";
+import { invalidate as invalidateDir } from "../vfs/internal/changes.ts";
 import {
   APPS,
   registerDynamicApp,
@@ -72,11 +72,8 @@ import {
 // synthetic {id, name, type} records saveAsDroplet builds).
 type VfsEntryLike = DropletRecord & { path?: string | null; madeFrom?: unknown };
 
-// Structural seams over VFS call shapes whose converted signatures are
-// stricter than the runtime contract (single-arg invalidate, event-union
-// subscribe). Pure type adapters — no behavior change.
-const invalidateDir = vfsInvalidate as unknown as (path: string) => void;
-const subscribeDir = vfsSubscribe as unknown as (prefix: string, fn: () => void) => () => void;
+// A structural seam over a VFS call shape whose converted signature is
+// stricter than the runtime contract. A pure type adapter.
 const mkdirDir = vfsMkdir as unknown as (path: string) => Promise<unknown>;
 
 // How often a droplet's Main.onIdle() is polled. AppleScript's stay-open
@@ -394,7 +391,7 @@ async function rescan() {
 export async function restoreDroplets() {
   await ensureDropletsDir();
   await rescan();
-  subscribeDir(DROPLETS_DIR, () => {
+  vfsWatch(DROPLETS_DIR, () => {
     clearTimeout(rescanTimer);
     rescanTimer = setTimeout(() => rescan().catch(() => {}), 100);
   });
@@ -505,7 +502,7 @@ export async function madeAppFor(sourceId: string): Promise<MadeAppInfo | null> 
   return {
     path: entry.path,
     name: dropletStem(entry.name),
-    icon: typeof entry.icon === "string" ? entry.icon.replace(/^px-/, "") : "",
+    icon: entry.icon?.base.replace(/^px-/, "") ?? "",
     startMenu: entry.startMenu !== false,
     desktop: (await desktopAliases([entry.path])).length > 0,
   };
@@ -557,7 +554,7 @@ export async function makeApp(req: MakeAppRequest): Promise<{ id: string; update
   } else if (req.desktop) {
     for (const alias of aliases) {
       // A patch, so the shortcut keeps its place on the desktop.
-      if (alias.target !== path || alias.icon !== record.icon)
+      if (alias.target !== path || alias.icon?.base !== record.icon.base)
         await patchById(alias.id as string, { target: path, icon: record.icon });
     }
   } else {

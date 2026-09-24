@@ -132,7 +132,8 @@ Pinned to Node 22 (have ambient-node `run:` steps):
 
 No pin needed (no ambient-node step):
 - `ci.yml` (bun-only jobs: `format` (oxfmt), `checks` (lint+typecheck+test)),
-  `rebuild-catalogs.yml` (bun builders), `deploy.yml` (JS action),
+  `rebuild-catalogs.yml` (bun builders), `regenerate-wren-bindings.yml`
+  (bun + the repo's native oxfmt), `deploy.yml` (JS action),
   `pr-preview.yml` (rclone + JS action), `preview-base-sync.yml` (rclone),
   `busybox-rebuild.yml` (no node), `sync-linux-engine.yml` (git/grep +
   `peter-evans/create-pull-request` JS action).
@@ -170,6 +171,21 @@ This job pushes directly to main. The Default Rules ruleset therefore has to:
    bypass, the deploy key, and the secret. The workflow never runs on
    `pull_request` / `pull_request_target` — it only ever executes
    already-merged main.
+
+## Wren bindings regeneration
+
+`regenerate-wren-bindings.yml` is the same shape as the catalog rebuild, for
+the committed Wren bindings (`js/wren/generated/`, `docs/wren/SIGNATURES.md`):
+on `push` to `main` **and** `wrench-integration` (plus manual dispatch), one
+job per branch (concurrency group `regenerate-wren-bindings-<branch>`,
+`cancel-in-progress: true`), `bun run build:wren-bindings`, and a
+`chore: regenerate wren bindings` commit pushed back to that branch only when
+the output changed. Unlike the catalogs, PRs DO commit the generated tree and
+`bun run typecheck` fails when it is stale; this job only repairs the case of
+two PRs that each regenerated correctly and then merged. It pushes with the
+same `CATALOG_DEPLOY_KEY` deploy key, so the ruleset protecting each branch
+it pushes to needs the deploy-keys bypass (the Default Rules ruleset has it
+for `main`; add it to any ruleset covering `wrench-integration`).
 
 ## apt-package availability — don't assume; the runner is Ubuntu 22.04 (jammy)
 

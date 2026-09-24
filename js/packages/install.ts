@@ -370,7 +370,7 @@ function makeMkdirp(vfs: typeof VfsModule) {
     for (const p of parts) {
       cur += "/" + p;
       if (!(await vfs.stat(cur))) {
-        await vfs.mkdir(cur, cur === dir ? { icon: "px-folder" } : undefined);
+        await vfs.mkdir(cur, cur === dir ? { icon: { base: "px-folder" } } : undefined);
       }
     }
   };

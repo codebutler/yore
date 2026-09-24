@@ -271,12 +271,8 @@ export async function extractArchiveInPlace(path: string): Promise<ExtractResult
     // paints (its own settled-teardown), so small extracts don't flash.
     let cancelled = false;
     const total = entries.length;
-    const prog = progressDialog({
-      title: "Extract",
-      message: `Extracting “${name}”…`,
-      onCancel: () => {
-        cancelled = true;
-      },
+    const prog = progressDialog({ title: "Extract", message: `Extracting “${name}”…` }, () => {
+      cancelled = true;
     });
     prog.setProgress(0);
 

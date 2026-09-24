@@ -28,9 +28,24 @@
 //
 // Pure and DOM-free. A descriptor module must never import its `.host.ts`.
 
+import type { Window } from "../../../sdk/gui/toolkit.ts";
 import type { ArgsOf, HostOf, Params, WrenType } from "./types.ts";
 
 type Awaitable<T> = T | Promise<T>;
+
+/** Who is calling a host member: supplied by the embedder per call (the
+ *  binding context), never by the script. A TypeScript API takes these as
+ *  ordinary parameters (a dialog's `parent`, a timer's `signal`); the
+ *  generated adapter fills them in from here. */
+export interface Caller {
+  /** The window the calling program works in: a dialog sheets onto it.
+   *  null for a program with none (a droplet): a centered screen modal. */
+  readonly window: Window | null;
+  /** Aborted when the calling program ends (its VM is disposed, or the
+   *  Wrench form whose code made the call unloads): timers stop, event
+   *  subscriptions drop. */
+  readonly signal: AbortSignal;
+}
 
 /** Where a member is answered: the host, the VM (a `wren` body), or only
  *  a designer (no Wren member). */
@@ -102,6 +117,8 @@ export interface PropDesc<
   readonly wren?: VmProp;
   readonly design?: PropDesign;
   readonly internal?: boolean;
+  /** Markdown after the one-line description: prose and examples. */
+  readonly docs?: string;
 }
 
 export interface MethodDesc<
@@ -119,18 +136,25 @@ export interface MethodDesc<
   /** VM members: Wren statements run after the parameters are checked. */
   readonly wren?: string;
   readonly internal?: boolean;
+  /** Markdown after the one-line description: prose and examples. */
+  readonly docs?: string;
 }
 
-/** A constructor, always answered in the VM. Each entry is one arity: a
- *  constructor cannot delegate to another, so a trailing optional becomes
- *  a local `var` holding null (or its default) in the shorter one. */
-export interface CtorDesc<P extends Params = Params> {
+/** A constructor. Each entry is one arity: a constructor cannot delegate to
+ *  another, so a trailing optional becomes a local `var` holding null (or
+ *  its default) in the shorter one. A VM constructor runs Wren; a value's
+ *  HOST constructor sends its params to the host, which answers the new
+ *  value's fields (a generated value class over a TypeScript class). */
+export interface CtorDesc<P extends Params = Params, W extends "host" | "vm" = "host" | "vm"> {
   readonly kind: "ctor";
   readonly params: P;
   readonly description: string;
-  /** Wren statements. A value's constructor without one stores its params
-   *  as the fields of the same names. */
+  readonly where: W;
+  /** Wren statements. A value's VM constructor without one stores its
+   *  params as the fields of the same names. */
   readonly wren?: string;
+  /** Markdown after the one-line description: prose and examples. */
+  readonly docs?: string;
 }
 
 export interface EventDesc<A extends Params = Params> {
@@ -138,6 +162,7 @@ export interface EventDesc<A extends Params = Params> {
   /** The fields a handler's block receives, in parameter order. */
   readonly args: A;
   readonly description: string;
+  readonly docs?: string;
   /** Whether code can give it a block (`on<Event>(fn)`). A Wrench form's
    *  Load has run by the time code could. */
   readonly subscribable: boolean;
@@ -156,6 +181,7 @@ type PropOptions = {
   readonly designOnly?: boolean;
   readonly design?: PropDesign;
   readonly internal?: boolean;
+  readonly docs?: string;
 };
 
 type PropWhere<O> = O extends { readonly wren: VmProp }
@@ -179,10 +205,15 @@ export function prop<T extends WrenType, const O extends PropOptions = {}>(
     ...(options?.wren ? { wren: options.wren } : {}),
     ...(options?.design ? { design: options.design } : {}),
     ...(options?.internal ? { internal: true } : {}),
+    ...(options?.docs ? { docs: options.docs } : {}),
   };
 }
 
-type MethodOptions = { readonly wren?: string; readonly internal?: boolean };
+type MethodOptions = {
+  readonly wren?: string;
+  readonly internal?: boolean;
+  readonly docs?: string;
+};
 
 export function method<
   const P extends Params,
@@ -202,28 +233,44 @@ export function method<
     where: (options?.wren !== undefined ? "vm" : "host") as never,
     ...(options?.wren !== undefined ? { wren: options.wren } : {}),
     ...(options?.internal ? { internal: true } : {}),
+    ...(options?.docs ? { docs: options.docs } : {}),
   };
 }
 
-export function ctor<const P extends Params>(
+export function ctor<const P extends Params, const O extends CtorOptions = {}>(
   params: P,
   description: string,
-  options?: { readonly wren?: string },
-): CtorDesc<P> {
+  options?: O,
+): CtorDesc<P, O extends { readonly host: true } ? "host" : "vm"> {
   return {
     kind: "ctor",
     params,
     description,
+    where: (options?.host ? "host" : "vm") as never,
     ...(options?.wren !== undefined ? { wren: options.wren } : {}),
+    ...(options?.docs ? { docs: options.docs } : {}),
   };
 }
+
+type CtorOptions = {
+  readonly wren?: string;
+  /** Answered by the host (a value's constructor over a TypeScript class). */
+  readonly host?: boolean;
+  readonly docs?: string;
+};
 
 export function event<const A extends Params>(
   args: A,
   description: string,
-  options?: { readonly subscribable?: boolean },
+  options?: { readonly subscribable?: boolean; readonly docs?: string },
 ): EventDesc<A> {
-  return { kind: "event", args, description, subscribable: options?.subscribable ?? true };
+  return {
+    kind: "event",
+    args,
+    description,
+    subscribable: options?.subscribable ?? true,
+    ...(options?.docs ? { docs: options.docs } : {}),
+  };
 }
 
 export function constant(value: ConstDesc["value"], description: string): ConstDesc {
@@ -242,6 +289,13 @@ export interface ServiceDesc<
 > {
   readonly kind: "service";
   readonly name: string;
+  /** The Wren module the class is imported from (`import "vfs" for VFS`):
+   *  a generated class's TypeScript module path (js/wren/gen/module-path.ts).
+   *  "main" for a class compiled into the program's own module (the
+   *  bootstrap: Wrench's object model). */
+  readonly module: string;
+  /** Markdown after the one-line description: the class's overview. */
+  readonly docs: string;
   /** Host method namespace: `<wire>.<member>`. Defaults to the lowercased name. */
   readonly wire: string;
   readonly description: string;
@@ -269,6 +323,13 @@ export interface ClassDesc<
 > {
   readonly kind: "class";
   readonly name: string;
+  /** The Wren module the class is imported from (`import "vfs" for VFS`):
+   *  a generated class's TypeScript module path (js/wren/gen/module-path.ts).
+   *  "main" for a class compiled into the program's own module (the
+   *  bootstrap: Wrench's object model). */
+  readonly module: string;
+  /** Markdown after the one-line description: the class's overview. */
+  readonly docs: string;
   readonly wire: string;
   readonly description: string;
   readonly extends: ClassDesc | null;
@@ -295,9 +356,19 @@ export interface ValueDesc<
   F extends Params = Params,
   A extends Params = Params,
   S extends Members<MethodDesc> = Members<MethodDesc>,
+  C extends Ctors = Ctors,
+  P extends Members<PropDesc> = Members<PropDesc>,
+  M extends Members<MethodDesc> = Members<MethodDesc>,
 > {
   readonly kind: "value";
   readonly name: string;
+  /** The Wren module the class is imported from (`import "vfs" for VFS`):
+   *  a generated class's TypeScript module path (js/wren/gen/module-path.ts).
+   *  "main" for a class compiled into the program's own module (the
+   *  bootstrap: Wrench's object model). */
+  readonly module: string;
+  /** Markdown after the one-line description: the class's overview. */
+  readonly docs: string;
   /** Host method namespace of its statics: `<wire>.<member>`. */
   readonly wire: string;
   readonly description: string;
@@ -311,11 +382,13 @@ export interface ValueDesc<
   readonly statics: S;
   /** A field's one-line description, for the fields that have one. */
   readonly fieldDocs: Readonly<Record<string, string>>;
-  /** VM constructors (`Font.new(name, size)`). Storage is the Map `_m`. */
-  readonly constructors: Ctors;
-  /** VM props and methods (`PrintDocument.font`, `Font.withBold`). */
-  readonly props: Members<PropDesc>;
-  readonly methods: Members<MethodDesc>;
+  /** Constructors (`Font.new(name, size)`): VM ones build the Map `_m`
+   *  themselves, a host one asks the host for it. */
+  readonly constructors: C;
+  /** Instance props and methods: VM members (`PrintDocument.line`), or host
+   *  members that receive the value's fields as `self` (`Font.withBold`). */
+  readonly props: P;
+  readonly methods: M;
   /** Wren members emitted verbatim into the class. */
   readonly wren: string;
 }
@@ -341,11 +414,15 @@ export function defineService<
     readonly props?: P;
     readonly constants?: Members<ConstDesc>;
     readonly wren?: string;
+    readonly module?: string;
+    readonly docs?: string;
   },
 ): ServiceDesc<M, P> {
   return {
     kind: "service",
     name,
+    module: spec.module ?? "main",
+    docs: spec.docs ?? "",
     wire: spec.wire ?? name.toLowerCase(),
     description: spec.description,
     methods: (spec.methods ?? {}) as M,
@@ -375,11 +452,15 @@ export function defineClass<
     readonly wren?: string;
     readonly construct?: boolean;
     readonly idGetter?: boolean;
+    readonly module?: string;
+    readonly docs?: string;
   },
 ): ClassDesc<P, M, E, L> & { readonly extends: X } {
   return {
     kind: "class",
     name,
+    module: spec.module ?? "main",
+    docs: spec.docs ?? "",
     wire: spec.wire ?? name.toLowerCase(),
     description: spec.description,
     extends: (spec.extends ?? null) as X,
@@ -401,6 +482,8 @@ export function classRef(name: string): ClassDesc {
   return {
     kind: "class",
     name,
+    module: "main",
+    docs: "",
     wire: name.toLowerCase(),
     description: "",
     extends: null,
@@ -424,6 +507,9 @@ export function defineValue<
   const F extends Params,
   X extends ValueDesc | null = null,
   const S extends Members<MethodDesc> = {},
+  const C extends Ctors = {},
+  const P extends Members<PropDesc> = {},
+  const M extends Members<MethodDesc> = {},
 >(
   name: string,
   spec: {
@@ -433,18 +519,22 @@ export function defineValue<
     readonly fieldDocs?: { readonly [K in keyof F]?: string };
     readonly statics?: S;
     readonly wire?: string;
-    readonly constructors?: Ctors;
-    readonly props?: Members<PropDesc<WrenType, boolean, "vm">>;
-    readonly methods?: Members<MethodDesc<Params, WrenType, "vm">>;
+    readonly constructors?: C;
+    readonly props?: P;
+    readonly methods?: M;
     readonly wren?: string;
+    readonly module?: string;
+    readonly docs?: string;
   },
-): ValueDesc<F, X extends ValueDesc ? Merge<X["allFields"], F> : F, S> & {
+): ValueDesc<F, X extends ValueDesc ? Merge<X["allFields"], F> : F, S, C, P, M> & {
   readonly extends: X;
 } {
   const parent = spec.extends ?? null;
   return {
     kind: "value",
     name,
+    module: spec.module ?? "main",
+    docs: spec.docs ?? "",
     wire: spec.wire ?? name.toLowerCase(),
     description: spec.description,
     extends: parent as X,
@@ -452,9 +542,9 @@ export function defineValue<
     allFields: { ...parent?.allFields, ...spec.fields } as never,
     statics: (spec.statics ?? {}) as S,
     fieldDocs: (spec.fieldDocs ?? {}) as Readonly<Record<string, string>>,
-    constructors: spec.constructors ?? {},
-    props: spec.props ?? {},
-    methods: spec.methods ?? {},
+    constructors: (spec.constructors ?? {}) as C,
+    props: (spec.props ?? {}) as P,
+    methods: (spec.methods ?? {}) as M,
     wren: spec.wren ?? "",
   };
 }
@@ -484,7 +574,9 @@ export function ctorList(entry: CtorDesc | readonly CtorDesc[]): readonly CtorDe
 type ReturnOf<R> = R extends { readonly type: "void" } ? void : HostOf<R>;
 
 type MethodImpl<D> =
-  D extends MethodDesc<infer P, infer R> ? (args: ArgsOf<P>) => Awaitable<ReturnOf<R>> : never;
+  D extends MethodDesc<infer P, infer R>
+    ? (args: ArgsOf<P>, caller: Caller) => Awaitable<ReturnOf<R>>
+    : never;
 
 type PropImpl<D> =
   D extends PropDesc<infer T, infer RO>
@@ -536,10 +628,49 @@ export type MethodsImpl<M> = { readonly [K in HostKeys<M>]: MethodImpl<M[K]> };
 export type ServiceImpl<S extends ServiceDesc> = MethodsImpl<S["methods"]> &
   ([HostKeys<S["props"]>] extends [never] ? {} : { readonly props: PropsImpl<S["props"]> });
 
-/** A value's statics' host implementation: one function per static. */
+/** A value's fields as the host sees them. */
+export type FieldsOf<V extends ValueDesc> = ArgsOf<V["allFields"]>;
+
+type SelfMethodImpl<V extends ValueDesc, D> =
+  D extends MethodDesc<infer P, infer R>
+    ? (args: ArgsOf<P> & { readonly self: FieldsOf<V> }, caller: Caller) => Awaitable<ReturnOf<R>>
+    : never;
+
+type CtorImpl<V extends ValueDesc, D> =
+  D extends CtorDesc<infer P> ? (args: ArgsOf<P>, caller: Caller) => Awaitable<FieldsOf<V>> : never;
+
+type HostCtorKeys<C> = {
+  [K in keyof C]: C[K] extends { readonly where: "host" } ? K : never;
+}[keyof C];
+
+/** A value's host implementation: its statics, its host constructors (the
+ *  new value's fields), and its host instance members, which receive the
+ *  value's fields as `self`. */
 export type StaticsImpl<V extends ValueDesc> = {
-  readonly [K in keyof V["statics"]]: MethodImpl<V["statics"][K]>;
-};
+  readonly statics: { readonly [K in keyof V["statics"]]: MethodImpl<V["statics"][K]> };
+} & ([HostCtorKeys<V["constructors"]>] extends [never]
+  ? {}
+  : {
+      readonly constructors: {
+        readonly [K in HostCtorKeys<V["constructors"]>]: CtorImpl<V, V["constructors"][K]>;
+      };
+    }) &
+  ([HostKeys<V["methods"]>] extends [never]
+    ? {}
+    : {
+        readonly methods: {
+          readonly [K in HostKeys<V["methods"]>]: SelfMethodImpl<V, V["methods"][K]>;
+        };
+      }) &
+  ([HostKeys<V["props"]>] extends [never]
+    ? {}
+    : {
+        readonly props: {
+          readonly [K in HostKeys<V["props"]>]: (
+            self: FieldsOf<V>,
+          ) => Awaitable<V["props"][K] extends PropDesc<infer T> ? HostOf<T> : never>;
+        };
+      });
 
 /** An instance's host implementation. `wire` runs once, when the instance
  *  first crosses into a VM, and may return an unwire for that VM's dispose;

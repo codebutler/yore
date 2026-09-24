@@ -14,11 +14,11 @@
 // — not implemented here, but the data shape is forward-compatible.
 
 import { on as busOn, emit as busEmit } from "../bus.ts";
-import { subscribe as vfsSubscribe, TRASH } from "../vfs/index.ts";
+import { watch as vfsWatch, TRASH } from "../vfs/index.ts";
 import { TOPIC_WINDOW_CLOSED, TOPIC_BEFORE_MINIMIZE } from "../window-actions.ts";
 import { TOPIC_PROCESSES_CHANGED, APPS } from "../app-registry.ts";
 import { listOwnedTopics } from "./dictionary.ts";
-import { vfsScriptEvents, type VfsChange } from "./vfs-script-events.ts";
+import { vfsScriptEvents } from "./vfs-script-events.ts";
 import { windowAt } from "../../sdk/platform/window.ts";
 import { TOPIC_WINDOW_OPENED } from "../window-manager/index.ts";
 
@@ -99,14 +99,6 @@ function snapshotWindow(winRaw: unknown) {
   };
 }
 
-// The VFS conversion typed subscribe's callback as the union of every
-// existing subscriber; the runtime contract is "called with the change
-// event (sometimes absent)". Local structural seam.
-const subscribeVfs = vfsSubscribe as unknown as (
-  prefix: string,
-  fn: (evt: VfsChange | null | undefined) => void,
-) => () => void;
-
 let installed = false;
 const unsubs: Array<() => void> = [];
 
@@ -147,13 +139,12 @@ export function installScriptingBridges() {
   // (first-seen id → itemAdded, Trash moves → itemRemoved / itemAdded, …)
   // lives in vfs-script-events.ts.
   const seenIds = new Set<unknown>();
-  unsubs.push(
-    subscribeVfs("/", (evt) => {
-      for (const { topic, payload } of vfsScriptEvents(evt, seenIds, TRASH)) {
-        busEmit(topic, payload);
-      }
-    }),
-  );
+  const w = vfsWatch("/", (evt) => {
+    for (const { topic, payload } of vfsScriptEvents(evt, seenIds, TRASH)) {
+      busEmit(topic, payload);
+    }
+  });
+  unsubs.push(() => w.cancel());
 }
 
 // Test escape hatch — drops every bridge installed so tests can run

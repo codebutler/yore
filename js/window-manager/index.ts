@@ -411,10 +411,12 @@ export function notifyWindowDeactivated(value: WindowIdentity): void {
   clearAppHandlerIf(frameOf(value));
 }
 export function clampToViewport(
-  frame: WindowHandle,
+  value: WindowIdentity,
   left: number,
   top: number,
 ): { left: number; top: number } {
+  // Scripting's Win.setBounds passes the semantic Window (app-dispatch).
+  const frame = frameOf(value);
   const width = frame.offsetSize().width || frame.frame().width || 200,
     wa = workingArea();
   return {

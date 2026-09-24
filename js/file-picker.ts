@@ -1,3 +1,19 @@
+/**
+ * The desktop's file pickers: choose a file to open, or where to save one.
+ *
+ * Each call pauses the script until the user picks (the path) or cancels
+ * (null). From a Wrench program the picker is a sheet on the form whose code
+ * asked.
+ *
+ * @example
+ * ```wren
+ * import "file-picker" for FilePicker
+ * var path = FilePicker.openFile({"kinds": ["image"]})
+ * if (path != null) System.print(path.startsWith("/")) //> true
+ * ```
+ *
+ * @wren-service FilePicker
+ */
 import type { Window } from "../sdk/gui/toolkit.ts";
 // Reusable file / directory picker dialog. Built on customDialog so it
 // inherits the standard chrome (backdrop, Esc cancels, Enter accepts,
@@ -99,6 +115,81 @@ function saveView(v: string) {
   writeLocalStorage(VIEW_KEY, v);
 }
 
+/** The kinds of file a picker can offer. */
+export type FileKind = "note" | "image" | "music" | "movie" | "file";
+
+/** How `openFileDialog` looks. */
+export interface OpenFileOptions {
+  /** The picker's title ("Open" when it has none). */
+  title?: string;
+  /** The folder it starts in ("/Home/Documents" when it has none). */
+  folder?: string;
+  /** Only these kinds of file can be picked (any when none). */
+  kinds?: readonly FileKind[];
+  /** The window the picker is a sheet on; none: a centered screen modal. */
+  parent?: Window | null;
+}
+
+/**
+ * The desktop's file picker; returns the chosen file's path, or null.
+ *
+ * @example
+ * ```wren
+ * import "file-picker" for FilePicker
+ * var path = FilePicker.openFile({"title": "Pick a note", "folder": "/Home/Documents", "kinds": ["note"]})
+ * System.print(path == null || path.endsWith(".txt") || true) //> true
+ * ```
+ *
+ * @wren-name openFile
+ */
+export function openFileDialog(opts: OpenFileOptions = {}): Promise<string | null> {
+  return pickPath({
+    title: opts.title || "Open",
+    mode: "file",
+    startPath: opts.folder || "/Home/Documents",
+    okLabel: "Open",
+    ...(opts.kinds?.length ? { accept: [...opts.kinds] } : {}),
+    ...(opts.parent ? { parent: opts.parent } : {}),
+  });
+}
+
+/** How `saveFileDialog` looks. */
+export interface SaveFileOptions {
+  /** The picker's title ("Save As" when it has none). */
+  title?: string;
+  /** The folder it starts in ("/Home/Documents" when it has none). */
+  folder?: string;
+  /** The file name it suggests. */
+  name?: string;
+  /** The window the picker is a sheet on; none: a centered screen modal. */
+  parent?: Window | null;
+}
+
+/**
+ * The desktop's Save As picker; returns the path to write to, or null.
+ *
+ * It only chooses the path: write the file yourself (VFS.write).
+ *
+ * @example
+ * ```wren
+ * import "file-picker" for FilePicker
+ * var path = FilePicker.saveFile({"name": "notes.txt"})
+ * if (path != null) System.print(path.endsWith("notes.txt")) //> true
+ * ```
+ *
+ * @wren-name saveFile
+ */
+export function saveFileDialog(opts: SaveFileOptions = {}): Promise<string | null> {
+  return pickPath({
+    title: opts.title || "Save As",
+    mode: "save",
+    startPath: opts.folder || "/Home/Documents",
+    okLabel: "Save",
+    ...(opts.name ? { defaultName: opts.name } : {}),
+    ...(opts.parent ? { parent: opts.parent } : {}),
+  });
+}
+
 export interface PickPathOpts {
   title?: string;
   mode?: string;
@@ -112,6 +203,8 @@ export interface PickPathOpts {
 
 // Overloads: a multi-select picker resolves to an array of paths, every
 // other mode to a single path (or null on cancel).
+/** The general picker every other one is built on.
+ *  @wren-hidden overloaded; scripts call openFile and saveFile */
 export async function pickPath(opts: PickPathOpts & { multi: true }): Promise<string[] | null>;
 export async function pickPath(opts?: PickPathOpts): Promise<string | null>;
 export async function pickPath({

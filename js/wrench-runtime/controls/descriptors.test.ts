@@ -51,7 +51,7 @@ describe("every control type's descriptor round-trips through the real host", ()
       for (const c of lineage(kind.desc))
         for (const [k, prop] of Object.entries(c.props)) props.set(k, prop);
       // Outside the form's code a control is Forms.<Form>.<name> (M2).
-      const lines: string[] = [`var c = Forms.Form1.${name}`];
+      const lines: string[] = ['import "font" for Font', `var c = Forms.Form1.${name}`];
       const keys: string[] = [];
       for (const [key, prop] of props) {
         // The designer's props (a list's selection needs items: list-ops.test.ts).

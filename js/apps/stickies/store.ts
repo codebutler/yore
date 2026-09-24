@@ -10,8 +10,20 @@ import {
   mkdir as vfsMkdir,
   move as vfsMove,
   patchById,
+  type VfsIcon,
+  type VfsRecord,
 } from "../../vfs/index.ts";
 import { CELL } from "../../state.ts";
+
+/** A sticky note's record: a note plus how its window looks. */
+export interface StickyRecord extends VfsRecord {
+  /** The note's colour id. */
+  color?: string;
+  /** Whether it stays above other windows. */
+  pinned?: boolean;
+  /** When it last had focus (restack order on launch). */
+  lastFocused?: number;
+}
 
 export const STICKIES_DIR = "/Home/Library/Stickies";
 export const LEGACY_DIR = "/Home/Documents/Notes";
@@ -22,7 +34,7 @@ export const LEGACY_DIR = "/Home/Documents/Notes";
 // /Home/Library/Stickies/ and updates the creator. Best-effort: per-record
 // failures are logged but don't stop the rest. (Carried over verbatim from
 // the classic app — dropping it would strand pre-Stickies notes.)
-export async function migrateLegacyNotes(dirIcon: unknown): Promise<void> {
+export async function migrateLegacyNotes(dirIcon: VfsIcon): Promise<void> {
   const legacy = await vfsStat(LEGACY_DIR).catch(() => null);
   if (!legacy || (legacy as { type?: string }).type !== "folder") return;
   const children = (await vfsList(LEGACY_DIR).catch(() => [])) as Array<{

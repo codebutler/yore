@@ -22,6 +22,7 @@ import {
   moveToTrash,
   remove as vfsRemove,
   appFolderIcon,
+  type VfsIcon,
 } from "../../vfs/index.ts";
 import { getIdentity } from "../../net-fs/identity.ts";
 import { SITE_ROOT, PUBLIC_ROOT } from "../../net-web/config.ts";
@@ -58,7 +59,7 @@ export interface VfsEntry {
   type?: string;
   name: string;
   path: string;
-  icon?: string;
+  icon?: VfsIcon | null;
   body?: unknown;
 }
 
@@ -147,7 +148,7 @@ export async function ensureSite(): Promise<void> {
       /* keep default */
     }
     const body = starterIndex(hostname);
-    const rec = { type: "webpage", icon: "px-file-text", title: "Home", body };
+    const rec = { type: "webpage", icon: { base: "px-file-text" }, title: "Home", body };
     try {
       await vfsWrite(indexPath, rec);
     } catch (e) {
@@ -271,7 +272,12 @@ export async function createPage(
   const name = pageNameFromPath(path);
   const starter = newPageStarter(name, ext);
   try {
-    await vfsWrite(path, { type: "webpage", icon: "px-file-text", title: name, body: starter });
+    await vfsWrite(path, {
+      type: "webpage",
+      icon: { base: "px-file-text" },
+      title: name,
+      body: starter,
+    });
   } catch (e) {
     console.warn("[spin] new page failed:", e);
     return null;
@@ -445,7 +451,7 @@ export async function mirrorTree(
     const dstPath = dstRoot + rel;
     if (entry.type === "folder") {
       if (!dstMap.has(rel)) {
-        await mkdir(dstPath, { icon: entry.icon || "px-folder" }).catch(() => {});
+        await mkdir(dstPath, { icon: entry.icon || { base: "px-folder" } }).catch(() => {});
       }
       continue;
     }

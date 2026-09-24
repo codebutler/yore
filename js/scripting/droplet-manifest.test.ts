@@ -224,7 +224,7 @@ describe("Make App records", () => {
       type: "wrench",
       creator: "droplet:Clock",
       body: "{}",
-      icon: "px-clock",
+      icon: { base: "px-clock" },
       startMenu: true,
       madeFrom: "p1",
     });

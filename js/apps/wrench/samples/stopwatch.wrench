@@ -53,6 +53,8 @@ forms:
       // Timer.every ticks ten times a second while the stopwatch runs. Enter is
       // Start/Stop (the Default button), Escape is Reset (the Cancel button), and
       // Alt+S / Alt+R are the access keys the & in each Text makes.
+      import "timers" for Timer
+
       class Form1 is Form {
         Form_Load() {
           _tenths = 0

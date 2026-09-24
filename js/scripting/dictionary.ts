@@ -459,10 +459,12 @@ export function verbSnippet(
   verb: string,
   decl: { args?: Record<string, TypeSpec> },
 ) {
+  // An app's class lives in the "apps" module (js/wren/stdlib.ts).
+  const head = `import "apps" for ${className}\n`;
   const args = Object.entries(decl.args || {});
-  if (args.length === 0) return { text: `${className}.${verb}()`, cursorOffset: null };
+  if (args.length === 0) return { text: `${head}${className}.${verb}()`, cursorOffset: null };
   const fields = args.map(([name, spec]) => `"${name}": ${argPlaceholder(spec)}`).join(", ");
-  const text = `${className}.${verb}({${fields}})`;
+  const text = `${head}${className}.${verb}({${fields}})`;
   // Position cursor between the first pair of "" for strings, or at the
   // first 0/[] otherwise. Simple find — works for the literal we emit.
   const firstQuote = text.indexOf('""');
@@ -497,7 +499,7 @@ function argPlaceholder(spec: TypeSpec) {
 export function eventSnippet(topic: string, decl: { payload?: Record<string, TypeSpec> }) {
   const sample = Object.keys(decl.payload || {})[0] || null;
   const handlerBody = sample ? `  System.print(e["${sample}"])` : `  System.print(e)`;
-  const text = `Bus.on("${topic}", Fn.new {|e|\n${handlerBody}\n})`;
+  const text = `import "scripting/bus" for Bus\nBus.on("${topic}") {|e|\n${handlerBody}\n}`;
   // Cursor at the System.print line.
   const lineStart = text.indexOf("System.print");
   return {

@@ -780,14 +780,21 @@ function toCmDiagnostics(state: EditorState, list: readonly CodeEditorDiagnostic
     .map((d) => {
       const n = Math.min(Math.max(1, Math.floor(d.line) || 1), lineCount);
       const line = state.doc.line(n);
+      const message = { severity: d.severity, message: d.message };
+      // A span of the line, clamped to it; an empty or inverted span falls
+      // back to the line's text.
+      if (d.col !== undefined && d.endCol !== undefined) {
+        const from = Math.min(line.from + Math.max(0, d.col - 1), line.to);
+        const to = Math.min(line.from + Math.max(0, d.endCol - 1), line.to);
+        if (to > from) return { from, to, ...message };
+      }
       const lead = line.text.length - line.text.trimStart().length;
       const trail = line.text.trimEnd().length;
       const hasText = trail > lead;
       return {
         from: line.from + (hasText ? lead : 0),
         to: hasText ? line.from + trail : line.to,
-        severity: d.severity,
-        message: d.message,
+        ...message,
       };
     })
     .sort((a, b) => a.from - b.from || a.to - b.to);
@@ -864,6 +871,7 @@ export function createCodeEditor({
   onBreakpointsMoved,
   dataTips = false,
   onHover,
+  onCompletionChange,
   onDataTipLink,
   foldRanges = null,
   signatureHelp = null,
@@ -890,6 +898,8 @@ export function createCodeEditor({
   onBreakpointsMoved?: (lines: readonly number[]) => void;
   dataTips?: boolean;
   onHover?: (hover: CodeEditorHover | null) => void;
+  /** The completion list opened (true) or closed (false). */
+  onCompletionChange?: (open: boolean) => void;
   onDataTipLink?: (line: number, col: number) => void;
   foldRanges?: readonly CodeEditorFoldRange[] | null;
   signatureHelp?: CodeEditorSignatureHelp | null;
@@ -1237,6 +1247,13 @@ export function createCodeEditor({
   // copy of the accept logic, and keep it ahead of indentWithTab — it returns
   // false with no popup open, so Tab still indents.
   const acceptCompletion = completionKeymap.find((b) => b.key === "Enter")?.run;
+  // Escape's binding is closeCompletion (false with no list open): the
+  // program's Escape closes the list through it, before a dialog's Escape.
+  const closeCompletionCommand = completionKeymap.find((b) => b.key === "Escape")?.run;
+  /** Whether the completion list is showing: the list is a tooltip of the
+   *  editor's own, reported on each update that opens or closes it. */
+  let completionOpen = false;
+  const completionShowing = () => view.dom.querySelector(".cm-tooltip-autocomplete") !== null;
 
   /** Deferred by a microtask: the usual caller is "clear the marks on the
    *  next user edit", which arrives from inside CM's own updateListener —
@@ -1404,6 +1421,11 @@ export function createCodeEditor({
           }
           if (u.selectionSet && onSelectionChange) onSelectionChange();
           if (u.focusChanged && view.hasFocus && onFocus) onFocus();
+          const open = completionShowing();
+          if (open !== completionOpen) {
+            completionOpen = open;
+            onCompletionChange?.(open);
+          }
         }),
       ],
     }),
@@ -1440,6 +1462,8 @@ export function createCodeEditor({
 
   return {
     view,
+    /** Close the completion list; true when one was open. */
+    closeCompletion: () => closeCompletionCommand?.(view) ?? false,
     getValue: () => view.state.doc.toString(),
     setValue(text: string) {
       suppress = true;

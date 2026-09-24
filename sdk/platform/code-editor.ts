@@ -24,6 +24,7 @@ export interface CodeEditorCallbacks {
   readonly onBreakpointsMoved: (lines: readonly number[]) => void;
   readonly onHover: (hover: CodeEditorHover | null) => void;
   readonly onDataTipLink: (line: number, col: number) => void;
+  readonly onCompletionChange: (open: boolean) => void;
 }
 
 function selection(handle: CodeEditorHandle | null): CodeEditorSelection {
@@ -148,6 +149,8 @@ export class CodeEditorSurface {
       case "fold-all":
         handle?.foldAll();
         return null;
+      case "close-completion":
+        return { type: "boolean", value: handle?.closeCompletion() ?? false };
       case "unfold-all":
         handle?.unfoldAll();
         return null;
@@ -258,6 +261,7 @@ export class CodeEditorSurface {
         dataTips: state.dataTips,
         onHover: (hover) => this.callbacks.onHover(hover),
         onDataTipLink: (line, col) => this.callbacks.onDataTipLink(line, col),
+        onCompletionChange: (open) => this.callbacks.onCompletionChange(open),
         foldRanges: state.foldRanges,
         signatureHelp: state.signatureHelp,
         highlights: state.highlights,

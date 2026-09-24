@@ -171,10 +171,65 @@ lookup, and never hand-builds a completion list.
 - **Debug:** `yore.wren.langDebug` adds `signatureHelp` and
   `documentHighlights` lines (with their ms).
 
+## Diagnostics (slice 4)
+
+`service.diagnostics(unit)` is one unit's problems as `LangDiagnostic`s (a
+span on one line, 1-based, a `severity`, a rule `code`, and `suggestions` —
+the text that would replace the span, what slice 5's quick fixes apply);
+`service.problems()` is every unit's. The rules live in
+`js/wren/language/diagnostics.ts` over a `DiagnosticsHost` the service hands
+in, and read ONE unit: its tokens, `index.occurrencesIn(unit)` (that unit's
+index alone brought up to date) and the resolver.
+
+- **Codes:** `unknown-member` (a typed receiver's class lacks the name —
+  did you mean), `unknown-name` (a bare lowercase name in a class nothing
+  answers: M2's stale control, formerly `unknownSends`), `wrong-arity` (no
+  overload takes that many arguments; a property called with `()`; a method
+  read without them; a read-only property assigned), `unused-variable` (a
+  `var` in a block), `hidden-member` (a user member a provider
+  `classMembers` entry hides — they are the run class's and win, and
+  `ownMembers` lists them first), `missing-import` (a module other than
+  `OPTIONAL_MODULES`' `random`/`meta`, or a name it lacks), and
+  `unreachable-handler` — Wrench's, through the provider hook
+  `LanguageProvider.diagnostics(unit)` (`unreachableHandlers` in
+  `wrench-runtime/prelude.ts`). Compile errors stay the checker's;
+  `compileErrorSpan` (`js/wren/diagnostics.ts`) turns `Error at 'tok'` into
+  a column.
+- **A false positive is worse than a miss.** Types come from a STRICT query
+  (`strict` in service.ts): a variable or field assigned more than once, a
+  list or map literal's first item, what is `add`ed to a list and any
+  expression the chain walk does not wholly read give no type, so nothing is
+  reported through them. A receiver whose class has an ancestor the service
+  does not know is never checked (`membersOf` → null), nor is a name any
+  DESCENDANT declares on the instance side (`definedBelow`: a `Control` may
+  be a Button; `this` in a base class may be a subclass). Arity skips
+  variadic members (`call(...)`) and app verbs (they take an args map). A
+  bare name the member declares anywhere is never reported. The iterator
+  protocol (`iterate`, `iteratorValue`) and attributes are not members.
+- **Not reported, on purpose:** parameters (a method's are its signature; a
+  block's say what the caller passes — and Wren has no opt-out: `{|_x| }`
+  does not compile, `_x` is a field), loop variables, module variables
+  (another unit, or Scribe's console after a run, may read them).
+- **The gate:** `diagnostics.test.ts` runs every rule over every shipped
+  Wrench sample, every Help example that runs and Buzz's seed scripts —
+  zero findings, except the four that show a mistake on purpose (listed
+  there). A new rule lands only with that test green. Wrench's seeds are
+  `js/apps/wrench/problems.test.ts`.
+- **Editors:** `wireCodeLanguage` asks for its unit 300 ms after typing
+  rests (and when the library lands, and on `refreshDiagnostics()` — a load
+  is no edit), merges `externalDiagnostics` (the compiler's, a Run's) and
+  draws both; `problems` is the merged list (a status count), `goToProblem`
+  is Alt+F8 / Alt+Shift+F8 (`NEXT_PROBLEM_CHORD`; F8 is the debugger's).
+  `createProblemsView` (`problems-view.ts`) is the list: Wrench's Problems
+  dock panel (every file, asked again 600 ms after the project is still),
+  Scribe's Problems tab; Slide's dialog shows the count only.
+- **Debug:** `yore.wren.langDebug` adds a `diagnostics` line per unit (count,
+  ms) and `editor goToProblem`.
+
 ## The symbol index — references, rename, and what comes next
 
 Find All References and Rename Symbol (and the later LSP-parity slices:
-signature help, document highlight, diagnostics, semantic colouring) stand
+signature help, document highlight, diagnostics and next semantic colouring) stand
 on ONE project-wide index, `js/wren/language/symbols.ts`, built from the
 service's own resolver (an `IndexHost` it hands in), so references can never
 disagree with hover or Go to Definition. Query it through the service:

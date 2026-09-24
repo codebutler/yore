@@ -3292,6 +3292,9 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
       onDataTipLink: (line, col) => {
         tree.events({ type: "code-editor-data-tip-link", id: attachment.id, line, col });
       },
+      onCompletionChange: (open) => {
+        tree.events({ type: "code-editor-completion", id: attachment.id, open });
+      },
     });
     attachment.codeEditor = surface;
     attachment.capabilityFocus = () => void surface.command({ type: "focus" });

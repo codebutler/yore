@@ -300,6 +300,8 @@ export function create() {
   async function wireScribeWindow(entry: ScribeEntry): Promise<void> {
     const initial = await readFileBody(entry);
     entry.view.mountEditor(initial, !isWritablePath(entry.path));
+    // Loading the file is no edit, so check it now: its problems show on open.
+    entry.diagnostics.edit(initial);
     // Named undo steps (Typing, Paste…) for the document menu's Undo/Redo
     // and its History panel, from the editor's own history.
     entry.history = editorHistory(entry.view.editor, () => true);

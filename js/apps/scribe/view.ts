@@ -63,10 +63,13 @@ import type { MenuItem } from "../../../sdk/gui/menu.ts";
 import { createWrenLanguageService } from "../../wren/language/service.ts";
 import {
   FIND_REFERENCES_CHORD,
+  NEXT_PROBLEM_CHORD,
+  PREVIOUS_PROBLEM_CHORD,
   RENAME_SYMBOL_CHORD,
   wireCodeLanguage,
 } from "../../wren/language/editor.ts";
 import { createReferencesView } from "../../wren/language/refactor-view.ts";
+import { createProblemsView, problemsSummary } from "../../wren/language/problems-view.ts";
 import { editorEdits } from "../../wren/language/edits.ts";
 import { formatShortcut } from "../../../sdk/gui/shortcuts.ts";
 import { goToDefinition } from "../../wren/language/declaration-window.ts";
@@ -375,8 +378,11 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
   });
   // Find All References lists into the References tab under the editor (the
   // Console's neighbour); a rename is one step in this script's history.
-  const bottomTab = signal<"console" | "references">("console");
+  const bottomTab = signal<"console" | "references" | "problems">("console");
   const referencesUsed = signal(false);
+  // The compiler's marks and a Run's error (index.ts), shown with the
+  // language service's own.
+  const compiled = signal<readonly CodeEditorDiagnostic[]>([]);
   const references = createReferencesView({
     unitLabel: () => "this script",
     reveal(ref, focus) {
@@ -392,6 +398,7 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     service: language,
     unit: SCRIPT_UNIT,
     window: cx.window,
+    externalDiagnostics: compiled,
     goTo: (definition) => void goToDefinition(definition, navigation),
     openHelp: navigation.openHelp,
     showReferences(result) {
@@ -429,10 +436,41 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     ],
   });
 
+  // The Problems tab: this script's, the compiler's with the service's.
+  const problemsView = createProblemsView({
+    unitLabel: () => "this script",
+    reveal(p, focus) {
+      editor.setSelection({ line: p.line, col: p.col });
+      caretLine.set(p.line);
+      if (focus) editor.focus();
+    },
+  });
+  const problemsText = computed(() => problemsSummary(code.problems.get()));
+  effect(() =>
+    problemsView.show(
+      code.problems.get().map((d) => ({
+        unit: SCRIPT_UNIT,
+        line: d.line,
+        col: d.col ?? 1,
+        severity: d.severity,
+        message: d.message,
+      })),
+    ),
+  );
+  function showProblems(): void {
+    referencesUsed.set(true);
+    bottomTab.set("problems");
+  }
+
   // F9 toggles the caret line's breakpoint, F12 goes to the definition of
   // what the caret is on, Shift+F12 finds its references and F2 renames it
-  // (VB6 and Visual Studio's keys).
+  // (VB6 and Visual Studio's keys); Alt+F8 / Alt+Shift+F8 go to the next /
+  // previous problem.
   editor.onKeyStroke((key) => {
+    if (key.kind === "down" && key.alt && !key.ctrl && !key.meta && key.key === "F8") {
+      code.goToProblem(!key.shift);
+      return { type: "consume" };
+    }
     if (key.kind !== "down" || key.ctrl || key.alt || key.meta) return;
     if (key.shift) {
       if (key.key !== "F12") return;
@@ -466,6 +504,20 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
         shortcut: formatShortcut(RENAME_SYMBOL_CHORD),
         action: () => code.renameSymbol(),
       },
+      { separator: true },
+      {
+        label: "Next Problem",
+        iconName: "arrow-down",
+        shortcut: formatShortcut(NEXT_PROBLEM_CHORD),
+        action: () => void code.goToProblem(true),
+      },
+      {
+        label: "Previous Problem",
+        iconName: "arrow-up",
+        shortcut: formatShortcut(PREVIOUS_PROBLEM_CHORD),
+        action: () => void code.goToProblem(false),
+      },
+      { label: "Problems", iconName: "warning-diamond", action: showProblems },
     ];
   }
 
@@ -626,12 +678,13 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     .borderTop(fg(0.15))
     .onSubmit(({ line }) => opts.onReplSubmit(line));
 
-  // The Console alone until Find All References is first used; then a
-  // Console | References strip over the two.
+  // The Console alone until Find All References or the Problems list is
+  // first asked for; then a Console | References | Problems strip.
   const bottomTabs = new TabbedPane(
     [
       { value: "console", label: "Console" },
       { value: "references", label: "References" },
+      { value: "problems", label: "Problems" },
     ],
     bottomTab,
     { variant: "subtle" },
@@ -640,7 +693,8 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     .borderTop(fg(0.15))
     .bindVisible(referencesUsed)
     .pane("console", replPane.grow().minH(0))
-    .pane("references", references.root.bg(bgInput()));
+    .pane("references", references.root.bg(bgInput()))
+    .pane("problems", problemsView.root.bg(bgInput()));
   const bottomPane = new Box().flexCol().grow().minH(60).child(bottomTabs).child(bottomTabs.panes);
 
   const verticalSplit = new SplitView(editorArea, bottomPane, {
@@ -679,7 +733,17 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
     .child(outlineToggle)
     .child(new Span().bindText(vmLabel).bindForeground(computed(() => statusColor(vmState.get()))))
     .child(new Span("·").mL(8).mR(8).opacity(0.4))
-    .child(new Span().bindText(statusLineText));
+    .child(new Span().bindText(statusLineText))
+    // The script's problems, counted; a click opens the Problems tab.
+    .child(
+      new GhostButton()
+        .mL(8)
+        .padX(4)
+        .child(new Span().bindText(problemsText))
+        .bindVisible(computed(() => code.problems.get().length > 0))
+        .tooltip("Problems")
+        .onClick(showProblems),
+    );
 
   const root = cx.window;
   root.fill().child(toolbar).child(mainSplit).child(statusBar);
@@ -692,6 +756,8 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
       editor.setValue(doc);
       source.set(doc);
       editor.readOnly(readOnly);
+      // A load is no edit: ask the language service about the new text.
+      code.refreshDiagnostics();
     },
     getEditorValue(): string {
       return editor.getValue();
@@ -706,7 +772,7 @@ function scribeView(cx: ViewCx, opts: ScribeViewOpts) {
       editor.dispose();
     },
     setDiagnostics(list: readonly CodeEditorDiagnostic[]) {
-      editor.diagnostics(list);
+      compiled.set(list);
     },
     setBreakpoints(lines: readonly number[]) {
       editor.breakpoints(lines);

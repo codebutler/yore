@@ -19,6 +19,10 @@ show.
   `F12` to its definition, `Shift+F12` for its references, `F2` to rename,
   signature help when you type `(` or `,` (`Escape` closes the help, not the
   dialog), and the caret's name highlighted wherever else it is used.
+  Problems are squiggled as you type (`Slide.nxt()`, with **Did you mean**
+  `next`; a call with the wrong number of arguments) and counted under the
+  editor; `Alt+F8` goes to the next one. With the completion list open,
+  `Escape` closes the list, not the dialog.
 
 ## Stack size
 

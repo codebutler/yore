@@ -302,7 +302,7 @@ describe("unknown handlers (M1.1)", () => {
       new Set(["Click", "Load"]),
       new Set(["Shared_Click"]),
     );
-    expect(warnings).toEqual([
+    expect(warnings.map(({ line, message }) => ({ line, message }))).toEqual([
       { line: 3, message: "No control named Buton1 on Form1; this method never runs." },
       {
         line: 4,

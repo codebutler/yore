@@ -10,6 +10,7 @@ import type {
 import { WATCHDOG_MESSAGE } from "../../wren/debug-protocol.ts";
 import { needsMore, buildInterpretSource } from "../../wren/repl.ts";
 import { USER_MODULE } from "../../wren/source-lines.ts";
+import { compileErrorSpan } from "../../wren/diagnostics.ts";
 import type { CodeEditorDiagnostic, ConsoleEntryKind } from "../../../sdk/gui/toolkit.ts";
 
 export const SPLIT_MIN = 0.2;
@@ -184,7 +185,13 @@ export function createScribeDiagnostics(opts: {
           (diagnostics) => {
             if (disposed || current !== revision) return;
             checking = false;
-            opts.publish(diagnostics.map((d) => ({ ...d, severity: "error" })));
+            opts.publish(
+              diagnostics.map((d) => ({
+                ...d,
+                ...compileErrorSpan(source, d.line, d.message),
+                severity: "error",
+              })),
+            );
           },
           (error: unknown) => {
             if (disposed || current !== revision) return;

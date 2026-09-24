@@ -73,10 +73,7 @@ import { CONTROL_TYPES, controlType } from "./controls/registry.ts";
 import { eventSpecs } from "./controls/types.ts";
 import {
   FORM_OBJECT,
-  findClass,
-  outline,
   unknownHandlers,
-  unknownSends,
   type EventObject,
   type HandlerWarning,
 } from "./code-model.ts";
@@ -657,9 +654,11 @@ const EVENT_NAMES: ReadonlySet<string> = new Set([
 ]);
 
 /** One form's handler-shaped methods that never run (M1.1's live warning),
- *  at lines of its own code. Methods a control's Events row or a menu
- *  item's Handler names are in use, whatever they are called. */
-export function handlerWarnings(form: {
+ *  at places in its own code. Methods a control's Events row or a menu
+ *  item's Handler names are in use, whatever they are called. The language
+ *  service reports them (Wrench's provider hands them in); its own rules
+ *  catch a misspelt control and a member a control hides. */
+export function unreachableHandlers(form: {
   readonly name: string;
   readonly code: string;
   readonly controls: readonly (PreludeControl & {
@@ -676,21 +675,7 @@ export function handlerWarnings(form: {
     // A menu item with its own Handler still is an object on the form.
     ...menuObjects(form.menus).map((m) => ({ name: m.name, events: ["Click"] })),
   ];
-  return [
-    ...unknownHandlers(form.code, form.name, objects, EVENT_NAMES, assigned),
-    ...hiddenMembers(form),
-    ...unknownSends(
-      form.code,
-      form.name,
-      new Set([
-        ...FORM_MEMBER_NAMES,
-        ...formObjects(form).map((o) => o.name),
-        ...(findClass(outline(form.code), form.name)?.members ?? []).map((m) =>
-          m.name.replace(/=$/, ""),
-        ),
-      ]),
-    ),
-  ].sort((a, b) => a.line - b.line);
+  return unknownHandlers(form.code, form.name, objects, EVENT_NAMES, assigned);
 }
 
 /** What every form answers on `this`: Form's members and Object's. A
@@ -700,32 +685,6 @@ export const FORM_MEMBER_NAMES: ReadonlySet<string> = new Set([
   "type",
   "toString",
 ]);
-
-/** Members of the form's class named like one of its controls or menu items:
- *  the run class's getter for the control wins, so the member never runs. */
-function hiddenMembers(form: {
-  readonly name: string;
-  readonly code: string;
-  readonly controls: readonly PreludeControl[];
-  readonly menus?: readonly MenuItemSpec[];
-}): HandlerWarning[] {
-  const cls = findClass(outline(form.code), form.name);
-  if (!cls) return [];
-  const controls = new Set(form.controls.map((c) => c.name));
-  const items = new Set(menuObjects(form.menus).map((m) => m.name));
-  return cls.members.flatMap((m) => {
-    if (m.kind === "static" || m.kind === "constructor") return [];
-    const name = m.name.replace(/=$/, "");
-    const what = controls.has(name) ? "a control" : items.has(name) ? "a menu item" : null;
-    if (!what) return [];
-    return [
-      {
-        line: m.startLine,
-        message: `${name} is ${what} on ${form.name}; this member is hidden by it and never runs.`,
-      },
-    ];
-  });
-}
 
 /** Events every object can handle: the form's, then each control's, then
  *  each menu item's Click — except an item whose Handler names another

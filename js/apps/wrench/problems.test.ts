@@ -1,0 +1,122 @@
+// Wrench's problems through the one Wren language service: the service's
+// rules over a form's controls (a misspelt control, a member a control
+// hides, a member a control's class lacks) and the provider's own rule (a
+// handler-shaped method nothing calls). The shipped samples' gate is
+// js/wren/language/diagnostics.test.ts.
+
+import { beforeAll, describe, expect, test } from "bun:test";
+import { join } from "node:path";
+import { APPS } from "../../app-registry.ts";
+import { loadWrenLibrary, type WrenLibrary } from "../../wren/language/library.ts";
+import { createWrenLanguageService } from "../../wren/language/service.ts";
+import type { LangDiagnostic } from "../../wren/language/types.ts";
+import type { AppsRegistry } from "../../scripting/dictionary-model.ts";
+import { addControl, renameControl, setCode, setHandler } from "../../wrench-runtime/form-model.ts";
+import { blankProject, replaceForm, type ProjectDoc } from "../../wrench-runtime/project-model.ts";
+import { wrenchLanguageProvider } from "./language-provider.ts";
+
+const ROOT = join(import.meta.dir, "../../..");
+let library: WrenLibrary;
+beforeAll(async () => {
+  library = await loadWrenLibrary(
+    (path) => Bun.file(join(ROOT, path)).text(),
+    APPS as AppsRegistry,
+  );
+});
+
+/** Form1 with a button (`button1`) and a list box (`entries`), and `code`. */
+function form(code: string, edit?: (p: ProjectDoc) => ProjectDoc): ProjectDoc {
+  const p = blankProject();
+  let doc = addControl(p.forms[0]!.doc, "button", { rect: { x: 10, y: 10 }, id: "c_b" }).doc;
+  doc = addControl(doc, "listbox", { rect: { x: 10, y: 60 }, id: "c_l" }).doc;
+  doc = renameControl(doc, "c_l", "entries");
+  const out = replaceForm(p, "f_1", setCode(doc, code));
+  return edit ? edit(out) : out;
+}
+
+function problems(project: ProjectDoc): string[] {
+  const svc = createWrenLanguageService({
+    library: () => library,
+    provider: wrenchLanguageProvider(() => project),
+  });
+  return svc
+    .diagnostics("f_1")
+    .map((d: LangDiagnostic) => `${d.line}:${d.col} ${d.severity} ${d.code} ${d.message}`);
+}
+
+describe("Wrench problems", () => {
+  test("M2's lint, now the service's: an unknown name, a member a control hides", () => {
+    const code = `class Form1 is Form {
+  entries { "mine" }
+  button1_Click(e) {
+    var count = 0
+    for (row in entries.items) count = count + 1
+    [1, 2].each {|n, m| count = count + n }
+    status.text = "%(count)"
+    this.text = name + text + e.type
+    refresh_()
+    Fn.new {|x| x + missing }
+  }
+  refresh_() {}
+}
+`;
+    expect(problems(form(code))).toEqual([
+      "2:3 warning hidden-member entries is a ListBox on Form1; this member is hidden by it and never runs.",
+      "7:5 error unknown-name Form1 has no member named status; this line fails when it runs.",
+      "10:21 error unknown-name Form1 has no member named missing; this line fails when it runs.",
+    ]);
+  });
+
+  test("a control's member, with did you mean; a stale control after a rename", () => {
+    const code = `class Form1 is Form {
+  button1_Click() {
+    button1.txet = "Go"
+    entries.itms = ["a"]
+    Forms.Form1.button1.caption = "x"
+  }
+}
+`;
+    expect(problems(form(code))).toEqual([
+      "3:13 error unknown-member Button has no member named txet. Did you mean text?",
+      "4:13 error unknown-member ListBox has no member named itms. Did you mean items?",
+      "5:25 error unknown-member Button has no member named caption.",
+    ]);
+    // Renamed in the designer, the code still says button1.
+    const renamed = form(`class Form1 is Form {\n  go() { button1.text = "Go" }\n}\n`, (p) =>
+      replaceForm(p, "f_1", renameControl(p.forms[0]!.doc, "c_b", "okButton")),
+    );
+    expect(problems(renamed)).toEqual([
+      "2:10 error unknown-name Form1 has no member named button1; this line fails when it runs. Did you mean okButton?",
+    ]);
+  });
+
+  test("the provider's rule: a handler-shaped method no event calls, at its name", () => {
+    const code = `class Form1 is Form {
+  Buton1_Click() {}
+  Form1_Load() {}
+  button1_Click() {}
+  shared_Click() {}
+}
+`;
+    const assigned = (p: ProjectDoc) =>
+      replaceForm(p, "f_1", setHandler(p.forms[0]!.doc, ["c_b"], "Click", "shared_Click"));
+    expect(problems(form(code, assigned))).toEqual([
+      "2:3 warning unreachable-handler No control named Buton1 on Form1; this method never runs.",
+      "3:3 warning unreachable-handler The form's events are Form_Load, whatever the form is called; Form1_Load never runs.",
+    ]);
+  });
+
+  test("a wrong number of arguments to a control's event and a library method", () => {
+    const code = `class Form1 is Form {
+  go() {
+    button1.onClick(1, 2)
+    Timer.every(10)
+  }
+}
+`;
+    expect(problems(form(code))).toEqual([
+      "3:13 error wrong-arity Button.onClick takes 1 argument, not 2.",
+      "4:11 error wrong-arity Timer.every takes 2 arguments, not 1.",
+    ]);
+  });
+});

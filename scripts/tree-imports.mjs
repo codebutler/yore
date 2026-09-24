@@ -57,20 +57,28 @@ export function collectEdges(root, from) {
 /**
  * A delete-only ledger gate: fail on a violation the ledger does not list,
  * and on a ledger line nothing violates any more (turn the ratchet). The
- * ledger is a sorted JSON array of "from -> to" in virtual paths.
+ * ledger is a sorted JSON array of "from -> to" in virtual paths, each
+ * optionally followed by "  // note".
  * `--write-ledger` rewrites it from the current violations (seeding only).
  */
 export function runLedgerGate({ root, name, ledgerFile, violations, ok, explain }) {
   const keys = [...new Set(violations.map((v) => `${v.from} -> ${v.to}`))].sort();
   const ledgerPath = join(root, ledgerFile);
+  // An entry may carry a note after "  // " (why it is there, who fixes it).
+  /** @type {Map<string, string>} */
+  const ledger = new Map();
+  for (const entry of JSON.parse(readFileSync(ledgerPath, "utf8"))) {
+    const [key, note = ""] = entry.split(/\s+\/\/\s*/);
+    ledger.set(key, note);
+  }
   if (process.argv.includes("--write-ledger")) {
-    writeFileSync(ledgerPath, `${JSON.stringify(keys, null, 2)}\n`);
+    const lines = keys.map((k) => (ledger.get(k) ? `${k}  // ${ledger.get(k)}` : k));
+    writeFileSync(ledgerPath, `${JSON.stringify(lines, null, 2)}\n`);
     console.log(`${name}: wrote ${keys.length} ledger entries to ${ledgerFile}`);
     return true;
   }
-  const ledger = new Set(JSON.parse(readFileSync(ledgerPath, "utf8")));
   const fresh = violations.filter((v) => !ledger.has(`${v.from} -> ${v.to}`));
-  const stale = [...ledger].filter((k) => !keys.includes(k));
+  const stale = [...ledger.keys()].filter((k) => !keys.includes(k));
   if (!fresh.length && !stale.length) {
     console.log(ok(ledger.size));
     return true;

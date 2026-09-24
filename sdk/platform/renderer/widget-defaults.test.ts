@@ -347,3 +347,40 @@ describe("shared widget defaults", () => {
     expect(BUTTON_DEFAULTS.paint.typography.size).toBe(14);
   });
 });
+
+test("a connected tab joins its panel when selected and sits on the rule when not", () => {
+  const plain = resolveWidgetStyle({}, { recipe: "tab-connected" });
+  expect(plain.layout.margin).toEqual({ top: 0, right: 0, bottom: 0, left: 0 });
+  expect(plain.paint.borderBottom?.width).toBe(0);
+
+  const selected = resolveWidgetStyle({}, { recipe: "tab-connected" }, { semanticSelected: true });
+  // One pixel down over the strip's rule, painted in the panel's colour.
+  expect(selected.layout.margin?.bottom).toBe(-1);
+  expect(selected.paint.background).toEqual({ token: "window" });
+  expect(selected.paint.borderBottom).toMatchObject({ width: 1, color: { token: "window" } });
+  // Two pixels taller than its neighbours, label on the same baseline.
+  const lift = (selected.layout.padding?.top ?? 0) - (plain.layout.padding?.top ?? 0);
+  expect(lift).toBe(2);
+  expect(selected.layout.padding?.bottom).toBe(plain.layout.padding?.bottom);
+  // A hovered selected tab keeps the panel colour.
+  expect(
+    resolveWidgetStyle({}, { recipe: "tab-connected" }, { semanticSelected: true, hovered: true })
+      .paint.background,
+  ).toEqual({ token: "window" });
+  // Authored geometry still wins over the selected lift.
+  expect(
+    resolveWidgetStyle(
+      { margin: { top: 4, right: 0, bottom: 0, left: 0 } },
+      { recipe: "tab-connected" },
+      { semanticSelected: true },
+    ).layout.margin?.top,
+  ).toBe(4);
+
+  const panel = resolveWidgetStyle({}, { recipe: "tab-panel" });
+  expect(panel.paint.borderTop?.width).toBe(0);
+  expect(panel.paint.background).toEqual({ token: "window" });
+  const strip = resolveWidgetStyle({}, { recipe: "tabs-connected" });
+  expect(strip.paint.borderBottom).toEqual(panel.paint.borderLeft);
+  // No scroll container: it would clip the selected tab's overhang.
+  expect(strip.layout.overflowX).toBeUndefined();
+});

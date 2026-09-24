@@ -26,6 +26,9 @@ import {
   TABS_DEFAULTS,
   TABS_SUBTLE_DEFAULTS,
   TAB_SUBTLE_DEFAULTS,
+  TABS_CONNECTED_DEFAULTS,
+  TAB_CONNECTED_DEFAULTS,
+  TAB_PANEL_DEFAULTS,
   TINT_BUTTON_DEFAULTS,
   TOOL_BUTTON_DEFAULTS,
 } from "./widget-defaults.ts";
@@ -395,7 +398,29 @@ ${tabsCss("tabs", tabs)}
 ${tabCss("tab", tabPaint, tab.layout, tab.semanticSelected)}
 ${tabsCss("tabs-subtle", subtleTabs)}
 ${tabCss("tab-subtle", subtlePaint, subtleTab.layout, subtleTab.semanticSelected)}
+${connectedTabsCss()}
 `;
+
+  // Connected tabs (see TABS_CONNECTED_DEFAULTS). No overflow declaration:
+  // the selected tab's overhang must paint over the strip's rule, which a
+  // scroll container would clip.
+  function connectedTabsCss() {
+    const strip = TABS_CONNECTED_DEFAULTS;
+    const tab = TAB_CONNECTED_DEFAULTS;
+    const panel = TAB_PANEL_DEFAULTS;
+    const paint = tab.paint;
+    const type = paint.typography;
+    const hover = paint.states.hover;
+    const focus = paint.states.focus.outline;
+    const selected = tab.semanticSelected;
+    const lifted = tab.semanticSelectedLayout;
+    return `[data-yore-recipe="tabs-connected"] { box-sizing:${strip.layout.boxSizing}; display:flex; flex-wrap:nowrap; align-items:flex-end; gap:${strip.layout.gap}px; padding:${pad(strip.layout.padding)}; border-bottom:${rule(strip.paint.borderBottom)}; background:${color(strip.paint.background)}; }
+[data-yore-recipe="tab-connected"] { box-sizing:${tab.layout.boxSizing}; display:inline-flex; align-items:${tab.layout.align}; flex:${tab.layout.grow} ${tab.layout.shrink} ${length(tab.layout.basis)}; min-width:${length(tab.layout.minWidth)}; gap:${tab.layout.gap}px; margin:${pad(tab.layout.margin)}; border:${rule(paint.border)}; border-bottom:${rule(paint.borderBottom)}; border-radius:${borderRadius(paint.radius)}; padding:${pad(tab.layout.padding)}; background:${color(paint.background)}; color:${color(paint.foreground)}; font-family:${domFontFamily(type.family)}; text-align:${type.align}; font-size:${type.size}px; white-space:${type.nowrap ? "nowrap" : "normal"}; outline:${paint.outline}; cursor:var(--cursor-${paint.cursor}, ${paint.cursor}); }
+[data-yore-recipe="tab-connected"]:hover { background:${color(hover.background)}; color:${color(hover.foreground)}; }
+[data-yore-recipe="tab-connected"][aria-selected="true"] { margin:${pad(lifted.margin)}; padding:${pad(lifted.padding)}; border-color:${color(selected.border.color)}; border-bottom:${rule(selected.borderBottom)}; background:${color(selected.background)}; color:${color(selected.foreground)}; }
+[data-yore-recipe="tab-connected"]:focus-visible { outline:${focus.width}px ${focus.pattern} ${color(focus.color)}; outline-offset:${focus.offset}px; }
+[data-yore-recipe="tab-panel"] { box-sizing:${panel.layout.boxSizing}; border-top:${rule(panel.paint.borderTop)}; border-right:${rule(panel.paint.borderRight)}; border-bottom:${rule(panel.paint.borderBottom)}; border-left:${rule(panel.paint.borderLeft)}; background:${color(panel.paint.background)}; }`;
+  }
 
   function tabsCss(recipe: string, value: typeof TABS_DEFAULTS | typeof TABS_SUBTLE_DEFAULTS) {
     return `[data-yore-recipe="${recipe}"] { box-sizing:${value.layout.boxSizing}; display:flex; flex-wrap:${value.layout.wrap ? "wrap" : "nowrap"}; gap:${value.layout.gap}px; padding:${pad(value.layout.padding)}; border-bottom:${rule(value.paint.borderBottom)}; background:${color(value.paint.background)}; overflow-x:${value.layout.overflowX}; overflow-y:${value.layout.overflowY}; scrollbar-width:${value.paint.scrollbar}; }`;

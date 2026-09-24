@@ -1,0 +1,108 @@
+js/apps/filer/filer-window.ts
+  s_f2bb3afe5dbd8f::t_a9adde24b55993 434,446
+  s_f2bb3afe5dbd8f::t_f4c7e8a84e7a9d 5,22
+js/wren/generated/vfs/index.ts
+  s_f2bb3afe5dbd8f::t_b20176919a7a10 7-9,11,15
+js/scripting/droplets.ts
+  s_f2bb3afe5dbd8f::t_e9f0c77de57332 394
+  s_f2bb3afe5dbd8f::t_f4c7e8a84e7a9d 34
+  s_f2bb3afe5dbd8f::t_7722ba2061680e 42,75-76
+js/net-fs/bootstrap.ts
+  s_f2bb3afe5dbd8f::t_7722ba2061680e 11
+js/wren/generated/vfs/host.ts
+  s_f2bb3afe5dbd8f::t_b20176919a7a10 5,10-18,27-37
+js/wren/generated/vfs/VfsChange.ts
+  s_f2bb3afe5dbd8f::t_b20176919a7a10 1-33
+js/wren/generated/vfs/VFS.ts
+  s_f2bb3afe5dbd8f::t_b20176919a7a10 9,11,43-48
+  s_f2bb3afe5dbd8f::t_87a3b38fdeec1e 49-50
+js/net-fs/client.ts
+  s_f2bb3afe5dbd8f::t_7722ba2061680e 225
+js/apps/tasks/store.ts
+  s_f2bb3afe5dbd8f::t_f4c7e8a84e7a9d 24,236
+js/apps/executor/index.ts
+  s_f2bb3afe5dbd8f::t_a9adde24b55993 455,483
+js/apps/calendar/store.ts
+  s_f2bb3afe5dbd8f::t_f4c7e8a84e7a9d 21,204
+js/places-tree.ts
+  s_f2bb3afe5dbd8f::t_f4c7e8a84e7a9d 25
+  s_f2bb3afe5dbd8f::t_a9adde24b55993 396
+  s_f2bb3afe5dbd8f::t_0a3fabf8915d03 368-388
+js/folder-sync/engine.ts
+  s_f2bb3afe5dbd8f::t_f6b91ab1aa2294 5
+  s_f2bb3afe5dbd8f::t_f4c7e8a84e7a9d 4,604
+  s_f2bb3afe5dbd8f::t_e658a335006528 45,642
+js/follow-by-id.ts
+  s_f2bb3afe5dbd8f::t_e9f0c77de57332 60-61
+  s_f2bb3afe5dbd8f::t_f4c7e8a84e7a9d 21
+js/apps/wire/library.ts
+  s_f2bb3afe5dbd8f::t_e658a335006528 120
+  s_f2bb3afe5dbd8f::t_a9adde24b55993 491-492
+  s_f2bb3afe5dbd8f::t_f4c7e8a84e7a9d 11
+js/apps/help/wren-examples.test.ts
+  s_f2bb3afe5dbd8f::t_0b7184dbb7592e 41,224-231
+js/vfs/host-mount.ts
+  s_f2bb3afe5dbd8f::t_7722ba2061680e 5-6
+js/wren/generated/vfs/VfsWatch.ts
+  s_f2bb3afe5dbd8f::t_b20176919a7a10 1-14
+js/apps/scummvm/engine.ts
+  s_f2bb3afe5dbd8f::t_a9adde24b55993 238-241
+js/apps/tic80/engine.ts
+  s_f2bb3afe5dbd8f::t_a9adde24b55993 148-153
+  s_f2bb3afe5dbd8f::t_0a3fabf8915d03 155-156
+js/vfs/index.ts
+  s_f2bb3afe5dbd8f::t_b20176919a7a10 41,1779-1780
+  s_f2bb3afe5dbd8f::t_2242ce2517e9a7 55,116-139,351-365,367-411
+js/app-state.ts
+  s_f2bb3afe5dbd8f::t_0a3fabf8915d03 18-22
+js/scripting/system-events.ts
+  s_f2bb3afe5dbd8f::t_e9f0c77de57332 142-147
+  s_f2bb3afe5dbd8f::t_f4c7e8a84e7a9d 17
+  s_f2bb3afe5dbd8f::t_438ac805b6e3b7 21
+js/vfs/internal/changes.ts
+  s_f2bb3afe5dbd8f::t_2242ce2517e9a7 1-53
+js/wasm-fs/index.ts
+  s_f2bb3afe5dbd8f::t_f4c7e8a84e7a9d 453
+  s_f2bb3afe5dbd8f::t_77ff6aee06b7cb 37-46
+  s_f2bb3afe5dbd8f::t_e9f0c77de57332 71-73,414,462
+js/apps/settings-yorenet/sharing-store.ts
+  s_f2bb3afe5dbd8f::t_7722ba2061680e 39,85
+js/net-fs/host.ts
+  s_f2bb3afe5dbd8f::t_f4c7e8a84e7a9d 19,96
+  s_f2bb3afe5dbd8f::t_e658a335006528 86,107
+  s_f2bb3afe5dbd8f::t_f6b91ab1aa2294 20
+js/apps/dosbox/engine.ts
+  s_f2bb3afe5dbd8f::t_a9adde24b55993 115-118
+js/apps/wine/wine-worker-shell.ts
+  s_f2bb3afe5dbd8f::t_f4c7e8a84e7a9d 1172,1184
+  s_f2bb3afe5dbd8f::t_e658a335006528 1321,1323
+  s_f2bb3afe5dbd8f::t_f6b91ab1aa2294 211-212
+js/apps/stickies/index.ts
+  s_f2bb3afe5dbd8f::t_f6b91ab1aa2294 32
+  s_f2bb3afe5dbd8f::t_e658a335006528 164,669
+  s_f2bb3afe5dbd8f::t_f4c7e8a84e7a9d 31,181
+docs/wren/SIGNATURES.md
+  s_f2bb3afe5dbd8f::t_b20176919a7a10 233,286-304
+  s_f2bb3afe5dbd8f::t_e199849cc156ec 305
+js/desktop/index.ts
+  s_f2bb3afe5dbd8f::t_f4c7e8a84e7a9d 32,590,592
+js/taskbar/quick-launch.ts
+  s_f2bb3afe5dbd8f::t_a9adde24b55993 421-422
+  s_f2bb3afe5dbd8f::t_f4c7e8a84e7a9d 11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "83f3748592dc93f24d7b6ad30775e147b6d94974",
+  "prompts": {},
+  "sessions": {
+    "s_f2bb3afe5dbd8f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "47ef9a7f-e00c-4a16-9f5d-efdb63e2b4a3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

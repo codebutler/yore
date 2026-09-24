@@ -667,3 +667,92 @@ test("path rows without a picker are a plain field", () => {
   expect(walk(grid).some((n) => n.state.semantics.label === "Choose Picture")).toBe(false);
   expect((editor(grid, "Picture") as Input).getValue()).toBe("/x.png");
 });
+
+// ── Size and segmented rows ─────────────────────────────────────────────
+
+const SIZING_MODES = [
+  { value: "fixed", label: "Fixed" },
+  { value: "hug", label: "Hug" },
+  { value: "fill", label: "Fill" },
+];
+
+test("a size row edits its number and its mode as two keys", () => {
+  const renderer = new RecordingRenderer();
+  const edits: PropertyEdit[] = [];
+  const values = signal<Record<string, string | number>>({ width: 120, widthSizing: "fixed" });
+  const grid = new PropertyGrid()
+    .sections([
+      {
+        id: "all",
+        specs: [
+          {
+            key: "width",
+            label: "W",
+            kind: "size",
+            modeKey: "widthSizing",
+            modes: SIZING_MODES,
+            fixedMode: "fixed",
+            min: 1,
+          },
+        ],
+      },
+    ])
+    .bindValues(values)
+    .onEdit((edit) => edits.push(edit));
+  const mounted = grid.mount(renderer, "root");
+  const r = row(grid, "W")!;
+  const input = walk(r).find((n) => n instanceof Input) as Input;
+  const mode = walk(r).find((n) => n instanceof Select) as Select;
+  expect(input.getValue()).toBe("120");
+  expect(input.state.control.readOnly).not.toBe(true);
+  renderer.emit({ type: "input", id: input.id, value: "150" });
+  renderer.emit({ type: "change", id: input.id, value: "150", checked: null });
+  renderer.emit({ type: "change", id: mode.id, value: "fill", checked: null });
+  expect(edits).toEqual([
+    { key: "width", value: 150, phase: "preview" },
+    { key: "width", value: 150, phase: "commit" },
+    { key: "widthSizing", value: "fill", phase: "commit" },
+  ]);
+  // Not Fixed: the number shows the laid-out size and cannot be typed in.
+  values.set({ width: 300, widthSizing: "fill" });
+  expect(input.state.control.readOnly).toBe(true);
+  expect(mode.getValue()).toBe("fill");
+  mounted.dispose();
+});
+
+test("a segmented row commits the option pressed and holds the current one", () => {
+  const renderer = new RecordingRenderer();
+  const edits: PropertyEdit[] = [];
+  const values = signal<Record<string, string>>({ va: "middle" });
+  const grid = new PropertyGrid()
+    .sections([
+      {
+        id: "all",
+        specs: [
+          {
+            key: "va",
+            label: "VerticalAlignment",
+            kind: "segmented",
+            options: [
+              { value: "top", label: "Top", icon: "text-align-top" },
+              { value: "middle", label: "Middle", icon: "text-align-middle" },
+              { value: "bottom", label: "Bottom", icon: "text-align-bottom" },
+            ],
+          },
+        ],
+      },
+    ])
+    .bindValues(values)
+    .onEdit((edit) => edits.push(edit));
+  const mounted = grid.mount(renderer, "root");
+  const buttons = walk(row(grid, "VerticalAlignment")!).filter(
+    (n) =>
+      n.state.semantics.label === "Top" ||
+      n.state.semantics.label === "Middle" ||
+      n.state.semantics.label === "Bottom",
+  );
+  expect(buttons.map((b) => b.state.semantics.pressed)).toEqual([false, true, false]);
+  press(renderer, buttons[2]!.id);
+  expect(edits).toEqual([{ key: "va", value: "bottom", phase: "commit" }]);
+  mounted.dispose();
+});

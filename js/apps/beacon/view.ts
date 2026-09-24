@@ -575,7 +575,7 @@ function beaconView(
     const name = new Span().clip().ellipsis().nowrap();
     if (f.online) {
       name.child(
-        new Dot(6).inlineFlex().mR(5).vAlign("middle").bg(accent(1)).tooltip("online now"),
+        new Dot(6).inlineFlex().mR(5).lineAlign("middle").bg(accent(1)).tooltip("online now"),
       );
     }
     name.child(new Span(nameForAuthor(f.pubkey)));

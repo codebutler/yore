@@ -228,7 +228,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
 
     const table = new Table().wFull().borderCollapse();
     for (const k of keys) {
-      const td = () => new TableCell().borderBottom(fg(0.1)).padY(4).padX(6).vAlign("top");
+      const td = () => new TableCell().borderBottom(fg(0.1)).padY(4).padX(6).lineAlign("top");
       const tr = new TableRow()
         .child(td().weight(600).nowrap().color(accent(1)).text(k))
         .child(

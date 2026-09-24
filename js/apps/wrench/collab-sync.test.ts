@@ -343,6 +343,7 @@ describe("Wrench collaboration — conflicts", () => {
     host.storeOf("f_1")!.applyChange({
       type: "resize",
       id: box.id,
+      handle: "se",
       x: 40,
       y: 40,
       width: 200,

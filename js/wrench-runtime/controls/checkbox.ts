@@ -6,6 +6,7 @@ import {
   INPUT_EVENTS,
   VisualControl,
   boolProp,
+  enumProp,
   made,
   textProp,
   wrenchEvent,
@@ -14,7 +15,7 @@ import { Event } from "../model/events.ts";
 import { appearance } from "./appearance.ts";
 import { controlInstance, pressKey } from "./instance.ts";
 import { captionText } from "./mnemonic.ts";
-import { control } from "./types.ts";
+import { VERTICAL_ALIGNMENT, control, verticalAlignmentOf } from "./types.ts";
 
 export const CheckBox = defineClass("CheckBox", {
   description: "An on/off option with a caption.",
@@ -27,6 +28,12 @@ export const CheckBox = defineClass("CheckBox", {
       { default: NAME },
     ),
     value: boolProp("Value", "Whether the box is checked."),
+    verticalAlignment: enumProp(
+      "VerticalAlignment",
+      "Where the box and its caption sit between the control's top and bottom.",
+      VERTICAL_ALIGNMENT,
+      "middle",
+    ),
   },
   events: {
     Click: wrenchEvent(Event, "The user checked or cleared the box."),
@@ -55,7 +62,8 @@ export const checkbox = control(CheckBox, {
         widget
           .text(captionText(String(values.text ?? "")))
           .checked(values.value === true)
-          .disabled(values.enabled === false);
+          .disabled(values.enabled === false)
+          .verticalAlignment(verticalAlignmentOf(values.verticalAlignment, "middle"));
         enabled = values.enabled !== false;
         look(values);
       },

@@ -53,6 +53,9 @@ export interface ControlBacking {
   clearOthers(key: string, scope: true | "container"): void;
   /** A stored value changed from code (a Row's or Column's flow follows). */
   changed(): void;
+  /** WidthSizing or HeightSizing changed from code: the control's host
+   *  re-sizes (Fill and Hug take over from its Width/Height, or give back). */
+  sizingChanged(): void;
 }
 
 type ErasedProp = { get(): unknown; set?(value: unknown): unknown };
@@ -100,6 +103,8 @@ function controlMembers(
         },
       },
       tagText_: { get: () => String(i.get("tag") ?? "") },
+      widthSizing: sizingProp("widthSizing", i, b),
+      heightSizing: sizingProp("heightSizing", i, b),
     },
     methods: {
       setFocus: () => b.focus(),
@@ -114,6 +119,20 @@ function controlMembers(
       },
       bringToFront: () => b.setZ(0),
       sendToBack: () => b.setZ(1),
+    },
+  };
+}
+
+/** WidthSizing / HeightSizing: stored, and the host re-sized. */
+function sizingProp(key: "widthSizing" | "heightSizing", i: AnyControlInstance, b: ControlBacking) {
+  return {
+    get: (): "fixed" | "hug" | "fill" => {
+      const value = i.get(key);
+      return value === "hug" || value === "fill" ? value : "fixed";
+    },
+    set: (value: "fixed" | "hug" | "fill") => {
+      i.set(key, value);
+      b.sizingChanged();
     },
   };
 }

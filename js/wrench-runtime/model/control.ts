@@ -131,6 +131,24 @@ const CONTROL_PROPS = {
   height: prop(t.num, "Height of the control, in pixels.", {
     design: { label: "Height", min: 1 },
   }),
+  widthSizing: enumProp(
+    "WidthSizing",
+    'How the control\'s width is decided: "fixed" (its Width), "hug" (its content\'s width — a Row, Column or GroupBox hugs the controls in it) or "fill" (its container\'s space: a share of a Row\'s free width, stretched across a Column, or stretched to the form or box keeping its margins).',
+    [
+      ["fixed", "Fixed"],
+      ["hug", "Hug"],
+      ["fill", "Fill"],
+    ],
+  ),
+  heightSizing: enumProp(
+    "HeightSizing",
+    'How the control\'s height is decided: "fixed" (its Height), "hug" (its content\'s height) or "fill" (its container\'s space: a share of a Column\'s free height, stretched across a Row, or stretched to the form or box keeping its margins).',
+    [
+      ["fixed", "Fixed"],
+      ["hug", "Hug"],
+      ["fill", "Fill"],
+    ],
+  ),
   visible: prop(t.bool, "Whether the control is shown at run time. The designer always shows it.", {
     design: { label: "Visible", default: true },
   }),

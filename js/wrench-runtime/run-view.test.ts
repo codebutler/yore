@@ -56,12 +56,23 @@ describe("run view flow", () => {
     const row = view.controls.get("c_row")!;
     row.instance.set("spacing", 20);
     row.instance.set("justify", "end");
-    row.instance.set("align", "stretch");
+    row.instance.set("align", "center");
     view.setFlow("c_row");
     expect(layer.state.layout.gap).toBe(20);
     expect(layer.state.layout.justify).toBe("end");
-    expect(layer.state.layout.align).toBe("stretch");
+    expect(layer.state.layout.align).toBe("center");
+    // Fixed on both axes until code says otherwise.
+    expect(buttonHost.state.layout.width).toEqual({ unit: "px", value: 40 });
+    const button = view.controls.get("c_btn")!;
+    button.instance.set("heightSizing", "fill");
+    button.instance.set("widthSizing", "fill");
+    view.setSizing("c_btn");
     expect(buttonHost.state.layout.alignSelf).toBe("stretch");
+    expect(buttonHost.state.layout.grow).toBe(1);
+    button.instance.set("widthSizing", "hug");
+    view.setSizing("c_btn");
+    expect(buttonHost.state.layout.grow).toBe(0);
+    expect(buttonHost.state.layout.width).toEqual({ unit: "auto" });
 
     renderer.rects.set(buttonHost.id, { left: 30, top: 16, width: 80, height: 24 });
     renderer.rects.set(rowHost.id, { left: 10, top: 10, width: 200, height: 40 });

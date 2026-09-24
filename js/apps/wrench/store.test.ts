@@ -52,7 +52,15 @@ describe("createWrenchStore", () => {
     expect(afterMove).toBe(before);
     expect(afterMove).toMatchObject({ x: 50, y: 80 });
     expect(afterMove.control).toBe(store.doc.get().controls[0]!);
-    store.applyChange({ type: "resize", id: "c_a", x: 50, y: 80, width: 120, height: 40 });
+    store.applyChange({
+      type: "resize",
+      id: "c_a",
+      handle: "se",
+      x: 50,
+      y: 80,
+      width: 120,
+      height: 40,
+    });
     expect(store.items.get()[0]).toBe(before);
     expect(before).toMatchObject({ width: 120, height: 40 });
     store.resizeForm(600, 400);
@@ -143,7 +151,7 @@ describe("history", () => {
     });
     const id = store.doc.get().controls[0]!.id;
     store.applyChange({ type: "move", ids: [id], dx: 10, dy: 10 });
-    store.applyChange({ type: "resize", id, x: 50, y: 70, width: 120, height: 40 });
+    store.applyChange({ type: "resize", id, handle: "se", x: 50, y: 70, width: 120, height: 40 });
     store.resizeForm(600, 400);
     store.selection.set([id]);
     store.deleteSelection();
@@ -949,5 +957,56 @@ describe("WRENCH_SHORTCUTS", () => {
   test("Redo is ⇧⌘Z on a Mac, Ctrl+Y elsewhere", () => {
     expect(wrenchShortcut("redo", "mac")).toBe("mod+shift+z");
     expect(wrenchShortcut("redo", "other")).toBe("mod+y");
+  });
+});
+
+describe("sizing (Fixed / Hug / Fill)", () => {
+  test("a handle drag makes its axis Fixed; a handle double-click makes it Hug; each one step", () => {
+    const base = addControl(blankForm(), "label", {
+      rect: { x: 10, y: 10, width: 80, height: 20 },
+      id: "l",
+    }).doc;
+    const store = createWrenchStore(base);
+    expect(store.items.get()[0]!.sizing).toEqual({ width: "fixed", height: "fixed" });
+    store.hugContents("l", ["width", "height"]);
+    expect(store.doc.get().controls[0]!.props).toMatchObject({
+      widthSizing: "hug",
+      heightSizing: "hug",
+    });
+    expect(store.items.get()[0]!.sizing).toEqual({ width: "hug", height: "hug" });
+    store.applyChange({
+      type: "resize",
+      id: "l",
+      handle: "e",
+      x: 10,
+      y: 10,
+      width: 120,
+      height: 20,
+    });
+    expect(store.doc.get().controls[0]).toMatchObject({
+      width: 120,
+      props: { widthSizing: "fixed", heightSizing: "hug" },
+    });
+    const labels = store.history.timeline().steps.map((s) => s.label);
+    expect(labels.slice(-2)).toEqual(["Size → Hug: label1", "Resize label1"]);
+    store.history.undo();
+    expect(store.doc.get().controls[0]!.props.widthSizing).toBe("hug");
+  });
+
+  test("a hugging GroupBox is as big as what is placed in it", () => {
+    let d = addControl(blankForm(), "groupbox", {
+      rect: { x: 10, y: 10, width: 300, height: 200 },
+      id: "g",
+    }).doc;
+    d = addControl(d, "button", {
+      rect: { x: 12, y: 24, width: 90, height: 30 },
+      id: "b",
+      parent: "g",
+    }).doc;
+    const store = createWrenchStore(d);
+    store.selection.set(["g"]);
+    store.editProperty({ key: "widthSizing", value: "hug", phase: "commit" });
+    store.editProperty({ key: "heightSizing", value: "hug", phase: "commit" });
+    expect(store.doc.get().controls[0]).toMatchObject({ width: 114, height: 66 });
   });
 });

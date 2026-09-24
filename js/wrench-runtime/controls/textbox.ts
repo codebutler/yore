@@ -1,8 +1,22 @@
 // TextBox — an editable text field; `MultiLine` swaps the single-line
 // `Input` for a `TextArea` inside the same host box, so the control keeps its
 // place (and its retained wrapper) when the property flips.
+//
+// VerticalAlignment places a single line between the box's top and bottom.
+// A native field always centres its line, so Top and Bottom move the field
+// face (border, background) onto the host and let a bare one-line field sit
+// where it is asked; Middle keeps the field filling the box. A multi-line
+// box starts at the top and scrolls.
 
-import { Box, Input, TextArea, foregroundColor, inputColor } from "../../../sdk/gui/toolkit.ts";
+import {
+  Box,
+  Input,
+  TextArea,
+  foregroundColor,
+  hexColor,
+  inputColor,
+  transparentColor,
+} from "../../../sdk/gui/toolkit.ts";
 import { NAME, defineClass } from "../../wren/bindings/define.ts";
 import {
   INPUT_EVENTS,
@@ -18,7 +32,14 @@ import { Event } from "../model/events.ts";
 import { appearance } from "./appearance.ts";
 import { controlInstance } from "./instance.ts";
 import { applyTextKey, textKeyDefault } from "./text-keys.ts";
-import { ALIGNMENT, control, type PropValue } from "./types.ts";
+import {
+  ALIGNMENT,
+  VERTICAL_ALIGNMENT,
+  control,
+  verticalAlignmentOf,
+  type PropValue,
+} from "./types.ts";
+import { HEX_COLOR } from "./appearance.ts";
 
 export const TextBox = defineClass("TextBox", {
   description: "An editable text field (one line, or several).",
@@ -27,6 +48,12 @@ export const TextBox = defineClass("TextBox", {
   props: {
     text: textProp("Text", "The text in the box.", { multiline: true, default: NAME }),
     alignment: enumProp("Alignment", "How the text is aligned inside the box.", ALIGNMENT),
+    verticalAlignment: enumProp(
+      "VerticalAlignment",
+      "Where a single line of text sits between the box's top and bottom. A multi-line box starts at the top and scrolls.",
+      VERTICAL_ALIGNMENT,
+      "middle",
+    ),
     multiline: boolProp("MultiLine", "Whether the box holds several lines."),
     password: boolProp(
       "PasswordChar",
@@ -93,6 +120,24 @@ export const textbox = control(TextBox, {
           .control({ maxLength: max > 0 ? max : undefined });
         if (input instanceof Input) input.type(values.password === true ? "password" : "text");
         look!(values);
+        // A multi-line box fills the host whatever it says (it starts at the top).
+        const vertical = lines ? "middle" : verticalAlignmentOf(values.verticalAlignment, "middle");
+        const placed = vertical !== "middle";
+        // Placed: the host wears the field's face; the field is one bare line.
+        const back = values.backColor;
+        host
+          .justify(vertical === "bottom" ? "end" : vertical === "top" ? "start" : "center")
+          .border(placed ? foregroundColor(0.35) : transparentColor(), placed ? 1 : 0)
+          .boxBorder()
+          .bg(
+            !placed
+              ? transparentColor()
+              : typeof back === "string" && HEX_COLOR.test(back)
+                ? hexColor(back)
+                : inputColor(),
+          );
+        if (placed) input.noBorder().bg(transparentColor()).flexNone();
+        else input.border(foregroundColor(0.35)).grow().minH(0);
       },
       (emit) => {
         fire = emit;

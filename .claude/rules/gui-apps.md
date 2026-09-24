@@ -250,6 +250,32 @@ platform at boot. The document menu's Undo/Redo rows use them.
 
 ## Widgets: use the defaults, grow the toolkit
 
+- **Size each axis with `widthSizing` / `heightSizing`** (`sdk/gui/sizing.ts`,
+  Figma's resizing modes): `Sizing.fixed(n, { min?, max? })`, `"hug"` (the
+  content's size) or `"fill"` (the container's space — a share of a row's
+  free space along it, `Sizing.fill({ share })`, stretched across it; the
+  container's full size in a block; between the left/right offsets when
+  positioned). The value is kept on the widget and resolved by the kernel
+  into the flex/box primitives both renderers already realize, again
+  whenever the widget is re-parented or its container's `mode`/`align`
+  changes — so it is correct in a row, a column, a block or a positioned
+  box without the caller knowing which. A Fill child of a container that
+  Hugs the same axis Hugs (Figma's rule). It owns width/grow/shrink/basis/
+  alignSelf/min/max on its axes: do not also hand-set them. `fill()`,
+  `grow()`, `flexNone()` stay as the low-level flex primitives for the
+  existing call sites. `DesignSurface` items take the same modes
+  (`sizing: { width, height }`), and its flow boxes are in flow so a
+  hugging container sizes to its children. Tests with real geometry:
+  `sdk/gui/sizing.test.ts` (Yoga) — Fill sharing, Hug, min/max, nesting.
+- **A box's content alignment is `textAlign` (x: left/center/right/justify)
+  + `verticalAlignment` (y: top/middle/bottom)**, a closed layout value both
+  renderers realize (DOM: block `align-content`; a native button, which
+  always centres, becomes a flex row that keeps its caption's spaces;
+  Skia: the text's paint offset, a block's children as a group). A check
+  control maps it onto its row. The CSS `vertical-align` method is
+  `lineAlign()` (an inline box on its line, a table cell's content) — not
+  box alignment; do not reach for it to centre text in a box.
+
 - **`Widget.inert(on = true)` / `bindInert(signal)` exclude the whole subtree
   from focus, pointer interaction and accessibility without changing its paint
   or descendants' enabled state.** Use this for temporarily inactive content;
@@ -755,7 +781,13 @@ platform at boot. The document menu's Undo/Redo rows use them.
   `ColorPicker`; `unset: "Theme"` adds a clear affordance on the selected
   row that commits `""`), `readonly`, `font` (summary + "…" popover: family,
   size, Bold/Italic/Underline — ONE `formatPropertyFont` string, so one
-  undo step), `list` (count + "…" popover, items joined by `\n`), and
+  undo step), `list` (count + "…" popover, items joined by `\n`),
+  `size` (Figma's W/H field: the number is this row's key and a compact
+  Fixed/Hug/Fill dropdown edits ANOTHER key, `modeKey` — two edits, two
+  undo steps; the number is read-only and dimmed unless the mode is
+  `fixedMode`, so the caller shows the laid-out size there), `segmented`
+  (a row of icon buttons, one click commits, the current one held down —
+  alignment pickers; every option names an `icon`), and
   `path`'s "…" calls `pickPath(key, current)` when set. Popovers and text
   fields preview live, commit once, and report `cancel` with the starting
   value on Escape (text fields put their value back). Keyboard: the grid is

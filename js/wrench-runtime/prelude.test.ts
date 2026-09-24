@@ -309,7 +309,7 @@ System.print(list1.tag["row"])`),
     run.vm.reset();
     expect(await run.vm.interpret(`Forms.Form1.label1.alignment = "middle"`)).toBe(2);
     expect(run.vm.errors().at(0)?.message).toBe(
-      "Expected one of 'left', 'right', 'center' for 'alignment'",
+      "Expected one of 'left', 'right', 'center', 'justify' for 'alignment'",
     );
     run.vm.reset();
     expect(await run.vm.interpret(`Forms.Form1.label1.foreColor = "red"`)).toBe(2);

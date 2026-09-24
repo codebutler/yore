@@ -126,6 +126,7 @@ const alignment = {
   stretch: Align.Stretch,
   baseline: Align.Baseline,
 };
+const VERTICAL_ALIGNMENT = { top: "start", middle: "center", bottom: "end" } as const;
 const justification = {
   start: Justify.FlexStart,
   center: Justify.Center,
@@ -242,7 +243,17 @@ export class YogaLayoutBox {
     node.setAlignSelf(
       layout.alignSelf && layout.alignSelf !== "auto" ? alignment[layout.alignSelf] : Align.Auto,
     );
-    node.setJustifyContent(justification[layout.justify ?? "start"]);
+    // A block box's content alignment is its (column) main axis here.
+    const blockContent =
+      layout.verticalAlignment !== undefined &&
+      layout.mode !== "row" &&
+      layout.mode !== "column" &&
+      layout.mode !== "grid";
+    node.setJustifyContent(
+      blockContent
+        ? justification[VERTICAL_ALIGNMENT[layout.verticalAlignment!]]
+        : justification[layout.justify ?? "start"],
+    );
     node.setAlignContent(
       layout.contentAlign === "between"
         ? Align.SpaceBetween

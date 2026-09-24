@@ -18,6 +18,12 @@ export class CheckControl extends Widget {
     if (changes.checked !== undefined) this.semantics({ checked: changes.checked });
   }
 
+  /** A check control's content is one row — the box and its caption — so
+   *  its vertical alignment is that row's cross axis. */
+  override verticalAlignment(value: "top" | "middle" | "bottom"): this {
+    return this.items(value === "top" ? "start" : value === "bottom" ? "end" : "center");
+  }
+
   checked(value: boolean): this {
     return this.control({ checked: value }).semantics({ checked: value });
   }

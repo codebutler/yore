@@ -24,6 +24,7 @@ import type {
 import { effect, type ReadSignal } from "../reactive.ts";
 import { WidgetNode } from "../widget-kernel.ts";
 import type { ReorderableOpts } from "../drag-reorder.ts";
+import { Sizing, type AxisSizing } from "../sizing.ts";
 
 type PressEvent = Extract<WidgetEvent, { type: "press" }>;
 export type PressSample = PressEvent &
@@ -175,6 +176,10 @@ export const viewportHeight = (value: number): Length => ({ unit: "viewport-heig
 export const fr = (value: number): Length => ({ unit: "fraction", value });
 export const autoLength = (): Length => ({ unit: "auto" });
 export const fillLength = (): Length => ({ unit: "fill" });
+
+function axisSizing(value: AxisSizing | "hug" | "fill"): AxisSizing {
+  return value === "hug" ? Sizing.hug() : value === "fill" ? Sizing.fill() : value;
+}
 export const contentLength = (): Length => ({ unit: "content" });
 export const maxContentLength = (): Length => ({ unit: "max-content" });
 
@@ -477,6 +482,28 @@ export class Widget extends WidgetNode {
 
   fill(): this {
     return this.layout({ width: fillLength(), height: fillLength() });
+  }
+
+  /** How wide this widget is, Figma-style: `Sizing.fixed(120)`, `"hug"`
+   *  (its content's width) or `"fill"` (its container's space — a share of
+   *  the free space along a row, stretched across a column, between its
+   *  left/right offsets when positioned). The value is resolved against the
+   *  container again whenever either changes (sdk/gui/sizing.ts). */
+  widthSizing(value: AxisSizing | "hug" | "fill"): this {
+    return this.sizing({ width: axisSizing(value) });
+  }
+
+  /** How tall this widget is — see `widthSizing`. */
+  heightSizing(value: AxisSizing | "hug" | "fill"): this {
+    return this.sizing({ height: axisSizing(value) });
+  }
+
+  bindWidthSizing(value: ReadSignal<AxisSizing | "hug" | "fill">): this {
+    return this.own(effect(() => this.widthSizing(value.get())));
+  }
+
+  bindHeightSizing(value: ReadSignal<AxisSizing | "hug" | "fill">): this {
+    return this.own(effect(() => this.heightSizing(value.get())));
   }
 
   grow(value = 1): this {
@@ -832,8 +859,18 @@ export class Widget extends WidgetNode {
     return this.layout({ stickyTop: top });
   }
 
-  vAlign(value: "top" | "middle" | "bottom" | number): this {
-    return this.layout({ verticalAlign: value });
+  /** Where this inline box sits on its line, or a table cell's content in
+   *  its row (an em number shifts a baseline-tuned glyph). To place a box's
+   *  own text between its top and bottom, use `verticalAlignment`. */
+  lineAlign(value: "top" | "middle" | "bottom" | number): this {
+    return this.layout({ lineAlign: value });
+  }
+
+  /** Where this box's content — its text and inline pieces — sits between
+   *  its top and bottom edges; `textAlign` is the horizontal half. A
+   *  row/column box places its children with `items`/`justify` instead. */
+  verticalAlignment(value: "top" | "middle" | "bottom"): this {
+    return this.layout({ verticalAlignment: value });
   }
 
   rounded(value: number): this {
@@ -1241,11 +1278,11 @@ export class Widget extends WidgetNode {
     return this.paint({ typography: { ...this.state.paint.typography, family: "handwriting" } });
   }
 
-  textAlign(value: "left" | "center" | "right"): this {
+  textAlign(value: "left" | "center" | "right" | "justify"): this {
     return this.paint({ typography: { ...this.state.paint.typography, align: value } });
   }
 
-  align(value: "left" | "center" | "right"): this {
+  align(value: "left" | "center" | "right" | "justify"): this {
     return this.textAlign(value);
   }
 

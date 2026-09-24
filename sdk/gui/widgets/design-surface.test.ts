@@ -566,7 +566,7 @@ describe("flow containers", () => {
     width: 40,
     height: 30,
     parent: "row",
-    flex: { grow: 2, stretch: true },
+    sizing: { width: "fill" as const, height: "fill" as const },
   };
 
   function flowSetup() {
@@ -607,17 +607,70 @@ describe("flow containers", () => {
         bounds: { left: 0, top: 0, width: 200, height: 150, right: 200, bottom: 150 },
         modifiers: { ctrl: false, meta: false, shift: false, alt: false },
       });
-    return { items, selection, tool, changes, surface, layer, wa, wb, pointer, mounted };
+    return { items, selection, tool, changes, surface, layer, wa, wb, pointer, mounted, renderer };
   }
 
-  test("children sit in a row box: fixed along the flow, or grown and stretched", () => {
+  test("children sit in a row box: Fixed along the flow, or Fill grown and stretched", () => {
     const s = flowSetup();
     expect(s.layer.state.layout.mode).toBe("row");
     expect(s.layer.state.layout.gap).toBe(10);
     expect(s.wa.state.layout.position).toBe("relative");
     expect(s.wa.state.layout.width).toEqual({ unit: "px", value: 40 });
-    expect(s.wb.state.layout.grow).toBe(2);
+    expect(s.wb.state.layout.grow).toBe(1);
     expect(s.wb.state.layout.alignSelf).toBe("stretch");
+    s.mounted.dispose();
+  });
+
+  test("a Hug container's flow box sizes it; a Hug item is measured, not its width", () => {
+    const s = flowSetup();
+    s.items.set([
+      { ...row, sizing: { width: "hug", height: "hug" } },
+      { ...a, sizing: { width: "hug", height: "fixed" } },
+      { ...b },
+    ]);
+    // New item objects, new wrappers.
+    const layer = s.surface.childNodes[1].childNodes[0].childNodes[1];
+    const wa = layer.childNodes[0];
+    // The flow box is in flow, Filling — which in a Hug row means Hugging.
+    expect(layer.state.layout.position).toBe("relative");
+    expect(layer.state.layout.grow).toBe(0);
+    expect(wa.state.layout.width).toEqual({ unit: "auto" });
+    const view = s.surface.childNodes[1];
+    s.renderer.rects.set(view.id, { left: 0, top: 0, width: 200, height: 150 });
+    s.renderer.rects.set(view.childNodes[0].id, { left: 20, top: 20, width: 100, height: 40 });
+    s.renderer.rects.set(wa.id, { left: 25, top: 25, width: 36, height: 30 });
+    s.renderer.rects.set(layer.childNodes[1].id, { left: 71, top: 25, width: 44, height: 30 });
+    expect(s.surface.placed().find((i) => i.id === "row")).toMatchObject({ width: 100 });
+    expect(s.surface.placed().find((i) => i.id === "a")).toMatchObject({ width: 36 });
+    // The selection outline follows the measured (Hug) box, not the stored one.
+    s.selection.set(["row"]);
+    const outline = s.surface.childNodes[2].childNodes[0]!;
+    expect(outline.state.layout.width).toEqual({ unit: "px", value: 104 });
+    s.mounted.dispose();
+  });
+
+  test("dragging a handle reports it; double-clicking one asks to Hug its axes", () => {
+    const s = flowSetup();
+    s.selection.set(["a"]);
+    // a sits at 25,25 40×30: its east handle is at 65,40.
+    s.pointer("down", 65, 40);
+    s.pointer("move", 85, 40);
+    s.pointer("up", 85, 40);
+    expect(s.changes.at(-1)).toMatchObject({ type: "resize", id: "a", handle: "e" });
+    const asked: unknown[] = [];
+    s.surface.onHandleDoubleClick((sample) => asked.push(sample));
+    const capture = s.surface.childNodes[3];
+    s.renderer.emit({
+      type: "press",
+      id: capture.id,
+      button: 0,
+      clientX: 45,
+      clientY: 55,
+      clickCount: 2,
+      bounds: { left: 0, top: 0, right: 200, bottom: 150, width: 200, height: 150 },
+      modifiers: { ctrl: false, meta: false, shift: false, alt: false },
+    });
+    expect(asked).toEqual([{ id: "a", handle: "s", width: false, height: true }]);
     s.mounted.dispose();
   });
 

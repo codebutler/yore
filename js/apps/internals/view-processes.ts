@@ -109,7 +109,7 @@ function labelCell(r: ProcessRow): Widget {
   if (r.icon) {
     // Manifest icons are "px-<name>" classes; Icon() takes the bare name.
     wrap.child(
-      new CellIcon(r.icon.replace(/^px-/, "")).size(18).mR(8).vAlign(-0.2).color(fg(0.85)),
+      new CellIcon(r.icon.replace(/^px-/, "")).size(18).mR(8).lineAlign(-0.2).color(fg(0.85)),
     );
   }
   wrap.child(new CellSpan(r.label));
@@ -128,7 +128,7 @@ function kindTag(text: string): CellSpan {
     .color(fg(0.55))
     .border(accent(0.3))
     .rounded(2)
-    .vAlign("middle");
+    .lineAlign("middle");
 }
 
 function processButton(label: string): CellButton {

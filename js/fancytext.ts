@@ -57,7 +57,7 @@ export async function openFancyTextPicker(
       .controlId(`ft-tile-${style.id}`)
       .tooltip(style.name)
       .minW(0)
-      .vAlign("top");
+      .lineAlign("top");
     tile.child(canvas);
     tile.onPress(() => selectTile(style.id));
     canvas.onVectorDoubleClick(() => {

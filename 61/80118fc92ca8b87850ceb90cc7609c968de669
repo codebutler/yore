@@ -1,0 +1,28 @@
+js/vnet/index.ts
+  s_f4912a24edd03b::t_2abe5bf33175cc 207-221,353,355-358,573-576
+  s_f4912a24edd03b::t_9e5f1919b28e1f 569-571
+js/vnet/enable-reentry.test.ts
+  s_f4912a24edd03b::t_9d2215c8727ba2 1-114
+js/apps/machines/backends/qemu.ts
+  s_f4912a24edd03b::t_728fdee7bea961 373-376,472-474
+.claude/rules/ci-workflows.md
+  s_f4912a24edd03b::t_1685aaebbce99f 242-253
+scripts/e2e/run-parallel.mjs
+  s_f4912a24edd03b::t_5c907465e987db 12,29-36,44,55-58,71,81-86,88,91-99,101,103-105
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "6180118fc92ca8b87850ceb90cc7609c968de669",
+  "prompts": {},
+  "sessions": {
+    "s_f4912a24edd03b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5da4c8e7-b9ac-4f82-adb1-7d65f7071b7e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

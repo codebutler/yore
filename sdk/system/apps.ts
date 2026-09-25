@@ -380,6 +380,11 @@ class ProcessRecord {
   timeouts: Set<number>;
   frames: Set<() => void>;
   teardowns: Set<() => void>;
+  // The process's lifetime, as the platform spells one: aborted by the sweep
+  // that tears this record down (killApp, quitApp, the auto-quit). Work the
+  // app starts with no window to hang it on — a dialog at launch — takes
+  // `proc.signal` so it goes with the process instead of outliving it.
+  lifetime: AbortController;
   // Set while quitApp runs on this record; settles when the quit ends —
   // cancelled (the record stays) or torn down (the record is gone). loadApp
   // waits on it so a relaunch never reuses a dying instance (see quitApp).
@@ -396,6 +401,7 @@ class ProcessRecord {
     this.timeouts = new Set();
     this.frames = new Set();
     this.teardowns = new Set();
+    this.lifetime = new AbortController();
     this.quitting = null;
   }
   hasLiveWindow() {
@@ -481,6 +487,12 @@ export function getProc(id: string) {
     id,
     get record() {
       return ensureRecord(id);
+    },
+
+    /** Aborted when this generation of the app is torn down. Pass it as a
+     *  parentless dialog's `signal` (a sheet goes with its parent window). */
+    get signal() {
+      return ensureRecord(id).lifetime.signal;
     },
 
     setInterval(fn: TimerHandler, ms: number) {
@@ -757,6 +769,13 @@ function maybeQuitRecord(rec: ProcessRecord) {
 // intentionally walked individually so one failing teardown doesn't
 // skip the rest.
 function sweepRecord(rec: ProcessRecord, id: string) {
+  // First, so what the process owns without a window of its own (a
+  // parentless dialog) is withdrawn before its windows go.
+  try {
+    rec.lifetime.abort();
+  } catch (e) {
+    console.error("[registry] lifetime abort threw:", id, e);
+  }
   for (const win of rec.windows) {
     try {
       win.remove();
@@ -1025,6 +1044,9 @@ function unloadVisual(id: string) {
       fn();
     } catch {}
   }
+  try {
+    rec.lifetime.abort();
+  } catch {}
   rec.instance = null;
   processes.delete(id);
   notifyProcessesChanged();

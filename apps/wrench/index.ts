@@ -1620,9 +1620,11 @@ export function create() {
     if (entry.isPeer || !isWritablePath(entry.path)) return;
     // The body only: a made app opened on its own file keeps its launch stamp
     // (creator), icon and Start-menu choice (F10).
-    return patchById(entry.id, { body: entry.store.serialize() }).catch((e: unknown) => {
-      console.error("[wrench] save failed:", e);
-    }) as Promise<void>;
+    return patchById(entry.id, { body: entry.store.serialize() }, { window: entry.win }).catch(
+      (e: unknown) => {
+        console.error("[wrench] save failed:", e);
+      },
+    ) as Promise<void>;
   }
 
   // ── Lifecycle ────────────────────────────────────────────────────────────

@@ -482,17 +482,19 @@ export function createSheetDriver(sheet: Sheet, formula: Input, entry: SheetEntr
       entry.saveTimer = null;
     }
     if (!entry.id || !entry.writable) return;
-    return writeById(entry.id, { type: "sheet", creator: "sheet", body: serializeBody() }).catch(
-      (err: { code?: string } | null) => {
-        const label = entry.path ? entry.path.slice(entry.path.lastIndexOf("/") + 1) : "Sheet";
-        notify(
-          err?.code === "EROFS"
-            ? `"${label}" is read-only — changes not saved.`
-            : `Could not save "${label}".`,
-          { title: "Sheet", timeout: 5000 },
-        );
-      },
-    );
+    return writeById(
+      entry.id,
+      { type: "sheet", creator: "sheet", body: serializeBody() },
+      { window: entry.win },
+    ).catch((err: { code?: string } | null) => {
+      const label = entry.path ? entry.path.slice(entry.path.lastIndexOf("/") + 1) : "Sheet";
+      notify(
+        err?.code === "EROFS"
+          ? `"${label}" is read-only — changes not saved.`
+          : `Could not save "${label}".`,
+        { title: "Sheet", timeout: 5000 },
+      );
+    });
   }
 
   function scheduleSave(): void {

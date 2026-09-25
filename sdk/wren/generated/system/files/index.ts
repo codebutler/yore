@@ -10,8 +10,11 @@ import { VfsEntry } from "./VfsEntry.ts";
 import { VfsWriter } from "./VfsWriter.ts";
 import { FileVersion } from "./FileVersion.ts";
 import { FileVersionRecord } from "./FileVersionRecord.ts";
+import { FileSessionInfo } from "./FileSessionInfo.ts";
+import { FileSession } from "./FileSession.ts";
 import { VfsIcon } from "./VfsIcon.ts";
 import { StoredRecord } from "./StoredRecord.ts";
+import { SessionParticipant } from "./SessionParticipant.ts";
 export {
   VFS,
   MountInfo,
@@ -21,11 +24,14 @@ export {
   VfsWriter,
   FileVersion,
   FileVersionRecord,
+  FileSessionInfo,
+  FileSession,
   VfsIcon,
   StoredRecord,
+  SessionParticipant,
 };
 
-/** `import "system/files" for VFS, MountInfo, VfsChange, VfsWatch, VfsEntry, VfsWriter, FileVersion, FileVersionRecord, VfsIcon, StoredRecord` */
+/** `import "system/files" for VFS, MountInfo, VfsChange, VfsWatch, VfsEntry, VfsWriter, FileVersion, FileVersionRecord, FileSessionInfo, FileSession, VfsIcon, StoredRecord, SessionParticipant` */
 export const MODULE = {
   path: "system/files",
   file: "sdk/system/files.ts",
@@ -38,7 +44,10 @@ export const MODULE = {
     VfsWriter,
     FileVersion,
     FileVersionRecord,
+    FileSessionInfo,
+    FileSession,
     VfsIcon,
     StoredRecord,
+    SessionParticipant,
   ] as readonly AnyDesc[],
 } as const;

@@ -3,6 +3,8 @@
 
 import { constant, defineService, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { FileSession } from "./FileSession.ts";
+import { FileSessionInfo } from "./FileSessionInfo.ts";
 import { FileVersion } from "./FileVersion.ts";
 import { FileVersionRecord } from "./FileVersionRecord.ts";
 import { MountInfo } from "./MountInfo.ts";
@@ -127,6 +129,7 @@ export const VFS = defineService("VFS", {
           hidden: t.optional(t.bool),
           creator: t.optional(t.string),
         }),
+        opts: t.optional(t.record({ session: t.optional(t.string) })),
       },
       t.value(VfsEntry),
       "Writes an entry to path and returns it as stored.",
@@ -202,7 +205,9 @@ export const VFS = defineService("VFS", {
           hidden: t.optional(t.bool),
           creator: t.optional(t.string),
         }),
-        opts: t.optional(t.record({ bookkeeping: t.optional(t.bool) })),
+        opts: t.optional(
+          t.record({ bookkeeping: t.optional(t.bool), session: t.optional(t.string) }),
+        ),
       },
       t.value(VfsEntry),
       "Changes some of the fields of the entry at path and returns it.",
@@ -249,7 +254,11 @@ export const VFS = defineService("VFS", {
       },
     ),
     writeText: method(
-      { path: t.string, text: t.string },
+      {
+        path: t.string,
+        text: t.string,
+        opts: t.optional(t.record({ session: t.optional(t.string) })),
+      },
       t.value(VfsEntry),
       "Writes text to path as a text file and returns the file's entry.",
       {
@@ -257,7 +266,11 @@ export const VFS = defineService("VFS", {
       },
     ),
     writeBlob: method(
-      { path: t.string, bytes: t.bytes },
+      {
+        path: t.string,
+        bytes: t.bytes,
+        opts: t.optional(t.record({ session: t.optional(t.string) })),
+      },
       t.value(VfsEntry),
       "Writes raw bytes to path as a file and returns its entry; the kind is guessed from the extension.",
       {
@@ -320,6 +333,7 @@ export const VFS = defineService("VFS", {
           hidden: t.optional(t.bool),
           creator: t.optional(t.string),
         }),
+        opts: t.optional(t.record({ session: t.optional(t.string) })),
       },
       t.value(VfsEntry),
       "Replaces the entry with id (wherever it now is) with record; returns it.",
@@ -351,6 +365,7 @@ export const VFS = defineService("VFS", {
           hidden: t.optional(t.bool),
           creator: t.optional(t.string),
         }),
+        opts: t.optional(t.record({ session: t.optional(t.string) })),
       },
       t.value(VfsEntry),
       "Changes some fields of the entry with id; returns it.",
@@ -376,14 +391,14 @@ export const VFS = defineService("VFS", {
     listVersionsById: method(
       { id: t.string },
       t.list(t.value(FileVersion)),
-      "The saved versions of the file with id, oldest first (see `listVersions`).",
+      "The saved versions of the file with id, newest first (see `listVersions`).",
     ),
     listVersions: method(
       { path: t.string },
       t.list(t.value(FileVersion)),
-      "The saved versions of the file at path, oldest first: each overwrite keeps the old contents.",
+      "The saved versions of the file at path, newest first.",
       {
-        docs: 'Recent versions are all kept; older ones thin out to one an hour, then\none a day.\n\n```wren\nimport "system/files" for VFS\nVFS.writeText("/Home/Documents/v.txt", "one")\nVFS.writeText("/Home/Documents/v.txt", "two")\nSystem.print(VFS.listVersions("/Home/Documents/v.txt").count) //> 1\n```',
+        docs: 'A burst of changes keeps one version: the file as it was before the\nburst. A new burst starts after a few quiet minutes, or when another app\nor script takes over. Opening and closing the file in an app, renaming\nor moving it, restoring a version and `checkpoint` always keep one.\nRecent versions are all kept; older ones thin out to one an hour, then\none a day. Named versions (a `label`) are kept for good.\n\n```wren\nimport "system/files" for VFS\nVFS.writeText("/Home/Documents/v.txt", "one")\nVFS.checkpoint("/Home/Documents/v.txt")\nVFS.writeText("/Home/Documents/v.txt", "two")\nSystem.print(VFS.listVersions("/Home/Documents/v.txt").count) //> 1\n```',
       },
     ),
     readVersionById: method(
@@ -392,7 +407,7 @@ export const VFS = defineService("VFS", {
       "One saved version of the file with id, with the record as it was; null if there is none.",
     ),
     restoreVersionById: method(
-      { id: t.string, vid: t.num },
+      { id: t.string, vid: t.num, opts: t.optional(t.record({ session: t.optional(t.string) })) },
       t.value(VfsEntry),
       "Puts a saved version back as the file's contents; returns the file.",
       {
@@ -403,6 +418,78 @@ export const VFS = defineService("VFS", {
       { id: t.string, vid: t.num },
       t.void,
       "Forgets one saved version of the file with id.",
+    ),
+    checkpointById: method(
+      { id: t.string, opts: t.optional(t.record({ label: t.optional(t.string) })) },
+      t.optional(t.value(FileVersion)),
+      "Keeps the file with id as it is now as a version (see `checkpoint`); null for a file that keeps no history.",
+    ),
+    checkpoint: method(
+      { path: t.string, opts: t.optional(t.record({ label: t.optional(t.string) })) },
+      t.optional(t.value(FileVersion)),
+      "Keeps the file at path as it is now as a version, and returns it; null for a file that keeps no history.",
+      {
+        docs: 'Call it at a moment worth coming back to: a milestone, a hand-off, just\nbefore something risky. A label names the version, and a named version is\nkept for good. When the file\'s current contents are already a version,\nthat one is returned (and named, if it has no name yet).\n\n```wren\nimport "system/files" for VFS\nvar v = VFS.checkpoint("/Home/Documents/hello.txt", {"label": "First draft"})\nSystem.print(v.label) //> First draft\n```',
+      },
+    ),
+    labelVersionById: method(
+      { id: t.string, vid: t.num, label: t.string },
+      t.value(FileVersion),
+      "Names the version vid of the file with id (an empty label removes the name); returns it.",
+    ),
+    labelVersion: method(
+      { path: t.string, vid: t.num, label: t.string },
+      t.value(FileVersion),
+      "Names a saved version of the file at path, like labelling a floppy; returns it.",
+      {
+        docs: 'A named version is kept for good: thinning and the space limit leave it\nalone, and only deleting it removes it. An empty label removes the name,\nand the version is thinned like any other again.\n\n```wren\nimport "system/files" for VFS\nvar v = VFS.checkpoint("/Home/Documents/hello.txt")\nSystem.print(VFS.labelVersion("/Home/Documents/hello.txt", v.vid, "Before the rewrite").label)\n//> Before the rewrite\n```',
+      },
+    ),
+    listSessionsById: method(
+      { id: t.string },
+      t.list(t.value(FileSessionInfo)),
+      "The sessions on the file with id, newest first (see `listSessions`).",
+    ),
+    listSessions: method(
+      { path: t.string },
+      t.list(t.value(FileSessionInfo)),
+      "The sessions on the file at path, newest first: which app had it open, when, and how often it changed it.",
+      {
+        docs: 'Each version names the session whose work it is (`session`), so a history\ncan read "Text · Monday", "Script · Monday", "Wrench · Tuesday".\n\n```wren\nimport "system/files" for VFS\nvar s = VFS.beginSession("/Home/Documents/hello.txt")\ns.end()\nSystem.print(VFS.listSessions("/Home/Documents/hello.txt")[0].sid == s.id) //> true\n```',
+      },
+    ),
+    beginSessionById: method(
+      {
+        id: t.string,
+        opts: t.optional(
+          t.record({
+            app: t.optional(t.string),
+            participants: t.optional(
+              t.list(t.record({ name: t.string, pubkey: t.optional(t.string) })),
+            ),
+          }),
+        ),
+      },
+      t.handle(FileSession),
+      "Opens a session on the file with id (see `beginSession`).",
+    ),
+    beginSession: method(
+      {
+        path: t.string,
+        opts: t.optional(
+          t.record({
+            app: t.optional(t.string),
+            participants: t.optional(
+              t.list(t.record({ name: t.string, pubkey: t.optional(t.string) })),
+            ),
+          }),
+        ),
+      },
+      t.handle(FileSession),
+      "Opens a session on the file at path: the program's work on it is grouped in the file's history until the session ends.",
+      {
+        docs: 'The file as it is now is kept as the session\'s start, and as it is when\nthe session ends as its close, so "back to where this session started"\nalways exists. Writes join the session when they name it\n(`{"session": s.id}`) or come from its window. Document windows open one\nfor you. A session left open when the page goes away is ended at its\nlast write.\n\n```wren\nimport "system/files" for VFS\nvar s = VFS.beginSession("/Home/Documents/hello.txt")\nVFS.writeText("/Home/Documents/hello.txt", "Hello, session", {"session": s.id})\ns.end()\nSystem.print(VFS.listSessions("/Home/Documents/hello.txt")[0].writes) //> 1\n```',
+      },
     ),
     pathFor: method(
       { id: t.string },

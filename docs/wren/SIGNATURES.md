@@ -132,35 +132,53 @@ Reads and writes files on the desktop's filesystem, the same one Filer shows.
 - `static isSharedPath(_)` → `system/files.VFS.isSharedPath` — `isSharedPath(path: string) → bool`. Whether path is a folder this desktop shares with its neighbors on YoreNet.
 - `static read(_)` → `system/files.VFS.read` — `read(path: string) → VfsEntry`. The entry at path; aborts with `ENOENT: <path>` if nothing is there.
 - `static write(_,_)` → `system/files.VFS.write` — `write(path: string, record: {id: string?, parentId: string?, name: string?, type: string?, path: string?, parent: string?, modifiedAt: num?, writable: bool?, versioning: bool?, icon: {base: string, inside: string?}?, target: string?, body: string?, file: string?, mime: string?, size: num?, kind: string?, origName: string?, originalPath: string?, x: num?, y: num?, hidden: bool?, creator: string?}) → VfsEntry`. Writes an entry to path and returns it as stored.
+- `static write(_,_,_)` → `system/files.VFS.write` — `write(path: string, record: {id: string?, parentId: string?, name: string?, type: string?, path: string?, parent: string?, modifiedAt: num?, writable: bool?, versioning: bool?, icon: {base: string, inside: string?}?, target: string?, body: string?, file: string?, mime: string?, size: num?, kind: string?, origName: string?, originalPath: string?, x: num?, y: num?, hidden: bool?, creator: string?}, opts: {session: string?}?) → VfsEntry`. Writes an entry to path and returns it as stored.
 - `static openWrite(_)` → `system/files.VFS.openWrite` — `openWrite(path: string) → VfsWriter`. Opens a file for writing piece by piece (created or emptied, or appended to), as a VfsWriter.
 - `static openWrite(_,_)` → `system/files.VFS.openWrite` — `openWrite(path: string, opts: {append: bool?, mime: string?, versioning: bool?, deferPersistence: bool?}?) → VfsWriter`. Opens a file for writing piece by piece (created or emptied, or appended to), as a VfsWriter.
 - `static storageQuotaShortfall(_)` → `system/files.VFS.storageQuotaShortfall` — `storageQuotaShortfall(bytesNeeded: num) → string?`. null when bytesNeeded more bytes fit in the browser's storage, else why they do not.
 - `static mkdir(_)` → `system/files.VFS.mkdir` — `mkdir(path: string) → VfsEntry`. Creates the folder at path (its parent must exist) and returns it; a folder already there is kept.
 - `static mkdir(_,_)` → `system/files.VFS.mkdir` — `mkdir(path: string, opts: {icon: {base: string, inside: string?}?}?) → VfsEntry`. Creates the folder at path (its parent must exist) and returns it; a folder already there is kept.
 - `static patch(_,_)` → `system/files.VFS.patch` — `patch(path: string, partial: {id: string?, parentId: string?, name: string?, type: string?, path: string?, parent: string?, modifiedAt: num?, writable: bool?, versioning: bool?, icon: {base: string, inside: string?}?, target: string?, body: string?, file: string?, mime: string?, size: num?, kind: string?, origName: string?, originalPath: string?, x: num?, y: num?, hidden: bool?, creator: string?}) → VfsEntry`. Changes some of the fields of the entry at path and returns it.
-- `static patch(_,_,_)` → `system/files.VFS.patch` — `patch(path: string, partial: {id: string?, parentId: string?, name: string?, type: string?, path: string?, parent: string?, modifiedAt: num?, writable: bool?, versioning: bool?, icon: {base: string, inside: string?}?, target: string?, body: string?, file: string?, mime: string?, size: num?, kind: string?, origName: string?, originalPath: string?, x: num?, y: num?, hidden: bool?, creator: string?}, opts: {bookkeeping: bool?}?) → VfsEntry`. Changes some of the fields of the entry at path and returns it.
+- `static patch(_,_,_)` → `system/files.VFS.patch` — `patch(path: string, partial: {id: string?, parentId: string?, name: string?, type: string?, path: string?, parent: string?, modifiedAt: num?, writable: bool?, versioning: bool?, icon: {base: string, inside: string?}?, target: string?, body: string?, file: string?, mime: string?, size: num?, kind: string?, origName: string?, originalPath: string?, x: num?, y: num?, hidden: bool?, creator: string?}, opts: {bookkeeping: bool?, session: string?}?) → VfsEntry`. Changes some of the fields of the entry at path and returns it.
 - `static rename(_,_)` → `system/files.VFS.rename` — `rename(srcPath: string, dstPath: string) → VfsEntry`. Renames (or moves, within one volume) the item at srcPath to dstPath; returns it.
 - `static copy(_,_)` → `system/files.VFS.copy` — `copy(srcPath: string, dstPath: string) → VfsEntry`. Copies the file at srcPath to dstPath (across volumes too) and returns the copy.
 - `static move(_,_)` → `system/files.VFS.move` — `move(srcPath: string, dstPath: string) → VfsEntry`. Moves the item at srcPath to dstPath within one volume; returns it.
 - `static readBlob(_)` → `system/files.VFS.readBlob` — `readBlob(path: string) → bytes`. The raw bytes of the file at path, as a String of bytes, however the file stores them.
 - `static readText(_)` → `system/files.VFS.readText` — `readText(path: string) → string`. The text of the file at path (a note, a `.txt`, a `.wren` script), decoded as UTF-8.
 - `static writeText(_,_)` → `system/files.VFS.writeText` — `writeText(path: string, text: string) → VfsEntry`. Writes text to path as a text file and returns the file's entry.
+- `static writeText(_,_,_)` → `system/files.VFS.writeText` — `writeText(path: string, text: string, opts: {session: string?}?) → VfsEntry`. Writes text to path as a text file and returns the file's entry.
 - `static writeBlob(_,_)` → `system/files.VFS.writeBlob` — `writeBlob(path: string, bytes: bytes) → VfsEntry`. Writes raw bytes to path as a file and returns its entry; the kind is guessed from the extension.
+- `static writeBlob(_,_,_)` → `system/files.VFS.writeBlob` — `writeBlob(path: string, bytes: bytes, opts: {session: string?}?) → VfsEntry`. Writes raw bytes to path as a file and returns its entry; the kind is guessed from the extension.
 - `static readFork(_,_)` → `system/files.VFS.readFork` — `readFork(path: string, name: string) → bytes?`. The named alternate stream of the file at path (a Mac resource fork is "rsrc"), or null.
 - `static readURL(_)` → `system/files.VFS.readURL` — `readURL(path: string) → string`. A URL for the file at path that a picture or player can load, valid for a few minutes.
 - `static remove(_)` → `system/files.VFS.remove` — `remove(path: string)`. Deletes the item at path for good, with its version history. Moving it to the Trash is kinder: `moveToTrash`.
 - `static statById(_)` → `system/files.VFS.statById` — `statById(id: string) → VfsEntry?`. The entry with id (it survives renames and moves), or null if it is gone.
 - `static readById(_)` → `system/files.VFS.readById` — `readById(id: string) → VfsEntry`. The entry with id; aborts with `ENOENT` if it is gone.
 - `static writeById(_,_)` → `system/files.VFS.writeById` — `writeById(id: string, record: {id: string?, parentId: string?, name: string?, type: string?, path: string?, parent: string?, modifiedAt: num?, writable: bool?, versioning: bool?, icon: {base: string, inside: string?}?, target: string?, body: string?, file: string?, mime: string?, size: num?, kind: string?, origName: string?, originalPath: string?, x: num?, y: num?, hidden: bool?, creator: string?}) → VfsEntry`. Replaces the entry with id (wherever it now is) with record; returns it.
+- `static writeById(_,_,_)` → `system/files.VFS.writeById` — `writeById(id: string, record: {id: string?, parentId: string?, name: string?, type: string?, path: string?, parent: string?, modifiedAt: num?, writable: bool?, versioning: bool?, icon: {base: string, inside: string?}?, target: string?, body: string?, file: string?, mime: string?, size: num?, kind: string?, origName: string?, originalPath: string?, x: num?, y: num?, hidden: bool?, creator: string?}, opts: {session: string?}?) → VfsEntry`. Replaces the entry with id (wherever it now is) with record; returns it.
 - `static patchById(_,_)` → `system/files.VFS.patchById` — `patchById(id: string, partial: {id: string?, parentId: string?, name: string?, type: string?, path: string?, parent: string?, modifiedAt: num?, writable: bool?, versioning: bool?, icon: {base: string, inside: string?}?, target: string?, body: string?, file: string?, mime: string?, size: num?, kind: string?, origName: string?, originalPath: string?, x: num?, y: num?, hidden: bool?, creator: string?}) → VfsEntry`. Changes some fields of the entry with id; returns it.
+- `static patchById(_,_,_)` → `system/files.VFS.patchById` — `patchById(id: string, partial: {id: string?, parentId: string?, name: string?, type: string?, path: string?, parent: string?, modifiedAt: num?, writable: bool?, versioning: bool?, icon: {base: string, inside: string?}?, target: string?, body: string?, file: string?, mime: string?, size: num?, kind: string?, origName: string?, originalPath: string?, x: num?, y: num?, hidden: bool?, creator: string?}, opts: {session: string?}?) → VfsEntry`. Changes some fields of the entry with id; returns it.
 - `static removeById(_)` → `system/files.VFS.removeById` — `removeById(id: string)`. Deletes the entry with id for good. Nothing happens if it is already gone.
 - `static renameById(_)` → `system/files.VFS.renameById` — `renameById(id: string) → VfsEntry`. Renames the entry with id, or moves it into the folder with parentId; returns it.
 - `static renameById(_,_)` → `system/files.VFS.renameById` — `renameById(id: string, options: {name: string?, parentId: string?}?) → VfsEntry`. Renames the entry with id, or moves it into the folder with parentId; returns it.
-- `static listVersionsById(_)` → `system/files.VFS.listVersionsById` — `listVersionsById(id: string) → List<FileVersion>`. The saved versions of the file with id, oldest first (see `listVersions`).
-- `static listVersions(_)` → `system/files.VFS.listVersions` — `listVersions(path: string) → List<FileVersion>`. The saved versions of the file at path, oldest first: each overwrite keeps the old contents.
+- `static listVersionsById(_)` → `system/files.VFS.listVersionsById` — `listVersionsById(id: string) → List<FileVersion>`. The saved versions of the file with id, newest first (see `listVersions`).
+- `static listVersions(_)` → `system/files.VFS.listVersions` — `listVersions(path: string) → List<FileVersion>`. The saved versions of the file at path, newest first.
 - `static readVersionById(_,_)` → `system/files.VFS.readVersionById` — `readVersionById(id: string, vid: num) → FileVersionRecord?`. One saved version of the file with id, with the record as it was; null if there is none.
 - `static restoreVersionById(_,_)` → `system/files.VFS.restoreVersionById` — `restoreVersionById(id: string, vid: num) → VfsEntry`. Puts a saved version back as the file's contents; returns the file.
+- `static restoreVersionById(_,_,_)` → `system/files.VFS.restoreVersionById` — `restoreVersionById(id: string, vid: num, opts: {session: string?}?) → VfsEntry`. Puts a saved version back as the file's contents; returns the file.
 - `static deleteVersionById(_,_)` → `system/files.VFS.deleteVersionById` — `deleteVersionById(id: string, vid: num)`. Forgets one saved version of the file with id.
+- `static checkpointById(_)` → `system/files.VFS.checkpointById` — `checkpointById(id: string) → FileVersion?`. Keeps the file with id as it is now as a version (see `checkpoint`); null for a file that keeps no history.
+- `static checkpointById(_,_)` → `system/files.VFS.checkpointById` — `checkpointById(id: string, opts: {label: string?}?) → FileVersion?`. Keeps the file with id as it is now as a version (see `checkpoint`); null for a file that keeps no history.
+- `static checkpoint(_)` → `system/files.VFS.checkpoint` — `checkpoint(path: string) → FileVersion?`. Keeps the file at path as it is now as a version, and returns it; null for a file that keeps no history.
+- `static checkpoint(_,_)` → `system/files.VFS.checkpoint` — `checkpoint(path: string, opts: {label: string?}?) → FileVersion?`. Keeps the file at path as it is now as a version, and returns it; null for a file that keeps no history.
+- `static labelVersionById(_,_,_)` → `system/files.VFS.labelVersionById` — `labelVersionById(id: string, vid: num, label: string) → FileVersion`. Names the version vid of the file with id (an empty label removes the name); returns it.
+- `static labelVersion(_,_,_)` → `system/files.VFS.labelVersion` — `labelVersion(path: string, vid: num, label: string) → FileVersion`. Names a saved version of the file at path, like labelling a floppy; returns it.
+- `static listSessionsById(_)` → `system/files.VFS.listSessionsById` — `listSessionsById(id: string) → List<FileSessionInfo>`. The sessions on the file with id, newest first (see `listSessions`).
+- `static listSessions(_)` → `system/files.VFS.listSessions` — `listSessions(path: string) → List<FileSessionInfo>`. The sessions on the file at path, newest first: which app had it open, when, and how often it changed it.
+- `static beginSessionById(_)` → `system/files.VFS.beginSessionById` — `beginSessionById(id: string) → FileSession`. Opens a session on the file with id (see `beginSession`).
+- `static beginSessionById(_,_)` → `system/files.VFS.beginSessionById` — `beginSessionById(id: string, opts: {app: string?, participants: List<{name: string, pubkey: string?}>?}?) → FileSession`. Opens a session on the file with id (see `beginSession`).
+- `static beginSession(_)` → `system/files.VFS.beginSession` — `beginSession(path: string) → FileSession`. Opens a session on the file at path: the program's work on it is grouped in the file's history until the session ends.
+- `static beginSession(_,_)` → `system/files.VFS.beginSession` — `beginSession(path: string, opts: {app: string?, participants: List<{name: string, pubkey: string?}>?}?) → FileSession`. Opens a session on the file at path: the program's work on it is grouped in the file's history until the session ends.
 - `static pathFor(_)` → `system/files.VFS.pathFor` — `pathFor(id: string) → string?`. The path of the entry with id now, or null if it is gone.
 - `static mkAlias(_,_)` → `system/files.VFS.mkAlias` — `mkAlias(path: string, target: string) → VfsEntry`. Creates an alias at path that opens target; returns it.
 - `static mkAlias(_,_,_)` → `system/files.VFS.mkAlias` — `mkAlias(path: string, target: string, extra: {id: string?, parentId: string?, name: string?, type: string?, path: string?, parent: string?, modifiedAt: num?, writable: bool?, versioning: bool?, icon: {base: string, inside: string?}?, target: string?, body: string?, file: string?, mime: string?, size: num?, kind: string?, origName: string?, originalPath: string?, x: num?, y: num?, hidden: bool?, creator: string?}?) → VfsEntry`. Creates an alias at path that opens target; returns it.
@@ -247,6 +265,9 @@ One saved version of a file: its number, when it was saved, and its size.
 - `ts` — `ts: num`. When it was saved, in milliseconds since 1970.
 - `size` — `size: num`. Its size in bytes.
 - `type` — `type: string?`. The file's type then.
+- `session` — `session: string?`. The id of the session whose work it is (null when unknown).
+- `reason` — `reason: string?`. Why it was kept: "burst", "open", "close", "checkpoint", "rename", "restore".
+- `label` — `label: string?`. Its name, when someone named it (named versions are kept for good).
 
 ## FileVersionRecord (value, import "system/files")
 
@@ -257,6 +278,38 @@ One saved version of a file, with the record as it was.
 - `ts` — `ts: num`. When it was saved, in milliseconds since 1970.
 - `size` — `size: num`. Its size in bytes.
 - `snapshot` — `snapshot: StoredRecord`. The file's record as it was.
+- `session` — `session: string?`. The id of the session whose work it is (null when unknown).
+- `reason` — `reason: string?`. Why it was kept: "burst", "open", "close", "checkpoint", "rename", "restore".
+- `label` — `label: string?`. Its name, when someone named it (named versions are kept for good).
+
+## FileSessionInfo (value, import "system/files")
+
+One app's time with a file, from opening it to closing it.
+
+- `sid` — `sid: string`. The session's id (a version's `session` names it).
+- `recordId` — `recordId: string`. The id of the file.
+- `app` — `app: string`. The app (or script source) that had the file open.
+- `implicit` — `implicit: bool`. True when no window opened it: writes from a script, Filer, a neighbor.
+- `startedAt` — `startedAt: num`. When it opened, in milliseconds since 1970.
+- `endedAt` — `endedAt: num?`. When it closed (null while it is still open).
+- `endReason` — `endReason: string?`. How it ended: "close", "quiet" (an implicit session), or "crash" (its tab went away).
+- `lastWriteAt` — `lastWriteAt: num?`. When it last changed the file (null if it never did).
+- `writes` — `writes: num`. How many times it changed the file.
+- `openVid` — `openVid: num?`. The version holding the file as it was when the session opened (null: none).
+- `closeVid` — `closeVid: num?`. The version holding the file as it was when the session closed (null: none yet).
+- `participants` — `participants: List<SessionParticipant>`. Who took part: this user, and anyone who joined a shared session.
+
+## FileSession (class, import "system/files")
+
+A session a program opened on a file with `VFS.beginSession`: its writes are grouped in the file's history until `end`.
+
+- `id` → `system/files.FileSession.id` — `id: string (read-only)`. The session's id: pass it as a write's `session` option.
+- `fileId` → `system/files.FileSession.fileId` — `fileId: string (read-only)`. The id of the file it is on.
+- `open` → `system/files.FileSession.open` — `open: bool (read-only)`. True until the session ends.
+- `checkpoint()` → `system/files.FileSession.checkpoint` — `checkpoint() → FileVersion?`. Keeps the file as it is now as a version of this session, optionally named.
+- `checkpoint(_)` → `system/files.FileSession.checkpoint` — `checkpoint(opts: {label: string?}?) → FileVersion?`. Keeps the file as it is now as a version of this session, optionally named.
+- `addParticipants(_)` → `system/files.FileSession.addParticipants` — `addParticipants(people: List<{name: string, pubkey: string?}>)`. Records more people taking part (someone joined a shared session).
+- `end()` → `system/files.FileSession.end` — `end()`. Ends the session: the file's state now is kept as its close. Ending twice does nothing.
 
 ## VfsIcon (value, import "system/files")
 
@@ -291,6 +344,13 @@ A stored file's record as a version saved it: its fields, id and name included.
 - `y` — `y: num?`. Its position on the desktop, top.
 - `hidden` — `hidden: bool?`. Present on former-label aliases: list() omits them, stat() still finds them.
 - `creator` — `creator: string?`. The app that made it ("script" for a script's).
+
+## SessionParticipant (value, import "system/files")
+
+Someone who took part in a session.
+
+- `name` — `name: string`. Their screen name.
+- `pubkey` — `pubkey: string?`. Their public key, when known.
 
 ## Identity (service, import "system/identity")
 

@@ -38,9 +38,19 @@
 
 import { appsByCategory } from "./apps.ts";
 import { setDevHook } from "../platform/dev-hooks.ts";
+import { onPageHide } from "../platform/lifecycle.ts";
 import * as vfsApi from "./files.ts";
 import { YoreError } from "../std/errors.ts";
-import { userFS, type VersionListRow, type VersionRow } from "./files/internal/user-fs.ts";
+import {
+  userFS,
+  type SessionInfo,
+  type SessionParticipant,
+  type VersionListRow,
+  type VersionRow,
+  type WriteCtx,
+} from "./files/internal/user-fs.ts";
+import type { Window } from "../gui/toolkit.ts";
+import { current as currentIdentity } from "./identity.ts";
 import { staticFs } from "./files/internal/static-fs.ts";
 import { netFS } from "./neighbors.ts";
 import {
@@ -74,7 +84,13 @@ type Xattrs = Record<string, unknown>;
 // this module's (and, in Wren, this module's classes) once their files move
 // under internal/ (tree-reorg plan § 0).
 export type { VfsEntry, VfsIcon, VfsRecord } from "./files/internal/entries.ts";
-export type { UserRecord, VersionListRow, VersionRow } from "./files/internal/user-fs.ts";
+export type {
+  SessionInfo,
+  SessionParticipant,
+  UserRecord,
+  VersionListRow,
+  VersionRow,
+} from "./files/internal/user-fs.ts";
 
 // Structural surface of a mounted backend. Declared with method syntax
 // (bivariant params) so the loosely-typed legacy backends still assign;
@@ -92,9 +108,9 @@ type BackendFs = {
   stat(sub: string): Promise<object | null | undefined>;
   read?(sub: string): Promise<object>;
   readBlob?(sub: string): Promise<Blob>;
-  write?(sub: string, record: object): Promise<object | null>;
+  write?(sub: string, record: object, ctx?: WriteCtx): Promise<object | null>;
   mkdir?(sub: string, opts?: object): Promise<object | null>;
-  patch?(sub: string, partial: object): Promise<object | null>;
+  patch?(sub: string, partial: object, ctx?: WriteCtx): Promise<object | null>;
   remove?(sub: string): Promise<void>;
   move?(srcSub: string, dstSub: string): Promise<object | null>;
   isWritablePath?(sub: string): boolean;
@@ -102,8 +118,8 @@ type BackendFs = {
   ownsId?(id: string): boolean;
   statById?(id: string): Promise<object | null>;
   readById?(id: string): Promise<object>;
-  writeById?(id: string, record: object): Promise<object | null>;
-  patchById?(id: string, partial: object): Promise<object | null>;
+  writeById?(id: string, record: object, ctx?: WriteCtx): Promise<object | null>;
+  patchById?(id: string, partial: object, ctx?: WriteCtx): Promise<object | null>;
   removeById?(id: string): Promise<void>;
   renameById?(
     id: string,
@@ -112,8 +128,18 @@ type BackendFs = {
   pathFor?(id: string): Promise<string | null>;
   listVersionsById?(id: string): Promise<VersionListRow[]>;
   readVersionById?(id: string, vid: number): Promise<VersionRow | null>;
-  restoreVersionById?(id: string, vid: number): Promise<object | null>;
+  restoreVersionById?(id: string, vid: number, ctx?: WriteCtx): Promise<object | null>;
   deleteVersionById?(id: string, vid: number): Promise<void>;
+  checkpointById?(id: string, label?: string | null): Promise<VersionListRow | null>;
+  labelVersionById?(id: string, vid: number, label: string): Promise<VersionListRow>;
+  beginSessionById?(
+    id: string,
+    opts: { app: string; participants?: SessionParticipant[] },
+  ): Promise<SessionInfo>;
+  endSession?(sid: string): Promise<SessionInfo | null>;
+  getSession?(sid: string): Promise<SessionInfo | null>;
+  addSessionParticipants?(sid: string, people: SessionParticipant[]): Promise<void>;
+  listSessionsById?(id: string): Promise<SessionInfo[]>;
 };
 
 type Mount = { path: string; fs: BackendFs; xattrs?: Record<string, Xattrs>; removable?: boolean };
@@ -807,7 +833,11 @@ function normalizeWriteRecord(record: object): object {
  * System.print(e.path) //> /Home/Documents/n.txt
  * ```
  */
-export async function write<R extends VfsRecord>(path: string, record: R): Promise<VfsEntry> {
+export async function write<R extends VfsRecord>(
+  path: string,
+  record: R,
+  opts?: WriteOptions,
+): Promise<VfsEntry> {
   path = normalize(path);
   let payload = normalizeWriteRecord(record);
   // A whole-file `blob` write replaces any append-built `blobs` parts —
@@ -819,7 +849,7 @@ export async function write<R extends VfsRecord>(path: string, record: R): Promi
   }
   const backend = writableBackend("write", path);
   const sub = subPathFor(backend, path);
-  const result = await backend.fs.write!(sub, payload);
+  const result = await backend.fs.write!(sub, payload, writeCtx(opts));
   const entry = reshape(backend, [result])[0];
   notifyChange(path, { id: entry.id });
   return entry;
@@ -914,8 +944,24 @@ export interface MkdirOptions {
   icon?: VfsIcon;
 }
 
+/**
+ * Who a write comes from, for the file's history.
+ *
+ * A file's history is grouped into sessions: one app's time with the file,
+ * from open to close. A write joins the session named here, or the one its
+ * window has open on the file; otherwise it joins a short session of its
+ * own app (a script's window, or the record's `creator`) that ends after a
+ * few quiet minutes.
+ */
+export interface WriteOptions {
+  /** The session the write belongs to: a `FileSession`'s id. */
+  session?: string;
+  /** The window writing. A script's is supplied for it. */
+  window?: Window | null;
+}
+
 /** How `VFS.patch` records a change. */
-export interface PatchOptions {
+export interface PatchOptions extends WriteOptions {
   /** True when the change only stamps bookkeeping (Trash's originalPath),
    *  not new content: watchers see it as `bookkeeping`, and it is not a
    *  script's `vfs.itemChanged`. */
@@ -995,7 +1041,7 @@ export async function patch<R extends VfsRecord>(
       /* fall through to the write */
     }
   }
-  const result = await backend.fs.patch!(sub, partial);
+  const result = await backend.fs.patch!(sub, partial, writeCtx(opts));
   const entry = reshape(backend, [result])[0];
   notifyChange(path, { id: entry.id, ...(opts?.bookkeeping ? { bookkeeping: true } : {}) });
   return entry;
@@ -1205,8 +1251,12 @@ export async function readText(path: string): Promise<string> {
  * System.print(saved.path) //> /Home/Documents/log.txt
  * ```
  */
-export async function writeText(path: string, text: string): Promise<VfsEntry> {
-  return write(path, { type: "txt", creator: "script", body: text });
+export async function writeText(
+  path: string,
+  text: string,
+  opts?: WriteOptions,
+): Promise<VfsEntry> {
+  return write(path, { type: "txt", creator: "script", body: text }, opts);
 }
 
 /**
@@ -1219,15 +1269,23 @@ export async function writeText(path: string, text: string): Promise<VfsEntry> {
  * System.print(e.size) //> 2
  * ```
  */
-export async function writeBlob(path: string, bytes: Uint8Array): Promise<VfsEntry> {
+export async function writeBlob(
+  path: string,
+  bytes: Uint8Array,
+  opts?: WriteOptions,
+): Promise<VfsEntry> {
   const mime = mimeForPath(path);
-  return write(path, {
-    type: "file",
-    creator: "script",
-    blob: new Blob([bytes.slice()], { type: mime }),
-    mime,
-    size: bytes.byteLength,
-  });
+  return write(
+    path,
+    {
+      type: "file",
+      creator: "script",
+      blob: new Blob([bytes.slice()], { type: mime }),
+      mime,
+      size: bytes.byteLength,
+    },
+    opts,
+  );
 }
 
 const MIME_BY_EXT: Readonly<Record<string, string>> = {
@@ -1410,18 +1468,26 @@ export async function readById(id: string): Promise<VfsEntry> {
 }
 
 /** Replaces the entry with id (wherever it now is) with record; returns it. */
-export async function writeById<R extends VfsRecord>(id: string, record: R): Promise<VfsEntry> {
+export async function writeById<R extends VfsRecord>(
+  id: string,
+  record: R,
+  opts?: WriteOptions,
+): Promise<VfsEntry> {
   if (isListingId(id)) erofs("writeById", id);
   const backend = backendForId(id);
   if (!backend) throw new Error("ENOENT: id " + id);
-  const result = await backend.fs.writeById!(id, record);
+  const result = await backend.fs.writeById!(id, record, writeCtx(opts));
   const entry = reshape(backend, [result])[0];
   notifyChange(entry.path, { id });
   return entry;
 }
 
 /** Changes some fields of the entry with id; returns it. */
-export async function patchById<R extends VfsRecord>(id: string, partial: R): Promise<VfsEntry> {
+export async function patchById<R extends VfsRecord>(
+  id: string,
+  partial: R,
+  opts?: WriteOptions,
+): Promise<VfsEntry> {
   if (isListingId(id)) erofs("patchById", id);
   const backend = backendForId(id);
   if (!backend) throw new Error("ENOENT: id " + id);
@@ -1442,7 +1508,7 @@ export async function patchById<R extends VfsRecord>(id: string, partial: R): Pr
       /* fall through to the write */
     }
   }
-  const result = await backend.fs.patchById!(id, partial);
+  const result = await backend.fs.patchById!(id, partial, writeCtx(opts));
   const entry = reshape(backend, [result])[0];
   notifyChange(entry.path, { id });
   return entry;
@@ -1499,13 +1565,47 @@ export async function renameById(
 }
 
 // ── Version history ──────────────────────────────────────────────────
-// Backed by the userFS `versions` store (see sdk/system/files/internal/user-fs.js header).
-// Backends opt in by implementing listVersionsById / readVersionById /
-// restoreVersionById / deleteVersionById; everything else reports an
-// empty history. Capture is automatic inside the backend's write paths
-// — these entry points only read/restore/delete what's already there.
+// Backed by the userFS `versions` + `sessions` stores (see
+// sdk/system/files/internal/user-fs.ts header). Backends opt in by
+// implementing the *ById version/session methods; everything else reports
+// an empty history. Capture is automatic inside the backend's write paths
+// (one version per burst of writes — versions-policy.ts); these entry
+// points read, name, restore and delete what is there, and mark the
+// explicit moments (`checkpoint`, sessions opening and closing).
 
-/** The saved versions of the file with id, oldest first (see `listVersions`). */
+// The sessions each window has open, by file id — how a write that names
+// only its window finds its session. Outlives any one app on purpose: it
+// is the files service's own table.
+const windowSessions = new WeakMap<Window, Map<string, string>>();
+const liveSessions = new Set<FileSession>();
+let pageHideHooked = false;
+
+function writeCtx(opts?: WriteOptions): WriteCtx | undefined {
+  if (!opts) return undefined;
+  const win = opts.window;
+  const table = win ? windowSessions.get(win) : undefined;
+  const source = win?.app?.() ?? undefined;
+  return {
+    session: opts.session ?? null,
+    ...(table ? { sessionFor: (id: string) => table.get(id) } : {}),
+    ...(source ? { source } : {}),
+  };
+}
+
+// A version's metadata changed (a name, a checkpoint, a session boundary):
+// views of the file's history refresh; the file itself did not change.
+async function notifyHistory(id: string) {
+  const path = await pathFor(id).catch(() => null);
+  if (path) notifyChange(path, { id, bookkeeping: true });
+}
+
+function sessionBackend(id: string) {
+  if (isListingId(id)) return null;
+  const backend = backendForId(id);
+  return backend && typeof backend.fs.beginSessionById === "function" ? backend : null;
+}
+
+/** The saved versions of the file with id, newest first (see `listVersions`). */
 export async function listVersionsById(id: string): Promise<VersionListRow[]> {
   if (isListingId(id)) return [];
   const backend = backendForId(id);
@@ -1514,15 +1614,20 @@ export async function listVersionsById(id: string): Promise<VersionListRow[]> {
 }
 
 /**
- * The saved versions of the file at path, oldest first: each overwrite keeps the old contents.
+ * The saved versions of the file at path, newest first.
  *
+ * A burst of changes keeps one version: the file as it was before the
+ * burst. A new burst starts after a few quiet minutes, or when another app
+ * or script takes over. Opening and closing the file in an app, renaming
+ * or moving it, restoring a version and `checkpoint` always keep one.
  * Recent versions are all kept; older ones thin out to one an hour, then
- * one a day.
+ * one a day. Named versions (a `label`) are kept for good.
  *
  * @example
  * ```wren
  * import "system/files" for VFS
  * VFS.writeText("/Home/Documents/v.txt", "one")
+ * VFS.checkpoint("/Home/Documents/v.txt")
  * VFS.writeText("/Home/Documents/v.txt", "two")
  * System.print(VFS.listVersions("/Home/Documents/v.txt").count) //> 1
  * ```
@@ -1549,13 +1654,17 @@ export async function readVersionById(id: string, vid: number): Promise<VersionR
  * The contents it replaces are saved as a version first, so a restore can
  * be undone.
  */
-export async function restoreVersionById(id: string, vid: number): Promise<VfsEntry> {
+export async function restoreVersionById(
+  id: string,
+  vid: number,
+  opts?: WriteOptions,
+): Promise<VfsEntry> {
   if (isListingId(id)) erofs("restoreVersion", id);
   const backend = backendForId(id);
   if (!backend || typeof backend.fs.restoreVersionById !== "function") {
     throw new Error("ENOENT: id " + id);
   }
-  const result = await backend.fs.restoreVersionById(id, vid);
+  const result = await backend.fs.restoreVersionById(id, vid, writeCtx(opts));
   const entry = reshape(backend, [result])[0];
   notifyChange(entry.path, { id });
   return entry;
@@ -1567,6 +1676,236 @@ export async function deleteVersionById(id: string, vid: number) {
   const backend = backendForId(id);
   if (!backend || typeof backend.fs.deleteVersionById !== "function") return;
   await backend.fs.deleteVersionById(id, vid);
+  await notifyHistory(id);
+}
+
+/** What `VFS.checkpoint` keeps. */
+export interface CheckpointOptions {
+  /** A name for the version ("Sent to Ada"). A named version is never thinned out. */
+  label?: string;
+}
+
+/**
+ * Keeps the file with id as it is now as a version (see `checkpoint`); null for a file that keeps no history.
+ */
+export async function checkpointById(
+  id: string,
+  opts?: CheckpointOptions,
+): Promise<VersionListRow | null> {
+  if (isListingId(id)) return null;
+  const backend = backendForId(id);
+  if (!backend || typeof backend.fs.checkpointById !== "function") return null;
+  const row = await backend.fs.checkpointById(id, opts?.label ?? null);
+  await notifyHistory(id);
+  return row;
+}
+
+/**
+ * Keeps the file at path as it is now as a version, and returns it; null for a file that keeps no history.
+ *
+ * Call it at a moment worth coming back to: a milestone, a hand-off, just
+ * before something risky. A label names the version, and a named version is
+ * kept for good. When the file's current contents are already a version,
+ * that one is returned (and named, if it has no name yet).
+ *
+ * @example
+ * ```wren
+ * import "system/files" for VFS
+ * var v = VFS.checkpoint("/Home/Documents/hello.txt", {"label": "First draft"})
+ * System.print(v.label) //> First draft
+ * ```
+ */
+export async function checkpoint(
+  path: string,
+  opts?: CheckpointOptions,
+): Promise<VersionListRow | null> {
+  const s = await stat(normalize(path));
+  if (!s) throw new Error("ENOENT: " + path);
+  return checkpointById(s.id as string, opts);
+}
+
+/** Names the version vid of the file with id (an empty label removes the name); returns it. */
+export async function labelVersionById(
+  id: string,
+  vid: number,
+  label: string,
+): Promise<VersionListRow> {
+  if (isListingId(id)) erofs("labelVersion", id);
+  const backend = backendForId(id);
+  if (!backend || typeof backend.fs.labelVersionById !== "function") {
+    throw new Error("ENOENT: version " + vid + " of id " + id);
+  }
+  const row = await backend.fs.labelVersionById(id, vid, label);
+  await notifyHistory(id);
+  return row;
+}
+
+/**
+ * Names a saved version of the file at path, like labelling a floppy; returns it.
+ *
+ * A named version is kept for good: thinning and the space limit leave it
+ * alone, and only deleting it removes it. An empty label removes the name,
+ * and the version is thinned like any other again.
+ *
+ * @example
+ * ```wren
+ * import "system/files" for VFS
+ * var v = VFS.checkpoint("/Home/Documents/hello.txt")
+ * System.print(VFS.labelVersion("/Home/Documents/hello.txt", v.vid, "Before the rewrite").label)
+ * //> Before the rewrite
+ * ```
+ */
+export async function labelVersion(path: string, vid: number, label: string) {
+  const s = await stat(normalize(path));
+  if (!s) throw new Error("ENOENT: " + path);
+  return labelVersionById(s.id as string, vid, label);
+}
+
+/** The sessions on the file with id, newest first (see `listSessions`). */
+export async function listSessionsById(id: string): Promise<SessionInfo[]> {
+  const backend = sessionBackend(id);
+  if (!backend) return [];
+  return backend.fs.listSessionsById!(id);
+}
+
+/**
+ * The sessions on the file at path, newest first: which app had it open, when, and how often it changed it.
+ *
+ * Each version names the session whose work it is (`session`), so a history
+ * can read "Text · Monday", "Script · Monday", "Wrench · Tuesday".
+ *
+ * @example
+ * ```wren
+ * import "system/files" for VFS
+ * var s = VFS.beginSession("/Home/Documents/hello.txt")
+ * s.end()
+ * System.print(VFS.listSessions("/Home/Documents/hello.txt")[0].sid == s.id) //> true
+ * ```
+ */
+export async function listSessions(path: string): Promise<SessionInfo[]> {
+  const s = await stat(normalize(path));
+  if (!s) throw new Error("ENOENT: " + path);
+  return listSessionsById(s.id as string);
+}
+
+/** How `VFS.beginSession` opens a session. */
+export interface SessionOptions {
+  /** The app working on the file (default: the window's app, or "script"). */
+  app?: string;
+  /** The window the file is open in: its writes join the session. A script's is supplied for it. */
+  window?: Window | null;
+  /** Who is taking part (default: this user). */
+  participants?: SessionParticipant[];
+}
+
+let makeFileSession: (id: string, fileId: string, owner: Window | null) => FileSession;
+
+/**
+ * A session a program opened on a file with `VFS.beginSession`: its writes are grouped in the file's history until `end`.
+ */
+export class FileSession {
+  static {
+    makeFileSession = (id, fileId, owner) => new FileSession(id, fileId, owner);
+  }
+
+  /** The session's id: pass it as a write's `session` option. */
+  readonly id: string;
+  /** The id of the file it is on. */
+  readonly fileId: string;
+  #window: Window | null;
+  #ended = false;
+
+  private constructor(id: string, fileId: string, owner: Window | null) {
+    this.id = id;
+    this.fileId = fileId;
+    this.#window = owner;
+  }
+
+  /** True until the session ends. */
+  get open(): boolean {
+    return !this.#ended;
+  }
+
+  /** Keeps the file as it is now as a version of this session, optionally named. */
+  async checkpoint(opts?: CheckpointOptions): Promise<VersionListRow | null> {
+    return checkpointById(this.fileId, opts);
+  }
+
+  /** Records more people taking part (someone joined a shared session). */
+  async addParticipants(people: SessionParticipant[]): Promise<void> {
+    if (this.#ended) return;
+    await sessionBackend(this.fileId)?.fs.addSessionParticipants?.(this.id, people);
+  }
+
+  /** Ends the session: the file's state now is kept as its close. Ending twice does nothing. */
+  async end(): Promise<void> {
+    if (this.#ended) return;
+    this.#ended = true;
+    liveSessions.delete(this);
+    const table = this.#window ? windowSessions.get(this.#window) : undefined;
+    if (table?.get(this.fileId) === this.id) table.delete(this.fileId);
+    await sessionBackend(this.fileId)?.fs.endSession?.(this.id);
+    await notifyHistory(this.fileId);
+  }
+}
+
+/** Opens a session on the file with id (see `beginSession`). */
+export async function beginSessionById(id: string, opts?: SessionOptions): Promise<FileSession> {
+  const backend = sessionBackend(id);
+  if (!backend) throw new YoreError(`No history for ${id}`, "ENOTSUP");
+  const win = opts?.window ?? null;
+  const app = opts?.app ?? win?.app?.() ?? "script";
+  const me = currentIdentity();
+  const participants =
+    opts?.participants ?? (me ? [{ name: me.screenName || "You", pubkey: me.nostrPubkey }] : []);
+  const info = await backend.fs.beginSessionById!(id, { app, participants });
+  const session = makeFileSession(info.sid, id, win);
+  if (win) {
+    let table = windowSessions.get(win);
+    if (!table) windowSessions.set(win, (table = new Map()));
+    table.set(id, info.sid);
+  }
+  liveSessions.add(session);
+  hookPageHide();
+  await notifyHistory(id);
+  return session;
+}
+
+/**
+ * Opens a session on the file at path: the program's work on it is grouped in the file's history until the session ends.
+ *
+ * The file as it is now is kept as the session's start, and as it is when
+ * the session ends as its close, so "back to where this session started"
+ * always exists. Writes join the session when they name it
+ * (`{"session": s.id}`) or come from its window. Document windows open one
+ * for you. A session left open when the page goes away is ended at its
+ * last write.
+ *
+ * @example
+ * ```wren
+ * import "system/files" for VFS
+ * var s = VFS.beginSession("/Home/Documents/hello.txt")
+ * VFS.writeText("/Home/Documents/hello.txt", "Hello, session", {"session": s.id})
+ * s.end()
+ * System.print(VFS.listSessions("/Home/Documents/hello.txt")[0].writes) //> 1
+ * ```
+ */
+export async function beginSession(path: string, opts?: SessionOptions): Promise<FileSession> {
+  const s = await stat(normalize(path));
+  if (!s) throw new Error("ENOENT: " + path);
+  return beginSessionById(s.id as string, opts);
+}
+
+// The page going away ends its open sessions (best effort: a transaction
+// started in pagehide may not finish; the next boot's sweep ends any that
+// did not, at their last write).
+function hookPageHide() {
+  if (pageHideHooked) return;
+  pageHideHooked = true;
+  onPageHide(() => {
+    // end() deletes from the set; deleting visited entries is safe mid-iteration.
+    for (const s of liveSessions) void s.end();
+  });
 }
 
 // Path lookup for a held id. Returns the full path (with mount prefix)

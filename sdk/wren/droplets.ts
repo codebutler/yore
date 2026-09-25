@@ -2,7 +2,7 @@
 // A `.wren` script or a `.wrench` project under /Home/Library/Scripts/
 // Droplets/ is registered at boot as a synthetic registry app (id
 // `droplet:<stem>`), so it launches from the Start menu, Filer, and
-// `App.launch("droplet:<stem>")` like any other app. Both kinds share this
+// `Apps.launch("droplet:<stem>")` like any other app. Both kinds share this
 // one registration path, the folder watch, and the removal path (the file
 // leaving the folder unregisters it). A Wren script is listed under
 // Start ▸ Droplets; a Wrench project (written by Wrench's Make App, F10) is

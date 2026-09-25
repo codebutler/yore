@@ -45,7 +45,7 @@ function fixture(files: Record<string, string>): string {
         allowImportingTsExtensions: true,
         noEmit: true,
       },
-      include: ["js/**/*.ts"],
+      include: ["sdk/**/*.ts"],
     }),
   );
   for (const [path, text] of Object.entries(files)) put(path, text);
@@ -75,23 +75,27 @@ ${body}
 
 describe("Wren mirrors the TypeScript tree", () => {
   test.each([
-    ["js/time.ts", "time", "Time"],
-    ["js/file-picker.ts", "file-picker", "FilePicker"],
-    ["js/vfs/index.ts", "vfs", "Vfs"],
-    ["js/vfs/open-write.ts", "vfs/open-write", "OpenWrite"],
-    ["js/scripting/bus.ts", "scripting/bus", "Bus"],
+    ["sdk/std/time.ts", "std/time", "Time"],
+    ["sdk/std/timers.ts", "std/timers", "Timers"],
+    [
+      "sdk/system/dialog/internal/file-picker.ts",
+      "system/dialog/internal/file-picker",
+      "FilePicker",
+    ],
+    ["sdk/system/files/index.ts", "system/files", "Files"],
+    ["sdk/system/scripting/bus.ts", "system/scripting/bus", "Bus"],
     ["sdk/system/files.ts", "system/files", "Files"],
     ["sdk/std/json.ts", "std/json", "Json"],
     ["sdk/gui/toolkit.tsx", "gui/toolkit", "Toolkit"],
-    ["./js/prefs.ts", "prefs", "Prefs"],
+    ["./sdk/system/prefs.ts", "system/prefs", "Prefs"],
   ])("%s → import %p for %s", (path, module, name) => {
     expect(wrenModulePath(path)).toBe(module);
     expect(wrenServiceName(path)).toBe(name);
   });
 
   test("a path that names no module is refused", () => {
-    expect(() => wrenModulePath("js/index.ts")).toThrow();
-    expect(() => wrenModulePath("js/main.ts")).toThrow();
+    expect(() => wrenModulePath("index.ts")).toThrow();
+    expect(() => wrenModulePath("sdk/main.ts")).toThrow();
     expect(() => wrenModulePath("sdk/index.ts")).toThrow();
   });
 });
@@ -100,28 +104,28 @@ describe("tags", () => {
   const tag = (name: string, text = "") => ({ name, text });
 
   test("an unknown @wren-* tag is an error; other JSDoc tags are ignored", () => {
-    const { errors } = readTags([tag("wren-hiden"), tag("param", "x")], "member", "js/x.ts: f");
+    const { errors } = readTags([tag("wren-hiden"), tag("param", "x")], "member", "sdk/x.ts: f");
     expect(errors).toEqual([
-      "js/x.ts: f: @wren-hiden is not a @wren-* tag (see .claude/rules/wren.md § Bindings).",
+      "sdk/x.ts: f: @wren-hiden is not a @wren-* tag (see .claude/rules/wren.md § Bindings).",
     ]);
   });
 
   test("a tag in the wrong place is an error", () => {
-    const { errors } = readTags([tag("wren-tray")], "member", "js/x.ts: f");
+    const { errors } = readTags([tag("wren-tray")], "member", "sdk/x.ts: f");
     expect(errors[0]).toContain("@wren-tray does not apply to a member (only: class)");
   });
 
   test("@wren-category names a control's Toolbox group, on a class only", () => {
-    const { tags, errors } = readTags([tag("wren-category", "Data")], "class", "js/x.ts: Grid");
+    const { tags, errors } = readTags([tag("wren-category", "Data")], "class", "sdk/x.ts: Grid");
     expect(errors).toEqual([]);
     expect(tags.category).toBe("Data");
-    expect(readTags([tag("wren-category", "Data")], "member", "js/x.ts: f").errors[0]).toContain(
+    expect(readTags([tag("wren-category", "Data")], "member", "sdk/x.ts: f").errors[0]).toContain(
       "does not apply to a member",
     );
   });
 
   test("@wren-tray marks a class for the component tray", () => {
-    const { tags, errors } = readTags([tag("wren-tray")], "class", "js/x.ts: Signal");
+    const { tags, errors } = readTags([tag("wren-tray")], "class", "sdk/x.ts: Signal");
     expect(errors).toEqual([]);
     expect(tags.tray).toBe(true);
   });
@@ -131,7 +135,7 @@ describe("generation never guesses", () => {
   test("a tagged fixture module generates", () => {
     expect(
       problems({
-        "js/greeter.ts": service(`/** Says hello to name. */
+        "sdk/greeter.ts": service(`/** Says hello to name. */
 export function hello(name: string): string {
   return "hi " + name;
 }`),
@@ -141,20 +145,20 @@ export function hello(name: string): string {
 
   test("an untagged union with no single wire type fails, naming the declaration", () => {
     const found = problems({
-      "js/greeter.ts": service(`/** Reads something. */
+      "sdk/greeter.ts": service(`/** Reads something. */
 export function read(key: string | number): string {
   return String(key);
 }`),
     });
     expect(found.length).toBe(1);
-    expect(found[0]).toContain("js/greeter.ts");
+    expect(found[0]).toContain("sdk/greeter.ts");
     expect(found[0]).toContain("has no single wire type");
   });
 
   test("the same union settled by @wren-type generates (any value, its text)", () => {
     expect(
       problems({
-        "js/greeter.ts": service(`/** Reads something.
+        "sdk/greeter.ts": service(`/** Reads something.
  *  @wren-type key=text */
 export function read(key: string | number): string {
   return String(key);
@@ -165,7 +169,7 @@ export function read(key: string | number): string {
 
   test("unknown is not a wire type", () => {
     const found = problems({
-      "js/greeter.ts": service(`/** Keeps anything. */
+      "sdk/greeter.ts": service(`/** Keeps anything. */
 export function keep(value: unknown): void {
   void value;
 }`),
@@ -175,7 +179,7 @@ export function keep(value: unknown): void {
 
   test("an unknown tag fails generation", () => {
     const found = problems({
-      "js/greeter.ts": service(`/** Says hello.
+      "sdk/greeter.ts": service(`/** Says hello.
  *  @wren-nmae greet */
 export function hello(): string {
   return "hi";
@@ -187,7 +191,7 @@ export function hello(): string {
 
 describe("a public module re-exports its internals (tree-reorg plan § 0)", () => {
   const internalFiles = {
-    "js/files/internal/entry.ts": `/** A file's name and size. */
+    "sdk/files/internal/entry.ts": `/** A file's name and size. */
 export class Entry {
   /** Makes an entry. */
   constructor(
@@ -196,13 +200,13 @@ export class Entry {
   ) {}
 }
 `,
-    "js/files/internal/open.ts": `import { Entry } from "./entry.ts";
+    "sdk/files/internal/open.ts": `import { Entry } from "./entry.ts";
 /** Opens a file by name. */
 export function open(name: string): Entry {
   return new Entry(name);
 }
 `,
-    "js/other.ts": service(`/** Says hi. */
+    "sdk/other.ts": service(`/** Says hi. */
 export function hi(): string {
   return "hi";
 }`),
@@ -211,7 +215,7 @@ export function hi(): string {
   test("re-exported functions and classes are the public module's own", () => {
     const root = fixture({
       ...internalFiles,
-      "js/files.ts": service(`export { open } from "./files/internal/open.ts";
+      "sdk/files.ts": service(`export { open } from "./files/internal/open.ts";
 export { Entry } from "./files/internal/entry.ts";
 export { hi } from "./other.ts";`),
     });
@@ -219,7 +223,7 @@ export { hi } from "./other.ts";`),
     const files = ir.modules.find((m) => m.module === "files")!;
     expect(files.service?.functions.map((f) => f.name)).toEqual(["open"]);
     expect(files.classes.map((c) => [c.name, c.module, c.file])).toEqual([
-      ["Entry", "files", "js/files/internal/entry.ts"],
+      ["Entry", "files", "sdk/files/internal/entry.ts"],
     ]);
     // A re-export of another PUBLIC module stays that module's.
     expect(
@@ -232,10 +236,10 @@ export { hi } from "./other.ts";`),
     expect(
       problems({
         ...internalFiles,
-        "js/files.ts": service(`export { open } from "./files/internal/open.ts";`),
+        "sdk/files.ts": service(`export { open } from "./files/internal/open.ts";`),
       }),
     ).toEqual([
-      "js/files/internal/entry.ts: Entry: a member's type reaches this class under internal/, and no public module re-exports it; export it from the area's public file.",
+      "sdk/files/internal/entry.ts: Entry: a member's type reaches this class under internal/, and no public module re-exports it; export it from the area's public file.",
     ]);
   });
 });
@@ -245,7 +249,7 @@ describe("--check", () => {
    *  binaries, and a SIGNATURES stand-in (that document has its own gate). */
   function scriptRoot(): string {
     const root = fixture({
-      "js/greeter.ts": service(`/** Says hello to name. */
+      "sdk/greeter.ts": service(`/** Says hello to name. */
 export function hello(name: string): string {
   return "hi " + name;
 }`),
@@ -290,7 +294,7 @@ export function hello(name: string): string {
   test("fails when generation errors", () => {
     const root = scriptRoot();
     writeFileSync(
-      join(root, "js/greeter.ts"),
+      join(root, "sdk/greeter.ts"),
       service(`/** Keeps anything. */
 export function keep(value: unknown): void {
   void value;

@@ -2,7 +2,7 @@
 
 import {
   watch as vfsWatch,
-  type VfsWatch,
+  type FileWatch,
   write as vfsWrite,
   mkdir as vfsMkdir,
   moveToTrash,
@@ -42,7 +42,7 @@ import { getIdentity as getNetFsIdentity } from "../../neighbors/identity.ts";
 interface Session {
   share: ShareRecord;
   room: ShareRoom;
-  unsubVfs: VfsWatch;
+  unsubVfs: FileWatch;
   debounce: ReturnType<typeof setTimeout> | null;
   downloads: Map<string, { assembler: ChunkAssembler; row: TransferRow }>;
   uploads: Map<string, TransferRow>;

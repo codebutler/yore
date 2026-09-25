@@ -24,7 +24,7 @@ import {
   isEjectable,
   watch as vfsWatch,
 } from "../../sdk/system/files.ts";
-import type { VfsEntry } from "../../sdk/system/files/internal/entries.ts";
+import type { FileEntry } from "../../sdk/system/files/internal/entries.ts";
 import { glyphForEntry } from "../../sdk/system/icons.ts";
 import {
   supportsHostMounts,
@@ -162,7 +162,7 @@ export function createTreeStore(opts: {
   }
 
   async function fetchChildren(path: string): Promise<TreeNodeData[]> {
-    let items: VfsEntry[] = [];
+    let items: FileEntry[] = [];
     try {
       items = await vfsList(path);
     } catch {

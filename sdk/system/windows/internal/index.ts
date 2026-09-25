@@ -415,7 +415,7 @@ export function clampToViewport(
   left: number,
   top: number,
 ): { left: number; top: number } {
-  // Scripting's Win.setBounds passes the semantic Window (app-dispatch).
+  // Scripting's AppWindow.setBounds passes the semantic Window (app-dispatch).
   const frame = frameOf(value);
   const width = frame.offsetSize().width || frame.frame().width || 200,
     wa = workingArea();

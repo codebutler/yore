@@ -170,7 +170,7 @@ export const Dialog = defineService("Dialog", {
       t.optional(t.string),
       "The desktop's Save As picker; returns the path to write to, or null.",
       {
-        docs: 'It only chooses the path: write the file yourself (VFS.write).\n\n```wren\nimport "system/dialog" for Dialog\nvar path = Dialog.saveFile({"name": "notes.txt"})\nif (path != null) System.print(path.endsWith("notes.txt")) //> true\n```',
+        docs: 'It only chooses the path: write the file yourself (Files.write).\n\n```wren\nimport "system/dialog" for Dialog\nvar path = Dialog.saveFile({"name": "notes.txt"})\nif (path != null) System.print(path.endsWith("notes.txt")) //> true\n```',
       },
     ),
   },

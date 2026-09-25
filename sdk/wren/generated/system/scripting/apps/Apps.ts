@@ -4,14 +4,14 @@
 import { defineService, method } from "../../../../bindings/define.ts";
 import { t } from "../../../../bindings/types.ts";
 import { AppInfo } from "./AppInfo.ts";
-import { Win } from "./Win.ts";
+import { AppWindow } from "./AppWindow.ts";
 
-export const App = defineService("App", {
+export const Apps = defineService("Apps", {
   module: "system/scripting/apps",
-  wire: "system/scripting/apps.App",
+  wire: "system/scripting/apps.Apps",
   description:
     "Launches, arranges and controls other apps: the Standard Suite every app answers, and each app's own verbs.",
-  docs: 'Apps are named by their id, a short lowercase name such as `calc`,\n`text` or `mail`; `App.list()` shows every one. The Standard Suite —\n`launch`, `activate`, `quit`, `kill`, `show`, `hide`, `isVisible`,\n`isRunning`, `windows`, `windowCount` — works on every app. An app\'s own\nverbs (Calc\'s `press`, Mail\'s `compose`) are called with `App.tell`; the\nScripting Reference lists them. Each call waits for the app.\n\n**Permission.** The first time a script tries to control an app (launch\nit, quit it, call a verb, move or close one of its windows) the user is\nasked "Allow scripts to control Calc?" with Always, Once and Never.\nAlways and Never are remembered; Once lasts until the script ends.\nQuestions that only look never ask. A refusal aborts with\n`PERMISSION_DENIED`.\n\n**Errors.** A failed call aborts the fiber with a message that starts\nwith a code: `UNKNOWN_APP`, `UNKNOWN_VERB`, `BAD_ARGS`, `KIND_MISMATCH`,\n`TIMEOUT`, `UNKNOWN_WINDOW`, `PERMISSION_DENIED`.\n\n```wren\nimport "system/scripting/apps" for App\nif (!App.isRunning("calc")) App.launch("calc")\nSystem.print(App.windowCount("calc")) //> 1\n```',
+  docs: 'Apps are named by their id, a short lowercase name such as `calc`,\n`text` or `mail`; `Apps.list()` shows every one. The Standard Suite —\n`launch`, `activate`, `quit`, `kill`, `show`, `hide`, `isVisible`,\n`isRunning`, `windows`, `windowCount` — works on every app. An app\'s own\nverbs (Calc\'s `press`, Mail\'s `compose`) are called with `Apps.tell`; the\nScripting Reference lists them. Each call waits for the app.\n\n**Permission.** The first time a script tries to control an app (launch\nit, quit it, call a verb, move or close one of its windows) the user is\nasked "Allow scripts to control Calc?" with Always, Once and Never.\nAlways and Never are remembered; Once lasts until the script ends.\nQuestions that only look never ask. A refusal aborts with\n`PERMISSION_DENIED`.\n\n**Errors.** A failed call aborts the fiber with a message that starts\nwith a code: `UNKNOWN_APP`, `UNKNOWN_VERB`, `BAD_ARGS`, `KIND_MISMATCH`,\n`TIMEOUT`, `UNKNOWN_WINDOW`, `PERMISSION_DENIED`.\n\n```wren\nimport "system/scripting/apps" for Apps\nif (!Apps.isRunning("calc")) Apps.launch("calc")\nSystem.print(Apps.windowCount("calc")) //> 1\n```',
 
   methods: {
     list: method(
@@ -19,7 +19,7 @@ export const App = defineService("App", {
       t.list(t.value(AppInfo)),
       "Every app on the desktop: id, label, kind, category, icon, and whether it is running.",
       {
-        docs: '```wren\nimport "system/scripting/apps" for App\nfor (a in App.list()) if (a.id == "calc") System.print(a.label) //> Calculator\n```',
+        docs: '```wren\nimport "system/scripting/apps" for Apps\nfor (a in Apps.list()) if (a.id == "calc") System.print(a.label) //> Calculator\n```',
       },
     ),
     exists: method({ id: t.string }, t.bool, "Whether an app with this id is installed."),
@@ -61,10 +61,10 @@ export const App = defineService("App", {
     ),
     windows: method(
       { id: t.string },
-      t.list(t.handle(Win)),
-      "The app's open windows, as Win handles (none for a wallpaper, screensaver or game).",
+      t.list(t.handle(AppWindow)),
+      "The app's open windows, as AppWindow handles (none for a wallpaper, screensaver or game).",
       {
-        docs: '```wren\nimport "system/scripting/apps" for App\nfor (w in App.windows("calc")) System.print(w.label) //> Calculator\n```',
+        docs: '```wren\nimport "system/scripting/apps" for Apps\nfor (w in Apps.windows("calc")) System.print(w.label) //> Calculator\n```',
       },
     ),
     windowCount: method({ id: t.string }, t.int, "How many windows the app has open."),
@@ -78,7 +78,7 @@ export const App = defineService("App", {
       t.any,
       "Calls a verb the app declares, with its arguments (a Map), and returns the verb's answer.",
       {
-        docs: '`options`: `{"timeout": ms}` aborts with TIMEOUT when the verb takes\nlonger (it still finishes); `{"window": id or title}` raises that window\nfirst, so the verb acts on it.\n\n```wren\nimport "system/scripting/apps" for App\nvar fiber = Fiber.new { App.tell("calc", "press", {"key": "7"}) }\nfiber.try()\nif (fiber.error != null) System.print("Couldn\'t use Calc: %(fiber.error)")\n```',
+        docs: '`options`: `{"timeout": ms}` aborts with TIMEOUT when the verb takes\nlonger (it still finishes); `{"window": id or title}` raises that window\nfirst, so the verb acts on it.\n\n```wren\nimport "system/scripting/apps" for Apps\nvar fiber = Fiber.new { Apps.tell("calc", "press", {"key": "7"}) }\nfiber.try()\nif (fiber.error != null) System.print("Couldn\'t use Calc: %(fiber.error)")\n```',
       },
     ),
   },

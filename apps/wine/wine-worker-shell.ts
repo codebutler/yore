@@ -212,8 +212,8 @@ export function createWineWorkerDriver(
   let hostServicer: { service: () => Promise<void> } | null = null;
   // Unsubscribe the servicers' read-caches from external VFS changes (a file
   // edited in another app) — called at teardown so the closures don't leak.
-  let unsubExeCache: vfs.VfsWatch | null = null;
-  let unsubHostCache: vfs.VfsWatch | null = null;
+  let unsubExeCache: vfs.FileWatch | null = null;
+  let unsubHostCache: vfs.FileWatch | null = null;
   // Wine usermode socket egress: the servicer the worker's SyncSockClient blocks
   // on, driven against Yore's shared vnet host-socket seam. Null unless the
   // Internet uplink was enabled when this guest launched.

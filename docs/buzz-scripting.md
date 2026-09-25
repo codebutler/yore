@@ -139,7 +139,7 @@ The prelude is a string constant defining `Chat`, `Sys`, `Storage` classes — a
 
 | Surface | Description |
 |---|---|
-| `Chat.flash(chan)` | Flash the channel window's taskbar entry (or tray icon if window's closed). (It was `Win.flash`; the stdlib's `Win` is the window-snapshot class now.) For a toast, `import "system/notify" for Notify` and call `Notify.show(text)`. |
+| `Chat.flash(chan)` | Flash the channel window's taskbar entry (or tray icon if window's closed). (It was `Win.flash`; the stdlib's window class is `AppWindow` now.) For a toast, `import "system/notify" for Notify` and call `Notify.show(text)`. |
 
 ### `Storage` — per-script persistence (v2, shipped)
 

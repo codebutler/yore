@@ -39,7 +39,7 @@ import {
 import { createAudioMedia, type AudioMedia } from "../../sdk/platform/media.ts";
 import { pickPath } from "../../sdk/system/dialog/internal/file-picker.ts";
 import { list as vfsList, stat as vfsStat } from "../../sdk/system/files.ts";
-import type { VfsEntry } from "../../sdk/system/files/internal/entries.ts";
+import type { FileEntry } from "../../sdk/system/files/internal/entries.ts";
 import {
   add as addTray,
   remove as removeTray,
@@ -103,7 +103,7 @@ interface AmpOpenEntry {
   path?: string;
 }
 
-function openEntryFromVfs(entry: VfsEntry): AmpOpenEntry {
+function openEntryFromVfs(entry: FileEntry): AmpOpenEntry {
   const text = (key: string): string | undefined => {
     const value = entry[key];
     return typeof value === "string" ? value : undefined;

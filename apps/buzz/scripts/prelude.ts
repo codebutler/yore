@@ -1,6 +1,6 @@
 // Wren prelude adopted into every script VM after the pc stdlib and
 // before user source runs. Defines the Chat / Sys namespaces (the old
-// Win.flash moved to Chat.flash — the stdlib reserves Win for its
+// Win.flash moved to Chat.flash — the stdlib's AppWindow is the
 // window-snapshot class);
 // Buzz-specific host methods use the stdlib's Host.callJSON convention
 // (dotted "chat.*" names, JSON-encoded args/results — see

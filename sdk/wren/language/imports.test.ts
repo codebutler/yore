@@ -1,5 +1,5 @@
 // Every Wren text pc ships imports what it uses. Since the tree reorg a
-// program sees only Wren's core and the bootstrap: JSON, Timer, VFS, Dialog…
+// program sees only Wren's core and the bootstrap: JSON, Timers, Files, Dialog…
 // each need an `import` (.claude/rules/wren.md § Imports). A text that forgets
 // one compiles to "Variable is used but not defined" at run time, which is
 // how Buzz's prelude broke every Buzz script without a test noticing: the

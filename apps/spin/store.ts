@@ -22,7 +22,7 @@ import {
   moveToTrash,
   remove as vfsRemove,
   appFolderIcon,
-  type VfsIcon,
+  type FileIcon,
 } from "../../sdk/system/files.ts";
 import { getIdentity } from "../../sdk/system/neighbors/identity.ts";
 import { SITE_ROOT, PUBLIC_ROOT } from "../../sdk/system/web/config.ts";
@@ -55,11 +55,11 @@ export interface ConsoleEntry {
   type?: number;
   line?: number;
 }
-export interface VfsEntry {
+export interface FileEntry {
   type?: string;
   name: string;
   path: string;
-  icon?: VfsIcon | null;
+  icon?: FileIcon | null;
   body?: unknown;
 }
 
@@ -183,9 +183,9 @@ export interface TreeBuildResult {
 // order the classic loop discovered them (depth-first per folder, then this
 // dir's own files).
 export async function buildSiteTree(dir: string): Promise<TreeBuildResult> {
-  let entries: VfsEntry[] = [];
+  let entries: FileEntry[] = [];
   try {
-    entries = (await vfsList(dir)) as VfsEntry[];
+    entries = (await vfsList(dir)) as FileEntry[];
   } catch {
     /* unreadable dir → empty */
   }
@@ -210,9 +210,9 @@ export async function buildSiteTree(dir: string): Promise<TreeBuildResult> {
 }
 
 // Read a page's record (for the editor to load) — null if missing.
-export async function loadPageRecord(path: string): Promise<VfsEntry | null> {
+export async function loadPageRecord(path: string): Promise<FileEntry | null> {
   try {
-    return (await vfsStat(path)) as VfsEntry;
+    return (await vfsStat(path)) as FileEntry;
   } catch {
     return null;
   }
@@ -415,12 +415,12 @@ export async function movePath(
 }
 
 // Walk a tree, returning Map<relPath, entry>. Relative paths start with "/".
-export async function collectTree(rootDir: string): Promise<Map<string, VfsEntry>> {
-  const out = new Map<string, VfsEntry>();
+export async function collectTree(rootDir: string): Promise<Map<string, FileEntry>> {
+  const out = new Map<string, FileEntry>();
   async function walk(dir: string): Promise<void> {
-    let entries: VfsEntry[] = [];
+    let entries: FileEntry[] = [];
     try {
-      entries = (await vfsList(dir)) as VfsEntry[];
+      entries = (await vfsList(dir)) as FileEntry[];
     } catch {
       return;
     }

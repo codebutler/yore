@@ -375,7 +375,7 @@ export function appLangClasses(apps: Record<string, LibraryApp>): LangClass[] {
         name: className,
         origin: "app",
         superclass: "Object",
-        description: `The ${d.label} app's scripting class: ${className}.<verb>(…) is App.tell("${d.appId}", "<verb>", […]).`,
+        description: `The ${d.label} app's scripting class: ${className}.<verb>(…) is Apps.tell("${d.appId}", "<verb>", […]).`,
         members,
         help: { wrenClass: className },
         definition: { kind: "declaration", className },

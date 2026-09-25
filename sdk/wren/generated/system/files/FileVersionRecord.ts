@@ -18,7 +18,7 @@ export const FileVersionRecord = defineValue("FileVersionRecord", {
     snapshot: t.value(StoredRecord),
   },
   fieldDocs: {
-    vid: "The version's number (VFS.restoreVersionById takes it).",
+    vid: "The version's number (Files.restoreVersionById takes it).",
     recordId: "The id of the file it is a version of.",
     ts: "When it was saved, in milliseconds since 1970.",
     size: "Its size in bytes.",

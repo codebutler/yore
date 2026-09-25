@@ -99,7 +99,7 @@ forms:
     menus: []
     code: |
       import "std/color" for Color
-      import "std/timers" for Timer
+      import "std/timers" for Timers
       import "std/time" for Date
 
       class Minesweeper is Form {
@@ -127,7 +127,7 @@ forms:
           newGame()
         }
 
-        // The game clock: a Timer.every that runs from the first click to the end.
+        // The game clock: a Timers.every that runs from the first click to the end.
         tick() {
           _seconds = _seconds + 1
           showCounts()
@@ -200,7 +200,7 @@ forms:
           if (!_started) {
             placeMines(at)
             _started = true
-            _clock = Timer.every(1000) { tick() }
+            _clock = Timers.every(1000) { tick() }
           }
           if (_mine[at]) {
             lose(at)

@@ -6,7 +6,7 @@ import { compact, handleWrapper, nul, opt } from "../../../../bindings/marshal.t
 import * as M from "../../../../../system/scripting/apps.ts";
 import * as D from "./index.ts";
 
-export const wrapWin = handleWrapper(D.Win, (o: M.AppWindow) => ({
+export const wrapAppWindow = handleWrapper(D.AppWindow, (o: M.AppWindow) => ({
   props: {
     app: { get: () => o.app },
     id: { get: () => o.id },
@@ -43,7 +43,7 @@ export const wrapWin = handleWrapper(D.Win, (o: M.AppWindow) => ({
 
 /** This module's bindings (its service, its values' host members). */
 export const bindings: readonly ServiceBinding[] = [
-  implement(D.App, {
+  implement(D.Apps, {
     list: async (_a, _c) => {
       const r = await M.list();
       return r.map((x) => x);
@@ -71,7 +71,7 @@ export const bindings: readonly ServiceBinding[] = [
     isVisible: async (a, _c) => await M.isVisible(a.id),
     windows: async (a, _c) => {
       const r = await M.windows(a.id);
-      return r.map((x) => wrapWin.wrap(x));
+      return r.map((x) => wrapAppWindow.wrap(x));
     },
     windowCount: async (a, _c) => await M.windowCount(a.id),
     tell: async (a, c) =>

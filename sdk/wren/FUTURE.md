@@ -11,10 +11,10 @@ the next person doesn't have to re-derive it.
 to a separate JS `binMethods` table (`createVM({ binMethods })`) whose
 handlers exchange `Uint8Array`s. Args/return are Wren `String`s used as raw
 length-counted byte buffers — no base64, no UTF-8 transcode. The stdlib ships
-`VFS.readBlob(path)` / `VFS.writeBin(path, bytes)` on top.
+`Files.readBlob(path)` / `Files.writeBin(path, bytes)` on top.
 
 Still deferred: binary **verb** args/results (`Paint.exportPng`,
-`Music.getRaw`, `Camera.snapshot`). `App.tell` is JSON-only; a binary verb
+`Music.getRaw`, `Camera.snapshot`). `Apps.tell` is JSON-only; a binary verb
 channel would route the dictionary's `tell` through `callBin` with a small
 header convention (the `writeBin` wire format — JSON header + `\n` + bytes —
 is the template). Add it when the first binary verb lands.
@@ -28,8 +28,8 @@ collide.
 
 A proper loader is small: add a `WrenLoadModuleFn` that returns one of
 the stdlib `.wren` files (lookup by name), plus a completion callback that
-frees the source. Then `Runtime`/`VFS`/etc. can live in their own modules and
-user scripts can `import "system/files" for VFS`. Worth doing once we have more than
+frees the source. Then `Runtime`/`Files`/etc. can live in their own modules and
+user scripts can `import "system/files" for Files`. Worth doing once we have more than
 a handful of stdlib modules — until then, the flat namespace is simpler.
 
 ## Libuv-style I/O (`io`, `os`, `scheduler`, `timer`)
@@ -37,11 +37,11 @@ a handful of stdlib modules — until then, the flat namespace is simpler.
 wren-console ships `io` (File/Directory/Stat), `os` (Process/Platform),
 `scheduler`, `timer` modules backed by libuv. None of that runs in our wasm
 build (`FILESYSTEM=0`, no libuv, no libc runtime). We deliberately did NOT
-port them — `VFS` already covers the file-shaped use cases via our async
+port them — `Files` already covers the file-shaped use cases via our async
 VFS, and `Time.sleep` covers the timer case. If a future Wren program
 demands a more wren-console-compatible API, the right move is to provide
 wren-console-shaped Wren classes that _delegate_ to our existing host
-methods (`io.File.open(path)` → `VFS.read(path)`, etc.), not to pull in
+methods (`io.File.open(path)` → `Files.read(path)`, etc.), not to pull in
 libuv. Skip the C entirely.
 
 ## Net.fetch

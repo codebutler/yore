@@ -6,7 +6,7 @@ import { bytesOf, compact, handleWrapper, nul, opt } from "../../../bindings/mar
 import * as M from "../../../../system/files.ts";
 import * as D from "./index.ts";
 
-export const wrapVfsWatch = handleWrapper(D.VfsWatch, (o: M.VfsWatch) => ({
+export const wrapFileWatch = handleWrapper(D.FileWatch, (o: M.FileWatch) => ({
   props: { active: { get: () => o.active } },
   methods: {
     cancel: (_a, _c) => {
@@ -14,7 +14,7 @@ export const wrapVfsWatch = handleWrapper(D.VfsWatch, (o: M.VfsWatch) => ({
     },
   },
 }));
-export const wrapVfsWriter = handleWrapper(D.VfsWriter, (o: M.VfsWriter) => ({
+export const wrapFileWriter = handleWrapper(D.FileWriter, (o: M.FileWriter) => ({
   props: { path: { get: () => o.path }, size: { get: () => o.size } },
   methods: {
     write: async (a, _c) => {
@@ -37,7 +37,7 @@ export const wrapVfsWriter = handleWrapper(D.VfsWriter, (o: M.VfsWriter) => ({
 
 /** This module's bindings (its service, its values' host members). */
 export const bindings: readonly ServiceBinding[] = [
-  implement(D.VFS, {
+  implement(D.Files, {
     unmount: (a, _c) => {
       M.unmount(a.path);
     },
@@ -51,8 +51,8 @@ export const bindings: readonly ServiceBinding[] = [
         },
         { signal: c.signal },
       );
-      wrapVfsWatch.after(r, "cancel", () => a.fn.release());
-      return wrapVfsWatch.wrap(r);
+      wrapFileWatch.after(r, "cancel", () => a.fn.release());
+      return wrapFileWatch.wrap(r);
     },
     list: async (a, _c) => {
       const r = await M.list(a.path);
@@ -74,7 +74,7 @@ export const bindings: readonly ServiceBinding[] = [
       ),
     openWrite: async (a, _c) => {
       const r = await M.openWrite(a.path, compact(a.opts));
-      return wrapVfsWriter.wrap(r);
+      return wrapFileWriter.wrap(r);
     },
     storageQuotaShortfall: async (a, _c) => {
       const r = await M.storageQuotaShortfall(a.bytesNeeded);

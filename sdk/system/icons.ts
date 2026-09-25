@@ -43,7 +43,7 @@
 // paintGlyph(container, spec) stamps the spec into a DOM container.
 
 import { APPS, iconForType } from "./apps.ts";
-import { stat as vfsStat, resolveAlias, type VfsIcon } from "./files.ts";
+import { stat as vfsStat, resolveAlias, type FileIcon } from "./files.ts";
 import type { GlyphComposite, GlyphIcon, GlyphSpec } from "../platform/renderer/glyph-contract.ts";
 
 export type { GlyphComposite, GlyphIcon, GlyphSpec } from "../platform/renderer/glyph-contract.ts";
@@ -99,7 +99,7 @@ interface GlyphEntry {
 /** A glyph spec as a file's own icon: its class glyph and the glyph inside
  *  it. A raster (an image thumbnail) or an overlay has no file-icon form;
  *  null then, and the entry falls back to its type's glyph. */
-export function fileIconForGlyph(spec: GlyphSpec | null): VfsIcon | null {
+export function fileIconForGlyph(spec: GlyphSpec | null): FileIcon | null {
   if (!spec) return null;
   if (typeof spec === "string") return { base: spec };
   if (!spec.base) return null;

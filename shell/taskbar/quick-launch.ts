@@ -9,11 +9,11 @@ import {
   resolveAlias,
   mkAlias as vfsMkAlias,
   watch as vfsWatch,
-  type VfsRecord,
+  type FileRecord,
 } from "../../sdk/system/files.ts";
 
 /** A pinned launcher alias: an alias record with its place in the strip. */
-export interface LauncherRecord extends VfsRecord {
+export interface LauncherRecord extends FileRecord {
   /** Sort key along the strip (gaps of 100). */
   ordinal?: number;
 }

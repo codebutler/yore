@@ -24,7 +24,7 @@ interface NamedEntry {
   type?: string;
   path?: string | null;
   origName?: string;
-  label?: unknown; // VfsEntry carries label via its index signature
+  label?: unknown; // FileEntry carries label via its index signature
   name?: string;
 }
 

@@ -46,6 +46,8 @@ type Host = VMHost & {
   debug: DebugEngine | null;
   /** The control block's words, when the VM has a watchdog. */
   watchdog: Int32Array | null;
+  /** The watchTag of the interpret running now (0 between interprets). */
+  running: number;
 };
 
 /** Debugging needs a thread that may block: worker VMs only. */
@@ -119,8 +121,9 @@ export type EngineWatchdog = { control: SharedArrayBuffer };
   // The interrupt hook's call, every few thousand loop iterations and calls.
   // Only VMs with a watchdog install that hook.
   watchdogPoll(id: number) {
-    const words = hosts.get(id)?.watchdog;
-    return words ? Atomics.load(words, ABORT) : 0;
+    const h = hosts.get(id);
+    if (!h?.watchdog || !h.running) return 0;
+    return Atomics.load(h.watchdog, ABORT) === h.running ? 1 : 0;
   },
   async callBin(id: number, name: string, bytes: Uint8Array) {
     const h = hosts.get(id)!;
@@ -166,7 +169,15 @@ export async function createMainVM(
   const Module = await loadModule();
   const id = await enqueue(() => Module.ccall("wren_vm_new", "number", [], []) as number);
   if (id < 0) throw new Error("wren: VM table full");
-  const h: Host = { ...host, modules, error: "", disposed: false, debug: null, watchdog: null };
+  const h: Host = {
+    ...host,
+    modules,
+    error: "",
+    disposed: false,
+    debug: null,
+    watchdog: null,
+    running: 0,
+  };
   hosts.set(id, h);
   const pending = new Set<(error: Error) => void>();
   const vm: WrenEngine = {
@@ -179,16 +190,24 @@ export async function createMainVM(
         pending.add(reject);
         void enqueue(async () => {
           if (h.disposed) throw new Error("wren: VM disposed");
-          // An End belongs to the interpret it was aimed at. One that arrived
-          // as that interpret finished must not end this one.
-          if (h.watchdog) Atomics.store(h.watchdog, ABORT, 0);
-          if (!opts?.debug) return interpret(Module, id, source);
-          if (opts.debugOffset !== undefined) h.debug?.setOffset(opts.debugOffset);
-          h.debug?.arm(true, opts.stepInto === true);
+          // An End names the interpret it was aimed at (its watchTag), so
+          // one that arrived as an earlier interpret finished cannot end this
+          // one, and one sent before the worker got here is not lost. (This
+          // used to clear the word here, which erased an End the page sent
+          // while the interpret was still queued: on a starved runner the
+          // budget ran out first, and `while (true) {}` was never ended.)
+          h.running = opts?.watchTag ?? 0;
           try {
-            return await interpret(Module, id, source);
+            if (!opts?.debug) return await interpret(Module, id, source);
+            if (opts.debugOffset !== undefined) h.debug?.setOffset(opts.debugOffset);
+            h.debug?.arm(true, opts.stepInto === true);
+            try {
+              return await interpret(Module, id, source);
+            } finally {
+              h.debug?.arm(false);
+            }
           } finally {
-            h.debug?.arm(false);
+            h.running = 0;
           }
         })
           .then(resolve, reject)

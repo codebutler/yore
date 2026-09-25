@@ -523,7 +523,6 @@
   "apps/wrench/index.ts -> sdk/wren/droplets.ts",
   "apps/wrench/index.ts -> sdk/wren/stdlib.ts",
   "apps/wrench/menu-editor.ts -> sdk/platform/ui-environment.ts",
-  "apps/wrench/new-project-view.ts -> shell/file-manager/folder-view.ts  // app → shell: Wrench's New Project dialog embeds the folder view directly; fixed separately (a public browse widget)",
   "apps/wrench/refactor.ts -> sdk/platform/storage.ts",
   "apps/wrench/share.ts -> sdk/net/yorelink/internal/y-history.ts",
   "apps/wrench/share.ts -> sdk/net/yorelink/internal/yorelink-doc.ts",

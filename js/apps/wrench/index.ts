@@ -14,6 +14,8 @@ import {
   readBlob as vfsReadBlob,
   moveToTrash as vfsMoveToTrash,
   isWritablePath,
+  isSharedPath,
+  list as vfsList,
 } from "../../vfs/index.ts";
 import { followById } from "../../follow-by-id.ts";
 import { YoreError } from "../../../sdk/std/errors.ts";
@@ -819,6 +821,21 @@ export function create() {
       samples: SAMPLES,
       recents: rows,
       showAtStartup: settings.get().showNewProjectDialog,
+      listFolder: async (path) =>
+        (await vfsList(path)).flatMap((entry) =>
+          entry.path
+            ? [
+                {
+                  ...entry,
+                  path: entry.path,
+                  name: entry.name ?? "",
+                  type: entry.type ?? "file",
+                  label: typeof entry.label === "string" ? entry.label : undefined,
+                  shared: entry.type === "folder" && isSharedPath(entry.path),
+                },
+              ]
+            : [],
+        ),
       onOpen: () => dialog?.primary.accept(),
       onChoiceChange: (choice) => dialog?.primary.setEnabled(choice !== null),
     });

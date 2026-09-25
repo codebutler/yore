@@ -9,7 +9,7 @@ audio, threading and network imports.
   https://github.com/codebutler/wine-assembly. `fetch.sh` builds and vendors an
   exact fork commit. pc never contacts the original upstream repository, its
   author, or its demo host; generic emulator fixes go to the fork's `main`.
-- **Vendored snapshot:** fork commit `e0dbeaa9d8a9b64363fadb0a6654e98867d38319` (2026-09-25).
+- **Vendored snapshot:** fork commit `5c6017f93bcf15dfcfedb4a74a7aa2bce7f7c78c` (2026-09-25).
 - **Upstream base:** the fork's `main` merges upstream at `00a89bcf`
   (2026-09-21, "feat(vlan): the page address is the room's invite link").
 
@@ -131,6 +131,9 @@ and each verified with the fork's runner:
 - `icon_rasterize_rgba` export, and `Shell_NotifyIcon` copies the icon's pixels
   at NIM_ADD/NIM_MODIFY (renderer `icon.pixels`), because apps DestroyIcon the
   handle straight after. pc shows these in Yore's tray.
+- MDI activation leaves focus alone when it is already inside the child.
+  Taking it back from mIRC's input box made its EN_KILLFOCUS handler
+  re-activate the child, and mIRC died of stack overflow after its About box.
 
 ## Known gaps
 

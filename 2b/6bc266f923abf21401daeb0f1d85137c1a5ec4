@@ -1,0 +1,42 @@
+apps/scummvm/scummvm-window.ts
+  s_f127eaeeebdb83::t_032324fe8f4ac6 178
+  s_f127eaeeebdb83::t_a0a3219eec7956 19,179
+sdk/wren/generated/system/dialog/host.ts
+  s_f127eaeeebdb83::t_fe29f54404944f 29,32,34-38,42-46,53,71-75,79
+sdk/system/apps.ts
+  s_f127eaeeebdb83::t_0c8e3afde030cd 1047-1049
+  s_f127eaeeebdb83::t_87e516900da273 383-387,404,492-497,772-778
+apps/tic80/tic80-window.ts
+  s_f127eaeeebdb83::t_032324fe8f4ac6 196
+  s_f127eaeeebdb83::t_a0a3219eec7956 25,197
+sdk/system/dialog.ts
+  s_f127eaeeebdb83::t_3ce65e3fcee59c 1041-1042,1061,1094-1095,1118,1143-1144,1179
+  s_f127eaeeebdb83::t_1b6aa42e8880aa 189,205,233-234,277-279,281,291-293,296-309,771,788-791,806
+  s_f127eaeeebdb83::t_ecdaf464e7ceae 501-502,574-575,607,619-620,659,707
+apps/wrench/index.ts
+  s_f127eaeeebdb83::t_a40e1ad2fcb4f8 469-470
+  s_f127eaeeebdb83::t_9b98221107cae8 52,274-276,471-473,518,607-608,871
+apps/classicube/index.ts
+  s_f127eaeeebdb83::t_a0a3219eec7956 17,98
+sdk/system/apps-lifecycle.test.ts
+  s_f127eaeeebdb83::t_5fe3ce3876e29d 8,124-166
+apps/doom/doom-window.ts
+  s_f127eaeeebdb83::t_032324fe8f4ac6 376
+  s_f127eaeeebdb83::t_a0a3219eec7956 23,377
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "2b6bc266f923abf21401daeb0f1d85137c1a5ec4",
+  "prompts": {},
+  "sessions": {
+    "s_f127eaeeebdb83": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1b61a50b-0871-4f59-afbf-d34d08c9da42",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

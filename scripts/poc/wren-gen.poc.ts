@@ -37,12 +37,12 @@ import {
   type EventDesc,
   type MethodDesc,
   type PropDesc,
-} from "../../js/wren/bindings/index.ts";
-import { bindHost } from "../../js/wren/bindings/dispatch.ts";
-import { emitWren, reachable } from "../../js/wren/bindings/emit-wren.ts";
-import { bindingSignatures } from "../../js/wren/bindings/signatures.ts";
-import { t, type Params, type WrenType } from "../../js/wren/bindings/types.ts";
-import { createTestVM } from "../../js/wren/test-vm.ts";
+} from "../../sdk/wren/bindings/index.ts";
+import { bindHost } from "../../sdk/wren/bindings/dispatch.ts";
+import { emitWren, reachable } from "../../sdk/wren/bindings/emit-wren.ts";
+import { bindingSignatures } from "../../sdk/wren/bindings/signatures.ts";
+import { t, type Params, type WrenType } from "../../sdk/wren/bindings/types.ts";
+import { createTestVM } from "../../sdk/wren/test-vm.ts";
 import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
 import * as toolkit from "../../sdk/gui/toolkit.ts";
 

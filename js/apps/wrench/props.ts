@@ -16,15 +16,15 @@ import type {
   PropertyValues as GridValues,
 } from "../../../sdk/gui/toolkit.ts";
 import { formatPropertyFont, parsePropertyFont } from "../../../sdk/gui/property-font.ts";
-import { HEX_COLOR } from "../../wrench-runtime/controls/appearance.ts";
+import { HEX_COLOR } from "../../../sdk/wren/runtime/controls/appearance.ts";
 import { FONT_FAMILIES } from "../../../sdk/std/font/families.ts";
 import {
   controlType,
   type PropSpec,
   type PropValue,
-} from "../../wrench-runtime/controls/registry.ts";
-import { propSpecs } from "../../wrench-runtime/controls/types.ts";
-import { Form } from "../../wrench-runtime/model/form.ts";
+} from "../../../sdk/wren/runtime/controls/registry.ts";
+import { propSpecs } from "../../../sdk/wren/runtime/controls/types.ts";
+import { Form } from "../../../sdk/wren/runtime/model/form.ts";
 import {
   blankForm,
   renameControl,
@@ -41,7 +41,7 @@ import {
   controlById,
   exclusivePeers,
   isFlowed,
-} from "../../wrench-runtime/form-model.ts";
+} from "../../../sdk/wren/runtime/form-model.ts";
 import {
   ANCHOR_OPTIONS,
   DEFAULT_ANCHOR,
@@ -50,8 +50,8 @@ import {
   modesOf,
   parseAnchor,
   anchorValue,
-} from "../../wrench-runtime/layout.ts";
-import { findClass, outline } from "../../wrench-runtime/code-model.ts";
+} from "../../../sdk/wren/runtime/layout.ts";
+import { findClass, outline } from "../../../sdk/wren/runtime/code-model.ts";
 
 /** The form's own rows: the Form descriptor's design rows (its Wren
  *  props, and the design-only ones — the window switches, StartUpPosition). */

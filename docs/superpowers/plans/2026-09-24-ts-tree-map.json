@@ -272,6 +272,7 @@
     {
       "id": "5",
       "title": "sdk/wren (+ runtime/)",
+      "applied": true,
       "moves": {
         "js/wren/": "sdk/wren/",
         "js/wrench-runtime/": "sdk/wren/runtime/"

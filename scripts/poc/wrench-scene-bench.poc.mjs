@@ -13,7 +13,7 @@
 // The host side does what runtime.ts would: parse into primitive objects,
 // nothing else. Times are per frame, median of the frame loop.
 
-import { createVM } from "../../js/wren/index.ts";
+import { createVM } from "../../sdk/wren/index.ts";
 
 const N = Number(process.argv[2] ?? 2000);
 const FRAMES = 30;

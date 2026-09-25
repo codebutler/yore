@@ -1,5 +1,5 @@
 // PHP-style page renderer. A page body may contain script tags in two
-// forms, both run through the shared Wren VM (js/wren/index.js) with their
+// forms, both run through the shared Wren VM (sdk/wren/index.js) with their
 // output substituted in place (so a requester receives rendered content,
 // never the script source):
 //   <?wren … ?>   a full statement block; emit with System.print / write
@@ -34,7 +34,7 @@
 // Shared by host.js (serving peers) and Surf (previewing your own pages),
 // so the hit counter ticks identically whether you or a visitor loads it.
 
-import { createVM } from "../../../js/wren/index.ts";
+import { createVM } from "../../wren/index.ts";
 import { kvSnapshot, kvSet } from "./storage.ts";
 import { wrenStrExpr, wrenKeysVals } from "./internal/wren-encode.ts";
 

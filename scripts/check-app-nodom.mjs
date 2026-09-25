@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // Compile every app TypeScript file without DOM libraries. This is the final
 // app boundary: there is no DOM-driver allowlist or exemption ledger. The
-// Wrench runtime (js/wrench-runtime/) is app code that more than one app
+// Wrench runtime (sdk/wren/runtime/) is app code that more than one app
 // runs — the Wrench IDE and every made app — so it is held to the same line.
 
 import { spawnSync } from "node:child_process";
@@ -9,7 +9,7 @@ import { compilerFailure } from "./compiler-result.mjs";
 import ts from "typescript-api";
 import { existsSync, readFileSync } from "node:fs";
 
-const APP_ROOTS = ["js/apps", "js/wrench-runtime"];
+const APP_ROOTS = ["js/apps", "sdk/wren/runtime"];
 
 const forbiddenCanvasCasts = spawnSync(
   "rg",

@@ -1,6 +1,6 @@
 // Run with `bun scripts/bench-wren.mjs`, or import this module from a
 // service-worker-controlled browser page and await benchmarkWren().
-import { createVM } from "../js/wren/index.ts";
+import { createVM } from "../sdk/wren/index.ts";
 
 export async function benchmarkWren() {
   const results = {};

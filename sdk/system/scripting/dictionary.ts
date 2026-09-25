@@ -44,7 +44,7 @@ const _PRIMITIVE_TYPES = new Set(["string", "int", "num", "bool", "list", "recor
 // A normalized arg/return type spec (`type` may be absent on malformed
 // manifest input — typeMatches falls through to its default: reject).
 // Manifests use the primitive words; the Wren binding descriptors
-// (js/wren/bindings/types.ts) extend the same shape with the richer kinds
+// (sdk/wren/bindings/types.ts) extend the same shape with the richer kinds
 // below, so one validator serves both.
 export type TypeSpec = {
   type?: string;
@@ -339,7 +339,7 @@ export function assertNoClassCollisions(apps: AppsMap) {
 }
 
 // Standard Suite verbs every synthesized class also gets — same set
-// the dispatcher's standardCall implements (js/wren/app-dispatch.js#
+// the dispatcher's standardCall implements (sdk/wren/app-dispatch.js#
 // STANDARD_VERBS). Listed by (name, isNoOp) so the synthesizer can emit
 // the right App.<verb>(id) sugar.
 const STANDARD_SUITE_PROXIES = [
@@ -459,7 +459,7 @@ export function verbSnippet(
   verb: string,
   decl: { args?: Record<string, TypeSpec> },
 ) {
-  // An app's class lives in the "apps" module (js/wren/stdlib.ts).
+  // An app's class lives in the "apps" module (sdk/wren/stdlib.ts).
   const head = `import "apps" for ${className}\n`;
   const args = Object.entries(decl.args || {});
   if (args.length === 0) return { text: `${head}${className}.${verb}()`, cursorOffset: null };

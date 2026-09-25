@@ -1,4 +1,4 @@
-// Wrench's side of the Wren language service (js/wren/language/) — pure,
+// Wrench's side of the Wren language service (sdk/wren/language/) — pure,
 // bun-tested. What a Wrench project adds to the language: its forms' and
 // modules' code, the run-time object model (Form, every control type, Menu,
 // the library: Event, Program, Color…), every control and menu item as the
@@ -19,16 +19,20 @@ import {
   type SourceUnit,
   type SymbolInfo,
   type TypeRef,
-} from "../../wren/language/types.ts";
-import { FORM_OBJECT, handlerName } from "../../wrench-runtime/code-model.ts";
-import { controlClass, menuClass, wrenchClasses } from "../../wrench-runtime/object-model.ts";
-import { WRENCH_DESCRIPTORS } from "../../wrench-runtime/model/index.ts";
-import { bindingLangClass } from "../../wren/language/library.ts";
-import { eventObjects, menuObjects, unreachableHandlers } from "../../wrench-runtime/prelude.ts";
-import { CONTROL_TYPES, controlType } from "../../wrench-runtime/controls/registry.ts";
-import { closestNames } from "../../wren/language/diagnostics.ts";
-import { validateClassName, validateControlName } from "../../wrench-runtime/form-model.ts";
-import { projectNames, type ProjectDoc } from "../../wrench-runtime/project-model.ts";
+} from "../../../sdk/wren/language/types.ts";
+import { FORM_OBJECT, handlerName } from "../../../sdk/wren/runtime/code-model.ts";
+import { controlClass, menuClass, wrenchClasses } from "../../../sdk/wren/runtime/object-model.ts";
+import { WRENCH_DESCRIPTORS } from "../../../sdk/wren/runtime/model/index.ts";
+import { bindingLangClass } from "../../../sdk/wren/language/library.ts";
+import {
+  eventObjects,
+  menuObjects,
+  unreachableHandlers,
+} from "../../../sdk/wren/runtime/prelude.ts";
+import { CONTROL_TYPES, controlType } from "../../../sdk/wren/runtime/controls/registry.ts";
+import { closestNames } from "../../../sdk/wren/language/diagnostics.ts";
+import { validateClassName, validateControlName } from "../../../sdk/wren/runtime/form-model.ts";
+import { projectNames, type ProjectDoc } from "../../../sdk/wren/runtime/project-model.ts";
 
 /** The code action command that adds a control to a form (view.ts runs
  *  it): args `unit` (the form), `type`, `name`. */

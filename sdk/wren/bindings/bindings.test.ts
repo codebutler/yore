@@ -1,0 +1,174 @@
+// Gates over every registered binding descriptor (plan §7): the descriptor
+// lint, the compile gate with its boot budget (the bootstrap, and a program
+// that imports every generated module), and Help's member list seeing the
+// descriptors' members.
+
+import { describe, expect, test } from "bun:test";
+import { createVM } from "../index.ts";
+import { loadStdlibModules, loadStdlibSource } from "../stdlib.ts";
+import { GENERATED_MODULES } from "../generated/index.ts";
+import { VFS } from "../generated/system/files/VFS.ts";
+import { Clipboard } from "../generated/system/clipboard/Clipboard.ts";
+import { WRENCH_DESCRIPTORS } from "../runtime/model/index.ts";
+import { lineCount } from "../source-lines.ts";
+import { bindHost, defineService, method, stub, t } from "./index.ts";
+import { emitWrenModule } from "./emit-wren.ts";
+import { lintDescriptor } from "./lint.ts";
+import { bindingClass } from "./model.ts";
+
+const GENERATED = GENERATED_MODULES.flatMap((m) => m.descriptors);
+/** Every descriptor that ships: the generated ones, then Wrench's. */
+const REGISTERED = [...GENERATED, ...WRENCH_DESCRIPTORS];
+
+/** A program that imports every class of every generated module. */
+const IMPORT_ALL = GENERATED_MODULES.map(
+  (m) =>
+    `import "${m.path}" for ${m.descriptors.flatMap((d) => (d.kind === "topic" ? [] : [d.name])).join(", ")}`,
+).join("\n");
+
+describe("descriptor lint", () => {
+  for (const desc of REGISTERED) {
+    test(desc.name, () => {
+      expect(lintDescriptor(desc)).toEqual([]);
+    });
+  }
+
+  test("catches what the policy forbids", () => {
+    const bad = defineService("bad_Name", {
+      description: "",
+      methods: {
+        Read: method({ class: t.string }, t.string, ""),
+        write: method({ a: t.optional(t.string), b: t.string }, t.void, "Writes."),
+        pick: method({ m: t.enum(["only"] as unknown as ["a", "b"]) }, t.void, "Picks."),
+        blob: method({ a: t.bytes, b: t.bytes }, t.void, "Two blobs."),
+        either: method({ x: t.oneOf(t.int, t.num) }, t.void, "Ambiguous."),
+      },
+    });
+    const problems = lintDescriptor(bad).join("\n");
+    for (const expected of [
+      "class names are PascalCase",
+      "bad_Name: needs a description",
+      "bad_Name.Read: members are lowerCamel",
+      "bad_Name.Read: needs a description",
+      'parameter "class" must be a lowerCamel, non-reserved name',
+      'required "b" follows an optional parameter',
+      "an enum needs at least two options",
+      "at most one t.bytes parameter",
+      "t.oneOf alternatives must be different Wren classes",
+    ])
+      expect(problems).toContain(expected);
+  });
+});
+
+describe("compile gate", () => {
+  // Plan §9.8: 100 ms worker boot and 6 000 bootstrap lines, reviewed when
+  // either is hit. The median of five boots keeps one slow runner tick from
+  // failing the gate; the measurement is logged so a creep is visible.
+  // Wall-clock is only asserted on a developer machine. CI's xs runner (2 vCPUs
+  // under `bun test --parallel=4`) measured this boot at 153 ms and then 430 ms
+  // for a ~35 ms local boot, so no fixed CI budget is honest; the line budget
+  // test is the deterministic regression guard there, and the timings print.
+  const BOOT_BUDGET_MS = 100;
+  const ASSERT_BOOT_TIME = !process.env.CI;
+  const LINE_BUDGET = 6000;
+
+  test("the bootstrap and every generated module compile with zero errors", async () => {
+    const errors: string[] = [];
+    const vm = await createVM({
+      stdlib: true,
+      onError: (type, module, line, message) => errors.push(`${type} ${module}:${line} ${message}`),
+    });
+    expect(
+      await vm.interpret(`${IMPORT_ALL}\nSystem.print([VFS, Clipboard, Refs_, Callbacks_])`),
+    ).toBe(0);
+    expect(errors).toEqual([]);
+    vm.dispose();
+  });
+
+  test(`bootstrap within ${LINE_BUDGET} lines`, async () => {
+    const source = await loadStdlibSource();
+    const modules = await loadStdlibModules();
+    // The budget holds even for a program that imports everything.
+    const moduleLines = Object.values(modules).reduce((n, m) => n + lineCount(m), 0);
+    console.log(
+      `[wren-bindings] bootstrap ${lineCount(source)} lines + ${moduleLines} in ${Object.keys(modules).length} modules`,
+    );
+    expect(lineCount(source) + moduleLines).toBeLessThan(LINE_BUDGET);
+  });
+
+  // Eighteen VM boots (a warm-up and five samples of three kinds, twelve of
+  // them in workers) take ~1 s here but went past bun's 5 s default on CI,
+  // whose runner shares its CPUs with the e2e emulators (#1098). Where
+  // nothing is asserted there is nothing for a median or a warm-up to
+  // protect: CI boots one worker VM, cold, that imports every generated
+  // module (the main thread's is the test above), and logs it. Six boots
+  // took 7.2 s with eight busy loops beside a 2-CPU replica; one takes ~3 s.
+  const SAMPLES = ASSERT_BOOT_TIME ? 5 : 1;
+  test(`worker boot within ${BOOT_BUDGET_MS} ms`, async () => {
+    const emitRuns = ASSERT_BOOT_TIME ? 100 : 10;
+    const started = performance.now();
+    for (let i = 0; i < emitRuns; i++)
+      for (const m of GENERATED_MODULES) emitWrenModule(m.descriptors, m.path);
+    const emitMs = (performance.now() - started) / emitRuns;
+
+    /** Median of the samples: a VM, and (`all`) a first interpret that
+     *  imports every generated module. */
+    const boot = async (thread: "main" | "worker", all: boolean) => {
+      const times: number[] = [];
+      // One warm-up: the first VM in the process pays wasm instantiation.
+      if (ASSERT_BOOT_TIME) (await createVM({ stdlib: true, thread })).dispose();
+      for (let i = 0; i < SAMPLES; i++) {
+        const t0 = performance.now();
+        const vm = await createVM({ stdlib: true, thread });
+        if (all) expect(await vm.interpret(IMPORT_ALL)).toBe(0);
+        times.push(performance.now() - t0);
+        vm.dispose();
+      }
+      return times.sort((a, b) => a - b)[Math.floor(SAMPLES / 2)]!;
+    };
+    const workerAll = await boot("worker", true);
+    if (!ASSERT_BOOT_TIME) {
+      console.log(
+        `[wren-bindings] emit ${emitMs.toFixed(3)} ms; one cold worker boot importing every module ${workerAll.toFixed(1)} ms`,
+      );
+      return;
+    }
+    const main = await boot("main", false);
+    const worker = await boot("worker", false);
+    console.log(
+      `[wren-bindings] emit ${emitMs.toFixed(3)} ms; boot median ` +
+        `main ${main.toFixed(1)} ms, worker ${worker.toFixed(1)} ms, ` +
+        `worker importing every module ${workerAll.toFixed(1)} ms`,
+    );
+    expect(worker).toBeLessThan(BOOT_BUDGET_MS);
+    expect(main).toBeLessThan(BOOT_BUDGET_MS);
+    expect(workerAll).toBeLessThan(BOOT_BUDGET_MS);
+  }, 15_000);
+});
+
+describe("readers", () => {
+  test("Help's member list is the descriptor's, keyed by canonical signature", () => {
+    const vfs = bindingClass(VFS);
+    expect(vfs.name).toBe("VFS");
+    expect(vfs.members.find((m) => m.signature === "static readText(_)")).toEqual({
+      signature: "static readText(_)",
+      display: "readText(path)",
+      kind: "method",
+      isStatic: true,
+    });
+  });
+
+  test("a stub overrides only the members it names", async () => {
+    const out: string[] = [];
+    const vm = await createVM({
+      stdlib: true,
+      write: (text) => out.push(text),
+      methods: bindHost([stub(Clipboard, { read: () => "stubbed" })]).methods,
+    });
+    await vm.interpret(
+      'import "system/clipboard" for Clipboard\nimport "system/files" for VFS\nSystem.print(Clipboard.read())\nSystem.print(VFS is Class)',
+    );
+    expect(out.join("")).toBe("stubbed\ntrue\n");
+    vm.dispose();
+  });
+});

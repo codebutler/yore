@@ -6,11 +6,11 @@ import type {
   WrenDebugAction,
   WrenDebugPause,
   WrenWatchdogOptions,
-} from "../../wren/index.ts";
-import { WATCHDOG_MESSAGE } from "../../wren/debug-protocol.ts";
-import { needsMore, buildInterpretSource } from "../../wren/repl.ts";
-import { USER_MODULE } from "../../wren/source-lines.ts";
-import { compileErrorSpan } from "../../wren/diagnostics.ts";
+} from "../../../sdk/wren/index.ts";
+import { WATCHDOG_MESSAGE } from "../../../sdk/wren/debug-protocol.ts";
+import { needsMore, buildInterpretSource } from "../../../sdk/wren/repl.ts";
+import { USER_MODULE } from "../../../sdk/wren/source-lines.ts";
+import { compileErrorSpan } from "../../../sdk/wren/diagnostics.ts";
 import type { CodeEditorDiagnostic, ConsoleEntryKind } from "../../../sdk/gui/toolkit.ts";
 
 export const SPLIT_MIN = 0.2;
@@ -30,7 +30,7 @@ export function pathLabel(path: string | null | undefined): string {
 }
 
 // ── Run errors → editor diagnostics (roadmap I1b) ────────────────────────
-// Wren reports through the embedder's errorFn, which js/wren/index.ts
+// Wren reports through the embedder's errorFn, which sdk/wren/index.ts
 // surfaces verbatim as (type, module, line, message) — there is no text to
 // re-parse. The three WrenErrorType values are:
 //
@@ -41,7 +41,7 @@ export function pathLabel(path: string | null | undefined): string {
 //
 // So a compile error maps straight across, while a runtime error has to
 // borrow its line from the stack. createVM labels each frame's module
-// (js/wren/source-lines.ts): the user's source is "main", the stdlib/host
+// (sdk/wren/source-lines.ts): the user's source is "main", the stdlib/host
 // bootstrap is "stdlib". The innermost "main" frame is where the user's code
 // was when it failed — the failing line itself, or the call into the library
 // that raised (`VFS.read` rejecting, `App.launch(42)` failing validation).
@@ -266,7 +266,7 @@ export interface ScribeRuntimeState {
 
 // ── Debugger (roadmap W2) ────────────────────────────────────────────────
 // The editor Run is debugged; its breakpoints, stepping and pause go
-// through the worker VM's debugger (js/wren/debug-engine.ts). A stopped
+// through the worker VM's debugger (sdk/wren/debug-engine.ts). A stopped
 // program blocks only its own worker, so the desktop stays live, and Stop
 // still terminates it.
 
@@ -399,7 +399,7 @@ async function ensureVM(entry: ScribeRuntimeState, epoch: number): Promise<WrenV
   entry.vm = dropDeadVM(entry.vm);
   if (entry.vm) return entry.vm;
   entry.view.setVmStatus("VM starting…", "running");
-  const { createVM } = await import("../../wren/index.ts");
+  const { createVM } = await import("../../../sdk/wren/index.ts");
   const vm = await createVM({
     thread: "worker",
     stdlib: true,

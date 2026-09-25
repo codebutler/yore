@@ -32,7 +32,7 @@ import {
   menuTree,
   type MenuNode,
   type MenuPropKey,
-} from "../../wrench-runtime/menu-model.ts";
+} from "../../../sdk/wren/runtime/menu-model.ts";
 import type { WrenchStore } from "./store.ts";
 
 export interface MenuEditorOptions {

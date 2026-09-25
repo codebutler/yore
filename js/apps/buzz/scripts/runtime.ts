@@ -7,7 +7,7 @@
 // topics rooms.js emits, and the bridge delivers each payload directly to
 // the handler closure inside the VM.
 
-import { createVM } from "../../../wren/index.ts";
+import { createVM } from "../../../../sdk/wren/index.ts";
 import { current as currentIdentity } from "../../../../sdk/system/identity.ts";
 import { beep } from "../../../../sdk/system/audio.ts";
 import { now } from "../../../../sdk/std/time.ts";

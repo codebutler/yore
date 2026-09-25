@@ -163,8 +163,8 @@ function dialogText() {
 /** A throwaway project for the held-key checks, written into Documents
  *  (form-model builds it, so it is always a current file). */
 async function writeKeysProject() {
-  const fm = await import("/js/wrench-runtime/form-model.ts");
-  const pm = await import("/js/wrench-runtime/project-model.ts");
+  const fm = await import("/sdk/wren/runtime/form-model.ts");
+  const pm = await import("/sdk/wren/runtime/project-model.ts");
   const vfs = await import("/sdk/system/files.ts");
   let doc = fm.blankForm();
   for (const [type, id, y] of [

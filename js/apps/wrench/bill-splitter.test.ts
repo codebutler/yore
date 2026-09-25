@@ -5,9 +5,9 @@
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { createTestVM, type TestVM } from "../../wren/test-vm.ts";
-import { wrenLiteral } from "../../wren/bindings/dispatch.ts";
-import { parseProject } from "../../wrench-runtime/project-model.ts";
+import { createTestVM, type TestVM } from "../../../sdk/wren/test-vm.ts";
+import { wrenLiteral } from "../../../sdk/wren/bindings/dispatch.ts";
+import { parseProject } from "../../../sdk/wren/runtime/project-model.ts";
 
 const project = parseProject(
   readFileSync(new URL("./samples/bill-splitter.wrench", import.meta.url), "utf8"),

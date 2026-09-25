@@ -50,17 +50,17 @@ import {
   type Caret,
   type EventObject,
   type ProcedureKind,
-} from "../../wrench-runtime/code-model.ts";
+} from "../../../sdk/wren/runtime/code-model.ts";
 import { foldRegions } from "./code-nav.ts";
-import { wireCodeLanguage } from "../../wren/language/editor.ts";
-import type { WrenLanguageService } from "../../wren/language/service.ts";
+import { wireCodeLanguage } from "../../../sdk/wren/language/editor.ts";
+import type { WrenLanguageService } from "../../../sdk/wren/language/service.ts";
 import type {
   Definition,
   HelpRef,
   CodeActionCommand,
   ReferencesResult,
   RenamePlan,
-} from "../../wren/language/types.ts";
+} from "../../../sdk/wren/language/types.ts";
 import type { CodeEditorTextEdit } from "../../../sdk/gui/toolkit.ts";
 import { bookmarkCommands, foldCommands } from "../../../sdk/gui/code-editor-commands.ts";
 import {

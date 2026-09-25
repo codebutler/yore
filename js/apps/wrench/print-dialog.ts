@@ -20,7 +20,7 @@ import {
   isOrientation,
   type PageSetup,
   type PrintWhat,
-} from "../../wrench-runtime/print-model.ts";
+} from "../../../sdk/wren/runtime/print-model.ts";
 
 export interface DialogBody<T> {
   readonly body: Widget;

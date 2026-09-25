@@ -9,11 +9,15 @@ import { Y } from "../../../vendor/yjs/yjs.mjs";
 import { APP_TABLE } from "../../shell-app-table.ts";
 import { createLinkedSteps, type LinkableHistory } from "../../../sdk/lib/history/linked.ts";
 import { createHistory } from "../../../sdk/lib/history.ts";
-import { loadWrenLibrary, type WrenLibrary } from "../../wren/language/library.ts";
-import { createWrenLanguageService } from "../../wren/language/service.ts";
+import { loadWrenLibrary, type WrenLibrary } from "../../../sdk/wren/language/library.ts";
+import { createWrenLanguageService } from "../../../sdk/wren/language/service.ts";
 import type { AppsRegistry } from "../../../sdk/system/scripting/internal/dictionary-model.ts";
 import { applyCodeEditorEdits } from "../../../sdk/platform/renderer/code-editor-contract.ts";
-import { blankProject, parseProject, type ProjectDoc } from "../../wrench-runtime/project-model.ts";
+import {
+  blankProject,
+  parseProject,
+  type ProjectDoc,
+} from "../../../sdk/wren/runtime/project-model.ts";
 import { bindProjectSync } from "./collab-sync.ts";
 import { wrenchLanguageProvider } from "./language-provider.ts";
 import { createProjectStore } from "./project-store.ts";

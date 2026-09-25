@@ -514,7 +514,7 @@ export type SemanticTokenModifier =
   | "library"
   /** The host's: generated from TypeScript, or declared `foreign`. */
   | "binding"
-  /** A class the program imports (`import "…" for VFS`). */
+  /** A class the program imports (`import "…" for Files`). */
   | "imported"
   /** Marked `#deprecated`. */
   | "deprecated";

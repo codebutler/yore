@@ -55,13 +55,13 @@ module) is **dropped** — every consumer passes its `vfs` explicitly.
 
 ### Stays in pc (the desktop glue)
 
-- `js/linux/kernel-service.js` → rewritten thin: a wrapper over `bootNixSystem`
+- `sdk/lib/linux.ts` → rewritten thin: a wrapper over `bootNixSystem`
   plus pc's own service concerns (console allocation, tray activity indicator,
   session set, shutdown hangup). It keeps the download-progress state machine and
   subscribes to the package's `onDownload` hook to drive the tray.
 - `js/linux/ctl-mount.js` + `ctl-mount.test.js` and `js/vfs/backends/ctl-device.js`
   (a pc-VFS backend feature mounted into the guest).
-- `js/apps/linux/` (the kernel-service app) and `js/apps/terminal/` (the
+- `apps/linux/` (the kernel-service app) and `apps/terminal/` (the
   xterm/ghostty terminal UI — already separate; renders the engine's byte stream).
 - A VFS adapter **only if** pc's `js/vfs` shape ever drifts from the contract;
   today it matches, so this is a plain import.

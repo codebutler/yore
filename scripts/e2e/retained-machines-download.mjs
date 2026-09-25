@@ -24,9 +24,10 @@ try {
   });
   await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
   await page.evaluate(async () => {
-    const { mountToolkitWindow, onWindowClose } = await import("/js/gui-app.ts");
-    const { buildDownloadView } = await import("/js/apps/machines/download-view.ts");
-    const { closeWindow } = await import("/js/window-actions.ts");
+    const { mountToolkitWindow, onWindowClose } =
+      await import("/sdk/system/windows/toolkit-app.ts");
+    const { buildDownloadView } = await import("/apps/machines/download-view.ts");
+    const { closeWindow } = await import("/sdk/system/windows.ts");
     window.__machinesDownloadProof = { downloads: 0, cancels: 0, views: [] };
     window.__openMachinesDownloadProof = async () => {
       const result = await mountToolkitWindow(

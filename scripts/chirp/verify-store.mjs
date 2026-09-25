@@ -15,7 +15,7 @@ await page.goto(`http://localhost:${PORT}/?user=Tester`);
 await page.waitForLoadState("networkidle");
 
 const ok = await page.evaluate(async () => {
-  const s = await import("/js/apps/chirp/service/store.ts");
+  const s = await import("/apps/chirp/service/store.ts");
   // round-trip mine
   await s.putMyEvent({ id: "a", kind: "post", author: "me", ts: 10, text: "first" });
   await s.putMyEvent({ id: "b", kind: "post", author: "me", ts: 20, text: "second" });
@@ -33,7 +33,7 @@ console.log("store verify:", ok ? "PASS" : "FAIL");
 if (!ok) process.exit(1);
 
 const okFollows = await page.evaluate(async () => {
-  const L = await import("/js/apps/chirp/service/lists.ts");
+  const L = await import("/apps/chirp/service/lists.ts");
   await L.follow("pubA", "Alice");
   await L.follow("pubA", "Alice"); // idempotent
   await L.follow("pubB", "Bob");

@@ -1,17 +1,18 @@
-import { radioFixture } from "/sdk/gui/fixtures/radio.ts";
-import { checkboxFixture } from "/sdk/gui/fixtures/checkbox.ts";
-import { sliderFixture, verticalSliderFixture } from "/sdk/gui/fixtures/slider.ts";
-import { progressFixture } from "/sdk/gui/fixtures/progress.ts";
+import { radioFixture } from "/sdk/gui/internal/fixtures/radio.ts";
+import { checkboxFixture } from "/sdk/gui/internal/fixtures/checkbox.ts";
+import { sliderFixture, verticalSliderFixture } from "/sdk/gui/internal/fixtures/slider.ts";
+import { progressFixture } from "/sdk/gui/internal/fixtures/progress.ts";
+import { styledTextFixture } from "/sdk/gui/internal/fixtures/styled-text.ts";
 import { createCanvasUiEnvironment } from "/sdk/platform/renderer/canvas-ui-environment.ts";
 import { CORE_FONT_ASSETS, CORE_FONT_FACES } from "/sdk/platform/font-assets.ts";
-import { Glyph } from "/sdk/gui/widgets/glyph.ts";
-import { Window } from "/sdk/gui/widgets/window.ts";
-import { Box } from "/sdk/gui/widgets/box.ts";
-import { WindowFramePreview } from "/sdk/gui/widgets/window-frame-preview.ts";
+import { Glyph } from "/sdk/gui/internal/widgets/glyph.ts";
+import { Window } from "/sdk/gui/internal/widgets/window.ts";
+import { Box } from "/sdk/gui/internal/widgets/box.ts";
+import { WindowFramePreview } from "/sdk/gui/internal/widgets/window-frame-preview.ts";
 import { windowFrameNode } from "/sdk/gui/internal/window-frame/frame-node.ts";
 import { signal } from "/sdk/std/signal.ts";
-import { Engine } from "/js/apps/calc/engine.ts";
-import { CALC_FRAME_OPTIONS, mountCalc } from "/js/apps/calc/view.ts";
+import { Engine } from "/apps/calc/engine.ts";
+import { CALC_FRAME_OPTIONS, mountCalc } from "/apps/calc/view.ts";
 import { SingleWindowPolicy } from "/scripts/renderer/single-window-policy.ts";
 
 let canvasAssets;
@@ -389,6 +390,25 @@ export async function mountCanvasProgressFixture() {
   document.body.append(canvas);
   const environment = createCanvasUiEnvironment(canvas, { kit, fonts, presentation: "software" });
   const fixture = progressFixture();
+  environment.mount(fixture.root);
+  return {
+    ...fixture,
+    dispose() {
+      environment.dispose();
+      canvas.remove();
+    },
+  };
+}
+
+/** Styled text (runs, icons, links, mixed sizes) on the canvas renderer, at
+ *  (left, top). `styled-text.html` mounts the same fixture on the DOM beside it. */
+export async function mountCanvasStyledTextFixture(left = 340, top = 20) {
+  const { kit, fonts } = await loadCanvasAssets();
+  const canvas = document.createElement("canvas");
+  canvas.style.cssText = `position:fixed;left:${left}px;top:${top}px;width:300px;height:420px;z-index:2147483647`;
+  document.body.append(canvas);
+  const environment = createCanvasUiEnvironment(canvas, { kit, fonts, presentation: "software" });
+  const fixture = styledTextFixture();
   environment.mount(fixture.root);
   return {
     ...fixture,

@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { YogaLayoutBox, resolveLayoutLength, type LayoutMetrics } from "./yoga-layout.ts";
 import { resolveWidgetStyle } from "./widget-defaults.ts";
-import { Grid } from "../../gui/widgets/grid.ts";
-import { Button } from "../../gui/widgets/button.ts";
-import { Box } from "../../gui/widgets/box.ts";
+import { Grid } from "../../gui/internal/widgets/grid.ts";
+import { Button } from "../../gui/internal/widgets/button.ts";
+import { Box } from "../../gui/internal/widgets/box.ts";
 
 const metrics: LayoutMetrics = {
   viewportWidth: 800,

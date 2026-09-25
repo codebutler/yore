@@ -14,7 +14,7 @@ await page.waitForTimeout(800);
 if (await page.$("#bsod")) throw new Error("BSOD on boot");
 
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   await reg.openApp("chirp");
 });
 await page.waitForSelector('.yore-window[app="chirp"]', { timeout: 5000 });
@@ -25,10 +25,10 @@ await page.waitForTimeout(400);
 // loopback path. Easiest deterministic injection: call net.post for mine,
 // then simulate inbound by writing to seen and re-hydrating the feed.
 const counts = await page.evaluate(async () => {
-  const net = await import("/js/apps/chirp/service/net.ts");
-  const proto = await import("/js/apps/chirp/service/protocol.ts");
-  const store = await import("/js/apps/chirp/service/store.ts");
-  const id = await import("/js/identity.ts");
+  const net = await import("/apps/chirp/service/net.ts");
+  const proto = await import("/apps/chirp/service/protocol.ts");
+  const store = await import("/apps/chirp/service/store.ts");
+  const id = await import("/sdk/system/identity/internal/keys.ts");
   const me = await id.loadOrCreate();
   const mine = await net.post("original post for notifs");
   // throwaway author
@@ -36,14 +36,14 @@ const counts = await page.evaluate(async () => {
   const them = themKp.nostrPubkey;
   const reply = await proto.makeEvent(
     { kind: "post", author: them, ts: Date.now(), text: "nice!", replyTo: mine.id },
-    themKp.nostrPrivKey,
+    (m) => id.signBytes(themKp.nostrPrivKey, m),
   );
   const likeEv = await proto.makeEvent(
     { kind: "like", author: them, ts: Date.now() + 1, target: mine.id },
-    themKp.nostrPrivKey,
+    (m) => id.signBytes(themKp.nostrPrivKey, m),
   );
   // Verify the derivation directly.
-  const notifs = await import("/js/apps/chirp/service/notifications.ts");
+  const notifs = await import("/apps/chirp/service/notifications.ts");
   const events = [mine, reply, likeEv];
   const derived = notifs.notificationsFor(events, me.signingPubkey, me.screenName || "");
   // Persist so a re-open would render them, and resolve.
@@ -55,12 +55,12 @@ if (counts.derived < 2) throw new Error("derivation wrong: " + JSON.stringify(co
 
 // Re-open so the app hydrates the crafted events from `seen`, then view the tab.
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   reg.killApp("chirp");
 });
 await page.waitForTimeout(300);
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   await reg.openApp("chirp");
 });
 await page.waitForSelector('.yore-window[app="chirp"]', { timeout: 5000 });

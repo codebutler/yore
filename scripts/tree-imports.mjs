@@ -4,7 +4,7 @@
 // docs/superpowers/plans/2026-09-24-ts-tree-reorg.md § 4.4).
 //
 // Every path is "virtualized" through the committed map before a rule sees
-// it: today js/dialog.ts is judged as sdk/system/dialog.ts, and after area 3a
+// it: today sdk/system/dialog.ts is judged as sdk/system/dialog.ts, and after area 3a
 // moves it the real path IS that, so it maps to itself. The rules and the
 // ledgers are therefore written once, in the target layout, and keep their
 // meaning through every move.
@@ -38,6 +38,10 @@ export function collectEdges(root, from) {
       // Module edges only: a `new URL` of an asset (a wasm, an image) is not
       // an import, but a worker's module is.
       if (s.kind === "url" && !CODE.test(s.spec.replace(/[?#].*$/, ""))) continue;
+      // A plain path string (the codemod rewrites those) is not an import
+      // site, even when it is later handed to import(): the gates judge the
+      // module graph a reader sees, as before.
+      if (s.kind === "string" || s.kind === "template") continue;
       const r = resolveSpecifier(tree, mapper, file, s.spec);
       if (!r || r.unresolved) continue;
       const target = r.stale ? r.now : r.target;

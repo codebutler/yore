@@ -1,0 +1,605 @@
+// System alert / confirm / custom dialogs. Drop-in replacements for
+// window.alert and window.confirm with the same return contract (alert
+// resolves to void; confirm resolves to boolean), styled to match the
+// rest of the chrome. Enter accepts, Escape cancels (or accepts for
+// alert), click on the backdrop cancels.
+//
+//   await alertDialog('Disk full', { title: 'Error' });
+//   const ok = await confirmDialog('Discard changes?');
+//   const ok = await customDialog({ title: 'Pick one', body: someWidget });
+//
+// Per-window concurrency: each window can host one sheet (tracked on
+// handle-keyed sheet state) and there's one full-screen slot (screenDialog). Opening
+// a dialog cancels the prior one on the SAME target (same window, or the
+// full-screen slot).
+
+/**
+ * Asks the user something in a dialog box and returns the answer.
+ *
+ * Every call pauses the script until the user answers. From a droplet or
+ * Scribe the dialog opens in the middle of the screen, above every window;
+ * from a Wrench program it comes up as a sheet on the form whose code asked.
+ * Cancel (or Escape, or the close box) answers null or false.
+ *
+ * @example
+ * ```wren
+ * import "system/dialog" for Dialog
+ * var name = Dialog.prompt("What's your name?", {"defaultValue": "Ada"})
+ * if (name != null) Dialog.alert("Hello, %(name)!", {"title": "Greetings"})
+ * ```
+ *
+ * @wren-service
+ */
+
+import { Color } from "../std/color.ts";
+import type { WindowHandle } from "../platform/window.ts";
+import type { ColorChange } from "../gui/toolkit.ts";
+import { isMobile } from "./environment/internal/mobile.ts";
+import { Font } from "../std/font.ts";
+
+// The file pickers are part of the dialog service (tree-reorg plan § 2.3):
+// Dialog.openFile / Dialog.openFolder / Dialog.saveFile in Wren. The general
+// pickPath engine under them stays internal.
+export { openFileDialog, openFolderDialog, saveFileDialog } from "./dialog/internal/file-picker.ts";
+export type {
+  FileKind,
+  OpenFileOptions,
+  OpenFolderOptions,
+  SaveFileOptions,
+} from "./dialog/internal/file-picker.ts";
+// The dialog machinery (and customDialog, whose body is a widget tree: see
+// dialog/custom.ts) lives in dialog/internal/open-dialog.ts.
+import {
+  customDialog,
+  loadToolkit,
+  openDialog,
+  type DialogParent,
+} from "./dialog/internal/open-dialog.ts";
+export type {
+  DialogExtraButton,
+  DialogParent,
+  DialogResize,
+} from "./dialog/internal/open-dialog.ts";
+
+/** How `alertDialog` and `confirmDialog` look. */
+export interface MessageDialogOptions {
+  /** The dialog's title. None: its parent window's title, or "Alert" /
+   *  "Confirm" on the screen. */
+  title?: string;
+  /** The OK button's label. */
+  okLabel?: string;
+  /** The Cancel button's label (confirmDialog). */
+  cancelLabel?: string;
+  /** The window the dialog is a sheet on; none: a centered screen modal. */
+  parent?: DialogParent;
+  /** The owner's lifetime: when it aborts the dialog closes unanswered. */
+  signal?: AbortSignal;
+}
+
+/**
+ * Shows message with an OK button, and waits until the user closes it.
+ *
+ * @example
+ * ```wren
+ * import "system/dialog" for Dialog
+ * Dialog.alert("Saved.")
+ * Dialog.alert("Disk full.", {"title": "Error"})
+ * ```
+ *
+ * @wren-name alert
+ */
+export function alertDialog(message: string, opts: MessageDialogOptions = {}): Promise<void> {
+  const p = openDialog({ ...opts, message, mode: "alert" });
+  // Talking Alerts (Speech control panel): announce the alert through the
+  // system voice. The module reads its own prefs and no-ops when disabled;
+  // dynamic import keeps the tts service out of the dialog path until an
+  // alert actually fires. Passing `p` cancels the announcement on dismiss.
+  import("./speech/internal/alerts.ts")
+    .then((m) => m.announceAlert(message, p, opts.signal))
+    .catch(() => {});
+  return p.then(() => undefined);
+}
+
+/**
+ * Asks message with OK and Cancel: true for OK, false otherwise.
+ *
+ * @example
+ * ```wren
+ * import "system/dialog" for Dialog
+ * if (Dialog.confirm("Delete the draft?")) System.print("gone")
+ * ```
+ *
+ * @wren-name confirm
+ */
+export function confirmDialog(message: string, opts: MessageDialogOptions = {}): Promise<boolean> {
+  return openDialog({ ...opts, message, mode: "confirm" }).then((ok) => ok === true);
+}
+
+/** The glyph beside a message box's text. */
+export type MessageIcon = "info" | "warning" | "error" | "question";
+
+const MESSAGE_ICONS: Readonly<Record<MessageIcon, string>> = {
+  info: "info-box",
+  warning: "warning-diamond",
+  error: "square-alert",
+  question: "wrench-question",
+};
+
+/** How `messageDialog` looks. */
+export interface MessageBoxOptions {
+  /** The dialog's title. */
+  title?: string;
+  /** The buttons, left to right; the first is the default (Enter). ["OK"] when none. */
+  buttons?: readonly string[];
+  /** The glyph beside the message. */
+  icon?: MessageIcon;
+  /** The window the dialog is a sheet on; none: a centered screen modal. */
+  parent?: DialogParent;
+  /** The owner's lifetime: when it aborts the dialog closes unanswered. */
+  signal?: AbortSignal;
+}
+
+/**
+ * Shows message with buttons of your own; returns the label of the one chosen, or null (Escape).
+ *
+ * @example
+ * ```wren
+ * import "system/dialog" for Dialog
+ * var answer = Dialog.show("Save changes?", {"buttons": ["Save", "Don't Save", "Cancel"], "icon": "question"})
+ * if (answer == "Save") System.print("saving")
+ * ```
+ *
+ * @wren-name show
+ */
+export async function messageDialog(
+  message: string,
+  opts: MessageBoxOptions = {},
+): Promise<string | null> {
+  const { Box, Label, Icon } = await loadToolkit();
+  const buttons = opts.buttons?.length ? opts.buttons : ["OK"];
+  const text = new Label(message).preWrap().maxW(420);
+  const body = new Box().flexRow().items("start").gap(12);
+  if (opts.icon) body.child(new Icon(MESSAGE_ICONS[opts.icon]).size(32).flexNone());
+  body.child(text);
+  const answer = await customDialog({
+    ...(opts.title ? { title: opts.title } : {}),
+    body,
+    okLabel: buttons[0],
+    cancel: false,
+    extraButtons: buttons.slice(1).map((label) => ({ label, value: label })),
+    parent: opts.parent ?? null,
+    signal: opts.signal,
+  });
+  if (answer === true) return buttons[0] ?? null;
+  return typeof answer === "string" && buttons.includes(answer) ? answer : null;
+}
+
+/** How a picker dialog looks. */
+export interface PickerDialogOptions {
+  /** The dialog's title. */
+  title?: string;
+  /** The window the dialog is a sheet on; none: a centered screen modal. */
+  parent?: DialogParent;
+  /** The owner's lifetime: when it aborts the dialog closes unanswered. */
+  signal?: AbortSignal;
+}
+
+/**
+ * A colour picker starting at color; returns the Color chosen, or null.
+ *
+ * A theme colour comes back as the theme colour (`Color.accent`), so it keeps
+ * following the desktop's accent and light/dark mode; a colour that differs
+ * in dark mode comes back as the pair.
+ *
+ * @example
+ * ```wren
+ * import "system/dialog" for Dialog
+ * import "std/color" for Color
+ * var c = Dialog.pickColor(Color.hex("#4a90d9"))
+ * if (c != null) System.print(c) //> #4a90d9
+ * ```
+ *
+ * @wren-name pickColor
+ */
+export async function colorDialog(
+  color?: Color | null,
+  opts: PickerDialogOptions = {},
+): Promise<Color | null> {
+  const [{ Box, ColorPickerPanel }, { desktopEnvironment }] = await Promise.all([
+    loadToolkit(),
+    import("./environment/internal/ui-environment.ts"),
+  ]);
+  const start = color ?? Color.hex("#000000");
+  const parent = opts.parent;
+  const environment =
+    parent && "requireEnvironment" in parent ? parent.requireEnvironment() : desktopEnvironment();
+  let current = start;
+  const panel = new ColorPickerPanel({ value: start, environment }).onChange(
+    (change: ColorChange) => {
+      if (change.phase !== "cancel") current = change.value;
+    },
+  );
+  const ok = await customDialog({
+    title: opts.title || "Color",
+    body: new Box().child(panel),
+    okLabel: "OK",
+    cancelLabel: "Cancel",
+    parent: parent ?? null,
+    signal: opts.signal,
+  });
+  return ok === true ? current : null;
+}
+
+/**
+ * A font picker starting at font; returns the Font chosen, or null.
+ *
+ * @example
+ * ```wren
+ * import "system/dialog" for Dialog
+ * import "std/font" for Font
+ * var f = Dialog.pickFont(Font.new("serif", 18))
+ * if (f != null) System.print(f.size > 0) //> true
+ * ```
+ *
+ * @wren-name pickFont
+ */
+export async function fontDialog(
+  font?: Font | null,
+  opts: PickerDialogOptions = {},
+): Promise<Font | null> {
+  const [{ Box, Checkbox, FormRow, Input, Select }, { FONT_FAMILIES }] = await Promise.all([
+    loadToolkit(),
+    import("../std/font/families.ts"),
+  ]);
+  const initial = font ?? Font.default();
+  const face = new Select(FONT_FAMILIES.map((f) => ({ value: f.value, label: f.label })))
+    .value(initial.name)
+    .w(200);
+  const size = new Input().value(String(initial.size)).w(70);
+  const bold = new Checkbox("Bold", initial.bold);
+  const italic = new Checkbox("Italic", initial.italic);
+  const underline = new Checkbox("Underline", initial.underline);
+  const body = new Box()
+    .flexCol()
+    .gap(8)
+    .children([
+      new FormRow("Font:", face, { labelWidth: 60 }),
+      new FormRow("Size:", size, { labelWidth: 60 }),
+      new Box().flexRow().gap(12).children([bold, italic, underline]),
+    ]);
+  const ok = await customDialog({
+    title: opts.title || "Font",
+    body,
+    okLabel: "OK",
+    cancelLabel: "Cancel",
+    parent: opts.parent ?? null,
+    signal: opts.signal,
+  });
+  if (ok !== true) return null;
+  const px = Number(size.getValue());
+  return new Font(
+    face.getValue(),
+    Number.isFinite(px) ? px : initial.size,
+    bold.isChecked(),
+    italic.isChecked(),
+    underline.isChecked(),
+  );
+}
+
+// progressDialog — a standard "please wait" surface: a status line, an
+// indeterminate progress bar, and a Cancel button. Unlike every dialog above
+// (which resolves when the user picks a button), this one stays open until the
+// CALLER dismisses it — the work it's tracking finished — or the user cancels.
+// It's the standard chrome for a background step (compiling, loading,
+// connecting) the user can back out of.
+//
+//   const p = progressDialog({ title: 'Notepad', message: 'Starting…' },
+//                            () => abort());
+//   p.setMessage('Loading…');
+//   ...
+//   p.close();               // work done — dismiss it
+//
+// Deliberately NOT modal: it mounts as an ordinary centered floating window
+// (no backdrop dim, no inert), so the rest of the desktop stays fully usable
+// while the work runs. Cancel / titlebar-× invoke `onCancel` once and close it;
+// close() is idempotent and does NOT invoke onCancel (it's the success path).
+// The bar starts indeterminate (a fresh <progress> with no value → the base
+// sheet's marching hatch); call setProgress(frac) to make it a determinate
+// 0..1 bar (setProgress(null) reverts to indeterminate).
+
+/** Makes a ProgressDialog: assigned by its static block (the constructor is private). */
+let progressHandle: (
+  setMessage: (m: string) => void,
+  setProgress: (frac: number | null) => void,
+  close: () => void,
+) => ProgressDialog;
+
+/** A "please wait" window `Dialog.progress` opened: update it, then close it. */
+export class ProgressDialog {
+  readonly #setMessage: (m: string) => void;
+  readonly #setProgress: (frac: number | null) => void;
+  readonly #close: () => void;
+
+  static {
+    progressHandle = (setMessage, setProgress, close) =>
+      new ProgressDialog(setMessage, setProgress, close);
+  }
+
+  private constructor(
+    setMessage: (m: string) => void,
+    setProgress: (frac: number | null) => void,
+    close: () => void,
+  ) {
+    this.#setMessage = setMessage;
+    this.#setProgress = setProgress;
+    this.#close = close;
+  }
+
+  /** Changes the text over the bar. */
+  setMessage(message: string): void {
+    this.#setMessage(message);
+  }
+
+  /** Moves the bar to fraction (0 to 1), or null for a bar that just moves. */
+  setProgress(fraction: number | null): void {
+    this.#setProgress(fraction);
+  }
+
+  /** Takes the window away (the work is done); its cancel is not called. */
+  close(): void {
+    this.#close();
+  }
+}
+
+/** What `Dialog.progress` shows. */
+export interface ProgressDialogOptions {
+  /** The window's title. */
+  title?: string;
+  /** The text over the bar. */
+  message?: string;
+  /** The cancel button's label (default "Cancel"). */
+  cancelLabel?: string;
+  /** The owner's lifetime: when it aborts the window closes without calling
+   *  onCancel (the work it tracked went with its owner). */
+  signal?: AbortSignal;
+}
+
+/**
+ * Opens a "please wait" window with a progress bar, which stays until closed.
+ *
+ * It does not block the desktop. The Cancel button (or the window's close
+ * box) calls onCancel once and closes the window; `close()` is the
+ * success path and does not call it.
+ *
+ * @example
+ * ```wren
+ * import "system/dialog" for Dialog
+ * var p = Dialog.progress({"title": "Copy", "message": "Copying…"}) { System.print("cancelled") }
+ * p.setProgress(0.5)
+ * p.close()
+ * ```
+ *
+ * @wren-name progress
+ * @wren-callback onCancel once
+ */
+export function progressDialog(
+  { title, message = "", cancelLabel, signal }: ProgressDialogOptions = {},
+  onCancel?: () => void,
+): ProgressDialog {
+  let settled = false;
+  let win: WindowHandle | null = null;
+  let labelRef: { text: (s: string) => void } | null = null;
+  let barRef: { value: (v: number | null) => unknown } | null = null;
+  // Buffer a setProgress() call that lands before the async mount resolves,
+  // so an early tick isn't lost (small archives finish fast).
+  let pendingFrac: number | null | undefined;
+  // Captured from the dynamic window-actions import (static import would cycle:
+  // window-actions.js imports confirmDialog from here). destroyWindowGroup
+  // removes the floating window WITHOUT re-entering its close-action policy.
+  let destroyFn: ((w: WindowHandle) => void) | null = null;
+
+  function teardown() {
+    if (settled) return;
+    settled = true;
+    if (win && destroyFn) destroyFn(win);
+  }
+  function doCancel() {
+    if (settled) return;
+    teardown();
+    onCancel?.();
+  }
+  if (signal?.aborted) teardown();
+  else signal?.addEventListener("abort", teardown, { once: true });
+
+  Promise.all([import("./windows/mount.ts"), import("./windows.ts"), loadToolkit()]).then(
+    ([{ mountWindow }, { destroyWindowGroup }, tk]) => {
+      destroyFn = (frame) => destroyWindowGroup(frame);
+      const { Box, Label, Button, Progress } = tk;
+      const mobile = isMobile();
+
+      const bodyBox = new Box()
+        .selectable()
+        .flexCol()
+        .gap(12)
+        .padX(16)
+        .padT(16)
+        .padB(18)
+        .size(17)
+        .lineHeight(1.3);
+      if (mobile) bodyBox.padX(20).padY(20);
+      const label = new Label().text(message);
+      labelRef = label;
+      // A fresh <progress> carries no `value` → the base sheet's indeterminate
+      // marching hatch (js/base-sheet.js `progress:not([value])`). Callers that
+      // know a fraction switch it determinate via setProgress().
+      const bar = new Progress().w("100%");
+      barRef = bar;
+      if (pendingFrac !== undefined) bar.value(pendingFrac == null ? null : pendingFrac * 100);
+      bodyBox.child(label).child(bar);
+
+      const btnsBox = new Box().flexRow().justify("end").flexNone().gap(8).padX(12).padB(12);
+      if (mobile) {
+        btnsBox.padT(12).padX(16).padB("calc(12px + env(safe-area-inset-bottom))").gap(10);
+      }
+      const cancelBtn = new Button(cancelLabel || "Cancel").dialog({ mobile });
+      cancelBtn.onClick(() => doCancel());
+      btnsBox.child(cancelBtn);
+
+      return mountWindow({
+        app: "dialog",
+        title: title || "",
+        // .yore-dialog gives the dialog frame; `center` lands it centered
+        // (shrink-to-fit). NOT modal/sheet — an ordinary floating window, so
+        // nothing dims and the desktop stays interactive.
+        classNames: "yore-dialog",
+        center: true,
+        noMinimize: true,
+        noMaximize: true,
+        noResize: true,
+        noTaskButton: true,
+        body: [bodyBox, btnsBox],
+      }).then((w) => {
+        win = w;
+        if (settled) {
+          // Cancelled/closed before the mount resolved — tear the window down.
+          destroyFn?.(win);
+          return;
+        }
+        // Titlebar-× → cancel (destroyWindowGroup in teardown avoids the
+        // closeWindow recursion). No global Esc handler: this
+        // is a non-modal floating window, so it must not swallow Escape from
+        // the rest of the (still-usable) desktop — Cancel / × are the outs.
+        win.setCloseAction(() => doCancel());
+      });
+    },
+  );
+
+  return progressHandle(
+    (m) => {
+      message = m;
+      labelRef?.text(m);
+    },
+    // Set the bar to a fraction 0..1 (determinate), or null for the
+    // indeterminate marching hatch. Buffered until the async mount resolves.
+    (frac) => {
+      pendingFrac = frac;
+      barRef?.value(frac == null ? null : frac * 100);
+    },
+    () => teardown(),
+  );
+}
+
+// promptDialog — single-line text input. Drop-in replacement for
+// window.prompt. Resolves to the entered string (trimmed by default)
+// on OK, or null on Cancel/Escape/backdrop — matching prompt()'s
+// contract.
+//
+//   const name = await promptDialog('New name:', { defaultValue: current });
+//   if (name == null) return; // cancelled
+//
+/**
+ * Asks for a line of text; returns what the user typed, or null on Cancel.
+ *
+ * The answer is trimmed unless `trim` is false.
+ *
+ * @example
+ * ```wren
+ * import "system/dialog" for Dialog
+ * var name = Dialog.prompt("Name the file:", {"defaultValue": "Untitled", "okLabel": "Save"})
+ * if (name != null) System.print(name.count > 0) //> true
+ * ```
+ *
+ * @wren-name prompt
+ */
+export async function promptDialog(
+  message: string,
+  opts: {
+    title?: string;
+    defaultValue?: string;
+    placeholder?: string;
+    okLabel?: string;
+    cancelLabel?: string;
+    trim?: boolean;
+    parent?: DialogParent;
+    /** The owner's lifetime: when it aborts the dialog closes unanswered. */
+    signal?: AbortSignal;
+  } = {},
+): Promise<string | null> {
+  const { Box, Label, Input } = await loadToolkit();
+  const body = new Box();
+  if (message) body.child(new Label().text(message));
+  // Shared flat-until-focused text-field recipe.
+  const input = new Input({ bare: true }).flat().w("100%").boxBorder();
+  if (opts.placeholder) input.placeholder(opts.placeholder);
+  if (opts.defaultValue != null) input.value(String(opts.defaultValue));
+  body.child(input);
+  // openDialog focuses + selects the first input field once the dialog is
+  // mounted, so no focus handling is needed here.
+  const ok = await customDialog({
+    title: opts.title,
+    body,
+    okLabel: opts.okLabel,
+    cancelLabel: opts.cancelLabel,
+    parent: opts.parent,
+    signal: opts.signal,
+  });
+  if (!ok) return null;
+  const value = opts.trim === false ? input.getValue() : input.getValue().trim();
+  return value;
+}
+
+// promptDate — single native <input type="date"> in a system dialog.
+// Resolves to the picked 'YYYY-MM-DD' string on OK (empty string if the
+// field was cleared), or null on Cancel/Escape. The native date control is
+// a documented primitive gap (CLAUDE.md); keeping its DOM here lets toolkit
+// apps request a date without touching the DOM themselves.
+//
+//   const due = await promptDate({ title: 'Due Date', defaultValue: '2003-06-30' });
+//   if (due == null) return; // cancelled
+//
+/**
+ * Asks for a date; returns it as "YYYY-MM-DD" ("" if the field was cleared), or null on Cancel.
+ *
+ * @example
+ * ```wren
+ * import "system/dialog" for Dialog
+ * var due = Dialog.promptDate({"title": "Due Date", "defaultValue": "2003-06-30"})
+ * if (due != null && due != "") System.print(due.count) //> 10
+ * ```
+ */
+export async function promptDate(
+  opts: {
+    title?: string;
+    defaultValue?: string;
+    okLabel?: string;
+    cancelLabel?: string;
+    parent?: DialogParent;
+    /** The owner's lifetime: when it aborts the dialog closes unanswered. */
+    signal?: AbortSignal;
+  } = {},
+): Promise<string | null> {
+  const { Box, Input, fg, accent } = await loadToolkit();
+  const body = new Box().flexRow().justify("center").padY(4);
+  const input = new Input({ bare: true })
+    .font("'VT323', monospace")
+    .size(16)
+    .padX(8)
+    .padY(4)
+    .bg("var(--bg-input)")
+    .color(fg(1))
+    .border(accent(0.5));
+  input.type("date");
+  if (opts.defaultValue != null) input.value(String(opts.defaultValue));
+  body.child(input);
+  // openDialog focuses the first input field once the dialog is mounted.
+  const ok = await customDialog({
+    title: opts.title,
+    body,
+    okLabel: opts.okLabel,
+    cancelLabel: opts.cancelLabel,
+    parent: opts.parent,
+    signal: opts.signal,
+  });
+  if (!ok) return null;
+  return input.getValue();
+}

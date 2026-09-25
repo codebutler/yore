@@ -1,7 +1,7 @@
 # Help's Wren section — sources, license, conventions
 
 The pages under `docs/wren/` are the Wren section of the Help app
-(`js/apps/help/`). Two kinds live here:
+(`apps/help/`). Two kinds live here:
 
 - **Adapted from Wren's own documentation** — `guide/*.md` (the language
   guide) and `core/*.md` (core library descriptions). Wren's docs are
@@ -17,13 +17,13 @@ The pages under `docs/wren/` are the Wren section of the Help app
 ## Conventions
 
 **Code examples run.** Every ` ```wren ` block is executed by
-`js/apps/help/wren-examples.test.ts` in a fresh VM with pc's stdlib loaded —
+`apps/help/wren-examples.test.ts` in a fresh VM with pc's stdlib loaded —
 the same VM Scribe gives you. So:
 
 - A block must run on its own (fresh VM each time): declare what it uses.
 - Don't declare a top-level name the stdlib already takes: its classes
-  (`JSON`, `Ensure`, `Runtime`, `VFS`, `Dialog`, `Clipboard`, `Time`, `App`,
-  `Win`, `Bus`, `FolderAction`, `Error`, `ArgumentError`, `Host`, and the
+  (`JSON`, `Ensure`, `Runtime`, `Files`, `Dialog`, `Clipboard`, `Time`, `Apps`,
+  `AppWindow`, `Bus`, `FolderAction`, `Error`, `ArgumentError`, `Host`, and the
   JSON library's `Token`, `Helper`, `HEX_CHARS`), or a scriptable app's class
   (`Text`, `Clock`, `Calc`, `Mail`, `Tasks`, `Wrench`, … — the full list is
   `Meta.getModuleVariables("main")` in Scribe).
@@ -41,9 +41,9 @@ the same VM Scribe gives you. So:
   `fakeDesktop()` there): `/Home/Documents/hello.txt` holds
   `Hello from the VFS`, `Dialog.prompt` answers `Ada` (or its default),
   `Dialog.confirm` answers `true`, `Time.now` is `1700000000000`, the
-  clipboard holds `copied text`, and `App` knows `calc` (running, one window
-  titled `Calc`; its `display` verb answers `42`) and `text`. `VFS.readBlob`
-  and `VFS.writeBin` use an in-memory byte store where
+  clipboard holds `copied text`, and `Apps` knows `calc` (running, one window
+  titled `Calc`; its `display` verb answers `42`) and `text`. `Files.readBlob`
+  and `Files.writeBin` use an in-memory byte store where
   `/Home/Pictures/cat.png` holds a 16-byte PNG header.
 
 **Class pages are keyed by signature.** `core/<class>.md` and
@@ -52,7 +52,7 @@ the same VM Scribe gives you. So:
 names (`### atan(x)`, `### [index]=(value)`, `### +(other)`); a static member
 is class-qualified (`### Num.fromString(value)`, `### List.new()`). Help
 generates the member LIST from source and joins these descriptions to it;
-`js/apps/help/wren-ref.test.ts` fails when a member has no section, or a
+`apps/help/wren-ref.test.ts` fails when a member has no section, or a
 section names a member that does not exist.
 
 **Links** between Help pages use `help://` values: `help://wren:guide:<slug>`,

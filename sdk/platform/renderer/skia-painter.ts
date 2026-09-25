@@ -41,11 +41,19 @@ export function resolveThemeColor(
   value: ThemeColor,
   palette: ThemePalette,
   inherited: RgbColor,
+  scheme: "light" | "dark" = "light",
 ): RgbColor {
   if ("rgb" in value) return value;
+  if ("light" in value)
+    return resolveThemeColor(
+      scheme === "dark" ? value.dark : value.light,
+      palette,
+      inherited,
+      scheme,
+    );
   if ("mix" in value) {
-    const a = resolveThemeColor(value.mix[0], palette, inherited),
-      b = resolveThemeColor(value.mix[1], palette, inherited);
+    const a = resolveThemeColor(value.mix[0], palette, inherited, scheme),
+      b = resolveThemeColor(value.mix[1], palette, inherited, scheme);
     const weight = Math.max(0, Math.min(1, value.ratio));
     const alpha = a.opacity * weight + b.opacity * (1 - weight);
     const component = (i: number) =>
@@ -67,6 +75,9 @@ export class SkiaPainter {
   #progressTilePixels = 0;
   readonly #spins = new Map<WidgetId, number>();
   #progressAnimating = false;
+  /** The styled-text link the pointer is over in a widget, if any; the
+   *  renderer's hit testing keeps it current. */
+  hoveredLink: (id: WidgetId) => number | null = () => null;
   get animating(): boolean {
     return this.#spins.size > 0 || this.#progressAnimating;
   }
@@ -222,11 +233,16 @@ export class SkiaPainter {
 
   #glyphColor(opacity: number): RgbColor {
     const palette = this.#themePalette();
-    return resolveThemeColor({ token: "accent", opacity }, palette, palette.foreground);
+    return resolveThemeColor(
+      { token: "accent", opacity },
+      palette,
+      palette.foreground,
+      this.colorScheme(),
+    );
   }
 
   #color(value: ThemeColor, inherited: RgbColor): Float32Array {
-    const result = resolveThemeColor(value, this.#themePalette(), inherited);
+    const result = resolveThemeColor(value, this.#themePalette(), inherited, this.colorScheme());
     return this.kit.Color(...result.rgb, result.opacity);
   }
 
@@ -378,8 +394,8 @@ export class SkiaPainter {
       const sameBorder = (a: BorderState | undefined, b: BorderState | undefined) => {
         if (!a || !b) return a === b;
         const palette = this.#themePalette();
-        const colorA = resolveThemeColor(a.color, palette, inherited);
-        const colorB = resolveThemeColor(b.color, palette, inherited);
+        const colorA = resolveThemeColor(a.color, palette, inherited, this.colorScheme());
+        const colorB = resolveThemeColor(b.color, palette, inherited, this.colorScheme());
         return (
           a.width === b.width &&
           a.pattern === b.pattern &&
@@ -582,7 +598,7 @@ export class SkiaPainter {
       const rect = item.rect,
         content = item.contentRect;
       const foreground = style.foreground
-        ? resolveThemeColor(style.foreground, this.#themePalette(), inherited)
+        ? resolveThemeColor(style.foreground, this.#themePalette(), inherited, this.colorScheme())
         : inherited;
       if (style.texture || style.maskImage)
         throw new Error(`Unsupported Skia paint feature on ${id}`);
@@ -648,7 +664,7 @@ export class SkiaPainter {
           ) {
             const geometry = radialGeometry(style.radialGradient, paddingBoxRect(rect, style));
             const ramp = radialRamp(style.radialGradient.stops, (value) =>
-              resolveThemeColor(value, this.#themePalette(), foreground),
+              resolveThemeColor(value, this.#themePalette(), foreground, this.colorScheme()),
             );
             const shader = this.kit.Shader.MakeRadialGradient(
               [0, 0],
@@ -1040,6 +1056,27 @@ export class SkiaPainter {
                 textRect.top,
                 textRect.width,
                 paint,
+                item.styledText
+                  ? { state: item.styledText, hoverLink: this.hoveredLink(item.id) }
+                  : null,
+                item.styledText
+                  ? {
+                      color: (value) => this.#color(value, foreground),
+                      icon: (name, rect, color) => {
+                        const [r, g, b, a] = color as Float32Array;
+                        this.#icons.draw(
+                          canvas,
+                          name,
+                          {
+                            ...rect,
+                            right: rect.left + rect.width,
+                            bottom: rect.top + rect.height,
+                          },
+                          { rgb: [r * 255, g * 255, b * 255], opacity: a },
+                        );
+                      },
+                    }
+                  : null,
               );
             } finally {
               canvas.restore();

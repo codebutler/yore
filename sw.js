@@ -6,7 +6,7 @@
 // sucrase bundle (type-strip + JSX → automatic runtime). Transpilation is
 // uncached in Phase 0 — every request transpiles fresh so the edit→reload loop
 // stays instant. The transform options below MUST stay in sync with
-// js/system/transpile.ts (the headless-testable twin); the SW inlines them
+// sdk/platform/transpile.ts (the headless-testable twin); the SW inlines them
 // because a SW module importing transpile.ts would itself be a .ts file the SW
 // can't transpile to bootstrap. The all-.js v1 tree is untouched: a request
 // that doesn't end in .ts/.tsx falls straight through to the revalidation path.
@@ -193,12 +193,9 @@ async function transpileAndServe(req, pathname) {
   let code;
   try {
     code = transform(src, {
-      transforms: pathname.endsWith(".tsx") ? ["typescript", "jsx"] : ["typescript"],
-      jsxRuntime: "automatic",
-      jsxImportSource: "/js/ui",
-      // production:true → stable `jsx`/`jsxs` automatic runtime (jsx-runtime).
-      // Keep in sync with js/system/transpile.ts.
-      production: true,
+      // Type-strip only: there is no JSX runtime, so JSX is a transpile error
+      // with its file and line. Keep in sync with sdk/platform/transpile.ts.
+      transforms: ["typescript"],
       filePath: pathname,
       sourceMapOptions: { compiledFilename: pathname },
     }).code;

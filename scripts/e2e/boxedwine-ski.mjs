@@ -104,7 +104,7 @@ await page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, {
 await page.waitForSelector("#yore-taskbar", { timeout: 60000 });
 
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   await reg.openApp("wine");
 });
 const wineWin = page.locator('.yore-window[app="wine"]').first();

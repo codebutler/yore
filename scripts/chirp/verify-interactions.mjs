@@ -9,8 +9,8 @@ const errs = [];
 p.on("pageerror", (e) => errs.push(e.message));
 await p.goto(`http://localhost:${process.env.PORT || 8099}/?user=Acts&mocknet=1`);
 const ok = await p.evaluate(async () => {
-  const net = await import("/js/apps/chirp/service/net.ts");
-  const proto = await import("/js/apps/chirp/service/protocol.ts");
+  const net = await import("/apps/chirp/service/net.ts");
+  const proto = await import("/apps/chirp/service/protocol.ts");
   const got = [];
   await net.start({ onEvent: (e) => got.push(e), onRoster: () => {} });
   const base = await net.post("parent #tag @nobody");

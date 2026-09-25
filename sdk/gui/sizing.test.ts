@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { resolveSizing, Sizing, type SizingContext } from "./sizing.ts";
-import { Box } from "./widgets/box.ts";
-import { Label } from "./widgets/label.ts";
+import { Box } from "./internal/widgets/box.ts";
+import { Label } from "./internal/widgets/label.ts";
 import { RecordingRenderer } from "./widget-kernel.ts";
 import { RetainedScene } from "../platform/renderer/retained-scene.ts";
 import { SceneLayout, type SceneLayoutEnvironment } from "../platform/renderer/scene-layout.ts";

@@ -19,7 +19,7 @@ try {
   });
   await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
   await page.evaluate(() =>
-    import("/js/app-registry.ts").then((registry) => registry.openApp("reversi")),
+    import("/sdk/system/apps.ts").then((registry) => registry.openApp("reversi")),
   );
 
   const win = page.locator('.yore-window[app="reversi"]');

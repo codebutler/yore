@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { RenderSnapshot } from "../../../platform/renderer/types.ts";
-import { Box } from "../../widgets/box.ts";
+import { Box } from "../widgets/box.ts";
 import { buildApplicationWindow } from "./application-window.ts";
 import { WindowTitleChevron } from "./title-chevron.ts";
 

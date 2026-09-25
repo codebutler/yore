@@ -5,9 +5,9 @@
 # These are upstream artifacts; we mirror or wrap them so the browser can fetch
 # them under COEP require-corp — R2 serves CORP + CORS, which the upstream hosts
 # do not. Each is a CHANNEL package
-# (js/packages/channel.js): the app resolves the live version + digest from
+# (sdk/system/packages/internal/channel.js): the app resolves the live version + digest from
 # packages/<id>/latest.json on R2 at runtime, so a republish is PURE R2 writes
-# — no commit back to js/packages/registry.js, no gh-pages redeploy, no push
+# — no commit back to sdk/system/packages/internal/registry.js, no gh-pages redeploy, no push
 # race (#297). The registry rows ship with bytes/sha256 zeroed ("not yet
 # published"); this workflow is what first populates them.
 #

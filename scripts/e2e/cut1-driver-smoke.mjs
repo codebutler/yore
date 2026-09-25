@@ -28,7 +28,7 @@
 // ── TRAPS — read before "fixing" a red row here ─────────────────────────────
 //
 // 1. classicube / doom / machines / scummvm / tic80 share ONE emscripten
-//    "slot" (js/emscripten-slot.js's acquireSlot — see
+//    "slot" (sdk/lib/emscripten/internal/emscripten-slot.js's acquireSlot — see
 //    .claude/rules/sdl-emscripten.md). They are mutually exclusive BY DESIGN:
 //    opening a second one while the first still holds the slot throws
 //    EngineBusyError and shows a "quit X first" dialog. That is CORRECT
@@ -171,7 +171,7 @@ async function openAndCheck(page, id, { timeout = 20000, settleMs = 1200 } = {})
   let openErr = null;
   try {
     await page.evaluate(async (appId) => {
-      const reg = await import("/js/app-registry.ts");
+      const reg = await import("/sdk/system/apps.ts");
       await reg.openApp(appId);
     }, id);
   } catch (e) {
@@ -249,7 +249,7 @@ async function openAndCheck(page, id, { timeout = 20000, settleMs = 1200 } = {})
  *  next app (killApp tears down services/tray too, not just windows). */
 async function closeApp(page, id) {
   await page.evaluate(async (appId) => {
-    const reg = await import("/js/app-registry.ts");
+    const reg = await import("/sdk/system/apps.ts");
     try {
       reg.killApp(appId);
     } catch {

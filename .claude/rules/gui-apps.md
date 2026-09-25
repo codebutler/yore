@@ -5,9 +5,9 @@ path (template.html + style.css + DOM code) is **fully retired** — no app
 remains on it, and the `check-classic-path` gate (wired into `bun run
 typecheck`) fails CI if a `customElements.define`, a per-app template.html/
 style.css, or a `loadTemplate`/template-loader use reappears. Every file of a
-new app is `.ts` — stores, helpers, everything, not just the view (`manifest.ts`
-is the one `.js`, a registry-loaded literal). The root `tsconfig.json` strictly
-checks all `.ts` under `js/` automatically, so a breaking change to the toolkit
+new app is `.ts` — manifest, stores, helpers, everything, not just the view. The
+root `tsconfig.json` strictly checks every `.ts` under `apps/`, `shell/` and
+`sdk/` automatically, so a breaking change to the toolkit
 or any imported seam FAILS `bun run typecheck` instead of surfacing at runtime —
 `.js` app code is invisible to that safety net (jsconfig checks it loosely).
 calc, tasks, and glyphs are the reference apps (PR #391 is the founding change).
@@ -27,8 +27,8 @@ sdk/std/signal.ts       ← the seam: signal/computed/effect + owner tree
 sdk/gui/toolkit.ts      ← widget classes + reactive bindings (no browser API)
 sdk/platform/renderer/ ← private DOM/native realization
 sdk/gui/view.ts         ← mountView + cx (views are FUNCTIONS)
-js/gui-app.ts           ← the one bridge to pc's yore-window machinery
-js/apps/<name>/         ← your app: index.ts (lifecycle) + view.ts (UI)
+sdk/system/windows/toolkit-app.ts           ← the one bridge to pc's yore-window machinery
+apps/<name>/            ← your app: index.ts (lifecycle) + view.ts (UI)
 ```
 
 Three code kinds, one rule each:
@@ -43,7 +43,7 @@ Three code kinds, one rule each:
 ## File layout & registration
 
 ```
-js/apps/<name>/
+apps/<name>/
   manifest.ts   — module: () => import("./index.ts")   (no styles/template keys)
   index.ts      — lifecycle-only: create() → toolkitApp(opts, build, hooks)
   view.ts       — the UI: <name>View(cx) setup fn + build<Name>View(window)
@@ -56,7 +56,7 @@ js/apps/<name>/
   fluent methods resolved to inline style; pseudo-states are JS-composed
   refinements (`.hover(s => s.bg(...))`), not CSS rules.
 - **Every app file is covered automatically.** `tsconfig.nodom.json` includes
-  all `js/apps/**/*.ts(x)` and `scripts/check-app-nodom.mjs` permits no driver
+  all `apps/**/*.ts(x)` and `scripts/check-app-nodom.mjs` permits no driver
   exceptions. `tsconfig.drivers.json` is deleted. If app code needs a native
   implementation, add a typed capability contract and put its realization in
   `sdk/platform/renderer/` or `sdk/platform/vendors/`.
@@ -70,7 +70,7 @@ HTMLElement — using it fails the gate). What you use instead:
 
 - **Body content** → NAMED widgets only. App code never passes a tag name —
   `new Widget("span")` / `new Widget("yore-sidebar-item")` are banned in
-  `js/apps/**/*.ts` (the toolkit-purity gate, `scripts/check-toolkit-purity.mjs`,
+  `apps/**/*.ts` (the toolkit-purity gate, `scripts/check-toolkit-purity.mjs`,
   wired into `bun run typecheck`). Generic containers are `Box` (div) and
   `Span` (inline); text semantics are `Para`/`Paragraph`, `Heading(level)`, `Bold`,
   `InlineCode`, `CodeBlock`, `Article`; forms are `Form`/`Fieldset`/`Legend`/
@@ -83,7 +83,7 @@ HTMLElement — using it fails the gate). What you use instead:
   `inText`), `activate`, geometry commands, and typed frame events. Apps never
   receive a frame host or renderer handle.
 - **Popups/menus/dialogs** → `sdk/gui/menu.ts` (`openMenu`/`openContextMenu`)
-  / `js/dialog.js` as usual; anchor from the `ClickInfo` bounds the event
+  / `sdk/system/dialog.ts` as usual; anchor from the `ClickInfo` bounds the event
   carries (`onClick((e) => openMenu({ x: e.left, y: e.bottom, … }))`) — never
   from a held element.
 - **Canvas/graphics** → `Canvas`/`VectorCanvas` closed value APIs. Apps submit
@@ -97,7 +97,7 @@ HTMLElement — using it fails the gate). What you use instead:
   realized only below `sdk/platform/`. No `hostEl`, `attachPlatform`, generic
   host, structural browser stand-in, cast through `unknown`, or app-local DOM
   driver is permitted.
-- Network (`fetch`), timers, `js/` service modules (stores, bus, vfs) — fine,
+- Network (`fetch`), timers, public `sdk/` service modules (stores, bus, files) — fine,
   they're not DOM. Keep stores importable headless per the bun-test rule.
 
 ## Views are UI-only — NO data-model code in view.ts
@@ -105,7 +105,7 @@ HTMLElement — using it fails the gate). What you use instead:
 view.ts contains widget construction, signal wiring, and event → action
 dispatch. NOTHING else. Anything you could review without knowing a widget
 exists belongs in `store.ts` (per-app state + operations, headless-importable
-per the bun-test rule) or a shared `js/` service: history stacks, URL
+per the bun-test rule) or a shared public `sdk/` service: history stacks, URL
 normalization, VFS walks, publish/mirror logic, corpus lookups, persistence.
 The store exposes plain functions/signals; the view consumes them. (Issue
 #438 drove this rule in: spin's mirrorTree, omnia's history, surf's URL
@@ -143,7 +143,7 @@ Preferences/Settings or Help.** Those are the same in every app, so every app
 puts them in the same three places:
 
 - **The titlebar menu.** A document window's menu already has Undo/Redo/
-  History/Revert (`js/document-window.ts`); an app adds its own rows (Print…,
+  History/Revert (`sdk/system/documents.ts`); an app adds its own rows (Print…,
   a Card ▸ submenu) through `extraMenuItems`. A non-document window gets a
   titlebar menu with `titleMenu: true` (on `toolkitApp` or
   `mountToolkitWindow`) plus `installAuxiliaryTitleMenu(win, items)` — Tasks'
@@ -166,7 +166,7 @@ Retro: File / Movie / Help) is a menubar, not a toolbar; its Help menu stays.
 **Exception: games**, where Undo is a game move (Solitaire) — it may stay a
 button.
 
-`js/apps/toolbar-rule.test.ts` enforces this statically: it fails when a
+`apps/toolbar-rule.test.ts` enforces this statically: it fails when a
 button's tooltip (`.tooltip("…")`, a `tip:` option, or a
 `helper("icon", "Tooltip", …)` factory call) names one of the commands, with
 an app-level exemption list (games) and a per-button allowlist for domain
@@ -226,7 +226,7 @@ before the Spacer move into », its width held in reserve.
 **Command palette.** Every app with a titlebar menu can offer a palette for
 free: `openQuickOpen` takes `modes: [{ prefix: ">", items }]` (a query that
 starts with the prefix searches that list) and an initial `query`, and
-`js/command-palette.ts`'s `windowCommands(window, cx)` gathers the window's
+`sdk/system/command-palette.ts`'s `windowCommands(window, cx)` gathers the window's
 commands — the titlebar menu's rows (document or auxiliary menu, submenus
 walked, disabled rows left out, each with its path and key hint) plus the
 view's labeled actions — as rows via `commandItems` (`sdk/gui/commands.ts`).
@@ -245,7 +245,7 @@ table (Wrench's `WRENCH_SHORTCUTS`, tested against its key mapper), and
 `standardShortcut("undo" | "redo" | "cut" | "copy" | "paste" | "select-all" |
 "find" | "print")` for the shared editing commands (`sdk/gui/shortcuts.ts`).
 They spell keys for the platform — "Ctrl+Shift+F8" elsewhere, "⌃⇧F8" and
-"⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y elsewhere); `js/main.ts` sets the
+"⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y elsewhere); `shell/main.ts` sets the
 platform at boot. The document menu's Undo/Redo rows use them.
 
 ## Widgets: use the defaults, grow the toolkit
@@ -413,7 +413,7 @@ platform at boot. The document menu's Undo/Redo rows use them.
   selected `ToolButton`s standing in for tools, a canvas host with resize
   grips, or a padded stage around a fixed-size surface. Brush, Burst and Slide
   are the consumers; Wrench adopts both next.
-  - **`ToolPalette`** (`sdk/gui/widgets/tool-palette.ts`) — groups of 32×32
+  - **`ToolPalette`** (`sdk/gui/internal/widgets/tool-palette.ts`) — groups of 32×32
     bevelled icon buttons laid out `columns`-up (default 2), a rule between
     groups, Brush's face (Win95 bevel, accent 0.1 hover, accent 0.22 active),
     and an `options(widget, { visible? })` slot under a rule for what belongs
@@ -451,7 +451,7 @@ platform at boot. The document menu's Undo/Redo rows use them.
     (Burst's Snap moved to `wrench-align-grid` for this). The toggle's two
     buttons are ordinary Tab stops ahead of the tools' one roving stop. A
     fixed palette leaves `views` out and stays the N-up grid it was.
-  - **`Artboard`** (`sdk/gui/widgets/artboard.ts`) — Brush's sunken,
+  - **`Artboard`** (`sdk/gui/internal/widgets/artboard.ts`) — Brush's sunken,
     scrollable client area hosting ONE fixed-size surface 1px inside the
     bevel, top-left. `.surface(widget)` places it (absolutely positioned
     content resolves against the surface box), `.bindSize(signal<{ width,
@@ -490,7 +490,7 @@ platform at boot. The document menu's Undo/Redo rows use them.
     DesignSurface no longer has a surface grip of its own (`surfaceResizable`
     and the `resizeSurface` change are gone): the Artboard's handles are the
     one surface-resize implementation.
-  - **`WindowFramePreview`** (`sdk/gui/widgets/window-frame-preview.ts`) — a
+  - **`WindowFramePreview`** (`sdk/gui/internal/widgets/window-frame-preview.ts`) — a
     PICTURE of an application window's frame around one client widget, for
     designers. The titlebar, caption buttons and grip are built by the same
     `buildWindowChrome` real windows use, the box wears `FRAME_DEFAULTS` and
@@ -515,8 +515,8 @@ platform at boot. The document menu's Undo/Redo rows use them.
   work — today that is Burst and (later) Wrench, and nothing else.** A sidebar,
   a rail, master/detail, an editor with a console or preview: all `SplitView`.
   Do not reach for `DockLayout` to build a sidebar. `DockLayout`
-  (`sdk/gui/widgets/dock-layout.ts`) renders a pure, bun-tested arrangement
-  value (`sdk/gui/dock-layout-model.ts` — `split | tabs | center`, one fixed
+  (`sdk/gui/internal/widgets/dock-layout.ts`) renders a pure, bun-tested arrangement
+  value (`sdk/gui/internal/dock-layout-model.ts` — `split | tabs | center`, one fixed
   center that never docks): declare panels once with `.panel({ id, title,
   icon?, content, headerTools?, closable?, minWidth? })` and the work area with
   `.center(widget)`; the user drags a panel by its header to a guide compass
@@ -559,7 +559,7 @@ platform at boot. The document menu's Undo/Redo rows use them.
   remembers where View puts it back — Wrench's History).
   Do not invent a mode to have one: Burst has none (its symbol-edit state
   wants the same panels). **Floating tool windows (D2)** need one line in the
-  app's `index.ts` — `dock.floatHost(floatDockPanel)` (`js/gui-app.ts`; `sdk/gui`
+  app's `index.ts` — `dock.floatHost(floatDockPanel)` (`sdk/system/windows/toolkit-app.ts`; `sdk/gui`
   cannot mount a window, so the shell supplies one). Then a panel dragged out
   past the layout's edge, or floated from its header's right-click menu (Float /
   Auto Hide / Close — `panelMenuItems(id)`), moves into a utility tool window
@@ -719,10 +719,11 @@ platform at boot. The document menu's Undo/Redo rows use them.
   primitives + `Table` family (see "Apps are DOM-free" above),
   `Checkbox(label?)` (labeled = the clickable label+input+span row),
   `Button.tint()` (the settings panels' tinted secondary face),
-  `HistoryPanel` (the Photoshop-style history of a document's edits — ONE
-  chronological list: saved versions from before the session, the start, then
-  the steps; a `HistoryTimeline` value in, jump / select / restore requests out. Document apps never build it: they supply
-  labeled history and `js/document-history.ts` mounts it — see "Document
+  `HistoryPanel` (a document's history in two tiers — Now: the start, then
+  the undo steps; Saved: named versions, then file sessions grouped and
+  collapsible, then older versions; a `HistoryTimeline` + `HistoryPanelSaved`
+  value in, jump / select / restore / revert-session / name requests out. Document apps never build it: they supply
+  labeled history and `sdk/system/documents/internal/document-history.ts` mounts it — see "Document
   history" below),
   `Console` (typed immutable output entries — an entry with a `link` value is
   clickable and reported through `onLinkActivate` (Wrench's Output errors jump
@@ -777,9 +778,11 @@ platform at boot. The document menu's Undo/Redo rows use them.
   phase: "preview" | "commit" | "cancel" }` edits. Every value cell IS its
   editor, borderless: `text`/`number`/`path` fields, `multiline` (one line at
   rest, four while focused), `enum` and `boolean` dropdowns (True/False; the
-  chevron shows on the selected row), `color` (swatch + hex opening
-  `ColorPicker`; `unset: "Theme"` adds a clear affordance on the selected
-  row that commits `""`), `readonly`, `font` (summary + "…" popover: family,
+  chevron shows on the selected row), `color` (swatch + the value's
+  text opening `ColorPicker`; the value is `Color` text — `accent`,
+  `#336699`, `#336699/#88aadd` — so a theme pick stays a token; parse it
+  with `Color.parse`, never re-validate it as hex; `unset: "Theme"` adds a
+  clear affordance on the selected row that commits `""`), `readonly`, `font` (summary + "…" popover: family,
   size, Bold/Italic/Underline — ONE `formatPropertyFont` string, so one
   undo step), `list` (count + "…" popover, items joined by `\n`),
   `size` (Figma's W/H field: the number is this row's key and a compact
@@ -815,18 +818,33 @@ platform at boot. The document menu's Undo/Redo rows use them.
   `w`/`h` the native input had and it occupies the same box, opening
   `ColorPickerPanel` in an anchored `openPopover`. `ColorPickerPanel` is the
   BODY on its own — an 8×5 palette grid, a Theme row over the palette tokens,
-  a persisted Recent row, and a hex field — so a docked always-on picker
-  needs no trigger (Wrench's Color Palette was one, until M3 removed it as
-  a second copy of the Properties editor). **The value is always a lowercase
-  `#rrggbb`** (`normalizeColorHex` is the only door; no alpha — no caller had
-  any). One `onChange` reports `{ value, phase: "preview" | "commit" |
-  "cancel" }`: preview = paint it, don't record it; commit = the value, close
-  the undo step; cancel (Escape or dismiss-without-picking) = the value the
-  picker OPENED with, so a caller that previewed can put it back. Arrows rove
-  the grid (previewing as they go), Enter commits, Escape cancels, focus
-  returns to the trigger. Theme swatches are PAINTED from their token (so the
-  grid flips with light/dark) but COMMIT the hex resolved at open time —
-  keeping the token itself is a property-model decision above the widget),
+  a persisted Recent row, a hex field and a "Different in dark mode" checkbox
+  — so a dialog can host it with no trigger (`colorDialog`). **The value is a
+  `Color`** (`sdk/std/color.ts`, re-exported by the toolkit): a theme token
+  (`Color.accent`), a fixed hex (`Color.hex("#336699")`) or an adaptive pair
+  (`Color.adaptive("#336699", "#88aadd")`); `Color.parse`/`toString` are its
+  text form (`accent`, `#336699`, `#336699/#88aadd`). **A theme colour is
+  never frozen**: a Theme swatch reports the TOKEN, and `colorPaint(color)`
+  hands the renderer the token or the `{ light, dark }` pair, so a Settings
+  accent change or a dark-mode switch repaints it with no app code. Store the
+  `Color` (or its text); call `resolveColorHex(color, environment)` only for
+  a format that cannot carry a token (an exported image or HTML file) —
+  `VectorCanvas` takes a `ThemeColor` wherever it takes a colour and its
+  SVG/PNG export writes the painted value, and `RichTextEditor.textColor`
+  keeps a token live in the document while `getStandaloneHtml()` resolves it
+  for export. Pixels (a paint layer) resolve when the stroke starts.
+  `Widget.colorScheme("light" | "dark" | null)` paints a subtree as the
+  desktop would in that mode (tokens and pairs included, in the current
+  accent) — a designer's preview (Wrench's Design tab `Preview:` picker),
+  never app chrome. The
+  checkbox splits a custom colour into Light/Dark halves beside the hex
+  field; the field and the palette edit the active half, which previews, and
+  Enter or Done commits the pair. One `onChange` reports `{ value, phase:
+  "preview" | "commit" | "cancel" }`: preview = paint it, don't record it;
+  commit = the value, close the undo step; cancel (Escape or
+  dismiss-without-picking) = the value the picker OPENED with, so a caller
+  that previewed can put it back. Arrows rove the grid (previewing as they
+  go), Enter commits, Escape cancels, focus returns to the trigger),
   `DataTable` (keeps @tanstack/table-core as a
   private headless state engine and renders the retained view from the Table
   family, Box, and Icon widgets —
@@ -852,20 +870,13 @@ platform at boot. The document menu's Undo/Redo rows use them.
   `Window.onKey`. Every render rebuilds the rows, so when one disposes a
   focused cell widget (Internals' per-row Quit button) focus returns to the
   table rather than the page),
-  `IconGrid`/`IconGridLabel` (the icon-tile grid CONTAINER and its label — shell-migration epic #420,
-  picker-family PR-A1: wraps `js/icon-tile.js`'s container-level behaviors —
-  `wireGridDeselect`/`wireMarquee`/`arrowKeyTileNav` — plus its shared
-  `.yore-marquee`/`.yore-tile-rename` micro-sheet, adopted verbatim via
-  `iconTileSheet()` so a shadow root never gets two equivalent copies. Tile
-  CONTENT stays the caller's own DOM — `.tile(el, opts)` is an ESCAPE HATCH
-  that appends + wires icon-tile.js's
-  click/dblclick/contextmenu contract onto an already-built element; the
-  widget can't model tile content generically because it varies per surface
-  (folder-view.js's glyph+name vs. a future consumer's own shape). The
-  free-positioned desktop is NOT a consumer — its icons sit at arbitrary x/y,
-  not inside a grid container, so it stays on icon-tile.js's exported `wire*`
-  helpers directly. `js/folder-view.js`'s icon mode is the reference
-  consumer, shared by Filer and the file picker),
+  `IconGrid`/`IconGridLabel` (the icon-tile grid CONTAINER and its label:
+  selection, marquee, arrow-key tile navigation and the empty-area context
+  menu. Tile CONTENT is the caller's widget — `.tile(content, { id, onOpen,
+  onContext, … })` — because it varies per surface. The free-positioned
+  desktop is NOT a consumer: its icons sit at arbitrary x/y, not in a grid.
+  `shell/file-manager/folder-view.ts`'s icon mode is the reference consumer,
+  shared by Filer and the file picker),
   `FileTile` (the content of one icon-view tile: a file's `Glyph` over its
   `IconGridLabel` name, with the alias/shared/syncing badges, `.spec()` for
   the content-type upgrade, `.syncing("up" | "down" | null)` and
@@ -882,7 +893,7 @@ platform at boot. The document menu's Undo/Redo rows use them.
   matched characters), `openQuickOpen({ anchor, items, placeholder, onPick,
   onClose?, empty?, width? }, environment)` (the quick-open palette: a query
   field over a `SelectList` that narrows as it is typed — fuzzy, best first,
-  matches marked (`sdk/gui/fuzzy.ts`'s `fuzzyMatch`/`fuzzyFilter`, which any
+  matches marked (`sdk/std/fuzzy.ts`'s `fuzzyMatch`/`fuzzyFilter`, which any
   filter list should reuse) — hung centred from the anchor's top in the menu
   band; Up/Down/PageUp/PageDown/Enter on the desktop key stack, Escape or a
   click outside closes. Items are `{ id, label, detail?, icon? }`; Go to
@@ -898,7 +909,7 @@ platform at boot. The document menu's Undo/Redo rows use them.
   scrollbar applies for free — no iframe, no injected scrollbar CSS),
   `WebView` (a real browser-engine surface — injected `createGeckoEngine`
   factory, canvas + boot overlay, `.load({url,pubkey?})`/`.reload()`/
-  `.park()`/`.unpark()`/`.disposeEngine()`; sdk must not import js/, so the
+  `.park()`/`.unpark()`/`.disposeEngine()`; sdk must not import apps/, so the
   engine supply is always injected — Surf's experimental Gecko mode, #875),
   `EngineSurface` (renderer-owned injected engine lifecycle and navigation).
   **Unification-pass primitives (audit #420):** `ListRow` (the one
@@ -938,8 +949,8 @@ platform at boot. The document menu's Undo/Redo rows use them.
   line, Up on the first line / Down on the last report `onHistoryStep`, and an
   open completion list keeps those keys; its popups use the space of the pane
   that clips it — and `.placeholder(text)` shows text while it is empty; the Wren structure (folds, separators, the code Outline
-  tree) comes from `js/wren/outline.ts` + `js/wren/code-outline-view.ts`, and
-  the fold/bookmark/find command set from `js/code-editor-commands.ts`, so
+  tree) comes from `sdk/wren/outline.ts` + `sdk/wren/code-outline-view.ts`, and
+  the fold/bookmark/find command set from `sdk/gui/code-editor-commands.ts`, so
   Wrench and Scribe cannot drift.
   `.completions({ symbols })` and `.diagnostics([{ line, col?, endCol?,
   message, severity }])` are closed-VALUE setters, not callbacks: the app
@@ -971,7 +982,15 @@ platform at boot. The document menu's Undo/Redo rows use them.
   `.highlights([{ line, col, endCol, kind: "declaration" | "write" |
   "read" }])` marks document-highlight occurrences; the marks follow edits
   until the next list, and an empty list (the default) draws nothing. Wren
-  editors get both from `wireCodeLanguage`. `.codeActions(lines | null)` is
+  editors get both from `wireCodeLanguage`. `.semanticTokens([{ line, col,
+  endCol, type, modifiers }])` classifies names (semantic colouring: a
+  closed `type` — class, method, property, field, parameter, variable,
+  object, module — and `modifiers` — declaration, static, library, binding,
+  imported, deprecated); the renderer draws them over the syntax colouring
+  from theme tokens. `.inlayHints([{ line, col, kind: "parameter" | "type",
+  label }])` draws labels that are never text (a parameter's name before an
+  argument, a variable's class after its name). Both follow edits until the
+  next list; empty (the default) draws nothing. `.codeActions(lines | null)` is
   the lightbulb gutter: 1-based lines with a lightbulb, `null` (the default)
   for no gutter at all, `[]` for the gutter with none (so text does not
   shift as they come and go); a click reports `.onCodeActionClick((line,
@@ -1004,8 +1023,10 @@ platform at boot. The document menu's Undo/Redo rows use them.
   focusable peer should do the same, and wire its renderer realization's
   `capabilityFocus`; `Button.icon(name,label?)` (tinted icon+label action);
   `success()`/`danger()`/`share()`/`monoFont()` token helpers (no raw status rgb()/hex);
-  the `onWindowClose`/`mountToolkitWindow` seams (js/gui-app.ts) and
-  `textFieldDialog` (js/dialog.js). **Floating layer (`sdk/gui/surface.ts`):**
+  the `onWindowClose`/`mountToolkitWindow` seams (sdk/system/windows/toolkit-app.ts) and
+  `customDialog` (sdk/system/dialog/custom.ts) for a dialog with a toolkit body;
+  every other dialog is the Dialog service in sdk/system/dialog.ts, the same API
+  Wren scripts call (`parent` makes it a sheet on your window). **Floating layer (`sdk/gui/internal/widgets/surface.ts`):**
   `Surface` (fixed body-mounted host — z-bands per the yore-window scheme,
   `raise()`, `dismissOn({outside, escape})`), `openPopover({anchor, content,
   placement?, matchWidth?})` (anchored, edge-flipped, shadow-sealed content
@@ -1014,7 +1035,7 @@ platform at boot. The document menu's Undo/Redo rows use them.
   `openContextMenu`/`closeAllMenus`, submenus, keyboard nav + typeahead,
   keepOpen/radioGroup — lives in **`sdk/gui/menu.ts`**, built on this Surface/
   Popover primitive; `Select`'s dropdown rides it — do NOT hand-roll a
-  body-mounted floater or reach into `sdk/gui/surface.ts` for menu shape from
+  body-mounted floater or reach into `sdk/gui/internal/widgets/surface.ts` for menu shape from
   a toolkit widget. `NavGroup` (the back/forward(/home) toolbar cluster — a
   ToolButton pair/triple with `enabled`-signal-bound disabled state and
   configurable icon face; `variant: "icon"` for an all-icon-mode toolbar like
@@ -1043,7 +1064,7 @@ platform at boot. The document menu's Undo/Redo rows use them.
   Overlay chrome (hearts' pass button/score/match-over) mounts via `.child()`
   positioned absolutely in board coordinates and survives `setPiles`
   rebuilds. Solitaire's four variants + hearts are the consumers (pure rule
-  modules in `js/apps/…`); `js/card-engine/` keeps only the pure half
+  modules in `apps/…`); `sdk/lib/cards/` keeps only the pure half
   (deck/history/persist/sfx).
 - **If you're writing the same style-call recipe in a second app, STOP and
   bake it into the toolkit** (a default on the widget, or a new component) —
@@ -1059,7 +1080,7 @@ platform at boot. The document menu's Undo/Redo rows use them.
   exists so a widget's OWN implementation can adopt the one CSS-only thing
   inline styles can't express — `@keyframes`, pseudo-elements, rules keyed on
   a DOM-owning class toggle (`SplitView`'s `.yore-split-divider:hover`,
-  `Throbber`'s spin keyframes). App code (`js/apps/**/*.ts`) must not define
+  `Throbber`'s spin keyframes). App code (`apps/**/*.ts`) must not define
   its own CSS string and call `.rootCss()` directly — that's the classic
   per-app stylesheet creeping back in through a side door. If a feature needs
   a keyframe animation or a hover-driven pseudo-selector, add a widget method
@@ -1094,7 +1115,7 @@ platform at boot. The document menu's Undo/Redo rows use them.
   (the widget reveals its own row — `Tree`/`SelectList` call
   `scrollIntoView()` on the row they already own; app code never holds one),
   not via a Map of tile widgets. Shared list-key policy lives in
-  `sdk/gui/list-navigation.ts`.
+  `sdk/gui/internal/list-navigation.ts`.
 - `cx.new` (entities) and `cx.listener` are available but optional — calc is
   the reference use; don't force them where a plain signal/closure reads better.
 
@@ -1163,7 +1184,7 @@ leaves the browser's own default. Tasks' and Page's titlebar Print… rows
 
 ## Lifecycle
 
-`toolkitApp(opts, build, hooks)` in `js/gui-app.ts` is the only mount path:
+`toolkitApp(opts, build, hooks)` in `sdk/system/windows/toolkit-app.ts` is the only mount path:
 - opts: `app`, `title`, `singleton`, `width`/`height` (+ min), `minimized`,
   `hideOnClose` (tray-resident apps), `noResize`/`noMaximize`.
 - hooks: `onShow` (load data, focus, unpark), `onHide` (park heavy UI),
@@ -1259,7 +1280,7 @@ worked examples; every rule below cost a byte-diff to learn.
 
 Text, Page, Sheet, Brush, and Burst share ONE shape on the toolkit — a
 DOM-free `index.ts` lifecycle over the shared document-window machinery and a
-`view.ts` that builds the chrome from widgets/capabilities. **`js/apps/text/`
+`view.ts` that builds the chrome from widgets/capabilities. **`apps/text/`
 is the reference**; a new editor mirrors its lifecycle, while choosing the
 appropriate semantic editor capability for its body.
 
@@ -1298,7 +1319,7 @@ appropriate semantic editor capability for its body.
 - **`followById(inode, { onPath, onGone })`** keeps the label + save target in
   sync across Filer/menu/peer renames; `onGone` hides the window. Peer windows
   (no file) skip it.
-- **Collab is the same for every editor**: lazy-import `./share.js`, mint the
+- **Collab is the same for every editor**: lazy-import `./share.ts`, mint the
   invite via `buildJoinUrl({ scheme: "<app>", … })`, show `makeShareInfo({ app,
   role, link, parentWin, onStop })`, and narrate status through a `ShareStatus`
   widget in the statusbar (`.show(info)` / `.clear()`, `.onClick` toggles the
@@ -1319,18 +1340,21 @@ appropriate semantic editor capability for its body.
 ## Document history (the shared History panel)
 
 **Document apps supply LABELED history and get the History panel for free.**
-There is one panel (`HistoryPanel`, `sdk/gui/widgets/history-panel.ts`) and one
-host (`js/document-history.ts`); an app never builds history UI of its own.
+There is one panel (`HistoryPanel`, `sdk/gui/internal/widgets/history-panel.ts`) and one
+host (`sdk/system/documents/internal/document-history.ts`); an app never builds history UI of its own.
 
-The panel is one list, oldest at the top: the file's saved versions from
-before the history's `startedAt` (a save glyph + timestamp each; versions saved
-since are autosaves of the steps below, so they are not repeated), the start
-row ("Open", or the `clear()` reason), then the steps — the current one
-selected, undone ones dimmed. Picking a step jumps (click or arrows); picking a
-version shows its preview (image, line diff, or a note) and Restore under the
-list.
+The panel has two tiers. **Now**: the start row ("Open", or the `clear()`
+reason), then the steps — the current one selected, undone ones dimmed;
+picking a step jumps (click or arrows). **Saved**: the file's VFS history as
+`version-groups.ts` groups it — named versions pinned, then one row per file
+session (app, when, how many saves) collapsed to its start / named / end
+versions until Show All, then versions older than sessions. Picking a version
+shows its preview (image, line diff, or a note) with Revert and Name…;
+picking a session offers Revert to Start. The footer's "Name This Version…"
+keeps the document as it is now as a named version (`checkpoint` with a
+label).
 
-- **Name every step.** `createHistory()` (`js/undo-history.ts`) takes a label on
+- **Name every step.** `createHistory()` (`sdk/lib/history.ts`) takes a label on
   `record(label)` / `commit(label)` — a string or `{ label, icon }` — and the
   label travels with the step through undo/redo. `labelNext(label)` names the
   next step a `commit()` funnel records when the funnel sits far from the code
@@ -1353,7 +1377,7 @@ list.
 - **Placement is decided once, in the framework.** The titlebar document menu
   gets "History" automatically, and that is the only way in: History is NOT a
   toolbar button (see "Toolbars carry tools, not system commands"). The menu
-  row calls `showDocumentHistory(win)` (`js/document-window.ts`), which opens
+  row calls `showDocumentHistory(win)` (`sdk/system/documents.ts`), which opens
   the panel in a floating tool window
   (D2's `floatDockPanel`) OWNED by the document window: above it, hidden while
   it is minimized, closed with it, and moved with it. An app that already has
@@ -1371,13 +1395,13 @@ list.
 - `localStorage["yore.history.panelDebug"]="1"` traces the panel (`[history-panel]`).
 
 **Wrench adoption (done in F19 — kept as the recipe; in a YoreLink session the
-store's history switches engine to `js/yorelink/y-history.ts`, same object):**
+store's history switches engine to `sdk/net/yorelink/internal/y-history.ts`, same object):**
 
 1. `store.ts`: `record(next, label?)` → `history.record(label)`; give every
    call site a name — "Add <Name>", "Move <Name>" / "Move N controls",
    "Resize <Name>", "Resize Form", "Delete …", "Nudge …", "Align …", and
    Properties edits as "<Property> → <value>" (Burst's `propertyStepName` in
-   `js/apps/burst/panels.ts` is the recipe). Keep UNDO_MAX and the "a Run
+   `apps/burst/panels.ts` is the recipe). Keep UNDO_MAX and the "a Run
    refuses the commit" guard as they are.
 2. `view.ts`: replace the switching `history` facade with the window history
    itself — an effect that calls `setWindowHistory(win, …)` with the active

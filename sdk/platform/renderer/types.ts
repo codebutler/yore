@@ -177,6 +177,10 @@ export type {
   CodeEditorDiagnostic,
   CodeEditorFoldRange,
   CodeEditorHighlight,
+  CodeEditorInlayHint,
+  CodeEditorSemanticModifier,
+  CodeEditorSemanticToken,
+  CodeEditorSemanticType,
   CodeEditorSignature,
   CodeEditorSignatureHelp,
   CodeEditorSignatureParameter,
@@ -237,6 +241,7 @@ export type {
   VectorCanvasEffect,
   VectorCanvasHit,
   VectorCanvasHitKind,
+  VectorCanvasColor,
   VectorCanvasModifiers,
   VectorCanvasNode,
   VectorCanvasPointerSample,
@@ -512,7 +517,16 @@ export type ThemeColor =
       /** Fraction contributed by the first color, from 0 through 1. */
       readonly ratio: number;
     }
+  | AdaptiveColor
   | RgbColor;
+
+/** A colour that differs by appearance: `light` paints in light mode, `dark`
+ *  in dark mode. The renderer picks the half when it paints, so a mode switch
+ *  repaints it without the widget being told. Neither half is `inherit`. */
+export interface AdaptiveColor {
+  readonly light: ThemeColor;
+  readonly dark: ThemeColor;
+}
 
 /** Renderer-neutral gradient values. The renderer creates native gradients
  * only while realizing these retained scene values. */
@@ -1120,6 +1134,11 @@ export interface PaintState {
   readonly visibility?: "visible" | "hidden";
   readonly brightness?: number;
   readonly backdropBlur?: number;
+  /** Paint this subtree as the desktop would in `light` or `dark` mode —
+   *  theme tokens and light/dark pairs resolve for that mode, in the user's
+   *  current accent — whatever mode the desktop is in (a designer's
+   *  preview). Absent: the desktop's own mode. */
+  readonly colorScheme?: "light" | "dark";
   readonly texture?: "felt" | "checkerboard";
   /** A labeled button that opens a menu of choices draws a caret after its
    *  label (`MENU_CARET_TRAILING`, in the padding the widget reserves). An
@@ -1179,6 +1198,49 @@ export interface HtmlDocumentPopover {
   readonly width: number;
 }
 
+/** How one range of a widget's styled text differs from the widget's own
+ *  typography. Every field is optional: an absent field inherits the
+ *  widget's. `scale` multiplies the widget's font size; mixed sizes on one
+ *  line share a baseline and the line is as tall as its tallest range. */
+export interface TextRangeFormat {
+  readonly weight?: "normal" | "bold";
+  readonly italic?: boolean;
+  readonly underline?: boolean;
+  readonly strike?: boolean;
+  readonly foreground?: ThemeColor;
+  readonly background?: ThemeColor;
+  readonly scale?: number;
+  readonly family?: TypographyState["family"];
+  readonly opacity?: number;
+  readonly baseline?: "super" | "sub";
+}
+
+/** A link inside styled text: where it goes and how it looks while the
+ *  pointer is over it. Ranges refer to it by index. */
+export interface TextLinkState {
+  readonly href: string;
+  readonly hover?: TextRangeFormat;
+}
+
+/** One range of styled text. `start`/`end` are UTF-16 offsets into
+ *  `StyledTextState.text`. An icon range covers exactly one U+FFFC and draws
+ *  the named pixel icon in its place, sized to the text. */
+export interface TextRangeState {
+  readonly start: number;
+  readonly end: number;
+  readonly format: TextRangeFormat;
+  readonly link?: number;
+  readonly icon?: string;
+}
+
+/** A widget's text as plain text plus sorted, non-overlapping styled
+ *  ranges. Text outside every range is drawn in the widget's own style. */
+export interface StyledTextState {
+  readonly text: string;
+  readonly ranges: readonly TextRangeState[];
+  readonly links: readonly TextLinkState[];
+}
+
 export interface ContentState {
   /** Renderer-owned frame configuration for a semantic application window. */
   readonly windowFrame?: WindowFrameOptions;
@@ -1187,6 +1249,9 @@ export interface ContentState {
   /** Renderer-owned body surface configuration. */
   readonly surface?: SurfaceState;
   readonly text?: string;
+  /** Styled ranges over `text` (runs, inline icons, links). Absent for
+   *  plain text, which every renderer draws exactly as before. */
+  readonly styledText?: StyledTextState;
   /** Leading title text, kept separate from semantic suffix children. */
   readonly windowTitleLabel?: string;
   /** Marks a document-title pill whose double-click is reserved for rename. */

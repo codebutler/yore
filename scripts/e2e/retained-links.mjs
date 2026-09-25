@@ -19,7 +19,7 @@ try {
   });
   await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
   await page.evaluate(async () => {
-    await (await import("/js/app-registry.ts")).openApp("glyphs");
+    await (await import("/sdk/system/apps.ts")).openApp("glyphs");
   });
   const glyphs = page.locator('.yore-window[app="glyphs"]');
   await glyphs.waitFor({ state: "visible", timeout: 30_000 });

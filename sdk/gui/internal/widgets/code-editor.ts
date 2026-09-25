@@ -1,0 +1,486 @@
+// Retained source-code editor capability. CodeMirror and its native lifetime
+// are renderer-private; this widget retains only document-shaped state.
+
+import type {
+  CodeEditorAction,
+  CodeEditorCollaborationId,
+  CodeEditorCompletionScope,
+  CodeEditorDataTip,
+  CodeEditorDiagnostic,
+  CodeEditorFoldRange,
+  CodeEditorHighlight,
+  CodeEditorHistory,
+  CodeEditorInlayHint,
+  CodeEditorSemanticToken,
+  CodeEditorHover,
+  CodeEditorLanguage,
+  CodeEditorResult,
+  CodeEditorBounds,
+  CodeEditorSelection,
+  CodeEditorSelectionRange,
+  CodeEditorSignatureHelp,
+  CodeEditorState,
+  CodeEditorTextEdit,
+} from "../../../platform/renderer/types.ts";
+import { applyCodeEditorEdits } from "../../../platform/renderer/code-editor-contract.ts";
+import { Widget } from "./widget.ts";
+
+export class CodeEditor extends Widget {
+  #state: CodeEditorState = {
+    document: "",
+    language: null,
+    readOnly: false,
+    lineNumbers: false,
+    wrap: false,
+    completions: null,
+    diagnostics: [],
+    separators: [],
+    breakpoints: null,
+    executionLine: null,
+    dataTips: false,
+    dataTip: null,
+    foldRanges: null,
+    signatureHelp: null,
+    highlights: [],
+    semanticTokens: [],
+    inlayHints: [],
+    codeActions: null,
+    commandLine: false,
+    placeholder: null,
+    collaboration: null,
+  };
+
+  constructor() {
+    super("code-editor");
+    this.content({ codeEditor: this.#state });
+    this.layout({ minWidth: { unit: "px", value: 0 }, minHeight: { unit: "px", value: 0 } });
+    // Tab is editing input here, not focus traversal: it indents, Shift+Tab
+    // dedents, and it accepts an open completion. Shared focus policy stands
+    // down while this widget holds focus; Escape-then-Tab is the escape route.
+    this.tabKey("input");
+    // A Tab stop in its own right: its focusable content element is private
+    // to the renderer, which forwards traversal focus there.
+    this.focusStop();
+    this.onCodeEditorChangeEvent((event) => {
+      this.#state = { ...this.#state, document: event.document };
+    });
+    // The renderer already moved its marks; keep the retained copy in step so
+    // the next state push does not move them back.
+    this.onCodeEditorBreakpointsMovedEvent((event) => {
+      this.#state = { ...this.#state, breakpoints: event.lines };
+    });
+  }
+
+  #setState(changes: Partial<CodeEditorState>): this {
+    this.#state = { ...this.#state, ...changes };
+    return this.content({ codeEditor: this.#state });
+  }
+
+  #result(action: CodeEditorAction): CodeEditorResult {
+    const response = this.invokeRendererResult({ type: "code-editor", id: this.id, action });
+    if (response.type !== "code-editor") throw new Error("renderer returned no code-editor result");
+    return response.result;
+  }
+
+  #write(action: CodeEditorAction): this {
+    if (this.lifecycle !== "mounted") return this;
+    const response = this.invokeRenderer({ type: "code-editor", id: this.id, action });
+    if (response.type !== "none")
+      throw new Error("renderer returned a value for a code-editor write");
+    return this;
+  }
+
+  doc(document: string): this {
+    return this.#setState({ document });
+  }
+
+  language(language: CodeEditorLanguage): this {
+    return this.#setState({ language });
+  }
+
+  readOnly(readOnly: boolean): this {
+    return this.#setState({ readOnly });
+  }
+
+  lineNumbers(lineNumbers = true): this {
+    return this.#setState({ lineNumbers });
+  }
+
+  /** Soft-wrap long lines at the editor's width. Off by default: long lines
+   *  scroll horizontally, as in any code editor. Opt in for prose (Text's
+   *  Word Wrap). (`wrap()` is Widget's flex-wrap; this is the text's.) */
+  /** A command line (a REPL prompt): Enter reports `onSubmit` (Shift+Enter
+   *  breaks the line), and Up on the first line or Down on the last reports
+   *  `onHistoryStep`. An open completion list keeps those keys. */
+  commandLine(on = true): this {
+    return this.#setState({ commandLine: on });
+  }
+
+  /** Text shown while the document is empty; null for none. */
+  placeholder(text: string | null): this {
+    return this.#setState({ placeholder: text });
+  }
+
+  lineWrap(on = true): this {
+    return this.#setState({ wrap: on });
+  }
+
+  /** The completion vocabulary: bare words complete from `symbols`, and
+   *  `<Name>.` completes from that symbol's `members`. Data, not a callback —
+   *  no app parsing runs inside the renderer. `null` turns completion off. */
+  completions(completions: CodeEditorCompletionScope | null): this {
+    return this.#setState({ completions });
+  }
+
+  /** Gutter marks + squiggles, each message shown on hover. `line` is
+   *  1-based; `col`/`endCol` narrow the squiggle to a span of the line. The
+   *  renderer clamps to the live document, so a stale marker from an earlier
+   *  run cannot point past the end. An empty list clears every mark and
+   *  hides the lint gutter. */
+  diagnostics(diagnostics: readonly CodeEditorDiagnostic[]): this {
+    return this.#setState({ diagnostics });
+  }
+
+  /** Thin rules above these 1-based lines — a code editor's procedure
+   *  separators. Data only: the app decides where procedures begin. */
+  separators(lines: readonly number[]): this {
+    return this.#setState({ separators: lines });
+  }
+
+  /** Show the breakpoint gutter with a mark on each 1-based line, or remove
+   *  the gutter with `null`. A click in the gutter reports
+   *  `onToggleBreakpoint`, and the app decides. Marks follow the text as it
+   *  is edited (a line inserted above moves them down; deleting a marked
+   *  line drops its mark) and `onBreakpointsMoved` reports the new set. */
+  breakpoints(lines: readonly number[] | null): this {
+    return this.#setState({ breakpoints: lines });
+  }
+
+  /** Highlight the 1-based line a stopped program resumes at; `null` clears
+   *  it. The line is also scrolled into view. */
+  executionLine(line: number | null): this {
+    return this.#setState({ executionLine: line });
+  }
+
+  /** Report the expression the pointer rests on (`onHoverExpression`), so
+   *  the app can answer with `dataTip` — a debugger's data tips. */
+  dataTips(on: boolean): this {
+    return this.#setState({ dataTips: on, ...(on ? {} : { dataTip: null }) });
+  }
+
+  /** The tip for the last hover: shown under the expression while the
+   *  pointer stays on it. A tip for another place is ignored; null hides.
+   *  `detail` adds a paragraph under `text`; `link` adds a link at its foot
+   *  that reports `onDataTipLink`. */
+  dataTip(tip: CodeEditorDataTip | null): this {
+    return this.#setState({ dataTip: tip });
+  }
+
+  /** The regions a fold gutter offers to fold (1-based lines; the `from`
+   *  line stays visible), or null for no fold gutter at all. Data only: the
+   *  app decides what a region is (Wrench: its classes and members). Folds
+   *  already made follow the text; a region that no longer exists unfolds. */
+  foldRanges(ranges: readonly CodeEditorFoldRange[] | null): this {
+    return this.#setState({ foldRanges: ranges });
+  }
+
+  /** Signature help: every way to call what the caret is inside, the one
+   *  the arguments match, and the parameter being typed — drawn in a popup
+   *  over the call that, like completion's list, stays inside the editor.
+   *  Data only: the app decides when it shows (a typed `(` or `,`) and
+   *  what it says; null hides it. */
+  signatureHelp(help: CodeEditorSignatureHelp | null): this {
+    if (help === null && this.#state.signatureHelp === null) return this;
+    return this.#setState({ signatureHelp: help });
+  }
+
+  /** Mark every occurrence of the symbol under the caret (document
+   *  highlight): a declaration differently from a use. The marks follow the
+   *  text as it is edited until the next list replaces them; an empty list
+   *  (the default) draws nothing. */
+  highlights(highlights: readonly CodeEditorHighlight[]): this {
+    if (highlights.length === 0 && this.#state.highlights.length === 0) return this;
+    return this.#setState({ highlights });
+  }
+
+  /** Classify names (semantic colouring): each token draws over the syntax
+   *  colouring by what it is — a class, a field, a parameter — and how
+   *  (static, the library's, deprecated). The marks follow edits until the
+   *  next list replaces them; an empty list (the default) draws nothing. */
+  semanticTokens(tokens: readonly CodeEditorSemanticToken[]): this {
+    if (tokens.length === 0 && this.#state.semanticTokens.length === 0) return this;
+    return this.#setState({ semanticTokens: tokens });
+  }
+
+  /** Draw inlay hints — a parameter's name before an argument, a variable's
+   *  class after its name — that are never part of the text. They follow
+   *  edits until the next list replaces them; an empty list (the default)
+   *  draws nothing. */
+  inlayHints(hints: readonly CodeEditorInlayHint[]): this {
+    if (hints.length === 0 && this.#state.inlayHints.length === 0) return this;
+    return this.#setState({ inlayHints: hints });
+  }
+
+  /** Lightbulbs on these 1-based lines (code actions are offered there),
+   *  or null for no lightbulb gutter at all (the default). An empty list
+   *  keeps the gutter, so the text does not shift as lightbulbs come and
+   *  go. A click reports `onCodeActionClick`; the app decides what shows. */
+  codeActions(lines: readonly number[] | null): this {
+    const now = this.#state.codeActions;
+    if (now === lines) return this;
+    if (now && lines && now.length === lines.length && now.every((l, i) => l === lines[i]))
+      return this;
+    return this.#setState({ codeActions: lines });
+  }
+
+  /** Fold every innermost region `foldRanges` offers (one that holds no
+   *  other): members fold and the classes around them stay open, so the
+   *  text reads as its outline. */
+  foldAll(): this {
+    return this.#write({ type: "fold-all" });
+  }
+
+  /** Unfold everything. */
+  unfoldAll(): this {
+    return this.#write({ type: "unfold-all" });
+  }
+
+  /** Where the caret is drawn, in the page's client coordinates (the space a
+   *  right-click reports and a popover anchors in), or null before the
+   *  editor is laid out. An inline prompt (Rename) anchors here. */
+  caretBounds(): { left: number; top: number; right: number; bottom: number } | null {
+    if (this.lifecycle !== "mounted") return null;
+    const result = this.#result({ type: "read-caret-bounds" });
+    if (result.type !== "bounds") throw new Error("renderer returned no caret bounds");
+    return result.value;
+  }
+
+  /** The selected text when it is on one line, else the expression at the
+   *  caret ("text1.text"); "" when there is none. For a Quick Watch. */
+  expressionAtCaret(): string {
+    if (this.lifecycle !== "mounted") return "";
+    const result = this.#result({ type: "read-expression" });
+    if (result.type !== "string") throw new Error("renderer returned no expression");
+    return result.value;
+  }
+
+  collaboration(collaboration: CodeEditorCollaborationId | null): this {
+    return this.#setState({ collaboration });
+  }
+
+  getValue(): string {
+    if (this.lifecycle !== "mounted") return this.#state.document;
+    const result = this.#result({ type: "read-document" });
+    if (result.type !== "string") throw new Error("renderer returned no code-editor document");
+    this.#state = { ...this.#state, document: result.value };
+    return result.value;
+  }
+
+  setValue(document: string): this {
+    return this.#setState({ document });
+  }
+
+  getSelection(): CodeEditorSelection {
+    if (this.lifecycle !== "mounted") return { line: 1, col: 1 };
+    const result = this.#result({ type: "read-selection" });
+    if (result.type !== "selection") throw new Error("renderer returned no code-editor selection");
+    return result.value;
+  }
+
+  /** The main selection's extent, `from` before `to`; the two are equal
+   *  when nothing is selected. Format Selection and Extract Method read it. */
+  selectionRange(): CodeEditorSelectionRange {
+    if (this.lifecycle !== "mounted") return { from: { line: 1, col: 1 }, to: { line: 1, col: 1 } };
+    const result = this.#result({ type: "read-selection-range" });
+    if (result.type !== "range") throw new Error("renderer returned no selection range");
+    return result.value;
+  }
+
+  canUndo(): boolean {
+    if (this.lifecycle !== "mounted") return false;
+    const result = this.#result({ type: "can-undo" });
+    if (result.type !== "boolean") throw new Error("renderer returned no code-editor undo state");
+    return result.value;
+  }
+
+  canRedo(): boolean {
+    if (this.lifecycle !== "mounted") return false;
+    const result = this.#result({ type: "can-redo" });
+    if (result.type !== "boolean") throw new Error("renderer returned no code-editor redo state");
+    return result.value;
+  }
+
+  /** The undo history's step names — applied events oldest first, undone
+   *  events next-redo first. Changes arrive with `onChange`. */
+  history(): CodeEditorHistory {
+    if (this.lifecycle !== "mounted") return { undo: [], redo: [] };
+    const result = this.#result({ type: "read-history" });
+    if (result.type !== "history") throw new Error("renderer returned no code-editor history");
+    return result.value;
+  }
+
+  /** Replace spans of the document (1-based, end exclusive) as ONE undo
+   *  step named `label` — a rename's edits. Unlike `setValue`, the caret,
+   *  bookmarks, folds and breakpoints follow the text, and the change is
+   *  reported through `onChange` as the user's edit. */
+  applyEdits(edits: readonly CodeEditorTextEdit[], label?: string): this {
+    if (edits.length === 0) return this;
+    if (this.lifecycle !== "mounted") {
+      this.#state = { ...this.#state, document: applyCodeEditorEdits(this.#state.document, edits) };
+      return this;
+    }
+    return this.#write({ type: "apply-edits", edits, label: label ?? null });
+  }
+
+  /** Name the undo step of the next document change the program makes
+   *  (`setValue` of a restored version, say). Typing names its own steps. */
+  labelNextEdit(label: string): this {
+    return this.#write({ type: "label-next-edit", label });
+  }
+
+  undo(): this {
+    return this.#write({ type: "undo" });
+  }
+
+  redo(): this {
+    return this.#write({ type: "redo" });
+  }
+
+  /** Bookmarks — marks on lines that follow the text as it is edited
+   *  (replacing the whole document clears them). Toggle acts on the caret's
+   *  line; next/previous move the caret, wrapping around. */
+  toggleBookmark(): this {
+    return this.#write({ type: "toggle-bookmark" });
+  }
+
+  nextBookmark(): this {
+    return this.#write({ type: "next-bookmark" });
+  }
+
+  previousBookmark(): this {
+    return this.#write({ type: "previous-bookmark" });
+  }
+
+  clearBookmarks(): this {
+    return this.#write({ type: "clear-bookmarks" });
+  }
+
+  bookmarkCount(): number {
+    if (this.lifecycle !== "mounted") return 0;
+    const result = this.#result({ type: "count-bookmarks" });
+    if (result.type !== "number") throw new Error("renderer returned no bookmark count");
+    return result.value;
+  }
+
+  /** Close the completion list; true when one was open. Escape does this
+   *  inside the editor — but a dialog's Escape runs first, so an app whose
+   *  editor sits in one closes the list itself (`onCompletionChange`). */
+  closeCompletion(): boolean {
+    if (this.lifecycle !== "mounted") return false;
+    const result = this.#result({ type: "close-completion" });
+    if (result.type !== "boolean") throw new Error("renderer returned no completion state");
+    return result.value;
+  }
+
+  /** Open the in-editor find/replace panel (also bound to mod+f inside the
+   * editor). For an app's Edit ▸ Find menu item. */
+  openSearch(): this {
+    return this.#write({ type: "open-search" });
+  }
+
+  findNext(): this {
+    return this.#write({ type: "find-next" });
+  }
+
+  findPrevious(): this {
+    return this.#write({ type: "find-previous" });
+  }
+
+  override focus(): this {
+    return this.#write({ type: "focus" });
+  }
+
+  /** Move the caret to a 1-based line/column and scroll it into view. */
+  setSelection(selection: CodeEditorSelection): this {
+    return this.#write({ type: "set-selection", line: selection.line, col: selection.col });
+  }
+
+  insertAtCursor(text: string): this {
+    return this.#write({ type: "insert-at-cursor", text });
+  }
+
+  insertAtEnd(text: string, cursorOffset: number | null = null): this {
+    return this.#write({ type: "insert-at-end", text, cursorOffset });
+  }
+
+  appendLine(text: string): this {
+    return this.#write({ type: "append-line", text });
+  }
+
+  replaceAll(text: string): this {
+    return this.#write({ type: "replace-all", text });
+  }
+
+  onChange(handler: (document: string) => void): this {
+    return this.onCodeEditorChangeEvent((event) => handler(event.document));
+  }
+
+  onUserEdit(handler: () => void): this {
+    return this.onCodeEditorChangeEvent((event) => {
+      if (event.userEdit) handler();
+    });
+  }
+
+  onSelectionChange(handler: (selection: CodeEditorSelection) => void): this {
+    return this.onCodeEditorSelectionEvent((event) => handler(event.selection));
+  }
+
+  onFocus(handler: () => void): this {
+    return this.onCodeEditorFocusEvent(() => handler());
+  }
+
+  /** A click in the breakpoint gutter, with the 1-based line clicked. */
+  onToggleBreakpoint(handler: (line: number) => void): this {
+    return this.onCodeEditorBreakpointEvent((event) => handler(event.line));
+  }
+
+  /** An edit moved breakpoint marks; `lines` is the whole new set. */
+  onBreakpointsMoved(handler: (lines: readonly number[]) => void): this {
+    return this.onCodeEditorBreakpointsMovedEvent((event) => handler(event.lines));
+  }
+
+  /** With `dataTips(true)`: the pointer rests on an expression, or left it
+   *  (null). Answer with `dataTip`. */
+  onHoverExpression(handler: (hover: CodeEditorHover | null) => void): this {
+    return this.onCodeEditorHoverEvent((event) => handler(event.hover));
+  }
+
+  /** With `commandLine()`: Enter submitted this document. */
+  onSubmit(handler: (document: string) => void): this {
+    return this.onCodeEditorSubmitEvent((event) => handler(event.document));
+  }
+
+  /** With `commandLine()`: Up on the first line (previous) or Down on the
+   *  last (next) asked for a history step. */
+  onHistoryStep(handler: (direction: "previous" | "next") => void): this {
+    return this.onCodeEditorHistoryEvent((event) => handler(event.direction));
+  }
+
+  /** The completion list opened (true) or closed (false). */
+  onCompletionChange(handler: (open: boolean) => void): this {
+    return this.onCodeEditorCompletionEvent((event) => handler(event.open));
+  }
+
+  /** A lightbulb was clicked: its 1-based line and where it is drawn (a
+   *  menu of the line's code actions opens under it). */
+  onCodeActionClick(handler: (line: number, bounds: CodeEditorBounds) => void): this {
+    return this.onCodeEditorCodeActionEvent((event) => handler(event.line, event.bounds));
+  }
+
+  /** The link of the data tip shown for this place was clicked. */
+  onDataTipLink(handler: (at: CodeEditorSelection) => void): this {
+    return this.onCodeEditorDataTipLinkEvent((event) =>
+      handler({ line: event.line, col: event.col }),
+    );
+  }
+}

@@ -1,12 +1,12 @@
-import { SelectionModel } from "/sdk/gui/widgets/selection-model.ts";
-import { List } from "/sdk/gui/widgets/list.ts";
-import { Separator } from "/sdk/gui/widgets/separator.ts";
-import { Stack } from "/sdk/gui/widgets/stack.ts";
+import { SelectionModel } from "/sdk/gui/internal/widgets/selection-model.ts";
+import { List } from "/sdk/gui/internal/widgets/list.ts";
+import { Separator } from "/sdk/gui/internal/widgets/separator.ts";
+import { Stack } from "/sdk/gui/internal/widgets/stack.ts";
 import { createDomUiEnvironment } from "/sdk/platform/renderer/dom-ui-environment.ts";
 import { DomWindowFrameAttachment } from "/sdk/platform/renderer/window-frame-renderer.ts";
 import { DomWidgetRenderer } from "/sdk/platform/renderer/dom-renderer.ts";
-import { Window } from "/sdk/gui/widgets/window.ts";
-import { Input } from "/sdk/gui/widgets/input.ts";
+import { Window } from "/sdk/gui/internal/widgets/window.ts";
+import { Input } from "/sdk/gui/internal/widgets/input.ts";
 import { WidgetNode } from "/sdk/gui/widget-kernel.ts";
 
 export async function runDomWindowCommitFocusOrderContract() {

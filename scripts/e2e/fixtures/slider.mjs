@@ -1,8 +1,8 @@
-import { Slider } from "/sdk/gui/widgets/slider.ts";
-import { sliderState } from "/sdk/gui/slider-model.ts";
+import { Slider } from "/sdk/gui/internal/widgets/slider.ts";
+import { sliderState } from "/sdk/gui/internal/slider-model.ts";
 import { createDomUiEnvironment } from "/sdk/platform/renderer/dom-ui-environment.ts";
 import { DomWidgetRenderer } from "/sdk/platform/renderer/dom-renderer.ts";
-import { sliderFixture } from "/sdk/gui/fixtures/slider.ts";
+import { sliderFixture } from "/sdk/gui/internal/fixtures/slider.ts";
 
 export function mountSliderFixture() {
   const host = document.createElement("div");

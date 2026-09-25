@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
 // Generates the Wren bindings from the TypeScript source (bindings plan § 5):
 // every module whose file-level JSDoc says `@wren-service` becomes a Wren
-// module named after its path (js/wren/gen/module-path.ts), written to the
-// committed tree js/wren/generated/ (one file per Wren class), plus the
+// module named after its path (sdk/wren/gen/module-path.ts), written to the
+// committed tree sdk/wren/generated/ (one file per Wren class), plus the
 // docs/wren/SIGNATURES.md digest. See .claude/rules/wren.md § Bindings.
 //
 //   bun scripts/build-wren-bindings.mjs              regenerate
@@ -29,8 +29,8 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
-import { GenerationError, findTaggedModules, readProgram } from "../js/wren/gen/program.ts";
-import { GENERATED_DIR, emitProgram } from "../js/wren/gen/emit-ts.ts";
+import { GenerationError, findTaggedModules, readProgram } from "../sdk/wren/gen/program.ts";
+import { GENERATED_DIR, emitProgram } from "../sdk/wren/gen/emit-ts.ts";
 
 const args = process.argv.slice(2);
 const flag = (name) => args.includes(name);
@@ -150,7 +150,7 @@ if (check) {
 // SIGNATURES.md: from the (now current) generated descriptors, plus the
 // descriptor sets not generated yet (Wrench's object model, until G1).
 const { signaturesDocument } = await import(
-  pathToFileURL(join(root, "js/wren/signatures-document.ts")).href
+  pathToFileURL(join(root, "sdk", "wren", "signatures-document.ts")).href
 );
 const markdown = await signaturesDocument();
 if (check) {

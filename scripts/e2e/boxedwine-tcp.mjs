@@ -57,9 +57,9 @@ async function dismissChrome() {
 await dismissChrome();
 
 const prep = await page.evaluate(async () => {
-  const { setServingEnabled, getStatus } = await import("/js/shell-server/index.ts");
-  const vnet = await import("/js/vnet/index.ts");
-  const sockets = await import("/js/socket.ts");
+  const { setServingEnabled, getStatus } = await import("/sdk/system/shell-server.ts");
+  const vnet = await import("/sdk/system/vnet.ts");
+  const sockets = await import("/sdk/net/socket.ts");
   setServingEnabled(true);
   if (!vnet.isEnabled()) await vnet.enable({ persist: false });
   await new Promise((r) => setTimeout(r, 300));
@@ -86,7 +86,7 @@ if (!prep.isolated) {
 
 console.log("Launch BoxedWine PuTTY -telnet", HOST);
 await page.evaluate(async (host) => {
-  const vfs = await import("/js/vfs/index.ts");
+  const vfs = await import("/sdk/system/files.ts");
   for (const d of [
     "/Home/Library",
     "/Home/Library/Wine",
@@ -106,7 +106,7 @@ await page.evaluate(async (host) => {
     size: 1,
     origName: ".boxed",
   });
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   const wine = await reg.loadAppModule("wine");
   await wine.openExe("/Home/Library/Wine/Programs/putty/.boxed", {
     demoId: "putty",
@@ -128,7 +128,7 @@ for (let i = 0; i < 60; i++) {
       w: w.offsetWidth,
       h: w.offsetHeight,
     }));
-    const { getStatus } = await import("/js/shell-server/index.ts");
+    const { getStatus } = await import("/sdk/system/shell-server.ts");
     return { wins, sessions: getStatus().sessions.length };
   });
   console.log(

@@ -27,10 +27,10 @@ try {
   await page.evaluate(async () => {
     const { signal } = await import("/sdk/std/signal.ts");
     const toolkit = await import("/sdk/gui/toolkit.ts");
-    const { mountToolkitWindow } = await import("/js/gui-app.ts");
-    const { showWindowGroup } = await import("/js/window-actions.ts");
-    const { buildRoomView } = await import("/js/apps/buzz/chat-room-view.ts");
-    const { buildCompatView } = await import("/js/apps/executor/compat-view.ts");
+    const { mountToolkitWindow } = await import("/sdk/system/windows/toolkit-app.ts");
+    const { showWindowGroup } = await import("/sdk/system/windows.ts");
+    const { buildRoomView } = await import("/apps/buzz/chat-room-view.ts");
+    const { buildCompatView } = await import("/apps/executor/compat-view.ts");
 
     localStorage.removeItem("yore-splitter.buzz-room-members");
     localStorage.removeItem("yore-splitter.executor-compat");

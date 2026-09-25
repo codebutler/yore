@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
 import { recordingEnvironment } from "./test-environment.ts";
-import { Box } from "./widgets/box.ts";
-import { Surface } from "./widgets/surface.ts";
-import { Popover } from "./widgets/popover.ts";
-import { Listbox } from "./widgets/listbox.ts";
-import { Overlay } from "./widgets/overlay.ts";
+import { Box } from "./internal/widgets/box.ts";
+import { Surface } from "./internal/widgets/surface.ts";
+import { Popover } from "./internal/widgets/popover.ts";
+import { Listbox } from "./internal/widgets/listbox.ts";
+import { Overlay } from "./internal/widgets/overlay.ts";
 import { openMenu, isMenuTarget } from "./menu.ts";
 import type { KeyInput } from "../platform/keyboard.ts";
 

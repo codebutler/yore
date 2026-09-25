@@ -22,7 +22,7 @@ into pc.
 2. **TCP/IP on the existing vnet stack** — guest sockets → `vnet.hostConnect`
    (LAN + wan0), not a private Wisp client and not “offline only.”
 3. **Ship-quality audio** — not upstream’s “improved, still not perfect” web
-   path; PCM bridged onto `js/audio.ts` master gain (Executor / ScummVM /
+   path; PCM bridged onto `sdk/system/audio.ts` master gain (Executor / ScummVM /
    linux-wasm `guest-audio` patterns).
 
 **Non-goals:** full Windows/Linux VM (Machines); hosting Wine on pc’s
@@ -40,7 +40,7 @@ into pc.
 | Rootless out of the box? | **No.** Stock build = one SDL “emulated desktop.” |
 | Preferred rootless path | **`wineyore.drv`** (Wine user driver) — same *product* shape as linux-wasm’s Wayland→one-yore-window-per-toplevel. |
 | TCP out of the box (web)? | **No.** Emscripten → `ENETUNREACH`. **Required:** → `vnet.hostConnect` (linux-wasm uses virtio-net→vnet; we use host-socket seam). |
-| Audio out of the box (web)? | **Poor.** **Required:** PCM→`js/audio.ts` (mirror `js/linux/guest-audio.ts`). |
+| Audio out of the box (web)? | **Poor.** **Required:** PCM→`sdk/system/audio.ts` (mirror `sdk/lib/linux/internal/guest-audio.ts`). |
 | Should it replace wine-assembly? | **Not as default.** Dual-engine; assembly stays light MIT path. |
 | Biggest costs | `wineyore.drv` + `/dev/yorewm`; socket→vnet; audio rewrite; pinned Wine FS; GPLv2; ~35–50 MB FS. |
 
@@ -74,7 +74,7 @@ Hard product requirements to preserve for BoxedWine:
 - **Live FS** — exe-folder `C:\` + `Z:\` → `/Home`.
 - **TCP/IP on vnet** — `hostConnect` (LAN + wan0), same seam as assembly
   winsock / Executor MacTCP; not offline-only.
-- **Decent audio** — PCM onto `js/audio.ts`, not stock web SDL stutter.
+- **Decent audio** — PCM onto `sdk/system/audio.ts`, not stock web SDL stutter.
 - **Clipboard** across host apps.
 
 Portable seams: catalog UI, `pe.ts` + DOSBox handoff, SyncVfs/futex, app
@@ -154,8 +154,8 @@ the process model:
 |------|----------------------|----------------|
 | Rootless windows | `js/linux/wayland-compositor.ts` — one `yore-window` per Wayland toplevel | `wineyore.drv` + `WineRootlessHost` — one window per HWND |
 | Network | virtio-net attached to vnet bridge (`kernel-service.ts`) | Native sockets → **`vnet.hostConnect`** (same stack; host-socket seam, not a second NIC) |
-| Audio | `js/linux/guest-audio.ts` — virtio-snd PCM → `js/audio.ts` | OSS/`/dev/dsp` → PCM bridge → **same** `js/audio.ts` |
-| Host files | 9P `/mnt/yore` → `js/vfs` | Mount exe dir + `/Home` as Wine drives (SyncVfs / Strategy A); same VFS truth |
+| Audio | `sdk/lib/linux/internal/guest-audio.ts` — virtio-snd PCM → `sdk/system/audio.ts` | OSS/`/dev/dsp` → PCM bridge → **same** `sdk/system/audio.ts` |
+| Host files | 9P `/mnt/yore` → `sdk/system/files` | Mount exe dir + `/Home` as Wine drives (SyncVfs / Strategy A); same VFS truth |
 | Control plane | vsock `/Ctl` + `pcctl` | Worker protocol + watchdog (lighter; no need for full vsock) |
 
 linux-wasm remains the home for **wasm32 Linux + Wayland** apps. Machines
@@ -241,7 +241,7 @@ Implement the windowing + surface subset first (GDI apps). Defer
 | `pProcessEvents` | Pump host→guest input (translate to Wine messages) — **but see the trap below: it never runs here** |
 | `pCreateWindowSurface` + `window_surface_funcs` | Backing store; flush dirty → host canvas |
 | `pSetCursor` | Cursor id / custom bitmap → `css/cursors` map |
-| Clipboard hooks (`pUpdateClipboard` / …) | Bridge to `js/clipboard.ts` |
+| Clipboard hooks (`pUpdateClipboard` / …) | Bridge to `sdk/system/clipboard.ts` |
 | `pSysCommand` | SC_CLOSE / minimize / restore ↔ pc chrome |
 
 **Trap — `pProcessEvents` is dead code without a queue fd.** win32u calls it
@@ -304,7 +304,7 @@ across Atomics waits). Upgrade to shared mapping later if profiling demands it
 (Executor shares wasm memory; BoxedWine soft-MMU makes that sharper).
 
 Pin the ABI in `docs/` + a bun-tested codec module (same discipline as
-`js/apps/wine/worker/protocol.ts`).
+`apps/wine/worker/protocol.ts`).
 
 ### 4.6 pc compositor
 
@@ -342,7 +342,7 @@ i386 VM). Our pipeline:
 2. Install driver into the zip; set registry so Wine loads `pc` instead of `x11`.
 3. Publish as pc disc/files package (`ensurePackage`), not as a git blob if
    multi-version; keep build scripts + driver source in-repo
-   (`vendor/boxedwine/wineyore/` or `js/apps/wine/wineyore-drv/`).
+   (`vendor/boxedwine/wineyore/` or `apps/wine/wineyore-drv/`).
 4. `fetch.sh` rebuilds emulator wasm; separate job rebuilds Wine FS when the
    driver or Wine pin moves.
 
@@ -363,7 +363,7 @@ A hack that intercepts winex11’s X calls still leaves X semantics in the middl
 ### 5.1 Layout
 
 ```
-js/apps/wine/
+apps/wine/
   engines/assembly/          # today’s stack (moved)
   engines/boxed/             # BoxedWine worker + /dev/yorewm servicer
   rootless-host.ts           # shared compositor
@@ -426,8 +426,8 @@ Two pc net models — pick host-socket for BoxedWine:
 Rules:
 
 - **Do not** open a private Wisp client from the Wine engine.
-- Reuse **NetBackend / HostSocket** from `js/vnet/host-socket.ts` + patterns in
-  `js/apps/wine/worker/winsock.ts` and `js/apps/executor/mactcp-servicer.ts`.
+- Reuse **NetBackend / HostSocket** from `sdk/system/vnet/internal/host-socket.ts` + patterns in
+  `apps/wine/worker/winsock.ts` and `apps/executor/mactcp-servicer.ts`.
 - Patch lives in `vendor/boxedwine/patches/` (GPL). Guest Wine stays stock.
 - Gate on the same Internet uplink / WAN prefs as today’s Wine.
 - Blocking `recv` must heartbeat the watchdog (assembly already does this).
@@ -447,12 +447,12 @@ Guest waveOut / DirectSound / MIDI
   → Wine → OSS /dev/dsp (or BoxedWine’s mixer)
   → pc patch: PCM into SAB ring or transferable buffers
   → Worker posts planar PCM on buffer cadence
-  → main: js/audio.ts ensureAudio / master gain
+  → main: sdk/system/audio.ts ensureAudio / master gain
 ```
 
 Prior art to copy (in order of closeness):
 
-1. **`js/linux/guest-audio.ts`** — virtio-snd PCM sink → shared audio graph
+1. **`sdk/lib/linux/internal/guest-audio.ts`** — virtio-snd PCM sink → shared audio graph
    (closest “guest device → pc speaker” shape; our device is OSS/`/dev/dsp`).
 2. **Executor / ScummVM workers** — buffer-cadence PCM transfer from a classic
    Worker when SDL’s in-Module WebAudio is the wrong place to run.
@@ -501,7 +501,7 @@ Ship blockers in one milestone (can sequence internally, but none are
    `NetBackend.udpConnect` + `yore-net.js` SOCK_DGRAM. Select ≈ per-fd
    `bw_vnet_poll` (guest).
 3. **PCM audio bridge** — **done (host + emulator):** `BOXEDWINE_YORE_AUDIO` +
-   `yore-audio.js` + `audio-servicer.ts` → `guest-audio` / `js/audio.ts`.
+   `yore-audio.js` + `audio-servicer.ts` → `guest-audio` / `sdk/system/audio.ts`.
    Acceptance demos still need a sounding title under the new path.
 
 **Exit (partial):** TCP + UDP host + PCM + rootless host + wineyore **in the
@@ -621,11 +621,11 @@ default FS zip** (X11 bridge gone).
 
 **pc — seams to reuse**
 
-- `js/apps/wine/wine-worker-shell.ts` — current Wine rootless host
-- `js/apps/executor/rootless-window.ts` — seqlock compositor precedent
-- `js/vnet/host-socket.ts` / `hostConnect` — shared app-runtime TCP
+- `apps/wine/wine-worker-shell.ts` — current Wine rootless host
+- `apps/executor/rootless-window.ts` — seqlock compositor precedent
+- `sdk/system/vnet/internal/host-socket.ts` / `hostConnect` — shared app-runtime TCP
 - `js/linux/wayland-compositor.ts` — rootless toplevel→window (study)
-- `js/linux/guest-audio.ts` — guest PCM → `js/audio.ts` (copy sink pattern)
-- `js/linux/kernel-service.ts` — virtio-net→vnet attach (contrast w/ hostConnect)
+- `sdk/lib/linux/internal/guest-audio.ts` — guest PCM → `sdk/system/audio.ts` (copy sink pattern)
+- `sdk/lib/linux.ts` — virtio-net→vnet attach (contrast w/ hostConnect)
 - `docs/linux.md` — linux-wasm as-built (why Wine doesn’t run there)
 - `docs/vfs-sync-api-plan.md`, `.claude/rules/{workers,vendoring,sdl-emscripten,disc-packages,linux}.md`

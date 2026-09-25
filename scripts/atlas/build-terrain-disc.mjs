@@ -32,8 +32,8 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { buildIso } from "../../js/vfs/iso-builder.ts";
-import { sha256Hex } from "../../js/packages/verify.ts";
+import { buildIso } from "../../sdk/system/files/internal/iso-builder.ts";
+import { sha256Hex } from "../../sdk/system/packages/internal/verify.ts";
 
 const execFileP = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));

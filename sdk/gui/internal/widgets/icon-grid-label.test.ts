@@ -1,0 +1,39 @@
+import { expect, test } from "bun:test";
+import { IconGridLabel } from "./icon-grid-label.ts";
+import { Box } from "./box.ts";
+import { Input } from "./input.ts";
+import { RecordingRenderer } from "../../widget-kernel.ts";
+
+test("IconGridLabel carries the editable-name semantic kind", () => {
+  expect(new IconGridLabel("Home").snapshot()).toMatchObject({
+    kind: "icon-grid-label",
+    state: { content: { text: "Home" } },
+  });
+});
+
+test("IconGridLabel swaps in a toolkit input and commits on Enter", () => {
+  const renderer = new RecordingRenderer();
+  const label = new IconGridLabel("Home");
+  const root = new Box().child(label);
+  root.mount(renderer, "root");
+  const commits: string[] = [];
+
+  label.beginRename({ onCommit: (name) => commits.push(name) });
+  const input = root.childNodes[0];
+  expect(input).toBeInstanceOf(Input);
+  (input as Input).editValue("Work", 4, 4);
+  renderer.emit({
+    type: "key",
+    id: input.id,
+    kind: "down",
+    key: "Enter",
+    code: "Enter",
+    repeat: false,
+    composing: false,
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+
+  expect(root.childNodes).toEqual([label]);
+  expect(label.state.content.text).toBe("Work");
+  expect(commits).toEqual(["Work"]);
+});

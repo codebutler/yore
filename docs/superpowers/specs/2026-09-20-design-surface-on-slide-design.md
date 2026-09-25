@@ -20,11 +20,11 @@ an exit criterion in § 5 rather than asserted.
 
 Three files carry Slide's card editor: the contract
 `sdk/platform/renderer/slide-contract.ts` (158 lines), the widget
-`sdk/gui/widgets/slide.ts` (247), and the implementation
+`sdk/gui/internal/widgets/slide.ts` (247), and the implementation
 `sdk/platform/slide-surface.ts` (1245, one class `DomSlideSurface`). The
 renderer mounts it for widget kind `"slide"`
 (`sdk/platform/renderer/dom-renderer.ts:3110–3150`) and turns each callback
-into a typed event. The app driver is `js/apps/slide/slide-window.ts`
+into a typed event. The app driver is `apps/slide/slide-window.ts`
 (`createSlideDriver`, line 171), which pushes the whole state down on every
 change (`sync()`, 198–218) and commits edits to its model
 (`applyObjectChange`, 269–293).
@@ -100,7 +100,7 @@ change (`sync()`, 198–218) and commits edits to its model
 children are two new **capability widgets**, each a thin kind over code that
 already exists:
 
-- **`SlideObjectView`** (`sdk/gui/widgets/slide-object-view.ts`, kind
+- **`SlideObjectView`** (`sdk/gui/internal/widgets/slide-object-view.ts`, kind
   `"slide-object"`) — renders one `SlideObject` filling its box. Realized by
   the *extracted* `#objectElement` / `#shapeSvg` / `#renderRich` /
   `#serializeRich` and the text-editing block, moved verbatim into
@@ -109,7 +109,7 @@ already exists:
   value (minus `layer`, which the app already knows). Text runs and in-place
   editing therefore "stay where they are": same code, same contenteditable,
   same `execCommand`, still below the renderer boundary.
-- **`SlidePaintLayer`** (`sdk/gui/widgets/slide-paint-layer.ts`, kind
+- **`SlidePaintLayer`** (`sdk/gui/internal/widgets/slide-paint-layer.ts`, kind
   `"slide-paint-layer"`) — one paint canvas. Realized by the extracted paint
   block (`sdk/platform/slide-paint.ts`). State: `{ paint, width, height,
   active, tool, color, size }`. Event: `SlidePaintChange` (minus `layer`).
@@ -120,7 +120,7 @@ Present, and PDF keep using `#renderPresentationCard`, which calls the *same*
 and present cannot drift in structure. (The CSS duplication in § 1.2 (5)
 collapses into one exported string as part of the extraction.)
 
-Slide's author view (`js/apps/slide/view.ts:168`, today `new Slide()`) becomes
+Slide's author view (`apps/slide/view.ts:168`, today `new Slide()`) becomes
 a composition the app owns, exactly the shape Wrench will write:
 
 ```ts
@@ -372,10 +372,10 @@ Present, PDF page raster. *Deletes:* the duplicated present CSS.
 consumer.
 
 **S3 — Convert Slide, prove it, delete the old author path.** One PR:
-`sdk/gui/widgets/design-surface.ts`; `Widget.inert` + `SemanticsState.inert`
+`sdk/gui/internal/widgets/design-surface.ts`; `Widget.inert` + `SemanticsState.inert`
 (the guarded `applySemantics` write in § 3); kinds `slide-object` and
 `slide-paint-layer` (contract types, renderer mount, recording-renderer
-tests); `js/apps/slide/view.ts` + `slide-window.ts` compose the author stack
+tests); `apps/slide/view.ts` + `slide-window.ts` compose the author stack
 (two-widget stage, stage chrome as Box styling — § 2.1) and translate
 `DesignChange`; `slide-adapter.ts` gains an identity-preserving
 `itemsOf(stack, layer)` with a bun test that unchanged objects keep their

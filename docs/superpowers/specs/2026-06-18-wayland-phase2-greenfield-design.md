@@ -70,6 +70,6 @@ so a guest Wayland client (wl-eyes) renders as **pixels in a pc yore-window**. F
 
 ## Where the work lands
 - pc worktree `wayland-phase2`: `vendor/greenfield/` (new), `js/linux/wayland-compositor.js` (new),
-  `js/apps/linux/` wiring, `index.html` (UMD libs), re-vendored `vendor/linux-wasm/`.
+  `apps/linux/` wiring, `index.html` (UMD libs), re-vendored `vendor/linux-wasm/`.
 - nix-wasm@wayland-phase1: port `wl-eyes.nix` + bake (for 2c).
 - Browser testing via Playwright (Greenfield is browser TS — Node can't show pixels).

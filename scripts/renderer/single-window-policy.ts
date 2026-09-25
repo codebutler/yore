@@ -1,4 +1,4 @@
-import type { Window } from "../../sdk/gui/widgets/window.ts";
+import type { Window } from "../../sdk/gui/internal/widgets/window.ts";
 import type { WindowFrameIntent } from "../../sdk/platform/renderer/window-frame-contract.ts";
 
 /** Isolated host policy. Closing hides the retained application; disposal is explicit. */

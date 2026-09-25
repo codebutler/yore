@@ -21,7 +21,7 @@ try {
 
   // Seed one complete and one partial image through the real VFS-backed store layout.
   await page.evaluate(async () => {
-    const vfs = await import("/js/vfs/index.ts");
+    const vfs = await import("/sdk/system/files.ts");
     const mkdirp = async (path) => {
       let current = "";
       for (const part of path.split("/").filter(Boolean)) {
@@ -72,7 +72,7 @@ try {
       },
       mb,
     );
-    const registry = await import("/js/app-registry.ts");
+    const registry = await import("/sdk/system/apps.ts");
     await registry.openApp("machines");
   });
 

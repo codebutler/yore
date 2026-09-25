@@ -1,7 +1,7 @@
 // CardTable — the toolkit widget for card games (#627 Phase 4, issue #864).
 // One widget owns the whole retained card scene: pile containers, card faces,
 // the pointer-capture drag between piles, and the FLIP/deal/flip/waterfall
-// animations — everything js/card-engine's DOM half (card-el/pile/dnd/anim)
+// animations — everything sdk/lib/cards's DOM half (card-el/pile/dnd/anim)
 // used to do, absorbed here so the card apps (solitaire's four variants,
 // hearts) are DOM-free rule modules over typed value events.
 //
@@ -36,7 +36,7 @@
 // prefers-reduced-motion through the toolkit's central gate.
 
 import { Box, Icon, accentColor, foregroundColor, rgbColor, transparentColor } from "./toolkit.ts";
-import type { PointerSample } from "./widgets/widget.ts";
+import type { PointerSample } from "./internal/widgets/widget.ts";
 import {
   CARD_H,
   CARD_W,
@@ -53,7 +53,7 @@ import {
   type PileSpec,
   type PileType,
   type Suit,
-} from "./card-table-geom.ts";
+} from "./internal/card-table-geom.ts";
 
 export type {
   CardId,
@@ -64,9 +64,9 @@ export type {
   PileSpec,
   PileType,
   Suit,
-} from "./card-table-geom.ts";
-export { BOARD_PAD, CARD_H, CARD_W, pyramidSlotPos, SUITS } from "./card-table-geom.ts";
-export type { PyramidLayout } from "./card-table-geom.ts";
+} from "./internal/card-table-geom.ts";
+export { BOARD_PAD, CARD_H, CARD_W, pyramidSlotPos, SUITS } from "./internal/card-table-geom.ts";
+export type { PyramidLayout } from "./internal/card-table-geom.ts";
 
 // ── timing (the old anim.ts constants, verbatim) ────────────────────────
 export const DEAL_STAGGER_MS = 35;

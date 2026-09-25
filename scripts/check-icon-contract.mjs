@@ -9,9 +9,13 @@ import { ICON_ASSETS } from "../sdk/platform/renderer/icon-assets.ts";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import ts from "typescript-api";
+import { PROGRAM_ROOTS } from "./program-roots.mjs";
 
 const ROOT = new URL("..", import.meta.url).pathname;
-const SOURCE_ROOTS = [join(ROOT, "js"), join(ROOT, "sdk", "gui")];
+// Program code (scripts/program-roots.mjs) and the toolkit.
+const SOURCE_ROOTS = [...PROGRAM_ROOTS.map((r) => join(ROOT, r)), join(ROOT, "sdk", "gui")].filter(
+  (d) => existsSync(d),
+);
 const ICON_PROPERTY_NAMES = new Set([
   "glyph",
   "icon",

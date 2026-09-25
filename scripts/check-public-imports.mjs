@@ -26,7 +26,7 @@ import { collectEdges, runLedgerGate } from "./tree-imports.mjs";
 const PUBLIC_AREA = /^sdk\/(std|gui|system|net|lib)\//;
 /** The Wren tooling a program may use: the VM, its language service, the
  *  outline and the diagnostics (plan § 4.4), and the app-facing modules of
- *  Wrench's run-time host (sdk/wren/runtime/, was js/wrench-runtime/). The
+ *  Wrench's run-time host (sdk/wren/runtime/). The
  *  rest of sdk/wren is private; add a module here only when it is a real
  *  program-facing API, never to silence the gate. */
 const PUBLIC_WREN = new Set(

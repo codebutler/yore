@@ -1,0 +1,123 @@
+// The Wren desktop library a VM gets with `createVM({ stdlib: true })`.
+//
+// Two parts:
+//   - the BOOTSTRAP, compiled into every such VM's "main" module before the
+//     caller's source: the host plumbing (Host, Refs_, Callbacks_) and the
+//     pure-Wren helpers (JSON, Ensure, Error, ArgumentError, Runtime);
+//   - the MODULES a program imports by name. Every class generated from the
+//     TypeScript source (sdk/wren/generated/, scripts/build-wren-bindings.mjs)
+//     lives in the Wren module that mirrors its TypeScript module's path —
+//     `import "system/files" for Files`, `import "system/dialog" for Dialog` — and compiles the
+//     first time a program imports it. Nothing generated is in scope without
+//     an import. Two modules have no TypeScript module to mirror:
+//     "wren/stdlib/folder-action" (hand Wren over the script bus, named by
+//     its file's path) and "apps" (one class per app that declares verbs,
+//     synthesized from the registry at boot).
+//
+// The host side of every generated class is its generated adapter
+// (generated/host.ts), bound once per VM; an embedder passes `hosts` to add
+// its own classes or answer a descriptor itself (stdlibBindings).
+
+import { hostSource } from "./host-source.ts";
+import * as registry from "../system/apps.ts";
+import { synthesizeAppClasses } from "../system/scripting/dictionary.ts";
+import { STDLIB_FILES, STDLIB_MODULE_FILES } from "./stdlib-files.ts";
+import { readLocalStorage } from "../platform/storage.ts";
+import { bindHost, type HostBindings } from "./bindings/dispatch.ts";
+import type { ServiceBinding } from "./bindings/define.ts";
+import type { VMHosts } from "./types.ts";
+import { bindingRuntimeSource, debugDump, emitWrenModule, PLUMBING } from "./bindings/emit-wren.ts";
+import { GENERATED_MODULES } from "./generated/index.ts";
+
+/** `localStorage["yore.wren.bindingsDebug"]="1"` dumps the bootstrap and
+ *  every module's source, numbered, when the stdlib is first assembled. */
+const bindingsDebug = () => readLocalStorage("yore.wren.bindingsDebug") === "1";
+
+/** The module of the per-app verb classes (`import "apps" for Calc`). */
+export const APPS_MODULE = "apps";
+/** FolderAction's module: its file's path, like a generated module's. */
+export const FOLDER_ACTION_MODULE = "wren/stdlib/folder-action";
+/** JSON's module (sdk/std/json.wren). */
+export const JSON_MODULE = "std/json";
+
+/** The site root: stdlib-files.ts names repo-relative paths. */
+const SITE = new URL("../../", import.meta.url);
+const fetchText = (path: string) =>
+  fetch(new URL(path, SITE)).then((r) => {
+    if (!r.ok) throw new Error(`wren stdlib: ${path} ${r.status}`);
+    return r.text();
+  });
+
+let cachedSource: string | null = null;
+let cachedModules: Record<string, string> | null = null;
+
+/** Every importable module a stdlib program may name (Runtime.modules). */
+export function stdlibModuleNames(): string[] {
+  return [
+    ...GENERATED_MODULES.map((m) => m.path),
+    ...Object.keys(STDLIB_MODULE_FILES),
+    APPS_MODULE,
+  ].sort();
+}
+
+export async function loadStdlibSource(): Promise<string> {
+  if (cachedSource) return cachedSource;
+  const parts = await Promise.all(STDLIB_FILES.map(fetchText));
+  const modules = `class RuntimeModules_ {\n  static list { ${JSON.stringify(stdlibModuleNames())} }\n}\n`;
+  cachedSource = [hostSource(true), ...parts, bindingRuntimeSource(), modules].join("\n");
+  if (bindingsDebug()) console.debug(`[wren-bindings] bootstrap\n${debugDump(cachedSource)}`);
+  return cachedSource;
+}
+
+/** The modules a stdlib VM may import, by name. */
+export async function loadStdlibModules(): Promise<Record<string, string>> {
+  if (cachedModules) return cachedModules;
+  const out: Record<string, string> = {};
+  for (const m of GENERATED_MODULES) out[m.path] = emitWrenModule(m.descriptors, m.path);
+  out[FOLDER_ACTION_MODULE] =
+    `import "main" for ${PLUMBING.join(", ")}\nimport "system/scripting/bus" for Bus\n\n` +
+    (await fetchText(STDLIB_MODULE_FILES[FOLDER_ACTION_MODULE]!));
+  out[JSON_MODULE] = await fetchText(STDLIB_MODULE_FILES[JSON_MODULE]!);
+  out[APPS_MODULE] =
+    `import "system/scripting/apps" for Apps\n\n` + synthesizeAppClasses(registry.APPS);
+  if (bindingsDebug())
+    for (const [name, source] of Object.entries(out))
+      console.debug(`[wren-bindings] module "${name}"\n${debugDump(source)}`);
+  cachedModules = out;
+  return out;
+}
+
+// The per-VM handle createVM threads through (vm is filled in after the
+// VM's closures exist — see sdk/wren/index.ts).
+type VmRefLike = {
+  /** Interpret stdlib glue as library code (no user-line offset). */
+  interpretLibrary: ((src: string) => Promise<number>) | null;
+  disposers: Array<() => void>;
+};
+
+/** The generated classes' host methods for one VM (JSON and binary): every
+ *  generated module's adapter, plus the embedder's `hosts`. A host binding
+ *  for the same descriptor as a generated one replaces it (a test's stub).
+ *  Disposed with the VM, which ends everything its calls started (timers,
+ *  subscriptions: the caller's signal aborts). */
+export async function stdlibBindings(
+  opts: { vmRef?: VmRefLike; hosts?: VMHosts } = {},
+): Promise<HostBindings> {
+  const vmRef = opts.vmRef;
+  const own = opts.hosts?.bindings ?? [];
+  const replaced = new Set(own.map((b) => b.desc));
+  const { GENERATED_BINDINGS } = await import("./generated/host.ts");
+  const defaults: readonly ServiceBinding[] = GENERATED_BINDINGS.filter(
+    (b) => !replaced.has(b.desc),
+  );
+  const bindings = bindHost([...defaults, ...own], {
+    ...(vmRef ? { interpretLibrary: (src: string) => vmRef.interpretLibrary!(src) } : {}),
+    ...(opts.hosts?.callbacks ? { callbacks: opts.hosts.callbacks } : {}),
+    ...(opts.hosts?.classes ? { classes: opts.hosts.classes } : {}),
+    ...(opts.hosts?.instances ? { instances: opts.hosts.instances } : {}),
+    ...(opts.hosts?.caller ? { caller: opts.hosts.caller } : {}),
+    onWarn: (e) => console.warn("[wren-bindings] callback failed:", e),
+  });
+  vmRef?.disposers.push(() => bindings.dispose());
+  return bindings;
+}

@@ -4,7 +4,12 @@ import type { UiEnvironmentServices } from "../ui-environment.ts";
 import { cssCursor } from "./css-cursor.ts";
 import { WINDOW_BODY_LAYOUT } from "./frame-defaults.ts";
 import { domFontFamily } from "./dom-fonts.ts";
+import { renderStyledText, STYLED_TEXT_CSS } from "./dom-styled-text.ts";
 import { MONO_FONT_STACK } from "../font-assets.ts";
+import { themeChannelVar } from "./theme-channel.ts";
+import { cssColor as color } from "./css-color.ts";
+import { schemeAt } from "./computed-color.ts";
+import { applyColorScheme } from "./color-scheme-preview.ts";
 import { supportsTextSelection } from "../text-selection.ts";
 // Private DOM realization for the retained UI protocol (#950).
 //
@@ -454,7 +459,9 @@ function statusHeaderRecipeCss(): string {
 `;
 }
 
-const RETAINED_CSS = `
+const RETAINED_CSS =
+  STYLED_TEXT_CSS +
+  `
 [hidden] { display:none !important; }
 [data-yore-file-drop-active] { outline:1px solid rgb(var(--c-accent) / .85); outline-offset:-1px; }
 [data-yore-animation="marquee"] { will-change:transform; }
@@ -1325,23 +1332,6 @@ function insets(value: Insets): string {
   return `${value.top}px ${value.right}px ${value.bottom}px ${value.left}px`;
 }
 
-function color(value: ThemeColor): string {
-  if ("mix" in value) {
-    return `color-mix(in srgb, ${color(value.mix[0])} ${value.ratio * 100}%, ${color(value.mix[1])})`;
-  }
-  if ("token" in value && value.token === "inherit") return "inherit";
-  if ("rgb" in value) {
-    const [red, green, blue] = value.rgb;
-    return `rgb(${red} ${green} ${blue} / ${value.opacity})`;
-  }
-  if ("opacity" in value) {
-    const name =
-      value.token === "foreground" ? "fg" : value.token === "background" ? "bg" : value.token;
-    return `rgb(var(--c-${name}) / ${value.opacity})`;
-  }
-  return `var(--bg-${value.token})`;
-}
-
 function rgbColor(value: RgbColor): string {
   const [red, green, blue] = value.rgb;
   return `rgb(${red} ${green} ${blue} / ${value.opacity})`;
@@ -1360,14 +1350,14 @@ function rgbColor(value: RgbColor): string {
  * canvas cannot parse. */
 function resolvedCanvasColor(element: HTMLCanvasElement, value: ThemeColor): string {
   if ("rgb" in value) return rgbColor(value);
+  if ("light" in value)
+    return resolvedCanvasColor(element, schemeAt(element) === "dark" ? value.dark : value.light);
   const styles = getComputedStyle(element);
   const token = (name: string): string =>
     styles.getPropertyValue(name).trim() ||
     getComputedStyle(element.ownerDocument.documentElement).getPropertyValue(name).trim();
   if ("opacity" in value) {
-    const name =
-      value.token === "foreground" ? "fg" : value.token === "background" ? "bg" : value.token;
-    const channels = token(`--c-${name}`);
+    const channels = token(themeChannelVar(value.token));
     return channels ? `rgb(${channels} / ${value.opacity})` : "transparent";
   }
   if ("token" in value) {
@@ -2363,6 +2353,7 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
   }
   if ("radius" in changes) setStyle(style, "border-radius", borderRadius(changes.radius));
   if ("opacity" in changes) setStyle(style, "opacity", changes.opacity?.toString());
+  if ("colorScheme" in changes) applyColorScheme(element, changes.colorScheme);
   if ("visibility" in changes) setStyle(style, "visibility", changes.visibility);
   if ("brightness" in changes)
     setStyle(
@@ -2673,13 +2664,24 @@ function applyContent(attachment: Attachment, changes: Partial<ContentState>): v
   }
   if ("text" in changes && kind === "option-group" && element instanceof HTMLOptGroupElement) {
     element.label = changes.text ?? "";
+  } else if (
+    changes.styledText &&
+    (attachment.contentElement || attachment.children.length === 0)
+  ) {
+    renderStyledText(attachment.contentElement ?? element, changes.styledText);
   } else if ("text" in changes && attachment.contentElement) {
     const value = changes.text ?? "";
-    if (attachment.contentElement.textContent !== value)
+    if (
+      attachment.contentElement.textContent !== value ||
+      attachment.contentElement.querySelector("[data-yore-run]")
+    )
       attachment.contentElement.textContent = value;
-  } else if ("text" in changes && attachment.children.length === 0) {
-    const value = changes.text ?? "";
-    if (element.textContent !== value) element.textContent = value;
+  } else if (("text" in changes || "styledText" in changes) && attachment.children.length === 0) {
+    // A styledText-only patch (styled → plain with unchanged text) keeps the
+    // element's text; an explicit text patch replaces it.
+    const value = "text" in changes ? (changes.text ?? "") : (element.textContent ?? "");
+    if (element.textContent !== value || element.querySelector("[data-yore-run]"))
+      element.textContent = value;
   }
   if ("icon" in changes && kind === "icon") {
     if (attachment.iconClass) element.classList.remove(attachment.iconClass);
@@ -4085,6 +4087,14 @@ function richTextCommand(
         type: "rich-text",
         result: { type: "string", value: surface.getHtml() },
       };
+    case "read-standalone-html":
+      return {
+        type: "rich-text",
+        result: { type: "string", value: surface.getStandaloneHtml() },
+      };
+    case "text-color":
+      surface.textColor(action.color);
+      return { type: "none" };
     case "set-html":
       surface.setHtml(action.html);
       return { type: "none" };
@@ -4296,6 +4306,18 @@ function clickAttachment(tree: DomTree, event: Event): Attachment | null {
   return index >= 0 ? (nodes[index] ?? null) : null;
 }
 
+/** The nearest retained widget on the event's path. */
+function ownerAttachment(tree: DomTree, event: Event): Attachment | null {
+  for (const value of event.composedPath()) {
+    if (!(value instanceof Element)) continue;
+    const id = tree.elements.get(value);
+    if (id === undefined) continue;
+    const candidate = tree.attachments.get(id);
+    if (candidate) return candidate;
+  }
+  return null;
+}
+
 function interactionAttachment(
   tree: DomTree,
   event: Event,
@@ -4479,6 +4501,21 @@ function installEventRouting(
           return;
         }
       }
+    }
+    // A link in styled text (dom-styled-text.ts) is never a navigation: it
+    // reports the owning widget's link event, handled or not.
+    const runLink = event
+      .composedPath()
+      .find(
+        (value): value is HTMLAnchorElement =>
+          value instanceof HTMLAnchorElement && value.hasAttribute("data-yore-run-link"),
+      );
+    if (runLink) {
+      event.preventDefault();
+      const owner = ownerAttachment(tree, event);
+      const href = runLink.getAttribute("href");
+      if (owner && href) respond(event, tree.events({ type: "link", id: owner.id, href }));
+      return;
     }
     const linkTarget = interactionAttachment(tree, event, "link");
     if (linkTarget) {

@@ -21,19 +21,19 @@ await page.reload({ waitUntil: "domcontentloaded" });
 await page.waitForFunction(() => !!navigator.serviceWorker.controller, { timeout: 20_000 });
 await page.waitForTimeout(1000);
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   for (const id of ["tips", "stickies"]) {
     try {
       await reg.killApp(id);
     } catch {}
   }
-  const vnet = await import("/js/vnet/index.ts");
+  const vnet = await import("/sdk/system/vnet.ts");
   await vnet.enable({ persist: false });
 });
 await page.evaluate(async () => {
-  const store = await import("/js/apps/machines/store.ts");
+  const store = await import("/apps/machines/store.ts");
   await store.createVm({ name: "SLAAC", backendId: "qemu", profileId: "qemu-linux-x86_64" });
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   await reg.openApp("machines");
 });
 const manager = page.locator('.yore-window[app="machines"][name="Machines"]');
@@ -114,7 +114,7 @@ await guestRun("ip -6 route > /mnt/yore/Home/slaac_rt.txt", 2000);
 await page.locator("canvas").last().screenshot({ path: "/tmp/qemu-slaac.png" });
 
 const files = await page.evaluate(async () => {
-  const vfs = await import("/js/vfs/index.ts");
+  const vfs = await import("/sdk/system/files.ts");
   const read = async (p) => {
     try {
       return await (await vfs.readBlob(p)).text();

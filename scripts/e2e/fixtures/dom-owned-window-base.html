@@ -5,9 +5,9 @@
 <script type="module">
   const [{ Window }, { Button }, { Box }, { createDomUiEnvironment }, rules, domStyles] =
     await Promise.all([
-    import("/sdk/gui/widgets/window.ts"),
-    import("/sdk/gui/widgets/button.ts"),
-    import("/sdk/gui/widgets/box.ts"),
+    import("/sdk/gui/internal/widgets/window.ts"),
+    import("/sdk/gui/internal/widgets/button.ts"),
+    import("/sdk/gui/internal/widgets/box.ts"),
     import("/sdk/platform/renderer/dom-ui-environment.ts"),
     import("/sdk/platform/renderer/style-rule.ts"),
     import("/sdk/platform/renderer/dom-styles.ts"),
@@ -48,7 +48,7 @@
     rulesBefore: before,
     rulesAfter: countRules(liveRules.cssRules),
     guiAppLoaded: performance.getEntriesByType("resource").some((entry) =>
-      entry.name.includes("/js/gui-app.ts"),
+      entry.name.includes("/sdk/system/windows/toolkit-app.ts"),
     ),
     recipeLessHidden: {
       hasRecipe: recipeLessElement.hasAttribute("data-yore-recipe"),

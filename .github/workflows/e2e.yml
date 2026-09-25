@@ -88,21 +88,23 @@ jobs:
             # HTMLElement compiles clean and throws on construction. Cut 1
             # shipped exactly that: four green gates, five dead apps. Scoped to
             # the seam (platform + the toolkit's handout + the driver files
-            # that consume it) rather than all of js/apps/**, so an ordinary
+            # that consume it) rather than all of apps/**, so an ordinary
             # app tweak still skips.
             hostdriver:
               - *shared
               - 'scripts/e2e/cut1-driver-smoke.mjs'
               - 'sdk/platform/**'
               - 'sdk/gui/toolkit.ts'
-              - 'js/apps/**/*-window.ts'
+              - 'apps/**/*-window.ts'
             atlas:
               - *shared
               - 'scripts/e2e/disc-install.mjs'
               - 'scripts/e2e/atlas-editions-shot.mjs'
-              - 'js/apps/atlas/**'
-              - 'js/packages/**'
-              - 'js/vfs/**'
+              - 'apps/atlas/**'
+              - 'sdk/system/packages.ts'
+              - 'sdk/system/packages/internal/**'
+              - 'sdk/system/files.ts'
+              - 'sdk/system/files/**'
               - 'test-fixtures/**'
             guest:
               - *shared
@@ -120,7 +122,7 @@ jobs:
               - 'scripts/e2e/keyed-lan-cross-pc.mjs'
               - 'scripts/e2e/fixtures/guest-tcp6.mjs'
               - 'vendor/v86/**'
-              - 'js/apps/machines/**'
+              - 'apps/machines/**'
               # YoreNet fabric only — not tray/Status chrome. paths-filter's
               # default predicate (`some`) treats a rule `!foo` as "match every
               # file that isn't foo", so the old `js/network/**` + `!tray` /
@@ -129,33 +131,41 @@ jobs:
               # is the honest form now that the module is split (#843). Do NOT
               # reintroduce `!` negations here without also setting
               # `predicate-quantifier: some-with-excludes` on the filter step.
-              - 'js/network/index.ts'
-              - 'js/network/presence.ts'
-              - 'js/vnet/**'
+              - 'sdk/system/yorenet.ts'
+              - 'sdk/system/presence/internal/protocol.ts'
+              - 'sdk/system/vnet.ts'
+              - 'sdk/system/vnet/wan/config.ts'
+              - 'sdk/system/vnet/internal/**'
               # keyed-lan-cross-pc / keyed-prefix-slaac / machines identity — not
               # the whole Neighbors stack (peer-names, hostnames, …).
-              - 'js/net-fs/identity.ts'
-              - 'js/net-fs/bootstrap.ts'
-              - 'js/net-fs/lobby.ts'
-              - 'js/net-fs/overlay.ts'
-              - 'js/net-fs/protocol.ts'
+              - 'sdk/system/neighbors/identity.ts'
+              - 'sdk/system/neighbors/internal/bootstrap.ts'
+              - 'sdk/system/neighbors/internal/lobby.ts'
+              # lobby's signed hello, split out of it in #940.
+              - 'sdk/system/neighbors/internal/hello.ts'
+              - 'sdk/system/neighbors/internal/overlay.ts'
+              - 'sdk/system/neighbors/internal/protocol.ts'
               # keyed-prefix-slaac self-divert: ensureOnline → lobby → proxy
               # plugin → host. Keep the glob — host/proxy pull most of the tree
               # (render, config, protocol, proxy-http, directory-page, …).
-              - 'js/net-web/**'
+              - 'sdk/system/web.ts'
+              - 'sdk/system/web/storage.ts'
+              - 'sdk/system/web/config.ts'
+              - 'sdk/system/web/request-log.ts'
+              - 'sdk/system/web/render.ts'
+              - 'sdk/system/web/protocol.ts'
+              - 'sdk/system/web/internal/**'
               - 'vendor/qemu/**'
               - 'vendor/tinyemu/**'
               # Deliberately NOT here:
-              #   js/wasm-worker/**  — only minivmac/basiliskii backends; the
+              #   sdk/lib/emulator* — only the minivmac/basiliskii backends; the
               #     guest suite is v86/qemu/tinyemu (basiliskii-boot.mjs exists
               #     but is not in the parallel job list).
-              #   js/wasm-canvas.*   — wine/executor; guest backends use
-              #     sdk/platform/engine-host. (Was also a dead .js path.)
             wine:
               - *shared
               - 'scripts/e2e/wine-ws2-surface.mjs'
               - 'scripts/e2e/fixtures/ws2probe.c'
-              - 'js/apps/wine/**'
+              - 'apps/wine/**'
               - 'vendor/wine-assembly/**'
 
   # Disc install flow + Atlas streaming-edition rendering (issue #400), against

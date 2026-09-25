@@ -31,7 +31,7 @@ try {
   }
   await page.waitForSelector("#yore-taskbar, yore-taskbar", { timeout: 20_000 });
 
-  await page.evaluate(async () => (await import("/js/app-registry.ts")).openApp("snake-app"));
+  await page.evaluate(async () => (await import("/sdk/system/apps.ts")).openApp("snake-app"));
   const window = page.locator('.yore-window[app="snake-app"]');
   await window.waitFor({ state: "visible" });
   const windowCanvas = window.locator("canvas");
@@ -45,10 +45,10 @@ try {
     path: `${out}/pc950-toy-window-${label}.png`,
     animations: "disabled",
   });
-  await page.evaluate(async () => (await import("/js/app-registry.ts")).killApp("snake-app"));
+  await page.evaluate(async () => (await import("/sdk/system/apps.ts")).killApp("snake-app"));
   await window.waitFor({ state: "detached" });
 
-  await page.evaluate(async () => (await import("/js/app-registry.ts")).openApp("snake"));
+  await page.evaluate(async () => (await import("/sdk/system/apps.ts")).openApp("snake"));
   const wallpaper = page.locator("#snake-canvas");
   await wallpaper.waitFor({ state: "visible" });
   const wallpaperGeometry = await wallpaper.boundingBox();
@@ -77,7 +77,7 @@ try {
     path: `${out}/pc950-toy-wallpaper-${label}.png`,
     animations: "disabled",
   });
-  await page.evaluate(async () => (await import("/js/app-registry.ts")).killApp("snake"));
+  await page.evaluate(async () => (await import("/sdk/system/apps.ts")).killApp("snake"));
   await wallpaper.waitFor({ state: "detached" });
 
   assert.deepEqual(errors, []);

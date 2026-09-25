@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// Browser smoke test for Wrench's samples (js/apps/wrench/samples/): each
+// Browser smoke test for Wrench's samples (apps/wrench/samples/): each
 // committed project is opened in the real IDE, Run with F5, driven through
 // real keyboard/mouse input, and its visible result asserted. Uses the
 // repository's browser driver (agent-browser), never Playwright.
@@ -68,14 +68,14 @@ async function until(what, fn, ms = 15000) {
 
 // ── Page-side probes (run inside the browser) ─────────────────────────────
 async function openSample(file) {
-  const vfs = await import("/js/vfs/index.ts");
-  const text = await (await fetch(`/js/apps/wrench/samples/${file}`)).text();
+  const vfs = await import("/sdk/system/files.ts");
+  const text = await (await fetch(`/apps/wrench/samples/${file}`)).text();
   try {
     await vfs.mkdir("/Home/Documents/Wrench");
   } catch {}
   const path = `/Home/Documents/Wrench/smoke-${file}`;
   await vfs.write(path, { type: "wrench", creator: "wrench", body: text });
-  const registry = await import("/js/app-registry.ts");
+  const registry = await import("/sdk/system/apps.ts");
   const app = await registry.loadAppModule("wrench");
   await app.openFile({ path });
   return true;
@@ -163,9 +163,9 @@ function dialogText() {
 /** A throwaway project for the held-key checks, written into Documents
  *  (form-model builds it, so it is always a current file). */
 async function writeKeysProject() {
-  const fm = await import("/js/wrench-runtime/form-model.ts");
-  const pm = await import("/js/wrench-runtime/project-model.ts");
-  const vfs = await import("/js/vfs/index.ts");
+  const fm = await import("/sdk/wren/runtime/form-model.ts");
+  const pm = await import("/sdk/wren/runtime/project-model.ts");
+  const vfs = await import("/sdk/system/files.ts");
   let doc = fm.blankForm();
   for (const [type, id, y] of [
     ["textbox", "t1", 20],
@@ -224,7 +224,7 @@ function fieldValue(index) {
   return inputs[index]?.value ?? null;
 }
 async function killWrench() {
-  const registry = await import("/js/app-registry.ts");
+  const registry = await import("/sdk/system/apps.ts");
   registry.killApp("wrench");
   return true;
 }
@@ -236,7 +236,7 @@ async function start(file) {
   if (file === "smoke-keys.wrench") {
     await evaluate(writeKeysProject);
     await evaluate(async (path) => {
-      const registry = await import("/js/app-registry.ts");
+      const registry = await import("/sdk/system/apps.ts");
       const app = await registry.loadAppModule("wrench");
       await app.openFile({ path });
       return true;
@@ -316,7 +316,7 @@ const ticked = evaluate(runText);
 assert.match(ticked, /\b[1-9]\.\d\b|\b0\.[1-9]\b/, `the Timer ticks: ${ticked}`);
 ab("press", "Escape"); // the Cancel button: Reset
 await sleep(400);
-results.push("stopwatch: Enter (Default) starts Timer.every, it ticks, Escape (Cancel) resets");
+results.push("stopwatch: Enter (Default) starts Timers.every, it ticks, Escape (Cancel) resets");
 
 await start("reaction-test.wrench");
 ab("press", "Alt+s"); // the & access key on &Start
@@ -340,7 +340,7 @@ ab("mouse", "move", String(light[0]), String(light[1]));
 ab("mouse", "down");
 ab("mouse", "up");
 await until("a result", () => /ms \(left click at \d+, \d+\)/.test(window.__smokeRunText()));
-results.push("reaction-test: Alt+S starts, Timer.after goes green, MouseDown(e) times the click");
+results.push("reaction-test: Alt+S starts, Timers.after goes green, MouseDown(e) times the click");
 
 await start("countdown.wrench");
 ab("press", "Enter");
@@ -358,12 +358,12 @@ assert.equal(
   "Escape closes it",
 );
 assert.match(evaluate(runText), /Start/, "no second countdown: Escape is not Again");
-results.push("countdown: Dialog.prompt → Timer.every counts down → Dialog.show Again/Done");
+results.push("countdown: Dialog.prompt → Timers.every counts down → Dialog.show Again/Done");
 
 // Address Book: two forms and a module. Add opens the Card modally (a sheet
 // on the Book); OK saves to Documents; a fresh run reads the file back.
 await evaluate(async () => {
-  const vfs = await import("/js/vfs/index.ts");
+  const vfs = await import("/sdk/system/files.ts");
   try {
     await vfs.moveToTrash("/Home/Documents/Address Book.json");
   } catch {}
@@ -456,9 +456,9 @@ const first = await until(
 );
 await sleep(2200);
 const later = evaluate(runText).match(/\d\d:\d\d:\d\d/)?.[0];
-assert.ok(later && later !== first, `Timer.every repaints the face: ${first} → ${later}`);
+assert.ok(later && later !== first, `Timers.every repaints the face: ${first} → ${later}`);
 results.push(
-  `analog-clock: Paint draws Date.now() (${first}), Timer.every refreshes it (${later})`,
+  `analog-clock: Paint draws Date.now() (${first}), Timers.every refreshes it (${later})`,
 );
 
 await start("tic-tac-toe.wrench");
@@ -551,7 +551,7 @@ results.push("drag-and-drop: a pressed ListBox row drags to the other list; the 
 
 // ── Bill Splitter: people, items, tip, save / new / open, the clipboard ──
 await evaluate(async () => {
-  const vfs = await import("/js/vfs/index.ts");
+  const vfs = await import("/sdk/system/files.ts");
   try {
     await vfs.moveToTrash("/Home/Documents/Bill.json");
   } catch {}

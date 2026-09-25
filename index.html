@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <!-- maximum-scale=1 + user-scalable=no keep mobile browsers from zooming: pinch
      zoom, double-tap zoom, and (on iOS) the auto-zoom when a small-font input
-     takes focus. iOS Safari ignores user-scalable=no, so js/mobile.ts also
+     takes focus. iOS Safari ignores user-scalable=no, so sdk/system/environment/internal/mobile.ts also
      blocks the gesture* events and css sets touch-action: manipulation. -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <!-- Strip Referer from all outbound requests. Yore is self-contained, so nothing
@@ -18,7 +18,7 @@
      on-the-fly TypeScript transpiler, which ALSO stamps the COOP/COEP
      isolation headers GitHub Pages can't send (subsuming the old
      coi-serviceworker bootstrap) — waits until the page is controlled, then
-     dynamically imports js/main.ts. The whole js/ tree is TypeScript, so no
+     dynamically imports shell/main.ts. The whole js/ tree is TypeScript, so no
      module may load before sw.js controls the page; this classic script is
      the one piece of app code that stays .js. -->
 <script src="boot.js"></script>
@@ -35,7 +35,7 @@
      added later, e.g. the PR-preview stamp). It uses `display: contents` so it
      generates no box and no stacking context: layout and z-order are exactly
      as if these were direct <body> children. Its purpose is to give the cube
-     transition (js/virtual-desktops.js) ONE place to enumerate the capturable
+     transition (sdk/system/desktops.js) ONE place to enumerate the capturable
      layers, so nothing has to be remembered per-layer. The taskbar and
      transient overlays (menus, dialogs, the cube/genie stages) are body-owned
      chrome and stay outside it. -->
@@ -46,11 +46,11 @@
        #content at the same z-layer) render above desktop icons. -->
   <div class="yore-desktop"></div>
   <div id="content">
-    <!-- Every yore-window is mounted from JS now (see js/main.js → mountApp).
+    <!-- Every yore-window is mounted from JS now (see shell/main.js → mountApp).
          Apps own their markup top-to-bottom; nothing app-specific lives here. -->
   </div>
 </div>
-<!-- js/main.ts is imported by boot.js once the page is SW-controlled — a
+<!-- shell/main.ts is imported by boot.js once the page is SW-controlled — a
      static module tag here would fetch raw TypeScript on the first visit. -->
 </body>
 </html>

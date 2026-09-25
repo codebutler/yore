@@ -11,8 +11,8 @@ reviewing session handles PRs with the user.
 **Read first:** `docs/terminal-sh-m2-plan.md` (M2a infra: yore_spawn, futex
 `OP.SPAWN`, the ash `CMDUNKNOWN` patch, sh-session/sh-worker), `vendor/busybox/SOURCE.md`,
 `CLAUDE.md`. The M2a code you're extending: `js/apps/terminal/sh-session.js`,
-`js/apps/terminal/sh-worker.js`, `js/kernel/wasi/futex.js` (`OP.SPAWN`),
-`js/kernel/wasi/coreutils.js` (`makeWorkerBinRunner`), `vendor/busybox/wasi-compat/`
+`js/apps/terminal/sh-worker.js`, `sdk/system/kernel/futex.ts` (`OP.SPAWN`),
+`sdk/system/kernel/internal/wasi/coreutils.ts` (`makeWorkerBinRunner`), `vendor/busybox/wasi-compat/`
 (`ash-yore-spawn.patch`, `yore_spawn.c`).
 
 ## Scope (land in this order, commit each)
@@ -58,7 +58,7 @@ call a blocking `yore.spawn_pipeline` import, return the final exit code. Mirror
   marshalled stages from wasm memory, calls `client.spawnPipeline`).
 - **`sh-session.js`**: implement the `spawnPipeline(stages)` callback — run each
   stage via the existing `makeWorkerBinRunner` runner, wiring `kernel.pipe()` (see
-  `js/kernel/`) between stages: stage[i].stdout → stage[i+1].stdin; first stage
+  `sdk/system/kernel/internal/`) between stages: stage[i].stdout → stage[i+1].stdin; first stage
   stdin = EOF (M2b-1); last stage stdout/stderr → the terminal (`emitData`).
   Return the **last** stage's exit code. Reuse the M2a spawn-servicer wiring.
 

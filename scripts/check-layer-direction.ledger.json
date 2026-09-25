@@ -1,7 +1,4 @@
 [
-  "sdk/gui/command-palette.ts -> sdk/system/documents.ts",
-  "sdk/gui/internal/long-press.ts -> sdk/system/environment/internal/mobile.ts",
-  "sdk/system/awareness.ts -> shell/screensaver-runner.ts",
   "sdk/system/chat-proxy.ts -> sdk/net/chat.ts",
   "sdk/system/chat-proxy.ts -> sdk/net/chat/internal/debug.ts",
   "sdk/system/chat-proxy/internal/chat-bridge.ts -> sdk/net/chat.ts",

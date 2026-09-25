@@ -1,7 +1,7 @@
 // Shared stylesheet bundle adopted into every isolated app's shadow root.
 //
 // Apps render their body inside a shadow root (see sdk/gui/window-surface.ts +
-// js/app-mount.js's `isolated` manifest flag), which seals the page's CSS out and the app's
+// sdk/system/windows/mount.js's `isolated` manifest flag), which seals the page's CSS out and the app's
 // CSS in. The trade-off is that *selector-based* global CSS no longer
 // reaches the app — so the shared vocabulary every app leans on has to be
 // adopted into the root explicitly.

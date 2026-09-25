@@ -1,0 +1,451 @@
+// Page — rich-text word processor on the sdk/gui toolkit. One window per open
+// file, keyed by VFS inode (survives renames via followById). This file is the
+// DOM-free lifecycle (the no-DOM gate): every yore-window is represented by
+// the typed semantic policy handle shared by the document apps. The two format
+// toolbars + statusbar window are
+// toolkit widgets (view.ts); the editing surface is
+// `sdk/platform/rich-text.ts`'s `RichTextSurface`, wired by driver.ts —
+// which, since #627 Phase 5 stage 2, is DOM-FREE like this file (the old
+// page-window.ts DOM driver is gone, and with it Page's last ledger entries).
+// Pure logic is in page-model.ts; find.ts/float.ts/export.ts/share.ts read the
+// shared `entry`. Mirrors the document-editor spine (see
+// .claude/rules/gui-apps.md § "Porting a file-backed document editor").
+
+import { standardShortcut } from "../../sdk/gui/shortcuts.ts";
+import {
+  stat as vfsStat,
+  write as vfsWrite,
+  mkdir as vfsMkdir,
+  isWritablePath,
+} from "../../sdk/system/files.ts";
+import { followById } from "../../sdk/system/files/follow.ts";
+import { showWindowGroup, hideWindowGroup } from "../../sdk/system/windows.ts";
+import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";
+import {
+  mountToolkitInstanceWindow,
+  mountToolkitWindow,
+  onAppWindowClose,
+} from "../../sdk/system/windows/toolkit-app.ts";
+import { makeShareInfo } from "../../sdk/net/yorelink/share.ts";
+import { buildJoinUrl } from "../../sdk/net/yorelink/invite.ts";
+import { buildPageView, type PageViewHandle, type PageViewOpts } from "./view.ts";
+import { createPageDriver, pageWindowInstanceKey, type PageEntry, type PageWin } from "./driver.ts";
+import { onPageHide } from "../../sdk/platform/lifecycle.ts";
+import {
+  getWindowInstance,
+  setWindowInstance,
+} from "../../sdk/system/windows/internal/window-instance.ts";
+import {
+  setWindowHistory,
+  setWindowRevert,
+} from "../../sdk/system/windows/internal/window-policy-state.ts";
+import { pathLabel } from "./page-model.ts";
+import { clearDocumentContext } from "../../sdk/system/awareness.ts";
+import { type DocumentCfg } from "../../sdk/system/documents.ts";
+import type * as ShareModule from "./share.ts";
+
+// The subset of yorelink-doc.ts's (unexported) YoreLinkStatus this file reads
+// off a share-status callback.
+interface CollabStatus {
+  role: string;
+  state: string;
+  memberCount: number;
+  hostName: string;
+  hostDocName: string;
+}
+
+// Connection descriptor for a joining peer: yorelink/invite.ts's
+// parseJoinParams() result plus the room id derived from its secret.
+interface PeerDescriptor {
+  roomId: string;
+  secret: string;
+  hostPubkey: string;
+}
+
+async function ensureParentFolders(path: string): Promise<void> {
+  const parts = path.split("/").slice(1, -1);
+  let cur = "";
+  for (const seg of parts) {
+    cur += "/" + seg;
+    if (cur === "/Home") continue;
+    try {
+      await vfsMkdir(cur);
+    } catch (err) {
+      const code = (err as { code?: string } | undefined)?.code;
+      if (code !== "EEXIST" && code !== "EISDIR") throw err;
+    }
+  }
+}
+
+function livePages(): PageWin[] {
+  return getAllInstanceWindows("page");
+}
+function isWinVisible(win: PageWin): boolean {
+  return !win.isMinimized() && !win.isClosed();
+}
+
+function newEntry(path: string | null, win: PageWin, view: PageViewHandle): PageEntry {
+  return {
+    win,
+    view,
+    driver: null,
+    id: null,
+    path,
+    surface: null,
+    history: null,
+    saveTimer: null,
+    writable: true,
+    isPeer: false,
+    shareMod: null,
+    shareInfo: null,
+    unfollow: null,
+    collabRead: () => "",
+    collabWrite: () => {},
+  };
+}
+
+function attachDriver(entry: PageEntry): Promise<void> {
+  entry.driver = createPageDriver(entry);
+  return entry.driver.ready;
+}
+
+export function create() {
+  const pageDocumentCfg: DocumentCfg = {
+    type: "page",
+    appLabel: "Page",
+    fileIcon: "px-file-text",
+    folderIcon: "px-pen-square",
+    draftBody: { type: "page", creator: "page", body: "<p></p>" },
+    open: (p: string) => show(p),
+    exporter: {
+      formats: ["pdf", "html", "md"],
+      async build(win, format: string) {
+        const entry = getWindowInstance(win, pageWindowInstanceKey);
+        const surface = entry?.surface;
+        if (!surface) return null;
+        if (format === "pdf") {
+          const bytes = await surface.exportPdf();
+          return new Blob([new Uint8Array(bytes)], { type: "application/pdf" });
+        }
+        const { toHtmlDocument, toMarkdown } = await import("./export.ts");
+        if (format === "html") return toHtmlDocument(entry.path, surface.getStandaloneHtml());
+        // A plain-data read-only view of the content tree — no DOM node
+        // crosses, so no cast is needed (this call carried an
+        // `as unknown as Parameters<typeof toMarkdown>[0]` bridge until
+        // export.ts's seam was typed against it).
+        return toMarkdown(surface.getNodes());
+      },
+    },
+    extraMenuItems: (win) => {
+      const entry = getWindowInstance(win, pageWindowInstanceKey);
+      return [
+        { separator: true },
+        {
+          label: "Print…",
+          shortcut: standardShortcut("print"),
+          action: () => entry?.driver?.print(),
+        },
+        { separator: true },
+        {
+          label: entry?.shareMod?.isSharing(entry) ? "Stop YoreLink" : "YoreLink…",
+          action: async () => {
+            if (entry) await onShareClick(entry);
+          },
+        },
+      ];
+    },
+  };
+
+  // Collab module is lazy — the network stack stays offline until Share.
+  let _share: typeof ShareModule | null = null;
+  async function shareModule(): Promise<typeof ShareModule> {
+    if (!_share) _share = await import("./share.ts");
+    return _share;
+  }
+
+  function pageViewOpts(getEntry: () => PageEntry | undefined): PageViewOpts {
+    return {
+      onCmd: (cmd) => getEntry()?.driver?.exec(cmd),
+      onBlockStyle: (v) => getEntry()?.driver?.formatBlock(v),
+      onFontFamily: (v) => getEntry()?.driver?.fontName(v),
+      onFontSize: (v) => getEntry()?.driver?.fontSize(v),
+      onLink: () => getEntry()?.driver?.openLink(),
+      onFancyText: () => getEntry()?.driver?.insertFancyText(),
+      onClipart: () => getEntry()?.driver?.insertClipart(),
+      onFind: () => getEntry()?.driver?.openFind(false),
+      onColor: (v) => getEntry()?.driver?.setColor(v),
+      onColorOpen: () => getEntry()?.driver?.beginColor(),
+      onShareStatusClick: () => getEntry()?.shareInfo?.toggle(),
+    };
+  }
+
+  async function onShareClick(entry: PageEntry): Promise<void> {
+    const mod = await shareModule();
+    entry.shareMod = mod;
+    if (mod.isSharing(entry)) {
+      await mod.stopSharing(entry);
+      return;
+    }
+    const link = await mod.startHost(entry, {
+      onStatus: (s: CollabStatus) => onShareStatus(entry, s),
+      onStop: () => onShareStopped(entry),
+    });
+    if (link) {
+      entry.shareInfo = makeShareInfo({
+        app: "page",
+        role: "host",
+        link,
+        parentWin: entry.win,
+        onStop: () => mod.stopSharing(entry),
+      });
+      entry.shareInfo.open();
+    }
+  }
+
+  function onShareStatus(entry: PageEntry, s: CollabStatus): void {
+    const { role, state, memberCount, hostName, hostDocName } = s;
+    // role is always "host"/"peer" at runtime (yorelink-doc.ts pins it from the
+    // connection descriptor) — CollabStatus keeps it as `string` so this
+    // handler stays assignable as doc-collab's onStatus hook (whose upstream
+    // YoreLinkStatus.role is also untyped-narrower `string`).
+    entry.view.setShareStatus({ role: role as "host" | "peer", state, memberCount, hostName });
+    entry.shareInfo?.update(s);
+    if (role !== "peer") return;
+    if (hostDocName && entry.win) entry.win.title(hostDocName);
+    const editable = state === "connected";
+    entry.surface?.setEditable(editable);
+    entry.view.setBanner(
+      state === "connected"
+        ? null
+        : state === "connecting"
+          ? "Connecting to host…"
+          : "Host disconnected — this session is read only.",
+    );
+  }
+
+  function onShareStopped(entry: PageEntry): void {
+    entry.shareInfo?.close();
+    entry.shareInfo = null;
+    entry.view.clearShareStatus();
+    if (!entry.isPeer) entry.driver?.applyWritability();
+  }
+
+  // Mount a transient fileless window for a joining peer.
+  async function mountPeerWindow(descriptor: PeerDescriptor): Promise<void> {
+    bindLifecycleListeners();
+    let entryRef: PageEntry | undefined;
+    const { win, value } = await mountToolkitWindow(
+      {
+        app: "page",
+        title: "page-peer:" + (descriptor.hostPubkey?.slice(0, 8) || "session"),
+        label: "Connecting…",
+        minimized: true,
+        width: 720,
+        height: 540,
+        isolated: true,
+      },
+      (window) =>
+        buildPageView(
+          window,
+          pageViewOpts(() => entryRef),
+        ),
+    );
+    const view = value as PageViewHandle;
+    const entry = newEntry(null, win, view);
+    entry.isPeer = true;
+    setWindowInstance(win, pageWindowInstanceKey, entry);
+    entryRef = entry;
+    await attachDriver(entry);
+    (async () => {
+      const mod = await shareModule();
+      entry.shareMod = mod;
+      entry.shareInfo = makeShareInfo({
+        app: "page",
+        role: "peer",
+        parentWin: entry.win,
+        link: buildJoinUrl({
+          scheme: "page",
+          secret: descriptor.secret,
+          hostPubkey: descriptor.hostPubkey,
+        }),
+        onStop: () => mod.stopSharing(entry),
+      });
+      await mod.startPeer(entry, descriptor, {
+        onStatus: (s: CollabStatus) => onShareStatus(entry, s),
+        onStop: () => {
+          try {
+            entry.shareInfo?.close();
+          } catch {
+            /* ignore */
+          }
+          entry.shareInfo = null;
+          try {
+            entry.win.setVisibility(false);
+          } catch {
+            /* ignore */
+          }
+          hideWindowGroup(entry.win);
+        },
+      });
+    })().catch((e) => console.error("[page] peer join failed:", e));
+    showWindowGroup(win);
+  }
+
+  async function openUrl(url: unknown): Promise<void> {
+    const u = url instanceof URL ? url : null;
+    if (!u) {
+      if (typeof url === "string") show();
+      return;
+    }
+    const { parseJoinParams, roomIdForSecret } = await import("../../sdk/net/yorelink/invite.ts");
+    const params = parseJoinParams(u);
+    if (!params) {
+      show();
+      return;
+    }
+    const roomId = await roomIdForSecret(params.secret);
+    await mountPeerWindow({ roomId, secret: params.secret, hostPubkey: params.hostPubkey });
+  }
+
+  let beforeCloseUnsub: (() => void) | null = null;
+  let unbindPageHide: (() => void) | null = null;
+
+  function bindLifecycleListeners(): void {
+    if (beforeCloseUnsub) return;
+    beforeCloseUnsub = onAppWindowClose("page", (w) => {
+      const entry = getWindowInstance(w, pageWindowInstanceKey);
+      if (!entry) return;
+      entry.driver?.flushSave();
+      entry.unfollow?.();
+      if (entry.saveTimer) {
+        clearTimeout(entry.saveTimer);
+        entry.saveTimer = null;
+      }
+      if (entry.shareMod?.isSharing(entry)) entry.shareMod.stopSharing(entry);
+      clearDocumentContext("page");
+    });
+    unbindPageHide = onPageHide(() => {
+      for (const win of livePages())
+        getWindowInstance(win, pageWindowInstanceKey)?.driver?.flushSave();
+    });
+  }
+
+  async function show(path?: string): Promise<void> {
+    bindLifecycleListeners();
+    let target = path;
+    if (!target) {
+      const { restoreDrafts, createDraft } = await import("../../sdk/system/documents.ts");
+      if (livePages().length === 0) {
+        const opened = await restoreDrafts(pageDocumentCfg);
+        if (opened > 0) return;
+      }
+      target = await createDraft(pageDocumentCfg);
+    }
+    let entryStat = await vfsStat(target).catch(() => null);
+    if (!entryStat) {
+      if (!isWritablePath(target)) {
+        console.warn("[page] cannot open missing read-only file:", target);
+        return;
+      }
+      await ensureParentFolders(target).catch(() => null);
+      entryStat = await vfsWrite(target, { type: "page", creator: "page", body: "<p></p>" });
+    }
+    const id = entryStat.id!;
+    const startPath = entryStat.path!;
+    let entryRef: PageEntry | undefined;
+    const { win, value: view } = await mountToolkitInstanceWindow(
+      {
+        app: "page",
+        instanceKey: id,
+        title: "page:" + id,
+        label: pathLabel(startPath),
+        document: pageDocumentCfg,
+        minimized: true,
+        width: 720,
+        height: 540,
+        isolated: true,
+      },
+      (window) =>
+        buildPageView(
+          window,
+          pageViewOpts(() => entryRef),
+        ),
+    );
+    const mountedWin = win;
+    if (!getWindowInstance(mountedWin, pageWindowInstanceKey)) {
+      const entry = newEntry(startPath, mountedWin, view);
+      entry.id = id;
+      setWindowInstance(mountedWin, pageWindowInstanceKey, entry);
+      entryRef = entry;
+      await attachDriver(entry);
+      wireOwnerWindow(entry);
+    }
+    await getWindowInstance(mountedWin, pageWindowInstanceKey)?.driver?.ready;
+    showWindowGroup(mountedWin);
+    setTimeout(() => getWindowInstance(mountedWin, pageWindowInstanceKey)?.driver?.focus(), 80);
+  }
+
+  function wireOwnerWindow(entry: PageEntry): void {
+    setWindowHistory(entry.win, entry.history);
+    setWindowRevert(entry.win, {
+      enabled: () => !entry.shareMod?.isSharing(entry) && entry.writable !== false,
+      flush: async () => {
+        await entry.driver?.flushSave();
+      },
+      apply: async () => {
+        await entry.driver?.revert();
+      },
+    });
+    entry.unfollow = followById(entry.id as string, {
+      onPath: (newPath) => {
+        if (newPath == null) return; // move events always carry `to`
+        entry.path = newPath;
+        entry.win.title(pathLabel(newPath));
+        entry.driver?.applyWritability();
+      },
+      onGone: () => {
+        hideWindowGroup(entry.win);
+        entry.unfollow?.();
+      },
+    });
+  }
+
+  function hide(): void {
+    for (const win of livePages()) {
+      if (isWinVisible(win)) {
+        getWindowInstance(win, pageWindowInstanceKey)?.driver?.flushSave();
+        hideWindowGroup(win);
+      }
+    }
+  }
+
+  function isVisible(): boolean {
+    return livePages().some(isWinVisible);
+  }
+
+  // Returns show()'s promise so the dev loop's hot rebuild (app-registry's
+  // replaceAppModuleForDevelopment) can wait for the window to be fully
+  // re-opened — file read, editor filled, records wired — before it acts.
+  function openFile(entry: { path?: string }): Promise<void> {
+    return entry?.path ? show(entry.path) : Promise.resolve();
+  }
+
+  function onQuit(): void {
+    clearDocumentContext("page");
+    try {
+      _share?.stopActive();
+    } catch {
+      /* ignore */
+    }
+    try {
+      beforeCloseUnsub?.();
+    } catch {
+      /* ignore */
+    }
+    beforeCloseUnsub = null;
+    unbindPageHide?.();
+    unbindPageHide = null;
+  }
+
+  return { show, hide, isVisible, openFile, openUrl, onQuit };
+}

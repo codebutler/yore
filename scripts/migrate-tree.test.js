@@ -125,10 +125,50 @@ describe("specifiers are re-relativized from the post-move location", () => {
     expect(t.read("js/old.js")).toContain('import("../sdk/lib/lazy.ts")');
   });
 
+  test("a relative path string naming an existing file, read through new URL(name, …)", () => {
+    const t = fixture({
+      "sdk/gui/floating-layer.ts": "export {};\n",
+      "sdk/platform/z.test.ts":
+        'const files = ["../gui/floating-layer.ts", "./not-there.ts", "../gui/"];\nfor (const f of files) new URL(f, import.meta.url);\n',
+    });
+    const r = run(t.root, { "sdk/gui/floating-layer.ts": "sdk/gui/internal/floating-layer.ts" });
+    expect(r.ok).toBe(true);
+    // Only the exact existing file is rewritten; the rest are left alone.
+    expect(t.read("sdk/platform/z.test.ts")).toContain(
+      'const files = ["../gui/internal/floating-layer.ts", "./not-there.ts", "../gui/"];',
+    );
+  });
+
+  test("a template literal's static directory prefix is re-relativized", () => {
+    const t = fixture({
+      "js/tts/voices/pico.ts":
+        "export const f = (name: string) => new URL(`../../../vendor/pico/${name}`, import.meta.url);\n",
+      "vendor/pico/en.bin": "x\n",
+    });
+    const r = run(t.root, { "js/tts/": "sdk/system/speech/internal/" });
+    expect(r.ok).toBe(true);
+    expect(t.read("sdk/system/speech/internal/voices/pico.ts")).toContain(
+      "new URL(`../../../../../vendor/pico/${name}`, import.meta.url)",
+    );
+  });
+
+  test("join(import.meta.dir, …) is a path from the file's own directory", () => {
+    const t = fixture({
+      "js/apps/help/x.test.ts":
+        'const ROOT = join(import.meta.dir, "../../..");\nconst lib = resolve(import.meta.dir, "../../../vendor/x/x.js");\n',
+      "vendor/x/x.js": "x\n",
+    });
+    const r = run(t.root, { "js/apps/": "apps/" });
+    expect(r.ok).toBe(true);
+    expect(t.read("apps/help/x.test.ts")).toBe(
+      'const ROOT = join(import.meta.dir, "../..");\nconst lib = resolve(import.meta.dir, "../../vendor/x/x.js");\n',
+    );
+  });
+
   test("a template-literal specifier is reported, not guessed", () => {
     const t = fixture({
       "js/lib/load.ts":
-        "export const f = (n: string) => fetch(new URL(`./data/${n}`, import.meta.url));\n",
+        "export const f = (n: string) => fetch(new URL(`./missing/${n}`, import.meta.url));\n",
       "js/lib/data/a.txt": "a\n",
     });
     const r = run(t.root, { "js/lib/load.ts": "sdk/lib/load.ts" }, { dryRun: true });
@@ -141,7 +181,7 @@ describe("paths outside the module graph", () => {
     const t = fixture({
       "js/app-registry.ts": "export const openApp = () => {};\n",
       "scripts/e2e/probe.mjs":
-        'await page.evaluate(async () => (await import("/js/app-registry.ts")).openApp("calc"));\n',
+        'await page.evaluate(async () => (await import("/sdk/system/apps.ts")).openApp("calc"));\n',
       "tsconfig.json": '{ "files": ["js/app-registry.ts"], "include": ["js/**/*.ts"] }\n',
       "js/other.ts": "// see js/app-registry.ts (and ../js/app-registry.ts, left alone)\n",
     });
@@ -154,6 +194,39 @@ describe("paths outside the module graph", () => {
     );
     expect(t.read("js/other.ts")).toBe(
       "// see sdk/system/apps.ts (and ../js/app-registry.ts, left alone)\n",
+    );
+  });
+
+  test("a workflow path filter over a directory that split lists each destination", () => {
+    const t = fixture({
+      "js/packages/install.ts": "export {};\n",
+      "js/packages/registry.ts": "export {};\n",
+      "js/packages/manifests/a.ts": "export {};\n",
+      ".github/workflows/e2e.yml":
+        "jobs:\n  changes:\n    steps:\n      - with:\n          filters: |\n            atlas:\n              - 'js/packages/**'\n              - 'test-fixtures/**'\n",
+    });
+    const r = run(t.root, {
+      "js/packages/install.ts": "sdk/system/packages.ts",
+      "js/packages/": "sdk/system/packages/internal/",
+    });
+    expect(r.ok).toBe(true);
+    expect(t.read(".github/workflows/e2e.yml")).toContain(
+      "              - 'sdk/system/packages.ts'\n              - 'sdk/system/packages/internal/**'\n              - 'test-fixtures/**'\n",
+    );
+  });
+
+  test("a mention of a directory that split follows its directory entry", () => {
+    const t = fixture({
+      "js/kernel/wasi/futex.ts": "export {};\n",
+      "js/kernel/wasi/host.ts": "export {};\n",
+      "js/note.ts": "// the SyncVfs interface lives in js/kernel/wasi/\n",
+    });
+    run(t.root, {
+      "js/kernel/wasi/futex.ts": "sdk/system/kernel/futex.ts",
+      "js/kernel/": "sdk/system/kernel/internal/",
+    });
+    expect(t.read("js/note.ts")).toBe(
+      "// the SyncVfs interface lives in sdk/system/kernel/internal/wasi/\n",
     );
   });
 
@@ -180,7 +253,8 @@ describe("Wren modules follow their TypeScript path", () => {
       "docs/wren/guide.md":
         '```wren\nimport "time" for Time\nSystem.print(Runtime.hasModule("time"))\n```\n',
       "js/apps/x/sample.wrench": 'code: |\n  import "time" for Time\n',
-      "js/wren/vm.test.ts": 'const src = "import \\"time\\" for Time";\n',
+      "js/wren/vm.test.ts":
+        'const src = "import \\"time\\" for Time";\nconst two = \'import "a" for A\\nimport "time" for T\';\n',
     });
     // No bun scripts/build-wren-bindings.mjs in the fixture: regeneration is
     // attempted and fails softly; everything below is the codemod's own work.
@@ -192,6 +266,8 @@ describe("Wren modules follow their TypeScript path", () => {
     );
     expect(t.read("js/apps/x/sample.wrench")).toContain('import "std/time" for Time');
     expect(t.read("js/wren/vm.test.ts")).toContain('import \\"std/time\\" for Time');
+    // After a JS escape: "\\nimport" has no word boundary before "import".
+    expect(t.read("js/wren/vm.test.ts")).toContain('\\nimport "std/time" for T');
     expect(t.read("js/wren/generated/std/time/index.ts")).toContain(
       'from "../../../../../sdk/std/time.ts"',
     );
@@ -217,6 +293,24 @@ describe("a Wren module moving under internal/", () => {
     expect(r.plan.moves.has("js/wren/generated/file-picker/index.ts")).toBe(false);
     expect(r.rewrites.notes.some((n) => n.includes('Wren module "file-picker"'))).toBe(true);
     expect(r.rewrites.edits.has("docs/wren/pick.md")).toBe(false);
+  });
+});
+
+describe("the generated tree moving itself", () => {
+  test("a run that moves js/wren/ (generated included) still commits its rewrites", () => {
+    const t = fixture({
+      "js/time.ts": "/**\n * Clock.\n * @wren-service\n */\nexport function now() { return 0; }\n",
+      "js/wren/generated/index.ts": 'import { MODULE as m_time } from "./time/index.ts";\n',
+      "js/wren/generated/time/index.ts": 'import "../../../time.ts";\n',
+      "js/wren/gen/x.ts": 'import "../../time.ts";\n',
+    });
+    const r = run(t.root, { "js/wren/": "sdk/wren/" });
+    expect(r.ok).toBe(true);
+    expect(t.git("log", "--format=%s", "-1").trim()).toBe(
+      "chore(tree): rewrite imports for area 1",
+    );
+    expect(t.read("sdk/wren/gen/x.ts")).toBe('import "../../../js/time.ts";\n');
+    expect(t.git("status", "--porcelain")).toBe("");
   });
 });
 

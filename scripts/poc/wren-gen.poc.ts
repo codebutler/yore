@@ -14,7 +14,7 @@
 //      a Wren property through the setter by name, reads it back from
 //      `widget.state.<slot>.<key>`, and fires the widget's own `on*` hook
 //      into a Wren block — no per-widget code.
-//   3. A service module (the tagged fixture, plus untagged `js/time.ts` and
+//   3. A service module (the tagged fixture, plus untagged `sdk/std/time.ts` and
 //      `sdk/platform/clipboard.ts` named on the command line where the
 //      `@wren-service` tag would be) becomes a `defineService` descriptor
 //      plus a generated adapter that calls the real exports; the `@wren-*`
@@ -37,12 +37,12 @@ import {
   type EventDesc,
   type MethodDesc,
   type PropDesc,
-} from "../../js/wren/bindings/index.ts";
-import { bindHost } from "../../js/wren/bindings/dispatch.ts";
-import { emitWren, reachable } from "../../js/wren/bindings/emit-wren.ts";
-import { bindingSignatures } from "../../js/wren/bindings/signatures.ts";
-import { t, type Params, type WrenType } from "../../js/wren/bindings/types.ts";
-import { createTestVM } from "../../js/wren/test-vm.ts";
+} from "../../sdk/wren/bindings/index.ts";
+import { bindHost } from "../../sdk/wren/bindings/dispatch.ts";
+import { emitWren, reachable } from "../../sdk/wren/bindings/emit-wren.ts";
+import { bindingSignatures } from "../../sdk/wren/bindings/signatures.ts";
+import { t, type Params, type WrenType } from "../../sdk/wren/bindings/types.ts";
+import { createTestVM } from "../../sdk/wren/test-vm.ts";
 import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
 import * as toolkit from "../../sdk/gui/toolkit.ts";
 
@@ -52,7 +52,7 @@ const SERVICE_MODULES: Record<string, string> = {
   // Where `@wren-service <Name>` would sit in the module's file-level JSDoc.
   // (Named *Gen here only because the PoC boots beside the hand stdlib, whose
   // Time and Clipboard classes G0 deletes.)
-  "js/time.ts": "TimeGen",
+  "sdk/std/time.ts": "TimeGen",
   "sdk/platform/clipboard.ts": "ClipboardGen",
   "scripts/poc/wren-gen.fixture.ts": "", // tagged in the file itself
 };

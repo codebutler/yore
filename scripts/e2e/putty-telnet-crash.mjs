@@ -41,9 +41,9 @@ await page.waitForFunction(() => navigator.serviceWorker?.controller != null, nu
 await page.waitForTimeout(2000);
 
 await page.evaluate(async () => {
-  const { setServingEnabled } = await import("/js/shell-server/index.ts");
-  const { saveWanPrefs } = await import("/js/vnet/wan/config.ts");
-  const vnet = await import("/js/vnet/index.ts");
+  const { setServingEnabled } = await import("/sdk/system/shell-server.ts");
+  const { saveWanPrefs } = await import("/sdk/system/vnet/wan/config.ts");
+  const vnet = await import("/sdk/system/vnet.ts");
   saveWanPrefs({ enabled: true, provider: "wisp-cloudflare" });
   setServingEnabled(true);
   if (!vnet.isEnabled()) await vnet.enable();
@@ -52,7 +52,7 @@ await page.evaluate(async () => {
 const exeBytes = await readFile("/workspace/vendor/wine-demos/putty/putty.exe");
 const b64 = exeBytes.toString("base64");
 await page.evaluate(async (b64) => {
-  const vfs = await import("/js/vfs/index.ts");
+  const vfs = await import("/sdk/system/files.ts");
   const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
   for (const d of ["/Home/Programs", "/Home/Programs/PuTTY"]) {
     try {
@@ -70,7 +70,7 @@ await page.evaluate(async (b64) => {
 
 console.log("launch -telnet");
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   const wine = await reg.loadAppModule("wine");
   await wine.openExe("/Home/Programs/PuTTY/putty.exe", { args: "-telnet 10.0.2.1" });
 });
@@ -81,7 +81,7 @@ for (let i = 0; i < 12; i++) {
     const wins = [...document.querySelectorAll('.yore-window[app="wine"]')].map(
       (w) => w.querySelector(".yore-title-label")?.textContent,
     );
-    const { getStatus } = await import("/js/shell-server/index.ts");
+    const { getStatus } = await import("/sdk/system/shell-server.ts");
     return { wins, sessions: getStatus().sessions.length };
   });
   console.log(`t=${i + 1}`, JSON.stringify(s));

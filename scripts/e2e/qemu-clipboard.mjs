@@ -52,7 +52,7 @@ await page.waitForTimeout(1500);
 
 console.log("booting qemu-linux-x86_64 with the clipboard rootfs (Xvfb + spice-vdagent)…");
 await page.evaluate(async () => {
-  const { qemuBackend } = await import("/js/apps/machines/backends/qemu.ts");
+  const { qemuBackend } = await import("/apps/machines/backends/qemu.ts");
   const base = qemuBackend.catalog().find((p) => p.id === "qemu-linux-x86_64");
   // Clone the profile and swap in the clipboard rootfs + an init that starts
   // the SPICE agents. Everything else (the vdagent chardev, absPointer, memory)

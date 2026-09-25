@@ -10,12 +10,12 @@ const root = import.meta.dirname;
 const moduleRevisions = new Map<string, number>();
 let lastRevision = 0;
 
-/** `js/apps/<dir>` root when `file` lives under an app directory, else null. */
+/** `apps/<dir>` root when `file` lives under an app directory, else null. */
 function appDirOf(file: string): { dir: string; appRoot: string } | null {
   const relative = path.relative(root, file).split(path.sep).join("/");
-  const match = relative.match(/^js\/apps\/([^/]+)\/(.+)$/);
+  const match = relative.match(/^apps\/([^/]+)\/(.+)$/);
   if (!match) return null;
-  return { dir: match[1], appRoot: path.join(root, "js", "apps", match[1]) };
+  return { dir: match[1], appRoot: path.join(root, "apps", match[1]) };
 }
 
 /**
@@ -27,11 +27,11 @@ function appDirOf(file: string): { dir: string; appRoot: string } | null {
  * server restart.
  */
 function appEntries(): Map<string, string> {
-  const table = fs.readFileSync(path.join(root, "js", "shell-app-table.ts"), "utf8");
+  const table = fs.readFileSync(path.join(root, "shell", "app-table.ts"), "utf8");
   // import { a as b, c } from "./apps/<dir>/manifest.ts"
   const bindings = new Map<string, { dir: string; exportName: string }>();
   for (const m of table.matchAll(
-    /import\s*\{([^}]*)\}\s*from\s*["']\.\/apps\/([^/"']+)\/manifest\.(?:ts|js)["']/g,
+    /import\s*\{([^}]*)\}\s*from\s*["']\.\.\/apps\/([^/"']+)\/manifest\.(?:ts|js)["']/g,
   )) {
     for (const spec of m[1].split(",")) {
       const [exportName, local = exportName] = spec.trim().split(/\s+as\s+/);
@@ -46,7 +46,7 @@ function appEntries(): Map<string, string> {
     const id = m[1] ?? m[2];
     const binding = bindings.get(m[3]);
     if (!binding) continue;
-    const manifestPath = path.join(root, "js", "apps", binding.dir, "manifest.ts");
+    const manifestPath = path.join(root, "apps", binding.dir, "manifest.ts");
     if (!fs.existsSync(manifestPath)) continue;
     const manifest = fs.readFileSync(manifestPath, "utf8");
     // The `module:` thunk inside `export const <exportName> = { … }`.
@@ -56,7 +56,7 @@ function appEntries(): Map<string, string> {
       ),
     );
     if (!block) continue;
-    entries.set(path.join(root, "js", "apps", binding.dir, block[1]), id);
+    entries.set(path.join(root, "apps", binding.dir, block[1]), id);
   }
   return entries;
 }
@@ -218,7 +218,7 @@ function yoreHmr(): Plugin {
           },
           {
             tag: "script",
-            attrs: { type: "module", src: "/js/dev-hmr-client.ts" },
+            attrs: { type: "module", src: "/shell/dev-hmr-client.ts" },
             injectTo: "head",
           },
         ],
@@ -234,10 +234,6 @@ export default defineConfig({
   // Wrench's sample projects are YAML, which import analysis cannot lex.
   assetsInclude: ["**/*.pem", "**/*.wrench"],
   plugins: [yoreHmr()],
-  esbuild: {
-    jsx: "automatic",
-    jsxImportSource: "/js/ui",
-  },
   server: {
     host: "127.0.0.1",
     port: 8000,

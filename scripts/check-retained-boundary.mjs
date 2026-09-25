@@ -6,12 +6,14 @@
 // construction is forbidden everywhere in the GUI package.
 
 import ts from "typescript-api";
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { PROGRAM_ROOTS } from "./program-roots.mjs";
 import { join, relative } from "node:path";
 
 const root = process.cwd();
 const guiRoot = join(root, "sdk", "gui");
-const jsRoot = join(root, "js");
+// Program code (apps, shell, sdk/{std,system,net,lib,wren}): scripts/program-roots.mjs.
+const programRoots = PROGRAM_ROOTS.map((r) => join(root, r)).filter((p) => existsSync(p));
 const contractPath = join(root, "sdk", "platform", "renderer", "types.ts");
 
 function sourceFiles(dir) {
@@ -27,9 +29,9 @@ function sourceFiles(dir) {
 const guiFiles = sourceFiles(guiRoot);
 const legacyGuiFiles = guiFiles.filter((file) => {
   const path = relative(root, file);
-  return !path.startsWith("sdk/gui/widgets/");
+  return !path.startsWith("sdk/gui/internal/widgets/");
 });
-const programFiles = sourceFiles(jsRoot);
+const programFiles = programRoots.flatMap(sourceFiles);
 const parsed = new Map();
 function source(file) {
   let value = parsed.get(file);
@@ -110,7 +112,7 @@ const categories = [
     files: [...guiFiles, ...programFiles],
     hit: (node) => isCallNamed(node, new Set(["attachPlatform"])),
     ceilings: {
-      "js/taskbar/quick-launch.ts": 0,
+      "shell/taskbar/quick-launch.ts": 0,
     },
   },
   {
@@ -240,7 +242,7 @@ for (const statement of source(toolkitPath).statements) {
 
 for (const file of guiFiles) {
   const path = relative(root, file);
-  if (!path.startsWith("sdk/gui/widgets/") || path.endsWith(".test.ts")) continue;
+  if (!path.startsWith("sdk/gui/internal/widgets/") || path.endsWith(".test.ts")) continue;
   const widgetClasses = source(file).statements.filter(
     (statement) =>
       ts.isClassDeclaration(statement) &&

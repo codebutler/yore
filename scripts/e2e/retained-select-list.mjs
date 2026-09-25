@@ -23,7 +23,7 @@ try {
   });
   await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
   await page.evaluate(() =>
-    import("/js/app-registry.ts").then((registry) => registry.openApp("cards")),
+    import("/sdk/system/apps.ts").then((registry) => registry.openApp("cards")),
   );
 
   const cards = page.locator('.yore-window[app="cards"]');
@@ -68,12 +68,12 @@ try {
   await cards.screenshot({ path: `${out}/pc-950-select-list-cards.png` });
 
   await page.evaluate(() =>
-    import("/js/app-registry.ts").then((registry) => registry.killApp("cards")),
+    import("/sdk/system/apps.ts").then((registry) => registry.killApp("cards")),
   );
   await cards.waitFor({ state: "detached", timeout: 10_000 });
 
   await page.evaluate(() => {
-    globalThis.__retainedSelectListRemotePick = import("/js/apps/terminal/remote-picker.ts").then(
+    globalThis.__retainedSelectListRemotePick = import("/apps/terminal/remote-picker.ts").then(
       (module) => module.pickRemoteServer(),
     );
   });

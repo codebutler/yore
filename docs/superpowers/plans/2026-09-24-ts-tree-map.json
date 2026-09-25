@@ -7,12 +7,15 @@
     "An entry whose old path is gone and whose new path exists is already applied (a seam PR did it) and is skipped.",
     "Seam files that do not exist yet (§ 4.1) are listed under the name the plan gives them; fix the key when the seam lands.",
     "Every area PR starts by merging origin/main (gates green) so the codemod sees main's files too; the codemod refuses to run an area while HEAD lacks origin/main.",
-    "Running an area marks it \"applied\": true here. migrate-tree --check (in bun run typecheck) then fails on any file still at an old path of an applied area and any specifier, path or Wren import that still names one; migrate-tree --new-files fixes them."
+    "Running an area marks it \"applied\": true here. migrate-tree --check (in bun run typecheck) then fails on any file still at an old path of an applied area and any specifier, path or Wren import that still names one; migrate-tree --new-files fixes them.",
+    "No class renames in an area PR (decision 2026-09-24): an area changes Wren module paths only. The basename renames (VFS → Files, Timer → Timers, App → Apps, Win → Windows, …; plan § 2.1 rule 3) are ONE rename PR after area 8, whose generated API diff shows only those renames.",
+    "After area 8, in order: (1) the basename class-rename PR; (2) fix scripts/e2e/check-guest-filter.mjs, whose MUST_MATCH names js/net-fs/guest-connect{,-engine}.ts, files that never existed (fails on wrench-integration before the reorg too); (3) the public facades the ledgers point at (sdk/system/{environment,appearance,awareness,wallpaper,scripting,mail}.ts, sdk/lib/{emscripten,wasm-fs}.ts re-exports), each deleting its public-imports ledger lines."
   ],
   "areas": [
     {
       "id": "1",
       "title": "sdk/std",
+      "applied": true,
       "review": [
         "FIRST commit of area 1, before the codemod runs (decision: explicit imports everywhere): JSON becomes `import \"std/json\" for JSON`. Today json.wren is a bootstrap file (STDLIB_FILES, fetched by a template-literal URL the codemod cannot rewrite) compiled into \"main\", where Host.callJSON and every generated module's `import \"main\" for …, JSON, …` plumbing use it. So: keep the parser in the bootstrap under a plumbing name (JSON_), git mv js/wren/stdlib/json.wren (+ its LICENSE) to sdk/std/ in that commit and make it the public module programs import (it is not in the map: the codemod would move it before the loader change and break the bootstrap), add it to the importable modules and the language service (JSON's module: \"std/json\"), and add the import to every Wren sample, doc and test that uses JSON — no back-compat.",
         "Wren strings the codemod notes but does not rewrite (a frame label \"time sleep(_)\", a modules list's contains(\"time\")): fix them in a separate hand-fix commit."
@@ -35,6 +38,7 @@
     {
       "id": "2",
       "title": "sdk/gui/internal + the js/ toolkit helpers",
+      "applied": true,
       "moves": {
         "sdk/gui/widgets/": "sdk/gui/internal/widgets/",
         "sdk/gui/fixtures/": "sdk/gui/internal/fixtures/",
@@ -67,18 +71,16 @@
         "sdk/gui/table-grid-model.ts": "sdk/gui/internal/table-grid-model.ts",
         "sdk/gui/window-content-fit.ts": "sdk/gui/internal/window-content-fit.ts",
         "js/code-editor-commands.ts": "sdk/gui/code-editor-commands.ts",
-        "js/command-palette.ts": "sdk/gui/command-palette.ts",
-        "js/long-press.ts": "sdk/gui/internal/long-press.ts",
         "js/components/seek-bar.ts": "sdk/gui/seek-bar.ts"
       }
     },
     {
       "id": "3a",
       "title": "sdk/system: files, dialog, documents, windows, apps, desktops, prefs, appearance, environment",
+      "applied": true,
       "review": [
         "Write the public files the plan's \"re-exports\" rows need (the codemod authors none): sdk/system/environment.ts (boot-flags, mobile, ui-environment), sdk/system/appearance.ts; files.ts re-exporting entries/open-write/iso-mount/openFile/detectKind; dialog.ts re-exporting pickPath. Then point app imports at them and delete their public-imports ledger lines.",
-        "Wren modules that move under internal/ (file-picker, vfs/entries, vfs/open-write, vfs/user-fs) stop being generated: the generator must learn the plan's re-export rule (§ 0) before this area, or these classes vanish from Wren. The codemod notes them and leaves their imports alone.",
-        "Wren class renames are hand work: VFS → Files, App → Apps, Win → Windows (drop the @wren-service <Name> overrides; plan § 2.1 rule 3). The codemod renames modules, never classes."
+        "Wren modules that move under internal/ (file-picker, vfs/entries, vfs/open-write, vfs/user-fs) stop being generated: the generator must learn the plan's re-export rule (§ 0) before this area, or these classes vanish from Wren. The codemod notes them and leaves their imports alone."
       ],
       "moves": {
         "js/vfs/index.ts": "sdk/system/files.ts",
@@ -103,6 +105,7 @@
         "js/doc-export.ts": "sdk/system/documents/internal/doc-export.ts",
         "js/doc-export-record.ts": "sdk/system/documents/internal/doc-export-record.ts",
         "js/history-float-placement.ts": "sdk/system/documents/internal/history-float-placement.ts",
+        "js/command-palette.ts": "sdk/system/command-palette.ts",
         "js/window-actions.ts": "sdk/system/windows.ts",
         "js/app-mount.ts": "sdk/system/windows/mount.ts",
         "js/gui-app.ts": "sdk/system/windows/toolkit-app.ts",
@@ -129,9 +132,9 @@
     {
       "id": "3b",
       "title": "sdk/system: identity … shell-server",
+      "applied": true,
       "review": [
-        "Write sdk/system/awareness.ts's re-exports of its internals, sdk/system/wallpaper.ts, sdk/system/scripting.ts (system-events, permissions, droplet-manifest).",
-        "Timer → Timers is a class rename by hand (plan § 2.1 rule 3)."
+        "Write sdk/system/awareness.ts's re-exports of its internals, sdk/system/wallpaper.ts, sdk/system/scripting.ts (system-events, permissions, droplet-manifest)."
       ],
       "moves": {
         "js/identity.ts": "sdk/system/identity.ts",
@@ -180,6 +183,7 @@
     {
       "id": "3c",
       "title": "sdk/system: the network services; shell/tray",
+      "applied": true,
       "review": [
         "sdk/system/mail.ts re-exports mail/internal/net.ts (plan § 2.4). e2e.yml's guest filter: js/network/index.ts + presence.ts become sdk/system/yorenet.ts + sdk/system/presence/internal/protocol.ts (the codemod rewrites exact paths; check the result)."
       ],
@@ -222,6 +226,7 @@
     {
       "id": "4",
       "title": "sdk/net, sdk/lib; hoisted app code goes home",
+      "applied": true,
       "review": [
         "Write sdk/lib/emscripten.ts (re-exports emscripten-slot, emscripten-types, engine-boot-gate)."
       ],
@@ -260,13 +265,14 @@
         "js/ifconfig-command.ts": "sdk/lib/sh/internal/commands/ifconfig-command.ts",
         "js/ping-command.ts": "sdk/lib/sh/internal/commands/ping-command.ts",
         "js/blog/": "sdk/lib/blog/",
-        "js/gecko/": "js/apps/surf/gecko/",
+        "js/gecko/": "sdk/lib/gecko/",
         "js/guest-agent/": "js/apps/machines/guest-agent/"
       }
     },
     {
       "id": "5",
       "title": "sdk/wren (+ runtime/)",
+      "applied": true,
       "moves": {
         "js/wren/": "sdk/wren/",
         "js/wrench-runtime/": "sdk/wren/runtime/"
@@ -275,6 +281,7 @@
     {
       "id": "6",
       "title": "shell/ (everything left in js/ except apps/)",
+      "applied": true,
       "review": [
         "vite.config.mts appEntries(): its import regex `\\.\\/apps\\/([^/\"']+)\\/manifest` is relative to the app table; once the table is shell/app-table.ts it imports `../js/apps/<dir>/manifest.ts` — change the regex to `\\.\\.\\/js\\/apps\\/…`."
       ],
@@ -293,6 +300,7 @@
         "js/meta-tracker.ts": "shell/meta-tracker.ts",
         "js/dev-hmr.ts": "shell/dev-hmr.ts",
         "js/dev-hmr-client.ts": "shell/dev-hmr-client.ts",
+        "js/long-press.ts": "shell/long-press.ts",
         "js/run-dialog.ts": "shell/run-dialog.ts",
         "js/classic-workers.test.ts": "shell/classic-workers.test.ts",
         "js/window-effects/wobbly-model.test.ts": "sdk/platform/renderer/window-effects-wobbly-model.test.ts",
@@ -318,6 +326,7 @@
     {
       "id": "7",
       "title": "apps/ (js/ disappears)",
+      "applied": true,
       "review": [
         "vite.config.mts appDirOf(): the regex `^js\\/apps\\/([^/]+)\\/(.+)$` becomes `^apps\\/…`; appEntries()'s table regex becomes `\\.\\.\\/apps\\/…`.",
         "tsconfig*.json, package.json lint/format/test globs and scripts/check-programs-nodom.mjs's `^js/` regex: the `js` root is gone (plan § 4.4).",

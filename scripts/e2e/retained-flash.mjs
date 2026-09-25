@@ -32,7 +32,7 @@ await page.route("https://pc-previews.eric-c6b.workers.dev/archive/img/*", (rout
 );
 
 async function openFlash() {
-  await page.evaluate(async () => (await import("/js/app-registry.ts")).openApp("flash"));
+  await page.evaluate(async () => (await import("/sdk/system/apps.ts")).openApp("flash"));
   const window = page.locator('.yore-window[app="flash"]');
   await window.waitFor({ state: "visible" });
   await window.getByLabel("Search Flash games").waitFor({ state: "visible" });
@@ -88,7 +88,7 @@ try {
   assert.equal(await tiles.count(), 1);
   assert.match((await tiles.first().textContent()) ?? "", /Retained Two/);
 
-  await page.evaluate(async () => (await import("/js/app-registry.ts")).killApp("flash"));
+  await page.evaluate(async () => (await import("/sdk/system/apps.ts")).killApp("flash"));
   await window.waitFor({ state: "detached", timeout: 20_000 });
   const relaunched = await openFlash();
   assert.equal(await relaunched.locator(".fl-tile").count(), 4);

@@ -84,7 +84,7 @@ page.on("pageerror", (e) =>
 
 // ── Boot + skip the login ────────────────────────────────────────────
 // `?user=<name>` skips the first-run Log On panel on app versions that
-// support it (js/boot-session.ts). For older revs (e.g. the "before" side
+// support it (shell/boot-session.ts). For older revs (e.g. the "before" side
 // of a regression diff, predating that param) we fall back to seeding the
 // screen name via the identity module + reloading.
 await page.addInitScript(
@@ -133,7 +133,7 @@ const ready = () =>
   page.waitForFunction(
     async () => {
       try {
-        const r = await import("/js/app-registry.ts");
+        const r = await import("/sdk/system/apps.ts");
         const taskbar = document.querySelector("#yore-taskbar, yore-taskbar");
         const clock = document.querySelector("#yore-clock, yore-clock");
         const showDesktop = document.querySelector("#yore-show-desktop, yore-show-desktop");
@@ -182,13 +182,14 @@ await ready();
 await page.evaluate(async (screenName) => {
   const [{ setIdentity }, { schnorr }, { bytesToHex }, netIdentity, spinStore, vfs] =
     await Promise.all([
-      import("/js/identity-storage.ts"),
+      import("/sdk/system/identity/internal/identity-storage.ts"),
       import("/vendor/noble-secp/noble-secp.mjs"),
-      import("/js/identity.ts"),
-      import("/js/net-fs/identity.ts"),
-      // A baseline revision from before the Weave → Spin rename only has the old path.
-      import("/js/apps/spin/store.ts").catch(() => import("/js/apps/weave/store.ts")),
-      import("/js/vfs/index.ts"),
+      import("/sdk/system/identity.ts"),
+      import("/sdk/system/neighbors/identity.ts"),
+      // (A baseline from before the Weave → Spin rename also predates the tree
+      // reorganization, whose paths every import here now uses.)
+      import("/apps/spin/store.ts"),
+      import("/sdk/system/files.ts"),
     ]);
   const nostrPrivKey = new Uint8Array(32).fill(1);
   await setIdentity({
@@ -219,10 +220,10 @@ await ready();
 // Menu keyboard handlers register through a lazily imported broker. Warm it
 // before interaction scenes so the same synthetic key cannot land during the
 // import gap on one revision but after registration on the other.
-await page.evaluate(() => import("/js/keyboard.ts"));
+await page.evaluate(() => import("/sdk/system/keyboard.ts"));
 if (TASKBAR_EDGE) {
   await page.evaluate(async (edge) => {
-    const taskbar = await import("/js/taskbar/edge.ts");
+    const taskbar = await import("/shell/taskbar/edge.ts");
     taskbar.applyEdge(edge, { persist: false });
   }, TASKBAR_EDGE);
 }
@@ -428,7 +429,7 @@ async function shootEl(handle, name, { solo = false, preserveFocus = false } = {
     await handle
       .evaluate(async (el) => {
         if (el.tagName === "CB-WINDOW" && !el.classList.contains("active")) {
-          const wm = await import("/js/window-manager/index.ts");
+          const wm = await import("/sdk/system/windows/internal/index.ts");
           wm.bringToFront(el);
         }
       })
@@ -642,7 +643,7 @@ async function shootDesktop(name) {
 
 // ── Phase 1: every windowed app ──────────────────────────────────────
 const apps = await page.evaluate(async () => {
-  const r = await import("/js/app-registry.ts");
+  const r = await import("/sdk/system/apps.ts");
   const seen = new Set();
   const out = [];
   for (const kind of ["app", "game"])
@@ -702,7 +703,7 @@ for (const { id } of apps) {
   currentLabel = id;
   try {
     await page.evaluate(async (i) => {
-      const r = await import("/js/app-registry.ts");
+      const r = await import("/sdk/system/apps.ts");
       await r.openApp(i);
     }, id);
     // 12s: a fresh worktree server means cold module/wasm fetches — tic80's
@@ -739,7 +740,7 @@ for (const { id } of apps) {
     currentLabel = `${id}:kill`;
     await page
       .evaluate(async (i) => {
-        const r = await import("/js/app-registry.ts");
+        const r = await import("/sdk/system/apps.ts");
         try {
           r.killApp(i);
         } catch {}
@@ -752,7 +753,10 @@ for (const { id } of apps) {
     // in an isolated state instead of inheriting the previous app's chrome.
     await page
       .evaluate(async (i) => {
-        const [r, tray] = await Promise.all([import("/js/app-registry.ts"), import("/js/tray.ts")]);
+        const [r, tray] = await Promise.all([
+          import("/sdk/system/apps.ts"),
+          import("/sdk/system/tray.ts"),
+        ]);
         tray.remove(i);
         try {
           r.killApp(i);
@@ -767,7 +771,7 @@ for (const { id } of apps) {
 // `win:true` → screenshot the newest yore-window (tag-and-diff). `shoot` →
 // screenshot that floater selector. `open` runs in the page with mock args.
 const openTaskbarWithCalc = async () => {
-  (await import("/js/app-registry.ts")).openApp("calc");
+  (await import("/sdk/system/apps.ts")).openApp("calc");
   await new Promise((resolve, reject) => {
     const started = performance.now();
     const poll = () => {
@@ -796,7 +800,7 @@ const SCENES = [
     name: "sys-executor-image",
     shoot: "#visual-executor-image",
     open: async () => {
-      const registry = await import("/js/app-registry.ts");
+      const registry = await import("/sdk/system/apps.ts");
       await registry.openApp("executor");
       let target;
       for (let attempt = 0; attempt < 100 && !target; attempt++) {
@@ -821,8 +825,8 @@ const SCENES = [
     name: "sys-properties",
     win: true,
     open: async () => {
-      const v = await import("/js/vfs/index.ts");
-      const p = await import("/js/properties-window.ts");
+      const v = await import("/sdk/system/files.ts");
+      const p = await import("/shell/file-manager/properties-window.ts");
       await p.showProperties(await v.stat("/Home/Documents"));
     },
   },
@@ -834,7 +838,7 @@ const SCENES = [
     preserveFocus: true,
     reloadBeforeOpen: true,
     open: async () => {
-      (await import("/js/run-dialog.ts")).openRunDialog("https://example.com");
+      (await import("/shell/run-dialog.ts")).openRunDialog("https://example.com");
     },
   },
   {
@@ -851,7 +855,7 @@ const SCENES = [
       count: 1,
     },
     open: async () => {
-      (await import("/js/run-dialog.ts")).openRunDialog();
+      (await import("/shell/run-dialog.ts")).openRunDialog();
     },
   },
   // The picker is customDialog content — shoot its host yore-window (the inner
@@ -861,15 +865,18 @@ const SCENES = [
     name: "sys-file-picker",
     shoot: ".yore-window.yore-file-picker-dialog",
     open: async () => {
-      (await import("/js/file-picker.ts")).pickPath({ title: "Choose a file", startPath: "/Home" });
+      (await import("/sdk/system/dialog/internal/file-picker.ts")).pickPath({
+        title: "Choose a file",
+        startPath: "/Home",
+      });
     },
   },
   {
     name: "sys-quick-look",
     shoot: ".yore-surface#yore-quick-look",
     open: async () => {
-      const v = await import("/js/vfs/index.ts");
-      const q = await import("/js/quick-look.ts");
+      const v = await import("/sdk/system/files.ts");
+      const q = await import("/shell/file-manager/quick-look.ts");
       await q.openQuickLook(await v.stat("/Home/Documents"));
     },
   },
@@ -877,8 +884,8 @@ const SCENES = [
     name: "sys-quick-look-image",
     shoot: ".yore-surface#yore-quick-look",
     open: async () => {
-      const v = await import("/js/vfs/index.ts");
-      const q = await import("/js/quick-look.ts");
+      const v = await import("/sdk/system/files.ts");
+      const q = await import("/shell/file-manager/quick-look.ts");
       const path = "/Home/Documents/Visual Baseline.svg";
       await v.write(path, {
         type: "image",
@@ -896,8 +903,8 @@ const SCENES = [
     name: "sys-version-history-image",
     shoot: ".yore-window.yore-dialog",
     open: async () => {
-      const v = await import("/js/vfs/index.ts");
-      const history = await import("/js/version-history.ts");
+      const v = await import("/sdk/system/files.ts");
+      const history = await import("/shell/file-manager/version-history.ts");
       const path = "/Home/Documents/Versioned Visual.svg";
       const image = (fill) =>
         "data:image/svg+xml," +
@@ -945,7 +952,7 @@ const SCENES = [
     name: "sys-dialog-alert",
     shoot: ".yore-window.yore-dialog",
     open: async () => {
-      (await import("/js/dialog.ts")).alertDialog("Your changes have been saved.", {
+      (await import("/sdk/system/dialog.ts")).alertDialog("Your changes have been saved.", {
         title: "Saved",
       });
     },
@@ -954,7 +961,7 @@ const SCENES = [
     name: "sys-dialog-confirm",
     shoot: ".yore-window.yore-dialog",
     open: async () => {
-      (await import("/js/dialog.ts")).confirmDialog("Move this item to the Trash?", {
+      (await import("/sdk/system/dialog.ts")).confirmDialog("Move this item to the Trash?", {
         title: "Confirm",
       });
     },
@@ -963,7 +970,7 @@ const SCENES = [
     name: "sys-dialog-prompt",
     shoot: ".yore-window.yore-dialog",
     open: async () => {
-      (await import("/js/dialog.ts")).promptDialog("New name:", {
+      (await import("/sdk/system/dialog.ts")).promptDialog("New name:", {
         title: "Rename",
         defaultValue: "untitled.txt",
       });
@@ -1088,7 +1095,9 @@ const SCENES = [
       // split out of the fabric (#843). run.sh serves an OLD worktree while
       // running the CURRENT script, so fall back to the pre-split home or every
       // cross-ref baseline of this window silently goes missing.
-      const n = await import("/js/network/tray.ts").catch(() => import("/js/network/index.ts"));
+      const n = await import("/shell/tray/yorenet.ts").catch(
+        () => import("/sdk/system/yorenet.ts"),
+      );
       await n.openNetworkStatus();
       const w = /** @type {any} */ (document.querySelector('.yore-window[app="network"]'));
       if (w) {
@@ -1101,7 +1110,7 @@ const SCENES = [
     name: "mail-compose",
     win: true,
     open: async () => {
-      const r = await import("/js/app-registry.ts");
+      const r = await import("/sdk/system/apps.ts");
       const mail = await r.loadAppModule("mail");
       await mail.openCompose({
         to: "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2",
@@ -1117,9 +1126,9 @@ const SCENES = [
     open: async () => {
       const [{ mountToolkitWindow }, { createEditorDriver }, { buildCalendarEditorView }] =
         await Promise.all([
-          import("/js/gui-app.ts"),
-          import("/js/apps/calendar/calendar-editor-window.ts"),
-          import("/js/apps/calendar/editor-view.ts"),
+          import("/sdk/system/windows/toolkit-app.ts"),
+          import("/apps/calendar/calendar-editor-window.ts"),
+          import("/apps/calendar/editor-view.ts"),
         ]);
       const start = new Date(2003, 7, 31, 9, 0, 0, 0).getTime();
       const seed = {
@@ -1174,7 +1183,7 @@ const SCENES = [
           });
         },
       );
-      (await import("/js/window-actions.ts")).showWindowGroup(mounted.win);
+      (await import("/sdk/system/windows.ts")).showWindowGroup(mounted.win);
     },
   },
   // The IM app is `buzz` (formerly buddies — same view modules). There is
@@ -1187,9 +1196,9 @@ const SCENES = [
     win: true,
     open: async () => {
       const [{ mountToolkitWindow }, { buildGetinfoView }, { identiconSvg }] = await Promise.all([
-        import("/js/gui-app.ts"),
-        import("/js/apps/buzz/dialogs.ts"),
-        import("/js/identicon.ts"),
+        import("/sdk/system/windows/toolkit-app.ts"),
+        import("/apps/buzz/dialogs.ts"),
+        import("/sdk/std/identicon.ts"),
       ]);
       const pubkey = "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2";
       const mounted = await mountToolkitWindow(
@@ -1208,7 +1217,7 @@ const SCENES = [
             warningLevel: Promise.resolve(0),
           }),
       );
-      (await import("/js/window-actions.ts")).showWindowGroup(mounted.win);
+      (await import("/sdk/system/windows.ts")).showWindowGroup(mounted.win);
     },
   },
   {
@@ -1216,8 +1225,8 @@ const SCENES = [
     win: true,
     open: async () => {
       const [{ mountToolkitWindow }, { buildPrefsView }] = await Promise.all([
-        import("/js/gui-app.ts"),
-        import("/js/apps/buzz/dialogs.ts"),
+        import("/sdk/system/windows/toolkit-app.ts"),
+        import("/apps/buzz/dialogs.ts"),
       ]);
       const mounted = await mountToolkitWindow(
         {
@@ -1244,7 +1253,7 @@ const SCENES = [
             onClose: () => {},
           }),
       );
-      (await import("/js/window-actions.ts")).showWindowGroup(mounted.win);
+      (await import("/sdk/system/windows.ts")).showWindowGroup(mounted.win);
     },
   },
   {
@@ -1252,8 +1261,8 @@ const SCENES = [
     win: true,
     open: async () => {
       const [{ mountToolkitWindow }, { buildAwayView }] = await Promise.all([
-        import("/js/gui-app.ts"),
-        import("/js/apps/buzz/dialogs.ts"),
+        import("/sdk/system/windows/toolkit-app.ts"),
+        import("/apps/buzz/dialogs.ts"),
       ]);
       const mounted = await mountToolkitWindow(
         {
@@ -1271,7 +1280,7 @@ const SCENES = [
             onClose: () => {},
           }),
       );
-      (await import("/js/window-actions.ts")).showWindowGroup(mounted.win);
+      (await import("/sdk/system/windows.ts")).showWindowGroup(mounted.win);
     },
   },
   {
@@ -1279,8 +1288,8 @@ const SCENES = [
     win: true,
     open: async () => {
       const [{ mountToolkitWindow }, { buildInviteView }] = await Promise.all([
-        import("/js/gui-app.ts"),
-        import("/js/apps/buzz/dialogs.ts"),
+        import("/sdk/system/windows/toolkit-app.ts"),
+        import("/apps/buzz/dialogs.ts"),
       ]);
       const mounted = await mountToolkitWindow(
         {
@@ -1300,14 +1309,14 @@ const SCENES = [
             onClose: () => {},
           }),
       );
-      (await import("/js/window-actions.ts")).showWindowGroup(mounted.win);
+      (await import("/sdk/system/windows.ts")).showWindowGroup(mounted.win);
     },
   },
   {
     name: "share-info",
     win: true,
     open: async () => {
-      const s = await import("/js/yorelink/share-dialogs.ts");
+      const s = await import("/sdk/net/yorelink/share.ts");
       s.makeShareInfo({
         app: "text",
         role: "host",
@@ -1326,10 +1335,10 @@ for (const sc of SCENES) {
     if (sc.reloadBeforeOpen) {
       await page.reload({ waitUntil: "domcontentloaded" });
       await ready();
-      await page.evaluate(() => import("/js/keyboard.ts"));
+      await page.evaluate(() => import("/sdk/system/keyboard.ts"));
       if (TASKBAR_EDGE) {
         await page.evaluate(async (edge) => {
-          const taskbar = await import("/js/taskbar/edge.ts");
+          const taskbar = await import("/shell/taskbar/edge.ts");
           taskbar.applyEdge(edge, { persist: false });
         }, TASKBAR_EDGE);
       }
@@ -1431,7 +1440,7 @@ for (const sc of SCENES) {
         // surface behind its controller leaves subsequent open calls pointing
         // at a disconnected zero-height node. Close it through its public
         // lifecycle instead; only ephemeral floaters are safe to remove here.
-        await import("/js/taskbar/start-menu.ts")
+        await import("/shell/taskbar/start-menu.ts")
           .then((menu) => menu.closeStartMenu())
           .catch(() => {});
         document.querySelectorAll("dialog.yore-dialog").forEach((d) => d.remove());
@@ -1442,7 +1451,7 @@ for (const sc of SCENES) {
           .forEach((e) => e.remove());
         const sceneWindows = [...document.querySelectorAll(".yore-window:not([data-pre-scene])")];
         try {
-          const { closeWindow } = await import("/js/window-actions.ts");
+          const { closeWindow } = await import("/sdk/system/windows.ts");
           sceneWindows.forEach((windowElement) => closeWindow(windowElement));
         } catch {
           sceneWindows.forEach((windowElement) => windowElement.remove());

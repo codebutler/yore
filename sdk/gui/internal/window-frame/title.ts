@@ -1,4 +1,4 @@
-import { accentColor, Widget } from "../../widgets/widget.ts";
+import { accentColor, Widget } from "../widgets/widget.ts";
 
 /** Semantic title pill realized by the frame renderer. */
 export class WindowTitle extends Widget {

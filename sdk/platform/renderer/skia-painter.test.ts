@@ -3,18 +3,18 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import type { Paint } from "../../../vendor/canvaskit/canvaskit.cjs";
-import { Button } from "../../gui/widgets/button.ts";
-import { Box } from "../../gui/widgets/box.ts";
-import { Span } from "../../gui/widgets/span.ts";
-import { Column } from "../../gui/widgets/column.ts";
-import { Window } from "../../gui/widgets/window.ts";
-import { WindowBody } from "../../gui/widgets/window-body.ts";
+import { Button } from "../../gui/internal/widgets/button.ts";
+import { Box } from "../../gui/internal/widgets/box.ts";
+import { Span } from "../../gui/internal/widgets/span.ts";
+import { Column } from "../../gui/internal/widgets/column.ts";
+import { Window } from "../../gui/internal/widgets/window.ts";
+import { WindowBody } from "../../gui/internal/widgets/window-body.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaPainter, resolveThemeColor, type ThemePalette } from "./skia-painter.ts";
 import { SceneLayout, type SceneLayoutEnvironment } from "./scene-layout.ts";
 import { RetainedScene } from "./retained-scene.ts";
 import { windowFrameNode as frameOf } from "../../gui/internal/window-frame/frame-node.ts";
-import { WindowFramePreview } from "../../gui/widgets/window-frame-preview.ts";
+import { WindowFramePreview } from "../../gui/internal/widgets/window-frame-preview.ts";
 import { signal } from "../../std/signal.ts";
 import { FRAME_RESIZE_GRIP_MARKS } from "./frame-defaults.ts";
 import type { RenderSnapshot, WidgetId } from "./types.ts";
@@ -391,6 +391,27 @@ test("theme mixing preserves premultiplied alpha and inherited colors", () => {
       inherited,
     ),
   ).toEqual({ rgb: [255, 255, 255], opacity: 0.5 });
+});
+
+test("an adaptive colour resolves the half for the painted scheme", () => {
+  const inherited = { rgb: [10, 20, 30], opacity: 1 } as const;
+  const pair = {
+    light: { rgb: [1, 2, 3], opacity: 1 },
+    dark: { token: "accent", opacity: 0.5 },
+  } as const;
+  expect(resolveThemeColor(pair, palette, inherited)).toEqual({ rgb: [1, 2, 3], opacity: 1 });
+  expect(resolveThemeColor(pair, palette, inherited, "light")).toEqual({
+    rgb: [1, 2, 3],
+    opacity: 1,
+  });
+  expect(resolveThemeColor(pair, palette, inherited, "dark")).toEqual({
+    rgb: palette.accent.rgb,
+    opacity: palette.accent.opacity * 0.5,
+  });
+  // Inside a mix, each half still follows the scheme.
+  expect(
+    resolveThemeColor({ mix: [pair, pair], ratio: 0.5 }, palette, inherited, "dark").rgb,
+  ).toEqual(palette.accent.rgb);
 });
 
 test("every window-resize part paints the shared grip marks, in the scheme's colour", () => {

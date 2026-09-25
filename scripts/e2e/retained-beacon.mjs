@@ -50,7 +50,7 @@ try {
   });
   await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
   await page.evaluate(() =>
-    import("/js/app-registry.ts").then((registry) => registry.openApp("beacon")),
+    import("/sdk/system/apps.ts").then((registry) => registry.openApp("beacon")),
   );
 
   const win = page.locator('.yore-window[app="beacon"]');

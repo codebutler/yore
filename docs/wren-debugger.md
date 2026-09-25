@@ -12,9 +12,9 @@ Wrench's debugger (F18) uses all of it.
 |---|---|---|
 | VM (fork) | `codebutler/wren` `src/include/wren.h` | the line hook, compiler-recorded variable names, stack/variable inspection |
 | bridge | `vendor/wren/wren_host.c` (`wren_debug_*`) | breakpoints, step state, the pause decision per line, value display |
-| worker | `js/wren/debug-engine.ts` | snapshot of a stop, blocking on `Atomics.wait`, breakpoint sync |
-| client | `js/wren/worker-client.ts`, `debug-protocol.ts` | the shared control block and mailbox, the `WrenDebugger` handle |
-| API | `js/wren/index.ts` | `attributePause`: caller line numbers, library frames |
+| worker | `sdk/wren/debug-engine.ts` | snapshot of a stop, blocking on `Atomics.wait`, breakpoint sync |
+| client | `sdk/wren/worker-client.ts`, `debug-protocol.ts` | the shared control block and mailbox, the `WrenDebugger` handle |
+| API | `sdk/wren/index.ts` | `attributePause`: caller line numbers, library frames |
 
 ### The fork's C API
 
@@ -200,7 +200,7 @@ as debugged library interprets with `stopOnErrors`; Immediate lines and
 Watches between events are not debugged. Breakpoints are per file and map to
 the program's lines through `projectSource` and every Edit and Continue swap
 window, so a call that was already running when its method was swapped still
-stops in its old body. The IDE side is `js/wrench-runtime/runtime.ts` (`RunDebug`),
+stops in its old body. The IDE side is `sdk/wren/runtime/runtime.ts` (`RunDebug`),
 `debug-model.ts` (breakpoint store, stack rows, Locals nodes) and
 `debug-view.ts`. Every Wrench run is armed, as VB6's IDE runs were always
 debuggable, but it pays the line hook only while a breakpoint is set, a step
@@ -280,7 +280,7 @@ It refuses, changing nothing, with `SUPERCLASS_CHANGED`, `FIELDS_CHANGED`,
 `METHOD_REMOVED` (a changed arity is a different signature), `NOT_FOUND` or
 `UNSUPPORTED`; `detail` names the field or signature.
 
-### js/wren
+### sdk/wren
 
 - `WrenVM.hotSwap(source, className, { library? })` renames the class
   declaration in `source` to a temporary name, compiles it into the running
@@ -296,12 +296,12 @@ It refuses, changing nothing, with `SUPERCLASS_CHANGED`, `FIELDS_CHANGED`,
   take a range of its own — an event dispatch, a boot line, a Watch — is
   interpreted with `{ library: true }`; without it, every error in a method
   from an earlier interpret lost its line.
-- Covered by executed tests (`js/wren/hot-swap.test.ts`), including a swap
+- Covered by executed tests (`sdk/wren/hot-swap.test.ts`), including a swap
   queued behind a spinning handler that the watchdog's End frees.
 
 ### Wrench
 
-`js/wrench-runtime/edit-continue.ts` plans an apply (the form's class alone,
+`sdk/wren/runtime/edit-continue.ts` plans an apply (the form's class alone,
 padded to its own lines; edits outside it, or a renamed class, need a
 restart). `RunHandle.applyCode` joins the run's dispatch chain, so it waits
 for the running handler, coalesces, reads the latest code when it runs, and

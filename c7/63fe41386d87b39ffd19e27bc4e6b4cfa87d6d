@@ -1,0 +1,32 @@
+bunfig.toml
+  s_63874edd977317::t_23a2d10cb1fd24 1-3
+scripts/test.mjs
+  s_63874edd977317::t_192a1e63ab4472 1-55,57-61,64-76
+  s_63874edd977317::t_0af8da6d2a31a5 62-63
+  s_63874edd977317::t_30b270479d2cec 56
+package.json
+  s_63874edd977317::t_0af8da6d2a31a5 21
+scripts/test-preload.js
+  s_63874edd977317::t_9bc72f365b6133 1-31
+scripts/test-crash-report.mjs
+  s_63874edd977317::t_2fdfdd24c6f4a5 1-55
+scripts/test-crash-report.test.js
+  s_63874edd977317::t_30b270479d2cec 37-39,53-55
+  s_63874edd977317::t_81cb6a97aed776 1-36,40-52,56-78
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "c763fe41386d87b39ffd19e27bc4e6b4cfa87d6d",
+  "prompts": {},
+  "sessions": {
+    "s_63874edd977317": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fa3f5e44-ad4c-4d6f-ae92-63856f7c4b57",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

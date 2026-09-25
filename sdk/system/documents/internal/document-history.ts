@@ -16,8 +16,10 @@
 // toolkit's HistoryPanel. No app code, no native handles.
 
 import {
+  EMPTY_HISTORY_SAVED,
   EMPTY_HISTORY_TIMELINE,
   HistoryPanel,
+  type HistoryPanelSaved,
   type HistoryPanelVersion,
   type HistoryTimeline,
   type Window,
@@ -26,9 +28,17 @@ import { root, signal } from "../../../std/signal.ts";
 import { followById } from "../../files/follow.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
 import { floatDockPanel } from "../../windows/toolkit-app.ts";
-import { listVersionsById } from "../../files.ts";
-import { buildVersionPreview, formatSize } from "../../../../shell/file-manager/version-history.ts";
-import { restoreDocumentVersion } from "../../documents.ts";
+import {
+  listSessionsById,
+  listVersionsById,
+  type SessionInfo,
+  type VersionListRow,
+} from "../../files.ts";
+import { buildVersionPreview } from "../../../../shell/file-manager/version-history.ts";
+import { nameDocumentVersion, restoreDocumentVersion } from "../../documents.ts";
+import { appFaceOf } from "./app-face.ts";
+import { currentIdentity } from "../../identity.ts";
+import { groupHistory, type SavedVersionView } from "./version-groups.ts";
 import { activateWindow, workingArea } from "../../windows/internal/index.ts";
 import { historyFloatRect } from "./history-float-placement.ts";
 import { semanticWindowHandle } from "../../windows/internal/semantic-window.ts";
@@ -48,10 +58,45 @@ function dbg(...args: unknown[]): void {
 
 let panelSerial = 0;
 
-interface VersionListRow {
-  vid: number;
-  ts: number;
-  size: number;
+const ROLE_WORD = { start: "start", end: "end", step: "" } as const;
+
+function panelVersion(v: SavedVersionView, inSession: boolean): HistoryPanelVersion {
+  const role = inSession ? ROLE_WORD[v.role] : "";
+  if (v.name) {
+    return {
+      id: v.vid,
+      label: v.name,
+      detail: role ? `${v.when} · ${role}` : v.when,
+      icon: "bookmark",
+    };
+  }
+  return { id: v.vid, label: v.when, ...(role ? { detail: role } : {}) };
+}
+
+/** The panel's Saved tier from the Files API's rows. */
+export function savedGroups(
+  rows: readonly VersionListRow[],
+  sessions: readonly SessionInfo[],
+  now = Date.now(),
+): HistoryPanelSaved {
+  const g = groupHistory(rows, sessions, {
+    now,
+    apps: appFaceOf,
+    self: currentIdentity()?.pubkey ?? null,
+  });
+  return {
+    named: g.named.map((v) => panelVersion(v, false)),
+    sessions: g.sessions.map((s) => ({
+      id: s.sid,
+      label: s.appName,
+      detail: `${s.range} · ${s.summary}`,
+      icon: s.appIcon,
+      versions: s.versions.map((v) => panelVersion(v, true)),
+      collapsed: s.collapsed.map((v) => panelVersion(v, true)),
+      startVersion: s.startVid,
+    })),
+    older: g.loose.map((v) => panelVersion(v, false)),
+  };
 }
 
 // How long to let a burst of saves settle before re-listing versions.
@@ -72,8 +117,10 @@ export function buildDocumentHistoryPanel(win: Window): HistoryPanel {
 
 function wirePanel(win: Window): HistoryPanel {
   const timeline = signal<HistoryTimeline>(EMPTY_HISTORY_TIMELINE);
-  const versions = signal<readonly HistoryPanelVersion[]>([]);
+  const saved = signal<HistoryPanelSaved>(EMPTY_HISTORY_SAVED);
   const selectedVersion = signal<number | null>(null);
+  const selectedSession = signal<string | null>(null);
+  let sessions: SessionInfo[] = [];
   const canRestore = signal(false);
   let rows: VersionListRow[] = [];
   let disposed = false;
@@ -91,11 +138,8 @@ function wirePanel(win: Window): HistoryPanel {
   const readTimeline = () => {
     const next = history?.timeline?.() ?? EMPTY_HISTORY_TIMELINE;
     dbg(serial, "timeline", next.position, "/", next.steps.length, next.enabled ? "" : "(off)");
-    const restarted = next.startedAt !== timeline.get().startedAt;
     timeline.set(next);
-    // A cleared history starts later: more saved versions now precede it.
-    if (restarted) listVersions();
-    else refreshRestore();
+    refreshRestore();
   };
   const bindHistory = () => {
     unsubscribe?.();
@@ -116,26 +160,27 @@ function wirePanel(win: Window): HistoryPanel {
     if (!inode) return;
     const request = ++listRequest;
     let next: VersionListRow[] = [];
+    let nextSessions: SessionInfo[] = [];
     try {
-      next = (await listVersionsById(String(inode))) as VersionListRow[];
+      [next, nextSessions] = await Promise.all([
+        listVersionsById(String(inode)),
+        listSessionsById(String(inode)),
+      ]);
     } catch {}
     if (disposed || request !== listRequest) return;
     rows = next;
+    sessions = nextSessions;
     listVersions();
   };
-  // One list: the versions saved before the steps start, oldest first, sit
-  // above them. Versions saved since are autosaves of the steps themselves.
+  // The Saved tier: named versions, then the file's sessions (this one
+  // included — its start is where the Now tier begins), then anything older.
   function listVersions() {
-    const startedAt = timeline.get().startedAt ?? Number.POSITIVE_INFINITY;
-    const earlier = rows.filter((v) => v.ts < startedAt).reverse();
-    versions.set(
-      earlier.map((v) => ({
-        id: v.vid,
-        label: `${new Date(v.ts).toLocaleString()} · ${formatSize(v.size)}`,
-      })),
-    );
+    saved.set(savedGroups(rows, sessions));
+    dbg(serial, "saved", rows.length, "versions,", sessions.length, "sessions");
     const selected = selectedVersion.get();
-    if (selected !== null && !earlier.some((v) => v.vid === selected)) selectedVersion.set(null);
+    if (selected !== null && !rows.some((v) => v.vid === selected)) selectedVersion.set(null);
+    const sid = selectedSession.get();
+    if (sid !== null && !saved.get().sessions.some((g) => g.id === sid)) selectedSession.set(null);
     refreshRestore();
   }
   const scheduleVersions = () => {
@@ -152,9 +197,28 @@ function wirePanel(win: Window): HistoryPanel {
   let previewRequest = 0;
   const panel: HistoryPanel = new HistoryPanel({
     timeline,
-    versions,
+    saved,
     selectedVersion,
+    selectedSession,
     canRestore,
+    onSelectSession: (sid) => selectedSession.set(sid),
+    onRevertSession: (sid) => {
+      const group = saved.get().sessions.find((g) => g.id === sid);
+      const start = group?.startVersion;
+      const row = rows.find((v) => v.vid === start);
+      dbg(serial, "revert session", sid, start);
+      if (!row) return;
+      void restoreDocumentVersion(win, row.vid, row.ts, row.label).then(() => {
+        selectedSession.set(null);
+        readTimeline();
+        scheduleVersions();
+      });
+    },
+    onNameVersion: (vid) => {
+      const row = rows.find((v) => v.vid === vid);
+      void nameDocumentVersion(win, vid, row?.label).then(scheduleVersions);
+    },
+    onNameCurrent: () => void nameDocumentVersion(win).then(scheduleVersions),
     onJump: (position) => {
       dbg(serial, "jump", position);
       const h = getWindowHistory(win);
@@ -179,7 +243,7 @@ function wirePanel(win: Window): HistoryPanel {
       const row = rows.find((v) => v.vid === vid);
       dbg(serial, "restore", vid, !!row);
       if (!row) return;
-      void restoreDocumentVersion(win, vid, row.ts).then(() => {
+      void restoreDocumentVersion(win, vid, row.ts, row.label).then(() => {
         // The restore is now the current step; select it, not the version.
         selectedVersion.set(null);
         readTimeline();

@@ -53,8 +53,7 @@
 //    `showCatalog` and executor/index.ts's `openHub`), so the base open+paint
 //    check is fast, safe, and already real signal (the app's own toolkit
 //    chrome + registry wiring, zero pageerrors). The actual guest-driver code
-//    this cut touches (wine-worker-shell.ts / boxed-driver.ts /
-//    rootless-host.ts) only runs once a GUEST
+//    this cut touches (wine-worker-shell.ts) only runs once a GUEST
 //    boots, so give them a long timeout or drive one light guest directly
 //    rather than trusting the hub alone — this script's HEAVY group states
 //    plainly which of the two it actually verified.

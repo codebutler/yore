@@ -201,9 +201,12 @@ export {
   type ToolPaletteToggle,
 } from "./internal/widgets/tool-palette.ts";
 export {
+  EMPTY_HISTORY_SAVED,
   HISTORY_BASE_LABEL,
   HistoryPanel,
   type HistoryPanelOptions,
+  type HistoryPanelSaved,
+  type HistoryPanelSession,
   type HistoryPanelVersion,
 } from "./internal/widgets/history-panel.ts";
 export {

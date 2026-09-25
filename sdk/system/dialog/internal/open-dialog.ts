@@ -363,7 +363,13 @@ export function openDialog({
         // windowClass tags the yore-window itself (light DOM) so app/picker CSS
         // can size/resize it — :has() on shadow body content can't reach the
         // window across the shadow boundary.
-        classNames: windowClass ? `yore-dialog ${windowClass}` : "yore-dialog",
+        // A resizable dialog is also `yore-dialog-resizable`: its frame drops
+        // the alert-sized width cap and lays its body out as a column.
+        classNames: [
+          "yore-dialog",
+          ...(resizable ? ["yore-dialog-resizable"] : []),
+          ...(windowClass ? [windowClass] : []),
+        ].join(" "),
         noMinimize: true,
         noMaximize: true,
         // Dialogs are fixed-size unless the caller opts into the frame's own

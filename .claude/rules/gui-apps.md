@@ -719,9 +719,10 @@ platform at boot. The document menu's Undo/Redo rows use them.
   primitives + `Table` family (see "Apps are DOM-free" above),
   `Checkbox(label?)` (labeled = the clickable label+input+span row),
   `Button.tint()` (the settings panels' tinted secondary face),
-  `HistoryPanel` (the Photoshop-style history of a document's edits — ONE
-  chronological list: saved versions from before the session, the start, then
-  the steps; a `HistoryTimeline` value in, jump / select / restore requests out. Document apps never build it: they supply
+  `HistoryPanel` (a document's history in two tiers — Now: the start, then
+  the undo steps; Saved: named versions, then file sessions grouped and
+  collapsible, then older versions; a `HistoryTimeline` + `HistoryPanelSaved`
+  value in, jump / select / restore / revert-session / name requests out. Document apps never build it: they supply
   labeled history and `sdk/system/documents/internal/document-history.ts` mounts it — see "Document
   history" below),
   `Console` (typed immutable output entries — an entry with a `link` value is
@@ -1342,13 +1343,16 @@ appropriate semantic editor capability for its body.
 There is one panel (`HistoryPanel`, `sdk/gui/internal/widgets/history-panel.ts`) and one
 host (`sdk/system/documents/internal/document-history.ts`); an app never builds history UI of its own.
 
-The panel is one list, oldest at the top: the file's saved versions from
-before the history's `startedAt` (a save glyph + timestamp each; versions saved
-since are autosaves of the steps below, so they are not repeated), the start
-row ("Open", or the `clear()` reason), then the steps — the current one
-selected, undone ones dimmed. Picking a step jumps (click or arrows); picking a
-version shows its preview (image, line diff, or a note) and Restore under the
-list.
+The panel has two tiers. **Now**: the start row ("Open", or the `clear()`
+reason), then the steps — the current one selected, undone ones dimmed;
+picking a step jumps (click or arrows). **Saved**: the file's VFS history as
+`version-groups.ts` groups it — named versions pinned, then one row per file
+session (app, when, how many saves) collapsed to its start / named / end
+versions until Show All, then versions older than sessions. Picking a version
+shows its preview (image, line diff, or a note) with Revert and Name…;
+picking a session offers Revert to Start. The footer's "Name This Version…"
+keeps the document as it is now as a named version (`checkpoint` with a
+label).
 
 - **Name every step.** `createHistory()` (`sdk/lib/history.ts`) takes a label on
   `record(label)` / `commit(label)` — a string or `{ label, icon }` — and the

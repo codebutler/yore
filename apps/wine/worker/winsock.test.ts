@@ -3,7 +3,6 @@ import {
   SyncSockClient,
   createSockServicer,
   createSockSab,
-  createSockReadySab,
   addrToDotted,
   dottedToAddr,
   INADDR_NONE,
@@ -254,21 +253,16 @@ describe("servicer: connect / send / recv / close", () => {
 
   test("poll reports connected sockets writable, then readable and EOF", async () => {
     const sab = createSockSab();
-    const readySab = createSockReadySab();
-    const ready = new Int32Array(readySab);
     const net = fakeNet();
-    const srv = createSockServicer(sab, net.backend, undefined, { readySab });
+    const srv = createSockServicer(sab, net.backend);
     const fd = (await round(sab, srv, { op: SOCK_OP.SOCKET })).status;
     await round(sab, srv, { op: SOCK_OP.CONNECT, fd, a: 80, payload: enc.encode("h") });
     expect((await round(sab, srv, { op: SOCK_OP.POLL, fd })).status).toBe(2); // writable
-    expect(Atomics.load(ready, fd)).toBe(2);
     net.streams[0].push([1, 2, 3]);
     expect((await round(sab, srv, { op: SOCK_OP.POLL, fd })).status).toBe(3); // read + write
-    expect(Atomics.load(ready, fd)).toBe(3);
     net.streams[0].end(false);
     await round(sab, srv, { op: SOCK_OP.RECV, fd, a: 8, b: 0 }); // drain
     expect((await round(sab, srv, { op: SOCK_OP.POLL, fd })).status).toBe(1); // EOF readable
-    expect(Atomics.load(ready, fd)).toBe(1);
   });
 
   test("send / recv on an unknown fd fail rather than throw", async () => {

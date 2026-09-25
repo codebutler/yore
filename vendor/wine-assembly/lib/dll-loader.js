@@ -1,6 +1,12 @@
 // Shared DLL loading logic for test harness and web host
 // Works with both Node.js (Buffer) and browser (Uint8Array)
 
+// DLL inspection runs in the browser host, CLI, and guest Worker. All three
+// consume the same direct/DIB/packed-page policy through mem-utils; keeping a
+// local affine formula here made sparse DLL pointers host-dependent.
+var _memUtilsDll = typeof require !== 'undefined' ? require('./mem-utils')
+  : (typeof self !== 'undefined' ? self.memUtils : globalThis.memUtils);
+
 function readU32(buf, off) {
   if (buf.readUInt32LE) return buf.readUInt32LE(off);
   return buf[off] | (buf[off+1] << 8) | (buf[off+2] << 16) | (buf[off+3] << 24);
@@ -23,11 +29,36 @@ function readStr(mem, wasmAddr, max) {
  * @param {Uint8Array} dllBytes - raw DLL file bytes
  * @returns {{loadAddr: number, dllMain: number}}
  */
-function loadDll(exports, memory, dllBytes) {
+function loadDll(exports, memory, dllBytes, modulePath) {
+  const dllCount = exports.get_dll_count ? exports.get_dll_count() >>> 0 : 0;
+  const dllCapacity = exports.get_dll_capacity ? exports.get_dll_capacity() >>> 0 : 16;
+  if (dllCount >= dllCapacity) {
+    throw new RangeError(`DLL table capacity ${dllCapacity} exhausted`);
+  }
   const staging = exports.get_staging();
+  const stagingSize = exports.get_staging_size ? exports.get_staging_size() >>> 0 : 0x00200000;
+  if (dllBytes.length > stagingSize) {
+    throw new RangeError(`DLL is ${dllBytes.length} bytes; PE staging capacity is ${stagingSize} bytes`);
+  }
   new Uint8Array(memory, staging, dllBytes.length).set(dllBytes);
-  const loadAddr = exports.get_next_dll_addr();
+  let loadAddr = exports.get_next_dll_addr();
   const dllMain = exports.load_dll(dllBytes.length, loadAddr);
+  // load_dll rebases an image that would not fit in the guest's low spans
+  // into a sparse reservation; its DLL_TABLE row holds where it really went.
+  const loadedCount = exports.get_dll_count ? exports.get_dll_count() >>> 0 : 0;
+  if (loadedCount > dllCount && exports.get_dll_table) {
+    loadAddr = new DataView(memory).getUint32(exports.get_dll_table() + (loadedCount - 1) * 32, true);
+  }
+  if (modulePath && exports.guest_alloc && exports.set_dll_path) {
+    const path = String(modulePath).replace(/\//g, '\\');
+    const pathGuest = exports.guest_alloc(path.length + 1) >>> 0;
+    const imageBase = exports.get_image_base() >>> 0;
+    const pathWasm = _memUtilsDll.guestToWasm(pathGuest, exports, memory, imageBase);
+    const mem = new Uint8Array(memory);
+    for (let i = 0; i < path.length; i++) mem[pathWasm + i] = path.charCodeAt(i) & 0xFF;
+    mem[pathWasm + path.length] = 0;
+    exports.set_dll_path((exports.get_dll_count() >>> 0) - 1, pathGuest);
+  }
   return { loadAddr, dllMain };
 }
 
@@ -53,11 +84,15 @@ function nameMatches(importName, expName, fileName) {
 
 function patchExeImports(exports, memory, exeBytes, dlls, log) {
   const imageBase = exports.get_image_base();
-  const g2w = addr => addr - imageBase + 0x12000;
+  const g2w = addr => _memUtilsDll.guestToWasm(addr, exports, memory, imageBase);
   const dv = new DataView(memory);
 
-  // Read import RVA from original EXE PE header
+  // Read import RVA from original EXE PE header. A 16-bit NE task has no such
+  // header, and the word this reads as an import RVA is segment data — walking
+  // it runs off the end of memory. Its imports are NE fixups, resolved by the
+  // WAT loader.
   const peOff = readU32(exeBytes, 0x3C);
+  if (peOff + 4 > exeBytes.length || readU32(exeBytes, peOff) !== 0x00004550) return;
   const importRva = readU32(exeBytes, peOff + 128);
   if (!importRva) return;
 
@@ -101,7 +136,7 @@ function patchExeImports(exports, memory, exeBytes, dlls, log) {
  */
 function patchDllImports(exports, memory, dlls, results, log) {
   const imageBase = exports.get_image_base();
-  const g2w = addr => addr - imageBase + 0x12000;
+  const g2w = addr => _memUtilsDll.guestToWasm(addr, exports, memory, imageBase);
   const dv = new DataView(memory);
 
   for (let i = 0; i < results.length; i++) {
@@ -159,7 +194,8 @@ function patchDllImports(exports, memory, dlls, results, log) {
 function loadDlls(exports, memory, exeBytes, dlls, log, options = {}) {
   const results = [];
   for (const dll of dlls) {
-    const { loadAddr, dllMain } = loadDll(exports, memory, dll.bytes);
+    const modulePath = dll.path || `C:\\${dll.name}`;
+    const { loadAddr, dllMain } = loadDll(exports, memory, dll.bytes, modulePath);
     const thunks = exports.get_num_thunks();
     const peOff = readU32(dll.bytes, 0x3C);
     const origBase = readU32(dll.bytes, peOff + 52);
@@ -180,11 +216,23 @@ function loadDlls(exports, memory, exeBytes, dlls, log, options = {}) {
     options.registerDllResources(dlls, results);
   }
 
-  // Call DllMain(hModule, DLL_PROCESS_ATTACH=1, 0) for each DLL
-  // Must happen after import patching so DLLs can call system APIs
-  for (const r of results) {
+  // These DLLs came from the EXE's import graph, so Windows treats them as
+  // static startup loads.  For DLL_PROCESS_ATTACH that distinction is carried
+  // in lpReserved: non-NULL here, NULL for a later LoadLibrary call.  Some old
+  // DLLs (notably StarCraft's Storm.dll) select different initialization paths
+  // from this value.
+  // Must happen after import patching so DLLs can call system APIs.
+  // PROCESS_ATTACH follows the loader dependency graph, not the manifest's
+  // fetch/mapping order. Running a dependent first is observable: Diablo II's
+  // D2CMP calls Storm during its entry point, and an uninitialized Storm heap
+  // raises the game's SMemReAlloc critical-error dialog. Mapping every image
+  // first is fine; initialize each dependency before the DLL that imports it.
+  for (const r of orderDllInitializers(dlls, results)) {
     if (r.dllMain) {
-      callDllMain(exports, r.loadAddr, r.dllMain, log);
+      callDllMain(exports, r.loadAddr, r.dllMain, log, {
+        lpReserved: 1,
+        advanceGuestTime: options.advanceGuestTime,
+      });
     }
   }
 
@@ -213,11 +261,26 @@ function loadDlls(exports, memory, exeBytes, dlls, log, options = {}) {
 /**
  * Call a DLL's DllMain via the x86 emulator.
  * Pushes stdcall args and runs until RET pops the sentinel return address (0).
+ * A numeric options argument retains the old maxBlocks calling convention.
  */
-function callDllMain(exports, loadAddr, dllMain, log, maxBlocks = 2000000) {
-  const dv = new DataView(exports.memory.buffer);
+function callDllMain(exports, loadAddr, dllMain, log, options = {}) {
+  const maxBlocks = typeof options === 'number'
+    ? options : (options.maxBlocks == null ? 2000000 : options.maxBlocks);
+  const lpReserved = typeof options === 'number'
+    ? 0 : (options.lpReserved == null ? 0 : options.lpReserved);
+  const reason = typeof options === 'number'
+    ? 1 : (options.reason == null ? 1 : options.reason);
+  const advanceGuestTime = typeof options === 'number'
+    ? null : (typeof options.advanceGuestTime === 'function' ? options.advanceGuestTime : null);
+  const memory = exports.memory;
+  const dv = new DataView(memory.buffer);
   const imageBase = exports.get_image_base();
-  const g2w = addr => addr - imageBase + 0x12000;
+  // Worker stacks can live in sparse VirtualAlloc regions far above the PE
+  // image. The historical image-base formula only covers the contiguous main
+  // mapping and turns such an ESP into a DataView offset beyond linear memory.
+  // The shared helper uses the interpreter's mapper when available and its
+  // packed-page JS twin for small loader mocks and older external embedders.
+  const g2w = addr => _memUtilsDll.guestToWasm(addr, exports, memory, imageBase);
 
   // Save state
   const savedEip = exports.get_eip();
@@ -226,18 +289,44 @@ function callDllMain(exports, loadAddr, dllMain, log, maxBlocks = 2000000) {
   const savedSeh = fsBase ? dv.getUint32(g2w(fsBase), true) : 0;
 
   let esp = savedEsp;
-  // Push args in reverse order: lpReserved=0, fdwReason=1, hModule=loadAddr, ret=0
-  esp -= 4; dv.setUint32(g2w(esp), 0, true);           // lpReserved
-  esp -= 4; dv.setUint32(g2w(esp), 1, true);           // DLL_PROCESS_ATTACH
+  // Push args in reverse order: lpReserved, fdwReason, hModule, ret=0.
+  esp -= 4; dv.setUint32(g2w(esp), lpReserved, true);  // static != 0, dynamic = 0
+  esp -= 4; dv.setUint32(g2w(esp), reason, true);
   esp -= 4; dv.setUint32(g2w(esp), loadAddr, true);    // hModule
   esp -= 4; dv.setUint32(g2w(esp), 0, true);           // return address = 0 (sentinel)
   exports.set_esp(esp);
   exports.set_eip(dllMain);
 
   if (log) log(`Calling DllMain at 0x${dllMain.toString(16)}...`);
-  // Run up to 2M blocks — DllMain should complete well within this
+  // Run up to 2M blocks per slice — DllMain should complete well within this.
+  // A DLL initializer is allowed to call Sleep. The normal process scheduler
+  // resumes that cooperative yield later, but callDllMain is deliberately
+  // synchronous: restoring the caller's EIP/ESP while the initializer is only
+  // half-finished abandons its stack frame and leaves the DLL corrupted. Treat
+  // Sleep as a scheduling point here and immediately continue the initializer.
+  // The host advances its guest clock by the requested interval first: old
+  // DirectX DLLs calibrate RDTSC against GetTickCount around Sleep, and seeing
+  // zero elapsed milliseconds sends their arithmetic through corrupt state.
+  // The bounded count still catches a DLL that tries to sleep forever.
   try {
-    exports.run(maxBlocks);
+    let sleepYields = 0;
+    for (;;) {
+      exports.run(maxBlocks);
+      if ((exports.get_eip() >>> 0) <= 2) break;
+      const haltedForYield = !exports.get_last_run_halt ||
+        (exports.get_last_run_halt() | 0) === 3;
+      const slept = haltedForYield && exports.get_sleep_yielded &&
+        !!exports.get_sleep_yielded();
+      if (!slept) break;
+      sleepYields++;
+      if (sleepYields > 64) {
+        if (log) log('WARNING: DllMain exceeded 64 cooperative Sleep yields');
+        break;
+      }
+      const sleepMs = exports.get_sleep_timeout ? exports.get_sleep_timeout() >>> 0 : 0;
+      if (advanceGuestTime && sleepMs) advanceGuestTime(sleepMs);
+      if (log) log(`DllMain resumed after cooperative Sleep (${sleepYields})`);
+    }
   } catch (e) {
     const crashEip = exports.get_eip();
     const crashEsp = exports.get_esp();
@@ -245,8 +334,8 @@ function callDllMain(exports, loadAddr, dllMain, log, maxBlocks = 2000000) {
     // Check if DllMain actually succeeded — return to sentinel addr 0 causes
     // a trap when the decoder tries to execute at address 0/1. EAX=1 means
     // DLL_PROCESS_ATTACH returned TRUE.
-    if (crashEip <= 2 && crashEax === 1) {
-      if (log) log(`DllMain returned successfully (EAX=1, trapped on sentinel return addr)`);
+    if (crashEip <= 2 && (reason !== 1 || crashEax === 1)) {
+      if (log) log(`DllMain returned successfully for reason=${reason} (trapped on sentinel return addr)`);
       exports.set_esp(savedEsp);
       exports.set_eip(savedEip);
       if (fsBase) dv.setUint32(g2w(fsBase), savedSeh, true);
@@ -263,7 +352,8 @@ function callDllMain(exports, loadAddr, dllMain, log, maxBlocks = 2000000) {
 
   const finalEip = exports.get_eip();
   if (finalEip !== 0) {
-    if (log) log(`WARNING: DllMain did not return cleanly, EIP=0x${finalEip.toString(16)}`);
+    const yieldReason = exports.get_yield_reason ? (exports.get_yield_reason() >>> 0) : 0;
+    if (log) log(`WARNING: DllMain did not return cleanly, EIP=0x${finalEip.toString(16)} yield=${yieldReason}`);
   } else {
     if (log) log(`DllMain returned, EAX=0x${(exports.get_eax()>>>0).toString(16)}`);
   }
@@ -275,9 +365,37 @@ function callDllMain(exports, loadAddr, dllMain, log, maxBlocks = 2000000) {
   exports.set_eip(savedEip);
 }
 
+function orderDllInitializers(dlls, results) {
+  const key = name => String(name || '').replace(/^.*[\\/]/, '').toLowerCase();
+  const byName = new Map();
+  for (let i = 0; i < results.length; i++) {
+    byName.set(key((dlls[i] && dlls[i].name) || results[i].name), i);
+  }
+  const ordered = [];
+  const active = new Set();
+  const done = new Set();
+  const visit = i => {
+    if (done.has(i)) return;
+    // A malformed/cyclic import graph is still mapped successfully. Preserve
+    // manifest order at the cycle edge instead of recursing forever.
+    if (active.has(i)) return;
+    active.add(i);
+    const bytes = dlls[i] && dlls[i].bytes;
+    for (const imported of bytes ? detectRequiredDlls(bytes) : []) {
+      const dependency = byName.get(key(imported));
+      if (dependency !== undefined && dependency !== i) visit(dependency);
+    }
+    active.delete(i);
+    done.add(i);
+    ordered.push(results[i]);
+  };
+  for (let i = 0; i < results.length; i++) visit(i);
+  return ordered;
+}
+
 function findDllExport(exports, memory, dllBase, exportName) {
   const imageBase = exports.get_image_base();
-  const g2w = addr => addr - imageBase + 0x12000;
+  const g2w = addr => _memUtilsDll.guestToWasm(addr, exports, memory, imageBase);
   const dv = new DataView(memory);
   const mem = new Uint8Array(memory);
 
@@ -312,7 +430,7 @@ function findDllExport(exports, memory, dllBase, exportName) {
 function callDllExport(exports, memory, addr, args, log, name, maxBlocks = 2000000) {
   const dv = new DataView(exports.memory.buffer);
   const imageBase = exports.get_image_base();
-  const g2w = addr => addr - imageBase + 0x12000;
+  const g2w = addr => _memUtilsDll.guestToWasm(addr, exports, memory, imageBase);
   const savedEip = exports.get_eip();
   const savedEsp = exports.get_esp();
   const fsBase = exports.get_fs_base();
@@ -385,7 +503,7 @@ function resumeAfterLoadLibraryYield(exports, memory, log) {
 
   const imageBase = exports.get_image_base ? (exports.get_image_base() >>> 0) : 0;
   if (!imageBase) return false;
-  const g2w = addr => addr - imageBase + 0x12000;
+  const g2w = addr => _memUtilsDll.guestToWasm(addr, exports, memory, imageBase);
   try {
     const dv = new DataView(memory);
     const esp = exports.get_esp() >>> 0;
@@ -420,7 +538,7 @@ function initCardsDll(exports, memory, cardsBase, log) {
  */
 function initMsvcrtGlobals(exports, memory, msvcrtBase, log, options = {}) {
   const imageBase = exports.get_image_base();
-  const g2w = addr => addr - imageBase + 0x12000;
+  const g2w = addr => _memUtilsDll.guestToWasm(addr, exports, memory, imageBase);
   const dv = new DataView(memory);
   const mem = new Uint8Array(memory);
 
@@ -490,7 +608,7 @@ function initMsvcrtGlobals(exports, memory, msvcrtBase, log, options = {}) {
   const patches = [
     ['__p__wenviron', wEnvArray],
     ['__p__environ', aEnvArray],
-    ['__p___winitenv', aEnvArray],
+    ['__p___winitenv', wEnvArray],
     ['__p___initenv', aEnvArray],
   ];
   for (const [name, val] of patches) {
@@ -500,26 +618,25 @@ function initMsvcrtGlobals(exports, memory, msvcrtBase, log, options = {}) {
     }
   }
 
-  // Disable msvcrt's Small Block Heap (sbh) by finding _set_sbh_threshold export
-  // and extracting the __active_heap variable address from its code.
-  // The sbh manages small allocations (<1KB) internally with its own metadata,
-  // which doesn't work correctly under x86 emulation. Setting __active_heap=1
-  // forces _heap_alloc_base to skip the SBH and use HeapAlloc directly.
-  // _set_sbh_threshold starts: 55 8B EC A1 [__active_heap] ...
-  // The A1 at offset 3 is "mov eax, [__active_heap]".
-  for (let i = 0; i < numNames; i++) {
-    const nameRva = dv.getUint32(g2w(msvcrtBase + namesRva + i * 4), true);
-    const name = readStr(mem, g2w(msvcrtBase + nameRva), 32);
-    if (name === '_set_sbh_threshold') {
-      const ord = dv.getUint16(g2w(msvcrtBase + ordinalsRva + i * 2), true);
-      const funcRva = dv.getUint32(g2w(msvcrtBase + funcsRva + ord * 4), true);
-      const wa = g2w(msvcrtBase + funcRva);
-      if (mem[wa] === 0x55 && mem[wa + 1] === 0x8B && mem[wa + 2] === 0xEC && mem[wa + 3] === 0xA1) {
-        const activeHeapGA = dv.getUint32(wa + 4, true);
-        exports.guest_write32(activeHeapGA, 1);
-        if (log) log(`Patched __active_heap [0x${activeHeapGA.toString(16)}] = 1 (sbh disabled, using HeapAlloc)`);
-      }
-      break;
+  // Disable the CRT small-block heap through its public entry point.  Older
+  // code tried to recognize one private _set_sbh_threshold implementation and
+  // patch a supposed __active_heap global out of its first instruction.  The
+  // Win98 MSVCRT shipped with MW3 has a different, perfectly ordinary body
+  // (`mov eax,[esp+4] ... mov [threshold],eax`), so that byte-pattern silently
+  // matched nothing and left the expensive x86 allocator enabled.
+  //
+  // A zero threshold is the CRT-supported way to route future allocations to
+  // HeapAlloc.  Calling the authentic export also preserves any SBH pages that
+  // DllMain already created, so free() can continue to recognize their owners;
+  // writing a guessed private global cannot make that guarantee.
+  const setSbhThreshold = findDllExport(exports, memory, msvcrtBase, '_set_sbh_threshold');
+  if (setSbhThreshold) {
+    const ok = callDllExport(exports, memory, setSbhThreshold, [0], log,
+      'MSVCRT!_set_sbh_threshold(0)');
+    if (log) {
+      log(ok
+        ? 'MSVCRT small-block heap disabled through _set_sbh_threshold(0)'
+        : 'WARNING: MSVCRT rejected _set_sbh_threshold(0)');
     }
   }
 }
@@ -540,6 +657,11 @@ const DLL_CONFIGS = {
 function detectRequiredDlls(exeBytes) {
   const names = [];
   const peOff = readU32(exeBytes, 0x3C);
+  // A 16-bit NE image has an 'NE' header where this expects 'PE\0\0', and
+  // every field read past it is then a different field entirely — the import
+  // RVA lands on segment data and the offset arithmetic throws. There are no
+  // 32-bit DLL imports to find in one, so say so.
+  if (peOff + 4 > exeBytes.length || readU32(exeBytes, peOff) !== 0x00004550) return names;
   const importRva = readU32(exeBytes, peOff + 128);
   if (!importRva) return names;
 
@@ -578,6 +700,251 @@ function detectRequiredDlls(exeBytes) {
   return names;
 }
 
+// Module ids as assigned by $win16_module_id in src/08c-ne-loader.wat. The
+// first eight are system modules the emulator implements itself; anything past
+// them is a real DLL that has to be found and loaded.
+const WIN16_MODULE_IDS = {
+  KERNEL: 1, USER: 2, GDI: 3, KEYBOARD: 4,
+  SOUND: 5, SHELL: 6, MMSYSTEM: 7, COMMDLG: 8, CARDS: 9,
+};
+const WIN16_SYSTEM_MODULES = 8;
+// Written out in WAT like the system libraries, but numbered past them because
+// the low ids were already taken. There is no file to stage for these.
+// WIN87EM is the 80x87 emulator; this machine has an FPU and answers for the
+// module itself, so its file must not be staged or loaded even when it is
+// sitting next to the exe — see $win16_win87em. TOOLHELP, AVIFILE and MSVIDEO
+// are answered in WAT under their dynamic ids ($win16_toolhelp, $win16_avifile,
+// $win16_msvideo), so there is no DLL to go looking for.
+// DISPLAY is the display *driver*, and on a real machine it is part of the
+// installation rather than a file beside the app, so there is never anything
+// to stage for it. WING.DLL imports DISPLAY.#1 (the driver's own BitBlt) for
+// its fast path, and with the name unresolved the whole task dies at load
+// before deciding whether it wants that path at all. Named here, the import
+// resolves to a thunk and the Win16 dispatcher's fail-fast tail reports
+// DISPLAY.<ordinal> if the driver entry is genuinely called.
+const WIN16_EMULATED_MODULES = new Set(['DDEML', 'WIN87EM', 'VER', 'TOOLHELP', 'AVIFILE', 'MSVIDEO', 'DISPLAY']);
+// The first module id an app's own DLLs can take. Must match $WIN16_DYNAMIC_BASE.
+const WIN16_DYNAMIC_BASE = 13;
+// Must match $WIN16_DYNAMIC_MODULES. Names no longer consume permanent
+// staging slots: app-local NEs share one six-megabyte load image.
+const WIN16_DYNAMIC_MODULES = 24;
+
+// The modules that have to come from a file. The browser has no directory to
+// look in, so it fetches these by name up front and answers loadWin16Dlls out
+// of what it got; the CLI reads the exe's own directory instead.
+// `exeBytes` is optional: with it, the task's own module-reference table joins
+// the list, which is the only way an app-local module gets named at all — an
+// Entertainment Pack game imports its own about-box DLL and the pack's shared
+// helper (ABOUTWEP, IWLIB, WEPUTIL, WEP4UTIL, VBRUN100), and no compiled-in
+// table can know those names. The CLI needs none of this: it lists the exe's
+// own directory.
+function win16StageableModules(exeBytes) {
+  const compiledIn = Object.keys(WIN16_MODULE_IDS)
+    .filter(name => WIN16_MODULE_IDS[name] > WIN16_SYSTEM_MODULES);
+  const imported = exeBytes ? win16ModuleNames(exeBytes) : [];
+  // A module name in an NE table is whatever case the linker was given —
+  // TETRIS imports "Abouttet" and "win87em" — so both the system-module and
+  // the emulated-module tests compare uppercased.
+  const id = name => WIN16_MODULE_IDS[name.toUpperCase()];
+  return [...new Set([...compiledIn, ...imported])]
+    .filter(name => !id(name) || id(name) > WIN16_SYSTEM_MODULES)
+    .filter(name => !WIN16_EMULATED_MODULES.has(name.toUpperCase()));
+}
+
+// The modules an NE image imports from, read out of its module-reference
+// table: each entry is an offset into the imported-name table, where the name
+// sits as a Pascal string.
+function win16ModuleNames(exeBytes) {
+  if (exeBytes.length < 0x40 || exeBytes[0] !== 0x4D || exeBytes[1] !== 0x5A) return [];
+  const ne = readU32(exeBytes, 0x3c);
+  if (ne + 0x40 > exeBytes.length) return [];
+  if (exeBytes[ne] !== 0x4E || exeBytes[ne + 1] !== 0x45) return [];
+  const count = exeBytes[ne + 0x1e] | (exeBytes[ne + 0x1f] << 8);
+  const modTab = ne + (exeBytes[ne + 0x28] | (exeBytes[ne + 0x29] << 8));
+  const nameTab = ne + (exeBytes[ne + 0x2a] | (exeBytes[ne + 0x2b] << 8));
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    const off = exeBytes[modTab + i * 2] | (exeBytes[modTab + i * 2 + 1] << 8);
+    const p = nameTab + off;
+    const n = exeBytes[p];
+    let name = '';
+    for (let j = 0; j < n; j++) name += String.fromCharCode(exeBytes[p + 1 + j]);
+    out.push(name);
+  }
+  return out;
+}
+
+// Stage and load every NE DLL a 16-bit task imports from. Must run after
+// load_pe, because placing a DLL's segments continues the same arena the task
+// image started, and before the task's first call into one.
+//
+// A Win16 module name is not its filename in general -- SOUND ships as
+// mmsound.drv -- but for the ones that matter here (CARDS) it is, so the
+// lookup is by name with the usual extension.
+// A task's static imports are loaded here; every other DLL we have a file for
+// is only staged, so a LoadLibrary at runtime can find its bytes. Hearts does
+// not import CARDS at all -- it calls LoadLibrary("cards.dll") and gives up
+// with "Cannot find cards.dll" if that returns an error -- so staging cannot be
+// driven by the module-reference table alone.
+// `extraNames` are module names the task does not import but may still ask for
+// by name at runtime — the Entertainment Pack's shared helper DLLs, which each
+// game reaches through LoadLibrary. The CLI reads them off the exe's own
+// directory; the browser passes the ones it managed to fetch.
+function loadWin16Dlls(exports, memory, exeBytes, dir, readFile, log = () => {}, extraNames = []) {
+  if (!exports.load_ne_dll || !exports.is_win16 || !exports.is_win16()) return [];
+  const mem = new Uint8Array(memory.buffer);
+  const loaded = [];
+  // Two areas, two sizes: the system modules have a slot each, an app's own
+  // modules have a much larger one (see $win16_dll_staging).
+  const stride = exports.win16_dll_staging(1) - exports.win16_dll_staging(0);
+  const appStride = exports.win16_app_dll_staging_size
+    ? exports.win16_app_dll_staging_size()
+    : exports.win16_dll_staging(WIN16_DYNAMIC_BASE + 1)
+      - exports.win16_dll_staging(WIN16_DYNAMIC_BASE);
+  const imported = new Set(win16ModuleNames(exeBytes));
+  // The slots are NOT cleared here: load_pe clears them and then fills them in
+  // as it resolves the task's fixups, so by now they hold the ids the thunks
+  // were built with. Clearing them would renumber every app-local module out
+  // from under code that already refers to it by id.
+  const staged = new Map();   // module id -> file bytes
+  const imports = [];         // the imported modules that loaded, as {name, id}
+  const stage = (name, id) => {
+    const bytes = readFile(dir, name);
+    if (!bytes) return false;
+    const room = id >= WIN16_DYNAMIC_BASE ? appStride : stride;
+    if (bytes.length > room) { log(`[win16] ${name}: ${bytes.length} bytes exceeds the staging slot`); return false; }
+    const base = exports.win16_dll_staging(id);
+    mem.fill(0, base, base + room);
+    mem.set(bytes, base);
+    staged.set(id, bytes);
+    return true;
+  };
+  for (const [name, id] of Object.entries(WIN16_MODULE_IDS)) {
+    if (id <= WIN16_SYSTEM_MODULES || WIN16_EMULATED_MODULES.has(name)) continue;
+    const isImport = imported.has(name);
+    if (!stage(name, id)) {
+      if (isImport) log(`[win16] ${name}: no DLL found, imports from it will stop the task`);
+      continue;
+    }
+    if (!isImport) { log(`[win16] staged ${name} for LoadLibrary`); continue; }
+    if (exports.load_ne_dll(id)) { loaded.push(name); imports.push({ name, id }); log(`[win16] loaded ${name}`); }
+    else log(`[win16] ${name}: not a loadable NE`);
+  }
+
+  // Whatever else the app is made of. An Entertainment Pack game imports its
+  // own about-box DLL and the pack's shared helpers, and those names cannot be
+  // in any compiled-in table: they are per-app. Give each one a module id of
+  // its own, tell WAT the name, and load it like the rest.
+  if (exports.win16_dynamic_module_slot) {
+    // Whichever slots load_pe already claimed name the modules the task's own
+    // fixups referred to, and their ids are fixed. Load those under the ids
+    // they were given; anything left over is a module nothing imports directly,
+    // which still gets staged so a LoadLibrary can find it.
+    const slotName = (i) => {
+      const at = exports.win16_dynamic_module_slot(i);
+      const n = mem[at];
+      if (!n) return null;
+      let s = '';
+      for (let j = 0; j < n; j++) s += String.fromCharCode(mem[at + 1 + j]);
+      return s;
+    };
+    const claimed = new Set();
+    let next = WIN16_DYNAMIC_BASE;
+    for (let i = 0; i < WIN16_DYNAMIC_MODULES; i++) {
+      const name = slotName(i);
+      if (!name) break;
+      claimed.add(name);
+      next = WIN16_DYNAMIC_BASE + i + 1;
+      // Keep the dynamic id/name that load_pe assigned, since WAT uses it to
+      // dispatch these APIs, but an emulated module has no file to stage.
+      if (WIN16_EMULATED_MODULES.has(name.toUpperCase())) continue;
+      if (!stage(name, WIN16_DYNAMIC_BASE + i)) {
+        log(`[win16] ${name}: no DLL found, imports from it will stop the task`);
+        continue;
+      }
+      if (exports.load_ne_dll(WIN16_DYNAMIC_BASE + i)) {
+        loaded.push(name);
+        imports.push({ name, id: WIN16_DYNAMIC_BASE + i });
+        log(`[win16] loaded ${name} as module ${WIN16_DYNAMIC_BASE + i}`);
+      } else {
+        log(`[win16] ${name}: not a loadable NE`);
+      }
+    }
+    // Then the rest: the task's other imports, and whatever else sits beside
+    // it that it might reach for at runtime. FreeCell's WEPUTIL arrives only
+    // through LoadLibrary, so a name has to be claimed and staged before the
+    // call to have anywhere to load from — the same reasoning as the system
+    // modules staged above, applied to the app's own files.
+    for (const name of [...imported, ...extraNames]) {
+      // Uppercased, because a module-reference table holds the linker's
+      // spelling: Tut's Tomb and Chess import "win87em", and matching that
+      // byte for byte gave the 80x87 emulator a second, app-local module id
+      // beside the one WAT answers for — harmless where the file is sitting
+      // next to the exe, fatal on the page, where it is not there to stage
+      // and the task stopped on an import it never actually needed.
+      if (WIN16_MODULE_IDS[name.toUpperCase()] ||
+          WIN16_EMULATED_MODULES.has(name.toUpperCase())) continue;
+      if (claimed.has(name)) continue;
+      claimed.add(name);
+      if (next >= WIN16_DYNAMIC_BASE + WIN16_DYNAMIC_MODULES) {
+        log(`[win16] ${name}: no module slot left`); continue;
+      }
+      const isImport = imported.has(name);
+      if (!isImport) {
+        const bytes = readFile(dir, name);
+        if (!bytes) continue;
+        if (bytes.length > appStride) {
+          log(`[win16] ${name}: ${bytes.length} bytes exceeds the staging image`);
+          continue;
+        }
+      } else if (!stage(name, next)) {
+        log(`[win16] ${name}: no DLL found, imports from it will stop the task`);
+        continue;
+      }
+      const slot = exports.win16_dynamic_module_slot(next - WIN16_DYNAMIC_BASE);
+      mem[slot] = name.length;
+      for (let i = 0; i < name.length; i++) mem[slot + 1 + i] = name.charCodeAt(i);
+      if (!isImport) {
+        log(`[win16] registered ${name} as module ${next} for LoadLibrary`);
+        next++;
+        continue;
+      }
+      if (exports.load_ne_dll(next)) {
+        loaded.push(name);
+        imports.push({ name, id: next });
+        log(`[win16] loaded ${name} as module ${next}`);
+        next++;
+      } else {
+        mem[slot] = 0;
+        log(`[win16] ${name}: not a loadable NE`);
+      }
+    }
+  }
+  queueWin16DllInits(exports, imports, staged);
+  return loaded;
+}
+
+// Windows runs the LibEntry of every DLL a task imports before the task's own
+// entry point, and a DLL's own imports before it. Queue the loaded ones in that
+// order; WAT runs them on the task's stack and then starts the task (see
+// $win16_begin_dll_inits).
+function queueWin16DllInits(exports, imports, staged) {
+  if (!exports.win16_queue_dll_init || !exports.win16_begin_dll_inits || !imports.length) return;
+  const byName = new Map(imports.map(m => [m.name.toUpperCase(), m]));
+  const seen = new Set();
+  const visit = (m) => {
+    if (seen.has(m.id)) return;
+    seen.add(m.id);
+    for (const dep of win16ModuleNames(staged.get(m.id) || new Uint8Array(0))) {
+      const d = byName.get(dep.toUpperCase());
+      if (d) visit(d);
+    }
+    exports.win16_queue_dll_init(m.id);
+  };
+  imports.forEach(visit);
+  exports.win16_begin_dll_inits();
+}
+
 function shouldReportNtForDlls(dllNames) {
   if (!Array.isArray(dllNames)) return false;
   return dllNames.some(name => String(name).toLowerCase() === 'mfc42u.dll');
@@ -585,7 +952,11 @@ function shouldReportNtForDlls(dllNames) {
 
 // Export for Node.js and browser
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { loadDll, loadDlls, patchExeImports, patchDllImports, callDllMain, resumeAfterLoadLibraryYield, detectRequiredDlls, shouldReportNtForDlls, DLL_CONFIGS };
-} else if (typeof window !== 'undefined') {
-  window.DllLoader = { loadDll, loadDlls, patchExeImports, patchDllImports, callDllMain, resumeAfterLoadLibraryYield, detectRequiredDlls, shouldReportNtForDlls, DLL_CONFIGS };
+  module.exports = { loadDll, loadDlls, patchExeImports, patchDllImports, callDllMain, resumeAfterLoadLibraryYield, detectRequiredDlls, orderDllInitializers, shouldReportNtForDlls, loadWin16Dlls, win16ModuleNames, win16StageableModules, DLL_CONFIGS,
+    _test: { initMsvcrtGlobals } };
+} else if (typeof self !== 'undefined') {
+  // `self`, not `window`: DLL loading drives guest execution (it sets EIP/ESP
+  // and calls run() for DllMain), so in worker mode it has to run in the worker
+  // where the instance lives — and there is no `window` there.
+  self.DllLoader = { loadDll, loadDlls, patchExeImports, patchDllImports, callDllMain, resumeAfterLoadLibraryYield, detectRequiredDlls, orderDllInitializers, shouldReportNtForDlls, loadWin16Dlls, win16ModuleNames, win16StageableModules, DLL_CONFIGS };
 }

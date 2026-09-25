@@ -31,7 +31,7 @@ function appEntries(): Map<string, string> {
   // import { a as b, c } from "./apps/<dir>/manifest.ts"
   const bindings = new Map<string, { dir: string; exportName: string }>();
   for (const m of table.matchAll(
-    /import\s*\{([^}]*)\}\s*from\s*["']\.\/apps\/([^/"']+)\/manifest\.(?:ts|js)["']/g,
+    /import\s*\{([^}]*)\}\s*from\s*["']\.\.\/js\/apps\/([^/"']+)\/manifest\.(?:ts|js)["']/g,
   )) {
     for (const spec of m[1].split(",")) {
       const [exportName, local = exportName] = spec.trim().split(/\s+as\s+/);

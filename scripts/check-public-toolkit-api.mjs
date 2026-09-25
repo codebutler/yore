@@ -10,6 +10,7 @@
 import ts from "typescript-api";
 import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { isProgramPath } from "./program-roots.mjs";
 import {
   ALLOWED_APP_IMPLEMENTATION_IMPORTS,
   ALLOWED_LEGACY_TOOLKIT_CLASS_DECLARATIONS,
@@ -290,7 +291,10 @@ for (const exported of publicExports) {
 }
 
 function sourceFiles() {
-  const result = spawnSync("git", ["ls-files", "js", "sdk"], { cwd: root, encoding: "utf8" });
+  const result = spawnSync("git", ["ls-files", "js", "sdk", "shell", "apps"], {
+    cwd: root,
+    encoding: "utf8",
+  });
   if (result.status !== 0) {
     failures.push(`could not enumerate source files: ${result.stderr.trim()}`);
     return [];
@@ -331,9 +335,10 @@ for (const file of files) {
         }
       }
     }
-    // The direct implementation-import boundary is all of js/, including
-    // shared shell modules. SDK internals are handled by the public graph.
-    if (!file.startsWith("js/")) continue;
+    // The direct implementation-import boundary is all program code (the
+    // apps, the shell, sdk/{std,system,net,lib,wren}; scripts/program-roots.mjs).
+    // Toolkit internals are handled by the public graph.
+    if (!isProgramPath(file)) continue;
     if (!module.includes("sdk/gui/internal/widgets/")) continue;
 
     const key = `${file}|${module}`;

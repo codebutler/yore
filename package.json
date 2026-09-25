@@ -5,10 +5,10 @@
     "dev": "vite",
     "render:calc": "bun scripts/render-calc.mjs",
     "typecheck": "bun scripts/typecheck.mjs",
-    "lint": "oxlint --max-warnings 0 js sdk scripts",
-    "lint:fix": "oxlint --fix js sdk scripts",
-    "format": "oxfmt --write --threads=1 js sdk scripts",
-    "format:check": "oxfmt --check --threads=1 js sdk scripts",
+    "lint": "oxlint --max-warnings 0 js sdk shell scripts",
+    "lint:fix": "oxlint --fix js sdk shell scripts",
+    "format": "oxfmt --write --threads=1 js sdk shell scripts",
+    "format:check": "oxfmt --check --threads=1 js sdk shell scripts",
     "build:help-index": "bun scripts/build-help-index.mjs",
     "check:help-index": "bun run build:help-index && git diff --exit-code js/apps/help/sdk-index.json",
     "build:blog-feed": "bun scripts/build-blog-feed.mjs",
@@ -18,7 +18,7 @@
     "migrate:toolkit-classes": "bun scripts/migrate-toolkit-class-imports.mjs",
     "visual:shell:capture": "bun scripts/visual/capture-shell.mjs",
     "visual:shell:compare": "bun scripts/visual/compare-shell.mjs",
-    "test": "bun test --parallel=4 js/ sdk/ scripts/e2e/check-guest-filter.test.js scripts/migrate-tree.test.js scripts/tree-gates.test.js"
+    "test": "bun test --parallel=4 js/ sdk/ shell/ scripts/e2e/check-guest-filter.test.js scripts/migrate-tree.test.js scripts/tree-gates.test.js"
   },
   "devDependencies": {
     "@bjorn3/browser_wasi_shim": "0.4.2",

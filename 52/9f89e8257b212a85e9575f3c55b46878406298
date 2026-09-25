@@ -1,0 +1,69 @@
+sdk/platform/renderer/skia-text.ts
+  s_7ce456a9b9bfdf::t_250fb7e836565a 108-120
+apps/omnia/content.ts
+  s_7ce456a9b9bfdf::t_250fb7e836565a 1-5,8,12,15-16,19-23,28,32-56,151,163,165-170,177-182,186-187,192,197-245,253-260,265-270,273-276,278-279,282
+sdk/gui/styled-document.ts
+  s_7ce456a9b9bfdf::t_250fb7e836565a 24-30,33-39
+sdk/gui/widget-kernel.ts
+  s_7ce456a9b9bfdf::t_250fb7e836565a 387,663-664,667
+.claude/rules/gui-apps.md
+  s_7ce456a9b9bfdf::t_250fb7e836565a 900-908,1100-1132
+  s_7ce456a9b9bfdf::t_ec622e1aad2db7 1133
+sdk/gui/internal/widgets/rich-text-editor.ts
+  s_7ce456a9b9bfdf::t_250fb7e836565a 3-4,85-96
+  s_7ce456a9b9bfdf::t_c951f3f6f7c0be 97
+sdk/platform/renderer/skia-renderer.ts
+  s_7ce456a9b9bfdf::t_250fb7e836565a 183-184,1638-1668,2320-2321
+apps/omnia/view.ts
+  s_7ce456a9b9bfdf::t_250fb7e836565a 267-269,277,378-379
+sdk/gui/internal/widgets/widget.ts
+  s_7ce456a9b9bfdf::t_250fb7e836565a 45-51,391-397
+  s_7ce456a9b9bfdf::t_2910e78f06d4c6 398-399
+sdk/gui/internal/document-blocks.test.ts
+  s_7ce456a9b9bfdf::t_250fb7e836565a 1-58
+sdk/platform/renderer/types.ts
+  s_7ce456a9b9bfdf::t_250fb7e836565a 1501-1502,1924
+sdk/gui/internal/widgets/markdown-view.ts
+  s_7ce456a9b9bfdf::t_250fb7e836565a 41-45,47-50,62-63,74-80,88-89,104-106,131,179-183,188-191,194,198-226,240-252,283-284,302,305,316-325,341,355-356,363-369,388-390,421
+sdk/gui/toolkit.ts
+  s_7ce456a9b9bfdf::t_250fb7e836565a 241,356
+sdk/platform/renderer/dom-renderer.ts
+  s_7ce456a9b9bfdf::t_250fb7e836565a 8,4095-4101,4683-4688,4699
+apps/omnia/reader-host.ts
+  s_7ce456a9b9bfdf::t_250fb7e836565a 1-5,7-16,19-20,23-26,28,34-35,37-38,41-42,46,49-61,70-71,76,80-81,83-84,87,91-93,109,115-119,125-130,135-176,181-182,184,192,194,196
+sdk/gui/internal/styled-text-state.ts
+  s_7ce456a9b9bfdf::t_250fb7e836565a 11,13-22,77-150
+sdk/platform/renderer/rich-text-document.ts
+  s_7ce456a9b9bfdf::t_250fb7e836565a 1-301
+sdk/platform/renderer/rich-text-contract.ts
+  s_7ce456a9b9bfdf::t_250fb7e836565a 6,112-134,137-138,212
+sdk/platform/renderer/skia-paragraph.ts
+  s_7ce456a9b9bfdf::t_250fb7e836565a 136-141,305-310,455-507
+  s_7ce456a9b9bfdf::t_929ff46e28459b 508-509
+sdk/platform/renderer/skia-styled-text.test.ts
+  s_7ce456a9b9bfdf::t_250fb7e836565a 120-136
+apps/omnia/article-document.test.ts
+  s_7ce456a9b9bfdf::t_250fb7e836565a 1-138
+apps/omnia/reader-host.test.ts
+  s_7ce456a9b9bfdf::t_250fb7e836565a 2,5-6,8,10-17
+apps/omnia/article-document.ts
+  s_7ce456a9b9bfdf::t_85aa65d459b2ef 1-356
+sdk/gui/internal/document-blocks.ts
+  s_7ce456a9b9bfdf::t_8b21c375538e5c 1-90
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "529f89e8257b212a85e9575f3c55b46878406298",
+  "prompts": {},
+  "sessions": {
+    "s_7ce456a9b9bfdf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0b20f76e-8418-4846-a110-0040e1ed15c3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

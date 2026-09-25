@@ -1,0 +1,177 @@
+.github/workflows/pr-preview.yml
+  s_4870583864100c::t_952f897023b62e 177
+boot.js
+  s_4870583864100c::t_7b0c6561c6322e 7,13,54
+docs/superpowers/plans/2026-09-24-ts-tree-map.json
+  s_4870583864100c::t_0b37e7ad90b07d 284
+index.html
+  s_4870583864100c::t_a9bd9d7b20d328 21,49,53
+js/apps/archiver/engine.ts
+  s_4870583864100c::t_5a49eaac7cf60f 13-17,45
+js/apps/archiver/extract.ts
+  s_4870583864100c::t_667a6a753560a4 24
+js/apps/butler/llm.ts
+  s_4870583864100c::t_ad5b48bfe1d3e6 12
+js/apps/filer/filer-window.ts
+  s_4870583864100c::t_c1533400cb6dc5 4,29-33,35-37
+js/apps/filer/store.ts
+  s_4870583864100c::t_e6410df9c255a7 141,149
+js/apps/filer/view.ts
+  s_4870583864100c::t_c10ee4cea8ca70 26
+js/apps/help/wren-store.test.ts
+  s_4870583864100c::t_4264501beabb16 8
+js/apps/hud-grid/index.ts
+  s_4870583864100c::t_a04e9f81b82a3a 12
+js/apps/settings-display/view.ts
+  s_4870583864100c::t_395af024217aa1 32
+js/apps/stickies/pin-policy.test.ts
+  s_4870583864100c::t_3e3e0ae5bf0e2a 4
+js/apps/tips/store.ts
+  s_4870583864100c::t_67e3b0d7c0e3de 13
+js/apps/wine/rootless-host.ts
+  s_4870583864100c::t_5fc4d33317bb09 489
+js/apps/wrench/language-provider.test.ts
+  s_4870583864100c::t_5a5acd165036e0 9
+js/apps/wrench/problems.test.ts
+  s_4870583864100c::t_6e4ccd50f47145 9
+js/apps/wrench/refactor.test.ts
+  s_4870583864100c::t_535169baff579b 9
+js/apps/wrench/references.test.ts
+  s_4870583864100c::t_f748b1a9f92359 9
+scripts/build-help-index.mjs
+  s_4870583864100c::t_1bbcce5abc9ab6 31-32
+scripts/build-sample-iso.mjs
+  s_4870583864100c::t_1a4af7074f8b81 2
+scripts/check-retained-boundary.mjs
+  s_4870583864100c::t_bca5c4bd21b921 113
+scripts/check-window-policy-dom.mjs
+  s_4870583864100c::t_fd47d33b161cd2 22,38-42
+scripts/chirp/verify-launch.mjs
+  s_4870583864100c::t_0f9737d3776864 42
+scripts/e2e/retained-open-with.mjs
+  s_4870583864100c::t_7268ddc87f8106 26-33
+scripts/e2e/retained-paragraphs.mjs
+  s_4870583864100c::t_d94037280d8487 39
+scripts/e2e/yoreui-dom-public-api-removal.mjs
+  s_4870583864100c::t_53fe4782c64b5e 663,682,745,765,778
+scripts/visual/capture-shell.mjs
+  s_4870583864100c::t_b48caa38edbca2 567,573,842,854,866,1158,1175
+scripts/visual/shoot-windows.mjs
+  s_4870583864100c::t_6f09e91a002185 87,225,828,840,857,878,887,906,1340,1442
+sdk/gui/shortcuts.ts
+  s_4870583864100c::t_4ba7de166e5398 7
+sdk/lib/sh/internal/ash/sh-session.ts
+  s_4870583864100c::t_1e62ebe85342e8 29
+sdk/platform/make-worker.ts
+  s_4870583864100c::t_828328a7eb4a41 1
+sdk/platform/renderer/base-styles.ts
+  s_4870583864100c::t_3073aa933630c3 1453
+sdk/platform/renderer/window-effects-contract.test.ts
+  s_4870583864100c::t_c37ea12a24f3b1 42
+sdk/platform/renderer/window-effects-wobbly-model.test.ts
+  s_4870583864100c::t_16d3a3e0b86def 17
+sdk/platform/renderer/window-frame-renderer.ts
+  s_4870583864100c::t_5477e4ddc99f95 445
+sdk/platform/transpile.test.ts
+  s_4870583864100c::t_a7d40c44baf85a 7
+sdk/platform/vendors/stuffit/index.test.ts
+  s_4870583864100c::t_e7eecd88acb8a5 10
+sdk/platform/vendors/stuffit/wasm-abi.test.ts
+  s_4870583864100c::t_1e8372fd887766 13,20
+sdk/platform/vendors/stuffit/worker.js
+  s_4870583864100c::t_e23dcc3f92ace3 26
+sdk/platform/z-bands.ts
+  s_4870583864100c::t_d373f947e4f57e 33
+sdk/system/apps.ts
+  s_4870583864100c::t_db46bf09f35d40 4,264
+sdk/system/awareness.ts
+  s_4870583864100c::t_3642568c7e2faf 13
+sdk/system/dialog/internal/file-picker-browse.ts
+  s_4870583864100c::t_d14b2573d8ddf6 6
+sdk/system/dialog/internal/file-picker.ts
+  s_4870583864100c::t_e332ce390de591 40
+sdk/system/documents/internal/document-history.ts
+  s_4870583864100c::t_8f0fa081e3f2ff 30
+sdk/system/files/internal/file-actions.ts
+  s_4870583864100c::t_f11f5e493a39f2 17
+sdk/system/files/internal/file-opener.ts
+  s_4870583864100c::t_014e495f87099a 248,303
+sdk/system/files/internal/magic.ts
+  s_4870583864100c::t_f747b9f2b7d681 19
+sdk/system/kernel/internal/wasi/coreutils.ts
+  s_4870583864100c::t_3fe0f37cc11d46 21
+sdk/system/screensaver.ts
+  s_4870583864100c::t_aee21f10b04572 13
+sdk/system/tray.ts
+  s_4870583864100c::t_a59b87e023e01a 3
+sdk/wren/compile-check.ts
+  s_4870583864100c::t_d77447d9805516 3
+sdk/wren/language/actions.test.ts
+  s_4870583864100c::t_f20618c9d006d2 9
+sdk/wren/language/diagnostics.test.ts
+  s_4870583864100c::t_6f7e71cb3a07b2 10
+sdk/wren/worker-client.ts
+  s_4870583864100c::t_838151226e7ab0 1
+shell/app-table.ts
+  s_4870583864100c::t_6c1f5ad2f471ec 18-84,90,94,98,102,106,110-113,116-123,126-129
+shell/boot-readout.ts
+  s_4870583864100c::t_ca6fbd075a490f 3
+shell/desktop/index.ts
+  s_4870583864100c::t_439f6d4b8b6b3d 14,55,71-73,444
+shell/dev-hmr.ts
+  s_4870583864100c::t_710fbea2c0566d 1
+shell/file-manager/drop-action.ts
+  s_4870583864100c::t_be7ac67f92192f 19-20
+shell/file-manager/external-drop.ts
+  s_4870583864100c::t_12421abd7b8c66 23-27
+shell/file-manager/file-browse-view.ts
+  s_4870583864100c::t_3e254923214b04 3,13,17,30-32
+shell/file-manager/folder-view.ts
+  s_4870583864100c::t_8948acabdef363 40-41,45,48,50-51,69,593
+shell/file-manager/icon-menu.ts
+  s_4870583864100c::t_5be252b53aba6a 1,19-21,23-28,36-39,42,287,306,381
+shell/file-manager/open-with-dialog.ts
+  s_4870583864100c::t_d46984ca9b0a4d 9-10,15,26-27,64
+shell/file-manager/path-bar.ts
+  s_4870583864100c::t_b15495a2c868a5 5-7,21
+shell/file-manager/places-tree.ts
+  s_4870583864100c::t_66ce5ddeb4eeed 1,26-28,33-35,327
+shell/file-manager/properties-window.ts
+  s_4870583864100c::t_a61a5e2d5b110c 14-20,56,172
+shell/file-manager/quick-look.ts
+  s_4870583864100c::t_9857e1a6efb481 1,33-40,44-46,173,178
+shell/file-manager/version-history.ts
+  s_4870583864100c::t_48c6189c6a7e1e 24,31-33,40
+shell/main.ts
+  s_4870583864100c::t_f4a189e7b123b9 39,51,104
+shell/screensaver-runner.test.ts
+  s_4870583864100c::t_786a666aa70712 39
+shell/startup.ts
+  s_4870583864100c::t_c1bcd0e294c374 4
+shell/system-defaults.ts
+  s_4870583864100c::t_a668ebf56f62d5 78,89,144,271,310
+shell/tray/yorenet-status.ts
+  s_4870583864100c::t_f3ca16d8904d21 13
+shell/window-shortcuts.ts
+  s_4870583864100c::t_c8137d276cd670 5,96,181
+sw.js
+  s_4870583864100c::t_259b9eee47616e 9,200
+vite.config.mts
+  s_4870583864100c::t_fd54b95c16de15 30,221
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "6a4186d8df3bbedae659876ff4ef99d1d363d448",
+  "prompts": {},
+  "sessions": {
+    "s_4870583864100c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2f292d62-06bb-4c10-b9b6-56a69ecf1e83",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -47,6 +47,7 @@ import { isDropletEntry } from "./scripting/droplet-manifest.ts";
 import {
   Box,
   DataTable,
+  FileTile,
   Glyph,
   Icon,
   IconGrid,
@@ -55,9 +56,9 @@ import {
   Span,
   accentColor,
   dangerColor,
-  foregroundColor,
   signal,
   type IconGridLabel as IconGridLabelWidget,
+  type FileTileSync,
   type IconGridKeyInput,
   type Widget,
 } from "../sdk/gui/toolkit.ts";
@@ -232,6 +233,11 @@ function sortEntries(entries: FolderEntry[]) {
     if (af !== bf) return af ? -1 : 1;
     return ((a.label || a.name) as string).localeCompare((b.label || b.name) as string);
   });
+}
+
+/** A path's sync state as a file tile's syncing badge. */
+function tileSync(state: string): FileTileSync {
+  return state === "syncing-up" ? "up" : state === "syncing-down" ? "down" : null;
 }
 
 function kindLabel(entry: { type: string }) {
@@ -455,52 +461,29 @@ export function createFolderView(opts: {
     }
 
     for (const entry of entries) {
-      const syncStatus = getSyncStatus(entry.path);
-      const glyph = new Glyph(glyphForEntry(entry), {
-        box: 28,
-        icon: 24,
-        overlay: 12,
-        overlayOffset: -2,
-        badge: 9,
+      const tile = new FileTile(glyphForEntry(entry), (entry.label || entry.name) as string, {
         isAlias: entry.type === "alias" || entry.type === "shortcut",
         isShared: entry.type === "folder" && isSharedPath(entry.path),
-        isSyncing: syncStatus !== "idle",
+        syncing: tileSync(getSyncStatus(entry.path)),
       });
-      if (syncStatus !== "idle") {
-        glyph.tooltip(syncStatus === "syncing-up" ? "Uploading…" : "Downloading…");
-      }
-      glyph.own(
+      tile.own(
         subscribeSyncStatus((path, state) => {
-          if (path === entry.path) glyph.syncing(state !== "idle");
+          if (path === entry.path) tile.syncing(tileSync(state));
         }),
       );
-      upgradeGlyphSpecWhenDetected(entry, (spec) => glyph.spec(spec));
+      upgradeGlyphSpecWhenDetected(entry, (spec) => tile.spec(spec));
 
-      const label = new IconGridLabel((entry.label || entry.name) as string)
-        .maxW(76)
-        .lineHeight(1.1)
-        .textAlign("center")
-        .wordBreak("break-word");
-      const content = new Span()
-        .flexCol()
-        .items("center")
-        .gap(2)
-        .uiFont()
-        .size(13)
-        .color(foregroundColor(0.85))
-        .child(glyph)
-        .child(label);
-      grid.tile(content, {
+      grid.tile(tile, {
         id: entry.path,
         selected: selectionSet.has(entry.path),
         selectable: isGridEntrySelectable(entry),
         dimmed: entry.type !== "folder" && !isGridEntrySelectable(entry),
-        configure: (tile) => configureGridTile(entry, tile, grid),
+        configure: (cell) => configureGridTile(entry, cell, grid),
         onOpen: () => onOpen(entry),
         onContext: ({ x, y }) =>
           openIconMenu(x, y, menuEntry(entry), {
             onOpen: (en) => onOpen(en as FolderEntry),
-            onRename: (onCommit) => label.beginRename({ onCommit }),
+            onRename: (onCommit) => tile.beginRename({ onCommit }),
             parent: opts.parent ?? null,
           }),
       });

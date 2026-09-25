@@ -7,7 +7,7 @@
 import {
   Box,
   Checkbox,
-  Glyph,
+  FileTile,
   Icon,
   IconGrid,
   IconGridLabel,
@@ -21,6 +21,7 @@ import {
   effect,
   signal,
   foregroundColor as fg,
+  type FileTileSync,
   type KeyStrokeSample,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
@@ -187,9 +188,7 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
   });
 
   // ── Existing: an icon grid over the browsed folder, .wrench selectable ─
-  // The same tile as a file-manager folder in icon view (glyph, badges,
-  // label), composed here from public pieces; a fresh grid per listing, so
-  // each folder opens scrolled to the top.
+  // A fresh grid per listing, so each folder opens scrolled to the top.
   const folder = signal(existingStartFolder(opts.recents));
   const folderGridFor = () => new IconGrid().ariaLabel("existing projects");
   let folderGrid = folderGridFor();
@@ -256,40 +255,23 @@ export function newProjectBody(opts: NewProjectBodyOpts): NewProjectBody {
     choices.existing.set(null);
     if (refocus) grid.focus();
   }
+  // The file manager's icon-view tile, badges and content-type upgrade
+  // included.
   function folderTile(entry: ExistingListEntry, title: string): Widget {
-    const status = getSyncStatus(entry.path);
-    const glyph = new Glyph(glyphForEntry(entry), {
-      box: 28,
-      icon: 24,
-      overlay: 12,
-      overlayOffset: -2,
-      badge: 9,
+    const sync = (state: string): FileTileSync =>
+      state === "syncing-up" ? "up" : state === "syncing-down" ? "down" : null;
+    const tile = new FileTile(glyphForEntry(entry), title, {
       isAlias: entry.type === "alias" || entry.type === "shortcut",
       isShared: entry.shared === true,
-      isSyncing: status !== "idle",
+      syncing: sync(getSyncStatus(entry.path)),
     });
-    if (status !== "idle") glyph.tooltip(status === "syncing-up" ? "Uploading…" : "Downloading…");
-    glyph.own(
+    tile.own(
       subscribeSyncStatus((path, state) => {
-        if (path === entry.path) glyph.syncing(state !== "idle");
+        if (path === entry.path) tile.syncing(sync(state));
       }),
     );
-    upgradeGlyphSpecWhenDetected(entry, (spec) => glyph.spec(spec));
-    return new Span()
-      .flexCol()
-      .items("center")
-      .gap(2)
-      .uiFont()
-      .size(13)
-      .color(fg(0.85))
-      .child(glyph)
-      .child(
-        new IconGridLabel(title)
-          .maxW(76)
-          .lineHeight(1.1)
-          .textAlign("center")
-          .wordBreak("break-word"),
-      );
+    upgradeGlyphSpecWhenDetected(entry, (spec) => tile.spec(spec));
+    return tile;
   }
   void browse(folder.get());
   const up = new ToolButton()

@@ -31,7 +31,7 @@ import { isOwnerOrOpOf, roomTopic, setTopic, kickFromRoom } from "./rooms.ts";
 import { createComposer } from "./buzz-window.ts";
 import { clockLabel, containsMentionOf, messageTokens } from "./buzz-model.ts";
 import type { BuzzStore, RoomMsg } from "./store.ts";
-import type { Body } from "../../buzz/protocol.ts";
+import type { Body } from "../../../sdk/net/chat/internal/protocol.ts";
 
 export interface RoomViewCallbacks {
   onOpenIm: (pubkey: string) => void;

@@ -8,7 +8,7 @@
 // three bundled freeware games registered (engine.ts seeds the ini), so quitting
 // a game returns to the launcher — no custom picker. The classic-script SDL glue
 // is shared with DOOM/TIC-80, so boot claims the emscripten slot (see
-// js/emscripten-slot.js) — enforced in the driver's boot().
+// sdk/lib/emscripten/internal/emscripten-slot.js) — enforced in the driver's boot().
 
 import { toolkitApp } from "../../../sdk/system/windows/toolkit-app.ts";
 import { buildScummvmView } from "./view.ts";

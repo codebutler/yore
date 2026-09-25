@@ -3,17 +3,17 @@
 //
 // Nothing here is hand-listed that source already knows. Core-library
 // members are read from the fork's own source (vendor/wren-docs/src/), the
-// Desktop Library from pc's stdlib (js/wren/stdlib/), the per-app classes
+// Desktop Library from pc's stdlib (sdk/wren/stdlib/), the per-app classes
 // from the registry's scripting dictionary, and an app's object model from
 // its manifest's lazy `objectModel` thunk (Wrench). Descriptions and the
 // language guide are authored markdown under docs/wren/ (see SOURCE.md
-// there); js/wren/reference.ts joins the two.
+// there); sdk/wren/reference.ts joins the two.
 
 import { listDictionaries } from "../../../sdk/system/scripting/dictionary.ts";
-import { STDLIB_FILES, STDLIB_MODULE_FILES } from "../../wren/stdlib-files.ts";
-import { GENERATED_MODULES } from "../../wren/generated/index.ts";
-import { bindingClass } from "../../wren/bindings/model.ts";
-import type { ClassDesc, ServiceDesc, ValueDesc } from "../../wren/bindings/define.ts";
+import { STDLIB_FILES, STDLIB_MODULE_FILES } from "../../../sdk/wren/stdlib-files.ts";
+import { GENERATED_MODULES } from "../../../sdk/wren/generated/index.ts";
+import { bindingClass } from "../../../sdk/wren/bindings/model.ts";
+import type { ClassDesc, ServiceDesc, ValueDesc } from "../../../sdk/wren/bindings/define.ts";
 import type { ObjectModelClass } from "../../../sdk/system/scripting/internal/object-model-doc.ts";
 import {
   CORE_CLASSES,
@@ -27,7 +27,7 @@ import {
   parseClassDoc,
   parseWrenClasses,
   type WrenClass,
-} from "../../wren/reference.ts";
+} from "../../../sdk/wren/reference.ts";
 
 /** The language guide, in reading order. `keywords` feed the Index, so a
  *  reader who types "interpolation" lands on Strings. */

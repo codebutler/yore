@@ -20,14 +20,14 @@ export const DEFAULT_FANCY_TEXT_W = 240;
 export const DEFAULT_FANCY_TEXT_H = 70;
 export const IMAGE_ANCHOR_OFFSET = 4;
 
-/** Result shape returned by `js/clipart.ts`'s picker. */
+/** Result shape returned by `sdk/lib/clipart.ts`'s picker. */
 export interface ClipartPickerResult {
   readonly dataUrl: string;
   readonly title: string;
   readonly id: string;
 }
 
-/** Result shape returned by `js/fancytext.ts`'s picker. */
+/** Result shape returned by `sdk/lib/fancytext.ts`'s picker. */
 export interface FancyTextPickerResult {
   readonly text: string;
   readonly styleId: number;
@@ -98,7 +98,7 @@ let fancyTextLoading: Promise<FancyTextModule> | null = null;
 
 async function ensureFancyText(): Promise<FancyTextModule> {
   if (fancyTextMod) return fancyTextMod;
-  fancyTextLoading ??= import("../../fancytext.ts").then(
+  fancyTextLoading ??= import("../../../sdk/lib/fancytext.ts").then(
     (module) => (fancyTextMod = module as unknown as FancyTextModule),
   );
   return fancyTextLoading;
@@ -188,7 +188,7 @@ export async function insertClipart(
   active: () => SheetPosition,
   parent: DialogParent = null,
 ): Promise<PersistedSheetImage | null> {
-  const { openClipartPicker } = await import("../../clipart.ts");
+  const { openClipartPicker } = await import("../../../sdk/lib/clipart.ts");
   const result = (await openClipartPicker(parent)) as ClipartPickerResult | null;
   return result ? createClipartRecord(active(), result) : null;
 }

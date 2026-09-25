@@ -10,7 +10,7 @@ import {
   type SheetSelection,
 } from "../../../sdk/gui/toolkit.ts";
 import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
-import { createHistory } from "../../undo-history.ts";
+import { createHistory } from "../../../sdk/lib/history.ts";
 import { markDocumentEdited, type DocWin } from "../../../sdk/system/documents.ts";
 import { readById, writeById, isWritablePath } from "../../../sdk/system/files.ts";
 import { notify } from "../../../sdk/system/notify.ts";

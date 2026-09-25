@@ -10,12 +10,12 @@
 import { ENGINE_ABI } from "../../../../vendor/linux-wasm/runtime/index.js";
 import { installCore, type InstallDeps, type DiscRecord } from "../../packages.ts";
 import type { PackageEntry } from "./registry.ts";
-import type { LinuxMode } from "../../../../js/linux/mode.ts";
+import type { LinuxMode } from "../../../lib/linux/internal/mode.ts";
 import {
   parseStateBaselineManifest,
   type LinuxStateBaseSource,
   type LinuxStateBaseline,
-} from "../../../../js/linux/state-baseline.ts";
+} from "../../../lib/linux/internal/state-baseline.ts";
 
 const CHANNEL_URL = "https://pc-previews.eric-c6b.workers.dev/packages/linux/latest.json";
 const DISCS_DIR = "/Home/Library/Discs";

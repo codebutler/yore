@@ -48,7 +48,11 @@ import type {
   DesignTool,
 } from "../../../sdk/gui/design-surface-geom.ts";
 import type { PropertyEdit, PropertySection, PropertyValues } from "../../../sdk/gui/toolkit.ts";
-import { createHistory, type HistoryLabel, type HistoryTimeline } from "../../undo-history.ts";
+import {
+  createHistory,
+  type HistoryLabel,
+  type HistoryTimeline,
+} from "../../../sdk/lib/history.ts";
 import { FORMAT_COMMANDS } from "./format.ts";
 import {
   ensureHandler as ensureHandlerIn,
@@ -58,9 +62,9 @@ import {
   type Caret,
   type EventObject,
   type ProcedureKind,
-} from "../../wrench-runtime/code-model.ts";
-import { eventObjects } from "../../wrench-runtime/prelude.ts";
-import { controlType, type PropSpec } from "../../wrench-runtime/controls/registry.ts";
+} from "../../../sdk/wren/runtime/code-model.ts";
+import { eventObjects } from "../../../sdk/wren/runtime/prelude.ts";
+import { controlType, type PropSpec } from "../../../sdk/wren/runtime/controls/registry.ts";
 import {
   copyControls,
   duplicateControls,
@@ -112,7 +116,7 @@ import {
   type MenuItemSpec,
   type OutlineEntry,
   type ProjectNames,
-} from "../../wrench-runtime/form-model.ts";
+} from "../../../sdk/wren/runtime/form-model.ts";
 import {
   addMenuItem,
   deleteMenuItems,
@@ -125,8 +129,8 @@ import {
   stepTarget,
   type MenuPropKey,
   type MenuStep,
-} from "../../wrench-runtime/menu-model.ts";
-import { SIZING_KEY, axisMode, modesOf, type Axis } from "../../wrench-runtime/layout.ts";
+} from "../../../sdk/wren/runtime/menu-model.ts";
+import { SIZING_KEY, axisMode, modesOf, type Axis } from "../../../sdk/wren/runtime/layout.ts";
 import {
   CODE_ACTIONS_CHORD,
   FORMAT_DOCUMENT_CHORD,
@@ -135,7 +139,7 @@ import {
   SAVE_CHORD,
   codeKeyCommand,
   type CodeKeyCommand,
-} from "../../wren/language/keys.ts";
+} from "../../../sdk/wren/language/keys.ts";
 import {
   applyPropertyEdit,
   defaultsFor,
@@ -449,7 +453,7 @@ export interface EditInfo {
   readonly remote?: boolean;
 }
 
-/** The history a live session undoes through (js/yorelink/y-history.ts). */
+/** The history a live session undoes through (sdk/net/yorelink/internal/y-history.ts). */
 export interface SharedHistory {
   /** Name the next step (called just before the change is published). */
   record(label?: HistoryLabel): void;

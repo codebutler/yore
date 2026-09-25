@@ -3,20 +3,20 @@
 // edits to the *same* cell are last-writer-wins (fine at cell granularity).
 // Column widths, row heights, and floating images sync coarsely through a
 // small 'meta' map (each is replaced wholesale on change). Transport is
-// handled by js/yorelink/yorelink-doc.js; the keyed diffing by model-diff.js.
+// handled by sdk/net/yorelink/internal/yorelink-doc.js; the keyed diffing by model-diff.js.
 //
 // Values are deep-cloned crossing the CRDT boundary in both directions, so
 // the live model (which recalc mutates in place) and the Y.Map never share
 // references.
 
-import { createYoreLink } from "../../yorelink/yorelink-doc.ts";
+import { createYoreLink } from "../../../sdk/net/yorelink/internal/yorelink-doc.ts";
 import {
   snapshotUnits,
   pushUnits,
   readUnits,
   type UnitMap,
   type ModelUnit,
-} from "../../yorelink/model-diff.ts";
+} from "../../../sdk/net/yorelink/internal/model-diff.ts";
 import { type Y } from "../../../vendor/yjs/yjs.mjs";
 
 // model-diff.ts's readUnits/pushUnits are typed against a plain array-like

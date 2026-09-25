@@ -7,7 +7,7 @@
 // filling the window.
 
 import { CELL } from "../../../sdk/system/windows/internal/state.ts";
-import type { ObstacleRect, ToyHost } from "../../lib/toy-shell-types.ts";
+import type { ObstacleRect, ToyHost } from "../../../sdk/lib/toy-shell/internal/types.ts";
 import type { KeySample, PointerSample } from "../../../sdk/platform/input.ts";
 import { rgbColor, type CanvasPrimitive } from "../../../sdk/gui/toolkit.ts";
 

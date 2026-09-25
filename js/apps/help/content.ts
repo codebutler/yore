@@ -3,7 +3,7 @@
 // Browser-free, storage-free, DOM-free — string in, string out — so it
 // imports cleanly under `bun test`. The Help app feeds these functions a
 // plain `{ id: manifest }` map (the live registry's APPS, or a fixture in
-// tests) and renders the returned markdown with js/markdown.js, the same as
+// tests) and renders the returned markdown with sdk/lib/markdown.js, the same as
 // any authored help page.
 //
 // "Developer content auto-gen'd from types" lives here: the application

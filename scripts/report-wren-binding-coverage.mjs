@@ -16,12 +16,12 @@
 import ts from "typescript-api";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { GENERATED_MODULES } from "../js/wren/generated/index.ts";
-import { bindingSignatures } from "../js/wren/bindings/signatures.ts";
+import { GENERATED_MODULES } from "../sdk/wren/generated/index.ts";
+import { bindingSignatures } from "../sdk/wren/bindings/signatures.ts";
 
 const root = process.cwd();
 const toolkitPath = "sdk/gui/toolkit.ts";
-const controlDir = "js/wrench-runtime/controls";
+const controlDir = "sdk/wren/runtime/controls";
 const controlFiles = readdirSync(join(root, controlDir))
   .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"))
   .map((f) => join(controlDir, f));

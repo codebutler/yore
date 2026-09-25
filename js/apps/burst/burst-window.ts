@@ -70,7 +70,7 @@ import {
   type WindowKeyInfo,
 } from "../../../sdk/gui/toolkit.ts";
 import { decodeImage } from "../../../sdk/platform/canvas.ts";
-import { createHistory, historyKeydown, type HistoryLabel } from "../../undo-history.ts";
+import { createHistory, historyKeydown, type HistoryLabel } from "../../../sdk/lib/history.ts";
 import { markDocumentEdited, type DocWin } from "../../../sdk/system/documents.ts";
 import { readById, readBlob, writeById, isWritablePath } from "../../../sdk/system/files.ts";
 import { pickPath } from "../../../sdk/system/dialog/internal/file-picker.ts";

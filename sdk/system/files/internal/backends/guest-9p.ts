@@ -3,7 +3,7 @@
 // virtio-9p mount (/mnt/yore): here pc is the 9P *client* and the guest runs a
 // tiny read-only 9P file server (`ninepd`, nix-wasm) that connects OUT over
 // AF_VSOCK and holds the stream — the /Ctl reverse-connection trick, so no
-// host-initiated vsock is needed. js/linux/guest-fs.js accepts that
+// host-initiated vsock is needed. sdk/lib/linux/internal/guest-fs.js accepts that
 // connection, drives the handshake below, and mounts this backend at /Linux
 // as a removable volume (kernel boot → appears, shutdown/eject → gone).
 //
@@ -438,7 +438,7 @@ const S_IFDIR = 0o040000;
 
 /**
  * The read-only VFS backend over a started NinePClient. Mounted at /Linux by
- * js/linux/guest-fs.js while the guest's 9p server connection is alive.
+ * sdk/lib/linux/internal/guest-fs.js while the guest's 9p server connection is alive.
  */
 export function createGuest9pFs({
   client,

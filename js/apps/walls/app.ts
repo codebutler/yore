@@ -2,8 +2,12 @@
 // and hosted by the semantic application Window.
 
 import { toolkitApp } from "../../../sdk/system/windows/toolkit-app.ts";
-import { buildToyShell, makeWindowedHost } from "../../lib/toy-shell.ts";
-import type { ToyGameHandle, ToyGameState, ToyHost } from "../../lib/toy-shell-types.ts";
+import { buildToyShell, makeWindowedHost } from "../../../sdk/lib/toy-shell.ts";
+import type {
+  ToyGameHandle,
+  ToyGameState,
+  ToyHost,
+} from "../../../sdk/lib/toy-shell/internal/types.ts";
 import { Spacer, Span, ToolButton } from "../../../sdk/gui/toolkit.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { createGame } from "./game.ts";

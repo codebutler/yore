@@ -2,17 +2,26 @@
 // rules over a form's controls (a misspelt control, a member a control
 // hides, a member a control's class lacks) and the provider's own rule (a
 // handler-shaped method nothing calls). The shipped samples' gate is
-// js/wren/language/diagnostics.test.ts.
+// sdk/wren/language/diagnostics.test.ts.
 
 import { beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { APP_TABLE } from "../../shell-app-table.ts";
-import { loadWrenLibrary, type WrenLibrary } from "../../wren/language/library.ts";
-import { createWrenLanguageService } from "../../wren/language/service.ts";
-import type { LangDiagnostic } from "../../wren/language/types.ts";
+import { loadWrenLibrary, type WrenLibrary } from "../../../sdk/wren/language/library.ts";
+import { createWrenLanguageService } from "../../../sdk/wren/language/service.ts";
+import type { LangDiagnostic } from "../../../sdk/wren/language/types.ts";
 import type { AppsRegistry } from "../../../sdk/system/scripting/internal/dictionary-model.ts";
-import { addControl, renameControl, setCode, setHandler } from "../../wrench-runtime/form-model.ts";
-import { blankProject, replaceForm, type ProjectDoc } from "../../wrench-runtime/project-model.ts";
+import {
+  addControl,
+  renameControl,
+  setCode,
+  setHandler,
+} from "../../../sdk/wren/runtime/form-model.ts";
+import {
+  blankProject,
+  replaceForm,
+  type ProjectDoc,
+} from "../../../sdk/wren/runtime/project-model.ts";
 import { wrenchLanguageProvider } from "./language-provider.ts";
 
 const ROOT = join(import.meta.dir, "../../..");

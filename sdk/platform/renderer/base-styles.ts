@@ -23,7 +23,7 @@ import { ICON_ASSETS, LUMINANCE_ICONS } from "./icon-assets.ts";
 //     url()s to absolute (subpath hosting — https://yore.computer/, PR previews).
 //     A constructed/adopted stylesheet has no `.href`, so cursors.css is a
 //     hard requirement to stay a real linked file.
-//   - js/markdown.js's rendered-markdown preview runs in a sandboxed
+//   - sdk/lib/markdown.js's rendered-markdown preview runs in a sandboxed
 //     iframe (a separate document) and links tokens.css by a real
 //     `<link rel="stylesheet" href="css/tokens.css">` — that also requires
 //     tokens.css to exist as a fetchable file at that URL, independent of

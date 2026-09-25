@@ -1,7 +1,7 @@
 // Line-level LCS diff — pure, dependency-free, bun-testable. Used by the
 // Version History dialog to show what changed between a stored version
 // and the current record. (The single-splice helper in
-// js/yorelink/text-diff.js serves a different need — minimal edits for a
+// sdk/net/yorelink/internal/text-diff.js serves a different need — minimal edits for a
 // Y.Text — and can't express multi-hunk views.)
 //
 // Returns [{ kind: 'same' | 'del' | 'add', text }] in display order, or

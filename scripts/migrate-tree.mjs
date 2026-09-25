@@ -964,9 +964,11 @@ export function migrate(opts) {
       encoding: "utf8",
     });
     if (gen.status !== 0) log(`warning: build-wren-bindings failed:\n${gen.stdout}${gen.stderr}`);
+    // Only paths that exist now or are still tracked after the moves: the
+    // generated tree itself moves in area 5, and a pathspec naming nothing
+    // makes `git add` fail after the move commit.
     for (const d of ["js/wren/generated", "sdk/wren/generated", "docs/wren/SIGNATURES.md"])
-      if (existsSync(join(root, d)) || files.some((f) => f === d || f.startsWith(`${d}/`)))
-        extra.push(d);
+      if (existsSync(join(root, d)) || git(root, ["ls-files", "--", d]).trim()) extra.push(d);
   }
   const formattable = written.filter(
     (f) => /\.(ts|tsx|js|mjs|json)$/.test(f) && CODE_ROOTS.some((r) => f.startsWith(r)),

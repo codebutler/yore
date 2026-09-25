@@ -44,10 +44,10 @@ import {
   codeTokens,
   diffSequence,
   tokenSplices,
-} from "../../yorelink/text-diff.ts";
-import { renameFormClass } from "../../wrench-runtime/code-model.ts";
-import { CONTROL_TYPES } from "../../wrench-runtime/controls/registry.ts";
-import { nameKeys } from "../../wrench-runtime/controls/types.ts";
+} from "../../../sdk/net/yorelink/internal/text-diff.ts";
+import { renameFormClass } from "../../../sdk/wren/runtime/code-model.ts";
+import { CONTROL_TYPES } from "../../../sdk/wren/runtime/controls/registry.ts";
+import { nameKeys } from "../../../sdk/wren/runtime/controls/types.ts";
 import {
   absoluteRect,
   controlRecord,
@@ -58,7 +58,7 @@ import {
   type ControlSpec,
   type FormDoc,
   type MenuItemSpec,
-} from "../../wrench-runtime/form-model.ts";
+} from "../../../sdk/wren/runtime/form-model.ts";
 import {
   PROJECT_VERSION,
   STARTUP_MAIN,
@@ -66,7 +66,7 @@ import {
   type ProjectDoc,
   type ProjectForm,
   type ProjectInfo,
-} from "../../wrench-runtime/project-model.ts";
+} from "../../../sdk/wren/runtime/project-model.ts";
 
 // ── Origins ─────────────────────────────────────────────────────────────────
 // Every transaction this peer writes names what it was. Only EDIT is a user

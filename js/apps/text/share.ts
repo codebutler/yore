@@ -1,6 +1,6 @@
 // Text's sharing surface. Owns the Y.Doc + Awareness lifecycle and installs
 // the official CodeMirror⇆Yjs binding (y-codemirror.next's yCollab) into the
-// shared editor. Hands sync transport off to js/yorelink/y-session.js.
+// shared editor. Hands sync transport off to sdk/net/yorelink.js.
 //
 // At most one share per process — matches Paint's posture. Trying to share a
 // second window while one is active leaves the first.
@@ -17,8 +17,8 @@ import {
   type CodeEditorCollaboration,
 } from "../../../sdk/platform/code-editor-collaboration.ts";
 import type { CodeEditorCollaborationId } from "../../../sdk/platform/renderer/types.ts";
-import { joinSession } from "../../yorelink/y-session.ts";
-import { randomSecret, roomIdForSecret, buildJoinUrl } from "../../yorelink/invite.ts";
+import { joinSession } from "../../../sdk/net/yorelink.ts";
+import { randomSecret, roomIdForSecret, buildJoinUrl } from "../../../sdk/net/yorelink/invite.ts";
 import {
   current as currentIdentity,
   loadOrCreate as loadIdentity,

@@ -36,9 +36,9 @@ import {
   ensureBoxedwineRootBytes,
 } from "./mounts.ts";
 import { createSab, createServicer } from "../../../../../sdk/system/kernel/futex.ts";
-import { vfsSyncBacking } from "../../../../sync-fs/vfs-backing.ts";
+import { vfsSyncBacking } from "../../../../../sdk/lib/wasm-fs/internal/vfs-backing.ts";
 import type * as VnetModule from "../../../../../sdk/system/vnet.ts";
-import type * as SocketModule from "../../../../socket.ts";
+import type * as SocketModule from "../../../../../sdk/net/socket.ts";
 import { readLocalStorage } from "../../../../../sdk/platform/storage.ts";
 import { createWorkerCanvas, postCanvasToWorker } from "../../../../../sdk/platform/canvas.ts";
 
@@ -108,7 +108,7 @@ function makeHostBackend(): NetBackend {
   let socketSeam: Promise<typeof SocketModule> | null = null;
   async function socketsReady() {
     vnetSeam ??= import("../../../../../sdk/system/vnet.ts");
-    socketSeam ??= import("../../../../socket.ts");
+    socketSeam ??= import("../../../../../sdk/net/socket.ts");
     const [vnet, sockets] = await Promise.all([vnetSeam, socketSeam]);
     // Ensure the LAN stack is up so hostConnect can hairpin to shell-server
     // (10.0.2.1 / localhost). WAN uplink is optional for LAN destinations.
@@ -603,7 +603,8 @@ export function createBoxedWineDriver(
     startInputStats();
 
     const audioSab = createAudioSab();
-    const { createGuestAudioSink } = await import("../../../../linux/guest-audio.ts");
+    const { createGuestAudioSink } =
+      await import("../../../../../sdk/lib/linux/internal/guest-audio.ts");
     const guestAudio = createGuestAudioSink();
     guestAudioStop = () => guestAudio.stop();
     audioServicer = createAudioServicer(

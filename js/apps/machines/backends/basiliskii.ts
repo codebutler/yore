@@ -13,12 +13,15 @@ import type { Box } from "../../../../sdk/gui/toolkit.ts";
 import { Canvas } from "../../../../sdk/gui/toolkit.ts";
 import { BASILISKII_PROFILES } from "./basiliskii-catalog.ts";
 import { mountGuestScreen } from "./screen.ts";
-import { startBasiliskEngine } from "../../../wasm-worker/basilisk-host.ts";
-import { DISK_BLOCK_SIZE } from "../../../wasm-worker/basilisk-protocol.ts";
-import { collectExtfsSeed } from "../../../wasm-worker/basilisk-extfs-seed.ts";
-import { acquireSlot, releaseSlot } from "../../../emscripten-slot.ts";
+import { startBasiliskEngine } from "../../../../sdk/lib/emulator/internal/basilisk-host.ts";
+import { DISK_BLOCK_SIZE } from "../../../../sdk/lib/emulator/internal/basilisk-protocol.ts";
+import { collectExtfsSeed } from "../../../../sdk/lib/emulator/internal/basilisk-extfs-seed.ts";
+import {
+  acquireSlot,
+  releaseSlot,
+} from "../../../../sdk/lib/emscripten/internal/emscripten-slot.ts";
 import { createActivityEmitter } from "./device-activity.ts";
-import { applyDiskOverlay, packDiskOverlay } from "../../../wasm-worker/disk-overlay.ts";
+import { applyDiskOverlay, packDiskOverlay } from "../../../../sdk/lib/emulator/disk-overlay.ts";
 import { createNetBridge } from "./v86-net-bridge.ts";
 import { createV86NetworkStream } from "../../../../vendor/tcpip/tcpip.mjs";
 import * as vnet from "../../../../sdk/system/vnet.ts";

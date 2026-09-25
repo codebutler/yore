@@ -41,7 +41,7 @@ import {
   normalizeOverrides,
   dedupeName,
 } from "./store.ts";
-import { createQgaClient } from "../../guest-agent/qga.ts";
+import { createQgaClient } from "./guest-agent/qga.ts";
 import { BACKEND_LABELS, GALLERY_BACKEND_IDS, getBackend } from "./backends/registry.ts";
 import { buildMachinesView, type MachinesViewHandle, type Profile } from "./view.ts";
 import { buildGalleryView, type GalleryEntry } from "./gallery-view.ts";

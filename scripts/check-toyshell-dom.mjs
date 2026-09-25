@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// js/lib/toy-shell.ts DOM-name gate (#627 Phase 3 §2).
+// sdk/lib/toy-shell.ts DOM-name gate (#627 Phase 3 §2).
 //
 // toy-shell.ts is a PROGRAM-layer file (js/lib/**) that composes
 // platform/toolkit APIs — it is not itself a platform module, so its own
@@ -22,7 +22,7 @@ import { readFileSync } from "node:fs";
 import { relative } from "node:path";
 
 const ROOT = new URL("..", import.meta.url).pathname;
-const TARGET = new URL("../js/lib/toy-shell.ts", import.meta.url).pathname;
+const TARGET = new URL("../sdk/lib/toy-shell.ts", import.meta.url).pathname;
 
 // Deliberately NOT checked here: free `document`/`window` VALUE reads
 // (proc.addListener's resize target, etc). This gate's contract is "no DOM
@@ -90,10 +90,10 @@ visit(src);
 
 if (findings.length) {
   console.error(
-    "✗ toyshell-DOM gate: js/lib/toy-shell.ts names a DOM type or reaches past El (#627 Phase 3 §2).\n",
+    "✗ toyshell-DOM gate: sdk/lib/toy-shell.ts names a DOM type or reaches past El (#627 Phase 3 §2).\n",
   );
   for (const f of findings) console.error("  " + f);
   console.error(`\n${findings.length} finding(s).`);
   process.exit(1);
 }
-console.log("✓ toyshell-DOM gate: js/lib/toy-shell.ts names no DOM type.");
+console.log("✓ toyshell-DOM gate: sdk/lib/toy-shell.ts names no DOM type.");

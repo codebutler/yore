@@ -1,7 +1,7 @@
 // @ts-nocheck
 // Tests for the vnet host-services seam (sdk/system/vnet/internal/services.js) — the registry
 // mechanics against a fake stack, plus a REAL end-to-end pass over the
-// vendored tcpip.js lwIP stack: the /Ctl protocol (js/guest-ctl/tcp.js) and
+// vendored tcpip.js lwIP stack: the /Ctl protocol (sdk/lib/emulator/internal/guest-ctl/tcp.js) and
 // the 9P-over-TCP export (sdk/system/vnet/internal/ninep-tcp.js) answered on a loopback connection,
 // exactly the byte flow a Machines guest sees at the gateway.
 import { test, expect, describe, beforeAll, beforeEach } from "bun:test";
@@ -15,9 +15,9 @@ import {
   connSurface,
   unregisterService,
 } from "./services.ts";
-import { serveCtlTcp } from "../../../../js/guest-ctl/tcp.ts";
+import { serveCtlTcp } from "../../../lib/emulator/internal/guest-ctl/tcp.ts";
 import { serveNinePTcp, NINEP_TCP_PORT } from "./ninep-tcp.ts";
-import { CTL_PORT } from "../../../../js/guest-ctl/protocol.ts";
+import { CTL_PORT } from "../../../lib/emulator/internal/guest-ctl/protocol.ts";
 import { createNinePServer } from "../../../../vendor/linux-wasm/runtime/ninep/server.js";
 import { MemVfs } from "../../../../vendor/linux-wasm/runtime/ninep/mem-vfs.js";
 

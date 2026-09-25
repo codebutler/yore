@@ -5,7 +5,11 @@
 // Coordinates are in canvas-space pixels; everything wraps at edges. Speeds
 // are tuned in px/sec and integrated by the dtMs passed each frame.
 
-import type { ToyHost, CreateGameOpts, ToyGameHandle } from "../../lib/toy-shell-types.ts";
+import type {
+  ToyHost,
+  CreateGameOpts,
+  ToyGameHandle,
+} from "../../../sdk/lib/toy-shell/internal/types.ts";
 import { onGlobalKeys, onWindowBlur, type KeySample } from "../../../sdk/platform/input.ts";
 import { rgbColor, type CanvasPrimitive } from "../../../sdk/gui/toolkit.ts";
 import type { CanvasPathCommand } from "../../../sdk/platform/renderer/types.ts";

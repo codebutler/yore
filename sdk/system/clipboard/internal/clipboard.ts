@@ -11,7 +11,7 @@ import { installPortableLinkClipboard } from "../../../platform/clipboard.ts";
 // selection copy). The system clipboard can't be read synchronously (it's
 // permission-gated + async), so this mirror is what surfaces want for a
 // best-effort "current clipboard" read — e.g. Linux's /Ctl clipget seam
-// (js/guest-ctl). It reflects pc-side copies, not arbitrary OS copies made
+// (sdk/lib/emulator/internal/guest-ctl). It reflects pc-side copies, not arbitrary OS copies made
 // outside the page.
 let lastCopied = "";
 

@@ -8,13 +8,13 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { APP_TABLE } from "../../shell-app-table.ts";
 import { completionMembersAt } from "../../../sdk/platform/renderer/code-editor-completion.ts";
-import { loadWrenLibrary, type WrenLibrary } from "../../wren/language/library.ts";
+import { loadWrenLibrary, type WrenLibrary } from "../../../sdk/wren/language/library.ts";
 import {
   createWrenLanguageService,
   type WrenLanguageService,
-} from "../../wren/language/service.ts";
+} from "../../../sdk/wren/language/service.ts";
 import type { AppsRegistry } from "../../../sdk/system/scripting/internal/dictionary-model.ts";
-import { parseProject, type ProjectDoc } from "../../wrench-runtime/project-model.ts";
+import { parseProject, type ProjectDoc } from "../../../sdk/wren/runtime/project-model.ts";
 import { eventClass, parseControlRef, wrenchLanguageProvider } from "./language-provider.ts";
 
 const ROOT = join(import.meta.dir, "../../..");

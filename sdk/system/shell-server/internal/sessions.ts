@@ -25,7 +25,7 @@ async function defaultFactory(opts: {
   winsize: { cols: number; rows: number };
   cwd?: string;
 }): Promise<ShellSession> {
-  const { openShSession } = await import("../../../../js/ash/sh-session.ts");
+  const { openShSession } = await import("../../../lib/sh/internal/ash/sh-session.ts");
   return openShSession(opts);
 }
 

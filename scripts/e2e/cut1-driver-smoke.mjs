@@ -28,7 +28,7 @@
 // ── TRAPS — read before "fixing" a red row here ─────────────────────────────
 //
 // 1. classicube / doom / machines / scummvm / tic80 share ONE emscripten
-//    "slot" (js/emscripten-slot.js's acquireSlot — see
+//    "slot" (sdk/lib/emscripten/internal/emscripten-slot.js's acquireSlot — see
 //    .claude/rules/sdl-emscripten.md). They are mutually exclusive BY DESIGN:
 //    opening a second one while the first still holds the slot throws
 //    EngineBusyError and shows a "quit X first" dialog. That is CORRECT

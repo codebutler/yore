@@ -31,7 +31,7 @@ import {
   vfsSyncBacking,
   type VfsSyncBacking,
   type VfsBackingApi,
-} from "../../sync-fs/vfs-backing.ts";
+} from "../../../sdk/lib/wasm-fs/internal/vfs-backing.ts";
 import {
   encodeFInfo,
   decodeFInfo,

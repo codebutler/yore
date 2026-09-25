@@ -2,6 +2,12 @@
 
 Desktop-metaphor SPA. Vanilla ES modules served as static files — no build step. Pure, browser-free logic (crypto, parsing, URL handling) is unit-tested with `bun test` (co-located `*.test.js`, `import … from 'bun:test'`); everything DOM/network/visual is verified in a real browser driven by agent-browser. Keep `bun test` files dependency-light — a module under test must import cleanly headless (no `indexedDB`/`localStorage`/DOM at module load), so leaf logic modules don't pull in storage/UI modules just for a helper.
 
+## North star
+Yore imagines another way personal computing could have turned out. It is not nostalgia, and it is not a faithful recreation of old software, but a timeline that branched. Aim for **confused delight**: familiar enough to be believable, strange enough that someone pauses, smiles, and wonders why it didn't go this way.
+- Use history for *divergence points* ("what if X had gone further / merged with Y"), not as a catalogue of dead tools to revive.
+- A modern feature behind a CRT filter fails this test. So does a pixel-perfect copy of a 1995 app.
+- When two designs are otherwise equal, pick the one a visitor from our timeline would find most surprising yet most obviously right.
+
 ## Workflow
 - **Verify visually before reporting done.** Reload the running agent-browser session and reproduce the original failure case. Type-clean and lint-clean ≠ feature works. When Eric says "still broken", the previous fix didn't land or didn't address the case — re-reproduce, don't re-theorize.
   - **A partial render is the trap — "a window painted" is not "it works".** Before calling anything done, **enumerate what the UI should contain and check each item off the screenshot**, and when changing *existing* behavior compare against a **reference render from a known-good rev** (`git worktree add /tmp/pc-ref origin/main` + a second `dev-server.py` port). PR #802 shipped a "PuTTY renders correctly" claim on a dialog missing its tree, every radio and every button, because labels and edits were visible and it looked plausible. Reading the PNG is mandatory; *comparing* it is what catches this.

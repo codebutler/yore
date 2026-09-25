@@ -22,7 +22,7 @@ import {
   type TerminalViewport,
 } from "../../../sdk/gui/toolkit.ts";
 import { openSession } from "./session.ts";
-import { openShSession } from "../../ash/sh-session.ts";
+import { openShSession } from "../../../sdk/lib/sh/internal/ash/sh-session.ts";
 import { providerById, rendererLabel, tabGlyph, type RendererKind } from "./terminal-model.ts";
 import { readLocalStorage } from "../../../sdk/platform/storage.ts";
 import type { TerminalStore, TerminalTab } from "./store.ts";

@@ -11,7 +11,7 @@
 // straight through. Opening a .tic cartridge routes to openFile, which reboots
 // the runtime and loads+runs the cart. The classic-script SDL glue
 // is shared with DOOM/ScummVM, so boot claims the emscripten slot (see
-// js/emscripten-slot.js) — enforced in the driver's boot().
+// sdk/lib/emscripten/internal/emscripten-slot.js) — enforced in the driver's boot().
 
 import { toolkitApp } from "../../../sdk/system/windows/toolkit-app.ts";
 import { buildTic80View } from "./view.ts";

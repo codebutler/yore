@@ -62,8 +62,8 @@ function transform(src) {
   out = out.replaceAll("from '../../yorelink/", "from '../../yorelink/");
   out = out.replaceAll('from "../yorelink/', 'from "../yorelink/');
   out = out.replaceAll("from '../yorelink/", "from '../yorelink/");
-  out = out.replaceAll("js/yorelink/", "js/yorelink/");
-  out = out.replaceAll("`js/yorelink/`", "`js/yorelink/`");
+  out = out.replaceAll("sdk/net/yorelink/internal/", "sdk/net/yorelink/internal/");
+  out = out.replaceAll("`sdk/net/yorelink/internal/`", "`sdk/net/yorelink/internal/`");
   out = out.replaceAll("yorelink/y-session", "yorelink/y-session");
   out = out.replaceAll("yorelink/invite", "yorelink/invite");
   out = out.replaceAll("yorelink/share-dialogs", "yorelink/share-dialogs");

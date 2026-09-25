@@ -93,7 +93,7 @@ import {
 import { fetchRssFeed, looksLikeFeedUrl } from "./service/rss.ts";
 import { dialogsFor } from "../../../sdk/system/dialog.ts";
 import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
-import { mdToHtml, wrapMarkdownHtml, ARTICLE_CSS } from "../../markdown.ts";
+import { mdToHtml, wrapMarkdownHtml, ARTICLE_CSS } from "../../../sdk/lib/markdown.ts";
 import { on as busOn } from "../../../sdk/system/bus.ts";
 import { current } from "../../../sdk/system/identity.ts";
 import { now } from "../../../sdk/std/time.ts";

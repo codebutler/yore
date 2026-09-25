@@ -8,7 +8,8 @@
     "Seam files that do not exist yet (§ 4.1) are listed under the name the plan gives them; fix the key when the seam lands.",
     "Every area PR starts by merging origin/main (gates green) so the codemod sees main's files too; the codemod refuses to run an area while HEAD lacks origin/main.",
     "Running an area marks it \"applied\": true here. migrate-tree --check (in bun run typecheck) then fails on any file still at an old path of an applied area and any specifier, path or Wren import that still names one; migrate-tree --new-files fixes them.",
-    "No class renames in an area PR (decision 2026-09-24): an area changes Wren module paths only. The basename renames (VFS → Files, Timer → Timers, App → Apps, Win → Windows, …; plan § 2.1 rule 3) are ONE rename PR after area 8, whose generated API diff shows only those renames."
+    "No class renames in an area PR (decision 2026-09-24): an area changes Wren module paths only. The basename renames (VFS → Files, Timer → Timers, App → Apps, Win → Windows, …; plan § 2.1 rule 3) are ONE rename PR after area 8, whose generated API diff shows only those renames.",
+    "After area 8, in order: (1) the basename class-rename PR; (2) fix scripts/e2e/check-guest-filter.mjs, whose MUST_MATCH names js/net-fs/guest-connect{,-engine}.ts, files that never existed (fails on wrench-integration before the reorg too); (3) the public facades the ledgers point at (sdk/system/{environment,appearance,awareness,wallpaper,scripting,mail}.ts, sdk/lib/{emscripten,wasm-fs}.ts re-exports), each deleting its public-imports ledger lines."
   ],
   "areas": [
     {
@@ -225,6 +226,7 @@
     {
       "id": "4",
       "title": "sdk/net, sdk/lib; hoisted app code goes home",
+      "applied": true,
       "review": [
         "Write sdk/lib/emscripten.ts (re-exports emscripten-slot, emscripten-types, engine-boot-gate)."
       ],
@@ -263,13 +265,14 @@
         "js/ifconfig-command.ts": "sdk/lib/sh/internal/commands/ifconfig-command.ts",
         "js/ping-command.ts": "sdk/lib/sh/internal/commands/ping-command.ts",
         "js/blog/": "sdk/lib/blog/",
-        "js/gecko/": "js/apps/surf/gecko/",
+        "js/gecko/": "sdk/lib/gecko/",
         "js/guest-agent/": "js/apps/machines/guest-agent/"
       }
     },
     {
       "id": "5",
       "title": "sdk/wren (+ runtime/)",
+      "applied": true,
       "moves": {
         "js/wren/": "sdk/wren/",
         "js/wrench-runtime/": "sdk/wren/runtime/"

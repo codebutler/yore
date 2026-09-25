@@ -2,7 +2,7 @@
 // on the TypeScript side. APIs that store or send arbitrary script data
 // (Storage, the script bus, App.tell's arguments) take and return this, so
 // their signatures say what crosses instead of `unknown`; the Wren binding
-// generator maps it to any Wren value (js/wren/gen/program.ts).
+// generator maps it to any Wren value (sdk/wren/gen/program.ts).
 
 export type JsonValue =
   | string

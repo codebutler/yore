@@ -82,7 +82,7 @@ const MUST_NOT_MATCH = [
   "shell/tray/yorenet-status.ts",
   "sdk/system/neighbors/internal/peer-names.ts",
   "sdk/system/neighbors/hostnames.ts",
-  "js/wasm-worker/worker-host.ts",
+  "sdk/lib/emulator.ts",
   "js/wasm-canvas.ts",
   ".github/workflows/ci.yml",
   ".github/workflows/rebuild-catalogs.yml",

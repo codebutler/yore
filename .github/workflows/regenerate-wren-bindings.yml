@@ -1,6 +1,6 @@
 name: Regenerate Wren bindings
 
-# Regenerates the committed Wren bindings (js/wren/generated/ and
+# Regenerates the committed Wren bindings (sdk/wren/generated/ and
 # docs/wren/SIGNATURES.md) from the TypeScript source after a merge, and
 # pushes a `chore:` commit back to the same branch only when the output
 # changed. `bun run typecheck` already fails a PR whose generated tree is
@@ -82,7 +82,7 @@ jobs:
 
             # A path add stages new classes and the removal of ones whose
             # TypeScript went away.
-            git add js/wren/generated docs/wren/SIGNATURES.md
+            git add sdk/wren/generated docs/wren/SIGNATURES.md
             if git diff --cached --quiet; then
               echo "Wren bindings already up to date."
               exit 0

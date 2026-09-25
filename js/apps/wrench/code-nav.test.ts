@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { outline } from "../../wrench-runtime/code-model.ts";
+import { outline } from "../../../sdk/wren/runtime/code-model.ts";
 import { foldRegions } from "./code-nav.ts";
 
 const FORM1 = `class Form1 is Form {

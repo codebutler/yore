@@ -1,7 +1,7 @@
 // Timers that repeat or run once, pausable and re-paceable, and that stop by
 // themselves when their owner ends (an AbortSignal). The TypeScript API a
 // program schedules with, instead of pairing setInterval with bookkeeping of
-// its own; Wren's Timer is generated from it (js/wren/generated/std/timers/).
+// its own; Wren's Timer is generated from it (sdk/wren/generated/std/timers/).
 
 /**
  * Runs code later, or again and again, while the rest of the program carries on.

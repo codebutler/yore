@@ -89,7 +89,7 @@ async function boot(msg: BootMessage): Promise<void> {
   const here = self.location.href;
   const [{ SyncVfsClient }, { createVfsFs }] = await Promise.all([
     import(new URL("../../../sdk/system/kernel/futex.ts", here).href),
-    import(new URL("../../sync-fs/emscripten-vfs-fs.ts", here).href),
+    import(new URL("../../../sdk/lib/wasm-fs/internal/emscripten-vfs-fs.ts", here).href),
   ]);
   const client = new SyncVfsClient(msg.sab, { onGo: () => self.postMessage({ type: "go" }) });
   // Push-driven: the console draws on its own loop and takes no frame

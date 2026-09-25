@@ -287,7 +287,7 @@ export const qemuBackend: Backend = {
     // qemu-guest-agent channel (profiles with `guestAgent: true`): chardev
     // slot 0 ↔ the guest's org.qemu.guest_agent.0 virtio-serial port. The
     // worker speaks the v86 serial-bridge message shape with `uart` ≡ slot,
-    // so the shared bridge + js/guest-agent/qga.js client work unchanged.
+    // so the shared bridge + js/apps/machines/guest-agent/qga.js client work unchanged.
     const gaBridge = config.guestAgent ? createSerialBridge(postToWorker, 0) : null;
 
     // Debug Console: the QEMU human monitor on the top wasm-chardev slot,
@@ -319,7 +319,7 @@ export const qemuBackend: Backend = {
       // guest can't open a vsock connection until it's fully booted, well after
       // this resolves.
       void Promise.all([
-        import("../../../guest-ctl/vsock.ts"),
+        import("../../../../sdk/lib/emulator/internal/guest-ctl/vsock.ts"),
         import("../../../../sdk/system/vnet/internal/guest-services.ts"),
       ]).then(([{ serveCtlVsock }, { buildGuestCtlSeams }]) => {
         stopCtlVsock = serveCtlVsock(vsockMux, buildGuestCtlSeams());

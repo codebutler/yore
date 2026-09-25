@@ -16,7 +16,7 @@
 //
 // The host-side socket surface it exposes (`listen`/`connect` + per-connection
 // `onData`/`write`/`onClose`/`close`) is structurally identical to that device
-// and to js/guest-ctl/protocol.ts's CtlConnection, so js/guest-ctl/vsock.ts's
+// and to sdk/lib/emulator/internal/guest-ctl/protocol.ts's CtlConnection, so sdk/lib/emulator/internal/guest-ctl/vsock.ts's
 // serveCtlVsock binds /Ctl to a VsockMux unchanged.
 //
 // Pure + dependency-injected: outbound packets go out through the `send`

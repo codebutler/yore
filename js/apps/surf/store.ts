@@ -13,7 +13,7 @@
 // logic itself.
 
 import { resolveAlias, stat as vfsStat, list as vfsList } from "../../../sdk/system/files.ts";
-import { escapeHtml, isHtmlPath } from "../../markdown.ts";
+import { escapeHtml, isHtmlPath } from "../../../sdk/lib/markdown.ts";
 import { SCROLLBAR_CSS } from "../../../sdk/platform/renderer/base-styles.ts";
 import {
   resolveHost,

@@ -49,8 +49,8 @@ import {
   rejoinLobby as netRejoinLobby,
   sign,
   newMsgId,
-} from "../../buzz/net.ts";
-import type { LobbyRoom, PeerTarget } from "../../buzz/net.ts";
+} from "../../../sdk/net/chat.ts";
+import type { LobbyRoom, PeerTarget } from "../../../sdk/net/chat.ts";
 import { ensureBuzzService, releaseBuzzService } from "../../../sdk/system/chat-proxy.ts";
 import {
   start as startPresence,
@@ -67,7 +67,11 @@ import {
   setStatus as setMyStatus,
   TOPIC_PRESENCE_CHANGED,
 } from "../../../sdk/system/presence.ts";
-import { verify, encryptForPeer, decryptFromPeer } from "../../buzz/protocol.ts";
+import {
+  verify,
+  encryptForPeer,
+  decryptFromPeer,
+} from "../../../sdk/net/chat/internal/protocol.ts";
 import type {
   ImEnvelope,
   ImPayload,
@@ -79,9 +83,9 @@ import type {
   TypingPayload,
   InvitePayload,
   InviteInner,
-} from "../../buzz/protocol.ts";
-import { doorOpen, doorSlam, knock } from "../../buzz/sounds.ts";
-import { log, warn, dbg, shortPub } from "../../buzz/debug.ts";
+} from "../../../sdk/net/chat/internal/protocol.ts";
+import { doorOpen, doorSlam, knock } from "../../../sdk/net/chat/internal/sounds.ts";
+import { log, warn, dbg, shortPub } from "../../../sdk/net/chat/internal/debug.ts";
 import { issueWarn, handleIncomingWarn, warnLevel } from "./warnings.ts";
 import { isInRoom } from "./rooms.ts";
 import * as buzzScripts from "./scripts/index.ts";
@@ -119,7 +123,7 @@ const SCRIPTS_DISABLED_KEY = "yore.buzz.disabledScripts";
 
 // The scripts subsystem's storage capability — a thin ScriptsStorage
 // adapter over sdk/platform/storage.ts's localStorage seam, built here
-// (not in js/buzz/) since the app layer is where DOM/platform capabilities
+// (not in sdk/net/chat/internal/) since the app layer is where DOM/platform capabilities
 // get wired for a DOM-free consumer.
 function createScriptsStorage(): ScriptsStorage {
   return {

@@ -1,0 +1,137 @@
+// The generator's intermediate representation: what program.ts reads out of
+// the TypeScript source and emit-ts.ts writes as descriptor modules and
+// typed host adapters. Plain data, no compiler objects, so it can be printed
+// (`--explain`) and tested.
+
+/** A wire type: the `t.*` vocabulary (sdk/wren/bindings/types.ts). */
+export type TypeIR = {
+  readonly optional?: boolean;
+  /** Optional as `T | null` with no undefined: the API takes null, not absent. */
+  readonly nullable?: boolean;
+} & (
+  | {
+      readonly k: "string" | "int" | "num" | "bool" | "any" | "void" | "text" | "color" | "path";
+    }
+  /** Raw bytes; `native` is the shape the TypeScript API speaks. */
+  | { readonly k: "bytes"; readonly native: "Uint8Array" | "Blob" | "ArrayBuffer" }
+  | { readonly k: "enum"; readonly options: readonly string[] }
+  | { readonly k: "list"; readonly of: TypeIR }
+  | { readonly k: "record"; readonly fields: readonly FieldIR[] }
+  /** A generated class: `value` crosses as its fields, `handle` as an id. */
+  | { readonly k: "value" | "handle"; readonly cls: string }
+  | { readonly k: "fn"; readonly params: readonly ParamIR[] }
+);
+
+/** What the embedder supplies for a parameter or field the script never
+ *  passes (sdk/wren/bindings/define.ts `Caller`). */
+export type ContextIR = "window" | "signal";
+
+export interface FieldIR {
+  /** The Wren (and wire) name. */
+  readonly name: string;
+  /** The TypeScript property name. */
+  readonly tsName: string;
+  readonly type: TypeIR;
+  readonly description: string;
+}
+
+export interface ParamIR {
+  readonly name: string;
+  readonly tsName: string;
+  readonly type: TypeIR;
+  /** Filled in from the caller, never crosses. */
+  readonly context?: ContextIR;
+  /** An options object whose fields include ones the caller fills in. */
+  readonly contextFields?: readonly { readonly tsName: string; readonly context: ContextIR }[];
+  /** Absent from the Wren signature (`@wren-hidden <param>`): the TS
+   *  function gets undefined. */
+  readonly hidden?: boolean;
+  /** `@wren-callback`: when a block parameter's reference is released. */
+  readonly lifetime?:
+    | { readonly kind: "once" | "held" }
+    | { readonly kind: "member"; readonly member: string };
+}
+
+export interface DocIR {
+  /** One line: the member's first sentence. */
+  readonly description: string;
+  /** Markdown after it: more prose, then `@example` fences. */
+  readonly docs: string;
+}
+
+/** A static function of a service, or a static of a class. */
+export interface FunctionIR extends DocIR {
+  readonly name: string;
+  readonly tsName: string;
+  readonly params: readonly ParamIR[];
+  readonly returns: TypeIR;
+  /** The TS function returns a Promise the fiber waits on. */
+  readonly async: boolean;
+}
+
+export interface MethodIR extends FunctionIR {}
+
+export interface PropIR extends DocIR {
+  readonly name: string;
+  readonly tsName: string;
+  readonly type: TypeIR;
+  readonly readOnly: boolean;
+  /** A zero-argument TypeScript method read as a Wren getter (`toString()`). */
+  readonly viaMethod?: boolean;
+}
+
+export interface ConstantIR extends DocIR {
+  readonly name: string;
+  readonly tsName: string;
+  readonly value: string | number | boolean;
+}
+
+export interface ClassIR extends DocIR {
+  /** The Wren class name (global: the host registers classes by name). */
+  readonly name: string;
+  /** The TypeScript name, for the adapter's `import`. */
+  readonly tsName: string;
+  readonly kind: "value" | "handle";
+  /** A TypeScript class (a value is revived as one), or an interface. */
+  readonly declaration: "class" | "interface";
+  /** Repo-relative TypeScript file it was generated from. */
+  readonly file: string;
+  /** The Wren module (module-path.ts). */
+  readonly module: string;
+  /** A value's fields, or a handle's read-only data. */
+  readonly fields: readonly FieldIR[];
+  readonly props: readonly PropIR[];
+  readonly methods: readonly MethodIR[];
+  readonly statics: readonly FunctionIR[];
+  /** A value's host constructor (a public TS constructor), if any. */
+  readonly constructor: FunctionIR | null;
+}
+
+export interface ServiceIR extends DocIR {
+  readonly name: string;
+  readonly functions: readonly FunctionIR[];
+  readonly constants: readonly ConstantIR[];
+}
+
+/** One tagged TypeScript module and what it generates. */
+export interface ModuleIR {
+  /** Repo-relative path. */
+  readonly file: string;
+  readonly module: string;
+  /** The static class its functions and constants form (`@wren-service X`),
+   *  or null when it exports only classes. */
+  readonly service: ServiceIR | null;
+  /** Classes declared in this module (exported, or reached through a type). */
+  readonly classes: readonly ClassIR[];
+}
+
+export interface ProgramIR {
+  readonly modules: readonly ModuleIR[];
+}
+
+/** Every class of the program, by Wren name. */
+export function classesByName(program: ProgramIR): Map<string, ClassIR> {
+  const out = new Map<string, ClassIR>();
+  for (const m of program.modules) for (const c of m.classes) out.set(c.name, c);
+  return out;
+}

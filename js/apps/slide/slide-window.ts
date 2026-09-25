@@ -25,22 +25,22 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import type { SlideTextEdit, SlideLayer } from "../../../sdk/gui/toolkit.ts";
 import { openMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
-import { createHistory, type HistoryLabel } from "../../undo-history.ts";
+import { createHistory, type HistoryLabel } from "../../../sdk/lib/history.ts";
 import { markDocumentEdited, type DocWin } from "../../../sdk/system/documents.ts";
 import { isWritablePath, readBlob, readById, writeById } from "../../../sdk/system/files.ts";
 import { pickPath } from "../../../sdk/system/dialog/internal/file-picker.ts";
-import { openClipartPicker } from "../../clipart.ts";
+import { openClipartPicker } from "../../../sdk/lib/clipart.ts";
 import { dialogsFor } from "../../../sdk/system/dialog.ts";
 import { executeLink } from "./link.ts";
-import { foldRegions, outline, separatorLines } from "../../wren/outline.ts";
-import { createWrenLanguageService } from "../../wren/language/service.ts";
-import { wireCodeLanguage } from "../../wren/language/editor.ts";
-import { referencesPopover } from "../../wren/language/refactor-view.ts";
-import { problemsSummary } from "../../wren/language/problems-view.ts";
-import { editorEdits } from "../../wren/language/edits.ts";
-import { goToDefinition } from "../../wren/language/declaration-window.ts";
-import { openWrenHelp, wrenLibrary } from "../../wren/language/desktop.ts";
-import type { HelpRef } from "../../wren/language/types.ts";
+import { foldRegions, outline, separatorLines } from "../../../sdk/wren/outline.ts";
+import { createWrenLanguageService } from "../../../sdk/wren/language/service.ts";
+import { wireCodeLanguage } from "../../../sdk/wren/language/editor.ts";
+import { referencesPopover } from "../../../sdk/wren/language/refactor-view.ts";
+import { problemsSummary } from "../../../sdk/wren/language/problems-view.ts";
+import { editorEdits } from "../../../sdk/wren/language/edits.ts";
+import { goToDefinition } from "../../../sdk/wren/language/declaration-window.ts";
+import { openWrenHelp, wrenLibrary } from "../../../sdk/wren/language/desktop.ts";
+import type { HelpRef } from "../../../sdk/wren/language/types.ts";
 import { SCRIPT_UNIT, slideScriptProvider } from "./script-language.ts";
 import {
   addBackgroundAfter,

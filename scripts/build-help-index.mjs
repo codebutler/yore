@@ -32,22 +32,22 @@ const GROUP_LABELS = {
   "js/desktop": "Desktop",
   "sdk/system/windows/internal": "Window manager",
   "js/network": "Networking",
-  "js/yorelink": "YoreLink",
+  "sdk/net/yorelink/internal": "YoreLink",
   "sdk/system/scripting/internal": "Scripting",
   "sdk/system/mail/internal": "Mail service",
-  "js/buzz": "Buzz service",
-  "js/card-engine": "Card engine",
+  "sdk/net/chat/internal": "Buzz service",
+  "sdk/lib/cards": "Card engine",
   "js/lib": "App-shape frames",
-  "js/shell": "Shell",
+  "sdk/lib/sh/internal": "Shell",
   "sdk/system/kernel/internal": "Linux kernel",
   "sdk/system/kernel/internal/tty": "TTY",
   "sdk/system/web/internal": "Net: web",
   "sdk/system/neighbors/internal": "Net: filesystem",
   "sdk/system/vnet/internal": "Virtual network",
   "sdk/wren": "Wren scripting",
-  "js/wasm-worker": "WASM worker",
-  "js/wasm-fs": "WASM filesystem",
-  "js/linux": "Linux runtime",
+  "sdk/lib/emulator/internal": "WASM worker",
+  "sdk/lib/wasm-fs/internal": "WASM filesystem",
+  "sdk/lib/linux/internal": "Linux runtime",
 };
 const GROUP_ORDER = Object.keys(GROUP_LABELS);
 
@@ -55,8 +55,8 @@ function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {
     const full = join(dir, name);
     const rel = relative(ROOT, full);
-    // js/wrench-runtime is app code (Wrench and its made apps), not SDK surface.
-    if (rel.startsWith("js/apps") || rel.startsWith("js/wrench-runtime") || rel.includes("vendor"))
+    // sdk/wren/runtime is app code (Wrench and its made apps), not SDK surface.
+    if (rel.startsWith("js/apps") || rel.startsWith("sdk/wren/runtime") || rel.includes("vendor"))
       continue;
     if (statSync(full).isDirectory()) walk(full, out);
     else if (/\.(js|ts)$/.test(name) && !/\.test\.(js|ts)$/.test(name) && !name.endsWith(".d.ts"))

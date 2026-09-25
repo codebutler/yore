@@ -14,7 +14,7 @@
 // find panel and float popover, which used to be styled from here too, are
 // toolkit widgets now (find.ts / float.ts) and carry their own fluent styles.
 
-import { createHistory, type HistoryLabel } from "../../undo-history.ts";
+import { createHistory, type HistoryLabel } from "../../../sdk/lib/history.ts";
 import { markDocumentEdited, type DocWin } from "../../../sdk/system/documents.ts";
 import { setDocumentContext } from "../../../sdk/system/awareness/internal/awareness-state.ts";
 import { readById, writeById, isWritablePath } from "../../../sdk/system/files.ts";
@@ -237,7 +237,8 @@ export function createPageDriver(entry: PageEntry): PageDriver {
   // ── inserts (FancyText / Clipart / links) ────────────────────────────────
   async function insertFancyText(): Promise<void> {
     const saved = surface.selection();
-    const { openFancyTextPicker, renderFancyTextMarkup } = await import("../../fancytext.ts");
+    const { openFancyTextPicker, renderFancyTextMarkup } =
+      await import("../../../sdk/lib/fancytext.ts");
     const result = await openFancyTextPicker({ initialText: "", initialStyle: null }, entry.win);
     if (!result) {
       surface.focus();
@@ -253,7 +254,7 @@ export function createPageDriver(entry: PageEntry): PageDriver {
 
   async function insertClipart(): Promise<void> {
     const saved = surface.selection();
-    const { openClipartPicker } = await import("../../clipart.ts");
+    const { openClipartPicker } = await import("../../../sdk/lib/clipart.ts");
     const result = await openClipartPicker(entry.win);
     if (!result) {
       surface.focus();
@@ -578,7 +579,8 @@ export function createPageDriver(entry: PageEntry): PageDriver {
   surface.onEmbedClick(async (e) => {
     if (e?.double) {
       if (e.kind !== "fancytext") return;
-      const { openFancyTextPicker, renderFancyTextMarkup } = await import("../../fancytext.ts");
+      const { openFancyTextPicker, renderFancyTextMarkup } =
+        await import("../../../sdk/lib/fancytext.ts");
       const result = await openFancyTextPicker(
         {
           initialText: surface.embedAttr(e.id, "data-text") || "",

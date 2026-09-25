@@ -1,10 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync, existsSync } from "node:fs";
-import { detectRequiredDlls } from "./pe.ts";
 import {
   CTRL_CLASS_EDIT,
   CURSOR_TOKENS,
-  augmentSiblingsWithRuntimeDlls,
   cursorTokenForHandle,
   decideClipboardSync,
   hoverCursorToken,
@@ -150,25 +147,5 @@ describe("clipboard bridge helpers", () => {
     test("no-op once both sides agree (no ping-pong)", () => {
       expect(decideClipboardSync("x", "x", "x")).toEqual({ dir: "none", text: "x" });
     });
-  });
-});
-
-describe("augmentSiblingsWithRuntimeDlls", () => {
-  test("pulls mfc42 into siblings for wordpad.exe", async () => {
-    const path = "/tmp/wine-bins/wordpad.exe";
-    if (!existsSync(path)) return;
-    const exeBytes = new Uint8Array(readFileSync(path));
-    const runtimeDllBase = new URL("../../../vendor/wine-runtime/", import.meta.url).href;
-    const siblings = await augmentSiblingsWithRuntimeDlls({
-      exeBytes,
-      siblings: [],
-      detect: detectRequiredDlls,
-      runtimeDllBase,
-    });
-    const bases = new Set(
-      siblings.map((s) => s.relPath.slice(s.relPath.lastIndexOf("/") + 1).toLowerCase()),
-    );
-    expect(bases.has("mfc42.dll")).toBe(true);
-    expect(bases.has("msvcrt.dll")).toBe(true);
   });
 });

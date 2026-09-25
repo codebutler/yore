@@ -322,25 +322,6 @@ const PACKAGES: Record<string, PackageEntry> = {
     version: 1,
     volumeName: "VMware Tools",
   },
-  // BoxedWine root FS — Wine 11.0 TinyCore + wineyore.drv (Graphics=yore). Built by
-  // vendor/boxedwine/wineyore/build-fs.sh; published to R2 by the
-  // "Rebuild BoxedWine FS disc" workflow. Not a real ISO filesystem — the
-  // object is a zip; Wine consumes it via ensurePackageBlob (identity mount,
-  // same seam as linux's squashfs). Channel package: live version + digest
-  // from packages/boxedwine-fs/latest.json. Bytes/sha256 zeroed until first
-  // publish.
-  "boxedwine-fs": {
-    pkgId: "boxedwine-fs",
-    title: "BoxedWine Wine FS",
-    isoName: "boxedwine-fs.iso",
-    channel: true,
-    icon: "px-wine",
-    url: "https://pc-previews.eric-c6b.workers.dev/packages/boxedwine-fs/1.iso",
-    bytes: 0,
-    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
-    version: 1,
-    volumeName: "BoxedWine Wine FS",
-  },
   // Butler's on-device LLM models (WebLLM/MLC builds). "files" packages: no
   // .iso and no mirror — each file downloads straight from the upstream
   // mlc-ai Hugging Face repo (commit-pinned, sha256-verified) into WebLLM's

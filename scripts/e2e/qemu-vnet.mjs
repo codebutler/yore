@@ -31,15 +31,16 @@ function fail(msg) {
 }
 
 const browser = await chromium.launch({ args: ["--no-sandbox"] });
-const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+let page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 // Boot windows (Tips / welcome sticky) composite above app windows and eat
 // clicks; sweep them continuously instead of once (see lib/quiet-desktop.mjs).
 await suppressBootWindows(page);
-page.on("console", (m) => {
+const onConsole = (m) => {
   const t = m.text();
   if (/error|warn/i.test(m.type()) && !/favicon|Autoplay/.test(t))
     console.log(`[page:${m.type()}] ${t}`);
-});
+};
+page.on("console", onConsole);
 await page.goto(`${BASE}/?user=E2E`, { waitUntil: "domcontentloaded" });
 // Machines is a .ts app — the page must be SW-controlled before openApp fires
 // the manifest's import("./index.ts") thunk (same dance as
@@ -235,6 +236,39 @@ await page
   .waitForFunction(() => !window.__vmWin?.isConnected, { timeout: 30_000 })
   .catch(() => fail("VM window did not close after guest shutdown"));
 console.log("OK: qemu-ga answered — clean shutdown ran before the stop");
+// The window closes BEFORE the VM is gone: Machines then flushes the disk,
+// saves the snapshot and destroys the backend, and only then releases the
+// VM's Web Lock. Wait for the lock, so the teardown finishes before this page
+// goes away. (Polled from here: waitForFunction takes an async predicate's
+// Promise as truthy and returns at once.)
+const vmLockHeld = () =>
+  page.evaluate(async () => {
+    const { held = [] } = await navigator.locks.query();
+    return held.some((l) => l.name?.startsWith("yore.machines.vm:"));
+  });
+for (const end = Date.now() + 60_000; await vmLockHeld(); ) {
+  if (Date.now() > end)
+    fail("the powered-off VM never finished tearing down (its lock is still held)");
+  await page.waitForTimeout(250);
+}
+// …and give step 5 a page of its own. The lock is released before the memory:
+// a destroyed QEMU worker holds its ~1.6 GB for another ~2.3 s while Chromium
+// tears it down. Booting straight into that tail put two QEMUs in one
+// renderer — 2.8 GB — which the runner container's 4500 MiB cap OOM-kills
+// (#1098; ported from #1133). Closing the page ends its renderer process,
+// which returns the memory at once.
+await page.close();
+page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+await suppressBootWindows(page);
+page.on("console", onConsole);
+await page.goto(`${BASE}/?user=E2E`, { waitUntil: "domcontentloaded" });
+// SW control alone is not enough: the probe mounts through the desktop's UI
+// environment, which exists once the shell has booted (the taskbar is up).
+await page.waitForFunction(
+  () => !!navigator.serviceWorker.controller && !!document.querySelector("#yore-taskbar"),
+  undefined,
+  { timeout: 60_000 },
+);
 
 // ── 5. clipboard browser→hub via the qemu clipboard peer (#428 Phase 3) ─────
 // Boot a fresh backend instance directly (the manager VM is gone now), stub

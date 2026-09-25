@@ -85,14 +85,6 @@ try {
     String(Math.round(afterRailWidth)),
   );
 
-  const engine = win.getByRole("combobox");
-  await engine.selectOption("boxed");
-  assert.equal(await page.evaluate(() => localStorage.getItem("yore.wine.engine")), "boxed");
-  await win
-    .locator('[data-yore-recipe="status-bar"]')
-    .getByText("BoxedWine", { exact: false })
-    .waitFor();
-
   await win.evaluate((windowElement) => {
     window.__retainedWineRoot = windowElement.$root.querySelector('[data-yore-recipe="window"]');
   });
@@ -110,7 +102,6 @@ try {
     (selector) => getComputedStyle(document.querySelector(selector)).opacity === "1",
     '.yore-window[app="wine"]',
   );
-  assert.equal(await win.getByRole("combobox").inputValue(), "boxed");
   const reopenedRailWidth = await rail.evaluate((element) => element.getBoundingClientRect().width);
   assert.ok(
     Math.abs(reopenedRailWidth - afterRailWidth) <= 1,

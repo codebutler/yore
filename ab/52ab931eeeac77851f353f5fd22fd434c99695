@@ -1,0 +1,23 @@
+scripts/e2e/fixtures/dom-owned-window-base-failure.html
+  s_4870583864100c::t_6772171cd8e2c1 7-8
+scripts/e2e/fixtures/dom-owned-window-base.html
+  s_4870583864100c::t_374185b28c8fe4 8-10,51
+scripts/wasm-worker-spike.html
+  s_4870583864100c::t_84ecad71b8c767 9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "ab52ab931eeeac77851f353f5fd22fd434c99695",
+  "prompts": {},
+  "sessions": {
+    "s_4870583864100c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2f292d62-06bb-4c10-b9b6-56a69ecf1e83",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

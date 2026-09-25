@@ -140,6 +140,8 @@ hardest part named.
 
 ### 2.1 Take It Apart
 
+![Mockup: Take It Apart](./assets/wrench-retrofuture-ideas/01-take-it-apart.png)
+
 **Pitch.** Any program made with Wrench can be taken apart while it runs.
 Right-click a running form, anywhere on it, and choose **Open in Wrench**.
 Wrench opens with that program's project, and the running window becomes
@@ -174,6 +176,8 @@ app land in a new project, never in the installed snapshot.
 
 ### 2.2 Peek
 
+![Mockup: Peek](./assets/wrench-retrofuture-ideas/02-peek.png)
+
 **Pitch.** Hold Alt and click any control in any running Wrench program.
 A small sheet opens beside it: the control's live properties, editable; its
 events and which method handles each; its bindings, with the cords drawn
@@ -207,6 +211,8 @@ only" rule holds: a Peek edit raises nothing), and a made app must expose
 its control tree to Peek without Wrench being open.
 
 ### 2.3 X-ray
+
+![Mockup: X-ray](./assets/wrench-retrofuture-ideas/03-x-ray.png)
 
 **Pitch.** Open in Wrench works on every window, not only the ones Wrench
 made. Mail, Calc, Settings — choose **X-ray** from the title menu and the
@@ -244,6 +250,8 @@ this idea stops here.
 
 ### 2.4 Sleep, don't Stop
 
+![Mockup: Sleep, don't Stop](./assets/wrench-retrofuture-ideas/04-sleep.png)
+
 **Pitch.** The End button is called **Sleep**. A sleeping program keeps its
 place: every control's value, the form's fields as a map, which window was
 in front. Open it tomorrow and it wakes where it was — a countdown at 0:42
@@ -275,6 +283,8 @@ what sleeps and what does not, and making a program that ignores
 
 ### 2.5 Scrub
 
+![Mockup: Scrub](./assets/wrench-retrofuture-ideas/05-scrub.png)
+
 **Pitch.** Every saved version of a project runs. The History panel lists
 them above the steps, and each has **Run this version**; two can run side
 by side. Better: while a program runs, drag the History panel's slider, and
@@ -304,6 +314,8 @@ red and keeps the last good one running).
 
 ### 2.6 The Time Knob
 
+![Mockup: The Time Knob](./assets/wrench-retrofuture-ideas/06-time-knob.png)
+
 **Pitch.** While a program runs, the Debug toolbar has a small clock with a
 knob. Turn it right and the program's time runs faster: `Timer.every(1000)`
 fires ten times a second, `Date.now` advances at ten seconds a second. Turn
@@ -330,6 +342,8 @@ be re-armed when the scale changes, and the knob must not touch the
 desktop's `now()` (two clocks, one seam).
 
 ### 2.7 Record a Handler
+
+![Mockup: Record a Handler](./assets/wrench-retrofuture-ideas/07-record-a-handler.png)
 
 **Pitch.** Run a program with no code in it. Click a button, and the Output
 window says: *button1 was clicked; nothing is written for that yet.* Beside
@@ -359,6 +373,8 @@ TextBox is what a user does, not what the handler should do), and the
 generated lines have to read like the samples, not like a macro.
 
 ### 2.8 `=` in Every Property Box, and Cords
+
+![Mockup: `=` in Every Property Box, and Cords](./assets/wrench-retrofuture-ideas/08-formula-properties.png)
 
 **Pitch.** Type `=` in any Properties row and the row becomes a formula:
 `= slider1.value * 2`, `= list1.selected.name`, `= tip.on ? total * 1.18
@@ -394,6 +410,8 @@ in a way that teaches rather than scolds.
 
 ### 2.9 The Back of the Form
 
+![Mockup: The Back of the Form](./assets/wrench-retrofuture-ideas/09-back-of-the-form.png)
+
 **Pitch.** Every form has a back. Press **Flip** on the Design tab and the
 artboard turns over. On the back are the things the front does not show:
 the tray components (Signals, Timers, Records, a Room), the Formulas panel
@@ -419,6 +437,8 @@ artboard, not a tab, and it must survive the compositor (a transform on the
 artboard box, not on the window).
 
 ### 2.10 Wear
+
+![Mockup: Wear](./assets/wrench-retrofuture-ideas/10-wear.png)
 
 **Pitch.** A made app remembers how it is used. Each control counts its own
 clicks, keys and drags, locally, in a file beside the app. After a while a
@@ -447,6 +467,8 @@ dirt, in both themes, and be one toolkit paint modifier that every widget
 honours the same way.
 
 ### 2.11 Run Together
+
+![Mockup: Run Together](./assets/wrench-retrofuture-ideas/11-run-together.png)
 
 **Pitch.** In a YoreLink session, Run runs for everyone. The host presses
 F5; each peer gets "Eric started the program — join?" and a window of
@@ -477,6 +499,8 @@ visible answer, and the answer is a Properties row, not a rule in Help.
 
 ### 2.12 A Neighbor in the Tray
 
+![Mockup: A Neighbor in the Tray](./assets/wrench-retrofuture-ideas/12-neighbor-in-the-tray.png)
+
 **Pitch.** The tray has a component called **Neighbor**. Drop one on the
 back of your form and pick a person from Buddies. Now their published
 Signals appear in your formula picker as `eric.total`, `eric.online`, and
@@ -506,6 +530,8 @@ side channel.
 
 ### 2.13 Everyone's Toolbox
 
+![Mockup: Everyone's Toolbox](./assets/wrench-retrofuture-ideas/13-everyones-toolbox.png)
+
 **Pitch.** The Toolbox has a section for every Neighbor who is online.
 Under their name are the components they keep in their shared folder. Drag
 one onto your form and it is copied into your project, sealed (2.14), with
@@ -532,6 +558,8 @@ lands only with 2.14, and a pack that depends on another pack (F12's
 imports) must resolve across the Neighbor mount without a second loader.
 
 ### 2.14 Sealed Runs
+
+![Mockup: Sealed Runs](./assets/wrench-retrofuture-ideas/14-sealed-runs.png)
 
 **Pitch.** A program from someone else runs **sealed**. Its window frame
 carries a small wax seal and the author's name with a check mark. A sealed
@@ -563,6 +591,8 @@ mean exactly what the sheet says it means.
 
 ### 2.15 Send This Form
 
+![Mockup: Send This Form](./assets/wrench-retrofuture-ideas/15-send-this-form.png)
+
 **Pitch.** **Send…** in a running form's title menu puts the program in a
 YorePost message: not a screenshot, not an attachment, the program itself,
 asleep (2.4) and sealed (2.14). The recipient reads the message and the
@@ -590,6 +620,8 @@ a program" band) without being scary.
 
 ### 2.16 Tune In
 
+![Mockup: Tune In](./assets/wrench-retrofuture-ideas/16-tune-in.png)
+
 **Pitch.** Your site can serve programs. Put a `.wrench` in your Site folder
 with Spin, and `yore://eric/bills` opens in Surf as a running form, not a
 page: your program, running on their machine, sealed, with its network
@@ -616,6 +648,8 @@ opened from Surf"), and the reload semantics of a program that updates
 when its author publishes.
 
 ### 2.17 Porthole
+
+![Mockup: Porthole](./assets/wrench-retrofuture-ideas/17-porthole.png)
 
 **Pitch.** A control called **Porthole** shows another running program
 inside your form. In the designer, drag a window by its title bar and drop
@@ -645,6 +679,8 @@ without the window system growing an app-specific case; a closed porthole
 returns the window rather than killing the app.
 
 ### 2.18 Desk Controls
+
+![Mockup: Desk Controls](./assets/wrench-retrofuture-ideas/18-desk-controls.png)
 
 **Pitch.** Make App has a third target beside Start menu and Desktop
 shortcut: **Desk**. A Desk app's form has no window; its controls sit on
@@ -677,6 +713,8 @@ crosses a window boundary the designer has never crossed.
 
 ### 2.19 Floor Plan
 
+![Mockup: Floor Plan](./assets/wrench-retrofuture-ideas/19-floor-plan.png)
+
 **Pitch.** The Project panel has a **Floor Plan** view: every form is a
 room, drawn to scale, and every `show()` from one form to another is a
 door between them. The plan is read from the code, not drawn; you cannot
@@ -707,6 +745,8 @@ frame in from an edge on request.
 
 ### 2.20 The Strip
 
+![Mockup: The Strip](./assets/wrench-retrofuture-ideas/20-the-strip.png)
+
 **Pitch.** **Print** a form and the page has a strip down its margin: a
 dense column of bars that is the program's address on YoreNet and its
 signature. Hold the page up to Cam and the program opens. A strip printed
@@ -734,6 +774,8 @@ correction, in a worker, behind a closed capability contract — and drawing
 a strip that reads as *ours* rather than as a barcode from a shop.
 
 ### 2.21 Print the Manual
+
+![Mockup: Print the Manual](./assets/wrench-retrofuture-ideas/21-print-the-manual.png)
 
 **Pitch.** **Print ▸ Manual** prints a manual for your program: a cover
 with its name, icon and strip (2.20); one page per form with a picture of it

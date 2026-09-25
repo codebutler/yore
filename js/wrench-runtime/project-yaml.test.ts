@@ -1,6 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { readYaml, writeYaml } from "./project-yaml.ts";
-import { addModule, blankProject, parseProject, serializeProject } from "./project-model.ts";
+import {
+  addModule,
+  blankProject,
+  parseProject,
+  replaceForm,
+  serializeProject,
+} from "./project-model.ts";
+import { addControl, blankForm, setProp } from "./form-model.ts";
 
 /** `value` written as one mapping entry and read back. */
 function roundTrip(value: string): { line: string; back: unknown } {
@@ -9,22 +16,10 @@ function roundTrip(value: string): { line: string; back: unknown } {
 }
 
 describe("scalars", () => {
-  // Everything some YAML reader (1.1 or 1.2) takes for a boolean, null,
-  // number or timestamp, and every string an indicator would change.
+  // Everything a YAML 1.2 core reader takes for a boolean, null, number or
+  // timestamp (and the 1.1-only number spellings, which cost nothing to
+  // quote), and every string an indicator would change.
   const AMBIGUOUS = [
-    "no",
-    "No",
-    "NO",
-    "yes",
-    "Yes",
-    "on",
-    "On",
-    "off",
-    "OFF",
-    "y",
-    "Y",
-    "n",
-    "N",
     "true",
     "False",
     "TRUE",
@@ -100,6 +95,32 @@ describe("scalars", () => {
     }
   });
 
+  // YAML 1.1's boolean words, which 1.2's core schema reads as strings.
+  const YAML_1_1_WORDS = ["y", "Y", "n", "N", "yes", "Yes", "YES", "no", "No", "NO"];
+  const WORDS = [...YAML_1_1_WORDS, "on", "On", "ON", "off", "Off", "OFF"];
+
+  test("YAML 1.1's boolean words are plain strings, as values", () => {
+    for (const value of WORDS) {
+      const { line, back } = roundTrip(value);
+      expect(line).toBe(`v: ${value}\n`);
+      expect([value, back]).toEqual([value, value]);
+      expect([value, (Bun.YAML.parse(line) as { v: unknown }).v]).toEqual([value, value]);
+    }
+  });
+
+  test("YAML 1.1's boolean words are plain strings, as keys", () => {
+    for (const word of WORDS) {
+      const text = writeYaml({ [word]: word });
+      expect(text).toBe(`${word}: ${word}\n`);
+      expect(readYaml(text)).toEqual({ [word]: word });
+      expect(Bun.YAML.parse(text)).toEqual({ [word]: word });
+    }
+  });
+
+  test("a %YAML 1.1 directive does not turn them into booleans", () => {
+    expect(readYaml("%YAML 1.1\n---\ny: yes\nn: off\n")).toEqual({ y: "yes", n: "off" });
+  });
+
   test("ordinary text stays plain", () => {
     for (const value of ["Hello, world!", "Ctrl+S", "/Home/Documents/a.txt", "What's up?", "a-b"]) {
       const { line, back } = roundTrip(value);
@@ -115,9 +136,18 @@ describe("scalars", () => {
   });
 
   test("keys a reader could misread are quoted too", () => {
-    const text = writeYaml({ x: 1, y: 2, no: 3, "a b": 4 });
-    expect(text).toBe('x: 1\n"y": 2\n"no": 3\na b: 4\n');
-    expect(readYaml(text)).toEqual({ x: 1, y: 2, no: 3, "a b": 4 });
+    const text = writeYaml({ x: 1, y: 2, no: 3, on: 4, true: 5, null: 6, "0012": 7, "a: b": 8 });
+    expect(text).toBe('x: 1\ny: 2\nno: 3\non: 4\n"true": 5\n"null": 6\n"0012": 7\n"a: b": 8\n');
+    expect(readYaml(text)).toEqual({
+      x: 1,
+      y: 2,
+      no: 3,
+      on: 4,
+      true: 5,
+      null: 6,
+      "0012": 7,
+      "a: b": 8,
+    });
   });
 });
 
@@ -195,6 +225,23 @@ describe("structure", () => {
       none: [],
       empty: {},
     });
+  });
+
+  test("a control's x and y are both bare; a Label whose Text is yes keeps it a string", () => {
+    let form = addControl(blankForm(), "label", {
+      rect: { x: 70, y: 30, width: 100, height: 20 },
+      id: "c_yes",
+      name: "no",
+    }).doc;
+    form = setProp(form, "c_yes", "text", "yes");
+    const text = serializeProject(replaceForm(blankProject(), "f_1", form));
+    expect(text).toContain("\n        x: 70\n        y: 30\n");
+    expect(text).toContain("\n        name: no\n");
+    expect(text).toContain("\n          text: yes\n");
+    expect(text.slice(text.indexOf("controls:"))).not.toContain('"');
+    const control = parseProject(text).forms[0]!.doc.controls[0]!;
+    expect(control).toMatchObject({ name: "no", x: 70, y: 30, props: { text: "yes" } });
+    expect(serializeProject(parseProject(text))).toBe(text);
   });
 
   test("a one-line code edit is a one-line diff of the file", () => {

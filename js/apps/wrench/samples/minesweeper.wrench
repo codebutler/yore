@@ -16,7 +16,7 @@ forms:
         type: label
         name: mines
         x: 10
-        "y": 14
+        y: 14
         width: 80
         height: 20
         tabIndex: 0
@@ -26,7 +26,7 @@ forms:
         type: button
         name: newGameButton
         x: 82
-        "y": 8
+        y: 8
         width: 90
         height: 28
         tabIndex: 1
@@ -36,7 +36,7 @@ forms:
         type: label
         name: elapsed
         x: 164
-        "y": 14
+        y: 14
         width: 80
         height: 20
         tabIndex: 2
@@ -47,7 +47,7 @@ forms:
         type: button
         name: beginner
         x: 10
-        "y": 44
+        y: 44
         width: 74
         height: 26
         tabIndex: 3
@@ -62,7 +62,7 @@ forms:
         type: button
         name: intermediate
         x: 90
-        "y": 44
+        y: 44
         width: 74
         height: 26
         tabIndex: 4
@@ -76,7 +76,7 @@ forms:
         type: button
         name: expert
         x: 170
-        "y": 44
+        y: 44
         width: 74
         height: 26
         tabIndex: 5
@@ -90,7 +90,7 @@ forms:
         type: label
         name: status
         x: 10
-        "y": 318
+        y: 318
         width: 234
         height: 20
         tabIndex: 6

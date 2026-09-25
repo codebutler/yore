@@ -2,9 +2,10 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 import { implement, type ServiceBinding } from "../../../bindings/define.ts";
-import { compact, handleWrapper, nul, opt, revive } from "../../../bindings/marshal.ts";
+import { compact, handleWrapper, nul, revive } from "../../../bindings/marshal.ts";
 import * as M from "../../../../system/dialog.ts";
 import * as D from "./index.ts";
+import { Color as T_Color } from "../../../../std/color.ts";
 import { Font as T_Font } from "../../../../std/font.ts";
 
 export const wrapProgressDialog = handleWrapper(D.ProgressDialog, (o: M.ProgressDialog) => ({
@@ -35,7 +36,10 @@ export const bindings: readonly ServiceBinding[] = [
       return nul(r);
     },
     pickColor: async (a, c) => {
-      const r = await M.colorDialog(opt(a.color), { ...compact(a.opts), parent: c.window });
+      const r = await M.colorDialog(a.color == null ? undefined : revive(T_Color, a.color), {
+        ...compact(a.opts),
+        parent: c.window,
+      });
       return nul(r);
     },
     pickFont: async (a, c) => {

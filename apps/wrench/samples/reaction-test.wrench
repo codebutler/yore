@@ -62,6 +62,7 @@ forms:
       // Key and mouse handlers get one event: Light_MouseDown reads which button
       // and where on the light you clicked (e.button, e.x, e.y); Form_KeyDown hears
       // every key in the window (e.key is " " for Space).
+      import "std/color" for Color
       import "std/timers" for Timer
 
       class Form1 is Form {

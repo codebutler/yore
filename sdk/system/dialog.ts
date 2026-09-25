@@ -31,6 +31,7 @@
  * @wren-service Dialog
  */
 
+import { Color } from "../std/color.ts";
 import { pushHandler } from "./keyboard.ts";
 import type { KeySample } from "../platform/input.ts";
 import type { WindowHandle } from "../platform/window.ts";
@@ -596,31 +597,38 @@ export interface PickerDialogOptions {
 }
 
 /**
- * A colour picker starting at color; returns the "#rrggbb" chosen, or null.
+ * A colour picker starting at color; returns the Color chosen, or null.
+ *
+ * A theme colour comes back as the theme colour (`Color.accent`), so it keeps
+ * following the desktop's accent and light/dark mode; a colour that differs
+ * in dark mode comes back as the pair.
  *
  * @example
  * ```wren
  * import "system/dialog" for Dialog
- * var c = Dialog.pickColor("#4a90d9")
- * if (c != null) System.print(c.count) //> 7
+ * import "std/color" for Color
+ * var c = Dialog.pickColor(Color.hex("#4a90d9"))
+ * if (c != null) System.print(c) //> #4a90d9
  * ```
  *
  * @wren-name pickColor
  */
 export async function colorDialog(
-  color?: string | null,
+  color?: Color | null,
   opts: PickerDialogOptions = {},
-): Promise<string | null> {
-  const [{ Box, Color, ColorPickerPanel, resolveColorHex }, { desktopEnvironment }] =
-    await Promise.all([loadToolkit(), import("./environment/internal/ui-environment.ts")]);
-  const start = color && /^#[0-9a-f]{6}$/i.test(color) ? color.toLowerCase() : "#000000";
+): Promise<Color | null> {
+  const [{ Box, ColorPickerPanel }, { desktopEnvironment }] = await Promise.all([
+    loadToolkit(),
+    import("./environment/internal/ui-environment.ts"),
+  ]);
+  const start = color ?? Color.hex("#000000");
   const parent = opts.parent;
   const environment =
     parent && "requireEnvironment" in parent ? parent.requireEnvironment() : desktopEnvironment();
   let current = start;
-  const panel = new ColorPickerPanel({ value: Color.hex(start), environment }).onChange(
+  const panel = new ColorPickerPanel({ value: start, environment }).onChange(
     (change: ColorChange) => {
-      if (change.phase !== "cancel") current = resolveColorHex(change.value, environment);
+      if (change.phase !== "cancel") current = change.value;
     },
   );
   const ok = await customDialog({

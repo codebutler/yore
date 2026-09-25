@@ -11,6 +11,7 @@ import { foregroundColor, type CanvasPrimitive, type ThemeColor } from "../../..
 import { colorPaintOf, colorText } from "./appearance.ts";
 import { method } from "../../bindings/define.ts";
 import { t } from "../../bindings/types.ts";
+import { COLOR as COLOR_VALUE, OPTIONAL_COLOR } from "../model/color.ts";
 import type { PropValue } from "./types.ts";
 
 export type DrawOp =
@@ -59,7 +60,7 @@ export interface Drawing {
 
 export const EMPTY_DRAWING: Drawing = { ops: [], currentX: 0, currentY: 0 };
 
-const COLOR = t.optional(t.color);
+const COLOR = OPTIONAL_COLOR;
 
 /** The graphics methods, as a PictureBox's descriptor declares them. A
  *  colour left out is ForeColor. */
@@ -76,7 +77,7 @@ export const DRAWING_METHODS = {
     "Draws a rectangle's outline in ForeColor.",
   ),
   fillBox: method(
-    { x: t.num, y: t.num, width: t.num, height: t.num, color: t.color },
+    { x: t.num, y: t.num, width: t.num, height: t.num, color: COLOR_VALUE },
     t.void,
     "Fills a rectangle with the colour given.",
   ),
@@ -86,7 +87,7 @@ export const DRAWING_METHODS = {
     "Draws a circle's outline around (x, y) in ForeColor (or the colour given).",
   ),
   fillCircle: method(
-    { x: t.num, y: t.num, radius: t.num, color: t.color },
+    { x: t.num, y: t.num, radius: t.num, color: COLOR_VALUE },
     t.void,
     "Fills a circle with the colour given.",
   ),
@@ -119,7 +120,7 @@ function color(value: unknown, method: string): string | null {
   if (value === undefined || value === null) return null;
   const text = colorText(value);
   if (text !== null) return text;
-  throw new Error(`${method}: the colour must be a Color value such as Color.red or "#ff0000".`);
+  throw new Error(`${method}: the colour must be a Color, such as Color.red or Color.accent.`);
 }
 
 /** One graphics method call → the next drawing. Throws a readable error

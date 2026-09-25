@@ -83,11 +83,12 @@ describe("Wren section", () => {
       "Event",
       "KeyEvent",
       "MouseEvent",
-      "Color",
       "Align",
       "DragEvent",
     ])
       expect(library).toContain(cls);
+    // Color is the generated std/color class, documented with the Desktop Library.
+    expect(kids("grp:wren:desktop").map((c) => c.label)).toContain("Color");
   });
 
   test("every Wren page renders, fully documented", async () => {

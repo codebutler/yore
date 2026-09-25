@@ -22,7 +22,7 @@ import { eventSpecs } from "./controls/types.ts";
 import { nameStem } from "./form-model.ts";
 import { DragEvent, Event, KeyEvent, MouseEvent } from "./model/events.ts";
 import { Form } from "./model/form.ts";
-import { Align, Color, Program, Screen } from "./model/library.ts";
+import { Align, Program, Screen } from "./model/library.ts";
 import { Menu } from "./model/menu.ts";
 import { PrintDocument, Printer } from "./model/printer.ts";
 
@@ -81,7 +81,6 @@ const LIBRARY = [
   Printer,
   PrintDocument,
   Screen,
-  Color,
   Align,
   DragEvent,
 ];

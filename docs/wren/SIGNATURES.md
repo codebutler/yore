@@ -134,9 +134,9 @@ Asks the user something in a dialog box and returns the answer.
 - `static confirm(_,_)` → `system/dialog.Dialog.confirm` — `confirm(message: string, opts: {title: string?, okLabel: string?, cancelLabel: string?}?) → bool`. Asks message with OK and Cancel: true for OK, false otherwise.
 - `static show(_)` → `system/dialog.Dialog.show` — `show(message: string) → string?`. Shows message with buttons of your own; returns the label of the one chosen, or null (Escape).
 - `static show(_,_)` → `system/dialog.Dialog.show` — `show(message: string, opts: {title: string?, buttons: List<string>?, icon: ("info" | "warning" | "error" | "question")?}?) → string?`. Shows message with buttons of your own; returns the label of the one chosen, or null (Escape).
-- `static pickColor()` → `system/dialog.Dialog.pickColor` — `pickColor() → string?`. A colour picker starting at color; returns the "#rrggbb" chosen, or null.
-- `static pickColor(_)` → `system/dialog.Dialog.pickColor` — `pickColor(color: string?) → string?`. A colour picker starting at color; returns the "#rrggbb" chosen, or null.
-- `static pickColor(_,_)` → `system/dialog.Dialog.pickColor` — `pickColor(color: string?, opts: {title: string?}?) → string?`. A colour picker starting at color; returns the "#rrggbb" chosen, or null.
+- `static pickColor()` → `system/dialog.Dialog.pickColor` — `pickColor() → Color?`. A colour picker starting at color; returns the Color chosen, or null.
+- `static pickColor(_)` → `system/dialog.Dialog.pickColor` — `pickColor(color: Color?) → Color?`. A colour picker starting at color; returns the Color chosen, or null.
+- `static pickColor(_,_)` → `system/dialog.Dialog.pickColor` — `pickColor(color: Color?, opts: {title: string?}?) → Color?`. A colour picker starting at color; returns the Color chosen, or null.
 - `static pickFont()` → `system/dialog.Dialog.pickFont` — `pickFont() → Font?`. A font picker starting at font; returns the Font chosen, or null.
 - `static pickFont(_)` → `system/dialog.Dialog.pickFont` — `pickFont(font: Font?) → Font?`. A font picker starting at font; returns the Font chosen, or null.
 - `static pickFont(_,_)` → `system/dialog.Dialog.pickFont` — `pickFont(font: Font?, opts: {title: string?}?) → Font?`. A font picker starting at font; returns the Font chosen, or null.
@@ -541,8 +541,8 @@ The base of every control with a face: enabled, the Tab order, a tooltip, colour
 
 - `enabled` → `visualcontrol.enabled` — `enabled: bool`. Whether the control responds to the user.
 - `enabled=(_)` → `visualcontrol.enabled=` — `enabled=(value: bool)`. Whether the control responds to the user.
-- `backColor` → `visualcontrol.backColor` — `backColor: color?`. Background colour. Theme follows the desktop's light/dark palette.
-- `backColor=(_)` → `visualcontrol.backColor=` — `backColor=(value: color?)`. Background colour. Theme follows the desktop's light/dark palette.
+- `backColor` → `visualcontrol.backColor` — `backColor: Color?`. Background colour. Theme follows the desktop's light/dark palette.
+- `backColor=(_)` → `visualcontrol.backColor=` — `backColor=(value: Color?)`. Background colour. Theme follows the desktop's light/dark palette.
 - `draggable` → `visualcontrol.draggable` — `draggable: bool`. Whether the user can drag the control at run time: press and move it. DragStart lets code say what the drag carries (e.data); DragEnd says where it went.
 - `draggable=(_)` → `visualcontrol.draggable=` — `draggable=(value: bool)`. Whether the user can drag the control at run time: press and move it. DragStart lets code say what the drag carries (e.data); DragEnd says where it went.
 - `allowDrop` → `visualcontrol.allowDrop` — `allowDrop: bool`. Whether things can be dropped on the control at run time: dragged controls (DragOver, then Drop) and files from Filer (Drop, with e.paths).
@@ -551,8 +551,8 @@ The base of every control with a face: enabled, the Tab order, a tooltip, colour
 - `tabIndex=(_)` → `visualcontrol.tabIndex=` — `tabIndex=(value: int)`. The control's position in the form's Tab order.
 - `toolTip` → `visualcontrol.toolTip` — `toolTip: text`. Text shown when the pointer rests on the control at run time.
 - `toolTip=(_)` → `visualcontrol.toolTip=` — `toolTip=(value: text)`. Text shown when the pointer rests on the control at run time.
-- `foreColor` → `visualcontrol.foreColor` — `foreColor: color?`. Text colour. Theme follows the desktop's light/dark palette.
-- `foreColor=(_)` → `visualcontrol.foreColor=` — `foreColor=(value: color?)`. Text colour. Theme follows the desktop's light/dark palette.
+- `foreColor` → `visualcontrol.foreColor` — `foreColor: Color?`. Text colour. Theme follows the desktop's light/dark palette.
+- `foreColor=(_)` → `visualcontrol.foreColor=` — `foreColor=(value: Color?)`. Text colour. Theme follows the desktop's light/dark palette.
 - `font` → `visualcontrol.font` — `font: Font`. The text's Font: face, size and styles, as one value. Change it with the Font's with… methods: title.font = title.font.withSize(24).withBold(true).
 - `font=(_)` → `visualcontrol.font=` — `font=(value: Font)`. The text's Font: face, size and styles, as one value. Change it with the Font's with… methods: title.font = title.font.withSize(24).withBold(true).
 
@@ -575,14 +575,14 @@ A picture, a surface to draw on (line, circle, print…), and a container for ot
 - `currentY=(_)` → `picturebox.currentY=` — `currentY=(value: num)`. Where the next print writes, from the top, in pixels.
 - `cls()` → `picturebox.cls` — `cls()`. Clears everything drawn; CurrentX/CurrentY go to 0, 0.
 - `line(_,_,_,_)` → `picturebox.line` — `line(x1: num, y1: num, x2: num, y2: num)`. Draws a line in ForeColor (or the colour given, a Color value), DrawWidth wide.
-- `line(_,_,_,_,_)` → `picturebox.line` — `line(x1: num, y1: num, x2: num, y2: num, color: color?)`. Draws a line in ForeColor (or the colour given, a Color value), DrawWidth wide.
+- `line(_,_,_,_,_)` → `picturebox.line` — `line(x1: num, y1: num, x2: num, y2: num, color: Color?)`. Draws a line in ForeColor (or the colour given, a Color value), DrawWidth wide.
 - `box(_,_,_,_)` → `picturebox.box` — `box(x: num, y: num, width: num, height: num)`. Draws a rectangle's outline in ForeColor.
-- `fillBox(_,_,_,_,_)` → `picturebox.fillBox` — `fillBox(x: num, y: num, width: num, height: num, color: color)`. Fills a rectangle with the colour given.
+- `fillBox(_,_,_,_,_)` → `picturebox.fillBox` — `fillBox(x: num, y: num, width: num, height: num, color: Color)`. Fills a rectangle with the colour given.
 - `circle(_,_,_)` → `picturebox.circle` — `circle(x: num, y: num, radius: num)`. Draws a circle's outline around (x, y) in ForeColor (or the colour given).
-- `circle(_,_,_,_)` → `picturebox.circle` — `circle(x: num, y: num, radius: num, color: color?)`. Draws a circle's outline around (x, y) in ForeColor (or the colour given).
-- `fillCircle(_,_,_,_)` → `picturebox.fillCircle` — `fillCircle(x: num, y: num, radius: num, color: color)`. Fills a circle with the colour given.
+- `circle(_,_,_,_)` → `picturebox.circle` — `circle(x: num, y: num, radius: num, color: Color?)`. Draws a circle's outline around (x, y) in ForeColor (or the colour given).
+- `fillCircle(_,_,_,_)` → `picturebox.fillCircle` — `fillCircle(x: num, y: num, radius: num, color: Color)`. Fills a circle with the colour given.
 - `pset(_,_)` → `picturebox.pset` — `pset(x: num, y: num)`. Sets one pixel to ForeColor (or the colour given).
-- `pset(_,_,_)` → `picturebox.pset` — `pset(x: num, y: num, color: color?)`. Sets one pixel to ForeColor (or the colour given).
+- `pset(_,_,_)` → `picturebox.pset` — `pset(x: num, y: num, color: Color?)`. Sets one pixel to ForeColor (or the colour given).
 - `print(_)` → `picturebox.print` — `print(text: text)`. Writes text at CurrentX, CurrentY; the next print goes on the line below.
 - `refresh()` → `picturebox.refresh` — `refresh()`. Runs Paint now (after clearing, when AutoRedraw is off).
 - `add(_)` (Wren) — `add(control: Control) → Control`. Puts a control made at run time inside this one, at its Left/Top.
@@ -956,10 +956,10 @@ A drawn figure — rectangle, square, oval, circle, rounded — with a fill and 
 - `shape=(_)` → `shape.shape=` — `shape=(value: "rectangle" | "square" | "oval" | "circle" | "roundedRectangle" | "roundedSquare")`. The figure drawn in the control's rectangle.
 - `fillStyle` → `shape.fillStyle` — `fillStyle: "transparent" | "solid"`. Whether the inside is filled with FillColor.
 - `fillStyle=(_)` → `shape.fillStyle=` — `fillStyle=(value: "transparent" | "solid")`. Whether the inside is filled with FillColor.
-- `fillColor` → `shape.fillColor` — `fillColor: color?`. The inside's colour when FillStyle is Solid.
-- `fillColor=(_)` → `shape.fillColor=` — `fillColor=(value: color?)`. The inside's colour when FillStyle is Solid.
-- `borderColor` → `shape.borderColor` — `borderColor: color?`. The outline's colour.
-- `borderColor=(_)` → `shape.borderColor=` — `borderColor=(value: color?)`. The outline's colour.
+- `fillColor` → `shape.fillColor` — `fillColor: Color?`. The inside's colour when FillStyle is Solid.
+- `fillColor=(_)` → `shape.fillColor=` — `fillColor=(value: Color?)`. The inside's colour when FillStyle is Solid.
+- `borderColor` → `shape.borderColor` — `borderColor: Color?`. The outline's colour.
+- `borderColor=(_)` → `shape.borderColor=` — `borderColor=(value: Color?)`. The outline's colour.
 - `borderStyle` → `shape.borderStyle` — `borderStyle: "transparent" | "solid"`. Whether the outline is drawn.
 - `borderStyle=(_)` → `shape.borderStyle=` — `borderStyle=(value: "transparent" | "solid")`. Whether the outline is drawn.
 - `borderWidth` → `shape.borderWidth` — `borderWidth: num`. The outline's width, in pixels.
@@ -972,8 +972,8 @@ A drawn line across the control's rectangle: horizontal, vertical or diagonal.
 - `static new()` (Wren) — `new()`. Makes a Line at run time, with its default properties. Set them, give it handlers, then this.add(it).
 - `direction` → `line.direction` — `direction: "horizontal" | "vertical" | "down" | "up"`. Which way the line crosses the control's rectangle.
 - `direction=(_)` → `line.direction=` — `direction=(value: "horizontal" | "vertical" | "down" | "up")`. Which way the line crosses the control's rectangle.
-- `borderColor` → `line.borderColor` — `borderColor: color?`. The line's colour.
-- `borderColor=(_)` → `line.borderColor=` — `borderColor=(value: color?)`. The line's colour.
+- `borderColor` → `line.borderColor` — `borderColor: Color?`. The line's colour.
+- `borderColor=(_)` → `line.borderColor=` — `borderColor=(value: Color?)`. The line's colour.
 - `borderWidth` → `line.borderWidth` — `borderWidth: num`. The line's width, in pixels.
 - `borderWidth=(_)` → `line.borderWidth=` — `borderWidth=(value: num)`. The line's width, in pixels.
 
@@ -984,8 +984,8 @@ A layout box whose controls flow from left to right, spaced and aligned.
 - `static new()` (Wren) — `new()`. Makes a Row at run time, with its default properties. Set them, give it handlers, then this.add(it).
 - `enabled` → `row.enabled` — `enabled: bool`. Whether the control responds to the user.
 - `enabled=(_)` → `row.enabled=` — `enabled=(value: bool)`. Whether the control responds to the user.
-- `backColor` → `row.backColor` — `backColor: color?`. Background colour. Theme follows the desktop's light/dark palette.
-- `backColor=(_)` → `row.backColor=` — `backColor=(value: color?)`. Background colour. Theme follows the desktop's light/dark palette.
+- `backColor` → `row.backColor` — `backColor: Color?`. Background colour. Theme follows the desktop's light/dark palette.
+- `backColor=(_)` → `row.backColor=` — `backColor=(value: Color?)`. Background colour. Theme follows the desktop's light/dark palette.
 - `draggable` → `row.draggable` — `draggable: bool`. Whether the user can drag the control at run time: press and move it. DragStart lets code say what the drag carries (e.data); DragEnd says where it went.
 - `draggable=(_)` → `row.draggable=` — `draggable=(value: bool)`. Whether the user can drag the control at run time: press and move it. DragStart lets code say what the drag carries (e.data); DragEnd says where it went.
 - `allowDrop` → `row.allowDrop` — `allowDrop: bool`. Whether things can be dropped on the control at run time: dragged controls (DragOver, then Drop) and files from Filer (Drop, with e.paths).
@@ -1017,8 +1017,8 @@ A layout box whose controls flow from top to bottom, spaced and aligned.
 - `static new()` (Wren) — `new()`. Makes a Column at run time, with its default properties. Set them, give it handlers, then this.add(it).
 - `enabled` → `column.enabled` — `enabled: bool`. Whether the control responds to the user.
 - `enabled=(_)` → `column.enabled=` — `enabled=(value: bool)`. Whether the control responds to the user.
-- `backColor` → `column.backColor` — `backColor: color?`. Background colour. Theme follows the desktop's light/dark palette.
-- `backColor=(_)` → `column.backColor=` — `backColor=(value: color?)`. Background colour. Theme follows the desktop's light/dark palette.
+- `backColor` → `column.backColor` — `backColor: Color?`. Background colour. Theme follows the desktop's light/dark palette.
+- `backColor=(_)` → `column.backColor=` — `backColor=(value: Color?)`. Background colour. Theme follows the desktop's light/dark palette.
 - `draggable` → `column.draggable` — `draggable: bool`. Whether the user can drag the control at run time: press and move it. DragStart lets code say what the drag carries (e.data); DragEnd says where it went.
 - `draggable=(_)` → `column.draggable=` — `draggable=(value: bool)`. Whether the user can drag the control at run time: press and move it. DragStart lets code say what the drag carries (e.data); DragEnd says where it went.
 - `allowDrop` → `column.allowDrop` — `allowDrop: bool`. Whether things can be dropped on the control at run time: dragged controls (DragOver, then Drop) and files from Filer (Drop, with e.paths).
@@ -1054,8 +1054,8 @@ The base of your form's class (`class Form1 is Form`). Inside it, `this` is the 
 - `width=(_)` → `form.width=` — `width=(value: num)`. Client width, in pixels.
 - `height` → `form.height` — `height: num`. Client height, in pixels.
 - `height=(_)` → `form.height=` — `height=(value: num)`. Client height, in pixels.
-- `backColor` → `form.backColor` — `backColor: color?`. Background colour.
-- `backColor=(_)` → `form.backColor=` — `backColor=(value: color?)`. Background colour.
+- `backColor` → `form.backColor` — `backColor: Color?`. Background colour.
+- `backColor=(_)` → `form.backColor=` — `backColor=(value: Color?)`. Background colour.
 - `visible` (Wren) — `visible: bool`. Whether the form's window is showing. Setting it shows or hides the form.
 - `visible=(_)` (Wren) — `visible=(value: bool)`. Whether the form's window is showing. Setting it shows or hides the form.
 - `allowDrop` → `form.allowDrop` — `allowDrop: bool`. Whether things can be dropped on the form: dragged controls and files from Filer (Form_Drop).
@@ -1127,40 +1127,6 @@ The desktop the program runs on.
 
 - `static width` → `screen.width` — `width: num (read-only)`. The desktop's width, in pixels.
 - `static height` → `screen.height` — `height: num (read-only)`. The desktop's height, in pixels.
-
-## Color (service)
-
-Colours for ForeColor, BackColor and friends: "#rrggbb", a theme colour such as Color.accent (it follows the desktop's accent and light/dark mode), or Color.adaptive(light, dark). Color.theme (null) is the control's own default.
-
-- `static black` (Wren) — `black = "#000000"`. #000000
-- `static white` (Wren) — `white = "#ffffff"`. #ffffff
-- `static gray` (Wren) — `gray = "#808080"`. #808080
-- `static silver` (Wren) — `silver = "#c0c0c0"`. #c0c0c0
-- `static red` (Wren) — `red = "#ff0000"`. #ff0000
-- `static maroon` (Wren) — `maroon = "#800000"`. #800000
-- `static yellow` (Wren) — `yellow = "#ffff00"`. #ffff00
-- `static olive` (Wren) — `olive = "#808000"`. #808000
-- `static green` (Wren) — `green = "#00ff00"`. #00ff00
-- `static teal` (Wren) — `teal = "#008080"`. #008080
-- `static cyan` (Wren) — `cyan = "#00ffff"`. #00ffff
-- `static blue` (Wren) — `blue = "#0000ff"`. #0000ff
-- `static navy` (Wren) — `navy = "#000080"`. #000080
-- `static magenta` (Wren) — `magenta = "#ff00ff"`. #ff00ff
-- `static purple` (Wren) — `purple = "#800080"`. #800080
-- `static orange` (Wren) — `orange = "#ffa500"`. #ffa500
-- `static accent` (Wren) — `accent = "accent"`. The desktop's accent colour.
-- `static foreground` (Wren) — `foreground = "foreground"`. The desktop's text colour.
-- `static background` (Wren) — `background = "background"`. The desktop's background colour.
-- `static window` (Wren) — `window = "window"`. The desktop's window colour.
-- `static button` (Wren) — `button = "button"`. The desktop's button face colour.
-- `static input` (Wren) — `input = "input"`. The desktop's text-field colour.
-- `static success` (Wren) — `success = "success"`. The desktop's colour for success.
-- `static warning` (Wren) — `warning = "warning"`. The desktop's colour for warnings.
-- `static danger` (Wren) — `danger = "danger"`. The desktop's colour for errors.
-- `static share` (Wren) — `share = "share"`. The desktop's colour for shared things.
-- `static theme` (Wren) — `theme = null`. Follow the desktop's theme colour.
-- `static adaptive(_,_)` (Wren) — `adaptive(light: color, dark: color) → color`. A colour that is light in light mode and dark in dark mode ("#336699/#88aadd").
-- `static rgb(_,_,_)` (Wren) — `rgb(red: num, green: num, blue: num) → color`. A colour from three numbers 0–255, as "#rrggbb".
 
 ## Align (service)
 

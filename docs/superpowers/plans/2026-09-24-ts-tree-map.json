@@ -7,7 +7,8 @@
     "An entry whose old path is gone and whose new path exists is already applied (a seam PR did it) and is skipped.",
     "Seam files that do not exist yet (§ 4.1) are listed under the name the plan gives them; fix the key when the seam lands.",
     "Every area PR starts by merging origin/main (gates green) so the codemod sees main's files too; the codemod refuses to run an area while HEAD lacks origin/main.",
-    "Running an area marks it \"applied\": true here. migrate-tree --check (in bun run typecheck) then fails on any file still at an old path of an applied area and any specifier, path or Wren import that still names one; migrate-tree --new-files fixes them."
+    "Running an area marks it \"applied\": true here. migrate-tree --check (in bun run typecheck) then fails on any file still at an old path of an applied area and any specifier, path or Wren import that still names one; migrate-tree --new-files fixes them.",
+    "No class renames in an area PR (decision 2026-09-24): an area changes Wren module paths only. The basename renames (VFS → Files, Timer → Timers, App → Apps, Win → Windows, …; plan § 2.1 rule 3) are ONE rename PR after area 8, whose generated API diff shows only those renames."
   ],
   "areas": [
     {
@@ -78,8 +79,7 @@
       "applied": true,
       "review": [
         "Write the public files the plan's \"re-exports\" rows need (the codemod authors none): sdk/system/environment.ts (boot-flags, mobile, ui-environment), sdk/system/appearance.ts; files.ts re-exporting entries/open-write/iso-mount/openFile/detectKind; dialog.ts re-exporting pickPath. Then point app imports at them and delete their public-imports ledger lines.",
-        "Wren modules that move under internal/ (file-picker, vfs/entries, vfs/open-write, vfs/user-fs) stop being generated: the generator must learn the plan's re-export rule (§ 0) before this area, or these classes vanish from Wren. The codemod notes them and leaves their imports alone.",
-        "Wren class renames are hand work: VFS → Files, App → Apps, Win → Windows (drop the @wren-service <Name> overrides; plan § 2.1 rule 3). The codemod renames modules, never classes."
+        "Wren modules that move under internal/ (file-picker, vfs/entries, vfs/open-write, vfs/user-fs) stop being generated: the generator must learn the plan's re-export rule (§ 0) before this area, or these classes vanish from Wren. The codemod notes them and leaves their imports alone."
       ],
       "moves": {
         "js/vfs/index.ts": "sdk/system/files.ts",
@@ -132,8 +132,7 @@
       "id": "3b",
       "title": "sdk/system: identity … shell-server",
       "review": [
-        "Write sdk/system/awareness.ts's re-exports of its internals, sdk/system/wallpaper.ts, sdk/system/scripting.ts (system-events, permissions, droplet-manifest).",
-        "Timer → Timers is a class rename by hand (plan § 2.1 rule 3)."
+        "Write sdk/system/awareness.ts's re-exports of its internals, sdk/system/wallpaper.ts, sdk/system/scripting.ts (system-events, permissions, droplet-manifest)."
       ],
       "moves": {
         "js/identity.ts": "sdk/system/identity.ts",

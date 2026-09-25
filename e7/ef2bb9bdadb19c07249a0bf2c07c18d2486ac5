@@ -1,0 +1,28 @@
+.claude/rules/wren.md
+  s_ca94d9dc215e2f::t_64e1bdb67ff2d3 586
+  s_ca94d9dc215e2f::t_519b74acd43219 536-539
+sdk/wren/bindings/impl.typecheck.ts
+  s_ca94d9dc215e2f::t_64e1bdb67ff2d3 17
+sdk/wren/gen/ir.ts
+  s_ca94d9dc215e2f::t_64e1bdb67ff2d3 13
+sdk/wren/bindings/roundtrip.test.ts
+  s_ca94d9dc215e2f::t_c80443154a1024 265
+sdk/wren/gen/program.ts
+  s_ca94d9dc215e2f::t_64e1bdb67ff2d3 251
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "e7ef2bb9bdadb19c07249a0bf2c07c18d2486ac5",
+  "prompts": {},
+  "sessions": {
+    "s_ca94d9dc215e2f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "276f8c5b-9bde-4669-86d9-8d8c3755efa4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

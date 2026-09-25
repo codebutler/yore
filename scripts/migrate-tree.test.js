@@ -184,6 +184,24 @@ describe("paths outside the module graph", () => {
     );
   });
 
+  test("a workflow path filter over a directory that split lists each destination", () => {
+    const t = fixture({
+      "js/packages/install.ts": "export {};\n",
+      "js/packages/registry.ts": "export {};\n",
+      "js/packages/manifests/a.ts": "export {};\n",
+      ".github/workflows/e2e.yml":
+        "jobs:\n  changes:\n    steps:\n      - with:\n          filters: |\n            atlas:\n              - 'js/packages/**'\n              - 'test-fixtures/**'\n",
+    });
+    const r = run(t.root, {
+      "js/packages/install.ts": "sdk/system/packages.ts",
+      "js/packages/": "sdk/system/packages/internal/",
+    });
+    expect(r.ok).toBe(true);
+    expect(t.read(".github/workflows/e2e.yml")).toContain(
+      "              - 'sdk/system/packages.ts'\n              - 'sdk/system/packages/internal/**'\n              - 'test-fixtures/**'\n",
+    );
+  });
+
   test("a directory that moved whole rewrites its globs", () => {
     const t = fixture({
       "js/apps/calc/index.ts": "export {};\n",

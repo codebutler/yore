@@ -702,6 +702,28 @@ export function planRewrites(root, tree, map, moves, opts = {}) {
           notes.push(`${file}:${d.line}: computed specifier ${d.text} — check by hand`);
     }
 
+    if (/^\.github\/workflows\/[^/]+\.ya?ml$/.test(file) && opts.entries?.length) {
+      // A path-filter list entry `- 'X/**'` for a directory that split: one
+      // entry per destination the run's map entries name (plus X itself if
+      // anything stays), so the filter still covers every moved file.
+      for (const m of text.matchAll(/^([ \t]*-[ \t]+)(['"]?)([\w./-]+)\/\*\*\2[ \t]*$/gm)) {
+        const dir = m[3];
+        if (dirs.has(dir) || !tree.files.some((f) => f.startsWith(`${dir}/`) && moves.has(f)))
+          continue;
+        const targets = new Set();
+        for (const [from, to] of opts.entries)
+          if (from.startsWith(`${dir}/`)) targets.add(from.endsWith("/") ? `${to}**` : to);
+        if (tree.files.some((f) => f.startsWith(`${dir}/`) && !moves.has(f)))
+          targets.add(`${dir}/**`);
+        const start = m.index;
+        const end = start + m[0].length;
+        if (taken.some(([a, b]) => start < b && end > a)) continue;
+        const value = [...targets].map((t) => `${m[1]}${m[2]}${t}${m[2]}`).join("\n");
+        out.push({ start, end, value, kind: "mention" });
+        taken.push([start, end]);
+      }
+    }
+
     if ((isCode || isConfig || (isDoc && (opts.docs || opts.countDocs))) && !frozen) {
       for (const m of text.matchAll(MENTION)) {
         const start = m.index + (m[1]?.length ?? 0);
@@ -837,6 +859,11 @@ export function migrate(opts) {
   const wr = wrenRenames(root, tree, map, plan.moves, opts.check || opts.newFiles);
   if (!opts.check) for (const [a, b] of generatedMoves(tree, wr)) plan.moves.set(a, b);
   const rw = planRewrites(root, tree, map, plan.moves, {
+    entries: opts.check
+      ? []
+      : map.areas
+          .filter((a) => opts.newFiles || opts.areas?.includes(a.id))
+          .flatMap((a) => Object.entries(a.moves)),
     wren: wr.renames,
     wrenNotes: wr.notes,
     docs: opts.docs,

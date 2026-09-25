@@ -44,7 +44,7 @@ import { runGrammarToolTurn, runNativeToolTurn, type ToolTurnDeps } from "./tool
 import * as llm from "./llm.ts";
 import { STANDARD_ANIMATIONS } from "./agent.ts";
 import { groupedEngines, DEFAULT_ENGINE } from "../../tts/voices/index.ts";
-import { now } from "../../time.ts";
+import { now } from "../../../sdk/std/time.ts";
 import { createButlerStore } from "./store.ts";
 import { formatSize } from "./butler-model.ts";
 import { buildButlerView } from "./view.ts";

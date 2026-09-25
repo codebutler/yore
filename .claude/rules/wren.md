@@ -397,9 +397,10 @@ interpreter changed.
 
 ## Imports — nothing but the core is in scope
 
-A Wren program sees only Wren's core, the bootstrap (`JSON`, `Ensure`,
-`Error`, `ArgumentError`, `Runtime`, plus `Host` and `_`-suffixed
-plumbing), and what it imports. Every other Desktop Library class is
+A Wren program sees only Wren's core, the bootstrap (`Ensure`, `Error`,
+`ArgumentError`, `Runtime`, plus `Host` and `_`-suffixed plumbing such as
+the JSON engine `JSON_`), and what it imports. Every other Desktop Library
+class — `JSON` included (`import "std/json" for JSON`, sdk/std/json.wren) — is
 reached with `import`, in Scribe, droplets, Slide and Wrench alike (Wrench's
 old implicit prelude of desktop classes is gone):
 
@@ -429,7 +430,7 @@ generated from, a leading `js/` or `sdk/` and a trailing `/index` dropped:
 
 | TypeScript | Wren |
 |---|---|
-| `js/time.ts` | `import "time" for Time, Date` |
+| `js/time.ts` | `import "std/time" for Time, Date` |
 | `js/vfs/index.ts` | `import "vfs" for VFS` |
 | `js/vfs/entries.ts` | `import "vfs/entries" for VfsEntry` |
 | `js/scripting/bus.ts` | `import "scripting/bus" for Bus, Subscription` |
@@ -566,10 +567,13 @@ sees. An error with a string `.code` reads `CODE: message`.
 | `@wren-control`, `@wren-category`, `@wren-container`, `@wren-slot`, `@wren-design`, `@wren-default` | widget class / member | Designer metadata on `sdk/gui` classes (G1, plan § 5.5); `@wren-category` is the control's Toolbox group. |
 | `@wren-tray` | class | A non-visual class Wrench shows in its **component tray**: dropped on a form, its public properties edited in Properties, its events handled as `name_Event` like a control's (F15/F16 build it; reverses M1's "no invisible form controls" for the tray only). |
 
-**Hand-written Wren that stays:** the bootstrap (`js/wren/stdlib/{json,
-ensure,runtime}.wren`, in `STDLIB_FILES`) and library modules written in
-Wren (`folder-action.wren`, in `STDLIB_MODULE_FILES`). They are not
-bindings: they call generated classes through imports like any program.
+**Hand-written Wren that stays:** the bootstrap (`js/wren/stdlib/{json-parser,
+ensure,runtime}.wren`, in `STDLIB_FILES`: plumbing compiled into "main",
+the JSON engine as `JSON_`) and library modules written in Wren
+(`sdk/std/json.wren` — the public `JSON` — and `folder-action.wren`, in
+`STDLIB_MODULE_FILES`, keyed by their path-derived module names). They
+are not bindings: they call generated classes through imports like any
+program.
 
 **Descriptors below the generator.** The DSL the generated files use lives
 in `js/wren/bindings/`; Wrench's object model (`js/wrench-runtime/model/`)

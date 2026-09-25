@@ -11,7 +11,7 @@
 import { getActions, findPeerByPubkey, getRoster } from "./lobby.ts";
 import { getIdentitySync } from "./identity.ts";
 import { SELF } from "../network/index.ts";
-import { YoreError } from "../errors.ts";
+import { YoreError } from "../../sdk/std/errors.ts";
 import {
   KIND_LIST,
   KIND_STAT,

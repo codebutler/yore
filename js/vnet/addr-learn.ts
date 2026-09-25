@@ -13,12 +13,12 @@
 //
 // Pure browser-free leaf (bun-tested): no DOM, no network, nothing touched at
 // module load; frame parsing reuses ./wan/codecs.ts. The clock is injectable —
-// the factory takes `now()` returning epoch ms, defaulting to js/time.ts's
+// the factory takes `now()` returning epoch ms, defaulting to sdk/std/time.ts's
 // pinned-year clock (headless-importable; only deltas are compared, so the
 // year pin is irrelevant here). Never Date.now() directly — tests control time
 // by injecting `now`.
 
-import { now as systemNow } from "../time.ts";
+import { now as systemNow } from "../../sdk/std/time.ts";
 import {
   parseEthernet,
   formatIp,

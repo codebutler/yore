@@ -509,4 +509,4 @@ export function eventSnippet(topic: string, decl: { payload?: Record<string, Typ
 }
 
 export { ValidationError };
-import { YoreError } from "../errors.ts";
+import { YoreError } from "../../sdk/std/errors.ts";

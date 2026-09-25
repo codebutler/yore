@@ -110,7 +110,7 @@ describe("the shipped texts are clean", () => {
 describe("unknown member", () => {
   test("on a class, a constructed value and a descriptor's return, with did you mean", () => {
     const src = `import "dialog" for Dialog
-import "time" for Date
+import "std/time" for Date
 class Bill {
   construct new() {}
   total { 0 }
@@ -185,7 +185,7 @@ System.print("%(A.new())")
 
 describe("wrong number of arguments", () => {
   test("a library method, a user method, a property called, a method read", () => {
-    const src = `import "timers" for Timer
+    const src = `import "std/timers" for Timer
 class Counter {
   construct new() {}
   add(n) { n }

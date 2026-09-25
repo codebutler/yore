@@ -39,8 +39,8 @@ forms:
           alignment: center
     menus: []
     code: |
-      import "timers" for Timer
-      import "time" for Date
+      import "std/timers" for Timer
+      import "std/time" for Date
 
       class AnalogClock is Form {
         // A timer asks the face to repaint once a second; Paint draws it all.

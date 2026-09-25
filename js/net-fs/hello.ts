@@ -4,7 +4,7 @@
 // connection.
 
 import { signBytes, verifyBytes } from "../identity.ts";
-import { bytesToHex, hexToBytes } from "../hex.ts";
+import { bytesToHex, hexToBytes } from "../../sdk/std/hex.ts";
 import { PROTOCOL_VERSION } from "./protocol.ts";
 
 const enc = new TextEncoder();

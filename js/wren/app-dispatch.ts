@@ -671,4 +671,4 @@ export function createAppDispatcher({
 }
 
 export { DispatchError };
-import { YoreError } from "../errors.ts";
+import { YoreError } from "../../sdk/std/errors.ts";

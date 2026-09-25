@@ -10,7 +10,7 @@
 import { createVM } from "../../../wren/index.ts";
 import { current as currentIdentity } from "../../../identity.ts";
 import { beep } from "../../../audio.ts";
-import { now } from "../../../time.ts";
+import { now } from "../../../../sdk/std/time.ts";
 import { sendChatMessage, localEcho, roomTopic, setTopic } from "../rooms.ts";
 import { getRoster } from "../../../buzz/presence.ts";
 import { readLocalStorage, writeLocalStorage } from "../../../../sdk/platform/storage.ts";

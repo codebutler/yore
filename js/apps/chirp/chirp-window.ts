@@ -10,7 +10,7 @@
 
 import { alertDialog, confirmDialog, customDialog } from "../../dialog.ts";
 import { current, setScreenName } from "../../identity.ts";
-import { identiconSvg } from "../../identicon.ts";
+import { identiconSvg } from "../../../sdk/std/identicon.ts";
 import { pickLocalFile } from "../../../sdk/platform/files.ts";
 import { attachInlineCompletion } from "../../../sdk/gui/inline-completion.ts";
 import {

@@ -10,7 +10,7 @@ import { toggleAppVisibility } from "../../app-registry.ts";
 import { loadAll, getAllSync, getTask, createTask, setDone } from "./store.ts";
 import { createTasksTray } from "./tray.ts";
 import { buildTasksView, type TasksView } from "./view.ts";
-import { YoreError } from "../../errors.ts";
+import { YoreError } from "../../../sdk/std/errors.ts";
 
 export function create() {
   const tray = createTasksTray({ onClick: () => toggleAppVisibility("tasks") });

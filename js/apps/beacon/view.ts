@@ -96,7 +96,7 @@ import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import { mdToHtml, wrapMarkdownHtml, ARTICLE_CSS } from "../../markdown.ts";
 import { on as busOn } from "../../bus.ts";
 import { current } from "../../identity.ts";
-import { now } from "../../time.ts";
+import { now } from "../../../sdk/std/time.ts";
 import { networkState } from "../../network/index.ts";
 import { toExternalLink } from "../../url-schemes.ts";
 import * as tray from "../../tray.ts";

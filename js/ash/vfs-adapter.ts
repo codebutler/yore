@@ -11,7 +11,7 @@
 // (which abstracts file:/blob:/body: backings). Range writes read-modify-write
 // the whole record (v1: simple + correct; the VFS has no partial-write API).
 
-import { YoreError } from "../errors.ts";
+import { YoreError } from "../../sdk/std/errors.ts";
 import type * as VfsModule from "../vfs/index.ts";
 
 const TYPE_DIR = "dir";

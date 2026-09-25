@@ -29,7 +29,7 @@
  * @wren-service App
  */
 
-import type { JsonValue } from "../json-value.ts";
+import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { createAppDispatcher } from "../wren/app-dispatch.ts";
 import { createScriptPermissionGate } from "./permissions.ts";
 import { safeJsonable } from "./safe-jsonable.ts";

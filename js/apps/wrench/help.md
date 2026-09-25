@@ -542,9 +542,9 @@ class Form1 is Form {
   and `selected` its text — both **`null`** when nothing is selected.
 - **The desktop library is imported.** Each desktop class comes from the
   module named after its TypeScript source, and a file that uses one says
-  so at its top: `import "dialog" for Dialog`, `import "timers" for Timer`,
+  so at its top: `import "dialog" for Dialog`, `import "std/timers" for Timer`,
   `import "vfs" for VFS`, `import "file-picker" for FilePicker`,
-  `import "time" for Date`, `import "font" for Font`. Code that names a
+  `import "std/time" for Date`, `import "std/font" for Font`. Code that names a
   class nothing imports is marked, with **Add import** as its fix; picking
   such a class from the completion list adds the import for you.
 - **Dialogs** are the desktop's [Dialog](help://wren:desktop:Dialog), shown
@@ -1005,7 +1005,7 @@ note to drag around the form, and a list of dropped files.
   it in one go:
 
   ```wren
-  import "font" for Font
+  import "std/font" for Font
 
   var doc = PrintDocument.new()
   doc.font = Font.new("", 24).withBold(true)

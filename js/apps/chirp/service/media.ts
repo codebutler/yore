@@ -11,7 +11,7 @@
 // (createImageBitmap + OffscreenCanvas), so the image branch runs in the
 // browser and is exercised there, not in bun.
 
-import { bytesToHex } from "../../../hex.ts";
+import { bytesToHex } from "../../../../sdk/std/hex.ts";
 import { scaleImage } from "../../../images.ts";
 
 // Cap on a single attachment's transferred bytes. Images are downscaled well

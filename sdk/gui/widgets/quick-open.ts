@@ -17,7 +17,7 @@
 
 import type { UiEnvironment } from "../../platform/ui-environment.ts";
 import type { Bounds } from "../floating-layer.ts";
-import { fuzzyFilter } from "../fuzzy.ts";
+import { fuzzyFilter } from "../../std/fuzzy.ts";
 import { computed, signal } from "../../std/signal.ts";
 import { Box } from "./box.ts";
 import { Icon } from "./icon.ts";

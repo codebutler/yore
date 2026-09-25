@@ -1,11 +1,11 @@
 // Taskbar clock. Real local HH:MM AM/PM + Mon DD YYYY, with the year
-// supplied by js/time.js (pinned to 2003 for the early-2000s retro vibe).
+// supplied by sdk/std/time.js (pinned to 2003 for the early-2000s retro vibe).
 //
 // Tick once per second; pause when the tab is hidden to avoid burning
 // background CPU. Resume immediately on visibility return. Clicking
 // the clock toggles the Clock app (open if hidden, hide if visible).
 
-import { now } from "../time.ts";
+import { now } from "../../sdk/std/time.ts";
 import { toggleAppVisibility } from "../app-registry.ts";
 import { isMobile } from "../mobile.ts";
 import { computed, signal } from "../../sdk/std/signal.ts";

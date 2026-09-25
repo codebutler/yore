@@ -13,7 +13,7 @@ import { add as addTray, remove as removeTray, update as updateTray } from "../.
 import { onChange, getAllSync, loadAll } from "./store.ts";
 import { expandEvents } from "./recurrence.ts";
 import { startOfDay, addDays } from "./util/date.ts";
-import { now } from "../../time.ts";
+import { now } from "../../../sdk/std/time.ts";
 import { setCalendarAwareness } from "../../awareness-state.ts";
 
 export interface CalendarTray {

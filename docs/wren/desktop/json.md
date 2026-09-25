@@ -8,6 +8,7 @@ script.
 
 ```wren
 import "vfs" for VFS
+import "std/json" for JSON
 
 var settings = {"theme": "dark", "size": 14}
 VFS.writeText("/Home/Documents/settings.json", JSON.stringify(settings))
@@ -30,6 +31,7 @@ whole map when order matters.
 Reads the JSON text in `string` and returns the value it describes.
 
 ```wren
+import "std/json" for JSON
 var data = JSON.parse("{\"name\": \"Ada\", \"langs\": [\"Wren\", \"C\"]}")
 System.print(data["name"]) //> Ada
 System.print(data["langs"][1]) //> C
@@ -39,6 +41,7 @@ Text that isn't JSON aborts the fiber with `Invalid JSON:` and where the
 problem is. Lines and columns count from 0.
 
 ```wren
+import "std/json" for JSON
 var err = Fiber.new { JSON.parse("{\"a\": }") }.try()
 System.print(err) //> Invalid JSON: Unexpected "RIGHT_BRACE" at line 0, column 7
 ```
@@ -52,6 +55,7 @@ makes up one character above U+FFFF (an emoji, say) becomes that character.
 A number too big for a [Num](help://wren:core:Num), like `1e999`, aborts.
 
 ```wren
+import "std/json" for JSON
 System.print(JSON.parse("[1.5e3, -0.25, 0]")) //> [1500, -0.25, 0]
 System.print(JSON.parse("\"caf\\u00e9 \\ud83d\\ude00\"")) //> café 😀
 System.print(Fiber.new { JSON.parse("[1, 2 3]") }.try()) //> Invalid JSON: Unexpected "NUMBER 3" at line 0, column 7
@@ -67,6 +71,7 @@ you like. Map keys should be strings. Quotes, backslashes, newlines, tabs and
 other control characters in strings are escaped.
 
 ```wren
+import "std/json" for JSON
 System.print(JSON.stringify([1, "two", true, null])) //> [1,"two",true,null]
 System.print(JSON.stringify("say \"hi\"\n")) //> "say \"hi\"\n"
 ```
@@ -78,6 +83,7 @@ has no JSON form and comes back as `null`, with no error. Convert such values yo
 `toList`.
 
 ```wren
+import "std/json" for JSON
 System.print(JSON.stringify([1 / 0, 0 / 0])) //> [null,null]
 System.print(JSON.stringify(1..3)) //> null
 System.print(JSON.stringify((1..3).toList)) //> [1,2,3]
@@ -92,6 +98,7 @@ numbers and literals. You won't need this to read JSON; it is useful for
 seeing why a piece of text won't parse.
 
 ```wren
+import "std/json" for JSON
 System.print(JSON.tokenize("{\"a\": 1}")) //> [LEFT_BRACE, STRING a, COLON, NUMBER 1, RIGHT_BRACE, EOF]
 ```
 

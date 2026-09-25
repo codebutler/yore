@@ -345,10 +345,11 @@ export const IMPORTABLE_MODULES: Readonly<Record<string, readonly string[]>> = {
     ]),
   ),
   "wren/stdlib/folder-action": ["FolderAction"],
+  "std/json": ["JSON"],
 };
 
 /** The module that defines a class a program must import, or null for a
- *  class in scope without one (Wren's core, the bootstrap's JSON/Ensure). */
+ *  class in scope without one (Wren's core, the bootstrap's Ensure). */
 export function moduleOfClass(name: string): string | null {
   for (const [module, names] of Object.entries(IMPORTABLE_MODULES))
     if (names.includes(name)) return module;
@@ -650,12 +651,12 @@ export function modelClassMarkdown(cls: ObjectModelClass, opts: { footer?: strin
  *  reaches it. */
 export interface DesktopClass {
   readonly name: string;
-  /** The stdlib `.wren` file that declares it, or null for a class
+  /** The stdlib `.wren` file that declares it (repo-relative), or null for a class
    *  generated from the TypeScript source (its members, docs and examples
    *  come from its descriptor, js/wren/generated/). */
   readonly file: string | null;
   /** The module a program imports it from, or null when it is in scope
-   *  without an import (the bootstrap's JSON, Ensure, Error, Runtime). */
+   *  without an import (the bootstrap's Ensure, Error, Runtime). */
   readonly module: string | null;
 }
 
@@ -667,12 +668,16 @@ export const DESKTOP_CLASSES: readonly DesktopClass[] = [
       d.kind === "topic" ? [] : [{ name: d.name, file: null, module: m.path }],
     ),
   ),
-  { name: "FolderAction", file: "folder-action.wren", module: "wren/stdlib/folder-action" },
-  { name: "JSON", file: "json.wren", module: null },
-  { name: "Ensure", file: "ensure.wren", module: null },
-  { name: "Error", file: "ensure.wren", module: null },
-  { name: "ArgumentError", file: "ensure.wren", module: null },
-  { name: "Runtime", file: "runtime.wren", module: null },
+  {
+    name: "FolderAction",
+    file: "js/wren/stdlib/folder-action.wren",
+    module: "wren/stdlib/folder-action",
+  },
+  { name: "JSON", file: "sdk/std/json.wren", module: "std/json" },
+  { name: "Ensure", file: "js/wren/stdlib/ensure.wren", module: null },
+  { name: "Error", file: "js/wren/stdlib/ensure.wren", module: null },
+  { name: "ArgumentError", file: "js/wren/stdlib/ensure.wren", module: null },
+  { name: "Runtime", file: "js/wren/stdlib/runtime.wren", module: null },
 ];
 
 /** Every generated class's markdown (its overview, each member's prose and
@@ -728,16 +733,11 @@ export function descriptorClassDoc(desc: ServiceDesc | ClassDesc | ValueDesc): C
   };
 }
 
-/** Public stdlib classes that are implementation, not API: the JSON
- *  library's parser/scanner machinery. A NEW stdlib class must be added to
- *  DESKTOP_CLASSES or here — the coverage test fails until it is. */
-export const DESKTOP_INTERNAL: ReadonlySet<string> = new Set([
-  "JSONStringifier",
-  "JSONParser",
-  "JSONScanner",
-  "Token",
-  "Helper",
-]);
+/** Public stdlib classes that are implementation, not API. A NEW stdlib
+ *  class must be added to DESKTOP_CLASSES or here — the coverage test fails
+ *  until it is. (The JSON engine's classes are `_`-suffixed plumbing, which
+ *  the test already skips.) */
+export const DESKTOP_INTERNAL: ReadonlySet<string> = new Set<string>();
 
 /** docs/wren/<dir>/<file>.md for a class name (`MapEntry` → `mapentry.md`). */
 export function classDocPath(dir: "core" | "desktop", name: string): string {

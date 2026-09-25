@@ -25,9 +25,9 @@ import { VFS } from "../wren/generated/vfs/VFS.ts";
 import { Clipboard } from "../wren/generated/clipboard/Clipboard.ts";
 import { Dialog } from "../wren/generated/dialog/Dialog.ts";
 import { FilePicker } from "../wren/generated/file-picker/FilePicker.ts";
-import { Date as DateDesc } from "../wren/generated/time/Date.ts";
-import { Timer } from "../wren/generated/timers/Timer.ts";
-import { TimerHandle } from "../wren/generated/timers/TimerHandle.ts";
+import { Date as DateDesc } from "../wren/generated/std/time/Date.ts";
+import { Timer } from "../wren/generated/std/timers/Timer.ts";
+import { TimerHandle } from "../wren/generated/std/timers/TimerHandle.ts";
 import { Printer } from "./model/printer.ts";
 import { Form } from "./model/form.ts";
 import { Program, Screen } from "./model/library.ts";
@@ -228,7 +228,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
   let currentForm: string | null =
     p.project.startup === STARTUP_MAIN ? null : (p.project.startup ?? null);
   // A Timer double on a clock that never fires by itself: `tick` runs one
-  // (js/timers.ts's semantics: an `after` runs once, a cancelled or paused
+  // (sdk/std/timers.ts's semantics: an `after` runs once, a cancelled or paused
   // timer does not tick). Each timer belongs to the form whose code made it.
   interface FakeTimer {
     readonly id: number;

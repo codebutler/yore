@@ -1,5 +1,5 @@
 // Clock view (sdk/gui toolkit, DOM-free): analog face + digital readout +
-// month calendar. The year is pinned to 2003 via js/time.js (same source the
+// month calendar. The year is pinned to 2003 via sdk/std/time.js (same source the
 // taskbar clock uses), so "today" in the calendar reflects whatever real-world
 // month/day the browser reports, with the year forced.
 //
@@ -27,7 +27,7 @@ import { prefersDark } from "../../../sdk/gui/color-scheme.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { buildMonthGrid } from "./month-grid.ts";
-import { now } from "../../time.ts";
+import { now } from "../../../sdk/std/time.ts";
 import { isMobile } from "../../mobile.ts";
 
 const MONTHS = [

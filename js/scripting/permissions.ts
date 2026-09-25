@@ -17,7 +17,7 @@
 // factory (createScriptPermissionGate) pulls those in via dynamic import
 // at call time.
 
-import { YoreError } from "../errors.ts";
+import { YoreError } from "../../sdk/std/errors.ts";
 
 export const PERMISSIONS_PREF_KEY = "scriptAppPermissions";
 

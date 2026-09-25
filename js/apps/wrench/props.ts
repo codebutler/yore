@@ -17,7 +17,7 @@ import type {
 } from "../../../sdk/gui/toolkit.ts";
 import { formatPropertyFont, parsePropertyFont } from "../../../sdk/gui/property-font.ts";
 import { HEX_COLOR } from "../../wrench-runtime/controls/appearance.ts";
-import { FONT_FAMILIES } from "../../font-families.ts";
+import { FONT_FAMILIES } from "../../../sdk/std/font/families.ts";
 import {
   controlType,
   type PropSpec,

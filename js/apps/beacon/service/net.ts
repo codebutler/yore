@@ -15,7 +15,7 @@
 import { ensureOnline, getTrystero, noteActivity } from "../../../network/index.ts";
 import { loadOrCreate, current } from "../../../identity.ts";
 import { makeEvent, verifyEvent, ROOM, APP_ID, EVENT_KINDS } from "./protocol.ts";
-import { now } from "../../../time.ts";
+import { now } from "../../../../sdk/std/time.ts";
 import { putSeen, putMyEvent, getMyEventsSince, type BeaconEvent } from "./store.ts";
 
 // Loose structural shape of the Trystero room + its action pairs — this

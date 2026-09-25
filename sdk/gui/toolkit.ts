@@ -225,7 +225,7 @@ export {
   type QuickOpenMode,
   type QuickOpenOptions,
 } from "./widgets/quick-open.ts";
-export { fuzzyFilter, fuzzyMatch, type FuzzyMatch } from "./fuzzy.ts";
+export { fuzzyFilter, fuzzyMatch, type FuzzyMatch } from "../std/fuzzy.ts";
 export {
   Popover,
   openPopover,

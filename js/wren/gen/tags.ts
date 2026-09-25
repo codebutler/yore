@@ -102,7 +102,7 @@ export const TAG_VOCABULARY: Readonly<Record<string, TagSpec>> = {
 const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 /** Parse and validate the `@wren-*` tags on one declaration. `where` names
- *  it in errors (`js/time.ts: sleep`). */
+ *  it in errors (`sdk/std/time.ts: sleep`). */
 export function readTags(
   raw: readonly RawTag[],
   site: TagSite,

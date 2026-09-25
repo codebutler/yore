@@ -1,7 +1,7 @@
 // Build the short context pack + system prompt for a proactive model turn.
 
 import { minutesUntilEra, type AwarenessSnapshot } from "../../awareness-state.ts";
-import { now } from "../../time.ts";
+import { now } from "../../../sdk/std/time.ts";
 
 export function buildProactiveSystemPrompt(): string {
   const date = now().toLocaleDateString(undefined, {

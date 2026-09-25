@@ -4,7 +4,7 @@
 import { ensureNostr } from "../../../nostr/ensure.ts";
 import { isMockNostrEnabled, mockInject } from "../../../nostr/mock.ts";
 import { loadOrCreate, requireCurrent, signBytes } from "../../../identity.ts";
-import { bytesToHex, hexToBytes } from "../../../hex.ts";
+import { bytesToHex, hexToBytes } from "../../../../sdk/std/hex.ts";
 
 export interface DmMessage {
   id: string;

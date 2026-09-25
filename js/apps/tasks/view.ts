@@ -42,7 +42,7 @@ import type { Task } from "./store.ts";
 import { toDateStr, addDays, formatDue, dueClass } from "./dates.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
 import { promptDate } from "../../dialog.ts";
-import { now } from "../../time.ts";
+import { now } from "../../../sdk/std/time.ts";
 import { isMobile } from "../../mobile.ts";
 
 type Filter = "all" | "active" | "done";

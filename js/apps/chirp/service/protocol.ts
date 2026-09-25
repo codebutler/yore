@@ -13,7 +13,7 @@
 
 import { ChirpEvent } from "../store.js";
 import { signBytes, verifyBytes } from "../../../identity.ts";
-import { bytesToHex, hexToBytes } from "../../../hex.ts";
+import { bytesToHex, hexToBytes } from "../../../../sdk/std/hex.ts";
 
 export const ROOM = "yore-feed";
 export const APP_ID = "yore-chirp";

@@ -27,7 +27,7 @@
  * @wren-service Identity
  */
 
-import { bytesToHex, hexToBytes } from "./hex.ts";
+import { bytesToHex, hexToBytes } from "../sdk/std/hex.ts";
 import { getIdentity, setIdentity, type IdentityRecord } from "./identity-storage.ts";
 import { schnorr, getSharedSecret, utils as secpUtils } from "../vendor/noble-secp/noble-secp.mjs";
 

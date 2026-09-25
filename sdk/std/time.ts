@@ -14,7 +14,7 @@
  *
  * @example
  * ```wren
- * import "time" for Time
+ * import "std/time" for Time
  * var start = Time.now()
  * Time.sleep(20)
  * System.print(Time.now() - start >= 20) //> true
@@ -40,7 +40,7 @@ export function now() {
  *
  * @example
  * ```wren
- * import "time" for Time
+ * import "std/time" for Time
  * System.print(Time.now() > 0) //> true
  * ```
  *
@@ -55,7 +55,7 @@ export function epochMs(): number {
  *
  * @example
  * ```wren
- * import "time" for Time
+ * import "std/time" for Time
  * System.print(Time.yyyymmdd().count) //> 8
  * ```
  */
@@ -75,7 +75,7 @@ export function yyyymmdd(): string {
  *
  * @example
  * ```wren
- * import "time" for Time
+ * import "std/time" for Time
  * System.print("one")   //> one
  * Time.sleep(10)
  * System.print("two")   //> two
@@ -93,7 +93,7 @@ export function sleep(ms: number): Promise<void> {
  *
  * @example
  * ```wren
- * import "time" for Date
+ * import "std/time" for Date
  * var d = Date.fromEpoch(0)
  * System.print(d.epoch) //> 0
  * ```
@@ -137,7 +137,7 @@ export class LocalDate {
    *
    * @example
    * ```wren
-   * import "time" for Date
+   * import "std/time" for Date
    * var d = Date.now()
    * System.print(d.year) //> 2003
    * ```
@@ -154,7 +154,7 @@ export class LocalDate {
    *
    * @example
    * ```wren
-   * import "time" for Date
+   * import "std/time" for Date
    * System.print(Date.fromEpoch(86400000).epoch) //> 86400000
    * ```
    */

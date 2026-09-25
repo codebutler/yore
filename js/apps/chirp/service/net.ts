@@ -10,7 +10,7 @@ import {
 } from "../../../nostr/ensure.ts";
 import { blossomUpload } from "../../../nostr/blossom.ts";
 import { resolveMediaDisplayUrl } from "../../../nostr/media-url.ts";
-import { now } from "../../../time.ts";
+import { now } from "../../../../sdk/std/time.ts";
 import {
   putSeen,
   putMyEvent,

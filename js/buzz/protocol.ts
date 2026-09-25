@@ -15,7 +15,7 @@
 // key; private rooms keep password-derived AES-GCM.
 
 import { signBytes, verifyBytes } from "../identity.ts";
-import { bytesToHex, hexToBytes } from "../hex.ts";
+import { bytesToHex, hexToBytes } from "../../sdk/std/hex.ts";
 import { nip44 as nip44Raw } from "../../vendor/nostr-tools/nostr-tools.mjs";
 
 const nip44 = nip44Raw as {

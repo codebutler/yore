@@ -12,30 +12,30 @@
 // nothing may follow the value), numbers follow the JSON grammar (exponents
 // included, no leading zeros or bare dots), strings reject raw control
 // characters and accept every escape (\/, \u with hex letters, surrogate
-// pairs), and nan/infinity stringify as null, as in JavaScript. The class
-// names are unchanged: the whole stdlib shares the "main" module, so they
-// are reserved names in every script.
+// pairs), and nan/infinity stringify as null, as in JavaScript. These are
+// plumbing (`_` names: "main" is every script's module too); Host.callJSON
+// and the bindings use JSON_, programs `import "std/json" for JSON`.
 
 // A generated binding value (a VfsIcon, a Font) descends from Value_ and
 // keeps its fields in toMap_; JSON writes it as those fields, so a value
 // can ride inside a Map a script hands the host.
 class Value_ {}
 
-class JSON {
+class JSON_ {
   static parse(string) {
-    return JSONParser.new(string).parse
+    return JsonParser_.new(string).parse
   }
 
   static stringify(object) {
-    return JSONStringifier.new(object).toString
+    return JsonStringifier_.new(object).toString
   }
 
   static tokenize(string) {
-    return JSONScanner.new(string).tokenize
+    return JsonScanner_.new(string).tokenize
   }
 }
 
-class JSONStringifier {
+class JsonStringifier_ {
   construct new(object) {
     _object = object
   }
@@ -69,7 +69,7 @@ class JSONStringifier {
         } else if (char.bytes[0] <= 0x1f) {
           // Control characters!
           var byte = char.bytes[0]
-          var hex = Helper.lpad(Helper.toHex(byte), 4, "0")
+          var hex = JsonHelper_.lpad(JsonHelper_.toHex(byte), 4, "0")
           substrings.add("\\u" + hex)
         } else {
           substrings.add(char)
@@ -94,22 +94,22 @@ class JSONStringifier {
   }
 }
 
-class JSONParser {
+class JsonParser_ {
   construct new(input) {
     _input = input
     _tokens = []
     _pos = 0
   }
 
-  valueTypes { [Token.String, Token.Number, Token.Bool, Token.Null] }
+  valueTypes { [JsonToken_.String, JsonToken_.Number, JsonToken_.Bool, JsonToken_.Null] }
 
   // value, then nothing but the end of the text.
   parse {
-    _tokens = JSONScanner.new(_input).tokenize
+    _tokens = JsonScanner_.new(_input).tokenize
     _pos = 0
     var value = parseValue_()
     var rest = _tokens[_pos]
-    if (rest.type != Token.End) parsingError(rest)
+    if (rest.type != JsonToken_.End) parsingError(rest)
     return value
   }
 
@@ -119,7 +119,7 @@ class JSONParser {
     if (tokens.count == 0) parsingError
     _tokens = tokens
     _pos = 0
-    if (tokens[tokens.count - 1].type != Token.End) tokens.add(Token.new(Token.End, null, _input.bytes.count))
+    if (tokens[tokens.count - 1].type != JsonToken_.End) tokens.add(JsonToken_.new(JsonToken_.End, null, _input.bytes.count))
     var value = parseValue_()
     for (i in 0..._pos) tokens.removeAt(0)
     return value
@@ -127,7 +127,7 @@ class JSONParser {
 
   next_() {
     var token = _tokens[_pos]
-    if (token.type != Token.End) _pos = _pos + 1
+    if (token.type != JsonToken_.End) _pos = _pos + 1
     return token
   }
 
@@ -139,8 +139,8 @@ class JSONParser {
 
   parseValue_() {
     var token = next_()
-    if (token.type == Token.LeftBrace) return parseObject_()
-    if (token.type == Token.LeftBracket) return parseArray_()
+    if (token.type == JsonToken_.LeftBrace) return parseObject_()
+    if (token.type == JsonToken_.LeftBracket) return parseArray_()
     if (valueTypes.contains(token.type)) return token.value
     parsingError(token)
   }
@@ -148,37 +148,37 @@ class JSONParser {
   // After "{": "}" or  string ":" value ("," string ":" value)*  "}".
   parseObject_() {
     var map = {}
-    if (_tokens[_pos].type == Token.RightBrace) {
+    if (_tokens[_pos].type == JsonToken_.RightBrace) {
       next_()
       return map
     }
     while (true) {
-      var key = expect_(Token.String)
-      expect_(Token.Colon)
+      var key = expect_(JsonToken_.String)
+      expect_(JsonToken_.Colon)
       map[key.value] = parseValue_()
       var token = next_()
-      if (token.type == Token.RightBrace) return map
-      if (token.type != Token.Comma) parsingError(token)
+      if (token.type == JsonToken_.RightBrace) return map
+      if (token.type != JsonToken_.Comma) parsingError(token)
     }
   }
 
   // After "[": "]" or  value ("," value)*  "]".
   parseArray_() {
     var list = []
-    if (_tokens[_pos].type == Token.RightBracket) {
+    if (_tokens[_pos].type == JsonToken_.RightBracket) {
       next_()
       return list
     }
     while (true) {
       list.add(parseValue_())
       var token = next_()
-      if (token.type == Token.RightBracket) return list
-      if (token.type != Token.Comma) parsingError(token)
+      if (token.type == JsonToken_.RightBracket) return list
+      if (token.type != JsonToken_.Comma) parsingError(token)
     }
   }
 
   parsingError (token) {
-    var position = Helper.getPositionForIndex(_input, token.index)
+    var position = JsonHelper_.getPositionForIndex(_input, token.index)
     invalidJSON("Unexpected \"%(token)\" at line %(position["line"]), column %(position["column"])")
   }
 
@@ -192,7 +192,7 @@ class JSONParser {
   }
 }
 
-class JSONScanner {
+class JsonScanner_ {
   construct new(input) {
     _input = input
     _tokens = []
@@ -226,7 +226,7 @@ class JSONScanner {
       scanToken()
     }
 
-    addToken(Token.End)
+    addToken(JsonToken_.End)
 
     return _tokens
   }
@@ -235,17 +235,17 @@ class JSONScanner {
     var char = advance()
 
     if (char == "{") {
-      addToken(Token.LeftBrace)
+      addToken(JsonToken_.LeftBrace)
     } else if (char == "}") {
-      addToken(Token.RightBrace)
+      addToken(JsonToken_.RightBrace)
     } else if (char == "[") {
-      addToken(Token.LeftBracket)
+      addToken(JsonToken_.LeftBracket)
     } else if (char == "]") {
-      addToken(Token.RightBracket)
+      addToken(JsonToken_.RightBracket)
     } else if (char == ":") {
-      addToken(Token.Colon)
+      addToken(JsonToken_.Colon)
     } else if (char == ",") {
-      addToken(Token.Comma)
+      addToken(JsonToken_.Comma)
     } else if (char == "/") {
       // Don't allow comments
       scanningError
@@ -316,7 +316,7 @@ class JSONScanner {
       }
     }
 
-    addToken(Token.String, parts.count == 1 ? parts[0] : parts.join(""))
+    addToken(JsonToken_.String, parts.count == 1 ? parts[0] : parts.join(""))
   }
 
   // Four hex digits after \u, as a number. Anything else is an error.
@@ -338,13 +338,13 @@ class JSONScanner {
       advance()
     }
 
-    var text = Helper.slice(_input, _start, _cursor).join("")
+    var text = JsonHelper_.slice(_input, _start, _cursor).join("")
     var number = isNumber_(text) ? Num.fromString(text) : null
 
     if (number == null) {
       scanningError
     } else {
-      addToken(Token.Number, number)
+      addToken(JsonToken_.Number, number)
     }
   }
 
@@ -380,13 +380,13 @@ class JSONScanner {
       advance()
     }
 
-    var value = Helper.slice(_input, _start, _cursor).join("")
+    var value = JsonHelper_.slice(_input, _start, _cursor).join("")
     if (value == "true") {
-      addToken(Token.Bool, true)
+      addToken(JsonToken_.Bool, true)
     } else if (value == "false") {
-      addToken(Token.Bool, false)
+      addToken(JsonToken_.Bool, false)
     } else if (value == "null") {
-      addToken(Token.Null, null)
+      addToken(JsonToken_.Null, null)
     } else {
       scanningError
     }
@@ -421,16 +421,16 @@ class JSONScanner {
   }
 
   addToken(type) { addToken(type, null) }
-  addToken(type, value) { _tokens.add(Token.new(type, value, _cursor)) }
+  addToken(type, value) { _tokens.add(JsonToken_.new(type, value, _cursor)) }
 
   scanningError {
-    var value = Helper.slice(_input, _start, _cursor).join("")
-    var position = Helper.getPositionForIndex(_input, _start)
+    var value = JsonHelper_.slice(_input, _start, _cursor).join("")
+    var position = JsonHelper_.getPositionForIndex(_input, _start)
     Fiber.abort("Invalid JSON: Unexpected \"%(value)\" at line %(position["line"]), column %(position["column"])")
   }
 }
 
-class Token {
+class JsonToken_ {
   static LeftBracket { "LEFT_BRACKET" }
   static RightBracket { "RIGHT_BRACKET" }
   static LeftBrace { "LEFT_BRACE" }
@@ -463,7 +463,7 @@ var HEX_CHARS = [
 ]
 
 // TODO: use Pure when we have a nice module system
-class Helper {
+class JsonHelper_ {
   static slice(list, start) {
     return slice(list, start, list.count)
   }
@@ -519,10 +519,10 @@ class Helper {
     return result
   }
   static getPositionForIndex (text, index) {
-    var precedingText = Helper.slice(text, 0, index)
+    var precedingText = JsonHelper_.slice(text, 0, index)
     var linebreaks = precedingText.where {|char| char == "\n"}
 
-    var reversedPreceding = Helper.reverse(precedingText)
+    var reversedPreceding = JsonHelper_.reverse(precedingText)
     var hasSeenLinebreak = false
     var i = 0
     while (i < reversedPreceding.count && !hasSeenLinebreak) {

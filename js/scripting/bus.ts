@@ -24,8 +24,8 @@
  */
 
 import { emit as busEmit, on as busOn } from "../bus.ts";
-import { YoreError } from "../errors.ts";
-import type { JsonValue } from "../json-value.ts";
+import { YoreError } from "../../sdk/std/errors.ts";
+import type { JsonValue } from "../../sdk/std/json-value.ts";
 import { safeJsonable } from "./safe-jsonable.ts";
 import { PUBLIC_TOPICS, isEmittableByScript, isPublicTopic } from "./system-events.ts";
 

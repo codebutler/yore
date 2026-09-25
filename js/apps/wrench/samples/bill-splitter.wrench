@@ -721,6 +721,8 @@ modules:
       //   "even"    shared evenly by everyone with a 1
       //   "shares"  by whole-number shares (2 to one person, 1 to another)
       //   "fixed"   by fixed amounts in cents, which must add up to the item
+      import "std/json" for JSON
+
       class Bill {
         construct new() {
           _people = []

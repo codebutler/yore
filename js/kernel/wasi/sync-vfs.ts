@@ -17,7 +17,7 @@
 //
 // Pure, browser-free — `bun test`-friendly.
 
-import { YoreError } from "../../errors.ts";
+import { YoreError } from "../../../sdk/std/errors.ts";
 //
 // interface SyncVfs {
 //   stat(path): { type: 'file'|'dir', size: number } | null

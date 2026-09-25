@@ -15,7 +15,7 @@ import {
   type VerbSpec,
 } from "./content.ts";
 import { moduleApiMarkdown, systemApiIndexMarkdown } from "./api-doc.ts";
-import { buildMemoryIndex, searchMemoryIndex, type MemoryFtsIndex } from "../../fts.ts";
+import { buildMemoryIndex, searchMemoryIndex, type MemoryFtsIndex } from "../../../sdk/std/fts.ts";
 import type { IndexEntry, WrenCatalog } from "./wren-store.ts";
 
 export const TITLE = "Help";

@@ -20,7 +20,7 @@ result. You write them as ordinary calls, top to bottom, with no callbacks:
 
 ```wren
 import "dialog" for Dialog
-import "time" for Time
+import "std/time" for Time
 
 var name = Dialog.prompt("Your name?")
 Time.sleep(500)

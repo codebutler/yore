@@ -1,5 +1,5 @@
 // First executed tests for the Wren stdlib (js/wren/stdlib/). These
-// boot the REAL bootstrap — hostSource + json.wren + ensure.wren + the rest,
+// boot the REAL bootstrap — hostSource + json-parser.wren + ensure.wren + the rest,
 // and the generated modules a program imports — and stub only the host
 // members a given test exercises (`hosts.bindings`), so an override wins
 // without the DOM-backed original ever being called.
@@ -8,7 +8,7 @@ import { describe, test, expect } from "bun:test";
 import { createTestVM as createVMForTest } from "./test-vm.ts";
 import { stub } from "./bindings/define.ts";
 import { Clipboard } from "./generated/clipboard/Clipboard.ts";
-import { Time as TimeDesc } from "./generated/time/Time.ts";
+import { Time as TimeDesc } from "./generated/std/time/Time.ts";
 
 describe.each(["main", "worker"] as const)("%s backend", (thread) => {
   const createTestVM = (opts: Parameters<typeof createVMForTest>[0] = {}) =>
@@ -17,6 +17,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
   test("JSON round-trips values through pure Wren", async () => {
     const vm = await createTestVM({ stdlib: true });
     const rc = await vm.interpret(`
+    import "std/json" for JSON
     var original = { "name": "pc", "n": 42, "ok": true, "list": [1, 2, 3], "nil": null }
     var round = JSON.parse(JSON.stringify(original))
     System.print(round["name"])
@@ -35,6 +36,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
   test("JSON.parse handles nesting, escapes and whitespace", async () => {
     const vm = await createTestVM({ stdlib: true });
     await vm.interpret(`
+    import "std/json" for JSON
     var v = JSON.parse("  { \\"a\\": { \\"b\\": [10, -2.5] }, \\"s\\": \\"x\\\\ny\\" }  ")
     System.print(v["a"]["b"][1])
     System.print(v["s"].count)
@@ -88,6 +90,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     ];
     const vm = await createTestVM({ stdlib: true });
     const rc = await vm.interpret(`
+    import "std/json" for JSON
     var cases = JSON.parse(${JSON.stringify(JSON.stringify(cases))})
     for (text in cases) {
       var f = Fiber.new { JSON.stringify(JSON.parse(text)) }
@@ -116,6 +119,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
   test("JSON: lone surrogates decode to U+FFFD; nan and infinity write as null", async () => {
     const vm = await createTestVM({ stdlib: true });
     await vm.interpret(`
+    import "std/json" for JSON
     System.print(JSON.parse("\\"\\\\ud83d!\\"") == "\\uFFFD!")
     System.print(JSON.stringify([1 / 0, -1 / 0, 0 / 0]))
   `);
@@ -146,7 +150,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     expect(await vm.interpret("System.print(Time)")).toBe(1);
     expect(vm.errors()[0]?.message).toBe("Error at 'Time': Variable is used but not defined.");
     vm.reset();
-    expect(await vm.interpret('import "time" for Time\nSystem.print(Time)')).toBe(0);
+    expect(await vm.interpret('import "std/time" for Time\nSystem.print(Time)')).toBe(0);
     expect(vm.output()).toBe("Time\n");
     vm.dispose();
   });
@@ -165,7 +169,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
       },
     });
     const rc = await vm.interpret(
-      'import "time" for Time\nSystem.print(Time.now())\nTime.sleep(25)\n',
+      'import "std/time" for Time\nSystem.print(Time.now())\nTime.sleep(25)\n',
     );
     expect(rc).toBe(0);
     expect(vm.output()).toBe("1700000000000\n");
@@ -179,7 +183,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
       stdlib: true,
       hosts: { bindings: [stub(TimeDesc, { sleep: ({ ms }) => void slept.push(ms) })] },
     });
-    expect(await vm.interpret('import "time" for Time\nTime.sleep("soon")')).toBe(2);
+    expect(await vm.interpret('import "std/time" for Time\nTime.sleep("soon")')).toBe(2);
     expect(slept).toEqual([]);
     const errs = vm.errors();
     // Fiber.abort only renders a string. Ensure aborts `message`, not the
@@ -191,14 +195,14 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
       message: "Expected 'Num' argument for 'ms'",
     });
     // Ensure's frames are the bootstrap's ("stdlib"), the generated method's
-    // its module's ("time"); the user's call site stays main:2.
+    // its module's ("std/time"); the user's call site stays main:2.
     const frames = errs.slice(1).map((e) => `${e.module} ${e.message}`);
     expect(frames).toEqual([
       "stdlib raise()",
       "stdlib argumentError(_)",
       "stdlib type(_,_,_)",
       "stdlib num(_,_)",
-      "time sleep(_)",
+      "std/time sleep(_)",
       "main (script)",
     ]);
     expect(errs.at(-1)!.line).toBe(2);
@@ -235,6 +239,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
   test("Runtime reports the embedder metadata scripts branch on", async () => {
     const vm = await createTestVM({ stdlib: true });
     await vm.interpret(`
+    import "std/json" for JSON
     System.print(Runtime.NAME)
     System.print(Runtime.hasModule("vfs"))
     System.print(Runtime.hasModule("sockets"))

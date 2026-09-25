@@ -83,10 +83,10 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
 
   test("form → a module's static method and the module class", () => {
     const load = cell(svc, p, "f_book", "Contacts.load()", "Contacts.load");
-    expect(load.definition).toEqual({ kind: "source", unit: "m_contacts", line: 13, col: 10 });
+    expect(load.definition).toEqual({ kind: "source", unit: "m_contacts", line: 14, col: 10 });
     expect(load.hover?.text).toBe("static Contacts.load()");
     const cls = cell(svc, p, "f_book", "Contacts.load()", "Contacts");
-    expect(cls.definition).toEqual({ kind: "source", unit: "m_contacts", line: 5, col: 7 });
+    expect(cls.definition).toEqual({ kind: "source", unit: "m_contacts", line: 6, col: 7 });
     expect(cls.hover?.text).toBe("class Contacts");
     // `Contacts.` offers the module's statics.
     expect(cls.members).toEqual(expect.arrayContaining(["load", "all", "add", "removeAt"]));
@@ -173,10 +173,10 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
 
   test("module → its own statics, a static field, the stdlib and the core", () => {
     const sort = cell(svc, p, "m_contacts", "    sort_()", "sort_");
-    expect(sort.definition).toMatchObject({ kind: "source", unit: "m_contacts", line: 41 });
+    expect(sort.definition).toMatchObject({ kind: "source", unit: "m_contacts", line: 42 });
     const field = cell(svc, p, "m_contacts", "__all.add(contact)", "__all");
     expect(field.hover?.text).toBe("(field) __all: List");
-    expect(field.definition).toMatchObject({ kind: "source", unit: "m_contacts", line: 9 });
+    expect(field.definition).toMatchObject({ kind: "source", unit: "m_contacts", line: 10 });
     const add = cell(svc, p, "m_contacts", "__all.add(contact)", "__all.add");
     expect(add.definition).toEqual({
       kind: "declaration",
@@ -314,7 +314,7 @@ describe("Bill Splitter: fields, closures and handler events", () => {
       expect.arrayContaining(["addPerson", "split", "summary", "people"]),
     );
     const add = cell(svc, p, "f_1", "_bill.addPerson(name)", "_bill.addPerson");
-    expect(add.definition).toEqual({ kind: "source", unit: "m_1", line: 40, col: 3 });
+    expect(add.definition).toEqual({ kind: "source", unit: "m_1", line: 42, col: 3 });
     // A getter returning a field carries the field's class.
     const people = cell(svc, p, "f_1", "var people = _bill.people", "people");
     expect(people.hover?.text).toBe("(variable) people: List");
@@ -376,7 +376,7 @@ describe("Bill Splitter: fields, closures and handler events", () => {
       member: "abort",
     });
     const money = cell(svc, p, "m_1", "money(sum)", "money");
-    expect(money.definition).toMatchObject({ kind: "source", unit: "m_1", line: 172 });
+    expect(money.definition).toMatchObject({ kind: "source", unit: "m_1", line: 174 });
   });
 });
 

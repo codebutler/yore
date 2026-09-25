@@ -5,7 +5,7 @@
 // tsconfig.nodom.json).
 
 import { toolkitApp } from "../../gui-app.ts";
-import { YoreError } from "../../errors.ts";
+import { YoreError } from "../../../sdk/std/errors.ts";
 import { buildCardsView, type CardsView } from "./view.ts";
 import {
   loadAll,

@@ -34,7 +34,7 @@ import { dialogsFor, type DialogParent } from "./dialog.ts";
 import { appHandlesAsSecondary } from "./file-handlers.ts";
 import { MountableEntry } from "./vfs/iso-mount.ts";
 import { openExternal } from "../sdk/platform/external-navigation.ts";
-import { YoreError } from "./errors.ts";
+import { YoreError } from "../sdk/std/errors.ts";
 
 // The VFS-entry slice the opener reads. Deliberately loose (all optional +
 // index signature) — entries arrive from stat/list, from OS-drag payloads,

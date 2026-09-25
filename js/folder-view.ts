@@ -83,6 +83,8 @@ export interface FolderViewHandle {
    *  column's listing returns. Otherwise the navigated folder. */
   browsedFolder: () => string;
   handleArrowKey: (e: IconGridKeyInput) => boolean;
+  /** Whether the list view's table holds the keyboard focus. */
+  listHasFocus: () => boolean;
   destroy: () => void;
 }
 
@@ -282,6 +284,9 @@ export function createFolderView(opts: {
   onSelectionChange?: (paths: Set<string>) => void;
   onListChange?: (entries: FolderEntry[]) => void;
   entries?: unknown[] | null;
+  /** Focus the list view's table once it is built: the view it replaces
+   *  held the keys (Filer opening a folder from the keyboard). */
+  focusList?: boolean;
   /** The window this folder is shown in. Forwarded to the icon menu so its
    *  dialogs (delete confirm, version history) open as sheets on that window
    *  instead of desktop-wide modals. The desktop passes nothing. */
@@ -323,6 +328,14 @@ export function createFolderView(opts: {
   // null in list mode / before the first icon-mode render.
   /** @type {{ dispose: () => void } | null} */
   let iconGrid: IconGrid | null = null;
+  // List mode rebuilds its table on every listing (opening a folder, a file
+  // landing in this one). When the old table held the keys, the new one takes
+  // them, so the arrows keep walking rows instead of falling to the window.
+  let listGrid: DataTable<FolderEntry> | null = null;
+  let listFocused = false;
+  // Latched before the old table is disposed: removing a focused element
+  // reports a blur, which would otherwise clear listFocused first.
+  let refocusList = !!opts.focusList;
   let body: Widget | null = null;
   let renderGeneration = 0;
   let destroyed = false;
@@ -392,6 +405,7 @@ export function createFolderView(opts: {
       body === columnStrip &&
       columnStripReusable(columns[0]?.path ?? null, currentPath);
     if (!keepStrip) {
+      refocusList ||= listFocused;
       iconGrid = null;
       resetColumns();
       body?.dispose();
@@ -425,12 +439,19 @@ export function createFolderView(opts: {
       await syncColumns({ path: currentPath, entries, err: listErr, fresh: true });
       return;
     }
+    listGrid = null;
     if (mode === "list" || mode === "columns") {
       body = buildListBody(entries, listErr);
     } else {
       body = buildIconBody(entries, listErr);
     }
     root.replaceChildren([body]);
+    focusRebuiltList();
+  }
+
+  function focusRebuiltList() {
+    if (refocusList) listGrid?.focus(true);
+    refocusList = false;
   }
 
   function notifySelection() {
@@ -680,6 +701,11 @@ export function createFolderView(opts: {
       })
       .persist("folder-view.list")
       .rowClass((row) => (sel.has(row.path) ? "is-selected" : null));
+    if (multi) grid.multiSelect();
+    grid.onFocusEvent((event) => {
+      if (event.id === grid.id) listFocused = event.focused;
+    });
+    listGrid = grid;
     const tableSlot = new Box().flexCol().grow().minH(0).child(grid);
 
     grid
@@ -1236,6 +1262,7 @@ export function createFolderView(opts: {
     getEntry,
     browsedFolder,
     handleArrowKey,
+    listHasFocus: () => listFocused,
     destroy,
   };
 }

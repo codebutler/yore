@@ -420,4 +420,4 @@ export function getJoinedRoom(slug: string) {
 }
 
 export { sign, verify, newMsgId };
-import { YoreError } from "../errors.ts";
+import { YoreError } from "../../sdk/std/errors.ts";

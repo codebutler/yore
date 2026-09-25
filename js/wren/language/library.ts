@@ -439,9 +439,7 @@ export function librarySourcePaths(): {
         "vendor/wren-docs/src/wren_opt_meta.wren",
       ],
     },
-    stdlib: [...STDLIB_FILES, ...Object.values(STDLIB_MODULE_FILES)].map(
-      (f) => `js/wren/stdlib/${f}`,
-    ),
+    stdlib: [...STDLIB_FILES, ...Object.values(STDLIB_MODULE_FILES)],
     docs,
   };
 }

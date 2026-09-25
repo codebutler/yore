@@ -9,7 +9,7 @@
 
 import { computed, type ReadSignal, signal, type Signal } from "../../../sdk/std/signal.ts";
 import { current } from "../../identity.ts";
-import { identiconSvg } from "../../identicon.ts";
+import { identiconSvg } from "../../../sdk/std/identicon.ts";
 import {
   getStatus,
   getRoster,

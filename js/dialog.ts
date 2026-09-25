@@ -38,7 +38,7 @@ import type { Window } from "../sdk/gui/toolkit.ts";
 import { frameStateFor, nativeWindowHandle } from "./window-manager/semantic-window.ts";
 import { isMobile } from "./mobile.ts";
 import type { WidgetNode } from "../sdk/gui/widget-kernel.ts";
-import { Font } from "./font.ts";
+import { Font } from "../sdk/std/font.ts";
 
 /**
  * A user-resizable dialog: the frame's resize grip, opening at `width` ×
@@ -631,7 +631,7 @@ export async function colorDialog(
  * @example
  * ```wren
  * import "dialog" for Dialog
- * import "font" for Font
+ * import "std/font" for Font
  * var f = Dialog.pickFont(Font.new("serif", 18))
  * if (f != null) System.print(f.size > 0) //> true
  * ```
@@ -644,7 +644,7 @@ export async function fontDialog(
 ): Promise<Font | null> {
   const [{ Box, Checkbox, FormRow, Input, Select }, { FONT_FAMILIES }] = await Promise.all([
     loadToolkit(),
-    import("./font-families.ts"),
+    import("../sdk/std/font/families.ts"),
   ]);
   const initial = font ?? Font.default();
   const face = new Select(FONT_FAMILIES.map((f) => ({ value: f.value, label: f.label })))

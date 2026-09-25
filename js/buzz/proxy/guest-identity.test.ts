@@ -5,8 +5,8 @@ import {
   restoreGuestIdentity,
 } from "./guest-identity.ts";
 import { verifyBytes, signBytes } from "../../identity.ts";
-import { hexToBytes } from "../../hex.ts";
-import { bytesToHex } from "../../hex.ts";
+import { hexToBytes } from "../../../sdk/std/hex.ts";
+import { bytesToHex } from "../../../sdk/std/hex.ts";
 
 describe("mintGuestIdentity", () => {
   test("mints distinct keypairs per call", () => {

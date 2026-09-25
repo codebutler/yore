@@ -7,7 +7,7 @@
 // to what the style was chosen for.
 
 import { describe, expect, test } from "bun:test";
-import { checkWren } from "./compile-check.ts";
+import { createWrenChecker } from "./compile-check.ts";
 import {
   buzzSeeds,
   helpExamples,
@@ -17,6 +17,44 @@ import {
 } from "./corpus.test.ts";
 import { applyFormatEdits, formatEdits, formatWren } from "./format.ts";
 import { tokenize } from "./outline.ts";
+
+// A compile-only worker serves 64 pairs, not one check: the one-shot
+// checkWren() would start a Worker and instantiate the wasm for each of ~970
+// checks, which alone took 32 s on a 2-CPU replica and 120 s (timed out) on
+// CI (#1098). Not the whole file either: a worker that did every check held
+// ~300 MB, and tearing it down stalled the next Worker any later test file
+// started by 2 s (16-20 s on a starved runner). Every check still gets a
+// fresh VM.
+const PAIRS_PER_WORKER = 64;
+
+/** The pairs whose two texts compile differently. Checks go to the worker a
+ *  chunk at a time rather than one round trip each; a chunk stays well inside
+ *  a check's own 5 s bound. */
+async function compileDifferences(
+  pairs: { name: string; before: string; after: string }[],
+): Promise<string[]> {
+  const differ: string[] = [];
+  let checker = createWrenChecker();
+  try {
+    for (let i = 0; i < pairs.length; i += 16) {
+      if (i && i % PAIRS_PER_WORKER === 0) {
+        checker.dispose();
+        checker = createWrenChecker();
+      }
+      const chunk = pairs.slice(i, i + 16);
+      const results = await Promise.all(
+        chunk.map((p) => Promise.all([checker.checkWren(p.before), checker.checkWren(p.after)])),
+      );
+      results.forEach(([before, after], k) => {
+        if (JSON.stringify(before) !== JSON.stringify(after))
+          differ.push(`${chunk[k]!.name}: ${JSON.stringify(before)} → ${JSON.stringify(after)}`);
+      });
+    }
+  } finally {
+    checker.dispose();
+  }
+  return differ;
+}
 
 /** An example indented under a Markdown list item, as its fence was. */
 function dedent(source: string): string {
@@ -228,34 +266,33 @@ describe("every shipped Wren text", () => {
     const texts = corpus().flatMap((g) => g.texts);
     const changed = texts.filter((t) => formatWren(t.source) !== t.source);
     expect(changed.length).toBeGreaterThan(0);
-    const differ: string[] = [];
-    for (const t of changed) {
-      const before = await checkWren(t.source);
-      const after = await checkWren(formatWren(t.source));
-      if (JSON.stringify(before) !== JSON.stringify(after)) differ.push(t.name);
-    }
+    const differ = await compileDifferences(
+      changed.map((t) => ({ name: t.name, before: t.source, after: formatWren(t.source) })),
+    );
     expect(differ).toEqual([]);
-  }, 60_000);
+    // Pays the checker worker's cold start: 0.24 s on a 2-CPU replica, 4.2 s
+    // with eight busy loops beside it (CI shares its CPUs with the e2e
+    // emulators, #1098).
+  }, 20_000);
 
   test("messed up (every indent stripped, every space doubled), formats back and compiles the same", async () => {
     const texts = corpus().flatMap((g) => g.texts);
     const problems: string[] = [];
-    let checked = 0;
+    const pairs: { name: string; before: string; after: string }[] = [];
     for (const t of texts) {
       const messy = mess(t.source);
       const fixed = formatWren(messy);
       if (stream(fixed).join(" ") !== stream(t.source).join(" "))
         problems.push(`${t.name}: tokens changed`);
       if (formatWren(fixed) !== fixed) problems.push(`${t.name}: not idempotent`);
-      const before = await checkWren(t.source);
-      const after = await checkWren(fixed);
-      checked++;
-      if (JSON.stringify(before) !== JSON.stringify(after))
-        problems.push(`${t.name}: ${JSON.stringify(before)} → ${JSON.stringify(after)}`);
+      pairs.push({ name: t.name, before: t.source, after: fixed });
     }
-    expect(checked).toBeGreaterThan(450);
+    expect(pairs.length).toBeGreaterThan(450);
+    problems.push(...(await compileDifferences(pairs)));
     expect(problems).toEqual([]);
-  }, 120_000);
+    // ~970 real compiles (each on a fresh VM) are the point of this test:
+    // 1.1 s on a 2-CPU replica, 17.5 s with eight busy loops beside it.
+  }, 40_000);
 
   test("churn stays small", () => {
     const report: string[] = [];

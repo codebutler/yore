@@ -1,6 +1,12 @@
 // Semantic DataTable widget.
 
-import type { WidgetEventResponse } from "../../platform/renderer/types.ts";
+import type { WidgetEventResponse, WidgetId } from "../../platform/renderer/types.ts";
+import {
+  listNavigationIndex,
+  listNavigationKey,
+  listPageSize,
+  listViewportHeight,
+} from "../list-navigation.ts";
 import { effect, type ReadSignal } from "../../std/signal.ts";
 import { WidgetNode } from "../widget-kernel.ts";
 import { TableGridModel, type TableGridModelHeader } from "../table-grid-model.ts";
@@ -58,6 +64,11 @@ interface DataTableColumnDrop {
   readonly after: boolean;
 }
 
+type KeyNavigationSample = Parameters<typeof listNavigationKey>[0];
+
+const NO_KEY_MODIFIERS = { shift: false, alt: false, ctrl: false, meta: false } as const;
+const PLAIN_CLICK: DataTableRowClickInfo = { shift: false, ctrlOrMeta: false };
+
 export class DataTable<T = unknown> extends Box {
   readonly #model: TableGridModel<T>;
   #columns: readonly DataTableColumn<T>[] = [];
@@ -74,6 +85,20 @@ export class DataTable<T = unknown> extends Box {
   #dragColumnId: string | null = null;
   #resizeColumnId: string | null = null;
   #resizeStartWidth = 0;
+  #keyCallbacks: Array<(key: string, preventDefault: () => void) => void> = [];
+  #multi = false;
+  #focused = false;
+  /** A focused widget inside a cell (Internals' Quit button). Every render
+   *  rebuilds the rows, so a refresh would drop its focus to the page. */
+  #focusedCell: WidgetId | null = null;
+  #head: TableHead | null = null;
+  #rowWidgets: TableRow[] = [];
+  #ringed: TableRow | null = null;
+  /** The keyboard's row, by identity so a sort does not move it. */
+  #cursor: { readonly row: T } | null = null;
+  /** The selection as it stood after the table last reported a row. When the
+   *  app changes it by other means, the keys continue from the new one. */
+  #reportedSelection: readonly T[] = [];
 
   constructor() {
     super("scroll-region");
@@ -82,6 +107,29 @@ export class DataTable<T = unknown> extends Box {
       .minH(0)
       .scrollX()
       .scrollY()
+      .semantics({ role: "grid", focusable: true })
+      // One Tab stop for the whole table (roving selection): rows never take
+      // focus, and while the table holds it the navigation keys move the row.
+      .focusStop()
+      // The desktop's dashed accent ring (Tree's), inset so the scrolling edge
+      // does not clip it, instead of the browser's own outline.
+      .focusStyle((style) => style.outline(accentColor(0.55), 1, -1, "dashed"))
+      .onKeyEvent((event) => {
+        if (event.kind !== "down") return;
+        let prevented = false;
+        for (const callback of this.#keyCallbacks)
+          callback(event.key, () => void (prevented = true));
+        if (prevented) return { type: "prevent-default" };
+        if (event.composing) return;
+        return this.#navigate(event) ? { type: "consume" } : undefined;
+      })
+      .onFocusEvent((event) => {
+        if (event.id === this.id) {
+          this.#focused = event.focused;
+          this.#paintCursor();
+        } else if (event.focused) this.#focusedCell = event.id;
+        else if (this.#focusedCell === event.id) this.#focusedCell = null;
+      })
       .onContextPress((event) => {
         if (!this.#onEmptyContextMenu) return;
         this.#onEmptyContextMenu({
@@ -127,6 +175,22 @@ export class DataTable<T = unknown> extends Box {
 
   onRowDblClick(value: (row: T, index: number) => void): this {
     this.#onRowDoubleClick = value;
+    return this;
+  }
+
+  /** The app's selection takes Shift: Shift+Up/Down/Home/End/PageUp/PageDown
+   *  report the row with `shift` set, as a Shift-click does, so the app can
+   *  extend its range from its own anchor. Single-select tables leave Shift
+   *  chords to the window. */
+  multiSelect(): this {
+    this.#multi = true;
+    return this;
+  }
+
+  /** Key presses while the table has focus, before its own navigation. A
+   *  callback that calls `preventDefault` takes the key. */
+  onKeys(callback: (key: string, preventDefault: () => void) => void): this {
+    this.#keyCallbacks.push(callback);
     return this;
   }
 
@@ -217,10 +281,17 @@ export class DataTable<T = unknown> extends Box {
   }
 
   #render(): void {
+    // A rebuild disposes a focused cell widget: keep the keys in the table
+    // (one Tab from there reaches the rebuilt widget) instead of the page.
+    const refocus = this.#focusedCell !== null;
+    this.#focusedCell = null;
     this.#renderedTable?.dispose();
     this.#renderedTable = null;
     this.#columnCells.clear();
     this.#headerCells.clear();
+    this.#head = null;
+    this.#rowWidgets = [];
+    this.#ringed = null;
     const headers = this.#model.headers();
     if (!headers.length) {
       this.replaceChildren([]);
@@ -229,6 +300,7 @@ export class DataTable<T = unknown> extends Box {
     const headRow = new TableRow();
     for (const header of headers) headRow.child(this.#headerCell(header));
     const head = new TableHead().child(headRow);
+    this.#head = head;
     const body = new TableBody();
     const specs = new Map(this.#columns.map((column) => [column.id, column]));
     const rows = this.#model.rows();
@@ -242,10 +314,17 @@ export class DataTable<T = unknown> extends Box {
         // selection) rebuilds every row, disposing this one before a separate
         // double-click listener on it could see the same press.
         .onClick((event) => {
+          // Before the callback: one that refreshes disposes this row. A click
+          // puts the keys here (Tree's rule), so arrows that follow walk the
+          // table instead of reaching the window.
+          this.focus(true);
+          if (this.#navigable()) this.#cursor = { row: value.original };
           this.#onRowClick?.(value.original, index, {
             shift: event.modifiers.shift,
             ctrlOrMeta: event.modifiers.ctrl || event.modifiers.meta,
           });
+          this.#reportedSelection = this.#selectedRows();
+          this.#paintCursor();
           if (event.clickCount > 1) this.#onRowDoubleClick?.(value.original, index);
         });
       if (this.#onRowContextMenu) {
@@ -262,6 +341,7 @@ export class DataTable<T = unknown> extends Box {
         ?.split(/\s+/)
         .includes("is-selected");
       if (selected) row.bg(accentColor(0.22)).semantics({ selected: true });
+      else if (this.#rowClass) row.semantics({ selected: false });
       for (const valueCell of value.cells) {
         const spec = specs.get(valueCell.columnId);
         if (!spec) continue;
@@ -281,6 +361,7 @@ export class DataTable<T = unknown> extends Box {
       }
       this.#configureRow?.(value.original, index, row);
       body.child(row);
+      this.#rowWidgets.push(row);
     }
     this.#renderedTable = new Table()
       .wFull()
@@ -293,6 +374,133 @@ export class DataTable<T = unknown> extends Box {
       .color(foregroundColor(0.9))
       .children([head, body]);
     this.replaceChildren([this.#renderedTable]);
+    this.#paintCursor();
+    if (refocus) this.focus(true);
+  }
+
+  // ── Keyboard ─────────────────────────────────────────────────────────────
+
+  /** A table shows a selection when the app marks rows `is-selected` and
+   *  takes row clicks; the keys then move that selection. */
+  #selectable(): boolean {
+    return this.#rowClass !== null && this.#onRowClick !== null;
+  }
+
+  /** Whether rows have an action for the keys to reach. */
+  #navigable(): boolean {
+    return this.#onRowClick !== null || this.#onRowDoubleClick !== null;
+  }
+
+  #isSelected(row: T, index: number): boolean {
+    return this.#rowClass?.(row, index)?.split(/\s+/).includes("is-selected") ?? false;
+  }
+
+  #selectedRows(): T[] {
+    if (!this.#rowClass) return [];
+    const selected: T[] = [];
+    this.#model.rows().forEach((value, index) => {
+      if (this.#isSelected(value.original, index)) selected.push(value.original);
+    });
+    return selected;
+  }
+
+  /** The row the keys move from: the table's cursor, unless the app has
+   *  changed its selection since the table last reported one (the keys then
+   *  continue from the first selected row). -1 when there is neither. */
+  #cursorIndex(): number {
+    const rows = this.#model.rows();
+    const selected = this.#selectedRows();
+    const reported = new Set(this.#reportedSelection);
+    const changed = selected.length !== reported.size || selected.some((row) => !reported.has(row));
+    if (this.#cursor && !(this.#selectable() && changed)) {
+      const cursor = this.#cursor.row;
+      const index = rows.findIndex((value) => value.original === cursor);
+      if (index >= 0) return index;
+    }
+    const first = selected[0];
+    return first === undefined ? -1 : rows.findIndex((value) => value.original === first);
+  }
+
+  /** Rows per page: the scrolling viewport less the sticky header row. */
+  #pageSize(): number {
+    const viewport = listViewportHeight(this);
+    const head = this.#head?.measure().height ?? 0;
+    return listPageSize(viewport - head, this.#rowWidgets[0]?.measure().height ?? 0);
+  }
+
+  /** Roving selection. Up/Down/Home/End/PageUp/PageDown report the row they
+   *  land on through `onRowClick` (a click's select-one; with `multiSelect`,
+   *  Shift reports a Shift-click). Enter does what a double-click does. A
+   *  table with no selection of its own moves only its cursor ring, and Enter
+   *  activates through `onRowDblClick`, or `onRowClick` when that is the
+   *  row's only action. A table with no row actions leaves the keys to the
+   *  browser, which scrolls it. Returns whether the key was used. */
+  #navigate(event: KeyNavigationSample): boolean {
+    const { shift, alt, ctrl, meta } = event.modifiers;
+    if (alt || ctrl || meta) return false;
+    if (!this.#navigable()) return false;
+    const rows = this.#model.rows();
+    const selectable = this.#selectable();
+    if (event.key === "Enter") {
+      if (shift) return false;
+      const index = this.#cursorIndex();
+      const value = rows[index];
+      if (!value) return false;
+      if (this.#onRowDoubleClick) this.#onRowDoubleClick(value.original, index);
+      else if (!selectable && this.#onRowClick)
+        this.#onRowClick(value.original, index, PLAIN_CLICK);
+      else return false;
+      return true;
+    }
+    if (shift && !(this.#multi && selectable)) return false;
+    const key = listNavigationKey({ key: event.key, modifiers: NO_KEY_MODIFIERS });
+    if (!key) return false;
+    const index = this.#cursorIndex();
+    const page = key === "PageUp" || key === "PageDown" ? this.#pageSize() : 1;
+    const next = listNavigationIndex(key, index, rows.length, page);
+    const value = rows[next];
+    if (!value) return true;
+    this.#cursor = { row: value.original };
+    // A clamped press at either end reports nothing, unless a plain key would
+    // still change the selection (a range collapses to its end row).
+    const selected = this.#selectedRows();
+    const settled = shift || (selected.length === 1 && selected[0] === value.original);
+    if (selectable && (next !== index || !settled)) {
+      this.#onRowClick?.(value.original, next, { shift, ctrlOrMeta: false });
+      this.#reportedSelection = this.#selectedRows();
+    }
+    this.#reveal();
+    return true;
+  }
+
+  /** Scroll the cursor row into view. The header row is sticky, so a row
+   *  revealed at the top edge would sit under it: reveal the row above first
+   *  (the header row for the first body row). A body row is never shorter
+   *  than the header (same font, more padding), so the row below it clears
+   *  the header. */
+  #reveal(): void {
+    const index = this.#cursorIndex();
+    const row = this.#rowWidgets[index];
+    if (row?.lifecycle === "mounted") {
+      const above = index === 0 ? this.#head?.childNodes[0] : this.#rowWidgets[index - 1];
+      if (above?.lifecycle === "mounted") above.scrollIntoView();
+      row.scrollIntoView();
+    }
+    this.#paintCursor();
+  }
+
+  /** The cursor row is ringed while the table has focus and the row is not
+   *  already marked by the selection wash (a row the app declined to select,
+   *  or any row of a table with no selection). */
+  #paintCursor(): void {
+    const index = this.#focused && this.#cursor ? this.#cursorIndex() : -1;
+    const value = this.#model.rows()[index];
+    const row = this.#rowWidgets[index];
+    const next = row && value && !this.#isSelected(value.original, index) ? row : null;
+    if (next === this.#ringed) return;
+    this.#ringed?.paint({ outline: undefined });
+    next?.paint({ outline: { width: 1, color: accentColor(0.55), offset: -1, pattern: "dashed" } });
+    this.#ringed = next;
   }
 
   #resizeHeader(id: string, event: DragSample): WidgetEventResponse {

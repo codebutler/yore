@@ -248,6 +248,8 @@ export async function openFiler(path = "/"): Promise<unknown> {
     if (folderView && folderView.currentPath() === path) {
       folderView.refresh();
     } else {
+      // Opening a folder from the list keeps the keys in the list.
+      const focusList = folderView?.listHasFocus() ?? false;
       folderView?.destroy();
       const findOpen = v.findVisible.get() && !!v.findQuery.get().trim();
       const findEntries = findOpen ? lastFindResults || [] : null;
@@ -256,6 +258,7 @@ export async function openFiler(path = "/"): Promise<unknown> {
         parent: win,
         viewMode: v.viewMode.get(),
         multi: true,
+        focusList,
         selection: selectedPaths,
         entries: findEntries,
         onOpen: openEntryTile,

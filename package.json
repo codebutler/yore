@@ -18,7 +18,7 @@
     "migrate:toolkit-classes": "bun scripts/migrate-toolkit-class-imports.mjs",
     "visual:shell:capture": "bun scripts/visual/capture-shell.mjs",
     "visual:shell:compare": "bun scripts/visual/compare-shell.mjs",
-    "test": "bun test js/ sdk/ scripts/e2e/check-guest-filter.test.js scripts/migrate-tree.test.js scripts/tree-gates.test.js"
+    "test": "bun test --parallel=4 js/ sdk/ scripts/e2e/check-guest-filter.test.js scripts/migrate-tree.test.js scripts/tree-gates.test.js"
   },
   "devDependencies": {
     "@bjorn3/browser_wasi_shim": "0.4.2",

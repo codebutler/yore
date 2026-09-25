@@ -1,7 +1,8 @@
 /* httpget.c — a genuine Win32 winsock HTTP client for the pc Wine guest.
  * Proves ticket #711 step 2 end-to-end: guest winsock (WSAStartup/
- * gethostbyname/socket/connect/send/recv) → SyncSockClient → netServicer →
- * makeHostBackend → vnet hostConnect → Wisp relay → the real internet.
+ * gethostbyname/socket/connect/send/recv) → the engine's Winsock → the
+ * worker's virtual-LAN uplink → vnet hostConnect → Wisp relay → the real
+ * internet.
  *
  * It fetches http://example.com/ and paints the response into its window, and
  * also writes the full transcript to Z:\Home\wine-httpget-result.txt (the VFS

@@ -158,7 +158,9 @@ const EXPECT = [
   /^WSASetLastError 10035$/m,
   /^WSAIsBlocking 0$/m,
   /^WSAUnhookBlockingHook 0$/m,
-  /^shutdown 0$/m,
+  // The socket was never connected, so Winsock refuses the shutdown
+  // (SOCKET_ERROR, WSAENOTCONN) — it succeeded only against the old JS shim.
+  /^shutdown -1$/m,
   /^closesocket 0$/m,
   /^WSACleanup 0$/m,
   /^ALL DONE$/m,

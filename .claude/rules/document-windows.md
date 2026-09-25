@@ -59,10 +59,19 @@ realization remains renderer-owned.
 
 ## History panel
 
-Every document window with a labeled history gets the shared History panel —
-one chronological list: the saved versions from before this session (VFS
-history; pick one to preview it and Restore), the start, then the undo steps
-(click or arrow to jump; undone steps dimmed until a new edit truncates them). The app's whole job is to install a history whose steps carry names:
+Every document window with a labeled history gets the shared History panel,
+in two tiers. **Now** is this editing session's undo history: the start, then
+the steps (click or arrow to jump; undone steps dimmed until a new edit
+truncates them). **Saved** is the file's VFS history grouped for people
+(`sdk/system/documents/internal/version-groups.ts`, shared with Filer's
+Version History dialog): named versions pinned on top, then one group per
+file session — app icon + name, "Tue 2:10–3:05 PM · 14 saves" — newest
+first, collapsed to its start, named versions and end until Show All; a
+picked version previews (diff / image) with Revert and Name…, a picked
+session offers Revert to Start (the file as that session found it —
+well-defined when sessions overlap). "Name This Version…" (panel footer and
+titlebar menu) keeps the document as it is now as a named version. The app's
+whole job is to install a history whose steps carry names:
 `createHistory()`'s `record(label)` / `commit(label)` / `labelNext(label)`, or
 `editorHistory()` over an editor's own stack, via `setWindowHistory`.
 

@@ -53,10 +53,7 @@ const nativeCanvasNames = new Set([
   "OffscreenCanvasRenderingContext2D",
 ]);
 const implementationPath = (file) =>
-  file.includes("/worker/") ||
-  file.endsWith("-worker.ts") ||
-  file.endsWith("-worker.tsx") ||
-  file.includes("/engines/boxed/boxed-worker.ts");
+  file.includes("/worker/") || file.endsWith("-worker.ts") || file.endsWith("-worker.tsx");
 const listed = spawnSync("git", ["ls-files", ...APP_ROOTS], { encoding: "utf8" });
 if (listed.error || listed.status !== 0) {
   console.error("No-DOM file discovery failed:", listed.error || listed.stderr);

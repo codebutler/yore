@@ -3,8 +3,7 @@
 //
 // Write is a ShellExecute stub that needs wordpad.exe beside it. WordPad
 // LoadLibrary's RICHED20.DLL at runtime (not in its PE import table), so the
-// Assembly engine needs that file in the guest VFS — BoxedWine already has
-// riched20 in the Wine prefix.
+// guest VFS needs that file beside it.
 
 /** Catalog demo id → remote paths under the wine-assembly demo root. */
 export const DEMO_COMPANION_REMOTES: Record<string, string[]> = {

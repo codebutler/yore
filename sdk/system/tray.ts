@@ -11,7 +11,7 @@
 
 import { registerTrayIcon, unregisterTrayIcon } from "./apps.ts";
 import { signal, untrack, type ReadSignal, type Signal } from "../std/signal.ts";
-import type { ThemeColor } from "../gui/toolkit.ts";
+import type { CanvasPixels, ThemeColor } from "../gui/toolkit.ts";
 import type { WidgetId } from "../gui/widget-kernel.ts";
 
 /** Value-only samples delivered to tray owners; native events never cross the
@@ -59,6 +59,10 @@ export interface TrayIconSpec {
   label?: string;
   /** Pixelarticon class string used as the glyph. */
   icon?: string | null;
+  /** A raster glyph instead of a pixelarticon — a guest program's own
+   * notification icon (Wine's Shell_NotifyIcon). Drawn at the tray's glyph
+   * size; `icon` is ignored while it is set. */
+  pixels?: CanvasPixels | null;
   /** Semantic foreground tint for stateful system icons (e.g. YoreNet). */
   color?: ThemeColor;
   attention?: unknown;

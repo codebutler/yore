@@ -41,7 +41,7 @@ export function collectEdges(root, from) {
       // A plain path string (the codemod rewrites those) is not an import
       // site, even when it is later handed to import(): the gates judge the
       // module graph a reader sees, as before.
-      if (s.kind === "string") continue;
+      if (s.kind === "string" || s.kind === "template") continue;
       const r = resolveSpecifier(tree, mapper, file, s.spec);
       if (!r || r.unresolved) continue;
       const target = r.stale ? r.now : r.target;

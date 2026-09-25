@@ -300,7 +300,24 @@ export function specifierSites(fileName, text) {
         typeOnly,
         line: sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1,
       });
-    else if (n) {
+    else if (
+      n &&
+      ts.isTemplateExpression(n) &&
+      /^\.{1,2}\/(.*\/)?/.test(n.head.text) &&
+      n.head.rawText === n.head.text
+    ) {
+      // `../../vendor/pico/${name}`: the static directory prefix is a path.
+      const dir = n.head.text.slice(0, n.head.text.lastIndexOf("/") + 1);
+      const start = n.head.getStart(sf) + 1;
+      sites.push({
+        start,
+        end: start + dir.length,
+        spec: dir,
+        kind: "template",
+        typeOnly: false,
+        line: sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1,
+      });
+    } else if (n) {
       const head = ts.isTemplateExpression(n) ? n.head.text : ts.isIdentifier(n) ? n.text : null;
       if (head !== null)
         dynamic.push({
@@ -554,6 +571,7 @@ function render(fromNew, targetNew, form, orig, absolute) {
 export function planRewrites(root, tree, map, moves, opts = {}) {
   const mapper = createPathMapper(map);
   const counts = {
+    template: 0,
     string: 0,
     import: 0,
     dynamic: 0,
@@ -632,6 +650,12 @@ export function planRewrites(root, tree, map, moves, opts = {}) {
         if (!r) continue;
         // A plain string counts only when it names a file exactly.
         if (s.kind === "string" && (r.unresolved || r.form !== "file")) continue;
+        // A template's directory prefix counts only when it names a directory.
+        if (s.kind === "template" && (r.unresolved || r.form !== "dir")) {
+          if (moves.has(file))
+            notes.push(`${file}:${s.line}: computed specifier \`${s.spec}…\` — check by hand`);
+          continue;
+        }
         if (r.unresolved) {
           if (moves.has(file) && !s.spec.startsWith("/"))
             notes.push(`${file}: unresolved specifier ${s.spec}`);
@@ -965,7 +989,7 @@ function report(result, opts) {
   if (!rw) return;
   const c = rw.counts;
   log(
-    `rewrites: ${rw.edits.size} files — specifiers ${c.import} static, ${c.string} path strings, ${c.dynamic} dynamic, ${c.type} type, ${c.jsdoc} jsdoc, ${c.url} new URL, ${c.stale} stale; ${c.mention} path mentions; ${c.wren} Wren imports` +
+    `rewrites: ${rw.edits.size} files — specifiers ${c.import} static, ${c.string} path strings, ${c.template} template prefixes, ${c.dynamic} dynamic, ${c.type} type, ${c.jsdoc} jsdoc, ${c.url} new URL, ${c.stale} stale; ${c.mention} path mentions; ${c.wren} Wren imports` +
       (opts.docs
         ? `; ${c.docMention} doc mentions`
         : c.docMention

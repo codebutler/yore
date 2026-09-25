@@ -139,10 +139,23 @@ describe("specifiers are re-relativized from the post-move location", () => {
     );
   });
 
+  test("a template literal's static directory prefix is re-relativized", () => {
+    const t = fixture({
+      "js/tts/voices/pico.ts":
+        "export const f = (name: string) => new URL(`../../../vendor/pico/${name}`, import.meta.url);\n",
+      "vendor/pico/en.bin": "x\n",
+    });
+    const r = run(t.root, { "js/tts/": "sdk/system/speech/internal/" });
+    expect(r.ok).toBe(true);
+    expect(t.read("sdk/system/speech/internal/voices/pico.ts")).toContain(
+      "new URL(`../../../../../vendor/pico/${name}`, import.meta.url)",
+    );
+  });
+
   test("a template-literal specifier is reported, not guessed", () => {
     const t = fixture({
       "js/lib/load.ts":
-        "export const f = (n: string) => fetch(new URL(`./data/${n}`, import.meta.url));\n",
+        "export const f = (n: string) => fetch(new URL(`./missing/${n}`, import.meta.url));\n",
       "js/lib/data/a.txt": "a\n",
     });
     const r = run(t.root, { "js/lib/load.ts": "sdk/lib/load.ts" }, { dryRun: true });

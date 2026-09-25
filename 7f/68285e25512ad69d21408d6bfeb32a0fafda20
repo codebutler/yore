@@ -1,0 +1,70 @@
+apps/wrench/samples/drag-and-drop.wrench
+  s_ca94d9dc215e2f::t_4ee680e7e63e26 120-121,145,150,160
+apps/wrench/samples/analog-clock.wrench
+  s_ca94d9dc215e2f::t_1b9f41eba8a03a 42
+sdk/wren/generated/system/dialog/Dialog.ts
+  s_ca94d9dc215e2f::t_e3eccaaf152a85 6,70-76
+sdk/wren/runtime/model/index.ts
+  s_ca94d9dc215e2f::t_424b4bf9b66b44 9
+sdk/wren/bindings/model.ts
+  s_ca94d9dc215e2f::t_424b4bf9b66b44 196
+apps/wrench/samples/minesweeper.wrench
+  s_ca94d9dc215e2f::t_4ee680e7e63e26 101,152
+sdk/wren/runtime/model/control.ts
+  s_ca94d9dc215e2f::t_5e32ea1da1a996 218-220
+  s_ca94d9dc215e2f::t_0d49eb142026e3 31,105,194
+sdk/wren/runtime/model/color.ts
+  s_ca94d9dc215e2f::t_0d49eb142026e3 1-15
+sdk/wren/runtime/control-host.ts
+  s_ca94d9dc215e2f::t_5e32ea1da1a996 28,187-188,190,193
+docs/wren/SIGNATURES.md
+  s_ca94d9dc215e2f::t_e3eccaaf152a85 137-139,544-545,554-555,578,580,582-583,585,959-962,975-976,987-988,1020-1021,1057-1058
+sdk/wren/runtime/controls/appearance.ts
+  s_ca94d9dc215e2f::t_0d49eb142026e3 22-43
+sdk/wren/runtime/test-run.ts
+  s_ca94d9dc215e2f::t_5e32ea1da1a996 12,336
+  s_ca94d9dc215e2f::t_5f902bdeb9696e 505
+apps/wrench/samples/tic-tac-toe.wrench
+  s_ca94d9dc215e2f::t_1b9f41eba8a03a 233-234
+sdk/wren/runtime/object-model.ts
+  s_ca94d9dc215e2f::t_424b4bf9b66b44 25
+sdk/wren/runtime/model/form.ts
+  s_ca94d9dc215e2f::t_0d49eb142026e3 15,90
+apps/wrench/samples/reaction-test.wrench
+  s_ca94d9dc215e2f::t_1b9f41eba8a03a 65
+apps/help/wren-store.test.ts
+  s_ca94d9dc215e2f::t_8031c8e6d5a2d5 90-91
+sdk/wren/runtime/controls/drawing.test.ts
+  s_ca94d9dc215e2f::t_5f902bdeb9696e 27-29
+sdk/wren/runtime/controls/drawing.ts
+  s_ca94d9dc215e2f::t_0d49eb142026e3 14,63,80,90,123
+apps/help/wren-examples.test.ts
+  s_ca94d9dc215e2f::t_2c37e6017d50cc 27
+  s_ca94d9dc215e2f::t_e3eccaaf152a85 309
+sdk/wren/runtime/runtime.ts
+  s_ca94d9dc215e2f::t_5e32ea1da1a996 100,1036,1038
+apps/wrench/help.md
+  s_ca94d9dc215e2f::t_499db2b3af7045 569,571-575,1069
+sdk/system/dialog.ts
+  s_ca94d9dc215e2f::t_e3eccaaf152a85 34,600-604,609-611,617,619-624,629,631
+sdk/wren/generated/system/dialog/host.ts
+  s_ca94d9dc215e2f::t_e3eccaaf152a85 5,8,39-42
+sdk/wren/runtime/prelude.test.ts
+  s_ca94d9dc215e2f::t_db7b5c1c9c98a7 315-316,320-321,323,328,330,332,371-372,374-375,377-378
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "7f68285e25512ad69d21408d6bfeb32a0fafda20",
+  "prompts": {},
+  "sessions": {
+    "s_ca94d9dc215e2f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "276f8c5b-9bde-4669-86d9-8d8c3755efa4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

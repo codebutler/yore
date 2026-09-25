@@ -170,6 +170,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `inert()` → `gui/toolkit.Widget.inert` — `inert()`. Exclude this entire subtree from focus, interaction and accessibility, without changing its appearance or descendants' own enabled state.
 - `inert(_)` → `gui/toolkit.Widget.inert` — `inert(on: bool?)`. Exclude this entire subtree from focus, interaction and accessibility, without changing its appearance or descendants' own enabled state.
 - `tabIndex(_)` → `gui/toolkit.Widget.tabIndex` — `tabIndex(value: num)`. Sets the widget's place in the Tab order; -1 takes it out.
+- `onWordDoubleClick(_)` → `gui/toolkit.Widget.onWordDoubleClick` — `onWordDoubleClick(fn: Fn(e))`. The word under a double-click in this widget's text (or any text inside it), with the pointer's position for a popover.
 - `onLink(_)` → `gui/toolkit.Widget.onLink` — `onLink(fn: Fn(e))`. Handle a click on a link in this widget's content. Without a handler a styled-text link opens through the desktop's URL handler.
 - `onClick(_)` → `gui/toolkit.Widget.onClick` — `onClick(fn: Fn(e))`. The user clicked the widget (or pressed Enter or Space on it).
 - `onDoubleClick(_)` → `gui/toolkit.Widget.onDoubleClick` — `onDoubleClick(fn: Fn(e))`. The user double-clicked the widget.
@@ -376,6 +377,14 @@ A rectangle in pixels: its left and top, its width and height.
 - `bottom` — `bottom: num`. The bottom edge, in pixels.
 - `width` — `width: num`. The width, in pixels.
 - `height` — `height: num`. The height, in pixels.
+
+## WordSample (value, import "gui/toolkit")
+
+A double-clicked word and where the pointer was.
+
+- `word` — `word: string`.
+- `x` — `x: num`.
+- `y` — `y: num`.
 
 ## Length (value, import "gui/toolkit")
 

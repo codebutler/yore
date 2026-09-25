@@ -18,6 +18,10 @@ export const G1_DEFERRED: readonly string[] = [
   // run() constructor; until then Widget.text takes a String or a List of
   // them, and widens to runs by itself when this entry goes.
   "Run",
+  // MarkdownView renders styled documents (styled-document.ts): it
+  // generates with Run in styled text's Wren slice.
+  "MarkdownView",
+  "DOCUMENT_LOOK",
   // G1.2: signals. Every bind<Prop>(signal) becomes the generic Wren rule.
   "*.bind*",
   // G1.3: an event's synchronous reply (Wrench's KeyDown/MouseDown
@@ -196,7 +200,6 @@ export const G1_DEFERRED: readonly string[] = [
   "Glyph",
   "Grid",
   "HistoryPanel",
-  "HtmlDocument",
   "HtmlView",
   "Icon",
   "IconButton",

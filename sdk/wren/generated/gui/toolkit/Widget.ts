@@ -16,6 +16,7 @@ import { WidgetLinkEvent } from "./WidgetLinkEvent.ts";
 import { WidgetNode } from "../widget-kernel/WidgetNode.ts";
 import { WidgetResizeEvent } from "./WidgetResizeEvent.ts";
 import { WidgetWheelEvent } from "./WidgetWheelEvent.ts";
+import { WordSample } from "./WordSample.ts";
 
 export const Widget = defineClass("Widget", {
   module: "gui/toolkit",
@@ -412,6 +413,10 @@ export const Widget = defineClass("Widget", {
     ),
   },
   events: {
+    WordDoubleClick: event(
+      { e: t.value(WordSample) },
+      "The word under a double-click in this widget's text (or any text inside it), with the pointer's position for a popover.",
+    ),
     Link: event(
       { e: t.value(WidgetLinkEvent) },
       "Handle a click on a link in this widget's content. Without a handler a styled-text link opens through the desktop's URL handler.",

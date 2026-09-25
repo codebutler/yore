@@ -4,8 +4,10 @@ import { minimatch } from "./lib/minimatch-lite.mjs";
 
 describe("minimatch-lite", () => {
   test("exact and ** globs", () => {
-    expect(minimatch("sdk/system/vnet.ts", "js/vnet/**")).toBe(true);
-    expect(minimatch("sdk/system/vnet.ts", "js/network/**")).toBe(false);
+    expect(minimatch("sdk/system/vnet/internal/stack.ts", "sdk/system/vnet/internal/**")).toBe(
+      true,
+    );
+    expect(minimatch("sdk/system/vnet.ts", "sdk/system/yorenet/**")).toBe(false);
     expect(minimatch("package.json", "package.json")).toBe(true);
     expect(minimatch("scripts/e2e/lib/quiet-desktop.mjs", "scripts/e2e/lib/**")).toBe(true);
   });

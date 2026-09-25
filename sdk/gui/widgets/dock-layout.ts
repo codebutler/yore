@@ -62,7 +62,7 @@ import {
   untrack,
   type ReadSignal,
   type Signal,
-} from "../reactive.ts";
+} from "../../std/signal.ts";
 import { createSplitDivider, type SplitDivider } from "../split-divider.ts";
 import { Box } from "./box.ts";
 import { DockPanelFrame, type DockPanelGrip } from "./dock-panel-frame.ts";

@@ -25,7 +25,7 @@ import {
   foregroundColor as fg,
   type RichTextRange,
 } from "../../../sdk/gui/toolkit.ts";
-import { signal, type Signal } from "../../../sdk/gui/reactive.ts";
+import { signal, type Signal } from "../../../sdk/std/signal.ts";
 import type { PageEntry } from "./driver.ts";
 
 interface FindState {

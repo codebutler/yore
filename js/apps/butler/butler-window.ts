@@ -6,7 +6,7 @@
 import { createVoice } from "../../tts/index.ts";
 import { createAgent, STANDARD_ANIMATIONS } from "./agent.ts";
 import { splitStageDirections } from "./butler-model.ts";
-import { effect } from "../../../sdk/gui/reactive.ts";
+import { effect } from "../../../sdk/std/signal.ts";
 import {
   accentColor as accent,
   AssistantCharacter,

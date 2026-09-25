@@ -19,7 +19,7 @@
 import { dialogsFor } from "../../dialog.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { on as busOn } from "../../bus.ts";
-import { signal, computed, effect } from "../../../sdk/gui/reactive.ts";
+import { signal, computed, effect } from "../../../sdk/std/signal.ts";
 import {
   Box,
   Label,

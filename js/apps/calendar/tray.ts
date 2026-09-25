@@ -9,7 +9,7 @@
 // The tray belongs to one app instance: create() makes it and onQuit disposes
 // it, so relaunching after a quit or killApp puts the icon back.
 
-import { add as addTray, remove as removeTray, update as updateTray } from "../../taskbar/tray.ts";
+import { add as addTray, remove as removeTray, update as updateTray } from "../../tray.ts";
 import { onChange, getAllSync, loadAll } from "./store.ts";
 import { expandEvents } from "./recurrence.ts";
 import { startOfDay, addDays } from "./util/date.ts";

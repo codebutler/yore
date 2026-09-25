@@ -4,7 +4,8 @@ import type { Rect, WidgetId } from "../../sdk/platform/renderer/types.ts";
 import type { UiEnvironment } from "../../sdk/platform/ui-environment.ts";
 import { Box } from "../../sdk/gui/toolkit.ts";
 import { installDesktopEnvironment } from "../ui-environment.ts";
-import { add, createTray, remove } from "./tray.ts";
+import { add, remove } from "../tray.ts";
+import { createTray } from "./tray.ts";
 
 const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
 
@@ -73,6 +74,23 @@ test("a tray icon with its own menu consumes the right-click before the taskbar 
     mounted.dispose();
     remove("tray-menu-test");
     remove("tray-plain-test");
+    uninstall();
+  }
+});
+
+test("an icon re-added while it fades out replaces its old row at once", () => {
+  const uninstall = installStub();
+  const tray = createTray();
+  const mounted = tray.mount(new RecordingRenderer(), "tray-readd");
+  try {
+    add({ id: "tray-readd-test", label: "Play" });
+    remove("tray-readd-test");
+    expect(tray.childNodes.length).toBe(1); // still fading out
+    add({ id: "tray-readd-test", label: "Stop" });
+    expect(tray.childNodes.length).toBe(1);
+  } finally {
+    mounted.dispose();
+    remove("tray-readd-test");
     uninstall();
   }
 });

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "./widget-kernel.ts";
-import { effect, signal } from "./reactive.ts";
+import { effect, signal } from "../std/signal.ts";
 import { formatShortcut, mountView, type ViewCx } from "./view.ts";
 import { Box } from "./widgets/box.ts";
 import { Label } from "./widgets/label.ts";

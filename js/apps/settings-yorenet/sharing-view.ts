@@ -7,7 +7,7 @@
 // broadcasts hello + invalidates /Neighbors exactly like the retired app.
 // Model ops live in ./sharing-store.ts; this file is widgets + signals only.
 
-import { signal, computed, type ReadSignal } from "../../../sdk/gui/reactive.ts";
+import { signal, computed, type ReadSignal } from "../../../sdk/std/signal.ts";
 import {
   Box,
   Span,

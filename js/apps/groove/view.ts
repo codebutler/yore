@@ -20,7 +20,7 @@ import {
   windowColor as bgWindow,
   transparentColor as transparent,
 } from "../../../sdk/gui/toolkit.ts";
-import { signal, computed, effect, type Signal } from "../../../sdk/gui/reactive.ts";
+import { signal, computed, effect, type Signal } from "../../../sdk/std/signal.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { onPageHide } from "../../../sdk/platform/lifecycle.ts";

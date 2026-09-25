@@ -13,15 +13,18 @@
 
 import { test, expect, beforeAll, afterEach } from "bun:test";
 import type * as Vnet from "./index.ts";
+import type * as Sockets from "../socket.ts";
 
 // Same vendored-bundle node-loader dodge as host-connect.test.ts: keep tcpip.js
 // in browser mode for the rest of the process.
 let vnet: typeof Vnet;
+let sockets: typeof Sockets;
 beforeAll(async () => {
   const desc = Object.getOwnPropertyDescriptor(process.versions, "node");
   delete (process.versions as { node?: string }).node;
   try {
     vnet = await import("./index.ts");
+    sockets = await import("../socket.ts");
   } finally {
     if (desc) Object.defineProperty(process.versions, "node", desc);
   }
@@ -34,7 +37,7 @@ afterEach(async () => {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function expectServiceBanner(port: number, banner: Uint8Array) {
-  const sock = await vnet.hostConnect("10.0.2.1", port);
+  const sock = await sockets.hostConnect("10.0.2.1", port);
   const got = await new Promise<Uint8Array>((resolve, reject) => {
     const t = setTimeout(() => reject(new Error("timeout waiting for service banner")), 5000);
     sock.onData = (b) => {
@@ -52,7 +55,7 @@ async function expectServiceBanner(port: number, banner: Uint8Array) {
 
 function bannerService(port: number, text: string) {
   const banner = new TextEncoder().encode(text);
-  const handle = vnet.registerService({
+  const handle = sockets.registerService({
     port,
     label: `reentry probe ${port}`,
     onConnection(conn) {
@@ -108,7 +111,7 @@ test(
     await vnet.disable({ persist: false });
     await boot;
     expect(vnet.isEnabled()).toBe(false);
-    await expect(vnet.hostConnect("10.0.2.1", 17933)).rejects.toThrow(/network is down/);
+    await expect(sockets.hostConnect("10.0.2.1", 17933)).rejects.toThrow(/network is down/);
   },
   { timeout: 30000 },
 );

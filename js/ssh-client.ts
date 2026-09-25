@@ -1,21 +1,15 @@
 // js/ssh-client.ts — OpenSSH client for the Yore Shell (`ssh user@host`).
 // Lazy-loads vendor/ssh-client (Go x/crypto/ssh → GOOS=js wasm). JS dials via
-// vnet.hostConnect; the Go engine runs the SSH handshake + PTY shell over that
+// socket.ts hostConnect; the Go engine runs the SSH handshake + PTY shell over that
 // duplex. Companion to shell-server's vnet :22 sshd.
 //
-// DOM-free at module load (vnet + wasm_exec are dynamic) so parseSshArgv is
+// DOM-free at module load (sockets + wasm_exec are dynamic) so parseSshArgv is
 // bun-testable as a leaf.
 
 import { loadSshClient } from "../sdk/platform/vendors/ssh.ts";
+import type { HostSocket } from "./socket.ts";
 
 const enc = new TextEncoder();
-
-type HostSocket = {
-  send(bytes: Uint8Array): void;
-  close(): void;
-  onData: ((bytes: Uint8Array) => void) | null;
-  onClose: ((error: boolean) => void) | null;
-};
 
 export interface SshCtx {
   argv: string[];
@@ -110,7 +104,7 @@ export async function runSsh(ctx: SshCtx): Promise<number> {
   const { user, host, port, password } = parsed;
   let sock: HostSocket;
   try {
-    const { hostConnect } = await import("./vnet/index.ts");
+    const { hostConnect } = await import("./socket.ts");
     sock = await hostConnect(host, port);
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);

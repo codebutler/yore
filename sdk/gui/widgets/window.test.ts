@@ -7,7 +7,7 @@ import type {
 import { recordingEnvironment } from "../test-environment.ts";
 import { RecordingRenderer } from "../widget-kernel.ts";
 import { windowFrameNode } from "../internal/window-frame/frame-node.ts";
-import { effect } from "../reactive.ts";
+import { effect } from "../../std/signal.ts";
 import { Box } from "./box.ts";
 import { Button } from "./button.ts";
 import { Input } from "./input.ts";

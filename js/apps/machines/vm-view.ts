@@ -21,7 +21,7 @@ import { desktopEnvironment } from "../../ui-environment.ts";
 // IO via `onActivity`, the matching glyph flashes (same
 // brightness-pop cadence as the network tray modem).
 
-import { computed, effect, signal, type Signal } from "../../../sdk/gui/reactive.ts";
+import { computed, effect, signal, type Signal } from "../../../sdk/std/signal.ts";
 import { mountView } from "../../../sdk/gui/view.ts";
 import {
   Box,

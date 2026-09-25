@@ -34,6 +34,7 @@ import { initDesktopContextMenu } from "./desktop/context-menu.ts";
 import { initWindowShortcuts } from "./window-shortcuts.ts";
 import { initVirtualDesktops } from "./virtual-desktops.ts";
 import { initRunDialog } from "./run-dialog.ts";
+import { providePickerBrowseView } from "./file-picker-browse.ts";
 import { runStartupItems } from "./startup.ts";
 import { installAppTable } from "./shell-app-table.ts";
 import { startAppProviders } from "./app-registry.ts";
@@ -95,6 +96,13 @@ await initVFS();
 async function startSession() {
   // VFS is already open; the first phase report starts the readout's clock.
   reportBootPhase("vfs");
+
+  // The file picker (a system dialog) shows the file manager's browse view,
+  // which is shell chrome; hand it over here instead of the picker importing
+  // it. Loaded the first time a picker opens.
+  providePickerBrowseView(() =>
+    import("./file-browse-view.ts").then((m) => m.createPickerBrowseView),
+  );
 
   // Seed the first-boot defaults (desktop icons + Quick Launch pins) — app-owned
   // content (e.g. the Notes scratch welcome body) is seeded lazily by the owner.

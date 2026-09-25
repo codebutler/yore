@@ -22,7 +22,7 @@ import {
   foregroundColor as fg,
   viewportWidth,
 } from "../sdk/gui/toolkit.ts";
-import { computed, signal } from "../sdk/gui/reactive.ts";
+import { computed, signal } from "../sdk/std/signal.ts";
 
 // Document-relative (no leading slash) so the bundle resolves correctly when
 // the app is served under a subpath, not just at the origin root.

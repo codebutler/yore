@@ -9,7 +9,7 @@
 // time/state readout are all driven by store signals — no imperative UI poking.
 
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { computed } from "../../../sdk/gui/reactive.ts";
+import { computed } from "../../../sdk/std/signal.ts";
 import {
   Box,
   Label,

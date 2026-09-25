@@ -1,5 +1,5 @@
-import type { ReadSignal } from "../reactive.ts";
-import { effect } from "../reactive.ts";
+import type { ReadSignal } from "../../std/signal.ts";
+import { effect } from "../../std/signal.ts";
 import type {
   SlidePaintLayerState,
   SlidePaintLayerChange,

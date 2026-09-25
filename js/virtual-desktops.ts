@@ -25,7 +25,7 @@ import { captureDesktopHost, hostsEnabled } from "../sdk/platform/compositor.ts"
 import { windowHandle, type WindowHandle } from "../sdk/platform/window.ts";
 import { scheduleIdle } from "../sdk/platform/dom.ts";
 import type { MenuItem } from "../sdk/gui/menu.ts";
-import { computed, effect, signal, type Signal } from "../sdk/gui/reactive.ts";
+import { computed, effect, signal, type Signal } from "../sdk/std/signal.ts";
 import { Box, accentColor as accent, foregroundColor as fg } from "../sdk/gui/toolkit.ts";
 import { applyFrameStateFor } from "./window-manager/semantic-window.ts";
 

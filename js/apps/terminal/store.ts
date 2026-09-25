@@ -5,7 +5,7 @@
 // (terminal-window.ts); this store holds only the small reactive record the
 // widget strip binds to — id / number / shell / renderer kind / live title.
 
-import { signal, type Signal } from "../../../sdk/gui/reactive.ts";
+import { signal, type Signal } from "../../../sdk/std/signal.ts";
 import { applyReorder } from "../../../sdk/gui/drag-reorder.ts";
 import { DEFAULTS_KEY, parseTabDefaults, type TabDefaults } from "./terminal-model.ts";
 import { readLocalStorage, writeLocalStorage } from "../../../sdk/platform/storage.ts";

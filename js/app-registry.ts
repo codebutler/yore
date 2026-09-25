@@ -529,7 +529,7 @@ export function getProc(id: string) {
 }
 
 // Registry-internal hooks for window + tray auto-registration. Imported
-// by app-mount.js and taskbar/tray.js, not by app code.
+// by app-mount.ts and the tray model (js/tray.ts), not by app code.
 export function registerWindow(id: string, win: WindowHandle) {
   if (!id || !win) return;
   ensureRecord(id).windows.add(win);

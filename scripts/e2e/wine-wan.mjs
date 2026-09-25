@@ -135,8 +135,8 @@ console.log("[e2e] uplink connected:", JSON.stringify(up).slice(0, 200));
 // Host-side sanity: prove hostConnect reaches the real internet before Wine.
 const hostProbe = await page.evaluate(async () => {
   try {
-    const vnet = await import("/js/vnet/index.ts");
-    const sock = await vnet.hostConnect("example.com", 80);
+    const sockets = await import("/js/socket.ts");
+    const sock = await sockets.hostConnect("example.com", 80);
     return await new Promise((resolve) => {
       let got = "";
       sock.onData = (d) => {

@@ -8,7 +8,7 @@
 // No module-level mutable state: `createChirpStore()` builds a fresh instance
 // per app launch (the factory-closure rule), so a re-launch starts clean.
 
-import { computed, type ReadSignal, signal, type Signal } from "../../../sdk/gui/reactive.ts";
+import { computed, type ReadSignal, signal, type Signal } from "../../../sdk/std/signal.ts";
 import { current } from "../../identity.ts";
 import { now } from "../../time.ts";
 import { identiconSvg } from "../../identicon.ts";

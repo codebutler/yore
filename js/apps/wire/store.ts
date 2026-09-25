@@ -10,7 +10,7 @@
 // service modules ARE module singletons (they persist across hide()); the store
 // only subscribes to them and disposes those subscriptions on quit.
 
-import { computed, type ReadSignal, signal, type Signal } from "../../../sdk/gui/reactive.ts";
+import { computed, type ReadSignal, signal, type Signal } from "../../../sdk/std/signal.ts";
 import { current as currentIdentity } from "../../identity.ts";
 import * as settings from "./settings.ts";
 import * as library from "./library.ts";

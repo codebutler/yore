@@ -37,7 +37,7 @@ import {
   transparentColor as transparent,
   windowColor as bgWindow,
 } from "../../../sdk/gui/toolkit.ts";
-import { computed, signal } from "../../../sdk/gui/reactive.ts";
+import { computed, signal } from "../../../sdk/std/signal.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { isMobile } from "../../mobile.ts";

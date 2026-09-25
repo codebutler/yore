@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import type { KeyInput } from "../../platform/keyboard.ts";
 import type { RenderCommand, RenderSnapshot } from "../../platform/renderer/types.ts";
 import { RecordingRenderer, WidgetNode } from "../widget-kernel.ts";
-import { effect, signal } from "../reactive.ts";
+import { effect, signal } from "../../std/signal.ts";
 import { Tree, type TreeNode } from "./tree.ts";
 import type { Input } from "./input.ts";
 

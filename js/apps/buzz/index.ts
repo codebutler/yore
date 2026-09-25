@@ -21,7 +21,7 @@ import { onBrowserOffline, onVisibilityChange } from "../../../sdk/platform/life
 import { toggleAppVisibility, quitApp } from "../../app-registry.ts";
 import { on as busOn, emit as busEmit } from "../../bus.ts";
 import { dialogsFor } from "../../dialog.ts";
-import { add as addTray, remove as removeTray, update as updateTray } from "../../taskbar/tray.ts";
+import { add as addTray, remove as removeTray, update as updateTray } from "../../tray.ts";
 import { openContextMenu } from "../../../sdk/gui/menu.ts";
 import { activityProp } from "../../activity.ts";
 import {

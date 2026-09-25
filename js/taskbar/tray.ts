@@ -1,10 +1,14 @@
 import { desktopEnvironment } from "../ui-environment.ts";
-// System tray API. Persistent app registrations are kept separately from
-// the taskbar-owned Widget views so the taskbar can be rebuilt safely.
+// The taskbar's drawing of the system tray. The icons themselves are the
+// tray model's (js/tray.ts — add/update/remove); this file renders that list,
+// animates icons in and out, and pulses a glyph on activity. Rebuilding the
+// taskbar rebuilds these views from the model.
+//
+// Tree reorganization: this file becomes shell/taskbar/tray.ts (plan § 4.1 (4)).
 
-import { registerTrayIcon, unregisterTrayIcon } from "../app-registry.ts";
 import { isMobile } from "../mobile.ts";
 import { isVertical, taskbarEdge } from "./edge.ts";
+import { trayIcons, type TrayIcon, type TrayIconSpec } from "../tray.ts";
 import {
   Icon,
   Box,
@@ -19,88 +23,24 @@ import {
   signal,
   untrack,
   type ReadSignal,
-  type Signal,
-  type ThemeColor,
 } from "../../sdk/gui/toolkit.ts";
 import { prefersReducedMotion } from "../../sdk/gui/motion-preference.ts";
-import type { WidgetId } from "../../sdk/gui/widget-kernel.ts";
 
-/** Value-only samples delivered to tray owners; native events never cross the
- * taskbar/app boundary. */
-export interface TrayRect {
-  readonly left: number;
-  readonly top: number;
-  readonly right: number;
-  readonly bottom: number;
-  readonly width: number;
-  readonly height: number;
-}
-export interface TrayClickSample extends TrayRect {
-  /** The retained tray control that owns the action, independent of its glyph. */
-  readonly source: WidgetId;
-  readonly x: number;
-  readonly y: number;
-  readonly button: number;
-  readonly clickCount: number;
-  readonly pointerType?: "mouse" | "touch" | "pen" | "unknown";
-  readonly bounds: TrayRect;
-  readonly ctrl: boolean;
-  readonly meta: boolean;
-  readonly alt: boolean;
-  readonly shift: boolean;
-}
-export interface TrayContextSample {
-  readonly x: number;
-  readonly y: number;
-  readonly left: number;
-  readonly top: number;
-  readonly right: number;
-  readonly bottom: number;
-  readonly modifiers: {
-    readonly shift: boolean;
-    readonly alt: boolean;
-    readonly ctrl: boolean;
-    readonly meta: boolean;
-  };
-  readonly bounds: TrayRect;
-}
-
-export interface TrayIconSpec {
-  id: string;
-  label?: string;
-  /** Pixelarticon class string used as the glyph. */
-  icon?: string | null;
-  /** Semantic foreground tint for stateful system icons (e.g. YoreNet). */
-  color?: ThemeColor;
-  attention?: unknown;
-  playing?: unknown;
-  /** Invoked with a renderer-owned, value-only pointer sample. */
-  onClick?: (sample: TrayClickSample) => void;
-  onContextMenu?: (sample: TrayContextSample) => void;
-  /** Three normalized equalizer levels used by playing tray icons. */
-  equalizer?: readonly [number, number, number];
-}
-
-type TrayRecord = { readonly id: string; readonly spec: Signal<TrayIconSpec> };
 type TrayView = {
-  readonly record: TrayRecord;
+  readonly icon: TrayIcon;
   readonly root: Box;
-  readonly glyph: Box;
-  readonly dot: Box;
-  readonly eq: Box;
-  readonly token: object;
-  registered: boolean;
 };
 
-const records = new Map<string, TrayRecord>();
 const views = new Map<string, TrayView>();
-const renderedRecords = signal<TrayRecord[]>([]);
-const count = signal(0);
+/** The icons drawn: the model's list, plus icons that left it and are still
+ * animating out. */
+const rendered = signal<readonly TrayIcon[]>([]);
+const leaving = new Set<TrayIcon>();
 const bootstrapping = signal(true);
 let trayHost: Box | null = null;
 let trayGeneration = 0;
 
-const snapshot = (record: TrayRecord): TrayIconSpec => untrack(() => record.spec.get());
+const snapshot = (icon: TrayIcon): TrayIconSpec => untrack(() => icon.spec.get());
 
 function glyphWidget(source: ReadSignal<string | null | undefined>): Box {
   const size = isMobile() ? 22 : 16;
@@ -118,11 +58,11 @@ function glyphWidget(source: ReadSignal<string | null | undefined>): Box {
   return slot.child(content);
 }
 
-function makeView(record: TrayRecord): TrayView {
+function makeView(icon: TrayIcon): TrayView {
   const size = isMobile() ? 32 : 18;
-  const attention = computed(() => !!record.spec.get().attention);
-  const playing = computed(() => !!record.spec.get().playing);
-  const glyph = glyphWidget(computed(() => record.spec.get().icon))
+  const attention = computed(() => !!icon.spec.get().attention);
+  const playing = computed(() => !!icon.spec.get().playing);
+  const glyph = glyphWidget(computed(() => icon.spec.get().icon))
     .motion(["opacity"], 120, "ease-out")
     .bindOpacity(computed(() => (playing.get() ? 0 : 1)));
   const dot = new Box()
@@ -141,7 +81,7 @@ function makeView(record: TrayRecord): TrayView {
     const bar = new Box().w(4).hFull().bg(accentColor(0.95));
     bar.own(
       effect(() => {
-        const level = record.spec.get().equalizer?.[i - 1] ?? 0.2;
+        const level = icon.spec.get().equalizer?.[i - 1] ?? 0.2;
         bar.scale(1, prefersReducedMotion(desktopEnvironment()) ? 0.6 : level * 0.85 + 0.15);
       }),
     );
@@ -162,7 +102,7 @@ function makeView(record: TrayRecord): TrayView {
     .bindOpacity(computed(() => (playing.get() ? 1 : 0)))
     .children(bars);
   const root = new Box()
-    .controlId(record.id)
+    .controlId(icon.id)
     .relative()
     .inlineFlex()
     .items("center")
@@ -173,16 +113,16 @@ function makeView(record: TrayRecord): TrayView {
     .overflow("hidden")
     .cursor("pointer")
     .color(foregroundColor(0.85))
-    .bindForeground(computed(() => record.spec.get().color ?? foregroundColor(0.85)))
+    .bindForeground(computed(() => icon.spec.get().color ?? foregroundColor(0.85)))
     .motion(["width", "opacity", "marginRight"], 180, "ease-out")
     .hover((s) => s.color(accentColor(0.95)))
     .pressed(attention, (s) => s.color(accentColor(0.95)))
-    .bindTooltip(computed(() => snapshot(record).label || record.id))
+    .bindTooltip(computed(() => snapshot(icon).label || icon.id))
     .onClick((sample) => {
-      record.spec.get().onClick?.({ ...sample, source: root.id });
+      icon.spec.get().onClick?.({ ...sample, source: root.id });
     })
     .onRightClick((sample) => {
-      const open = record.spec.get().onContextMenu;
+      const open = icon.spec.get().onContextMenu;
       if (!open) return;
       open(sample);
       // The taskbar menu listens on the bar and opens after this handler.
@@ -191,51 +131,38 @@ function makeView(record: TrayRecord): TrayView {
       return { type: "consume" };
     })
     .children([glyph, dot, eq]);
-  const view = {
-    record,
-    root,
-    glyph,
-    dot,
-    eq,
-    token: {},
-    registered: false,
-  };
-  return view;
+  root.own(
+    effect(() => {
+      root.ariaLabel(icon.spec.get().label || icon.id);
+    }),
+  );
+  // flashActivity() in the model bumps `activity`; each bump is one pulse.
+  let flashes = untrack(() => icon.activity.get());
+  root.own(
+    effect(() => {
+      const next = icon.activity.get();
+      if (next === flashes) return;
+      flashes = next;
+      untrack(() => pulse(glyph));
+    }),
+  );
+  return { icon, root };
 }
 
-function registerView(view: TrayView): void {
-  if (view.registered) return;
-  registerTrayIcon(view.record.id, view.token, () => dropRecord(view.record));
-  view.registered = true;
+function pulse(glyph: Box): void {
+  if (prefersReducedMotion(desktopEnvironment())) return;
+  glyph.motion(["brightness"], 220, "ease-out").brightness(1.8).flush();
+  requestAnimationFrame(() => {
+    if (glyph.lifecycle !== "disposed") glyph.brightness(1);
+  });
 }
 
-function unregisterView(view: TrayView): void {
-  if (!view.registered) return;
-  unregisterTrayIcon(view.record.id, view.token);
-  view.registered = false;
-}
-
-function disposeView(view: TrayView): void {
-  unregisterView(view);
-  view.root.dispose();
-}
-
-function dropRecord(record: TrayRecord): void {
-  if (records.get(record.id) !== record) return;
-  records.delete(record.id);
-  count.set(records.size);
-  renderedRecords.set(renderedRecords.get().filter((item) => item !== record));
-}
-
-function mount(record: TrayRecord): Box {
-  const existing = views.get(record.id);
-  if (existing?.record === record) return existing.root;
-  if (existing) disposeView(existing);
-  const view = makeView(record);
-  views.set(record.id, view);
-  registerView(view);
-  const spec = snapshot(record);
-  view.root.ariaLabel(spec.label || record.id);
+function mount(icon: TrayIcon): Box {
+  const existing = views.get(icon.id);
+  if (existing?.icon === icon) return existing.root;
+  if (existing) existing.root.dispose();
+  const view = makeView(icon);
+  views.set(icon.id, view);
   if (!bootstrapping.get()) {
     view.root.motion(["width", "opacity"], 180, "ease-out").w(0).opacity(0).mR(-4);
     requestAnimationFrame(() => {
@@ -247,17 +174,41 @@ function mount(record: TrayRecord): Box {
     });
   }
   view.root.own(() => {
-    unregisterView(view);
-    if (views.get(record.id) === view) views.delete(record.id);
+    if (views.get(icon.id) === view) views.delete(icon.id);
   });
   return view.root;
 }
 
-function updateRendered(record: TrayRecord): void {
-  const view = views.get(record.id);
-  if (!view) return;
-  const spec = snapshot(record);
-  view.root.ariaLabel(spec.label || record.id);
+/** Follow the model: new icons appear at once, removed ones animate out
+ * before they leave the drawn list. */
+function reconcile(live: readonly TrayIcon[]): void {
+  const present = new Set(live);
+  const liveIds = new Set(live.map((icon) => icon.id));
+  // An icon re-added while its old self is still fading out replaces it at
+  // once: two rows must never share an id. The pending timer then no-ops.
+  for (const icon of leaving) {
+    if (liveIds.has(icon.id) && !present.has(icon)) leaving.delete(icon);
+  }
+  const drawn = rendered.get();
+  const current = drawn.filter((icon) => present.has(icon) || !liveIds.has(icon.id));
+  for (const icon of current) {
+    if (present.has(icon) || leaving.has(icon)) continue;
+    leaving.add(icon);
+    const view = views.get(icon.id);
+    if (view?.icon === icon) {
+      view.root.motion(["width", "opacity"], 180, "ease-in").w(0).opacity(0).mR(-4);
+    }
+    setTimeout(() => {
+      if (!leaving.delete(icon)) return;
+      rendered.set(rendered.get().filter((item) => item !== icon));
+    }, 180);
+  }
+  const kept = current.filter((icon) => present.has(icon) || leaving.has(icon));
+  const shown = new Set(kept);
+  const next = [...kept, ...live.filter((icon) => !shown.has(icon))];
+  if (next.length !== drawn.length || next.some((icon, i) => icon !== drawn[i])) {
+    rendered.set(next);
+  }
 }
 
 export function createTray(): Box {
@@ -278,7 +229,7 @@ export function createTray(): Box {
   host.own(
     effect(() => {
       const vertical = isVertical(taskbarEdge.get());
-      const present = count.get() > 0;
+      const present = trayIcons.get().length > 0;
       host
         .flexWrap(vertical ? "wrap" : "nowrap")
         .justify(vertical ? "center" : "start")
@@ -292,7 +243,17 @@ export function createTray(): Box {
     }),
   );
   trayHost = host;
-  each(renderedRecords, (record) => mount(record), host);
+  // A rebuilt tray starts from the model as it is now; icons that were still
+  // animating out of the previous tray are simply gone.
+  leaving.clear();
+  rendered.set(untrack(() => trayIcons.get()));
+  host.own(
+    effect(() => {
+      const live = trayIcons.get();
+      untrack(() => reconcile(live));
+    }),
+  );
+  each(rendered, (icon) => mount(icon), host);
   host.own(() => {
     if (trayHost === host && trayGeneration === generation) {
       trayHost = null;
@@ -300,65 +261,6 @@ export function createTray(): Box {
     }
   });
   return host;
-}
-
-export function add(spec: TrayIconSpec): void {
-  if (!spec || !spec.id) throw new Error("tray.add: id required");
-  const record = records.get(spec.id);
-  if (record) {
-    record.spec.set({ ...spec });
-    updateRendered(record);
-    return;
-  }
-  const next = { id: spec.id, spec: signal({ ...spec }) };
-  records.set(spec.id, next);
-  const rendered = [...renderedRecords.get().filter((record) => record.id !== spec.id), next];
-  renderedRecords.set(rendered);
-  count.set(records.size);
-}
-
-export function has(id: string): boolean {
-  return records.has(id);
-}
-
-export function flashActivity(id: string): void {
-  const glyph = views.get(id)?.glyph;
-  if (!glyph) return;
-  if (prefersReducedMotion(desktopEnvironment())) return;
-  glyph.motion(["brightness"], 220, "ease-out").brightness(1.8).flush();
-  requestAnimationFrame(() => {
-    if (glyph.lifecycle !== "disposed") glyph.brightness(1);
-  });
-}
-
-export function update(id: string, patch: Partial<TrayIconSpec>): void {
-  const record = records.get(id);
-  if (!record) return;
-  record.spec.set({ ...snapshot(record), ...patch });
-  updateRendered(record);
-}
-
-export function remove(id: string): void {
-  const record = records.get(id);
-  if (!record) return;
-  records.delete(id);
-  count.set(records.size);
-  const removeRenderedRecord = () => {
-    const rendered = renderedRecords.get().filter((item) => item !== record);
-    renderedRecords.set(rendered);
-  };
-  const view = views.get(id);
-  if (!view || !trayHost) {
-    removeRenderedRecord();
-    return;
-  }
-  unregisterView(view);
-  view.root.motion(["width", "opacity"], 180, "ease-in").w(0).opacity(0).mR(-4);
-  setTimeout(removeRenderedRecord, 180);
-}
-
-export function flushPending(): void {
-  renderedRecords.set([...records.values()]);
 }
 
 export function finishBootstrap(): void {

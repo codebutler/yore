@@ -362,11 +362,12 @@ await page.waitForSelector("#yore-taskbar", { timeout: 60000 });
 if (process.env.MIRC_NET_PREFLIGHT === "1") {
   const preflight = await page.evaluate(async () => {
     const vnet = await import("/js/vnet/index.ts");
+    const sockets = await import("/js/socket.ts");
     if (!vnet.isEnabled()) await vnet.enable({ persist: false });
     const before = vnet.getStatus();
     const started = performance.now();
     try {
-      const socket = await vnet.hostConnect("10.0.2.1", 6667);
+      const socket = await sockets.hostConnect("10.0.2.1", 6667);
       socket.close();
       return {
         ok: true,

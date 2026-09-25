@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { prefersDark } from "./color-scheme.ts";
-import { effect } from "./reactive.ts";
+import { effect } from "../std/signal.ts";
 import { recordingEnvironment } from "./test-environment.ts";
 
 test("color schemes update independently and release their subscription with the environment", () => {

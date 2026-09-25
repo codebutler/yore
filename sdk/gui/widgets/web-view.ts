@@ -1,6 +1,6 @@
 // Retained WebView widget (#950).
 
-import { effect, type ReadSignal } from "../reactive.ts";
+import { effect, type ReadSignal } from "../../std/signal.ts";
 import type { WebViewMessage } from "../../platform/renderer/types.ts";
 import { Widget } from "./widget.ts";
 

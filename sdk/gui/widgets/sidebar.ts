@@ -1,6 +1,6 @@
 // Retained Sidebar widget (#950).
 
-import type { Signal } from "../reactive.ts";
+import type { Signal } from "../../std/signal.ts";
 import { Box } from "./box.ts";
 import { Label } from "./label.ts";
 import { SectionHeader } from "./section-header.ts";

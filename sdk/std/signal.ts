@@ -1,4 +1,4 @@
-// reactive.ts — the reactive seam.
+// signal.ts — the reactive seam (std: pure, imports nothing but vendor/solid).
 //
 // Widgets and apps bind ONLY to this interface. The friendly surface
 // (signal/computed/effect) is shaped after the TC39 Signals proposal — a

@@ -20,7 +20,7 @@ import {
   effect,
   signal,
 } from "../../sdk/gui/toolkit.ts";
-import type { Dispose } from "../../sdk/gui/reactive.ts";
+import type { Dispose } from "../../sdk/std/signal.ts";
 import type { ReadSignal } from "../../sdk/gui/toolkit.ts";
 import { list as vfsList, stat as vfsStat, isSharedPath } from "../vfs/index.ts";
 import { APPS, appContextItems } from "../app-registry.ts";

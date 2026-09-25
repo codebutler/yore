@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../widget-kernel.ts";
-import { signal } from "../reactive.ts";
+import { signal } from "../../std/signal.ts";
 import type { WidgetId } from "../../platform/renderer/types.ts";
 import { Box } from "./box.ts";
 import { Artboard, type ArtboardResize, type ArtboardResizeOptions } from "./artboard.ts";

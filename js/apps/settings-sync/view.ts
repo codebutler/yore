@@ -1,6 +1,6 @@
 // Sync settings — create/join/leave synced folders; copy invite links.
 
-import { signal, computed } from "../../../sdk/gui/reactive.ts";
+import { signal, computed } from "../../../sdk/std/signal.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import {
   Box,

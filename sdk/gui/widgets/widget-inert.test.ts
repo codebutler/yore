@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { signal } from "../reactive.ts";
+import { signal } from "../../std/signal.ts";
 import { recordingEnvironment } from "../test-environment.ts";
 import { RecordingRenderer } from "../widget-kernel.ts";
 import { Box } from "./box.ts";

@@ -15,7 +15,7 @@ import { SceneLayout, type SceneLayoutEnvironment } from "./scene-layout.ts";
 import { RetainedScene } from "./retained-scene.ts";
 import { windowFrameNode as frameOf } from "../../gui/internal/window-frame/frame-node.ts";
 import { WindowFramePreview } from "../../gui/widgets/window-frame-preview.ts";
-import { signal } from "../../gui/reactive.ts";
+import { signal } from "../../std/signal.ts";
 import { FRAME_RESIZE_GRIP_MARKS } from "./frame-defaults.ts";
 import type { RenderSnapshot, WidgetId } from "./types.ts";
 

@@ -435,7 +435,7 @@ export function createWineWorkerDriver(
     syncHostFocus();
   }
 
-  function spawnSecondary(view: ShellView): void {
+  function spawnSecondary(view: ShellView, owner: number): void {
     const hwnd = view.hwnd;
     void mountToolkitWindow(
       {
@@ -490,6 +490,11 @@ export function createWineWorkerDriver(
       // shows — the compositor's CSD class.
       view.window?.appearance({ clientDecorated: native });
       if (view.window) stampStackPolicy(view.window, false);
+      // An owned guest window (a dialog, a tool window) stays above its owner
+      // in Win32, so the window manager must not let the owner cover it --
+      // mIRC's modal Options dialog went behind mIRC when mIRC was clicked.
+      const ownerWindow = views.get(owner)?.window;
+      if (view.window && ownerWindow && ownerWindow !== view.window) view.window.owner(ownerWindow);
       view.unwire = wireViewInput(view);
       fitView(view);
       positionNative(view);
@@ -519,7 +524,7 @@ export function createWineWorkerDriver(
     };
     views.set(m.hwnd, view);
     if (m.primary) adoptPrimary(view);
-    else spawnSecondary(view);
+    else spawnSecondary(view, m.owner);
   }
 
   // ── Minimize / restore ───────────────────────────────────────────────────

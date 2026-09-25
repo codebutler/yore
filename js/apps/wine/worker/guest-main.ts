@@ -151,6 +151,8 @@ interface Renderer {
   _paintResizeOutline(): void;
   invalidate(hwnd: number): void;
   handleMouseDown(x: number, y: number, button: number, opts?: { doubleClick?: boolean }): void;
+  /** The guest owner of a top-level window (GWL_HWNDPARENT), or 0. */
+  _windowOwnerHwnd?(win: GuestWin): number;
   handleMouseMove(x: number, y: number): void;
   handleMouseUp(x: number, y: number, button: number): void;
   handleWheel(x: number, y: number, deltaY: number): void;
@@ -620,10 +622,12 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           };
           primaryAssigned = true;
           views.set(win.hwnd, view);
+          const ownerHwnd = r._windowOwnerHwnd?.(win) ?? 0;
           post({
             type: "view-open",
             hwnd: win.hwnd,
             primary: view.primary,
+            owner: ownerHwnd ? topLevelOf(ownerHwnd) : 0,
             w: crop.w,
             h: crop.h,
             x: win.x,

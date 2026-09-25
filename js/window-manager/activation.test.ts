@@ -254,6 +254,26 @@ describe("window activation policy", () => {
     }
   });
 
+  test("an owned window in an independently stacked group stays above its owner", () => {
+    // Wine puts every guest window of a program in one group with independent
+    // stacking; a modal dialog owned by the main window must not be covered
+    // when the main window is clicked.
+    const owner = fakeElement({ app: "wine", group: "wine-1", groupLead: true });
+    const dialog = fakeElement({ app: "wine", group: "wine-1", left: 20 });
+    owner.setAttribute("independent-stack", "");
+    dialog.setAttribute("independent-stack", "");
+    const [ownerHandle, dialogHandle] = mount(owner, dialog);
+    try {
+      applyWindowFrameOwner(dialog, owner);
+      windows.bringToFront(dialogHandle);
+      windows.bringToFront(ownerHandle);
+      expect(frameStateFor(ownerHandle).active).toBe(true);
+      expect(Number(owner.style.zIndex)).toBeLessThan(Number(dialog.style.zIndex));
+    } finally {
+      unmount();
+    }
+  });
+
   test("a reentrant activation supersedes the entire older raise operation", () => {
     const first = fakeElement({ app: "first" });
     const second = fakeElement({ app: "second", left: 300 });

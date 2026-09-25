@@ -54,11 +54,18 @@ command -v gcc >/dev/null   || die "gcc missing (HOSTCC)"
 # --- locate or fetch wasi-sdk -------------------------------------------------
 WASI="${WASI_SDK:-}"
 if [ -z "$WASI" ] || [ ! -x "$WASI/bin/clang" ]; then
-  WASI="$WORK/wasi-sdk-${WASI_SDK_VER}.0-x86_64-linux"
+  # The busybox-rebuild runners are ARM64 (lima); wasi-sdk ships a host
+  # toolchain per architecture, and an x86_64 clang fails there with
+  # "Exec format error".
+  case "$(uname -m)" in
+    aarch64 | arm64) WASI_HOST=arm64-linux ;;
+    *) WASI_HOST=x86_64-linux ;;
+  esac
+  WASI="$WORK/wasi-sdk-${WASI_SDK_VER}.0-${WASI_HOST}"
   if [ ! -x "$WASI/bin/clang" ]; then
-    log "downloading wasi-sdk ${WASI_SDK_VER}"
+    log "downloading wasi-sdk ${WASI_SDK_VER} (${WASI_HOST})"
     curl -sSL -o "$WORK/wasi-sdk.tar.gz" \
-      "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${WASI_SDK_VER}/wasi-sdk-${WASI_SDK_VER}.0-x86_64-linux.tar.gz"
+      "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${WASI_SDK_VER}/wasi-sdk-${WASI_SDK_VER}.0-${WASI_HOST}.tar.gz"
     tar xzf "$WORK/wasi-sdk.tar.gz" -C "$WORK"
   fi
 fi

@@ -269,7 +269,7 @@ export type VMHosts = {
   readonly instances?: BindContext["instances"];
   /** Who calls, per host call: the window a dialog sheets onto and the
    *  signal that ends what the call starts (a Wrench run's dispatching
-   *  form). Default: no window, the VM's lifetime. */
+   *  form). What it leaves out defaults: no window, the VM's lifetime. */
   readonly caller?: BindContext["caller"];
 };
 

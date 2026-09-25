@@ -22,6 +22,7 @@ import { SelectList } from "./SelectList.ts";
 import { Select } from "./Select.ts";
 import { Spacer } from "./Spacer.ts";
 import { TextArea } from "./TextArea.ts";
+import { Window } from "./Window.ts";
 import { Label } from "./Label.ts";
 import { Span } from "./Span.ts";
 import { Input } from "./Input.ts";
@@ -75,6 +76,7 @@ export {
   Select,
   Spacer,
   TextArea,
+  Window,
   Label,
   Span,
   Input,
@@ -109,7 +111,7 @@ export {
   SelectChangeEvent,
 };
 
-/** `import "gui/toolkit" for Heading, Fieldset, Legend, Radio, Progress, Slider, Widget, Box, Column, Row, Button, Checkbox, CheckControl, TextControl, Image, Paragraph, SelectList, Select, Spacer, TextArea, Label, Span, Input, Rect, WordSample, Length, ThemeColor, PressSample, RightClickSample, KeyStrokeSample, HoverSample, EventModifiers, TextControlKeySample, SelectEntry, SliderInputEvent, WidgetLinkEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, TextControlBlurEvent, TextControlFocusEvent, ImageLoadEvent, ImageErrorEvent, SelectChangeEvent` */
+/** `import "gui/toolkit" for Heading, Fieldset, Legend, Radio, Progress, Slider, Widget, Box, Column, Row, Button, Checkbox, CheckControl, TextControl, Image, Paragraph, SelectList, Select, Spacer, TextArea, Window, Label, Span, Input, Rect, WordSample, Length, ThemeColor, PressSample, RightClickSample, KeyStrokeSample, HoverSample, EventModifiers, TextControlKeySample, SelectEntry, SliderInputEvent, WidgetLinkEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, TextControlBlurEvent, TextControlFocusEvent, ImageLoadEvent, ImageErrorEvent, SelectChangeEvent` */
 export const MODULE = {
   path: "gui/toolkit",
   file: "sdk/gui/toolkit.ts",
@@ -134,6 +136,7 @@ export const MODULE = {
     Select,
     Spacer,
     TextArea,
+    Window,
     Label,
     Span,
     Input,

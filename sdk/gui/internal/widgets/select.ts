@@ -105,6 +105,7 @@ export class Select extends Box {
     return this;
   }
 
+  /** Follows a signal with the options the list offers. */
   bindOptions(entries: ReadSignal<readonly SelectEntry[]>): this {
     return this.own(effect(() => this.options(entries.get())));
   }
@@ -116,6 +117,7 @@ export class Select extends Box {
     return this;
   }
 
+  /** Follows a signal with the picked option. */
   bindValue(value: ReadSignal<string>): this {
     return this.own(effect(() => this.value(value.get())));
   }
@@ -141,6 +143,7 @@ export class Select extends Box {
       .pointerEvents(value ? "none" : "auto");
   }
 
+  /** Follows a signal with whether the list is greyed out. */
   bindDisabled(value: ReadSignal<boolean>): this {
     return this.own(effect(() => this.disabled(value.get())));
   }

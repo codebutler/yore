@@ -329,11 +329,11 @@ export function readProgram(
       return fail(
         `type ${checker.typeToString(type)} is not a wire type: tighten the TypeScript signature (last resort: @wren-type).`,
       );
-    if (type.isStringLiteral() && ctx.position === "param")
+    if (type.isStringLiteral() && ctx.position !== "return")
       return { k: "string", literals: [type.value] };
     if (flags & (ts.TypeFlags.String | ts.TypeFlags.StringLiteral | ts.TypeFlags.TemplateLiteral))
       return { k: ctx.text ? "text" : "string" };
-    if (type.isNumberLiteral() && ctx.position === "param")
+    if (type.isNumberLiteral() && ctx.position !== "return")
       return { k: Number.isInteger(type.value) ? "int" : "num", literals: [type.value] };
     if (flags & (ts.TypeFlags.Number | ts.TypeFlags.NumberLiteral))
       return { k: ctx.int ? "int" : "num" };
@@ -525,7 +525,7 @@ export function readProgram(
           ? { k: "enum", options: literals.map((l) => l.value) }
           : {
               k: "string",
-              ...(ctx.position === "param" ? { literals: [literals[0]!.value] } : {}),
+              ...(ctx.position !== "return" ? { literals: [literals[0]!.value] } : {}),
             },
       );
     if (numbers.length) {
@@ -534,7 +534,7 @@ export function readProgram(
       const ints = !!ctx.int || (allLiteral && values.every(Number.isInteger));
       parts.push({
         k: ints ? "int" : "num",
-        ...(allLiteral && ctx.position === "param" ? { literals: values } : {}),
+        ...(allLiteral && ctx.position !== "return" ? { literals: values } : {}),
       });
     }
     if (bools.length) parts.push({ k: "bool" });
@@ -994,6 +994,13 @@ export function readProgram(
         continue;
       }
       if (ts.isMethodDeclaration(m)) {
+        if (!isStatic && ir.kind === "handle" && /^bind[A-Z]/.test(tsName)) {
+          const bound = readBind(m, tsName, where, tags);
+          if (bound !== undefined) {
+            if (bound) ir.methods.push(bound);
+            continue;
+          }
+        }
         if (!isStatic && ir.kind === "handle" && /^on[A-Z]/.test(tsName)) {
           const ev = readEvent(ir, m, tsName, where, tags);
           if (ev !== undefined) {
@@ -1028,6 +1035,28 @@ export function readProgram(
       }
       problems.push(`${where}: this kind of class member cannot be generated; hide it.`);
     }
+    // A container (a fluent `children(list)`) follows a list with
+    // `each(signal) {|item| … }`, one child per item.
+    if (ir.kind === "handle" && ir.methods.some((m) => m.name === "children" && m.fluent))
+      ir.methods.push({
+        name: "each",
+        tsName: "each",
+        params: [
+          { name: "items", tsName: "items", type: { k: "any" } },
+          {
+            name: "render",
+            tsName: "render",
+            type: { k: "fn", params: [{ name: "item", tsName: "item", type: { k: "any" } }] },
+          },
+        ],
+        returns: { k: "void" },
+        async: false,
+        fluent: true,
+        vm: { kind: "each" },
+        description:
+          "Keeps one child per item of a Signal (or a Fn) holding a List: render makes an item's widget, and an item kept by identity keeps it.",
+        docs: '```wren\nimport "gui/toolkit" for Column, Label\nimport "std/signal" for Signal\nvar names = Signal.new(["Ada", "Grace"])\nvar list = Column.new().each(names) {|n| Label.new(n) }\nnames.value = names.value + ["Hedy"]\n```',
+      });
     // A one-parameter fluent method with a reader (`text()`, `isText()`,
     // `getText()`) is also a property: `w.text = "OK"` and `w.text` are
     // sugar over the two methods, so Wrench's assignments and a chain are
@@ -1036,6 +1065,15 @@ export function readProgram(
       const cap = name[0]!.toUpperCase() + name.slice(1);
       const reader = [name, `is${cap}`, `get${cap}`].map((n) => readers.get(n)).find(Boolean);
       if (!reader) continue;
+      // A computed that reads the property follows it when an event of the
+      // class reports the value (`Slider.onInput(value)`, `onChange(checked)`).
+      const live = ir.events.find((e) =>
+        e.spread
+          ? e.params.some((p) => p.name === name)
+          : (synthetic.find((c) => c.name === e.sample) ?? classByName(e.sample))?.fields.some(
+              (f) => f.name === name,
+            ),
+      );
       ir.props.push({
         name,
         tsName: name,
@@ -1043,7 +1081,7 @@ export function readProgram(
         // strings, later runs), which may be wider than what reads back.
         type,
         readOnly: false,
-        sugar: { get: reader.name, set: fn.name },
+        sugar: { get: reader.name, set: fn.name, ...(live ? { live: live.name } : {}) },
         description: fn.description,
         docs: fn.docs,
       });
@@ -1253,6 +1291,68 @@ export function readProgram(
       returns,
       async: isAsync && !tags.nowait,
       ...doc,
+    };
+  }
+
+  const classByName = (name: string) => [...classes.values()].find((c) => c.name === name);
+
+  /** `bind<Stem>(value: ReadSignal<T>)`: the fluent method its body calls
+   *  with `value.get()` is what the Wren binding calls on every change.
+   *  undefined when the first parameter is not a signal (an ordinary method). */
+  function readBind(
+    m: ts.MethodDeclaration,
+    tsName: string,
+    where: string,
+    tags: Tags,
+  ): MethodIR | null | undefined {
+    const [first, ...rest] = m.parameters;
+    if (!first || !ts.isIdentifier(first.name)) return undefined;
+    const sym = checker.getNonNullableType(checker.getTypeAtLocation(first));
+    const symName = sym.getSymbol()?.name ?? sym.aliasSymbol?.name;
+    if (symName !== "ReadSignal" && symName !== "Signal") return undefined;
+    const param = first.name.text;
+    let setter: string | null = null;
+    let negate = false;
+    const visit = (n: ts.Node) => {
+      if (
+        !setter &&
+        ts.isCallExpression(n) &&
+        ts.isPropertyAccessExpression(n.expression) &&
+        n.expression.expression.kind === ts.SyntaxKind.ThisKeyword &&
+        n.arguments.some((arg) => {
+          // `value.get()`, or its negation (`this.hidden(!value.get())`).
+          const negated =
+            ts.isPrefixUnaryExpression(arg) && arg.operator === ts.SyntaxKind.ExclamationToken;
+          const a = negated ? (arg as ts.PrefixUnaryExpression).operand : arg;
+          const hit =
+            ts.isCallExpression(a) &&
+            ts.isPropertyAccessExpression(a.expression) &&
+            ts.isIdentifier(a.expression.expression) &&
+            a.expression.expression.text === param &&
+            a.expression.name.text === "get";
+          if (hit) negate = negated;
+          return hit;
+        })
+      )
+        setter = n.expression.name.text;
+      ts.forEachChild(n, visit);
+    };
+    if (m.body) visit(m.body);
+    if (!setter || rest.some((p) => !p.questionToken && !p.initializer)) {
+      problems.push(
+        `${where}: a bind method must call one fluent setter with ${param}.get() (this.${tsName.slice(4, 5).toLowerCase()}${tsName.slice(5)}(${param}.get())), so the Wren binding can call it.`,
+      );
+      return null;
+    }
+    return {
+      name: tags.name ?? tsName,
+      tsName,
+      params: [{ name: "signal", tsName: param, type: { k: "any" } }],
+      returns: { k: "void" },
+      async: false,
+      fluent: true,
+      vm: { kind: "bind", setter, ...(negate ? { negate: true } : {}) },
+      ...documented(docOf(jsDocs(m)), where),
     };
   }
 

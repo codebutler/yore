@@ -14,7 +14,10 @@ export const CheckControl = defineClass("CheckControl", {
   extends: Widget,
   props: {
     checked: prop(t.bool, "Turns it on (true) or off (false).", {
-      wren: { get: "return this.isChecked()", set: "this.checked(value)" },
+      wren: {
+        get: 'Signal.live_(this, "checked") {|fn| this.onChange(fn) }\nreturn this.isChecked()',
+        set: "this.checked(value)",
+      },
     }),
     disabled: prop(
       t.bool,
@@ -27,6 +30,16 @@ export const CheckControl = defineClass("CheckControl", {
       fluent: true,
     }),
     isChecked: method({}, t.bool, "Whether it is on."),
+    bindChecked: method({ signal: t.any }, t.void, "Follows a signal with whether it is on.", {
+      wren: "Signal.bind_(this, signal) {|v| this.checked(v) }\nreturn this",
+      fluent: true,
+    }),
+    bindDisabled: method(
+      { signal: t.any },
+      t.void,
+      "Follows a signal with whether it is greyed out.",
+      { wren: "Signal.bind_(this, signal) {|v| this.disabled(v) }\nreturn this", fluent: true },
+    ),
     isDisabled: method({}, t.bool, "Whether the user can no longer change it."),
     disabled: method(
       { value: t.optional(t.bool) },
@@ -38,4 +51,5 @@ export const CheckControl = defineClass("CheckControl", {
   events: {
     Change: event({ e: t.value(CheckControlChangeEvent) }, "The user turned it on or off."),
   },
+  wrenImports: { "std/signal": ["Signal"] },
 });

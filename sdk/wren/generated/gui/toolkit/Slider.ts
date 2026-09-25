@@ -29,7 +29,10 @@ export const Slider = defineClass("Slider", {
   },
   props: {
     value: prop(t.num, "Moves the thumb to a value.", {
-      wren: { get: "return this.getValue()", set: "this.value(value)" },
+      wren: {
+        get: 'Signal.live_(this, "value") {|fn| this.onInput(fn) }\nreturn this.getValue()',
+        set: "this.value(value)",
+      },
     }),
   },
   methods: {
@@ -53,8 +56,13 @@ export const Slider = defineClass("Slider", {
     ),
     value: method({ value: t.num }, t.void, "Moves the thumb to a value.", { fluent: true }),
     getValue: method({}, t.num, "The value the slider shows."),
+    bindValue: method({ signal: t.any }, t.void, "Follows a signal with the slider's value.", {
+      wren: "Signal.bind_(this, signal) {|v| this.value(v) }\nreturn this",
+      fluent: true,
+    }),
   },
   events: {
     Input: event({ e: t.value(SliderInputEvent) }, "The user moved the thumb: the new value."),
   },
+  wrenImports: { "std/signal": ["Signal"] },
 });

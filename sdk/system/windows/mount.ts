@@ -248,6 +248,7 @@ import { desktopRoot, type WindowHandle } from "../../platform/window.ts";
 
 import type { WidgetNode } from "../../gui/widget-kernel.ts";
 import type { Window as SemanticWindow } from "../../gui/toolkit.ts";
+import { setWindowPresenter } from "../../gui/internal/window-presenter.ts";
 import { desktopFontsLoaded } from "../../platform/renderer/desktop-bootstrap.ts";
 import { viewport } from "../../platform/viewport.ts";
 import {
@@ -482,63 +483,67 @@ export async function mountWindow(manifest: WindowManifest) {
   return doMountWindow(manifest);
 }
 
-async function doMountWindow(manifest: WindowManifest) {
+async function doMountWindow(manifest: WindowManifest, built?: SemanticWindow) {
   const [windowModule, rendererModule] = await Promise.all([
     import("../../gui/toolkit.ts"),
     import("../../platform/renderer/dom-renderer.ts"),
   ]);
-  const appWindow = new windowModule.Window({
-    frame: {
-      // `name` is the window's identity attribute (NOT `title` — HTML's
-      // title attribute renders as a native tooltip on every descendant).
-      name: manifest.title,
-      label: manifest.label,
-      labelSuffix: manifest.labelSuffix,
-      group: manifest.group,
-      groupLead: manifest.groupLead,
-      independentClose: manifest.independentClose,
-      mobileClusterSeparator: manifest.mobileClusterSeparator,
-      minId: manifest.minId,
-      dockTo: manifest.dockTo,
-      dockSide: manifest.dockSide,
-      dockAlign: manifest.dockAlign,
-      dockFitHeight: manifest.dockFitHeight,
-      dockFitWidth: manifest.dockFitWidth,
-      noResize: manifest.noResize,
-      resizeY: manifest.resizeY,
-      noClose: manifest.noClose,
-      noMinimize: manifest.noMinimize,
-      noMaximize: manifest.noMaximize,
-      noCollapse: manifest.noCollapse,
-      noTitlebar: manifest.noTitlebar,
-      dragAnywhere: manifest.dragAnywhere,
-      noActivate: manifest.noActivate,
-      noTaskButton: manifest.noTaskButton,
-      utility: manifest.utility,
-      compact: manifest.compact,
-      // Closed paper-note chrome intent (Stickies) must
-      // reach the surface at CONSTRUCTION time, not via a post-mount
-      // setAttribute, because the titlebar's compact/accent metrics below are
-      // resolved once when the retained titlebar is built.
-      paper: manifest.paper,
-      sticky: manifest.sticky,
-      alwaysOnTop: manifest.alwaysOnTop,
-      minWidth: manifest.minWidth,
-      minHeight: manifest.minHeight,
-      aspectBody: manifest.aspectBody,
-      // Document-window chrome (file icon + chevron in titlebar, click → menu).
-      // The frame renderer stamps the titlebar shape; the click listener below
-      // bridges into sdk/system/documents.js so the menu can resolve the
-      // current VFS path from win.dataset.instanceKey.
-      document: !!manifest.document,
-      documentIcon: manifest.document ? manifest.document.fileIcon : undefined,
-      titleMenu: manifest.titleMenu,
-      // Mobile chrome mode is a program preference INJECTED into the frame
-      // (#874 W2 — the frame no longer reads `html.mobile` itself).
-      mobile: isMobile(),
-      minimized: manifest.minimized,
-    },
-  });
+  // A window built in code (`new Window()…show()`) arrives made: its frame
+  // options were fixed when it was constructed.
+  const appWindow =
+    built ??
+    new windowModule.Window({
+      frame: {
+        // `name` is the window's identity attribute (NOT `title` — HTML's
+        // title attribute renders as a native tooltip on every descendant).
+        name: manifest.title,
+        label: manifest.label,
+        labelSuffix: manifest.labelSuffix,
+        group: manifest.group,
+        groupLead: manifest.groupLead,
+        independentClose: manifest.independentClose,
+        mobileClusterSeparator: manifest.mobileClusterSeparator,
+        minId: manifest.minId,
+        dockTo: manifest.dockTo,
+        dockSide: manifest.dockSide,
+        dockAlign: manifest.dockAlign,
+        dockFitHeight: manifest.dockFitHeight,
+        dockFitWidth: manifest.dockFitWidth,
+        noResize: manifest.noResize,
+        resizeY: manifest.resizeY,
+        noClose: manifest.noClose,
+        noMinimize: manifest.noMinimize,
+        noMaximize: manifest.noMaximize,
+        noCollapse: manifest.noCollapse,
+        noTitlebar: manifest.noTitlebar,
+        dragAnywhere: manifest.dragAnywhere,
+        noActivate: manifest.noActivate,
+        noTaskButton: manifest.noTaskButton,
+        utility: manifest.utility,
+        compact: manifest.compact,
+        // Closed paper-note chrome intent (Stickies) must
+        // reach the surface at CONSTRUCTION time, not via a post-mount
+        // setAttribute, because the titlebar's compact/accent metrics below are
+        // resolved once when the retained titlebar is built.
+        paper: manifest.paper,
+        sticky: manifest.sticky,
+        alwaysOnTop: manifest.alwaysOnTop,
+        minWidth: manifest.minWidth,
+        minHeight: manifest.minHeight,
+        aspectBody: manifest.aspectBody,
+        // Document-window chrome (file icon + chevron in titlebar, click → menu).
+        // The frame renderer stamps the titlebar shape; the click listener below
+        // bridges into sdk/system/documents.js so the menu can resolve the
+        // current VFS path from win.dataset.instanceKey.
+        document: !!manifest.document,
+        documentIcon: manifest.document ? manifest.document.fileIcon : undefined,
+        titleMenu: manifest.titleMenu,
+        // Mobile chrome mode is a program preference INJECTED into the frame
+        // (#874 W2 — the frame no longer reads `html.mobile` itself).
+        mobile: isMobile(),
+        minimized: manifest.minimized,
+      },
+    });
   const rawBody = typeof manifest.body === "function" ? manifest.body() : manifest.body;
   const resolvedBody =
     rawBody && typeof (rawBody as Promise<BodyNode>).then === "function"
@@ -991,3 +996,32 @@ export function setWindowIcon(win: WindowHandle | null | undefined, imageUrl?: s
   if (!win) return;
   win.setIconImage(imageUrl);
 }
+
+// Windows built in code (`new Window().title(…).children([…]).show()`,
+// a script's `Window.new()…show()`) reach the desktop here: mounted as a
+// window of the program their owner belongs to, sized by the body size set
+// before `show()` (or the default), titled by what `title()` said.
+setWindowPresenter({
+  present(win, { owner, title, bodySize }) {
+    const app = owner?.app() ?? "system";
+    void doMountWindow(
+      {
+        app,
+        title: win.name(),
+        label: title,
+        ...(bodySize
+          ? { contentWidth: bodySize.width, contentHeight: bodySize.height }
+          : { width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT }),
+      },
+      win,
+    ).then(
+      () => {
+        // Its frame was made before it knew its title (and the title may
+        // have changed while it was being mounted).
+        win.title(win.getTitle());
+      },
+      (error: unknown) =>
+        console.warn("[mountWindow] a window built in code failed to show:", error),
+    );
+  },
+});

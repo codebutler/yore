@@ -21,7 +21,7 @@
 import { hostSource } from "./host-source.ts";
 import * as registry from "../app-registry.ts";
 import { synthesizeAppClasses } from "../scripting/dictionary.ts";
-import { STDLIB_FILES } from "./stdlib-files.ts";
+import { STDLIB_FILES, STDLIB_MODULE_FILES } from "./stdlib-files.ts";
 import { readLocalStorage } from "../../sdk/platform/storage.ts";
 import { bindHost, type HostBindings } from "./bindings/dispatch.ts";
 import type { ServiceBinding } from "./bindings/define.ts";
@@ -37,10 +37,14 @@ const bindingsDebug = () => readLocalStorage("yore.wren.bindingsDebug") === "1";
 export const APPS_MODULE = "apps";
 /** FolderAction's module: its file's path, like a generated module's. */
 export const FOLDER_ACTION_MODULE = "wren/stdlib/folder-action";
+/** JSON's module (sdk/std/json.wren). */
+export const JSON_MODULE = "std/json";
 
-const fetchText = (name: string) =>
-  fetch(new URL(`./stdlib/${name}`, import.meta.url)).then((r) => {
-    if (!r.ok) throw new Error(`wren stdlib: ${name} ${r.status}`);
+/** The site root: stdlib-files.ts names repo-relative paths. */
+const SITE = new URL("../../", import.meta.url);
+const fetchText = (path: string) =>
+  fetch(new URL(path, SITE)).then((r) => {
+    if (!r.ok) throw new Error(`wren stdlib: ${path} ${r.status}`);
     return r.text();
   });
 
@@ -49,7 +53,11 @@ let cachedModules: Record<string, string> | null = null;
 
 /** Every importable module a stdlib program may name (Runtime.modules). */
 export function stdlibModuleNames(): string[] {
-  return [...GENERATED_MODULES.map((m) => m.path), FOLDER_ACTION_MODULE, APPS_MODULE].sort();
+  return [
+    ...GENERATED_MODULES.map((m) => m.path),
+    ...Object.keys(STDLIB_MODULE_FILES),
+    APPS_MODULE,
+  ].sort();
 }
 
 export async function loadStdlibSource(): Promise<string> {
@@ -68,7 +76,8 @@ export async function loadStdlibModules(): Promise<Record<string, string>> {
   for (const m of GENERATED_MODULES) out[m.path] = emitWrenModule(m.descriptors, m.path);
   out[FOLDER_ACTION_MODULE] =
     `import "main" for ${PLUMBING.join(", ")}\nimport "scripting/bus" for Bus\n\n` +
-    (await fetchText("folder-action.wren"));
+    (await fetchText(STDLIB_MODULE_FILES[FOLDER_ACTION_MODULE]!));
+  out[JSON_MODULE] = await fetchText(STDLIB_MODULE_FILES[JSON_MODULE]!);
   out[APPS_MODULE] = `import "scripting/apps" for App\n\n` + synthesizeAppClasses(registry.APPS);
   if (bindingsDebug())
     for (const [name, source] of Object.entries(out))

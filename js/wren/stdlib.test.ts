@@ -1,5 +1,5 @@
 // First executed tests for the Wren stdlib (js/wren/stdlib/). These
-// boot the REAL bootstrap — hostSource + json.wren + ensure.wren + the rest,
+// boot the REAL bootstrap — hostSource + json-parser.wren + ensure.wren + the rest,
 // and the generated modules a program imports — and stub only the host
 // members a given test exercises (`hosts.bindings`), so an override wins
 // without the DOM-backed original ever being called.
@@ -17,6 +17,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
   test("JSON round-trips values through pure Wren", async () => {
     const vm = await createTestVM({ stdlib: true });
     const rc = await vm.interpret(`
+    import "std/json" for JSON
     var original = { "name": "pc", "n": 42, "ok": true, "list": [1, 2, 3], "nil": null }
     var round = JSON.parse(JSON.stringify(original))
     System.print(round["name"])
@@ -35,6 +36,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
   test("JSON.parse handles nesting, escapes and whitespace", async () => {
     const vm = await createTestVM({ stdlib: true });
     await vm.interpret(`
+    import "std/json" for JSON
     var v = JSON.parse("  { \\"a\\": { \\"b\\": [10, -2.5] }, \\"s\\": \\"x\\\\ny\\" }  ")
     System.print(v["a"]["b"][1])
     System.print(v["s"].count)
@@ -88,6 +90,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     ];
     const vm = await createTestVM({ stdlib: true });
     const rc = await vm.interpret(`
+    import "std/json" for JSON
     var cases = JSON.parse(${JSON.stringify(JSON.stringify(cases))})
     for (text in cases) {
       var f = Fiber.new { JSON.stringify(JSON.parse(text)) }
@@ -116,6 +119,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
   test("JSON: lone surrogates decode to U+FFFD; nan and infinity write as null", async () => {
     const vm = await createTestVM({ stdlib: true });
     await vm.interpret(`
+    import "std/json" for JSON
     System.print(JSON.parse("\\"\\\\ud83d!\\"") == "\\uFFFD!")
     System.print(JSON.stringify([1 / 0, -1 / 0, 0 / 0]))
   `);
@@ -235,6 +239,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
   test("Runtime reports the embedder metadata scripts branch on", async () => {
     const vm = await createTestVM({ stdlib: true });
     await vm.interpret(`
+    import "std/json" for JSON
     System.print(Runtime.NAME)
     System.print(Runtime.hasModule("vfs"))
     System.print(Runtime.hasModule("sockets"))

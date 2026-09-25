@@ -109,7 +109,7 @@ describe("compile-only checks in the real vendored wasm", () => {
     ]);
     // The bootstrap's own classes are taken; a generated class is not in
     // scope until imported, so its name is free.
-    expect((await checks.checkWren("class JSON {}"))[0]?.message).toContain("already defined");
+    expect((await checks.checkWren("class Ensure {}"))[0]?.message).toContain("already defined");
     expect(await checks.checkWren("class App {}")).toEqual([]);
   });
   test("fresh module state between checks, even after a compile failure", async () => {

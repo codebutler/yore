@@ -1,14 +1,20 @@
-// The Wren stdlib's hand-written bootstrap files under js/wren/stdlib/, in
-// load order: pure-Wren helpers compiled into every stdlib VM's "main"
-// module. A leaf (no imports), so Help can list them without loading the
-// stdlib's host bindings. Every generated class is a module a program
-// imports instead (js/wren/stdlib.ts).
+// The Wren stdlib's hand-written files, as repo-relative paths (the site
+// serves the repo root, so they are also site-relative URLs). A leaf (no
+// imports), so Help can list them without loading the stdlib's host
+// bindings.
 
-export const STDLIB_FILES = ["json.wren", "ensure.wren", "runtime.wren"] as const;
+/** Bootstrap files, in load order: pure-Wren plumbing compiled into every
+ *  stdlib VM's "main" module (JSON_, Ensure, Error, Runtime). */
+export const STDLIB_FILES = [
+  "js/wren/stdlib/json-parser.wren",
+  "js/wren/stdlib/ensure.wren",
+  "js/wren/stdlib/runtime.wren",
+] as const;
 
 /** Hand-written Wren library modules a program imports, by module name →
  *  file. Named after the file's path, like a generated module
- *  (js/wren/gen/module-path.ts). */
+ *  (js/wren/gen/module-path.ts): `sdk/std/json.wren` is "std/json". */
 export const STDLIB_MODULE_FILES: Readonly<Record<string, string>> = {
-  "wren/stdlib/folder-action": "folder-action.wren",
+  "std/json": "sdk/std/json.wren",
+  "wren/stdlib/folder-action": "js/wren/stdlib/folder-action.wren",
 };

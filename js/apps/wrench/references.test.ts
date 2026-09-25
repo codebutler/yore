@@ -144,12 +144,12 @@ describe("Address Book", () => {
     expect(units.filter((u) => u === "f_book").length).toBe(4);
     // The declaration, and five bare uses inside Contacts's statics.
     expect(places([...all.references]).filter((r) => r.startsWith("m_contacts"))).toEqual([
-      "m_contacts:8*",
-      "m_contacts:21",
-      "m_contacts:24",
-      "m_contacts:30",
-      "m_contacts:36",
-      "m_contacts:41",
+      "m_contacts:9*",
+      "m_contacts:22",
+      "m_contacts:25",
+      "m_contacts:31",
+      "m_contacts:37",
+      "m_contacts:42",
     ]);
   });
 

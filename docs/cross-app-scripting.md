@@ -445,6 +445,7 @@ isn't a problem); for any actual collision the manifest can override with
 Always-loaded (part of the stdlib):
 
 ```wren
+import "std/json" for JSON
 // stdlib/app.wren
 class App {
   static list() { JSON.parse(Host.call("app.list", "")) }
@@ -813,6 +814,7 @@ async call(id, name, arg) {
 `Host.callJSON` checks for the envelope and aborts the fiber:
 
 ```wren
+import "std/json" for JSON
 static callJSON(name, arg) {
   var raw = Host.call(name, JSON.stringify(arg))
   var parsed = JSON.parse(raw)
@@ -989,6 +991,7 @@ System.print(Calc.display())   // "4"
 
 ```wren
 import "scripting/bus" for Bus
+import "std/json" for JSON
 
 Bus.onAny(Fn.new {|topic, payload|
   System.print("%(topic): %(JSON.stringify(payload))")

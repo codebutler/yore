@@ -45,7 +45,7 @@ const GENERATED = GENERATED_MODULES.flatMap((m) =>
 function desktopClasses(): Map<string, WrenClass> {
   const out = new Map<string, WrenClass>();
   for (const file of [...STDLIB_FILES, ...Object.values(STDLIB_MODULE_FILES)])
-    for (const cls of parseWrenClasses(read(`js/wren/stdlib/${file}`))) out.set(cls.name, cls);
+    for (const cls of parseWrenClasses(read(file))) out.set(cls.name, cls);
   for (const desc of GENERATED) out.set(desc.name, bindingClass(desc));
   return out;
 }
@@ -229,7 +229,7 @@ describe("Desktop Library reference", () => {
       const declared =
         file === null
           ? GENERATED.some((d) => d.name === name)
-          : parseWrenClasses(read(`js/wren/stdlib/${file}`)).some((c) => c.name === name);
+          : parseWrenClasses(read(file)).some((c) => c.name === name);
       expect(declared).toBe(true);
     }
   });

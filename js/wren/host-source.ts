@@ -24,7 +24,7 @@ class Host {
   static callBin(name, arg) { checked_(RawHost_.callBin(name, arg)) }
   ${
     stdlib
-      ? `static callJSON(name, arg) { JSON.parse(Host.call(name, JSON.stringify(arg))) }
+      ? `static callJSON(name, arg) { JSON_.parse(Host.call(name, JSON_.stringify(arg))) }
   static callJSON(name) { Host.callJSON(name, null) }`
       : ""
   }

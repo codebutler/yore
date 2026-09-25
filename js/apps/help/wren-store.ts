@@ -201,9 +201,7 @@ export function createWrenCatalog(
       fetchText("vendor/wren-docs/src/wren_core.wren"),
       fetchText("vendor/wren-docs/src/wren_opt_random.wren"),
       fetchText("vendor/wren-docs/src/wren_opt_meta.wren"),
-      ...[...STDLIB_FILES, ...Object.values(STDLIB_MODULE_FILES)].map((f) =>
-        fetchText(`js/wren/stdlib/${f}`),
-      ),
+      ...[...STDLIB_FILES, ...Object.values(STDLIB_MODULE_FILES)].map((f) => fetchText(f)),
     ]);
     core = coreClasses({ c: c!, wren: wren!, optional: [random!, meta!] });
     for (const source of stdlib)

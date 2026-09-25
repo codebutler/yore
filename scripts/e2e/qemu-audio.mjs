@@ -102,7 +102,7 @@ await page.evaluate(async () => {
   const { qemuBackend } = await import("/js/apps/machines/backends/qemu.ts");
   const { Box, Surface } = await import("/sdk/gui/toolkit.ts");
   const { desktopEnvironment } = await import("/sdk/system/environment/internal/ui-environment.ts");
-  const { createQgaClient } = await import("/js/guest-agent/qga.ts");
+  const { createQgaClient } = await import("/js/apps/machines/guest-agent/qga.ts");
   const profile = qemuBackend.catalog().find((p) => p.id === "qemu-linux-x86_64");
   const host = new Box().w(720).h(400);
   const stage = new Surface({ shadow: false })

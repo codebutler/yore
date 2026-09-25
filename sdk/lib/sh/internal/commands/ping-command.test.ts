@@ -7,7 +7,7 @@ import {
   toLanPrefix,
   hostLanAddress,
   IDENTITY_YORE,
-} from "../sdk/system/vnet/internal/yore6-addr.ts";
+} from "../../../../system/vnet/internal/yore6-addr.ts";
 
 const SELF_KEY = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
 const PEER_KEY = "a1b2c3d4e5f6789012345678abcdef01a1b2c3d4e5f6789012345678abcdef01";

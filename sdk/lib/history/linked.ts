@@ -29,8 +29,8 @@
 // `localStorage["yore.history.linkDebug"]="1"` traces every group move as
 // `[linked-history]` lines.
 
-import type { HistoryTimeline } from "../sdk/gui/internal/history-timeline.ts";
-import { readLocalStorage } from "../sdk/platform/storage.ts";
+import type { HistoryTimeline } from "../../gui/internal/history-timeline.ts";
+import { readLocalStorage } from "../../platform/storage.ts";
 
 function dbg(...args: unknown[]): void {
   if (readLocalStorage("yore.history.linkDebug") === "1")

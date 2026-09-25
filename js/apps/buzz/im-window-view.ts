@@ -24,7 +24,7 @@ import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { createComposer } from "./buzz-window.ts";
 import { receiptGlyph, smileyTokens } from "./buzz-model.ts";
 import type { ImMsg, BuzzStore } from "./store.ts";
-import type { Body } from "../../buzz/protocol.ts";
+import type { Body } from "../../../sdk/net/chat/internal/protocol.ts";
 
 export interface ImViewCallbacks {
   onWarn: (pubkey: string) => void;

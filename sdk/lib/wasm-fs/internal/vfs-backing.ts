@@ -13,7 +13,7 @@
 // (sync-vfs.ts) and stay there: they're the WASI kernel's synchronous FS
 // contract — `host.ts` codes against `SyncVfs`, `futex.ts` marshals its errno
 // over the wire — imported by 8 kernel-side files vs. this handful of sync-fs
-// adapters. Moving the leaf into js/sync-fs/ would make the lower-level kernel
+// adapters. Moving the leaf into sdk/lib/wasm-fs/internal/ would make the lower-level kernel
 // reach *up* into the adapter layer, so the adapters import down into it, not
 // the reverse.
 //
@@ -37,7 +37,7 @@
 //     stamp it) and only falls back to a full `readBlob` for records that don't
 //     carry a size (notes/images/static assets); stat is never cached.
 
-import { VfsError, ERRNO, normPath } from "../../sdk/system/kernel/internal/wasi/sync-vfs.ts";
+import { VfsError, ERRNO, normPath } from "../../../system/kernel/internal/wasi/sync-vfs.ts";
 
 /** The async, promise-returning form of SyncVfs the servicer awaits, plus the
  * `move` op (a guest rename — the WASI host predates it; wiring it through the

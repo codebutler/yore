@@ -18,7 +18,7 @@
 // synchronous MemVfs (see emscripten-vfs-fs.test.ts). Real-engine fidelity
 // (errno table, stream contract) is proven in-browser by its first consumer.
 
-import { type SyncVfs, VfsError, ERRNO } from "../../sdk/system/kernel/internal/wasi/sync-vfs.ts";
+import { type SyncVfs, VfsError, ERRNO } from "../../../system/kernel/internal/wasi/sync-vfs.ts";
 
 /** The synchronous FS the backend drives — SyncVfs plus `move` (a guest
  * rename). In the worker this is a futex SyncVfsClient; in tests a MemVfs

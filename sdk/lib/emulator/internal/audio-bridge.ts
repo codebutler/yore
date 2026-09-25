@@ -14,7 +14,7 @@
 import {
   createStreamedPcmBridge,
   type StreamedPcmBridge,
-} from "../../sdk/platform/streamed-pcm-bridge.ts";
+} from "../../../platform/streamed-pcm-bridge.ts";
 
 /**
  * @returns {{ port: MessagePort, stop: () => void }}

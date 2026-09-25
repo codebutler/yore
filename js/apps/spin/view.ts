@@ -60,7 +60,7 @@ import { openMenu } from "../../../sdk/gui/menu.ts";
 import { openApp } from "../../../sdk/system/apps.ts";
 import { getIdentity } from "../../../sdk/system/neighbors/identity.ts";
 import { SITE_ROOT } from "../../../sdk/system/web/config.ts";
-import { wrapPageDoc, isHtmlPath } from "../../markdown.ts";
+import { wrapPageDoc, isHtmlPath } from "../../../sdk/lib/markdown.ts";
 import {
   EventMap,
   ensureSite,

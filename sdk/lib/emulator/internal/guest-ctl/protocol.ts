@@ -1,4 +1,4 @@
-// protocol.js — the /Ctl desktop-control protocol (js/guest-ctl), shared by
+// protocol.js — the /Ctl desktop-control protocol (sdk/lib/emulator/internal/guest-ctl), shared by
 // every guest transport. A guest drives the desktop with `pcctl open <app>` /
 // `notify <text>` / `clipget` / `clipset <text>` (or a hand-rolled client —
 // the protocol is nc-able). Two transports bind it:

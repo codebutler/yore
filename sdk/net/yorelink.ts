@@ -23,13 +23,10 @@ import {
   decoding,
   type Y,
 } from "../../vendor/yjs/yjs.mjs";
-import { ensureOnline, getTrystero, networkState } from "../../sdk/system/yorenet.ts";
-import { installPresenceProtocol } from "../../sdk/system/presence/internal/protocol.ts";
-import {
-  current as currentIdentity,
-  loadOrCreate as loadIdentity,
-} from "../../sdk/system/identity.ts";
-import { signRoomNonce, verifyRoomNonce, randomNonce } from "./invite.ts";
+import { ensureOnline, getTrystero, networkState } from "../system/yorenet.ts";
+import { installPresenceProtocol } from "../system/presence/internal/protocol.ts";
+import { current as currentIdentity, loadOrCreate as loadIdentity } from "../system/identity.ts";
+import { signRoomNonce, verifyRoomNonce, randomNonce } from "./yorelink/invite.ts";
 
 // Connection state surfaced to the app via onStatusChange:
 //   'connecting'   — peer joined, no host seen yet (read-only)

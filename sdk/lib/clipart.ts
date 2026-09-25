@@ -8,7 +8,7 @@
 // the openclipart.org curation flow. The picker doesn't care where
 // the SVGs come from; it just reads manifest.json.
 
-import { dialogsFor, type DialogParent } from "../sdk/system/dialog.ts";
+import { dialogsFor, type DialogParent } from "../system/dialog.ts";
 import {
   Box,
   Button,
@@ -21,8 +21,8 @@ import {
   inputColor as bgInput,
   foregroundColor as fg,
   viewportWidth,
-} from "../sdk/gui/toolkit.ts";
-import { computed, signal } from "../sdk/std/signal.ts";
+} from "../gui/toolkit.ts";
+import { computed, signal } from "../std/signal.ts";
 
 // Document-relative (no leading slash) so the bundle resolves correctly when
 // the app is served under a subpath, not just at the origin root.

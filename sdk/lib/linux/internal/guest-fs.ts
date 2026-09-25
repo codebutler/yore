@@ -18,7 +18,7 @@
 import {
   createNinePClient,
   createGuest9pFs,
-} from "../../sdk/system/files/internal/backends/guest-9p.ts";
+} from "../../../system/files/internal/backends/guest-9p.ts";
 
 // The well-known vsock port the guest's ninepd dials (CTL_PORT is 1024; this
 // is the next system port up). Guest side pins the same number.

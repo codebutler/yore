@@ -1,4 +1,4 @@
-// js/ash/vfs-adapter.js — bridge the desktop VFS (js/vfs, async,
+// sdk/lib/sh/internal/ash/vfs-adapter.js — bridge the desktop VFS (js/vfs, async,
 // IDB-backed, typed records) to the two shapes the terminal engine needs:
 //   • `sync`     — the async SyncVfs (stat/list/read(range)/write(range)/
 //                  truncate/mkdir/remove) the WASI servicer fulfils for the
@@ -11,8 +11,8 @@
 // (which abstracts file:/blob:/body: backings). Range writes read-modify-write
 // the whole record (v1: simple + correct; the VFS has no partial-write API).
 
-import { YoreError } from "../../sdk/std/errors.ts";
-import type * as VfsModule from "../../sdk/system/files.ts";
+import { YoreError } from "../../../../std/errors.ts";
+import type * as VfsModule from "../../../../system/files.ts";
 
 const TYPE_DIR = "dir";
 const TYPE_FILE = "file";

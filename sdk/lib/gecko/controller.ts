@@ -2,21 +2,21 @@
 // with VFS/package/network/dialog services without exposing native surfaces to
 // the application view or the renderer.
 
-import { ensureDisc } from "../../sdk/system/packages.ts";
-import { readBlob, readURL } from "../../sdk/system/files.ts";
-import { enable, hostResolve, isEnabled } from "../../sdk/system/vnet.ts";
-import { hostConnect } from "../socket.ts";
-import { listProxyDnsZones } from "../../sdk/system/vnet/internal/proxy/index.ts";
-import { ensureGuestServices } from "../../sdk/system/vnet/internal/guest-services.ts";
-import { pushHandler } from "../../sdk/system/keyboard.ts";
+import { ensureDisc } from "../../system/packages.ts";
+import { readBlob, readURL } from "../../system/files.ts";
+import { enable, hostResolve, isEnabled } from "../../system/vnet.ts";
+import { hostConnect } from "../../net/socket.ts";
+import { listProxyDnsZones } from "../../system/vnet/internal/proxy/index.ts";
+import { ensureGuestServices } from "../../system/vnet/internal/guest-services.ts";
+import { pushHandler } from "../../system/keyboard.ts";
 import { handlePrompt, showContextMenuAt, type GeckoPromptReq } from "./chrome.ts";
-import type { Window } from "../../sdk/gui/toolkit.ts";
+import type { Window } from "../../gui/toolkit.ts";
 import type {
   GeckoPromptReply,
   GeckoContextMenuActions,
   GeckoContextMenuRequest,
   GeckoSurfaceController,
-} from "../../sdk/platform/renderer/engine-surface-contract.ts";
+} from "../../platform/renderer/engine-surface-contract.ts";
 
 export function createGeckoController(parent: Window | null): GeckoSurfaceController {
   return {

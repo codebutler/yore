@@ -1,4 +1,4 @@
-// Brush's sharing surface. Wraps js/yorelink/yorelink-doc.ts (the generic Yjs +
+// Brush's sharing surface. Wraps sdk/net/yorelink/internal/yorelink-doc.ts (the generic Yjs +
 // Trystero session controller shared with Page/Sheet/Slide) with a stroke-
 // streaming binding: instead of diffing whole document state on a schedule,
 // completed strokes are pushed one at a time into a Y.Array<StrokeEnvelope>
@@ -20,7 +20,7 @@
 import { type Y, type awarenessProtocol } from "../../../vendor/yjs/yjs.mjs";
 import { hexColor, type Canvas, type CanvasPrimitive } from "../../../sdk/gui/toolkit.ts";
 import type { BrushDraft, BrushEntry } from "./brush-window.ts";
-import { createYoreLink } from "../../yorelink/yorelink-doc.ts";
+import { createYoreLink } from "../../../sdk/net/yorelink/internal/yorelink-doc.ts";
 import { applyStroke, newStrokeId, type StrokeEnvelope } from "./strokes.ts";
 import { current as currentIdentity } from "../../../sdk/system/identity.ts";
 import { cursorColorForPubkey } from "../../../sdk/system/appearance/internal/cursor-colors.ts";

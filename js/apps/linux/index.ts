@@ -10,7 +10,7 @@ import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-
 // its "Linux" session provider reaches this app's published openConsole()
 // intent via loadAppModule — the network-service pattern (ensureOnline-style
 // auto-connect): first use boots the kernel on demand, later uses share it.
-// Kernel boot + console multiplexing live in js/linux/kernel-service.js.
+// Kernel boot + console multiplexing live in sdk/lib/linux.js.
 
 import {
   loadAppModule,
@@ -27,13 +27,21 @@ import * as vfs from "../../../sdk/system/files.ts";
 import { openEntry } from "../../../sdk/system/files/internal/file-opener.ts";
 import { copyText, getClipboardText } from "../../../sdk/system/clipboard.ts";
 import { notify, notifyProgress } from "../../../sdk/system/notify.ts";
-import { createKernelService } from "../../linux/kernel-service.ts";
-import { presentLinuxBootProgress } from "../../linux/boot-progress.ts";
-import { collectApplications, groupApplications } from "../../linux/desktop-entries.ts";
-import { GUEST_FS_MOUNT } from "../../linux/guest-fs.ts";
+import { createKernelService } from "../../../sdk/lib/linux.ts";
+import { presentLinuxBootProgress } from "../../../sdk/lib/linux/internal/boot-progress.ts";
+import {
+  collectApplications,
+  groupApplications,
+} from "../../../sdk/lib/linux/internal/desktop-entries.ts";
+import { GUEST_FS_MOUNT } from "../../../sdk/lib/linux/internal/guest-fs.ts";
 import { HVC_CONSOLES } from "../../../vendor/linux-wasm/runtime/index.js";
 import { confirmDialog } from "../../../sdk/system/dialog.ts";
-import { linuxModeLabel, loadLinuxMode, saveLinuxMode, type LinuxMode } from "../../linux/mode.ts";
+import {
+  linuxModeLabel,
+  loadLinuxMode,
+  saveLinuxMode,
+  type LinuxMode,
+} from "../../../sdk/lib/linux/internal/mode.ts";
 
 const TRAY_ID = "linux";
 
@@ -74,7 +82,7 @@ export function create() {
   // /Ctl desktop-control seams (ticket #74 §10): read generates, write acts.
   // The guest drives these over AF_VSOCK via the `pcctl` agent: `pcctl open calc`
   // launches an app, `pcctl clipget` reads pc's clipboard, `pcctl notify hi`
-  // posts a toast (see js/guest-ctl).
+  // posts a toast (see sdk/lib/emulator/internal/guest-ctl).
   const ctl = {
     openApp: (id: string) => openApp(id),
     openPath: async (p: string) => {
@@ -198,7 +206,7 @@ export function create() {
 
   // ── Guest app launcher (issue #472) ────────────────────────────────────
   // The running guest's filesystem is mounted LIVE at /Linux (reverse 9P —
-  // js/linux/guest-fs.js), so the Applications submenu reads the guest system
+  // sdk/lib/linux/internal/guest-fs.js), so the Applications submenu reads the guest system
   // profile's .desktop entries off that mount on every open: a `nix-env -iA`
   // install in the guest appears the next time the menu opens, no reboot, no
   // image republish. Entries group into classic GNOME/KDE category subfolders.

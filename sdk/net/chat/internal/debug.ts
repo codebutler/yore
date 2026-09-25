@@ -3,7 +3,7 @@
 // ("[Buzz]" in the filter box). Important state-transition events go
 // through console.log so they show without filtering.
 
-import { setDevHook } from "../../sdk/platform/dev-hooks.ts";
+import { setDevHook } from "../../../platform/dev-hooks.ts";
 
 const PREFIX = "[Buzz]";
 

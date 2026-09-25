@@ -35,16 +35,20 @@
 // bundled-game seeding).
 
 import { GAMES } from "./games.ts";
-import { ensureVfsDir } from "../../wasm-fs/index.ts";
-import { releaseSlot } from "../../emscripten-slot.ts";
+import { ensureVfsDir } from "../../../sdk/lib/wasm-fs.ts";
+import { releaseSlot } from "../../../sdk/lib/emscripten/internal/emscripten-slot.ts";
 import { createSab, createServicer } from "../../../sdk/system/kernel/futex.ts";
-import { vfsSyncBacking } from "../../sync-fs/vfs-backing.ts";
+import { vfsSyncBacking } from "../../../sdk/lib/wasm-fs/internal/vfs-backing.ts";
 import * as vfs from "../../../sdk/system/files.ts";
 import { createPcmStream } from "../../../sdk/platform/audio.ts";
 import type { Dispose } from "../../../sdk/platform/lifecycle.ts";
 import type { Canvas } from "../../../sdk/gui/toolkit.ts";
 import { postCanvasToWorker } from "../../../sdk/platform/canvas.ts";
-import { BootCancelledError, createBootGate, type BootAttempt } from "../../engine-boot-gate.ts";
+import {
+  BootCancelledError,
+  createBootGate,
+  type BootAttempt,
+} from "../../../sdk/lib/emscripten/internal/engine-boot-gate.ts";
 
 const USER_GAMES_DIR = "/Home/Games";
 const WORKER_URL = new URL("./scummvm-worker.ts", import.meta.url);

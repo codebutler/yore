@@ -34,7 +34,7 @@ describe("guest paths-filter", () => {
       "shell/tray/yorenet.ts",
       "shell/tray/yorenet-status.ts",
       "sdk/system/neighbors/internal/peer-names.ts",
-      "js/wasm-worker/worker-host.ts",
+      "sdk/lib/emulator.ts",
       "js/wasm-canvas.ts",
     ]) {
       expect(matchesSome(p, rules), p).toBe(false);

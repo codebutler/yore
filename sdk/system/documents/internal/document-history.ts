@@ -1,7 +1,7 @@
 // The document History panel — one implementation for every document app.
 //
 // A document window gets it by installing a labeled history (see
-// js/undo-history.ts: createHistory() already is one; Text adapts its
+// sdk/lib/history.ts: createHistory() already is one; Text adapts its
 // editor's stack with editorHistory()). From then on the shared chrome offers
 // it: the titlebar document menu's "History" item and any toolbar button the
 // app wires to `openDocumentHistory(window)` open the panel in a floating tool

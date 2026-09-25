@@ -172,7 +172,7 @@ const opened = await page.evaluate(async () => {
   const canvas = win?.querySelector(".yore-window-body")?.shadowRoot?.querySelector("canvas");
   if (!canvas) return { ok: false, why: "no canvas" };
   const r = canvas.getBoundingClientRect();
-  const { showContextMenu } = await import("/js/gecko/chrome.ts");
+  const { showContextMenu } = await import("/sdk/lib/gecko/chrome.ts");
   showContextMenu(
     {
       x: 40,

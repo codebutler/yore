@@ -1,4 +1,4 @@
-// js/shell/exec.js — the executor (§10.5–10.6 of docs/terminal.md). Walks the
+// sdk/lib/sh/internal/exec.js — the executor (§10.5–10.6 of docs/terminal.md). Walks the
 // tree-sitter CST and runs it against the kernel + Streams (steps 2–3):
 // pipelines, redirection + fd-dup, `;`/`&&`/`||`, subshells, command
 // substitution, and control flow (if/for/while). Word expansion is delegated
@@ -38,11 +38,11 @@ export type Scope = {
   positional: string[];
   status: number;
   name0: string;
-  // Set by the `exit` intrinsic (js/shell/intrinsics.ts) to unwind the REPL
+  // Set by the `exit` intrinsic (sdk/lib/sh/internal/intrinsics.ts) to unwind the REPL
   // loop; read by createShell's interactive loop.
   exitRequested?: { code: number } | null;
   // Per-scope alias table, lazily created by the `alias`/`unalias`
-  // intrinsics (js/shell/intrinsics.ts).
+  // intrinsics (sdk/lib/sh/internal/intrinsics.ts).
   aliases?: Record<string, string>;
 };
 
@@ -73,7 +73,7 @@ export type ShellVfs = {
   write: (path: string, bytes: Uint8Array) => Promise<void>;
   append: (path: string, bytes: Uint8Array) => Promise<void>;
   list: (path: string) => Promise<Array<string | { name: string }>>;
-  // Consulted by the `cd` intrinsic (js/shell/intrinsics.ts) to validate the
+  // Consulted by the `cd` intrinsic (sdk/lib/sh/internal/intrinsics.ts) to validate the
   // target exists and is a directory before switching cwd.
   stat?: (path: string) => Promise<{ type: string } | null>;
 };

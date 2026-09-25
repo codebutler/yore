@@ -21,16 +21,20 @@
 // only global input seam left here is mouse-up, so a drag released outside the
 // canvas cannot leave a guest button stuck.
 
-import { ensureVfsDir } from "../../wasm-fs/index.ts";
+import { ensureVfsDir } from "../../../sdk/lib/wasm-fs.ts";
 import { createSab, createServicer } from "../../../sdk/system/kernel/futex.ts";
-import { vfsSyncBacking } from "../../sync-fs/vfs-backing.ts";
+import { vfsSyncBacking } from "../../../sdk/lib/wasm-fs/internal/vfs-backing.ts";
 import { ensureAudio, getAudioCtx, getMasterGain } from "../../../sdk/platform/audio.ts";
 import * as vfs from "../../../sdk/system/files.ts";
 import { onGlobalPointerStream, type PointerSample } from "../../../sdk/platform/input.ts";
 import type { Dispose } from "../../../sdk/platform/lifecycle.ts";
 import type { Canvas } from "../../../sdk/gui/toolkit.ts";
 import { postCanvasToWorker } from "../../../sdk/platform/canvas.ts";
-import { BootCancelledError, createBootGate, type BootAttempt } from "../../engine-boot-gate.ts";
+import {
+  BootCancelledError,
+  createBootGate,
+  type BootAttempt,
+} from "../../../sdk/lib/emscripten/internal/engine-boot-gate.ts";
 
 // The VFS folder that backs the persistent C: drive.
 const DOS_DIR = "/Home/Library/DOS";

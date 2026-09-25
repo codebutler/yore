@@ -59,7 +59,7 @@ await dismissChrome();
 const prep = await page.evaluate(async () => {
   const { setServingEnabled, getStatus } = await import("/sdk/system/shell-server.ts");
   const vnet = await import("/sdk/system/vnet.ts");
-  const sockets = await import("/js/socket.ts");
+  const sockets = await import("/sdk/net/socket.ts");
   setServingEnabled(true);
   if (!vnet.isEnabled()) await vnet.enable({ persist: false });
   await new Promise((r) => setTimeout(r, 300));

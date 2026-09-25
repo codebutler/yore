@@ -62,7 +62,7 @@ import {
   alignObjects,
   distributeObjects,
 } from "./model.ts";
-import type { HistoryLabel } from "../../undo-history.ts";
+import type { HistoryLabel } from "../../../sdk/lib/history.ts";
 
 import type {
   BurstDoc,

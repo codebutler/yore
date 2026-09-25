@@ -1,4 +1,4 @@
-// js/shell/parser.js — the shell's grammar seam (§10.1 of docs/terminal.md).
+// sdk/lib/sh/internal/parser.js — the shell's grammar seam (§10.1 of docs/terminal.md).
 // The rest of the shell (expand.js, exec.js) depends on THIS module, not the
 // parser package — swap the parser later and only this file changes.
 //
@@ -15,13 +15,13 @@
 // tree-sitter needs an async one-time init (load the runtime + grammar wasm);
 // `parse` is synchronous after that. Loads headless under `bun test`.
 
-import { Parser, Language } from "../../vendor/tree-sitter/web-tree-sitter.js";
+import { Parser, Language } from "../../../../vendor/tree-sitter/web-tree-sitter.js";
 
 // Resolve the grammar wasm relative to this module. Under Bun/node
 // Language.load does fs.readFile, which wants a plain path (a file:// href
 // errors ENOENT); in the browser it fetches, which wants the resolved URL.
 const GRAMMAR_LOC = (() => {
-  const url = new URL("../../vendor/tree-sitter/tree-sitter-bash.wasm", import.meta.url);
+  const url = new URL("../../../../vendor/tree-sitter/tree-sitter-bash.wasm", import.meta.url);
   return url.protocol === "file:" ? url.pathname : url.href;
 })();
 
@@ -55,7 +55,7 @@ function requireParser() {
 // The subset of a tree-sitter Node's shape that classifyError's tree walk
 // needs. web-tree-sitter ships no .d.ts (see the module comment above), so
 // its class members infer as implicit `any` — this hand-declared structural
-// type is the boundary. (js/shell/expand.ts's CstNode is the analogous type
+// type is the boundary. (sdk/lib/sh/internal/expand.ts's CstNode is the analogous type
 // for the expand/exec side; this one additionally needs endIndex, which
 // expand/exec never read, so it isn't shared.)
 type SyntaxNode = {

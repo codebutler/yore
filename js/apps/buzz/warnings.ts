@@ -3,9 +3,9 @@
 // hours. We rate-limit (locally) at one warn per target per hour.
 
 import { recordWarning, warningsFor } from "./storage.ts";
-import { sign, verify } from "../../buzz/protocol.ts";
-import type { WarnEnvelope, WarnPayload } from "../../buzz/protocol.ts";
-import { getLobbyActions } from "../../buzz/net.ts";
+import { sign, verify } from "../../../sdk/net/chat/internal/protocol.ts";
+import type { WarnEnvelope, WarnPayload } from "../../../sdk/net/chat/internal/protocol.ts";
+import { getLobbyActions } from "../../../sdk/net/chat.ts";
 import { current as currentIdentity } from "../../../sdk/system/identity.ts";
 
 const HOUR = 3_600_000;

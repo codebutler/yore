@@ -1,5 +1,5 @@
 // Tests for the pure ifconfig leaves: netmask math, interface building, and
-// the argv → text renderer (js/ifconfig-command.ts). The live gatherer
+// the argv → text renderer (sdk/lib/sh/internal/commands/ifconfig-command.ts). The live gatherer
 // (runIfconfig) is exercised in the browser; everything else is covered here.
 
 import { describe, test, expect } from "bun:test";
@@ -9,7 +9,11 @@ import {
   renderIfconfig,
   type IfconfigSnapshot,
 } from "./ifconfig-command.ts";
-import { IDENTITY_YORE, toIpv6, hostLanAddress } from "../sdk/system/vnet/internal/yore6-addr.ts";
+import {
+  IDENTITY_YORE,
+  toIpv6,
+  hostLanAddress,
+} from "../../../../system/vnet/internal/yore6-addr.ts";
 
 const KEY = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 

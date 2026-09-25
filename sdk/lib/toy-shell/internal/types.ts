@@ -1,9 +1,9 @@
-// Type-only declarations for the toy-shell frame (js/lib/toy-shell.ts) and
+// Type-only declarations for the toy-shell frame (sdk/lib/toy-shell.ts) and
 // the shared shape of each toy game's `./game.ts` module. No runtime code —
 // every export here is an `interface`/`type` imported `type`-only from
 // sdk/platform, so importing this module is free under any tsconfig (root,
 // drivers, nodom) and can never desync the boot graph. Same posture as
-// js/emscripten-types.ts (#612).
+// sdk/lib/emscripten/internal/emscripten-types.ts (#612).
 //
 // #627 Phase 3 §2 — ToyHost v2. toy-shell.ts is DOM-free (composes
 // HTMLElement/platform/toolkit; its own file names no DOM type), so this module's
@@ -21,9 +21,9 @@
 // createGame(host, opts) → { destroy, restart, togglePause? } shape every
 // game shares.
 
-import type { CanvasSurface } from "../../sdk/platform/canvas.ts";
-import type { KeySample, PointerStreamOpts, Rect, Dispose } from "../../sdk/platform/dom.ts";
-import type { Box, StatusBar, Toolbar, Window } from "../../sdk/gui/toolkit.ts";
+import type { CanvasSurface } from "../../../platform/canvas.ts";
+import type { KeySample, PointerStreamOpts, Rect, Dispose } from "../../../platform/dom.ts";
+import type { Box, StatusBar, Toolbar, Window } from "../../../gui/toolkit.ts";
 
 /** A desktop obstacle as the toy-shell host hands it out: a plain `Rect` (the
  *  DOM-free `left/top/right/bottom/width/height`, no `.el`) PLUS a stable `id`
@@ -95,7 +95,7 @@ export interface MakeWindowedHostOpts {
   pointerEvents?: "auto" | "none";
 }
 
-/** The typed shape of js/lib/toy-shell.ts. Real exports now (toy-shell.ts is
+/** The typed shape of sdk/lib/toy-shell.ts. Real exports now (toy-shell.ts is
  *  a genuinely typed module, not the classic untyped .js this once mirrored
  *  via an `as unknown as` cast at each app.ts's import seam) — kept here
  *  anyway as the single structural reference the game-shape types below sit

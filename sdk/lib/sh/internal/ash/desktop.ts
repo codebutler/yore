@@ -1,4 +1,4 @@
-// js/ash/desktop.js — the terminal's desktop handoff: the `desktop`
+// sdk/lib/sh/internal/ash/desktop.js — the terminal's desktop handoff: the `desktop`
 // dependency injected into the shared host-command registry
 // (sdk/system/commands.js). `open` / `quit` go through the app registry (never a
 // cross-app import); the `mount` / `umount` verbs go through the mounter
@@ -6,15 +6,15 @@
 // uses, so the shell discovers volume types instead of hard-coding them.
 // v1 `open` handles app ids; path-opening is a follow-up.
 
-import { openApp, quitApp, APPS } from "../../sdk/system/apps.ts";
-import { listMounts, isEjectable, stat } from "../../sdk/system/files.ts";
+import { openApp, quitApp, APPS } from "../../../../system/apps.ts";
+import { listMounts, isEjectable, stat } from "../../../../system/files.ts";
 import {
   listMounters,
   mountByType,
   mountEntry,
   ejectVolume,
   type VfsFileLike,
-} from "../../sdk/system/files/internal/mounters.ts";
+} from "../../../../system/files/internal/mounters.ts";
 
 export const desktop = {
   async open(target: string | number) {

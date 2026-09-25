@@ -1,7 +1,7 @@
 // desktop-entries.js — freedesktop .desktop parsing for the guest app launcher.
 //
 // The RUNNING guest's filesystem is mounted live at /Linux (reverse 9P over
-// vsock — issue #472, js/linux/guest-fs.js + sdk/system/files/internal/backends/guest-9p.js), and
+// vsock — issue #472, sdk/lib/linux/internal/guest-fs.js + sdk/system/files/internal/backends/guest-9p.js), and
 // the Linux tray menu's Applications submenu reads the guest system profile's
 // share/applications/*.desktop off that mount on every open — a `nix-env -iA`
 // install appears on the next menu open. This module turns the raw freedesktop

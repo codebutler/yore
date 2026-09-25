@@ -2,15 +2,15 @@
 // fine-grained CRDT here, so the entire serialized editor body is the
 // synced value over a single Y.Text (last-writer-wins on truly concurrent
 // edits; the common case of people working in different spots round-trips
-// fine). Transport is handled by js/yorelink/yorelink-doc.js.
+// fine). Transport is handled by sdk/net/yorelink/internal/yorelink-doc.js.
 //
 // The binding reads/writes the editor through callbacks the app stamps on
 // `entry` (collabRead → sanitized HTML string, collabWrite → re-render the
 // editor from an HTML string), so this module never imports the editor's
 // sanitizer directly.
 
-import { createYoreLink } from "../../yorelink/yorelink-doc.ts";
-import { applyTextDiff } from "../../yorelink/text-diff.ts";
+import { createYoreLink } from "../../../sdk/net/yorelink/internal/yorelink-doc.ts";
+import { applyTextDiff } from "../../../sdk/net/yorelink/internal/text-diff.ts";
 
 // Structural slice of PageEntry (js/apps/page/driver.ts) this binding
 // needs — kept local (not imported) so this module doesn't reach into the

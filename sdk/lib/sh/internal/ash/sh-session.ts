@@ -1,4 +1,4 @@
-// js/ash/sh-session.js — the ash (sh.wasm) session backend (M2/M2b/M2c).
+// sdk/lib/sh/internal/ash/sh-session.js — the ash (sh.wasm) session backend (M2/M2b/M2c).
 // Runs BusyBox ash as a real WASI process in a dedicated worker, backed by the
 // desktop VFS via the futex bridge. External commands (ls, grep, …) are routed
 // through the yore.spawn import → OP.SPAWN servicer → makeWorkerBinRunner, the
@@ -19,18 +19,18 @@ import {
   loadVim,
   loadCaBundle,
   makeWorkerBinRunner,
-} from "../../sdk/system/kernel/internal/wasi/coreutils.ts";
-import { getSharedNetProvider } from "../../sdk/system/kernel/internal/wasi/net-backend.ts";
-import { createSab, createServicer, raiseSignal } from "../../sdk/system/kernel/futex.ts";
-import { createHostCommands } from "../../sdk/system/commands.ts";
-import { runSsh } from "../ssh-client.ts";
-import { runPing } from "../ping-command.ts";
-import { runIfconfig } from "../ifconfig-command.ts";
-import { createModuleWorker } from "../make-worker.ts";
-import { LineDiscipline } from "../../sdk/system/kernel/internal/tty/line-discipline.ts";
-import { createReadline } from "../shell/readline.ts";
-import { tryParse, initParser } from "../shell/parser.ts";
-import * as vfs from "../../sdk/system/files.ts";
+} from "../../../../system/kernel/internal/wasi/coreutils.ts";
+import { getSharedNetProvider } from "../../../../system/kernel/internal/wasi/net-backend.ts";
+import { createSab, createServicer, raiseSignal } from "../../../../system/kernel/futex.ts";
+import { createHostCommands } from "../../../../system/commands.ts";
+import { runSsh } from "../../../../net/ssh.ts";
+import { runPing } from "../commands/ping-command.ts";
+import { runIfconfig } from "../commands/ifconfig-command.ts";
+import { createModuleWorker } from "../../../../../js/make-worker.ts";
+import { LineDiscipline } from "../../../../system/kernel/internal/tty/line-discipline.ts";
+import { createReadline } from "../readline.ts";
+import { tryParse, initParser } from "../parser.ts";
+import * as vfs from "../../../../system/files.ts";
 import { desktop } from "./desktop.ts";
 import { createVfsAdapter } from "./vfs-adapter.ts";
 
@@ -183,7 +183,7 @@ const ASH_BUILTINS = [
   "wait",
 ];
 
-const SH_WASM_URL = new URL("../../vendor/busybox/sh.wasm", import.meta.url);
+const SH_WASM_URL = new URL("../../../../../vendor/busybox/sh.wasm", import.meta.url);
 const SH_WORKER_URL = new URL("./sh-worker.ts", import.meta.url);
 
 let shModulePromise = null;
@@ -264,7 +264,7 @@ export async function openShSession(
     // Interactive SSH client (Go x/crypto/ssh wasm) — not a WASI applet; needs
     // the terminal stdin + vnet hostConnect. Same resolve-first seam as host
     // commands so `ssh user@host` works in ash (and inside pipelines/`$()`).
-    // `ping` — vnet ICMP / p2p peer echo (js/ping-command.ts). Same
+    // `ping` — vnet ICMP / p2p peer echo (sdk/lib/sh/internal/commands/ping-command.ts). Same
     // resolve-first seam as host commands; honors ctx.signal (pipelines) for
     // early stop, and a finite default count keeps the plain-spawn path
     // (which carries no signal) bounded.
@@ -276,7 +276,7 @@ export async function openShSession(
         signal: ctx.signal,
       });
     }
-    // `ifconfig` — read-only interface report (js/ifconfig-command.ts). Same
+    // `ifconfig` — read-only interface report (sdk/lib/sh/internal/commands/ifconfig-command.ts). Same
     // resolve-first seam; one-shot, so no signal plumbing needed.
     if (ctx.argv[0] === "ifconfig") {
       return runIfconfig({ argv: ctx.argv, stdout: ctx.stdout, stderr: ctx.stderr });
@@ -1234,9 +1234,9 @@ export async function openShSession(
       ...packages.flatMap((pkg: { applets: string[] }) => pkg.applets),
       ...hostCommands.keys(),
       ...jobCommands.keys(),
-      "ssh", // Go SSH client (js/ssh-client.ts) — not a WASI applet
-      "ping", // vnet ICMP + p2p echo (js/ping-command.ts) — not a WASI applet
-      "ifconfig", // interface report (js/ifconfig-command.ts) — not a WASI applet
+      "ssh", // Go SSH client (sdk/net/ssh.ts) — not a WASI applet
+      "ping", // vnet ICMP + p2p echo (sdk/lib/sh/internal/commands/ping-command.ts) — not a WASI applet
+      "ifconfig", // interface report (sdk/lib/sh/internal/commands/ifconfig-command.ts) — not a WASI applet
       ...ASH_BUILTINS,
     ]),
   ].sort();

@@ -1,5 +1,5 @@
 // minivmac.ts — Mini vMac (68k Mac) backend. The engine runs off the main
-// thread via js/wasm-worker/; this adapter creates the canvas, fetches the
+// thread via sdk/lib/emulator/internal/; this adapter creates the canvas, fetches the
 // vendored ROM + disk (or a restored persistent disk), and maps the harness
 // handle onto the Machines VmHandle contract.
 //
@@ -17,13 +17,16 @@ import type { Box } from "../../../../sdk/gui/toolkit.ts";
 import { Canvas } from "../../../../sdk/gui/toolkit.ts";
 import { MINIVMAC_PROFILES } from "./minivmac-catalog.ts";
 import { mountGuestScreen } from "./screen.ts";
-import { startEngine } from "../../../wasm-worker/worker-host.ts";
-import { acquireSlot, releaseSlot } from "../../../emscripten-slot.ts";
+import { startEngine } from "../../../../sdk/lib/emulator.ts";
+import {
+  acquireSlot,
+  releaseSlot,
+} from "../../../../sdk/lib/emscripten/internal/emscripten-slot.ts";
 import { createActivityEmitter } from "./device-activity.ts";
 import type { Backend, Profile, VmHandle } from "./backend-types.ts";
 
 // The worker resolves import(engineUrl) against its OWN module URL
-// (js/wasm-worker/), not the document — so a relative path or a
+// (sdk/lib/emulator/internal/), not the document — so a relative path or a
 // root-absolute path both 404 under the /pc/ production base path.
 // Resolve from THIS module's URL so we get a fully-qualified href that
 // works regardless of where the worker lives.

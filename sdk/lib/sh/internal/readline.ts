@@ -1,4 +1,4 @@
-// js/shell/readline.js — the shell's interactive line editor (§10.7 of
+// sdk/lib/sh/internal/readline.js — the shell's interactive line editor (§10.7 of
 // docs/terminal.md). At the prompt the shell puts the tty in RAW mode and runs
 // this: it's what makes the prompt "interactive" (the cooked line-discipline,
 // sdk/system/kernel/internal/tty/line-discipline.js, is for *programs* that read lines, not the

@@ -15,8 +15,8 @@ import { createAudioBridge } from "./audio-bridge.ts";
 import { ETHER_RING_BYTES, createEtherRingWriter } from "./basilisk-ether-ring.ts";
 import { CLIPBOARD_BUFFER_SIZE, writeClipboardBuffer } from "./basilisk-clipboard.ts";
 import { CD_CTRL, CD_CTRL_BYTES, CD_MAX_BYTES, CD_OP } from "./basilisk-cd-mailbox.ts";
-import { copyText, getClipboardText as getPcClipboardText } from "../../sdk/system/clipboard.ts";
-import type { Canvas } from "../../sdk/gui/toolkit.ts";
+import { copyText, getClipboardText as getPcClipboardText } from "../../../system/clipboard.ts";
+import type { Canvas } from "../../../gui/toolkit.ts";
 
 export interface BasiliskDirtyBlock {
   index: number;

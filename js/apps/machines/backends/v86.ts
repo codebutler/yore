@@ -55,7 +55,7 @@ import type {
   VmHandle,
 } from "./backend-types.ts";
 import type { CanvasPixels } from "../../../../sdk/platform/renderer/canvas-values-contract.ts";
-import { packFromV86State, unpackToV86State } from "../../../wasm-worker/disk-overlay.ts";
+import { packFromV86State, unpackToV86State } from "../../../../sdk/lib/emulator/disk-overlay.ts";
 
 // Distinct tap-port MAC per booted v86 guest, in the project's
 // 52:54:00:cb:00:NN range (the Linux guest owns :02). Incremented per boot so
@@ -332,7 +332,7 @@ export const v86Backend: Backend = {
       // The catch matters: a failed import here would otherwise silently leave
       // every guest connection answered with RST and nothing in the console.
       void Promise.all([
-        import("../../../guest-ctl/vsock.ts"),
+        import("../../../../sdk/lib/emulator/internal/guest-ctl/vsock.ts"),
         import("../../../../sdk/system/vnet/internal/guest-services.ts"),
       ])
         .then(([{ serveCtlVsock }, { buildGuestCtlSeams }]) => {

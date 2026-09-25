@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../system/environment/internal/ui-environment.ts";
 // Shared scaffolding for the 8 toy games (Snake, Arkanoid, Chomp, Invaders,
 // Mines, Turing, Tetris, Asteroids, Walls). Each game has two launch surfaces:
 //
@@ -63,32 +63,25 @@ import {
   type Dispose,
   type KeySample,
   type PointerStreamOpts,
-} from "../../sdk/platform/dom.ts";
-import type { CanvasSurface, CanvasBox } from "../../sdk/platform/canvas.ts";
-import {
-  accentColor,
-  Box,
-  Canvas,
-  foregroundColor,
-  StatusBar,
-  Toolbar,
-} from "../../sdk/gui/toolkit.ts";
-import type { WindowFrameKeyInfo } from "../../sdk/platform/renderer/window-frame-contract.ts";
-import { prefersDark } from "../../sdk/gui/color-scheme.ts";
-import { pushHandler } from "../../sdk/system/keyboard.ts";
+} from "../platform/dom.ts";
+import type { CanvasSurface, CanvasBox } from "../platform/canvas.ts";
+import { accentColor, Box, Canvas, foregroundColor, StatusBar, Toolbar } from "../gui/toolkit.ts";
+import type { WindowFrameKeyInfo } from "../platform/renderer/window-frame-contract.ts";
+import { prefersDark } from "../gui/color-scheme.ts";
+import { pushHandler } from "../system/keyboard.ts";
 import {
   getObstacleRects,
   getObstacleCellSet,
   fillObstacleMask,
   punchObstacle,
-} from "../../sdk/system/wallpaper/internal/desktop-obstacles.ts";
+} from "../system/wallpaper/internal/desktop-obstacles.ts";
 import type {
   ToyHost,
   ToyShellFrame,
   ObstacleRect,
   MakeWallpaperHostOpts,
   MakeWindowedHostOpts,
-} from "./toy-shell-types.ts";
+} from "./toy-shell/internal/types.ts";
 
 // Builds the windowed-game scaffold as ordinary YoreUI widgets. Callers
 // populate the toolbar/statusbar with widgets and pass `area` into

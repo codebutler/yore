@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { generateKeypair } from "../../sdk/system/identity.ts";
+import { generateKeypair } from "../../../system/identity.ts";
 import { encryptForPeer, decryptFromPeer, type InviteInner } from "./protocol.ts";
 
 test("NIP-44 peer invite round-trips", async () => {

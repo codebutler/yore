@@ -5,7 +5,7 @@
 // toolkit widgets (view.ts + Sheet); all cell/selection/edit/fill/resize/formula
 // policy lives in sheet-window.ts. Pure logic is in sheet-model.ts; image
 // mapping and picker policy is in sheet-images.ts; share.ts is a per-cell CRDT binding over
-// js/yorelink/yorelink-doc.ts. Mirrors the document-editor spine (see
+// sdk/net/yorelink/internal/yorelink-doc.ts. Mirrors the document-editor spine (see
 // .claude/rules/gui-apps.md § "Porting a file-backed document editor").
 
 import {
@@ -31,8 +31,8 @@ import {
   setWindowHistory,
   setWindowRevert,
 } from "../../../sdk/system/windows/internal/window-policy-state.ts";
-import { makeShareInfo } from "../../yorelink/share-dialogs.ts";
-import { buildJoinUrl } from "../../yorelink/invite.ts";
+import { makeShareInfo } from "../../../sdk/net/yorelink/share.ts";
+import { buildJoinUrl } from "../../../sdk/net/yorelink/invite.ts";
 import { buildSheetView, type SheetViewHandle, type SheetViewOpts } from "./view.ts";
 import {
   createSheetDriver,
@@ -288,7 +288,8 @@ export function create() {
       if (typeof url === "string") show();
       return;
     }
-    const { parseJoinParams, roomIdForSecret } = await import("../../yorelink/invite.ts");
+    const { parseJoinParams, roomIdForSecret } =
+      await import("../../../sdk/net/yorelink/invite.ts");
     const params = parseJoinParams(u);
     if (!params) {
       show();

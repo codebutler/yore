@@ -21,7 +21,7 @@
 // another peer's.
 
 import { Y } from "../../../vendor/yjs/yjs.mjs";
-import { createYHistory, type YHistory } from "../../yorelink/y-history.ts";
+import { createYHistory, type YHistory } from "../../../sdk/net/yorelink/internal/y-history.ts";
 import {
   ORIGIN_EDIT,
   ORIGIN_REPAIR,

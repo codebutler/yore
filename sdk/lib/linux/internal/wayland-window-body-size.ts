@@ -1,8 +1,8 @@
-import type { WindowHandle } from "../../sdk/platform/window.ts";
+import type { WindowHandle } from "../../../platform/window.ts";
 import {
   semanticWindowForHandle,
   semanticWindowHandle,
-} from "../../sdk/system/windows/internal/semantic-window.ts";
+} from "../../../system/windows/internal/semantic-window.ts";
 
 /** Route Wayland sizing through the current semantic owner of a native frame. */
 export function setWaylandWindowBodySize(

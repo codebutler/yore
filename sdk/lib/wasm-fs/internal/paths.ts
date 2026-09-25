@@ -1,5 +1,5 @@
 // Pure path/coalescing helpers for the VFS ↔ Emscripten FS bridge
-// (js/wasm-fs/index.js). Leaf module — no DOM, no storage — so the
+// (sdk/lib/wasm-fs.js). Leaf module — no DOM, no storage — so the
 // logic every wasm app's sync path depends on is bun-testable.
 
 /**

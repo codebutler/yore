@@ -25,7 +25,7 @@
 //     outside pc's vnet.
 // The wrap is a bare passthrough while tracing is off (one guest NIC, negligible).
 
-import { readLocalStorage } from "../../sdk/platform/storage.ts";
+import { readLocalStorage } from "../../../platform/storage.ts";
 
 const PREFIX = "[linux-net]";
 

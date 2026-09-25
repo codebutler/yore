@@ -4,9 +4,9 @@
 // file wires the game to the view's overlay window and owns persistence.
 
 import { toolkitApp } from "../../../sdk/system/windows/toolkit-app.ts";
-import { makeHistory } from "../../card-engine/history.ts";
-import { play as sfx } from "../../card-engine/sfx.ts";
-import { getState, setState, recordWin, recordLoss } from "../../card-engine/persist.ts";
+import { makeHistory } from "../../../sdk/lib/cards/history.ts";
+import { play as sfx } from "../../../sdk/lib/cards/sfx.ts";
+import { getState, setState, recordWin, recordLoss } from "../../../sdk/lib/cards/persist.ts";
 import { GAME_ID, muted, toggleMuted } from "./store.ts";
 import * as hearts from "./hearts.ts";
 import { buildHeartsView, type HeartsView } from "./view.ts";

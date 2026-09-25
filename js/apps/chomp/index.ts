@@ -1,8 +1,12 @@
 // Chomp wallpaper entry. Fullscreen takeover; visible windows form the
 // maze walls and dragging them mid-game reshapes the playfield.
 
-import * as ToyShellRaw from "../../lib/toy-shell.ts";
-import type { ToyGameHandle, ToyHost, ToyShellModule } from "../../lib/toy-shell-types.ts";
+import * as ToyShellRaw from "../../../sdk/lib/toy-shell.ts";
+import type {
+  ToyGameHandle,
+  ToyHost,
+  ToyShellModule,
+} from "../../../sdk/lib/toy-shell/internal/types.ts";
 import { createGame } from "./game.ts";
 
 const ToyShell = ToyShellRaw as unknown as ToyShellModule;

@@ -1,4 +1,4 @@
-// js/shell/index.js — createShell: the REPL (§10 of docs/terminal.md). Ties
+// sdk/lib/sh.js — createShell: the REPL (§10 of docs/terminal.md). Ties
 // the parser (tryParse → readline's `accept`), the word-expansion + executor,
 // the interactive line editor, and the JS intrinsics together over a byte
 // duplex (input/output) + the kernel. The terminal app wires `input`/`output`
@@ -10,10 +10,16 @@
 // foreground command's stdin while one runs (with ^C → SIGINT to the fg group,
 // ^D → EOF on its stdin).
 
-import { initParser, tryParse } from "./parser.ts";
-import { exec, makeScope, type Kernel as ExecKernel, type ShellVfs, type Stream } from "./exec.ts";
-import { createReadline } from "./readline.ts";
-import { createIntrinsics } from "./intrinsics.ts";
+import { initParser, tryParse } from "./sh/internal/parser.ts";
+import {
+  exec,
+  makeScope,
+  type Kernel as ExecKernel,
+  type ShellVfs,
+  type Stream,
+} from "./sh/internal/exec.ts";
+import { createReadline } from "./sh/internal/readline.ts";
+import { createIntrinsics } from "./sh/internal/intrinsics.ts";
 
 // The shell's own view of the kernel: exec's ExecCtx contract (pipe/spawn/
 // openDev), plus the extra optional bits createShell itself reads directly

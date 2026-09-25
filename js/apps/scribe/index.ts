@@ -64,7 +64,7 @@ import {
   setWindowInstance,
 } from "../../../sdk/system/windows/internal/window-instance.ts";
 import { setWindowHistory } from "../../../sdk/system/windows/internal/window-policy-state.ts";
-import { editorHistory } from "../../undo-history.ts";
+import { editorHistory } from "../../../sdk/lib/history.ts";
 import { storage } from "../../../sdk/system/prefs/app-state.ts";
 import { signal } from "../../../sdk/gui/toolkit.ts";
 

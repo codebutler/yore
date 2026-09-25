@@ -1315,7 +1315,7 @@ const SCENES = [
     name: "share-info",
     win: true,
     open: async () => {
-      const s = await import("/js/yorelink/share-dialogs.ts");
+      const s = await import("/sdk/net/yorelink/share.ts");
       s.makeShareInfo({
         app: "text",
         role: "host",

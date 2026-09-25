@@ -1,5 +1,5 @@
 // @ts-nocheck
-// js/ash/sh-worker.js — the worker half for running sh.wasm (ash).
+// sdk/lib/sh/internal/ash/sh-worker.js — the worker half for running sh.wasm (ash).
 // Mirrors wasi-worker.js but additionally provides the `cb` import module so
 // ash can call yore.spawn / yore.spawn_pipeline to run external commands via the
 // futex OP.SPAWN / OP.SPAWN_PIPELINE bridge (M2 / M2b #91 option B).
@@ -14,8 +14,8 @@ import {
   BlockingStdin,
   BlockingStdout,
   BytesStdin,
-} from "../../sdk/system/kernel/internal/wasi/host.ts";
-import { SyncVfsClient } from "../../sdk/system/kernel/futex.ts";
+} from "../../../../system/kernel/internal/wasi/host.ts";
+import { SyncVfsClient } from "../../../../system/kernel/futex.ts";
 
 // Surface uncaught errors back to the terminal + console. (A failure to *load*
 // this module — e.g. a COEP-blocked import — can't be caught here; it reaches

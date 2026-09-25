@@ -3,7 +3,7 @@
 // a small 'meta' map, so concurrent edits to different cards/backgrounds
 // merge; same-card edits are last-writer-wins (fine at card granularity).
 // The viewed card index (`current`) is deliberately NOT synced — each peer
-// navigates the stack independently. Transport: js/yorelink/yorelink-doc.js;
+// navigates the stack independently. Transport: sdk/net/yorelink/internal/yorelink-doc.js;
 // keyed diffing: model-diff.js.
 //
 // Values are deep-cloned crossing the CRDT boundary so the live stack and
@@ -11,8 +11,13 @@
 // `entry.applyCollab()` callback that re-renders the current card after a
 // remote change (it lives in the app closure, next to renderCard).
 
-import { createYoreLink } from "../../yorelink/yorelink-doc.ts";
-import { snapshotUnits, pushUnits, readUnits, type ModelUnit } from "../../yorelink/model-diff.ts";
+import { createYoreLink } from "../../../sdk/net/yorelink/internal/yorelink-doc.ts";
+import {
+  snapshotUnits,
+  pushUnits,
+  readUnits,
+  type ModelUnit,
+} from "../../../sdk/net/yorelink/internal/model-diff.ts";
 import { type Y } from "../../../vendor/yjs/yjs.mjs";
 
 const cloneJson = <T>(v: T): T => JSON.parse(JSON.stringify(v));

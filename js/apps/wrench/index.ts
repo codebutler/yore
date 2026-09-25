@@ -31,15 +31,18 @@ import {
   mountToolkitWindow,
   onAppWindowClose,
 } from "../../../sdk/system/windows/toolkit-app.ts";
-import { makeShareInfo } from "../../yorelink/share-dialogs.ts";
-import { buildJoinUrl } from "../../yorelink/invite.ts";
+import { makeShareInfo } from "../../../sdk/net/yorelink/share.ts";
+import { buildJoinUrl } from "../../../sdk/net/yorelink/invite.ts";
 import type { WrenchShareEntry } from "./share.ts";
 import type * as ShareModule from "./share.ts";
 import {
   buildDocumentHistoryPanel,
   setDocumentHistoryHost,
 } from "../../../sdk/system/documents/internal/document-history.ts";
-import { peerReadOnlyBanner, peerSessionEditable } from "../../yorelink/collab-gate.ts";
+import {
+  peerReadOnlyBanner,
+  peerSessionEditable,
+} from "../../../sdk/net/yorelink/internal/collab-gate.ts";
 import {
   isDraftPath,
   markDocumentEdited,
@@ -1396,7 +1399,8 @@ export function create() {
   /** `wrench:join?s=…&k=…` — an invite; anything else just opens Wrench. */
   async function openUrl(url: unknown): Promise<void> {
     const u = url instanceof URL ? url : null;
-    const { parseJoinParams, roomIdForSecret } = await import("../../yorelink/invite.ts");
+    const { parseJoinParams, roomIdForSecret } =
+      await import("../../../sdk/net/yorelink/invite.ts");
     const params = u ? parseJoinParams(u) : null;
     if (!params) {
       await show();

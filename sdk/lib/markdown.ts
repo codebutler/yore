@@ -5,8 +5,8 @@
 // into a sandboxed iframe by both consumers, so raw-HTML passthrough can't
 // execute and no separate sanitizer is needed.
 
-import { marked } from "../vendor/marked/marked.mjs";
-import { SCROLLBAR_CSS } from "../sdk/platform/renderer/base-styles.ts";
+import { marked } from "../../vendor/marked/marked.mjs";
+import { SCROLLBAR_CSS } from "../platform/renderer/base-styles.ts";
 
 const HTML_ESCAPES: Record<string, string> = {
   "&": "&amp;",

@@ -6,7 +6,7 @@
 // JSON storage. Keys kept as `yore-cards-*` so stats from the pre-split
 // Cards app survive the rename.
 
-import { storage } from "../../sdk/system/prefs/app-state.ts";
+import { storage } from "../../system/prefs/app-state.ts";
 
 export interface CardsMeta {
   lastGame: string;

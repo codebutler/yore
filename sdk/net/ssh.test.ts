@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { createSshReadQueue, parseSshArgv } from "./ssh-client.ts";
+import { createSshReadQueue, parseSshArgv } from "./ssh.ts";
 
 describe("parseSshArgv", () => {
   test("user@host", () => {

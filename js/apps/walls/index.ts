@@ -2,8 +2,8 @@
 // growing walls and ball collisions, letting walls lean against window
 // edges.
 
-import { makeWallpaperHost } from "../../lib/toy-shell.ts";
-import type { ToyGameHandle, ToyHost } from "../../lib/toy-shell-types.ts";
+import { makeWallpaperHost } from "../../../sdk/lib/toy-shell.ts";
+import type { ToyGameHandle, ToyHost } from "../../../sdk/lib/toy-shell/internal/types.ts";
 import { createGame } from "./game.ts";
 
 export function create() {

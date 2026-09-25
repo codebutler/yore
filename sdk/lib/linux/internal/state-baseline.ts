@@ -1,6 +1,6 @@
 import type { LinuxMode } from "./mode.ts";
-import { applyDiskOverlayReadableStreamInPlace } from "../wasm-worker/disk-overlay.ts";
-import { hasDocumentRuntime } from "../../sdk/platform/runtime.ts";
+import { applyDiskOverlayReadableStreamInPlace } from "../../emulator/disk-overlay.ts";
+import { hasDocumentRuntime } from "../../../platform/runtime.ts";
 
 export const PRESEEDED_STATE_FORMAT = "preseeded-state-v1" as const;
 export const PRESEEDED_STATE_ENCODING = "gzip-cbhd-v1" as const;

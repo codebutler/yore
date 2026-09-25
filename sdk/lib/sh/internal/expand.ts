@@ -1,4 +1,4 @@
-// js/shell/expand.js — the POSIX word-expansion pipeline (§10.2 of
+// sdk/lib/sh/internal/expand.js — the POSIX word-expansion pipeline (§10.2 of
 // docs/terminal.md), evaluating the tree-sitter CST's expansion nodes against
 // the shell's env + the async VFS. Pure logic with injected async hooks
 // (`runSubst` for `$(…)`, `listDir` for globbing) so it's fully `bun
@@ -31,7 +31,7 @@ const GLOB_META = "*?[";
 const mask = (n: number, val: boolean) => Array.from({ length: n }, () => val);
 
 // A tree-sitter CST node, as used by this module + exec.ts. Loosely typed —
-// see js/shell/parser.ts (no vendored .d.ts for web-tree-sitter).
+// see sdk/lib/sh/internal/parser.ts (no vendored .d.ts for web-tree-sitter).
 export type CstNode = {
   type: string;
   isNamed?: boolean;

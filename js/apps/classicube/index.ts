@@ -16,7 +16,10 @@
 
 import { toolkitApp } from "../../../sdk/system/windows/toolkit-app.ts";
 import { alertDialog } from "../../../sdk/system/dialog.ts";
-import { acquireSlot, EngineBusyError } from "../../emscripten-slot.ts";
+import {
+  acquireSlot,
+  EngineBusyError,
+} from "../../../sdk/lib/emscripten/internal/emscripten-slot.ts";
 import { buildClassicubeView, type ClassicubeView } from "./view.ts";
 import { createClassicubeDriver, type ClassicubeDriver } from "./engine.ts";
 

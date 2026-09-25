@@ -1,4 +1,4 @@
-// js/ssh-client.ts — OpenSSH client for the Yore Shell (`ssh user@host`).
+// sdk/net/ssh.ts — OpenSSH client for the Yore Shell (`ssh user@host`).
 // Lazy-loads vendor/ssh-client (Go x/crypto/ssh → GOOS=js wasm). JS dials via
 // socket.ts hostConnect; the Go engine runs the SSH handshake + PTY shell over that
 // duplex. Companion to shell-server's vnet :22 sshd.
@@ -6,7 +6,7 @@
 // DOM-free at module load (sockets + wasm_exec are dynamic) so parseSshArgv is
 // bun-testable as a leaf.
 
-import { loadSshClient } from "../sdk/platform/vendors/ssh.ts";
+import { loadSshClient } from "../platform/vendors/ssh.ts";
 import type { HostSocket } from "./socket.ts";
 
 const enc = new TextEncoder();

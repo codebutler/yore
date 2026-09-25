@@ -17,9 +17,9 @@
 // button and Escape hide it — same as toggling the chip — so it can be
 // reopened from the statusbar; only the session ending tears it down.
 
-import { destroyWindowGroup, showWindowGroup, hideWindowGroup } from "../../sdk/system/windows.ts";
-import { mountToolkitWindow, onAppWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
-import { copyText } from "../../sdk/system/clipboard.ts";
+import { destroyWindowGroup, showWindowGroup, hideWindowGroup } from "../../system/windows.ts";
+import { mountToolkitWindow, onAppWindowClose } from "../../system/windows/toolkit-app.ts";
+import { copyText } from "../../system/clipboard.ts";
 import {
   Box,
   Button,
@@ -31,10 +31,10 @@ import {
   inputColor as input,
   warningColor as warning,
   type Window,
-} from "../../sdk/gui/toolkit.ts";
+} from "../../gui/toolkit.ts";
 
 // A collab session participant, as reported by y-session's onStatusChange
-// (js/yorelink/y-session.ts's `participants()`).
+// (sdk/net/yorelink.ts's `participants()`).
 interface Participant {
   name: string;
   role: string;

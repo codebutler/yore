@@ -3,8 +3,8 @@
 // is loaded lazily on first sound play so users who never sign on
 // don't pay for it.
 
-import { current as currentIdentity } from "../../sdk/system/identity.ts";
-import { isPageHidden } from "../../sdk/platform/lifecycle.ts";
+import { current as currentIdentity } from "../../../system/identity.ts";
+import { isPageHidden } from "../../../platform/lifecycle.ts";
 
 // Tone.js ships with no .d.ts (vendor/tone/tone.mjs is a bare bundle), so
 // this is a narrow structural view of exactly the surface this file
@@ -57,7 +57,7 @@ let TonePromise: Promise<ToneStatic | null> | null = null;
 function getTone(): Promise<ToneStatic | null> {
   if (TonePromise) return TonePromise;
   // Vendored Tone.js (issue #72) — local bundle, no CDN.
-  const candidates = [new URL("../../vendor/tone/tone.mjs", import.meta.url).href];
+  const candidates = [new URL("../../../../vendor/tone/tone.mjs", import.meta.url).href];
   TonePromise = (async () => {
     let lastErr;
     for (const url of candidates) {

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createTcpTransport, type TcpTransportHandlers } from "./transport.ts";
-import type { HostSocket } from "../socket.ts";
+import type { HostSocket } from "../../net/socket.ts";
 
 function mockConnect(sock: HostSocket, delayMs = 0) {
   return (_host: string, _port: number) =>

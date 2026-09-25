@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { Y } from "../../vendor/yjs/yjs.mjs";
+import { Y } from "../../../../vendor/yjs/yjs.mjs";
 import { createYHistory } from "./y-history.ts";
 
 const LOCAL = "local";

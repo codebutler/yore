@@ -1,5 +1,5 @@
-import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
-// js/gecko/chrome.ts — map Gecko embedder chrome syscalls onto Yore OS widgets.
+import { desktopEnvironment } from "../../system/environment/internal/ui-environment.ts";
+// sdk/lib/gecko/chrome.ts — map Gecko embedder chrome syscalls onto Yore OS widgets.
 //
 // Pure half (this file, bun-tested): context-menu builder, URL reverse-map
 // for user-facing strings, engine→viewport coords, popup pixel-protocol decode.
@@ -9,8 +9,8 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 // Debug: localStorage["yore.gecko.chromeDebug"]="1" → [gecko-chrome] logs.
 
 import { fromEngineUrl } from "./url.ts";
-import type { Window } from "../../sdk/gui/toolkit.ts";
-import { readLocalStorage } from "../../sdk/platform/storage.ts";
+import type { Window } from "../../gui/toolkit.ts";
+import { readLocalStorage } from "../../platform/storage.ts";
 
 export interface GeckoContextMenuFlags {
   link?: boolean;
@@ -296,7 +296,7 @@ export function showContextMenuAt(
     y: point.y,
     labels: items.map((i) => (i.separator ? "|" : i.label)),
   });
-  void Promise.all([import("../../sdk/gui/menu.ts"), import("../../sdk/gui/toolkit.ts")]).then(
+  void Promise.all([import("../../gui/menu.ts"), import("../../gui/toolkit.ts")]).then(
     ([menu, { Icon }]) => {
       menu.openMenu(
         {
@@ -487,8 +487,8 @@ export async function handlePrompt(
 ): Promise<GeckoPromptReply> {
   dbg("prompt", req.kind, req.title, req.message);
   const [{ alertDialog, confirmDialog, promptDialog, customDialog }, tk] = await Promise.all([
-    import("../../sdk/system/dialog.ts"),
-    import("../../sdk/gui/toolkit.ts"),
+    import("../../system/dialog.ts"),
+    import("../../gui/toolkit.ts"),
   ]);
   const title = req.title || undefined;
   const message = req.message || "";

@@ -1,10 +1,10 @@
 // Named undo steps over a Y.UndoManager — the history a document window uses
-// while a YoreLink session is live. A snapshot history (js/undo-history.ts)
+// while a YoreLink session is live. A snapshot history (sdk/lib/history.ts)
 // cannot run then: restoring a whole-document snapshot would clobber what the
 // other peers did since. A Y.UndoManager undoes only this peer's own
 // transactions (its tracked origins), leaving everyone else's edits in place.
 //
-// The surface matches js/undo-history.ts's labeled history, which the History
+// The surface matches sdk/lib/history.ts's labeled history, which the History
 // panel (sdk/system/documents/internal/document-history.ts) reads through setWindowHistory:
 // record(label) names the step the next tracked transaction creates, the
 // label travels with the step across undo and redo (on the stack item's
@@ -13,14 +13,14 @@
 //
 // Pure over the Yjs bundle (no DOM), so it runs under `bun test`.
 
-import type { Y } from "../../vendor/yjs/yjs.mjs";
+import type { Y } from "../../../../vendor/yjs/yjs.mjs";
 import {
   UNLABELED_HISTORY_STEP,
   historyLabelParts,
   type HistoryLabel,
   type HistoryTimeline,
   type HistoryTimelineStep,
-} from "../../sdk/gui/internal/history-timeline.ts";
+} from "../../../gui/internal/history-timeline.ts";
 
 const META = "yore.history.step";
 // Step ids never collide with the snapshot history's (both only grow; this

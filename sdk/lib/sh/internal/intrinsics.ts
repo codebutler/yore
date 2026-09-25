@@ -1,4 +1,4 @@
-// js/shell/intrinsics.js — the JS shell intrinsics (§11–12 of
+// sdk/lib/sh/internal/intrinsics.js — the JS shell intrinsics (§11–12 of
 // docs/terminal.md): the ONLY commands that aren't kernel-spawned, because
 // they mutate SHELL state — cwd / env / aliases. Everything else is spawned
 // through the kernel: real /bin programs (ls, cat, echo, pwd, …) AND the

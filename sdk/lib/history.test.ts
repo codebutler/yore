@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { test, expect } from "bun:test";
-import { createHistory, editorHistory, historyKeydown } from "./undo-history.ts";
+import { createHistory, editorHistory, historyKeydown } from "./history.ts";
 
 // A trivial string-valued model so the tests exercise the manager, not a
 // particular document shape.

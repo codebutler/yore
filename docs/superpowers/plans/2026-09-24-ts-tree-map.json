@@ -226,6 +226,7 @@
     {
       "id": "4",
       "title": "sdk/net, sdk/lib; hoisted app code goes home",
+      "applied": true,
       "review": [
         "Write sdk/lib/emscripten.ts (re-exports emscripten-slot, emscripten-types, engine-boot-gate)."
       ],

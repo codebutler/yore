@@ -13,8 +13,8 @@
 // Master mute lives in localStorage as yore-cards-muted. App's "mute"
 // toggle just calls setMuted(); state survives reloads.
 
-import { storage } from "../../sdk/system/prefs/app-state.ts";
-import { createAudioSynthBus } from "../../sdk/platform/audio-synth.ts";
+import { storage } from "../../system/prefs/app-state.ts";
+import { createAudioSynthBus } from "../../platform/audio-synth.ts";
 
 const synth = createAudioSynthBus();
 let muted = storage.getBool("yore-cards-muted", false);

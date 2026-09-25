@@ -4,8 +4,8 @@
 
 import { test, expect } from "bun:test";
 import { vfsSyncBacking, type VfsBackingApi } from "./vfs-backing.ts";
-import { VfsError } from "../../sdk/system/kernel/internal/wasi/sync-vfs.ts";
-import { YoreError } from "../../sdk/std/errors.ts";
+import { VfsError } from "../../../system/kernel/internal/wasi/sync-vfs.ts";
+import { YoreError } from "../../../std/errors.ts";
 
 // A minimal js/vfs stand-in: a flat Map of absolute paths → node. Files hold
 // bytes; folders are markers. Enough surface for the backing to drive.

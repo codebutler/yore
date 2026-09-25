@@ -10,7 +10,7 @@ import {
   sign,
   verify,
   newMsgId,
-} from "../../../../js/buzz/net.ts";
+} from "../../../net/chat.ts";
 import {
   setRoomList,
   TOPIC_PRESENCE_CHANGED,
@@ -30,10 +30,10 @@ import {
 } from "../../chat-proxy.ts";
 import { SELF } from "../../yorenet.ts";
 import { current as hostIdentity } from "../../identity.ts";
-import type { PeerTarget } from "../../../../js/buzz/net.ts";
-import type { PresencePayload } from "../../../../js/buzz/protocol.ts";
+import type { PeerTarget } from "../../../net/chat.ts";
+import type { PresencePayload } from "../../../net/chat/internal/protocol.ts";
 import type { GuestIdentity } from "./guest-identity.ts";
-import { dbg, warn } from "../../../../js/buzz/debug.ts";
+import { dbg, warn } from "../../../net/chat/internal/debug.ts";
 
 /** Bus topics consumed by js/apps/buzz/rooms.ts for local UI ingest. */
 export const TOPIC_PROXY_ROOM_CHAT = "yore.buzz.proxy.room-chat";

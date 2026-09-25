@@ -20,7 +20,7 @@ import type {
   CanvasImage,
   CanvasPixels,
 } from "../../../sdk/platform/renderer/canvas-values-contract.ts";
-import { createHistory, historyKeydown, type HistoryLabel } from "../../undo-history.ts";
+import { createHistory, historyKeydown, type HistoryLabel } from "../../../sdk/lib/history.ts";
 import { markDocumentEdited, type DocWin } from "../../../sdk/system/documents.ts";
 import { readById, writeById, isWritablePath } from "../../../sdk/system/files.ts";
 import { activateWindow } from "../../../sdk/system/windows/internal/index.ts";

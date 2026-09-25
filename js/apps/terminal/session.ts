@@ -4,7 +4,7 @@
 // coreutils in a worker over the VFS-backed futex bridge. The app is backend-
 // agnostic plumbing over { write, onData, resize, kill } — the seam V2 reuses.
 
-import { createShell } from "../../shell/index.ts";
+import { createShell } from "../../../sdk/lib/sh.ts";
 import { getKernel } from "../../../sdk/system/kernel/internal/bootstrap.ts";
 import {
   loadCoreutils,
@@ -18,11 +18,11 @@ import {
 import { getSharedNetProvider } from "../../../sdk/system/kernel/internal/wasi/net-backend.ts";
 import * as vfs from "../../../sdk/system/files.ts";
 import { installHostCommands } from "../../../sdk/system/commands.ts";
-import { runSsh } from "../../ssh-client.ts";
-import { runPing } from "../../ping-command.ts";
-import { runIfconfig } from "../../ifconfig-command.ts";
-import { desktop } from "../../ash/desktop.ts";
-import { createVfsAdapter } from "../../ash/vfs-adapter.ts";
+import { runSsh } from "../../../sdk/net/ssh.ts";
+import { runPing } from "../../../sdk/lib/sh/internal/commands/ping-command.ts";
+import { runIfconfig } from "../../../sdk/lib/sh/internal/commands/ifconfig-command.ts";
+import { desktop } from "../../../sdk/lib/sh/internal/ash/desktop.ts";
+import { createVfsAdapter } from "../../../sdk/lib/sh/internal/ash/vfs-adapter.ts";
 
 // The shared kernel runs ONE wasiRunner over the desktop VFS, backed by the
 // vendored wasm packages (coreutils for ls/cat/…, busybox for grep/sed/awk/vi,
@@ -66,10 +66,10 @@ async function ensureBins(
       );
       // Interactive SSH client (Go x/crypto/ssh wasm over vnet.hostConnect).
       kernel.register!("ssh", (ctx: object) => runSsh(ctx as Parameters<typeof runSsh>[0]));
-      // `ping` — vnet ICMP / YoreNet-overlay ICMPv6 (js/ping-command.ts). The kernel
+      // `ping` — vnet ICMP / YoreNet-overlay ICMPv6 (sdk/lib/sh/internal/commands/ping-command.ts). The kernel
       // ctx carries the process abort signal, so ^C ends the echo loop.
       kernel.register!("ping", (ctx: object) => runPing(ctx as Parameters<typeof runPing>[0]));
-      // `ifconfig` — read-only interface report (js/ifconfig-command.ts).
+      // `ifconfig` — read-only interface report (sdk/lib/sh/internal/commands/ifconfig-command.ts).
       kernel.register!("ifconfig", (ctx: object) =>
         runIfconfig(ctx as Parameters<typeof runIfconfig>[0]),
       );

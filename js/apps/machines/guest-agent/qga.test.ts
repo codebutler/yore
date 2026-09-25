@@ -1,5 +1,5 @@
 // @ts-nocheck
-// qemu-guest-agent client (js/guest-agent/qga.js) protocol tests against a
+// qemu-guest-agent client (js/apps/machines/guest-agent/qga.js) protocol tests against a
 // scripted byte channel — sync/resync discard semantics, serialized requests,
 // error mapping, timeouts, the no-response guest-shutdown shape, and the
 // base64 exec/file surfaces.

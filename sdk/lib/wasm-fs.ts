@@ -43,7 +43,7 @@ import {
   remove,
   watch as vfsWatch,
   type VfsWatch,
-} from "../../sdk/system/files.ts";
+} from "../system/files.ts";
 import {
   toRel,
   isUserPath,
@@ -51,8 +51,8 @@ import {
   createPendingOps,
   parentDirs,
   type FsChange,
-} from "./paths.ts";
-import type { EmscriptenFS } from "../emscripten-types.ts";
+} from "./wasm-fs/internal/paths.ts";
+import type { EmscriptenFS } from "./emscripten/internal/emscripten-types.ts";
 
 type TreeFile = { path: string; bytes: Uint8Array };
 interface MirrorBridge {

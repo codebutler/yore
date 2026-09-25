@@ -1,8 +1,8 @@
-// vsock.js — the /Ctl protocol over AF_VSOCK (js/guest-ctl), the wasm Linux
+// vsock.js — the /Ctl protocol over AF_VSOCK (sdk/lib/emulator/internal/guest-ctl), the wasm Linux
 // guest's transport (nix-wasm#10 option 3, #66, nix-wasm#60 Phase 2). The host
 // transport device (vendor/linux-wasm/runtime/virtio/vsock-device.js,
 // VsockVirtioDevice) is handed in via the `vsock.onReady(device)` boot hook in
-// js/linux/kernel-service.js. Protocol + seams contract: ./protocol.js.
+// sdk/lib/linux.js. Protocol + seams contract: ./protocol.js.
 
 import { CTL_PORT, handleCtlConnection, type CtlSeams } from "./protocol.ts";
 

@@ -21,7 +21,7 @@ import {
   SUITS,
   type CardSpec as Card,
   type Suit,
-} from "../../sdk/gui/internal/card-table-geom.ts";
+} from "../../gui/internal/card-table-geom.ts";
 
 export { RANK_LABELS, RED_SUITS, SUIT_NAMES, SUITS };
 export type { Card, Suit };

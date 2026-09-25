@@ -1,4 +1,4 @@
-import { applyDiskOverlayReadableStreamInPlace } from "../wasm-worker/disk-overlay.ts";
+import { applyDiskOverlayReadableStreamInPlace } from "../../emulator/disk-overlay.ts";
 
 type BaselineWorkerRequest = {
   buffer: SharedArrayBuffer;

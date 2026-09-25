@@ -3,9 +3,9 @@
 // probe) live in js/network.js — apps just await network.ensureOnline()
 // and then call network.getTrystero() to join rooms.
 
-import { loadOrCreate as loadIdentity } from "../../sdk/system/identity.ts";
-import { ensureOnline, getTrystero, noteActivity, SELF } from "../../sdk/system/yorenet.ts";
-import { sign, verify, newMsgId } from "./protocol.ts";
+import { loadOrCreate as loadIdentity } from "../system/identity.ts";
+import { ensureOnline, getTrystero, noteActivity, SELF } from "../system/yorenet.ts";
+import { sign, verify, newMsgId } from "./chat/internal/protocol.ts";
 import type {
   PresenceEnvelope,
   ImEnvelope,
@@ -14,8 +14,8 @@ import type {
   InviteEnvelope,
   WarnEnvelope,
   TypingEnvelope,
-} from "./protocol.ts";
-import { log, dbg, warn, payloadSize } from "./debug.ts";
+} from "./chat/internal/protocol.ts";
+import { log, dbg, warn, payloadSize } from "./chat/internal/debug.ts";
 
 const LOBBY_ID = "yore-buzz-lobby";
 const ROOM_PREFIX = "yore-buzz-room-";
@@ -420,4 +420,4 @@ export function getJoinedRoom(slug: string) {
 }
 
 export { sign, verify, newMsgId };
-import { YoreError } from "../../sdk/std/errors.ts";
+import { YoreError } from "../std/errors.ts";

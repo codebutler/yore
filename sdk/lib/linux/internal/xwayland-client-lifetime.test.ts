@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 const dir = dirname(fileURLToPath(import.meta.url));
 const compositor = readFileSync(
-  join(dir, "../../sdk/platform/vendors/wayland/compositor.ts"),
+  join(dir, "../../../platform/vendors/wayland/compositor.ts"),
   "utf8",
 );
 
@@ -27,7 +27,7 @@ test("destroyGuestClient may still closeClient — the guest ctx is already gone
 });
 
 test("get_xdg_surface must not kill Xwayland when a buffer is already attached", () => {
-  const gf = readFileSync(join(dir, "../../vendor/greenfield/greenfield.mjs"), "utf8");
+  const gf = readFileSync(join(dir, "../../../../vendor/greenfield/greenfield.mjs"), "utf8");
   expect(gf).toMatch(/Ignoring buffer attached before xdg_surface/);
   const idx = gf.indexOf("getXdgSurface(resource, id, wlSurfaceResource)");
   expect(idx).toBeGreaterThan(0);
@@ -36,7 +36,7 @@ test("get_xdg_surface must not kill Xwayland when a buffer is already attached",
 });
 
 test("xdg_toplevel onCommit maps even when a buffer is already attached", () => {
-  const gf = readFileSync(join(dir, "../../vendor/greenfield/greenfield.mjs"), "utf8");
+  const gf = readFileSync(join(dir, "../../../../vendor/greenfield/greenfield.mjs"), "utf8");
   expect(gf).toMatch(/Mapping xdg_toplevel that already has a buffer/);
   expect(gf).not.toMatch(
     /if \(this\.xdgSurface\.surface\.state\.buffer === void 0 && !this\.added\)/,

@@ -1,4 +1,4 @@
-// js/ifconfig-command.ts — `ifconfig` for the Yore Shell (`ifconfig [iface]`).
+// sdk/lib/sh/internal/commands/ifconfig-command.ts — `ifconfig` for the Yore Shell (`ifconfig [iface]`).
 // A read-only report of the pc's REAL network state, presented as classic
 // BSD-style interfaces. It never brings anything up — every line reflects
 // live state at the moment it runs:
@@ -18,7 +18,11 @@
 // (bun-tested in ifconfig-command.test.ts); runIfconfig dynamic-imports the
 // vnet / net-fs state and hands the renderer a snapshot.
 
-import { IDENTITY_YORE, toIpv6, hostLanAddress } from "../sdk/system/vnet/internal/yore6-addr.ts";
+import {
+  IDENTITY_YORE,
+  toIpv6,
+  hostLanAddress,
+} from "../../../../system/vnet/internal/yore6-addr.ts";
 
 const enc = new TextEncoder();
 
@@ -201,7 +205,7 @@ export interface IfconfigCtx {
 
 /** Gather the live snapshot (dynamic imports keep this module a headless leaf). */
 async function gatherSnapshot(): Promise<IfconfigSnapshot> {
-  const vnet = await import("../sdk/system/vnet.ts");
+  const vnet = await import("../../../../system/vnet.ts");
   const st = vnet.getStatus();
   const snap: IfconfigSnapshot = {
     vnet: {
@@ -226,12 +230,12 @@ async function gatherSnapshot(): Promise<IfconfigSnapshot> {
     p2p: { started: false, peers: 0 },
   };
   try {
-    const identity = await import("../sdk/system/neighbors/identity.ts");
+    const identity = await import("../../../../system/neighbors/identity.ts");
     // Sync read first; fall back to the (local, IDB-backed) load so ifconfig
     // shows the machine's addresses even before anything else touched net-fs.
     const me = identity.getIdentitySync() ?? (await identity.getIdentity());
     if (me) snap.identity = { pubkey: me.pubkey, hostname: me.hostname };
-    const lobby = await import("../sdk/system/neighbors/internal/lobby.ts");
+    const lobby = await import("../../../../system/neighbors/internal/lobby.ts");
     if (lobby.isStarted()) {
       snap.p2p = { started: true, peers: lobby.getRoster().length };
     }

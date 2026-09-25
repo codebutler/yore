@@ -13,26 +13,26 @@ import {
   makeConsoleSession,
   ENGINE_ABI,
 } from "../../vendor/linux-wasm/runtime/index.js";
-import { serveCtlVsock } from "../guest-ctl/vsock.ts";
-import type { CtlSeams } from "../guest-ctl/protocol.ts";
-import { createGuestAudioSink } from "./guest-audio.ts";
-import { serveGuestFs } from "./guest-fs.ts";
-import { syncGuestFilesystems } from "./guest-sync.ts";
+import { serveCtlVsock } from "./emulator/internal/guest-ctl/vsock.ts";
+import type { CtlSeams } from "./emulator/internal/guest-ctl/protocol.ts";
+import { createGuestAudioSink } from "./linux/internal/guest-audio.ts";
+import { serveGuestFs } from "./linux/internal/guest-fs.ts";
+import { syncGuestFilesystems } from "./linux/internal/guest-sync.ts";
 import {
   getWaylandCompositor,
   type WaylandCompositor,
-} from "../../sdk/platform/vendors/wayland/compositor.ts";
-import { waylandWindowHost } from "./wayland-window-host.ts";
-import * as vfs from "../../sdk/system/files.ts";
-import * as vnet from "../../sdk/system/vnet.ts";
-import { wrapNetForDebug } from "./net-debug.ts";
-import { ensureLinuxImage } from "../../sdk/system/packages/internal/linux-channel.ts";
-import { readLocalStorage } from "../../sdk/platform/storage.ts";
-import type { LinuxMode } from "./mode.ts";
-import { lastGuestStatusLine } from "./boot-progress.ts";
-import { liveWriteSizes } from "../../sdk/system/files/internal/open-write.ts";
-import { getDevHook } from "../../sdk/platform/dev-hooks.ts";
-import { acquireResourceLock, type ResourceLock } from "../../sdk/system/locks.ts";
+} from "../platform/vendors/wayland/compositor.ts";
+import { waylandWindowHost } from "./linux/internal/wayland-window-host.ts";
+import * as vfs from "../system/files.ts";
+import * as vnet from "../system/vnet.ts";
+import { wrapNetForDebug } from "./linux/internal/net-debug.ts";
+import { ensureLinuxImage } from "../system/packages/internal/linux-channel.ts";
+import { readLocalStorage } from "../platform/storage.ts";
+import type { LinuxMode } from "./linux/internal/mode.ts";
+import { lastGuestStatusLine } from "./linux/internal/boot-progress.ts";
+import { liveWriteSizes } from "../system/files/internal/open-write.ts";
+import { getDevHook } from "../platform/dev-hooks.ts";
+import { acquireResourceLock, type ResourceLock } from "../system/locks.ts";
 import {
   DEFAULT_STATE_DISK_BYTES,
   LINUX_LOCK_NAME,
@@ -54,7 +54,7 @@ import {
   commitInstalledLinuxState,
   saveLinuxState,
   writeBootSelection,
-} from "./linux-store.ts";
+} from "./linux/internal/linux-store.ts";
 
 function linuxDebug(flag: string, prefix: string, payload: Record<string, unknown>) {
   if (readLocalStorage(flag) === "1") console.log(prefix, payload);
@@ -526,7 +526,7 @@ export function createKernelService(
           },
         },
         // nix-wasm#145: the guest's virtio-snd sound card. Attach the
-        // AudioWorklet PCM sink (js/linux/guest-audio.js) so guest ALSA sound
+        // AudioWorklet PCM sink (sdk/lib/linux/internal/guest-audio.js) so guest ALSA sound
         // (libcanberra game events, aplay) plays through the desktop's shared
         // audio context + master gain. Everything downstream is lazy — the
         // AudioContext/worklet only spin up on the first PCM the guest plays.
@@ -573,7 +573,7 @@ export function createKernelService(
         try {
           if (!vnet.isEnabled()) await vnet.enable({ persist: false });
           // Optional frame trace at the guest-NIC boundary (off unless
-          // localStorage["yore.linux.netDebug"]="1"); see js/linux/net-debug.ts.
+          // localStorage["yore.linux.netDebug"]="1"); see sdk/lib/linux/internal/net-debug.ts.
           // setLinkUp still targets the real device, so call it on h.net below.
           netPort = vnet.addPort(wrapNetForDebug(h.net), {
             mac: "52:54:00:cb:00:02",

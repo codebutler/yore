@@ -1,7 +1,7 @@
 // store.ts — Buzz's reactive domain model. DOM-free (no-DOM gate): it owns the
 // per-conversation message lists (IM + chat room) as Solid signals, the roster/
 // buddy/self derived selectors, and the message send / receipt / typing / read
-// operations that bridge the shared js/buzz/ services (net, presence, rooms)
+// operations that bridge the shared sdk/net/chat/internal/ services (net, presence, rooms)
 // and js/apps/buzz storage. The toolkit views (im-window-view, chat-room-view,
 // buddy-list-view) wrap these signals in each()/bindText; index.ts drives ingest
 // from the net recv handlers. No module-level mutable state — createBuzzStore()
@@ -17,11 +17,11 @@ import {
   findPeerByPubkey,
   isProxyPeerId,
 } from "../../../sdk/system/presence.ts";
-import { getLobbyActions, sign, newMsgId, type PeerTarget } from "../../buzz/net.ts";
+import { getLobbyActions, sign, newMsgId, type PeerTarget } from "../../../sdk/net/chat.ts";
 import { SELF } from "../../../sdk/system/yorenet.ts";
 import { deliverLocalImToGuest } from "../../../sdk/system/chat-proxy/internal/chat-bridge.ts";
-import type { Body } from "../../buzz/protocol.ts";
-import { messageDing } from "../../buzz/sounds.ts";
+import type { Body } from "../../../sdk/net/chat/internal/protocol.ts";
+import { messageDing } from "../../../sdk/net/chat/internal/sounds.ts";
 import {
   addMessage,
   updateMessage,

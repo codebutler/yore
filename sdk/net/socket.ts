@@ -11,6 +11,6 @@
 //
 // Tree reorganization: this file becomes sdk/net/socket.ts (plan § 4.1 (8)).
 
-export { hostConnect, hostUdpConnect } from "../sdk/system/vnet.ts";
-export { registerService, registerUdpService } from "../sdk/system/vnet/internal/services.ts";
-export type { HostSocket } from "../sdk/system/vnet/internal/host-socket.ts";
+export { hostConnect, hostUdpConnect } from "../system/vnet.ts";
+export { registerService, registerUdpService } from "../system/vnet/internal/services.ts";
+export type { HostSocket } from "../system/vnet/internal/host-socket.ts";

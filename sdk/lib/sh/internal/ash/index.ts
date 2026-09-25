@@ -1,4 +1,4 @@
-// js/ash/ — BusyBox ash session factory (hoisted out of the Terminal app so
+// sdk/lib/sh/internal/ash/ — BusyBox ash session factory (hoisted out of the Terminal app so
 // shell-server and other non-app consumers can open headless shells without
 // importing js/apps/terminal/).
 

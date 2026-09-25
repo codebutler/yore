@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { createLinkedSteps, lastStepId } from "./linked-history.ts";
-import { createHistory } from "./undo-history.ts";
+import { createLinkedSteps, lastStepId } from "./linked.ts";
+import { createHistory } from "../history.ts";
 
 /** A text with its own snapshot history, like a form's model. */
 function doc(initial: string) {

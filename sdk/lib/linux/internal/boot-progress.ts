@@ -1,5 +1,5 @@
 import { linuxModeLabel } from "./mode.ts";
-import type { LinuxBootProgress } from "./kernel-service.ts";
+import type { LinuxBootProgress } from "../../linux.ts";
 
 export type LinuxBootProgressPresentation = {
   title: string;

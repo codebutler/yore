@@ -1,17 +1,17 @@
-import { mountWindow } from "../../sdk/system/windows/mount.ts";
-import { Canvas } from "../../sdk/gui/toolkit.ts";
+import { mountWindow } from "../../../system/windows/mount.ts";
+import { Canvas } from "../../../gui/toolkit.ts";
 import {
   closeWindow,
   minimizeWindow,
   maximizeWindow,
   unmaximizeWindow,
-} from "../../sdk/system/windows.ts";
-import { workingArea } from "../../sdk/system/windows/internal/index.ts";
+} from "../../../system/windows.ts";
+import { workingArea } from "../../../system/windows/internal/index.ts";
 import {
   applyFrameStateFor,
   frameStateFor,
-} from "../../sdk/system/windows/internal/semantic-window.ts";
-import { getResizingWindow } from "../../sdk/system/windows/internal/state.ts";
+} from "../../../system/windows/internal/semantic-window.ts";
+import { getResizingWindow } from "../../../system/windows/internal/state.ts";
 import { setWaylandWindowBodySize } from "./wayland-window-body-size.ts";
 import { displayPixelRatio, waylandSurfaceBacking } from "./wayland-surface-backing.ts";
 import type {
@@ -20,7 +20,7 @@ import type {
   WaylandPointerSample,
   WaylandSurfaceView,
   WaylandWindowHost,
-} from "../../sdk/platform/vendors/wayland/contract.ts";
+} from "../../../platform/vendors/wayland/contract.ts";
 
 function surfaceFor(canvas: Canvas): WaylandSurfaceView {
   let logicalWidth = 1;

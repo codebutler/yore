@@ -17,9 +17,9 @@ import {
   pubkeyFromSplitDnsRest,
   splitPubkeyDnsLabels,
   normalizePubkeyHex,
-} from "../../sdk/system/vnet/internal/yore6-addr.ts";
-import { sanitizeDnsLabel } from "../../sdk/system/vnet/internal/proxy/dns.ts";
-import { LOCAL_FILE_LABEL } from "../../sdk/system/web/internal/local-gateway-host.ts";
+} from "../../system/vnet/internal/yore6-addr.ts";
+import { sanitizeDnsLabel } from "../../system/vnet/internal/proxy/dns.ts";
+import { LOCAL_FILE_LABEL } from "../../system/web/internal/local-gateway-host.ts";
 
 /** Reserved host label for the file:// gateway under a proxy DNS zone. */
 export const LOCAL_FILE_HOST = LOCAL_FILE_LABEL;

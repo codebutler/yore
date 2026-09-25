@@ -2,13 +2,13 @@
 // announced status / screen name / pubkeys are. Also drives the local
 // idle timer that auto-flips Available → Idle after 5 minutes.
 
-import { getLobbyActions } from "../../js/buzz/net.ts";
-import type { LobbyRoom } from "../../js/buzz/net.ts";
-import { sign, verify } from "../../js/buzz/protocol.ts";
-import type { PresencePayload, PresenceEnvelope } from "../../js/buzz/protocol.ts";
+import { getLobbyActions } from "../net/chat.ts";
+import type { LobbyRoom } from "../net/chat.ts";
+import { sign, verify } from "../net/chat/internal/protocol.ts";
+import type { PresencePayload, PresenceEnvelope } from "../net/chat/internal/protocol.ts";
 import { current as currentIdentity } from "./identity.ts";
-import { log, dbg, warn, shortPub } from "../../js/buzz/debug.ts";
-import { doorOpen, doorSlam } from "../../js/buzz/sounds.ts";
+import { log, dbg, warn, shortPub } from "../net/chat/internal/debug.ts";
+import { doorOpen, doorSlam } from "../net/chat/internal/sounds.ts";
 import { activityProp } from "./awareness/internal/activity.ts";
 import { emit as busEmit } from "./bus.ts";
 import { onUserActivity } from "../platform/input.ts";

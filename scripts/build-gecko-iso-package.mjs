@@ -1,6 +1,6 @@
 // scripts/build-gecko-iso-package.mjs
 // Builds the "gecko" disc package — the Gecko engine (Firefox compiled to
-// WebAssembly) that js/gecko/ (Surf's experimental engine mode, #875) loads
+// WebAssembly) that sdk/lib/gecko/ (Surf's experimental engine mode, #875) loads
 // via gecko.js's embedding API.
 //
 // The engine is produced OUT OF TREE, by codebutler/firefox-wasm:

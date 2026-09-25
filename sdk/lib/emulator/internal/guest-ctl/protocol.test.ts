@@ -1,5 +1,5 @@
 // @ts-nocheck
-// Unit tests for the /Ctl protocol core + vsock binding (js/guest-ctl, nix-wasm#10
+// Unit tests for the /Ctl protocol core + vsock binding (sdk/lib/emulator/internal/guest-ctl, nix-wasm#10
 // option 3). The consumer's contract is the VsockConnection surface
 // (onData/write/onClose/close) the host VsockVirtioDevice yields per connection,
 // so we drive it with a fake conn + fake seams — the device↔guest vring mechanics
@@ -8,7 +8,7 @@
 import { test, expect, describe } from "bun:test";
 import { handleCtlConnection, CTL_PORT } from "./protocol.ts";
 import { serveCtlVsock } from "./vsock.ts";
-import { VsockVirtioDevice } from "../../vendor/linux-wasm/runtime/virtio/vsock-device.js";
+import { VsockVirtioDevice } from "../../../../../vendor/linux-wasm/runtime/virtio/vsock-device.js";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();

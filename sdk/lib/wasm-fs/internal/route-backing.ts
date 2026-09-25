@@ -8,7 +8,7 @@
 //
 // Pure over its two injected backings — bun-testable with spies.
 
-import { normPath, VfsError } from "../../sdk/system/kernel/internal/wasi/sync-vfs.ts";
+import { normPath, VfsError } from "../../../system/kernel/internal/wasi/sync-vfs.ts";
 import type { AsyncSyncVfs } from "./vfs-backing.ts";
 
 /** First path segment ("" for the root). `/.tic80config` → ".tic80config". */

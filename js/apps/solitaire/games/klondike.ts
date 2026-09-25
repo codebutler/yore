@@ -18,8 +18,8 @@
 // back through the widget's typed accessors.
 
 import { CARD_H, CARD_W } from "../../../../sdk/gui/card-table.ts";
-import { isRed, makeDeck, shuffle, SUITS } from "../../../card-engine/deck.ts";
-import { play as sfx } from "../../../card-engine/sfx.ts";
+import { isRed, makeDeck, shuffle, SUITS } from "../../../../sdk/lib/cards/deck.ts";
+import { play as sfx } from "../../../../sdk/lib/cards/sfx.ts";
 import type {
   CardId,
   CardSnap,

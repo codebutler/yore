@@ -1,4 +1,4 @@
-// tcp.js — the /Ctl protocol over the virtual LAN (js/guest-ctl). Registers a
+// tcp.js — the /Ctl protocol over the virtual LAN (sdk/lib/emulator/internal/guest-ctl). Registers a
 // TCP listener on the vnet gateway at CTL_PORT so any guest with a plain TCP
 // stack — a Machines (v86) guest, or the wasm Linux guest if it prefers TCP —
 // can drive the desktop. No agent required: the protocol is nc-able, e.g.
@@ -9,7 +9,7 @@ import {
   registerService,
   connSurface,
   type TcpConn,
-} from "../../sdk/system/vnet/internal/services.ts";
+} from "../../../../system/vnet/internal/services.ts";
 import { CTL_PORT, handleCtlConnection, type CtlSeams } from "./protocol.ts";
 
 /**

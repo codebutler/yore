@@ -1,5 +1,5 @@
 // Mechanical forbid, app half: the Linux app must not type guest env either.
-// The host half is js/linux/no-typed-guest-env.test.ts. Full rule:
+// The host half is sdk/lib/linux/internal/no-typed-guest-env.test.ts. Full rule:
 // `.claude/rules/linux.md` ("NO host-typed guest input").
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";

@@ -2,10 +2,10 @@
 // worker, owns the two SharedArrayBuffers, blits the framebuffer to a canvas
 // on rAF, and forwards pointer/keyboard into the control SAB. Engine-agnostic:
 // Mini vMac is the first caller; other engines can adopt it later.
-import { INPUT, CONTROL_I32_LEN, framebufferByteLength } from "./protocol.ts";
-import { toMacKeyCode } from "./keymap.ts";
-import { createAudioBridge } from "./audio-bridge.ts";
-import type { Canvas } from "../../sdk/gui/toolkit.ts";
+import { INPUT, CONTROL_I32_LEN, framebufferByteLength } from "./emulator/internal/protocol.ts";
+import { toMacKeyCode } from "./emulator/internal/keymap.ts";
+import { createAudioBridge } from "./emulator/internal/audio-bridge.ts";
+import type { Canvas } from "../gui/toolkit.ts";
 
 /**
  * Starts the emulator harness on the main thread.
@@ -69,7 +69,7 @@ export async function startEngine({
 
   // Pre-allocated pixel buffer avoids a ~700KB GC-pressuring allocation every frame.
   const pixelBuf = new Uint8ClampedArray(framebufferByteLength(maxW, maxH));
-  const worker = new Worker(new URL("./emulator-worker.ts", import.meta.url), {
+  const worker = new Worker(new URL("./emulator/internal/emulator-worker.ts", import.meta.url), {
     type: "module",
   });
 

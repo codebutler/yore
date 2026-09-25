@@ -1,4 +1,4 @@
-// js/ping-command.ts — `ping` for the Yore Shell (`ping <keyId|host|ipv4|ipv6>`).
+// sdk/lib/sh/internal/commands/ping-command.ts — `ping` for the Yore Shell (`ping <keyId|host|ipv4|ipv6>`).
 // One command and one real ICMP path through the vnet lwIP stack. Keys, peer
 // names, and keyed IPv6 addresses additionally use the YoreNet roster to
 // resolve ownership before lwIP performs the ordinary route lookup.
@@ -15,10 +15,10 @@ import {
   isYore6Address,
   isKeyedLanAddress,
   toIpv6,
-} from "../sdk/system/vnet/internal/yore6-addr.ts";
-import { resolveOverlayDestination } from "../sdk/system/vnet/internal/overlay/routing.ts";
-import { buildNameIndex, listingPeers } from "../sdk/system/neighbors/internal/peer-names.ts";
-import { parseIpv6Text, formatIp } from "../sdk/system/vnet/internal/wan/codecs.ts";
+} from "../../../../system/vnet/internal/yore6-addr.ts";
+import { resolveOverlayDestination } from "../../../../system/vnet/internal/overlay/routing.ts";
+import { buildNameIndex, listingPeers } from "../../../../system/neighbors/internal/peer-names.ts";
+import { parseIpv6Text, formatIp } from "../../../../system/vnet/internal/wan/codecs.ts";
 
 const enc = new TextEncoder();
 
@@ -217,15 +217,15 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 /** Bring the network + net-fs lobby up for an overlay ping; resolves once the
  *  lobby is started (bounded wait) or throws with a shell-worthy message. */
 async function ensureOverlay(): Promise<void> {
-  const net = await import("../sdk/system/yorenet.ts");
+  const net = await import("../../../../system/yorenet.ts");
   try {
     await net.ensureOnline();
   } catch {
     throw new Error("YoreNet is down");
   }
-  const boot = await import("../sdk/system/neighbors/internal/bootstrap.ts");
+  const boot = await import("../../../../system/neighbors/internal/bootstrap.ts");
   boot.ensureOverlayTransport();
-  const lobby = await import("../sdk/system/neighbors/internal/lobby.ts");
+  const lobby = await import("../../../../system/neighbors/internal/lobby.ts");
   for (let i = 0; i < 50 && !lobby.isStarted(); i++) await sleep(100);
   if (!lobby.isStarted()) throw new Error("YoreNet transport did not come up");
 }
@@ -256,11 +256,11 @@ export async function runPing(ctx: PingCtx): Promise<number> {
     let selfHostname: string | null = null;
     let roster: PingPeerRec[] = [];
     try {
-      const identity = await import("../sdk/system/neighbors/identity.ts");
+      const identity = await import("../../../../system/neighbors/identity.ts");
       const me = identity.getIdentitySync() ?? (wantIdentity ? await identity.getIdentity() : null);
       selfPubkey = me?.pubkey ?? null;
       selfHostname = me?.hostname ?? null;
-      const lobby = await import("../sdk/system/neighbors/internal/lobby.ts");
+      const lobby = await import("../../../../system/neighbors/internal/lobby.ts");
       if (lobby.isStarted()) {
         roster = lobby.getRoster().map((r) => ({ pubkey: r.pubkey, hostname: r.hostname }));
       }
@@ -305,7 +305,7 @@ export async function runPing(ctx: PingCtx): Promise<number> {
   // the P2P transport up and re-resolve before declaring "unknown host".
   let resolvedIp: string | null = null;
   if (plan.kind === "icmp") {
-    const vnet = await import("../sdk/system/vnet.ts");
+    const vnet = await import("../../../../system/vnet.ts");
     const vnetUp = vnet.isEnabled();
     const ip = vnetUp ? await vnet.hostResolve(plan.host) : null;
     if (ip) {
@@ -350,14 +350,14 @@ export async function runPing(ctx: PingCtx): Promise<number> {
       }
     }
     const { addr } = plan;
-    const vnet = await import("../sdk/system/vnet.ts");
+    const vnet = await import("../../../../system/vnet.ts");
     header = `PING ${target} (${addr}): 56 data bytes\n`;
     probe = async () => {
       const reply = await vnet.pingEcho(addr, { timeoutMs });
       return reply === null ? null : { rttMs: reply.rttMs, from: addr, tag: "" };
     };
   } else {
-    const vnet = await import("../sdk/system/vnet.ts");
+    const vnet = await import("../../../../system/vnet.ts");
     const ip = resolvedIp!; // resolved (and error-handled) in the plan step
     // lwIP's default echo payload is 56 bytes → 64 with the ICMP header.
     header = `PING ${target} (${ip}): 56 data bytes\n`;

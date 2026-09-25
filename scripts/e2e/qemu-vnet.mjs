@@ -14,6 +14,10 @@
 // guest running spice-vdagent under a display server (a GUI guest — deferred
 // with the Windows/desktop profile), so it isn't exercised here.
 //
+// (1) and (2) run in the guest through its qemu-guest-agent (guest-exec), and
+// boot counts as done when the agent answers: no keyboard, no screen-change
+// heuristics, so a slow host only makes it slower.
+//
 // Usage: node scripts/e2e/qemu-vnet.mjs [port]
 // (expects dev-server.py already running on the port; default 8931)
 
@@ -97,6 +101,17 @@ const svc = Object.fromEntries((status.services || []).map((s) => [s.port, s.lis
 if (!svc[564]) fail("9P service not listening on 564");
 
 // ── 2. boot the vendored 64-bit Linux guest via the real qemu backend ───────
+// Keep the handle Machines' Start creates, so the test can talk to the guest
+// through its qemu-guest-agent (below) rather than the keyboard.
+await page.evaluate(async () => {
+  const { qemuBackend } = await import("/js/apps/machines/backends/qemu.ts");
+  const boot = qemuBackend.boot.bind(qemuBackend);
+  qemuBackend.boot = async (...args) => {
+    const handle = await boot(...args);
+    window.__qemuHandle = handle;
+    return handle;
+  };
+});
 await page.evaluate(async () => {
   const store = await import("/js/apps/machines/store.ts");
   await store.createVm({ name: "E2E QemuNet", backendId: "qemu", profileId: "qemu-linux-x86_64" });
@@ -117,97 +132,76 @@ await page.evaluate(() => {
 });
 console.log("qemu worker constructed; waiting for guest boot…");
 
-// DENSE canvas hash — every pixel's red channel. The old sparse (every-97-
-// bytes) sampling missed single-line changes like a fresh prompt echo, which
-// made both boot-settle and the readiness probe unreliable.
-async function canvasHash() {
-  return page.evaluate(() => {
-    const c = window.__vmCanvas;
-    const ctx = c.getContext("2d");
-    const d = ctx.getImageData(0, 0, c.width, c.height).data;
-    let h = 0;
-    for (let i = 0; i < d.length; i += 4) h = (h * 31 + d[i]) | 0;
-    return h;
-  });
-}
-
-// Readiness = the shell echoes a keystroke. Boot ends with a static console
-// (no cursor blink) and a mid-boot gap while rcS loads qemu-ga's shared libs
-// from the 16 MB rootfs — so a plain "screen stopped changing" settle fires
-// too early, before /bin/sh is reading tty1. Instead, drive focus + press
-// Enter on a cadence and wait for the DENSE hash to change: a live shell
-// echoes a new prompt line, a not-yet-ready console doesn't.
 const canvas = page.locator("canvas").last();
-let interactive = false;
+
+// Readiness = the guest agent answers. A screen that stops changing, or one
+// that changes after Enter, was the old probe; a late kernel message faked
+// it, and commands typed into the rest of boot lost keys (#1132's "/mnt/yore
+// write not visible"). qemu-ga starts at the end of rcS, after udhcpc.
+await page.waitForFunction(() => !!window.__qemuHandle?.serial(1), undefined, {
+  timeout: 60_000,
+});
+await page.evaluate(async () => {
+  const { createQgaClient } = await import("/js/guest-agent/qga.ts");
+  window.__qga = createQgaClient(window.__qemuHandle.serial(1));
+});
+let ready = false;
 const bootDeadline = Date.now() + 240_000;
-while (Date.now() < bootDeadline) {
-  await page.evaluate(() => {
-    window.__vmWin.classList.add("active");
-    window.__vmCanvas.focus();
-  });
-  const pre = await canvasHash();
-  await page.keyboard.press("Enter");
-  await page.waitForTimeout(2500);
-  if (pre !== 0 && (await canvasHash()) !== pre) {
-    interactive = true;
-    break;
-  }
+while (!ready && Date.now() < bootDeadline) {
+  ready = await page.evaluate(() =>
+    window.__qga.sync({ timeoutMs: 3000 }).then(
+      () => true,
+      () => false,
+    ),
+  );
 }
-if (!interactive) fail("guest shell never became interactive (boot timeout)");
+if (!ready) fail("the guest agent never answered (boot timeout)");
 await canvas.screenshot({ path: `${SHOT_DIR}/qemu-net-booted.png` });
-console.log("guest shell interactive; screenshot: qemu-net-booted.png");
-const SHIFTED = {
-  "|": "Backslash",
-  "!": "Digit1",
-  ":": "Semicolon",
-  '"': "Quote",
-  ">": "Period",
-  "<": "Comma",
-  "?": "Slash",
-  _: "Minus",
-  "&": "Digit7",
-  "{": "BracketLeft",
-  "}": "BracketRight",
-};
-async function guestType(s) {
-  for (const ch of s) {
-    if (/[A-Z]/.test(ch)) await page.keyboard.press(`Shift+Key${ch}`);
-    else if (SHIFTED[ch]) await page.keyboard.press(`Shift+${SHIFTED[ch]}`);
-    else await page.keyboard.press(ch === " " ? "Space" : ch);
-    await page.waitForTimeout(30);
-  }
-}
-async function guestRun(cmd, settleMs = 1500) {
-  // Re-assert focus each command — a lost focus mid-sequence silently eats
-  // every remaining keystroke.
-  await page.evaluate(() => {
-    window.__vmWin.classList.add("active");
-    window.__vmCanvas.focus();
-  });
-  await guestType(cmd);
-  await page.keyboard.press("Enter");
-  await page.waitForTimeout(settleMs);
-}
+stamp("guest agent answered; screenshot: qemu-net-booted.png");
 
-// DHCP: rcS backgrounds udhcpc at boot; give it a nudge in case the lease
-// hasn't landed yet, then show the address for the screenshot record.
-await guestRun("udhcpc -i eth0 -n -q", 8000);
-await guestRun("ip addr show eth0", 2500);
+/** Run a shell line in the guest via guest-exec: { code, out, err }. */
+const guestSh = (line) =>
+  page.evaluate(async (cmd) => {
+    const qga = window.__qga;
+    const { pid } = await qga.exec("/bin/sh", ["-c", cmd]);
+    const text = (b) => (b ? new TextDecoder().decode(b) : "");
+    for (let i = 0; i < 300; i++) {
+      const st = await qga.execStatus(pid);
+      if (st.exited)
+        return { code: st.exitcode ?? -1, out: text(st.outData), err: text(st.errData) };
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    return { code: -1, out: "", err: "still running after 30 s" };
+  }, line);
+
+// DHCP: rcS backgrounds udhcpc at boot. The lease is the proof: eth0 has a
+// 10.0.2.x address.
+let lease = "";
+for (const end = Date.now() + 60_000; Date.now() < end; ) {
+  const r = await guestSh("ip -4 addr show eth0");
+  lease = /inet (10\.0\.2\.\d+)/.exec(r.out)?.[1] ?? "";
+  if (lease) break;
+  await guestSh("udhcpc -i eth0 -n -q");
+}
 await canvas.screenshot({ path: `${SHOT_DIR}/qemu-net-dhcp.png` });
+if (!lease) fail("the guest never got a DHCP lease on eth0");
+stamp(`guest has DHCP lease → eth0 = ${lease}`);
 
-// /mnt/yore auto-mount (#428 Phase 4): rcS mounts pc's 9P export at /mnt/yore once
-// DHCP is up — no manual mount here. Poll for the mount to appear, then write
-// a file through it and confirm the host VFS sees it (proves 9p-over-TCP end
-// to end AND the zero-config auto-mount).
-await guestRun("mount | grep /mnt/yore || echo NOT-YET", 2000);
-await guestRun(
-  `echo ${FILE_TOKEN} > /mnt/yore/Home/from-qemu-net.txt && echo WROTE || echo NO-MOUNT`,
-  4000,
-);
+// /mnt/yore auto-mount (#428 Phase 4): rcS mounts pc's 9P export at /mnt/yore
+// once DHCP is up. Wait for the mount itself, then write a file through it and
+// confirm the host VFS sees it (proves 9p-over-TCP end to end AND the
+// zero-config auto-mount).
+let mounted = false;
+for (const end = Date.now() + 60_000; !mounted && Date.now() < end; ) {
+  mounted = (await guestSh("grep -q ' /mnt/yore ' /proc/mounts")).code === 0;
+  if (!mounted) await page.waitForTimeout(1000);
+}
+if (!mounted) fail("/mnt/yore never auto-mounted");
+const wrote = await guestSh(`echo ${FILE_TOKEN} > /mnt/yore/Home/from-qemu-net.txt`);
+if (wrote.code !== 0) fail(`writing through /mnt/yore failed (exit ${wrote.code}): ${wrote.err}`);
 
 let text = null;
-const deadline = Date.now() + 40_000;
-while (Date.now() < deadline) {
+for (const end = Date.now() + 20_000; Date.now() < end; ) {
   text = await page.evaluate(async () => {
     const vfs = await import("/js/vfs/index.ts");
     const entry = await vfs.stat("/Home/from-qemu-net.txt");
@@ -215,15 +209,15 @@ while (Date.now() < deadline) {
     const blob = await vfs.readBlob("/Home/from-qemu-net.txt");
     return (await blob.text()).trim();
   });
-  if (text) break;
-  // Auto-mount may still be settling — retry the write, then re-poll.
-  await guestRun(`echo ${FILE_TOKEN} > /mnt/yore/Home/from-qemu-net.txt 2>/dev/null`, 1500);
-  await page.waitForTimeout(2000);
+  if (text === FILE_TOKEN) break;
+  await page.waitForTimeout(500);
 }
 await canvas.screenshot({ path: `${SHOT_DIR}/qemu-net-9p.png` });
 if (text !== FILE_TOKEN) {
   fail(`/mnt/yore auto-mount write not visible on host (got: ${JSON.stringify(text)})`);
 }
+// Power Off's own agent client takes the channel over from here.
+await page.evaluate(() => window.__qga.dispose());
 console.log(`OK: guest wrote ${JSON.stringify(text)} into pc's VFS via the /mnt/yore auto-mount`);
 
 // ── 4. clean Power Off via qemu-guest-agent (#436) ──────────────────────────

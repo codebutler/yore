@@ -9,7 +9,7 @@ audio, threading and network imports.
   https://github.com/codebutler/wine-assembly. `fetch.sh` builds and vendors an
   exact fork commit. pc never contacts the original upstream repository, its
   author, or its demo host; generic emulator fixes go to the fork's `main`.
-- **Vendored snapshot:** fork commit `b98fdcd19bbc5f282844fa25ead18ef99916b2a4` (2026-09-25).
+- **Vendored snapshot:** fork commit `871665b207076d4f11334788b82992e391c70acd` (2026-09-25).
 - **Upstream base:** the fork's `main` merges upstream at `00a89bcf`
   (2026-09-21, "feat(vlan): the page address is the room's invite link").
 
@@ -140,6 +140,11 @@ and each verified with the fork's runner:
 - TrackPopupMenu honours the TPM_*ALIGN anchors and flips/clamps the popup on
   screen, so a tray icon's menu opens above the taskbar instead of below the
   screen.
+- Icons remember the size `LoadImage` asked for: drawing picks the group entry
+  nearest it and scales to fit (mIRC's About logo is 48x48, as on Win98).
+- Scrollbars sit inside a control's client edge (listbox, edit, TreeView,
+  ListView), tracks are Win98's halftone, and the SCROLLBAR control is
+  borderless, honours WS_DISABLED and sizes its thumb by nPage.
 
 ## Known gaps
 
@@ -151,6 +156,7 @@ and each verified with the fork's runner:
 - Resize in native decoration mode shows the Win98 outline until mouse-up,
   as upstream intends.
 - UDP does not leave the virtual LAN room.
-- `LoadImage` ignores the requested size for icons (mIRC's 48-pixel About icon
-  draws at its resource's first size), and created fonts ignore
-  `lfUnderline` (mIRC's About links are not underlined).
+- Created fonts ignore `lfUnderline` (mIRC's About links are not
+  underlined).
+- `TrackPopupMenu(TPM_RETURNCMD)` returns no selection: there is no nested
+  menu loop.

@@ -6,7 +6,7 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { Y } from "../../../vendor/yjs/yjs.mjs";
-import { APP_TABLE } from "../../shell-app-table.ts";
+import { APP_TABLE } from "../../../shell/app-table.ts";
 import { createLinkedSteps, type LinkableHistory } from "../../../sdk/lib/history/linked.ts";
 import { createHistory } from "../../../sdk/lib/history.ts";
 import { loadWrenLibrary, type WrenLibrary } from "../../../sdk/wren/language/library.ts";

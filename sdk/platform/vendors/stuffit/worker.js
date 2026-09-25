@@ -23,7 +23,7 @@ async function ensureWasm() {
   if (wasm) return wasm;
   if (!wasmPromise) {
     wasmPromise = (async () => {
-      const url = new URL("../../vendor/stuffit/stuffit.wasm", import.meta.url);
+      const url = new URL("../../../../vendor/stuffit/stuffit.wasm", import.meta.url);
       const bytes = await (await fetch(url)).arrayBuffer();
       const { instance } = await WebAssembly.instantiate(bytes, {});
       wasm = instance.exports;

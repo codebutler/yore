@@ -39,7 +39,7 @@ if (pageErrors.length) {
   process.exit(1);
 }
 
-// Fail if the desktop BSOD (#bsod, see js/bsod.js) is present.
+// Fail if the desktop BSOD (#bsod, see shell/bsod.js) is present.
 const bsodCount = await page.locator("#bsod").count();
 if (bsodCount !== 0) {
   console.error("launch verify: FAIL — BSOD present");

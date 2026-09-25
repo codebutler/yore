@@ -21,7 +21,7 @@ import {
 } from "../../../sdk/system/files.ts";
 import { dialogsFor, progressDialog } from "../../../sdk/system/dialog.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
-import { recordForFile } from "../../external-drop.ts";
+import { recordForFile } from "../../../shell/file-manager/external-drop.ts";
 import { openArchive } from "./engine.ts";
 import { segs, topLevelNames, baseNameNoExt, isRealOsType, type ArchiveEntry } from "./tree.ts";
 

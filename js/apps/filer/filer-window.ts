@@ -1,7 +1,7 @@
 // filer-window.ts — Filer's window-orchestration seam, now DOM-free per
 // #627/#807: mounting via mountToolkitInstanceWindow (instanceKey = folder
 // inode id, reuse-by-content across windows exactly like the classic
-// openFiler), adopting the shared js/path-bar.ts and js/folder-view.ts
+// openFiler), adopting the shared shell/file-manager/path-bar.ts and shell/file-manager/folder-view.ts
 // elements into the view's host boxes, followById/vfsWatch wiring, the
 // window key handler (arrow nav / Enter / Space / Quick Look / Ctrl-F), and
 // the recursive Find walk driving the toolkit SearchField. view.ts builds
@@ -26,11 +26,15 @@ import {
 import { showWindowGroup, minimizeAllWindows } from "../../../sdk/system/windows.ts";
 import { openEntry as openFileEntry } from "../../../sdk/system/files/internal/file-opener.ts";
 import { followById } from "../../../sdk/system/files/follow.ts";
-import { openQuickLook, closeQuickLook, isQuickLookOpen } from "../../quick-look.ts";
+import {
+  openQuickLook,
+  closeQuickLook,
+  isQuickLookOpen,
+} from "../../../shell/file-manager/quick-look.ts";
 import { glyphForPath } from "../../../sdk/system/icons.ts";
-import { createFolderView } from "../../folder-view.ts";
-import type { FolderViewHandle } from "../../folder-view.ts";
-import { PathBar } from "../../path-bar.ts";
+import { createFolderView } from "../../../shell/file-manager/folder-view.ts";
+import type { FolderViewHandle } from "../../../shell/file-manager/folder-view.ts";
+import { PathBar } from "../../../shell/file-manager/path-bar.ts";
 import { effect, type Window } from "../../../sdk/gui/toolkit.ts";
 import { buildFilerView, refreshTreeWidget } from "./view.ts";
 import { clearFilerWindowState, filerWindowState, type FilerWindowState } from "./window-state.ts";

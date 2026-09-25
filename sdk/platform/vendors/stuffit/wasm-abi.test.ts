@@ -10,14 +10,14 @@ import { openWasmArchive } from "./wasm-abi.js";
 let wasm;
 
 beforeAll(async () => {
-  const bytes = readFileSync(new URL("../../vendor/stuffit/stuffit.wasm", import.meta.url));
+  const bytes = readFileSync(new URL("../../../../vendor/stuffit/stuffit.wasm", import.meta.url));
   const { instance } = await WebAssembly.instantiate(bytes, {});
   wasm = instance.exports;
 });
 
 function open(name) {
   const bytes = new Uint8Array(
-    readFileSync(new URL(`../../test-fixtures/stuffit/${name}`, import.meta.url)),
+    readFileSync(new URL(`../../../../test-fixtures/stuffit/${name}`, import.meta.url)),
   );
   return openWasmArchive(wasm, bytes);
 }

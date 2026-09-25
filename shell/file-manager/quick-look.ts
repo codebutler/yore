@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // Quick Look — a transient HUD that previews a VFS entry's contents
 // without opening its parent app. Triggered by Space on a selected
 // icon (Filer / Desktop) or via the right-click menu.
@@ -30,14 +30,20 @@ import { desktopEnvironment } from "../sdk/system/environment/internal/ui-enviro
 // and backdrop hit testing. Unlike a popover, it doubles as the dimmed,
 // full-viewport backdrop (flex-centering its content).
 
-import { readById, readBlob, readURL, list as vfsList, resolveAlias } from "../sdk/system/files.ts";
-import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "../sdk/system/icons.ts";
+import {
+  readById,
+  readBlob,
+  readURL,
+  list as vfsList,
+  resolveAlias,
+} from "../../sdk/system/files.ts";
+import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "../../sdk/system/icons.ts";
 // Type-only (erased at compile time — no runtime toolkit import, so the
 // lazy-load boot-graph note above still holds): the render widgets are
 // semantic toolkit instances.
-import { detectEntry, type Detection } from "../sdk/system/files/internal/type-detect.ts";
-import { pushHandler } from "../sdk/system/keyboard.ts";
-import { SCROLLBAR_CSS } from "../sdk/platform/renderer/base-styles.ts";
+import { detectEntry, type Detection } from "../../sdk/system/files/internal/type-detect.ts";
+import { pushHandler } from "../../sdk/system/keyboard.ts";
+import { SCROLLBAR_CSS } from "../../sdk/platform/renderer/base-styles.ts";
 
 // The slice of a VFS entry Quick Look reads (structural — entries come from
 // stat/list/desktop items with looser shapes than any single record type).
@@ -164,12 +170,12 @@ function loadEngine() {
 }
 function buildEnginePromise() {
   return Promise.all([
-    import("../sdk/gui/toolkit.ts"),
+    import("../../sdk/gui/toolkit.ts"),
     // Side-effect only: registers the toolkit's Glyph-widget icon provider
     // (setGlyphProvider → paintGlyph). Without this, a Glyph widget built
     // before any toolkit app window has ever mounted would silently paint
     // nothing — Quick Look can be the very first toolkit surface to open.
-    import("../sdk/system/windows/toolkit-app.ts"),
+    import("../../sdk/system/windows/toolkit-app.ts"),
   ]).then(([tk]) => ({
     Box: tk.Box,
     Img: tk.Img,

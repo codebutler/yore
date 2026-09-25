@@ -245,7 +245,7 @@ export async function openEntry(
   }
   if (entry.type === "wallpaper") {
     if (entry.appId) {
-      const { setWallpaper } = await import("../../../../js/desktop/wallpaper.ts");
+      const { setWallpaper } = await import("../../../../shell/desktop/wallpaper.ts");
       await setWallpaper(entry.appId);
     }
     return;
@@ -300,7 +300,7 @@ export async function openEntry(
     if (fileApp) return openViaApp(fileApp, entry, parent);
 
     // Nothing handles it — let the user choose (or save to disk).
-    const { openWithDialog } = await import("../../../../js/open-with-dialog.ts");
+    const { openWithDialog } = await import("../../../../shell/file-manager/open-with-dialog.ts");
     return openWithDialog(entry, parent);
   }
 

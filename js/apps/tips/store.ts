@@ -10,7 +10,7 @@ const STARTUP_PATH = STARTUP_DIR + "/" + STARTUP_NAME;
 const STARTUP_TARGET = "tips:startup";
 
 // True when the Startup alias exists. We list the parent rather than stat
-// the path: the boot orchestrator (js/startup.js) decides what auto-launches
+// the path: the boot orchestrator (shell/startup.js) decides what auto-launches
 // by listing this folder, so listing is the authoritative "will Tips open at
 // startup" check — it mirrors boot behavior exactly.
 export async function isStartupEnabled(): Promise<boolean> {

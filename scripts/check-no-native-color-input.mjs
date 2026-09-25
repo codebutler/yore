@@ -13,11 +13,13 @@
 // "color")`. If you need a colour affordance, use `ColorPicker` (or
 // `ColorPickerPanel` for a docked one) — see `.claude/rules/gui-apps.md`.
 // Wired into `bun run typecheck` next to the other toolkit gates.
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 const ROOT = new URL("..", import.meta.url).pathname;
-const DIRS = ["js", "sdk", "css"].map((name) => join(ROOT, name));
+const DIRS = ["js", "sdk", "shell", "apps", "css"]
+  .map((name) => join(ROOT, name))
+  .filter((dir) => existsSync(dir));
 const EXTENSIONS = [".ts", ".tsx", ".js", ".mjs", ".html", ".css"];
 
 /** Markup, a DOM property assignment, or an attribute write. */

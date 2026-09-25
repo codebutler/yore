@@ -1,4 +1,4 @@
-// js/make-worker.js — create a module Worker that actually loads under
+// sdk/platform/make-worker.js — create a module Worker that actually loads under
 // cross-origin isolation on GitHub Pages.
 //
 // Prod (GitHub Pages) can't send COOP/COEP headers, so isolation is provided by

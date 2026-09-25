@@ -34,7 +34,8 @@
 // ratcheted down.
 
 import ts from "typescript-api";
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { PROGRAM_ROOTS } from "./program-roots.mjs";
 import { join, relative } from "node:path";
 
 const DOM_GLOBALS = new Set(["document", "window", "customElements", "getComputedStyle"]);
@@ -51,14 +52,14 @@ const walk = (p) => {
     const full = join(p, e);
     if (statSync(full).isDirectory()) {
       // Gated by check-app-nodom (a real no-DOM compile), like the apps it serves.
-      if (["js/apps", "sdk/wren/runtime"].includes(relative(root, full))) continue;
+      if (["js/apps", "apps", "sdk/wren/runtime"].includes(relative(root, full))) continue;
       walk(full);
     } else if (/\.(js|ts|tsx)$/.test(full) && !/\.test\.(js|ts)$/.test(full)) {
       files.push(full);
     }
   }
 };
-walk(join(root, "js"));
+for (const r of PROGRAM_ROOTS) if (existsSync(join(root, r))) walk(join(root, r));
 
 const newDomFindings = []; // hits in files NOT on the list → new DOM, rejected
 const nowClean = []; // listed files with zero hits → ratchet: delete the entry

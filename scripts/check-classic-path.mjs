@@ -45,7 +45,8 @@ const walkSource = (p) => {
     else if (SOURCE_RE.test(full)) srcFiles.push(full);
   }
 };
-for (const dir of ["js", "sdk"]) walkSource(join(root, dir));
+for (const dir of ["js", "sdk", "shell", "apps"])
+  if (existsSync(join(root, dir))) walkSource(join(root, dir));
 
 // ── 3. template-loader / loadTemplate — retired ──────────────────────────
 const LOAD_TEMPLATE_RE = /\bloadTemplate\s*\(/;

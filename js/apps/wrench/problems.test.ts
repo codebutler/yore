@@ -6,7 +6,7 @@
 
 import { beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { APP_TABLE } from "../../shell-app-table.ts";
+import { APP_TABLE } from "../../../shell/app-table.ts";
 import { loadWrenLibrary, type WrenLibrary } from "../../../sdk/wren/language/library.ts";
 import { createWrenLanguageService } from "../../../sdk/wren/language/service.ts";
 import type { LangDiagnostic } from "../../../sdk/wren/language/types.ts";

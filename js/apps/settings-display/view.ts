@@ -29,7 +29,7 @@ import {
   type CloseEffect,
   type FxName,
 } from "../../../sdk/system/appearance/internal/window-effects.ts";
-import { applyCyberFx } from "../../cyber-fx/index.ts";
+import { applyCyberFx } from "../../../shell/cyber-fx/index.ts";
 import {
   snapEnabled,
   setSnapEnabled,

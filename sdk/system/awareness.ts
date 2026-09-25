@@ -10,7 +10,7 @@ import { TOPIC_WINDOWS_CHANGED, activeWindowHandle } from "./windows/internal/in
 import { dialogPolicyState } from "../platform/renderer/dialog-host.ts";
 import { activityProp } from "./awareness/internal/activity.ts";
 import { networkState } from "./yorenet.ts";
-import { screensaverActive } from "../../js/screensaver-runner.ts";
+import { screensaverActive } from "../../shell/screensaver-runner.ts";
 import { onAwarenessActivity } from "../platform/input.ts";
 import {
   TOPIC_AWARENESS,

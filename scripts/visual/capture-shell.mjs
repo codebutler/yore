@@ -564,13 +564,13 @@ async function main() {
     runner.run(["press", "Escape"], { optional: true });
     runner.run(["press", "Escape"], { optional: true });
     runner.evaluate(
-      `(async()=>{try{const m=await import("/js/taskbar/start-menu.ts");m.closeStartMenu();}catch{}})()`,
+      `(async()=>{try{const m=await import("/shell/taskbar/start-menu.ts");m.closeStartMenu();}catch{}})()`,
       { optional: true },
     );
   };
   const closeQuickLook = () => {
     evalPage(
-      `(async()=>{try{const m=await import("/js/quick-look.ts");m.closeQuickLook();return true}catch{return false}})()`,
+      `(async()=>{try{const m=await import("/shell/file-manager/quick-look.ts");m.closeQuickLook();return true}catch{return false}})()`,
       { optional: true },
     );
     waitFor(`!Boolean(document.querySelector(${JSON.stringify(SELECTORS.quickLook)}))`, true);
@@ -839,7 +839,7 @@ async function main() {
       app: "properties",
       open: async () => {
         const opened = await evalPage(
-          `(async()=>{const [v,p]=await Promise.all([import("/sdk/system/files.ts"),import("/js/properties-window.ts")]);const entry=await v.stat("/Home/Documents")||await v.stat("/Home");if(!entry)return false;entry.modifiedAt=Date.UTC(2003,8,1,9,0,0);await p.showProperties(entry);return true})()`,
+          `(async()=>{const [v,p]=await Promise.all([import("/sdk/system/files.ts"),import("/shell/file-manager/properties-window.ts")]);const entry=await v.stat("/Home/Documents")||await v.stat("/Home");if(!entry)return false;entry.modifiedAt=Date.UTC(2003,8,1,9,0,0);await p.showProperties(entry);return true})()`,
         );
         if (!opened || !markNewestSecondaryWindow())
           throw new Error("Properties window unavailable");
@@ -851,7 +851,7 @@ async function main() {
       app: "run",
       open: async () => {
         const opened = await evalPage(
-          `(async()=>{const m=await import("/js/run-dialog.ts");await m.openRunDialog("https://example.com");return true})()`,
+          `(async()=>{const m=await import("/shell/run-dialog.ts");await m.openRunDialog("https://example.com");return true})()`,
         );
         if (!opened || !markNewestSecondaryWindow(".yore-window.yore-run-dialog"))
           throw new Error("Run dialog unavailable");
@@ -863,7 +863,7 @@ async function main() {
       app: "run",
       open: async () => {
         const opened = await evalPage(
-          `(async()=>{const m=await import("/js/run-dialog.ts");await m.openRunDialog();return true})()`,
+          `(async()=>{const m=await import("/shell/run-dialog.ts");await m.openRunDialog();return true})()`,
         );
         if (!opened || !markNewestSecondaryWindow(".yore-window.yore-run-dialog"))
           throw new Error("Run dialog unavailable");
@@ -1155,7 +1155,7 @@ async function main() {
         () => {
           evalPage(`(async()=>{
             const v=await import("/sdk/system/files.ts");
-            const q=await import("/js/quick-look.ts");
+            const q=await import("/shell/file-manager/quick-look.ts");
             const path="/Home/Documents/Visual Baseline.page";
             await v.write(path,{type:"page",creator:"page",body:"<h1>Visual Baseline</h1><p>Quick Look document preview.</p><p>Deterministic content for visual comparison.</p>"});
             await q.openQuickLook(await v.stat(path));
@@ -1172,7 +1172,7 @@ async function main() {
         () => {
           evalPage(`(async()=>{
             const v=await import("/sdk/system/files.ts");
-            const q=await import("/js/quick-look.ts");
+            const q=await import("/shell/file-manager/quick-look.ts");
             const path="/Home/Documents/Visual Baseline.svg";
             await v.write(path,{type:"image",creator:"brush",body:"data:image/svg+xml,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120"><rect width="240" height="120" fill="#d9e7ff"/><circle cx="60" cy="60" r="36" fill="#335d9b"/><path d="M120 30h90v60h-90z" fill="#f4c95d"/></svg>')});
             await q.openQuickLook(await v.stat(path));

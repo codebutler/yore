@@ -1,4 +1,4 @@
-// Development-only Vite HMR bridge. js/dev-hmr-client.ts re-imports an app's
+// Development-only Vite HMR bridge. shell/dev-hmr-client.ts re-imports an app's
 // index.ts under a fresh entry URL after the Vite plugin revisions the edited
 // module (and its app-local importers) and lands the module here; production
 // never imports this file.

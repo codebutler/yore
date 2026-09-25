@@ -75,7 +75,7 @@ const TYPE_MIGRATION_VERSION_KEY = "yore.type-migration-version";
 // These are ALL standard VFS aliases (and one shortcut) under
 // /Home/Desktop — fully ordinary desktop entries: visible when Filer
 // browses Desktop, movable, deletable. Only Yore Computer (PC) and Trash
-// stay hard-coded builtin DOM-only icons (see js/desktop/index.ts) — PC has
+// stay hard-coded builtin DOM-only icons (see shell/desktop/index.ts) — PC has
 // no VFS folder identity of its own (it's the whole computer, "/"), and
 // Trash is section-managed (owns the bottom band, can't be dragged/deleted).
 // Explicit `icon` on each entry so they don't inherit from the resolved
@@ -86,7 +86,7 @@ const TYPE_MIGRATION_VERSION_KEY = "yore.type-migration-version";
 // internal Browser app).
 // `ordinal` sets the default auto-flow order in the desktop's main
 // section (no x/y — seeded icons are unplaced, so they flow into columns
-// and wrap responsively; see js/desktop/section-layout.js). Dragging an
+// and wrap responsively; see shell/desktop/section-layout.js). Dragging an
 // icon gives it a saved x/y and pins it there.
 const DESKTOP_ITEMS = [
   {
@@ -141,7 +141,7 @@ const DESKTOP_ITEMS = [
 ];
 
 // Win98-style strip at the taskbar's bottom-left. Pins are regular
-// aliases; js/taskbar/quick-launch.js sorts by `ordinal`.
+// aliases; shell/taskbar/quick-launch.js sorts by `ordinal`.
 const QUICKLAUNCH_PINS = [
   { name: "Surf", target: "/Apps/Internet/Surf.app", icon: "px-globe", ordinal: 100 },
   { name: "Text", target: "/Apps/Accessories/Text.app", icon: "px-file-text", ordinal: 200 },
@@ -268,7 +268,7 @@ make yourself at home.
 }
 
 // Pre-conversion Home/Neighbors were hard-coded builtin desktop icons —
-// js/desktop/index.ts kept any user-dragged position for them in this
+// shell/desktop/index.ts kept any user-dragged position for them in this
 // localStorage blob, keyed by a builtin id (not a VFS path). Read-only
 // here: we only ever consult it once, at the moment we create the new
 // alias, and never touch the blob itself (a user's other saved positions —
@@ -307,7 +307,7 @@ function legacyBuiltinPosition(name: string): { x: number; y: number } | null {
 //
 // Position migration: a VFS desktop icon persists its dragged position as
 // plain x/y fields on its own record (patched via vfsPatch — see
-// js/desktop/index.ts's vfsEntryToSpec), not a separate positions store.
+// shell/desktop/index.ts's vfsEntryToSpec), not a separate positions store.
 // So carrying over a pre-existing builtin position is just seeding x/y on
 // the alias we're creating — "only if no position already saved" holds
 // for free, since we only ever get here when the alias didn't exist yet.

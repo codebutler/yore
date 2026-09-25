@@ -11,7 +11,7 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 // so shrinking the window re-flows icons instead of overlapping Trash.
 //
 // Every icon — VFS entries (which now includes Home and Neighbors, both
-// standard seeded aliases — see js/system-defaults.ts's DESKTOP_ITEMS) and
+// standard seeded aliases — see shell/system-defaults.ts's DESKTOP_ITEMS) and
 // the two remaining built-ins (PC, Trash) — runs through the same
 // renderDesktopIcon() so display/drag behave identically. The two sources
 // differ only in how they produce an IconSpec (where the glyph comes from,
@@ -52,7 +52,7 @@ import {
 import { pushHandler, isTextInput } from "../../sdk/system/keyboard.ts";
 import { toggleHelp } from "../window-shortcuts.ts";
 import { restoreWallpaper } from "./wallpaper.ts";
-import { openIconMenu } from "../icon-menu.ts";
+import { openIconMenu } from "../file-manager/icon-menu.ts";
 import { alertDialog } from "../../sdk/system/dialog.ts";
 import { listWindowHandles, workingArea } from "../../sdk/system/windows/internal/index.ts";
 import { frameStateFor } from "../../sdk/system/windows/internal/semantic-window.ts";
@@ -68,9 +68,9 @@ import {
   ICON_W,
   ICON_H,
 } from "./section-layout.ts";
-import { dropOnFolder } from "../drop-action.ts";
-import { importExternalDropFilesInto } from "../external-drop.ts";
-import { openQuickLook, closeQuickLook, isQuickLookOpen } from "../quick-look.ts";
+import { dropOnFolder } from "../file-manager/drop-action.ts";
+import { importExternalDropFilesInto } from "../file-manager/external-drop.ts";
+import { openQuickLook, closeQuickLook, isQuickLookOpen } from "../file-manager/quick-look.ts";
 import { notify } from "../../sdk/system/notify.ts";
 import { MenuItem } from "../../sdk/gui/menu.ts";
 import type { GlyphSpec } from "../../sdk/system/icons.ts";
@@ -441,7 +441,7 @@ async function rerender() {
 
   // Build all specs (built-in PC + VFS entries) before touching the DOM.
   // Order: PC, then seeded aliases/shortcuts (Home/Neighbors lead, by
-  // ordinal — see js/system-defaults.ts's DESKTOP_ITEMS).
+  // ordinal — see shell/system-defaults.ts's DESKTOP_ITEMS).
   const pc = await pcSpec();
   const trash = await trashSpec();
   /** @type {IconSpec[]} */

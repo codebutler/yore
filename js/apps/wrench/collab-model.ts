@@ -44,7 +44,7 @@ import {
   codeTokens,
   diffSequence,
   tokenSplices,
-} from "../../yorelink/text-diff.ts";
+} from "../../../sdk/net/yorelink/internal/text-diff.ts";
 import { renameFormClass } from "../../wrench-runtime/code-model.ts";
 import { CONTROL_TYPES } from "../../wrench-runtime/controls/registry.ts";
 import { nameKeys } from "../../wrench-runtime/controls/types.ts";

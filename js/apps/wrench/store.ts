@@ -48,7 +48,11 @@ import type {
   DesignTool,
 } from "../../../sdk/gui/design-surface-geom.ts";
 import type { PropertyEdit, PropertySection, PropertyValues } from "../../../sdk/gui/toolkit.ts";
-import { createHistory, type HistoryLabel, type HistoryTimeline } from "../../undo-history.ts";
+import {
+  createHistory,
+  type HistoryLabel,
+  type HistoryTimeline,
+} from "../../../sdk/lib/history.ts";
 import { FORMAT_COMMANDS } from "./format.ts";
 import {
   ensureHandler as ensureHandlerIn,
@@ -449,7 +453,7 @@ export interface EditInfo {
   readonly remote?: boolean;
 }
 
-/** The history a live session undoes through (js/yorelink/y-history.ts). */
+/** The history a live session undoes through (sdk/net/yorelink/internal/y-history.ts). */
 export interface SharedHistory {
   /** Name the next step (called just before the change is published). */
   record(label?: HistoryLabel): void;

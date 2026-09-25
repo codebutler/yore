@@ -55,7 +55,7 @@ import type { CanvasWorkerTransfer } from "../../../sdk/platform/renderer/canvas
 import { readBlob, write as vfsWrite } from "../../../sdk/system/files.ts";
 import * as vfs from "../../../sdk/system/files.ts";
 import { createSab, createServicer } from "../../../sdk/system/kernel/futex.ts";
-import { vfsSyncBacking } from "../../sync-fs/vfs-backing.ts";
+import { vfsSyncBacking } from "../../../sdk/lib/wasm-fs/internal/vfs-backing.ts";
 import {
   createSockServicer,
   createSockSab,
@@ -78,7 +78,7 @@ import {
   type WineDriver,
 } from "./wine-common.ts";
 import { on as busOn } from "../../../sdk/system/bus.ts";
-import type * as SocketModule from "../../socket.ts";
+import type * as SocketModule from "../../../sdk/net/socket.ts";
 import { TOPIC_WINDOWS_CHANGED } from "../../../sdk/system/windows/internal/index.ts";
 import {
   WATCHDOG_TIMEOUT_MS,
@@ -1301,7 +1301,7 @@ export function createWineWorkerDriver(
     let seam: Promise<typeof SocketModule> | null = null;
     return {
       async connect(host, port) {
-        seam ??= import("../../socket.ts");
+        seam ??= import("../../../sdk/net/socket.ts");
         const { hostConnect } = await seam;
         return hostConnect(host, port);
       },

@@ -23,11 +23,11 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import type { SlideTextEdit, SlideLayer } from "../../../sdk/gui/toolkit.ts";
 import { openMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
-import { createHistory, type HistoryLabel } from "../../undo-history.ts";
+import { createHistory, type HistoryLabel } from "../../../sdk/lib/history.ts";
 import { markDocumentEdited, type DocWin } from "../../../sdk/system/documents.ts";
 import { isWritablePath, readBlob, readById, writeById } from "../../../sdk/system/files.ts";
 import { pickPath } from "../../../sdk/system/dialog/internal/file-picker.ts";
-import { openClipartPicker } from "../../clipart.ts";
+import { openClipartPicker } from "../../../sdk/lib/clipart.ts";
 import { dialogsFor } from "../../../sdk/system/dialog.ts";
 import { executeLink } from "./link.ts";
 import { foldRegions, outline, separatorLines } from "../../wren/outline.ts";

@@ -10,8 +10,8 @@
 // `<content src>` (RFC 4287 §4.1.3.2) which fetchRssFeed dereferences.
 // pubDate/published→ts.
 
-import { mdToHtml } from "../../../markdown.ts";
-import { parseFrontmatter } from "../../../blog/posts.ts";
+import { mdToHtml } from "../../../../sdk/lib/markdown.ts";
+import { parseFrontmatter } from "../../../../sdk/lib/blog/posts.ts";
 
 export interface RssRelatedLink {
   href: string;
@@ -162,7 +162,7 @@ function dateLabel(ts: number, guid?: string): string {
  * The entry's meta header (date · author · related links + tag pills) as
  * SEMANTIC markup — `.blog-meta` and `.blog-tags`/`.blog-tag`, no inline
  * styles. A feed carries content and structure; the look is the reader's job
- * (`ARTICLE_CSS` in js/markdown.ts).
+ * (`ARTICLE_CSS` in sdk/lib/markdown.ts).
  */
 export function entryMetaHtml(item: RssItem): string {
   const bits: string[] = [];

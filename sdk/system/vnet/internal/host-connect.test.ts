@@ -8,7 +8,7 @@
 
 import { test, expect, beforeAll, afterEach } from "bun:test";
 import type * as Vnet from "../../vnet.ts";
-import type * as Sockets from "../../../../js/socket.ts";
+import type * as Sockets from "../../../net/socket.ts";
 
 // The vendored-bundle node-loader dodge (identical to pool-exhaustion.test.ts /
 // tap-pool.test.ts): index.ts statically imports vendor/tcpip/tcpip.mjs, which
@@ -24,7 +24,7 @@ beforeAll(async () => {
   delete (process.versions as { node?: string }).node;
   try {
     vnet = await import("../../vnet.ts");
-    sockets = await import("../../../../js/socket.ts");
+    sockets = await import("../../../net/socket.ts");
   } finally {
     if (desc) Object.defineProperty(process.versions, "node", desc);
   }

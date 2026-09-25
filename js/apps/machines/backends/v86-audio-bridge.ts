@@ -11,7 +11,7 @@
 // Two voices:
 //  - SB16 DAC: "dac-send-data" delivers [left, right] Float32Array blocks at
 //    the rate announced by "dac-tell-sampling-rate". Scheduling is a gapless
-//    running cursor of AudioBufferSourceNodes (the js/wasm-worker/
+//    running cursor of AudioBufferSourceNodes (the sdk/lib/emulator/internal/
 //    audio-bridge.ts pattern). The SB16's DMA pump is PULL-model: it only
 //    transfers the next block when the adapter asks ("dac-request-data" →
 //    dac_handle_request → dma_transfer_next), so while the DAC is enabled we

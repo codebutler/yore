@@ -287,7 +287,7 @@ export const WINDOW_FRAME_CSS = `
  * host window must contribute no chrome — the background/border/box-shadow
  * would otherwise show through those transparent margins as a white "double
  * frame" around the guest window. The wayland compositor shell tags the
- * mounted window POST-mount (js/linux/wayland-window-host.ts adds .wl-csd),
+ * mounted window POST-mount (sdk/lib/linux/internal/wayland-window-host.ts adds .wl-csd),
  * and the frame background/border/shadow are committed INLINE at
  * construction, so these need !important to win — same reasoning as the
  * paper-skin .active rules above. (Mirrors css/yore-window.css's

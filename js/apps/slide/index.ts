@@ -33,8 +33,8 @@ import {
   setWindowHistory,
   setWindowRevert,
 } from "../../../sdk/system/windows/internal/window-policy-state.ts";
-import { makeShareInfo } from "../../yorelink/share-dialogs.ts";
-import { buildJoinUrl } from "../../yorelink/invite.ts";
+import { makeShareInfo } from "../../../sdk/net/yorelink/share.ts";
+import { buildJoinUrl } from "../../../sdk/net/yorelink/invite.ts";
 import { serializeStack } from "./model.ts";
 import { buildSlideView, type SlideViewHandle, type SlideViewOpts } from "./view.ts";
 import {
@@ -45,7 +45,10 @@ import {
   slideWindowInstanceKey,
 } from "./slide-window.ts";
 import { pathLabel } from "./slide-model.ts";
-import { peerReadOnlyBanner, peerSessionEditable } from "../../yorelink/collab-gate.ts";
+import {
+  peerReadOnlyBanner,
+  peerSessionEditable,
+} from "../../../sdk/net/yorelink/internal/collab-gate.ts";
 import type { SlideShareEntry } from "./share.ts";
 import type * as ShareModule from "./share.ts";
 import { type DocumentCfg } from "../../../sdk/system/documents.ts";
@@ -329,7 +332,8 @@ export function create() {
       show();
       return;
     }
-    const { parseJoinParams, roomIdForSecret } = await import("../../yorelink/invite.ts");
+    const { parseJoinParams, roomIdForSecret } =
+      await import("../../../sdk/net/yorelink/invite.ts");
     const params = parseJoinParams(u);
     if (!params) {
       show();

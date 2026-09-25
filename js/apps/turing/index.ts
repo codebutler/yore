@@ -1,9 +1,9 @@
 // Turing wallpaper entry. Reaction-diffusion patterns flow around
 // visible windows. Click open desktop to seed; 1-5 to switch preset.
 
-import { makeWallpaperHost } from "../../lib/toy-shell.ts";
+import { makeWallpaperHost } from "../../../sdk/lib/toy-shell.ts";
 import { createGame } from "./game.ts";
-import type { ToyHost } from "../../lib/toy-shell-types.ts";
+import type { ToyHost } from "../../../sdk/lib/toy-shell/internal/types.ts";
 
 export function create() {
   let host: ToyHost | null = null;

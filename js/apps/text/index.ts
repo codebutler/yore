@@ -56,8 +56,8 @@ import {
   DEFAULT_ENGINE,
 } from "../../../sdk/system/speech/internal/voices/index.ts";
 import { splitSpeechChunks } from "../../../sdk/system/speech/internal/chunk.ts";
-import { makeShareInfo } from "../../yorelink/share-dialogs.ts";
-import { buildJoinUrl } from "../../yorelink/invite.ts";
+import { makeShareInfo } from "../../../sdk/net/yorelink/share.ts";
+import { buildJoinUrl } from "../../../sdk/net/yorelink/invite.ts";
 import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
 import {
   createWindowInstanceKey,
@@ -69,7 +69,7 @@ import {
   setWindowHistory,
   setWindowRevert,
 } from "../../../sdk/system/windows/internal/window-policy-state.ts";
-import { editorHistory } from "../../undo-history.ts";
+import { editorHistory } from "../../../sdk/lib/history.ts";
 import { storage } from "../../../sdk/system/prefs/app-state.ts";
 import { buildTextView, type TextViewHandle, type TextViewOpts } from "./view.ts";
 import {
@@ -563,7 +563,7 @@ export function create() {
     return share.isSharing(entry);
   }
 
-  // Status payload forwarded from js/yorelink/y-session.ts's onStatusChange via
+  // Status payload forwarded from sdk/net/yorelink.ts's onStatusChange via
   // text/share.ts's ShareHooks.onStatus (declared `unknown` there, since
   // share.ts is a generic transport surface) — the real shape is known at
   // this one point of use, so it's cast in at the call sites below rather
@@ -717,7 +717,8 @@ export function create() {
   async function openUrl(url: unknown): Promise<void> {
     const u = url instanceof URL ? url : null;
     if (!u) return;
-    const { parseJoinParams, roomIdForSecret } = await import("../../yorelink/invite.ts");
+    const { parseJoinParams, roomIdForSecret } =
+      await import("../../../sdk/net/yorelink/invite.ts");
     const params = parseJoinParams(u);
     if (!params) return;
     const roomId = await roomIdForSecret(params.secret);

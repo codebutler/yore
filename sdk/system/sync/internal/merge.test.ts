@@ -3,7 +3,7 @@ import { decideMerge, mergeClocks, clockLte } from "./merge.ts";
 import type { SyncEntry } from "./protocol.ts";
 import { conflictName, sanitizeRelPath, relFromRoot, joinRoot } from "./paths.ts";
 import { buildSyncJoinUrl, mintInvite } from "../invite.ts";
-import { parseJoinParams, roomIdForSecret } from "../../../../js/yorelink/invite.ts";
+import { parseJoinParams, roomIdForSecret } from "../../../net/yorelink/invite.ts";
 import { ChunkAssembler, verifyAssembled } from "./transfer.ts";
 import { sha256Hex } from "./hash.ts";
 import { PROTOCOL_VERSION } from "./protocol.ts";

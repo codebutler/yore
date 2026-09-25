@@ -63,7 +63,11 @@ import type {
 } from "../../wren/language/types.ts";
 import type { CodeEditorTextEdit } from "../../../sdk/gui/toolkit.ts";
 import { bookmarkCommands, foldCommands } from "../../../sdk/gui/code-editor-commands.ts";
-import { editorHistory, type HistoryLabel, type HistoryTimeline } from "../../undo-history.ts";
+import {
+  editorHistory,
+  type HistoryLabel,
+  type HistoryTimeline,
+} from "../../../sdk/lib/history.ts";
 import type { CodeEditorCollaborationId } from "../../../sdk/platform/renderer/types.ts";
 
 /** A labeled undo history (the History panel's shape — WindowHistory). */

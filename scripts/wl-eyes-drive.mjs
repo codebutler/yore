@@ -75,7 +75,7 @@ console.log("===== END GUEST CONSOLE =====");
 // path. Then keep pumping the guest scheduler so the commit flushes.
 await page.evaluate(async () => {
   const mod = await import("/sdk/platform/vendors/wayland/compositor.ts");
-  const host = await import("/js/linux/wayland-window-host.ts");
+  const host = await import("/sdk/lib/linux/internal/wayland-window-host.ts");
   window.__comp = await mod.getWaylandCompositor(host.waylandWindowHost);
 });
 for (let k = 0; k < 8; k++) {

@@ -20,8 +20,8 @@
 // and the centering is deterministic.
 
 import { BOARD_PAD, CARD_H, CARD_W, pyramidSlotPos } from "../../../../sdk/gui/card-table.ts";
-import { makeDeck, shuffle } from "../../../card-engine/deck.ts";
-import { play as sfx } from "../../../card-engine/sfx.ts";
+import { makeDeck, shuffle } from "../../../../sdk/lib/cards/deck.ts";
+import { play as sfx } from "../../../../sdk/lib/cards/sfx.ts";
 import type { CardId, CardSpec, CardTable, GameCtx, GameHandle, PileSpec, Suit } from "./types.ts";
 
 const ROWS = 7;

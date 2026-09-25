@@ -142,7 +142,7 @@ await page.waitForFunction(() => !!window.__qemuHandle?.serial(1), undefined, {
   timeout: 60_000,
 });
 await page.evaluate(async () => {
-  const { createQgaClient } = await import("/js/guest-agent/qga.ts");
+  const { createQgaClient } = await import("/js/apps/machines/guest-agent/qga.ts");
   window.__qga = createQgaClient(window.__qemuHandle.serial(1));
 });
 let ready = false;

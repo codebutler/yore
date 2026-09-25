@@ -21,7 +21,11 @@
 // which begins scanning). Single-player never touches the network.
 
 import { alertDialog } from "../../../sdk/system/dialog.ts";
-import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.ts";
+import {
+  acquireSlot,
+  releaseSlot,
+  EngineBusyError,
+} from "../../../sdk/lib/emscripten/internal/emscripten-slot.ts";
 import {
   Box,
   Button,
@@ -33,7 +37,7 @@ import {
   transparentColor as transparent,
 } from "../../../sdk/gui/toolkit.ts";
 import { setDevHook } from "../../../sdk/platform/dev-hooks.ts";
-import { readVfsTree } from "../../wasm-fs/index.ts";
+import { readVfsTree } from "../../../sdk/lib/wasm-fs.ts";
 import type {
   DoomBootPolicy,
   DoomMode,

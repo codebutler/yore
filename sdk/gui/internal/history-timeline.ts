@@ -1,6 +1,6 @@
 // The value a document's undo history shows the History panel: its steps,
 // oldest first, and how many of them are applied. Pure types — the history
-// itself lives with the program (js/undo-history.ts builds one of these;
+// itself lives with the program (sdk/lib/history.ts builds one of these;
 // Text derives one from its editor), and the `HistoryPanel` widget only ever
 // receives this value, never the history object.
 

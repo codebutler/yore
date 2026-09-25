@@ -26,7 +26,7 @@ import {
   packFromTinyEmuDirties,
   TINYEMU_BLOCK_SIZE,
   unpackDiskOverlay,
-} from "../../../wasm-worker/disk-overlay.ts";
+} from "../../../../sdk/lib/emulator/disk-overlay.ts";
 
 const scope = self;
 

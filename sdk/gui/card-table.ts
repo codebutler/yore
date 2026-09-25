@@ -1,7 +1,7 @@
 // CardTable — the toolkit widget for card games (#627 Phase 4, issue #864).
 // One widget owns the whole retained card scene: pile containers, card faces,
 // the pointer-capture drag between piles, and the FLIP/deal/flip/waterfall
-// animations — everything js/card-engine's DOM half (card-el/pile/dnd/anim)
+// animations — everything sdk/lib/cards's DOM half (card-el/pile/dnd/anim)
 // used to do, absorbed here so the card apps (solitaire's four variants,
 // hearts) are DOM-free rule modules over typed value events.
 //

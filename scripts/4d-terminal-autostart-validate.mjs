@@ -124,7 +124,7 @@ for (let i = 0; i < 30; i++) {
   await page.evaluate(async () => {
     try {
       const wc = await import("/sdk/platform/vendors/wayland/compositor.ts");
-      const host = await import("/js/linux/wayland-window-host.ts");
+      const host = await import("/sdk/lib/linux/internal/wayland-window-host.ts");
       const comp = await wc.getWaylandCompositor(host.waylandWindowHost);
       comp.pointerMove(120 + ((Math.random() * 50) | 0), 90 + ((Math.random() * 30) | 0));
     } catch {}

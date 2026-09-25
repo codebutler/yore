@@ -52,7 +52,7 @@
 //   window's status bar. `savedState` is a Blob previously produced by THIS
 //   backend's saveState(); a backend must tolerate a stale/incompatible
 //   snapshot by rejecting cleanly (not hanging). `diskOverlay` is an OPTIONAL
-//   sparse dirty-block Blob (CBHD from store.ts / js/wasm-worker/disk-overlay.ts) previously
+//   sparse dirty-block Blob (CBHD from store.ts / sdk/lib/emulator/disk-overlay.ts) previously
 //   produced by THIS backend's saveDisk(); applied onto the pristine shared
 //   base image so guest disk writes persist across power cycles and survive
 //   discarding the RAM snapshot (e.g. after a hardware Settings change).
@@ -62,7 +62,7 @@
 //   .claude/rules/workers.md). v86 is the reference (v86-worker.js); a new
 //   heavy backend follows the same thin-client + worker shape. `exclusive`
 //   exists for engines built on the emscripten classic-glue globals (acquire
-//   js/emscripten-slot.js in boot, release in destroy); plain JS+wasm engines
+//   sdk/lib/emscripten/internal/emscripten-slot.js in boot, release in destroy); plain JS+wasm engines
 //   set exclusive:false and may run several instances at once.
 //
 // Networking: a backend with a guest NIC bridges it onto the vnet virtual LAN
@@ -114,7 +114,7 @@
 //
 // serial(uart) is OPTIONAL: a byte channel ({ write(bytes), onData(cb) }) to
 // an emulated serial port, or null when that uart isn't bridged. Channel 1 is
-// the qemu-guest-agent transport by contract (#436; js/guest-agent/qga.js):
+// the qemu-guest-agent transport by contract (#436; js/apps/machines/guest-agent/qga.js):
 // v86 bridges uart 1 (COM2 → guest /dev/ttyS1, COM1 stays free for a guest
 // serial console); qemu maps it to the org.qemu.guest_agent.0 virtio-serial
 // port. Backends without serial hardware (Mini vMac) simply omit the method —

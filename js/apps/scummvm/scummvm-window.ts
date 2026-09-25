@@ -17,8 +17,12 @@
 // canvas's CSS box — "external" sizing.
 
 import { alertDialog } from "../../../sdk/system/dialog.ts";
-import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.ts";
-import { isBootCancelled } from "../../engine-boot-gate.ts";
+import {
+  acquireSlot,
+  releaseSlot,
+  EngineBusyError,
+} from "../../../sdk/lib/emscripten/internal/emscripten-slot.ts";
+import { isBootCancelled } from "../../../sdk/lib/emscripten/internal/engine-boot-gate.ts";
 import { bootEngine, shutdownEngine } from "./engine.ts";
 import {
   Box,

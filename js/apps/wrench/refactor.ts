@@ -11,7 +11,7 @@
 //     closed;
 //   - the designer follows: a control's, a menu item's or the form's name,
 //     a module's name, and shared-handler assignments of a renamed method;
-//   - every piece is linked (js/linked-history.ts), so ONE undo anywhere —
+//   - every piece is linked (sdk/lib/history/linked.ts), so ONE undo anywhere —
 //     the Code tab, the designer, the History panel — restores all of it.
 //
 // In a YoreLink session each piece is this peer's own step in its file's
@@ -28,7 +28,7 @@ import {
   type LinkedMember,
   type LinkedSteps,
   type LinkableHistory,
-} from "../../linked-history.ts";
+} from "../../../sdk/lib/history/linked.ts";
 import type { WrenLanguageService } from "../../wren/language/service.ts";
 import type { Position, RenamePlan, SymbolInfo } from "../../wren/language/types.ts";
 import { editorEdits } from "../../wren/language/edits.ts";

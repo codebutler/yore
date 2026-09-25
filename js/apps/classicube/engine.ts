@@ -3,7 +3,7 @@
 // resize wiring, and vendored engine lifecycle.
 
 import { Box, EngineSurface, hexColor as hex } from "../../../sdk/gui/toolkit.ts";
-import { releaseSlot } from "../../emscripten-slot.ts";
+import { releaseSlot } from "../../../sdk/lib/emscripten/internal/emscripten-slot.ts";
 
 export interface ClassicubeDriverCallbacks {
   onStatus(text: string): void;

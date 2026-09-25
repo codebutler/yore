@@ -259,7 +259,7 @@ async function guestGeneration(expected) {
 
 async function state(mode) {
   return page.evaluate(async (selectedMode) => {
-    const store = await import("/js/linux/linux-store.ts");
+    const store = await import("/sdk/lib/linux/internal/linux-store.ts");
     const current = await store.loadBootMirror(undefined, selectedMode);
     const metadata = await store.loadLinuxState(undefined, selectedMode);
     const diskBytes = await store.stateDiskOverlayByteLength(undefined, selectedMode);
@@ -384,7 +384,7 @@ try {
   await loadDesktop();
   const defaultMode = await page.evaluate(async () => {
     localStorage.removeItem("yore.linux.mode");
-    return (await import("/js/linux/mode.ts")).loadLinuxMode();
+    return (await import("/sdk/lib/linux/internal/mode.ts")).loadLinuxMode();
   });
   check(defaultMode === "nommu", "NOMMU is the default memory mode");
 

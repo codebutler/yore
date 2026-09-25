@@ -7,7 +7,7 @@
 // live in brush-window.ts as toolkit Canvas/Box composition. Pure logic is in
 // brush-model.ts; collab
 // transport is share.ts (a stroke-streaming binding over
-// js/yorelink/yorelink-doc.ts — it reads the shared `entry`); replay is
+// sdk/net/yorelink/internal/yorelink-doc.ts — it reads the shared `entry`); replay is
 // strokes.ts. Mirrors the document-editor spine (see .claude/rules/gui-apps.md
 // § "Porting a file-backed document editor").
 
@@ -33,8 +33,8 @@ import {
   setWindowHistory,
   setWindowRevert,
 } from "../../../sdk/system/windows/internal/window-policy-state.ts";
-import { makeShareInfo } from "../../yorelink/share-dialogs.ts";
-import { buildJoinUrl } from "../../yorelink/invite.ts";
+import { makeShareInfo } from "../../../sdk/net/yorelink/share.ts";
+import { buildJoinUrl } from "../../../sdk/net/yorelink/invite.ts";
 import { followById } from "../../../sdk/system/files/follow.ts";
 import { buildBrushView, type BrushViewHandle, type BrushViewOpts } from "./view.ts";
 import {
@@ -274,7 +274,8 @@ export function create() {
 
   async function openUrl(url: unknown): Promise<void> {
     if (!(url instanceof URL)) return;
-    const { parseJoinParams, roomIdForSecret } = await import("../../yorelink/invite.ts");
+    const { parseJoinParams, roomIdForSecret } =
+      await import("../../../sdk/net/yorelink/invite.ts");
     const params = parseJoinParams(url);
     if (!params) return;
     const roomId = await roomIdForSecret(params.secret);

@@ -374,7 +374,7 @@ export function detachAll() {
  * Adapt a tcpip.js connection's web streams onto the callback conn surface
  * (`onData`/`write`/`onClose`/`close`) that the stream-protocol consumers use —
  * the same shape the vsock device yields per connection, so a protocol handler
- * written for one transport (js/guest-ctl/protocol.js `handleCtlConnection`,
+ * written for one transport (sdk/lib/emulator/internal/guest-ctl/protocol.js `handleCtlConnection`,
  * the 9P frame splitter) binds to either unchanged.
  * @param {TcpConn} conn
  */

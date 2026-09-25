@@ -3,8 +3,8 @@
 // math (incl. Pyramid's centered triangle), and drop hit-testing. Browser-free
 // and bun-tested (card-table-geom
 // .test.ts) — the widget (card-table.ts) layers a retained scene on top; the card apps and
-// js/card-engine's pure half (deck/persist) import their vocabulary from here.
-// The math is the former js/card-engine/pile.ts + dnd.ts geometry, verbatim:
+// sdk/lib/cards's pure half (deck/persist) import their vocabulary from here.
+// The math is the former sdk/lib/cards/pile.ts + dnd.ts geometry, verbatim:
 // Spider's maxHeight fan compression and Klondike's face-down fan live here.
 
 export type Suit = "♠" | "♥" | "♦" | "♣";

@@ -13,7 +13,7 @@ import type {
   CreateGameOpts,
   ToyGameHandle,
   ObstacleRect,
-} from "../../lib/toy-shell-types.ts";
+} from "../../../sdk/lib/toy-shell/internal/types.ts";
 import type { KeySample } from "../../../sdk/platform/input.ts";
 import { rgbColor, type CanvasPrimitive } from "../../../sdk/gui/toolkit.ts";
 

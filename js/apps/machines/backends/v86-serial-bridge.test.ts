@@ -4,7 +4,7 @@
 // actually drives a scripted agent through it.
 import { expect, test } from "bun:test";
 import { createSerialBridge, createVirtioSerialBridge } from "./v86-serial-bridge.ts";
-import { createQgaClient } from "../../../guest-agent/qga.ts";
+import { createQgaClient } from "../guest-agent/qga.ts";
 
 // The one message shape createSerialBridge ever posts to its worker (see
 // v86-serial-bridge.ts's "serial-in" send) — narrow at the read site rather

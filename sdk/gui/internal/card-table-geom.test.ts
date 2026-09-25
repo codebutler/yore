@@ -1,6 +1,6 @@
 // Unit tests for the CardTable geometry half — the slot/fan/footprint math the
 // four solitaire variants and Hearts position every card with. The values
-// asserted here are the pre-widget js/card-engine/pile.ts + dnd.ts behavior
+// asserted here are the pre-widget sdk/lib/cards/pile.ts + dnd.ts behavior
 // (Spider's maxHeight compression, Klondike's face-down fan, dnd's 12px drop
 // margin), pinned so the widget port can't drift them.
 

@@ -6,7 +6,7 @@
 //   • :564  — the 9P VFS export (sdk/system/vnet/internal/ninep-tcp.js): a guest mounts pc's real
 //             filesystem with the stock tcp transport —
 //             mount -t 9p -o trans=tcp,port=564,version=9p2000.L <gateway> /mnt/yore
-//   • :1024 — the /Ctl desktop-control bridge (js/guest-ctl/tcp.js):
+//   • :1024 — the /Ctl desktop-control bridge (sdk/lib/emulator/internal/guest-ctl/tcp.js):
 //             OPEN / NOTIFY / CLIPGET / CLIPSET, nc-able.
 // This is what turns "guests have IP addresses" (issue #275) into full
 // guest/host integration for the Machines app — any guest OS with a TCP stack
@@ -17,8 +17,8 @@
 // idempotent. The 9P server + VFS load lazily on the first guest connection so
 // bringing the LAN up doesn't pull them in.
 
-import { serveCtlTcp } from "../../../../js/guest-ctl/tcp.ts";
-import { CTL_PORT, type CtlSeams } from "../../../../js/guest-ctl/protocol.ts";
+import { serveCtlTcp } from "../../../lib/emulator/internal/guest-ctl/tcp.ts";
+import { CTL_PORT, type CtlSeams } from "../../../lib/emulator/internal/guest-ctl/protocol.ts";
 import { serveNinePTcp, NINEP_TCP_PORT } from "./ninep-tcp.ts";
 import { openApp, APPS } from "../../apps.ts";
 import { openEntry } from "../../files/internal/file-opener.ts";
@@ -81,7 +81,7 @@ const lazyServer = {
 };
 
 /** /Ctl seams for LAN guests — same contract as the Linux app's vsock seams
- *  (js/guest-ctl/protocol.js CtlSeams), branded "Guest" since any VM on the
+ *  (sdk/lib/emulator/internal/guest-ctl/protocol.js CtlSeams), branded "Guest" since any VM on the
  *  bridge may be the caller. Exported as `buildGuestCtlSeams` so the Machines
  *  QEMU backend's vsock /Ctl transport (#644) binds the SAME desktop seams the
  *  TCP transport does — one behaviour, two transports. */

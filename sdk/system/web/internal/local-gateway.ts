@@ -1,6 +1,6 @@
 // local-gateway.ts — serve VFS content at http://local.<zone>/<vfs-path>
 // for Surf's Gecko mode (#875). Same Host-header routing as the net-web
-// peer proxy; reserved label `local` (see js/gecko/url.ts LOCAL_FILE_HOST).
+// peer proxy; reserved label `local` (see sdk/lib/gecko/url.ts LOCAL_FILE_HOST).
 //
 // Semantic shift vs Surf's legacy file:// iframe path: `<?wren ?>` blocks
 // run host-side at serve time (via renderPage), matching yore:// — so the
@@ -8,7 +8,7 @@
 
 import { resolveAlias, stat as vfsStat, list as vfsList, readBlob } from "../../files.ts";
 import { mimeForName } from "../../files/internal/mime.ts";
-import { isHtmlPath, wrapPageDoc } from "../../../../js/markdown.ts";
+import { isHtmlPath, wrapPageDoc } from "../../../lib/markdown.ts";
 import { hasScript, renderPage } from "../render.ts";
 import { isSameLocalOrigin, vfsPathFromRequestPath } from "./local-gateway-host.ts";
 

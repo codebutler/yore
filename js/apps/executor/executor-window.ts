@@ -34,7 +34,7 @@
 // layer; the old pc_vfs C bridge (libc-symbol overrides) is retired. Sidecar
 // (.finf/.rsrc) Mac metadata synthesizes from records in the backing.
 
-import { ensureVfsDir } from "../../wasm-fs/index.ts";
+import { ensureVfsDir } from "../../../sdk/lib/wasm-fs.ts";
 import type * as VfsModuleNamespace from "../../../sdk/system/files.ts";
 import { createRootlessCompositor, type RootlessCompositor } from "./rootless-window.ts";
 import {

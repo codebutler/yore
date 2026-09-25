@@ -1,0 +1,25 @@
+apps/wrench/semantic.test.ts
+  s_4870583864100c::t_291eade48302bb 106
+sdk/wren/language/hints.test.ts
+  s_4870583864100c::t_a86fe443d89143 89-90,95
+sdk/wren/language/semantic.test.ts
+  s_4870583864100c::t_2d37f9a2c7f52b 18,36,78,150,152
+sdk/wren/language/types.ts
+  s_4870583864100c::t_8778c5207ec76c 517
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "3b1287259468d41370c906ca3b8a528cac5c9852",
+  "prompts": {},
+  "sessions": {
+    "s_4870583864100c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2f292d62-06bb-4c10-b9b6-56a69ecf1e83",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

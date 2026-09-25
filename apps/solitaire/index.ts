@@ -116,20 +116,12 @@ export function create() {
 
   function showResumeToast(): void {
     dismissResumeToast();
-    resumeToast = notify("Resumed last game", {
-      timeout: 5000,
-      actions: [
-        {
-          label: "New deal",
-          onClick: (): void => {
-            if (activeHandle) {
-              activeHandle.newGame();
-              saveActive();
-              refreshChrome();
-            }
-          },
-        },
-      ],
+    resumeToast = notify("Resumed last game", { timeout: 5000, actions: ["New deal"] }, () => {
+      if (activeHandle) {
+        activeHandle.newGame();
+        saveActive();
+        refreshChrome();
+      }
     });
   }
   function dismissResumeToast(): void {

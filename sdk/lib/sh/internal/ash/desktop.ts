@@ -52,7 +52,7 @@ export const desktop = {
     if (!entry) throw new Error(`${absPath}: no such file`);
     if (entry.type === "folder") throw new Error(`${absPath}: is a folder`);
     // stat(absPath) resolved a concrete file, so `path` is present — the loose
-    // VfsEntry types it optional; narrow to the mounter's VfsFileLike.
+    // FileEntry types it optional; narrow to the mounter's VfsFileLike.
     return mountEntry(entry as VfsFileLike);
   },
 

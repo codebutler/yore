@@ -5,10 +5,7 @@
 
 import { ensureOnline, getTrystero } from "../../sdk/system/yorenet.ts";
 import { installPresenceProtocol } from "../../sdk/system/presence/internal/protocol.ts";
-import {
-  loadOrCreate as loadIdentity,
-  current as currentIdentity,
-} from "../../sdk/system/identity.ts";
+import { publicIdentity as loadIdentity, currentIdentity } from "../../sdk/system/identity.ts";
 
 import * as peerState from "./peer-state.ts";
 import * as library from "./library.ts";
@@ -300,7 +297,7 @@ export async function start(handlers: WireHandlers = {}) {
         if (!id) return null;
         return {
           v: PROTOCOL_VERSION,
-          pubkey: id.signingPubkey,
+          pubkey: id.pubkey,
           screenName: id.screenName || "anon",
           libCount: library.size(),
           ts: Date.now(),
@@ -375,7 +372,7 @@ export function search(
       reqId,
       query,
       kind: kind || null,
-      fromPubkey: id?.signingPubkey,
+      fromPubkey: id?.pubkey,
       ts: Date.now(),
     });
   } catch (e) {
@@ -396,7 +393,7 @@ function handleSearchQuery(payload: SearchQueryPayload, peerId: string) {
   if (!payload || payload.v !== PROTOCOL_VERSION) return;
   const id = currentIdentity();
   // Defensive self-filter: Trystero doesn't loop sends but be safe.
-  if (payload.fromPubkey && id && payload.fromPubkey === id.signingPubkey) return;
+  if (payload.fromPubkey && id && payload.fromPubkey === id.pubkey) return;
 
   // payload.kind is peer-supplied and only loosely validated (it's a free-
   // text search filter, not guaranteed to be one of library's Kind
@@ -409,7 +406,7 @@ function handleSearchQuery(payload: SearchQueryPayload, peerId: string) {
       {
         v: PROTOCOL_VERSION,
         reqId: payload.reqId,
-        fromPubkey: id?.signingPubkey,
+        fromPubkey: id?.pubkey,
         screenName: id?.screenName || "anon",
         files,
       },
@@ -537,7 +534,7 @@ export function sendChat(body: string) {
   try {
     send.chat({
       v: PROTOCOL_VERSION,
-      fromPubkey: id.signingPubkey,
+      fromPubkey: id.pubkey,
       screenName: id.screenName || "anon",
       body: String(body || "").slice(0, 1000),
       ts: Date.now(),

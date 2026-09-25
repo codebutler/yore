@@ -36,7 +36,7 @@ import {
   isWritablePath,
   isSharedPath,
   isUserReadOnly,
-  type VfsIcon,
+  type FileIcon,
 } from "../../sdk/system/files.ts";
 import { openEntry as openFileEntry } from "../../sdk/system/files/internal/file-opener.ts";
 import { isGameActive } from "../../sdk/system/apps.ts";
@@ -82,7 +82,7 @@ type DesktopEntry = {
   type?: string;
   path: string;
   target?: string;
-  icon?: VfsIcon | null;
+  icon?: FileIcon | null;
   label?: string;
   name?: string;
   x?: number | null;
@@ -397,16 +397,8 @@ async function openQuickLookForIcon(id: string) {
 }
 
 function showBrokenAliasToast(entry: DesktopEntry) {
-  notify(`"${nameOf(entry)}" could not be found.`, {
-    timeout: 5000,
-    actions: [
-      {
-        label: "Remove",
-        onClick: () => {
-          vfsRemove(entry.path).catch(() => {});
-        },
-      },
-    ],
+  notify(`"${nameOf(entry)}" could not be found.`, { timeout: 5000, actions: ["Remove"] }, () => {
+    vfsRemove(entry.path).catch(() => {});
   });
 }
 

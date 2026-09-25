@@ -13,8 +13,12 @@
 // Action names must fit Trystero's 12-byte limit: evt, hello, freq, fresp.
 
 import { ensureOnline, getTrystero, noteActivity } from "../../../sdk/system/yorenet.ts";
-import { loadOrCreate, current } from "../../../sdk/system/identity.ts";
+import {
+  publicIdentity as loadOrCreate,
+  currentIdentity as current,
+} from "../../../sdk/system/identity.ts";
 import { makeEvent, verifyEvent, ROOM, APP_ID, EVENT_KINDS } from "./protocol.ts";
+import { signAsUser } from "../../../sdk/system/identity/internal/user-signature.ts";
 import { now } from "../../../sdk/std/time.ts";
 import { putSeen, putMyEvent, getMyEventsSince, type BeaconEvent } from "./store.ts";
 
@@ -65,7 +69,7 @@ function requireIdentity() {
 
 export function MY_PUBKEY() {
   const c = current();
-  return c ? c.signingPubkey : null;
+  return c ? c.pubkey : null;
 }
 
 export function getRoster() {
@@ -166,7 +170,7 @@ async function ingest(event: BeaconEvent) {
 function broadcastHello() {
   if (!actions) return;
   const c = current();
-  actions.sendHello({ pubkey: c?.signingPubkey, screenName: c?.screenName || "" });
+  actions.sendHello({ pubkey: c?.pubkey, screenName: c?.screenName || "" });
 }
 
 // Author a post to YOUR feed: store locally, broadcast to the room, and
@@ -174,8 +178,8 @@ function broadcastHello() {
 export async function post(title: string, body: string) {
   const c = requireIdentity();
   const event = await makeEvent(
-    { kind: EVENT_KINDS.POST, author: c.signingPubkey, ts: now().getTime(), title, body },
-    c.signingPrivateKey,
+    { kind: EVENT_KINDS.POST, author: c.pubkey, ts: now(), title, body },
+    signAsUser,
   );
   await putMyEvent(event);
   await putSeen(event);

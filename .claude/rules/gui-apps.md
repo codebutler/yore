@@ -831,7 +831,11 @@ platform at boot. The document menu's Undo/Redo rows use them.
   `VectorCanvas` takes a `ThemeColor` wherever it takes a colour and its
   SVG/PNG export writes the painted value, and `RichTextEditor.textColor`
   keeps a token live in the document while `getStandaloneHtml()` resolves it
-  for export. Pixels (a paint layer) resolve when the stroke starts. The
+  for export. Pixels (a paint layer) resolve when the stroke starts.
+  `Widget.colorScheme("light" | "dark" | null)` paints a subtree as the
+  desktop would in that mode (tokens and pairs included, in the current
+  accent) — a designer's preview (Wrench's Design tab `Preview:` picker),
+  never app chrome. The
   checkbox splits a custom colour into Light/Dark halves beside the hex
   field; the field and the palette edit the active half, which previews, and
   Enter or Done commits the pair. One `onChange` reports `{ value, phase:
@@ -1019,7 +1023,9 @@ platform at boot. The document menu's Undo/Redo rows use them.
   `capabilityFocus`; `Button.icon(name,label?)` (tinted icon+label action);
   `success()`/`danger()`/`share()`/`monoFont()` token helpers (no raw status rgb()/hex);
   the `onWindowClose`/`mountToolkitWindow` seams (sdk/system/windows/toolkit-app.ts) and
-  `textFieldDialog` (sdk/system/dialog.ts). **Floating layer (`sdk/gui/internal/widgets/surface.ts`):**
+  `customDialog` (sdk/system/dialog/custom.ts) for a dialog with a toolkit body;
+  every other dialog is the Dialog service in sdk/system/dialog.ts, the same API
+  Wren scripts call (`parent` makes it a sheet on your window). **Floating layer (`sdk/gui/internal/widgets/surface.ts`):**
   `Surface` (fixed body-mounted host — z-bands per the yore-window scheme,
   `raise()`, `dismissOn({outside, escape})`), `openPopover({anchor, content,
   placement?, matchWidth?})` (anchored, edge-flipped, shadow-sealed content

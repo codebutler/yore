@@ -20,7 +20,7 @@ import type {
   GlyphSpec,
   glyphForEntry as glyphForEntryFn,
 } from "../sdk/system/icons.ts";
-import type { VfsEntry } from "../sdk/system/files/internal/entries.ts";
+import type { FileEntry } from "../sdk/system/files/internal/entries.ts";
 import { mountWindow } from "../sdk/system/windows/mount.ts";
 import { APPS, openApp, loadAppModule } from "../sdk/system/apps.ts";
 import { stat as vfsStat, list as vfsList } from "../sdk/system/files.ts";
@@ -35,7 +35,7 @@ const MAX_SUGGESTIONS = 8;
 
 // One autocomplete row: a VFS path match or a windowed-app match.
 type Suggestion =
-  | { kind: "path"; entry: VfsEntry; label?: string; icon: GlyphSpec | null }
+  | { kind: "path"; entry: FileEntry; label?: string; icon: GlyphSpec | null }
   | { kind?: undefined; id: string; label: string; icon: GlyphIcon | null };
 
 // The toolkit Input widget — RunState/activeInput hold this widget handle
@@ -166,7 +166,7 @@ async function matchPath(q: string) {
   if (slash < 0) return [];
   const dir = slash === 0 ? "/" : q.slice(0, slash);
   const prefix = q.slice(slash + 1).toLowerCase();
-  let entries: VfsEntry[];
+  let entries: FileEntry[];
   try {
     entries = await vfsList(dir);
   } catch {
@@ -174,7 +174,7 @@ async function matchPath(q: string) {
   }
   const out: Suggestion[] = [];
   for (const e of entries) {
-    // VfsEntry carries `label` through its index signature — narrow it.
+    // FileEntry carries `label` through its index signature — narrow it.
     const rawLabel = typeof e.label === "string" ? e.label : "";
     const name = (e.name || "").toLowerCase();
     const label = rawLabel.toLowerCase();

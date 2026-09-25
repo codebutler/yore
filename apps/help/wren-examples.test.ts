@@ -16,7 +16,7 @@
 // same markdown.
 //
 // Host calls are answered by the real generated bindings where they are
-// headless and deterministic (Time, Date, Timer, Font, Bus), and by a
+// headless and deterministic (Time, Date, Timers, Font, Bus), and by a
 // small in-memory desktop below (the VFS, dialogs, the clipboard, other
 // apps), typed against the generated descriptors so it cannot drift.
 
@@ -24,6 +24,7 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { createTestVM, tick } from "../../sdk/wren/test-vm.ts";
+import { Color } from "../../sdk/std/color.ts";
 import { implement, stub } from "../../sdk/wren/bindings/define.ts";
 import { generatedDocs } from "../../sdk/wren/reference.ts";
 import { Prefs } from "../../sdk/wren/generated/system/prefs/Prefs.ts";
@@ -34,11 +35,11 @@ import { Identity } from "../../sdk/wren/generated/system/identity/Identity.ts";
 import { Notify } from "../../sdk/wren/generated/system/notify/Notify.ts";
 import { Notification } from "../../sdk/wren/generated/system/notify/Notification.ts";
 import { ProgressNotification } from "../../sdk/wren/generated/system/notify/ProgressNotification.ts";
-import { App } from "../../sdk/wren/generated/system/scripting/apps/App.ts";
-import { Win } from "../../sdk/wren/generated/system/scripting/apps/Win.ts";
-import { VFS } from "../../sdk/wren/generated/system/files/VFS.ts";
-import { VfsWriter } from "../../sdk/wren/generated/system/files/VfsWriter.ts";
-import { VfsWatch } from "../../sdk/wren/generated/system/files/VfsWatch.ts";
+import { Apps } from "../../sdk/wren/generated/system/scripting/apps/Apps.ts";
+import { AppWindow } from "../../sdk/wren/generated/system/scripting/apps/AppWindow.ts";
+import { Files } from "../../sdk/wren/generated/system/files/Files.ts";
+import { FileWriter } from "../../sdk/wren/generated/system/files/FileWriter.ts";
+import { FileWatch } from "../../sdk/wren/generated/system/files/FileWatch.ts";
 
 const ROOT = join(import.meta.dir, "../..");
 const DOCS = join(ROOT, "docs/wren");
@@ -175,7 +176,7 @@ function fakeDesktop() {
     return moved;
   };
 
-  const vfs = stub(VFS, {
+  const vfs = stub(Files, {
     isEjectable: () => false,
     listMounts: () => [
       { path: "/", backend: "system", writable: "partial" },
@@ -207,7 +208,7 @@ function fakeDesktop() {
       erofs(path);
       let body = "";
       let size = 0;
-      return implement(VfsWriter, {
+      return implement(FileWriter, {
         props: { path: { get: () => path }, size: { get: () => size } },
         methods: {
           write: ({ data }) => {
@@ -226,7 +227,7 @@ function fakeDesktop() {
     // A watch that reports nothing: the fake's writes notify no one.
     watch: () => {
       let active = true;
-      return implement(VfsWatch, {
+      return implement(FileWatch, {
         props: { active: { get: () => active } },
         methods: { cancel: () => void (active = false) },
       });
@@ -305,7 +306,7 @@ function fakeDesktop() {
     show: ({ opts }) => opts?.buttons?.[0] ?? "OK",
     prompt: ({ opts }) => opts?.defaultValue ?? "Ada",
     promptDate: ({ opts }) => opts?.defaultValue ?? "2003-06-30",
-    pickColor: ({ color }) => color ?? "#4a90d9",
+    pickColor: ({ color }) => color ?? { ...Color.hex("#4a90d9") },
     progress: () =>
       implement(ProgressDialog, {
         methods: { setMessage: () => {}, setProgress: () => {}, close: () => {} },
@@ -315,6 +316,7 @@ function fakeDesktop() {
     openFile: ({ opts }) =>
       opts?.kinds?.includes("image") ? "/Home/Pictures/cat.png" : "/Home/Documents/hello.txt",
     saveFile: ({ opts }) => `${opts?.folder ?? "/Home/Documents"}/${opts?.name ?? "untitled.txt"}`,
+    openFolder: ({ opts }) => opts?.folder ?? "/Home/Documents",
   });
 
   const stored = new Map<string, Map<string, unknown>>();
@@ -326,8 +328,10 @@ function fakeDesktop() {
     keys: ({ app }) => [...bucket(app).keys()].sort(),
   });
 
+  const card = { pubkey: "ab".repeat(32), screenName: "Ada", profile: "" };
   const identity = stub(Identity, {
-    me: () => ({ pubkey: "ab".repeat(32), screenName: "Ada", profile: "" }),
+    me: () => card,
+    current: () => card,
   });
 
   const note = () => implement(Notification, { methods: { dismiss: () => {} } });
@@ -343,7 +347,7 @@ function fakeDesktop() {
   const unknownApp = (id: string) =>
     Object.assign(new Error(`no app "${id}"`), { code: "UNKNOWN_APP" });
   const state = { label: "Calculator", bounds: [120, 80, 260, 320] };
-  const calcWindow = implement(Win, {
+  const calcWindow = implement(AppWindow, {
     props: {
       app: { get: () => "calc" },
       id: { get: () => "w_1" },
@@ -366,7 +370,7 @@ function fakeDesktop() {
   const lifecycle = ({ id }: { id: string }) => {
     if (!known(id)) throw unknownApp(id);
   };
-  const app = stub(App, {
+  const app = stub(Apps, {
     list: () => [
       {
         id: "calc",

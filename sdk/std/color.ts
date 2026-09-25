@@ -1,7 +1,8 @@
 // A colour as one immutable value: a theme token, a fixed hex, or an adaptive
 // light/dark pair. The toolkit's ColorPicker answers one, document apps and
 // Wrench persist one, and the renderer paints one (`colorPaint` in
-// sdk/gui/internal/widgets/widget.ts).
+// sdk/gui/internal/widgets/widget.ts). Wren's Color is generated from this
+// class (sdk/wren/generated/std/color/), so TypeScript and Wren share one API.
 //
 // A theme colour is never frozen to the hex it paints today. `Color.accent`
 // is the accent the user has chosen in Settings, in whichever of light and
@@ -10,6 +11,28 @@
 // (a PNG, an exported HTML file) resolves one to a hex.
 //
 // Headless and dependency-free: it imports cleanly under `bun test`.
+
+/**
+ * A colour: a theme colour that follows the desktop, a fixed "#rrggbb", or a
+ * pair that differs in light and dark mode.
+ *
+ * A theme colour (`Color.accent`, `Color.foreground`, …) is painted in the
+ * accent the user chose and the current light or dark mode, every time it is
+ * painted, so it never goes stale. `Color.hex` is the same in both modes;
+ * `Color.adaptive` has one hex for each. `Color.parse` reads the text form
+ * `toString` writes: `accent`, `#336699`, `#336699/#88aadd`.
+ *
+ * @example
+ * ```wren
+ * import "std/color" for Color
+ * System.print(Color.accent) //> accent
+ * System.print(Color.hex("#369")) //> #336699
+ * System.print(Color.adaptive("#336699", "#88aadd")) //> #336699/#88aadd
+ * System.print(Color.parse("danger").isTheme) //> true
+ * ```
+ *
+ * @wren-service Color
+ */
 
 /** A theme palette token a colour can follow. */
 export type ColorToken =
@@ -24,8 +47,10 @@ export type ColorToken =
   | "danger"
   | "share";
 
-/** Every theme token, in the order pickers offer them. */
-export const COLOR_TOKENS: readonly ColorToken[] = [
+/** The light or dark half of the desktop's appearance. */
+export type ColorMode = "light" | "dark";
+
+const TOKENS: readonly ColorToken[] = [
   "accent",
   "foreground",
   "background",
@@ -38,12 +63,17 @@ export const COLOR_TOKENS: readonly ColorToken[] = [
   "share",
 ];
 
-/** The light or dark half of the desktop's appearance. */
-export type ColorMode = "light" | "dark";
-
-/** Accepts `#rgb`, `#rrggbb`, and either without the hash; returns the
- *  canonical lowercase `#rrggbb`, or null when the text is not a colour. The
- *  one place that decides what counts as a hex colour. */
+/**
+ * The canonical lowercase "#rrggbb" for "#rgb", "#rrggbb" or either without
+ * the hash, or null when the text is not a hex colour.
+ *
+ * @example
+ * ```wren
+ * import "std/color" for Color
+ * System.print(Color.normalizeHex("F00")) //> #ff0000
+ * System.print(Color.normalizeHex("red")) //> null
+ * ```
+ */
 export function normalizeHex(input: string): string | null {
   const text = input.trim().toLowerCase();
   const body = text.startsWith("#") ? text.slice(1) : text;
@@ -53,7 +83,7 @@ export function normalizeHex(input: string): string | null {
 }
 
 function isToken(value: string): value is ColorToken {
-  return (COLOR_TOKENS as readonly string[]).includes(value);
+  return (TOKENS as readonly string[]).includes(value);
 }
 
 function requireHex(value: string, what: string): string {
@@ -62,33 +92,30 @@ function requireHex(value: string, what: string): string {
   return hex;
 }
 
+function byte(value: number, what: string): string {
+  const n = Math.round(Number(value));
+  if (!Number.isFinite(n)) throw new Error(`Color.rgb: ${what} must be a number.`);
+  return Math.max(0, Math.min(255, n)).toString(16).padStart(2, "0");
+}
+
 let make: (token: string, light: string, dark: string) => Color;
 
 /**
- * A colour: a theme token, a fixed hex, or a pair that differs in dark mode.
- *
- * Immutable. A theme colour follows the desktop: `Color.accent` paints the
- * accent the user chose, in light or dark mode, whenever it is painted. A
- * fixed colour is the same in both modes; an adaptive one has a light and a
- * dark hex and paints the one for the current mode.
- *
- * @example
- * ```wren
- * import "std/color" for Color
- * System.print(Color.accent) //> accent
- * System.print(Color.hex("#369")) //> #336699
- * System.print(Color.adaptive("#336699", "#88aadd")) //> #336699/#88aadd
- * ```
+ * A colour: a theme colour, a fixed hex, or a light/dark pair.
  *
  * @wren-value
  */
 export class Color {
-  /** The theme token this colour follows, or "" for a fixed or adaptive colour. */
+  /** The theme colour this colour follows ("accent", …), or "" for a fixed or adaptive colour. */
   readonly token: string;
   /** The hex painted in light mode ("" for a theme colour). */
   readonly light: string;
-  /** The hex painted in dark mode ("" for a theme colour; equal to light for a fixed colour). */
+  /** The hex painted in dark mode ("" for a theme colour; the same as light for a fixed colour). */
   readonly dark: string;
+  /** true when this colour follows a theme colour. */
+  readonly isTheme: boolean;
+  /** true when this colour has a different hex in dark mode. */
+  readonly isAdaptive: boolean;
 
   static {
     make = (token, light, dark) => new Color(token, light, dark);
@@ -98,54 +125,134 @@ export class Color {
     this.token = token;
     this.light = light;
     this.dark = dark;
+    this.isTheme = token !== "";
+    this.isAdaptive = token === "" && light !== dark;
   }
 
-  /** The theme's accent colour. */
+  /** The names of the theme colours, in the order pickers offer them. */
+  static get tokens(): string[] {
+    return [...TOKENS];
+  }
+
+  /** The desktop's accent colour. */
   static get accent(): Color {
     return Color.theme("accent");
   }
-  /** The theme's text colour. */
+  /** The desktop's text colour. */
   static get foreground(): Color {
     return Color.theme("foreground");
   }
-  /** The theme's desktop background colour. */
+  /** The desktop's background colour. */
   static get background(): Color {
     return Color.theme("background");
   }
-  /** The theme's window colour. */
+  /** The desktop's window colour. */
   static get window(): Color {
     return Color.theme("window");
   }
-  /** The theme's button face colour. */
+  /** The desktop's button face colour. */
   static get button(): Color {
     return Color.theme("button");
   }
-  /** The theme's text field colour. */
+  /** The desktop's text-field colour. */
   static get input(): Color {
     return Color.theme("input");
   }
-  /** The theme's colour for success. */
+  /** The desktop's colour for success. */
   static get success(): Color {
     return Color.theme("success");
   }
-  /** The theme's colour for warnings. */
+  /** The desktop's colour for warnings. */
   static get warning(): Color {
     return Color.theme("warning");
   }
-  /** The theme's colour for errors and destructive actions. */
+  /** The desktop's colour for errors and destructive actions. */
   static get danger(): Color {
     return Color.theme("danger");
   }
-  /** The theme's colour for shared things. */
+  /** The desktop's colour for shared things. */
   static get share(): Color {
     return Color.theme("share");
   }
 
-  /** The theme colour named token ("accent", "foreground", …); any other name is an error. */
+  /** Black, #000000. */
+  static get black(): Color {
+    return Color.hex("#000000");
+  }
+  /** White, #ffffff. */
+  static get white(): Color {
+    return Color.hex("#ffffff");
+  }
+  /** Gray, #808080. */
+  static get gray(): Color {
+    return Color.hex("#808080");
+  }
+  /** Silver, #c0c0c0. */
+  static get silver(): Color {
+    return Color.hex("#c0c0c0");
+  }
+  /** Red, #ff0000. */
+  static get red(): Color {
+    return Color.hex("#ff0000");
+  }
+  /** Maroon, #800000. */
+  static get maroon(): Color {
+    return Color.hex("#800000");
+  }
+  /** Yellow, #ffff00. */
+  static get yellow(): Color {
+    return Color.hex("#ffff00");
+  }
+  /** Olive, #808000. */
+  static get olive(): Color {
+    return Color.hex("#808000");
+  }
+  /** Green, #00ff00. */
+  static get green(): Color {
+    return Color.hex("#00ff00");
+  }
+  /** Teal, #008080. */
+  static get teal(): Color {
+    return Color.hex("#008080");
+  }
+  /** Cyan, #00ffff. */
+  static get cyan(): Color {
+    return Color.hex("#00ffff");
+  }
+  /** Blue, #0000ff. */
+  static get blue(): Color {
+    return Color.hex("#0000ff");
+  }
+  /** Navy, #000080. */
+  static get navy(): Color {
+    return Color.hex("#000080");
+  }
+  /** Magenta, #ff00ff. */
+  static get magenta(): Color {
+    return Color.hex("#ff00ff");
+  }
+  /** Purple, #800080. */
+  static get purple(): Color {
+    return Color.hex("#800080");
+  }
+  /** Orange, #ffa500. */
+  static get orange(): Color {
+    return Color.hex("#ffa500");
+  }
+
+  /**
+   * The theme colour named token ("accent", "foreground", …); any other name is an error.
+   *
+   * @example
+   * ```wren
+   * import "std/color" for Color
+   * System.print(Color.theme("warning")) //> warning
+   * ```
+   */
   static theme(token: string): Color {
     if (!isToken(token))
       throw new Error(
-        `Color: "${token}" is not a theme colour; the theme colours are ${COLOR_TOKENS.join(", ")}.`,
+        `Color: "${token}" is not a theme colour; the theme colours are ${TOKENS.join(", ")}.`,
       );
     return make(token, "", "");
   }
@@ -153,6 +260,20 @@ export class Color {
   /** A fixed colour, the same in light and dark mode, from "#rrggbb" or "#rgb". */
   static hex(value: string): Color {
     const hex = requireHex(value, "hex");
+    return make("", hex, hex);
+  }
+
+  /**
+   * A fixed colour from red, green and blue, each 0 to 255.
+   *
+   * @example
+   * ```wren
+   * import "std/color" for Color
+   * System.print(Color.rgb(255, 128.4, -3)) //> #ff8000
+   * ```
+   */
+  static rgb(red: number, green: number, blue: number): Color {
+    const hex = `#${byte(red, "red")}${byte(green, "green")}${byte(blue, "blue")}`;
     return make("", hex, hex);
   }
 
@@ -164,6 +285,13 @@ export class Color {
   /**
    * The colour a text names, or null: a theme colour ("accent"), a hex
    * ("#336699") or an adaptive pair ("#336699/#88aadd") — what toString writes.
+   *
+   * @example
+   * ```wren
+   * import "std/color" for Color
+   * System.print(Color.parse("#fff/#000").dark) //> #000000
+   * System.print(Color.parse("nope")) //> null
+   * ```
    */
   static parse(text: string): Color | null {
     const value = String(text).trim();
@@ -178,28 +306,18 @@ export class Color {
     return hex ? make("", hex, hex) : null;
   }
 
-  /** true when this colour follows a theme token. */
-  get isTheme(): boolean {
-    return this.token !== "";
-  }
-
-  /** true when this colour has a different hex in dark mode. */
-  get isAdaptive(): boolean {
-    return this.token === "" && this.light !== this.dark;
-  }
-
   /** The hex this colour paints in mode ("light" or "dark"), or null for a theme colour, which only the desktop can resolve. */
   hexIn(mode: ColorMode): string | null {
     if (this.token) return null;
     return mode === "dark" ? this.dark : this.light;
   }
 
-  /** Whether other is the same token, or has the same light and dark hex (what `==` asks). */
+  /** Whether other is the same theme colour, or has the same light and dark hex. */
   equals(other: Color): boolean {
     return other.token === this.token && other.light === this.light && other.dark === this.dark;
   }
 
-  /** The token name, the hex, or "light/dark" for an adaptive colour. */
+  /** The theme colour's name, the hex, or "light/dark" for an adaptive colour. */
   toString(): string {
     if (this.token) return this.token;
     return this.light === this.dark ? this.light : `${this.light}/${this.dark}`;

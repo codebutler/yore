@@ -1,14 +1,12 @@
 // Wren mirrors the TypeScript tree: a generated class is imported from the
 // Wren module named after the TypeScript module it was generated from.
 //
-//   the repo-relative path, extension dropped, a leading `js/` or `sdk/`
-//   dropped, and a trailing `/index` dropped
+//   the repo-relative path, extension dropped, a leading `sdk/` dropped,
+//   and a trailing `/index` dropped
 //
-//   js/time.ts            → "time"          import "time" for Time, Date
-//   js/vfs/index.ts       → "vfs"           import "vfs" for VFS
-//   js/scripting/bus.ts   → "scripting/bus"
-//   sdk/std/json.ts       → "std/json"
-//   sdk/system/files.ts   → "system/files"
+//   sdk/std/time.ts              → "std/time"     import "std/time" for Time, Date
+//   sdk/system/files.ts          → "system/files" import "system/files" for Files
+//   sdk/system/scripting/bus.ts  → "system/scripting/bus"
 //
 // Nothing else decides a module: no tag, no table. Moving a TypeScript file
 // moves its Wren classes with it.
@@ -17,7 +15,7 @@
 // `sdk/system/files.ts` → `Files`. `@wren-service <Name>` overrides it,
 // the naming exception for a file whose basename is not the class's name.
 //
-// Pure: used by the generator (js/wren/gen/) and its tests.
+// Pure: used by the generator (sdk/wren/gen/) and its tests.
 
 /** The Wren module a TypeScript module's classes are imported from. */
 export function wrenModulePath(tsPath: string): string {
@@ -25,9 +23,9 @@ export function wrenModulePath(tsPath: string): string {
     .replaceAll("\\", "/")
     .replace(/^\.\//, "")
     .replace(/\.(ts|tsx|js|mjs)$/, "")
-    .replace(/^(js|sdk)\//, "");
+    .replace(/^sdk\//, "");
   const module = path.replace(/\/index$/, "");
-  if (!module || module === "index" || module === "main" || module === "js" || module === "sdk")
+  if (!module || module === "index" || module === "main" || module === "sdk")
     throw new Error(`${tsPath}: no Wren module can be named after this path.`);
   return module;
 }
@@ -35,10 +33,10 @@ export function wrenModulePath(tsPath: string): string {
 /** The class a module's exported functions form, by the naming rule:
  *  its basename (an `index` file: its directory's) in PascalCase.
  *
- *    js/time.ts           → Time
- *    js/file-picker.ts    → FilePicker
- *    js/vfs/index.ts      → Vfs
- *    sdk/system/files.ts  → Files (module "system/files") */
+ *    sdk/std/timers.ts                          → Timers
+ *    sdk/system/dialog/internal/file-picker.ts  → FilePicker
+ *    sdk/system/files/index.ts                  → Files
+ *    sdk/system/files.ts                        → Files (module "system/files") */
 export function wrenServiceName(tsPath: string): string {
   const module = wrenModulePath(tsPath);
   const base = module.slice(module.lastIndexOf("/") + 1);

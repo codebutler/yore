@@ -158,7 +158,7 @@ export function lintDescriptor(desc: AnyDesc): string[] {
 
   if (desc.kind === "service") {
     for (const [member, c] of Object.entries(desc.constants)) {
-      // Constants keep their TypeScript spelling: UPPER_SNAKE (`VFS.TRASH`,
+      // Constants keep their TypeScript spelling: UPPER_SNAKE (`Files.TRASH`,
       // like the hand-written `Runtime.NAME`) or lowerCamel.
       if (!CONSTANT.test(member)) memberName(member);
       if (!c.description.trim()) out.push(`${at(member)}: needs a description.`);
@@ -206,6 +206,12 @@ export function lintDescriptor(desc: AnyDesc): string[] {
       if (Object.hasOwn(desc.fields, member))
         out.push(`${at(member)}: a static shares a field's name.`);
       checkMethod(member, m);
+    }
+    for (const [member, p] of Object.entries(desc.staticProps)) {
+      if (Object.hasOwn(desc.fields, member))
+        out.push(`${at(member)}: a static property shares a field's name.`);
+      if (!p.readOnly) out.push(`${at(member)}: a static property of a value is read-only.`);
+      checkProp(member, p);
     }
     for (const [member, p] of Object.entries(desc.props)) {
       if (Object.hasOwn(desc.fields, member))

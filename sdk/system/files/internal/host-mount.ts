@@ -2,7 +2,8 @@
 // permissions, and native handles; this module only turns an opaque grant
 // into a VFS mount and tracks its semantic mount path.
 
-import { stat, mount, unmount } from "../../files.ts";
+import { stat, unmount } from "../../files.ts";
+import { mount } from "./mount-table.ts";
 import { invalidate } from "./changes.ts";
 import {
   canPickHostDirectory,

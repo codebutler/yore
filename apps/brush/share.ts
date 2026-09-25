@@ -22,7 +22,7 @@ import { hexColor, type Canvas, type CanvasPrimitive } from "../../sdk/gui/toolk
 import type { BrushDraft, BrushEntry } from "./brush-window.ts";
 import { createYoreLink } from "../../sdk/net/yorelink/internal/yorelink-doc.ts";
 import { applyStroke, newStrokeId, type StrokeEnvelope } from "./strokes.ts";
-import { current as currentIdentity } from "../../sdk/system/identity.ts";
+import { currentIdentity } from "../../sdk/system/identity.ts";
 import { cursorColorForPubkey } from "../../sdk/system/appearance.ts";
 
 // Cursor pulses: ~20 fps is smooth enough and keeps the network from being
@@ -95,7 +95,7 @@ export async function broadcastStroke(entry: BrushShareEntry, stroke: BrushDraft
   const enriched: StrokeEnvelope = {
     ...stroke,
     strokeId: stroke.strokeId || newStrokeId(),
-    fromPubkey: id?.signingPubkey,
+    fromPubkey: id?.pubkey,
     fromName: id?.screenName ?? undefined,
     ts: Date.now(),
   };

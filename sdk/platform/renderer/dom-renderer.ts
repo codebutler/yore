@@ -6,9 +6,10 @@ import { WINDOW_BODY_LAYOUT } from "./frame-defaults.ts";
 import { domFontFamily } from "./dom-fonts.ts";
 import { renderStyledText, STYLED_TEXT_CSS } from "./dom-styled-text.ts";
 import { MONO_FONT_STACK } from "../font-assets.ts";
-import { prefersDarkMode } from "../preferences.ts";
 import { themeChannelVar } from "./theme-channel.ts";
 import { cssColor as color } from "./css-color.ts";
+import { schemeAt } from "./computed-color.ts";
+import { applyColorScheme } from "./color-scheme-preview.ts";
 import { supportsTextSelection } from "../text-selection.ts";
 // Private DOM realization for the retained UI protocol (#950).
 //
@@ -1350,7 +1351,7 @@ function rgbColor(value: RgbColor): string {
 function resolvedCanvasColor(element: HTMLCanvasElement, value: ThemeColor): string {
   if ("rgb" in value) return rgbColor(value);
   if ("light" in value)
-    return resolvedCanvasColor(element, prefersDarkMode() ? value.dark : value.light);
+    return resolvedCanvasColor(element, schemeAt(element) === "dark" ? value.dark : value.light);
   const styles = getComputedStyle(element);
   const token = (name: string): string =>
     styles.getPropertyValue(name).trim() ||
@@ -2352,6 +2353,7 @@ function applyPaint(element: HTMLElement, changes: Partial<PaintState>): void {
   }
   if ("radius" in changes) setStyle(style, "border-radius", borderRadius(changes.radius));
   if ("opacity" in changes) setStyle(style, "opacity", changes.opacity?.toString());
+  if ("colorScheme" in changes) applyColorScheme(element, changes.colorScheme);
   if ("visibility" in changes) setStyle(style, "visibility", changes.visibility);
   if ("brightness" in changes)
     setStyle(

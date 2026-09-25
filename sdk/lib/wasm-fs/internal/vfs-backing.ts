@@ -64,7 +64,7 @@ export interface VfsSyncBacking extends AsyncSyncVfs {
   invalidateAll(): void;
 }
 
-/** The slice of js/vfs this adapter drives. `stat` returns the loose VfsEntry
+/** The slice of js/vfs this adapter drives. `stat` returns the loose FileEntry
  * (only `type`/`size` are read here); the rest mirror the real signatures. */
 export interface VfsBackingApi {
   stat(path: string): Promise<{ type?: string; size?: number } | null>;

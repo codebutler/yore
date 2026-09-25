@@ -19,7 +19,28 @@ import type { PropValue } from "./types.ts";
  * theme colour stays a token and follows the accent and mode.
  */
 export function colorText(value: unknown): string | null {
-  return typeof value === "string" ? (Color.parse(value)?.toString() ?? null) : null;
+  if (typeof value === "string") return Color.parse(value)?.toString() ?? null;
+  // A Color value from a script arrives as its fields.
+  if (value && typeof value === "object") {
+    const { token, light, dark } = value as { token?: unknown; light?: unknown; dark?: unknown };
+    const text =
+      typeof token === "string" && token
+        ? token
+        : typeof light === "string" && typeof dark === "string"
+          ? light === dark
+            ? light
+            : `${light}/${dark}`
+          : "";
+    return Color.parse(text)?.toString() ?? null;
+  }
+  return null;
+}
+
+/** A stored colour's text as the Color value a script reads (its fields),
+ *  or null for the control's default. */
+export function colorFields(value: unknown) {
+  const color = typeof value === "string" ? Color.parse(value) : null;
+  return color ? { ...color } : null;
 }
 
 /** The paint for a colour property's value, or null when it is not one. A

@@ -334,7 +334,7 @@ export const OPTIONAL_CLASSES = ["Random", "Meta"] as const;
 
 /** Every module an `import` can name, with the classes each defines: Wren's
  *  optional modules, every module generated from the TypeScript source
- *  (named after its TypeScript path: `import "system/files" for VFS`) and the
+ *  (named after its TypeScript path: `import "system/files" for Files`) and the
  *  hand-written library modules. pc's Wren has no loader for a script's own
  *  files (docs/wren/guide/modules.md). The per-app verb classes' module
  *  ("apps") depends on the registry; the language service adds it. */
@@ -706,7 +706,10 @@ export function generatedDocs(): { readonly name: string; readonly markdown: str
         for (const [name, entry] of Object.entries(d.constructors))
           for (const c of Array.isArray(entry) ? entry : [entry])
             if (c.docs) out.push({ name: `${prefix}.${name}`, markdown: c.docs });
-        if (d.kind === "value") members(prefix, d.statics);
+        if (d.kind === "value") {
+          members(prefix, d.statics);
+          members(prefix, d.staticProps);
+        }
       }
     }
   return out;

@@ -136,7 +136,7 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
   function openDueMenu(id: string, at: PressSample): void {
     const t = getTask(id) as Task | undefined;
     if (!t) return;
-    const today = now();
+    const today = new Date(now());
     const menu: Array<{ label?: string; action?: () => void; separator?: boolean }> = [
       { label: "Today", action: () => setDue(id, toDateStr(today)) },
       { label: "Tomorrow", action: () => setDue(id, toDateStr(addDays(today, 1))) },
@@ -153,7 +153,7 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
     const t = getTask(id) as Task | undefined;
     const picked = await promptDate({
       title: "Due Date",
-      defaultValue: t?.due || toDateStr(now()),
+      defaultValue: t?.due || toDateStr(new Date(now())),
       okLabel: "Set",
     });
     if (picked != null) setDue(id, picked || null);
@@ -311,7 +311,7 @@ function tasksView(cx: ViewCx): { root: Window; focusInput: () => void } {
   }
 
   function dueView(t: Task): Button {
-    const today = toDateStr(now());
+    const today = toDateStr(new Date(now()));
     const [bgC, fgC] = t.due ? dueColors(dueClass(t.due, today)) : [transparent(), fg(0.7)];
     // The click carries its own bounds (GPUI-style), so the menu anchors from
     // the event — no held element reference.

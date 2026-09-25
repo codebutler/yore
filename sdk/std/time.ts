@@ -20,14 +20,14 @@
  * System.print(Time.now() - start >= 20) //> true
  * ```
  *
- * @wren-service Time
+ * @wren-service
  */
 
 const PINNED_YEAR = 2003;
 
-/** The date and time now, with the year pinned to 2003.
- *  @wren-hidden a JavaScript Date; scripts read Time.now() or Date.now(). */
-export function now() {
+/** The time now with the calendar year pinned to 2003: every reading of
+ *  the clock goes through here, so a test can replace it in one place. */
+function pinnedDate(): Date {
   const d = new Date();
   d.setFullYear(PINNED_YEAR);
   return d;
@@ -36,18 +36,17 @@ export function now() {
 /**
  * The time now, as milliseconds since 1 January 1970 UTC.
  *
- * Subtract two readings to time something. The year is the desktop's (2003).
+ * Subtract two readings to time something. The year is the desktop's (2003);
+ * `Date.now()` reads the moment's parts.
  *
  * @example
  * ```wren
  * import "std/time" for Time
  * System.print(Time.now() > 0) //> true
  * ```
- *
- * @wren-name now
  */
-export function epochMs(): number {
-  return now().getTime();
+export function now(): number {
+  return pinnedDate().getTime();
 }
 
 /**
@@ -60,7 +59,7 @@ export function epochMs(): number {
  * ```
  */
 export function yyyymmdd(): string {
-  const d = now();
+  const d = pinnedDate();
   const yyyy = d.getFullYear();
   const mm = String(d.getMonth() + 1).padStart(2, "0");
   const dd = String(d.getDate()).padStart(2, "0");
@@ -143,7 +142,7 @@ export class LocalDate {
    * ```
    */
   static now(): LocalDate {
-    return new LocalDate(now());
+    return new LocalDate(pinnedDate());
   }
 
   /**

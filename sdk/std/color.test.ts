@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { COLOR_TOKENS, Color, normalizeHex } from "./color.ts";
+import { Color, normalizeHex } from "./color.ts";
 
 test("normalizeHex is the one door for a hex", () => {
   expect(normalizeHex("#ABCDEF")).toBe("#abcdef");
@@ -18,7 +18,7 @@ test("a theme colour keeps its token and has no hex of its own", () => {
   expect(accent.hexIn("light")).toBeNull();
   expect(accent.hexIn("dark")).toBeNull();
   expect(accent.equals(Color.theme("accent"))).toBe(true);
-  for (const token of COLOR_TOKENS) expect(Color.theme(token).toString()).toBe(token);
+  for (const token of Color.tokens) expect(Color.theme(token).toString()).toBe(token);
   expect(() => Color.theme("purple")).toThrow(/not a theme colour/);
 });
 

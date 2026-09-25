@@ -3,7 +3,7 @@
 
 import { defineValue } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { VfsIcon } from "./VfsIcon.ts";
+import { FileIcon } from "./FileIcon.ts";
 
 export const StoredRecord = defineValue("StoredRecord", {
   module: "system/files",
@@ -20,7 +20,7 @@ export const StoredRecord = defineValue("StoredRecord", {
     modifiedAt: t.num,
     writable: t.optional(t.bool),
     versioning: t.optional(t.bool),
-    icon: t.optional(t.value(VfsIcon)),
+    icon: t.optional(t.value(FileIcon)),
     target: t.optional(t.string),
     body: t.optional(t.string),
     file: t.optional(t.string),
@@ -35,7 +35,7 @@ export const StoredRecord = defineValue("StoredRecord", {
     creator: t.optional(t.string),
   },
   fieldDocs: {
-    id: "Its id: it survives renames and moves (VFS.statById).",
+    id: "Its id: it survives renames and moves (Files.statById).",
     parentId: "Its folder's id.",
     name: "Its name, with any extension.",
     type: 'Its kind: "folder", "note", "image", "music", "movie", "file", "alias", "app"…',

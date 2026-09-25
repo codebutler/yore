@@ -9,17 +9,18 @@
 // What a test asserts is the Wren the user would run. Not imported by app
 // code.
 
+import { colorFields } from "./controls/appearance.ts";
 import type { MenuItem } from "../../gui/menu.ts";
 import { createTestVM, type TestVM } from "../test-vm.ts";
 import type { WrenDebugPause, WrenDebugger } from "../types.ts";
 import { implement, instanceOf, stub, type ClassDesc, type Instance } from "../bindings/define.ts";
 import type { WrenCallback } from "../bindings/types.ts";
 import { wrenLiteral } from "../bindings/dispatch.ts";
-import { VFS } from "../generated/system/files/VFS.ts";
+import { Files } from "../generated/system/files/Files.ts";
 import { Clipboard } from "../generated/system/clipboard/Clipboard.ts";
 import { Dialog } from "../generated/system/dialog/Dialog.ts";
 import { Date as DateDesc } from "../generated/std/time/Date.ts";
-import { Timer } from "../generated/std/timers/Timer.ts";
+import { Timers } from "../generated/std/timers/Timers.ts";
 import { TimerHandle } from "../generated/std/timers/TimerHandle.ts";
 import { Printer } from "./model/printer.ts";
 import { Form } from "./model/form.ts";
@@ -69,7 +70,7 @@ export interface TestRunOptions {
    *  pickFont (null once they run out; show's default is its first button).
    *  alert asks nothing and takes none. */
   readonly answers?: unknown[];
-  /** Files VFS.read/exists/write see, by path. Mutated by VFS.write. */
+  /** The files Files.read/exists/write see, by path. Mutated by Files.write. */
   readonly files?: Map<string, string>;
   /** Start as Step Into from design does (runtime.ts's breakAtFirstLine):
    *  a worker VM with a debugger, the startup interpret armed as a step.
@@ -90,7 +91,7 @@ export interface TestRun {
   readonly calls: unknown[][];
   /** Documents Printer.print sent. */
   readonly printed: PrinterDoc[];
-  /** The live Timer.every/after timers, in the order made (formId: the form
+  /** The live Timers.every/after timers, in the order made (formId: the form
    *  whose code made it). Nothing ticks by itself: see `tick`. */
   timers(): {
     readonly id: number;
@@ -220,7 +221,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
    *  now belongs to it. */
   let currentForm: string | null =
     p.project.startup === STARTUP_MAIN ? null : (p.project.startup ?? null);
-  // A Timer double on a clock that never fires by itself: `tick` runs one
+  // A Timers double on a clock that never fires by itself: `tick` runs one
   // (sdk/std/timers.ts's semantics: an `after` runs once, a cancelled or paused
   // timer does not tick). Each timer belongs to the form whose code made it.
   interface FakeTimer {
@@ -332,7 +333,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
         text: { get: () => titles.get(formId)!, set: (text) => void titles.set(formId, text) },
         width: { get: () => f.doc.form.width, set: () => {} },
         height: { get: () => f.doc.form.height, set: () => {} },
-        backColor: { get: () => f.doc.form.backColor, set: () => {} },
+        backColor: { get: () => colorFields(f.doc.form.backColor), set: () => {} },
         allowDrop: { get: () => f.doc.form.allowDrop, set: () => {} },
         controls: { get: () => controlsOn(formId, null).map(hostOf) },
       },
@@ -470,8 +471,8 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
     },
     hosts: {
       bindings: [
-        // The VFS members samples use, typed against the descriptor.
-        stub(VFS, {
+        // The Files members samples use, typed against the descriptor.
+        stub(Files, {
           exists: ({ path }) => files.has(path),
           readText: ({ path }) => {
             const body = files.get(path);
@@ -501,12 +502,12 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
             messages.push(message);
             return nextAnswer<string | null>(opts?.buttons?.[0] ?? "OK");
           },
-          pickColor: () => nextAnswer<string | null>(null),
+          pickColor: () => nextAnswer(null),
           pickFont: () => nextAnswer(null),
           openFile: () => nextAnswer<string | null>(null),
           saveFile: () => nextAnswer<string | null>(null),
         }),
-        stub(Timer, {
+        stub(Timers, {
           every: ({ ms, fn }) => makeTimer("every", ms, fn),
           after: ({ ms, fn }) => makeTimer("after", ms, fn),
         }),

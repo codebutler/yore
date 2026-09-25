@@ -18,8 +18,7 @@
 // native host or generic renderer escape reaches this driver.
 
 import { readBlob, stat } from "../../sdk/system/files.ts";
-import { pickPath } from "../../sdk/system/dialog/internal/file-picker.ts";
-import { dialogsFor } from "../../sdk/system/dialog.ts";
+import { alertDialog, promptDialog, openFileDialog } from "../../sdk/system/dialog.ts";
 import { loadDocument } from "./pdf-engine.ts";
 import { clampScale, nextZoom, parsePageInput, findMatches, snippet, formatZoom } from "./store.ts";
 import { PDF_THUMB_WIDTH } from "../../sdk/gui/toolkit.ts";
@@ -114,7 +113,6 @@ export interface ViewerEngine {
 
 export function mountViewerEngine(window: Window, view: ViewerViewHandle): ViewerEngine {
   // Password prompt / bad-file alert are about the document THIS window opened.
-  const dlg = dialogsFor(window);
   const host = view.pages.connect(view.thumbnails);
 
   const v = {
@@ -211,7 +209,7 @@ export function mountViewerEngine(window: Window, view: ViewerViewHandle): Viewe
       reason === 2
         ? "Incorrect password — try again:"
         : "This document is password-protected. Enter its password:";
-    dlg.prompt(msg, { title: "Password required" }).then((pw) => {
+    promptDialog(msg, { parent: window, title: "Password required" }).then((pw) => {
       if (seq !== v.loadSeq) return;
       if (pw == null) {
         v.loadSeq++; // abandon this load
@@ -229,13 +227,13 @@ export function mountViewerEngine(window: Window, view: ViewerViewHandle): Viewe
   }
 
   async function openViaPicker(): Promise<void> {
-    const path = await pickPath({ title: "Open PDF", mode: "file", okLabel: "Open" });
+    const path = await openFileDialog({ title: "Open PDF", okLabel: "Open", folder: "/" });
     if (!path) return;
     const st = await stat(path).catch(() => null);
     const isPdf =
       st && (st.mime === "application/pdf" || /\.pdf$/i.test(st.origName || st.name || path));
     if (!isPdf) {
-      await dlg.alert("That file isn't a PDF.", { title: "Can't open" });
+      await alertDialog("That file isn't a PDF.", { parent: window, title: "Can't open" });
       return;
     }
     loadPath(path);

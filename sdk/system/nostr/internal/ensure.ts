@@ -1,6 +1,6 @@
 // sdk/system/nostr/internal/ensure.ts — NDK singleton (or mock pool). Lazy; not at desktop boot.
 
-import { loadOrCreate, requireCurrent, signBytes } from "../../identity.ts";
+import { loadOrCreate, requireCurrent, signBytes } from "../../identity/internal/keys.ts";
 import { bytesToHex, hexToBytes } from "../../../std/hex.ts";
 import { userRelays } from "./relays.ts";
 import { createMockPool, isMockNostrEnabled, type MockPool, type MockNostrEvent } from "./mock.ts";

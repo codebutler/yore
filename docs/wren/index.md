@@ -59,11 +59,11 @@ the two optional modules [Random](help://wren:core:Random) and
 [Meta](help://wren:core:Meta).
 
 **Desktop Library** — what this desktop adds, ready in every script with no
-import: files ([VFS](help://wren:desktop:VFS)), questions and messages
+import: files ([Files](help://wren:desktop:Files)), questions and messages
 ([Dialog](help://wren:desktop:Dialog)), the
 [Clipboard](help://wren:desktop:Clipboard), the clock
 ([Time](help://wren:desktop:Time)), other apps and their windows
-([App](help://wren:desktop:App), [Win](help://wren:desktop:Win) and the
+([Apps](help://wren:desktop:Apps), [AppWindow](help://wren:desktop:AppWindow) and the
 [App Classes](help://wren:desktop-apps)), system events
 ([Bus](help://wren:desktop:Bus),
 [FolderAction](help://wren:desktop:FolderAction)), and helpers
@@ -80,9 +80,9 @@ project.
 - A script runs top to bottom. `System.print` writes a line to Scribe's
   console (or the droplet's output).
 - Calls that wait on you or on the desktop — `Dialog.prompt`, `Time.sleep`,
-  `App.tell` — pause the script until they finish, then return a value. No
+  `Apps.tell` — pause the script until they finish, then return a value. No
   callbacks needed.
-- The Desktop Library is already loaded. Its class names (`VFS`, `App`,
+- The Desktop Library is already loaded. Its class names (`Files`, `Apps`,
   `JSON`, …) are taken, and so is a class for each scriptable app (`Text`,
   `Clock`, `Calc`, `Mail`, … — see [App Classes](help://wren:desktop-apps)).
   Pick other names for your own classes.

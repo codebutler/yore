@@ -54,7 +54,7 @@ function ensurePublicReady(): Promise<void> {
 // vfs/index.js's stat()/list() are untyped JS (return `any`) — this is the
 // real shape a folder/webpage/note record has, per sdk/system/files/internal/user-fs.js's
 // documented record shape.
-interface VfsEntry {
+interface FileEntry {
   type: string;
   name: string;
   path: string;
@@ -141,9 +141,9 @@ function normalizeRel(p: string) {
 // Pages (markdown-ish records) directly in `dir` — site-relative paths.
 // Used for the info response's page list.
 async function listPages(dir: string): Promise<WebPageEntry[]> {
-  let entries: VfsEntry[] = [];
+  let entries: FileEntry[] = [];
   try {
-    entries = (await vfsList(dir)) as VfsEntry[];
+    entries = (await vfsList(dir)) as FileEntry[];
   } catch {
     return [];
   }
@@ -167,9 +167,9 @@ const INDEX_RE = /^index(\.\w+)?$/i;
 // else null. Returns the full VFS path. This is the directory-index rule —
 // requesting "/" or "/blog/" serves the index inside that folder.
 async function folderIndex(fullDir: string): Promise<string | null> {
-  let entries: VfsEntry[] = [];
+  let entries: FileEntry[] = [];
   try {
-    entries = (await vfsList(fullDir)) as VfsEntry[];
+    entries = (await vfsList(fullDir)) as FileEntry[];
   } catch {
     return null;
   }
@@ -212,9 +212,9 @@ async function servePage(
   const rel0 = normalizeRel(relPath);
   if (rel0 == null) return { ok: false, error: "EINVAL" };
   let full = rel0 === "/" ? PUBLIC_ROOT : PUBLIC_ROOT + rel0;
-  let rec: VfsEntry | null;
+  let rec: FileEntry | null;
   try {
-    rec = (await vfsStat(full)) as VfsEntry | null;
+    rec = (await vfsStat(full)) as FileEntry | null;
   } catch {
     return { ok: false, error: "ENOENT" };
   }
@@ -223,7 +223,7 @@ async function servePage(
     if (!indexPath) return { ok: false, error: "ENOENT" };
     full = indexPath;
     try {
-      rec = (await vfsStat(full)) as VfsEntry | null;
+      rec = (await vfsStat(full)) as FileEntry | null;
     } catch {
       return { ok: false, error: "ENOENT" };
     }

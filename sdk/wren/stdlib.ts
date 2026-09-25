@@ -7,7 +7,7 @@
 //   - the MODULES a program imports by name. Every class generated from the
 //     TypeScript source (sdk/wren/generated/, scripts/build-wren-bindings.mjs)
 //     lives in the Wren module that mirrors its TypeScript module's path —
-//     `import "system/files" for VFS`, `import "system/dialog" for Dialog` — and compiles the
+//     `import "system/files" for Files`, `import "system/dialog" for Dialog` — and compiles the
 //     first time a program imports it. Nothing generated is in scope without
 //     an import. Two modules have no TypeScript module to mirror:
 //     "wren/stdlib/folder-action" (hand Wren over the script bus, named by
@@ -79,7 +79,7 @@ export async function loadStdlibModules(): Promise<Record<string, string>> {
     (await fetchText(STDLIB_MODULE_FILES[FOLDER_ACTION_MODULE]!));
   out[JSON_MODULE] = await fetchText(STDLIB_MODULE_FILES[JSON_MODULE]!);
   out[APPS_MODULE] =
-    `import "system/scripting/apps" for App\n\n` + synthesizeAppClasses(registry.APPS);
+    `import "system/scripting/apps" for Apps\n\n` + synthesizeAppClasses(registry.APPS);
   if (bindingsDebug())
     for (const [name, source] of Object.entries(out))
       console.debug(`[wren-bindings] module "${name}"\n${debugDump(source)}`);

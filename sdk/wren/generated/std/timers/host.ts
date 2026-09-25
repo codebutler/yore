@@ -30,7 +30,7 @@ export const wrapTimerHandle = handleWrapper(D.TimerHandle, (o: M.TimerHandle) =
 
 /** This module's bindings (its service, its values' host members). */
 export const bindings: readonly ServiceBinding[] = [
-  implement(D.Timer, {
+  implement(D.Timers, {
     every: (a, c) => {
       const r = M.every(
         a.ms,

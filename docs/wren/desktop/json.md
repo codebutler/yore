@@ -2,17 +2,17 @@
 
 `JSON` turns JSON text into Wren values and back. Use it for settings files,
 data from other programs, or anything you want to save and load with
-[VFS](help://wren:desktop:VFS). It is plain Wren, with no host calls, so it
+[Files](help://wren:desktop:Files). It is plain Wren, with no host calls, so it
 works the same in Scribe, droplets, and Wrench programs, and never pauses the
 script.
 
 ```wren
-import "system/files" for VFS
+import "system/files" for Files
 import "std/json" for JSON
 
 var settings = {"theme": "dark", "size": 14}
-VFS.writeText("/Home/Documents/settings.json", JSON.stringify(settings))
-var loaded = JSON.parse(VFS.readText("/Home/Documents/settings.json"))
+Files.writeText("/Home/Documents/settings.json", JSON.stringify(settings))
+var loaded = JSON.parse(Files.readText("/Home/Documents/settings.json"))
 System.print(loaded["size"] + 1) //> 15
 ```
 

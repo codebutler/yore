@@ -3,8 +3,8 @@
 // file-picker and VFS coordination.
 
 import { readBlob } from "../../sdk/system/files.ts";
-import { pickPath } from "../../sdk/system/dialog/internal/file-picker.ts";
 import type { Wasm4Console } from "../../sdk/gui/toolkit.ts";
+import { openFileDialog } from "../../sdk/system/dialog.ts";
 
 interface CartEntry {
   readonly path: string;
@@ -34,7 +34,7 @@ export function createWasm4Driver(player: Wasm4Console): Wasm4Driver {
 
   player.onOpenFileRequested(() => {
     void (async () => {
-      const entry = await pickPath({ title: "Open WASM-4 Cart" });
+      const entry = await openFileDialog({ title: "Open WASM-4 Cart", folder: "/" });
       if (entry) await openFile(entry);
     })();
   });

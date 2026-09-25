@@ -145,7 +145,7 @@ export interface WrenCatalog {
    *  each guide page's keywords. */
   indexEntries(): IndexEntry[];
   /** Inline-code token → page, for the section's own pages: `Fiber`,
-   *  `VFS`, `Dialog` link to their class pages. */
+   *  `Files`, `Dialog` link to their class pages. */
   linkMap(): Map<string, string>;
   /** The page that documents Wren class `name` — what another app asks Help
    *  for by class name. `objectModel` names the app whose object model the
@@ -253,9 +253,9 @@ export function createWrenCatalog(
       "",
       "Every app that declares scriptable verbs gets a Wren class of its own, preloaded like the",
       'rest of the Desktop Library. `Calc.press("7")` is shorthand for',
-      '`App.tell("calc", "press", ["7"])` — the same call, checked against the app\'s declared',
+      '`Apps.tell("calc", "press", ["7"])` — the same call, checked against the app\'s declared',
       "arguments. The [Scripting Reference](help://scripting-ref) lists every verb with its",
-      "arguments and return type; [App](help://wren:desktop:App) covers `App.tell` itself.",
+      "arguments and return type; [Apps](help://wren:desktop:Apps) covers `Apps.tell` itself.",
       "",
       "| Class | App | Verbs |",
       "| --- | --- | --- |",

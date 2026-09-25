@@ -12,7 +12,7 @@ import {
 } from "../../sdk/system/windows/toolkit-app.ts";
 import { showWindowGroup, closeWindow } from "../../sdk/system/windows.ts";
 import { toggleAppVisibility } from "../../sdk/system/apps.ts";
-import { dialogsFor } from "../../sdk/system/dialog.ts";
+import { confirmDialog } from "../../sdk/system/dialog.ts";
 import { now } from "../../sdk/std/time.ts";
 
 import {
@@ -62,7 +62,7 @@ async function installMailIntegration(): Promise<void> {
 export function create() {
   let view: CalendarViewHandle | undefined;
   let currentViewName: ViewName = "month";
-  let focusDate = startOfMonth(now());
+  let focusDate = startOfMonth(new Date(now()));
   const driver: CalendarDriver = createCalendarDriver({
     onPickDay: (date) => {
       focusDate = date;
@@ -95,7 +95,7 @@ export function create() {
         miniMonth: driver.root,
         onSelectView: (name) => switchView(name),
         onToday: () => {
-          focusDate = startOfMonth(now());
+          focusDate = startOfMonth(new Date(now()));
           driver.setBrowsing(focusDate);
           renderCurrentView();
         },
@@ -247,15 +247,15 @@ export function create() {
     win: Window,
   ): Promise<void> {
     // Deleting an event is a question about THIS calendar window — a sheet.
-    const dlg = dialogsFor(win);
     try {
       if (isRecurring && instanceOriginalStart != null) {
-        const choice = await dlg.confirm(
+        const choice = await confirmDialog(
           "Delete only this occurrence? OK deletes this one; Cancel will then ask about the entire series.",
-          { title: "Delete event", okLabel: "Only this", cancelLabel: "Cancel" },
+          { parent: win, title: "Delete event", okLabel: "Only this", cancelLabel: "Cancel" },
         );
         if (!choice) {
-          const all = await dlg.confirm("Delete the ENTIRE series instead?", {
+          const all = await confirmDialog("Delete the ENTIRE series instead?", {
+            parent: win,
             title: "Delete series",
             okLabel: "Delete series",
             cancelLabel: "Cancel",
@@ -366,7 +366,7 @@ interface NewEventSeed {
 }
 
 function newEventSeed(defaultDate?: Date): NewEventSeed {
-  const base = defaultDate ? startOfDay(defaultDate) : startOfDay(now());
+  const base = defaultDate ? startOfDay(defaultDate) : startOfDay(new Date(now()));
   const start = new Date(base);
   start.setHours(9, 0, 0, 0);
   const end = new Date(start);

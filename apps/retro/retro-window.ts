@@ -11,8 +11,7 @@
 // WebView. The guest document and EmulatorJS glue live under
 // sdk/platform/vendors, wholly below the application boundary.
 
-import { dialogsFor } from "../../sdk/system/dialog.ts";
-import { pickPath } from "../../sdk/system/dialog/internal/file-picker.ts";
+import { alertDialog, openFileDialog } from "../../sdk/system/dialog.ts";
 import { readBlob, stat } from "../../sdk/system/files.ts";
 import { entryFilename } from "../../sdk/system/files/internal/file-handlers.ts";
 import { SYSTEMS, systemForFilename } from "./manifest.ts";
@@ -102,7 +101,6 @@ export function createRetroDriver(
 ): RetroDriver {
   // Bad-ROM / missing-file alerts are about what THIS window was asked to
   // open, so they open as sheets on it.
-  const dlg = dialogsFor(parentWindow);
   const stage = new Box().relative().fill();
 
   // Build the launch view (no cartridge) inside the stage.
@@ -196,12 +194,12 @@ export function createRetroDriver(
     const name = entry.origName || entry.label || entry.name || "game";
     const system = systemForFilename(entryFilename(entry));
     if (!system) {
-      dlg.alert(
+      alertDialog(
         `“${name}” isn’t a ROM Retro recognises. Supported: ` +
           (Object.values(SYSTEMS) as SystemDef[])
             .map((s) => s.exts.map((e: string) => "." + e).join(" "))
             .join("  "),
-        { title: "Unknown ROM type" },
+        { parent: parentWindow, title: "Unknown ROM type" },
       );
       return;
     }
@@ -209,9 +207,9 @@ export function createRetroDriver(
     try {
       buf = await (await readBlob(entry.path)).arrayBuffer();
     } catch (e) {
-      dlg.alert(
+      alertDialog(
         `Couldn’t read “${name}”: ${String((e as { message?: unknown } | null)?.message || e)}`,
-        { title: "Retro" },
+        { parent: parentWindow, title: "Retro" },
       );
       return;
     }
@@ -242,10 +240,9 @@ export function createRetroDriver(
   }
 
   async function openRomPicker(): Promise<void> {
-    const path = await pickPath({
+    const path = await openFileDialog({
       title: "Open ROM",
-      mode: "file",
-      startPath: "/Home",
+      folder: "/Home",
       okLabel: "Open",
       parent: parentWindow,
     });
@@ -263,7 +260,10 @@ export function createRetroDriver(
     }
     if (!entry) {
       saveRecents(loadRecents().filter((p) => p !== path));
-      dlg.alert(`“${path}” is gone — removed from Recent ROMs.`, { title: "Retro" });
+      alertDialog(`“${path}” is gone — removed from Recent ROMs.`, {
+        parent: parentWindow,
+        title: "Retro",
+      });
       return;
     }
     await loadRom(entry);
@@ -338,13 +338,13 @@ export function createRetroDriver(
       {
         label: "About Retro",
         action: () =>
-          dlg.alert(
+          alertDialog(
             "Retro — multi-system console emulator.\n\n" +
               (Object.values(SYSTEMS) as SystemDef[])
                 .map((s) => `${s.label}: ${s.exts.map((e: string) => "." + e).join(" ")}`)
                 .join("\n") +
               "\n\nPowered by EmulatorJS + libretro cores (vendored).",
-            { title: "About Retro" },
+            { parent: parentWindow, title: "About Retro" },
           ),
       },
     ];

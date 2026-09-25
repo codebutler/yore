@@ -132,10 +132,10 @@ lookup, and never hand-builds a completion list.
   `LangParam.blockParams`, from a descriptor's `t.fn({…})` or an event's
   args; core Sequence methods use `ELEMENT_BLOCKS`); a user METHOD is typed
   only when it plainly constructs its result (`constructedReturn`: `return
-  Foo.new(…)`, a lone `Foo.new(…)` body, or a local made that way). `Timer.every`'s
+  Foo.new(…)`, a lone `Foo.new(…)` body, or a local made that way). `Timers.every`'s
   block gets no argument (`t.fn({})`), so `{|t| … }` is untyped by design.
 - **Known gaps:** a method's other results, a record's fields by string
-  (`VFS.list(p)[0]["name"]`), a parameter the runtime does not describe,
+  (`Files.list(p)[0]["name"]`), a parameter the runtime does not describe,
   and generics beyond one element level are untyped; chains through them
   stop. Completion offers the members of a typed chain, never of an
   untyped one.
@@ -459,9 +459,9 @@ reached with `import`, in Scribe, droplets, Slide and Wrench alike (Wrench's
 old implicit prelude of desktop classes is gone):
 
 ```wren
-import "system/files" for VFS
+import "system/files" for Files
 import "system/dialog" for Dialog
-import "system/scripting/apps" for App, Win
+import "system/scripting/apps" for Apps, AppWindow
 ```
 
 The VM loads a module lazily on its first `import` (`wren_host.c`'s
@@ -485,7 +485,7 @@ generated from, a leading `sdk/` and a trailing `/index` dropped:
 | TypeScript | Wren |
 |---|---|
 | `sdk/std/time.ts` | `import "std/time" for Time, Date` |
-| `sdk/system/files.ts` | `import "system/files" for VFS` (becomes `Files` in the basename-rename PR) |
+| `sdk/system/files.ts` | `import "system/files" for Files` |
 | `sdk/system/prefs.ts` | `import "system/prefs" for Prefs` |
 | `sdk/system/scripting/bus.ts` | `import "system/scripting/bus" for Bus, Subscription` |
 | `sdk/std/json.wren` (hand-written) | `import "std/json" for JSON` |
@@ -493,8 +493,9 @@ generated from, a leading `sdk/` and a trailing `/index` dropped:
 There is no module table and no module tag: `wrenModulePath` in
 `sdk/wren/gen/module-path.ts` is the whole rule, and `wrenServiceName` beside
 it names a module's service class after the file's basename in PascalCase
-(`file-picker.ts` → `FilePicker`). `@wren-service <Name>` only overrides the
-class name when the basename is not it (`sdk/system/files.ts` → `VFS`). Both are
+(`file-picker.ts` → `FilePicker`). A class is named by the basename and nothing
+else (`files.ts` → `Files`, `timers.ts` → `Timers`); `@wren-service <Name>`
+exists for a brand the basename cannot spell, and no module uses it. Both are
 table-tested in `sdk/wren/gen/gen.test.ts`, so moving TypeScript files (the
 #1123 reorg) is a data change: the classes follow their files. The
 hand-written library modules follow the same rule by their own path
@@ -527,7 +528,7 @@ app and a Wren script see exactly the same public API. Everything a
 `@wren-service` module exports is generated; what Wren must not see is made
 non-public in TypeScript itself:
 
-- **System-made handles** (a Win, a bus Subscription, a TimerHandle, a
+- **System-made handles** (an AppWindow, a bus Subscription, a TimerHandle, a
   Notification) get a `private constructor`. The owning module creates them
   through a maker assigned in the class's `static {}` block — the only code
   that may call a private constructor:
@@ -555,9 +556,18 @@ non-public in TypeScript itself:
   `import "system/files" for Entry`). A class under `internal/` that a
   member's type reaches without any public re-export fails generation.
 - **`@wren-hidden` is for approved exceptions only**: something truly
-  inexpressible in Wren (a Blob stored in a record field, which bytes cannot
-  ride inside), or an API Eric has ruled scripts must not have. Each one
-  says why in its tag text. A new one needs Eric's approval.
+  inexpressible in Wren, or an API Eric has ruled scripts must not have.
+  Each one says why in its tag text. A new one needs Eric's approval. **None
+  are in the tree today** — G0's 17 were each resolved with visibility
+  instead: secrets (the identity's keys, `setPref`) and system-only
+  plumbing (`vfs.mount`, `pickPath`) moved under `internal/`; a Blob field
+  left the public record type (`readBlob` reads bytes); shapes a script
+  could not call were redesigned for both languages (notification actions
+  as labels + `onAction(label)`, `time.now()` as epoch ms); TypeScript-only
+  conveniences were deleted (`dialogsFor`, `textFieldDialog`). An API whose
+  argument is a widget tree (`customDialog`) lives in a public module that
+  is not a `@wren-service` (`sdk/system/dialog/custom.ts`) until G1 brings
+  the toolkit to Wren. Reach for those moves before a tag.
 
 **Expose something to Wren:**
 
@@ -586,7 +596,10 @@ parks the fiber until it settles. A class with only public readonly data (or
 `@wren-value`) is a VALUE: it crosses as its fields, and its methods,
 getters and constructor run on the host against a revived copy (`Font`); an
 interface a member returns is a value too, and one it takes is a record (a
-Map literal). Any other class is a HANDLE: it crosses as an id and its
+Map literal). A value class's `static get x()` is a read-only static property
+(`Color.accent`, no parentheses): a well-known value. The module functions
+of a module whose `@wren-service` names its class merge into it as statics
+(`Color.normalizeHex`). Any other class is a HANDLE: it crosses as an id and its
 accessors and methods run on the live host object (`TimerHandle`,
 `Notification`). A union of string literals is an enum; `T | undefined` is
 optional (trailing optional parameters become shorter overloads); a function
@@ -633,7 +646,7 @@ in `sdk/wren/bindings/`; Wrench's object model (`sdk/wren/runtime/model/`)
 still authors descriptors in it by hand until G1 generates the widgets.
 
 **The vocabulary** (`t.*`, `sdk/wren/bindings/types.ts`): `string int num bool
-any void bytes color path`, `text` (any value, the host gets its text: a
+any void bytes path`, `text` (any value, the host gets its text: a
 Wrench control's `text = 42` shows 42), `enum([...])`, `list(of)`,
 `record({fields}?)`, `handle(ClassDesc)` (an instance proxy; identity
 survives), `value(ValueDesc)` (plain data, a class on the Wren side),

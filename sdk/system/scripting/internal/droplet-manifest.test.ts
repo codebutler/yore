@@ -77,7 +77,7 @@ describe("detectHandlers", () => {
       '    System.print("hi")',
       "  }",
       "  static onOpen(path) {",
-      "    VFS.read(path)",
+      "    Files.read(path)",
       "  }",
       "}",
     ].join("\n");

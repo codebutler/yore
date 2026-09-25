@@ -47,7 +47,7 @@ console.log("PASS: compose/publish via mocknostr");
 // Like + reaction
 const liked = await page.evaluate(async (id) => {
   const net = await import("/apps/chirp/service/net.ts");
-  const me = (await import("/sdk/system/identity.ts")).current();
+  const me = (await import("/sdk/system/identity/internal/keys.ts")).current();
   const like = await net.like(id, me.signingPubkey);
   const react = await net.react(id, me.signingPubkey, "🔥");
   return { likeKind: like.kind, reactKind: react.kind, reactContent: react.content };
@@ -85,7 +85,7 @@ console.log("PASS: Cards Chat (live) vs Message documented");
 await page.evaluate(async () => {
   const reg = await import("/sdk/system/apps.ts");
   const chirp = await reg.loadAppModule("chirp");
-  const id = await import("/sdk/system/identity.ts");
+  const id = await import("/sdk/system/identity/internal/keys.ts");
   const me = id.current() || (await id.loadOrCreate());
   const { encodeNpub } = await import("/sdk/system/nostr/internal/ensure.ts");
   await chirp.openUrl("nostr:" + encodeNpub(me.signingPubkey));

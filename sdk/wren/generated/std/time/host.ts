@@ -8,7 +8,7 @@ import * as D from "./index.ts";
 /** This module's bindings (its service, its values' host members). */
 export const bindings: readonly ServiceBinding[] = [
   implement(D.Time, {
-    now: (_a, _c) => M.epochMs(),
+    now: (_a, _c) => M.now(),
     yyyymmdd: (_a, _c) => M.yyyymmdd(),
     sleep: async (a, _c) => {
       await M.sleep(a.ms);

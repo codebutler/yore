@@ -6,7 +6,7 @@ import { describe, expect, test } from "bun:test";
 import { createTestVM, type TestVM } from "../../sdk/wren/test-vm.ts";
 import { stub, type ServiceBinding } from "../../sdk/wren/bindings/define.ts";
 import { bindHost } from "../../sdk/wren/bindings/dispatch.ts";
-import { VFS } from "../../sdk/wren/generated/system/files/VFS.ts";
+import { Files } from "../../sdk/wren/generated/system/files/Files.ts";
 import {
   createWrenErrorPrinter,
   wrenErrorsToDiagnostics,
@@ -27,16 +27,16 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     return createTestVM({ thread, stdlib: true, methods: bindHost(stubs).methods });
   }
 
-  test("a host rejection inside VFS.read marks the user's call line", async () => {
+  test("a host rejection inside Files.read marks the user's call line", async () => {
     const vm = await vmWith(
-      stub(VFS, {
+      stub(Files, {
         read: () => {
           throw new Error("ENOENT: /no/such/file.txt");
         },
       }),
     );
     const src =
-      'import "system/files" for VFS\nvar a = 1\nvar t = VFS.read("/no/such/file.txt")\nSystem.print(t)\nSystem.print(a)\n';
+      'import "system/files" for Files\nvar a = 1\nvar t = Files.read("/no/such/file.txt")\nSystem.print(t)\nSystem.print(a)\n';
     expect(await vm.interpret(src)).toBe(2);
     expect(marks(vm)).toEqual([3]);
     const lines = printed(vm.errors());
@@ -47,11 +47,11 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     vm.dispose();
   });
 
-  test("a validation failure inside App.launch marks the user's call line", async () => {
+  test("a validation failure inside Apps.launch marks the user's call line", async () => {
     const vm = await vmWith();
     expect(
       await vm.interpret(
-        'import "system/scripting/apps" for App\nSystem.print("start")\nApp.launch(42)\n\n\n',
+        'import "system/scripting/apps" for Apps\nSystem.print("start")\nApps.launch(42)\n\n\n',
       ),
     ).toBe(2);
     expect(marks(vm)).toEqual([3]);
@@ -85,7 +85,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
 
   test("a closure that calls into the stdlib is marked inside the closure", async () => {
     const vm = await vmWith(
-      stub(VFS, {
+      stub(Files, {
         read: () => {
           throw new Error("ENOENT");
         },
@@ -93,7 +93,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     );
     expect(
       await vm.interpret(
-        'import "system/files" for VFS\nvar f = Fn.new { VFS.read("/x") }\n\nf.call()\n',
+        'import "system/files" for Files\nvar f = Fn.new { Files.read("/x") }\n\nf.call()\n',
       ),
     ).toBe(2);
     expect(marks(vm)).toEqual([2]);

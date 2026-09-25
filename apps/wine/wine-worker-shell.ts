@@ -47,8 +47,12 @@ import {
   bringToFront,
   workingArea,
 } from "../../sdk/system/windows/internal/index.ts";
-import { alertDialog, dialogsFor } from "../../sdk/system/dialog.ts";
-import { pickPath } from "../../sdk/system/dialog/internal/file-picker.ts";
+import {
+  alertDialog,
+  confirmDialog,
+  openFileDialog,
+  openFolderDialog,
+} from "../../sdk/system/dialog.ts";
 import { createWineAudioBridge } from "../../sdk/platform/audio-bridge.ts";
 import { postCanvasBindingsToWorker, postCanvasToWorker } from "../../sdk/platform/canvas.ts";
 import type { CanvasWorkerTransfer } from "../../sdk/platform/renderer/canvas-values-contract.ts";
@@ -212,8 +216,8 @@ export function createWineWorkerDriver(
   let hostServicer: { service: () => Promise<void> } | null = null;
   // Unsubscribe the servicers' read-caches from external VFS changes (a file
   // edited in another app) — called at teardown so the closures don't leak.
-  let unsubExeCache: vfs.VfsWatch | null = null;
-  let unsubHostCache: vfs.VfsWatch | null = null;
+  let unsubExeCache: vfs.FileWatch | null = null;
+  let unsubHostCache: vfs.FileWatch | null = null;
   // Wine usermode socket egress: the servicer the worker's SyncSockClient blocks
   // on, driven against Yore's shared vnet host-socket seam. Null unless the
   // Internet uplink was enabled when this guest launched.
@@ -816,9 +820,9 @@ export function createWineWorkerDriver(
       // onto that window rather than blocking the whole desktop. The watchdog
       // fires with no user gesture, so that window may be minimized or on
       // another desktop; openDialog then falls back to a screen modal.
-      const end = await dialogsFor(cb.getPrimaryWin()).confirm(
+      const end = await confirmDialog(
         `${exeName} is not responding. End the program? Unsaved work will be lost.`,
-        { title: "Wine", okLabel: "End Program", cancelLabel: "Wait" },
+        { parent: cb.getPrimaryWin(), title: "Wine", okLabel: "End Program", cancelLabel: "Wait" },
       );
       if (exited || tornDown) return; // resolved itself / closed while asking
       if (end) terminateFrozen();
@@ -934,7 +938,7 @@ export function createWineWorkerDriver(
     let name: string | null = null;
     let bytes: Uint8Array | null = null;
     try {
-      const p = await pickPath({ title: "Open File", mode: "file", startPath: "/Home" });
+      const p = await openFileDialog({ title: "Open File", folder: "/Home" });
       if (p && !tornDown) {
         const blob = (await readBlob(p)) as Blob;
         bytes = new Uint8Array(await blob.arrayBuffer());
@@ -954,10 +958,9 @@ export function createWineWorkerDriver(
     // basename before it becomes a VFS path segment.
     const safe = name.replace(/[\\/:]/g, "_").trim() || "file";
     try {
-      const dir = await pickPath({
+      const dir = await openFolderDialog({
         title: `Save ${safe} to…`,
-        mode: "directory",
-        startPath: "/Home",
+        folder: "/Home",
         okLabel: "Save",
       });
       if (!dir) return;

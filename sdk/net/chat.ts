@@ -3,7 +3,7 @@
 // probe) live in js/network.js — apps just await network.ensureOnline()
 // and then call network.getTrystero() to join rooms.
 
-import { loadOrCreate as loadIdentity } from "../system/identity.ts";
+import { loadOrCreate as loadIdentity } from "../system/identity/internal/keys.ts";
 import { ensureOnline, getTrystero, noteActivity, SELF } from "../system/yorenet.ts";
 import { sign, verify, newMsgId } from "./chat/internal/protocol.ts";
 import type {

@@ -101,7 +101,7 @@ describe("compile-only checks in the real vendored wasm", () => {
     const checks = checker(await loadStdlibSource());
     expect(
       await checks.checkWren(
-        'import "system/scripting/apps" for App\nimport "system/dialog" for Dialog\nSystem.print(App.list())\nDialog.alert("do not show")',
+        'import "system/scripting/apps" for Apps\nimport "system/dialog" for Dialog\nSystem.print(Apps.list())\nDialog.alert("do not show")',
       ),
     ).toEqual([]);
     expect(await checks.checkWren("\nvar answer =")).toEqual([

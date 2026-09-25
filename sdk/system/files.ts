@@ -25,15 +25,15 @@
  *
  * @example
  * ```wren
- * import "system/files" for VFS
+ * import "system/files" for Files
  * var path = "/Home/Documents/hello.txt"
- * if (VFS.exists(path)) System.print(VFS.readText(path)) //> Hello from the VFS
- * var fiber = Fiber.new { VFS.readText("/Home/Documents/missing.txt") }
+ * if (Files.exists(path)) System.print(Files.readText(path)) //> Hello from the VFS
+ * var fiber = Fiber.new { Files.readText("/Home/Documents/missing.txt") }
  * fiber.try()
  * System.print(fiber.error) //> ENOENT: /Home/Documents/missing.txt
  * ```
  *
- * @wren-service VFS
+ * @wren-service
  */
 
 import { appsByCategory } from "./apps.ts";
@@ -47,9 +47,9 @@ import {
   appEntries,
   wpEntry,
   saverEntry,
-  type VfsEntry,
-  type VfsIcon,
-  type VfsRecord,
+  type FileEntry,
+  type FileIcon,
+  type FileRecord,
 } from "./files/internal/entries.ts";
 import { getSharedPathsSync } from "./neighbors/identity.ts";
 import { addChangeListener, notifyChange } from "./files/internal/changes.ts";
@@ -59,67 +59,25 @@ import {
   createWriter,
   liveWriteSize,
   recordParts,
+  partsByteLength,
   coalesceBlob,
   storedPartsPayload,
   type OpenWriteOpts,
-  type VfsWriter,
+  type FileWriter,
 } from "./files/internal/open-write.ts";
-export type { OpenWriteOpts, VfsWriter } from "./files/internal/open-write.ts";
+export type { OpenWriteOpts, FileWriter } from "./files/internal/open-write.ts";
+import { MOUNTS, type Mount, type Xattrs } from "./files/internal/mount-table.ts";
 
 // ── Types ────────────────────────────────────────────────────────────
-
-type Xattrs = Record<string, unknown>;
 
 // The value types the Files API hands out. Re-exported here so they stay
 // this module's (and, in Wren, this module's classes) once their files move
 // under internal/ (tree-reorg plan § 0).
-export type { VfsEntry, VfsIcon, VfsRecord } from "./files/internal/entries.ts";
+export type { FileEntry, FileIcon, FileRecord } from "./files/internal/entries.ts";
 export type { UserRecord, VersionListRow, VersionRow } from "./files/internal/user-fs.ts";
 
-// Structural surface of a mounted backend. Declared with method syntax
-// (bivariant params) so the loosely-typed legacy backends still assign;
-// everything beyond list/stat is optional — read-only backends omit the
-// write half, and the dispatcher's typeof/EROFS gates guarantee presence
-// before dispatch (the non-null assertions at those call sites are the
-// type-level restatement of that invariant). Records come back as
-// `object` (each backend keeps its own record type); reshape() is the
-// single place they're widened to VfsEntry.
-type BackendFs = {
-  name?: string;
-  readOnly?: boolean;
-  init?(): Promise<void>;
-  list(sub: string): Promise<Array<object | null>>;
-  stat(sub: string): Promise<object | null | undefined>;
-  read?(sub: string): Promise<object>;
-  readBlob?(sub: string): Promise<Blob>;
-  write?(sub: string, record: object): Promise<object | null>;
-  mkdir?(sub: string, opts?: object): Promise<object | null>;
-  patch?(sub: string, partial: object): Promise<object | null>;
-  remove?(sub: string): Promise<void>;
-  move?(srcSub: string, dstSub: string): Promise<object | null>;
-  isWritablePath?(sub: string): boolean;
-  xattrsFor?(sub: string): Xattrs | null;
-  ownsId?(id: string): boolean;
-  statById?(id: string): Promise<object | null>;
-  readById?(id: string): Promise<object>;
-  writeById?(id: string, record: object): Promise<object | null>;
-  patchById?(id: string, partial: object): Promise<object | null>;
-  removeById?(id: string): Promise<void>;
-  renameById?(
-    id: string,
-    opts?: { name?: string; parentId?: string | null },
-  ): Promise<object | null>;
-  pathFor?(id: string): Promise<string | null>;
-  listVersionsById?(id: string): Promise<VersionListRow[]>;
-  readVersionById?(id: string, vid: number): Promise<VersionRow | null>;
-  restoreVersionById?(id: string, vid: number): Promise<object | null>;
-  deleteVersionById?(id: string, vid: number): Promise<void>;
-};
-
-type Mount = { path: string; fs: BackendFs; xattrs?: Record<string, Xattrs>; removable?: boolean };
-
-/** One change under a watched folder, as `VFS.watch` reports it. */
-export interface VfsChange {
+/** One change under a watched folder, as `Files.watch` reports it. */
+export interface FileChange {
   /** The path that changed. */
   readonly path: string;
   /** How: "remove", "move", "mount", "unmount"; absent for a write. */
@@ -141,7 +99,7 @@ export interface VfsChange {
 
 // Bivariance hack: listeners annotated with narrower change shapes at their
 // own call sites must stay assignable.
-type VfsListener = { fire(change: VfsChange): unknown }["fire"];
+type VfsListener = { fire(change: FileChange): unknown }["fire"];
 
 // Synthesize a stable id for read-only entries that aren't backed by
 // IDB. These ids don't persist anywhere — they're computed once per
@@ -163,7 +121,7 @@ function listingId(path: string | null | undefined) {
 //     direct `xattrs` map keyed by mount-relative sub-path. The
 //     dispatcher overlays these onto records that don't already declare
 //     the same fields — never overrides an existing xattr.
-const MOUNTS: Mount[] = [
+const FIXED_MOUNTS: Mount[] = [
   // ── /Home — the single user home. Everything under /Home is userFS
   //     (IDB). The seeded music/movie library lives here too — see
   //     system-defaults' seedMusic / seedMovies for the boot-time write.
@@ -251,6 +209,7 @@ const MOUNTS: Mount[] = [
     },
   },
 ];
+MOUNTS.push(...FIXED_MOUNTS);
 
 // ── Dynamic mounts ───────────────────────────────────────────────────
 // Removable volumes (mounted ISO images today) attach and detach at
@@ -259,21 +218,6 @@ const MOUNTS: Mount[] = [
 // shows up in the root listing via derivedFolders like any other mount.
 // `removable: true` marks the entry ejectable; isEjectable() is the
 // shell's gate for showing an Eject menu item.
-
-/** Mount a backend at path (a disc, a host folder).
- *  @wren-hidden a backend is a TypeScript object */
-export function mount(
-  path: string,
-  fs: BackendFs,
-  { xattrs, removable = true }: { xattrs?: Record<string, Xattrs>; removable?: boolean } = {},
-) {
-  path = normalize(path);
-  if (backendFor(path) || mountsUnder(path).length > 0) {
-    throw new YoreError(`Mount point busy: ${path}`, "EEXIST");
-  }
-  MOUNTS.push({ path, fs, xattrs, removable });
-  notifyChange(path, { kind: "mount" });
-}
 
 /**
  * Ejects the removable volume mounted at path (a disc); its files stay stored.
@@ -295,8 +239,8 @@ export function unmount(path: string) {
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * System.print(VFS.isEjectable("/Home")) //> false
+ * import "system/files" for Files
+ * System.print(Files.isEjectable("/Home")) //> false
  * ```
  */
 export function isEjectable(path: string) {
@@ -339,8 +283,8 @@ export interface MountInfo {
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * for (m in VFS.listMounts()) if (m.path == "/Home") System.print(m.writable) //> yes
+ * import "system/files" for Files
+ * for (m in Files.listMounts()) if (m.path == "/Home") System.print(m.writable) //> yes
  * ```
  */
 export function listMounts(): MountInfo[] {
@@ -359,15 +303,15 @@ export function listMounts(): MountInfo[] {
 // Trash glyph (/Home/Trash), scripts, etc. The listener table is
 // internal/changes.ts.
 
-/** Makes a VfsWatch: assigned by its static block (the constructor is private). */
-let vfsWatch: (stop: () => void, signal?: AbortSignal) => VfsWatch;
+/** Makes a FileWatch: assigned by its static block (the constructor is private). */
+let vfsWatch: (stop: () => void, signal?: AbortSignal) => FileWatch;
 
-/** A watch `VFS.watch` started: cancel it to stop hearing changes. */
-export class VfsWatch {
+/** A watch `Files.watch` started: cancel it to stop hearing changes. */
+export class FileWatch {
   #stop: (() => void) | null;
 
   static {
-    vfsWatch = (stop, signal) => new VfsWatch(stop, signal);
+    vfsWatch = (stop, signal) => new FileWatch(stop, signal);
   }
 
   private constructor(stop: () => void, signal?: AbortSignal) {
@@ -403,16 +347,16 @@ export interface WatchOptions {
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * var w = VFS.watch("/Home/Documents") {|c| System.print("changed " + c.path) }
- * VFS.writeText("/Home/Documents/w.txt", "hi")
+ * import "system/files" for Files
+ * var w = Files.watch("/Home/Documents") {|c| System.print("changed " + c.path) }
+ * Files.writeText("/Home/Documents/w.txt", "hi")
  * w.cancel()
  * System.print(w.active) //> false
  * ```
  *
  * @wren-callback fn cancel
  */
-export function watch(prefix: string, fn: VfsListener, options: WatchOptions = {}): VfsWatch {
+export function watch(prefix: string, fn: VfsListener, options: WatchOptions = {}): FileWatch {
   return vfsWatch(addChangeListener(prefix, fn), options.signal);
 }
 
@@ -484,7 +428,7 @@ function mountsUnder(path: string) {
 
 function derivedFolders(path: string) {
   const prefix = path === "/" ? "/" : path + "/";
-  const seen = new Map<string, VfsEntry>();
+  const seen = new Map<string, FileEntry>();
   for (const m of mountsUnder(path)) {
     const firstSeg = m.path.slice(prefix.length).split("/")[0];
     if (!seen.has(firstSeg)) {
@@ -505,7 +449,7 @@ function derivedFolders(path: string) {
   return [...seen.values()];
 }
 
-function mergeDerived(path: string, ownChildren: VfsEntry[]) {
+function mergeDerived(path: string, ownChildren: FileEntry[]) {
   const subs = derivedFolders(path);
   if (subs.length === 0) return ownChildren;
   const names = new Set(ownChildren.map((e) => e.name));
@@ -549,7 +493,7 @@ function reshape(backend: Mount, records: Array<object | null>) {
   return records.map((r0) => {
     // Backend records always carry a sub-path (the null in list()'s
     // element type is a legacy-backend concession, never seen here).
-    const r = r0 as VfsEntry & { path: string };
+    const r = r0 as FileEntry & { path: string };
     const sub = r.path;
     const writable = checker ? !!checker(sub) : true;
     const fullPath = backend.path + (r.path === "/" ? "" : r.path);
@@ -558,8 +502,12 @@ function reshape(backend: Mount, records: Array<object | null>) {
     // didn't already declare so a user-customized xattr wins.
     const overlay = r.type === "folder" ? mountXattrs(backend, sub) : null;
     const fill = overlay ? overlayMissing(r, overlay) : null;
+    // A byte-backed record reports its size even when its writer did not
+    // stamp one: the stored bytes are not part of the public entry.
+    const parts = typeof r.size === "number" ? [] : recordParts(r);
     return withVfsIcon({
       ...r,
+      ...(parts.length ? { size: partsByteLength(parts) } : {}),
       path: fullPath,
       parent: r.parent != null ? backend.path + (r.parent === "/" ? "" : r.parent) : undefined,
       writable,
@@ -571,7 +519,7 @@ function reshape(backend: Mount, records: Array<object | null>) {
 // Return only the keys of `overlay` that `r` doesn't already declare —
 // i.e. the xattrs we should fill in from the mount-level config without
 // stomping anything the backend record already stamped.
-function overlayMissing(r: VfsEntry, overlay: Xattrs) {
+function overlayMissing(r: FileEntry, overlay: Xattrs) {
   let out: Xattrs | null = null;
   for (const k of Object.keys(overlay)) {
     if (r[k] != null) continue;
@@ -584,7 +532,7 @@ function overlayMissing(r: VfsEntry, overlay: Xattrs) {
 // Synthetic / staticFs entries never carry a persistent id — stamp one.
 // They're read-only by definition; set writable:false unless an upstream
 // caller already provided it.
-function withListingId(e: VfsEntry) {
+function withListingId(e: FileEntry) {
   if (!e) return e;
   const next = e.id ? e : { ...e, id: listingId(e.path) };
   return next.writable === undefined ? { ...next, writable: false } : next;
@@ -598,17 +546,17 @@ function subPathFor(backend: Mount, path: string) {
 // ── Public API: read ─────────────────────────────────────────────────
 
 /**
- * The files and folders in the folder at path, as VfsEntry values.
+ * The files and folders in the folder at path, as FileEntry values.
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * for (e in VFS.list("/Home/Documents")) System.print(e.name)
+ * import "system/files" for Files
+ * for (e in Files.list("/Home/Documents")) System.print(e.name)
  * //> hello.txt
  * //> todo.txt
  * ```
  */
-export async function list(path: string): Promise<VfsEntry[]> {
+export async function list(path: string): Promise<FileEntry[]> {
   path = normalize(path);
   const backend = backendFor(path);
   if (backend) {
@@ -626,13 +574,13 @@ export async function list(path: string): Promise<VfsEntry[]> {
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * var e = VFS.stat("/Home/Documents/hello.txt")
+ * import "system/files" for Files
+ * var e = Files.stat("/Home/Documents/hello.txt")
  * System.print(e.type) //> note
- * System.print(VFS.stat("/Home/nowhere")) //> null
+ * System.print(Files.stat("/Home/nowhere")) //> null
  * ```
  */
-export async function stat(path: string): Promise<VfsEntry | null> {
+export async function stat(path: string): Promise<FileEntry | null> {
   path = normalize(path);
   if (path === "/") {
     return {
@@ -676,8 +624,8 @@ export async function stat(path: string): Promise<VfsEntry | null> {
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * System.print(VFS.isUserReadOnly("/Home/Documents/a.txt")) //> false
+ * import "system/files" for Files
+ * System.print(Files.isUserReadOnly("/Home/Documents/a.txt")) //> false
  * ```
  */
 export function isUserReadOnly(path: string): boolean {
@@ -689,8 +637,8 @@ export function isUserReadOnly(path: string): boolean {
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * System.print(VFS.exists("/Home/Documents")) //> true
+ * import "system/files" for Files
+ * System.print(Files.exists("/Home/Documents")) //> true
  * ```
  */
 export async function exists(path: string): Promise<boolean> {
@@ -710,9 +658,9 @@ export async function exists(path: string): Promise<boolean> {
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * System.print(VFS.isWritablePath("/Home/Documents/a.txt")) //> true
- * System.print(VFS.isWritablePath("/System/a.txt")) //> false
+ * import "system/files" for Files
+ * System.print(Files.isWritablePath("/Home/Documents/a.txt")) //> true
+ * System.print(Files.isWritablePath("/System/a.txt")) //> false
  * ```
  */
 export function isWritablePath(path: string) {
@@ -735,8 +683,8 @@ export function isWritablePath(path: string) {
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * System.print(VFS.isSharedPath("/Home/Documents")) //> false
+ * import "system/files" for Files
+ * System.print(Files.isSharedPath("/Home/Documents")) //> false
  * ```
  */
 export function isSharedPath(path: string) {
@@ -756,11 +704,11 @@ export function isSharedPath(path: string) {
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * System.print(VFS.read("/Home/Documents/hello.txt").name) //> hello.txt
+ * import "system/files" for Files
+ * System.print(Files.read("/Home/Documents/hello.txt").name) //> hello.txt
  * ```
  */
-export async function read(path: string): Promise<VfsEntry> {
+export async function read(path: string): Promise<FileEntry> {
   const s = await stat(path);
   if (!s) throw new Error("ENOENT: " + path);
   return s;
@@ -802,12 +750,12 @@ function normalizeWriteRecord(record: object): object {
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * var e = VFS.write("/Home/Documents/n.txt", {"type": "note", "body": "hi"})
+ * import "system/files" for Files
+ * var e = Files.write("/Home/Documents/n.txt", {"type": "note", "body": "hi"})
  * System.print(e.path) //> /Home/Documents/n.txt
  * ```
  */
-export async function write<R extends VfsRecord>(path: string, record: R): Promise<VfsEntry> {
+export async function write<R extends FileRecord>(path: string, record: R): Promise<FileEntry> {
   path = normalize(path);
   let payload = normalizeWriteRecord(record);
   // A whole-file `blob` write replaces any append-built `blobs` parts —
@@ -826,7 +774,7 @@ export async function write<R extends VfsRecord>(path: string, record: R): Promi
 }
 
 /**
- * Opens a file for writing piece by piece (created or emptied, or appended to), as a VfsWriter.
+ * Opens a file for writing piece by piece (created or emptied, or appended to), as a FileWriter.
  *
  * Each `write(bytes)` appends and persists: one file that grows, like a
  * real filesystem. `{"append": true}` resumes an existing file. Progressive
@@ -834,16 +782,16 @@ export async function write<R extends VfsRecord>(path: string, record: R): Promi
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * var w = VFS.openWrite("/Home/Documents/log.txt")
+ * import "system/files" for Files
+ * var w = Files.openWrite("/Home/Documents/log.txt")
  * w.write("one\n")
  * w.write("two\n")
  * w.close()
- * System.print(VFS.readText("/Home/Documents/log.txt").trimEnd()) //> one
+ * System.print(Files.readText("/Home/Documents/log.txt").trimEnd()) //> one
  * //> two
  * ```
  */
-export async function openWrite(path: string, opts: OpenWriteOpts = {}): Promise<VfsWriter> {
+export async function openWrite(path: string, opts: OpenWriteOpts = {}): Promise<FileWriter> {
   path = normalize(path);
   writableBackend("openWrite", path); // EROFS check up front
   const mime = opts.mime;
@@ -888,8 +836,8 @@ const QUOTA_HEADROOM = 256 * 1024 * 1024;
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * System.print(VFS.storageQuotaShortfall(10)) //> null
+ * import "system/files" for Files
+ * System.print(Files.storageQuotaShortfall(10)) //> null
  * ```
  */
 export async function storageQuotaShortfall(bytesNeeded: number): Promise<string | null> {
@@ -908,13 +856,13 @@ export async function storageQuotaShortfall(bytesNeeded: number): Promise<string
   }
 }
 
-/** What `VFS.mkdir` may set on a new folder. */
+/** What `Files.mkdir` may set on a new folder. */
 export interface MkdirOptions {
   /** The folder's own icon. */
-  icon?: VfsIcon;
+  icon?: FileIcon;
 }
 
-/** How `VFS.patch` records a change. */
+/** How `Files.patch` records a change. */
 export interface PatchOptions {
   /** True when the change only stamps bookkeeping (Trash's originalPath),
    *  not new content: watchers see it as `bookkeeping`, and it is not a
@@ -935,13 +883,13 @@ export interface PatchOptions {
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * System.print(VFS.mkdir("/Home/Documents/Letters").type) //> folder
- * var f = VFS.mkdir("/Home/Documents/Recipes", {"icon": VFS.appFolderIcon("px-book-open")})
+ * import "system/files" for Files
+ * System.print(Files.mkdir("/Home/Documents/Letters").type) //> folder
+ * var f = Files.mkdir("/Home/Documents/Recipes", {"icon": Files.appFolderIcon("px-book-open")})
  * System.print(f.icon.inside) //> px-book-open
  * ```
  */
-export async function mkdir(path: string, opts?: MkdirOptions): Promise<VfsEntry> {
+export async function mkdir(path: string, opts?: MkdirOptions): Promise<FileEntry> {
   path = normalize(path);
   const backend = writableBackend("mkdir", path);
   const sub = subPathFor(backend, path);
@@ -950,7 +898,7 @@ export async function mkdir(path: string, opts?: MkdirOptions): Promise<VfsEntry
   // backfill a caller icon onto sub "/" — mkdirp loops over "/Home/…" used
   // to do that, and the old userFS.write("/") path minted a phantom
   // empty-named child under ROOT (blank Filer row / Home>Home tree).
-  if (opts?.icon && sub !== "/" && !(result as VfsEntry | null)?.icon) {
+  if (opts?.icon && sub !== "/" && !(result as FileEntry | null)?.icon) {
     result = await backend.fs.patch!(sub, { icon: opts.icon });
   }
   const entry = reshape(backend, [result])[0];
@@ -966,16 +914,16 @@ export async function mkdir(path: string, opts?: MkdirOptions): Promise<VfsEntry
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * var e = VFS.patch("/Home/Documents/hello.txt", {"body": "Hello again"})
- * System.print(VFS.readText(e.path)) //> Hello again
+ * import "system/files" for Files
+ * var e = Files.patch("/Home/Documents/hello.txt", {"body": "Hello again"})
+ * System.print(Files.readText(e.path)) //> Hello again
  * ```
  */
-export async function patch<R extends VfsRecord>(
+export async function patch<R extends FileRecord>(
   path: string,
   partial: R,
   opts?: PatchOptions,
-): Promise<VfsEntry> {
+): Promise<FileEntry> {
   path = normalize(path);
   const backend = writableBackend("patch", path);
   const sub = subPathFor(backend, path);
@@ -1007,7 +955,7 @@ export async function patch<R extends VfsRecord>(
  * It keeps its id, so editors holding it follow. Aborts with `EXDEV`
  * across volumes (copy, then remove).
  */
-export async function rename(srcPath: string, dstPath: string): Promise<VfsEntry> {
+export async function rename(srcPath: string, dstPath: string): Promise<FileEntry> {
   return move(srcPath, dstPath);
 }
 
@@ -1022,12 +970,12 @@ export async function rename(srcPath: string, dstPath: string): Promise<VfsEntry
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * VFS.copy("/Home/Documents/hello.txt", "/Home/Documents/hello copy.txt")
- * System.print(VFS.readText("/Home/Documents/hello copy.txt")) //> Hello from the VFS
+ * import "system/files" for Files
+ * Files.copy("/Home/Documents/hello.txt", "/Home/Documents/hello copy.txt")
+ * System.print(Files.readText("/Home/Documents/hello copy.txt")) //> Hello from the VFS
  * ```
  */
-export async function copy(srcPath: string, dstPath: string): Promise<VfsEntry> {
+export async function copy(srcPath: string, dstPath: string): Promise<FileEntry> {
   srcPath = normalize(srcPath);
   dstPath = normalize(dstPath);
   const rec = await stat(srcPath);
@@ -1063,7 +1011,7 @@ export async function copy(srcPath: string, dstPath: string): Promise<VfsEntry> 
  *
  * Same as rename. It keeps its id and its version history.
  */
-export async function move(srcPath: string, dstPath: string): Promise<VfsEntry> {
+export async function move(srcPath: string, dstPath: string): Promise<FileEntry> {
   srcPath = normalize(srcPath);
   dstPath = normalize(dstPath);
   const srcBackend = writableBackend("move from", srcPath);
@@ -1106,7 +1054,7 @@ export async function move(srcPath: string, dstPath: string): Promise<VfsEntry> 
 // mp3. The dispatch is centralized here so apps never reach into
 // record fields directly.
 
-function bodyToBlob(record: VfsEntry) {
+function bodyToBlob(record: FileEntry) {
   const body = record.body || "";
   if (typeof body !== "string") return new Blob([]);
   if (body.startsWith("data:")) {
@@ -1149,8 +1097,8 @@ function bodyToBlob(record: VfsEntry) {
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * var png = VFS.readBlob("/Home/Pictures/dot.png")
+ * import "system/files" for Files
+ * var png = Files.readBlob("/Home/Pictures/dot.png")
  * System.print(png.bytes[1]) //> 80
  * ```
  */
@@ -1181,8 +1129,8 @@ export async function readBlob(path: string): Promise<Blob> {
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * var todo = VFS.readText("/Home/Documents/todo.txt")
+ * import "system/files" for Files
+ * var todo = Files.readText("/Home/Documents/todo.txt")
  * for (line in todo.split("\n")) System.print("- " + line)
  * //> - water the plants
  * //> - feed the cat
@@ -1200,12 +1148,12 @@ export async function readText(path: string): Promise<string> {
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * var saved = VFS.writeText("/Home/Documents/log.txt", "ran")
+ * import "system/files" for Files
+ * var saved = Files.writeText("/Home/Documents/log.txt", "ran")
  * System.print(saved.path) //> /Home/Documents/log.txt
  * ```
  */
-export async function writeText(path: string, text: string): Promise<VfsEntry> {
+export async function writeText(path: string, text: string): Promise<FileEntry> {
   return write(path, { type: "txt", creator: "script", body: text });
 }
 
@@ -1214,12 +1162,12 @@ export async function writeText(path: string, text: string): Promise<VfsEntry> {
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * var e = VFS.writeBlob("/Home/Documents/b.bin", "\x00\x01")
+ * import "system/files" for Files
+ * var e = Files.writeBlob("/Home/Documents/b.bin", "\x00\x01")
  * System.print(e.size) //> 2
  * ```
  */
-export async function writeBlob(path: string, bytes: Uint8Array): Promise<VfsEntry> {
+export async function writeBlob(path: string, bytes: Uint8Array): Promise<FileEntry> {
   const mime = mimeForPath(path);
   return write(path, {
     type: "file",
@@ -1345,7 +1293,7 @@ export async function remove(path: string) {
   const backend = writableBackend("remove", path);
   const sub = subPathFor(backend, path);
   // Capture id before delete so subscribers can identify the gone record.
-  const rec = (await backend.fs.stat(sub)) as VfsEntry | null;
+  const rec = (await backend.fs.stat(sub)) as FileEntry | null;
   const id = rec?.id;
   await backend.fs.remove!(sub);
   notifyChange(path, { kind: "remove", id });
@@ -1386,12 +1334,12 @@ function backendForId(id: string) {
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * var e = VFS.stat("/Home/Documents/hello.txt")
- * System.print(VFS.statById(e.id).path) //> /Home/Documents/hello.txt
+ * import "system/files" for Files
+ * var e = Files.stat("/Home/Documents/hello.txt")
+ * System.print(Files.statById(e.id).path) //> /Home/Documents/hello.txt
  * ```
  */
-export async function statById(id: string): Promise<VfsEntry | null> {
+export async function statById(id: string): Promise<FileEntry | null> {
   if (isListingId(id)) {
     const path = id.slice("listing:".length);
     return stat(path);
@@ -1403,14 +1351,14 @@ export async function statById(id: string): Promise<VfsEntry | null> {
 }
 
 /** The entry with id; aborts with `ENOENT` if it is gone. */
-export async function readById(id: string): Promise<VfsEntry> {
+export async function readById(id: string): Promise<FileEntry> {
   const r = await statById(id);
   if (!r) throw new Error("ENOENT: id " + id);
   return r;
 }
 
 /** Replaces the entry with id (wherever it now is) with record; returns it. */
-export async function writeById<R extends VfsRecord>(id: string, record: R): Promise<VfsEntry> {
+export async function writeById<R extends FileRecord>(id: string, record: R): Promise<FileEntry> {
   if (isListingId(id)) erofs("writeById", id);
   const backend = backendForId(id);
   if (!backend) throw new Error("ENOENT: id " + id);
@@ -1421,7 +1369,7 @@ export async function writeById<R extends VfsRecord>(id: string, record: R): Pro
 }
 
 /** Changes some fields of the entry with id; returns it. */
-export async function patchById<R extends VfsRecord>(id: string, partial: R): Promise<VfsEntry> {
+export async function patchById<R extends FileRecord>(id: string, partial: R): Promise<FileEntry> {
   if (isListingId(id)) erofs("patchById", id);
   const backend = backendForId(id);
   if (!backend) throw new Error("ENOENT: id " + id);
@@ -1454,7 +1402,7 @@ export async function removeById(id: string) {
   const backend = backendForId(id);
   if (!backend) return;
   // Capture path before delete so subscribers know what's gone.
-  const rec = (await backend.fs.statById!(id)) as VfsEntry | null;
+  const rec = (await backend.fs.statById!(id)) as FileEntry | null;
   if (!rec) return;
   const path = backend.path + (rec.path === "/" ? "" : rec.path);
   await backend.fs.removeById!(id);
@@ -1468,19 +1416,19 @@ export async function removeById(id: string) {
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * var e = VFS.stat("/Home/Documents/hello.txt")
- * System.print(VFS.renameById(e.id, {"name": "hi.txt"}).path) //> /Home/Documents/hi.txt
+ * import "system/files" for Files
+ * var e = Files.stat("/Home/Documents/hello.txt")
+ * System.print(Files.renameById(e.id, {"name": "hi.txt"}).path) //> /Home/Documents/hi.txt
  * ```
  */
 export async function renameById(
   id: string,
   { name, parentId }: { name?: string; parentId?: string | null } = {},
-): Promise<VfsEntry> {
+): Promise<FileEntry> {
   if (isListingId(id)) erofs("renameById", id);
   const backend = backendForId(id);
   if (!backend) throw new Error("ENOENT: id " + id);
-  const before = (await backend.fs.statById!(id)) as VfsEntry | null;
+  const before = (await backend.fs.statById!(id)) as FileEntry | null;
   if (!before) throw new Error("ENOENT: id " + id);
   const beforePath = backend.path + (before.path === "/" ? "" : before.path);
   const after = await backend.fs.renameById!(id, { name, parentId });
@@ -1521,10 +1469,10 @@ export async function listVersionsById(id: string): Promise<VersionListRow[]> {
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * VFS.writeText("/Home/Documents/v.txt", "one")
- * VFS.writeText("/Home/Documents/v.txt", "two")
- * System.print(VFS.listVersions("/Home/Documents/v.txt").count) //> 1
+ * import "system/files" for Files
+ * Files.writeText("/Home/Documents/v.txt", "one")
+ * Files.writeText("/Home/Documents/v.txt", "two")
+ * System.print(Files.listVersions("/Home/Documents/v.txt").count) //> 1
  * ```
  */
 export async function listVersions(path: string): Promise<VersionListRow[]> {
@@ -1549,7 +1497,7 @@ export async function readVersionById(id: string, vid: number): Promise<VersionR
  * The contents it replaces are saved as a version first, so a restore can
  * be undone.
  */
-export async function restoreVersionById(id: string, vid: number): Promise<VfsEntry> {
+export async function restoreVersionById(id: string, vid: number): Promise<FileEntry> {
   if (isListingId(id)) erofs("restoreVersion", id);
   const backend = backendForId(id);
   if (!backend || typeof backend.fs.restoreVersionById !== "function") {
@@ -1588,19 +1536,19 @@ export async function pathFor(id: string): Promise<string | null> {
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * VFS.mkAlias("/Home/Desktop/Notes", "/Home/Documents")
- * System.print(VFS.resolveAlias("/Home/Desktop/Notes").path) //> /Home/Documents
+ * import "system/files" for Files
+ * Files.mkAlias("/Home/Desktop/Notes", "/Home/Documents")
+ * System.print(Files.resolveAlias("/Home/Desktop/Notes").path) //> /Home/Documents
  * ```
  *
  * `extra` adds fields to the alias's record, such as its own icon:
- * `VFS.mkAlias(path, target, {"icon": {"base": "px-star"}})`.
+ * `Files.mkAlias(path, target, {"icon": {"base": "px-star"}})`.
  */
-export async function mkAlias<R extends VfsRecord>(
+export async function mkAlias<R extends FileRecord>(
   path: string,
   target: string,
   extra?: R,
-): Promise<VfsEntry> {
+): Promise<FileEntry> {
   path = normalize(path);
   if (!backendFor(path)) erofs("create alias at", path);
   return write(path, { ...extra, type: "alias", target });
@@ -1613,7 +1561,7 @@ export async function mkAlias<R extends VfsRecord>(
  *
  * @wren-int limit
  */
-export async function resolveAlias(path: string, limit = 8): Promise<VfsEntry | null> {
+export async function resolveAlias(path: string, limit = 8): Promise<FileEntry | null> {
   let cur = await stat(path);
   while (cur && cur.type === "alias" && limit-- > 0) {
     cur = await stat(cur.target as string);
@@ -1634,8 +1582,8 @@ export const TRASH = "/Home/Trash";
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * System.print(VFS.uniqueName("/Home/Documents", "hello.txt")) //> hello (2).txt
+ * import "system/files" for Files
+ * System.print(Files.uniqueName("/Home/Documents", "hello.txt")) //> hello (2).txt
  * ```
  */
 export async function uniqueName(parent: string, base: string): Promise<string> {
@@ -1655,8 +1603,8 @@ export async function uniqueName(parent: string, base: string): Promise<string> 
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * var t = VFS.moveToTrash("/Home/Documents/todo.txt")
+ * import "system/files" for Files
+ * var t = Files.moveToTrash("/Home/Documents/todo.txt")
  * System.print(t) //> /Home/Trash/todo.txt
  * ```
  */
@@ -1726,12 +1674,12 @@ export async function emptyTrash(): Promise<void> {
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * var icon = VFS.appFolderIcon("px-mail")
+ * import "system/files" for Files
+ * var icon = Files.appFolderIcon("px-mail")
  * System.print([icon.base, icon.inside]) //> [px-folder, px-mail]
  * ```
  */
-export function appFolderIcon(inside: string): VfsIcon {
+export function appFolderIcon(inside: string): FileIcon {
   return { base: "px-folder", inside };
 }
 

@@ -141,6 +141,8 @@ jobs:
               - 'sdk/system/neighbors/identity.ts'
               - 'sdk/system/neighbors/internal/bootstrap.ts'
               - 'sdk/system/neighbors/internal/lobby.ts'
+              # lobby's signed hello, split out of it in #940.
+              - 'sdk/system/neighbors/internal/hello.ts'
               - 'sdk/system/neighbors/internal/overlay.ts'
               - 'sdk/system/neighbors/internal/protocol.ts'
               # keyed-prefix-slaac self-divert: ensureOnline → lobby → proxy
@@ -156,11 +158,9 @@ jobs:
               - 'vendor/qemu/**'
               - 'vendor/tinyemu/**'
               # Deliberately NOT here:
-              #   js/wasm-worker/**  — only minivmac/basiliskii backends; the
+              #   sdk/lib/emulator* — only the minivmac/basiliskii backends; the
               #     guest suite is v86/qemu/tinyemu (basiliskii-boot.mjs exists
               #     but is not in the parallel job list).
-              #   js/wasm-canvas.*   — wine/executor; guest backends use
-              #     sdk/platform/engine-host. (Was also a dead .js path.)
             wine:
               - *shared
               - 'scripts/e2e/wine-ws2-surface.mjs'

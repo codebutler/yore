@@ -89,7 +89,7 @@
 // each, so a hot swap of one form class can replace just that form's
 // handler table (`RunForm.handlers`).
 //
-// Every timer the run uses (Time.sleep, Timer.every/after) goes through
+// Every timer the run uses (Time.sleep, Timers.every/after) goes through
 // getProc(info.app), and the run registers a teardown there, so
 // killApp/maybeQuit sweep it even if End never runs. The stdlib's Dialog,
 // Timer and the Printer are the run's own implementations of their
@@ -97,6 +97,7 @@
 // asked; a timer belongs to the form that made it, stops when it unloads,
 // and ticks through the dispatch queue (or a dialog's loop) like an event.
 
+import { colorFields, colorText } from "./controls/appearance.ts";
 import type { KeyStrokeSample, Window } from "../../gui/toolkit.ts";
 import { Label } from "../../gui/toolkit.ts";
 import { viewport } from "../../platform/viewport.ts";
@@ -110,7 +111,7 @@ import { beep } from "../../system/audio.ts";
 import { storage } from "../../system/prefs/app-state.ts";
 import { formFrameFlags } from "./form-chrome.ts";
 import { destroyWindowGroup, showWindowGroup } from "../../system/windows.ts";
-import { customDialog } from "../../system/dialog.ts";
+import { customDialog } from "../../system/dialog/custom.ts";
 import { buildInterpretSource } from "../repl.ts";
 import type {
   WrenDebugAction,
@@ -703,7 +704,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
 
   function unloadForm(f: RunForm): void {
     dbg("unload", f.form.name);
-    // What its code started stops with it (Timer.every/after, Bus.on).
+    // What its code started stops with it (Timers.every/after, Bus.on).
     formLifetimes.get(f.id)?.abort();
     formLifetimes.delete(f.id);
     dropWindow(f);
@@ -1032,9 +1033,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           },
         },
         backColor: {
-          get: () => f.form.backColor,
+          get: () => colorFields(f.form.backColor),
           set: (color) => {
-            f.form.backColor = color === "" ? null : color;
+            f.form.backColor = colorText(color);
             f.view?.setFormBackColor(f.form.backColor);
           },
         },

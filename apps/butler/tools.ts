@@ -19,7 +19,7 @@ export const TOOLS = {
     // the actual year and contradicts the system prompt, confusing the model
     // into "the date isn't available" spirals.
     inputSchema: z.object({}),
-    execute: async () => now().toString(),
+    execute: async () => new Date(now()).toString(),
   }),
 
   list_apps: tool({

@@ -25,7 +25,7 @@
 // The toolkit is memoized and loaded when Version History is opened.
 
 import { type DialogParent } from "../../sdk/system/dialog.ts";
-import { customDialog } from "../../sdk/system/dialog/custom.ts";
+import { customDialog } from "../../sdk/system/dialog.ts";
 import {
   listVersionsById,
   listSessionsById,
@@ -393,5 +393,5 @@ export async function openVersionHistory(
     // Sessions, names and four actions a row need more room than a fixed
     // alert-sized dialog; the frame's grip lets the user give it more.
     resize: { width: 600, height: 480, minWidth: 460, minHeight: 300 },
-  });
+  }).result();
 }

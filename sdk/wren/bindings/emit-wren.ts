@@ -46,6 +46,10 @@ import {
 } from "./define.ts";
 import { wrenClassName, type Params, type WrenType } from "./types.ts";
 
+/** The host method a parked call is waited on again through
+ *  (`Callbacks_.resume_`, dispatch.ts). */
+export const RESUME = "__wren.resume";
+
 /** Most params a `t.fn` block may declare (Callbacks_.fire's arity arms). */
 export const MAX_FN_PARAMS = 8;
 
@@ -100,6 +104,13 @@ class Refs_ {
   static ref(obj) { obj == null ? null : {"__ref": [obj.type.name, obj.id_]} }
   static value(name, m) { m == null ? null : cls(name).fromMap_(m) }
   static list(l, fn) { l == null ? null : l.map(fn).toList }
+  // A Map literal with some fields converted (a record's handles, values).
+  static record(m, fns) {
+    if (!(m is Map)) return m
+    var out = {}
+    for (k in m.keys) out[k] = fns.containsKey(k) && m[k] != null ? fns[k].call(m[k]) : m[k]
+    return out
+  }
 }
 class Callbacks_ {
   static add(fn, decode) {
@@ -117,6 +128,16 @@ class Callbacks_ {
     if (__fns == null) return
     __fns.remove(id)
     __decode.remove(id)
+  }
+  // A host call the host answered early because blocks came due while it
+  // waited (a slider moved while dialog.result() was pending): run them,
+  // then wait on the same call again. Anything else is the call's answer.
+  static resume_(r) {
+    while (r is Map && r.containsKey("__wren_resume")) {
+      for (run in r["run"]) fire(run[0], run[1])
+      r = JSON_.parse(Host.call("${RESUME}", JSON_.stringify(r["__wren_resume"])))
+    }
+    return r
   }
   static fire(id, json) {
     var fn = __fns == null ? null : __fns[id]
@@ -145,6 +166,7 @@ function coded(type: WrenType): boolean {
   if (type.type === "handle" || type.type === "value" || type.type === "fn") return true;
   if (type.type === "list") return coded(type.of!);
   if (type.type === "oneOf") return (type.anyOf ?? []).some(coded);
+  if (type.type === "record") return Object.values(type.fields ?? {}).some(coded);
   return false;
 }
 
@@ -159,6 +181,14 @@ function encode(expr: string, type: WrenType): string {
       return `(${expr} == null ? null : Callbacks_.add(${expr}, ${fnDecoder(type.params ?? {})}))`;
     case "list":
       return coded(type.of!) ? `Refs_.list(${expr}) {|e| ${encode("e", type.of!)} }` : expr;
+    case "record": {
+      // A Map literal whose fields hold handles or values (a dialog's body
+      // widget): each such field converted, the rest as they are.
+      const conv = Object.entries(type.fields ?? {})
+        .filter(([, f]) => coded(f))
+        .map(([k, f]) => `${wrenString(k)}: Fn.new {|e| ${encode("e", f)} }`);
+      return conv.length ? `Refs_.record(${expr}, {${conv.join(", ")}})` : expr;
+    }
     case "oneOf": {
       // The coded alternatives by their Wren class, the rest as they are.
       let out = expr;
@@ -180,6 +210,12 @@ function decode(expr: string, type: WrenType): string {
       return `Refs_.value(${wrenString(type.cls!.name)}, ${expr})`;
     case "list":
       return coded(type.of!) ? `Refs_.list(${expr}) {|e| ${decode("e", type.of!)} }` : expr;
+    case "record": {
+      const conv = Object.entries(type.fields ?? {})
+        .filter(([, f]) => coded(f))
+        .map(([k, f]) => `${wrenString(k)}: Fn.new {|e| ${decode("e", f)} }`);
+      return conv.length ? `Refs_.record(${expr}, {${conv.join(", ")}})` : expr;
+    }
     case "oneOf":
       return (type.anyOf ?? []).some((a) => a.type === "handle") ? `Refs_.maybe(${expr})` : expr;
     default:
@@ -347,9 +383,17 @@ function methodLines(
         return m.where === "vm" && d !== undefined ? literal(d as ConstDesc["value"]) : "null";
       };
       const full = names.map((n, i) => (i < arity ? n : missing(n))).join(", ");
-      out.push(...block(head, [`return ${name}(${full})`], "  "));
+      // Through the receiver: a bare call would resolve to a parameter
+      // that shares the member's name (`color(color)`).
+      const receiver = isStatic ? owner : "this";
+      out.push(...block(head, [`return ${receiver}.${name}(${full})`], "  "));
     } else if (m.where === "vm") {
       out.push(...block(head, vmBody(m.params, m.wren!), "  "));
+    } else if (m.fluent) {
+      // The host call answers nothing; the chain continues on this proxy.
+      const body = callBody({ wire, lead, params: m.params, returns: { type: "void" } });
+      body[body.length - 1] = body[body.length - 1]!.replace(/^return /, "");
+      out.push(...block(head, [...body, "return this"], "  "));
     } else {
       out.push(
         ...block(head, callBody({ wire, lead, params: m.params, returns: m.returns }), "  "),
@@ -458,7 +502,20 @@ function classSource(c: ClassDesc): string {
     else lines.push(`  construct new_(id) { _id = id }`);
   }
   if (!c.extends && c.construct && c.idGetter) lines.push(`  id_ { _id }`);
-  lines.push(...ctorLines(c.name, c.constructors, () => 'Fiber.abort("no constructor body")'));
+  // A host constructor asks the host to make the object and adopts the id
+  // it answers (a subclass cannot reach its root's `_id`: `init_` can).
+  // Every root gets it: a subclass's host constructor calls it.
+  if (!c.extends && c.construct && c.idGetter)
+    lines.push(`  init_(ref) {`, `    _id = ref["__ref"][1]`, `    Refs_.add(_id, this)`, `  }`);
+  lines.push(
+    ...ctorLines(c.name, c.constructors, (x, name) => {
+      if (x.where !== "host") return 'Fiber.abort("no constructor body")';
+      const map = Object.entries(x.params)
+        .map(([n, ty]) => `${wrenString(n)}: ${encode(n, ty)}`)
+        .join(", ");
+      return `init_(Host.callJSON(${wrenString(`${c.wire}.${name}`)}, {${map}}))`;
+    }),
+  );
   const self = [`"self": id_`];
   for (const [name, p] of Object.entries(c.props))
     lines.push(...propLines(c.name, name, p, `${c.wire}.${name}`, self, false));
@@ -473,18 +530,16 @@ function classSource(c: ClassDesc): string {
       continue;
     }
     const fnType: WrenType = { type: "fn", params: e.args };
-    lines.push(
-      ...block(
-        `${method}(fn)`,
-        callBody({
-          wire: `${c.wire}.${method}`,
-          lead: self,
-          params: { fn: fnType },
-          returns: { type: "void" },
-        }),
-        "  ",
-      ),
-    );
+    // Subscribing returns the object, so a chain reads on (`b.onClick {…}`
+    // inside `children([…])`), as the TypeScript hook returns `this`.
+    const body = callBody({
+      wire: `${c.wire}.${method}`,
+      lead: self,
+      params: { fn: fnType },
+      returns: { type: "void" },
+    });
+    body[body.length - 1] = body[body.length - 1]!.replace(/^return /, "");
+    lines.push(...block(`${method}(fn)`, [...body, "return this"], "  "));
   }
   lines.push(...fragment(c.wren), "}");
   if (c.construct)
@@ -582,9 +637,34 @@ export function moduleDependencies(descs: readonly AnyDesc[], module: string): s
 export function emitWrenModule(descs: readonly AnyDesc[], module: string): string {
   const header: string[] = [];
   if (module !== "main") header.push(`import "main" for ${PLUMBING.join(", ")}`);
-  for (const dep of moduleDependencies(descs, module))
-    if (dep !== "main") header.push(`import ${wrenString(dep)}`);
   const own = descs.filter((d) => d.kind !== "topic" && d.module === module);
+  // A superclass from another module is named in `class X is Y`: bind it.
+  const bases = new Map<string, Set<string>>();
+  for (const d of own)
+    if ((d.kind === "class" || d.kind === "value") && d.extends && d.extends.module !== module) {
+      const names = bases.get(d.extends.module) ?? new Set<string>();
+      names.add(d.extends.name);
+      bases.set(d.extends.module, names);
+    }
+  // Library classes a VM member names (std/signal's Signal).
+  for (const d of own)
+    if (d.kind === "class")
+      for (const [m, names] of Object.entries(d.wrenImports ?? {})) {
+        const set = bases.get(m) ?? new Set<string>();
+        for (const n of names) set.add(n);
+        bases.set(m, set);
+      }
+  const deps = new Set(moduleDependencies(descs, module));
+  for (const m of bases.keys()) deps.add(m);
+  for (const dep of [...deps].sort()) {
+    if (dep === "main") continue;
+    const names = bases.get(dep);
+    header.push(
+      names
+        ? `import ${wrenString(dep)} for ${[...names].sort().join(", ")}`
+        : `import ${wrenString(dep)}`,
+    );
+  }
   return (header.length ? header.join("\n") + "\n\n" : "") + emitWren(own);
 }
 

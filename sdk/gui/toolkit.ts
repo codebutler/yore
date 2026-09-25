@@ -10,6 +10,24 @@
 // Widgets own a semantic tree, never a native element. The renderer owns DOM
 // mechanics, and the semantic Window owns typed title, key, and frame commands.
 
+/**
+ * The toolkit's widgets: build a window's content from the same fluent
+ * classes a TypeScript app uses.
+ *
+ * Every widget is a class (`Button`, `Column`, `Label`…) made with `new`;
+ * its setters return the widget, so a tree reads as one chain, and
+ * `children([…])` puts other widgets inside it. Events are blocks:
+ * `button.onClick { |e| … }`.
+ *
+ * @example
+ * ```wren
+ * import "gui/toolkit" for Button, Label
+ * var ok = Button.new("OK")
+ * System.print(ok.text) //> OK
+ * ```
+ *
+ * @wren-service
+ */
 export { signal, computed, effect, untrack } from "../std/signal.ts";
 export type { Signal, ReadSignal } from "../std/signal.ts";
 export { prefersDark } from "./color-scheme.ts";
@@ -86,10 +104,14 @@ export { SelectionMarquee } from "./internal/widgets/selection-marquee.ts";
 export { PreviewStamp } from "./internal/widgets/preview-stamp.ts";
 export { ScreensaverBackdrop } from "./internal/widgets/screensaver-backdrop.ts";
 export { Box } from "./internal/widgets/box.ts";
+export { Column } from "./internal/widgets/column.ts";
+export { Row } from "./internal/widgets/row.ts";
 export { Button } from "./internal/widgets/button.ts";
 export { Canvas, type CanvasPointer, type CanvasSize } from "./internal/widgets/canvas.ts";
 export { VectorCanvas } from "./internal/widgets/vector-canvas.ts";
 export { Checkbox } from "./internal/widgets/checkbox.ts";
+export { CheckControl } from "./internal/widgets/check-control.ts";
+export { TextControl, type TextControlKeySample } from "./internal/widgets/text-control.ts";
 export { CodeBlock } from "./internal/widgets/code-block.ts";
 export { PrintHost } from "./internal/widgets/print-host.ts";
 export {
@@ -110,7 +132,6 @@ export {
   type GlyphSpec,
 } from "./internal/widgets/glyph.ts";
 export { FileTile, type FileTileBadges, type FileTileSync } from "./internal/widgets/file-tile.ts";
-export { HtmlDocument } from "./internal/widgets/html-document.ts";
 export { Icon } from "./internal/widgets/icon.ts";
 export { Image } from "./internal/widgets/image.ts";
 export { Img } from "./internal/widgets/img.ts";
@@ -235,6 +256,22 @@ export {
   type RunFont,
   type StyledContent,
 } from "./styled-text.ts";
+export {
+  markdownDocument,
+  styledDocument,
+  documentText,
+  type Block,
+  type ListItem,
+  type ColumnAlign,
+  type BlockSpacing,
+  type StyledDocument,
+} from "./styled-document.ts";
+export {
+  MarkdownView,
+  DOCUMENT_LOOK,
+  type DocumentLook,
+  type DocumentResource,
+} from "./internal/widgets/markdown-view.ts";
 export { Span } from "./internal/widgets/span.ts";
 export { GhostButton } from "./internal/widgets/ghost-button.ts";
 export { Input } from "./internal/widgets/input.ts";
@@ -310,7 +347,6 @@ export {
   type HtmlDocumentPopover,
   type HtmlDocumentResource,
   type HtmlIntent,
-  type HtmlWord,
 } from "./internal/widgets/html-view.ts";
 export { Bold } from "./internal/widgets/bold.ts";
 export { Sidebar, type SidebarGroup, type SidebarItemSpec } from "./internal/widgets/sidebar.ts";
@@ -342,11 +378,13 @@ export {
   warningColor,
   windowColor,
   type ContextPressSample,
+  type WordSample,
   type DragSample,
   type HoverSample,
   type KeyStrokeSample,
   type PointerPressSample,
   type PressSample,
+  type RightClickSample,
 } from "./internal/widgets/widget.ts";
 export type {
   CanvasDither,
@@ -471,6 +509,9 @@ export type {
   FileDragSource,
   FileDropTarget,
   ThemeColor,
+  EventModifiers,
+  Length,
+  Rect,
 } from "../platform/renderer/types.ts";
 export type { WindowFrameKeyInfo as WindowKeyInfo } from "../platform/renderer/types.ts";
 export type { PrintOptions } from "../platform/renderer/types.ts";

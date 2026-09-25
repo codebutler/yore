@@ -312,13 +312,27 @@ export function bindingLangClass(
   doc: ClassDoc | null,
   origin: LangClass["origin"] = "desktop",
 ): LangClass {
-  const members = bindingSignatures(desc).map((s): LangMember => {
+  // A property with a fluent setter of the same name (`text`, `text(v)`):
+  // the chain walk does not tell `w.text` from `w.text("x")`, so neither is
+  // typed — a wrong guess would report a member that is there.
+  const signatures = bindingSignatures(desc);
+  const both = new Set(
+    signatures
+      .filter((s) => s.kind === "getter")
+      .map((s) => memberName(s.display))
+      .filter((n) => signatures.some((m) => m.kind === "method" && memberName(m.display) === n)),
+  );
+  const members = signatures.map((s): LangMember => {
     const name = memberName(s.display);
-    const returns: TypeRef | undefined =
-      s.kind === "constructor"
+    const returns: TypeRef | undefined = both.has(name)
+      ? undefined
+      : s.kind === "constructor"
         ? { className: desc.name }
         : s.kind === "method"
-          ? bindingReturn(methodDesc(desc, name, s.isStatic)?.returns)
+          ? // A fluent method returns its receiver: a chain keeps its class.
+            methodDesc(desc, name, s.isStatic)?.fluent
+            ? { className: desc.name }
+            : bindingReturn(methodDesc(desc, name, s.isStatic)?.returns)
           : s.kind === "getter"
             ? bindingReturn(bindingPropType(desc, name))
             : undefined;

@@ -9,7 +9,7 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // Edits auto-save. A live preview runs the page through the same renderer
 // the host uses, so scripts (e.g. the hit counter) execute as a visitor
 // sees. The editor is the toolkit's `CodeEditor` widget (CodeMirror,
-// lazily mounted); the New Page dialog is a `customDialog` (sdk/system/dialog/custom.ts);
+// lazily mounted); the New Page dialog is a `customDialog` (sdk/system/dialog.ts);
 // the preview iframe's form/link interception is owned by the retained
 // WebView capability, so this app receives only typed navigation values. The
 // pages/preview splitters and the
@@ -56,7 +56,7 @@ import { signal, computed, effect } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { alertDialog, confirmDialog, promptDialog } from "../../sdk/system/dialog.ts";
-import { customDialog } from "../../sdk/system/dialog/custom.ts";
+import { customDialog } from "../../sdk/system/dialog.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
 import { openApp } from "../../sdk/system/apps.ts";
 import { getIdentity } from "../../sdk/system/neighbors/identity.ts";
@@ -602,7 +602,14 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
       .child(new Label().text("Page title"))
       .child(titleField)
       .child(new Box().flexRow().gap(8).mT(10).child(new Span("Format")).child(format));
-    if (!(await customDialog({ parent: cx.window, title: "New Page", body, okLabel: "Create" }))) {
+    if (
+      !(await customDialog({
+        parent: cx.window,
+        title: "New Page",
+        body,
+        okLabel: "Create",
+      }).result())
+    ) {
       return;
     }
     const ext: ".md" | ".html" = format.getValue() === "html" ? ".html" : ".md";

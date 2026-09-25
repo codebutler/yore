@@ -4,6 +4,9 @@
 // Every generated module's host bindings. Imports the TypeScript modules
 // themselves (the DOM, the VFS): load it lazily, on the page thread.
 import type { ServiceBinding } from "../bindings/define.ts";
+import { bindings as m_gui_styled_text } from "./gui/styled-text/host.ts";
+import { bindings as m_gui_toolkit } from "./gui/toolkit/host.ts";
+import { bindings as m_gui_widget_kernel } from "./gui/widget-kernel/host.ts";
 import { bindings as m_std_color } from "./std/color/host.ts";
 import { bindings as m_std_font } from "./std/font/host.ts";
 import { bindings as m_std_time } from "./std/time/host.ts";
@@ -18,6 +21,9 @@ import { bindings as m_system_scripting_apps } from "./system/scripting/apps/hos
 import { bindings as m_system_scripting_bus } from "./system/scripting/bus/host.ts";
 
 export const GENERATED_BINDINGS: readonly ServiceBinding[] = [
+  ...m_gui_styled_text,
+  ...m_gui_toolkit,
+  ...m_gui_widget_kernel,
   ...m_std_color,
   ...m_std_font,
   ...m_std_time,

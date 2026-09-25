@@ -13,12 +13,6 @@ export interface HtmlIntent {
   readonly value: string;
 }
 
-export interface HtmlWord {
-  readonly word: string;
-  readonly x: number;
-  readonly y: number;
-}
-
 /** Isolated trusted HTML with value-only navigation and data intents. */
 export class HtmlView extends Widget {
   constructor() {
@@ -61,13 +55,6 @@ export class HtmlView extends Widget {
   onIntent(handler: (intent: HtmlIntent) => void): this {
     return this.onHtmlIntentEvent((event) => {
       handler(event.intent);
-      return { type: "consume" };
-    });
-  }
-
-  onWordDoubleClick(handler: (sample: HtmlWord) => void): this {
-    return this.onHtmlWordEvent((event) => {
-      handler({ word: event.word, x: event.x, y: event.y });
       return { type: "consume" };
     });
   }

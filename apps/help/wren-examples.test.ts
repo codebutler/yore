@@ -31,6 +31,8 @@ import { Prefs } from "../../sdk/wren/generated/system/prefs/Prefs.ts";
 import { Clipboard } from "../../sdk/wren/generated/system/clipboard/Clipboard.ts";
 import { Dialog } from "../../sdk/wren/generated/system/dialog/Dialog.ts";
 import { ProgressDialog } from "../../sdk/wren/generated/system/dialog/ProgressDialog.ts";
+import { CustomDialog } from "../../sdk/wren/generated/system/dialog/CustomDialog.ts";
+import { setWindowPresenter } from "../../sdk/gui/internal/window-presenter.ts";
 import { Identity } from "../../sdk/wren/generated/system/identity/Identity.ts";
 import { Notify } from "../../sdk/wren/generated/system/notify/Notify.ts";
 import { Notification } from "../../sdk/wren/generated/system/notify/Notification.ts";
@@ -110,6 +112,8 @@ interface FakeEntry {
 }
 
 function fakeDesktop() {
+  // A window an example builds and shows goes nowhere: there is no desktop.
+  setWindowPresenter({ present: () => {} });
   const enc = new TextEncoder();
   // cat.png/dot.png are just a PNG signature and an IHDR chunk header —
   // enough for examples that look at bytes.
@@ -383,6 +387,15 @@ function fakeDesktop() {
       opts?.kinds?.includes("image") ? "/Home/Pictures/cat.png" : "/Home/Documents/hello.txt",
     saveFile: ({ opts }) => `${opts?.folder ?? "/Home/Documents"}/${opts?.name ?? "untitled.txt"}`,
     openFolder: ({ opts }) => opts?.folder ?? "/Home/Documents",
+    custom: () =>
+      implement(CustomDialog, {
+        methods: {
+          result: () => true,
+          setPrimaryEnabled: () => {},
+          accept: () => {},
+          dismiss: () => {},
+        },
+      }),
   });
 
   const stored = new Map<string, Map<string, unknown>>();

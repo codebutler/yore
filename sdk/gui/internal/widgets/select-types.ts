@@ -1,15 +1,20 @@
 // Retained Select value contract (#950).
 
 export interface SelectOption {
+  /** The number of units. */
   readonly value: string;
+  /** The text the option shows. */
   readonly label: string;
+  /** An icon shown after the label. */
   readonly trailingIcon?: string;
 }
 
 export interface SelectHeader {
+  /** A header's text (a row that cannot be picked). */
   readonly header: string;
 }
 
+/** One entry of a drop-down list: an option (a value and its label) or a header. */
 export type SelectEntry = SelectOption | SelectHeader;
 
 export function isSelectOption(entry: SelectEntry): entry is SelectOption {

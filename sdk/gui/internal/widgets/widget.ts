@@ -31,21 +31,41 @@ import type { ReorderableOpts } from "../../drag-reorder.ts";
 import { Sizing, type AxisSizing } from "../../sizing.ts";
 
 type PressEvent = Extract<WidgetEvent, { type: "press" }>;
+/** A click: where it happened (x, y), the widget's bounds, and the modifier keys held. */
 export type PressSample = PressEvent &
   Rect & {
+    /** Where the pointer was, in pixels from the left of the window. */
     readonly x: number;
+    /** Where the pointer was, in pixels from the top of the window. */
     readonly y: number;
+    /** Whether Control was held. */
     readonly ctrl: boolean;
+    /** Whether Meta (Command) was held. */
     readonly meta: boolean;
+    /** Whether Alt (Option) was held. */
     readonly alt: boolean;
+    /** Whether Shift was held. */
     readonly shift: boolean;
     preventDefault(): void;
     consume(): void;
   };
+/** A double-clicked word and where the pointer was. */
+export interface WordSample {
+  /** The word: letters, apostrophes and hyphens around the point. */
+  readonly word: string;
+  /** Where the pointer was, in pixels from the left of the window. */
+  readonly x: number;
+  /** Where the pointer was, in pixels from the top of the window. */
+  readonly y: number;
+}
+
 export type ContextPressSample = Extract<WidgetEvent, { type: "context-press" }>;
 export type PointerSample = Extract<WidgetEvent, { type: "pointer" }>;
+/** Where the pointer was when it entered or left a widget (x, y). */
 export interface HoverSample {
+  /** Where the pointer was, in pixels from the left of the window. */
   readonly x: number;
+  /** Where the pointer was, in pixels from the top of the window. */
   readonly y: number;
 }
 export type PointerPressSample = PointerSample &
@@ -61,16 +81,27 @@ export type PointerPressSample = PointerSample &
  *  its legacy numeric code (0 when the platform has none), and the
  *  modifiers held. `inText` is true while a text field has the input. */
 export interface KeyStrokeSample {
+  /** Whether the key went "down" or "up". */
   readonly kind: "down" | "up";
+  /** The key's value ("a", "Enter", "ArrowUp"). */
   readonly key: string;
+  /** The physical key ("KeyA", "Enter"), whatever the layout. */
   readonly code: string;
+  /** The key's number (65 for A), 0 when the platform has none. */
   readonly keyCode: number;
+  /** Whether the key is repeating because it is held down. */
   readonly repeat: boolean;
+  /** Whether an input method is composing text. */
   readonly composing: boolean;
+  /** Whether the focus is in a text field. */
   readonly inText: boolean;
+  /** Whether Shift was held. */
   readonly shift: boolean;
+  /** Whether Control was held. */
   readonly ctrl: boolean;
+  /** Whether Alt (Option) was held. */
   readonly alt: boolean;
+  /** Whether Meta (Command) was held. */
   readonly meta: boolean;
 }
 export type WheelSample = Extract<WidgetEvent, { type: "wheel" }>;
@@ -85,14 +116,23 @@ export interface MotionFrame {
   readonly translateY?: number | Length;
 }
 
+/** A right-click: where it happened (x, y), the widget's bounds, and the modifier keys held. */
 export interface RightClickSample {
+  /** Where the pointer was, in pixels from the left of the window. */
   readonly x: number;
+  /** Where the pointer was, in pixels from the top of the window. */
   readonly y: number;
+  /** The left edge, in pixels. */
   readonly left: number;
+  /** The top edge, in pixels. */
   readonly top: number;
+  /** The right edge, in pixels. */
   readonly right: number;
+  /** The bottom edge, in pixels. */
   readonly bottom: number;
+  /** The widget's rectangle when it happened. */
   readonly bounds: Rect;
+  /** The modifier keys held. */
   readonly modifiers: ContextPressSample["modifiers"];
 }
 
@@ -322,6 +362,11 @@ export class StyleRefinement {
   }
 }
 
+/**
+ * The base of every widget: its text, children, layout, colours and input events.
+ *
+ * A widget is made with its own class (`Button.new("OK")`, `Column.new()`); these members are every widget's. Setters return the widget, so a tree reads as one chain.
+ */
 export class Widget extends WidgetNode {
   #cancelMotion: (() => void) | null = null;
   static readonly #reorderHosts = new Set<Widget>();
@@ -334,25 +379,36 @@ export class Widget extends WidgetNode {
   #reorderRegistered = false;
   #reorderDragWired = false;
 
-  constructor(kind: WidgetKind, recipe: PaintRecipe = "plain") {
+  protected constructor(kind: WidgetKind, recipe: PaintRecipe = "plain") {
     super(kind);
     this.own(() => this.#cancelMotion?.());
     this.paint({ recipe });
   }
 
+  /** Where the widget is and how big, in pixels, as it was last laid out. */
   rect(): Rect {
     return this.measure();
   }
 
+  /** Puts a widget inside this one, after its other children. */
   child(child: WidgetNode): this {
     return this.append(child);
   }
 
+  /** Puts each widget of a list inside this one, after its other children. */
   addChildren(children: readonly WidgetNode[]): this {
     for (const child of children) this.append(child);
     return this;
   }
 
+  /**
+   * Puts each widget of a list inside this one, in order.
+   *
+   * ```wren
+   * import "gui/toolkit" for Column, Label
+   * var list = Column.new().children([Label.new("one"), Label.new("two")])
+   * ```
+   */
   children(children: readonly WidgetNode[]): this {
     return this.addChildren(children);
   }
@@ -367,18 +423,44 @@ export class Widget extends WidgetNode {
     return this;
   }
 
-  /** The widget's text: a string, or styled runs
-   *  (`.text(["Saved ", run("report.txt").bold()])`, sdk/gui/styled-text.ts).
-   *  Paragraph settings — alignment, line spacing, wrapping — stay on the
-   *  widget. */
+  /**
+   * The widget's text: a string, or styled runs
+   * (`.text(["Saved ", run("report.txt").bold()])`, sdk/gui/styled-text.ts).
+   * Paragraph settings — alignment, line spacing, wrapping — stay on the
+   * widget.
+   *
+   * @example
+   * ```wren
+   * import "gui/toolkit" for Label
+   * import "gui/styled-text" for Run
+   * import "std/color" for Color
+   * var status = Label.new("")
+   * status.text = ["Saved ", Run.new("report.txt").bold().underline(), " — ", Run.new("3 warnings").color(Color.warning)]
+   * System.print(status.text) //> Saved report.txt — 3 warnings
+   * ```
+   */
   text(value: StyledContent): this {
     const { text, styled } = lowerStyledText(value);
     return this.content({ text, styledText: styled });
   }
 
+  /** The text the widget shows, without its styling ("" when it has none). */
+  getText(): string {
+    return this.state.content.text ?? "";
+  }
+
   /** `text()` that follows a signal: `bindText(computed(() => [run(n).bold(), " left"]))`. */
   bindText(value: ReadSignal<StyledContent>): this {
     return this.own(effect(() => this.text(value.get())));
+  }
+
+  /** The word under a double-click in this widget's text (or any text
+   *  inside it), with the pointer's position for a popover. */
+  onWordDoubleClick(handler: (sample: WordSample) => void): this {
+    return this.onWordEvent((event) => {
+      handler({ word: event.word, x: event.x, y: event.y });
+      return { type: "consume" };
+    });
   }
 
   /** Handle a click on a link in this widget's content. Without a handler
@@ -390,6 +472,7 @@ export class Widget extends WidgetNode {
     });
   }
 
+  /** Sets the text shown when the pointer rests on the widget. */
   tooltip(value: string): this {
     return this.content({ tooltip: value });
   }
@@ -427,10 +510,12 @@ export class Widget extends WidgetNode {
     return this.control({ focusStop: true });
   }
 
+  /** Follows a signal with the widget's tooltip. */
   bindTooltip(value: ReadSignal<string>): this {
     return this.own(effect(() => this.tooltip(value.get())));
   }
 
+  /** Sets the name a screen reader says for the widget. */
   ariaLabel(value: string): this {
     return this.semantics({ label: value });
   }
@@ -472,6 +557,7 @@ export class Widget extends WidgetNode {
     return this.own(effect(() => this.semantics({ checked: value.get() })));
   }
 
+  /** Lays the widget's children out left to right, centred vertically. */
   flexRow(): this {
     return this.layout({ mode: "row", align: "center" });
   }
@@ -480,6 +566,7 @@ export class Widget extends WidgetNode {
     return this.layout({ mode: "row", align: "center", inline: true });
   }
 
+  /** Lays the widget's children out top to bottom. */
   flexCol(): this {
     return this.layout({ mode: "column" });
   }
@@ -492,14 +579,23 @@ export class Widget extends WidgetNode {
     return this.layout({ mode: "block", inline: true });
   }
 
+  /**
+   * Sets how the children line up across the row or column: "start", "center", "end", "stretch" or "baseline".
+   */
   items(value: "start" | "center" | "end" | "stretch" | "baseline"): this {
     return this.layout({ align: value });
   }
 
+  /**
+   * Sets how this widget lines up across its parent's row or column, overriding the parent's `items`.
+   */
   alignSelf(value: "auto" | "start" | "center" | "end" | "stretch" | "baseline"): this {
     return this.layout({ alignSelf: value });
   }
 
+  /**
+   * Sets how the children share the space along the row or column: "start", "center", "end", "between" or "around".
+   */
   justify(value: "start" | "center" | "end" | "between" | "around"): this {
     return this.layout({ justify: value });
   }
@@ -508,6 +604,7 @@ export class Widget extends WidgetNode {
     return this.layout({ contentAlign: value });
   }
 
+  /** Makes the widget fill its parent's width and height. */
   fill(): this {
     return this.layout({ width: fillLength(), height: fillLength() });
   }
@@ -526,14 +623,19 @@ export class Widget extends WidgetNode {
     return this.sizing({ height: axisSizing(value) });
   }
 
+  /** Follows a signal with how the width is decided. */
   bindWidthSizing(value: ReadSignal<AxisSizing | "hug" | "fill">): this {
     return this.own(effect(() => this.widthSizing(value.get())));
   }
 
+  /** Follows a signal with how the height is decided. */
   bindHeightSizing(value: ReadSignal<AxisSizing | "hug" | "fill">): this {
     return this.own(effect(() => this.heightSizing(value.get())));
   }
 
+  /**
+   * Lets the widget grow to take a share of its row's or column's free space (2 takes twice what 1 takes).
+   */
   grow(value = 1): this {
     return this.layout({ grow: value, shrink: 1, basis: px(0) });
   }
@@ -542,10 +644,12 @@ export class Widget extends WidgetNode {
     return this.layout({ grow: value, shrink: 1, basis: autoLength() });
   }
 
+  /** Lets the widget shrink when its row or column is too small (0: never). */
   shrink(value = 1): this {
     return this.layout({ shrink: value });
   }
 
+  /** Keeps the widget at its own size: it neither grows nor shrinks. */
   flexNone(): this {
     return this.layout({ grow: 0, shrink: 0, basis: autoLength() });
   }
@@ -613,10 +717,12 @@ export class Widget extends WidgetNode {
     return this.layout({ left: length(value) });
   }
 
+  /** Sets the width: a number of pixels, or a Length. */
   w(value: LengthValue): this {
     return this.layout({ width: length(value) });
   }
 
+  /** Follows a signal with the width. */
   bindWidth(value: ReadSignal<LengthValue>): this {
     return this.own(effect(() => this.w(value.get())));
   }
@@ -629,6 +735,7 @@ export class Widget extends WidgetNode {
     return this.layout({ height: fillLength() });
   }
 
+  /** Sets the height: a number of pixels, or a Length. */
   h(value: LengthValue): this {
     return this.layout({ height: length(value) });
   }
@@ -651,22 +758,27 @@ export class Widget extends WidgetNode {
     return this;
   }
 
+  /** Sets the smallest width the widget may have. */
   minW(value: LengthValue): this {
     return this.layout({ minWidth: length(value) });
   }
 
+  /** Sets the smallest height the widget may have. */
   minH(value: LengthValue): this {
     return this.layout({ minHeight: length(value) });
   }
 
+  /** Sets the largest width the widget may have. */
   maxW(value: LengthValue): this {
     return this.layout({ maxWidth: length(value) });
   }
 
+  /** Sets the largest height the widget may have. */
   maxH(value: LengthValue): this {
     return this.layout({ maxHeight: length(value) });
   }
 
+  /** Sets the space between the children, in pixels. */
   gap(value: number): this {
     return this.layout({ gap: value });
   }
@@ -675,18 +787,22 @@ export class Widget extends WidgetNode {
     return this.layout({ rowGap: row, columnGap: column });
   }
 
+  /** Sets the padding on all four sides, in pixels. */
   p(value: number): this {
     return this.layout({ padding: insets(value) });
   }
 
+  /** Sets the padding on all four sides, in pixels (the same as p). */
   padding(value: number): this {
     return this.p(value);
   }
 
+  /** Sets the padding on the left and right, in pixels. */
   padX(value: number): this {
     return this.layout({ paddingLeft: value, paddingRight: value });
   }
 
+  /** Sets the padding on the top and bottom, in pixels. */
   padY(value: number): this {
     return this.layout({ paddingTop: value, paddingBottom: value });
   }
@@ -715,19 +831,23 @@ export class Widget extends WidgetNode {
     return this.layout({ paddingRight: value });
   }
 
+  /** Sets the margin on all four sides, in pixels. */
   m(value: number): this {
     return this.layout({ margin: insets(value) });
   }
 
+  /** Sets the margin on all four sides, in pixels (the same as m). */
   margin(value: number): this {
     return this.m(value);
   }
 
+  /** Sets the margin on the left and right, in pixels. */
   marginX(value: number): this {
     const current = this.state.layout.margin ?? insets(0);
     return this.layout({ margin: { ...current, left: value, right: value } });
   }
 
+  /** Sets the margin on the top and bottom, in pixels. */
   marginY(value: number): this {
     const current = this.state.layout.margin ?? insets(0);
     return this.layout({ margin: { ...current, top: value, bottom: value } });
@@ -755,6 +875,7 @@ export class Widget extends WidgetNode {
     return this.layout({ margin: { ...current, bottom: value } });
   }
 
+  /** Lets a row's children wrap onto more lines when they do not fit. */
   wrap(): this {
     return this.layout({ wrap: true });
   }
@@ -837,14 +958,17 @@ export class Widget extends WidgetNode {
     return this.layout({ columnSpan: value });
   }
 
+  /** Scrolls the widget's content sideways when it is wider than the widget. */
   scrollX(): this {
     return this.layout({ overflowX: "auto" });
   }
 
+  /** Scrolls the widget's content up and down when it is taller than the widget. */
   scrollY(): this {
     return this.layout({ overflowY: "auto" });
   }
 
+  /** Scrolls the widget's content both ways when it does not fit. */
   scroll(): this {
     return this.layout({ overflowX: "auto", overflowY: "auto" });
   }
@@ -901,14 +1025,19 @@ export class Widget extends WidgetNode {
     return this.layout({ verticalAlignment: value });
   }
 
+  /** Rounds the widget's corners, by a radius in pixels. */
   rounded(value: number): this {
     return this.paint({ radius: value });
   }
 
+  /**
+   * Draws a border in a colour, `width` pixels wide (1 by default), "solid", "dashed" or "dotted".
+   */
   border(color: ThemeColor, width = 1, pattern: "solid" | "dashed" | "dotted" = "solid"): this {
     return this.paint({ border: { color, width, pattern } });
   }
 
+  /** Removes the widget's border. */
   noBorder(): this {
     return this.border(transparentColor(), 0);
   }
@@ -1056,10 +1185,12 @@ export class Widget extends WidgetNode {
     );
   }
 
+  /** Sets the colour of the widget's text. */
   color(value: ThemeColor): this {
     return this.paint({ foreground: value });
   }
 
+  /** Sets the widget's background colour. */
   bg(value: ThemeColor): this {
     return this.paint({ background: value });
   }
@@ -1094,6 +1225,7 @@ export class Widget extends WidgetNode {
     return this.paint({ radialGradient: { shape, center, stops } });
   }
 
+  /** Sets how opaque the widget is, from 0 (invisible) to 1. */
   opacity(value: number): this {
     return this.paint({ opacity: value });
   }
@@ -1211,8 +1343,9 @@ export class Widget extends WidgetNode {
     });
   }
 
+  /** Follows a signal with how opaque the widget is. */
   bindOpacity(value: ReadSignal<number>): this {
-    return this.own(effect(() => this.paint({ opacity: value.get() })));
+    return this.own(effect(() => this.opacity(value.get())));
   }
 
   brightness(value: number): this {
@@ -1227,22 +1360,27 @@ export class Widget extends WidgetNode {
     return this.paint({ backdropBlur: value });
   }
 
+  /** Follows a signal with the background colour. */
   bindBackground(value: ReadSignal<ThemeColor>): this {
-    return this.own(effect(() => this.paint({ background: value.get() })));
+    return this.own(effect(() => this.bg(value.get())));
   }
 
+  /** Follows a signal with the text colour. */
   bindForeground(value: ReadSignal<ThemeColor>): this {
-    return this.own(effect(() => this.paint({ foreground: value.get() })));
+    return this.own(effect(() => this.color(value.get())));
   }
 
+  /** Sets the text size: pixels, a Length, or "inherit". */
   size(value: number | Length | "inherit"): this {
     return this.paint({ typography: { ...this.state.paint.typography, size: value } });
   }
 
+  /** Sets the text weight: "normal", "medium", "bold" or a number (100 to 900). */
   weight(value: "normal" | "medium" | "bold" | number): this {
     return this.paint({ typography: { ...this.state.paint.typography, weight: value } });
   }
 
+  /** Follows a signal with the text weight. */
   bindWeight(value: ReadSignal<"normal" | "medium" | "bold" | number>): this {
     return this.own(effect(() => this.weight(value.get())));
   }
@@ -1318,10 +1456,12 @@ export class Widget extends WidgetNode {
     return this.paint({ typography: { ...this.state.paint.typography, family: "handwriting" } });
   }
 
+  /** Sets how the text lines up: "left", "center", "right" or "justify". */
   textAlign(value: "left" | "center" | "right" | "justify"): this {
     return this.paint({ typography: { ...this.state.paint.typography, align: value } });
   }
 
+  /** Sets how the text lines up (the same as textAlign). */
   align(value: "left" | "center" | "right" | "justify"): this {
     return this.textAlign(value);
   }
@@ -1334,6 +1474,7 @@ export class Widget extends WidgetNode {
     return this.paint({ typography: { ...this.state.paint.typography, letterSpacing: value } });
   }
 
+  /** Ends text that does not fit with an ellipsis (…) instead of wrapping it. */
   ellipsis(): this {
     return this.paint({ typography: { ...this.state.paint.typography, ellipsis: true } });
   }
@@ -1384,6 +1525,7 @@ export class Widget extends WidgetNode {
     });
   }
 
+  /** Keeps the widget's text on one line. */
   nowrap(): this {
     return this.paint({ typography: { ...this.state.paint.typography, nowrap: true } });
   }
@@ -1426,10 +1568,12 @@ export class Widget extends WidgetNode {
     return this.paint({ typography: { ...this.state.paint.typography, tabularNumbers: true } });
   }
 
+  /** Draws a line through the widget's text. */
   strike(): this {
     return this.paint({ typography: { ...this.state.paint.typography, strike: true } });
   }
 
+  /** Underlines the widget's text, in a colour if one is given. */
   underline(color?: ThemeColor): this {
     return this.paint({
       typography: {
@@ -1454,6 +1598,7 @@ export class Widget extends WidgetNode {
     return this.paint({ typography: { ...this.state.paint.typography, wrapAnywhere: true } });
   }
 
+  /** Makes the widget's text italic. */
   italic(): this {
     return this.paint({ typography: { ...this.state.paint.typography, italic: true } });
   }
@@ -1605,22 +1750,27 @@ export class Widget extends WidgetNode {
     return this.own(effect(() => this.interactions({ outsidePress: value.get() })));
   }
 
+  /** Follows a signal with whether the widget shows (true) or is hidden. */
   bindVisible(value: ReadSignal<boolean>): this {
-    return this.own(effect(() => this.layout({ hidden: !value.get() })));
+    return this.own(effect(() => this.hidden(!value.get())));
   }
 
+  /** Follows a signal with whether the widget is hidden. */
   bindHidden(value: ReadSignal<boolean>): this {
-    return this.own(effect(() => this.layout({ hidden: value.get() })));
+    return this.own(effect(() => this.hidden(value.get())));
   }
 
+  /** Hides the widget (or shows it again, given false). A hidden widget takes no space. */
   hidden(value = true): this {
     return this.layout({ hidden: value });
   }
 
+  /** Hides the widget, or shows it again given false (the same as hidden). */
   setHidden(value = true): this {
     return this.hidden(value);
   }
 
+  /** Whether the widget is hidden. */
   isHidden(): boolean {
     return this.state.layout.hidden === true;
   }
@@ -1635,10 +1785,12 @@ export class Widget extends WidgetNode {
     return this.own(effect(() => this.inert(value.get())));
   }
 
+  /** Sets the widget's place in the Tab order; -1 takes it out. */
   tabIndex(value: number): this {
     return this.semantics({ tabIndex: value, focusable: value >= 0 });
   }
 
+  /** The user clicked the widget (or pressed Enter or Space on it). */
   onClick(handler: (sample: PressSample) => WidgetEventResponse | void | Promise<void>): this {
     return this.onPress((event) => {
       let requested: WidgetEventResponse | undefined;
@@ -1667,6 +1819,7 @@ export class Widget extends WidgetNode {
     });
   }
 
+  /** The user double-clicked the widget. */
   onDoubleClick(
     handler: (sample: PressSample) => WidgetEventResponse | void | Promise<void>,
   ): this {
@@ -1698,6 +1851,7 @@ export class Widget extends WidgetNode {
     });
   }
 
+  /** The user right-clicked the widget (or pressed the menu key on it). */
   onRightClick(
     handler: (sample: RightClickSample) => WidgetEventResponse | void | Promise<void>,
   ): this {
@@ -1879,10 +2033,12 @@ export class Widget extends WidgetNode {
     });
   }
 
+  /** The user turned the mouse wheel (or scrolled a trackpad) over the widget. */
   onWheel(handler: (sample: WheelSample) => WidgetEventResponse | void): this {
     return this.onWheelEvent(handler);
   }
 
+  /** The widget's laid-out size changed. */
   onResize(handler: (sample: ResizeSample) => WidgetEventResponse | void): this {
     return this.onResizeEvent(handler);
   }

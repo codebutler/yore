@@ -606,6 +606,63 @@ optional (trailing optional parameters become shorter overloads); a function
 parameter is a block. A class's Wren module is its own file's, whether or
 not that file is tagged.
 
+**Classes a script makes, and chains** (G1, the toolkit's widgets —
+`import "gui/toolkit" for Button, Column`). A handle class with a PUBLIC
+constructor is constructible from Wren: the host runs the constructor and
+the object is the script's handle (`Button.new("OK")`); a system-made handle
+keeps a private one. `extends` is the nearest generated superclass; a
+private ancestor (under `internal/` or `sdk/platform/`) folds its members
+into its subclass. One host object is one Wren object of its most specific
+generated class (`handleClass` in `bindings/marshal.ts`: a Button a
+`Widget`-typed member returns is still a Button). A method returning `this`
+is FLUENT: the Wren method returns its receiver, nothing crosses back. A
+one-parameter fluent method with a reader (`text(v)` + `getText()`,
+`checked(v)` + `isChecked()`) is also a property, answered in the VM over
+the two methods, typed by what the setter takes: `b.text = "Go"` and
+`b.text("Go").tooltip("…")` are the same member. `on<Stem>(handler)` is the
+event `Stem` (`b.onClick {|e| … }`): `e` is the hook's sample value class,
+or a generated `<Class><Stem>Event` of its scalar parameters, and the hook
+is subscribed LAZILY, the first time a script gives a block (subscribing
+some hooks changes a widget: a press handler makes it the press target).
+Unions: scalars are a `oneOf`; literals the adapter narrows (`literal()`,
+a heading's `1 | 2 | … | 6`); a named union of object types (`Length`,
+`ThemeColor`) is ONE value class (`variant()`); arrays and classes are
+alternatives of their own; a rest parameter takes one item or a List
+(`Label.new("hi")`, `Label.new(["a", "b"])`). A record's handle and value
+fields are converted field by field in Wren (`Refs_.record`), so
+`Dialog.custom({"body": column})` works.
+
+**Signals, bindings, lists, windows (G1.2).** `std/signal`
+(`sdk/std/signal.wren`, a library module like `json.wren`) is the reactive
+core, run in the VM and named after `sdk/std/signal.ts` export for export
+(`signal-vm.test.ts` fails when the TypeScript gains one the Wren lacks):
+`Signal.new(v)`, `.value`/`.set(v)`, `Signal.computed`, `Signal.effect`,
+`untrack`, `root`, `onCleanup`, `mapArray`. Three generic rules use it,
+none per widget: a TypeScript `bind<Stem>(value: ReadSignal<T>)` becomes a
+VM `bind<Stem>(signal)` calling the fluent setter its body calls with
+`value.get()` (or its negation) — a bind whose body writes a slot directly
+fails generation, so write it through its setter; a class with a fluent
+`children(list)` gets `each(signal) {|item| … }` (keyed by identity,
+`replaceChildren` on the host, a removed row disposed); and a
+reader-backed property that an event of its class reports (`Slider.value`
+by `onInput`, `checked` by `onChange`) is LIVE — a computed that reads it
+subscribes to that event and runs again. A block the host fires while the
+script is parked in a host call (`dialog.result()`) no longer waits: the
+call answers early with the due blocks, Wren runs them and waits again
+(`Callbacks_.resume_`, `__wren.resume` in `dispatch.ts`). `Window.new()`
+builds a window in code; `show()` hands it to the presenter the window
+system installs (`sdk/gui/internal/window-presenter.ts` →
+`sdk/system/windows/mount.ts`), as a window of the calling program (its
+`Caller` window's app: Scribe passes its own window).
+
+**Not generated yet: `sdk/wren/gen/g1-deferred.ts`.** G1 generates every
+toolkit widget's whole public API slice by slice; what a slice has not
+reached is listed there (`Name`, `Class.member`, `*` globs), not tagged.
+An entry that matches nothing is a generation error, so the list only
+shrinks; a deferred class drops out of any union that names it (so
+`Widget.text` widens to runs when `Run` leaves the list). G1's last slice
+deletes the file.
+
 **Caller context.** A parameter, or a field of a top-level options
 parameter, typed `Window` (the semantic `sdk/gui` window) or `AbortSignal`
 never crosses: the binding supplies the calling program's window and its

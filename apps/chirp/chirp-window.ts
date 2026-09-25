@@ -9,7 +9,7 @@
 // toolkit/gui widgets. Checked with the no-DOM lib by tsconfig.nodom.json.
 
 import { alertDialog, confirmDialog } from "../../sdk/system/dialog.ts";
-import { customDialog } from "../../sdk/system/dialog/custom.ts";
+import { customDialog } from "../../sdk/system/dialog.ts";
 import { currentIdentity as current, setScreenName } from "../../sdk/system/identity.ts";
 import { identiconSvg } from "../../sdk/std/identicon.ts";
 import { pickLocalFile } from "../../sdk/platform/files.ts";
@@ -241,7 +241,7 @@ export async function openEditProfile(deps: EditProfileDeps): Promise<void> {
     okLabel: "Save",
     cancelLabel: "Cancel",
     parent: deps.parentWin,
-  });
+  }).result();
   if (stagedUrl) URL.revokeObjectURL(stagedUrl);
   if (!ok) return;
 
@@ -544,5 +544,5 @@ export async function openChirpSettings(deps: { parentWin?: Window } = {}): Prom
     okLabel: "Close",
     cancel: false,
     parent: deps.parentWin ?? null,
-  });
+  }).result();
 }

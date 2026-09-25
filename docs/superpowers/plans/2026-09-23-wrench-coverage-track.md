@@ -193,30 +193,36 @@ rewritten), Scribe's droplet samples + Help's Wren pages. **Deleted:**
 (three PRs: the generator + Clipboard/Time/VFS; Dialog/Identity/Storage/
 Notify/Timer; App/Win/Bus + the deletions and the workflow).
 
-### G1 — widgets, the generic host, and Wrench regenerated
+### G1 — every toolkit widget generated, fluent UI from Wren, Wrench regenerated
 
-**Kind:** generator capability (widget mapping, probe, designer output) +
-runtime work (the generic widget host, the `Control`/`Form` TypeScript
-sources) + annotation pass (the 21 existing control types' widgets).
+**Kind:** generator capability + runtime work + annotation pass over the
+whole toolkit.
 
-**Gaps:** none new — this phase replaces every hand control descriptor and
-`build` with generated output, which is what makes G2's forty widgets an
-annotation pass.
+**Rescoped 2026-09-25** (rulings recorded in the executable plan,
+[2026-09-25-wrench-g1.md](./2026-09-25-wrench-g1.md) § 0): by the end of G1
+**every** toolkit widget is a generated Wren class exposing its whole
+public TypeScript API — layout and paint included, so Wren builds UI with
+the same fluent chains TypeScript does (`Column.new().gap(6).children([…])`,
+`Window.new()…show()`). This absorbs G2's widget annotation pass. What is
+not generated yet sits in a temporary deferral list the final slice
+deletes (not tags). Signals are a VM-side Wren module mirroring
+`sdk/std/signal.ts`; `bindX(signal)` and `each(signal) {|item| … }` are one
+generic emission rule. Every Wrench control binds a toolkit widget (Shape,
+Line, PictureBox drawing, FileList and DirList become toolkit widgets).
 
-**Design.** Bindings plan § 5.2, § 5.3, § 5.5: member classification by
-retained-state slot, `bind*`/`on*` mapping, the probe for designer
-defaults, `generated/designer/<Widget>.ts`, the ONE `widget-host.ts`, and
-the `Control` base generated from `js/wrench-runtime/placed.ts` with `Form`
-from `Window` + `form-runtime.ts`. `Program`, `Screen`, `Printer`/
-`PrintDocument`/`Font`, `Menu`, `Color`, `Align` become `@wren-service`
-modules. The API changes fall where the generator puts them: one `Slider`
-(`orientation`), `PictureBox` without drawing verbs (G4 adds `Canvas.draw`),
-`Shape`/`Line` as `VectorCanvas` content, list `items` as values. Every
-sample is rewritten.
+**Slices** (one PR each; details in the executable plan § 2):
 
-**What the author writes** — Bill Splitter's line-item form after G1 (the
-generated names: `text`, `value`, `checked`, `items`, events from the
-widgets' hooks):
+| # | Slice | Ships |
+|---|---|---|
+| G1.1 | widgets generate; code builds UI | widget classification, constructible handles, `extends`, fluent members, events, deferral list; `Widget` core + ~20 basic widgets; `customDialog` from Wren |
+| G1.2 | Signals, `bind*`, `each`, `Window.new()…show()` | `std/signal` + parity test; the generic emission rule; code-built windows; the 200-row measurement |
+| G1.3 | Wrench regenerated | `@wren-control`/`@wren-category`, probe → designer metadata, placed-control members, `Form is Window`; hand descriptors and `build`s deleted; every sample rewritten; pixel parity |
+| G1.4 | no Wren-only controls; Todo (Code) | Shape/Line/drawing/FileList/DirList as toolkit widgets; the extraction audit; the Todo (Code) example |
+| G1.5 | style refinements as values | `hover(Style)` & co., ~290 call sites migrated |
+| G1.6… | the rest of the toolkit, by family | JSDoc + generation, sync callbacks reshaped to values |
+| G1.final | deferral list deleted | + the blog post |
+
+**What the author writes** — Bill Splitter's line-item form after G1.3:
 
 ```wren
 class Main is Form {
@@ -226,21 +232,30 @@ class Main is Form {
 }
 ```
 
-**Files.** `sdk/wren/gen/{classify,widgets,probe}.ts`, `js/wrench-runtime/
-{widget-host,placed,form-runtime}.ts` (new), `js/wrench-runtime/
-{program,screen,menu-model,print-model,color,align}.ts` (tagged),
-`prelude.ts` (glue only), `runtime.ts`, `test-run.ts`, `apps/wrench/
-{props,toolbox,view}.ts` (read `generated/designer/*`), JSDoc + `@wren-control`
-on ~20 widgets in `sdk/gui/widgets/`, samples (all), `help.md`. **Deleted:**
-`js/wrench-runtime/controls/*` (all), `js/wrench-runtime/model/*`,
-`control-host.ts`'s hand groups, `controls/descriptors.test.ts`.
+— and a window built in code after G1.2:
 
-**Apps:** needs 0 / unlocks 0 (clock and reversi stay feasible; the phase is
-leverage, not coverage). **Size: L** (three PRs: classifier + probe +
-`Widget` base; the generic host + `Control`/`Form` + five simple controls;
-the rest of the 21 + samples + deletions).
+```wren
+import "gui/toolkit" for Window, Column, Row, Label, Button, Input
+import "std/signal" for Signal
+
+var todos = Signal.new([])
+var left = Signal.computed { todos.value.count { |t| !t["done"] } }
+Window.new().title("Todo").children([
+  Column.new().gap(6).padding(8)
+    .each(todos) { |todo| Row.new().children([Label.new(todo["text"])]) },
+  Label.new().bindText(Signal.computed { "%(left.value) left" })
+]).show()
+```
+
+**Apps:** needs 0 / unlocks the G2 gaps' widget half (their coverage now
+closes at G3/G6 on the services). **Size: L** (seven or more PRs).
 
 ### G2 — chrome, data and content widgets
+
+> **2026-09-25:** the widget half of this phase (JSDoc, generation, the
+> sync-callback value shapes) moved into G1 (G1.6…). What stays here is
+> the designer side: `@wren-control`, `@wren-container`, `@wren-slot` on
+> these widgets and the controls they become.
 
 **Kind:** annotation pass + generator capability (`@wren-slot`, containers
 and flow, `Signal` constructor parameters, generic erasure, value classes

@@ -143,16 +143,40 @@ export function hello(name: string): string {
     ).toEqual([]);
   });
 
-  test("an untagged union with no single wire type fails, naming the declaration", () => {
+  test("a union of unnamed object types fails, naming the declaration", () => {
     const found = problems({
       "sdk/greeter.ts": service(`/** Reads something. */
-export function read(key: string | number): string {
+export function read(key: { a: number } | { b: string }): string {
   return String(key);
 }`),
     });
     expect(found.length).toBe(1);
     expect(found[0]).toContain("sdk/greeter.ts");
-    expect(found[0]).toContain("has no single wire type");
+    expect(found[0]).toContain("no one type alias names");
+  });
+
+  test("a union of scalars is a oneOf; a named union of objects is one value", () => {
+    const root = fixture({
+      "sdk/greeter.ts": service(`/** A length: pixels or a unit. */
+export type Size = { readonly unit: "px"; readonly value: number } | { readonly unit: "auto" };
+/** Reads something. */
+export function read(key: string | number, size: number | Size, level: 1 | 2 | 3): string {
+  return String(key) + String(size) + String(level);
+}`),
+    });
+    const ir = readProgram(root, findTaggedModules(root));
+    const fn = ir.modules[0]!.service!.functions[0]!;
+    expect(fn.params.map((p) => p.type)).toEqual([
+      { k: "oneOf", of: [{ k: "string" }, { k: "num" }] },
+      { k: "oneOf", of: [{ k: "num" }, { k: "value", cls: "Size" }] },
+      { k: "int", literals: [1, 2, 3] },
+    ]);
+    const size = ir.modules[0]!.classes.find((c) => c.name === "Size")!;
+    expect(size.union).toBe(true);
+    expect(size.fields.map((f) => [f.name, f.type.optional ?? false])).toEqual([
+      ["unit", false],
+      ["value", true],
+    ]);
   });
 
   test("the same union settled by @wren-type generates (any value, its text)", () => {
@@ -241,6 +265,93 @@ export { hi } from "./other.ts";`),
     ).toEqual([
       "sdk/files/internal/entry.ts: Entry: a member's type reaches this class under internal/, and no public module re-exports it; export it from the area's public file.",
     ]);
+  });
+});
+
+describe("widgets: classes a script makes and chains", () => {
+  const files = {
+    "sdk/ui.ts": `/**
+ * A fixture toolkit.
+ *
+ * @wren-service
+ */
+export { Label, Base } from "./ui/internal/widgets.ts";
+`,
+    "sdk/ui/internal/widgets.ts": `/** The root. */
+export class Base {
+  #text = "";
+  protected constructor() {}
+  /** Sets the text. */
+  text(value: string): this {
+    this.#text = value;
+    return this;
+  }
+  /** The text. */
+  getText(): string {
+    return this.#text;
+  }
+  /** Puts children inside. */
+  children(list: readonly Base[]): this {
+    void list;
+    return this;
+  }
+  /** The user clicked it. */
+  onClick(handler: (sample: { readonly x: number; readonly y: number }) => void): this {
+    void handler;
+    return this;
+  }
+  /** The value changed. */
+  onInput(handler: (value: number) => void): this {
+    void handler;
+    return this;
+  }
+}
+/** A label. */
+export class Label extends Base {
+  /** Makes a label with its text. */
+  constructor(text?: string) {
+    super();
+    if (text !== undefined) this.text(text);
+  }
+}
+`,
+  };
+
+  test("a public constructor, fluent members, a reader-backed property, events", () => {
+    const ir = readProgram(fixture(files), ["sdk/ui.ts"]);
+    const ui = ir.modules.find((m) => m.module === "ui")!;
+    const base = ui.classes.find((c) => c.name === "Base")!;
+    const label = ui.classes.find((c) => c.name === "Label")!;
+    expect(base.constructor).toBeNull();
+    expect(label.constructor?.params.map((p) => p.name)).toEqual(["text"]);
+    expect(label.extends).toBe("Base");
+    expect(label.methods).toEqual([]);
+    expect(base.methods.filter((m) => m.fluent).map((m) => m.name)).toEqual([
+      "text",
+      "children",
+      "each",
+    ]);
+    // A container follows a list through std/signal (a VM member).
+    expect(base.methods.find((m) => m.name === "each")?.vm).toEqual({ kind: "each" });
+    expect(base.props.map((p) => [p.name, p.sugar])).toEqual([
+      ["text", { get: "getText", set: "text" }],
+    ]);
+    expect(base.events.map((e) => [e.name, e.sample, e.spread])).toEqual([
+      ["Click", "BaseClickEvent", false],
+      ["Input", "BaseInputEvent", true],
+    ]);
+    expect(ui.classes.find((c) => c.name === "BaseInputEvent")!.fields.map((f) => f.name)).toEqual([
+      "value",
+    ]);
+  });
+
+  test("a deferred member is left out; a stale deferral is an error", () => {
+    const ir = readProgram(fixture(files), ["sdk/ui.ts"], { deferred: ["Base.children"] });
+    const base = ir.modules[0]!.classes.find((c) => c.name === "Base")!;
+    expect(base.methods.map((m) => m.name)).not.toContain("children");
+    expect(() => readProgram(fixture(files), ["sdk/ui.ts"], { deferred: ["Base.gone"] })).toThrow(
+      '"Base.gone" matches nothing any more',
+    );
   });
 });
 

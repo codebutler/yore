@@ -31,6 +31,7 @@ import { dirname, join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 import { GenerationError, findTaggedModules, readProgram } from "../sdk/wren/gen/program.ts";
 import { GENERATED_DIR, emitProgram } from "../sdk/wren/gen/emit-ts.ts";
+import { G1_DEFERRED } from "../sdk/wren/gen/g1-deferred.ts";
 
 const args = process.argv.slice(2);
 const flag = (name) => args.includes(name);
@@ -82,7 +83,9 @@ function format(files) {
 
 let program;
 try {
-  program = readProgram(root, findTaggedModules(root));
+  program = readProgram(root, findTaggedModules(root), {
+    deferred: option("--root") ? [] : G1_DEFERRED,
+  });
 } catch (error) {
   if (error instanceof GenerationError) {
     console.error(error.message);

@@ -2,7 +2,11 @@
 
 import { Box } from "./box.ts";
 
+/**
+ * Empty space that grows to push its neighbours apart in a row or column.
+ */
 export class Spacer extends Box {
+  /** Makes a spacer. */
   constructor() {
     super();
     // Match the public toolkit Spacer's historical `flex: 1 1 auto`.

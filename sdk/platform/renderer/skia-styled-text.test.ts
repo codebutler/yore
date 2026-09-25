@@ -117,3 +117,20 @@ test("a raised run is an inline box that keeps the line's advance", () => {
     fonts.dispose();
   }
 });
+
+test("the word under a point, and nothing past the line", () => {
+  const { fonts, text } = makeText();
+  try {
+    const value = "the quick fox";
+    const metrics = text.measure(value, style);
+    const perChar = metrics.width / value.length;
+    expect(text.wordAt(value, style, 300, null, perChar * 6, 10)).toBe("quick");
+    expect(text.wordAt(value, style, 300, null, perChar * 0.5, 10)).toBe("the");
+    expect(text.wordAt(value, style, 300, null, metrics.width + 40, 10)).toBe("");
+    const styled = state(value, [{ start: 4, end: 9, format: { weight: "bold" } }]);
+    expect(text.wordAt(value, style, 300, styled, perChar * 6, 10)).toBe("quick");
+  } finally {
+    text.dispose();
+    fonts.dispose();
+  }
+});

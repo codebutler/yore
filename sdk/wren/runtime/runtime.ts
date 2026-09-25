@@ -111,7 +111,7 @@ import { beep } from "../../system/audio.ts";
 import { storage } from "../../system/prefs/app-state.ts";
 import { formFrameFlags } from "./form-chrome.ts";
 import { destroyWindowGroup, showWindowGroup } from "../../system/windows.ts";
-import { customDialog } from "../../system/dialog/custom.ts";
+import { customDialog } from "../../system/dialog.ts";
 import { buildInterpretSource } from "../repl.ts";
 import type {
   WrenDebugAction,
@@ -1379,7 +1379,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         ...(debugging ? [{ label: "Show Code", value: "show" }] : []),
       ],
       parent: dialogParent(),
-    });
+    }).result();
     if (choice === true) end();
     else if (choice === "show") {
       // The program keeps running: fix the line and the next event runs the
@@ -2266,7 +2266,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           { label: "Continue", value: "continue" },
         ],
         parent: dialogParent(),
-      });
+      }).result();
       if (over()) return;
       errorAsked = true;
       if (choice === true) {

@@ -264,9 +264,9 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     .child(vlist);
 
   // ── Reader pane ─────────────────────────────────────────────────────
-  // content.ts owns the HtmlView + empty-placeholder pane; this view only
-  // composes it and gives reader-host.ts value-only resource and dictionary
-  // work; the renderer owns image realization, word hit-testing, and popovers.
+  // content.ts owns the article MarkdownView, the splash HtmlView and the
+  // empty placeholder; this view only composes it and gives reader-host.ts
+  // value-only resource and dictionary work.
   let host!: ReturnType<typeof createReaderHost>;
   const content = createOmniaContent({
     onSection: (key: string) => void selectSection(key),
@@ -274,7 +274,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     onXref: (title: string) => void openXref(title),
     onInstallFigures: () => void host.installFigures(reqToken),
   });
-  host = createReaderHost(content.webview, {
+  host = createReaderHost(content, {
     lookup: (word: string) => byKey.get("dictionary")!.lookup!(word),
     isCurrent: (token: number) => token === reqToken,
     activeKey: () => active.key,
@@ -375,8 +375,8 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
     const token = ++reqToken;
     const { title, html } = await active.loadEntry(entry);
     if (token !== reqToken) return; // superseded
-    const document = host.prepareEntry(html);
-    content.loadEntry(title, document.html, document.resources);
+    const document = host.prepareEntry(title, html);
+    content.loadEntry(document);
     host.hydrateEntry(token, document);
     recordView({ type: "entry", sectionKey: active.key, entry });
   }

@@ -39,6 +39,8 @@ export const APPS_MODULE = "apps";
 export const FOLDER_ACTION_MODULE = "wren/stdlib/folder-action";
 /** JSON's module (sdk/std/json.wren). */
 export const JSON_MODULE = "std/json";
+/** Signal's module (sdk/std/signal.wren): the reactive values widgets bind to. */
+export const SIGNAL_MODULE = "std/signal";
 
 /** The site root: stdlib-files.ts names repo-relative paths. */
 const SITE = new URL("../../", import.meta.url);
@@ -78,6 +80,7 @@ export async function loadStdlibModules(): Promise<Record<string, string>> {
     `import "main" for ${PLUMBING.join(", ")}\nimport "system/scripting/bus" for Bus\n\n` +
     (await fetchText(STDLIB_MODULE_FILES[FOLDER_ACTION_MODULE]!));
   out[JSON_MODULE] = await fetchText(STDLIB_MODULE_FILES[JSON_MODULE]!);
+  out[SIGNAL_MODULE] = await fetchText(STDLIB_MODULE_FILES[SIGNAL_MODULE]!);
   out[APPS_MODULE] =
     `import "system/scripting/apps" for Apps\n\n` + synthesizeAppClasses(registry.APPS);
   if (bindingsDebug())

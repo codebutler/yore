@@ -10,7 +10,6 @@ export const Clipboard = defineService("Clipboard", {
   description:
     "Reads and replaces the text on the system clipboard, the one Copy and Paste use in every app.",
   docs: 'Both calls wait for the browser, so the script pauses until the clipboard\nanswers. The browser may ask the user for permission the first time a page\nreads the clipboard. Only text is supported: pictures and files on the\nclipboard read as nothing.\n\n```wren\nimport "system/clipboard" for Clipboard\nClipboard.write("\\"quoted\\"")\nSystem.print(Clipboard.read()) //> "quoted"\n```',
-
   methods: {
     lastCopied: method(
       {},

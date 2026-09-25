@@ -4,7 +4,7 @@
 // content. No native host or DOM handout remains.
 
 import { getPreviewRenderer } from "../../sdk/system/mail/previews.ts";
-import { customDialog } from "../../sdk/system/dialog/custom.ts";
+import { customDialog } from "../../sdk/system/dialog.ts";
 import { Box, Input, Checkbox, Span, type Window } from "../../sdk/gui/toolkit.ts";
 
 // The slice of a mail envelope this driver reads (the full protocol shape
@@ -86,7 +86,7 @@ export async function pubkeyDialog(
     body,
     okLabel: "Add",
     cancelLabel: "Cancel",
-  });
+  }).result();
   if (!ok) return null;
   const hex = inputWidget.getValue().trim().toLowerCase();
   const saveName = cbWidget.isChecked() ? nameInputWidget.getValue().trim() : "";
@@ -116,7 +116,7 @@ export async function newCardDialog(
     body,
     okLabel: "Open Card",
     cancelLabel: "Cancel",
-  });
+  }).result();
   if (!ok) return null;
   return nameInputWidget.getValue().trim();
 }

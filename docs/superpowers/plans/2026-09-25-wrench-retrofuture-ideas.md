@@ -194,9 +194,10 @@ change the font size and it grows in place. "Wait, this works on running
 programs? On any of them?"
 
 **Fit.** Control values live on the page as widget state, so reads and
-writes need no VM round trip; the designer descriptors (`generated/
-designer/*`) already describe every property row; W2's inspection gives the
-form's fields when the sheet is opened on the form itself. The sheet is
+writes need no VM round trip; the control descriptors (today under
+`wrench-runtime/model`, G1's `generated/designer/*` later) already describe
+every property row; W2's inspection gives the form's fields when the sheet
+is opened on the form itself. The sheet is
 `js/properties-window.ts` with a "live object" page beside the file pages.
 
 **Size: M.** Hardest part: a `PropertyGrid` over a live control with no
@@ -231,10 +232,15 @@ Unnamed widgets get generated names, greyed. Copy produces a `ControlSpec`
 only for widgets that are `@wren-control` after G1/G2; the rest copy as a
 placeholder with the widget's name.
 
-**Size: M.** Hardest part: mapping an arbitrary retained tree (nested
-boxes, sizing modes, slots) onto the designer's item model without any
-app-specific knowledge, and keeping it read-only in a way that is
-obviously deliberate rather than broken.
+**Size: M.** Hardest part: the boundary. An app reading another app's
+retained widget tree is exactly what the cross-module DOM rule forbids
+today (it is why the Coverage track puts `internals` out of scope), so
+X-ray needs a new platform capability first — a read-only, closed tree
+value by frame id, realized below the renderer boundary — and only then
+the mapping of that tree (nested boxes, sizing modes, slots) onto the
+designer's item model with no app-specific knowledge. Flagged like 2.19:
+if that capability is judged a hole in the boundary rather than a seam,
+this idea stops here.
 
 ### 2.4 Sleep, don't Stop
 
@@ -660,7 +666,9 @@ just put a button on my desktop?"
 wallpapers and savers; a Desk app is the same hosting with real widgets
 instead of a full-desktop Canvas, snapped to the 10 px cell grid and
 registered as obstacles (`desktop-obstacles.ts`) so wallpapers avoid them.
-Decision 2 stands: it is a form project, not a new kind.
+This extends Decision 2 rather than bending it: still a form project and
+not a new kind, but real widgets on the desktop where that decision
+speaks only of a full-desktop Canvas.
 
 **Size: M.** Hardest part: the layer between the wallpaper (pointer-events
 none) and the windows, which must take pointer events only where a Desk

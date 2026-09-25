@@ -19,16 +19,18 @@ else in this area, and both were learned the expensive way (PR #802):
 - **Push generic fixes directly to the fork's `main`. Do NOT open PRs on the
   fork.** Commit, verify (below), push.
 - **The fork is where emulator fixes belong — never a pc-local Wine patch
-  stack.** The fork exposes generic optional `sock_*` / `sock_api` imports and
-  the `ws2_32` surface; pc supplies their SharedArrayBuffer → Wisp behavior as
-  app-layer JavaScript overrides under `apps/wine/worker/`. Keep
+  stack.** The fork owns the whole `ws2_32` surface and carries connections
+  as vln/1 frames on a virtual LAN wire; its optional uplink
+  (`ctx.netUplink` + `ctx.vlanWire`) is where pc plugs in, and
+  `apps/wine/worker/uplink.ts` relays those streams to Yore's vnet/Wisp
+  seam. Keep
   `vendor/wine-assembly/patches/` absent. If standalone behavior must change,
   change the fork first.
 - **Order matters: fork-first.** Land the fix upstream in the fork, then
   re-vendor. Re-vendoring first and re-porting fixes as pc patches is backwards
   (it strands generic work in pc and invites regressions).
-- Local dev loop for the fork: `bash tools/build.sh` (concatenates `src/*.wat`,
-  compiles), `node test/run.js --exe=<exe> [--png=out.png]`, `npm run test:smoke`.
+- Local dev loop for the fork: `bash tools/build.sh` (the WATX build of
+  `src/main.watx`, plus its layout/census gates), `node test/run.js --exe=<exe> [--png=out.png]`, `npm run test:smoke`.
   Rich tracing already exists — `--trace-api`, `--trace-gdi`, `--trace-dc`,
   `--trace-host=`, `--count=`, `--break-api=` — **use it before adding any
   `console.log`**.
@@ -109,10 +111,12 @@ ListView** their *own* per-control canvases (`_usesOwnWindowSurface` in
 
 pc **replaces `_repaintOnce` wholesale** with its managed compositor (`compose()`
 in `apps/wine/worker/guest-main.ts`), because pc fans each guest top-level out
-to its own pc window canvas. So `compose()` must call `_compositeChildSurfaces`
-itself, with a guest-screen → view transform. It once didn't, and exactly those
-control classes vanished from every dialog while `STATIC`/`EDIT`/`LISTBOX`
-rendered fine.
+to its own pc window canvas. The renderer draws through `r.surface` (a
+`CanvasSurface` over `r.ctx`) in guest-screen coordinates, so `compose()` points
+both at each view, translated to the window's crop, and must run every
+per-window step `_repaintOnce` runs — `_compositeChildSurfaces` included. It
+once didn't, and exactly those control classes vanished from every dialog while
+`STATIC`/`EDIT`/`LISTBOX` rendered fine.
 
 **If a whole class of control goes missing after a re-vendor, check this seam
 first.** More generally: when pc replaces a vendored entry point, re-check what
@@ -121,8 +125,11 @@ that entry point did on the *new* version — the contract can grow.
 ## Re-vendoring
 
 `bash vendor/wine-assembly/fetch.sh` fetches the exact fork commit pinned in the
-script, then copies `host.js` + the `lib/` subset + the `src/*.wat` in
-`compile-wat.js`'s `WAT_FILES`. It does not apply local patches. Afterwards:
+script, builds the engine with the fork's `tools/build-compile-wat.js` (the WATX
+sources cannot be compiled in the browser any more, so the wasm is vendored
+prebuilt), and copies `host.js`, the `lib/` scripts the worker loads, the
+region map, `src/api_table.json` and the fonts. It does not apply local
+patches. Afterwards:
 
 - Bump the provenance block in `SOURCE.md` (version + date + what moved).
 - Run the wine e2e (`scripts/e2e/wine-ws2-surface.mjs`) **and** eyeball PuTTY

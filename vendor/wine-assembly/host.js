@@ -1,96 +1,888 @@
 // Wine-Assembly: JS host for the WASM x86 interpreter
 // Win98Renderer is loaded from lib/renderer.js (included via <script> in index.html)
 
+// The boot steps this host shares with the CLI harness: staging the EXE,
+// load_pe, the exe-name/cmdline pokes, and the DLL dependency walk.
+// lib/process-boot.js is a classic script loaded ahead of this one.
+const ProcessBoot = (typeof window !== 'undefined' && window.processBoot) || null;
+const HostMemUtils = (typeof window !== 'undefined' && window.memUtils) ||
+  (typeof require !== 'undefined' ? require('./lib/mem-utils') : null);
+
+// iOS decides whether a page may be heard at all, and WebAudio alone does not
+// get a say. A page that only ever makes sound through an AudioContext lands
+// in the ambient-style session the ringer switch mutes: the context is
+// running, samples are scheduled, currentTime advances, every level meter
+// reads healthy -- and the phone plays nothing, with no error anywhere. A
+// visitor with the switch flipped (or the volume rocker at its media zero,
+// which is the same thing) hears silence from an emulator that looks fine.
+//
+// Declaring the session 'playback' is the one thing that opts a page out of
+// it. Safari 16.4+; everywhere else the property is absent and this is a
+// no-op. Idempotent because it is called from every launch and every unlock.
+function claimAudioSession(type = 'playback') {
+  try {
+    const session = (typeof navigator !== 'undefined') && navigator.audioSession;
+    const wanted = type === 'play-and-record' ? type : 'playback';
+    if (session && session.type !== wanted) session.type = wanted;
+  } catch (_) { /* a browser that has the property but refuses the value */ }
+}
+if (typeof window !== 'undefined') window.claimAudioSession = claimAudioSession;
+
+// ShellExecute receives lpFile and lpParameters separately, while WinExec's
+// one string starts with the executable token. Keep the latter's whitespace
+// rules scoped to WinExec so an unquoted ShellExecute path containing spaces
+// retains the compatibility behavior existing applications depend on.
+function parseShellLaunchCommand(rawFile, explicitParams, operation) {
+  const source = String(rawFile || '');
+  const isWinExec = /^winexec$/i.test(String(operation || ''));
+  const s = source.trim();
+  let file = source;
+  let parsedParams = '';
+
+  if (isWinExec) {
+    if (s.startsWith('"')) {
+      const close = s.indexOf('"', 1);
+      if (close >= 0) {
+        file = s.slice(1, close);
+        parsedParams = s.slice(close + 1).trimStart();
+      } else {
+        file = '';
+      }
+    } else {
+      const token = /^(\S+)(?:\s+([\s\S]*))?$/.exec(s);
+      file = token ? token[1] : '';
+      parsedParams = token && token[2] || '';
+    }
+  } else {
+    const quoted = /^"([^"]+)"(?:\s+(.*))?$/.exec(s);
+    if (quoted) {
+      file = quoted[1];
+      parsedParams = quoted[2] || '';
+      // InstallShield 11 passes one quoted lpFile containing both the EXE and
+      // its arguments ("C:\\Setup Name.exe -deleter") instead of quoting
+      // argv[0] alone. The Win9x shell accepts that legacy shape. Split only
+      // when an executable suffix is followed by whitespace, so an ordinary
+      // quoted path containing spaces remains intact.
+      if (!parsedParams) {
+        const embedded = /^(.*\.(?:exe|com|bat|cmd))\s+([\s\S]+)$/i.exec(file);
+        if (embedded) {
+          file = embedded[1];
+          parsedParams = embedded[2];
+        }
+      }
+    } else {
+      const embedded = /^(.*\.(?:exe|com|bat|cmd))\s+([\s\S]+)$/i.exec(s);
+      if (embedded) {
+        file = embedded[1];
+        parsedParams = embedded[2];
+      }
+    }
+  }
+
+  return {
+    file,
+    params: explicitParams || parsedParams,
+    isWinExec,
+  };
+}
+
+function resolveShellLaunchPath(file, vfs, isWinExec) {
+  if (!isWinExec || !file) return file;
+  // WinExec accepts an executable stem; only the final path component
+  // determines whether an extension was supplied (including a trailing dot).
+  const leaf = file.split(/[\\/]/).pop();
+  if (leaf && !leaf.includes('.')) file += '.exe';
+  if (/^[a-z]:[\\/]/i.test(file) || !vfs ||
+      typeof vfs._resolvePath !== 'function') return file;
+  return vfs._resolvePath(file);
+}
+
+// ---------------------------------------------------------------------------
+// Frozen (agent-stepped) mode — docs/design-agent-control.md
+// ---------------------------------------------------------------------------
+//
+// The browser twin of the headless CLI: while frozen, the run loop schedules
+// NOTHING. No slice runs, no frame is presented, and the guest clock does not
+// move, so a screenshot an agent took cannot change under it. Work happens
+// only when somebody asks for it — `WineFrozen.step(n)`, which runs exactly n
+// slices and then parks again.
+//
+// The clock is the part that has to be got right. `_guestTickMs` derives guest
+// time from the wall (`now - wallStartMs`), and a wall clock that keeps running
+// while nothing executes is worse than useless: every WM_TIMER the app owns is
+// instantly overdue when it resumes, and a `timeGetTime`-paced animation sees
+// one enormous delta per step. So a frozen host stops reading the wall and
+// charges `tickMs` of guest time per executed step instead — the browser's
+// answer to `--tick-ms-per-batch` (lib/batch-clock.js is the CLI's, and is a
+// different object over a different unit; nothing is shared but the idea).
+// Unfreezing slides `wallStartMs` forward so the guest never sees a jump,
+// exactly the way `_resumeFromHidden` does for a backgrounded tab.
+//
+// This bus is page-level rather than per-instance because the toolbar
+// checkbox, the `?frozen` param and the agent channel all mean "this page",
+// and a page may be running more than one guest (WRITE.EXE -> WordPad). Hosts
+// register as they start running and inherit whatever the page has decided.
+const frozenBus = {
+  enabled: false,
+  tickMs: 16,
+  hosts: new Set(),
+
+  status() {
+    const hosts = [...frozenBus.hosts];
+    return {
+      frozen: frozenBus.enabled,
+      tickMs: frozenBus.tickMs,
+      hosts: hosts.length,
+      steps: hosts.reduce((n, h) => n + (h._frozenSteps | 0), 0),
+      // Total steps this page's guests have retired, frozen or live. The
+      // number a watcher checks to answer "is anything running at all".
+      ticks: hosts.reduce((n, h) => n + (h._stepTicks | 0), 0),
+      guestMs: hosts.length ? Math.max(...hosts.map(h => h.frozenGuestMs())) : 0,
+    };
+  },
+
+  // `manual` marks the ?debug checkbox (or an agent command) as the source, so
+  // the page chrome can tell an echo of its own click from a change it must
+  // mirror. Announced the same way agent-remote announces input exclusivity.
+  setEnabled(on, opts) {
+    const next = !!on;
+    const changed = frozenBus.enabled !== next;
+    frozenBus.enabled = next;
+    for (const host of frozenBus.hosts) host.setFrozen(next);
+    if (changed || (opts && opts.force)) frozenBus.announce();
+    return frozenBus.status();
+  },
+
+  setTickMs(ms) {
+    const value = Number(ms);
+    if (Number.isFinite(value) && value >= 0) {
+      frozenBus.tickMs = Math.min(60000, Math.floor(value));
+      for (const host of frozenBus.hosts) host._frozenTickMs = frozenBus.tickMs;
+      frozenBus.announce();
+    }
+    return frozenBus.status();
+  },
+
+  // Run n slices on every live guest in this page, then park again. Resolves
+  // once they have all come back to rest, so the caller's next screenshot is
+  // of a machine that has stopped.
+  async step(n, tickMs) {
+    if (!frozenBus.enabled) throw new Error('not frozen — check "Frozen" in the ?debug toolbar, load ?frozen, or send {action:"frozen",mode:"on"}');
+    if (Number.isFinite(Number(tickMs))) frozenBus.setTickMs(tickMs);
+    const hosts = [...frozenBus.hosts];
+    if (!hosts.length) {
+      return Object.assign(frozenBus.status(), { requested: n | 0, ran: 0, note: 'no app is running yet — launch one first' });
+    }
+    const each = await Promise.all(hosts.map(h => h.stepFrozen(n, frozenBus.tickMs)));
+    frozenBus.announce();
+    return Object.assign(frozenBus.status(), {
+      requested: n | 0,
+      ran: Math.max(...each.map(r => r.ran | 0)),
+      timedOut: each.some(r => r.timedOut) || undefined,
+      guests: each,
+    });
+  },
+
+  announce() {
+    if (typeof window === 'undefined') return;
+    try {
+      window.dispatchEvent(new CustomEvent('wine-frozen', { detail: frozenBus.status() }));
+    } catch (_) { /* no CustomEvent in this host */ }
+  },
+};
+// ---------------------------------------------------------------------------
+// Frozen session recorder  (docs/design-frozen-recording.md)
+// ---------------------------------------------------------------------------
+//
+// An agent driving a frozen session produces a wall-clock profile nothing can
+// be made of: ~450 steps a second in bursts, separated by 30-90s of the agent
+// thinking. lib/recorder.js records the wall clock, so it would record the
+// thinking. This records the GUEST clock instead, and the two invariants that
+// make an exact offline reconstruction possible are the frozen contract:
+//
+//   * pixels change only inside a step, and step k sits at a guest time this
+//     recorder is told exactly (tickMs may change per `step` call, so the
+//     actual per-step tickMs is written down rather than assumed);
+//   * every sound is guest PCM arriving at a submit seam in lib/host-audio.js,
+//     stamped off the same step-driven clock.
+//
+// So: sample the composited screen every k-th step as a JPEG tagged with
+// {stepIndex, guestMs}, tap the PCM with its guestStartMs, ship both to the
+// dev-server, and let tools/frozen-video.js lay them back down on the guest
+// timeline. Hours of deliberation between steps collapse to nothing and the
+// clip plays as continuous realtime gameplay.
+//
+// Nothing here may block stepping: frames are encoded off-thread by toBlob and
+// posted from a queue that drains on its own, and a sink that falls behind
+// drops frames rather than throttling the guest.
+const frozenRecorder = {
+  active: false,
+  sink: '',
+  session: '',
+  everyNSteps: 2,
+  quality: 0.85,
+  frames: 0,
+  framesDropped: 0,
+  audioChunks: 0,
+  audioBytes: 0,
+  events: 0,
+  startedAtGuestMs: 0,
+  lastGuestMs: 0,
+  _frames: [],
+  _audio: [],
+  _events: [],
+  _inFlight: 0,
+  _lastStep: -1,
+  _postChain: Promise.resolve(),
+  _capture: null,
+  _pumps: new Set(),
+  // A queue this deep already means the sink cannot keep up; holding more
+  // just converts a network problem into a memory problem.
+  MAX_QUEUED_FRAMES: 240,
+
+  status() {
+    return {
+      recording: frozenRecorder.active,
+      session: frozenRecorder.session || null,
+      sink: frozenRecorder.sink || null,
+      everyNSteps: frozenRecorder.everyNSteps,
+      frames: frozenRecorder.frames,
+      framesDropped: frozenRecorder.framesDropped,
+      audioChunks: frozenRecorder.audioChunks,
+      audioBytes: frozenRecorder.audioBytes,
+      events: frozenRecorder.events,
+      guestMs: Math.max(0, frozenRecorder.lastGuestMs - frozenRecorder.startedAtGuestMs),
+      queued: frozenRecorder._frames.length + frozenRecorder._audio.length,
+    };
+  },
+
+  async start(opts) {
+    const o = opts || {};
+    if (frozenRecorder.active) return frozenRecorder.status();
+    frozenRecorder.sink = String(o.sink || (typeof location !== 'undefined' ? location.origin : ''))
+      .replace(/\/+$/, '');
+    frozenRecorder.everyNSteps = Math.max(1, parseInt(o.everyNSteps || o.k || 2, 10) || 2);
+    frozenRecorder.quality = Number.isFinite(Number(o.quality)) ? Number(o.quality) : 0.85;
+    frozenRecorder.frames = 0;
+    frozenRecorder.framesDropped = 0;
+    frozenRecorder.audioChunks = 0;
+    frozenRecorder.audioBytes = 0;
+    frozenRecorder.events = 0;
+    frozenRecorder._frames.length = 0;
+    frozenRecorder._audio.length = 0;
+    frozenRecorder._events.length = 0;
+    const guestMs = frozenBus.status().guestMs | 0;
+    frozenRecorder.startedAtGuestMs = guestMs;
+    frozenRecorder.lastGuestMs = guestMs;
+    const meta = {
+      name: String(o.name || '') || null,
+      everyNSteps: frozenRecorder.everyNSteps,
+      tickMs: frozenBus.tickMs,
+      startGuestMs: guestMs,
+      href: typeof location !== 'undefined' ? location.href : null,
+      startedAt: new Date().toISOString(),
+    };
+    const reply = await frozenRecorder._post('start', meta);
+    frozenRecorder.session = String((reply && reply.session) || meta.name || 'session');
+    frozenRecorder.active = true;
+    // One frame of the machine as it stands, so a recording that is stopped
+    // after very few steps still has a first picture to start from. Tagged
+    // with the step the page is actually AT, not zero: a recording armed
+    // mid-session must keep the frame stream monotonic in guest time.
+    frozenRecorder._lastStep = -1;
+    frozenRecorder._postChain = Promise.resolve();
+    frozenRecorder.capture(frozenBus.status().steps, guestMs, frozenBus.tickMs);
+    return frozenRecorder.status();
+  },
+
+  async stop() {
+    if (!frozenRecorder.active) return frozenRecorder.status();
+    // The audio still owed by a looping buffer nobody touched belongs to this
+    // recording, not to the next one.
+    frozenRecorder.pumpAudio();
+    frozenRecorder.active = false;
+    await frozenRecorder.drain(true);
+    const summary = frozenRecorder.status();
+    await frozenRecorder._post('stop', {
+      session: frozenRecorder.session,
+      endGuestMs: frozenRecorder.lastGuestMs,
+      frames: summary.frames,
+      audioChunks: summary.audioChunks,
+    });
+    return summary;
+  },
+
+  registerPump(fn) {
+    if (typeof fn === 'function') frozenRecorder._pumps.add(fn);
+  },
+
+  pumpAudio() {
+    for (const fn of frozenRecorder._pumps) { try { fn(); } catch (_) {} }
+  },
+
+  // Called from _frozenPump with the state the step just produced.
+  capture(stepIndex, guestMs, tickMs) {
+    if (!frozenRecorder.active) return;
+    frozenRecorder.lastGuestMs = guestMs;
+    // The arming frame and the first pump frame can name the same step (a
+    // recording armed on a k-boundary), and two frames at one guest time is
+    // a zero-duration entry the assembler would have to invent a length for.
+    if (stepIndex === frozenRecorder._lastStep) return;
+    frozenRecorder._lastStep = stepIndex;
+    if (frozenRecorder._frames.length >= frozenRecorder.MAX_QUEUED_FRAMES) {
+      frozenRecorder.framesDropped++;
+      return;
+    }
+    const canvas = frozenRecorder._sourceCanvas();
+    if (!canvas) return;
+    const header = {
+      stepIndex: stepIndex | 0,
+      guestMs: Math.round(guestMs),
+      tickMs: Number(tickMs) || frozenBus.tickMs,
+      k: frozenRecorder.everyNSteps,
+      w: canvas.width, h: canvas.height,
+    };
+    // Placed in the queue NOW so frames stay in guest order even though
+    // toBlob resolves later and out of order.
+    // `encoded` rather than a non-null blob: toBlob can hand back null, and
+    // a head slot that never becomes non-null would wedge the whole queue.
+    const slot = { header, blob: null, encoded: false };
+    frozenRecorder._frames.push(slot);
+    frozenRecorder.frames++;
+    const done = (blob) => { slot.blob = blob; slot.encoded = true; frozenRecorder.drain(); };
+    try {
+      if (canvas.toBlob) canvas.toBlob(done, 'image/jpeg', frozenRecorder.quality);
+      else done(frozenRecorder._dataUrlToBlob(canvas.toDataURL('image/jpeg', frozenRecorder.quality)));
+    } catch (_) { done(null); }
+  },
+
+  // lib/host-audio.js's tap target. `bytes` is a private copy already.
+  pcm(chunk) {
+    if (!frozenRecorder.active || !chunk || !chunk.bytes || !chunk.bytes.length) return;
+    frozenRecorder.audioChunks++;
+    frozenRecorder.audioBytes += chunk.bytes.length;
+    frozenRecorder._audio.push({
+      guestStartMs: Math.round(chunk.guestStartMs),
+      sampleRate: chunk.sampleRate | 0,
+      channels: chunk.channels | 0,
+      bits: chunk.bits | 0,
+      gainL: Number.isFinite(chunk.gainL) ? chunk.gainL : 1,
+      gainR: Number.isFinite(chunk.gainR) ? chunk.gainR : 1,
+      pcm: frozenRecorder._b64(chunk.bytes),
+    });
+    if (frozenRecorder._audio.length >= 32) frozenRecorder.drain();
+  },
+
+  // Optional sidecar: what the agent did, on the guest clock, so a clip can
+  // be annotated with its own inputs later.
+  event(kind, detail) {
+    if (!frozenRecorder.active) return;
+    frozenRecorder.events++;
+    frozenRecorder._events.push(Object.assign({
+      kind: String(kind), guestMs: Math.round(frozenRecorder.lastGuestMs),
+    }, detail || {}));
+    if (frozenRecorder._events.length >= 32) frozenRecorder.drain();
+  },
+
+  async drain(force) {
+    // Frames only leave in order, so a slot still waiting on its encoder
+    // holds the ones behind it — which is what keeps the stream monotonic.
+    const ready = [];
+    while (frozenRecorder._frames.length && frozenRecorder._frames[0].encoded) {
+      ready.push(frozenRecorder._frames.shift());
+    }
+    if (force) {
+      // A stop must not lose the tail; give the encoders a turn to land.
+      for (let i = 0; i < 40 && frozenRecorder._frames.length; i++) {
+        await new Promise(r => setTimeout(r, 25));
+        while (frozenRecorder._frames.length && frozenRecorder._frames[0].encoded) {
+          ready.push(frozenRecorder._frames.shift());
+        }
+      }
+      frozenRecorder._frames.length = 0;
+    }
+    const jobs = [];
+    if (ready.length) jobs.push(frozenRecorder._postFrames(ready));
+    if (frozenRecorder._audio.length && (force || frozenRecorder._audio.length >= 8)) {
+      const batch = frozenRecorder._audio.splice(0, frozenRecorder._audio.length);
+      jobs.push(frozenRecorder._post('audio', { session: frozenRecorder.session, chunks: batch }));
+    }
+    if (frozenRecorder._events.length && (force || frozenRecorder._events.length >= 8)) {
+      const batch = frozenRecorder._events.splice(0, frozenRecorder._events.length);
+      jobs.push(frozenRecorder._post('events', { session: frozenRecorder.session, events: batch }));
+    }
+    if (jobs.length) await Promise.all(jobs).catch(() => {});
+  },
+
+  // The composited screen at guest resolution. In exclusive fullscreen the
+  // canvas is the page layout with the picture fitted inside it, so crop the
+  // fit box back out — the same rect lib/recorder.js and agent-remote use.
+  _sourceCanvas() {
+    if (typeof document === 'undefined') return null;
+    const canvas = document.getElementById('screen');
+    if (!canvas || !canvas.width || !canvas.height) return null;
+    const r = (typeof window !== 'undefined' && window.sharedRenderer) || null;
+    const t = r && r._exclusiveFullscreen && r._exclusiveTransform;
+    const box = (t && (t.dstW | 0) > 0 && (t.dstH | 0) > 0 && (t.srcW | 0) > 0 && (t.srcH | 0) > 0)
+      ? { x: t.dstX | 0, y: t.dstY | 0, w: t.dstW | 0, h: t.dstH | 0, sw: t.srcW | 0, sh: t.srcH | 0 }
+      : null;
+    // H.264 wants even dimensions; rounding here beats making ffmpeg scale.
+    const w = ((box ? box.sw : canvas.width) | 0) & ~1;
+    const h = ((box ? box.sh : canvas.height) | 0) & ~1;
+    if (w < 2 || h < 2) return null;
+    let out = frozenRecorder._capture;
+    if (!out) out = frozenRecorder._capture = document.createElement('canvas');
+    if (out.width !== w || out.height !== h) { out.width = w; out.height = h; }
+    const cx = out.getContext('2d');
+    // Copy synchronously: toBlob resolves later, and by then the guest may
+    // have stepped again. The recording must show the step it is tagged with.
+    if (box) cx.drawImage(canvas, box.x, box.y, box.w, box.h, 0, 0, w, h);
+    else cx.drawImage(canvas, 0, 0, w, h, 0, 0, w, h);
+    return out;
+  },
+
+  _b64(bytes) {
+    let s = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      s += String.fromCharCode.apply(null, bytes.subarray(i, Math.min(bytes.length, i + 0x8000)));
+    }
+    return typeof btoa === 'function' ? btoa(s) : Buffer.from(bytes).toString('base64');
+  },
+
+  _dataUrlToBlob(url) {
+    try {
+      const comma = url.indexOf(',');
+      const bin = atob(url.slice(comma + 1));
+      const out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return new Blob([out], { type: 'image/jpeg' });
+    } catch (_) { return null; }
+  },
+
+  // Frames go up as one binary container rather than base64 JSON: at 31fps a
+  // recording is megabytes a second and a 33% expansion is real cost on a
+  // path that must not fall behind the guest.
+  //
+  //   'WAF1' then, per frame: u32 headerLen, header JSON, u32 jpegLen, jpeg
+  async _postFrames(slots) {
+    const parts = [new Uint8Array([0x57, 0x41, 0x46, 0x31])];
+    const u32 = (n) => {
+      const b = new Uint8Array(4);
+      new DataView(b.buffer).setUint32(0, n >>> 0, true);
+      return b;
+    };
+    let any = false;
+    for (const slot of slots) {
+      if (!slot.blob) continue;
+      any = true;
+      const header = new TextEncoder().encode(JSON.stringify(slot.header));
+      parts.push(u32(header.length), header, u32(slot.blob.size), slot.blob);
+    }
+    if (!any) return;
+    const body = new Blob(parts, { type: 'application/octet-stream' });
+    // Chained, not parallel. Two batches in flight at once can land at the
+    // sink in either order, and the sink numbers frames by arrival — which
+    // would leave frames.ndjson out of guest order for no reason at all.
+    const send = async () => {
+      try {
+        await fetch(`${frozenRecorder.sink}/api/record/frames?s=${encodeURIComponent(frozenRecorder.session)}`,
+          { method: 'POST', body, headers: { 'Content-Type': 'application/octet-stream' } });
+      } catch (_) { frozenRecorder.framesDropped += slots.length; }
+    };
+    frozenRecorder._postChain = frozenRecorder._postChain.then(send, send);
+    return frozenRecorder._postChain;
+  },
+
+  async _post(route, payload) {
+    try {
+      const response = await fetch(`${frozenRecorder.sink}/api/record/${route}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      return await response.json();
+    } catch (error) {
+      if (route === 'start') throw new Error(`recording sink unreachable at ${frozenRecorder.sink}/api/record — is tools/dev-server.js serving this page?`);
+      return null;
+    }
+  },
+};
+
+if (typeof window !== 'undefined') {
+  window.WineFrozen = frozenBus;
+  window.WineRecorder = frozenRecorder;
+  // `?frozen` (optionally `?frozen=MS`) is a convenience that pre-checks the
+  // box: a dashboard tile, or an agent's own tab, can be born stepped rather
+  // than having to freeze a machine that already ran its boot.
+  try {
+    const params = new URLSearchParams(location.search);
+    if (params.has('frozen')) {
+      const raw = params.get('frozen');
+      if (raw && /^\d+$/.test(raw)) frozenBus.tickMs = Math.min(60000, parseInt(raw, 10));
+      frozenBus.enabled = true;
+    }
+  } catch (_) { /* no location (a worker, a test harness) */ }
+}
+
 class WineAssembly {
-  static SOURCE_VERSION = '169';
+  static SOURCE_VERSION = String(globalThis.WINE_SOURCE_VERSION || 'dev');
+  static versionedUrl(source) {
+    const separator = source.includes('?') ? '&' : '?';
+    return source + separator + 'v=' + encodeURIComponent(WineAssembly.SOURCE_VERSION);
+  }
+  static ASSET_PART_SIZE = 10 * 1024 * 1024;
+  // Ceiling on any sleep the drive loop takes while the guest is parked. Every
+  // sleep is bounded by a deadline the guest actually named; this bounds the
+  // damage when one of those deadlines is wrong or a wake source is missing,
+  // turning a hang into 20Hz polling.
+  static MAX_PARK_SLEEP_MS = 50;
+  static CLOCK_SPIN_PARK_MS = 1;
+  // Browser performance.now() is much more expensive than the integer-ms
+  // result the guest receives. Reuse each within-slice sample for four calls;
+  // every run-slice boundary still refreshes unconditionally, so a sparse
+  // once-per-frame caller never inherits this coarser polling cadence.
+  static GUEST_TICK_POLL_STRIDE = 4;
+  // How long an AudioContext may sit 'running' with nothing playing before it
+  // is suspended. A running context holds the audio hardware awake.
+  static AUDIO_IDLE_SUSPEND_MS = 10000;
+  // Frozen mode: the biggest single `step` a caller may ask for, and how long
+  // a step request waits for the step count to move before giving up.
+  static FROZEN_MAX_STEPS = 2000000;
+  static FROZEN_STALL_MS = 5000;
+  static _nextProcessId = 1000;
+
+  static _assetPartUrl(url, index) {
+    const match = String(url).match(/^([^?#]*)(.*)$/);
+    return match[1] + '.part' + String(index).padStart(3, '0') + match[2];
+  }
+
+  // berrry cannot serve a stored file whose name contains a space: the file is
+  // in its manifest and 404s under every encoding (%20, +, %2520). The deployer
+  // therefore publishes those under a space-free name; this is the read half of
+  // that convention. Only a 404 tries it, so a local dev server -- which serves
+  // the real spaced name fine -- always takes the direct path.
+  static _spaceFreeUrl(url) {
+    const match = String(url).match(/^([^?#]*)(.*)$/);
+    if (!/[ ]|%20/i.test(match[1])) return null;
+    return match[1].replace(/%20/gi, '_').replace(/ /g, '_') + match[2];
+  }
+
+  // Keep split assets a transport detail. Normal files take one request; only
+  // a 404 tries the deployer's name.part000, name.part001, ... convention.
+  static async fetchAssetBytes(url) {
+    try {
+      return await WineAssembly._fetchAssetCandidate(url);
+    } catch (e) {
+      const alt = WineAssembly._spaceFreeUrl(url);
+      if (!alt || !/HTTP 404$/.test(String(e && e.message))) throw e;
+      return await WineAssembly._fetchAssetCandidate(alt);
+    }
+  }
+
+  static async _fetchAssetCandidate(url) {
+    const direct = await fetch(url);
+    if (direct.ok) return new Uint8Array(await direct.arrayBuffer());
+    if (direct.status !== 404) {
+      throw new Error(`Unable to load ${url}: HTTP ${direct.status}`);
+    }
+
+    const parts = [];
+    let total = 0;
+    for (let index = 0; ; index++) {
+      const partUrl = WineAssembly._assetPartUrl(url, index);
+      const response = await fetch(partUrl);
+      if (response.status === 404) {
+        if (index === 0) throw new Error(`Unable to load ${url}: HTTP 404`);
+        throw new Error(`Unable to load ${url}: missing ${partUrl}`);
+      }
+      if (!response.ok) {
+        throw new Error(`Unable to load ${partUrl}: HTTP ${response.status}`);
+      }
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      parts.push(bytes);
+      total += bytes.length;
+      if (bytes.length < WineAssembly.ASSET_PART_SIZE) break;
+    }
+
+    const joined = new Uint8Array(total);
+    let offset = 0;
+    for (const part of parts) {
+      joined.set(part, offset);
+      offset += part.length;
+    }
+    return joined;
+  }
+
+  static hasRemainingAppWindow(destroyed, remainingTopLevel) {
+    // A hidden startup/helper window disappearing is not a user-visible app
+    // close. Pinball hides and destroys its splash before its main frame is
+    // ready; stopping synchronously here prevents the guest from reaching the
+    // later ShowWindow call even when no renderer window currently remains.
+    if (destroyed && destroyed.visible === false) return true;
+    if (!remainingTopLevel || remainingTopLevel.length === 0) return false;
+    if (!destroyed || !destroyed.isDialog) return true;
+
+    // A dialog-only application usually leaves one invisible owner behind
+    // when its last visible dialog closes. Pinball does the inverse during
+    // startup: its independent main frame may exist but not be shown yet.
+    // Keep a hidden independent frame, but not the dialog's hidden owner.
+    const ownerHwnd = destroyed.ownerHwnd >>> 0;
+    return remainingTopLevel.some(w =>
+      w && (w.visible || (w.hwnd >>> 0) !== ownerHwnd)
+    );
+  }
 
   constructor() {
+    // A debug tab is a live-worktree harness. Stop/Launch creates a new
+    // process and must see a newly rebuilt module even when the page itself
+    // was not reloaded; production keeps sharing one compiled module.
+    if (typeof location !== 'undefined' &&
+        new URLSearchParams(location.search).has('debug')) {
+      WineAssembly._wasmModulePromise = null;
+    }
+    // One WineAssembly object models one Win32 process. Worker WASM instances
+    // created by ThreadManager are threads of this process and share its PID
+    // through the process's SharedArrayBuffer-backed memory.
+    this.processId = WineAssembly._nextProcessId++;
     this.instance = null;
     this.memory = null;
     this.running = false;
     this.renderer = null;
     this.resourceJson = null;
     this.threadManager = null;
+    // Slot 0's focus global lives in the guest Worker. Browser input cannot
+    // synchronously call that instance, so the Worker publishes it after each
+    // slice and mouse-down routing updates it immediately between slices.
+    this._workerFocusHwnd = 0;
+    // Keyboard arrival cuts the in-flight Worker slice through INPUT_WAKE.
+    // Keep the following few slices short as well so dequeue, dispatch, paint,
+    // and presentation cannot disappear inside a fresh 100k-block slice.
+    this._workerInputBurstSlices = 0;
+    // Real-Worker block cost changes drastically between a loader, a menu and
+    // gameplay. Learn a presentation-sized budget from completed slices rather
+    // than forcing every phase through one app-wide block count.
+    this._workerAdaptiveSteps = 0;
+    this._workerAdaptiveCeiling = 0;
+    // [{ name, base }], every image this process has loaded. A guest thread that
+    // traps reports a raw EIP, and a raw EIP in a DLL is unreadable — the load
+    // address depends on what loaded before it, so the same crash prints a
+    // different number every run and matches nothing in any disassembly. With
+    // this, the trap says `in_mp3.dll+0x14564`, which tools/disasm_fn.js can be
+    // pointed at directly.
+    this.moduleMap = [];
     this._wasmModule = null;
     this.stepsPerSlice = 100000;
+    this.guestTickPollStride = WineAssembly.GUEST_TICK_POLL_STRIDE;
+    // Browser-shell may tune cooperative scheduling when a game replaces its
+    // renderer in-process. The GL bridge reports context lifetime without
+    // making the generic host depend on an app name.
+    this.onOpenGLContextCountChange = null;
+    this.onGuestFrame = null;
+    this.onRegistryValueChanged = null;
+    this._perfLogicalFrame = null;
+    this._perfCounterPoll = null;
+    this._perfCounterPollBusy = false;
+    // Most programs replace a destroyed startup window immediately. A few
+    // games tear down a warning/splash before doing substantial renderer
+    // initialization, so the browser launcher may opt them into a longer
+    // no-window interval without weakening normal last-window teardown.
+    this.windowlessGraceMs = 750;
     this.verbose = false;
+    // Some WinMM clients intentionally wait for a timeSetEvent callback while
+    // they are not pumping messages. This remains opt-in per app: the normal
+    // path still delivers the callback through the guest message loop.
+    this.asyncMultimediaTimer = false;
+    // Decode-time x87 fusion is still opt-in. Browser-shell may enable it for
+    // a measured app without changing the CPU path of every other program.
+    this.x87Fusion = false;
+    // CPUID SSE advertisement is opt-in until each app's reachable SIMD path
+    // has passed an authentic run against the decoder.
+    this.cpuSSE = false;
   }
 
-  /** Resolve ?wasm= / window.__waWasmMode: auto|prebuilt|compile */
-  static resolveWasmMode() {
-    if (typeof WineAssembly._forceWasmMode === 'string' && WineAssembly._forceWasmMode) {
-      return WineAssembly._forceWasmMode;
-    }
-    if (typeof window !== 'undefined') {
-      if (typeof window.__waWasmMode === 'string' && window.__waWasmMode) {
-        return String(window.__waWasmMode).toLowerCase();
-      }
-      try {
-        const q = new URLSearchParams(window.location.search || '').get('wasm');
-        if (q) return String(q).toLowerCase();
-      } catch (_) {}
-    }
-    return 'auto';
-  }
-
-  static beginLaunchTiming(appName) {
-    const now = (typeof performance !== 'undefined' && performance.now)
-      ? () => performance.now()
-      : () => Date.now();
-    const t0 = now();
-    const timing = {
-      app: appName || '',
-      t0,
-      marks: {},
-      meta: {
-        sourceVersion: WineAssembly.SOURCE_VERSION,
-        wasmMode: WineAssembly.resolveWasmMode(),
-        wasmSource: null,
-        wasmUrl: null,
-      },
-      complete: false,
-      mark(name) {
-        if (timing.marks[name] != null) return timing.marks[name];
-        const ms = +(now() - t0).toFixed(3);
-        timing.marks[name] = ms;
-        if (typeof performance !== 'undefined' && performance.mark) {
-          try { performance.mark('wa_launch_' + name); } catch (_) {}
-        }
-        return ms;
-      },
-      setMeta(key, value) {
-        timing.meta[key] = value;
-      },
-      summary() {
-        return {
-          app: timing.app,
-          complete: timing.complete,
-          meta: { ...timing.meta },
-          marks: { ...timing.marks },
-          firstCompositeMs: timing.marks.first_composite != null ? timing.marks.first_composite : null,
-          wasmReadyMs: timing.marks.wasm_ready != null ? timing.marks.wasm_ready : null,
-        };
-      },
+  _normalizePerfLogicalFrame(perf) {
+    const metric = perf && perf.logicalFrame;
+    if (!metric) return null;
+    const address = Number(metric.address);
+    if (!Number.isFinite(address) || address <= 0) return null;
+    const out = {
+      label: String(metric.label || 'GAME').slice(0, 12) || 'GAME',
+      address: address >>> 0,
+      verifier: 0,
     };
-    WineAssembly._activeLaunchTiming = timing;
-    if (typeof window !== 'undefined') {
-      window.__waLaunchTiming = timing;
-      window.__waLaunchTimings = window.__waLaunchTimings || [];
-      window.__waLaunchTimings.push(timing);
+    const verifier = Number(metric.verifier);
+    if (Number.isFinite(verifier) && verifier > 0) out.verifier = verifier >>> 0;
+    return out;
+  }
+
+  async configurePerf(perf) {
+    this._stopPerfCounterPoll();
+    this._perfLogicalFrame = this._normalizePerfLogicalFrame(perf);
+    const hud = (typeof window !== 'undefined' && window.WinePerf) || null;
+    if (!this._perfLogicalFrame) {
+      if (hud && hud.setLogicalFrameMetric) hud.setLogicalFrameMetric(null);
+      return false;
     }
-    timing.mark('launch_click');
-    return timing;
+
+    const metric = this._perfLogicalFrame;
+    if (hud && hud.setLogicalFrameMetric) hud.setLogicalFrameMetric(metric);
+    try {
+      await this._armPerfCounter(0, metric.address);
+      if (metric.verifier) await this._armPerfCounter(1, metric.verifier);
+    } catch (err) {
+      console.warn('[perf] logical frame counter disabled:', err && err.message || err);
+      this._perfLogicalFrame = null;
+      if (hud && hud.setLogicalFrameMetric) hud.setLogicalFrameMetric(null);
+      return false;
+    }
+    this._startPerfCounterPoll();
+    return true;
   }
 
-  static getActiveLaunchTiming() {
-    return WineAssembly._activeLaunchTiming ||
-      (typeof window !== 'undefined' ? window.__waLaunchTiming : null) ||
-      null;
+  async _armPerfCounter(slot, address) {
+    slot |= 0;
+    address >>>= 0;
+    if (this.guestWorker) {
+      await this.guestWorker.callExport('set_count', slot, address);
+      return;
+    }
+    const ex = this.instance && this.instance.exports;
+    if (ex && typeof ex.set_count === 'function') ex.set_count(slot, address);
   }
 
-  _markLaunch(name) {
-    const timing = WineAssembly.getActiveLaunchTiming();
-    if (timing && timing.mark) timing.mark(name);
+  async _readPerfCounter(slot) {
+    slot |= 0;
+    if (this.guestWorker) {
+      return (await this.guestWorker.callExport('get_count', slot)) >>> 0;
+    }
+    const ex = this.instance && this.instance.exports;
+    return ex && typeof ex.get_count === 'function' ? ex.get_count(slot) >>> 0 : 0;
+  }
+
+  _startPerfCounterPoll() {
+    if (typeof window === 'undefined' || this._perfCounterPoll || !this._perfLogicalFrame) return;
+    const poll = async () => {
+      if (this._perfCounterPollBusy || !this._perfLogicalFrame || this._stopped) return;
+      const hud = window.WinePerf;
+      if (!hud || !hud.logicalFrameCount) return;
+      this._perfCounterPollBusy = true;
+      try {
+        const primary = await this._readPerfCounter(0);
+        const verifier = this._perfLogicalFrame.verifier ? await this._readPerfCounter(1) : null;
+        hud.logicalFrameCount(primary, verifier);
+      } catch (_) {
+        this._stopPerfCounterPoll();
+      } finally {
+        this._perfCounterPollBusy = false;
+      }
+    };
+    poll();
+    this._perfCounterPoll = setInterval(poll, 500);
+  }
+
+  _stopPerfCounterPoll() {
+    if (this._perfCounterPoll) clearInterval(this._perfCounterPoll);
+    this._perfCounterPoll = null;
+    this._perfCounterPollBusy = false;
+    if (typeof window !== 'undefined' && window.WinePerf && window.WinePerf.setLogicalFrameMetric) {
+      window.WinePerf.setLogicalFrameMetric(null);
+    }
+  }
+
+  _pumpMultimediaTimer() {
+    const ex = this.instance && this.instance.exports;
+    if (!this.asyncMultimediaTimer || !ex || !ex.fire_mm_timer) return 0;
+    if (ex.get_eip && !(ex.get_eip() >>> 0)) return 0;
+    return ex.fire_mm_timer() | 0;
+  }
+
+  _isMainExecutionSuspended() {
+    if (!this.threadManager || !this.threadManager.isMainThreadSuspended ||
+        !this.threadManager.isMainThreadSuspended()) return false;
+    const ex = this.instance && this.instance.exports;
+    // timeSetEvent runs on a system timer thread on Win32. The cooperative
+    // backend serializes that callback through the main WASM instance, so a
+    // callback such as Miles' mixer may suspend the saved application thread
+    // while it services audio. Let the borrowed callback context reach its
+    // matching ResumeThread; the interrupted application context remains
+    // parked until the callback continuation restores it.
+    return !(ex && ex.is_mm_timer_callback_active &&
+      (ex.is_mm_timer_callback_active() | 0));
+  }
+
+  _closeSyncHandle(handle) {
+    return !!(this.threadManager && this.threadManager.closeSyncHandle &&
+      this.threadManager.closeSyncHandle(handle >>> 0));
+  }
+
+  _guestTickState(sharedAudio) {
+    const shared = sharedAudio || this._sharedAudio || (this._sharedAudio = {});
+    if (!shared.guestTickState) {
+      shared.guestTickState = { wallStartMs: 0, batchMs: 0, callsInBatch: 0, lastReturnedMs: 0 };
+    }
+    return shared.guestTickState;
+  }
+
+  _beginGuestTickBatch(sharedAudio) {
+    const st = this._guestTickState(sharedAudio);
+    // Frozen mode charges guest time per executed step instead of reading the
+    // wall — see the frozen-mode block above `class WineAssembly`.
+    if (this._frozen) { st.callsInBatch = 0; return; }
+    const now = this._audioSchedulerNow();
+    if (!Number.isFinite(st.wallStartMs) || st.wallStartMs <= 0) st.wallStartMs = now;
+    const elapsed = Math.max(0, Math.floor(now - st.wallStartMs));
+    st.batchMs = Math.max(Number.isFinite(st.batchMs) ? st.batchMs : 0, elapsed) & 0x7FFFFFFF;
+    st.callsInBatch = 0;
+  }
+
+  _guestTickMs(sharedAudio) {
+    const st = this._guestTickState(sharedAudio);
+    if (this._frozen) {
+      // Whatever the executed steps have charged, and not one millisecond
+      // more: a guest polling GetTickCount inside one frozen step must see a
+      // clock that is standing still, or a spin-until-the-time-changes loop
+      // would burn the step's whole quantum on a clock the agent did not move.
+      const batchMs = Number.isFinite(st.batchMs) ? st.batchMs : 0;
+      const last = Number.isFinite(st.lastReturnedMs) ? st.lastReturnedMs : 0;
+      const tick = Math.max(batchMs, last) & 0x7FFFFFFF;
+      st.batchMs = tick;
+      st.lastReturnedMs = tick;
+      st.callsInBatch = (Number.isFinite(st.callsInBatch) ? st.callsInBatch : 0) + 1;
+      return tick;
+    }
+    const calls = (Number.isFinite(st.callsInBatch) ? st.callsInBatch : 0) + 1;
+    st.callsInBatch = calls;
+    const stride = Math.max(1, this.guestTickPollStride | 0);
+    let elapsed = Number.isFinite(st.batchMs) ? st.batchMs : 0;
+    if ((calls % stride) === 0) {
+      const now = this._audioSchedulerNow();
+      if (!Number.isFinite(st.wallStartMs) || st.wallStartMs <= 0) st.wallStartMs = now;
+      elapsed = Math.max(0, Math.floor(now - st.wallStartMs));
+    }
+    const batchMs = Math.max(Number.isFinite(st.batchMs) ? st.batchMs : 0, elapsed);
+    const last = Number.isFinite(st.lastReturnedMs) ? st.lastReturnedMs : 0;
+    const tick = Math.max(batchMs, last) & 0x7FFFFFFF;
+    st.batchMs = tick;
+    st.lastReturnedMs = tick;
+    return tick;
+  }
+
+  _advanceGuestTickMs(ms, sharedAudio) {
+    const requested = Number(ms);
+    const delta = Number.isFinite(requested)
+      ? Math.min(0x7FFFFFFF, Math.max(0, Math.floor(requested))) : 0;
+    if (!delta) return;
+    const st = this._guestTickState(sharedAudio);
+    const current = Math.max(Number.isFinite(st.batchMs) ? st.batchMs : 0,
+      Number.isFinite(st.lastReturnedMs) ? st.lastReturnedMs : 0);
+    const advanced = (current + delta) % 0x80000000;
+    st.batchMs = advanced;
+    st.lastReturnedMs = advanced;
+  }
+
+  _guestAudioClockMs(sharedAudio) {
+    const st = this._guestTickState(sharedAudio);
+    return Number.isFinite(st.batchMs) ? st.batchMs : 0;
   }
 
   readString(ptr) {
@@ -102,103 +894,135 @@ class WineAssembly {
     return str;
   }
 
-  _cleanupWinampVisualizerThread(info) {
-    const ex = this.instance && this.instance.exports;
-    if (!ex || !this.memory || !this.memory.buffer) return;
-    const imageBase = ex.get_image_base ? (ex.get_image_base() >>> 0) : 0;
-    const guestBase = ex.get_guest_base ? (ex.get_guest_base() >>> 0) : 0x12000;
-    if (!imageBase) return;
-    const dv = new DataView(this.memory.buffer);
-    const g2w = (ptr) => ((ptr >>> 0) - imageBase + guestBase) >>> 0;
-    const read32 = (ptr) => {
-      const wa = g2w(ptr);
-      return wa + 4 <= dv.byteLength ? (dv.getUint32(wa, true) >>> 0) : 0;
-    };
-    const write32 = (ptr, value) => {
-      const wa = g2w(ptr);
-      if (wa + 4 <= dv.byteLength) dv.setUint32(wa, value >>> 0, true);
-    };
-    const readStr = (ptr, max) => {
-      const wa = g2w(ptr);
-      if (wa >= dv.byteLength) return '';
-      let s = '';
-      for (let i = 0; i < max && wa + i < dv.byteLength; i++) {
-        const c = dv.getUint8(wa + i);
-        if (!c) break;
-        s += String.fromCharCode(c);
-      }
-      return s;
-    };
-    const readLinearStr = (wa, max) => {
-      if (wa >= dv.byteLength) return '';
-      let s = '';
-      for (let i = 0; i < max && wa + i < dv.byteLength; i++) {
-        const c = dv.getUint8(wa + i);
-        if (!c) break;
-        s += String.fromCharCode(c);
-      }
-      return s;
-    };
-    const findDllLoadAddr = (name) => {
-      if (!ex.get_dll_count || !ex.get_dll_table) return 0;
-      const target = String(name || '').toLowerCase();
-      const table = ex.get_dll_table() >>> 0;
-      const count = ex.get_dll_count() | 0;
-      for (let i = 0; i < count; i++) {
-        const entry = table + i * 32;
-        if (entry + 12 > dv.byteLength) break;
-        const loadAddr = dv.getUint32(entry, true) >>> 0;
-        const exportRva = dv.getUint32(entry + 8, true) >>> 0;
-        if (!loadAddr || !exportRva) continue;
-        const exportDir = g2w((loadAddr + exportRva) >>> 0);
-        if (exportDir + 16 > dv.byteLength) continue;
-        const nameRva = dv.getUint32(exportDir + 12, true) >>> 0;
-        if (!nameRva) continue;
-        const dllName = readLinearStr(g2w((loadAddr + nameRva) >>> 0), 96).toLowerCase();
-        if (dllName === target) return loadAddr;
-      }
-      return 0;
-    };
-    const resetWvisDllWindowCache = () => {
-      const loadAddr = findDllLoadAddr('vis_w.dll');
-      if (!loadAddr) return false;
-      const resetOffsets = [
-        0xc060, 0xc064,       // current surface size
-        0xca48, 0xca4c,       // last allocated surface size
-        0xde60, 0xde64, 0xde68, 0xde70,
-        0xde78, 0xde7c, 0xde80, 0xde84, // cached parent window rect
-      ];
-      for (const off of resetOffsets) write32((loadAddr + off) >>> 0, 0);
-      return true;
-    };
-
-    const handle = (info && info.handle) >>> 0;
-    if (((info && info.param) >>> 0) === 0x458060 && read32(0x458060) === 1) {
-      if (read32(0x45805c) === handle) write32(0x45805c, 0);
-      write32(0x458060, 0);
-      console.log(`[host] reset Winamp visualizer data helper stop flag after thread 0x${handle.toString(16)} exited`);
-      return;
+  // The mounted view of a guest path: whatever the launch already put in the
+  // VFS, matched by full path, by c:\-rooted path, and finally by basename,
+  // because a guest names a file however its own code spelled it.
+  _vfsLookup(name, instanceVfs) {
+    const baseName = String(name).replace(/^.*[\\\/]/, '');
+    const lowerName = String(name).toLowerCase().replace(/\//g, '\\');
+    const lowerBase = baseName.toLowerCase();
+    const vfs = instanceVfs || (this._helpCtx && this._helpCtx.vfs);
+    if (!vfs || !vfs.files) return null;
+    const candidates = [
+      lowerName,
+      'c:\\' + lowerName.replace(/^\\+/, ''),
+      'c:\\' + lowerBase,
+    ];
+    for (const p of candidates) {
+      const entry = vfs.files.get(p);
+      if (entry && entry.data) return entry.data;
     }
-    if (!handle || read32(0x4595ac) !== handle) return;
-    const pluginPath = readStr(0x4595b8, 260).toLowerCase();
-    if (!pluginPath.includes('vis_w.dll') && !pluginPath.includes('plugins\\vis_')) return;
-    if (!read32(0x459584) && !read32(0x459810)) return;
-    if (read32(0x458c78) !== 0) return;
+    for (const [p, entry] of vfs.files) {
+      if (String(p).split('\\').pop() === lowerBase && entry && entry.data) return entry.data;
+    }
+    return null;
+  }
 
-    write32(0x4595a4, 0);
-    write32(0x4595ac, 0);
-    write32(0x459584, 0);
-    write32(0x459810, 0);
-    write32(0x458060, 1);
-    const resetDll = resetWvisDllWindowCache();
-    console.log(`[host] cleared stale Winamp visualizer thread handle 0x${handle.toString(16)}`);
-    if (resetDll) console.log('[host] reset wVis DLL cached window geometry');
+  // Fetch a file the launch did not mount, off the main thread, and mount it
+  // so every later read is a plain VFS hit. Both outcomes are remembered:
+  // an app that probes the same missing name in a loop costs one request, not
+  // one per probe, and a 404 is remembered as a 404.
+  _fetchMissingFile(name, instanceVfs) {
+    const baseName = String(name).replace(/^.*[\\\/]/, '');
+    if (!this._missingFetches) this._missingFetches = new Map();
+    const exeDir = this._exeUrl ? this._exeUrl.replace(/[^\/\\]*$/, '') : '';
+    const url = exeDir ? exeDir + baseName : 'binaries/' + baseName;
+    const pending = this._missingFetches.get(url);
+    if (pending) return pending;
+    const p = WineAssembly.fetchAssetBytes(url)
+      .then(data => {
+        const vfs = instanceVfs || (this._helpCtx && this._helpCtx.vfs);
+        if (vfs && vfs.files) {
+          vfs.files.set('c:\\' + baseName.toLowerCase(), { data, attrs: 0x20 });
+        }
+        return data;
+      })
+      .catch(() => null);
+    this._missingFetches.set(url, p);
+    return p;
+  }
+
+  // Per-app thread-exit fixups (Winamp's visualizer bookkeeping) live in
+  // lib/app-profiles.js, so the CLI harness runs the same ones.
+  _onThreadExit(info) {
+    const profiles = (typeof window !== 'undefined' && window.appProfiles) || null;
+    if (!profiles || !this.instance || !this.memory) return;
+    profiles.onThreadExit(
+      this._exeName, info, this.instance.exports, this.memory.buffer);
+  }
+
+  // The guest has reached an audio API for the first time. Everything below
+  // keys off this: until it happens there is no AudioContext, because a
+  // running AudioContext keeps the audio hardware powered whether or not a
+  // single sample is ever played, and most apps never play one. Notepad used
+  // to open one at launch and hold it 'running' for the whole session.
+  markAudioRequested() {
+    this._audioRequested = true;
+    this._startAudioIdleWatch();
+  }
+
+  // Resume a context we suspended for silence. Called from the one place that
+  // knows sound is imminent (host-audio's _markWaveOutHot), which is reached
+  // on open and on every buffer submit — so the first effect of an app that
+  // has been quiet is not swallowed, it just costs a resume.
+  wakeAudio() {
+    this._audioIdleSince = 0;
+    const ac = this._audioCtx;
+    if (ac && ac.state === 'suspended') {
+      // Same stale-backlog problem the gesture unlock has: whatever was
+      // scheduled before the idle watcher suspended is still queued against a
+      // clock that stopped, and would be paid out ahead of the sound that
+      // just woke us. See _resyncAfterResume in lib/host-audio.js.
+      const resync = () => {
+        const voices = this.hostCtx && this.hostCtx._voices;
+        if (voices && typeof voices._resyncAfterResume === 'function') {
+          try { voices._resyncAfterResume(); } catch (_) {}
+        }
+      };
+      try {
+        const resumed = ac.resume();
+        if (resumed && typeof resumed.then === 'function') resumed.then(resync, () => {});
+        else resync();
+      } catch (_) {}
+    }
+  }
+
+  _startAudioIdleWatch() {
+    if (this._audioIdleTimer || typeof setInterval !== 'function') return;
+    this._audioIdleTimer = setInterval(() => {
+      const ac = this._audioCtx;
+      if (!ac || ac.state !== 'running') { this._audioIdleSince = 0; return; }
+      if (this._audioNeedsContext()) { this._audioIdleSince = 0; return; }
+      const now = this._audioSchedulerNow();
+      if (!this._audioIdleSince) { this._audioIdleSince = now; return; }
+      if (now - this._audioIdleSince < WineAssembly.AUDIO_IDLE_SUSPEND_MS) return;
+      this._audioIdleSince = 0;
+      // Suspended, never closed: a closed context cannot be reopened, and
+      // wakeAudio() has to be able to bring this one back for the next sound.
+      try { ac.suspend(); } catch (_) {}
+    }, 2000);
+  }
+
+  _stopAudioIdleWatch() {
+    if (this._audioIdleTimer) {
+      clearInterval(this._audioIdleTimer);
+      this._audioIdleTimer = 0;
+    }
+    this._audioIdleSince = 0;
   }
 
   primeAudio() {
+    // Launch calls this unconditionally, and so does every touch (the iOS
+    // gesture unlock). Both are the right moment to *unlock* audio and the
+    // wrong moment to *create* it: a gesture is only worth spending on an app
+    // that has asked for sound. Once one has, the next gesture primes it —
+    // which is the pattern iOS actually needs, since the app's own first
+    // waveOut is rarely inside a gesture.
+    if (!this._audioCtx && !this._audioRequested) return null;
     const AC = (typeof AudioContext !== 'undefined') ? AudioContext :
                (typeof webkitAudioContext !== 'undefined') ? webkitAudioContext : null;
     if (!AC) return null;
+    claimAudioSession();
     if (this._audioCtx && this._audioCtx.state === 'closed') this._audioCtx = null;
     if (!this._audioCtx) {
       try { this._audioCtx = new AC({ sampleRate: 44100 }); }
@@ -215,8 +1039,18 @@ class WineAssembly {
   getImports(options) {
     const self = this;
     const opts = options || {};
+    const sharedAudio = opts.sharedAudio || self._sharedAudio || (self._sharedAudio = {});
+    const sharedMixer = opts.sharedMixer || self._sharedMixer || null;
+    self._guestTickState(sharedAudio);
     const ctx = {
       getMemory: () => self.memory.buffer,
+      d3d9Bridge: opts.d3d9Bridge,
+      // The ?debug toolbar's D3D select; unset falls through to the
+      // ?d3d9-renderer query and then WebGL inside host-imports.js.
+      d3d9Backend: self.d3d9Backend ||
+        (typeof window !== 'undefined' && window.WineD3D && window.WineD3D.renderer) || null,
+      d3d9Programmable: self.d3d9Programmable === true,
+      createD3DRenderWorker: () => self._createD3DRenderWorker(),
       apiTable: self.apiTable,
       get renderer() { return self.renderer; },
       get resourceJson() { return self.resourceJson; },
@@ -231,65 +1065,128 @@ class WineAssembly {
         const instance = this.instance;
         return instance ? instance.exports : null;
       },
+      get processId() { return self.processId; },
+      // CloseHandle is shared by VFS files and process synchronization
+      // objects. The CLI installs this scheduler callback explicitly; keep the
+      // browser context on the same path so short-lived Storm events release
+      // their fixed-table slots instead of leaking until creation fails.
+      closeSyncHandle: handle => self._closeSyncHandle(handle),
+      signalSyncHandle: handle => self.threadManager
+        ? self.threadManager.setEvent(handle >>> 0) : 0,
+      resetSyncHandle: handle => self.threadManager
+        ? self.threadManager.resetEvent(handle >>> 0) : 0,
       traceHost: opts.traceHost || (typeof window !== 'undefined' ? window.__waTraceHostNames : null),
+      // Trace categories (the browser twin of test/run.js's --trace-dx etc).
+      // lib/host-imports.js reads ctx.trace, so setting window.__waTraceCategories
+      // before launch turns the same [dx]/[gdi]/[ctrl] logs on in the page —
+      // the only way to see which surface the browser actually uploads.
+      trace: opts.trace || (typeof window !== 'undefined' ? window.__waTraceCategories : null),
       threadId: opts.threadId | 0,
       vfs: opts.vfs || null,
+      // The virtual LAN segment this page is joined to, or null when it is
+      // alone in its own room. A worker thread is part of the same process,
+      // so it is handed the same wire rather than opening one of its own.
+      // A getter, because a wire can be joined after this context exists and
+      // after guest threads have been spawned off it (see joinVlan).
+      get vlanWire() { return opts.vlanWire || self.vlanWire || null; },
+      // Answered by net_link_open when the guest first asks for the room. A
+      // getter, not a copy: the shell installs it on the WineAssembly after
+      // this context is built, and a wire may be joined later still.
+      get openLanLink() { return self.openLanLink || null; },
+      // Optional uplink beyond the room ({ routes(ip), resolve(name) }; see
+      // net_uplink_routes in lib/host-imports.js). An embedder sets it on the
+      // WineAssembly; absent, the room is sealed.
+      get netUplink() { return opts.netUplink || self.netUplink || null; },
+      // The machine's name (GetComputerName / gethostname); absent → "PC".
+      get computerName() { return opts.computerName || self.computerName || null; },
+      get availableDllFiles() { return opts.availableDllFiles || self._availableDllFiles || null; },
+      // Live guest thread count, for HKEY_DYN_DATA\PerfStats KERNEL\Threads.
+      get threadManager() { return self.threadManager; },
       sharedGdi: opts.sharedGdi || null,
-      sharedAudio: opts.sharedAudio || self._sharedAudio || (self._sharedAudio = {}),
+      sharedAudio,
+      sharedMixer,
+      audioClockMs: () => self._guestAudioClockMs(sharedAudio),
+      // Frozen session recorder (docs/design-frozen-recording.md): host-audio
+      // asks for a tap on every PCM submit and gets null unless one is armed,
+      // so an unrecorded session pays one property read per buffer. The pump
+      // is how a looping DirectSound ring nobody touched still gets its swept
+      // window emitted once per captured frame.
+      audioTap: () => (frozenRecorder.active ? frozenRecorder : null),
+      registerAudioTapPump: fn => frozenRecorder.registerPump(fn),
+      onOpenGLContextCountChange: count => {
+        if (typeof self.onOpenGLContextCountChange === 'function') {
+          self.onOpenGLContextCountChange(count | 0);
+        }
+      },
+      onGuestFrame: frame => {
+        if (typeof self.onGuestFrame === 'function') self.onGuestFrame(frame);
+      },
+      onRegistryValueChanged: change => {
+        if (typeof self.onRegistryValueChanged === 'function') {
+          self.onRegistryValueChanged(change);
+        }
+      },
+      onAudioCaptureError: (message) => {
+        self._lastAudioCaptureError = String(message || 'microphone unavailable');
+        if (typeof document !== 'undefined') {
+          const status = document.getElementById('status');
+          if (status) status.textContent = 'Microphone unavailable: ' + self._lastAudioCaptureError;
+        }
+      },
       get _audioCtx() { return self._audioCtx; },
       set _audioCtx(v) { self._audioCtx = v; },
-      readFile: (name) => {
-        const baseName = name.replace(/^.*[\\\/]/, '');
-        const lowerName = name.toLowerCase().replace(/\//g, '\\');
-        const lowerBase = baseName.toLowerCase();
-        const vfs = ctx.vfs || (self._helpCtx && self._helpCtx.vfs);
-        if (vfs && vfs.files) {
-          const candidates = [
-            lowerName,
-            'c:\\' + lowerName.replace(/^\\+/, ''),
-            'c:\\' + lowerBase,
-          ];
-          for (const p of candidates) {
-            const entry = vfs.files.get(p);
-            if (entry && entry.data) return entry.data;
-          }
-          for (const [p, entry] of vfs.files) {
-            if (String(p).split('\\').pop() === lowerBase && entry && entry.data) return entry.data;
-          }
-        }
-        try {
-          const xhr = new XMLHttpRequest();
-          const exeDir = self._exeUrl ? self._exeUrl.replace(/[^\/\\]*$/, '') : '';
-          const url = exeDir ? exeDir + baseName : 'binaries/' + baseName;
-          xhr.open('GET', url, false);
-          xhr.responseType = 'arraybuffer';
-          xhr.send();
-          if (xhr.status === 200) return new Uint8Array(xhr.response);
-        } catch (_) {}
-        return null;
+      // The two seams that make the AudioContext lazy. host-audio owns the
+      // context; the host owns the policy about when one should exist.
+      markAudioRequested: () => self.markAudioRequested(),
+      wakeAudio: () => self.wakeAudio(),
+      // A 16-bit LoadLibrary for a module nothing imports statically: the
+      // Entertainment Pack's WEPUTIL, or the per-level DLL Stones ships one of
+      // per screen. WAT has already given the name a module id and wants the
+      // bytes in that id's staging slot before it returns, and the page cannot
+      // fetch anything synchronously — so the app's registry entry names these
+      // and loadExe has them in hand before the guest runs.
+      win16StageModule: (name, id) => self._stageWin16Module(name, id),
+      readFile: (name) => self._vfsLookup(name, ctx.vfs),
+      // A miss is a file the app's registry entry never listed, so the page
+      // never mounted it. It used to be read with a *synchronous*
+      // XMLHttpRequest, which froze the tab for a whole network round trip
+      // and was invisible to the perf HUD's phase marks. Nothing that reads
+      // through here needs the bytes in the same turn: the two callers are a
+      // wallpaper set and an MCI open, and MCI is allowed to still be
+      // spinning a device up when open returns. So the miss now starts an
+      // async fetch and the caller applies the bytes when they land.
+      readFileAsync: (name) => {
+        const have = self._vfsLookup(name, ctx.vfs);
+        if (have) return Promise.resolve(have);
+        return self._fetchMissingFile(name, ctx.vfs);
       },
       onTopLevelWindowDestroyed: (hwnd, destroyed) => {
         if (!self._multiApp || !self.renderer || !self._hwndBase) return;
-        if (destroyed && destroyed.isDialog) return;
         const lo = self._hwndBase;
         const hi = lo + 0x10000;
         if (hwnd < lo || hwnd >= hi) return;
-        const stillHasTopLevel = Object.values(self.renderer.windows).some(w =>
+        const remainingTopLevel = Object.values(self.renderer.windows).filter(w =>
           w && !w.isChild && w.hwnd >= lo && w.hwnd < hi
         );
-        if (!stillHasTopLevel) self.stop({ repaint: false });
+        const stillHasTopLevel = WineAssembly.hasRemainingAppWindow(
+          destroyed, remainingTopLevel
+        );
+        // "No windows left" is a guess that the app is finished, not proof:
+        // a Win32 app ends when its message loop ends, not when its window
+        // count reaches zero. Funtris opens on a modal splash and only builds
+        // its game window once that is dismissed, so stopping the instant the
+        // splash closed killed it in between. Give the guest a short grace
+        // period to put another top-level window up; _checkLastWindowStop
+        // finishes the teardown if it does not.
+        if (!stillHasTopLevel) {
+          const graceMs = Number.isFinite(self.windowlessGraceMs)
+            ? Math.max(0, self.windowlessGraceMs)
+            : 750;
+          self._lastWindowStopAt = Date.now() + graceMs;
+        } else self._lastWindowStopAt = 0;
       },
       onExit: (code) => {
-        self.stop({ repaint: false });
-        if (self.renderer) {
-          if (self._multiApp) {
-            self._removeAppWindows();
-          } else {
-            self.renderer._exited = true;
-            self.renderer.windows = {};
-          }
-          self.renderer.repaint();
-        }
+        self.stop();
       },
     };
     if (!opts.detached) {
@@ -299,10 +1196,111 @@ class WineAssembly {
     const base = createHostImports(ctx);
     ctx.sharedGdi = base.gdi;
     const h = base.host;
+
+    // --- DirectDraw presentation: driven by the guest, paced by the display ---
+    //
+    // Presenting used to be a poll -- one run slice in sixteen called
+    // presentBestDxOffscreen(), which then threw the blit away unless a
+    // signature of the surface had changed. That signature samples four bytes
+    // per row, so on a 640x480 primary it looks at 1920 of 307200 pixels: a
+    // small moving sprite (DX-Ball's ball) usually changes none of them and the
+    // frame is discarded, and *which* frames survive depends on where the
+    // sprite happens to be. That reads as irregular lag rather than as a low
+    // frame rate, and no amount of polling faster fixes it.
+    //
+    // The guest already says when it has finished a frame, so listen instead of
+    // guessing. dx_trace kinds, from src/09a8-handlers-directx.wat:
+    //   1 = Lock   2 = Unlock   5 = present   6 = Flip
+    // Wrapping it here (the way test/run.js does) keeps this whole change out
+    // of lib/host-imports.js: presentBestDxOffscreen(true) already bypasses the
+    // signature compare, so nothing inside it needs to change.
+    const dxLockDepth = new Map();
+    const rawDxTrace = h.dx_trace;
+    h.dx_trace = (kind, slot, a1, a2, a3) => {
+      if (kind === 1) {
+        dxLockDepth.set(slot, (dxLockDepth.get(slot) || 0) + 1);
+      } else if (kind === 2) {
+        const left = (dxLockDepth.get(slot) || 0) - 1;
+        if (left > 0) dxLockDepth.set(slot, left); else dxLockDepth.delete(slot);
+        self._dxDirty = true;   // a released write is a finished write
+      } else if (kind === 5 || kind === 6) {
+        self._dxDirty = true;
+        if (typeof self.onGuestFrame === 'function') {
+          self.onGuestFrame({ kind: 'directdraw' });
+        }
+      }
+      return rawDxTrace ? rawDxTrace(kind, slot, a1, a2, a3) : undefined;
+    };
+
+    // Run slices are macrotasks and there are far more of them than there are
+    // display frames, so a dirty flag alone would upload the surface hundreds
+    // of times a second to show sixty. This counter ticks once per repaint
+    // opportunity and caps presentation at one canvas upload per frame; using
+    // rAF rather than a timer also means it stops while the tab is hidden.
+    //
+    // It has to stop when the app does. This loop closes over `self`, so as
+    // long as it is scheduled the browser holds the whole WineHost alive --
+    // and a WineHost owns a 512MB shared WebAssembly.Memory (8192 pages,
+    // initial == maximum, so committed at instantiate). Left
+    // running, every launch in a session leaked half a gigabyte that nothing
+    // could ever collect: measured 3 launch/close cycles = 1536MB still
+    // alive, with runningApps empty and the desktop looking perfectly
+    // healthy. A phone does not have three of those, so the second or third
+    // app a visitor opened failed with "Out of memory" -- which is what
+    // "sometimes it closes properly, sometimes it doesn't" actually was.
+    // It used to be a bare rAF chain ticking that counter. Two problems with
+    // that: it ran for the app's whole life even for a GDI-only program that
+    // never creates a DirectDraw surface, and every scheduled frame held the
+    // whole WineHost — and its 512MB shared memory — alive (see above; that
+    // was the "second app fails with Out of memory" bug).
+    //
+    // Derive the frame number from the clock instead. It answers the same
+    // question ("has a display frame's worth of time passed since the last
+    // upload?") with no chain to leak and nothing to tick when the app is not
+    // presenting. The hidden-tab check keeps the property the rAF gave for
+    // free: a backgrounded tab uploads nothing.
+    self._dxFrameSeqNow = () => {
+      if (typeof document !== 'undefined' && document.hidden) return null;
+      const now = (typeof performance !== 'undefined' && performance.now)
+        ? performance.now() : Date.now();
+      return Math.floor(now / 16.7);
+    };
+
+    self._presentDxIfDirty = () => {
+      if (!self._dxDirty) return;
+      const gdi = self.hostCtx && self.hostCtx.sharedGdi;
+      if (!gdi || !gdi.presentBestDxOffscreen) return;
+      // One upload per display frame. A null sequence means "do not present
+      // at all" (hidden tab); on a non-DOM host with no clock at all the
+      // counter is undefined and every dirty slice presents, which is the old
+      // unthrottled behaviour rather than none.
+      const frameSeq = self._dxFrameSeqNow ? self._dxFrameSeqNow() : undefined;
+      if (frameSeq === null) return;
+      if (frameSeq !== undefined) {
+        if (frameSeq === self._dxPresentedSeq) return;
+        self._dxPresentedSeq = frameSeq;
+      }
+      // Don't upload a surface the guest is part-way through writing. Every
+      // Lock measured so far is released inside its own frame (Heroes II
+      // gameplay: 140 Locks, 140 Unlocks), and the Unlock re-marks dirty, so
+      // waiting costs one frame at most. A lock still held several frames
+      // later is a retained pointer into what the guest believes is video
+      // memory -- present it anyway, which is what real DirectDraw does.
+      if (dxLockDepth.size) {
+        self._dxLockHeld = (self._dxLockHeld || 0) + 1;
+        if (self._dxLockHeld < 3) return;
+      } else {
+        self._dxLockHeld = 0;
+      }
+      self._dxDirty = false;
+      gdi.presentBestDxOffscreen(true);
+    };
+
     const traceApiNames = (typeof window !== 'undefined' && window.__waTraceApiNames)
       ? window.__waTraceApiNames
       : null;
     let lastTraceApi = false;
+    let pendingTraceComApiId = -1;
 
     // --- Browser-specific overrides ---
     h.log = (ptr, len) => {
@@ -313,10 +1311,55 @@ class WineAssembly {
       }
       lastTraceApi = false;
       if (traceApiNames && traceApiNames.size) {
-        const apiName = text.replace(/\0.*$/, '');
+        let apiName = text.replace(/\0.*$/, '');
+        if (pendingTraceComApiId >= 0) {
+          const resolved = self.apiTable && self.apiTable[pendingTraceComApiId];
+          if (resolved && resolved.name) apiName = resolved.name;
+          pendingTraceComApiId = -1;
+        }
         if (traceApiNames.has(apiName)) {
           lastTraceApi = true;
-          console.log(`[API] ${apiName}`);
+          let suffix = '';
+          const ex = self.instance && self.instance.exports;
+          const entry = self.apiTable && self.apiTable.find(item => item.name === apiName);
+          if (ex && ex.get_esp && ex.guest_read32 && entry) {
+            const raw = [];
+            const esp = ex.get_esp() >>> 0;
+            for (let i = 0; i < Math.min(entry.nargs || 0, 8); i++) {
+              raw.push(ex.guest_read32((esp + 4 + i * 4) >>> 0) >>> 0);
+            }
+            // The word at ESP on entry to a stdcall thunk is the return
+            // address, i.e. the instruction after the call. "Which of the 117
+            // callers was this one" is the question every API trace ends at,
+            // and the answer is already on the guest stack.
+            const ret = ex.guest_read32(esp) >>> 0;
+            suffix = `(${raw.map(v => `0x${v.toString(16).padStart(8, '0')}`).join(', ')})`
+              + ` ret=0x${ret.toString(16).padStart(8, '0')}`;
+            // Browser acceptance tests occasionally need to distinguish two
+            // calls whose raw pointers are different but opaque. Keep the
+            // normal lightweight trace unchanged; the opt-in detail flag
+            // decodes only API-table arguments explicitly typed as LPCSTR.
+            if (typeof window !== 'undefined' && window.__waTraceApiDetails &&
+                ex.guest_read8 && Array.isArray(entry.args)) {
+              const details = [];
+              for (let i = 0; i < entry.args.length && i < raw.length; i++) {
+                if (entry.args[i] && entry.args[i].type === 'LPCSTR' && raw[i]) {
+                  let value = '';
+                  for (let j = 0; j < 256; j++) {
+                    const ch = ex.guest_read8((raw[i] + j) >>> 0) & 0xFF;
+                    if (!ch) break;
+                    value += String.fromCharCode(ch);
+                  }
+                  details.push(`${entry.args[i].name || `arg${i}`}=${JSON.stringify(value)}`);
+                }
+              }
+              if (details.length) suffix += ` ${details.join(' ')}`;
+            }
+            if (apiName === 'CoCreateInstance' && raw[0]) {
+              suffix += ` clsid.d1=0x${(ex.guest_read32(raw[0]) >>> 0).toString(16).padStart(8, '0')}`;
+            }
+          }
+          console.log(`[API] ${apiName}${suffix}`);
         }
       }
       if (self.verbose) {
@@ -325,6 +1368,11 @@ class WineAssembly {
       }
     };
     h.log_i32 = (val) => {
+      if (((val >>> 0) >>> 16) === 0xC0DE) {
+        pendingTraceComApiId = (val >>> 0) & 0xFFFF;
+        lastTraceApi = false;
+        return;
+      }
       if (lastTraceApi) console.log(`  => 0x${(val >>> 0).toString(16)}`);
       if (self.verbose) {
         console.log('[wine-asm] i32:', '0x' + (val >>> 0).toString(16));
@@ -336,6 +1384,11 @@ class WineAssembly {
         window.__waProfileEipHit(eip >>> 0, 0);
       }
     };
+    h.get_ticks = () => self._guestTickMs(sharedAudio);
+    // The renderer stamps queued DirectInput edges with this same clock, so a
+    // pause -- which stops _guestTickMs but not Date.now() -- cannot make an
+    // edge queued before it look like it happened minutes ago.
+    if (self.renderer) self.renderer._guestNowMs = h.get_ticks;
     // Browser-only Open/Save common-dialog hooks. has_dom returns 1 so
     // $create_open_dialog renders the Upload / Download button.
     h.has_dom = () => 1;
@@ -399,6 +1452,64 @@ class WineAssembly {
       self.logToUI(`[ShellAbout] ${appName}`);
       return 1;
     };
+    // ShellExecute("open", "wordpad.exe") is a real process launch, not a
+    // log line: WRITE.EXE's entire body is that call followed by
+    // ExitProcess, so a stub that only returns 33 leaves a blank screen.
+    // Resolve the exe against the app registry and boot it as a second
+    // guest; anything that is not a registered exe keeps the base behaviour
+    // (open http links in a tab, otherwise report success).
+    h.shell_execute = (hwnd, opWa, fileWa, paramsWa, dirWa, nShow) => {
+      const rawFile = fileWa ? self.readString(fileWa) : '';
+      const op = opWa ? self.readString(opWa) : 'open';
+      const parsedCommand = parseShellLaunchCommand(
+        rawFile, paramsWa ? self.readString(paramsWa) : '', op);
+      const file = parsedCommand.file;
+      const params = parsedCommand.params;
+      const dir = dirWa ? self.readString(dirWa) : '';
+      console.log(`[ShellExecute] hwnd=0x${hwnd.toString(16)} op="${op}" file="${file}" params="${params}"`);
+      const shell = window.wineShell;
+      if (shell && file) {
+        // An absolute path names a concrete file on the caller's own
+        // filesystem (a CD launcher handing off to the game its installer
+        // just wrote); that beats the registered-app basename heuristic,
+        // which could resolve "diablo.exe" to a different registered build.
+        const vfs = self._helpCtx && self._helpCtx.vfs;
+        const launchFile = resolveShellLaunchPath(file, vfs, parsedCommand.isWinExec);
+        const absolute = /^[a-z]:\\/i.test(launchFile);
+        const launchDir = parsedCommand.isWinExec && vfs &&
+          typeof vfs.getCurrentDirectory === 'function' ? vfs.getCurrentDirectory() : dir;
+        if (absolute && shell.launchVfsExe && shell.launchVfsExe(launchFile, self, launchDir, params)) {
+          self.logToUI(`[ShellExecute] launching ${launchFile} from the caller's filesystem`);
+          return 33;
+        }
+        if (/\.exe$/i.test(file) && shell.launchExe(file)) {
+          self.logToUI(`[ShellExecute] launching ${file}`);
+          return 33;
+        }
+        // A path that resolved nowhere is a failure the guest can react to
+        // (SE_ERR_FNF). Bare names keep the lenient success return — several
+        // apps fire ShellExecute at helpers they can live without.
+        if (absolute || parsedCommand.isWinExec) return 2;
+      }
+      if (/^https?:/i.test(file)) window.open(file, '_blank');
+      return parsedCommand.isWinExec ? 2 : 33;
+    };
+    // The guest asked for the machine to go down (Shut Down Windows dialog,
+    // ExitWindowsEx). This is called from inside a guest batch, and the
+    // sequence tears every guest down, this one included -- so it is deferred
+    // to after the batch returns, and the guest gets to finish its own quit.
+    h.exit_windows = (mode) => {
+      const names = ['standby', 'shutdown', 'restart', 'logoff'];
+      const name = names[mode] || 'unknown';
+      console.log(`[ExitWindows] mode=${mode} (${name})`);
+      self.logToUI(`[ExitWindows] ${name}`);
+      const power = window.wineShutdown;
+      if (!power || !power.run) return 0;
+      // This instance paints the screens (its GDI is already up) before it
+      // is stopped with the rest.
+      setTimeout(() => power.run(name, self), 0);
+      return 1;
+    };
     h.message_box = (hWnd, textPtr, captionPtr, uType) => {
       const text = self.readString(textPtr);
       const caption = self.readString(captionPtr);
@@ -411,44 +1522,42 @@ class WineAssembly {
       if (!self._inDllInit) {
         self.logToUI('[ExitProcess] code: ' + code);
         self.logToUI('--- Program exited ---');
-        self.stop({ repaint: false });
-        if (self.renderer) {
-          if (self._multiApp) {
-            self._removeAppWindows();
-          } else {
-            self.renderer._exited = true;
-            self.renderer.windows = {};
-          }
-          self.renderer.repaint();
-        }
+        self.stop();
       }
     };
     h.create_window = (hwnd, style, x, y, cx, cy, titlePtr, menuId) => {
       const title = self.readString(titlePtr);
-      if (!ctx._windowText) ctx._windowText = new Map();
-      ctx._windowText.set(hwnd, title);
+      ctx.recordWindowText(hwnd, title);
       if (self.verbose) console.log(`[CreateWindow] hwnd=0x${hwnd.toString(16)} title="${title}" menu=${menuId} pos=${x},${y} size=${cx}x${cy}`);
       self.logToUI(`[CreateWindow] "${title}"`);
       const ownerInstance = ctx.instance || self.instance;
-      if (self.renderer) self.renderer.createWindow(hwnd, style, x, y, cx, cy, title, menuId, ownerInstance, self.memory);
+      if (self.renderer) {
+        self.renderer.createWindow(hwnd, style, x, y, cx, cy, title, menuId, ownerInstance, self.memory);
+        const win = self.renderer.windows && self.renderer.windows[hwnd];
+        if (win) win.processId = self.processId;
+      }
       return hwnd;
     };
     h.dialog_loaded = (hwnd, parentHwnd) => {
       if (self.verbose) console.log(`[CreateDialog] hwnd=0x${hwnd.toString(16)} parent=0x${parentHwnd.toString(16)}`);
       const ownerInstance = ctx.instance || self.instance;
-      if (self.renderer) self.renderer.createDialog(hwnd, parentHwnd, ownerInstance, self.memory);
+      if (self.renderer) {
+        self.renderer.createDialog(hwnd, parentHwnd, ownerInstance, self.memory);
+        const win = self.renderer.windows && self.renderer.windows[hwnd];
+        if (win) win.processId = self.processId;
+      }
     };
 
     h.set_window_text = (hwnd, textPtr) => {
       const text = self.readString(textPtr);
-      if (!ctx._windowText) ctx._windowText = new Map();
-      ctx._windowText.set(hwnd, text);
+      ctx.recordWindowText(hwnd, text);
       console.log(`[SetWindowText] hwnd=0x${hwnd.toString(16)} "${text}"`);
       if (self.renderer) self.renderer.setWindowText(hwnd, text);
     };
+    const installHostMenu = h.set_menu;
     h.set_menu = (hwnd, menuResId) => {
       console.log(`[SetMenu] hwnd=0x${hwnd.toString(16)} menuRes=${menuResId}`);
-      if (self.renderer) self.renderer.setMenu(hwnd, menuResId);
+      installHostMenu(hwnd, menuResId);
     };
 
     // --- Input ---
@@ -458,45 +1567,39 @@ class WineAssembly {
         self._lastInputEvent = null;
         self.renderer._activeInputEvent = null;
       };
-      // In multi-app mode, only dequeue events for this app's hwnd range
-      let evt;
-      if (self._hwndBase && self._multiApp) {
-        const lo = self._hwndBase;
-        const hi = lo + 0x10000;
-        const q = self.renderer.inputQueue;
-        const idx = q.findIndex(e => !e.hwnd || (e.hwnd >= lo && e.hwnd < hi));
-        if (idx < 0) {
-          if (q.length === 0) clearInactiveInput();
-          return 0;
+      // Which queued events are this instance's to take. In multi-app mode
+      // that is its own hwnd range; otherwise it is any window this WASM
+      // instance owns. An event with no hwnd belongs to whoever asks first.
+      // The dequeue itself, and the async-key/repaint bookkeeping that has to
+      // follow it, live in the renderer (renderer-input.js takeInput) -- this
+      // used to be a second transcription of them that had already lost the
+      // GetAsyncKeyState press bit.
+      const ownerInstance = ctx.instance || self.instance;
+      const owns = (self._hwndBase && self._multiApp)
+        ? (e) => {
+          if (!e || !e.hwnd) return true;
+          const win = self.renderer.windows && self.renderer.windows[e.hwnd];
+          // The renderer stamps every created window with its WineAssembly
+          // process. Prefer that identity over the numeric range: a Worker
+          // can create its first window after the browser assigns a newer
+          // base than the one captured by this host-import closure.
+          if (win && win.processId) return win.processId === self.processId;
+          return e.hwnd >= self._hwndBase && e.hwnd < self._hwndBase + 0x10000;
         }
-        evt = q.splice(idx, 1)[0];
-      } else {
-        const q = self.renderer.inputQueue;
-        const ownerInstance = ctx.instance || self.instance;
-        const ownsEvent = (e) => {
+        : (e) => {
           if (!ownerInstance || !e || !e.hwnd) return true;
           const win = self.renderer.windows && self.renderer.windows[e.hwnd];
+          // Every real guest thread has its own WASM instance, but all of
+          // those instances belong to one Win32 process. A window may create
+          // its message pump on a different thread from the one that created
+          // it (Dungeon Keeper does this after its intro), so instance
+          // identity would leave otherwise valid clicks queued forever.
+          if (win && win.processId) return win.processId === self.processId;
           return !win || !win.wasm || win.wasm === ownerInstance;
         };
-        const idx = q.findIndex(ownsEvent);
-        if (idx < 0) {
-          if (q.length === 0) clearInactiveInput();
-          return 0;
-        }
-        evt = q.splice(idx, 1)[0];
-        if (evt && (evt.msg === 0x0100 || evt.msg === 0x0102 || evt.msg === 0x0104)) {
-          self.renderer._profileMark && self.renderer._profileMark('input-queue-dispatch', { msg: evt.msg, wParam: evt.wParam });
-        }
-        if (evt && evt.msg === 0x000F) self.renderer.scheduleRepaint();
-        if (evt && (evt.msg === 0x0100 || evt.msg === 0x0104)) {
-          if (!self.renderer._asyncKeys) self.renderer._asyncKeys = Object.create(null);
-          self.renderer._asyncKeys[evt.wParam & 0xFF] = true;
-        } else if (evt && (evt.msg === 0x0101 || evt.msg === 0x0105)) {
-          if (self.renderer._asyncKeys) self.renderer._asyncKeys[evt.wParam & 0xFF] = false;
-        }
-      }
+      const evt = self.renderer.takeInput(owns);
       if (!evt) {
-        clearInactiveInput();
+        if (self.renderer.inputQueue.length === 0) clearInactiveInput();
         return 0;
       }
       self._lastInputEvent = evt;
@@ -509,27 +1612,111 @@ class WineAssembly {
     h.check_input_lparam = () => {
       return self._lastInputEvent ? (self._lastInputEvent.lParam | 0) : 0;
     };
-    h.check_input_hwnd = () => {
-      return self._lastInputEvent ? (self._lastInputEvent.hwnd | 0) : 0;
+    h.check_input_wparam = () => {
+      return self._lastInputEvent ? (self._lastInputEvent.wParam | 0) : 0;
+    };
+    h.check_input_hwnd = (focusHwnd) => {
+      const evt = self._lastInputEvent;
+      if (!evt) return 0;
+      const ownerInstance = ctx.instance || self.instance;
+      // The routing rule itself is shared with the CLI (lib/host-window.js).
+      // The polling guest passes its live focus through the import, including
+      // across Worker RPC. A previous slice snapshot (or a dequeued mouse
+      // candidate) cannot describe a focus callback that just ran this slice.
+      const routingExports = { get_focus_hwnd: () => focusHwnd | 0 };
+      const keyboardFallback = self.guestWorker ? () => {
+        const renderer = self.renderer;
+        const windows = Object.values((renderer && renderer.windows) || {})
+          .filter(win => win && win.visible && !win.isChild &&
+            (win.processId
+              ? win.processId === self.processId
+              : (!win.wasm || win.wasm === ownerInstance)))
+          .sort((a, b) => renderer && renderer._compareTopLevelZ
+            ? renderer._compareTopLevelZ(b, a)
+            : ((b.zOrder || 0) - (a.zOrder || 0)));
+        return windows.length ? (windows[0].hwnd | 0) : 0;
+      } : null;
+      return inputEventHwnd(evt, routingExports, null, keyboardFallback);
     };
 
     // Wire thread/event imports to ThreadManager
-    h.create_thread = (s, p, sz) => self.threadManager ? self.threadManager.createThread(s, p, sz) : 0;
+    h.create_thread = (s, p, sz, flags, threadIdWa, creatorTid) => self.threadManager
+      ? self.threadManager.createThread(s, p, sz, flags, threadIdWa, creatorTid) : 0;
+    h.duplicate_current_thread = (tid) => self.threadManager ? self.threadManager.duplicateCurrentThread(tid) : 0;
+    h.suspend_thread = (handle) => self.threadManager ? self.threadManager.suspendThread(handle) : 0xFFFFFFFF;
+    h.resume_thread = (handle) => self.threadManager ? self.threadManager.resumeThread(handle) : 0xFFFFFFFF;
+    h.get_thread_priority = (handle, tid) => self.threadManager
+      ? self.threadManager.getThreadPriority(handle, tid) : 0x7FFFFFFF;
+    h.set_thread_priority = (handle, priority, tid) => self.threadManager
+      ? self.threadManager.setThreadPriority(handle, priority, tid) : 0;
+    h.get_thread_locale = (tid) => self.threadManager
+      ? self.threadManager.getThreadLocale(tid) : 0x0409;
+    h.set_thread_locale = (locale, tid) => self.threadManager
+      ? self.threadManager.setThreadLocale(locale, tid) : 0;
+    h.com_initialize_thread = (reserved, flags, tid) => self.threadManager
+      ? self.threadManager.initializeComApartment(reserved, flags, tid) : 0x8000FFFF;
+    h.com_uninitialize_thread = (tid) => self.threadManager
+      ? self.threadManager.uninitializeComApartment(tid) : 0;
     h.exit_thread = (c) => self.threadManager && self.threadManager.exitThread(c);
     h.get_exit_code_thread = (handle) => self.threadManager ? self.threadManager.getExitCodeThread(handle) : 0x103;
-    h.create_event = (m, i) => self.threadManager ? self.threadManager.createEvent(m, i) : 0;
-    h.set_event = (handle) => self.threadManager ? self.threadManager.setEvent(handle) : 1;
+    h.terminate_thread = (handle, exitCode) => self.threadManager
+      ? self.threadManager.terminateThread(handle, exitCode) : 0;
+    const readSyncName = (nameWa, flags) =>
+      HostMemUtils ? HostMemUtils.readSyncObjectName(self.memory, nameWa, flags) : '';
+    const win32ThreadId = () => ((ctx.threadId | 0) + 1) | 0;
+    h.create_event = (m, i, nameWa, wide) => {
+      if (!self.threadManager) return 0;
+      const name = readSyncName(nameWa, wide);
+      return (wide & 2)
+        ? self.threadManager.createMutex(i, name, win32ThreadId())
+        : self.threadManager.createEvent(m, i, name);
+    };
+    h.open_event = (nameWa, wide) => {
+      if (!self.threadManager) return 0;
+      const name = readSyncName(nameWa, wide);
+      return (wide & 2) ? self.threadManager.openMutex(name) : self.threadManager.openEvent(name);
+    };
+    h.set_event = (handle) => {
+      if (!self.threadManager) return 1;
+      const value = handle >>> 0;
+      return (value & 0x80000000)
+        ? self.threadManager.releaseMutex(value & 0x7fffffff, win32ThreadId())
+        : self.threadManager.setEvent(value);
+    };
     h.reset_event = (handle) => self.threadManager ? self.threadManager.resetEvent(handle) : 1;
+    // The cooperative variant exists to run OTHER guest threads from inside a
+    // nested synchronous callback, on this thread. With the worker backend
+    // there is nothing to run here — the other threads are already running,
+    // somewhere else — and its runSlice would walk thread records that have a
+    // Worker where it expects an instance.
+    const nestedSyncMessage = () => {
+      if (self.threadManager && self.threadManager.backend === 'worker') return false;
+      const e = ctx.exports;
+      return !!(e && e.get_sync_msg_depth && (e.get_sync_msg_depth() | 0));
+    };
     h.wait_single = (handle, t) => {
       if (!self.threadManager) return 0;
-      const e = ctx.exports;
-      const nestedSyncMessage = !!(e && e.get_sync_msg_depth && (e.get_sync_msg_depth() | 0));
-      return nestedSyncMessage
-        ? self.threadManager.waitSingleCooperative(handle, t)
-        : self.threadManager.waitSingle(handle, t);
+      return nestedSyncMessage()
+        ? self.threadManager.waitSingleCooperative(handle, t, win32ThreadId())
+        : self.threadManager.waitSingle(handle, t, win32ThreadId());
     };
-    h.wait_multiple = (n, ha, wa, t) => self.threadManager ? self.threadManager.waitMultiple(n, ha, wa, t) : 0;
-    h.create_semaphore = (initial, max) => self.threadManager ? self.threadManager.createSemaphore(initial, max) : 0;
+    h.wait_multiple = (n, ha, wa, t) => {
+      if (!self.threadManager) return 0;
+      return nestedSyncMessage()
+        ? self.threadManager.waitMultipleCooperative(n, ha, wa, t, win32ThreadId())
+        : self.threadManager.waitMultiple(n, ha, wa, t, win32ThreadId());
+    };
+    h.cs_pump = () => self.threadManager ? self.threadManager.pumpThreadsOnce() : 0;
+    h.create_semaphore = (initial, max, nameWa, wide) => {
+      if (!self.threadManager) return 0;
+      const name = readSyncName(nameWa, wide);
+      return self.threadManager.createSemaphore(initial, max, name);
+    };
+    h.open_semaphore = (nameWa, wide) => {
+      if (!self.threadManager) return 0;
+      const name = readSyncName(nameWa, wide);
+      return self.threadManager.openSemaphore(name);
+    };
     h.release_semaphore = (handle, count, prev) => self.threadManager ? self.threadManager.releaseSemaphore(handle, count, prev) : 0;
 
     // Memory is set later in init()
@@ -538,57 +1725,110 @@ class WineAssembly {
     return { host: h, gdi: base.gdi };
   }
 
-  logToUI(msg) {
-    console.log(msg);
-    const el = document.getElementById('log');
-    if (el) {
-      el.textContent += msg + '\n';
-      el.scrollTop = el.scrollHeight;
+  // Every non-mousemove input event, every CreateWindow/SetWindowText and the
+  // per-slice heartbeat come through here. `el.textContent += msg` re-serializes
+  // the entire accumulated log and forces a layout on each call, so a long
+  // session got steadily slower at exactly the moments the user was interacting.
+  // Appending a text node is O(1), and the ring keeps the DOM bounded.
+  // The two blocks that ran before EIP went to zero, each named relative to the
+  // module it lives in. A raw runtime address is useless against a disassembly
+  // -- every DLL is relocated -- and `module+0xVA` is the form every tool here
+  // (disasm_fn, xrefs, --count, --break) already takes.
+  _exitSiteText() {
+    const ex = this.instance && this.instance.exports;
+    if (!ex || !ex.get_dbg_prev_eip) return '';
+    const hex = v => '0x' + ((v >>> 0).toString(16).padStart(8, '0'));
+    const name = addr => {
+      let best = null;
+      for (const key of Object.keys(this.moduleBases || {})) {
+        if (key.indexOf('.') < 0) continue;     // both spellings map to one entry
+        const m = this.moduleBases[key];
+        if (addr >= m.loadAddr && (!best || m.loadAddr > best.m.loadAddr)) best = { key, m };
+      }
+      if (!best) return hex(addr);
+      return `${best.key}+${hex(addr - best.m.loadAddr + best.m.origBase)}`;
+    };
+    const prev = ex.get_dbg_prev_eip() >>> 0;
+    const prev2 = ex.get_dbg_prev2_eip ? ex.get_dbg_prev2_eip() >>> 0 : 0;
+    // The registers as the last block left them. A NULL call is almost always
+    // an indirect one, so `this` and the table it was read through are what
+    // says WHICH object was not set up -- and they are gone the moment
+    // anything else runs.
+    const reg = (n, get) => (get ? ` ${n}=${hex(get.call(ex) >>> 0)}` : '');
+    // Walk the EBP frame chain for the callers. The last block is usually a
+    // two-instruction dispatch thunk shared by a hundred call sites, so it
+    // names the mechanism and never the subsystem; the frames do.
+    let frames = '';
+    if (ex.get_ebp && ex.guest_read32) {
+      const seen = [];
+      let ebp = ex.get_ebp() >>> 0;
+      for (let i = 0; i < 8 && ebp && !seen.includes(ebp); i++) {
+        seen.push(ebp);
+        const ret = ex.guest_read32((ebp + 4) >>> 0) >>> 0;
+        if (!ret) break;
+        frames += `\n    frame ${i}: ${hex(ret)} (${name(ret)})`;
+        ebp = ex.guest_read32(ebp) >>> 0;
+      }
     }
+    return `last block ${hex(prev)} (${name(prev)})` +
+      (prev2 ? `, before it ${hex(prev2)} (${name(prev2)})` : '') +
+      reg('eax', ex.get_eax) + reg('ecx', ex.get_ecx) + reg('edx', ex.get_edx) +
+      reg('esi', ex.get_esi) + reg('esp', ex.get_esp) + frames;
   }
 
-  _getVersionInfo() {
-    const info = {};
-    try {
-      const mem = new Uint8Array(this.memory.buffer);
-      const needle = 'VS_VERSION_INFO';
-      const searchStart = 0x12000;
-      const searchEnd = Math.min(searchStart + 0x200000, mem.length);
-      let viBase = 0;
-      for (let p = searchStart; p < searchEnd - needle.length * 2; p += 2) {
-        let match = true;
-        for (let j = 0; j < needle.length; j++) {
-          if (mem[p + j * 2] !== needle.charCodeAt(j) || mem[p + j * 2 + 1] !== 0) { match = false; break; }
-        }
-        if (match) { viBase = p - 6; break; }
+  logToUI(msg) {
+    if (typeof window !== 'undefined' && window.WINE_RUNTIME_LOGGING === false) return;
+    console.log(msg);
+    const el = document.getElementById('log');
+    if (!el) return;
+    // Appending a text node invalidates layout, and reading scrollHeight on
+    // the very next line forces the browser to redo that layout before it can
+    // answer. Interleaved once per line over this pane's 2000 nodes, that
+    // measured 4.3ms A LINE, against the 26us the same three operations cost
+    // when they are not interleaved -- 165x, and enough to saturate the main
+    // thread at ~230 lines a second. An API-heavy guest passes that without
+    // trying: Warcraft III makes ~690k Win32 calls in 40s, and every input
+    // event logs a line of its own.
+    //
+    // So buffer the text and touch the DOM once per animation frame: one
+    // append and one scroll for the whole frame, however many lines arrived
+    // in it. Where there is no requestAnimationFrame -- the vm context
+    // test-runtime-log-toggle.js runs host.js in -- write through
+    // synchronously, so "the line reached the pane" stays observable on the
+    // call itself.
+    const MAX_LOG_LINES = 2000;
+    const queue = this._logQueue || (this._logQueue = []);
+    queue.push(msg);
+    // The pane never shows more than MAX_LOG_LINES, so text queued beyond
+    // that within one frame is work whose result is discarded before anyone
+    // could see it.
+    if (queue.length > MAX_LOG_LINES) queue.splice(0, queue.length - MAX_LOG_LINES);
+    if (this._logFlushQueued) return;
+    const flush = () => {
+      this._logFlushQueued = false;
+      const pane = document.getElementById('log');
+      const lines = this._logQueue;
+      this._logQueue = [];
+      if (!pane || !lines.length) return;
+      const node = document.createTextNode(lines.join('\n') + '\n');
+      pane.appendChild(node);
+      // Track lines per appended node. The cap is a number of LINES, and one
+      // node now holds a whole frame's worth, so trimming by childNodes would
+      // drop an unpredictable amount of history instead of one line.
+      const chunks = this._logChunks || (this._logChunks = []);
+      chunks.push({ node, lines: lines.length });
+      let total = 0;
+      for (const chunk of chunks) total += chunk.lines;
+      while (chunks.length > 1 && total > MAX_LOG_LINES) {
+        const oldest = chunks.shift();
+        total -= oldest.lines;
+        if (oldest.node.parentNode === pane) pane.removeChild(oldest.node);
       }
-      if (!viBase) return info;
-      const dv = new DataView(this.memory.buffer);
-      const viSize = dv.getUint16(viBase, true);
-      const keys = ['CompanyName', 'FileDescription', 'FileVersion', 'LegalCopyright', 'ProductName', 'ProductVersion'];
-      for (const key of keys) {
-        for (let p = viBase; p < viBase + viSize - key.length * 2; p += 2) {
-          let match = true;
-          for (let j = 0; j < key.length; j++) {
-            if (mem[p + j * 2] !== key.charCodeAt(j) || mem[p + j * 2 + 1] !== 0) { match = false; break; }
-          }
-          if (!match) continue;
-          let vp = p + (key.length + 1) * 2;
-          while (vp % 4 !== 0) vp++;
-          let val = '';
-          for (let j = vp; j < viBase + viSize - 1; j += 2) {
-            const ch = mem[j] | (mem[j + 1] << 8);
-            if (ch === 0) break;
-            val += String.fromCharCode(ch);
-          }
-          if (val) info[key] = val;
-          break;
-        }
-      }
-    } catch (e) {
-      console.warn('[ShellAbout] version info parse error:', e);
-    }
-    return info;
+      pane.scrollTop = pane.scrollHeight;
+    };
+    if (typeof requestAnimationFrame !== 'function') { flush(); return; }
+    this._logFlushQueued = true;
+    requestAnimationFrame(flush);
   }
 
   async ensureUiFontsReady() {
@@ -597,7 +1837,6 @@ class WineAssembly {
       document.fonts.load('11px "W95FA"'),
       document.fonts.load('bold 11px "W95FA"'),
       document.fonts.load('12px "W95FA"'),
-      document.fonts.load('16px "Fixedsys Excelsior"'),
     ];
     if (document.fonts.ready) loads.push(document.fonts.ready);
     try {
@@ -612,51 +1851,213 @@ class WineAssembly {
     const compileEl = typeof document !== 'undefined' && document.getElementById('compile-status');
     let showTimeout = null;
     const cacheWarm = !!WineAssembly._wasmModulePromise;
-    const wasmMode = WineAssembly.resolveWasmMode();
     if (compileEl && !cacheWarm) {
-      compileEl.textContent = (wasmMode === 'compile')
-        ? 'Compiling WAT source...'
-        : 'Loading WebAssembly...';
       showTimeout = setTimeout(() => {
         compileEl.style.display = 'block';
       }, 100);
     }
-    this._markLaunch('init_start');
-    await this.ensureUiFontsReady();
-    this._markLaunch('fonts_ready');
-    const wasmModule = await WineAssembly.getWasmModule();
-    this._markLaunch('wasm_ready');
-    if (showTimeout) clearTimeout(showTimeout);
-    if (compileEl) compileEl.style.display = 'none';
-    // Load api_table.json so resolve_ordinal can map ordinal imports (e.g.
-    // COMCTL32#17 -> InitCommonControls) to real handler IDs. Without this
-    // every ordinal call crashes as "<ord> unimplemented".
-    if (!this.apiTable) {
+    const fontsReady = this.ensureUiFontsReady();
+    const wasmReady = WineAssembly.getWasmModule();
+    const apiTableReady = !this.apiTable ? (async () => {
       try {
-        const r = await fetch(`src/api_table.json?v=${WineAssembly.SOURCE_VERSION}`);
+        const r = await fetch(WineAssembly.versionedUrl('src/api_table.json'));
         this.apiTable = await r.json();
       } catch (e) {
         console.warn('[host] failed to load api_table.json:', e);
         this.apiTable = [];
       }
-    }
-    this._markLaunch('api_table_ready');
+    })() : Promise.resolve();
+    const [, wasmModule] = await Promise.all([fontsReady, wasmReady, apiTableReady]);
+    if (showTimeout) clearTimeout(showTimeout);
+    if (compileEl) compileEl.style.display = 'none';
+    // Load api_table.json so resolve_ordinal can map ordinal imports (e.g.
+    // COMCTL32#17 -> InitCommonControls) to real handler IDs. Without this
+    // every ordinal call crashes as "<ord> unimplemented".
     const imports = this.getImports();
 
-    // Create shared memory externally
-    this.memory = new WebAssembly.Memory({ initial: 8192, maximum: 8192, shared: true });
+    // Make deterministic Wine/ANAKRON bitmap stock fonts available before
+    // guest code can issue its first GDI text call. WAT installs each FON lazily.
+    await this.loadFiles([
+      {
+        url: 'fonts/System.fon',
+        vfsPath: 'c:\\windows\\fonts\\system.fon',
+      },
+      {
+        url: 'fonts/MSSansSerif.fon',
+        vfsPath: 'c:\\windows\\fonts\\mssansserif.fon',
+      },
+      {
+        url: 'fonts/Fixedsys.fon',
+        vfsPath: 'c:\\windows\\fonts\\fixedsys.fon',
+      },
+      {
+        url: 'fonts/Courier.fon',
+        vfsPath: 'c:\\windows\\fonts\\courier.fon',
+      },
+      {
+        url: 'fonts/Terminal.fon',
+        vfsPath: 'c:\\windows\\fonts\\terminal.fon',
+      },
+    ], { required: true });
+
+    // Scalable faces mount under the filenames a real C:\WINDOWS\FONTS had, so
+    // WAT opens ARIAL.TTF the way Win98 GDI did and never learns that
+    // Liberation Sans is what answers. Without these the WAT TrueType
+    // rasterizer has nothing to rasterize and every scalable face silently
+    // falls back to Canvas - which still draws text, in whatever the host
+    // machine happens to have, at whatever metrics it happens to use.
+    await this.loadSubstituteFonts();
+
+    // Create shared memory externally. 8192 pages (512MB) is what every device
+    // gets; an app that has been measured to exhaust the 316MB sparse backing
+    // pool may ask for more with `bigMemory: true` in lib/apps.js, and
+    // everything above 0x20000000 becomes the extension backing window. The
+    // import is (memory 8192 32768 shared), so the same wasm accepts any of
+    // these, and a device that cannot spare the pages simply fails here
+    // instead of mysteriously later -- so step down rather than refusing to
+    // launch at all, and let the app hit the original ceiling.
+    //
+    // 2GB rather than 1GB because B&W2's land load was measured needing it:
+    // 792MB of backing live when the loader asks for one more 430MB range,
+    // against the 828MB a 1GB memory provides.
+    const ladder = this.bigMemory ? [32768, 16384, 8192] : [8192];
+    let lastError = null;
+    for (const pages of ladder) {
+      try {
+        this.memory = new WebAssembly.Memory({ initial: pages, maximum: pages, shared: true });
+        lastError = null;
+        break;
+      } catch (e) {
+        lastError = e;
+        console.warn(`[wine] ${pages / 16}MB guest memory refused (${e && e.message})`);
+      }
+    }
+    if (lastError) throw lastError;
     imports.host.memory = this.memory;
+    // Kept so stop() can put it back to null. Every closure in getImports()
+    // captures this object, and several of them outlive the app (the audio
+    // unlock listener on window, the DX present hook), so `host.memory` is
+    // the reference that actually pins the 512MB -- see _releaseGuestMemory.
+    this._hostImports = imports.host;
+
+    // THE WASM AND lib/region-map.generated.js ARE ONE MAP IN TWO PLACES.
+    // Since wave 3 the bases in both are the region allocator's output, so an
+    // artifact built against a different placement than the mirror this page
+    // loaded does not fail: every host import reads guest memory at the address
+    // the mirror names, the guest wrote it somewhere else, and the app draws a
+    // plausible wrong picture. The build stamps the layout fingerprint into a
+    // `wine-region-layout` custom section (tools/region-layout-hash.js) for
+    // exactly this comparison — the commonest way to get here is a deploy that
+    // shipped a rebuilt build/wine-assembly.wasm beside a stale mirror, or the
+    // reverse.
+    //
+    // ABSENT is not a mismatch HERE, and no longer lets `?compile-wat` through
+    // unchecked. Worker-compiled bytes carry no section (nothing stamps one
+    // there, and hashing in a browser needs crypto.subtle, which plain-http LAN
+    // pages do not have), so that path is checked at COMPILE time instead, in
+    // _assertSourceBuildLayout, against the placement the Worker sends back
+    // with the bytes. What is still reported-and-allowed here is an artifact
+    // built before the section landed — refusing those would fail a build that
+    // simply predates the check.
+    {
+      const sections = WebAssembly.Module.customSections(wasmModule, 'wine-region-layout');
+      const stamped = sections.length ? new TextDecoder().decode(sections[0]) : null;
+      const mirror = (typeof RegionMap !== 'undefined' && RegionMap && RegionMap.LAYOUT_HASH) || null;
+      if (stamped && mirror && stamped !== mirror) {
+        throw new Error(`[host] region layout MISMATCH: the wasm was built for layout ${stamped}, ` +
+          `lib/region-map.generated.js describes ${mirror}. The two halves of the memory map ` +
+          `disagree about where the regions are; every host import would read the wrong bytes ` +
+          `and the app would draw a plausible wrong picture. Rebuild both ` +
+          `(bash tools/build.sh regenerates the mirror and the artifact together).`);
+      }
+      if (!stamped) {
+        console.warn('[host] wasm carries no wine-region-layout section; ' +
+          'cannot verify it matches lib/region-map.generated.js');
+      }
+    }
 
     this.instance = await WebAssembly.instantiate(wasmModule, imports);
-    this._markLaunch('instantiated');
+    if (this.instance.exports.set_process_id) {
+      this.instance.exports.set_process_id(this.processId);
+    }
+    // Decode-time superop switches, applied before the first decode. These are
+    // per-instance mut globals, so a worker thread has to be told separately
+    // (see thread-manager.js) or an A/B measures the folded build on one side.
+    if (window.WineSuperops && this.instance.exports.set_rle_run) {
+      this.instance.exports.set_rle_run(window.WineSuperops.rleRun === false ? 0 : 1);
+    }
+    const x87Fusion = (this.x87Fusion === true ||
+      (window.WineSuperops && window.WineSuperops.x87Fusion === true)) ? 1 : 0;
+    if (this.instance.exports.set_x87_pipeline4_fusion) {
+      this.instance.exports.set_x87_pipeline4_fusion(x87Fusion);
+    }
+    if (this.instance.exports.set_x87_affine_fusion) {
+      this.instance.exports.set_x87_affine_fusion(x87Fusion);
+    }
+    // ?x87-fuse-debug=MASK[,LO,HI] -- the bisect knob for a fold divergence.
+    // MASK picks families (1 pipeline4, 2 short, 4 tree4, 8 affine, 16 island)
+    // and only blocks whose guest start is in [LO,HI) are offered to them.
+    // A fold that only misbehaves in the browser cannot be bisected from the
+    // CLI at all, and until now this gate was exported by the guest and
+    // reachable from no host, so the only browser-side control was the whole
+    // fold on or off. A/B it as MASK=0 against MASK=31, both with the flag
+    // set: it clears the code cache, and block extents depend on cache
+    // history, so flag-vs-no-flag compares two different decode shapes.
+    const x87FuseDebug = this.x87FuseDebug ||
+      (window.WineSuperops && window.WineSuperops.x87FuseDebug) || null;
+    if (x87FuseDebug && this.instance.exports.set_x87_fuse_debug) {
+      this.instance.exports.set_x87_fuse_debug(
+        x87FuseDebug[0] | 0, x87FuseDebug[1] | 0, x87FuseDebug[2] | 0);
+    }
+    const cpuSSE = this.cpuSSE === true ? 1 : 0;
+    if (this.instance.exports.set_cpu_sse) this.instance.exports.set_cpu_sse(cpuSSE);
     this._wasmModule = wasmModule;
+    // Kept so an experimental guest worker can be handed the SAME host import
+    // table this instance uses — the point of the broker is that there is one
+    // implementation of every host call, not two.
+    this._mainImports = imports;
+    await this._maybeStartGuestWorker(wasmModule);
+    // D3DIM (DX2-7) triangles on WebGL instead of the WAT software rasterizer.
+    // The executor belongs to whichever thread owns the guest instance, so the
+    // Worker builds its own (lib/guest-worker.js) and this is the cooperative
+    // case only — with a guest Worker running, this.instance executes nothing.
+    if (window.WINE_D3DIM_GPU === true && !this.guestWorker) this._startD3DIMGpu();
+    // Opt-in A/B for the counted dword-copy superinstruction. Configure both
+    // decoders before any PE bytes are loaded or translated; ordinary runs
+    // retain the conservative off default.
+    const copy32Params = typeof location !== 'undefined'
+      ? new URLSearchParams(location.search) : null;
+    const copy32Counted = copy32Params && copy32Params.has('copy32-counted') &&
+      !copy32Params.has('no-copy32-counted') ? 1 : 0;
+    if (copy32Counted && this.instance.exports.set_loop_copy32_counted_emit) {
+      this.instance.exports.set_loop_copy32_counted_emit(1);
+      if (this.guestWorker) {
+        await this.guestWorker.callExport('set_loop_copy32_counted_emit', 1);
+      }
+    }
+    // In real-thread mode slot 0 owns a second WASM instance in a Worker.
+    // Configure that live decoder too; the browser-thread instance above is
+    // then only an ownership token and host-call mirror.
+    if (this.guestWorker) {
+      if (this.instance.exports.set_x87_pipeline4_fusion) {
+        await this.guestWorker.callExport('set_x87_pipeline4_fusion', x87Fusion);
+      }
+      if (this.instance.exports.set_x87_affine_fusion) {
+        await this.guestWorker.callExport('set_x87_affine_fusion', x87Fusion);
+      }
+      if (x87FuseDebug && this.instance.exports.set_x87_fuse_debug) {
+        await this.guestWorker.callExport('set_x87_fuse_debug',
+          x87FuseDebug[0] | 0, x87FuseDebug[1] | 0, x87FuseDebug[2] | 0);
+      }
+      if (this.instance.exports.set_cpu_sse) {
+        await this.guestWorker.callExport('set_cpu_sse', cpuSSE);
+      }
+    }
     if (this.renderer) {
       this.renderer.wasm = this.instance;
       this.renderer.wasmMemory = this.memory;
       this.renderer.mainWasm = this.instance;
       this.renderer.mainWasmMemory = this.memory;
-      const timing = WineAssembly.getActiveLaunchTiming();
-      if (timing) this.renderer._launchTiming = timing;
     }
 
     // Create ThreadManager
@@ -666,17 +2067,19 @@ class WineAssembly {
       const traceApiNames = (typeof window !== 'undefined' && window.__waTraceApiNames)
         ? window.__waTraceApiNames
         : null;
-      let lastTraceApi = false;
       let workerInstance = null;
-      const wi = self.getImports({
+      // The filesystem, the LAN wire, the GDI table and the audio device all
+      // belong to the process rather than to a thread, and which ones those
+      // are is stated once in lib/worker-imports.js so this host and the CLI
+      // cannot quietly disagree. The rest of the options are per-thread by
+      // nature: this worker's own instance, and its id.
+      const wi = self.getImports(Object.assign(processSharedCtx(mainCtx), {
+        d3d9Bridge: mainCtx.d3d9Bridge,
         detached: true,
         instance: () => workerInstance || self.instance,
         exports: () => workerInstance ? workerInstance.exports : self.instance.exports,
-        vfs: mainCtx.vfs,
-        sharedGdi: mainCtx.sharedGdi,
-        sharedAudio: mainCtx.sharedAudio,
         threadId: tid,
-      });
+      }));
       wi.__setInstance = (instance) => { workerInstance = instance; };
       wi.host.memory = self.memory;
       const markAudioThread = () => {
@@ -697,20 +2100,18 @@ class WineAssembly {
           return orig(...args);
         };
       }
-      wi.host.log = (ptr, len) => {
-        lastTraceApi = false;
-        if (!traceApiNames || !traceApiNames.size) return;
-        const bytes = new Uint8Array(self.memory.buffer, ptr, Math.min(len, 256));
-        let text = '';
-        for (let i = 0; i < bytes.length && bytes[i]; i++) text += String.fromCharCode(bytes[i]);
-        if (traceApiNames.has(text)) {
-          lastTraceApi = true;
-          console.log(`[API T${tid}] ${text}`);
-        }
-      };
-      wi.host.log_i32 = (val) => {
-        if (lastTraceApi) console.log(`  => 0x${(val >>> 0).toString(16)}`);
-      };
+      // Shared decode and the "the return belongs to the call just logged"
+      // latch; what stays here is this host's own policy — trace only the
+      // names the debug toolbar asked for, and print nothing when it asked for
+      // none.
+      const workerApiLog = makeWorkerApiLogger({
+        getBuffer: () => self.memory.buffer,
+        threadId: tid,
+        shouldLog: (name) => !!(traceApiNames && traceApiNames.size && traceApiNames.has(name)),
+        emit: (line) => console.log(line),
+      });
+      wi.host.log = workerApiLog.log;
+      wi.host.log_i32 = workerApiLog.log_i32;
       wi.host.log_eip = (eip) => {
         if (typeof window !== 'undefined' && typeof window.__waProfileEipHit === 'function') {
           window.__waProfileEipHit(eip >>> 0, tid | 0);
@@ -720,97 +2121,255 @@ class WineAssembly {
       return wi;
     };
     this.threadManager = new ThreadManager(this._wasmModule, this.memory, this.instance, makeWorkerImports, {
+      // Opt-in from the debug toolbar. Passing the guest-worker host is what
+      // actually switches schedulers: with it, each CreateThread becomes a real
+      // Worker; without it (no isolation, CLI, Safari private) ThreadManager runs
+      // the cooperative one and says so.
+      workerBackend: this.guestWorker || null,
+      threadsRequested: !!(typeof window !== 'undefined' && window.WINE_THREADS),
+      // So a trapped thread's EIP prints as a module and an offset. In worker
+      // mode a DLL's load address depends on load order, so the raw number is
+      // different every run and matches nothing in a disassembly.
+      describeAddr: (addr) => self.describeAddr(addr),
+      // Worker threads take their hwnd slice out of this app's range, so that
+      // every window an app owns -- whichever thread put it up -- answers to
+      // the one range test that teardown and input routing both use.
+      hwndBase: () => self._hwndBase || 0x10001,
+      // For servicing a spawned thread's io_wait park (a provider-backed
+      // ReadFile off a mounted ISO). Read late: the VFS is attached to the
+      // help context after init().
+      getVfs: () => (self._helpCtx && self._helpCtx.vfs) || null,
+      onRenderWait: token => self.hostCtx.waitD3DRender(token),
       hasMessage: () => !!(self.renderer && self.renderer.inputQueue && self.renderer.inputQueue.length),
       now: () => self.renderer && self.renderer._profileNow ? self.renderer._profileNow() : Date.now(),
-      onThreadExit: (info) => self._cleanupWinampVisualizerThread(info),
+      waitNow: () => self._guestAudioClockMs(self.hostCtx && self.hostCtx.sharedAudio),
+      resolveThreadSendExternalYield: async (link, r) => {
+        if (r.yield === 3) await self._handleComDllLoadThreaded(link);
+        else if (r.yield === 5) await self._handleLoadLibraryThreaded(link);
+        else return false;
+        return true;
+      },
+      onThreadExit: (info) => self._onThreadExit(info),
       profileThreadRun: (info) => {
         if (typeof window !== 'undefined' && typeof window.__waProfileThreadRun === 'function') {
           window.__waProfileThreadRun(info);
         }
       },
     });
+    // Future CreateThread instances need the same decoder configuration. A
+    // mutable WASM global is instance-local, including the meaningful OFF=0.
+    this.threadManager.recordInheritedWasmGlobal('set_x87_pipeline4_fusion', x87Fusion);
+    this.threadManager.recordInheritedWasmGlobal('set_x87_affine_fusion', x87Fusion);
+    // The bisect mask has to reach every guest thread for the same reason the
+    // fold flags do: a thread decodes in its own instance, so a mask set only
+    // here leaves the threads folding under the default (every family on) and
+    // the bisect silently reports on the one thread that is not doing the work.
+    if (x87FuseDebug) {
+      this.threadManager.recordInheritedWasmGlobal('set_x87_fuse_debug',
+        x87FuseDebug[0] | 0, x87FuseDebug[1] | 0, x87FuseDebug[2] | 0);
+    }
+    this.threadManager.recordInheritedWasmGlobal('set_cpu_sse', cpuSSE);
+
+    // A room address is a property of this whole process, and the guest reads
+    // it the moment it opens a socket, so it has to be in place before the
+    // program runs rather than when a connection is attempted.
+    if (this.vlanLocalIp && this.instance.exports.set_vlan_local_ip) {
+      this.instance.exports.set_vlan_local_ip(this.vlanLocalIp | 0);
+    }
 
     if (canvas && !this.renderer) {
       this.renderer = new Win98Renderer(canvas);
-      const timing = WineAssembly.getActiveLaunchTiming();
-      if (timing) this.renderer._launchTiming = timing;
     }
-    this._markLaunch('init_done');
+  }
+
+  // Join a virtual LAN room before the guest starts. `wire` is any
+  // lib/vlan-wire.js endpoint — a LoopbackWire for two instances in one page,
+  // an RtcWire for two people in two browsers. `ip` is this process's address
+  // inside the room, as a dotted string.
+  //
+  // Both have to be set before init(): the wire because host imports capture
+  // ctx at instantiate time, the address because the guest may bind a socket
+  // on its first slice.
+  joinVlan(wire, ip) {
+    this.vlanWire = wire || null;
+    this.vlanLocalIp = WineAssembly.parseRoomAddress(ip);
+    // hostCtx reads this object's wire through a getter, so every thread that
+    // already exists sees the new one; the address is a WASM global and has
+    // to be written into each instance.
+    if (this.instance && this.instance.exports.set_vlan_local_ip) {
+      this.instance.exports.set_vlan_local_ip(this.vlanLocalIp | 0);
+    }
+    if (this.threadManager && this.threadManager.setWasmGlobalAll) {
+      this.threadManager.setWasmGlobalAll('set_vlan_local_ip', this.vlanLocalIp | 0);
+    }
+    return this;
+  }
+
+  static parseRoomAddress(ip) {
+    const octets = String(ip || '').split('.').map(Number);
+    if (octets.length !== 4 || octets.some(o => !(o >= 0 && o <= 255))) {
+      throw new Error(`joinVlan: not an IPv4 address: ${ip}`);
+    }
+    return octets.reduce((a, o) => ((a << 8) | o) >>> 0, 0) | 0;
   }
 
   static getWasmModule() {
     if (!WineAssembly._wasmModulePromise) {
-      WineAssembly._wasmModulePromise = (async () => {
-        const timing = WineAssembly.getActiveLaunchTiming();
-        const mark = (name) => { if (timing && timing.mark) timing.mark(name); };
-        const setMeta = (k, v) => { if (timing && timing.setMeta) timing.setMeta(k, v); };
-        const mode = WineAssembly.resolveWasmMode();
+      const attempt = (WineAssembly._wasmCompileAttempt || 0) + 1;
+      WineAssembly._wasmCompileAttempt = attempt;
+      const modulePromise = (async () => {
         const tailCalls = WineAssembly.supportsWasmTailCalls();
         console.log(`[host] wasm tail calls ${tailCalls ? 'enabled' : 'not available; using compatibility dispatch'}`);
-        console.log(`[host] wasm load mode=${mode}`);
-        setMeta('wasmMode', mode);
-        setMeta('tailCalls', tailCalls);
-
-        const prebuiltUrl = tailCalls
-          ? `build/wine-assembly.wasm?v=${WineAssembly.SOURCE_VERSION}`
-          : `build/wine-assembly.compat.wasm?v=${WineAssembly.SOURCE_VERSION}`;
-
-        const tryPrebuilt = async () => {
-          mark('wasm_fetch_start');
-          const resp = await fetch(prebuiltUrl, { cache: 'force-cache' });
-          if (!resp.ok) throw new Error(`prebuilt wasm HTTP ${resp.status}`);
-          const bytes = await resp.arrayBuffer();
-          mark('wasm_fetch');
-          setMeta('wasmUrl', prebuiltUrl);
-          setMeta('wasmBytes', bytes.byteLength);
-          const mod = await WebAssembly.compile(bytes);
-          mark('wasm_compile');
-          setMeta('wasmSource', 'prebuilt');
-          WineAssembly._wasmSource = 'prebuilt';
-          console.log(`[host] loaded prebuilt wasm ${prebuiltUrl} (${bytes.byteLength} bytes)`);
-          return mod;
+        // Debug sessions run directly from a changing worktree. A stable
+        // production cache key can otherwise leave Safari executing an older
+        // WASM artifact after tools/build.sh replaces the file underneath it.
+        const debugFetch = typeof location !== 'undefined' &&
+          new URLSearchParams(location.search).has('debug');
+        const fetchOptions = debugFetch ? { cache: 'no-store' } : undefined;
+        // A LAN phone cannot expose DevTools' network panel here. In an
+        // opt-in perf stream, identify the exact bytes this page compiled so
+        // a stale artifact/cache can be distinguished from a runtime miss.
+        const reportWasmIdentity = typeof location !== 'undefined' &&
+          new URLSearchParams(location.search).has('perf-stream');
+        if (reportWasmIdentity) globalThis.WINE_WASM_IDENTITY = null;
+        const recordWasmIdentity = async (source, bytes) => {
+          if (!reportWasmIdentity) return;
+          try {
+            const hash = await window.watxLauncher.sha256Hex(bytes);
+            globalThis.WINE_WASM_IDENTITY = {
+              source, sha256: hash, bytes: bytes.byteLength,
+            };
+            console.log(`[host] wasm ${source} SHA-256 ${hash}`);
+          } catch (error) {
+            console.warn('[host] unable to hash loaded wasm', error);
+          }
         };
-
-        const compileFromWat = async () => {
-          mark('wat_compile_start');
-          const bytes = await compileWat(
-            f => fetch(`src/${f}?v=${WineAssembly.SOURCE_VERSION}`).then(r => r.text()),
-            { tailCalls, sourceVersion: WineAssembly.SOURCE_VERSION }
-          );
-          mark('wat_compile');
-          setMeta('wasmBytes', bytes.byteLength || (bytes.length || 0));
-          const mod = await WebAssembly.compile(bytes);
-          mark('wasm_compile');
-          setMeta('wasmSource', 'compileWat');
-          setMeta('wasmUrl', null);
-          WineAssembly._wasmSource = 'compileWat';
-          console.log('[host] compiled wasm from WAT sources');
-          return mod;
-        };
-
-        if (mode === 'compile') {
-          return compileFromWat();
+        const forceSourceCompile = typeof location !== 'undefined' &&
+          new URLSearchParams(location.search).has('compile-wat');
+        if (!forceSourceCompile) {
+          const artifact = tailCalls
+            ? 'build/wine-assembly.wasm'
+            : 'build/wine-assembly.compat.wasm';
+          try {
+            const response = await fetch(WineAssembly.versionedUrl(artifact), fetchOptions);
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            const bytes = await response.arrayBuffer();
+            const module = await WebAssembly.compile(bytes);
+            await recordWasmIdentity(artifact, bytes);
+            return module;
+          } catch (error) {
+            console.warn(`[host] unable to load ${artifact}; compiling WAT sources`, error);
+          }
         }
-        if (mode === 'prebuilt') {
-          return tryPrebuilt();
+        // Source compile goes through the WATX compiler Worker — the
+        // Milestone 4 wiring from lib/watx-launcher.js's header. The Worker
+        // is already terminated when compile() resolves (it does so in a
+        // finally), so its heap is gone BEFORE init() allocates the
+        // 8192-page shared memory. Do not move this call later.
+        //
+        // There is no legacy fallback behind it: the in-page
+        // compileWatSnapshot path was retired with the M6 symbolization
+        // (commit 24b79256) — the src tree now spells region-symbolic
+        // operands that lib/compile-wat.js lowers to `unreachable` traps,
+        // so that fallback would compile a module that fails validation, or
+        // worse, one that traps mid-app.
+        if (typeof window !== 'undefined' && window.watxLauncher) {
+          // compileDetailed(mode, options): tailCalls is mode; version/noStore
+          // are fetch options — in the first argument they are silently ignored
+          // and the source fetch loses its ?v= cache-buster. Detailed rather
+          // than compile() because the region placement comes back with the
+          // bytes and has to be checked; see below.
+          const built = await window.watxLauncher.compileDetailed({ tailCalls }, {
+            version: WineAssembly.SOURCE_VERSION,
+            workerUrl: WineAssembly.versionedUrl('lib/watx-compile-worker.js'),
+            noStore: debugFetch,
+            // Diagnostic/low-memory escape hatch: compile cooperatively on the
+            // page thread, yielding between compiler stages and function
+            // bodies. The default remains a disposable Worker because it can
+            // compute in parallel; both paths dispose their compiler realm
+            // before Wine allocates shared memory.
+            cooperative: typeof location !== 'undefined' &&
+              new URLSearchParams(location.search).has('watx-main-thread'),
+          });
+          WineAssembly._assertSourceBuildLayout(built.layout);
+          const module = await WebAssembly.compile(built.bytes);
+          await recordWasmIdentity('src/main.watx', built.bytes);
+          return module;
         }
-        // auto: prefer prebuilt, fall back to WAT compile
-        try {
-          return await tryPrebuilt();
-        } catch (e) {
-          console.warn('[host] prebuilt wasm unavailable, falling back to WAT compile:', e && e.message ? e.message : e);
-          setMeta('prebuiltError', String(e && e.message ? e.message : e));
-          return compileFromWat();
-        }
+        throw new Error('wine-assembly artifacts missing and lib/watx-launcher.js is not ' +
+          'loaded (in-page legacy source compilation is retired); run `bash tools/build.sh` ' +
+          'to produce build/wine-assembly.wasm, or load lib/watx-launcher.js before host.js ' +
+          '(see docs/watx-region-safety-design.md §11)');
       })();
+      WineAssembly._wasmModulePromise = modulePromise;
+      modulePromise.catch(() => {
+        // A transient source update must not poison every later Launch click.
+        if (WineAssembly._wasmModulePromise === modulePromise) {
+          WineAssembly._wasmModulePromise = null;
+        }
+      });
     }
     return WineAssembly._wasmModulePromise;
   }
 
-  /** Drop cached module so the next init re-fetches/recompiles (tests / A/B). */
-  static resetWasmModuleCache() {
-    WineAssembly._wasmModulePromise = null;
-    WineAssembly._wasmSource = null;
+  // ?compile-wat USED TO BE EXEMPT FROM THE MAP CHECK, AND THAT WAS THE WRONG
+  // WAY ROUND. The instantiation check below reads a `wine-region-layout`
+  // custom section, which only tools/build-compile-wat.js stamps; bytes from
+  // the WATX Worker carry none, so `stamped` was null and the host warned and
+  // carried on. The exemption landed on the one path where the mismatch is MOST
+  // likely: a source build places the regions from whatever src/00-regions.wat
+  // says right now, while lib/region-map.generated.js is a committed file that
+  // only tools/build.sh regenerates. Editing a region size and hitting reload
+  // with ?compile-wat is a two-second round trip that produced a wasm and a
+  // mirror describing different maps, and nothing said so — every host import
+  // then reads at the mirror's address, the guest wrote at the wasm's, and the
+  // app draws a plausible wrong picture rather than failing.
+  //
+  // It is fixed at the source rather than by relaxing the check: the compile
+  // Worker now sends the PLACEMENT back with the bytes. Not a hash of it —
+  // hashing needs crypto.subtle, which is undefined outside a secure context,
+  // and http://<lan-ip>/?compile-wat is a workflow we use (see the iOS section
+  // of CLAUDE.md). Comparing the placement directly is exact, works anywhere,
+  // and can name the region that moved.
+  //
+  // A compiler too old to report regions yields null, which is reported and
+  // allowed — same rule as an unstamped artifact.
+  static _assertSourceBuildLayout(layout) {
+    const mirror = (typeof RegionMap !== 'undefined' && RegionMap && RegionMap.REGIONS) || null;
+    if (!layout || !mirror) {
+      console.warn('[host] source build did not report its region placement; ' +
+        'cannot verify it matches lib/region-map.generated.js');
+      return;
+    }
+    const diffs = [];
+    const seen = new Set();
+    for (const r of layout) {
+      // A span is a transparent named LIMIT containing other regions, owns no
+      // bytes and has no mirror entry ($DIRECT_WINDOW). Comparing it would
+      // report a missing region on every healthy build.
+      if (r.kind === 'span') continue;
+      const name = String(r.name).replace(/^\$/, '');
+      seen.add(name);
+      const m = mirror[name];
+      if (!m) { diffs.push(`${name}: compiled at 0x${(r.base >>> 0).toString(16)}, absent from the mirror`); continue; }
+      if (m.base !== r.base || m.size !== r.size) {
+        diffs.push(`${name}: compiled base 0x${(r.base >>> 0).toString(16)} size 0x${(r.size >>> 0).toString(16)}, ` +
+          `mirror base 0x${(m.base >>> 0).toString(16)} size 0x${(m.size >>> 0).toString(16)}`);
+      }
+    }
+    for (const name of Object.keys(mirror)) {
+      if (!seen.has(name)) diffs.push(`${name}: in the mirror, not in the compiled map`);
+    }
+    if (!diffs.length) return;
+    const shown = diffs.slice(0, 8).join('\n  ');
+    throw new Error(`[host] region layout MISMATCH on a ?compile-wat source build: ` +
+      `${diffs.length} region(s) differ between the wasm just compiled from src/00-regions.wat ` +
+      `and lib/region-map.generated.js.\n  ${shown}` +
+      (diffs.length > 8 ? `\n  ...and ${diffs.length - 8} more` : '') +
+      `\nThe two halves of the memory map disagree about where the regions are; every host ` +
+      `import would read the wrong bytes and the app would draw a plausible wrong picture. ` +
+      `Run \`node tools/gen-region-map.js\` to regenerate the mirror from the declarations ` +
+      `(bash tools/build.sh does it too, along with the gate that would have caught this).`);
   }
 
   static supportsWasmTailCalls() {
@@ -837,53 +2396,383 @@ class WineAssembly {
     return ok;
   }
 
-  async loadExe(url) {
-    if (!this.instance) await this.init();
+  _guestToWasmAddress(addr) {
+    const ex = this.instance && this.instance.exports;
+    if (!ex || !this.memory || !this.memory.buffer || !ex.get_image_base) return -1;
+    return HostMemUtils.guestToWasm(
+      addr, ex, this.memory, ex.get_image_base() >>> 0);
+  }
 
-    this._markLaunch('pe_fetch_start');
-    const resp = await fetch(url);
-    const exeBytes = new Uint8Array(await resp.arrayBuffer());
+  // The patch table is lib/app-profiles.js, shared with the CLI harness — it
+  // used to be a second hand-copy here, so a patch added on one side never
+  // reached the other.
+  _applyExeCompatibilityPatches(exeName, launchPrefsHook) {
+    const profiles = (typeof window !== 'undefined' && window.appProfiles) ||
+      (typeof appProfiles !== 'undefined' ? appProfiles : null);
+    if (!profiles || !this.instance) return;
+    const buffer = this.memory && this.memory.buffer;
+    const disableCopy32Counted = typeof location !== 'undefined' &&
+      new URLSearchParams(location.search).has('no-copy32-counted');
+    profiles.applyExeCompatibilityPatches(exeName, this.instance.exports, buffer,
+      { disableCopy32Counted });
+    // Screen-size-driven defaults (an app's own resolution setting, say) come
+    // from the same table. The canvas is already sized to the viewport by the
+    // time an exe loads, so this is the real screen the guest will see.
+    if (profiles.applyLaunchPreferences) {
+      const canvas = this.renderer && this.renderer.canvas;
+      profiles.applyLaunchPreferences(exeName, this.instance.exports, buffer, {
+        hook: launchPrefsHook || null,
+        screen: canvas ? { width: canvas.width, height: canvas.height } : null,
+      });
+    }
+  }
+
+  // Attach the D3DIM WebGL executor to the main-thread instance.
+  //
+  // It renders into its own offscreen canvas and its fence reads the result
+  // back into the guest's DIB, so the renderer keeps presenting exactly the
+  // surface it presents for the software rasterizer. Nothing else in the
+  // compositing path changes, and a device with no WebGL keeps the software
+  // path rather than failing to launch.
+  _startD3DIMGpu() {
+    if (this.d3dimGpu) return this.d3dimGpu;
+    const gpu = typeof window !== 'undefined' && window.D3DIMGpu;
+    if (!gpu || !this.instance.exports.d3dim_gpu_enable) {
+      this.logToUI('[d3dim-gpu] lib/d3dim-gpu.js not loaded — software D3DIM');
+      return null;
+    }
+    try {
+      const self = this;
+      this.d3dimGpu = new gpu.D3DIMGpu({
+        getExports: () => self.instance.exports,
+        getMemory: () => self.memory.buffer,
+        createCanvas: (width, height) => {
+          const canvas = document.createElement('canvas');
+          canvas.width = width; canvas.height = height;
+          return canvas;
+        },
+        onError: message => { console.error(message); self.logToUI(message); },
+      });
+      if (this.hostCtx) this.hostCtx.d3dCommands = this.d3dimGpu;
+      this.instance.exports.d3dim_gpu_enable(1);
+      this.logToUI('[d3dim-gpu] D3DIM draws on WebGL');
+      return this.d3dimGpu;
+    } catch (error) {
+      this.d3dimGpu = null;
+      this.logToUI(`[d3dim-gpu] unavailable: ${error.message} — software D3DIM`);
+      return null;
+    }
+  }
+
+  // EXPERIMENTAL: run the guest's main thread in a Worker.
+  //
+  // Only when the page asked for it AND the document is cross-origin isolated,
+  // because a shared WebAssembly.Memory cannot reach a Worker otherwise. Any
+  // failure here falls back to the normal single-threaded path rather than
+  // taking the launch down with it — single-threaded is a supported mode, not a
+  // degraded one (docs/design-real-threads.md §3.6).
+  async _maybeStartGuestWorker(wasmModule) {
+    if (typeof window === 'undefined') return;
+    if (!window.WINE_THREADS) return;
+    if (!(typeof crossOriginIsolated !== 'undefined' && crossOriginIsolated)) {
+      this.logToUI('[threads] not cross-origin isolated — running single-threaded');
+      return;
+    }
+    if (typeof GuestThreadHost !== 'function') {
+      this.logToUI('[threads] lib/guest-thread-host.js not loaded — running single-threaded');
+      return;
+    }
+    try {
+      const res = await fetch(WineAssembly.versionedUrl('lib/host-import-sigs.generated.json'));
+      if (!res.ok) throw new Error(`sigs HTTP ${res.status}`);
+      const sigs = (await res.json()).sigs;
+      const self = this;
+      const worker = new GuestThreadHost({
+        memory: this.memory,
+        module: wasmModule,
+        sigs,
+        hostImports: this._mainImports.host,
+        workerUrl: WineAssembly.versionedUrl('lib/guest-worker.js'),
+        forwardGlLogs: !!this.verbose || !!(window.__waTraceApiNames && window.__waTraceApiNames.size),
+        d3dRenderWorker: window.WINE_D3D_RENDER_WORKER === true,
+        d3dimGpu: window.WINE_D3DIM_GPU === true,
+        log: msg => { console.log(msg); self.logToUI(msg); },
+        tickMs: () => self._guestTickMs(self.hostCtx && self.hostCtx.sharedAudio),
+        advanceGuestTime: ms => {
+          self._advanceGuestTickMs(ms, self.hostCtx && self.hostCtx.sharedAudio);
+          return self._guestTickMs(self.hostCtx && self.hostCtx.sharedAudio);
+        },
+      });
+      await worker.start();
+      this.guestWorker = worker;
+      // Renderer windows still retain the browser-side WebAssembly.Instance
+      // as their ownership token. Mark that token so keyboard handling queues
+      // messages for slot 0 instead of calling exports on the idle instance.
+      if (!this.renderer._guestWorkerWasms) this.renderer._guestWorkerWasms = new WeakSet();
+      this.renderer._guestWorkerWasms.add(this.instance);
+      this.logToUI('[threads] guest main thread is running in a Worker (experimental)');
+    } catch (err) {
+      this.guestWorker = null;
+      this.logToUI(`[threads] worker start failed (${err.message}) — running single-threaded`);
+    }
+  }
+
+  // `opts.win16Modules` names NE DLLs the task loads by name at runtime rather
+  // than importing — see the win16StageModule host import.
+  // `opts.launchPrefs` is the app entry's own screen-size → byte-pokes function
+  // (lib/apps.js), applied right after load_pe.
+  async loadExe(url, opts = {}) {
+    if (!this.instance) await this.init();
+    this._win16ExtraModules = opts.win16Modules || [];
+
+    // `opts.bytes` is the imported-media path (docs/design-byo-media.md): the
+    // program came off a dropped zip/ISO or out of the OPFS library, so there
+    // is no URL to fetch and `url` is only the name the guest should see for
+    // itself. Everything below treats the two identically.
+    const exeBytes = opts.bytes || await WineAssembly.fetchAssetBytes(url);
     this._exeBytes = exeBytes;
-    this._markLaunch('pe_fetched');
 
     // Resource parsing lives in WAT ($find_resource, $dlg_load,
     // $menu_load, $string_load_a, $rsrc_find_data_wa). The JS side no
     // longer pre-parses anything from the EXE bytes.
 
-    // Load EXE into staging buffer
-    const staging = this.instance.exports.get_staging();
-    const mem = new Uint8Array(this.memory.buffer);
-    mem.set(exeBytes, staging);
+    // Load PE. In worker mode the guest instance lives in the Worker, so the
+    // loader runs there — the bytes are already in shared memory, only the call
+    // is marshalled. The idle main-thread instance is then brought up with the
+    // same PE metadata via init_thread, because a handful of host-import paths
+    // read image_base off it (SEH and callstack formatting) and would otherwise
+    // translate every guest address against zero.
+    const exeName = url.replace(/^.*[\\\/]/, '');
+    this._exeName = exeName;
+    this._exeUrl = url;
+    if (opts.args) this._extraArgs = opts.args;
 
-    // Load PE
-    const entry = this.instance.exports.load_pe(exeBytes.length);
-    console.log('PE loaded. Entry: 0x' + (entry >>> 0).toString(16).padStart(8, '0'));
-    this._markLaunch('pe_loaded');
+    let entry;
+    if (this.guestWorker) {
+      // Host callbacks use this idle instance over the Worker's memory. Its
+      // queue and lock ownership must remain distinct from every guest slot.
+      this.instance.exports.set_host_shadow(1);
+      entry = await this.guestWorker.loadPe(
+        exeBytes, exeName, this.processId, {
+          extraArgs: this._extraArgs || '',
+          exeDrive: ProcessBoot.exeDriveForPath(url),
+        });
+      const meta = await this.guestWorker.readExports([
+        'get_image_base', 'get_code_start', 'get_code_end',
+        'get_thunk_base', 'get_thunk_end', 'get_num_thunks',
+        'get_dll_count',
+      ]);
+      if (this.instance.exports.init_thread && meta.get_image_base) {
+        // tid 7 is the last worker slot; this instance never executes guest
+        // code, so its decoded-cache partition is irrelevant — only its globals
+        // matter.
+        this.instance.exports.init_thread(7, meta.get_image_base, meta.get_code_start,
+          meta.get_code_end, meta.get_thunk_base, meta.get_thunk_end, meta.get_num_thunks);
+      }
+      // $dll_count is per-instance, and loading the PE in the worker walked the
+      // EXE's import table there — so main's copy is still 0 while the worker
+      // holds N. It is not cosmetic: com_create_instance walks exactly
+      // get_dll_count() rows of the shared DLL table looking for the class's
+      // server, so a zero here means the very first CoCreateInstance can never
+      // match anything, whatever is actually mapped. init_thread does not carry
+      // it, hence the separate set, and it must follow init_thread rather than
+      // precede it.
+      this._publishWorkerDllCount(meta.get_dll_count | 0);
+    } else {
+      ProcessBoot.setExeDrive(this.instance.exports, url);
+      ProcessBoot.setExeName(this.instance.exports, this.memory.buffer, exeName);
+      if (this._extraArgs) {
+        ProcessBoot.setExtraCmdline(this.instance.exports, this.memory.buffer, this._extraArgs);
+      }
+      // The staging clamp and its reasoning live in lib/process-boot.js,
+      // shared with the CLI harness.
+      ({ entry } = ProcessBoot.stageAndLoadPe(
+        this.instance.exports, this.memory.buffer, exeBytes));
+    }
+
+    this._applyExeCompatibilityPatches(exeName, opts.launchPrefs);
+
+    // A 16-bit task's DLLs go into the same selector arena its own segments
+    // just went into, so this has to follow load_pe and precede its first call
+    // into one.
+    await this._loadWin16Dlls(url, exeBytes);
 
     // Initialize DirectX COM vtable thunks (must be after load_pe sets image_base).
     if (this.instance.exports.init_dx_com_thunks) {
       this.instance.exports.init_dx_com_thunks();
     }
 
-    // Set EXE name from URL
-    const exeName = url.replace(/^.*[\\\/]/, '');
-    this._exeName = exeName;
-    this._exeUrl = url;
-    if (this._helpCtx && this._helpCtx.vfs && this._helpCtx.vfs.files) {
-      const exeData = new Uint8Array(exeBytes);
-      this._helpCtx.vfs.files.set('c:\\app.exe', { data: exeData, attrs: 0x20 });
-      this._helpCtx.vfs.files.set('c:\\' + exeName.toLowerCase(), { data: exeData, attrs: 0x20 });
+    if (this._helpCtx && this._helpCtx.vfs) {
+      VfsSeed.seedExeImage(this._helpCtx.vfs, exeBytes, exeName);
     }
-    if (this.instance.exports.set_exe_name) {
-      const enc = new TextEncoder();
-      const nameBytes = enc.encode(exeName);
-      const mem2 = new Uint8Array(this.memory.buffer);
-      const tmpOff = staging; // reuse staging as scratch
-      mem2.set(nameBytes, tmpOff);
-      this.instance.exports.set_exe_name(tmpOff, nameBytes.length);
+    if (this.guestWorker) {
+      ProcessBoot.setExeDrive(this.instance.exports, url);
+      ProcessBoot.setExeName(this.instance.exports, this.memory.buffer, exeName);
     }
 
     return entry;
+  }
+
+  // Fetch and load the NE DLLs a 16-bit task can ask for. loadWin16Dlls reads
+  // files synchronously, so every candidate is fetched first and answered out
+  // of a map; a name that 404s is simply absent, exactly as a missing file is
+  // for the CLI. Hearts loads CARDS through LoadLibrary rather than importing
+  // it, so this cannot be driven by the module-reference table.
+  async _loadWin16Dlls(url, exeBytes) {
+    const _loadWin16Dlls = (typeof DllLoader !== 'undefined' && DllLoader.loadWin16Dlls) || null;
+    const _stageable = (typeof DllLoader !== 'undefined' && DllLoader.win16StageableModules) || null;
+    if (!_loadWin16Dlls || !_stageable) return;
+    const exports = this.instance.exports;
+    if (this.guestWorker) {
+      const state = await this.guestWorker.readExports(['is_win16']);
+      if (!state.is_win16) return;
+    } else if (!exports.load_ne_dll || !exports.is_win16 || !exports.is_win16()) {
+      return;
+    }
+
+    const dir = url.replace(/[^\\\/]*$/, '');
+    const files = new Map();
+    const vfs = this._helpCtx && this._helpCtx.vfs;
+    const mountedDir = /^[a-z]:[\\\/]/i.test(dir)
+      ? dir.toLowerCase().replace(/\//g, '\\').replace(/\\+$/, '')
+      : null;
+    // Imported folders/discs have no HTTP directory to probe. Discover the
+    // app-local NE modules beside the selected executable directly from the
+    // already-mounted BYOM VFS; resource-only DLLs (notably Civ II's artwork
+    // packs) do not appear in the executable's import table.
+    const mountedExtras = [];
+    if (vfs && mountedDir) {
+      for (const path of vfs.files.keys()) {
+        const slash = path.lastIndexOf('\\');
+        if (slash < 0 || path.slice(0, slash) !== mountedDir) continue;
+        const leaf = path.slice(slash + 1);
+        if (/\.(?:dll|vbx)$/i.test(leaf)) mountedExtras.push(leaf.replace(/\.[^.]+$/, ''));
+      }
+    }
+    const extraNames = [...new Set([...(this._win16ExtraModules || []), ...mountedExtras])];
+    this._win16ExtraModules = extraNames;
+    const candidates = [...new Set([...(_stageable(exeBytes) || []),
+                                    ...extraNames])];
+    await Promise.all(candidates.flatMap(name =>
+      VfsSeed.win16FileCandidates(name).map(async file => {
+        if (files.has(name)) return;
+        if (vfs && mountedDir) {
+          const mountedPath = mountedDir + '\\' + file.toLowerCase();
+          if (vfs.files.has(mountedPath)) {
+            try {
+              const bytes = await vfs.materialize(mountedPath);
+              if (!files.has(name)) files.set(name, bytes);
+              return;
+            } catch (_) { /* fall through to the ordinary URL lookup */ }
+          }
+        }
+        try {
+          const bytes = await WineAssembly.fetchAssetBytes(dir + file);
+          if (!files.has(name)) files.set(name, bytes);
+        } catch (_) { /* absent is a valid answer */ }
+      })));
+    // Keyed uppercase, because the name a LoadLibrary arrives with is whatever
+    // the app typed and the name fetched here is whatever the registry says.
+    this._win16Modules = new Map(
+      [...files].map(([name, bytes]) => [name.toUpperCase(), bytes]));
+
+    if (this.guestWorker) {
+      const result = await this.guestWorker.loadWin16Dlls(
+        exeBytes, [...files], extraNames);
+      for (const line of (result && result.lines) || []) console.log(line);
+    } else {
+      _loadWin16Dlls(exports, this.memory, exeBytes, dir,
+        (_dir, name) => files.get(name) || null, (m) => console.log(m),
+        extraNames);
+    }
+  }
+
+  // Answer a 16-bit LoadLibrary for a module nothing imported, out of what
+  // _loadWin16Dlls fetched. False is a LoadLibrary failure, not an error.
+  _stageWin16Module(name, id) {
+    let bytes = this._win16Modules && this._win16Modules.get(String(name).toUpperCase());
+    if (!bytes && typeof VfsSeed !== 'undefined' && VfsSeed.residentWin16Module) {
+      const vfs = this._helpCtx && this._helpCtx.vfs;
+      const resident = VfsSeed.residentWin16Module(vfs, name);
+      if (resident) {
+        bytes = resident.bytes;
+        if (resident.format === 'w32inst') return (bytes.length | 0x80000000) >>> 0;
+      }
+    }
+    const exports = this.instance && this.instance.exports;
+    if (!bytes || !exports || !exports.win16_dll_staging) return false;
+    const room = exports.win16_app_dll_staging_size
+      ? exports.win16_app_dll_staging_size()
+      : 0x00100000;
+    if (bytes.length > room) return false;
+    const base = exports.win16_dll_staging(id);
+    const memory = new Uint8Array(this.memory.buffer);
+    memory.fill(0, base, base + room);
+    memory.set(bytes, base);
+    return bytes.length;
+  }
+
+  // Mount every vendored open font at the Win98 filename it substitutes.
+  // fonts/substitutions.json is the same map the CLI harness and the WAT face
+  // table read, so the browser cannot end up offering a different set of faces
+  // than the tests cover.
+  //
+  // Deliberately not `required`: a font that fails to fetch costs that one
+  // face its exact metrics and drops it to the Canvas fallback, which is a
+  // much better outcome than refusing to launch the app.
+  async loadSubstituteFonts() {
+    if (this._substituteFontsLoaded) return;
+    this._substituteFontsLoaded = true;
+    const fontMounts = (typeof window !== 'undefined' && window.fontMounts) || null;
+    if (!fontMounts) return;
+    let manifest;
+    try {
+      const response = await fetch(WineAssembly.versionedUrl('fonts/substitutions.json'));
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      manifest = await response.json();
+    } catch (err) {
+      console.warn('font substitutions unavailable, scalable text falls back ' +
+        'to Canvas:', err);
+      return;
+    }
+    await this.loadFiles(fontMounts(manifest, { subset: true }).map(mount => ({
+      url: 'fonts/' + mount.file,
+      vfsPath: mount.vfsPath,
+    })), { required: false });
+  }
+
+  async _decodeMountedImage(data, url) {
+    if (typeof document === 'undefined') return null;
+    const lower = String(url || '').toLowerCase();
+    const type = lower.endsWith('.png') ? 'image/png' : 'image/jpeg';
+    const blob = new Blob([data], { type });
+    if (typeof createImageBitmap === 'function') {
+      const source = await createImageBitmap(blob);
+      return { width: source.width, height: source.height, source };
+    }
+
+    // Safari versions without createImageBitmap still decode through the
+    // native HTML image pipeline. Materialize RGBA before revoking the blob
+    // URL so the synchronous DirectAnimation host call owns stable pixels.
+    const objectUrl = URL.createObjectURL(blob);
+    try {
+      const source = await new Promise((resolve, reject) => {
+        const image = new Image();
+        image.onload = () => resolve(image);
+        image.onerror = () => reject(new Error(`failed to decode image: ${url}`));
+        image.src = objectUrl;
+      });
+      const canvas = document.createElement('canvas');
+      canvas.width = source.naturalWidth || source.width;
+      canvas.height = source.naturalHeight || source.height;
+      const context = canvas.getContext('2d', { willReadFrequently: true });
+      context.drawImage(source, 0, 0);
+      const rgba = new Uint8Array(context.getImageData(
+        0, 0, canvas.width, canvas.height).data);
+      return { width: canvas.width, height: canvas.height, rgba };
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
   }
 
   async loadFiles(urls, options = {}) {
@@ -891,7 +2780,26 @@ class WineAssembly {
     if (!vfs) return;
     const concurrency = Math.max(1, options.concurrency || 6);
     let loaded = 0, failed = 0, next = 0;
+    const failures = [];
+    const assetLoads = new Map();
     const total = urls.length;
+    const fetchWithRetry = async (url) => {
+      for (let attempt = 0; ; attempt++) {
+        try {
+          return await WineAssembly.fetchAssetBytes(url);
+        } catch (error) {
+          const reason = String(error && error.message || error);
+          const http = reason.match(/HTTP (\d{3})$/);
+          const retryable = (!http || [408, 429].includes(Number(http[1])) ||
+            Number(http[1]) >= 500) && !/missing .*\.part\d+|out of memory/i.test(reason);
+          if (!retryable || attempt >= 2) throw error;
+          // Mobile Safari sometimes drops a LAN response while several large
+          // game archives are being loaded. Retry only that file, leaving
+          // successful mounts in place and the worker pool bounded.
+          await new Promise(resolve => setTimeout(resolve, 250 * (attempt + 1)));
+        }
+      }
+    };
     const loadOne = async (item) => {
       // Accept plain string (flat -> c:\basename), {url, vfsPath}, or
       // {url, vfsPaths} when one fetched file needs multiple Win32 aliases.
@@ -899,24 +2807,40 @@ class WineAssembly {
       const explicit = (typeof item === 'object') ? item.vfsPath : null;
       const explicitPaths = (typeof item === 'object' && Array.isArray(item.vfsPaths)) ? item.vfsPaths : null;
       try {
-        const resp = await fetch(url);
-        if (!resp.ok) {
-          failed++;
-          return;
+        // Keep large read-only archives on the server. The VFS parks a guest
+        // read on a cache miss and fetches only the needed HTTP byte range.
+        // Duplicate URL aliases share one load and one cache.
+        const useRange = !!(item && item.httpRange && typeof window !== 'undefined' &&
+          window.byteProvider && vfs.setProviderFile);
+        const key = `${useRange ? 'range' : 'bytes'}:${url}`;
+        if (!assetLoads.has(key)) {
+          assetLoads.set(key, (async () => {
+            if (useRange) {
+              try {
+                const provider = await window.byteProvider.HttpRangeProvider.open(url);
+                return { provider: window.byteProvider.cached(provider) };
+              } catch (error) {
+                // A static host without Range support keeps the eager path.
+                if (!/does not advertise Accept-Ranges|HEAD .* → (?:404|405|501)/.test(
+                  String(error && error.message))) throw error;
+              }
+            }
+            return { data: await fetchWithRetry(url) };
+          })());
         }
-        const data = new Uint8Array(await resp.arrayBuffer());
+        const asset = await assetLoads.get(key);
+        const data = asset.data;
+        const decodedImage = (typeof item === 'object' && item.decodeImage)
+          ? await this._decodeMountedImage(data, url)
+          : null;
         const addFile = (rawPath) => {
           let vfsPath = String(rawPath).toLowerCase().replace(/\//g, '\\');
           if (!/^[a-z]:/.test(vfsPath)) vfsPath = 'c:\\' + vfsPath.replace(/^\\+/, '');
-          // Also register every parent directory so GetFileAttributes(dir) returns FILE_ATTRIBUTE_DIRECTORY.
-          let p = vfsPath;
-          while (true) {
-            const idx = p.lastIndexOf('\\');
-            if (idx <= 2) break;
-            p = p.slice(0, idx);
-            vfs.dirs.add(p);
-          }
-          vfs.files.set(vfsPath, { data, attrs: 0x20 });
+          // Also register the drive root and every parent directory so CD
+          // scans can chdir to D:\ and GetFileAttributes(dir) sees directories.
+          vfs.ensureParentDirs(vfsPath);
+          if (asset.provider) vfs.setProviderFile(vfsPath, { provider: asset.provider });
+          else vfs.files.set(vfsPath, { data, attrs: 0x20, decodedImage });
         };
         if (explicitPaths && explicitPaths.length) {
           for (const p of explicitPaths) addFile(p);
@@ -925,9 +2849,22 @@ class WineAssembly {
         } else {
           addFile('c:\\' + url.replace(/^.*[\\\/]/, '').toLowerCase());
         }
+        // A font an app ships was put in the Windows font directory by its
+        // installer on a real machine, and that is the only reason an app
+        // like Age of Empires can name "Copperplate Gothic Light" without
+        // ever calling AddFontResource. Mount it there too, and let it win
+        // over a vendored substitute already at that name: the app ships the
+        // real face its artwork was laid out against, so its ARIAL.TTF beats
+        // Liberation Sans standing in for one. Text stays identical on every
+        // machine either way - the bytes come from the app, not the host.
+        const base = url.replace(/^.*[\\\/]/, '').toLowerCase();
+        if (/\.(ttf|ttc|fon)$/.test(base)) {
+          addFile('c:\\windows\\fonts\\' + base);
+        }
         loaded++;
-      } catch (_) {
+      } catch (error) {
         failed++;
+        failures.push({ url, reason: String(error && error.message || error) });
       } finally {
         if (options.onProgress) options.onProgress({ loaded, failed, total, url });
       }
@@ -940,9 +2877,11 @@ class WineAssembly {
       }
     });
     await Promise.all(workers);
-    this._markLaunch('files_loaded');
     if (failed && options.required) {
-      throw new Error(`failed to load ${failed} of ${total} data files`);
+      const details = failures.slice(0, 5).map(({ url, reason }) =>
+        `${url}: ${reason}`).join('; ');
+      const more = failures.length > 5 ? `; ${failures.length - 5} more` : '';
+      throw new Error(`failed to load ${failed} of ${total} data files: ${details}${more}`);
     }
   }
 
@@ -951,34 +2890,38 @@ class WineAssembly {
     const _loadDlls = (typeof DllLoader !== 'undefined' && DllLoader.loadDlls) || (typeof loadDlls === 'function' && loadDlls);
     if (!_loadDlls) return;
     // dllPaths can be strings (URLs) or {name, bytes} objects
-    const configs = [];
     const rememberDllBytes = (name, bytes) => {
       if (!name || !bytes) return;
       const key = String(name).toLowerCase();
       this._loadedDllBytesByName = this._loadedDllBytesByName || {};
       this._loadedDllBytesByName[key] = bytes;
       const vfs = this._helpCtx && this._helpCtx.vfs;
-      if (vfs && vfs.files) {
+      if (typeof processBootApi !== 'undefined' && processBootApi.mountLoadedDllFiles) {
+        processBootApi.mountLoadedDllFiles(vfs, [{ name: key, bytes }]);
+      } else if (vfs && vfs.files) {
         vfs.files.set('c:\\' + key, { data: bytes, attrs: 0x20 });
+        vfs.files.set('c:\\windows\\system\\' + key, { data: bytes, attrs: 0x20 });
       }
     };
-    this._markLaunch('dlls_fetch_start');
-    for (const item of dllPaths) {
+    const configs = await Promise.all(dllPaths.map(async item => {
       if (typeof item === 'string') {
-        const resp = await fetch(item);
-        if (!resp.ok) { console.error('Failed to fetch DLL:', item); continue; }
-        const bytes = new Uint8Array(await resp.arrayBuffer());
+        let bytes;
+        try {
+          bytes = await WineAssembly.fetchAssetBytes(item);
+        } catch (_) {
+          console.error('Failed to fetch DLL:', item);
+          return null;
+        }
         const name = item.split('/').pop();
         rememberDllBytes(name, bytes);
-        configs.push({ name, bytes });
-      } else {
-        if (item && item.name && item.bytes) {
-          rememberDllBytes(item.name, item.bytes);
-        }
-        configs.push(item);
+        return { name, bytes };
       }
-    }
-    this._markLaunch('dlls_fetched');
+      if (item && item.name && item.bytes) {
+        rememberDllBytes(item.name, item.bytes);
+      }
+      return item;
+    }));
+    const readyConfigs = configs.filter(Boolean);
     const exeBytes = this._exeBytes;
     this._inDllInit = true;
     const opts = {};
@@ -989,172 +2932,152 @@ class WineAssembly {
         this._registerDllBitmapResources(dllConfigs[i].name, dllConfigs[i].bytes, dllResults[i].loadAddr);
       }
     };
-    const results = _loadDlls(this.instance.exports, this.memory.buffer, exeBytes, configs, console.log, opts);
+    let results;
+    if (this.guestWorker) {
+      // Guest execution (DllMain runs) must happen on the thread that owns the
+      // instance. registerDllResources stays here: it is host bookkeeping over
+      // bytes this thread already has.
+      const register = opts.registerDllResources;
+      delete opts.registerDllResources;
+      results = await this.guestWorker.loadDlls(readyConfigs, exeBytes, opts);
+      if (register) register(readyConfigs, results);
+    } else {
+      opts.advanceGuestTime = ms => this._advanceGuestTickMs(ms,
+        this.hostCtx && this.hostCtx.sharedAudio);
+      results = _loadDlls(this.instance.exports, this.memory.buffer, exeBytes, readyConfigs, console.log, opts);
+    }
+    // Where a `module+0xVA` probe in the browser gets its arithmetic from. The
+    // original image base is only on disk: the loader copies sections, not the
+    // DOS/PE headers, so reading it back out of guest memory yields 0 and every
+    // resolved address silently comes out one image base too low. run.js keeps
+    // the same map for the same reason; this is its browser twin.
+    this.moduleBases = this.moduleBases || {};
+    for (let i = 0; results && i < results.length; i++) {
+      const r = results[i];
+      if (!r || !r.name) continue;
+      const entry = { loadAddr: r.loadAddr >>> 0, origBase: r.origBase >>> 0 };
+      this.moduleBases[String(r.name).toLowerCase()] = entry;
+      this.moduleBases[String(r.name).toLowerCase().replace(/\.[^.]+$/, '')] = entry;
+    }
+    // Cooperative threads get their DLL set (and the DllMain entry caller) from
+    // here; the worker backend loads them inside each worker instead.
+    if (this.threadManager && this.threadManager.setLoadedDlls) {
+      const entryCaller = (typeof DllLoader !== 'undefined' && DllLoader.callDllMain) || null;
+      this.threadManager.setLoadedDlls(results, entryCaller);
+    }
     this._inDllInit = false;
     this.running = true;
-    this._markLaunch('dlls_ready');
+  }
+
+  // Where a DLL the guest asks for at runtime comes from in the browser: the
+  // VFS the app mounted, whatever was already fetched for it, then the served
+  // directories. The CLI answers the same question against the filesystem —
+  // the yield pumps themselves are shared (lib/process-boot.js).
+  async _findDllBytes(fileName, fullName, { exeDir = false, vfsPaths = null } = {}) {
+    const ctx = this._helpCtx;
+    // Resolve a bare LoadLibrary name exactly as the guest filesystem does
+    // before the compatibility basename scan. An ISO can contain another DLL
+    // with the same basename (retail Diablo has D:\DEMO\SMACKW32.DLL); taking
+    // that earlier-mounted lazy entry instead of C:\Diablo\SMACKW32.DLL both
+    // selects the wrong module and asks a synchronous lookup to read an async
+    // provider. This method is already async, so materialize the exact VFS
+    // result here.
+    if (ctx && ctx.vfs && typeof ctx.vfs._resolvePath === 'function') {
+      let resolved = '';
+      try { resolved = ctx.vfs._resolvePath(fullName); } catch (_) {}
+      if (resolved && ctx.vfs.files.has(resolved)) {
+        return ctx.vfs.materialize(resolved);
+      }
+    }
+    if (ctx && ctx.readFile) {
+      const fromVfs = ctx.readFile(fullName);
+      if (fromVfs) return fromVfs;
+    }
+    if (ctx && ctx.vfs && vfsPaths) {
+      for (const vp of vfsPaths) {
+        const entry = ctx.vfs.files.get(vp);
+        if (entry && entry.data) return entry.data;
+      }
+    }
+    if (this._loadedDllBytesByName && this._loadedDllBytesByName[fileName]) {
+      return this._loadedDllBytesByName[fileName];
+    }
+    const dir = exeDir && this._exeUrl ? this._exeUrl.replace(/[^\/\\]*$/, '') : '';
+    const paths = [
+      dir ? dir + fileName : '',
+      `binaries/dlls/${fileName}`,
+      `binaries/plugins/${fileName}`,
+      `dlls/${fileName}`,
+    ].filter(Boolean);
+    for (const p of paths) {
+      try {
+        return await WineAssembly.fetchAssetBytes(p);
+      } catch (_) {}
+    }
+    return null;
   }
 
   async handleComDllLoad() {
-    const exports = this.instance.exports;
-    // Read pending DLL name from COM yield state
-    const dllNameWA = exports.get_com_dll_name ? exports.get_com_dll_name() : 0;
-    if (!dllNameWA) {
-      console.error('COM yield but no pending DLL name');
-      exports.clear_yield();
-      return;
-    }
-    const mem = new Uint8Array(this.memory.buffer);
-    let dllName = '';
-    for (let i = 0; i < 260; i++) {
-      const ch = mem[dllNameWA + i];
-      if (!ch) break;
-      dllName += String.fromCharCode(ch);
-    }
-    // Extract just the filename
-    const fileName = dllName.split('\\').pop().toLowerCase();
-    console.log(`[COM] Loading DLL: ${fileName}`);
-
-    try {
-      // Try to fetch the DLL
-      const paths = [`binaries/dlls/${fileName}`, `binaries/plugins/${fileName}`, `dlls/${fileName}`];
-      let dllBytes = null;
-      for (const p of paths) {
-        try {
-          const resp = await fetch(p);
-          if (resp.ok) {
-            dllBytes = new Uint8Array(await resp.arrayBuffer());
-            console.log(`[COM] Fetched ${p} (${dllBytes.length} bytes)`);
-            break;
-          }
-        } catch (_) {}
-      }
-      // Fallback: check VFS for the DLL bytes
-      if (!dllBytes && this._helpCtx && this._helpCtx.vfs) {
-        const vfs = this._helpCtx.vfs;
-        for (const vp of [dllName.toLowerCase(), 'c:\\' + fileName, 'c:\\plugins\\' + fileName]) {
-          const entry = vfs.files.get(vp);
-          if (entry && entry.data) {
-            dllBytes = entry.data;
-            console.log(`[COM] Found ${fileName} in VFS (${dllBytes.length} bytes)`);
-            break;
-          }
-        }
-      }
-      if (!dllBytes) {
-        console.error(`[COM] Failed to fetch DLL: ${fileName}`);
-        // Clear yield and let CoCreateInstance fail with REGDB_E_CLASSNOTREG
-        exports.clear_yield();
-        // Set EAX to error, advance ESP past the 5 stdcall args
-        exports.set_eax(0x80040154);
-        exports.set_esp(exports.get_esp() + 24);
-        return;
-      }
-
-      // Load the DLL using existing infrastructure
-      const _loadDll = (typeof DllLoader !== 'undefined' && DllLoader.loadDll) || null;
-      if (_loadDll) {
-        const result = _loadDll(exports, this.memory.buffer, dllBytes);
-        console.log(`[COM] DLL loaded at 0x${result.loadAddr.toString(16)}`);
-        // Patch EXE imports if we have EXE bytes
-        if (this._exeBytes) {
-          const _patchExeImports = (typeof DllLoader !== 'undefined' && DllLoader.patchExeImports) || null;
-          if (_patchExeImports) {
-            _patchExeImports(exports, this.memory.buffer, this._exeBytes, console.log);
-          }
-        }
-        // Call DllMain if entry point exists
-        if (result.dllMain) {
-          const _callDllMain = (typeof DllLoader !== 'undefined' && DllLoader.callDllMain) || null;
-          if (_callDllMain) {
-            _callDllMain(exports, result.loadAddr, result.dllMain, console.log);
-          }
-        }
-      }
-
-      // Clear yield — run() will re-enter CoCreateInstance handler
-      // which will retry and find the DLL now loaded
-      exports.clear_yield();
-      // Don't advance ESP — the handler will be re-invoked by the dispatch
-    } catch (e) {
-      console.error('[COM] DLL load error:', e);
-      exports.clear_yield();
-      exports.set_eax(0x80004005); // E_FAIL
-      exports.set_esp(exports.get_esp() + 24);
-    }
-  }
-
-  async handleHelpLoad() {
-    const ctx = this._helpCtx;
-    const baseName = (ctx._helpPendingPath || '').replace(/^.*[\\\/]/, '');
-    if (!baseName) {
-      this.instance.exports.clear_yield();
-      return;
-    }
-    const paths = ['binaries/help/' + baseName, 'binaries/' + baseName];
-    let data = null;
-    for (const url of paths) {
-      try {
-        const resp = await fetch(url);
-        if (resp.ok) {
-          data = new Uint8Array(await resp.arrayBuffer());
-          break;
-        }
-      } catch (_) {}
-    }
-    if (data && typeof HlpParser !== 'undefined') {
-      try {
-        const parser = new HlpParser(data);
-        if (parser.parse()) {
-          ctx._helpParser = parser;
-          console.log(`[HelpLoad] Parsed ${baseName}: ${parser.topics.length} topics`);
-        }
-      } catch (e) {
-        console.error('[HelpLoad] Parse error:', e);
-      }
-    }
-    ctx._helpPendingPath = null;
-    this.instance.exports.clear_yield();
+    await ProcessBoot.handleComDllYield({
+      exports: this.instance.exports,
+      memoryBuffer: this.memory.buffer,
+      exeBytes: this._exeBytes || null,
+      resourceHost: this,
+      log: console.log,
+      advanceGuestTime: ms => this._advanceGuestTickMs(ms,
+        this.hostCtx && this.hostCtx.sharedAudio),
+      findDll: (fileName, fullName) => this._findDllBytes(fileName, fullName, {
+        vfsPaths: [fullName.toLowerCase(), 'c:\\' + fileName, 'c:\\plugins\\' + fileName],
+      }),
+    });
   }
 
   _registerDllBitmapResources(name, bytes, loadAddr) {
-    const _extractBitmapBytes = (typeof extractBitmapBytes === 'function')
-      ? extractBitmapBytes
-      : (typeof dibLib !== 'undefined' && dibLib.extractBitmapBytes);
-    if (!_extractBitmapBytes) return;
-    try {
-      const bitmapBytes = _extractBitmapBytes(bytes);
-      const count = Object.keys(bitmapBytes).length;
-      if (count > 0) {
-        this.dllResources = this.dllResources || {};
-        this.dllResources[loadAddr] = { bitmapBytes };
-        console.log(`DLL resources: ${name} has ${count} bitmaps`);
-      }
-    } catch (_) {}
+    ProcessBoot.registerDllBitmaps(this, name, bytes, loadAddr, console.log);
   }
 
-  async handleLoadLibrary() {
-    const exports = this.instance.exports;
-    const _resumeAfterLoadLibraryYield = (typeof DllLoader !== 'undefined' && DllLoader.resumeAfterLoadLibraryYield) || null;
-    const nameWA = exports.get_loadlib_name ? exports.get_loadlib_name() : 0;
-    if (!nameWA) {
-      exports.set_eax && exports.set_eax(0);
-      if (_resumeAfterLoadLibraryYield) _resumeAfterLoadLibraryYield(exports, this.memory.buffer);
-      exports.clear_yield && exports.clear_yield();
-      return;
-    }
-    const mem = new Uint8Array(this.memory.buffer);
-    let dllName = '';
-    for (let i = 0; i < 260 && mem[nameWA + i]; i++) {
-      dllName += String.fromCharCode(mem[nameWA + i]);
-    }
+  // Call a guest export wherever the guest actually is.
+  //
+  // Launch-time configuration (set_winver, set_hwnd_base, set_extra_cmdline) is
+  // main-side code writing per-instance globals, so in worker mode it has to
+  // reach the worker's instance — writing them on the idle main instance looks
+  // like it worked and does nothing. That is what made MFC42U refuse to load:
+  // set_winver never reached the running guest, so GetVersion still answered
+  // Win98 and MFC put up "cannot be loaded on Windows 95".
+  //
+  // Returns a promise in worker mode and the value directly otherwise; callers
+  // at launch time can ignore the difference, since nothing reads the result.
+  callGuest(name, ...args) {
+    if (this.guestWorker) return this.guestWorker.callExport(name, ...args);
+    const fn = this.instance && this.instance.exports[name];
+    return typeof fn === 'function' ? fn(...args) : undefined;
+  }
+
+  hasGuestExport(name) {
+    // Both modes instantiate the same module, so the main instance is a valid
+    // oracle for whether an export exists even when the guest runs elsewhere.
+    return !!(this.instance && typeof this.instance.exports[name] === 'function');
+  }
+
+  // Where a DLL's bytes come from: the VFS, the ones already loaded, or a
+  // fetch. Pure host work — no instance involved — so both the single-threaded
+  // handler and the worker-mode one use it rather than keeping two copies of a
+  // four-candidate path search.
+  async _resolveDllBytes(dllName) {
     const fileName = dllName.split('\\').pop().toLowerCase();
     const ctx = this._helpCtx;
-    let dllBytes = ctx && ctx.readFile ? ctx.readFile(dllName) : null;
+    let dllBytes = null;
+    if (ctx && ctx.vfs && typeof ctx.vfs._resolvePath === 'function') {
+      let resolved = '';
+      try { resolved = ctx.vfs._resolvePath(dllName); } catch (_) {}
+      if (resolved && ctx.vfs.files.has(resolved)) {
+        dllBytes = await ctx.vfs.materialize(resolved);
+      }
+    }
+    if (!dllBytes && ctx && ctx.readFile) dllBytes = ctx.readFile(dllName);
     if (!dllBytes && this._loadedDllBytesByName) {
       dllBytes = this._loadedDllBytesByName[fileName] || null;
     }
-
     if (!dllBytes) {
       const exeDir = this._exeUrl ? this._exeUrl.replace(/[^\/\\]*$/, '') : '';
       const paths = [
@@ -1166,51 +3089,234 @@ class WineAssembly {
       for (const p of paths) {
         try {
           const resp = await fetch(p);
-          if (resp.ok) {
-            dllBytes = new Uint8Array(await resp.arrayBuffer());
-            break;
-          }
+          if (resp.ok) { dllBytes = new Uint8Array(await resp.arrayBuffer()); break; }
         } catch (_) {}
       }
     }
+    return { fileName, dllBytes };
+  }
 
+  // Worker-mode LoadLibrary. The split is the same one the design predicted:
+  // resolving bytes is host work and happens here; loading the image, patching
+  // its imports, running DllMain and resuming the guest are guest work and
+  // happen in the worker, because they set EIP/ESP and execute code.
+  async _handleLoadLibraryThreaded(targetLink) {
+    const gw = this.guestWorker;
+    const link = targetLink || gw.link;
+    const nameWA = (await link.callExport('get_loadlib_name')) >>> 0;
+    let dllName = '';
+    if (nameWA) {
+      const mem = new Uint8Array(this.memory.buffer);
+      for (let i = 0; i < 260 && mem[nameWA + i]; i++) dllName += String.fromCharCode(mem[nameWA + i]);
+    }
+    const { fileName, dllBytes } = dllName ? await this._resolveDllBytes(dllName) : { fileName: '', dllBytes: null };
     if (!dllBytes) {
-      console.error(`[LoadLibrary] DLL not found: ${fileName}`);
-      exports.set_eax && exports.set_eax(0);
-      if (_resumeAfterLoadLibraryYield) _resumeAfterLoadLibraryYield(exports, this.memory.buffer);
-      exports.clear_yield && exports.clear_yield();
+      if (fileName) console.error(`[LoadLibrary] DLL not found: ${fileName}`);
+      await gw.loadLibrary(null, fileName, link);
       return;
     }
+    const res = await gw.loadLibrary(dllBytes, fileName, link);
+    if (res && res.loadAddr) {
+      console.log(`[LoadLibrary] ${fileName} loaded at 0x${(res.loadAddr >>> 0).toString(16)} (worker)`);
+      this.registerModule(fileName, res.loadAddr);
+      this._registerDllBitmapResources(fileName, dllBytes, res.loadAddr);
+    }
+    // Same per-instance-counter gap as the COM path below: a module this worker
+    // just mapped is invisible to every main-thread host import that walks the
+    // DLL table until main's count catches up.
+    await this._publishLinkLoaderState(link);
+  }
 
-    const _loadDll = (typeof DllLoader !== 'undefined' && DllLoader.loadDll) || null;
-    const _patchDllImports = (typeof DllLoader !== 'undefined' && DllLoader.patchDllImports) || null;
-    const _callDllMain = (typeof DllLoader !== 'undefined' && DllLoader.callDllMain) || null;
-    if (!_loadDll) {
-      exports.set_eax && exports.set_eax(0);
-      if (_resumeAfterLoadLibraryYield) _resumeAfterLoadLibraryYield(exports, this.memory.buffer);
-      exports.clear_yield && exports.clear_yield();
+  // Remember where an image landed, and resolve an address back to it.
+  // Nearest base at or below the address wins: the table has no sizes, and an
+  // address inside a module is always above its base and below the next one's.
+  // Answering with the wrong module is still better than answering with a bare
+  // number, and being explicit about that is the point of the name it prints.
+  registerModule(name, base) {
+    if (!name || !base) return;
+    this.moduleMap.push({ name, base: base >>> 0 });
+    this.moduleMap.sort((a, b) => a.base - b.base);
+  }
+
+  describeAddr(addr) {
+    const a = addr >>> 0;
+    const hex = `0x${a.toString(16)}`;
+    let best = null;
+    for (const m of this.moduleMap) {
+      if (m.base <= a && (!best || m.base > best.base)) best = m;
+    }
+    return best ? `${hex} (${best.name}+0x${(a - best.base).toString(16)})` : hex;
+  }
+
+  // Worker-mode COM server load (yield reason 3). Same split as LoadLibrary:
+  // the name and bytes are resolved here, the image load, DllMain and the guest
+  // resume happen in the worker.
+  //
+  // The COM search order is not LoadLibrary's — a class's server is looked up by
+  // bare filename in the DLL and plugin directories — so this resolves its own
+  // candidates rather than sharing _resolveDllBytes.
+  async _handleComDllLoadThreaded(targetLink) {
+    const gw = this.guestWorker;
+    const link = targetLink || gw.link;
+    const nameWA = (await link.callExport('get_com_dll_name')) >>> 0;
+    if (!nameWA) {
+      console.error('COM yield but no pending DLL name');
+      await link.callExport('clear_yield');
       return;
     }
+    const mem = new Uint8Array(this.memory.buffer);
+    let dllName = '';
+    for (let i = 0; i < 260 && mem[nameWA + i]; i++) dllName += String.fromCharCode(mem[nameWA + i]);
+    const fileName = dllName.split('\\').pop().toLowerCase();
+    console.log(`[COM] Loading DLL: ${fileName} (worker)`);
 
+    let dllBytes = null;
+    for (const p of [`binaries/dlls/${fileName}`, `binaries/plugins/${fileName}`, `dlls/${fileName}`]) {
+      try {
+        const resp = await fetch(p);
+        if (resp.ok) { dllBytes = new Uint8Array(await resp.arrayBuffer()); break; }
+      } catch (_) {}
+    }
+    if (!dllBytes && this._helpCtx && this._helpCtx.vfs) {
+      const vfs = this._helpCtx.vfs;
+      for (const vp of [dllName.toLowerCase(), 'c:\\' + fileName, 'c:\\plugins\\' + fileName]) {
+        const entry = vfs.files.get(vp);
+        if (entry && entry.data) { dllBytes = entry.data; break; }
+      }
+    }
+    if (!dllBytes) {
+      console.error(`[COM] Failed to fetch DLL: ${fileName}`);
+      await gw.comLoadDll(null, fileName, null, link);
+      return;
+    }
+    const res = await gw.comLoadDll(dllBytes, fileName, this._exeBytes || null, link);
+    if (res && res.error) console.error('[COM] DLL load error:', res.error);
+    else if (res) console.log(`[COM] DLL loaded at 0x${(res.loadAddr >>> 0).toString(16)} (worker)`);
+    // The worker appended a DLL-table row and advanced ITS OWN $dll_count. The
+    // retry that follows runs com_create_instance on this thread, against the
+    // idle main instance, whose count never moved -- so the search stops short
+    // of the row just written, returns CO_E_DLLNOTFOUND again, and the guest
+    // asks for the same server forever. Morrowind mapped quartz.dll ~30 times,
+    // each copy lower than the last, until "DLL table capacity 32 exhausted"
+    // and the thread jumped into unmapped memory.
+    //
+    // This is the browser twin of the CLI fix in a4bd125c: that one publishes
+    // from ThreadManager's own yield loop, which this path does not go through.
+    await this._publishLinkLoaderState(link);
+  }
+
+  // Copy the loader scalars a worker can advance on its own onto the idle
+  // main-thread instance. Guest memory is shared, so the DLL table's ROWS are
+  // already visible here; what is not is the count of how many of them are
+  // live, along with the thunk cursor -- those are per-instance globals.
+  //
+  // ThreadManager has the same routine for the threads it schedules itself;
+  // this exists because host.js services the COM and LoadLibrary yields of the
+  // guest-main worker directly and never enters that loop.
+  async _publishLinkLoaderState(link) {
+    const main = this.instance && this.instance.exports;
+    if (!main || !link || typeof link.callExport !== 'function') return;
     try {
-      const result = _loadDll(exports, this.memory.buffer, dllBytes);
-      console.log(`[LoadLibrary] ${fileName} loaded at 0x${result.loadAddr.toString(16)}`);
-      this._registerDllBitmapResources(fileName, dllBytes, result.loadAddr);
-      if (_patchDllImports) {
-        _patchDllImports(exports, this.memory.buffer, [{ name: fileName, bytes: dllBytes }], [result], console.log);
+      this._publishWorkerDllCount((await link.callExport('get_dll_count')) | 0);
+      if (main.sync_thunk_state) {
+        const thunkEnd = (await link.callExport('get_thunk_end')) >>> 0;
+        const numThunks = (await link.callExport('get_num_thunks')) >>> 0;
+        // Only ever forward: a worker that has not loaded anything since its
+        // last slice reports a stale cursor, and rewinding main's would hand
+        // out thunk slots that are already in use.
+        if (main.get_num_thunks && numThunks > (main.get_num_thunks() >>> 0)) {
+          main.sync_thunk_state(thunkEnd, numThunks);
+        }
       }
-      exports.clear_yield && exports.clear_yield();
-      if (result.dllMain && _callDllMain) {
-        _callDllMain(exports, result.loadAddr, result.dllMain, console.log);
-      }
-      exports.set_eax && exports.set_eax(result.loadAddr);
-      if (_resumeAfterLoadLibraryYield) _resumeAfterLoadLibraryYield(exports, this.memory.buffer);
-    } catch (e) {
-      console.error('[LoadLibrary] load error:', e);
-      exports.set_eax && exports.set_eax(0);
-      if (_resumeAfterLoadLibraryYield) _resumeAfterLoadLibraryYield(exports, this.memory.buffer);
+    } catch (_) {}
+  }
+
+  _publishWorkerDllCount(count) {
+    const main = this.instance && this.instance.exports;
+    if (!main || !main.get_dll_count) return;
+    // Monotonic for the same reason as the thunk cursor above.
+    if ((count | 0) <= (main.get_dll_count() | 0)) return;
+    const set = main.set_dll_count || main.test_set_dll_count;
+    if (set) set.call(main, count | 0);
+  }
+
+  async handleLoadLibrary() {
+    await ProcessBoot.handleLoadLibraryYield({
+      exports: this.instance.exports,
+      memoryBuffer: this.memory.buffer,
+      resourceHost: this,
+      log: console.log,
+      advanceGuestTime: ms => this._advanceGuestTickMs(ms,
+        this.hostCtx && this.hostCtx.sharedAudio),
+      findDll: (fileName, fullName) => this._findDllBytes(fileName, fullName, { exeDir: true }),
+    });
+  }
+
+  // A cooperative CreateThread owns a separate WASM instance but shares this
+  // browser turn. Its LoadLibrary yield cannot be serviced inside runSlice:
+  // resolving bytes is asynchronous, so do the same host work the CLI does
+  // after the scheduler hands control back. Without this, NSIS finishes most
+  // of Winamp's extraction and then parks forever on its first plug-in DLL.
+  async handleCooperativeThreadLoadLibraries() {
+    const manager = this.threadManager;
+    if (!manager || manager.backend !== 'cooperative' ||
+        typeof manager.threadsAwaitingLoadLibrary !== 'function') return 0;
+    const waiting = manager.threadsAwaitingLoadLibrary();
+    for (const thread of waiting) {
+      const exports = thread.instance && thread.instance.exports;
+      if (!exports) continue;
+      manager.adoptMainGlobals(exports);
+      await ProcessBoot.handleLoadLibraryYield({
+        exports,
+        memoryBuffer: this.memory.buffer,
+        resourceHost: this,
+        log: console.log,
+        advanceGuestTime: ms => this._advanceGuestTickMs(ms,
+          this.hostCtx && this.hostCtx.sharedAudio),
+        findDll: (fileName, fullName) => this._findDllBytes(fileName, fullName, { exeDir: true }),
+      });
+      manager.publishWorkerGlobals(exports);
     }
-    exports.clear_yield && exports.clear_yield();
+    // The COM in-proc server yield is the same shape: DirectShow creates its
+    // filters on its own worker thread.
+    const comWaiting = typeof manager.threadsAwaitingComDll === 'function'
+      ? manager.threadsAwaitingComDll() : [];
+    for (const thread of comWaiting) {
+      const exports = thread.instance && thread.instance.exports;
+      if (!exports) continue;
+      manager.adoptMainGlobals(exports);
+      await ProcessBoot.handleComDllYield({
+        exports,
+        memoryBuffer: this.memory.buffer,
+        exeBytes: this._exeBytes || null,
+        resourceHost: this,
+        log: console.log,
+        advanceGuestTime: ms => this._advanceGuestTickMs(ms,
+          this.hostCtx && this.hostCtx.sharedAudio),
+        findDll: (fileName, fullName) => this._findDllBytes(fileName, fullName, {
+          vfsPaths: [fullName.toLowerCase(), 'c:\\' + fileName, 'c:\\plugins\\' + fileName],
+        }),
+      });
+      manager.publishWorkerGlobals(exports);
+    }
+    return waiting.length + comWaiting.length;
+  }
+
+  // Finish (or cancel) a deferred last-window teardown. Called once per run
+  // slice: a replacement top-level window cancels it, and the deadline
+  // passing without one completes the stop.
+  _checkLastWindowStop() {
+    if (!this._lastWindowStopAt) return;
+    if (!this.renderer || !this._hwndBase) { this._lastWindowStopAt = 0; return; }
+    const lo = this._hwndBase;
+    const hi = lo + 0x10000;
+    const hasTopLevel = Object.values(this.renderer.windows).some(w =>
+      w && !w.isChild && w.hwnd >= lo && w.hwnd < hi
+    );
+    if (hasTopLevel) { this._lastWindowStopAt = 0; return; }
+    if (Date.now() < this._lastWindowStopAt) return;
+    this._lastWindowStopAt = 0;
+    this.stop();
   }
 
   _removeAppWindows() {
@@ -1237,20 +3343,224 @@ class WineAssembly {
     }
   }
 
+  // The one teardown. Every way an app can end -- ExitProcess, the run loop
+  // finding EIP zero, the last top-level window closing out its grace period,
+  // a WASM crash, the shell stopping it -- comes through here, and the order
+  // below is the whole of it.
+  //
+  // It used to be a shared middle with five different tails: three call sites
+  // repeated the window removal and then repainted, and two repainted not at
+  // all. The repaints were the damaging half, because they ran *after* the
+  // shell had already put the page back (onStopped -> onAppRunningChange
+  // clears the fullscreen classes), so anything still in renderer.windows at
+  // that point could hand the display straight back to a guest that no longer
+  // exists -- desktop icons hidden over a blank canvas. The two sites with no
+  // repaint had the opposite fault: a crash left the dead app's last frame on
+  // screen. Repainting last, once, fixes both.
   stop(options = {}) {
     this.running = false;
+    // A pending parked-sleep timeout and the visibilitychange listener both
+    // close over this WineHost, and a WineHost owns a 512MB shared memory.
+    // Same leak the DX rAF chain had.
+    this._cancelDelayedStep();
+    this._cancelVblankWait();
+    this._frozenUnregister();
+    this._pausedStep = null;
+    this._hiddenPaused = false;
+    this._removeVisibilityPause();
+    this._removeInputWake();
+    this._stopAudioIdleWatch();
+    // Read by every self-rescheduling loop this host owns. `running` cannot
+    // do that job: it goes false and true again over a host's life, and a
+    // loop that restarted itself on the second launch would be back to
+    // holding a dead host forever.
+    this._stopped = true;
+    this._stopPerfCounterPoll();
     this._cleanupAudio();
+    // A deferred last-window teardown has nothing left to finish, and leaving
+    // the deadline armed would run this a second time.
+    this._lastWindowStopAt = 0;
     if (this.renderer) {
+      if (this.instance && this.renderer.removeNotifyIcons) {
+        this.renderer.removeNotifyIcons(this.instance);
+      }
+      if (this._rendererInputPendingPublisher && this.renderer._inputPendingPublishers) {
+        this.renderer._inputPendingPublishers.delete(this._rendererInputPendingPublisher);
+        this._rendererInputPendingPublisher = null;
+      }
+      if (this._rendererFocusPublisher && this.renderer._guestWorkerFocusPublishers) {
+        this.renderer._guestWorkerFocusPublishers.delete(this._rendererFocusPublisher);
+        this._rendererFocusPublisher = null;
+      }
       if (this._multiApp) {
         this._removeAppWindows();
       } else {
         this.renderer._exited = true;
         this.renderer.windows = {};
       }
-      if (options.repaint !== false && this.renderer.repaint) {
-        this.renderer.repaint();
-      }
     }
+    // Notify whether or not `running` was still set. The listener is
+    // unregisterRunningApp, which is idempotent, and the guard was costing
+    // more than it saved: anything that cleared `running` on its own -- an
+    // exit taken inside the run loop, a trap, a second stop() -- swallowed
+    // the only notification the shell gets, and its runningApps entry then
+    // lived forever. On a phone that is fatal rather than untidy: the
+    // renderer has already dropped the guest's windows, so the page is bare
+    // teal, the desktop icons stay hidden behind body.app-running, and
+    // single-app mode silently refuses every later launch because it still
+    // believes something is running. No way out but a reload.
+    if (typeof this.onStopped === 'function') {
+      try { this.onStopped(this); } catch (_) {}
+    }
+    // Last, so the frame on screen is the one the shell's clean-up decided on
+    // and not one composed from windows this stop was in the middle of
+    // dropping. `repaint: false` is for a caller stopping several apps that
+    // will repaint once at the end.
+    if (options.repaint !== false && this.renderer && this.renderer.repaint) {
+      this.renderer.repaint();
+    }
+    // Deferred by a turn, not because the release is slow, but because most
+    // stops come from *inside* a guest slice -- h.exit during a WASM call, a
+    // trap, the no-windows-left check -- and the step that called us still has
+    // `self.instance.exports.get_eip()` ahead of it on the way out. Dropping
+    // the references under it would turn a clean exit into a TypeError.
+    //
+    // Browser only. The CLI reads the guest's memory and exports *after* the
+    // run is over -- --png, --dump, the hit counts and the MMX tally at exit
+    // -- and it gets its memory back by exiting the process, so it has
+    // nothing to gain here and everything to lose.
+    // pagehide freezes Safari's page before a zero-delay timer is guaranteed
+    // to run. A cached old page would then retain this 512MB while the new
+    // document tries to allocate its own and fail at WebAssembly.Memory.
+    // releaseNow is reserved for that outside-the-guest-call lifecycle edge;
+    // ordinary stops must keep the deferred path above.
+    if (typeof window !== 'undefined' && options.releaseNow) {
+      if (this._releaseTimer) clearTimeout(this._releaseTimer);
+      this._releaseTimer = null;
+      this._releaseGuestMemory();
+    } else if (typeof window !== 'undefined' && !this._releaseTimer) {
+      this._releaseTimer = setTimeout(() => {
+        this._releaseTimer = null;
+        if (this._stopped) this._releaseGuestMemory();
+      }, 0);
+    }
+  }
+
+  // Every launch commits a 512MB guest memory (`initial === maximum` and
+  // `shared`, so it is all resident the moment it is instantiated). Nothing
+  // reclaims that unless the WebAssembly.Memory itself becomes unreachable --
+  // and the renderer is a page-lifetime singleton that has been handed this
+  // host's instance and memory, so closing an app left the whole half gigabyte
+  // pinned. Measured in Chrome with forced GC between cycles: launch/close
+  // Notepad three times and the page holds 3 live guest memories / 1536MB,
+  // while every check the shell makes reads healthy (runningApps 0, no
+  // windows, icons visible). On a phone the second or third launch simply
+  // fails -- `REJECT Out of memory` -- which is the "can't launch new apps"
+  // state, and the only way out is a reload.
+  //
+  // So drop the references this host owns, and the renderer's four only if
+  // they still point at us: a later app has already overwritten them with its
+  // own and must not be unwired by a straggling stop().
+  _releaseGuestMemory() {
+    // The final non-barrier GL calls still own bytes in their encoder range.
+    // Drain while the instance and shared memory are both reachable; replay is
+    // synchronous, so return also closes the range's host-side lifetime.
+    if (!this._glCommandsRetired && this.hostCtx
+        && typeof this.hostCtx.flushGLCommands === 'function') {
+      try { this.hostCtx.flushGLCommands(this.instance && this.instance.exports); }
+      catch (error) { this.logToUI(`[GL] final flush failed: ${error && error.message}`); }
+      this._glCommandsRetired = true;
+    }
+    const bridge = this.hostCtx && this.hostCtx.d3d9Bridge;
+    if (bridge && bridge.asyncSoftware && bridge.workerReady && !this._d3dRenderRetired) {
+      if (!this._d3dRenderRetirement) this._d3dRenderRetirement = this.hostCtx.closeD3DRender().then(() => {
+        this._d3dRenderRetired = true;
+        if (this._stopped) this._releaseGuestMemory();
+      }, error => {
+        // Do not claim native allocations were reclaimed after an orphaned
+        // worker exit. Keep the owner reachable for diagnostics/recovery.
+        this._d3dRenderRetirementError = error;
+        this.logToUI(`[render] retirement failed: ${error && error.message}`);
+      });
+      return;
+    }
+    this._deleteOwnSurfacePresentations();
+    const renderer = this.renderer;
+    if (renderer) {
+      if (renderer.wasm === this.instance) renderer.wasm = null;
+      if (renderer.mainWasm === this.instance) renderer.mainWasm = null;
+      if (renderer.wasmMemory === this.memory) renderer.wasmMemory = null;
+      if (renderer.mainWasmMemory === this.memory) renderer.mainWasmMemory = null;
+      // Set by _setKeyboardInputOwner (lib/renderer-input.js) and never
+      // cleared: _restoreKeyboardInputOwner only ever replaces it, so with no
+      // windows left the last app to hold focus keeps its instance alive.
+      if (renderer._keyboardInputWasm === this.instance) renderer._keyboardInputWasm = null;
+      if (renderer._keyboardInputMemory === this.memory) renderer._keyboardInputMemory = null;
+    }
+    // The two paths a heap snapshot actually blamed after everything above
+    // was already cleared: window's "unlock" audio listener -> _readVfsFile's
+    // scope -> host imports -> .memory, and wineShell.stopAllApps -> a stale
+    // WineAssembly -> _presentDxIfDirty -> the same host imports object.
+    if (this._hostImports) this._hostImports.memory = null;
+    this._hostImports = null;
+    // Holds the same memory and instance plus one per worker thread.
+    this.threadManager = null;
+    this.instance = null;
+    this.memory = null;
+    this._wasmModule = null;
+    // `ctx` closes over `self`, and is handed to worker imports and the help
+    // system, both of which outlive the run loop.
+    this.hostCtx = null;
+    this._helpCtx = null;
+  }
+
+  // A guest that exits without deleting its GDI surfaces leaves entries in the
+  // shared presentation map, and each one holds a GdiSurface whose `storage`
+  // is a Uint8Array over the guest's SharedArrayBuffer -- so one undeleted
+  // surface pins the whole 512MB just as surely as the instance does. The map
+  // is shared with worker threads and, in multi-app mode, with other apps, so
+  // ownership is decided by the only thing that cannot be faked: which memory
+  // the surface's storage is a view of.
+  _deleteOwnSurfacePresentations() {
+    const gdi = this.hostCtx && this.hostCtx.sharedGdi;
+    const presentations = gdi && gdi.surfacePresentations;
+    const del = this._hostImports && this._hostImports.gdi_surface_delete;
+    if (!presentations || typeof del !== 'function' || !this.memory) return;
+    const buffer = this.memory.buffer;
+    const mine = [];
+    for (const [id, presentation] of presentations) {
+      const storage = presentation && presentation.surface && presentation.surface.storage;
+      if (storage && storage.buffer === buffer) mine.push(id);
+    }
+    // Deleting detaches window/overlay/desktop surfaces and drops the
+    // canvas's _waCanonicalPresentation, which is the other half of the leak.
+    for (const id of mine) {
+      try { del(id); } catch (_) {}
+    }
+  }
+
+  async _createD3DRenderWorker() {
+    const memory = this.memory, module = this._wasmModule, e = this.instance && this.instance.exports;
+    if (!memory || !module || !e || typeof D3DCommandStream === 'undefined')
+      throw new Error('D3D9 software worker runtime is unavailable');
+    const response = await fetch(WineAssembly.versionedUrl('lib/host-import-sigs.generated.json'));
+    if (!response.ok) throw new Error(`render worker signatures HTTP ${response.status}`);
+    const sigs = (await response.json()).sigs;
+    const worker = new Worker(WineAssembly.versionedUrl('lib/d3d-render-worker.js'));
+    return new D3DCommandStream.WorkerConsumer(worker, {module,memory,sigs,
+      imageBase:e.get_image_base() >>> 0, sourceVersion:globalThis.WINE_SOURCE_VERSION,
+      reclaimHeap: head => e.d3d_render_adopt_free_list(head)});
+  }
+
+  _beginD3DRenderWait(token) {
+    token |= 0;
+    if (token > -2) throw new Error('invalid D3D9 render wait token');
+    if (this._d3dMainWait && this._d3dMainWait.token === token) return this._d3dMainWait;
+    const wait = {token,done:false}; this._d3dMainWait = wait;
+    wait.promise = Promise.resolve().then(() => this.hostCtx.waitD3DRender(token))
+      .catch(error => this.logToUI(`[render] ${error && error.message}`))
+      .then(() => { wait.done = true; });
+    return wait;
   }
 
   _audioSchedulerNow() {
@@ -1261,54 +3571,1064 @@ class WineAssembly {
   _isAudioHot() {
     const shared = this._sharedAudio || (this.hostCtx && this.hostCtx.sharedAudio);
     if (!shared) return false;
-    const hotUntil = Number(shared.waveOutHotUntilMs) || 0;
-    return hotUntil > this._audioSchedulerNow();
+    const hotUntil = Math.max(
+      Number(shared.waveOutHotUntilMs) || 0,
+      Number(shared.cdAudioHotUntilMs) || 0);
+    return hotUntil > this._audioSchedulerNow()
+      || !!(shared.directSoundLoopingVoices && shared.directSoundLoopingVoices.size);
   }
 
+  // Is this guest joined to a virtual LAN room? A wire can be attached long
+  // after launch -- the lobby opens when the guest first asks for a room --
+  // so this is asked at the moment it matters rather than latched at boot.
+  _isNetworked() {
+    return !!(this.vlanWire || (this.hostCtx && this.hostCtx.vlanWire));
+  }
+
+  // Is anything audible in flight? SUPERSET of _isAudioHot(), and the two must
+  // not be merged: _isAudioHot() also selects a short interpreter quantum
+  // (see the audioHot branch in the run loop), which is right for a guest that
+  // has to refill PCM buffers and pointless for one that does not.
+  //
+  // MIDI and MCI are exactly that second case -- notes and waveaudio are
+  // scheduled ahead into Web Audio and the guest refills nothing -- yet they
+  // had NO term in either predicate, so a MIDI song longer than
+  // AUDIO_IDLE_SUSPEND_MS had its AudioContext suspended out from under it
+  // mid-playback. Adding them here keeps the context alive without touching
+  // the emulator's scheduling quantum.
+  _audioNeedsContext() {
+    if (this._isAudioHot()) return true;
+    const shared = this._sharedAudio || (this.hostCtx && this.hostCtx.sharedAudio);
+    if (!shared) return false;
+    if ((Number(shared.midiHotUntilMs) || 0) > this._audioSchedulerNow()) return true;
+    // cdaudio is excluded: it already has its own term in _isAudioHot() via
+    // cdAudioHotUntilMs, and its devices stay 'playing' across a stopped disc.
+    const mci = shared.mci;
+    if (mci && mci.devices) {
+      for (const dev of mci.devices.values()) {
+        if (dev && dev.state === 'playing' && dev.type !== 'cdaudio') return true;
+      }
+    }
+    return false;
+  }
+
+  // Called once per step from the worker-budget calculation, so it used to
+  // build a Set and an array and call a WASM export for every instance, on
+  // every step, for the whole session. The instance list only changes when a
+  // window is created or destroyed, so cache it and rebuild on a window-count
+  // change; the exported call itself is cheap and stays exact.
   _hasOpenMenu() {
     const renderer = this.renderer;
     if (!renderer) return false;
-    const seen = new Set();
-    const wasms = [];
-    const add = (wasm) => {
-      if (wasm && !seen.has(wasm)) {
-        seen.add(wasm);
-        wasms.push(wasm);
-      }
-    };
-    add(this.instance);
-    add(renderer.wasm);
-    add(renderer.mainWasm);
-    for (const win of Object.values(renderer.windows || {})) add(win && win.wasm);
-    for (const wasm of wasms) {
-      const ex = wasm && wasm.exports;
-      if (!ex || !ex.menu_open_hwnd) continue;
+    const windows = renderer.windows || {};
+    const count = Object.keys(windows).length;
+    if (this._menuWasms === undefined || this._menuWasmsWindowCount !== count ||
+        this._menuWasmsInstance !== this.instance) {
+      const seen = new Set();
+      const wasms = [];
+      const add = (wasm) => {
+        if (wasm && !seen.has(wasm) && wasm.exports && wasm.exports.menu_open_hwnd) {
+          seen.add(wasm);
+          wasms.push(wasm);
+        }
+      };
+      add(this.instance);
+      add(renderer.wasm);
+      add(renderer.mainWasm);
+      for (const win of Object.values(windows)) add(win && win.wasm);
+      this._menuWasms = wasms;
+      this._menuWasmsWindowCount = count;
+      this._menuWasmsInstance = this.instance;
+    }
+    for (const wasm of this._menuWasms) {
       try {
-        if ((ex.menu_open_hwnd() >>> 0) !== 0) return true;
+        if ((wasm.exports.menu_open_hwnd() >>> 0) !== 0) return true;
       } catch (_) {}
     }
     return false;
   }
 
-  run(stepsPerSlice = 100000) {
-    this.stepsPerSlice = stepsPerSlice;
+  // Worker-mode run loop. The guest executes inside the Worker, so this loop
+  // does nothing but hand out slices and composite. The guest no longer blocks
+  // the UI thread, but its completed-slice reply is still the presentation
+  // boundary, so long slices are paced and keyboard input can request one early.
+  _runThreaded(stepsPerSlice) {
     this.running = true;
-    this._markLaunch('run_start');
+    this._frozenRegister();
     const self = this;
+    // Worker mode gets the hidden-tab pause and the input wake. It does NOT
+    // get the parked sleep: its main thread is one participant in a rendezvous
+    // with real Workers, so "the main instance is waiting" does not mean the
+    // machine has nothing to run, and the cooperative signal this decision
+    // rests on is not the same signal here.
+    self._installVisibilityPause();
+    self._installInputWake();
+    if (self.renderer && self.guestWorker && self.guestWorker.broker &&
+        !self._rendererInputPendingPublisher) {
+      self._rendererInputPendingPublisher = (depth, wake) => {
+        if (wake) {
+          self._workerInputBurstSlices = Math.max(
+            self._workerInputBurstSlices | 0,
+            Math.min(12, Math.max(0, depth | 0) + 4)
+          );
+        }
+        self.guestWorker.broker.publish({
+          inputPending: depth | 0,
+          inputWake: !!wake,
+        });
+      };
+      if (!self.renderer._inputPendingPublishers) {
+        self.renderer._inputPendingPublishers = new Set();
+      }
+      self.renderer._inputPendingPublishers.add(self._rendererInputPendingPublisher);
+    }
+    if (self.renderer && self.guestWorker && !self._rendererFocusPublisher) {
+      self._rendererFocusPublisher = (wasm, hwnd) => {
+        if (wasm !== self.instance) return;
+        self._workerPendingFocusHwnd = hwnd | 0;
+        self._workerInputBurstSlices = Math.max(self._workerInputBurstSlices | 0, 4);
+      };
+      if (!self.renderer._guestWorkerFocusPublishers) {
+        self.renderer._guestWorkerFocusPublishers = new Set();
+      }
+      self.renderer._guestWorkerFocusPublishers.add(self._rendererFocusPublisher);
+    }
+    let unsupportedYield = 0;
     const step = async () => {
       if (!self.running) return;
-      // Let an embedding host observe progress between interpreter chunks so a
-      // heavy guest init or WM_PAINT cannot look like a frozen worker.
-      const beat = () => {
-        if (typeof self.onSliceHeartbeat === 'function') self.onSliceHeartbeat();
-      };
+      if (self._hiddenPaused || self._maybePauseForHidden()) {
+        self._pausedStep = step;
+        return;
+      }
+      const perf = (typeof window !== 'undefined' && window.WinePerf && window.WinePerf.enabled)
+        ? window.WinePerf : null;
+      if (perf) perf.stepBegin();
       try {
-        beat();
-        const activeStepsPerSlice = Math.max(1000, (self.stepsPerSlice | 0) || stepsPerSlice);
+        self._beginGuestTickBatch();
+        if (self.guestWorker.broker) {
+          // The guest's message-wait resume runs inside the worker and needs to
+          // know whether the renderer has input queued — that queue is here, so
+          // its depth is published rather than asked for.
+          const q = self.renderer && self.renderer.inputQueue ? self.renderer.inputQueue.length : 0;
+          self.guestWorker.broker.publish({
+            tickMs: self._guestTickMs(self.hostCtx && self.hostCtx.sharedAudio),
+            inputPending: q,
+          });
+        }
+        const configuredSteps = Math.max(1000, (self.stepsPerSlice | 0) || stepsPerSlice);
+        if (self._workerAdaptiveCeiling !== configuredSteps) {
+          self._workerAdaptiveCeiling = configuredSteps;
+          self._workerAdaptiveSteps = configuredSteps;
+        }
+        const inputBurstSlice = (self._workerInputBurstSlices | 0) > 0;
+        const adaptiveSteps = Math.max(1000,
+          Math.min(configuredSteps, self._workerAdaptiveSteps | 0 || configuredSteps));
+        const steps = inputBurstSlice ? Math.min(adaptiveSteps, 1000) : adaptiveSteps;
+        // The guest's main thread and every thread it created run AT THE SAME
+        // TIME — that is the whole of phase 2. Awaiting them together rather
+        // than in sequence is what makes it true: each slice() is a message to a
+        // different Worker, and none of them needs this thread except to be
+        // served a host import.
+        const runThreads = () => (self.threadManager && self.threadManager.backend === 'worker'
+          ? self.threadManager.runWorkerSlices(steps)
+          : 0);
+        // The guest's main thread takes part in the same rendezvous its threads
+        // do: in worker mode it is not the main INSTANCE, so its thunk
+        // allocations are invisible to everyone else unless they are published.
+        const sync = self.threadManager ? self.threadManager.workerSyncState() : null;
+        const pendingFocus = self._workerPendingFocusHwnd;
+        self._workerPendingFocusHwnd = undefined;
+        const mainSync = pendingFocus === undefined
+          ? sync
+          : Object.assign({}, sync || {}, { focusHwnd: pendingFocus | 0 });
+        let r, threadsRun;
+        const runMain = async () => {
+          const wait = self._d3dMainWait;
+          if (wait) {
+            if (!wait.done) return Object.assign({}, self._d3dParkedSlice, {blocks:0,ms:0});
+            self._d3dMainWait = null; self._d3dParkedSlice = null;
+            await self.guestWorker.callExport('clear_yield');
+          }
+          return self.guestWorker.slice(steps, mainSync);
+        };
+        if (self.renderer && self.renderer.beginWorkerGuestSlice) {
+          self.renderer.beginWorkerGuestSlice();
+        }
+        // The step PARKS here for the whole rendezvous, so this wall time is the
+        // step's time — see the mark below for why it cannot be r.ms.
+        const perfRendezvousStart = perf ? performance.now() : 0;
+        let perfRendezvousMs = 0;
+        try {
+          if (typeof window !== 'undefined' && window.WINE_THREADS_SERIAL) {
+            // Diagnostic only: the same slices, one at a time. A bug that appears
+            // in parallel and not here is a race in shared emulator state, which is
+            // a different investigation from a bug in the worker plumbing.
+            r = await runMain();
+            threadsRun = await runThreads();
+          } else {
+            [r, threadsRun] = await Promise.all([runMain(), runThreads()]);
+          }
+        } finally {
+          if (perf) perfRendezvousMs = performance.now() - perfRendezvousStart;
+          if (self.renderer && self.renderer.endWorkerGuestSlice) {
+            self.renderer.endWorkerGuestSlice();
+          }
+        }
+        if (inputBurstSlice && self._workerInputBurstSlices > 0) {
+          self._workerInputBurstSlices--;
+        }
+        // Only a slice that actually spent its block budget is a useful speed
+        // sample. Waits and INPUT_WAKE return early and must not distort the
+        // next normal budget.
+        // A trap may leave the previous completed run's counter in the VM.
+        const ranBlocks = r.trapped ? 0 : r.blocks | 0;
+        const ranMs = Number(r.ms) || 0;
+        if (!inputBurstSlice && ranBlocks >= steps * 0.75 && ranMs > 0) {
+          const measured = Math.round((ranBlocks * 12 / ranMs) / 1000) * 1000;
+          self._workerAdaptiveSteps = Math.max(1000, Math.min(configuredSteps, measured));
+        }
+        self._workerFocusHwnd = r.focusHwnd | 0;
+        if (self.threadManager) self.threadManager.publishWorkerThunkState(r);
+        if (!self.running) return;
+        if (self.threadManager && self.threadManager.netWaitPending) {
+          // A thread parked in a blocking socket call. Frames arrive on this
+          // thread's event loop, so it has to get a turn before the next slice.
+          self.threadManager.netWaitPending = false;
+          await new Promise(resolve => setTimeout(resolve, 0));
+        }
+        // How many guest threads got a slice this step. Nothing consumes it yet;
+        // it is here because "the threads are live but none of them ran" and "no
+        // threads exist" look identical from the outside, and that is the first
+        // thing worth knowing when a threaded app goes quiet.
+        self.workerThreadsRun = threadsRun | 0;
+        if (perf) {
+          perf.countBlocks(Math.max(0, ranBlocks) +
+            (self.threadManager ? self.threadManager.lastWorkerSliceBlocks || 0 : 0));
+          // Off-thread time is reported as thread time, not main time: calling
+          // it 'guest' here would make the HUD's phase shares mean something
+          // different than in the other mode.
+          //
+          // It is the WALL time of the rendezvous, not r.ms. This used to mark
+          // r.ms — the main guest worker's SELF-REPORTED slice time — on the
+          // reasoning that off-thread work does not block this thread. It does:
+          // the step is an async function and awaits the Promise.all above, so
+          // every millisecond the guest threads spend is a millisecond this
+          // step is parked. r.ms also says nothing at all about the OTHER
+          // guest threads, which is most of the work.
+          //
+          // perf-hud.js computes `other` as total-main-workers-present, so all
+          // of that landed in the residual with no name on it, and the HUD drew
+          // a fully busy machine as main 0% / workers ~0% / other 40-55%.
+          // Measured on a real iPhone running StarCraft, 69910 steps over 49s:
+          // 67.8% of WALL CLOCK was inside the awaited runWorkerSlices, of
+          // which only 3.3% was its synchronous part. One spike step reported
+          // workers=0.16ms beside an awaited call that took 34.06ms.
+          //
+          // Cooperative mode was never affected: its mark brackets a
+          // synchronous runBudgeted.
+          perf.mark('workers', perfRendezvousMs);
+        }
+        if (r.trapped) {
+          const g = r.regs || {};
+          const hex = v => '0x' + ((v || 0) >>> 0).toString(16);
+          self.logToUI(`[threads] guest trapped in worker: ${r.trapped} @ EIP=${hex(r.eip)} `
+            + `prev_eip=${hex(g.prevEip)} esp=${hex(g.esp)} eax=${hex(g.eax)} ebx=${hex(g.ebx)} `
+            + `ecx=${hex(g.ecx)} edx=${hex(g.edx)} esi=${hex(g.esi)} edi=${hex(g.edi)} ebp=${hex(g.ebp)}`);
+          self.stop({ repaint: false });
+          return;
+        }
+        const presentStart = perf ? performance.now() : 0;
+        // Worker-hosted DirectDraw calls mark the same browser-side dirty flag
+        // as cooperative execution. Flush that frame at the slice boundary
+        // before compositing it; otherwise the Worker loop keeps repainting
+        // the last uploaded layer forever even while the guest updates the
+        // shared primary surface (AoE II's New Player screen is the visible
+        // case). Both cooperative scheduler paths do this at their matching
+        // boundaries below.
+        if (self._presentDxIfDirty) self._presentDxIfDirty();
+        if (self.renderer && self.renderer.flushRepaint) self.renderer.flushRepaint(true);
+        if (perf) perf.mark('present', performance.now() - presentStart);
+
+        if (!r.eip && !r.yield) {
+          self.logToUI(`--- Program exited (worker) --- ${self._exitSiteText()}`);
+          self.stop({ repaint: false });
+          return;
+        }
+        // Every yield the WAT actually raises is handled here: 1 wait, 2 exit
+        // (caught above as eip=0), 3 com_load_dll, 5 load_library, 6
+        // modal_dialog, 7 message_wait, 8 net_wait, 9 critical-section wait,
+        // 10 cross-thread send, 12 io_wait, 13 vblank_wait, 14/15 spin parks
+        // and 16 D3D render wait. Reason 4
+        // (help_load) is named in thread-manager.js's map but is never set by
+        // any WAT or JS path, so there is nothing to port for it. The fallback
+        // below stays as a guard for anything added later.
+        if (r.yield === 1) {
+          // A parked WaitForSingleObject/WaitForMultipleObjects. This used to
+          // just clear the yield and let the guest re-poll, which is wrong in a
+          // way that only shows up once a wait can actually be satisfied: $run
+          // has already popped the return address, so the guest is past the call
+          // with its stdcall arguments still on the stack. Only completing the
+          // wait drops them. Clearing instead leaked 12 bytes of guest stack per
+          // wait, and Winamp died minutes later at EIP=0xffffffff — which is why
+          // nothing caught it before guest threads ran in this mode.
+          const done = self.threadManager ? self.threadManager.resolveMainWorkerWait(r) : null;
+          if (done) await self.guestWorker.link.completeWait(done.result, done.waitStackBytes);
+          // Unsatisfied: leave the yield set. The next slice re-polls, and the
+          // worker's run() returns immediately while parked.
+        } else if (r.yield === 7) {
+          // The message-wait resume runs inside the worker at the top of each
+          // slice, where the instance is. Nothing to do here — and specifically
+          // not clear_yield, for the same reason as above.
+        } else if (r.yield === 3) {
+          await self._handleComDllLoadThreaded();
+        } else if (r.yield === 5) {
+          await self._handleLoadLibraryThreaded();
+        } else if (r.yield === 9) {
+          // cs_wait: EnterCriticalSection found the section held by another guest
+          // thread. Clearing re-enters the same call, and the holder gets its
+          // slice in this same round — which is why the WAT must not spin there:
+          // the holder may be parked in Atomics.wait for an import only this
+          // thread serves.
+          //
+          // The guest's MAIN thread does not currently park (see
+          // $handle_EnterCriticalSection — it nests interpreter runs that cannot
+          // be unwound), so this is a safety net rather than a live path. It is
+          // kept because the alternative is the catch-all below, which stops the
+          // app outright, and that is how this was found.
+          await self.guestWorker.callExport('clear_yield');
+        } else if (r.yield === 10) {
+          await self.guestWorker.resolveThreadSend(self.guestWorker.link, {
+            targetTid: r.sendTargetTid | 0,
+            hwnd: r.sendHwnd | 0, msg: r.sendMsg | 0,
+            wparam: r.sendWparam | 0, lparam: r.sendLparam | 0,
+            postKind: r.sendPostKind | 0,
+          });
+        } else if (r.yield === 8) {
+          await self.guestWorker.callExport('clear_yield');
+          try { await self.guestWorker.callExport('vlan_pump'); } catch (_) {}
+        } else if (r.yield === 16) {
+          self._d3dParkedSlice = r;
+          self._beginD3DRenderWait(r.renderToken);
+        } else if (r.yield === 12) {
+          // io_wait: ReadFile parked on a provider-backed VFS entry (mounted
+          // zip/iso, dropped File, remote URL over Range). The brokered fs
+          // import already ran here on the main thread, so the pending-read
+          // record is ours to fill; clearing the yield re-enters the same call
+          // in the worker, which then takes the synchronous cache hit.
+          const pvfs = self._helpCtx && self._helpCtx.vfs;
+          const pending = pvfs && pvfs.pendingRead;
+          if (pending) {
+            try { await pvfs.fillPendingRead(pending); }
+            catch (e) { self.logToUI(`[io] ${pending.path}: ${e && e.message}`); }
+            pvfs.pendingRead = null;
+          }
+          await self.guestWorker.callExport('clear_yield');
+        } else if (r.yield === 13) {
+          // vblank_wait: the live instance is in the guest-main Worker, not
+          // self.instance. Route the display tick and yield clear to that
+          // owner, in order, then retry the parked thunk. Scheduling another
+          // slice before the rAF would just rediscover reason 13 in a hot loop.
+          const advanceVblank = async () => {
+            await self.guestWorker.callExport('vblank_tick');
+            await self.guestWorker.callExport('clear_yield');
+          };
+          // Frozen stepping defines one step as one display beat; waiting for
+          // a real compositor frame would make step:N cost N frames of wall
+          // time and let a supposedly frozen game animate independently.
+          if (self._frozen) {
+            await advanceVblank();
+            if (self.running) self._scheduleStep(step, 0);
+            return;
+          }
+          self._awaitVblank(() => {
+            if (self.running) self._scheduleStep(step, 0);
+          }, advanceVblank);
+          return;
+        } else if (r.yield === 14 || r.yield === 15) {
+          // A spin park in the worker that carries the guest's MAIN thread.
+          // Clearing re-enters the parked call on its next slice. This branch
+          // has to exist: the catch-all below stops the app outright, so a
+          // busy-wait the detector caught would have ended the session.
+          await self.guestWorker.callExport('clear_yield');
+        } else if (r.yield === 6) {
+          // modal_dialog: the single-threaded loop does nothing special here
+          // either — the WAT side drives the dialog — so neither does this.
+        } else if (r.yield) {
+          if (++unsupportedYield === 1) {
+            self.logToUI(`[threads] yield ${r.yield} is not supported in worker mode yet `
+              + `(needs its host sequence ported into the worker); stopping.`);
+            self.stop({ repaint: false });
+            return;
+          }
+        }
+      } catch (err) {
+        self.logToUI(`[threads] worker loop failed: ${err.message}`);
+        self.stop({ repaint: false });
+        return;
+      } finally {
+        if (perf) perf.stepEnd();
+      }
+      // Same unclamped scheduling the single-threaded loop uses: a nested
+      // setTimeout chain is capped at 4ms once it is five deep, which would
+      // hold worker mode to ~250 slices a second no matter how fast a slice is.
+      if (self.running) self._scheduleStep(step);
+    };
+    // Frozen at launch (a ?frozen tile, or the box checked before the app
+    // started): park the very first slice instead of running it, so the guest
+    // is at instruction zero until an agent steps it.
+    if (self._frozen) self._scheduleStep(step, 0); else step();
+  }
+
+  // Schedule the next guest slice.
+  //
+  // This used to be setTimeout(step, 0). Browsers clamp a *nested* timer to
+  // >=4ms once the chain is five deep, and this chain never ends — so the
+  // drive loop was capped near 250 slices/s no matter how fast a slice ran.
+  // With a p50 step of ~2.3ms that left the main thread idle more than half
+  // of every cycle. A MessageChannel port posts an unclamped macrotask: it
+  // still yields to input and rAF between slices, it just doesn't wait 4ms to
+  // do it. setTimeout stays as the fallback for anything without MessageChannel.
+  //
+  // delayMs > 0 asks for the opposite of all that: the guest is parked with
+  // nothing to run, so the next slice should happen when something could have
+  // changed, not as fast as the event loop will allow. An idle Notepad used to
+  // spend ~95% of a core re-asking has_pending_message 100,000 times a second
+  // and being told "no" every time. The cap is deliberate — a wake source we
+  // forgot to hook up degrades to 20Hz polling, never to a hang.
+  _scheduleStep(step, delayMs = 0) {
+    // Every completed step of both drive loops passes through here exactly
+    // once, which makes this the only honest "did the guest run" counter the
+    // page has. `_runSliceCount` is not one: it is bumped only on the branch
+    // where the guest's main thread was runnable, so an app idling in
+    // GetMessage retires slices forever without moving it.
+    this._stepTicks = (this._stepTicks | 0) + 1;
+    // Frozen: the loop stops here. The continuation is held, not scheduled,
+    // and `stepFrozen` is the only thing that lets it run. Note this is the
+    // ONE seam frozen mode needs — both drive loops (cooperative and worker)
+    // reach their next slice through it, so neither is special-cased.
+    if (this._frozen) {
+      this._cancelDelayedStep();
+      this._frozenStep = step;
+      this._frozenPump();
+      return;
+    }
+    this._cancelDelayedStep();
+    const delay = delayMs > 0 ? Math.min(delayMs, WineAssembly.MAX_PARK_SLEEP_MS) : 0;
+    if (delay > 0) {
+      this._delayedStep = step;
+      this._stepTimeoutId = setTimeout(() => {
+        this._stepTimeoutId = 0;
+        const fn = this._delayedStep;
+        this._delayedStep = null;
+        if (fn && this.running) fn();
+      }, delay);
+      return;
+    }
+    this._postStep(step);
+  }
+
+  // Post the next slice as an unclamped macrotask. Split out of
+  // _scheduleStep so frozen mode can dispatch a step without going back
+  // through the "should I sleep?" decision it has already overruled.
+  _postStep(step) {
+    if (this._stepPort === undefined) {
+      this._stepPort = null;
+      if (typeof MessageChannel === 'function') {
+        const chan = new MessageChannel();
+        // Keep both ends alive. An entangled sending port does not require the
+        // browser to retain an otherwise unreachable listener wrapper; image
+        // decode pressure made that listener collectable after a few slices.
+        this._stepListenPort = chan.port1;
+        this._stepListenPort.onmessage = () => {
+          const fn = this._pendingStep;
+          this._pendingStep = null;
+          if (fn) fn();
+        };
+        this._stepPort = chan.port2;
+      }
+    }
+    if (this._stepPort) {
+      this._pendingStep = step;
+      this._stepPort.postMessage(0);
+    } else {
+      setTimeout(step, 0);
+    }
+  }
+
+  _cancelDelayedStep() {
+    if (this._stepTimeoutId) {
+      clearTimeout(this._stepTimeoutId);
+      this._stepTimeoutId = 0;
+    }
+    this._delayedStep = null;
+  }
+
+  // ---- frozen (agent-stepped) mode ------------------------------------
+  //
+  // See the frozenBus block above `class WineAssembly` for what this is and
+  // why the clock is part of it. Everything below is per-guest bookkeeping;
+  // the page-level switch is `window.WineFrozen`.
+
+  _frozenRegister() {
+    this._frozenSteps = this._frozenSteps | 0;
+    this._frozenBudget = this._frozenBudget | 0;
+    this._frozenWaiters = this._frozenWaiters || [];
+    this._frozenTickMs = Number.isFinite(this._frozenTickMs) ? this._frozenTickMs : frozenBus.tickMs;
+    frozenBus.hosts.add(this);
+    if (frozenBus.enabled) this.setFrozen(true);
+  }
+
+  _frozenUnregister() {
+    frozenBus.hosts.delete(this);
+    // A guest that exited (or crashed) is never coming back for its budget;
+    // release anyone waiting on a step rather than making them time out.
+    this._frozenBudget = 0;
+    this._frozenStep = null;
+    this._frozenIdle();
+  }
+
+  frozenGuestMs() {
+    return this._guestAudioClockMs(this.hostCtx && this.hostCtx.sharedAudio) | 0;
+  }
+
+  frozenStatus(extra) {
+    let eip = 0;
+    try { eip = this.instance && this.instance.exports.get_eip ? this.instance.exports.get_eip() >>> 0 : 0; }
+    catch (_) { eip = 0; }
+    return Object.assign({
+      frozen: !!this._frozen,
+      tickMs: this._frozenTickMs | 0,
+      steps: this._frozenSteps | 0,
+      ticks: this._stepTicks | 0,
+      guestMs: this.frozenGuestMs(),
+      running: !!this.running,
+      eip: '0x' + eip.toString(16).padStart(8, '0'),
+    }, extra || {});
+  }
+
+  setFrozen(on) {
+    const next = !!on;
+    this._frozenTickMs = Number.isFinite(this._frozenTickMs) ? this._frozenTickMs : frozenBus.tickMs;
+    if (this._frozen === next) return this.frozenStatus();
+    this._frozen = next;
+    if (next) {
+      this._frozenBudget = 0;
+      this._frozenWaiters = this._frozenWaiters || [];
+      // A slice already in flight finishes and parks at its next
+      // _scheduleStep — "finish the current step, then stop". A slice merely
+      // *sleeping* (the parked-guest case, which is most of an idle app) has
+      // not started yet, so take its continuation now instead of letting one
+      // more step land up to 50ms after the freeze.
+      if (this._delayedStep) {
+        const pending = this._delayedStep;
+        this._cancelDelayedStep();
+        this._frozenStep = pending;
+      }
+    } else {
+      // Live again. Slide the wall-clock origin forward by the time the guest
+      // did not experience, or it gets the whole frozen interval as one jump:
+      // every timer instantly overdue, every timeGetTime delta enormous.
+      const st = this._guestTickState(this.hostCtx && this.hostCtx.sharedAudio);
+      if (st) st.wallStartMs = this._audioSchedulerNow() - (st.batchMs | 0);
+      const pending = this._frozenStep;
+      this._frozenStep = null;
+      this._frozenBudget = 0;
+      this._frozenIdle();
+      if (pending && this.running) this._scheduleStep(pending, 0);
+    }
+    return this.frozenStatus();
+  }
+
+  // Hand the held continuation one step's worth of budget, or come to rest.
+  _frozenPump() {
+    const step = this._frozenStep;
+    if (!step) return;                       // the run loop has not parked here yet
+    if ((this._frozenBudget | 0) <= 0) { this._frozenIdle(); return; }
+    this._frozenStep = null;
+    this._frozenBudget--;
+    // Recording tap. The pixels of step N-1 are settled the moment we are
+    // about to run step N, so this samples the finished picture without
+    // having to wait on a repaint the run loop may defer forever. Every k-th
+    // step, tagged with the guest time that produced it — the recorder's
+    // whole timeline, and the reason a clip has no agent think-time in it.
+    if (frozenRecorder.active && (this._frozenSteps % frozenRecorder.everyNSteps) === 0) {
+      try { if (this._presentDxIfDirty) this._presentDxIfDirty(); } catch (_) {}
+      try { if (this.renderer && this.renderer.flushRepaint) this.renderer.flushRepaint(true); } catch (_) {}
+      try { if (this.renderer && this.renderer.repaint) this.renderer.repaint(); } catch (_) {}
+      frozenRecorder.pumpAudio();
+      frozenRecorder.capture(this._frozenSteps | 0, this.frozenGuestMs(), this._frozenTickMs);
+    }
+    this._frozenSteps = (this._frozenSteps | 0) + 1;
+    this._advanceGuestTickMs(this._frozenTickMs, this.hostCtx && this.hostCtx.sharedAudio);
+    this._postStep(step);
+  }
+
+  // At rest: flush whatever the last step drew before anyone screenshots it.
+  // The run loop presents inside a step, but a repaint the renderer deferred
+  // would otherwise land on the next step — which, frozen, may never come.
+  _frozenIdle() {
+    const waiters = this._frozenWaiters;
+    if (!waiters || !waiters.length) return;
+    this._frozenWaiters = [];
+    try { if (this._presentDxIfDirty) this._presentDxIfDirty(); } catch (_) {}
+    try { if (this.renderer && this.renderer.flushRepaint) this.renderer.flushRepaint(true); } catch (_) {}
+    try { if (this.renderer && this.renderer.repaint) this.renderer.repaint(); } catch (_) {}
+    for (const waiter of waiters) { try { waiter(); } catch (_) {} }
+  }
+
+  // Run exactly `count` slices, then park again. The promise resolves when the
+  // guest is at rest, which is what makes "click, step, screenshot" atomic.
+  stepFrozen(count, tickMs) {
+    const n = Math.max(1, Math.min(WineAssembly.FROZEN_MAX_STEPS, count | 0));
+    if (Number.isFinite(Number(tickMs)) && Number(tickMs) >= 0) this._frozenTickMs = Math.floor(Number(tickMs));
+    if (!this._frozen) {
+      return Promise.resolve(this.frozenStatus({ requested: n, ran: 0, error: 'not frozen' }));
+    }
+    const before = this._frozenSteps | 0;
+    this._frozenBudget = (this._frozenBudget | 0) + n;
+    return new Promise(resolve => {
+      // A watchdog on PROGRESS, not on wall time: a legitimate 200000-step
+      // request may take minutes, while a guest that stopped calling back
+      // (crashed mid-slice, awaiting a DLL fetch that will never land) must
+      // not hold the agent's HTTP request open forever.
+      let seen = -1;
+      const watchdog = setInterval(() => {
+        const now = this._frozenSteps | 0;
+        if (now !== seen) { seen = now; return; }
+        clearInterval(watchdog);
+        const idx = this._frozenWaiters.indexOf(done);
+        if (idx >= 0) this._frozenWaiters.splice(idx, 1);
+        this._frozenBudget = 0;
+        resolve(this.frozenStatus({ requested: n, ran: (this._frozenSteps | 0) - before, timedOut: true }));
+      }, WineAssembly.FROZEN_STALL_MS);
+      const done = () => {
+        clearInterval(watchdog);
+        resolve(this.frozenStatus({ requested: n, ran: (this._frozenSteps | 0) - before }));
+      };
+      this._frozenWaiters.push(done);
+      this._frozenPump();
+    });
+  }
+
+  // Something happened that the parked guest was waiting for. Cut the sleep
+  // short rather than letting it run out: the whole point of sleeping is that
+  // nothing could have changed, and this is the call that says otherwise.
+  // Cheap and idempotent, so input paths can call it unconditionally.
+  _wakeStep() {
+    if (!this.running) return;
+    if (this._hiddenPaused) { this._resumeFromHidden(); return; }
+    if (!this._stepTimeoutId) return;
+    clearTimeout(this._stepTimeoutId);
+    this._stepTimeoutId = 0;
+    const fn = this._delayedStep;
+    this._delayedStep = null;
+    if (fn) this._scheduleStep(fn, 0);
+  }
+
+  // ---- vertical blank -------------------------------------------------
+  //
+  // A DirectDraw guest parked in WaitForVerticalBlank (yield_reason 13) is
+  // waiting for the *display*, and requestAnimationFrame is the only thing a
+  // web page can see that actually is the display: it fires on the
+  // compositor's own beat. So the wake comes from rAF rather than from a
+  // synthetic 16.7 ms grid on a timer — no beat frequency between our idea of
+  // 60 Hz and the real refresh, no half-frame of latency from a setTimeout
+  // that lands mid-frame, and hidden-tab throttling for free.
+  //
+  // Deliberately NOT a standing rAF chain: one is armed only while a guest is
+  // actually parked, and it is dropped again the moment the wait ends. An
+  // always-on rAF is exactly what the idle-cost work removed.
+  //
+  // (The headless CLI has no rAF at all and keeps the guest-clock model in
+  // src/09a8-handlers-directx.wat. The two are meant to differ.)
+  _awaitVblank(resume, advance) {
+    const ex = this.instance && this.instance.exports;
+    const tick = () => {
+      this._vblankPending = null;
+      if (this._vblankTimer) { clearTimeout(this._vblankTimer); this._vblankTimer = 0; }
+      this._vblankRafId = 0;
+      let pending = null;
+      try {
+        if (advance) pending = advance();
+        else if (ex && ex.vblank_tick) ex.vblank_tick();
+      } catch (_) {}
+      // The cooperative instance advances synchronously. A guest-main Worker
+      // has to route both vblank_tick and clear_yield across its message link;
+      // do not schedule the retry until those writes reached the owning WASM.
+      if (pending && typeof pending.then === 'function') pending.then(resume, resume);
+      else resume();
+    };
+    // A display faster than 60 Hz would double the pace of any game that
+    // counts vblanks — DirectDraw-era software was written for a ~60 Hz CRT
+    // and takes one wait per frame. So measure the real interval and deliver
+    // every Nth callback, with N derived rather than hardcoded so 90/120/144
+    // all land near 60 rather than only ProMotion being special-cased.
+    const raf = (typeof requestAnimationFrame === 'function') ? requestAnimationFrame : null;
+    if (raf) {
+      const onFrame = (ts) => {
+        this._vblankRafId = 0;
+        const prev = this._vblankLastTs;
+        this._vblankLastTs = ts;
+        if (prev !== undefined) {
+          const dt = ts - prev;
+          // Ignore a gap that is not a refresh (a throttled or resumed tab).
+          if (dt > 1 && dt < 40) {
+            this._vblankPeriodMs = this._vblankPeriodMs
+              ? this._vblankPeriodMs * 0.8 + dt * 0.2 : dt;
+          }
+        }
+        const period = this._vblankPeriodMs || (1000 / 60);
+        const divisor = Math.max(1, Math.round((1000 / 60) / period));
+        this._vblankPhase = ((this._vblankPhase || 0) + 1) % divisor;
+        if (this._vblankPhase !== 0) {
+          this._vblankRafId = raf(onFrame);
+          return;
+        }
+        tick();
+      };
+      this._vblankRafId = raf(onFrame);
+    }
+    // Backstop. rAF stops entirely on a hidden page, which composes correctly
+    // with the hidden-pause path for a silent app — but an audible one keeps
+    // running, and it must not hang forever on a vblank that will never come.
+    // Also covers a host with no rAF at all (a worker, a test harness).
+    this._vblankPending = tick;
+    this._vblankTimer = setTimeout(() => {
+      this._vblankTimer = 0;
+      if (this._vblankPending) {
+        if (this._vblankRafId && typeof cancelAnimationFrame === 'function') {
+          cancelAnimationFrame(this._vblankRafId);
+          this._vblankRafId = 0;
+        }
+        this._vblankPending();
+      }
+    }, WineAssembly.MAX_PARK_SLEEP_MS);
+  }
+
+  // A parked vblank wait holds a rAF registration and a backstop timer, both
+  // closing over this host — which owns a 512MB shared memory. Drop both.
+  _cancelVblankWait() {
+    this._vblankPending = null;
+    if (this._vblankTimer) { clearTimeout(this._vblankTimer); this._vblankTimer = 0; }
+    if (this._vblankRafId && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(this._vblankRafId);
+    }
+    this._vblankRafId = 0;
+  }
+
+  // How long a spin park should sleep for. The two detectors wait on different
+  // things and therefore have different deadlines:
+  //
+  //  * A clock park (14) is waiting for the millisecond to change, and the
+  //    browser's guest clock is real wall time, so the deadline the guest
+  //    named is at most a millisecond away. Sleeping to it is enough — and a
+  //    1ms setTimeout is nested, so the browser's 4ms clamp batches several
+  //    of them into one wake. That is desirable, not a bug: a guest counting
+  //    milliseconds cannot tell 1ms of sleep from 4ms except by reading the
+  //    clock, which is exactly what it does on resume.
+  //
+  //  * A queue park (15) has no clock deadline at all. The things that end it
+  //    are input — which cuts the sleep short through renderer._stepWakeHooks
+  //    / _wakeMessageWait — and a WM_TIMER, which is the one wake source that
+  //    arrives with nothing touching the emulator. next_timer_due_ms is the
+  //    export that answers when. With neither, park at the cap and re-check.
+  _spinParkDelay(reason) {
+    const ex = this.instance && this.instance.exports;
+    if (!ex) return 1;
+    if (reason === 14) {
+      let due = 0, now = 0;
+      try {
+        due = ex.get_spin_deadline_ms ? (ex.get_spin_deadline_ms() >>> 0) : 0;
+        now = ex.get_tick_count ? (ex.get_tick_count() >>> 0) : 0;
+      } catch (_) { return 1; }
+      const owed = (due - now) | 0;
+      const configured = Number.isFinite(this.spinParkClockMs)
+        ? Math.max(1, Math.min(WineAssembly.MAX_PARK_SLEEP_MS,
+          Math.round(this.spinParkClockMs))) : WineAssembly.CLOCK_SPIN_PARK_MS;
+      return Math.max(configured,
+        Math.max(1, Math.min(WineAssembly.MAX_PARK_SLEEP_MS, owed)));
+    }
+    let timerDue = -1;
+    try { timerDue = ex.next_timer_due_ms ? (ex.next_timer_due_ms() | 0) : -1; } catch (_) {}
+    if (timerDue < 0) return WineAssembly.MAX_PARK_SLEEP_MS;
+    return Math.max(1, Math.min(WineAssembly.MAX_PARK_SLEEP_MS, timerDue));
+  }
+
+  // How long the drive loop may sleep before the next slice, given that the
+  // guest's main thread is parked. 0 means "do not sleep".
+  //
+  // Every deadline here is one the guest itself named. A Sleep(n) and a
+  // bounded WaitForSingleObject carry their own; a GetMessage/WaitMessage park
+  // has no deadline of its own but can still be woken by a WM_TIMER, which is
+  // what next_timer_due_ms answers. Anything else that could wake it — input,
+  // a posted message, a worker thread, an async yield — either calls
+  // _wakeStep() or does not park in the first place.
+  _parkedSleepMs() {
+    // Single-use: this step's yield handler recorded it, this step's tail
+    // consumes it. Read before any early return so it can never leak into the
+    // next step and shorten a sleep that has nothing to do with a spin.
+    const spin = this._spinParkSleepMs | 0;
+    this._spinParkSleepMs = 0;
+    if (this._paused) return 0;
+    const tm = this.threadManager;
+    // A worker with runnable code is the other half of this step. It is not
+    // idle just because the main thread is.
+    let threadDelay = Infinity;
+    if (tm && tm.hasActiveThreads && tm.hasActiveThreads()) {
+      threadDelay = tm.parkedThreadDelay
+        ? tm.parkedThreadDelay(WineAssembly.MAX_PARK_SLEEP_MS) : 0;
+      if (!(threadDelay > 0)) return 0;
+    }
+    const ex = this.instance && this.instance.exports;
+    if (!ex) return 0;
+    const now = this._audioSchedulerNow();
+    // A click or keypress lands as a queued input event that the very next
+    // slice consumes. Do not sleep through the tail of an interaction.
+    const wake = this.renderer && this.renderer._recentMessageWakeAt;
+    // An explicit queue/clock park is fresh evidence that the guest has
+    // finished this turn and is waiting again. Recent input must not turn
+    // that park into another 120ms of busy polling; new input still invokes
+    // _wakeStep immediately, cancelling the sleep.
+    if (spin <= 0 && wake && (now - wake) < 120) return 0;
+    let best = threadDelay;
+    // Sleep deadlines are recorded on ThreadManager's guest wait clock;
+    // recent input above is timestamped on the host profiling clock.
+    if (tm && tm._mainSleepUntil) {
+      const waitNow = tm._waitNow ? tm._waitNow() : now;
+      best = Math.min(best, tm._mainSleepUntil - waitNow);
+    }
+    let yr = 0;
+    try { yr = ex.get_yield_reason ? (ex.get_yield_reason() >>> 0) : 0; } catch (_) { return 0; }
+    if (yr === 1) {
+      let timeout = 0xFFFFFFFF;
+      try { timeout = ex.get_wait_timeout ? (ex.get_wait_timeout() >>> 0) : 0xFFFFFFFF; } catch (_) {}
+      if (timeout !== 0xFFFFFFFF && timeout !== 0) best = Math.min(best, timeout);
+    } else if (yr === 7) {
+      let due = -1;
+      try { due = ex.next_timer_due_ms ? (ex.next_timer_due_ms() | 0) : -1; } catch (_) { due = -1; }
+      // -1 is "this thread owns no timer at all": nothing but an external
+      // event can wake it, and those wake us explicitly.
+      if (due >= 0) best = Math.min(best, due);
+    } else if (!tm || !tm._mainSleepUntil) {
+      // Parked for a reason we do not model. Poll at the cap.
+      best = Math.min(best, WineAssembly.MAX_PARK_SLEEP_MS);
+    }
+    // A spin park has its own deadline, and it is the tighter one by
+    // construction (a millisecond for the clock, the next timer for the queue).
+    if (spin > 0) best = Math.min(best, spin);
+    if (!Number.isFinite(best)) best = WineAssembly.MAX_PARK_SLEEP_MS;
+    // A deadline that has already passed still means "park": whatever the
+    // guest is waiting for did not arrive, and returning 0 here would put the
+    // loop straight back into the spin this exists to end.
+    return Math.max(1, Math.min(WineAssembly.MAX_PARK_SLEEP_MS, Math.round(best)));
+  }
+
+  // The tab went away. Unless the app is audible, stop the chain outright —
+  // a throttled cadence is still a cadence, and a backgrounded emulator that
+  // nobody is looking at should cost nothing at all. Audible playback is the
+  // one case worth the battery: a music player in another tab is a feature.
+  // Let the renderer's input path cut a parked sleep short. Registered per
+  // host so two apps in one page each get their own wake.
+  _installInputWake() {
+    const renderer = this.renderer;
+    if (!renderer) return;
+    if (!this._wakeStepHook) this._wakeStepHook = () => this._wakeStep();
+    const hooks = renderer._stepWakeHooks || (renderer._stepWakeHooks = new Set());
+    hooks.add(this._wakeStepHook);
+  }
+
+  _removeInputWake() {
+    const hooks = this.renderer && this.renderer._stepWakeHooks;
+    if (hooks && this._wakeStepHook) hooks.delete(this._wakeStepHook);
+  }
+
+  _installVisibilityPause() {
+    if (this._visibilityHooked || typeof document === 'undefined') return;
+    if (typeof document.addEventListener !== 'function') return;
+    this._visibilityHooked = true;
+    this._onVisibilityChange = () => {
+      if (!this.running) return;
+      if (document.hidden) this._maybePauseForHidden();
+      else this._resumeFromHidden();
+    };
+    document.addEventListener('visibilitychange', this._onVisibilityChange);
+  }
+
+  _removeVisibilityPause() {
+    if (!this._visibilityHooked || typeof document === 'undefined') return;
+    this._visibilityHooked = false;
+    if (this._onVisibilityChange) {
+      document.removeEventListener('visibilitychange', this._onVisibilityChange);
+      this._onVisibilityChange = null;
+    }
+  }
+
+  _maybePauseForHidden() {
+    // A frozen guest already costs nothing when nobody is stepping it, and a
+    // hidden-tab pause would swallow the continuation an agent's next `step`
+    // needs. The dashboard's tiles are often not the visible tab.
+    if (this._frozen) return false;
+    if (this._hiddenPaused || !this.running) return false;
+    if (typeof document === 'undefined' || !document.hidden) return false;
+    if (this._isAudioHot()) return false;
+    // A networked guest has a peer whose clock never stopped. Pausing it
+    // freezes the match on BOTH screens -- the peer is waiting on records
+    // this side is no longer producing -- and a game is lockstep enough that
+    // it never recovers by itself. Hosting a game is the ordinary reason for
+    // a window not to be in front, so this is not an edge case. The resume
+    // path would compound it: it slides the guest clock forward by the
+    // length of the pause to make the stint invisible, which is exactly the
+    // wrong thing when the other machine's clock ran the whole time.
+    //
+    // This buys "does not pause". It cannot buy full speed: a hidden page's
+    // timers are clamped to about 1Hz, so what keeps a backgrounded match
+    // actually playable is the audio scheduler above, which the browser
+    // leaves alone while sound is playing.
+    if (this._isNetworked()) return false;
+    this._hiddenPaused = true;
+    this._hiddenPausedAt = this._audioSchedulerNow();
+    // Rescue the continuation before cancelling the timer that holds it. The
+    // top-of-step check only ever stashes a step that got to RUN, and an idle
+    // guest spends most of its life parked in the 20Hz poll instead -- so
+    // hiding a tab at that moment used to drop the only reference to the
+    // loop. It came back visible with nothing scheduled and nothing held:
+    // running true, _hiddenPaused false, and never another instruction.
+    if (this._delayedStep && !this._pausedStep) this._pausedStep = this._delayedStep;
+    this._cancelDelayedStep();
+    return true;
+  }
+
+  _resumeFromHidden() {
+    if (!this._hiddenPaused) return;
+    this._hiddenPaused = false;
+    // Freeze the guest clock across the pause. get_ticks is wall-clock derived
+    // (now - wallStartMs), so without this a five-minute background stint
+    // hands the app a five-minute jump the moment it resumes: every WM_TIMER
+    // it owns is instantly overdue, every timeGetTime delta is enormous, and
+    // an animation that paces itself off either one either fires a backlog or
+    // teleports. Sliding the origin forward by the paused interval costs one
+    // addition and makes the pause invisible to the guest.
+    const pausedMs = Math.max(0, this._audioSchedulerNow() - (this._hiddenPausedAt || 0));
+    if (pausedMs > 0) {
+      const st = this._guestTickState(this.hostCtx && this.hostCtx.sharedAudio);
+      if (st && Number.isFinite(st.wallStartMs) && st.wallStartMs > 0) {
+        st.wallStartMs += pausedMs;
+      }
+    }
+    this._hiddenPausedAt = 0;
+    const fn = this._pausedStep;
+    this._pausedStep = null;
+    if (fn && this.running) this._scheduleStep(fn, 0);
+  }
+
+  // Cooperatively yield at complete block boundaries. Each call remains
+  // non-preemptible (including a native guest API), so use small measured
+  // quanta and check elapsed host time between them. A guest yield/debug halt
+  // must return to the existing host state machine, never be resumed here.
+  _runCooperativeSlice(maxBlocks) {
+    const ex = this.instance.exports;
+    const now = () => this._audioSchedulerNow();
+    const start = now();
+    let blocks = 0;
+    let remaining = Math.max(1, maxBlocks | 0);
+    let hitDeadline = false;
+    do {
+      const quantum = this._frozen ? remaining : Math.min(remaining,
+        Math.max(1, this._cooperativeQuantumBlocks || 128));
+      const before = now();
+      ex.run(quantum);
+      const ran = ex.get_last_run_blocks ? Math.max(0, ex.get_last_run_blocks()) : 0;
+      const elapsed = Math.max(0, now() - before);
+      blocks += ran;
+      remaining -= ran;
+      if (!this._frozen && ran >= quantum && elapsed > 0) {
+        // Target roughly 1ms per quantum; limit growth after a cheap phase.
+        this._cooperativeQuantumBlocks = Math.max(1,
+          Math.min(2048, quantum * 2, Math.floor(ran / elapsed)));
+      }
+      if (!ran || remaining <= 0 || !ex.get_last_run_halt ||
+          ex.get_last_run_halt() !== 1 ||
+          (ex.get_yield_reason && ex.get_yield_reason()) ||
+          (ex.get_eip && !ex.get_eip())) break;
+      if (!this._frozen && now() - start >= 8) {
+        hitDeadline = true;
+        break;
+      }
+    } while (remaining > 0);
+    return { blocks, hitDeadline, elapsedMs: Math.max(0, now() - start) };
+  }
+
+  run(stepsPerSlice = 100000) {
+    this.stepsPerSlice = stepsPerSlice;
+    if (this.guestWorker) return this._runThreaded(stepsPerSlice);
+    this.running = true;
+    this._stopped = false;
+    this._frozenRegister();
+    const self = this;
+    self._installVisibilityPause();
+    self._installInputWake();
+    const step = async () => {
+      if (!self.running) return;
+      // Hidden tab, nothing audible: park the whole chain here. Nothing is
+      // scheduled after this return, so the emulator costs exactly zero until
+      // visibilitychange calls _resumeFromHidden with this same closure.
+      if (self._hiddenPaused || self._maybePauseForHidden()) {
+        self._pausedStep = step;
+        return;
+      }
+      // Debug-mode HUD seam (lib/perf-hud.js). Null unless the HUD is on, so
+      // a normal run pays one property read per step. Phases are timed here
+      // rather than sampled from outside because the whole point is knowing
+      // *which* part of a long step held the main thread.
+      const perf = (typeof window !== 'undefined' && window.WinePerf && window.WinePerf.enabled)
+        ? window.WinePerf : null;
+      if (perf) perf.stepBegin();
+      // Set by the one branch below that establishes the guest ran nothing.
+      // Read only at the tail, where it decides whether the next slice is
+      // posted immediately or slept for.
+      let mainParked = false;
+      try {
+        // Cooperative apps run on the browser's main thread. Respect the
+        // smaller compatibility policies selected by browser-shell so a hot
+        // guest loop cannot hold input and repaint hostage for a full 1k
+        // slice. The guest-Worker path keeps its separate 1k floor above.
+        const activeStepsPerSlice = Math.max(1, (self.stepsPerSlice | 0) || stepsPerSlice);
+        self._beginGuestTickBatch();
         // Check if main thread is waiting
-        const mainThreadWaiting = self.threadManager && self.threadManager.checkMainYield();
+        if (self.threadManager) await self.threadManager.resolveMainThreadSend();
+        let renderWaiting = false;
+        if (self.instance.exports.get_yield_reason() === 16) {
+          const wait = self._beginD3DRenderWait(self.instance.exports.get_d3d_render_token());
+          if (wait.done) { self._d3dMainWait = null; self.instance.exports.clear_yield(); }
+          else renderWaiting = true;
+        }
+        const mainThreadWaiting = renderWaiting || (self.threadManager &&
+          (self._isMainExecutionSuspended() || self.threadManager.checkMainYield()));
         if (mainThreadWaiting) {
-          // Main still waiting — just run worker threads
+          mainParked = true;
+          // Main still waiting — just run worker threads.
+          //
+          // But the deferred last-window teardown still has to be able to
+          // finish here, and it used to be checked only on the other branch.
+          // A parked main thread is precisely the case it exists for: the app
+          // destroyed its last top-level window and then blocked instead of
+          // reaching ExitProcess -- waiting on a message that will never come,
+          // or on a handle nothing will signal. The grace deadline then passed
+          // with nobody looking at it, so `running` stayed true forever. On a
+          // desktop that is an invisible leak; on a phone it is the end of the
+          // session, because body.app-running hides the desktop icons and they
+          // are the only launcher there is: closing Notepad left a bare teal
+          // page that could not start anything. Whether an app happened to
+          // park before or after its final slice is a race, which is what made
+          // it intermittent.
+          self._checkLastWindowStop();
+          if (!self.running) {
+            if (self.renderer && self._multiApp) {
+              self._removeAppWindows();
+              self.renderer.repaint();
+            }
+            return;
+          }
         } else {
           if (self.renderer) {
             self.renderer.wasm = self.instance;
@@ -1319,54 +4639,72 @@ class WineAssembly {
           const runStart = self.renderer && self.renderer._profileNow ? self.renderer._profileNow() : 0;
           const pageProfile = (typeof window !== 'undefined' && window.__aoeProfile) || null;
           const pageProfileStart = pageProfile && typeof performance !== 'undefined' ? performance.now() : 0;
-          // Wall-clock budget the interpreter: 500-step sub-slices, ≤100ms, then
-          // setTimeout back to the event loop (heartbeats / input / compose).
-          const budgetMs = 100;
-          const chunkSteps = 500;
-          let stepsLeft = activeStepsPerSlice;
-          const t0 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
-          while (self.running && stepsLeft > 0) {
-            const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
-            if (now - t0 >= budgetMs) break;
-            const n = Math.min(chunkSteps, stepsLeft);
-            self.instance.exports.run(n);
-            stepsLeft -= n;
-            beat();
-            if (!self.instance.exports.get_eip()) break;
-            const yr = self.instance.exports.get_yield_reason
-              ? (self.instance.exports.get_yield_reason() >>> 0) : 0;
-            // 1=waiting/sleep, 3=com, 4=help, 5=LoadLibrary, 7=GetMessage empty
-            if (yr === 1 || yr === 3 || yr === 4 || yr === 5 || yr === 7) break;
+          const perfMainStart = perf ? performance.now() : 0;
+          const mainStats = self._runCooperativeSlice(activeStepsPerSlice);
+          if (perf) {
+            perf.countBlocks(mainStats.blocks);
+            perf.markThrottled(mainStats.hitDeadline);
           }
-          const stepsRan = activeStepsPerSlice - stepsLeft;
+          // Browser waveOut completion is driven by AudioContext timeouts.
+          // CALLBACK_FUNCTION clients cannot enter guest code from that
+          // timeout: doing so would overwrite whichever x86 frame a slice is
+          // currently unwinding. host-audio therefore queues WOM_DONE until
+          // this cooperative slice boundary, exactly as the CLI harness does.
+          if (self.hostCtx && self.hostCtx.pumpAudioCompletions) {
+            self.hostCtx.pumpAudioCompletions();
+          }
+          // timeSetEvent is asynchronous on Windows. Most emulated apps pump
+          // often enough for the existing MM_TIMER message path; opted-in
+          // clients such as Diablo also need a callback between slices while
+          // their main thread is deliberately busy-waiting. fire_mm_timer is
+          // cooperative: it refuses to interrupt a parked wait or an active
+          // callback and resumes the interrupted EIP through its return thunk.
+          self._pumpMultimediaTimer();
+          if (perf) perf.mark('main', performance.now() - perfMainStart);
+          self._checkLastWindowStop();
+          // ExitProcess/last-window teardown can stop the app from inside a
+          // host callback while the current guest slice still unwinds. Run a
+          // final ownership cleanup at the slice boundary so those trailing
+          // instructions cannot leave a recreated dialog/frame behind.
+          if (!self.running) {
+            if (self.renderer && self._multiApp) {
+              self._removeAppWindows();
+              self.renderer.repaint();
+            }
+            return;
+          }
           if (pageProfileStart && pageProfile && pageProfile.add) {
             const dt = performance.now() - pageProfileStart;
-            pageProfile.add('main.runSlice', dt, { steps: stepsRan });
-            if (pageProfile.frame) pageProfile.frame('main.runSlice', { dtMs: dt, steps: stepsRan });
+            pageProfile.add('main.runSlice', dt, { blocks: mainStats.blocks });
+            if (pageProfile.frame) pageProfile.frame('main.runSlice', { dtMs: dt, blocks: mainStats.blocks });
           }
           if (runStart && self.renderer && self.renderer._profileMark) {
             self.renderer._profileMark('wasm-run-slice', {
-              steps: stepsRan,
+              blocks: mainStats.blocks,
               ms: self.renderer._profileNow() - runStart,
             });
           }
-          self._dxPresentTick = ((self._dxPresentTick || 0) + 1) & 15;
-          if (self._dxPresentTick === 0 && self.hostCtx && self.hostCtx.sharedGdi && self.hostCtx.sharedGdi.presentBestDxOffscreen) {
-            self.hostCtx.sharedGdi.presentBestDxOffscreen();
-          }
-          beat();
+          const perfPresentStart = perf ? performance.now() : 0;
+          if (self._presentDxIfDirty) self._presentDxIfDirty();
           if (self.renderer && self.renderer.flushRepaint) {
             self.renderer.flushRepaint(true);
           }
-          beat();
+          if (perf) perf.mark('present', performance.now() - perfPresentStart);
           self._runSliceCount = (self._runSliceCount || 0) + 1;
-          self._runHeartbeat = ((self._runHeartbeat || 0) + 1) & 31;
           if (self.instance && self.instance.exports) {
             const ex = self.instance.exports;
             const windows = self.renderer && self.renderer.windows ? Object.keys(self.renderer.windows).length : 0;
+            // The heartbeat used to be "every 32nd slice", which is a count,
+            // not a rate. At 100,000 slices a second that is 3,000 log lines a
+            // second — and logToUI is DOM work on the thread the guest runs
+            // on, so the heartbeat became a meaningful share of the cost of
+            // being idle. One a second says the same thing.
+            const heartbeatNow = self._audioSchedulerNow();
+            const heartbeatDue = heartbeatNow - (self._runHeartbeatAt || 0) >= 1000;
             const shouldLog = windows === 0
-              ? (self._runSliceCount <= 64 || (self._runSliceCount & 7) === 0)
-              : (self._runSliceCount <= 8 || self._runHeartbeat === 0);
+              ? (self._runSliceCount <= 64 || heartbeatDue)
+              : (self._runSliceCount <= 8 || heartbeatDue);
+            if (heartbeatDue) self._runHeartbeatAt = heartbeatNow;
             if (shouldLog) {
               const hex32 = v => (v >>> 0).toString(16).padStart(8, '0');
               const eip = ex.get_eip ? ex.get_eip() >>> 0 : 0;
@@ -1378,30 +4716,111 @@ class WineAssembly {
           }
         }
         if (!self.instance.exports.get_eip() && !self.instance.exports.get_yield_reason()) {
-          self.logToUI('--- Program exited ---');
-          self.stop({ repaint: false });
-          if (self.renderer && self._multiApp) {
-            self._removeAppWindows();
-            self.renderer.repaint();
-          }
+          // EIP zero is two very different endings wearing one message: a
+          // guest that returned out of its entry point, and a guest that
+          // called through a NULL function pointer. Only the last two blocks
+          // tell them apart, and an app that runs in the browser alone -- the
+          // whole GL corpus -- has no run.js `[eip-zero]` line to fall back
+          // on, so report them here.
+          self.logToUI(`--- Program exited --- ${self._exitSiteText()}`);
+          self.stop();
           return;
         }
         // Handle yield reasons
         const yieldReason = self.instance.exports.get_yield_reason();
+        if (yieldReason === 16) {
+          self._beginD3DRenderWait(self.instance.exports.get_d3d_render_token());
+          mainParked = true;
+        }
         if (yieldReason === 3) {
           await self.handleComDllLoad();
-          if (self.running) { setTimeout(step, 0); }
+          if (self.running) { self._scheduleStep(step); }
           return;
         }
-        if (yieldReason === 4) {
-          await self.handleHelpLoad();
-          if (self.running) { setTimeout(step, 0); }
+        if (yieldReason === 12) {
+          // io_wait: a provider-backed VFS entry (mounted zip/iso, dropped
+          // File, remote URL over Range) needs a chunk that is not resident.
+          // ReadFile parked with its stdcall frame restored and EIP on the
+          // thunk, so filling the chunk and clearing the yield re-enters the
+          // same call — which then takes the synchronous cache hit.
+          const vfs = self._helpCtx && self._helpCtx.vfs;
+          const pending = vfs && vfs.pendingRead;
+          if (pending) {
+            try { await vfs.fillPendingRead(pending); }
+            catch (e) { self.logToUI(`[io] ${pending.path}: ${e && e.message}`); }
+            vfs.pendingRead = null;
+          }
+          self.instance.exports.clear_yield();
+          if (self.running) { self._scheduleStep(step); }
+          return;
+        }
+        if (yieldReason === 13) {
+          // vblank_wait: a DirectDraw call is parked on the display. EIP is
+          // still on the thunk, so clearing the yield re-enters the same call,
+          // which re-tests the model and either completes or parks again.
+          //
+          // Frozen: the display beat is the step budget, not the compositor's.
+          // Waking from a real rAF here let a frozen DirectDraw guest keep
+          // running at the real refresh for as long as stepFrozen budget
+          // remained — DX-Ball visibly animating inside a "frozen" tile, and a
+          // step:N costing N real frames of wall clock. One frozen step is one
+          // vblank, so a frame-paced game advances exactly one frame per step.
+          if (self._frozen) {
+            try { if (self.instance.exports.vblank_tick) self.instance.exports.vblank_tick(); } catch (_) {}
+            try { self.instance.exports.clear_yield(); } catch (_) {}
+            if (self.running) self._scheduleStep(step, 0);
+            return;
+          }
+          self._awaitVblank(() => {
+            try { self.instance.exports.clear_yield(); } catch (_) {}
+            if (self.running) self._scheduleStep(step, 0);
+          });
+          return;
+        }
+        if (yieldReason === 14 || yieldReason === 15) {
+          // A spin park: the guest was busy-waiting on the millisecond clock
+          // (14) or on an empty message queue (15), and the handler parked
+          // instead of answering "not yet" for the thousandth time. EIP is on
+          // the thunk and the frame is intact, so clearing the yield re-enters
+          // the same call. Win16 WaitMessage also uses queue park 15, but
+          // completes its Pascal far return before parking; clear_yield is
+          // stack-neutral and resumes that caller without a Win32 frame pop.
+          //
+          // Deliberately NOT an early return with its own timer, the way the
+          // vblank park is: this is a plain parked main thread, and the drive
+          // loop already knows how to sleep one. Falling through records the
+          // deadline for _parkedSleepMs() and lets the tail below post the
+          // next step with it — which means worker threads still get their
+          // slice while the main thread waits, and the nested-setTimeout 4ms
+          // clamp coalesces the 1ms clock sleeps for free.
+          self._spinParkSleepMs = self._spinParkDelay(yieldReason);
+          self.instance.exports.clear_yield();
+          mainParked = true;
+        }
+        if (yieldReason === 8) {
+          // net_wait: a blocking socket call parked itself. EIP is still on
+          // the thunk, so clearing the yield re-enters the same handler with
+          // the same arguments. Rescheduling rather than looping is the whole
+          // point — inbound frames arrive on the event loop, so a spin here
+          // would starve the delivery this call is waiting for.
+          self.instance.exports.clear_yield();
+          if (self.instance.exports.vlan_pump) self.instance.exports.vlan_pump();
+          if (self.running) { self._scheduleStep(step); }
           return;
         }
         if (yieldReason === 5) {
           await self.handleLoadLibrary();
-          if (self.running) { setTimeout(step, 0); }
+          if (self.running) { self._scheduleStep(step); }
           return;
+        }
+        if (yieldReason === 9) {
+          // cs_wait: EnterCriticalSection found the section held by another guest
+          // thread. EIP is still on the thunk, so clearing re-enters the same
+          // call next turn. Do not return here: the cooperative holder runs in
+          // the shared thread-manager block immediately below. Returning first
+          // lets the main thread retry and re-park forever without ever giving
+          // the critical-section owner a slice.
+          self.instance.exports.clear_yield();
         }
         // Spawn and run worker threads
         if (self.threadManager) {
@@ -1420,16 +4839,35 @@ class WineAssembly {
             // active workers enough total steps to use that budget.
             const audioHot = self._isAudioHot();
             const menuOpen = self._hasOpenMenu();
+            if (self.threadManager.drainCooperativeWakes) {
+              const wakeStats = await self.threadManager.drainCooperativeWakes({
+                maxTotalSteps: recentInputWake ? (64 * 1024 * 1024) : (2 * 1024 * 1024),
+                serviceLoadLibraries: () => self.handleCooperativeThreadLoadLibraries(),
+              });
+              if (perf && wakeStats) perf.countBlocks(wakeStats.blocks || 0);
+            }
+            // Recent input used to zero the worker budget outright, so the
+            // main thread could deliver the message without competition.
+            // That is fine for a click, and catastrophic for a game played
+            // with the mouse: pointer moves arrive faster than the 120ms
+            // window expires, so the budget never comes back and the thread
+            // running the game stops entirely. Blobby measured 0fps while
+            // the mouse moved and 36-41fps with this line neutralized.
+            // Reserve most of the slice for input instead of all of it.
             const threadBudget = windowCount
-              ? (recentInputWake ? 0 : activeStepsPerSlice)
+              ? (recentInputWake ? Math.max(10000, activeStepsPerSlice >> 2) : activeStepsPerSlice)
               : activeStepsPerSlice;
+            const perfThreadStart = perf ? performance.now() : 0;
             if (threadBudget > 0) {
               if (windowCount && self.threadManager.runBudgeted) {
                 const quantumSteps = audioHot ? (menuOpen ? 20000 : 10000) : 50000;
                 const maxWallMs = audioHot
                   ? (menuOpen ? (mainThreadWaiting ? 8 : 6) : 4)
-                  : (mainThreadWaiting ? 16 : 12);
-                self.threadManager.runBudgeted({
+                  // While input is arriving, workers get a short quantum so
+                  // the pointer still feels attached to the cursor — but a
+                  // short one, not none.
+                  : (recentInputWake ? 6 : (mainThreadWaiting ? 16 : 12));
+                const threadStats = self.threadManager.runBudgeted({
                   // Non-audio UI workers should be limited by the wall-clock
                   // budget, not by one nominal interpreter slice. Credits
                   // needs several quanta before it can present its first frame.
@@ -1439,35 +4877,84 @@ class WineAssembly {
                   prioritizeAudioThreads: audioHot && !menuOpen,
                   stopIfMessagePending: false,
                 });
+                // hitDeadline means the worker was cut off by maxWallMs with
+                // work still to do — the guest is being throttled by us, not
+                // by its own idle loop. That distinction is invisible from
+                // the page's frame rate, which stays a perfect 60 either way.
+                if (perf && threadStats) {
+                  perf.countBlocks(threadStats.blocks || 0);
+                  perf.markThrottled(!!threadStats.hitDeadline);
+                }
               } else {
-                self.threadManager.runSlice(threadBudget);
+                const sliceStats = self.threadManager.runSlice(threadBudget);
+                if (perf && sliceStats) perf.countBlocks(sliceStats.blocks || 0);
               }
             }
-            self._dxPresentTick = ((self._dxPresentTick || 0) + 1) & 15;
-            if (self._dxPresentTick === 0 && self.hostCtx && self.hostCtx.sharedGdi && self.hostCtx.sharedGdi.presentBestDxOffscreen) {
-              self.hostCtx.sharedGdi.presentBestDxOffscreen();
-            }
+            if (perf) perf.mark('workers', performance.now() - perfThreadStart);
+            await self.handleCooperativeThreadLoadLibraries();
+            const perfPresentStart2 = perf ? performance.now() : 0;
+            if (self._presentDxIfDirty) self._presentDxIfDirty();
             if (self.renderer && self.renderer.flushRepaint) {
               self.renderer.flushRepaint(true);
             }
+            if (perf) perf.mark('present', performance.now() - perfPresentStart2);
           }
         }
       } catch (e) {
-        let eip = 0, yr = 0;
+        let eip = 0, prevEip = 0, prev2Eip = 0, esp = 0, ebp = 0, yr = 0;
+        let eax = 0, ebx = 0, ecx = 0, edx = 0, esi = 0, edi = 0;
         try { eip = self.instance.exports.get_eip(); } catch {}
+        try { prevEip = self.instance.exports.get_dbg_prev_eip(); } catch {}
+        try { prev2Eip = self.instance.exports.get_dbg_prev2_eip(); } catch {}
+        try { esp = self.instance.exports.get_esp(); } catch {}
+        try { ebp = self.instance.exports.get_ebp(); } catch {}
+        try { eax = self.instance.exports.get_eax(); } catch {}
+        try { ebx = self.instance.exports.get_ebx(); } catch {}
+        try { ecx = self.instance.exports.get_ecx(); } catch {}
+        try { edx = self.instance.exports.get_edx(); } catch {}
+        try { esi = self.instance.exports.get_esi(); } catch {}
+        try { edi = self.instance.exports.get_edi(); } catch {}
         try { yr = self.instance.exports.get_yield_reason(); } catch {}
-        const eipHex = '0x' + (eip >>> 0).toString(16).padStart(8, '0');
+        const hex = value => '0x' + (value >>> 0).toString(16).padStart(8, '0');
+        const stack = [];
+        for (let offset = 0; offset < 16; offset += 4) {
+          try { stack.push(hex(self.instance.exports.guest_read32((esp + offset) >>> 0))); }
+          catch { stack.push('?'); }
+        }
         const unimpl = self.hostCtx && self.hostCtx.lastUnimplemented;
         const tag = unimpl ? ` [unimplemented: ${unimpl}]` : '';
-        console.error('WASM crash:', e, 'EIP=' + eipHex, 'yield=' + yr, tag);
-        self.logToUI('ERROR: ' + e.message + ' @ EIP=' + eipHex + ' yield=' + yr + tag);
-        self.stop({ repaint: false });
+        const state = `EIP=${hex(eip)} prev_eip=${hex(prevEip)} prev2_eip=${hex(prev2Eip)} ` +
+          `ESP=${hex(esp)} EBP=${hex(ebp)} EAX=${hex(eax)} EBX=${hex(ebx)} ECX=${hex(ecx)} ` +
+          `EDX=${hex(edx)} ESI=${hex(esi)} EDI=${hex(edi)} stack=[${stack.join(',')}] yield=${yr}`;
+        console.error('WASM crash:', e, state, tag);
+        self.logToUI('ERROR: ' + e.message + ' @ ' + state + tag);
+        if (typeof self.onFatal === 'function') {
+          try { self.onFatal({ error: e, state, tag }); }
+          catch (reportError) { console.error('Unable to show crash report:', reportError); }
+        }
+        // Repaints, unlike before: a crash that left the option off held the
+        // dead app's last frame on screen, which reads as a hang rather than
+        // as the exit it is.
+        self.stop();
         return;
+      } finally {
+        // Every yield reason returns early from inside the try, so closing
+        // the step anywhere else would silently drop those slices — exactly
+        // the ones worth seeing, since a DLL load or a net_wait is a step
+        // that did something unusual with the main thread.
+        if (perf) perf.stepEnd();
       }
       if (self.running) {
-        setTimeout(step, 0);
+        self._scheduleStep(step, mainParked ? self._parkedSleepMs() : 0);
       }
     };
-    step();
+    // Frozen at launch (a ?frozen tile, or the box checked before the app
+    // started): park the very first slice instead of running it, so the guest
+    // is at instruction zero until an agent steps it.
+    if (self._frozen) self._scheduleStep(step, 0); else step();
   }
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { parseShellLaunchCommand, resolveShellLaunchPath };
 }

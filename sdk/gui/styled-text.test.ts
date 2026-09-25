@@ -37,7 +37,7 @@ describe("Run", () => {
 
   test("a later modifier on the same run replaces an earlier one", () => {
     const value = run("x").color(Color.danger).color(Color.accent);
-    expect(lowerStyledText(value).styled?.ranges[0].style.foreground).toEqual({
+    expect(lowerStyledText(value).styled?.ranges[0].format.foreground).toEqual({
       token: "accent",
       opacity: 1,
     });
@@ -58,7 +58,7 @@ describe("Run", () => {
     const { styled } = lowerStyledText(
       run("x").color(Color.adaptive("#000000", "#ffffff")).background(Color.accent, 0.1),
     );
-    expect(styled?.ranges[0].style).toEqual({
+    expect(styled?.ranges[0].format).toEqual({
       foreground: {
         light: { rgb: [0, 0, 0], opacity: 1 },
         dark: { rgb: [255, 255, 255], opacity: 1 },
@@ -76,7 +76,7 @@ describe("Run", () => {
     const { styled } = lowerStyledText(
       run("2").size(0.75).baseline("super").mono().opacity(0.5).strike().italic(),
     );
-    expect(styled?.ranges[0].style).toEqual({
+    expect(styled?.ranges[0].format).toEqual({
       italic: true,
       strike: true,
       scale: 0.75,

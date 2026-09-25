@@ -14,7 +14,7 @@
 // floater opened from a dialog consumes the first Escape and the dialog gets
 // the next one.
 
-import { Z_LAYERS } from "../platform/z-bands.ts";
+import { Z_LAYERS } from "../../platform/z-bands.ts";
 
 /** The bands a toolkit floating layer may sit in. */
 export type ZBand =

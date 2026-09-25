@@ -31,7 +31,7 @@
 // handlers (a game's pause menu) sit at the bottom since they're always
 // already open before anything transient stacks on top. So a menu opened
 // from inside an open modal dialog pops the menu on the first Esc and the
-// dialog on the second — see sdk/gui/floating-layer.ts for the paired z-band
+// dialog on the second — see sdk/gui/internal/floating-layer.ts for the paired z-band
 // contract.
 
 import type { KeySample } from "../sdk/platform/input.ts";

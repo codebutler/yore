@@ -1,6 +1,6 @@
 // Retained NavGroup widget (#950).
 
-import type { ReadSignal } from "../../std/signal.ts";
+import type { ReadSignal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import { Icon } from "./icon.ts";
 import { ToolButton } from "./tool-button.ts";

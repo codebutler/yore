@@ -12,9 +12,9 @@
 // The handles stay invisible until the pointer comes near one, like a
 // classic paint program's canvas grips, and stay shown while a drag runs.
 
-import { effect, type ReadSignal } from "../../std/signal.ts";
+import { effect, type ReadSignal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
-import type { PointerSample } from "../../platform/renderer/pointer-stream-contract.ts";
+import type { PointerSample } from "../../../platform/renderer/pointer-stream-contract.ts";
 import { type Widget, accentColor, foregroundColor, windowColor } from "./widget.ts";
 
 export interface ArtboardSize {

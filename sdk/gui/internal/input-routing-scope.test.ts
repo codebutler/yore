@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import type { KeyInput } from "../platform/keyboard.ts";
-import type { WidgetEventResponse } from "../platform/renderer/types.ts";
+import type { KeyInput } from "../../platform/keyboard.ts";
+import type { WidgetEventResponse } from "../../platform/renderer/types.ts";
 import { InputRoutingScope, type RootKeyRoute } from "./input-routing-scope.ts";
 
 const key = (): KeyInput => ({

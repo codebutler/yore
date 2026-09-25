@@ -1,5 +1,5 @@
-import { effect, root as ownerRoot, type ReadSignal } from "../std/signal.ts";
-import { KeyedChildren, WidgetNode } from "./widget-kernel.ts";
+import { effect, root as ownerRoot, type ReadSignal } from "../../std/signal.ts";
+import { KeyedChildren, WidgetNode } from "../widget-kernel.ts";
 
 /** Reconcile keyed retained children without replacing stable widget identities. */
 export function bindKeyed<T, K>(

@@ -1,4 +1,4 @@
-import type { ControlState } from "../platform/renderer/types.ts";
+import type { ControlState } from "../../platform/renderer/types.ts";
 
 function decimal(value: number) {
   const [mantissa, power = "0"] = value.toString().split("e");

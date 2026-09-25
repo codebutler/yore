@@ -1,9 +1,14 @@
 import { afterEach, expect, test } from "bun:test";
-import { RecordingRenderer, type WidgetNode } from "../widget-kernel.ts";
-import type { Rect, RenderResult, WidgetEvent, WidgetId } from "../../platform/renderer/types.ts";
-import { setPersistentValueStore } from "../../platform/renderer/persistent-storage.ts";
-import type { RenderSnapshot } from "../../platform/renderer/types.ts";
-import { recordingEnvironment } from "../test-environment.ts";
+import { RecordingRenderer, type WidgetNode } from "../../widget-kernel.ts";
+import type {
+  Rect,
+  RenderResult,
+  WidgetEvent,
+  WidgetId,
+} from "../../../platform/renderer/types.ts";
+import { setPersistentValueStore } from "../../../platform/renderer/persistent-storage.ts";
+import type { RenderSnapshot } from "../../../platform/renderer/types.ts";
+import { recordingEnvironment } from "../../test-environment.ts";
 import {
   dockCenter,
   dockLayout,
@@ -14,7 +19,7 @@ import {
   type DockLayoutValue,
   type DockTree,
 } from "../dock-layout-model.ts";
-import { computed, signal } from "../../std/signal.ts";
+import { computed, signal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import {
   DOCK_DEFAULT_MODE,
@@ -24,7 +29,7 @@ import {
 } from "./dock-layout.ts";
 import { Window } from "./window.ts";
 import { DockPanelFrame } from "./dock-panel-frame.ts";
-import { shellViewport } from "../../platform/viewport.ts";
+import { shellViewport } from "../../../platform/viewport.ts";
 
 const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
 

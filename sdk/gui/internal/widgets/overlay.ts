@@ -2,7 +2,7 @@
 
 import { Surface, type SurfaceOptions } from "./surface.ts";
 import type { PressSample } from "./widget.ts";
-import type { UiEnvironment } from "../../platform/ui-environment.ts";
+import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 
 export interface OverlayOptions extends SurfaceOptions {
   /** Close when Escape reaches this overlay's keyboard-broker slot. */

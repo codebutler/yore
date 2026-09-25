@@ -3,8 +3,8 @@ import type {
   PreparedSliderProjection,
   SliderControlEffect,
   SliderProjectionValue,
-} from "../platform/renderer/slider-control-contract.ts";
-import type { ControlState, WidgetEventResponse, WidgetId } from "../platform/renderer/types.ts";
+} from "../../platform/renderer/slider-control-contract.ts";
+import type { ControlState, WidgetEventResponse, WidgetId } from "../../platform/renderer/types.ts";
 import {
   MountedSliderController,
   type MountedSliderHooks,

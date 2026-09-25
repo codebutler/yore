@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { RecordingRenderer } from "../widget-kernel.ts";
+import { RecordingRenderer } from "../../widget-kernel.ts";
 import { AssistantCharacter } from "./assistant-character.ts";
 
 test("assistant character retains value-only animation and waveform state", () => {

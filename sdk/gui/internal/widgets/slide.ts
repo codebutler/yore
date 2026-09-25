@@ -13,7 +13,7 @@ import type {
   SlidePlayStop,
   SlideResult,
   SlideState,
-} from "../../platform/renderer/types.ts";
+} from "../../../platform/renderer/types.ts";
 import { Widget } from "./widget.ts";
 
 export type {
@@ -33,7 +33,7 @@ export type {
   SlideState,
   SlideTextEdit,
   SlideTextRun,
-} from "../../platform/renderer/types.ts";
+} from "../../../platform/renderer/types.ts";
 
 const EMPTY_DOCUMENT: SlideDocument = {
   version: 1,

@@ -1,6 +1,6 @@
 // Retained anchored popover widget (#950).
 
-import type { UiEnvironment } from "../../platform/ui-environment.ts";
+import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import {
   Z_BANDS,
   computePlacement,
@@ -8,7 +8,7 @@ import {
   type Placement,
   type ZBand,
 } from "../floating-layer.ts";
-import type { WidgetId } from "../widget-kernel.ts";
+import type { WidgetId } from "../../widget-kernel.ts";
 import { Widget } from "./widget.ts";
 
 export interface PopoverOptions {

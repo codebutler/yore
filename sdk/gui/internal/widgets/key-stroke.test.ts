@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { RecordingRenderer } from "../widget-kernel.ts";
+import { RecordingRenderer } from "../../widget-kernel.ts";
 import { Box } from "./box.ts";
 import { Button } from "./button.ts";
 import type { KeyStrokeSample } from "./widget.ts";

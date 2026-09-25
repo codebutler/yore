@@ -50,9 +50,9 @@ import {
   type HistoryLabel,
   type HistoryTimeline,
   type HistoryTimelineStep,
-} from "../sdk/gui/history-timeline.ts";
+} from "../sdk/gui/internal/history-timeline.ts";
 
-export type { HistoryLabel, HistoryTimeline } from "../sdk/gui/history-timeline.ts";
+export type { HistoryLabel, HistoryTimeline } from "../sdk/gui/internal/history-timeline.ts";
 
 function isThenable(v: unknown): v is PromiseLike<unknown> {
   return !!v && typeof v === "object" && typeof (v as { then?: unknown }).then === "function";

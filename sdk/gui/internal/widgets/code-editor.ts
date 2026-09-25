@@ -19,8 +19,8 @@ import type {
   CodeEditorSignatureHelp,
   CodeEditorState,
   CodeEditorTextEdit,
-} from "../../platform/renderer/types.ts";
-import { applyCodeEditorEdits } from "../../platform/renderer/code-editor-contract.ts";
+} from "../../../platform/renderer/types.ts";
+import { applyCodeEditorEdits } from "../../../platform/renderer/code-editor-contract.ts";
 import { Widget } from "./widget.ts";
 
 export class CodeEditor extends Widget {

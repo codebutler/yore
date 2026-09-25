@@ -1,6 +1,9 @@
 // Retained trusted HtmlView widget (#950).
 
-import type { HtmlDocumentPopover, HtmlDocumentResource } from "../../platform/renderer/types.ts";
+import type {
+  HtmlDocumentPopover,
+  HtmlDocumentResource,
+} from "../../../platform/renderer/types.ts";
 import { Widget } from "./widget.ts";
 
 export type { HtmlDocumentPopover, HtmlDocumentResource };

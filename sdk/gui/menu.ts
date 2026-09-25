@@ -14,28 +14,28 @@
 // The floater host stamps `yore-context-menu` (+ caller
 // `className`) — the menu engine's own historical name for the `yore-popup`
 // hit-test class retained popovers/listboxes use. The canonical contract is in
-// sdk/gui/floating-layer.ts. Row classes (`cbm-item`, `is-current`,
+// sdk/gui/internal/floating-layer.ts. Row classes (`cbm-item`, `is-current`,
 // `is-highlighted`, `has-submenu`, …) are shadow-sealed engine-internal detail
 // with no external reader — free to change.
 //
 // sdk/gui stays decoupled from js/: keyboard handling is a value-only platform
 // capability. Surface style adoption is renderer-owned.
 
-import { Box } from "./widgets/box.ts";
-import { Icon } from "./widgets/icon.ts";
-import { Span } from "./widgets/span.ts";
-import { accentColor, em, foregroundColor, type Widget } from "./widgets/widget.ts";
+import { Box } from "./internal/widgets/box.ts";
+import { Icon } from "./internal/widgets/icon.ts";
+import { Span } from "./internal/widgets/span.ts";
+import { accentColor, em, foregroundColor, type Widget } from "./internal/widgets/widget.ts";
 import type { ThemeColor, WidgetId } from "../platform/renderer/types.ts";
-import { MenuIndicator } from "./widgets/menu-indicator.ts";
-import { MenuRow } from "./widgets/menu-row.ts";
-import { MenuSurface } from "./widgets/menu-surface.ts";
+import { MenuIndicator } from "./internal/widgets/menu-indicator.ts";
+import { MenuRow } from "./internal/widgets/menu-row.ts";
+import { MenuSurface } from "./internal/widgets/menu-surface.ts";
 import {
   EDGE_MARGIN,
   computePlacement,
   type Bounds,
   type Placement,
   type ZBand,
-} from "./floating-layer.ts";
+} from "./internal/floating-layer.ts";
 import type { UiEnvironment, UiScheduler } from "../platform/ui-environment.ts";
 // ── Public types ──
 

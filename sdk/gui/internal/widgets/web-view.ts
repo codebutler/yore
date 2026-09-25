@@ -1,10 +1,10 @@
 // Retained WebView widget (#950).
 
-import { effect, type ReadSignal } from "../../std/signal.ts";
-import type { WebViewMessage } from "../../platform/renderer/types.ts";
+import { effect, type ReadSignal } from "../../../std/signal.ts";
+import type { WebViewMessage } from "../../../platform/renderer/types.ts";
 import { Widget } from "./widget.ts";
 
-export type { WebViewMessage } from "../../platform/renderer/types.ts";
+export type { WebViewMessage } from "../../../platform/renderer/types.ts";
 
 export class WebView extends Widget {
   constructor() {

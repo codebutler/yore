@@ -1,7 +1,7 @@
 // Shared ordered-dither paint value. Tile allocation and pattern realization
 // belong to the renderer; applications only carry this closed value.
 
-import type { CanvasDither } from "../platform/renderer/canvas-values-contract.ts";
+import type { CanvasDither } from "../../platform/renderer/canvas-values-contract.ts";
 
 /** 4×4 Bayer ordered-dither matrix (thresholds 0..15). A pixel at (x, y) is
  *  painted when BAYER4[y][x] / 16 < density. */

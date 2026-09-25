@@ -6,12 +6,12 @@ import {
   createTable,
   getCoreRowModel,
   getSortedRowModel,
-} from "../../vendor/tanstack-table/tanstack-table.mjs";
+} from "../../../vendor/tanstack-table/tanstack-table.mjs";
 import type { ColumnDef, Table, TableState, Updater } from "@tanstack/table-core";
 import {
   readPersistentValue,
   writePersistentValue,
-} from "../platform/renderer/persistent-storage.ts";
+} from "../../platform/renderer/persistent-storage.ts";
 
 export interface TableGridModelColumn<T> {
   readonly id: string;

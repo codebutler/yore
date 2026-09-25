@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import { RecordingRenderer } from "../widget-kernel.ts";
+import { RecordingRenderer } from "../../widget-kernel.ts";
 import { Canvas } from "./canvas.ts";
 import { accentColor, rgbColor } from "./widget.ts";
-import type { CanvasPixels } from "../../platform/renderer/canvas-values-contract.ts";
+import type { CanvasPixels } from "../../../platform/renderer/canvas-values-contract.ts";
 
 test("Canvas retains sectors, ordered dither, and text as closed scene data", () => {
   const ink = accentColor(0.8);

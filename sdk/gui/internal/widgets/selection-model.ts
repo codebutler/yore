@@ -1,6 +1,6 @@
 // Retained SelectionModel widget infrastructure (#950).
 
-import { signal } from "../../std/signal.ts";
+import { signal } from "../../../std/signal.ts";
 
 export class SelectionModel<K> {
   readonly #selected = signal<ReadonlySet<K>>(new Set());

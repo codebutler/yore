@@ -4,8 +4,8 @@
 // right-click menu, each in its own button face; the definitions live here so
 // the two cannot drift. Pure data over the toolkit widget — no DOM.
 
-import type { CodeEditor } from "../sdk/gui/toolkit.ts";
-import type { MenuItem } from "../sdk/gui/menu.ts";
+import type { CodeEditor } from "./toolkit.ts";
+import type { MenuItem } from "./menu.ts";
 
 export interface CodeEditorCommand {
   readonly icon: string;

@@ -1,7 +1,7 @@
 // Retained handheld LCD device. The shell is closed base-widget composition;
 // callers provide scene primitives and receive only A/B/C domain actions.
 
-import type { CanvasPrimitive } from "../../platform/renderer/types.ts";
+import type { CanvasPrimitive } from "../../../platform/renderer/types.ts";
 import { Box } from "./box.ts";
 import { Button } from "./button.ts";
 import { Canvas } from "./canvas.ts";

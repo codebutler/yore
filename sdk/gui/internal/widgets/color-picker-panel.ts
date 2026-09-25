@@ -35,13 +35,13 @@
 // opens it in an anchored popover. Wrench's Color Palette panel docks the body
 // with no trigger at all — the reason the two are separable.
 
-import { effect, signal } from "../../std/signal.ts";
-import type { UiEnvironment } from "../../platform/ui-environment.ts";
-import type { ThemeColor } from "../../platform/renderer/types.ts";
+import { effect, signal } from "../../../std/signal.ts";
+import type { UiEnvironment } from "../../../platform/ui-environment.ts";
+import type { ThemeColor } from "../../../platform/renderer/types.ts";
 import {
   readPersistentValue,
   writePersistentValue,
-} from "../../platform/renderer/persistent-storage.ts";
+} from "../../../platform/renderer/persistent-storage.ts";
 import { Box } from "./box.ts";
 import { Button } from "./button.ts";
 import { Icon } from "./icon.ts";

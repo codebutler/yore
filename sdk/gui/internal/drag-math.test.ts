@@ -98,7 +98,7 @@ test("snapWithElastic: property — eased stays within half a cell of snapped", 
 });
 
 test("snapWithElastic: matches yore-window.js's hand-derived drag formula", () => {
-  // Mirrors js/components/yore-window.js's onMove: snapL = round(cL/CELL)*CELL;
+  // Mirrors sdk/gui/yore-window.js's onMove: snapL = round(cL/CELL)*CELL;
   // dL = clamp(cL - snapL, -half, half); offX = dL*|dL|/half.
   const CELL = 10;
   const half = CELL / 2;

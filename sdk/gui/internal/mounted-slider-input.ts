@@ -1,9 +1,9 @@
-import type { WidgetEventResponse, WidgetId } from "../platform/renderer/types.ts";
-import type { KeyInput } from "../platform/keyboard.ts";
+import type { WidgetEventResponse, WidgetId } from "../../platform/renderer/types.ts";
+import type { KeyInput } from "../../platform/keyboard.ts";
 import type {
   SliderControlInput,
   SliderControlResult,
-} from "../platform/renderer/slider-control-contract.ts";
+} from "../../platform/renderer/slider-control-contract.ts";
 import type { MountedSliderController } from "./mounted-slider-controller.ts";
 
 export interface MountedSliderInputHooks {

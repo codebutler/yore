@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { RecordingRenderer } from "../widget-kernel.ts";
+import { RecordingRenderer } from "../../widget-kernel.ts";
 import { TerminalSurface } from "./terminal-surface.ts";
 
 const options = {

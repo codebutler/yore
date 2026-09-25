@@ -2,8 +2,8 @@ import type {
   CheckControlKind,
   CheckProjectionValue,
   PreparedCheckProjection,
-} from "../platform/renderer/check-control-contract.ts";
-import type { WidgetId } from "../platform/renderer/types.ts";
+} from "../../platform/renderer/check-control-contract.ts";
+import type { WidgetId } from "../../platform/renderer/types.ts";
 import { CheckTransactionCoordinator } from "./check-transaction.ts";
 import type { CheckTransactionResult } from "./check-transaction.ts";
 import {

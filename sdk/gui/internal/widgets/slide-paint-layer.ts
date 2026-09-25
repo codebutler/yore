@@ -1,14 +1,14 @@
-import type { ReadSignal } from "../../std/signal.ts";
-import { effect } from "../../std/signal.ts";
+import type { ReadSignal } from "../../../std/signal.ts";
+import { effect } from "../../../std/signal.ts";
 import type {
   SlidePaintLayerState,
   SlidePaintLayerChange,
-} from "../../platform/renderer/slide-contract.ts";
+} from "../../../platform/renderer/slide-contract.ts";
 import { Widget } from "./widget.ts";
 export type {
   SlidePaintLayerState,
   SlidePaintLayerChange,
-} from "../../platform/renderer/slide-contract.ts";
+} from "../../../platform/renderer/slide-contract.ts";
 
 /** A single retained paint canvas. Input routing belongs to its container. */
 export class SlidePaintLayer extends Widget {

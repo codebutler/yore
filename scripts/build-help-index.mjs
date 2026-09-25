@@ -26,7 +26,7 @@ const OUT = join(JS_DIR, "apps/help/sdk-index.json");
 // not listed falls back to its path and sorts alphabetically after these.
 const GROUP_LABELS = {
   js: "Core",
-  "js/components": "UI components",
+  "sdk/gui": "UI components",
   "js/vfs": "Filesystem (VFS)",
   "js/taskbar": "Taskbar & tray",
   "js/desktop": "Desktop",

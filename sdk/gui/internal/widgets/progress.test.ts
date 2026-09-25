@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { Progress } from "./progress.ts";
-import { RecordingRenderer } from "../widget-kernel.ts";
+import { RecordingRenderer } from "../../widget-kernel.ts";
 
 test("progress has one normalized value and accessible range before mounting", () => {
   const bar = new Progress(75, 100);

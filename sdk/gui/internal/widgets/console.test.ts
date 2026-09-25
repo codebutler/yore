@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import { RecordingRenderer } from "../widget-kernel.ts";
+import { RecordingRenderer } from "../../widget-kernel.ts";
 import { Console, type ConsoleSubmission } from "./console.ts";
 import { VirtualList } from "./virtual-list.ts";
-import type { RenderSnapshot } from "../../platform/renderer/types.ts";
+import type { RenderSnapshot } from "../../../platform/renderer/types.ts";
 
 function nodes(node: RenderSnapshot): RenderSnapshot[] {
   return [node, ...node.children.flatMap(nodes)];

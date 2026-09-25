@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { RecordingRenderer } from "../widget-kernel.ts";
+import { RecordingRenderer } from "../../widget-kernel.ts";
 import { GhostButton } from "./ghost-button.ts";
 import { inheritColor } from "./widget.ts";
 

@@ -1,9 +1,9 @@
 // Retained host-painted Glyph widget (#950).
 
-import type { GlyphSpec, GlyphState } from "../../platform/renderer/types.ts";
+import type { GlyphSpec, GlyphState } from "../../../platform/renderer/types.ts";
 import { Widget } from "./widget.ts";
 
-export type { GlyphComposite, GlyphIcon, GlyphSpec } from "../../platform/renderer/types.ts";
+export type { GlyphComposite, GlyphIcon, GlyphSpec } from "../../../platform/renderer/types.ts";
 
 export interface GlyphMetrics {
   readonly box: number;

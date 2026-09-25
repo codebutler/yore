@@ -18,9 +18,9 @@
 // themselves: an app's own `bindVisible` on a button (Wrench's debug row)
 // keeps writing `hidden` without the two fighting over it.
 
-import { flagLog } from "../../platform/perf-debug.ts";
-import type { MenuItem } from "../menu.ts";
-import type { WidgetNode } from "../widget-kernel.ts";
+import { flagLog } from "../../../platform/perf-debug.ts";
+import type { MenuItem } from "../../menu.ts";
+import type { WidgetNode } from "../../widget-kernel.ts";
 import { Box } from "./box.ts";
 import { Spacer } from "./spacer.ts";
 import { ToolButton } from "./tool-button.ts";

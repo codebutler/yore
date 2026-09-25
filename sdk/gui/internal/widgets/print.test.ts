@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { RecordingRenderer } from "../widget-kernel.ts";
+import { RecordingRenderer } from "../../widget-kernel.ts";
 import { Box } from "./box.ts";
 
 test("Widget.print routes a closed page setup through its renderer", () => {

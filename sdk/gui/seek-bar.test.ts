@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
-import type { WidgetEvent, WidgetId } from "../../sdk/platform/renderer/types.ts";
+import { RecordingRenderer } from "./widget-kernel.ts";
+import type { WidgetEvent, WidgetId } from "../platform/renderer/types.ts";
 import { createSeekBar } from "./seek-bar.ts";
 
 const modifiers = { shift: false, alt: false, ctrl: false, meta: false };

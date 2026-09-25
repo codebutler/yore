@@ -10,7 +10,7 @@
 //       can target the same rendered card when state is restored.
 //
 // The suit/rank vocabulary itself (Suit/CardSpec types, SUITS, rank labels,
-// red-suit test) lives in sdk/gui/card-table-geom.ts — the pure half of the
+// red-suit test) lives in sdk/gui/internal/card-table-geom.ts — the pure half of the
 // widget — and is re-exported here so game logic keeps one import site for
 // "deck things".
 
@@ -21,7 +21,7 @@ import {
   SUITS,
   type CardSpec as Card,
   type Suit,
-} from "../../sdk/gui/card-table-geom.ts";
+} from "../../sdk/gui/internal/card-table-geom.ts";
 
 export { RANK_LABELS, RED_SUITS, SUIT_NAMES, SUITS };
 export type { Card, Suit };

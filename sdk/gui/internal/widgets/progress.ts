@@ -1,9 +1,9 @@
 // Progress widget infrastructure (#950).
 
-import { effect, type ReadSignal } from "../../std/signal.ts";
+import { effect, type ReadSignal } from "../../../std/signal.ts";
 import { Widget, foregroundColor } from "./widget.ts";
-import type { ControlState } from "../../platform/renderer/types.ts";
-import { PROGRESS_DEFAULTS } from "../../platform/renderer/progress-defaults.ts";
+import type { ControlState } from "../../../platform/renderer/types.ts";
+import { PROGRESS_DEFAULTS } from "../../../platform/renderer/progress-defaults.ts";
 import { progressState } from "../progress-model.ts";
 
 export class Progress extends Widget {

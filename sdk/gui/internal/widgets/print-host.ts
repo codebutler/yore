@@ -14,8 +14,8 @@
 // browser prints synchronously, but the `yore.print.hold` debugging flag leaves
 // the print standing for inspection, and it must still have something to show.
 
-import type { PrintOptions } from "../../platform/renderer/types.ts";
-import type { WidgetNode } from "../widget-kernel.ts";
+import type { PrintOptions } from "../../../platform/renderer/types.ts";
+import type { WidgetNode } from "../../widget-kernel.ts";
 import { Box } from "./box.ts";
 
 export class PrintHost extends Box {

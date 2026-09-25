@@ -4,9 +4,9 @@
 import {
   readPersistentValue,
   writePersistentValue,
-} from "../../platform/renderer/persistent-storage.ts";
-import type { Rect } from "../../platform/renderer/types.ts";
-import { viewport } from "../../platform/viewport.ts";
+} from "../../../platform/renderer/persistent-storage.ts";
+import type { Rect } from "../../../platform/renderer/types.ts";
+import { viewport } from "../../../platform/viewport.ts";
 import {
   DOCK_GUIDE_SIZE,
   DOCK_MIN_PX,
@@ -51,8 +51,8 @@ import {
   type DockTree,
   type DropTarget,
 } from "../dock-layout-model.ts";
-import type { Dispose } from "../widget-kernel.ts";
-import { openContextMenu, type MenuItem } from "../menu.ts";
+import type { Dispose } from "../../widget-kernel.ts";
+import { openContextMenu, type MenuItem } from "../../menu.ts";
 import { Z_BANDS } from "../floating-layer.ts";
 import {
   computed,
@@ -62,7 +62,7 @@ import {
   untrack,
   type ReadSignal,
   type Signal,
-} from "../../std/signal.ts";
+} from "../../../std/signal.ts";
 import { createSplitDivider, type SplitDivider } from "../split-divider.ts";
 import { Box } from "./box.ts";
 import { DockPanelFrame, type DockPanelGrip } from "./dock-panel-frame.ts";

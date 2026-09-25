@@ -1,13 +1,13 @@
 import { expect, test } from "bun:test";
-import { RecordingRenderer, type WidgetNode } from "../widget-kernel.ts";
-import { signal } from "../../std/signal.ts";
-import type { RenderSnapshot, WidgetId } from "../../platform/renderer/types.ts";
+import { RecordingRenderer, type WidgetNode } from "../../widget-kernel.ts";
+import { signal } from "../../../std/signal.ts";
+import type { RenderSnapshot, WidgetId } from "../../../platform/renderer/types.ts";
 import {
   FRAME_DEFAULTS,
   FRAME_EDGE,
   FRAME_INACTIVE_OPACITY,
-} from "../../platform/renderer/frame-defaults.ts";
-import { buildApplicationWindow } from "../internal/window-frame/application-window.ts";
+} from "../../../platform/renderer/frame-defaults.ts";
+import { buildApplicationWindow } from "../window-frame/application-window.ts";
 import { Box } from "./box.ts";
 import {
   WindowFramePreview,

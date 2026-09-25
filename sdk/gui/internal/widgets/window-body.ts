@@ -1,4 +1,4 @@
-import { WINDOW_BODY_LAYOUT } from "../../platform/renderer/frame-defaults.ts";
+import { WINDOW_BODY_LAYOUT } from "../../../platform/renderer/frame-defaults.ts";
 import { Widget } from "./widget.ts";
 
 /** Isolated application-content host owned by a semantic Window. */

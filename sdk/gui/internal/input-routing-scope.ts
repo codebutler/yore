@@ -1,7 +1,7 @@
-import type { KeyInput } from "../platform/keyboard.ts";
-import type { WidgetEventResponse } from "../platform/renderer/types.ts";
+import type { KeyInput } from "../../platform/keyboard.ts";
+import type { WidgetEventResponse } from "../../platform/renderer/types.ts";
 import { FocusScope, type FocusOwner } from "./focus-scope.ts";
-import { keyDbg } from "../platform/tab-routing-debug.ts";
+import { keyDbg } from "../../platform/tab-routing-debug.ts";
 
 export interface RootKeyRoute {
   readonly alive: () => boolean;

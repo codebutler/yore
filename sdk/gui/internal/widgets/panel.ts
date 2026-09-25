@@ -1,7 +1,7 @@
 // Retained Panel widget (#950).
 
-import type { ThemeColor } from "../../platform/renderer/types.ts";
-import { WidgetNode } from "../widget-kernel.ts";
+import type { ThemeColor } from "../../../platform/renderer/types.ts";
+import { WidgetNode } from "../../widget-kernel.ts";
 import { Box } from "./box.ts";
 import { Label } from "./label.ts";
 import { accentColor, foregroundColor, transparentColor } from "./widget.ts";

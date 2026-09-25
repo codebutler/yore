@@ -1,7 +1,7 @@
-import type { MenuHandle } from "../menu.ts";
-import type { RenderCommand } from "../../platform/renderer/types.ts";
-import { signal } from "../../std/signal.ts";
-import type { CodeEditorLanguage } from "../../platform/renderer/types.ts";
+import type { MenuHandle } from "../../menu.ts";
+import type { RenderCommand } from "../../../platform/renderer/types.ts";
+import { signal } from "../../../std/signal.ts";
+import type { CodeEditorLanguage } from "../../../platform/renderer/types.ts";
 import { Box } from "./box.ts";
 import { CodeEditor } from "./code-editor.ts";
 import { Span } from "./span.ts";
@@ -170,7 +170,7 @@ export class Console extends Box {
   }
 
   async #openCopyMenu(x: number, y: number): Promise<void> {
-    const { openContextMenu } = await import("../menu.ts");
+    const { openContextMenu } = await import("../../menu.ts");
     if (this.lifecycle !== "mounted") return;
     this.#copyMenu?.close();
     this.#copyMenu = openContextMenu(

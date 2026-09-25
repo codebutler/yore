@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { Box, Label, Window } from "../../../sdk/gui/toolkit.ts";
-import { WindowBody } from "../../../sdk/gui/widgets/window-body.ts";
+import { WindowBody } from "../../../sdk/gui/internal/widgets/window-body.ts";
 import type { WidgetNode } from "../../../sdk/gui/widget-kernel.ts";
 import { Engine } from "./engine.ts";
 import { CALC_FRAME_OPTIONS, mountCalc } from "./view.ts";

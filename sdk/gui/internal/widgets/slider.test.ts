@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { Box } from "./box.ts";
 import { Slider } from "./slider.ts";
-import { RecordingRenderer } from "../widget-kernel.ts";
+import { RecordingRenderer } from "../../widget-kernel.ts";
 
 test("slider snapshots contain normalized range values before any renderer exists", () => {
   const slider = new Slider(500, 0, 1000, 25);

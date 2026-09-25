@@ -15,10 +15,10 @@
 // paints over a dialog around the editor too. Its keys go on the desktop's
 // key stack above whatever opened it (a dialog's Enter-is-OK stays out).
 
-import type { UiEnvironment } from "../../platform/ui-environment.ts";
+import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import type { Bounds } from "../floating-layer.ts";
-import { fuzzyFilter } from "../../std/fuzzy.ts";
-import { computed, signal } from "../../std/signal.ts";
+import { fuzzyFilter } from "../../../std/fuzzy.ts";
+import { computed, signal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import { Icon } from "./icon.ts";
 import { Input } from "./input.ts";

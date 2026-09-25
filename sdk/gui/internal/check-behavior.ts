@@ -1,9 +1,9 @@
-import type { WidgetEventResponse } from "../platform/renderer/types.ts";
+import type { WidgetEventResponse } from "../../platform/renderer/types.ts";
 import type {
   CheckActivationCause,
   CheckControlKind,
   CheckObservation,
-} from "../platform/renderer/check-control-contract.ts";
+} from "../../platform/renderer/check-control-contract.ts";
 
 export type CheckExecutor = "shared" | "native-peer";
 

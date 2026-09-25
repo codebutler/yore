@@ -21,9 +21,9 @@
 //     `pane()` factory returns that same widget).
 //   - Keyboard chords (mod+w, ctrl+tab) are the APP's keymap, not baked in.
 
-import { computed, effect, signal, type ReadSignal, type Signal } from "../../std/signal.ts";
+import { computed, effect, signal, type ReadSignal, type Signal } from "../../../std/signal.ts";
 import { bindKeyed } from "../bind-keyed.ts";
-import type { MenuHandle } from "../menu.ts";
+import type { MenuHandle } from "../../menu.ts";
 import { Box } from "./box.ts";
 import { Dot } from "./dot.ts";
 import { GhostButton } from "./ghost-button.ts";
@@ -398,7 +398,7 @@ export class DocumentTabs<T extends DocumentTab = DocumentTab> extends Box {
     const tabs = this.#tabs.get();
     if (!tabs.length) return;
     const activeId = this.#active?.get() ?? null;
-    void import("../menu.ts").then(({ openMenu }) => {
+    void import("../../menu.ts").then(({ openMenu }) => {
       if (this.lifecycle === "disposed") return;
       this.#overflowMenu = openMenu(
         {

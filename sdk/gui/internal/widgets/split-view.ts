@@ -1,11 +1,11 @@
 // Retained SplitView widget (#950).
 
-import type { ThemeColor } from "../../platform/renderer/types.ts";
+import type { ThemeColor } from "../../../platform/renderer/types.ts";
 import {
   readPersistentValue,
   writePersistentValue,
-} from "../../platform/renderer/persistent-storage.ts";
-import { effect, type ReadSignal, type Signal } from "../../std/signal.ts";
+} from "../../../platform/renderer/persistent-storage.ts";
+import { effect, type ReadSignal, type Signal } from "../../../std/signal.ts";
 import { createSplitDivider, type SplitDivider, type SplitDividerKey } from "../split-divider.ts";
 import { Box } from "./box.ts";
 import { Widget, percent, px, accentColor } from "./widget.ts";

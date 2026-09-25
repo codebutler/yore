@@ -14,7 +14,7 @@
 
 import type { WindowFrameKeyInfo } from "../platform/renderer/window-frame-contract.ts";
 import { signal, root as ownerRoot, untrack, type Dispose } from "../std/signal.ts";
-import type { Window } from "./widgets/window.ts";
+import type { Window } from "./internal/widgets/window.ts";
 import type { Command } from "./commands.ts";
 import { formatShortcut, parseChord, type Chord } from "./shortcuts.ts";
 

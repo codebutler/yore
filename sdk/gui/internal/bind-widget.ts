@@ -1,5 +1,5 @@
-import { effect } from "../std/signal.ts";
-import { WidgetNode } from "./widget-kernel.ts";
+import { effect } from "../../std/signal.ts";
+import { WidgetNode } from "../widget-kernel.ts";
 import { Box } from "./widgets/box.ts";
 
 /** Replace one owned widget child whenever the setup signal dependencies change. */

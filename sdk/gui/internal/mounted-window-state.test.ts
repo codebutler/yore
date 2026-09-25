@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import type { WindowFrameProjectionState } from "../platform/renderer/window-frame-contract.ts";
-import type { WidgetId } from "../platform/renderer/types.ts";
+import type { WindowFrameProjectionState } from "../../platform/renderer/window-frame-contract.ts";
+import type { WidgetId } from "../../platform/renderer/types.ts";
 import {
   MountedWindowStateController,
   type MountedWindowStateHooks,

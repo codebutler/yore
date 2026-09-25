@@ -9,7 +9,7 @@ import type {
   EngineSurfaceLocation,
   EngineSurfaceLocationChange,
   EngineSurfaceState,
-} from "../../platform/renderer/types.ts";
+} from "../../../platform/renderer/types.ts";
 import { Widget } from "./widget.ts";
 
 export class EngineSurface extends Widget {

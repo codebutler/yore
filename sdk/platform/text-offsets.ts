@@ -7,7 +7,7 @@
 // token. This module owns that space, and it owns it as PURE LOGIC: it is
 // written against a minimal structural node view (`{ nodeType, data?, tagName?,
 // childNodes? }`), the same trick `js/apps/burst/render.ts` uses for `SvgEl`
-// and `sdk/gui/card-table-geom.ts` uses for pile geometry, so it is testable
+// and `sdk/gui/internal/card-table-geom.ts` uses for pile geometry, so it is testable
 // under `bun test` with plain objects and has real unit tests BEFORE it has a
 // consumer. `rich-text.ts` feeds it real DOM nodes — which satisfy the view
 // structurally — with no adapter at all.

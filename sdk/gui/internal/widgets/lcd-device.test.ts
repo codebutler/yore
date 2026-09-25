@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import type { RenderSnapshot } from "../../platform/renderer/types.ts";
-import { RecordingRenderer } from "../widget-kernel.ts";
+import type { RenderSnapshot } from "../../../platform/renderer/types.ts";
+import { RecordingRenderer } from "../../widget-kernel.ts";
 import { LcdDevice } from "./lcd-device.ts";
 import { rgbColor } from "./widget.ts";
 

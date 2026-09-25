@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { RecordingRenderer } from "../widget-kernel.ts";
+import { RecordingRenderer } from "../../widget-kernel.ts";
 import { CodeEditor } from "./code-editor.ts";
 
 test("CodeEditor retains document-shaped configuration only", () => {

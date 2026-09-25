@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { prefersReducedMotion } from "./motion-preference.ts";
-import { recordingEnvironment } from "./test-environment.ts";
+import { recordingEnvironment } from "../test-environment.ts";
 
 test("motion preference follows the explicitly selected environment", () => {
   const animated = recordingEnvironment(320, false);

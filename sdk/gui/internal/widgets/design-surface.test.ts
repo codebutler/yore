@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { RecordingRenderer } from "../widget-kernel.ts";
-import { signal } from "../../std/signal.ts";
+import { RecordingRenderer } from "../../widget-kernel.ts";
+import { signal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import { Button } from "./button.ts";
 import { Slider } from "./slider.ts";

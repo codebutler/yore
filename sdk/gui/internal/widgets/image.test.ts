@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { signal } from "../../std/signal.ts";
+import { signal } from "../../../std/signal.ts";
 import { Image } from "./image.ts";
 
 test("Image retains source, alternative text, and fit policy", () => {

@@ -1,4 +1,4 @@
-import type { RenderResult } from "../../platform/renderer/types.ts";
+import type { RenderResult } from "../../../platform/renderer/types.ts";
 import type {
   VectorCanvasAction,
   VectorCanvasBounds,
@@ -6,7 +6,7 @@ import type {
   VectorCanvasPointerSample,
   VectorCanvasState,
   VectorCanvasTextEdit,
-} from "../../platform/renderer/vector-canvas-contract.ts";
+} from "../../../platform/renderer/vector-canvas-contract.ts";
 import { Widget } from "./widget.ts";
 
 export type {
@@ -26,7 +26,7 @@ export type {
   VectorCanvasTextEdit,
   VectorCanvasTextEditor,
   VectorCanvasTransform,
-} from "../../platform/renderer/vector-canvas-contract.ts";
+} from "../../../platform/renderer/vector-canvas-contract.ts";
 
 const EMPTY_STATE: VectorCanvasState = { width: 640, height: 480, content: [], overlay: [] };
 

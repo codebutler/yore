@@ -4,10 +4,10 @@
 import type {
   FlashConsoleAction,
   FlashConsoleState,
-} from "../../platform/renderer/flash-console-contract.ts";
+} from "../../../platform/renderer/flash-console-contract.ts";
 import { Widget } from "./widget.ts";
 
-export type { FlashConsoleState } from "../../platform/renderer/flash-console-contract.ts";
+export type { FlashConsoleState } from "../../../platform/renderer/flash-console-contract.ts";
 
 export class FlashConsole extends Widget {
   constructor() {

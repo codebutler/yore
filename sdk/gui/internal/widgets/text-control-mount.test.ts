@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { recordingEnvironment } from "../test-environment.ts";
+import { recordingEnvironment } from "../../test-environment.ts";
 import { Box } from "./box.ts";
 import { Input } from "./input.ts";
 

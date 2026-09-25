@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
-import { RecordingRenderer } from "../widget-kernel.ts";
-import { signal } from "../../std/signal.ts";
-import type { MenuItem } from "../menu.ts";
+import { RecordingRenderer } from "../../widget-kernel.ts";
+import { signal } from "../../../std/signal.ts";
+import type { MenuItem } from "../../menu.ts";
 import { Select } from "./select.ts";
 import { Spacer } from "./spacer.ts";
 import { ToolButton } from "./tool-button.ts";

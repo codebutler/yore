@@ -1,14 +1,14 @@
 // Retained Tree widget (#950).
 
-import { flagLog } from "../../platform/perf-debug.ts";
-import type { WidgetEventResponse } from "../../platform/renderer/types.ts";
+import { flagLog } from "../../../platform/perf-debug.ts";
+import type { WidgetEventResponse } from "../../../platform/renderer/types.ts";
 import {
   listNavigationIndex,
   listNavigationKey,
   listPageSize,
   listViewportHeight,
 } from "../list-navigation.ts";
-import { type ReadSignal, effect, root, signal, untrack } from "../../std/signal.ts";
+import { type ReadSignal, effect, root, signal, untrack } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import { Icon } from "./icon.ts";
 import { Input } from "./input.ts";

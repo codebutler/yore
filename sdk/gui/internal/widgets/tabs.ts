@@ -1,6 +1,6 @@
 // Retained Tabs widget (#950).
 
-import type { Signal } from "../../std/signal.ts";
+import type { Signal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import { fillTabStrip, tabStripRecipe } from "./tab.ts";
 import type { TabOption, TabsOptions, TabsVariant } from "./tabs-types.ts";

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { recordingEnvironment } from "../test-environment.ts";
-import { setPersistentValueStore } from "../../platform/renderer/persistent-storage.ts";
+import { recordingEnvironment } from "../../test-environment.ts";
+import { setPersistentValueStore } from "../../../platform/renderer/persistent-storage.ts";
 import { ColorPicker } from "./color-picker.ts";
 import {
   COLOR_PICKER_PALETTE,

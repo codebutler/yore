@@ -20,7 +20,7 @@ import {
   type HistoryTimeline,
   type HistoryTimelineStep,
 } from "../history-timeline.ts";
-import { computed, effect, type ReadSignal } from "../../std/signal.ts";
+import { computed, effect, type ReadSignal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import { Button } from "./button.ts";
 import { Icon } from "./icon.ts";
@@ -28,7 +28,7 @@ import { Label } from "./label.ts";
 import { Notice } from "./notice.ts";
 import { SelectList, type SelectListItem } from "./select-list.ts";
 import { foregroundColor } from "./widget.ts";
-import type { WidgetNode } from "../widget-kernel.ts";
+import type { WidgetNode } from "../../widget-kernel.ts";
 
 /** One saved version, as the panel lists it. */
 export interface HistoryPanelVersion {

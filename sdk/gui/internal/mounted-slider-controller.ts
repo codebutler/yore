@@ -2,8 +2,8 @@ import { sliderState } from "./slider-model.ts";
 import type {
   SliderControlEffect,
   SliderProjectionValue,
-} from "../platform/renderer/slider-control-contract.ts";
-import type { ControlState, WidgetEventResponse, WidgetId } from "../platform/renderer/types.ts";
+} from "../../platform/renderer/slider-control-contract.ts";
+import type { ControlState, WidgetEventResponse, WidgetId } from "../../platform/renderer/types.ts";
 import {
   initialSliderBehaviorState,
   transitionSlider,

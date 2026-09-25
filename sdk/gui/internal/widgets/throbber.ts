@@ -1,6 +1,6 @@
 // Retained compact activity glyph.
 
-import { effect, type ReadSignal } from "../../std/signal.ts";
+import { effect, type ReadSignal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import { Icon } from "./icon.ts";
 

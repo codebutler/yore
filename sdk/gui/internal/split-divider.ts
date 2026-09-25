@@ -5,7 +5,11 @@
 // size means. The owner supplies that through callbacks, so SplitView keeps its
 // px/ratio arithmetic and DockLayout its N-way one without forking this.
 
-import type { ThemeColor, WidgetEvent, WidgetEventResponse } from "../platform/renderer/types.ts";
+import type {
+  ThemeColor,
+  WidgetEvent,
+  WidgetEventResponse,
+} from "../../platform/renderer/types.ts";
 import { Box } from "./widgets/box.ts";
 import type { DragSample } from "./widgets/widget.ts";
 

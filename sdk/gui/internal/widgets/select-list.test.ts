@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
-import type { KeyInput } from "../../platform/keyboard.ts";
-import { signal } from "../../std/signal.ts";
-import { RecordingRenderer, WidgetNode } from "../widget-kernel.ts";
+import type { KeyInput } from "../../../platform/keyboard.ts";
+import { signal } from "../../../std/signal.ts";
+import { RecordingRenderer, WidgetNode } from "../../widget-kernel.ts";
 import { SelectList, type SelectListItem } from "./select-list.ts";
 
 const key = (value: string): KeyInput => ({

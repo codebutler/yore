@@ -29,7 +29,7 @@
 // `localStorage["yore.history.linkDebug"]="1"` traces every group move as
 // `[linked-history]` lines.
 
-import type { HistoryTimeline } from "../sdk/gui/history-timeline.ts";
+import type { HistoryTimeline } from "../sdk/gui/internal/history-timeline.ts";
 import { readLocalStorage } from "../sdk/platform/storage.ts";
 
 function dbg(...args: unknown[]): void {

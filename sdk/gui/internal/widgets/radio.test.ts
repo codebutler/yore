@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { Radio } from "./radio.ts";
-import { RecordingRenderer, WidgetNode } from "../widget-kernel.ts";
+import { RecordingRenderer, WidgetNode } from "../../widget-kernel.ts";
 
 test("authored radio selection normalizes its group without a change event", () => {
   const renderer = new RecordingRenderer();

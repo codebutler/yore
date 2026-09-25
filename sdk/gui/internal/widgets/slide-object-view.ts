@@ -1,8 +1,8 @@
-import type { SlideObject, SlideTextEdit } from "../../platform/renderer/slide-contract.ts";
-import { effect, type ReadSignal } from "../../std/signal.ts";
+import type { SlideObject, SlideTextEdit } from "../../../platform/renderer/slide-contract.ts";
+import { effect, type ReadSignal } from "../../../std/signal.ts";
 import { Widget } from "./widget.ts";
 
-export type { SlideTextEdit } from "../../platform/renderer/slide-contract.ts";
+export type { SlideTextEdit } from "../../../platform/renderer/slide-contract.ts";
 
 /** Slide content shared with Play/Present. Text objects edit in place. */
 export class SlideObjectView extends Widget {

@@ -1,8 +1,8 @@
 // Retained PDF page surface. App code drives document/page values through the
 // semantic PdfViewerSurface contract; native nodes stay inside the renderer.
 
-import type { PdfViewerSurface } from "../../platform/renderer/pdf-viewer-contract.ts";
-import { PDF_THUMB_WIDTH } from "../../platform/renderer/pdf-viewer-contract.ts";
+import type { PdfViewerSurface } from "../../../platform/renderer/pdf-viewer-contract.ts";
+import { PDF_THUMB_WIDTH } from "../../../platform/renderer/pdf-viewer-contract.ts";
 import type { PdfThumbnails } from "./pdf-thumbnails.ts";
 import { Widget } from "./widget.ts";
 

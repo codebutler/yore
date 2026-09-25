@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { signal } from "../../std/signal.ts";
+import { signal } from "../../../std/signal.ts";
 import { Select } from "./select.ts";
 
 test("Select binds a non-first value into its custom trigger and visible label", () => {

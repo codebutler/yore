@@ -1,6 +1,6 @@
 // Retained anchored listbox widget (#950).
 
-import type { UiEnvironment } from "../../platform/ui-environment.ts";
+import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import {
   Z_BANDS,
   computePlacement,
@@ -8,7 +8,7 @@ import {
   type Placement,
   type ZBand,
 } from "../floating-layer.ts";
-import { signal, type Signal } from "../../std/signal.ts";
+import { signal, type Signal } from "../../../std/signal.ts";
 import { Widget, accentColor } from "./widget.ts";
 
 export interface ListboxDismissPoint {

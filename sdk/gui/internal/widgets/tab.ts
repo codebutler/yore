@@ -1,7 +1,7 @@
 // Retained tab item infrastructure (#950).
 
-import type { ReadSignal, Signal } from "../../std/signal.ts";
-import { effect } from "../../std/signal.ts";
+import type { ReadSignal, Signal } from "../../../std/signal.ts";
+import { effect } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import { Span } from "./span.ts";
 import type { TabOption, TabsVariant } from "./tabs-types.ts";

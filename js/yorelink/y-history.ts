@@ -20,7 +20,7 @@ import {
   type HistoryLabel,
   type HistoryTimeline,
   type HistoryTimelineStep,
-} from "../../sdk/gui/history-timeline.ts";
+} from "../../sdk/gui/internal/history-timeline.ts";
 
 const META = "yore.history.step";
 // Step ids never collide with the snapshot history's (both only grow; this

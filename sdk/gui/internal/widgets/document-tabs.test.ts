@@ -3,8 +3,8 @@
 // and released alive for the cross-window move.
 
 import { expect, test } from "bun:test";
-import { signal } from "../../std/signal.ts";
-import { RecordingRenderer } from "../widget-kernel.ts";
+import { signal } from "../../../std/signal.ts";
+import { RecordingRenderer } from "../../widget-kernel.ts";
 import { Box } from "./box.ts";
 import { DocumentTabs, type DocumentTab } from "./document-tabs.ts";
 

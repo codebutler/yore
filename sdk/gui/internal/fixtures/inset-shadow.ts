@@ -1,5 +1,5 @@
 import { Box } from "../widgets/box.ts";
-import type { ShadowState } from "../../platform/renderer/types.ts";
+import type { ShadowState } from "../../../platform/renderer/types.ts";
 
 export const insetShadowCases = [
   {

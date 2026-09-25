@@ -1,4 +1,4 @@
-import type { ButtonControlInput, WidgetEventResponse } from "../platform/renderer/types.ts";
+import type { ButtonControlInput, WidgetEventResponse } from "../../platform/renderer/types.ts";
 
 export interface ButtonBehaviorState {
   readonly pointerArm: { readonly operation: number; readonly pointerId: number } | null;

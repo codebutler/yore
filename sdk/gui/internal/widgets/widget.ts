@@ -16,15 +16,15 @@ import type {
   ShadowState,
   ThemeColor,
   WidgetKind,
-} from "../../platform/renderer/types.ts";
+} from "../../../platform/renderer/types.ts";
 import type {
   PointerSample as StreamPointerSample,
   PointerStreamOpts,
-} from "../../platform/renderer/pointer-stream-contract.ts";
-import { effect, type ReadSignal } from "../../std/signal.ts";
-import { WidgetNode } from "../widget-kernel.ts";
-import type { ReorderableOpts } from "../drag-reorder.ts";
-import { Sizing, type AxisSizing } from "../sizing.ts";
+} from "../../../platform/renderer/pointer-stream-contract.ts";
+import { effect, type ReadSignal } from "../../../std/signal.ts";
+import { WidgetNode } from "../../widget-kernel.ts";
+import type { ReorderableOpts } from "../../drag-reorder.ts";
+import { Sizing, type AxisSizing } from "../../sizing.ts";
 
 type PressEvent = Extract<WidgetEvent, { type: "press" }>;
 export type PressSample = PressEvent &

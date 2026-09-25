@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import type { WidgetEvent, WidgetId } from "../../platform/renderer/types.ts";
+import type { WidgetEvent, WidgetId } from "../../../platform/renderer/types.ts";
 import type { HistoryTimeline } from "../history-timeline.ts";
-import { signal } from "../../std/signal.ts";
-import { RecordingRenderer, type WidgetNode } from "../widget-kernel.ts";
+import { signal } from "../../../std/signal.ts";
+import { RecordingRenderer, type WidgetNode } from "../../widget-kernel.ts";
 import { Button } from "./button.ts";
 import { HistoryPanel, type HistoryPanelVersion } from "./history-panel.ts";
 import { Label } from "./label.ts";

@@ -17,7 +17,7 @@ import type {
   SheetSelection,
   SheetSelectionChange,
   SheetState,
-} from "../../platform/renderer/types.ts";
+} from "../../../platform/renderer/types.ts";
 import { Widget } from "./widget.ts";
 
 export type {
@@ -35,7 +35,7 @@ export type {
   SheetSelection,
   SheetSelectionChange,
   SheetState,
-} from "../../platform/renderer/types.ts";
+} from "../../../platform/renderer/types.ts";
 
 const EMPTY_DOCUMENT: SheetDocument = {
   version: 1,

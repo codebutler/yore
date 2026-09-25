@@ -1,6 +1,6 @@
 // Retained tabs value contract (#950).
 
-import type { WidgetNode } from "../widget-kernel.ts";
+import type { WidgetNode } from "../../widget-kernel.ts";
 
 export interface TabOption<T extends string> {
   readonly value: T;

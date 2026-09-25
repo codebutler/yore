@@ -8,16 +8,16 @@ import type {
   CanvasSurfaceState,
   Rect,
   RenderResult,
-} from "../../platform/renderer/types.ts";
+} from "../../../platform/renderer/types.ts";
 import type {
   CanvasImage,
   CanvasPixels,
   CanvasWorkerTransfer,
   CanvasCameraSurface,
   CanvasPixelEditor,
-} from "../../platform/renderer/canvas-values-contract.ts";
-import { effect, type ReadSignal } from "../../std/signal.ts";
-import type { WidgetId } from "../widget-kernel.ts";
+} from "../../../platform/renderer/canvas-values-contract.ts";
+import { effect, type ReadSignal } from "../../../std/signal.ts";
+import type { WidgetId } from "../../widget-kernel.ts";
 import { Widget } from "./widget.ts";
 
 export interface CanvasSize {

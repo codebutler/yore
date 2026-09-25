@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { RecordingRenderer } from "../widget-kernel.ts";
-import type { Rect, WidgetEvent, WidgetId } from "../../platform/renderer/types.ts";
+import { RecordingRenderer } from "../../widget-kernel.ts";
+import type { Rect, WidgetEvent, WidgetId } from "../../../platform/renderer/types.ts";
 import { Box } from "./box.ts";
 import { IconGrid } from "./icon-grid.ts";
 import type { Widget } from "./widget.ts";

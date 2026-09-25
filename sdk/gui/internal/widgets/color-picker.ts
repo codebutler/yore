@@ -6,7 +6,7 @@
 // preview/commit/cancel all live in `./color-picker-panel.ts` — read that
 // header first; this file is only the affordance around it.
 
-import { effect, signal, type ReadSignal } from "../../std/signal.ts";
+import { effect, signal, type ReadSignal } from "../../../std/signal.ts";
 import {
   COLOR_PICKER_TRIGGER,
   ColorPickerPanel,

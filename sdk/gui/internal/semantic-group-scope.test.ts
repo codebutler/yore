@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { WidgetId } from "../platform/renderer/types.ts";
+import type { WidgetId } from "../../platform/renderer/types.ts";
 import {
   createMountedGroupRoot,
   createSemanticGroupScope,

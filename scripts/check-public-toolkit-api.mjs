@@ -232,7 +232,7 @@ function signatureFindings(exportName, declaration) {
               candidate
                 .getSourceFile()
                 .fileName.replaceAll("\\", "/")
-                .endsWith("sdk/gui/widgets/window.ts"),
+                .endsWith("sdk/gui/internal/widgets/window.ts"),
             );
         if (nativeTypes.has(node.text) && !semanticWindow) {
           findings.add(`${exportName}|${location}|dom|${node.text}`);
@@ -334,7 +334,7 @@ for (const file of files) {
     // The direct implementation-import boundary is all of js/, including
     // shared shell modules. SDK internals are handled by the public graph.
     if (!file.startsWith("js/")) continue;
-    if (!module.includes("sdk/gui/widgets/")) continue;
+    if (!module.includes("sdk/gui/internal/widgets/")) continue;
 
     const key = `${file}|${module}`;
     const allowed = ALLOWED_APP_IMPLEMENTATION_IMPORTS.get(key);

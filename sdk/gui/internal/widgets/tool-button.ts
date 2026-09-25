@@ -1,10 +1,10 @@
 // Retained ToolButton widget (#950).
 
-import type { MenuHandle, MenuItem } from "../menu.ts";
-import type { ReadSignal } from "../../std/signal.ts";
+import type { MenuHandle, MenuItem } from "../../menu.ts";
+import type { ReadSignal } from "../../../std/signal.ts";
 import type { Bounds } from "../floating-layer.ts";
 import { Button } from "./button.ts";
-import { MENU_CARET_TRAILING } from "../../platform/renderer/widget-defaults.ts";
+import { MENU_CARET_TRAILING } from "../../../platform/renderer/widget-defaults.ts";
 import { Icon } from "./icon.ts";
 import { accentColor, transparentColor } from "./widget.ts";
 
@@ -112,7 +112,7 @@ export class ToolButton extends Button {
     if (request !== this.#request || items.length === 0) return;
 
     this.#setOpen(true);
-    const { openMenu } = await import("../menu.ts");
+    const { openMenu } = await import("../../menu.ts");
     if (request !== this.#request || !this.#open) return;
     this.#handle = openMenu(
       {

@@ -2,7 +2,7 @@ import type {
   PreparedWindowFrameProjection,
   WindowFrameProjectionInput,
   WindowFrameProjectionState,
-} from "../platform/renderer/window-frame-contract.ts";
+} from "../../platform/renderer/window-frame-contract.ts";
 
 export interface MountedWindowStateHooks {
   readonly id: WindowFrameProjectionInput["id"];

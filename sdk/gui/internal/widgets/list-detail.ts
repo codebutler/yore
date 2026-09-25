@@ -1,6 +1,6 @@
 // Retained ListDetail widget (#950).
 
-import type { ThemeColor } from "../../platform/renderer/types.ts";
+import type { ThemeColor } from "../../../platform/renderer/types.ts";
 import { Box } from "./box.ts";
 import { SplitView, type SplitViewOptions } from "./split-view.ts";
 import { Widget } from "./widget.ts";

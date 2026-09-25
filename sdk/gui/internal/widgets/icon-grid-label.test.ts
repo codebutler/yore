@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { IconGridLabel } from "./icon-grid-label.ts";
 import { Box } from "./box.ts";
 import { Input } from "./input.ts";
-import { RecordingRenderer } from "../widget-kernel.ts";
+import { RecordingRenderer } from "../../widget-kernel.ts";
 
 test("IconGridLabel carries the editable-name semantic kind", () => {
   expect(new IconGridLabel("Home").snapshot()).toMatchObject({

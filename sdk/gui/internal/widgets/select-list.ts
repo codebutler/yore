@@ -6,8 +6,14 @@ import {
   listPageSize,
   listViewportHeight,
 } from "../list-navigation.ts";
-import { computed, effect, root as ownerRoot, signal, type ReadSignal } from "../../std/signal.ts";
-import { KeyedChildren, WidgetNode } from "../widget-kernel.ts";
+import {
+  computed,
+  effect,
+  root as ownerRoot,
+  signal,
+  type ReadSignal,
+} from "../../../std/signal.ts";
+import { KeyedChildren, WidgetNode } from "../../widget-kernel.ts";
 import { Box } from "./box.ts";
 import { Span } from "./span.ts";
 import { Widget, accentColor, foregroundColor } from "./widget.ts";

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { RecordingRenderer } from "../widget-kernel.ts";
+import { RecordingRenderer } from "../../widget-kernel.ts";
 import { RichTextEditor } from "./rich-text-editor.ts";
 
 test("RichTextEditor retains only its closed capability profile", () => {

@@ -10,8 +10,8 @@ import type {
   CheckControlEffect,
   CheckControlInput,
   CheckControlResult,
-} from "../platform/renderer/check-control-contract.ts";
-import type { WidgetEventResponse, WidgetId } from "../platform/renderer/types.ts";
+} from "../../platform/renderer/check-control-contract.ts";
+import type { WidgetEventResponse, WidgetId } from "../../platform/renderer/types.ts";
 
 export interface MountedCheckInputHooks {
   current(id: WidgetId): boolean;

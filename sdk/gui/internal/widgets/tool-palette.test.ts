@@ -1,8 +1,8 @@
 import { afterEach, expect, test } from "bun:test";
-import { setPersistentValueStore } from "../../platform/renderer/persistent-storage.ts";
-import { RecordingRenderer } from "../widget-kernel.ts";
-import { signal } from "../../std/signal.ts";
-import type { WidgetEvent, WidgetId } from "../../platform/renderer/types.ts";
+import { setPersistentValueStore } from "../../../platform/renderer/persistent-storage.ts";
+import { RecordingRenderer } from "../../widget-kernel.ts";
+import { signal } from "../../../std/signal.ts";
+import type { WidgetEvent, WidgetId } from "../../../platform/renderer/types.ts";
 import { Box } from "./box.ts";
 import { ToolPalette, type ToolPaletteItem } from "./tool-palette.ts";
 

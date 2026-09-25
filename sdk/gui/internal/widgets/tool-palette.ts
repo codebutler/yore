@@ -31,13 +31,13 @@
 import {
   readPersistentValue,
   writePersistentValue,
-} from "../../platform/renderer/persistent-storage.ts";
-import { computed, effect, signal, type ReadSignal, type Signal } from "../../std/signal.ts";
+} from "../../../platform/renderer/persistent-storage.ts";
+import { computed, effect, signal, type ReadSignal, type Signal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import { Icon } from "./icon.ts";
 import { Label } from "./label.ts";
 import { ViewToggle } from "./view-toggle.ts";
-import type { WidgetEventResponse } from "../../platform/renderer/types.ts";
+import type { WidgetEventResponse } from "../../../platform/renderer/types.ts";
 import {
   type Widget,
   accentColor,

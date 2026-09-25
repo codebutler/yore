@@ -3,7 +3,7 @@
 // move its selection instead of the page, so the widget decides the next
 // index and the renderer only scrolls the chosen row into view.
 
-import type { WidgetNode } from "./widget-kernel.ts";
+import type { WidgetNode } from "../widget-kernel.ts";
 
 export type ListNavigationKey = "ArrowUp" | "ArrowDown" | "Home" | "End" | "PageUp" | "PageDown";
 

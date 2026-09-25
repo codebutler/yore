@@ -1,8 +1,8 @@
 // Retained Slider widget (#950).
 
-import { effect, type ReadSignal } from "../../std/signal.ts";
+import { effect, type ReadSignal } from "../../../std/signal.ts";
 import { Widget } from "./widget.ts";
-import type { ControlState } from "../../platform/renderer/types.ts";
+import type { ControlState } from "../../../platform/renderer/types.ts";
 import { sliderState } from "../slider-model.ts";
 
 export class Slider extends Widget {

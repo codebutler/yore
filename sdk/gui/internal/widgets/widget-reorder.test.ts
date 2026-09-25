@@ -1,6 +1,6 @@
 import { expect, jest, test } from "bun:test";
-import { RecordingRenderer } from "../widget-kernel.ts";
-import type { Rect, WidgetEvent, WidgetId } from "../../platform/renderer/types.ts";
+import { RecordingRenderer } from "../../widget-kernel.ts";
+import type { Rect, WidgetEvent, WidgetId } from "../../../platform/renderer/types.ts";
 import { Box } from "./box.ts";
 import { REORDER_ARM_HOLD_MS } from "./widget.ts";
 

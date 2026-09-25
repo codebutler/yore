@@ -1,6 +1,13 @@
 // Retained artboard policy. The renderer realizes widgets and pointer capture;
 // document geometry belongs to the caller and changes only through proposals.
-import { effect, signal, untrack, root, type ReadSignal, type Signal } from "../../std/signal.ts";
+import {
+  effect,
+  signal,
+  untrack,
+  root,
+  type ReadSignal,
+  type Signal,
+} from "../../../std/signal.ts";
 import {
   absoluteRect,
   applyResize,
@@ -22,9 +29,9 @@ import {
   type DesignTool,
   type DesignChange,
   type DesignHandle,
-} from "../design-surface-geom.ts";
-import { perfPhase } from "../../platform/perf-debug.ts";
-import { Sizing, type AxisSizing, type SizingMode } from "../sizing.ts";
+} from "../../design-surface-geom.ts";
+import { perfPhase } from "../../../platform/perf-debug.ts";
+import { Sizing, type AxisSizing, type SizingMode } from "../../sizing.ts";
 import { Box } from "./box.ts";
 import { Canvas } from "./canvas.ts";
 import { Label } from "./label.ts";
@@ -37,7 +44,7 @@ import {
   type PointerSample,
   type RightClickSample,
 } from "./widget.ts";
-import type { CanvasPrimitive } from "../../platform/renderer/types.ts";
+import type { CanvasPrimitive } from "../../../platform/renderer/types.ts";
 
 export type {
   DesignItem,
@@ -47,7 +54,7 @@ export type {
   DesignChange,
   DesignHandle,
   DesignSizing,
-} from "../design-surface-geom.ts";
+} from "../../design-surface-geom.ts";
 /** A double-click on a selected item's resize handle — Figma's "size to
  *  content" gesture — for the axes that handle sizes. */
 export interface DesignHandleDoubleClick {

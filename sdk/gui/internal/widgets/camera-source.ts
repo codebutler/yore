@@ -2,7 +2,7 @@
 // in the renderer; consumers receive a drawable frame capability, never a DOM
 // node or MediaStream.
 
-import type { CameraConstraints, CameraFrame } from "../../platform/renderer/types.ts";
+import type { CameraConstraints, CameraFrame } from "../../../platform/renderer/types.ts";
 import { Widget } from "./widget.ts";
 
 export class CameraSource extends Widget {

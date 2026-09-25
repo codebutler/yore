@@ -1,4 +1,4 @@
-import type { ControlState } from "../platform/renderer/types.ts";
+import type { ControlState } from "../../platform/renderer/types.ts";
 
 /** Authoritative determinate/indeterminate Progress normalization. */
 export function progressState(control: Readonly<ControlState>): {

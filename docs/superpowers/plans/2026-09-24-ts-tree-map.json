@@ -36,6 +36,7 @@
     {
       "id": "2",
       "title": "sdk/gui/internal + the js/ toolkit helpers",
+      "applied": true,
       "moves": {
         "sdk/gui/widgets/": "sdk/gui/internal/widgets/",
         "sdk/gui/fixtures/": "sdk/gui/internal/fixtures/",

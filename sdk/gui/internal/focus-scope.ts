@@ -1,4 +1,4 @@
-import type { WidgetId } from "../platform/renderer/types.ts";
+import type { WidgetId } from "../../platform/renderer/types.ts";
 
 export interface FocusOwner<TRoot = object> {
   readonly root: TRoot;

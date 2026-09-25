@@ -1,8 +1,8 @@
-import { checkboxFixture } from "../../gui/fixtures/checkbox.ts";
+import { checkboxFixture } from "../../gui/internal/fixtures/checkbox.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
-import { Checkbox } from "../../gui/widgets/checkbox.ts";
+import { Checkbox } from "../../gui/internal/widgets/checkbox.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaTree, SkiaWidgetRenderer } from "./skia-renderer.ts";
 import { themePalette } from "../theme-palette.ts";

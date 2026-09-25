@@ -1,4 +1,4 @@
-import { Glyph } from "/sdk/gui/widgets/glyph.ts";
+import { Glyph } from "/sdk/gui/internal/widgets/glyph.ts";
 import { createDomUiEnvironment } from "/sdk/platform/renderer/dom-ui-environment.ts";
 
 export async function mountBadgeGlyph(shared = false) {

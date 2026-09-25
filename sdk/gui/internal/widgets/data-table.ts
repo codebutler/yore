@@ -1,14 +1,14 @@
 // Semantic DataTable widget.
 
-import type { WidgetEventResponse, WidgetId } from "../../platform/renderer/types.ts";
+import type { WidgetEventResponse, WidgetId } from "../../../platform/renderer/types.ts";
 import {
   listNavigationIndex,
   listNavigationKey,
   listPageSize,
   listViewportHeight,
 } from "../list-navigation.ts";
-import { effect, type ReadSignal } from "../../std/signal.ts";
-import { WidgetNode } from "../widget-kernel.ts";
+import { effect, type ReadSignal } from "../../../std/signal.ts";
+import { WidgetNode } from "../../widget-kernel.ts";
 import { TableGridModel, type TableGridModelHeader } from "../table-grid-model.ts";
 import { Box } from "./box.ts";
 import { Icon } from "./icon.ts";

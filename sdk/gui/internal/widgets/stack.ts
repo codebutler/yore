@@ -1,6 +1,6 @@
 // Retained Stack widget (#950).
 
-import { WidgetNode } from "../widget-kernel.ts";
+import { WidgetNode } from "../../widget-kernel.ts";
 import { Widget, insets } from "./widget.ts";
 
 export class Stack extends Widget {

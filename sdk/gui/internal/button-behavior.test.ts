@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { ButtonControlInput, WidgetEventResponse } from "../platform/renderer/types.ts";
+import type { ButtonControlInput, WidgetEventResponse } from "../../platform/renderer/types.ts";
 import {
   buttonNativeDefault,
   initialButtonBehaviorState,

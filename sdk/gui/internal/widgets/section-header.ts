@@ -1,6 +1,6 @@
 // Retained SectionHeader widget (#950).
 
-import type { ThemeColor } from "../../platform/renderer/types.ts";
+import type { ThemeColor } from "../../../platform/renderer/types.ts";
 import { Label } from "./label.ts";
 import { foregroundColor } from "./widget.ts";
 

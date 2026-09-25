@@ -6,7 +6,7 @@
 // adoption. Overlay adds the common full-viewport backdrop and dismissal
 // policy used by screen-level transient UI.
 
-import type { UiEnvironment } from "../../platform/ui-environment.ts";
+import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import { Widget } from "./widget.ts";
 
 export interface SurfaceOptions {

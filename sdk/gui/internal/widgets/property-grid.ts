@@ -47,11 +47,11 @@
 // `phase: "cancel"` comes from: a caller that applied previews puts them back,
 // and records no undo step for a choice the user never made.
 
-import type { WidgetEvent, WidgetEventResponse } from "../../platform/renderer/types.ts";
+import type { WidgetEvent, WidgetEventResponse } from "../../../platform/renderer/types.ts";
 import {
   readPersistentValue,
   writePersistentValue,
-} from "../../platform/renderer/persistent-storage.ts";
+} from "../../../platform/renderer/persistent-storage.ts";
 import {
   computed,
   effect,
@@ -59,14 +59,14 @@ import {
   untrack,
   type ReadSignal,
   type Signal,
-} from "../../std/signal.ts";
+} from "../../../std/signal.ts";
 import {
   describePropertyFont,
   describePropertyList,
   formatPropertyFont,
   parsePropertyFont,
   type PropertyFont,
-} from "../property-font.ts";
+} from "../../property-font.ts";
 import { Button } from "./button.ts";
 import { Box } from "./box.ts";
 import { Checkbox } from "./checkbox.ts";

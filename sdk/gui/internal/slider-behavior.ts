@@ -1,8 +1,8 @@
-import type { WidgetEventResponse } from "../platform/renderer/types.ts";
+import type { WidgetEventResponse } from "../../platform/renderer/types.ts";
 import type {
   SliderControlEffect,
   SliderExecutor,
-} from "../platform/renderer/slider-control-contract.ts";
+} from "../../platform/renderer/slider-control-contract.ts";
 
 export interface SliderBehaviorState {
   readonly baseline: number;

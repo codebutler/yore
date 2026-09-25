@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { CheckProjectionValue } from "../platform/renderer/check-control-contract.ts";
+import type { CheckProjectionValue } from "../../platform/renderer/check-control-contract.ts";
 import {
   MountedCheckController,
   type MountedCheckRootContract,

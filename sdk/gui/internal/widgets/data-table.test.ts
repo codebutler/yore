@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import type { KeyInput } from "../../platform/keyboard.ts";
-import { RecordingRenderer, WidgetNode } from "../widget-kernel.ts";
+import type { KeyInput } from "../../../platform/keyboard.ts";
+import { RecordingRenderer, WidgetNode } from "../../widget-kernel.ts";
 import { Button } from "./button.ts";
 import { DataTable } from "./data-table.ts";
 

@@ -10,7 +10,7 @@ import type {
   TerminalSurfaceSize,
   TerminalSurfaceState,
   TerminalViewport,
-} from "../../platform/renderer/types.ts";
+} from "../../../platform/renderer/types.ts";
 import { Widget } from "./widget.ts";
 
 export type TerminalSurfaceOptions = TerminalSurfaceState;

@@ -1,6 +1,6 @@
 // Retained FormRow widget (#950).
 
-import { WidgetNode } from "../widget-kernel.ts";
+import { WidgetNode } from "../../widget-kernel.ts";
 import { Box } from "./box.ts";
 import { Label } from "./label.ts";
 import { autoLength } from "./widget.ts";

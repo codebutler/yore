@@ -1,6 +1,6 @@
 // Semantic IconGrid widget (#950).
 
-import type { PaintState, WidgetEventResponse } from "../../platform/renderer/types.ts";
+import type { PaintState, WidgetEventResponse } from "../../../platform/renderer/types.ts";
 import { Box } from "./box.ts";
 import {
   type ContextPressSample,

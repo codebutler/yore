@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import type { KeyInput } from "../platform/keyboard.ts";
-import type { ControlState } from "../platform/renderer/types.ts";
+import type { KeyInput } from "../../platform/keyboard.ts";
+import type { ControlState } from "../../platform/renderer/types.ts";
 import {
   MountedSliderController,
   type MountedSliderSnapshot,

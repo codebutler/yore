@@ -15,8 +15,8 @@
 // (`onTitlebarPress`) so a designer can select the form, as Visual Studio's
 // does. The client stays fully interactive.
 
-import { effect, signal, type ReadSignal } from "../../std/signal.ts";
-import type { WidgetNode } from "../widget-kernel.ts";
+import { effect, signal, type ReadSignal } from "../../../std/signal.ts";
+import type { WidgetNode } from "../../widget-kernel.ts";
 import { Widget, type PressSample } from "./widget.ts";
 import { Box } from "./box.ts";
 import {
@@ -24,14 +24,14 @@ import {
   FRAME_EDGE,
   FRAME_INACTIVE_OPACITY,
   FRAME_INACTIVE_PAINT,
-} from "../../platform/renderer/frame-defaults.ts";
-import type { WindowFrameOptions } from "../../platform/renderer/window-frame-contract.ts";
+} from "../../../platform/renderer/frame-defaults.ts";
+import type { WindowFrameOptions } from "../../../platform/renderer/window-frame-contract.ts";
 import {
   buildWindowChrome,
   windowTitlebarHeight,
   type WindowChrome,
-} from "../internal/window-frame/application-window.ts";
-import { WindowTitleLabel } from "../internal/window-frame/title-label.ts";
+} from "../window-frame/application-window.ts";
+import { WindowTitleLabel } from "../window-frame/title-label.ts";
 
 /** The frame a window wears. `sizable` is the ordinary resizable window;
  *  `fixed` cannot be resized or maximized; `dialog` also has no minimize or

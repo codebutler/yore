@@ -66,7 +66,7 @@ function isPyramidSaved(x: unknown): x is PyramidSnapshot {
 type PyrRef = { kind: "pyr"; row: number; col: number; card: Card } | { kind: "waste"; card: Card };
 
 // The triangle, centered on the board by the shared, bun-tested helper
-// (sdk/gui/card-table-geom.ts). What this replaced derived a single `startX`
+// (sdk/gui/internal/card-table-geom.ts). What this replaced derived a single `startX`
 // from the widest row and then applied the per-row half-step shift on top of
 // it, so every row below the apex marched left and row 6 started at x = -102,
 // clipped off the board — issue #873.

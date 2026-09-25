@@ -1,7 +1,7 @@
 // Retained assistant character capability. The renderer owns the sprite,
 // animation classes, mouth canvas, and all native descendants.
 
-import { effect, type ReadSignal } from "../../std/signal.ts";
+import { effect, type ReadSignal } from "../../../std/signal.ts";
 import { Widget } from "./widget.ts";
 
 export class AssistantCharacter extends Widget {

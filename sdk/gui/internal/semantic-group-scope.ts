@@ -1,7 +1,7 @@
 /** Revisioned semantic radio membership across mounted roots. Selection and
  * renderer projection transactions live in check-transaction.ts. */
 
-import type { WidgetId } from "../platform/renderer/types.ts";
+import type { WidgetId } from "../../platform/renderer/types.ts";
 
 declare const scopeBrand: unique symbol;
 declare const rootBrand: unique symbol;

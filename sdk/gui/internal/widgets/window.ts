@@ -1,16 +1,21 @@
-import type { Dispose, MountedWidgetTree, WidgetId, WidgetMountOptions } from "../widget-kernel.ts";
-import type { UiEnvironment } from "../../platform/ui-environment.ts";
-import type { WidgetRenderer } from "../../platform/renderer/types.ts";
-import { computed, signal, type ReadSignal } from "../../std/signal.ts";
-import { buildApplicationWindow } from "../internal/window-frame/application-window.ts";
-import type { WindowFrameNode } from "../internal/window-frame/frame-node.ts";
-import { WindowFramePolicyController } from "../internal/window-frame/policy-controller.ts";
+import type {
+  Dispose,
+  MountedWidgetTree,
+  WidgetId,
+  WidgetMountOptions,
+} from "../../widget-kernel.ts";
+import type { UiEnvironment } from "../../../platform/ui-environment.ts";
+import type { WidgetRenderer } from "../../../platform/renderer/types.ts";
+import { computed, signal, type ReadSignal } from "../../../std/signal.ts";
+import { buildApplicationWindow } from "../window-frame/application-window.ts";
+import type { WindowFrameNode } from "../window-frame/frame-node.ts";
+import { WindowFramePolicyController } from "../window-frame/policy-controller.ts";
 import {
   normalizeWindowFrameGeometry,
   copyWindowFramePaperAppearance,
   validateWindowFrameBodySize,
   validateWindowFrameInitialGeometry,
-} from "../../platform/renderer/window-frame-contract.ts";
+} from "../../../platform/renderer/window-frame-contract.ts";
 import type {
   WindowFrameBooleanSource,
   WindowFrameAppearance,
@@ -28,8 +33,8 @@ import type {
   WindowFramePositionClamp,
   WindowFrameProjectionState,
   WindowFrameTitleEdit,
-} from "../../platform/renderer/window-frame-contract.ts";
-import type { Rect } from "../../platform/renderer/types.ts";
+} from "../../../platform/renderer/window-frame-contract.ts";
+import type { Rect } from "../../../platform/renderer/types.ts";
 import { WindowBody } from "./window-body.ts";
 import type { Widget } from "./widget.ts";
 import { contentFitted, nextFrameSizeForContent } from "../window-content-fit.ts";

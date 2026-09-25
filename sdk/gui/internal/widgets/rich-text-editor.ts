@@ -17,7 +17,7 @@ import type {
   RichTextRange,
   RichTextResult,
   RichTextSelection,
-} from "../../platform/renderer/types.ts";
+} from "../../../platform/renderer/types.ts";
 import { Widget, type RightClickSample } from "./widget.ts";
 
 /** A context-menu request over a `RichTextEditor`: where (the same position

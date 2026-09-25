@@ -1,7 +1,7 @@
 // Retained Select widget (#950).
 
-import type { MenuHandle, MenuItem } from "../menu.ts";
-import { effect, signal, untrack, type ReadSignal } from "../../std/signal.ts";
+import type { MenuHandle, MenuItem } from "../../menu.ts";
+import { effect, signal, untrack, type ReadSignal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
 import { Icon } from "./icon.ts";
 import { Span } from "./span.ts";
@@ -157,7 +157,7 @@ export class Select extends Box {
     const request = ++this.#request;
     this.#open.set(true);
     this.semantics({ expanded: true });
-    void import("../menu.ts").then(({ openMenu }) => {
+    void import("../../menu.ts").then(({ openMenu }) => {
       if (request !== this.#request || !this.#open.get()) return;
       const items: MenuItem[] = entries.map((entry) =>
         isSelectOption(entry)

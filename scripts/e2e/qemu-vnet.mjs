@@ -287,7 +287,13 @@ page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 await suppressBootWindows(page);
 page.on("console", onConsole);
 await page.goto(`${BASE}/?user=E2E`, { waitUntil: "domcontentloaded" });
-await page.waitForFunction(() => !!navigator.serviceWorker.controller, { timeout: 20_000 });
+// SW control alone is not enough: the probe mounts through the desktop's UI
+// environment, which exists once the shell has booted (the taskbar is up).
+await page.waitForFunction(
+  () => !!navigator.serviceWorker.controller && !!document.querySelector("#yore-taskbar"),
+  undefined,
+  { timeout: 60_000 },
+);
 stamp("fresh page up; booting a fresh qemu backend for the clipboard probe");
 
 // ── 5. clipboard browser→hub via the qemu clipboard peer (#428 Phase 3) ─────

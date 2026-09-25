@@ -9,7 +9,7 @@
 // the same id, so anyone holding the id keeps working when their file
 // gets moved or renamed.
 //
-// IDB schema (version 4):
+// IDB schema (version 5):
 //   db:           'yore-vfs'
 //   objectStore:  'files', keyPath: 'id'
 //   indexes:
@@ -22,6 +22,9 @@
 //   indexes:
 //     byRecord      → recordId            (all sessions on a record)
 //   objectStore:  'versionState', keyPath: 'recordId' (v4 — burst bookkeeping)
+//   objectStore:  'chunks', keyPath: 'hash'          (v5 — version content)
+//   objectStore:  'packQueue', keyPath: 'vid'        (v5 — versions to pack)
+//   objectStore:  'pendingPayload', keyPath: 'vid'   (v5 — an unpacked version's bytes)
 //
 // ── Version history (issue #59) ──────────────────────────────────
 // A content-changing overwrite of an existing record (write / writeById /
@@ -40,6 +43,16 @@
 // `versioning: false`. Deleting a record (remove / clobbering
 // move/rename) purges its versions and sessions; Trash is a plain move,
 // so a trashed record's history rides along for free.
+//
+// Version content is content-addressed (v5, version-pack.ts): the write
+// transaction stores the prior record as a full clone and queues it; a
+// background packer chunks its payload (held meanwhile in
+// `pendingPayload`, so version rows stay small to list and prune) (FastCDC + SHA-256 + deflate-raw,
+// in the chunk worker), stores each chunk once in `chunks` with a
+// reference count, and rewrites the version as chunk lists. Chunks are
+// shared across versions and across files; deleting a version releases
+// its chunks in the same transaction. Upgrading to v5 queues every
+// existing version, so the same packer converts them.
 //
 // Sessions (`sessions` store) record who worked on a file: one app (one
 // window, or one script/source) from open to close, several possibly at
@@ -109,6 +122,22 @@ import {
   type LedgerVersion,
 } from "./version-ledger.ts";
 import { contentChanged } from "./versions-policy.ts";
+import {
+  commitPack,
+  flatParts,
+  releaseChunks,
+  shouldPack,
+  sourceBytes,
+  streamSources,
+  stripStreams,
+  unpackSnapshot,
+  type ChunkRow,
+  type PackStore,
+  type PackableRow,
+  type StreamRef,
+} from "./version-pack.ts";
+import { decodeChunk } from "./chunk-codec.ts";
+import { encodeStreams } from "./chunk-client.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
 import type { VfsEntry } from "./entries.ts";
 
@@ -244,7 +273,7 @@ type V1Record = {
 };
 
 const DB_NAME = "yore-vfs";
-const DB_VERSION = 4;
+const DB_VERSION = 5;
 const STORE = "files";
 const INDEX_PARENT = "byParent";
 const INDEX_PARENT_NAME = "byParentName";
@@ -252,7 +281,10 @@ const VERSIONS = "versions";
 const INDEX_BY_RECORD = "byRecord";
 const SESSIONS = "sessions";
 const STATE = "versionState";
-const ALL_STORES = [STORE, VERSIONS, SESSIONS, STATE];
+const CHUNKS = "chunks";
+const PACK_QUEUE = "packQueue";
+const PENDING = "pendingPayload";
+const ALL_STORES = [STORE, VERSIONS, SESSIONS, STATE, CHUNKS, PACK_QUEUE, PENDING];
 
 // This page's id: its explicit sessions carry it, and it holds a Web Lock
 // named after it for its lifetime, so a later boot can tell a session whose
@@ -340,6 +372,23 @@ function upgradeFn(e: IDBVersionChangeEvent) {
   }
   if (!db.objectStoreNames.contains(STATE)) {
     db.createObjectStore(STATE, { keyPath: "recordId" });
+  }
+  // v5: content-addressed version storage. Every existing version (a full
+  // clone of the record) is queued; the packer converts it to chunk lists
+  // after boot. Its bytes stay readable in the meantime — nothing is
+  // dropped.
+  if (!db.objectStoreNames.contains(CHUNKS)) {
+    db.createObjectStore(CHUNKS, { keyPath: "hash" });
+  }
+  if (!db.objectStoreNames.contains(PENDING)) {
+    db.createObjectStore(PENDING, { keyPath: "vid" });
+  }
+  if (!db.objectStoreNames.contains(PACK_QUEUE)) {
+    const queue = db.createObjectStore(PACK_QUEUE, { keyPath: "vid" });
+    const keys = upgradeTx!.objectStore(VERSIONS).getAllKeys();
+    keys.onsuccess = () => {
+      for (const vid of keys.result) queue.put({ vid });
+    };
   }
 }
 
@@ -499,6 +548,44 @@ async function withPath<T extends { id: string; parentId: string | null; name: s
 
 // ── Version capture / purge (same-tx as the triggering mutation) ────
 
+// A version row as stored: a ledger version, possibly packed. A version
+// captured since v5 and not yet packed has `pending: true` and its payload
+// in the pendingPayload store; one from before v5 still carries its whole
+// snapshot inline until the packer converts it.
+type StoredVersion = LedgerVersion & { streams?: StreamRef[]; pending?: boolean };
+type PendingPayload = { vid: number; payload: Record<string, unknown> };
+
+// A version's full snapshot while it waits to be packed.
+async function pendingSnapshot(t: IDBTransaction, row: StoredVersion) {
+  if (!row.pending) return row.snapshot as Record<string, unknown>;
+  const p = await reqAsync<PendingPayload | undefined>(t.objectStore(PENDING).get(row.vid));
+  return { ...row.snapshot, ...p?.payload } as Record<string, unknown>;
+}
+
+// The chunk store's side of packing over one transaction.
+function packStore(t: IDBTransaction): PackStore {
+  const versions = () => t.objectStore(VERSIONS);
+  const chunks = () => t.objectStore(CHUNKS);
+  return {
+    getVersion: (vid) => reqAsync<PackableRow | undefined>(versions().get(vid)),
+    putVersion: async (row) => void (await reqAsync(versions().put(row))),
+    getChunk: (hash) => reqAsync<ChunkRow | undefined>(chunks().get(hash)),
+    putChunk: async (row) => void (await reqAsync(chunks().put(row))),
+    deleteChunk: async (hash) => void (await reqAsync(chunks().delete(hash))),
+  };
+}
+
+// Delete a version row, releasing its chunks and its queue entry — the one
+// way a version leaves the store (prune, delete, purge).
+async function deleteVersionRow(t: IDBTransaction, vid: number) {
+  const row = await reqAsync<StoredVersion | undefined>(t.objectStore(VERSIONS).get(vid));
+  if (!row) return;
+  await releaseChunks(packStore(t), row.streams);
+  await reqAsync(t.objectStore(PACK_QUEUE).delete(vid));
+  await reqAsync(t.objectStore(PENDING).delete(vid));
+  await reqAsync(t.objectStore(VERSIONS).delete(vid));
+}
+
 // The version ledger's store over one transaction.
 function ledger(t: IDBTransaction): LedgerStore {
   const versions = () => t.objectStore(VERSIONS);
@@ -508,18 +595,35 @@ function ledger(t: IDBTransaction): LedgerStore {
     newId,
     getState: (id) => reqAsync<RecordVersionState | undefined>(state().get(id)),
     putState: async (row) => void (await reqAsync(state().put(row))),
-    addVersion: async (row) => (await reqAsync(versions().add(row))) as number,
+    addVersion: async (row) => {
+      // A payload worth chunking waits for the packer (after this
+      // transaction commits) in its own store.
+      if (!shouldPack(row.snapshot)) return (await reqAsync(versions().add(row))) as number;
+      const full = row.snapshot as Record<string, unknown>;
+      const meta = stripStreams(full);
+      const payload: Record<string, unknown> = {};
+      for (const k of Object.keys(full)) if (!(k in meta)) payload[k] = full[k];
+      const vid = (await reqAsync(
+        versions().add({ ...row, snapshot: meta, pending: true }),
+      )) as number;
+      await reqAsync(t.objectStore(PENDING).put({ vid, payload }));
+      await reqAsync(t.objectStore(PACK_QUEUE).put({ vid }));
+      schedulePack();
+      return vid;
+    },
     getVersion: (vid) => reqAsync<LedgerVersion | undefined>(versions().get(vid)),
     putVersion: async (row) => void (await reqAsync(versions().put(row))),
-    deleteVersion: async (vid) => void (await reqAsync(versions().delete(vid))),
+    deleteVersion: (vid) => deleteVersionRow(t, vid),
     versionMeta: async (id) => {
-      const all = await reqAsync<LedgerVersion[]>(versions().index(INDEX_BY_RECORD).getAll(id));
+      const all = await reqAsync<StoredVersion[]>(versions().index(INDEX_BY_RECORD).getAll(id));
       return all.map((v) => ({
         vid: v.vid,
         ts: v.ts,
         size: v.size,
         label: v.label ?? null,
         session: v.session ?? null,
+        parts: flatParts(v.streams),
+        pending: !!v.pending || (!v.streams && shouldPack(v.snapshot)),
       }));
     },
     getSession: (sid) => reqAsync<SessionRow | undefined>(sessions().get(sid)),
@@ -572,7 +676,7 @@ async function accountWrite(
 async function purgeVersions(t: IDBTransaction, recordId: string) {
   const versions = t.objectStore(VERSIONS);
   const keys = await reqAsync(versions.index(INDEX_BY_RECORD).getAllKeys(recordId));
-  for (const k of keys) await reqAsync(versions.delete(k));
+  for (const k of keys) await deleteVersionRow(t, k as number);
   const sessions = t.objectStore(SESSIONS);
   const sids = await reqAsync(sessions.index(INDEX_BY_RECORD).getAllKeys(recordId));
   for (const k of sids) await reqAsync(sessions.delete(k));
@@ -606,6 +710,88 @@ async function aliveTabs(): Promise<Set<string> | null> {
     if (l.name?.startsWith(TAB_LOCK_PREFIX)) out.add(l.name.slice(TAB_LOCK_PREFIX.length));
   }
   return out;
+}
+
+// ── The packer ──────────────────────────────────────────────────────
+// Runs after write transactions commit (and at boot): one queued version
+// at a time — read it (one transaction), chunk its payload in the worker
+// (no transaction open), commit the chunk lists (another transaction),
+// then prune the record again now that its real cost is known.
+
+// Packing waits for captures to go idle: a pack transaction shares the
+// version stores with every write, so packing between two quick saves
+// would make the second one wait (measured: 5 MB checkpoints went from
+// 121 ms to 245 ms median when packing ran alongside them).
+const PACK_IDLE_MS = 1500;
+let packTimer: ReturnType<typeof setTimeout> | null = null;
+let packing: Promise<void> | null = null;
+let lastCaptureAt = 0;
+
+function schedulePack() {
+  if (typeof setTimeout !== "function") return;
+  lastCaptureAt = Date.now();
+  if (packTimer) clearTimeout(packTimer);
+  packTimer = setTimeout(() => {
+    packTimer = null;
+    void packAll();
+  }, PACK_IDLE_MS);
+}
+
+function packAll(): Promise<void> {
+  if (packing) return packing;
+  packing = (async () => {
+    try {
+      for (;;) {
+        const vids = await tx("readonly", async (_s, t) =>
+          reqAsync(t.objectStore(PACK_QUEUE).getAllKeys()),
+        );
+        if (!vids.length) break;
+        for (const vid of vids) {
+          // A capture arrived meanwhile: step aside; its timer resumes us.
+          if (packTimer && Date.now() - lastCaptureAt < PACK_IDLE_MS) return;
+          await packOne(vid as number);
+        }
+      }
+    } catch (e) {
+      console.warn("[vfs-versions] packing stopped:", e);
+    } finally {
+      packing = null;
+    }
+  })();
+  return packing;
+}
+
+async function packOne(vid: number) {
+  const started = performance.now();
+  const got = await tx("readonly", async (_s, t) => {
+    const row = await reqAsync<StoredVersion | undefined>(t.objectStore(VERSIONS).get(vid));
+    return row ? { row, snapshot: await pendingSnapshot(t, row) } : null;
+  });
+  if (!got || got.row.streams || !shouldPack(got.snapshot)) {
+    await tx("readwrite", async (_s, t) => reqAsync(t.objectStore(PACK_QUEUE).delete(vid)));
+    return;
+  }
+  const { row, snapshot } = got;
+  const sources = streamSources(snapshot);
+  const buffers = await Promise.all(sources.map(sourceBytes));
+  const encoded = await encodeStreams(buffers);
+  const encodedAt = performance.now();
+  await tx("readwrite", async (_s, t) => {
+    const done = await commitPack(
+      packStore(t),
+      vid,
+      sources.map((source, i) => ({ source, chunks: encoded[i] })),
+    );
+    await reqAsync(t.objectStore(PACK_QUEUE).delete(vid));
+    await reqAsync(t.objectStore(PENDING).delete(vid));
+    if (done) await pruneRecord(ledger(t), row.recordId, Date.now());
+  });
+  dbg("pack", vid, {
+    bytes: row.size,
+    chunks: encoded.reduce((n, e) => n + e.length, 0),
+    encodeMs: Math.round(encodedAt - started),
+    totalMs: Math.round(performance.now() - started),
+  });
 }
 
 function listRow(v: LedgerVersion): VersionListRow {
@@ -650,6 +836,9 @@ export const userFS = {
     // the root inode itself (parentId: null).
     await this.purgePhantomRootChildren();
     await this.sweepSessions();
+    // Convert versions from before chunking, and anything left queued by a
+    // tab that closed mid-pack.
+    schedulePack();
   },
 
   // End sessions nobody closed: a tab that crashed or reloaded with a
@@ -955,17 +1144,73 @@ export const userFS = {
   },
 
   // Full version row ({ vid, recordId, ts, size, snapshot, … }) or null.
+  // A packed version's payload is reassembled from its chunks here, on
+  // read: the chunk rows are fetched in one transaction, decompressed
+  // after it.
   async readVersionById(id: string, vid: number): Promise<VersionRow | null> {
-    return tx("readonly", async (_store, t) => {
-      const v = await reqAsync<VersionRow | undefined>(t.objectStore(VERSIONS).get(vid));
-      return v && v.recordId === id ? v : null;
+    const got = await tx("readonly", async (_store, t) => {
+      const stored = await reqAsync<StoredVersion | undefined>(t.objectStore(VERSIONS).get(vid));
+      if (!stored || stored.recordId !== id) return null;
+      const v = stored.pending ? { ...stored, snapshot: await pendingSnapshot(t, stored) } : stored;
+      const chunks = new Map<string, ChunkRow>();
+      for (const s of v.streams ?? []) {
+        for (const c of s.chunks) {
+          if (chunks.has(c.hash)) continue;
+          const row = await reqAsync<ChunkRow | undefined>(t.objectStore(CHUNKS).get(c.hash));
+          if (row) chunks.set(c.hash, row);
+        }
+      }
+      return { v, chunks };
     });
+    if (!got) return null;
+    const { v, chunks } = got;
+    if (!v.streams) {
+      const { pending: _pending, ...row } = v;
+      return row as unknown as VersionRow;
+    }
+    const snapshot = await unpackSnapshot(v.snapshot, v.streams, async (hash) => {
+      const c = chunks.get(hash);
+      if (!c) throw new Error("ENOENT: chunk " + hash + " of version " + vid);
+      return decodeChunk(c.data, c.enc);
+    });
+    const { streams: _streams, pending: _pending, ...row } = v;
+    return { ...row, snapshot } as unknown as VersionRow;
   },
 
   async deleteVersionById(id: string, vid: number) {
     return tx("readwrite", async (_store, t) => {
       const v = await reqAsync<VersionRow | undefined>(t.objectStore(VERSIONS).get(vid));
-      if (v && v.recordId === id) await reqAsync(t.objectStore(VERSIONS).delete(vid));
+      if (v && v.recordId === id) await deleteVersionRow(t, vid);
+    });
+  },
+
+  // Pack every queued version (see the header). Resolves when the queue is
+  // empty; safe to call repeatedly — one packer runs at a time.
+  async packVersions() {
+    if (packTimer) clearTimeout(packTimer);
+    packTimer = null;
+    await packing;
+    await packAll();
+  },
+
+  // What the chunk store holds, for measurement and the Properties view.
+  async storageStats(): Promise<{
+    versions: number;
+    packed: number;
+    chunks: number;
+    chunkBytes: number;
+    rawBytes: number;
+  }> {
+    return tx("readonly", async (_store, t) => {
+      const vs = await reqAsync<StoredVersion[]>(t.objectStore(VERSIONS).getAll());
+      const cs = await reqAsync<ChunkRow[]>(t.objectStore(CHUNKS).getAll());
+      return {
+        versions: vs.length,
+        packed: vs.filter((v) => v.streams).length,
+        chunks: cs.length,
+        chunkBytes: cs.reduce((n, c) => n + c.data.byteLength, 0),
+        rawBytes: vs.reduce((n, v) => n + (v.size || 0), 0),
+      };
     });
   },
 

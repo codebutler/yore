@@ -1,0 +1,62 @@
+apps/help/view.ts
+  s_7ce456a9b9bfdf::t_9cc157425fd6e0 24-26,33-34,131-133,154
+sdk/gui/internal/widgets/markdown-view.ts
+  s_7ce456a9b9bfdf::t_f0a6f5a93aebb0 1-7,9-43,48-69,71-72,76-164,166-168,170,173-176,182-193,199-223,225-230,238-243,247-282,284,290-293,295,297-301,310-311,314,318-325,332-393
+  s_7ce456a9b9bfdf::t_9cc157425fd6e0 44-47,75,165
+  s_7ce456a9b9bfdf::t_f6cd27ffeb134f 244-246,326-331
+  s_7ce456a9b9bfdf::t_1c0e66501549e8 285-289,294,296,302-309
+  s_7ce456a9b9bfdf::t_5138552fe48f8d 8,70
+  s_7ce456a9b9bfdf::t_a90e42662045fa 73-74,224
+  s_7ce456a9b9bfdf::t_520462727b000d 169,171-172,177-181,194-198,231-237,283,312-313,315-317
+sdk/platform/renderer/dom-fonts.ts
+  s_7ce456a9b9bfdf::t_5138552fe48f8d 28-29
+sdk/gui/toolkit.ts
+  s_7ce456a9b9bfdf::t_520462727b000d 234-248
+sdk/platform/renderer/dom-styled-text.ts
+  s_7ce456a9b9bfdf::t_151378d852aef8 36-39
+sdk/platform/renderer/native-font-collection.ts
+  s_7ce456a9b9bfdf::t_5138552fe48f8d 17
+sdk/platform/renderer/types.ts
+  s_7ce456a9b9bfdf::t_5138552fe48f8d 1032-1034
+  s_7ce456a9b9bfdf::t_151378d852aef8 1211,1215-1216
+sdk/gui/internal/styled-text-state.ts
+  s_7ce456a9b9bfdf::t_151378d852aef8 19-20
+sdk/gui/styled-document.ts
+  s_7ce456a9b9bfdf::t_520462727b000d 34-35,124,186
+  s_7ce456a9b9bfdf::t_6281e70510f75d 1-33,36-123,125-139,142,153-185,187-216
+  s_7ce456a9b9bfdf::t_25f728b23cdebb 140-141,143-152
+sdk/gui/styled-text.test.ts
+  s_7ce456a9b9bfdf::t_7a4559e6b5595f 130-132,139-149,152,154,160-161
+  s_7ce456a9b9bfdf::t_d39a20399bd867 40,61,79
+  s_7ce456a9b9bfdf::t_e14fafda113226 165-169
+sdk/gui/styled-document.test.ts
+  s_7ce456a9b9bfdf::t_405a524e00d5fd 1-106
+  s_7ce456a9b9bfdf::t_c990a56850e41e 107-115
+sdk/platform/renderer/dom-renderer.ts
+  s_7ce456a9b9bfdf::t_1b4f2e55df1a2b 2763-2764
+sdk/gui/styled-text.ts
+  s_7ce456a9b9bfdf::t_5138552fe48f8d 38-39
+  s_7ce456a9b9bfdf::t_151378d852aef8 47-48,50-51,171-172,193-203,380
+  s_7ce456a9b9bfdf::t_d39a20399bd867 173
+  s_7ce456a9b9bfdf::t_a90e42662045fa 366-371,383,387-388
+sdk/platform/renderer/skia-paragraph.ts
+  s_7ce456a9b9bfdf::t_151378d852aef8 483-485
+sdk/lib/markdown.ts
+  s_7ce456a9b9bfdf::t_20275145d3ae0c 28-33,38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "7c388f7015537cc9c6f0ceed3d1ad0b8fd1957a6",
+  "prompts": {},
+  "sessions": {
+    "s_7ce456a9b9bfdf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0b20f76e-8418-4846-a110-0040e1ed15c3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

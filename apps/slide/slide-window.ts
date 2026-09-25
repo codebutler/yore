@@ -10,7 +10,6 @@ import {
   Button,
   Color,
   ColorPicker,
-  resolveColorHex,
   FieldLabel,
   Input,
   Select,
@@ -264,7 +263,9 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
   let authorEditable = !entry.isPeer;
   entry.view.setAuthoringEnabled(authorEditable);
   let paintTool = "pencil";
-  let paintColor = "#000000";
+  // The brush keeps the Color itself, so a theme colour is resolved when each
+  // stroke starts and follows the accent and mode.
+  let paintColor = Color.hex("#000000");
   let paintSize = 1;
   // Flagged author view only: the text object being edited in place.
   let editingId: string | null = null;
@@ -283,12 +284,12 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
 
   // Only a commit changes the brush. Previewing a hovered swatch would make
   // the colour the user backed out of the one a stray stroke used.
-  const paintColorInput = new ColorPicker(Color.parse(paintColor) ?? Color.hex("#000000"))
+  const paintColorInput = new ColorPicker(paintColor)
     .w(28)
     .h(22)
     .onChange((change) => {
       if (change.phase !== "commit") return;
-      paintColor = resolveColorHex(change.value, paintColorInput.requireEnvironment());
+      paintColor = change.value;
       sync();
     });
   entry.view.paintColorHost.child(paintColorInput);
@@ -871,12 +872,10 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     if (!(await dlg.custom({ title: "Shape", body, okLabel: "OK", cancelLabel: "Cancel" }))) return;
     if (!authorEditable) return;
     object.shape = typeSelect.getValue();
-    object.stroke = resolveColorHex(strokeColor.getValue(), strokeColor.requireEnvironment());
+    // Colour text: a theme colour or a light/dark pair stays live on the card.
+    object.stroke = strokeColor.getValue().toString();
     object.strokeWidth = Number(strokeWidth.getValue()) || 1;
-    object.fill =
-      fillSelect.getValue() === "solid"
-        ? resolveColorHex(fillColor.getValue(), fillColor.requireEnvironment())
-        : "none";
+    object.fill = fillSelect.getValue() === "solid" ? fillColor.getValue().toString() : "none";
     changed("Edit Shape");
   }
 
@@ -1283,7 +1282,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       sync();
     },
     setPaintColor: (value) => {
-      paintColor = value;
+      paintColor = Color.parse(value) ?? paintColor;
       sync();
     },
     setPaintSize: (value) => {

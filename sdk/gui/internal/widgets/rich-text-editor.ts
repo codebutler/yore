@@ -17,6 +17,7 @@ import type {
   RichTextRange,
   RichTextResult,
   RichTextSelection,
+  ThemeColor,
 } from "../../../platform/renderer/types.ts";
 import { Widget, type RightClickSample } from "./widget.ts";
 
@@ -69,6 +70,12 @@ export class RichTextEditor extends Widget {
     return this.#string({ type: "read-html" });
   }
 
+  /** The markup for a file that leaves the desktop: every theme colour is
+   *  written as the colour it paints now. */
+  getStandaloneHtml(): string {
+    return this.#string({ type: "read-standalone-html" });
+  }
+
   setHtml(html: string): this {
     return this.#write({ type: "set-html", html });
   }
@@ -109,6 +116,13 @@ export class RichTextEditor extends Widget {
 
   format(command: RichTextFormatCommand, value?: string): this {
     return this.#write({ type: "format", command, ...(value === undefined ? {} : { value }) });
+  }
+
+  /** Colour the selection. Pass `colorPaint(color)`: a theme colour or a
+   *  light/dark pair stays live in the document, following the accent and
+   *  the mode; a fixed colour is stored as itself. */
+  textColor(color: ThemeColor): this {
+    return this.#write({ type: "text-color", color });
   }
 
   formatState(commands: readonly RichTextFormatCommand[]): RichTextFormatState {

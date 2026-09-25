@@ -49,14 +49,36 @@ const COLORS: readonly [string, string][] = [
   ["orange", "#ffa500"],
 ];
 
+/** The desktop's theme colours: stored as the name, painted as whatever the
+ *  user's accent and light/dark mode make it at the time. */
+const THEME_COLORS: readonly [string, string][] = [
+  ["accent", "The desktop's accent colour."],
+  ["foreground", "The desktop's text colour."],
+  ["background", "The desktop's background colour."],
+  ["window", "The desktop's window colour."],
+  ["button", "The desktop's button face colour."],
+  ["input", "The desktop's text-field colour."],
+  ["success", "The desktop's colour for success."],
+  ["warning", "The desktop's colour for warnings."],
+  ["danger", "The desktop's colour for errors."],
+  ["share", "The desktop's colour for shared things."],
+];
+
 export const Color = defineService("Color", {
   description:
-    'Colours for ForeColor, BackColor and friends, as "#rrggbb" strings. Color.theme (null) follows the desktop\'s light/dark palette.',
+    "Colours for ForeColor, BackColor and friends: \"#rrggbb\", a theme colour such as Color.accent (it follows the desktop's accent and light/dark mode), or Color.adaptive(light, dark). Color.theme (null) is the control's own default.",
   constants: {
     ...Object.fromEntries(COLORS.map(([name, hex]) => [name, constant(hex, hex)])),
+    ...Object.fromEntries(THEME_COLORS.map(([name, doc]) => [name, constant(name, doc)])),
     theme: constant(null, "Follow the desktop's theme colour."),
   },
   methods: {
+    adaptive: method(
+      { light: t.color, dark: t.color },
+      t.color,
+      'A colour that is light in light mode and dark in dark mode ("#336699/#88aadd").',
+      { wren: 'return light + "/" + dark' },
+    ),
     rgb: method(
       { red: t.num, green: t.num, blue: t.num },
       t.color,

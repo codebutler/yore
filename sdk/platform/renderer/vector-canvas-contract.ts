@@ -5,8 +5,18 @@
 // SVG, a native canvas, or another implementation. Native element names,
 // attributes, namespaces, and tree mutation APIs must not cross this seam.
 
+import type { ThemeColor } from "./types.ts";
+
+/**
+ * A colour in a vector scene: a CSS colour literal (`"#1e90ff"`, `"none"`), or
+ * a retained `ThemeColor` — a theme token or a light/dark pair — which the
+ * renderer keeps live, so it follows the accent and the colour scheme without
+ * the scene being rebuilt. Export (SVG/PNG) writes the colour it paints now.
+ */
+export type VectorCanvasColor = string | ThemeColor;
+
 export type VectorCanvasPaint =
-  | { readonly type: "solid"; readonly color: string }
+  | { readonly type: "solid"; readonly color: VectorCanvasColor }
   | {
       readonly type: "linear-gradient";
       readonly angle: number;
@@ -16,11 +26,11 @@ export type VectorCanvasPaint =
 
 export interface VectorCanvasColorStop {
   readonly offset: number;
-  readonly color: string;
+  readonly color: VectorCanvasColor;
 }
 
 export interface VectorCanvasStroke {
-  readonly color: string;
+  readonly color: VectorCanvasColor;
   readonly width: number;
   readonly alignment?: "center" | "inside" | "outside";
   readonly cap?: "butt" | "round" | "square";
@@ -31,12 +41,12 @@ export interface VectorCanvasStroke {
 export type VectorCanvasEffect =
   | {
       readonly type: "shadow";
-      readonly color: string;
+      readonly color: VectorCanvasColor;
       readonly blur: number;
       readonly dx: number;
       readonly dy: number;
     }
-  | { readonly type: "glow"; readonly color: string; readonly blur: number }
+  | { readonly type: "glow"; readonly color: VectorCanvasColor; readonly blur: number }
   | { readonly type: "blur"; readonly amount: number }
   | { readonly type: "adjust"; readonly brightness: number; readonly saturation: number };
 
@@ -170,7 +180,7 @@ export interface VectorCanvasTextEditor {
   readonly fontFamily?: string;
   readonly fontSize?: number;
   readonly lineHeight?: number;
-  readonly color?: string;
+  readonly color?: VectorCanvasColor;
 }
 
 export interface VectorCanvasState {

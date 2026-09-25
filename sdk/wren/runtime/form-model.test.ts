@@ -223,6 +223,14 @@ describe("blankForm / parse / serialize", () => {
     expect(foreign.form.backColor).toBeNull();
     const painted = parseForm(writeYaml({ form: { backColor: "#112233" }, controls: [] }));
     expect(painted.form.backColor).toBe("#112233");
+    // Theme colours and light/dark pairs survive the round trip as written.
+    for (const backColor of ["accent", "#336699/#88aadd"]) {
+      const text = serializeForm(parseForm(writeYaml({ form: { backColor }, controls: [] })));
+      expect(parseForm(text).form.backColor).toBe(backColor);
+    }
+    expect(serializeForm(parseForm(writeYaml({ form: { backColor: "accent" } })))).toContain(
+      "backColor: accent",
+    );
   });
 
   test("the window switches default on; a bad start position is Center", () => {

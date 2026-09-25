@@ -316,6 +316,7 @@ function fakeDesktop() {
     openFile: ({ opts }) =>
       opts?.kinds?.includes("image") ? "/Home/Pictures/cat.png" : "/Home/Documents/hello.txt",
     saveFile: ({ opts }) => `${opts?.folder ?? "/Home/Documents"}/${opts?.name ?? "untitled.txt"}`,
+    openFolder: ({ opts }) => opts?.folder ?? "/Home/Documents",
   });
 
   const stored = new Map<string, Map<string, unknown>>();
@@ -327,8 +328,10 @@ function fakeDesktop() {
     keys: ({ app }) => [...bucket(app).keys()].sort(),
   });
 
+  const card = { pubkey: "ab".repeat(32), screenName: "Ada", profile: "" };
   const identity = stub(Identity, {
-    me: () => ({ pubkey: "ab".repeat(32), screenName: "Ada", profile: "" }),
+    me: () => card,
+    current: () => card,
   });
 
   const note = () => implement(Notification, { methods: { dismiss: () => {} } });

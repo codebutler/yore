@@ -1,6 +1,6 @@
 // Signed envelope helpers for hello / chg. Leaf-safe.
 
-import { signBytes, verifyBytes } from "../../identity.ts";
+import { signBytes, verifyBytes } from "../../identity/internal/keys.ts";
 import { bytesToHex, hexToBytes } from "../../../std/hex.ts";
 
 const enc = new TextEncoder();

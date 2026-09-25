@@ -33,8 +33,7 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { openMenu, type MenuItem } from "../../sdk/gui/menu.ts";
-import { dialogsFor } from "../../sdk/system/dialog.ts";
-import { pickPath } from "../../sdk/system/dialog/internal/file-picker.ts";
+import { alertDialog, confirmDialog, openFolderDialog } from "../../sdk/system/dialog.ts";
 import { loadAppModule } from "../../sdk/system/apps.ts";
 import { openBrowse } from "./browse-window.ts";
 import { countLabel, fmtBytes, fmtSpeed, fmtTime, statusLabel } from "./wire-model.ts";
@@ -72,7 +71,6 @@ export function buildWireView(window: Window, opts: WireViewOpts): WireViewHandl
 
 function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
   // Shared-folder warnings belong to Wire's own window.
-  const dlg = dialogsFor(cx.window);
   const store = opts.store;
 
   // ---- Peer context menu (shared: results user cell + hot list rows) --------
@@ -511,10 +509,14 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
         cell: (r) =>
           smallBtn("Remove", async () => {
             if (store.rootCount() <= 1) {
-              await dlg.alert("You must share at least one folder.", { title: "Wire" });
+              await alertDialog("You must share at least one folder.", {
+                parent: cx.window,
+                title: "Wire",
+              });
               return;
             }
-            const ok = await dlg.confirm(`Remove ${r.path} from your shared folders?`, {
+            const ok = await confirmDialog(`Remove ${r.path} from your shared folders?`, {
+              parent: cx.window,
               title: "Stop sharing?",
             });
             if (ok) store.removeShareRoot(r.path);
@@ -524,15 +526,17 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
     .bindData(computed(() => store.shareRoots()));
 
   async function addFolder(): Promise<void> {
-    const path = await pickPath({
+    const path = await openFolderDialog({
       title: "Add Folder to Share",
-      mode: "directory",
-      startPath: "/Home",
+      folder: "/Home",
       okLabel: "Share",
     });
     if (!path) return;
     if (!path.startsWith("/Home/")) {
-      await dlg.alert("Shared folders must live under /Home.", { title: "Wire" });
+      await alertDialog("Shared folders must live under /Home.", {
+        parent: cx.window,
+        title: "Wire",
+      });
       return;
     }
     store.addShareRoot(path);

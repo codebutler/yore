@@ -33,23 +33,15 @@ import {
 } from "../gui/toolkit.ts";
 import type { Dispose } from "../gui/widget-kernel.ts";
 
-/** A button on a notification. */
-export interface NotificationAction {
-  /** The button's label. */
-  label: string;
-  /** What pressing it does (it then dismisses the notification). */
-  onClick?: () => void;
-}
-
 /** How a notification looks and how long it stays. */
 export interface NotifyOptions {
   /** A bold line above the text. */
   title?: string;
   /** Milliseconds before it goes (4500 when none; 0: until clicked). */
   timeout?: number;
-  /** Buttons along the bottom.
-   *  @wren-hidden each holds a block, which cannot ride inside a Map */
-  actions?: NotificationAction[];
+  /** Button labels along the bottom; pressing one reports its label to
+   *  onAction and dismisses the notification. */
+  actions?: readonly string[];
 }
 
 /** Makes a Notification: assigned by its static block (the constructor is private). */
@@ -146,19 +138,23 @@ function ensureContainer(): Box {
   return container;
 }
 
-function actionRow(actions: NotificationAction[], dismiss: () => void): Box {
+function actionRow(
+  actions: readonly string[],
+  onAction: ((label: string) => void) | undefined,
+  dismiss: () => void,
+): Box {
   const row = new Box().flexRow().gap(6).justify("end").mT(8);
-  for (const action of actions) {
+  for (const label of actions) {
     row.child(
       new Button()
-        .text(action.label)
+        .text(label)
         .padY(2)
         .padX(10)
         .color(fg())
         .bg(bgButton())
         .border(fg(0.35))
         .onClick(() => {
-          action.onClick?.();
+          onAction?.(label);
           dismiss();
           return { type: "consume" };
         }),
@@ -223,20 +219,31 @@ function buildToast(opts: { title?: string } = {}): {
 /**
  * Shows text as a notification in the corner; it goes by itself after a few seconds.
  *
+ * With `actions`, each label is a button; pressing one calls onAction with
+ * that label and takes the notification away.
+ *
  * @example
  * ```wren
  * import "system/notify" for Notify
  * var n = Notify.show("Saved", {"timeout": 0})
  * n.dismiss()
+ * Notify.show("Printer jammed", {"actions": ["Retry", "Cancel"]}) {|label|
+ *   System.print(label)
+ * }
  * ```
  *
  * @wren-name show
+ * @wren-callback onAction once
  */
-export function notify(text: string, opts: NotifyOptions = {}): Notification {
+export function notify(
+  text: string,
+  opts: NotifyOptions = {},
+  onAction?: (label: string) => void,
+): Notification {
   const timeout = opts.timeout ?? 4500;
   const { toast, body, dismiss } = buildToast(opts);
   body.text(text);
-  if (opts.actions?.length) toast.child(actionRow(opts.actions, dismiss));
+  if (opts.actions?.length) toast.child(actionRow(opts.actions, onAction, dismiss));
   if (timeout > 0) setTimeout(dismiss, timeout);
   return notification(dismiss);
 }
@@ -253,16 +260,18 @@ export function notify(text: string, opts: NotifyOptions = {}): Notification {
  * ```
  *
  * @wren-name progress
+ * @wren-callback onAction once
  */
 export function notifyProgress(
   text: string,
   opts: Omit<NotifyOptions, "timeout"> = {},
+  onAction?: (label: string) => void,
 ): ProgressNotification {
   const { toast, body, dismiss } = buildToast(opts);
   body.text(text);
   const bar = new Progress().wFull().mT(6).h(12).value(null);
   toast.child(bar);
-  const actions = opts.actions?.length ? actionRow(opts.actions, dismiss) : null;
+  const actions = opts.actions?.length ? actionRow(opts.actions, onAction, dismiss) : null;
   if (actions) toast.child(actions);
 
   return progressNotification(

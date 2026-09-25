@@ -23,12 +23,12 @@ await page.waitForTimeout(400);
 const them = await page.evaluate(async () => {
   const proto = await import("/apps/chirp/service/protocol.ts");
   const store = await import("/apps/chirp/service/store.ts");
-  const id = await import("/sdk/system/identity.ts");
+  const id = await import("/sdk/system/identity/internal/keys.ts");
   const themKp = id.generateKeypair();
   const pk = themKp.nostrPubkey;
   const ev = await proto.makeEvent(
     { kind: "post", author: pk, ts: Date.now(), text: "spam from blockee" },
-    themKp.nostrPrivKey,
+    (m) => id.signBytes(themKp.nostrPrivKey, m),
   );
   await store.putSeen(ev);
   return pk;

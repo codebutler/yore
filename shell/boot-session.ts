@@ -15,7 +15,8 @@
 // apps).
 
 import { isMobile } from "../sdk/system/environment/internal/mobile.ts";
-import { loadOrCreate, setScreenName, current } from "../sdk/system/identity.ts";
+import { setScreenName } from "../sdk/system/identity.ts";
+import { loadOrCreate, current } from "../sdk/system/identity/internal/keys.ts";
 import { pushHandler } from "../sdk/system/keyboard.ts";
 
 import { autogenScreenName } from "../sdk/system/identity/internal/screen-names.ts";

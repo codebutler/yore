@@ -4,7 +4,7 @@
 // content. No native host or DOM handout remains.
 
 import { getPreviewRenderer } from "../../sdk/system/mail/previews.ts";
-import { dialogsFor } from "../../sdk/system/dialog.ts";
+import { customDialog } from "../../sdk/system/dialog/custom.ts";
 import { Box, Input, Checkbox, Span, type Window } from "../../sdk/gui/toolkit.ts";
 
 // The slice of a mail envelope this driver reads (the full protocol shape
@@ -80,7 +80,8 @@ export async function pubkeyDialog(
   body.child(saveRow);
 
   setTimeout(() => inputWidget.focus(), 0);
-  const ok = await dialogsFor(parent).custom({
+  const ok = await customDialog({
+    parent,
     title: "Add recipient by pubkey",
     body,
     okLabel: "Add",
@@ -109,7 +110,8 @@ export async function newCardDialog(
   nameRow.child(nameInputWidget);
   body.child(nameRow);
   setTimeout(() => nameInputWidget.focus(), 0);
-  const ok = await dialogsFor(parent).custom({
+  const ok = await customDialog({
+    parent,
     title: "New card",
     body,
     okLabel: "Open Card",

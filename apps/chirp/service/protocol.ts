@@ -12,7 +12,7 @@
 // until that cutover deletes the mesh path.)
 
 import { ChirpEvent } from "../store.js";
-import { signBytes, verifyBytes } from "../../../sdk/system/identity.ts";
+import { verifySignature } from "../../../sdk/system/identity/internal/user-signature.ts";
 import { bytesToHex, hexToBytes } from "../../../sdk/std/hex.ts";
 
 export const ROOM = "yore-feed";
@@ -76,7 +76,8 @@ export async function eventId(event: Record<string, unknown>): Promise<string> {
   return bytesToHex(new Uint8Array(digest));
 }
 
-// Build a fully-formed event from its fields + the author's signing key.
+// Build a fully-formed event from its fields, signed by `sign` (the
+// author's key stays in the identity service).
 // `fields` must include kind, author (pubkey hex), ts, and kind-specific
 // body (e.g. text). Returns { v, id, kind, author, ts, ...body, sig }.
 export async function makeEvent(
@@ -90,12 +91,12 @@ export async function makeEvent(
     comment?: string;
     media?: { hash: string; mime: string; w: number; h: number };
   },
-  signingPrivateKey: Uint8Array,
+  sign: (message: Uint8Array) => Promise<Uint8Array>,
 ) {
   const base = { v: PROTOCOL_VERSION, ...fields };
   const id = await eventId(base);
   const withId = { ...base, id };
-  const sig = await signBytes(signingPrivateKey, enc.encode(canonicalize(withId)));
+  const sig = await sign(enc.encode(canonicalize(withId)));
   return { ...withId, sig: bytesToHex(sig) };
 }
 
@@ -106,7 +107,7 @@ export async function verifyEvent(event: Record<string, unknown>) {
     if (!event || typeof event.sig !== "string" || typeof event.author !== "string") return false;
     if (event.id !== (await eventId(event))) return false;
     const { sig, ...signed } = event;
-    return await verifyBytes(event.author, enc.encode(canonicalize(signed)), hexToBytes(sig));
+    return await verifySignature(event.author, enc.encode(canonicalize(signed)), hexToBytes(sig));
   } catch {
     return false;
   }

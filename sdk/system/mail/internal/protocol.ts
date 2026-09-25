@@ -1,5 +1,5 @@
 import { MailEnvelope } from "./mail-model.ts";
-import { signBytes, verifyBytes } from "../../identity.ts";
+import { requireCurrent, signBytes, verifyBytes } from "../../identity/internal/keys.ts";
 import { bytesToHex, hexToBytes } from "../../../std/hex.ts";
 
 const enc = new TextEncoder();
@@ -27,6 +27,12 @@ export async function signEnvelope(
   const bytes = enc.encode(canonicalSigned(envelope));
   const sig = await signBytes(signingPrivateKey, bytes);
   return bytesToHex(sig);
+}
+
+/** `signEnvelope` with the user's own key, which stays in the identity
+ *  service (Mail's compose window signs through this). */
+export function signEnvelopeAsMe(envelope: MailEnvelope): Promise<string> {
+  return signEnvelope(envelope, requireCurrent().signingPrivateKey);
 }
 
 // A MailEnvelope that has been signed and is ready to go over the wire —

@@ -31,7 +31,6 @@ type PropsEntry = {
   label?: string;
   name?: string;
   size?: number;
-  blob?: { size?: number };
   body?: unknown;
   _resolvedSize?: number;
 };
@@ -105,14 +104,14 @@ function formatBytes(n: number) {
 }
 
 // Best-effort byte count for an entry. OS-dropped files carry an explicit
-// `size`; inline records (notes, data-URL images) report their blob/body
-// length. Static `file:`-backed entries (bundled PDFs, etc.) carry none of
+// `size` (the VFS fills it in for any byte-backed file); inline records
+// (notes, data-URL images) report their body length. Static `file:`-backed
+// entries (bundled PDFs, etc.) carry none of
 // these, so showProperties resolves their size by reading the blob and
 // stashes it on `_resolvedSize` for the row below.
 function entrySize(entry: PropsEntry) {
   if (typeof entry._resolvedSize === "number") return entry._resolvedSize;
   if (typeof entry.size === "number") return entry.size;
-  if (entry.blob && typeof entry.blob.size === "number") return entry.blob.size;
   if (typeof entry.body === "string") return entry.body.length;
   return null;
 }

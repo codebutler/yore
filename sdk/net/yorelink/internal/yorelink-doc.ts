@@ -33,7 +33,7 @@ import { randomSecret, roomIdForSecret, buildJoinUrl } from "../invite.ts";
 import {
   current as currentIdentity,
   loadOrCreate as loadIdentity,
-} from "../../../system/identity.ts";
+} from "../../../system/identity/internal/keys.ts";
 import { networkState } from "../../../system/yorenet.ts";
 import { cursorColorForPubkey } from "../../../system/appearance/internal/cursor-colors.ts";
 import type { WindowHandle } from "../../../platform/window.ts";

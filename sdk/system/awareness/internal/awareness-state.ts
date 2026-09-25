@@ -85,7 +85,7 @@ export function clearDocumentContext(appId?: string): void {
 
 /** Minutes until dtStart on the era-pinned clock (calendar / tips). */
 export function minutesUntilEra(dtStart: number): number {
-  return Math.round((dtStart - now().getTime()) / 60_000);
+  return Math.round((dtStart - now()) / 60_000);
 }
 
 export { DOC_TEXT_CAP, truncateDocText, emptySnapshot };

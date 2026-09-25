@@ -1,7 +1,7 @@
 // Archiver's per-window session state — open archive, current folder,
 // selection, and the preview overlay. DOM-free (webworker lib): Blob/File/
 // URL.createObjectURL are all webworker-legal, and the archive engine
-// (engine.js) only touches Worker/Blob, never the document. `pickPath`/
+// (engine.js) only touches Worker/Blob, never the document. `openFileDialog`/
 // `alertDialog`/`promptDialog` are UI-primitive service modules (App SDK
 // surface), not DOM element construction, so they're fine to call from
 // here too — same as any other `js/` service import.
@@ -17,8 +17,7 @@ import {
   write as vfsWrite,
   uniqueName,
 } from "../../sdk/system/files.ts";
-import { pickPath } from "../../sdk/system/dialog/internal/file-picker.ts";
-import { dialogsFor } from "../../sdk/system/dialog.ts";
+import { alertDialog, openFileDialog, openFolderDialog } from "../../sdk/system/dialog.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { openArchive } from "./engine.ts";
 import {
@@ -158,7 +157,6 @@ export interface ArchiverStore {
 // open" alerts and the encrypted-archive password prompt are about the archive
 // THIS window has open, so they show as sheets on it.
 export function createArchiverStore(win: Window | null): ArchiverStore {
-  const dlg = dialogsFor(win);
   let handle: ArchiveHandle | null = null;
   let entries: ArchiveEntry[] = [];
 
@@ -304,7 +302,7 @@ export function createArchiverStore(win: Window | null): ArchiverStore {
   async function loadArchive(path: string): Promise<void> {
     const entry = await vfsStat(path).catch(() => null);
     if (!entry) {
-      await dlg.alert(`Can't find "${path}".`, { title: "Archiver" });
+      await alertDialog(`Can't find "${path}".`, { parent: win, title: "Archiver" });
       return;
     }
     const name = entry.name || "archive";
@@ -315,7 +313,8 @@ export function createArchiverStore(win: Window | null): ArchiverStore {
     try {
       blob = await readBlob(path);
     } catch (err) {
-      await dlg.alert(`Can't read "${name}" — ${(err as Error)?.message || "read failed"}.`, {
+      await alertDialog(`Can't read "${name}" — ${(err as Error)?.message || "read failed"}.`, {
+        parent: win,
         title: "Archiver",
       });
       transientStatus.set(null);
@@ -335,7 +334,8 @@ export function createArchiverStore(win: Window | null): ArchiverStore {
       entries = await listWithPassword(handle, win);
     } catch (err) {
       console.warn("[archiver] open failed", err);
-      await dlg.alert(`Can't open "${name}" — it may be corrupt or an unsupported format.`, {
+      await alertDialog(`Can't open "${name}" — it may be corrupt or an unsupported format.`, {
+        parent: win,
         title: "Archiver",
       });
       transientStatus.set(null);
@@ -350,12 +350,7 @@ export function createArchiverStore(win: Window | null): ArchiverStore {
   }
 
   async function openViaPicker(): Promise<void> {
-    const path = await pickPath({
-      title: "Open Archive",
-      mode: "file",
-      startPath: "/Home",
-      okLabel: "Open",
-    });
+    const path = await openFileDialog({ title: "Open Archive", folder: "/Home", okLabel: "Open" });
     if (path) await loadArchive(path as string);
   }
 
@@ -373,10 +368,9 @@ export function createArchiverStore(win: Window | null): ArchiverStore {
     }
     if (!toExtract.length) return;
 
-    const dest = await pickPath({
+    const dest = await openFolderDialog({
       title: "Extract to folder",
-      mode: "directory",
-      startPath: "/Home/Documents",
+      folder: "/Home/Documents",
       okLabel: "Extract Here",
     });
     if (!dest) return;
@@ -391,11 +385,9 @@ export function createArchiverStore(win: Window | null): ArchiverStore {
     try {
       await mkdir(root);
     } catch (err) {
-      await dlg.alert(
+      await alertDialog(
         `Can't create "${folderName}" — ${(err as Error)?.message || "write failed"}.`,
-        {
-          title: "Archiver",
-        },
+        { parent: win, title: "Archiver" },
       );
       return;
     }
@@ -427,11 +419,9 @@ export function createArchiverStore(win: Window | null): ArchiverStore {
     try {
       file = await unlockedExtract(handle, entry, win);
     } catch (err) {
-      await dlg.alert(
+      await alertDialog(
         `Can't read "${entry.name}" — ${(err as Error)?.message || "extract failed"}.`,
-        {
-          title: "Archiver",
-        },
+        { parent: win, title: "Archiver" },
       );
       transientStatus.set(null);
       return;

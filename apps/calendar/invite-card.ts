@@ -25,10 +25,7 @@ import {
   px,
   type Widget,
 } from "../../sdk/gui/toolkit.ts";
-import {
-  requireCurrent as currentMailIdentity,
-  loadOrCreate as loadMailIdentity,
-} from "../../sdk/system/identity.ts";
+import { publicIdentity } from "../../sdk/system/identity.ts";
 import { respondToInvite } from "./invites.ts";
 import { categoryColor, categoryFor } from "./categories.ts";
 import { formatDateLong, formatTimeRange } from "./util/date.ts";
@@ -193,8 +190,7 @@ export function renderInviteCard(envUnknown: unknown): Widget {
     declineBtn.disabled(true);
     status.text(kind === "accepted" ? "Accepting…" : "Declining…");
     try {
-      await loadMailIdentity();
-      const me = currentMailIdentity();
+      const me = await publicIdentity();
       await respondToInvite(invite, kind, me);
       status.text(kind === "accepted" ? "Added to your calendar." : "Declined.");
     } catch (e) {

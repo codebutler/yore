@@ -16,7 +16,7 @@
 import { randomHostname } from "./hostnames.ts";
 import { DEFAULT_SHARED } from "./internal/protocol.ts";
 import { property as busProperty } from "../bus.ts";
-import { loadOrCreate } from "../identity.ts";
+import { loadOrCreate } from "../identity/internal/keys.ts";
 
 const DB_NAME = "yore-netfs";
 const DB_VERSION = 1;

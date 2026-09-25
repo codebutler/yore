@@ -70,7 +70,7 @@ function isUnspecified(addr: Uint8Array): boolean {
 export function createAddrLearner(
   opts: { now?: () => number; maxAgeMs?: number } = {},
 ): AddrLearner {
-  const now = opts.now ?? (() => systemNow().getTime());
+  const now = opts.now ?? (() => systemNow());
   const maxAgeMs = opts.maxAgeMs ?? ADDR_MAX_AGE_MS;
   const macs = new Map<string, MacEntry>();
 

@@ -66,12 +66,6 @@ export interface FileRecord {
   target?: string;
   /** A note's text, or an image inline as a data URL. */
   body?: string;
-  /** OS-dragged bytes (single-payload files).
-   *  @wren-hidden bytes: Files.readBlob */
-  blob?: Blob;
-  /** Append-built multi-part payload from vfs.openWrite — prefer over `blob`.
-   *  @wren-hidden bytes: Files.readBlob */
-  blobs?: Blob[];
   /** A seeded file's static asset URL. */
   file?: string;
   /** Its media type ("image/png"). */

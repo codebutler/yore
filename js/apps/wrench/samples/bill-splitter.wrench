@@ -15,7 +15,7 @@ forms:
         type: column
         name: main
         x: 10
-        "y": 10
+        y: 10
         width: 760
         height: 480
         tabIndex: 0
@@ -28,7 +28,7 @@ forms:
         type: row
         name: peopleRow
         x: 0
-        "y": 0
+        y: 0
         width: 760
         height: 30
         tabIndex: 1
@@ -41,7 +41,7 @@ forms:
         type: label
         name: peopleLabel
         x: 0
-        "y": 0
+        y: 0
         width: 60
         height: 24
         tabIndex: 2
@@ -52,7 +52,7 @@ forms:
         type: textbox
         name: personName
         x: 0
-        "y": 0
+        y: 0
         width: 120
         height: 26
         tabIndex: 3
@@ -66,7 +66,7 @@ forms:
         type: button
         name: addPersonButton
         x: 0
-        "y": 0
+        y: 0
         width: 120
         height: 28
         tabIndex: 4
@@ -77,7 +77,7 @@ forms:
         type: button
         name: removePersonButton
         x: 0
-        "y": 0
+        y: 0
         width: 100
         height: 28
         tabIndex: 5
@@ -88,7 +88,7 @@ forms:
         type: row
         name: lists
         x: 0
-        "y": 0
+        y: 0
         width: 760
         height: 100
         tabIndex: 6
@@ -101,7 +101,7 @@ forms:
         type: column
         name: left
         x: 0
-        "y": 0
+        y: 0
         width: 240
         height: 100
         tabIndex: 7
@@ -114,7 +114,7 @@ forms:
         type: label
         name: whoLabel
         x: 0
-        "y": 0
+        y: 0
         width: 100
         height: 20
         tabIndex: 8
@@ -126,7 +126,7 @@ forms:
         type: listbox
         name: totals
         x: 0
-        "y": 0
+        y: 0
         width: 120
         height: 100
         tabIndex: 9
@@ -138,7 +138,7 @@ forms:
         type: column
         name: right
         x: 0
-        "y": 0
+        y: 0
         width: 400
         height: 100
         tabIndex: 10
@@ -152,7 +152,7 @@ forms:
         type: label
         name: itemsLabel
         x: 0
-        "y": 0
+        y: 0
         width: 100
         height: 20
         tabIndex: 11
@@ -164,7 +164,7 @@ forms:
         type: listbox
         name: items
         x: 0
-        "y": 0
+        y: 0
         width: 120
         height: 100
         tabIndex: 12
@@ -176,7 +176,7 @@ forms:
         type: row
         name: itemRow
         x: 0
-        "y": 0
+        y: 0
         width: 760
         height: 30
         tabIndex: 13
@@ -189,7 +189,7 @@ forms:
         type: textbox
         name: itemName
         x: 0
-        "y": 0
+        y: 0
         width: 120
         height: 26
         tabIndex: 14
@@ -203,7 +203,7 @@ forms:
         type: textbox
         name: itemAmount
         x: 0
-        "y": 0
+        y: 0
         width: 80
         height: 26
         tabIndex: 15
@@ -216,7 +216,7 @@ forms:
         type: combobox
         name: splitMode
         x: 0
-        "y": 0
+        y: 0
         width: 150
         height: 26
         tabIndex: 16
@@ -227,7 +227,7 @@ forms:
         type: textbox
         name: splitParts
         x: 0
-        "y": 0
+        y: 0
         width: 140
         height: 26
         tabIndex: 17
@@ -240,7 +240,7 @@ forms:
         type: button
         name: addItemButton
         x: 0
-        "y": 0
+        y: 0
         width: 100
         height: 28
         tabIndex: 18
@@ -251,7 +251,7 @@ forms:
         type: button
         name: removeItemButton
         x: 0
-        "y": 0
+        y: 0
         width: 120
         height: 28
         tabIndex: 19
@@ -262,7 +262,7 @@ forms:
         type: row
         name: taxRow
         x: 0
-        "y": 0
+        y: 0
         width: 760
         height: 30
         tabIndex: 20
@@ -275,7 +275,7 @@ forms:
         type: label
         name: taxLabel
         x: 0
-        "y": 0
+        y: 0
         width: 34
         height: 24
         tabIndex: 21
@@ -286,7 +286,7 @@ forms:
         type: textbox
         name: taxValue
         x: 0
-        "y": 0
+        y: 0
         width: 70
         height: 26
         tabIndex: 22
@@ -300,7 +300,7 @@ forms:
         type: combobox
         name: taxMode
         x: 0
-        "y": 0
+        y: 0
         width: 56
         height: 26
         tabIndex: 23
@@ -312,7 +312,7 @@ forms:
         type: label
         name: tipLabel
         x: 0
-        "y": 0
+        y: 0
         width: 50
         height: 24
         tabIndex: 24
@@ -324,7 +324,7 @@ forms:
         type: radio
         name: tip15
         x: 0
-        "y": 0
+        y: 0
         width: 64
         height: 24
         tabIndex: 25
@@ -337,7 +337,7 @@ forms:
         type: radio
         name: tip18
         x: 0
-        "y": 0
+        y: 0
         width: 64
         height: 24
         tabIndex: 26
@@ -350,7 +350,7 @@ forms:
         type: radio
         name: tip20
         x: 0
-        "y": 0
+        y: 0
         width: 64
         height: 24
         tabIndex: 27
@@ -363,7 +363,7 @@ forms:
         type: radio
         name: tipCustom
         x: 0
-        "y": 0
+        y: 0
         width: 80
         height: 24
         tabIndex: 28
@@ -376,7 +376,7 @@ forms:
         type: textbox
         name: tipCustomValue
         x: 0
-        "y": 0
+        y: 0
         width: 50
         height: 26
         tabIndex: 29
@@ -391,7 +391,7 @@ forms:
         type: checkbox
         name: tipAfterTax
         x: 0
-        "y": 0
+        y: 0
         width: 130
         height: 24
         tabIndex: 30
@@ -405,7 +405,7 @@ forms:
         type: label
         name: summary
         x: 0
-        "y": 0
+        y: 0
         width: 100
         height: 24
         tabIndex: 31
@@ -418,7 +418,7 @@ forms:
         type: label
         name: status
         x: 0
-        "y": 0
+        y: 0
         width: 100
         height: 22
         tabIndex: 32
@@ -431,7 +431,7 @@ forms:
         type: row
         name: actions
         x: 0
-        "y": 0
+        y: 0
         width: 760
         height: 32
         tabIndex: 33
@@ -445,7 +445,7 @@ forms:
         type: button
         name: newButton
         x: 0
-        "y": 0
+        y: 0
         width: 80
         height: 28
         tabIndex: 34
@@ -456,7 +456,7 @@ forms:
         type: button
         name: openButton
         x: 0
-        "y": 0
+        y: 0
         width: 90
         height: 28
         tabIndex: 35
@@ -467,7 +467,7 @@ forms:
         type: button
         name: saveButton
         x: 0
-        "y": 0
+        y: 0
         width: 90
         height: 28
         tabIndex: 36
@@ -478,7 +478,7 @@ forms:
         type: button
         name: copyButton
         x: 0
-        "y": 0
+        y: 0
         width: 140
         height: 28
         tabIndex: 37

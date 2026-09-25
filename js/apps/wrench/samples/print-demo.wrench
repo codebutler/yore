@@ -15,7 +15,7 @@ forms:
         type: label
         name: heading
         x: 20
-        "y": 16
+        y: 16
         width: 320
         height: 20
         tabIndex: 0
@@ -25,7 +25,7 @@ forms:
         type: textbox
         name: notesText
         x: 20
-        "y": 42
+        y: 42
         width: 320
         height: 110
         tabIndex: 1
@@ -40,7 +40,7 @@ forms:
         type: button
         name: printFormButton
         x: 20
-        "y": 166
+        y: 166
         width: 150
         height: 30
         tabIndex: 2
@@ -50,7 +50,7 @@ forms:
         type: button
         name: printListButton
         x: 190
-        "y": 166
+        y: 166
         width: 150
         height: 30
         tabIndex: 3
@@ -60,7 +60,7 @@ forms:
         type: label
         name: status
         x: 20
-        "y": 214
+        y: 214
         width: 320
         height: 20
         tabIndex: 4

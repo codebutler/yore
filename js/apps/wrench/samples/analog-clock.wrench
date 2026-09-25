@@ -17,7 +17,7 @@ forms:
         type: picturebox
         name: face
         x: 20
-        "y": 16
+        y: 16
         width: 240
         height: 240
         tabIndex: 0
@@ -28,7 +28,7 @@ forms:
         type: label
         name: digital
         x: 20
-        "y": 268
+        y: 268
         width: 240
         height: 28
         tabIndex: 1

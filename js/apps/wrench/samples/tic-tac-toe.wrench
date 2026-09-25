@@ -17,7 +17,7 @@ forms:
         type: picturebox
         name: board
         x: 30
-        "y": 20
+        y: 20
         width: 240
         height: 240
         tabIndex: 0
@@ -27,7 +27,7 @@ forms:
         type: line
         name: gridV1
         x: 75
-        "y": 0
+        y: 0
         width: 10
         height: 240
         tabIndex: 1
@@ -39,7 +39,7 @@ forms:
         type: line
         name: gridV2
         x: 155
-        "y": 0
+        y: 0
         width: 10
         height: 240
         tabIndex: 2
@@ -51,7 +51,7 @@ forms:
         type: line
         name: gridH1
         x: 0
-        "y": 75
+        y: 75
         width: 240
         height: 10
         tabIndex: 3
@@ -62,7 +62,7 @@ forms:
         type: line
         name: gridH2
         x: 0
-        "y": 155
+        y: 155
         width: 240
         height: 10
         tabIndex: 4
@@ -73,7 +73,7 @@ forms:
         type: label
         name: cell0
         x: 5
-        "y": 5
+        y: 5
         width: 70
         height: 70
         tabIndex: 5
@@ -87,7 +87,7 @@ forms:
         type: label
         name: cell1
         x: 85
-        "y": 5
+        y: 5
         width: 70
         height: 70
         tabIndex: 6
@@ -101,7 +101,7 @@ forms:
         type: label
         name: cell2
         x: 165
-        "y": 5
+        y: 5
         width: 70
         height: 70
         tabIndex: 7
@@ -115,7 +115,7 @@ forms:
         type: label
         name: cell3
         x: 5
-        "y": 85
+        y: 85
         width: 70
         height: 70
         tabIndex: 8
@@ -129,7 +129,7 @@ forms:
         type: label
         name: cell4
         x: 85
-        "y": 85
+        y: 85
         width: 70
         height: 70
         tabIndex: 9
@@ -143,7 +143,7 @@ forms:
         type: label
         name: cell5
         x: 165
-        "y": 85
+        y: 85
         width: 70
         height: 70
         tabIndex: 10
@@ -157,7 +157,7 @@ forms:
         type: label
         name: cell6
         x: 5
-        "y": 165
+        y: 165
         width: 70
         height: 70
         tabIndex: 11
@@ -171,7 +171,7 @@ forms:
         type: label
         name: cell7
         x: 85
-        "y": 165
+        y: 165
         width: 70
         height: 70
         tabIndex: 12
@@ -185,7 +185,7 @@ forms:
         type: label
         name: cell8
         x: 165
-        "y": 165
+        y: 165
         width: 70
         height: 70
         tabIndex: 13
@@ -199,7 +199,7 @@ forms:
         type: shape
         name: banner
         x: 30
-        "y": 276
+        y: 276
         width: 240
         height: 40
         tabIndex: 14
@@ -210,7 +210,7 @@ forms:
         type: label
         name: status
         x: 40
-        "y": 284
+        y: 284
         width: 220
         height: 24
         tabIndex: 15
@@ -222,7 +222,7 @@ forms:
         type: button
         name: newButton
         x: 100
-        "y": 330
+        y: 330
         width: 100
         height: 30
         tabIndex: 16

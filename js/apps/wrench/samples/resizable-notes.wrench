@@ -15,7 +15,7 @@ forms:
         type: row
         name: tools
         x: 10
-        "y": 10
+        y: 10
         width: 460
         height: 36
         tabIndex: 0
@@ -26,7 +26,7 @@ forms:
         type: button
         name: newButton
         x: 0
-        "y": 0
+        y: 0
         width: 70
         height: 30
         tabIndex: 1
@@ -38,7 +38,7 @@ forms:
         type: button
         name: upperButton
         x: 0
-        "y": 0
+        y: 0
         width: 70
         height: 30
         tabIndex: 2
@@ -50,7 +50,7 @@ forms:
         type: button
         name: lowerButton
         x: 0
-        "y": 0
+        y: 0
         width: 70
         height: 30
         tabIndex: 3
@@ -62,7 +62,7 @@ forms:
         type: label
         name: count
         x: 0
-        "y": 0
+        y: 0
         width: 100
         height: 30
         tabIndex: 4
@@ -76,7 +76,7 @@ forms:
         type: textbox
         name: body
         x: 10
-        "y": 54
+        y: 54
         width: 350
         height: 222
         tabIndex: 5
@@ -89,7 +89,7 @@ forms:
         type: column
         name: side
         x: 370
-        "y": 54
+        y: 54
         width: 100
         height: 222
         tabIndex: 6
@@ -101,7 +101,7 @@ forms:
         type: label
         name: historyLabel
         x: 0
-        "y": 0
+        y: 0
         width: 100
         height: 20
         tabIndex: 7
@@ -113,7 +113,7 @@ forms:
         type: listbox
         name: history
         x: 0
-        "y": 0
+        y: 0
         width: 100
         height: 100
         tabIndex: 8
@@ -125,7 +125,7 @@ forms:
         type: button
         name: clearButton
         x: 0
-        "y": 0
+        y: 0
         width: 100
         height: 30
         tabIndex: 9
@@ -137,7 +137,7 @@ forms:
         type: label
         name: sizeLabel
         x: 10
-        "y": 288
+        y: 288
         width: 200
         height: 22
         tabIndex: 10
@@ -148,7 +148,7 @@ forms:
         type: button
         name: okButton
         x: 390
-        "y": 284
+        y: 284
         width: 80
         height: 28
         tabIndex: 11

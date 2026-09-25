@@ -202,6 +202,21 @@ describe("paths outside the module graph", () => {
     );
   });
 
+  test("a mention of a directory that split follows its directory entry", () => {
+    const t = fixture({
+      "js/kernel/wasi/futex.ts": "export {};\n",
+      "js/kernel/wasi/host.ts": "export {};\n",
+      "js/note.ts": "// the SyncVfs interface lives in js/kernel/wasi/\n",
+    });
+    run(t.root, {
+      "js/kernel/wasi/futex.ts": "sdk/system/kernel/futex.ts",
+      "js/kernel/": "sdk/system/kernel/internal/",
+    });
+    expect(t.read("js/note.ts")).toBe(
+      "// the SyncVfs interface lives in sdk/system/kernel/internal/wasi/\n",
+    );
+  });
+
   test("a directory that moved whole rewrites its globs", () => {
     const t = fixture({
       "js/apps/calc/index.ts": "export {};\n",

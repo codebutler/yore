@@ -609,6 +609,15 @@ export function planRewrites(root, tree, map, moves, opts = {}) {
       const t = mapper.final(p);
       if (t !== p && (tree.isFile(t) || tree.isDir(t.replace(/\/$/, "")))) return t;
     }
+    // A directory that split (js/kernel/wasi/: futex.ts goes one way, the
+    // rest another) follows its directory entry, as --check reads it later.
+    const d = p.replace(/\/$/, "");
+    if (tree.isDir(d) && tree.files.some((f) => f.startsWith(`${d}/`) && moves.has(f))) {
+      const hit = mapper.stepEntry(`${d}/`);
+      const dest = hit?.kind === "dir" ? hit.to.replace(/\/$/, "") : null;
+      if (dest && [...moves.values()].some((f) => f.startsWith(`${dest}/`)))
+        return dest + p.slice(d.length);
+    }
     return null;
   };
   const rootAlt = [...oldRoots].map((r) => r.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");

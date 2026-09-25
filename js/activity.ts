@@ -5,8 +5,11 @@
 // Decoupled both ways: Amp never imports Buzz, Buzz never
 // imports Amp. No persistence — activity is ephemeral session state.
 
-import { listSemanticWindows, TOPIC_WINDOWS_CHANGED } from "./window-manager/index.ts";
-import { APPS } from "./app-registry.ts";
+import {
+  listSemanticWindows,
+  TOPIC_WINDOWS_CHANGED,
+} from "../sdk/system/windows/internal/index.ts";
+import { APPS } from "../sdk/system/apps.ts";
 import { on as busOn, property as busProperty } from "./bus.ts";
 
 // Bus property holding the current activity snapshot. Subscribers get

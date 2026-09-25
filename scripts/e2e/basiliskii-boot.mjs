@@ -35,7 +35,7 @@ await page.waitForFunction(() => !!navigator.serviceWorker.controller, { timeout
 await page.waitForTimeout(1500);
 
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   for (const id of ["tips", "stickies"]) {
     try {
       await reg.killApp(id);
@@ -52,7 +52,7 @@ await page.evaluate(async () => {
     backendId: "basiliskii",
     profileId: "sys75",
   });
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   await reg.openApp("machines");
 });
 

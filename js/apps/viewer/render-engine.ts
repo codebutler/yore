@@ -17,9 +17,9 @@
 // The page and thumbnail widgets expose a capability-specific surface; no
 // native host or generic renderer escape reaches this driver.
 
-import { readBlob, stat } from "../../vfs/index.ts";
-import { pickPath } from "../../file-picker.ts";
-import { dialogsFor } from "../../dialog.ts";
+import { readBlob, stat } from "../../../sdk/system/files.ts";
+import { pickPath } from "../../../sdk/system/dialog/internal/file-picker.ts";
+import { dialogsFor } from "../../../sdk/system/dialog.ts";
 import { loadDocument } from "./pdf-engine.ts";
 import { clampScale, nextZoom, parsePageInput, findMatches, snippet, formatZoom } from "./store.ts";
 import { PDF_THUMB_WIDTH } from "../../../sdk/gui/toolkit.ts";

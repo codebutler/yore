@@ -62,7 +62,7 @@ await page.waitForTimeout(1500);
 
 // Kill the boot-seeded windows (Tips + welcome sticky) that intercept clicks.
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   for (const id of ["tips", "stickies"]) {
     try {
       await reg.killApp(id);
@@ -82,7 +82,7 @@ await page.evaluate(async (imageUrl) => {
     );
   const store = await import("/js/apps/machines/store.ts");
   await store.createVm({ name: "E2E FreeDOS", backendId: "v86", profileId: "freedos" });
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   await reg.openApp("machines");
 }, localImage);
 const manager = page.locator('.yore-window[app="machines"][name="Machines"]');

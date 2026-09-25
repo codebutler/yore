@@ -21,7 +21,7 @@ await page.waitForTimeout(2000);
 
 // Open a side console for `ps` checks (shares the one guest kernel).
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   const linux = await reg.loadAppModule("linux");
   window.__linux = linux;
   const sess = await linux.openConsole();

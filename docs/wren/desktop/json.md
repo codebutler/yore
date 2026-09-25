@@ -7,7 +7,7 @@ works the same in Scribe, droplets, and Wrench programs, and never pauses the
 script.
 
 ```wren
-import "vfs" for VFS
+import "system/files" for VFS
 import "std/json" for JSON
 
 var settings = {"theme": "dark", "size": 14}

@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // Taskbar hover previews — a LIVE thumbnail of the window above its task
 // button. The thumbnail is a Canvas mirroring the window by frame identity:
 // the renderer keeps that window's picture live while the popover is open —
@@ -18,7 +18,7 @@ import type { Widget, Window } from "../../sdk/gui/toolkit.ts";
 import { scheduleFrame } from "../../sdk/platform/scheduling.ts";
 import { viewport } from "../../sdk/platform/viewport.ts";
 import { taskbarEdge } from "./edge.ts";
-import { previewCaptureEnabled } from "../window-manager/window-preview.ts";
+import { previewCaptureEnabled } from "../../sdk/system/windows/internal/window-preview.ts";
 
 const HOVER_DELAY = 320;
 const MAX_W = 240;

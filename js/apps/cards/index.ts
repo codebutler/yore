@@ -4,7 +4,7 @@
 // toolkitApp, everything else through store.ts (see the no-DOM gate,
 // tsconfig.nodom.json).
 
-import { toolkitApp } from "../../gui-app.ts";
+import { toolkitApp } from "../../../sdk/system/windows/toolkit-app.ts";
 import { YoreError } from "../../../sdk/std/errors.ts";
 import { buildCardsView, type CardsView } from "./view.ts";
 import {

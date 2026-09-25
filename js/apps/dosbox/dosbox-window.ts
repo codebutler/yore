@@ -19,7 +19,7 @@
 // retained Canvas in the same window (OffscreenCanvas transfer can't be reused,
 // so a reboot always gets a fresh Canvas).
 
-import { readBlob } from "../../vfs/index.ts";
+import { readBlob } from "../../../sdk/system/files.ts";
 import {
   Box,
   Canvas,

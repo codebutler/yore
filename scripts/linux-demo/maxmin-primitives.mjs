@@ -40,9 +40,9 @@ await page.waitForSelector("#yore-taskbar", { timeout: 20000 });
 console.log("[maxmin] desktop up");
 
 const r = await page.evaluate(async () => {
-  const { mountWindow } = await import("/js/app-mount.ts");
-  const wa = await import("/js/window-actions.ts");
-  const wm = await import("/js/window-manager/index.ts");
+  const { mountWindow } = await import("/sdk/system/windows/mount.ts");
+  const wa = await import("/sdk/system/windows.ts");
+  const wm = await import("/sdk/system/windows/internal/index.ts");
   const win = await mountWindow({
     app: "linux",
     title: "csd-maxmin",

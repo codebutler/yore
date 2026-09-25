@@ -172,7 +172,7 @@ const openPromise = page.evaluate(async (files) => {
     const app = w.getAttribute("app") || "";
     if (app === "stickies" || app === "tips") w.querySelector(".yore-close,.yore-close")?.click();
   }
-  const vfs = await import("/js/vfs/index.ts");
+  const vfs = await import("/sdk/system/files.ts");
   const dir = "/Home/Library/Wine/Programs/a11yprobe";
   for (const d of ["/Home/Library", "/Home/Library/Wine", "/Home/Library/Wine/Programs", dir]) {
     try {
@@ -203,7 +203,7 @@ const openPromise = page.evaluate(async (files) => {
       origName: f.rel.slice(f.rel.lastIndexOf("/") + 1),
     });
   }
-  const wine = await (await import("/js/app-registry.ts")).loadAppModule("wine");
+  const wine = await (await import("/sdk/system/apps.ts")).loadAppModule("wine");
   await wine.openExe(`${dir}/wineprobe.exe`, {});
 }, payload);
 

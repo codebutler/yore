@@ -8,11 +8,11 @@
 // the Startup folder.
 //
 // Skipped entirely when welcomeSuppressed() is true (`?welcome=0`,
-// webdriver, or the localStorage flags) — see js/boot-flags.ts.
+// webdriver, or the localStorage flags) — see sdk/system/environment/internal/boot-flags.ts.
 
-import { list as vfsList, mkdir as vfsMkdir } from "./vfs/index.ts";
-import { openEntry, type OpenableEntry } from "./file-opener.ts";
-import { welcomeSuppressed } from "./boot-flags.ts";
+import { list as vfsList, mkdir as vfsMkdir } from "../sdk/system/files.ts";
+import { openEntry, type OpenableEntry } from "../sdk/system/files/internal/file-opener.ts";
+import { welcomeSuppressed } from "../sdk/system/environment/internal/boot-flags.ts";
 
 // js/vfs's mkdir signature is mid-conversion (required opts) — retype to
 // the intended optional-opts contract.

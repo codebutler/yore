@@ -132,7 +132,7 @@ export interface DockFloatRequest {
 }
 
 /** Mounts and closes floating tool windows. `sdk/gui` cannot mount a window,
- *  so the program shell supplies one — `floatDockPanel` in js/gui-app.ts. */
+ *  so the program shell supplies one — `floatDockPanel` in sdk/system/windows/toolkit-app.ts. */
 export interface DockFloatHost {
   /** Mount an empty tool window; the DockLayout fills it. */
   open(request: DockFloatRequest): Promise<Window>;
@@ -341,7 +341,7 @@ function targetKey(target: DropTarget): string {
  *  where it was. Named modes (`options.modes` + `setMode`) keep one
  *  arrangement each.
  *
- *  Floating: once the shell supplies a `floatHost` (js/gui-app.ts's
+ *  Floating: once the shell supplies a `floatHost` (sdk/system/windows/toolkit-app.ts's
  *  `floatDockPanel`), a panel dragged out past the layout's edge — or floated
  *  from its header menu — moves into its own tool window, the same live
  *  content re-parented in. Dragging that window's titlebar back over the

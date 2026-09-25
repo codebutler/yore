@@ -29,8 +29,8 @@ try {
   });
 
   await page.evaluate(async () => {
-    const { mountToolkitWindow } = await import("/js/gui-app.ts");
-    const { showWindowGroup } = await import("/js/window-actions.ts");
+    const { mountToolkitWindow } = await import("/sdk/system/windows/toolkit-app.ts");
+    const { showWindowGroup } = await import("/sdk/system/windows.ts");
     const { buildCalendarView } = await import("/js/apps/calendar/view.ts");
     const { createCalendarDriver } = await import("/js/apps/calendar/calendar-window.ts");
     const { buildView } = await import("/js/apps/calendar/views/index.ts");
@@ -129,8 +129,8 @@ try {
   await calendar.screenshot({ path: `${out}/pc-950-retained-calendar-week.png` });
 
   await page.evaluate(async () => {
-    const { mountToolkitWindow } = await import("/js/gui-app.ts");
-    const { showWindowGroup } = await import("/js/window-actions.ts");
+    const { mountToolkitWindow } = await import("/sdk/system/windows/toolkit-app.ts");
+    const { showWindowGroup } = await import("/sdk/system/windows.ts");
     const { createEditorDriver } = await import("/js/apps/calendar/calendar-editor-window.ts");
     const { buildCalendarEditorView } = await import("/js/apps/calendar/editor-view.ts");
     const noop = () => {};

@@ -3,7 +3,7 @@
 // the application view or the renderer.
 
 import { ensureDisc } from "../packages/install.ts";
-import { readBlob, readURL } from "../vfs/index.ts";
+import { readBlob, readURL } from "../../sdk/system/files.ts";
 import { enable, hostResolve, isEnabled } from "../vnet/index.ts";
 import { hostConnect } from "../socket.ts";
 import { listProxyDnsZones } from "../vnet/proxy/index.ts";

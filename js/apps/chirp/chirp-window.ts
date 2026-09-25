@@ -8,7 +8,7 @@
 // app. So this file only ever calls typed, DOM-free platform seams and
 // toolkit/gui widgets. Checked with the no-DOM lib by tsconfig.nodom.json.
 
-import { alertDialog, confirmDialog, customDialog } from "../../dialog.ts";
+import { alertDialog, confirmDialog, customDialog } from "../../../sdk/system/dialog.ts";
 import { current, setScreenName } from "../../identity.ts";
 import { identiconSvg } from "../../../sdk/std/identicon.ts";
 import { pickLocalFile } from "../../../sdk/platform/files.ts";

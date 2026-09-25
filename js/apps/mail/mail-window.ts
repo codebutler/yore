@@ -4,7 +4,7 @@
 // content. No native host or DOM handout remains.
 
 import { getPreviewRenderer } from "../../mail/preview-renderers.ts";
-import { dialogsFor } from "../../dialog.ts";
+import { dialogsFor } from "../../../sdk/system/dialog.ts";
 import { Box, Input, Checkbox, Span, type Window } from "../../../sdk/gui/toolkit.ts";
 
 // The slice of a mail envelope this driver reads (the full protocol shape

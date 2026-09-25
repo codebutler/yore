@@ -88,7 +88,7 @@ export interface LangClass {
   readonly definition?: Definition;
   /** The line a declaration tab's header names: "Wren core library". */
   readonly library?: string;
-  /** The module a program imports it from (`import "vfs" for VFS`): it is
+  /** The module a program imports it from (`import "system/files" for VFS`): it is
    *  in scope only where the program imports it. Absent: always in scope. */
   readonly module?: string;
 }

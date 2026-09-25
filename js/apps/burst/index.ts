@@ -17,17 +17,20 @@ import {
   write as vfsWrite,
   mkdir as vfsMkdir,
   isWritablePath,
-} from "../../vfs/index.ts";
-import { followById } from "../../follow-by-id.ts";
-import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
-import { getAllInstanceWindows } from "../../app-mount.ts";
+} from "../../../sdk/system/files.ts";
+import { followById } from "../../../sdk/system/files/follow.ts";
+import { showWindowGroup, hideWindowGroup } from "../../../sdk/system/windows.ts";
+import { getAllInstanceWindows } from "../../../sdk/system/windows/mount.ts";
 import {
   floatDockPanel,
   mountToolkitInstanceWindow,
   mountToolkitWindow,
   onAppWindowClose,
-} from "../../gui-app.ts";
-import { buildDocumentHistoryPanel, setDocumentHistoryHost } from "../../document-history.ts";
+} from "../../../sdk/system/windows/toolkit-app.ts";
+import {
+  buildDocumentHistoryPanel,
+  setDocumentHistoryHost,
+} from "../../../sdk/system/documents/internal/document-history.ts";
 import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
 import { makeShareInfo } from "../../yorelink/share-dialogs.ts";
 import { buildJoinUrl } from "../../yorelink/invite.ts";
@@ -42,9 +45,15 @@ import {
 } from "./burst-window.ts";
 import type { BurstShareStatus, BurstShareEntry } from "./share.ts";
 import type * as Share from "./share.ts";
-import { getWindowInstance, setWindowInstance } from "../../window-manager/window-instance.ts";
-import { setWindowHistory, setWindowRevert } from "../../window-manager/window-policy-state.ts";
-import { installAuxiliaryTitleMenu, type DocumentCfg } from "../../document-window.ts";
+import {
+  getWindowInstance,
+  setWindowInstance,
+} from "../../../sdk/system/windows/internal/window-instance.ts";
+import {
+  setWindowHistory,
+  setWindowRevert,
+} from "../../../sdk/system/windows/internal/window-policy-state.ts";
+import { installAuxiliaryTitleMenu, type DocumentCfg } from "../../../sdk/system/documents.ts";
 import { DOC_MAX_SIZE, DOC_MIN_SIZE } from "./model.ts";
 
 // burst-window.ts's `BurstShareModule`/`BurstEntry` and share.ts's own
@@ -341,7 +350,7 @@ export function create() {
     bindLifecycleListeners();
     let target = path;
     if (!target) {
-      const { restoreDrafts, createDraft } = await import("../../document-window.ts");
+      const { restoreDrafts, createDraft } = await import("../../../sdk/system/documents.ts");
       if (liveBursts().length === 0) {
         const opened = await restoreDrafts(burstDocumentCfg);
         if (opened > 0) return;

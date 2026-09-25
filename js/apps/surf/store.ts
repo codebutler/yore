@@ -12,7 +12,7 @@
 // the exact original paint sequence without owning any of the decision
 // logic itself.
 
-import { resolveAlias, stat as vfsStat, list as vfsList } from "../../vfs/index.ts";
+import { resolveAlias, stat as vfsStat, list as vfsList } from "../../../sdk/system/files.ts";
 import { escapeHtml, isHtmlPath } from "../../markdown.ts";
 import { SCROLLBAR_CSS } from "../../../sdk/platform/renderer/base-styles.ts";
 import {

@@ -17,13 +17,25 @@
 // machine" regardless of which app the extension routed to. `.hlp` files boot
 // the vendored Microsoft winhlp32.exe under wine-assembly (not BoxedWine).
 
-import { isAppWindowVisible, loadAppModule } from "../../app-registry.ts";
-import { getAllInstanceWindows } from "../../app-mount.ts";
-import { showWindowGroup, hideWindowGroup, destroyWindowGroup } from "../../window-actions.ts";
-import { mountToolkitInstanceWindow, onWindowClose } from "../../gui-app.ts";
-import { alertDialog, dialogsFor } from "../../dialog.ts";
-import { stat as vfsStat, list as vfsList, readBlob, isWritablePath } from "../../vfs/index.ts";
-import { pickPath } from "../../file-picker.ts";
+import { isAppWindowVisible, loadAppModule } from "../../../sdk/system/apps.ts";
+import { getAllInstanceWindows } from "../../../sdk/system/windows/mount.ts";
+import {
+  showWindowGroup,
+  hideWindowGroup,
+  destroyWindowGroup,
+} from "../../../sdk/system/windows.ts";
+import {
+  mountToolkitInstanceWindow,
+  onWindowClose,
+} from "../../../sdk/system/windows/toolkit-app.ts";
+import { alertDialog, dialogsFor } from "../../../sdk/system/dialog.ts";
+import {
+  stat as vfsStat,
+  list as vfsList,
+  readBlob,
+  isWritablePath,
+} from "../../../sdk/system/files.ts";
+import { pickPath } from "../../../sdk/system/dialog/internal/file-picker.ts";
 import { buildWineView } from "./view.ts";
 import { createWineWorkerDriver } from "./wine-worker-shell.ts";
 import { createBoxedWineDriver } from "./engines/boxed/boxed-driver.ts";

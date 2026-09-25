@@ -9,7 +9,7 @@
 //   - finish() shows the Finish page and WAITS for Finish, then closes.
 // Both are awaited by installCore, so the install gates on the user's clicks.
 
-import { toolkitApp } from "../../gui-app.ts";
+import { toolkitApp } from "../../../sdk/system/windows/toolkit-app.ts";
 import { buildInstallerView, type ComponentSpec, type InstallerView } from "./view.ts";
 
 interface BeginOpts {

@@ -16,7 +16,7 @@
 // peer that finishes joining a second after the dialog opens appears in the
 // list without a re-open, and one that goes stale drops out of it.
 
-import { dialogsFor } from "../../dialog.ts";
+import { dialogsFor } from "../../../sdk/system/dialog.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { on as busOn } from "../../bus.ts";
 import { signal, computed, effect } from "../../../sdk/std/signal.ts";
@@ -152,7 +152,7 @@ export async function pickRemoteServer(parent: Window | null = null): Promise<st
     primaryEnabled: false,
   });
 
-  // `.primary` is live the moment customDialog returns (see js/dialog.ts) —
+  // `.primary` is live the moment customDialog returns (see sdk/system/dialog.ts) —
   // drive the Connect button off the validity computed.
   const primary = (dlg as unknown as { primary: { setEnabled: (v: boolean) => void } }).primary;
   const stopValidity = effect(() => primary.setEnabled(valid.get()));

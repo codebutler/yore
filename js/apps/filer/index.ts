@@ -13,7 +13,7 @@ import {
   moveToTrash as domMoveToTrash,
   showDesktop as domShowDesktop,
 } from "./filer-window.ts";
-import { openEntry as openFileEntry } from "../../file-opener.ts";
+import { openEntry as openFileEntry } from "../../../sdk/system/files/internal/file-opener.ts";
 
 // Generic file-open dispatch (folder-view.js calls the real file-opener
 // directly for non-folder rows; this re-export matches the classic

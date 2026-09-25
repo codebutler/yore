@@ -1,5 +1,5 @@
 import type { UiEnvironment } from "../../sdk/platform/ui-environment.ts";
-import { desktopEnvironment } from "../ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // Start menu — VFS-backed rows rendered as toolkit widgets. Floating hosts
 // are owned by this module; native DOM is confined to the private floating-host
 // and outside-pointer seams.
@@ -22,20 +22,20 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import type { Dispose } from "../../sdk/std/signal.ts";
 import type { ReadSignal } from "../../sdk/gui/toolkit.ts";
-import { list as vfsList, stat as vfsStat, isSharedPath } from "../vfs/index.ts";
-import { APPS, appContextItems } from "../app-registry.ts";
+import { list as vfsList, stat as vfsStat, isSharedPath } from "../../sdk/system/files.ts";
+import { APPS, appContextItems } from "../../sdk/system/apps.ts";
 import { glyphForEntry, glyphFromName } from "../icon-glyph.ts";
 import type { GlyphSpec } from "../icon-glyph.ts";
-import { openEntry, type OpenableEntry } from "../file-opener.ts";
+import { openEntry, type OpenableEntry } from "../../sdk/system/files/internal/file-opener.ts";
 import { lockScreen } from "../screensaver-orchestrator.ts";
 import { showLogOffDialog } from "../boot-session.ts";
 import { TOPIC_META_TAP } from "../meta-tracker.ts";
 import { isAppInputCaptured, onGlobalKeys } from "../../sdk/platform/input.ts";
 import type { KeySample } from "../../sdk/platform/input.ts";
 import { emit as busEmit, on as busOn } from "../bus.ts";
-import { isMobile } from "../mobile.ts";
+import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
 import { getEdge } from "./edge.ts";
-import { workingArea } from "../window-manager/index.ts";
+import { workingArea } from "../../sdk/system/windows/internal/index.ts";
 import { getIdentity } from "../net-fs/identity.ts";
 import {
   isPinned as isQlPinned,
@@ -53,7 +53,7 @@ import {
   type MenuItem,
 } from "../../sdk/gui/menu.ts";
 import { mediaConditionMatches, prefersReducedMotion } from "../../sdk/platform/preferences.ts";
-import { cyberFx } from "../window-effects/prefs.ts";
+import { cyberFx } from "../../sdk/system/appearance/internal/window-effects.ts";
 import { controlBounds } from "../../sdk/platform/display.ts";
 import { scheduleFrame } from "../../sdk/platform/scheduling.ts";
 import { onStartMenuCloseRequest } from "../../sdk/platform/shell-state.ts";

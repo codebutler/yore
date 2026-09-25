@@ -21,7 +21,7 @@ try {
   });
   await page.getByText("Trash", { exact: true }).first().waitFor({ timeout: 20_000 });
   await page.evaluate(() =>
-    import("/js/app-registry.ts").then((registry) => registry.openApp("wasm4")),
+    import("/sdk/system/apps.ts").then((registry) => registry.openApp("wasm4")),
   );
 
   const win = page.locator('.yore-window[app="wasm4"]');
@@ -77,11 +77,11 @@ try {
   assert.equal(await tiles.filter({ hasText: "2048" }).first().isVisible(), true);
 
   await page.evaluate(() =>
-    import("/js/app-registry.ts").then((registry) => registry.killApp("wasm4")),
+    import("/sdk/system/apps.ts").then((registry) => registry.killApp("wasm4")),
   );
   await win.waitFor({ state: "hidden", timeout: 20_000 });
   await page.evaluate(() =>
-    import("/js/app-registry.ts").then((registry) => registry.openApp("wasm4")),
+    import("/sdk/system/apps.ts").then((registry) => registry.openApp("wasm4")),
   );
   const relaunched = page.locator('.yore-window[app="wasm4"]');
   await relaunched.getByLabel("Search games").waitFor({ timeout: 20_000 });

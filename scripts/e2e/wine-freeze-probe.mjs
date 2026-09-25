@@ -211,7 +211,7 @@ if (CONTROL) {
         if (app === "stickies" || app === "tips")
           w.querySelector(".yore-close,.yore-close")?.click();
       }
-      const vfs = await import("/js/vfs/index.ts");
+      const vfs = await import("/sdk/system/files.ts");
       const dir = noProbe
         ? "/Home/Library/Wine/Programs/mirc"
         : "/Home/Library/Wine/Programs/freezeprobe";
@@ -234,7 +234,7 @@ if (CONTROL) {
           /* exists */
         }
       }
-      const wine = await (await import("/js/app-registry.ts")).loadAppModule("wine");
+      const wine = await (await import("/sdk/system/apps.ts")).loadAppModule("wine");
       if (noProbe) {
         // The vendored-zip fast path: appZip mirc.zip + program mirc.exe, exactly
         // what a user double-clicking mIRC gets.

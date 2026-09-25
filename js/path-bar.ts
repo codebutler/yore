@@ -2,8 +2,8 @@
 // and the file picker. The host owns history; this widget owns presentation,
 // path validation, and folder-completion interaction.
 
-import { stat as vfsStat, list as vfsList } from "./vfs/index.ts";
-import type { VfsEntry } from "./vfs/entries.ts";
+import { stat as vfsStat, list as vfsList } from "../sdk/system/files.ts";
+import type { VfsEntry } from "../sdk/system/files/internal/entries.ts";
 import { pushHandler } from "./keyboard.ts";
 import {
   Box,

@@ -25,7 +25,7 @@ import { ensureVfsDir } from "../../wasm-fs/index.ts";
 import { createSab, createServicer } from "../../kernel/wasi/futex.ts";
 import { vfsSyncBacking } from "../../sync-fs/vfs-backing.ts";
 import { ensureAudio, getAudioCtx, getMasterGain } from "../../../sdk/platform/audio.ts";
-import * as vfs from "../../vfs/index.ts";
+import * as vfs from "../../../sdk/system/files.ts";
 import { onGlobalPointerStream, type PointerSample } from "../../../sdk/platform/input.ts";
 import type { Dispose } from "../../../sdk/platform/lifecycle.ts";
 import type { Canvas } from "../../../sdk/gui/toolkit.ts";
@@ -192,7 +192,7 @@ export async function bootEngine({
           break;
         case "exit":
           setTimeout(async () => {
-            const { quitApp } = await import("../../app-registry.ts");
+            const { quitApp } = await import("../../../sdk/system/apps.ts");
             quitApp("dosbox");
           }, 0);
           break;

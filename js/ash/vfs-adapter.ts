@@ -12,7 +12,7 @@
 // the whole record (v1: simple + correct; the VFS has no partial-write API).
 
 import { YoreError } from "../../sdk/std/errors.ts";
-import type * as VfsModule from "../vfs/index.ts";
+import type * as VfsModule from "../../sdk/system/files.ts";
 
 const TYPE_DIR = "dir";
 const TYPE_FILE = "file";

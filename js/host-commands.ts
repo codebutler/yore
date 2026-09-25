@@ -121,7 +121,7 @@ export function createHostCommands(
   //                       type name (`mount host`) mounts via its picker;
   //                       anything else is a VFS path (resolved against cwd)
   //                       handed to whichever mounter claims the entry.
-  // No volume type is named here — the catalog (js/vfs/mounters.js) is
+  // No volume type is named here — the catalog (sdk/system/files/internal/mounters.js) is
   // the source of truth, and the usage text is generated from it.
   m.set("mount", async (ctx: HostCtx) => {
     const arg = ctx.argv[1];

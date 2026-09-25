@@ -8,7 +8,7 @@
 //
 // It wraps `vfsSyncBacking(vfs, "/mac")` for ordinary files/dirs and overlays the
 // two virtual helper dirs Executor's local volume probes per record
-// (js/vfs/plugins/classic-mac/basilisk-sidecars.ts):
+// (sdk/system/files/internal/plugins/classic-mac/basilisk-sidecars.ts):
 //
 //   <dir>/.finf/<Name>  — 16-byte big-endian FInfo (type/creator/flags)
 //   <dir>/.rsrc/<Name>  — the record's resource fork, raw bytes
@@ -32,7 +32,10 @@ import {
   type VfsSyncBacking,
   type VfsBackingApi,
 } from "../../sync-fs/vfs-backing.ts";
-import { encodeFInfo, decodeFInfo } from "../../vfs/plugins/classic-mac/basilisk-sidecars.ts";
+import {
+  encodeFInfo,
+  decodeFInfo,
+} from "../../../sdk/system/files/internal/plugins/classic-mac/basilisk-sidecars.ts";
 
 /** Debounce before a guest-written sidecar folds into the owning record — long
  * enough to coalesce a chunked fork write into one `vfs.patch` (one version),

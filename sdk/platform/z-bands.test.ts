@@ -49,7 +49,7 @@ test("no z-band number is re-declared outside the table", () => {
   // The three tables this replaced, and the portal/popup literals.
   const files = [
     "../gui/internal/floating-layer.ts",
-    "../../js/window-manager/index.ts",
+    "../system/windows/internal/index.ts",
     "./renderer/window-frame-renderer.ts",
     "./renderer/dom-renderer.ts",
     "./vendors/gecko-popup-host.ts",

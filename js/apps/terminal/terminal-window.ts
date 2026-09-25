@@ -2,7 +2,7 @@
 // widgets; xterm/Ghostty and all browser objects stay below sdk/platform.
 
 import { signal } from "../../../sdk/std/signal.ts";
-import { loadAppModule } from "../../app-registry.ts";
+import { loadAppModule } from "../../../sdk/system/apps.ts";
 import { dispatchUrl, isInternalUrl } from "../../url-schemes.ts";
 import { notify } from "../../notify.ts";
 import { beep } from "../../audio.ts";

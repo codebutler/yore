@@ -168,7 +168,7 @@ const openPromise = page.evaluate(async () => {
     const app = w.getAttribute("app") || "";
     if (app === "stickies" || app === "tips") w.querySelector(".yore-close,.yore-close")?.click();
   }
-  const vfs = await import("/js/vfs/index.ts");
+  const vfs = await import("/sdk/system/files.ts");
   for (const d of [
     "/Home/Library",
     "/Home/Library/Wine",
@@ -188,7 +188,7 @@ const openPromise = page.evaluate(async () => {
     size: 1,
     origName: ".boxed",
   });
-  const wine = await (await import("/js/app-registry.ts")).loadAppModule("wine");
+  const wine = await (await import("/sdk/system/apps.ts")).loadAppModule("wine");
   await wine.openExe("/Home/Library/Wine/Programs/ski32/.boxed", { demoId: "ski32" });
 });
 

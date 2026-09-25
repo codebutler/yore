@@ -7,7 +7,7 @@ droplets, and Wrench programs. A droplet is the natural home for one, because
 it keeps running after its script finishes.
 
 ```wren
-import "vfs" for VFS
+import "system/files" for VFS
 import "wren/stdlib/folder-action" for FolderAction
 
 VFS.mkdir("/Home/Inbox")

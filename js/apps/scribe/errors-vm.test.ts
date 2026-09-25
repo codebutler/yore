@@ -6,7 +6,7 @@ import { describe, expect, test } from "bun:test";
 import { createTestVM, type TestVM } from "../../wren/test-vm.ts";
 import { stub, type ServiceBinding } from "../../wren/bindings/define.ts";
 import { bindHost } from "../../wren/bindings/dispatch.ts";
-import { VFS } from "../../wren/generated/vfs/VFS.ts";
+import { VFS } from "../../wren/generated/system/files/VFS.ts";
 import {
   createWrenErrorPrinter,
   wrenErrorsToDiagnostics,
@@ -36,7 +36,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
       }),
     );
     const src =
-      'import "vfs" for VFS\nvar a = 1\nvar t = VFS.read("/no/such/file.txt")\nSystem.print(t)\nSystem.print(a)\n';
+      'import "system/files" for VFS\nvar a = 1\nvar t = VFS.read("/no/such/file.txt")\nSystem.print(t)\nSystem.print(a)\n';
     expect(await vm.interpret(src)).toBe(2);
     expect(marks(vm)).toEqual([3]);
     const lines = printed(vm.errors());
@@ -92,7 +92,9 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
       }),
     );
     expect(
-      await vm.interpret('import "vfs" for VFS\nvar f = Fn.new { VFS.read("/x") }\n\nf.call()\n'),
+      await vm.interpret(
+        'import "system/files" for VFS\nvar f = Fn.new { VFS.read("/x") }\n\nf.call()\n',
+      ),
     ).toBe(2);
     expect(marks(vm)).toEqual([2]);
     expect(printed(vm.errors())[0]).toBe("main:2: ENOENT");

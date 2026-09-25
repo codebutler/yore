@@ -6,7 +6,7 @@
 // Does NOT auto-dial. Surf calls ensureNetworkForBrowse() when it opens.
 
 import { getState, ensureOnline, networkState } from "../network/index.ts";
-import { registerService, notifyServicesChanged } from "../app-registry.ts";
+import { registerService, notifyServicesChanged } from "../../sdk/system/apps.ts";
 import { emit as busEmit } from "../bus.ts";
 import {
   getWebIdentity,

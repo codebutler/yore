@@ -31,8 +31,8 @@ try {
   await page.evaluate(
     async ({ baseline }) => {
       const toolkit = await import("/sdk/gui/toolkit.ts");
-      const { mountToolkitWindow } = await import("/js/gui-app.ts");
-      const { showWindowGroup } = await import("/js/window-actions.ts");
+      const { mountToolkitWindow } = await import("/sdk/system/windows/toolkit-app.ts");
+      const { showWindowGroup } = await import("/sdk/system/windows.ts");
       localStorage.removeItem("yore-splitter.pc950.list-detail-proof");
 
       // Fresh main predates the retained classes. Build the same recipe with

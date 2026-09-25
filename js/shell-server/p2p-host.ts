@@ -1,7 +1,7 @@
 // Host side of P2P remote shell: consent on offer, open ash, stream bytes.
 
 import { SELF } from "../network/index.ts";
-import { confirmDialog } from "../dialog.ts";
+import { confirmDialog } from "../../sdk/system/dialog.ts";
 import { getActions } from "./lobby.ts";
 import { acceptConnection } from "./sessions.ts";
 import { getServingEnabledSync } from "./config.ts";

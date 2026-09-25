@@ -58,7 +58,7 @@ export interface ExecutorPrefs {
 // Lives here (DOM-free, bun-importable) so the lifecycle (index.ts) and
 // the driver (executor-window.ts) share one definition without index.ts
 // importing the DOM-typed driver. App-managed Library location — see the
-// user-writable /Home/Library policy in js/vfs/index.ts.
+// user-writable /Home/Library policy in sdk/system/files.ts.
 export const MAC_DIR = "/Home/Library/Mac";
 export const MAC_DISKS_DIR = MAC_DIR + "/Disks";
 

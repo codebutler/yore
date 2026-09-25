@@ -103,7 +103,7 @@ await nukeTips();
 // clipboard (the NIC-free channel proven in #708) so the host can assert it.
 await page.evaluate(
   async ({ pcctl, vmmouse }) => {
-    const vfs = await import("/js/vfs/index.ts");
+    const vfs = await import("/sdk/system/files.ts");
     const bytes = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
     await vfs.write("/Home/pcctl", { blob: new Blob([bytes(pcctl)]) });
     await vfs.write("/Home/vmmouse-enable", { blob: new Blob([bytes(vmmouse)]) });
@@ -140,7 +140,7 @@ await page.evaluate(async (imageUrl) => {
     );
   const store = await import("/js/apps/machines/store.ts");
   await store.createVm({ name: "E2E MouseAbs", backendId: "v86", profileId: "buildroot6" });
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   await reg.openApp("machines");
 }, localImage);
 await nukeTips();
@@ -257,7 +257,7 @@ console.log(`OK: host pointer → guest-readable absolute queue → (${x}, ${y})
 
 // Clean up staged files.
 await page.evaluate(async () => {
-  const vfs = await import("/js/vfs/index.ts");
+  const vfs = await import("/sdk/system/files.ts");
   for (const f of [
     "/Home/pcctl",
     "/Home/vmmouse-enable",

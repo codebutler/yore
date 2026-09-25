@@ -29,7 +29,7 @@ import { control, type PropValue } from "./types.ts";
 
 async function listing(path: string): Promise<FileEntry[]> {
   try {
-    const vfs = await import("../../vfs/index.ts");
+    const vfs = await import("../../../sdk/system/files.ts");
     return (await vfs.list(path)) as FileEntry[];
   } catch {
     // A folder that is gone lists nothing (VB6 raised "Path not found"; a

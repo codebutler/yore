@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "./ui-environment.ts";
+import { desktopEnvironment } from "../sdk/system/environment/internal/ui-environment.ts";
 // Shared context-menu builders for file/folder icons. Used by both the
 // desktop (yore-desktop-icon right-click) and Filer (tile right-click +
 // empty-area right-click). Same code path both places so behavior stays
@@ -16,16 +16,16 @@ import {
   isEjectable,
   stat as vfsStat,
   type VfsIcon,
-} from "./vfs/index.ts";
-import { isHostEntryId } from "./vfs/host-mount.ts";
-import { dialogsFor, type DialogParent } from "./dialog.ts";
+} from "../sdk/system/files.ts";
+import { isHostEntryId } from "../sdk/system/files/internal/host-mount.ts";
+import { dialogsFor, type DialogParent } from "../sdk/system/dialog.ts";
 import { showProperties } from "./properties-window.ts";
-import { appContextItems, creatableFiles } from "./app-registry.ts";
+import { appContextItems, creatableFiles } from "../sdk/system/apps.ts";
 import { dropletIdForEntry } from "./scripting/droplet-manifest.ts";
-import { candidateAppsFor, openEntryWith } from "./file-opener.ts";
-import { collectFileActions, runFileAction } from "./file-actions.ts";
+import { candidateAppsFor, openEntryWith } from "../sdk/system/files/internal/file-opener.ts";
+import { collectFileActions, runFileAction } from "../sdk/system/files/internal/file-actions.ts";
 import { fileIconForGlyph, glyphForEntry } from "./icon-glyph.ts";
-import { createFile } from "./file-creator.ts";
+import { createFile } from "../sdk/system/files/internal/file-creator.ts";
 import { openQuickLook } from "./quick-look.ts";
 import { openVersionHistory } from "./version-history.ts";
 import {
@@ -34,7 +34,7 @@ import {
   unpinFromQuickLaunch,
   findPinByTarget,
 } from "./taskbar/quick-launch.ts";
-import { isUserWritableEntry } from "./vfs/user-write-policy.ts";
+import { isUserWritableEntry } from "../sdk/system/files/internal/user-write-policy.ts";
 import type { MenuItem } from "../sdk/gui/menu.ts";
 import { Icon } from "../sdk/gui/toolkit.ts";
 
@@ -303,7 +303,7 @@ export async function openIconMenu(
         label: "Eject",
         icon: new Icon("eject"),
         action: async () => {
-          const { ejectVolume } = await import("./vfs/mounters.ts");
+          const { ejectVolume } = await import("../sdk/system/files/internal/mounters.ts");
           await ejectVolume(entry.path);
         },
       }

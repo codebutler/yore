@@ -91,7 +91,7 @@ await page.waitForTimeout(1500);
 
 // Seed file:// probe + distinctive Public site for yore:// self.
 const identity = await page.evaluate(async () => {
-  const vfs = await import("/js/vfs/index.ts");
+  const vfs = await import("/sdk/system/files.ts");
   const mkdirp = async (dir) => {
     const parts = dir.split("/").filter(Boolean);
     let cur = "";
@@ -165,7 +165,7 @@ if (!identity.hostname || !identity.pubkey) {
 }
 
 await page.evaluate(async () => {
-  const { loadAppModule } = await import("/js/app-registry.ts");
+  const { loadAppModule } = await import("/sdk/system/apps.ts");
   const surf = await loadAppModule("surf");
   await surf.show();
 });
@@ -173,7 +173,7 @@ await page.waitForSelector('.yore-window[app="surf"]', { timeout: 60_000 });
 
 // Enable the flag, then navigate to the file:// page (triggers disc install + engine).
 const nav = await page.evaluate(async () => {
-  const { loadAppModule } = await import("/js/app-registry.ts");
+  const { loadAppModule } = await import("/sdk/system/apps.ts");
   const surf = await loadAppModule("surf");
   await surf.open({ url: "about:flags?gecko=1" });
   await new Promise((r) => setTimeout(r, 400));
@@ -274,7 +274,7 @@ if (!ok) {
 // ── yore:// self-site ───────────────────────────────────────────────────
 console.log("navigating yore:// self…");
 await page.evaluate(async (host) => {
-  const { loadAppModule } = await import("/js/app-registry.ts");
+  const { loadAppModule } = await import("/sdk/system/apps.ts");
   const surf = await loadAppModule("surf");
   await surf.open({ url: `yore://${host}/` });
 }, identity.hostname);

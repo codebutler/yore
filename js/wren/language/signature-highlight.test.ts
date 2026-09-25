@@ -161,7 +161,7 @@ describe("signature help", () => {
 var c = Contact.new("Ada", "555")
 c.call(3)
 Timer.every(1000) { System.print("tick") }
-FilePicker.openFile({"title": "Open"})
+Dialog.openFile({"title": "Open"})
 var list = [1, 2]
 list.insert(0, [3, 4])
 Contacts.add("x", )
@@ -196,9 +196,9 @@ System.print(c.call())
     const every = help('Timer.every(1000) { System.print("tick") }', "(");
     expect(shown(every)).toBe("Timer.every([ms: num], fn: Fn()) → TimerHandle");
     expect(every?.signatures[every.active]?.documentation).toContain("every ms milliseconds");
-    const open = help('FilePicker.openFile({"title": "Open"})', "(");
+    const open = help('Dialog.openFile({"title": "Open"})', "(");
     expect(open?.signatures.length).toBeGreaterThan(0);
-    expect(shown(open)).toMatch(/^FilePicker\.openFile\(\[opts/);
+    expect(shown(open)).toMatch(/^Dialog\.openFile\(\[opts/);
   });
 
   test("a core method; an argument that is itself a list", () => {

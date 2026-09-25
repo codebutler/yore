@@ -16,34 +16,46 @@ import {
   isWritablePath,
   isSharedPath,
   list as vfsList,
-} from "../../vfs/index.ts";
-import { followById } from "../../follow-by-id.ts";
+} from "../../../sdk/system/files.ts";
+import { followById } from "../../../sdk/system/files/follow.ts";
 import { YoreError } from "../../../sdk/std/errors.ts";
-import { showWindowGroup, hideWindowGroup, destroyWindowGroup } from "../../window-actions.ts";
-import { getAllInstanceWindows } from "../../app-mount.ts";
+import {
+  showWindowGroup,
+  hideWindowGroup,
+  destroyWindowGroup,
+} from "../../../sdk/system/windows.ts";
+import { getAllInstanceWindows } from "../../../sdk/system/windows/mount.ts";
 import {
   frontmostAppWindow,
   mountToolkitInstanceWindow,
   mountToolkitWindow,
   onAppWindowClose,
-} from "../../gui-app.ts";
+} from "../../../sdk/system/windows/toolkit-app.ts";
 import { makeShareInfo } from "../../yorelink/share-dialogs.ts";
 import { buildJoinUrl } from "../../yorelink/invite.ts";
 import type { WrenchShareEntry } from "./share.ts";
 import type * as ShareModule from "./share.ts";
-import { buildDocumentHistoryPanel, setDocumentHistoryHost } from "../../document-history.ts";
+import {
+  buildDocumentHistoryPanel,
+  setDocumentHistoryHost,
+} from "../../../sdk/system/documents/internal/document-history.ts";
 import { peerReadOnlyBanner, peerSessionEditable } from "../../yorelink/collab-gate.ts";
 import {
   isDraftPath,
   markDocumentEdited,
   type DocWin,
   type DocumentCfg,
-} from "../../document-window.ts";
-import { alertDialog, confirmDialog, customDialog, promptDialog } from "../../dialog.ts";
-import { storage } from "../../app-state.ts";
+} from "../../../sdk/system/documents.ts";
+import {
+  alertDialog,
+  confirmDialog,
+  customDialog,
+  promptDialog,
+} from "../../../sdk/system/dialog.ts";
+import { storage } from "../../../sdk/system/prefs/app-state.ts";
 import { computed, effect, signal, type Signal } from "../../../sdk/std/signal.ts";
 import { Label } from "../../../sdk/gui/toolkit.ts";
-import { APPS } from "../../app-registry.ts";
+import { APPS } from "../../../sdk/system/apps.ts";
 import { createWrenChecker } from "../../wren/compile-check.ts";
 import { createLiveDiagnostics } from "../../wren/diagnostics.ts";
 import type { AppsRegistry } from "../../scripting/dictionary-model.ts";
@@ -64,8 +76,11 @@ import {
   createWindowInstanceKey,
   getWindowInstance,
   setWindowInstance,
-} from "../../window-manager/window-instance.ts";
-import { setWindowHistory, setWindowRevert } from "../../window-manager/window-policy-state.ts";
+} from "../../../sdk/system/windows/internal/window-instance.ts";
+import {
+  setWindowHistory,
+  setWindowRevert,
+} from "../../../sdk/system/windows/internal/window-policy-state.ts";
 import { buildWrenchView, type WrenchViewHandle, type WrenchViewOpts } from "./view.ts";
 import { memoryClipboard, wrenchShortcut } from "./store.ts";
 import { formatShortcut } from "../../../sdk/gui/view.ts";
@@ -445,7 +460,7 @@ export function create() {
     let target = path;
     if (!target) {
       // Cold launch: restore every persisted draft as its own window.
-      const { restoreDrafts, createDraft } = await import("../../document-window.ts");
+      const { restoreDrafts, createDraft } = await import("../../../sdk/system/documents.ts");
       if (liveWindows().length === 0) {
         unreadableDrafts = [];
         let opened = 0;
@@ -781,7 +796,7 @@ export function create() {
 
   /** Insert File: a text file's contents, or null when cancelled/unreadable. */
   async function pickTextFile(parent: WinHandle | null): Promise<string | null> {
-    const { pickPath } = await import("../../file-picker.ts");
+    const { pickPath } = await import("../../../sdk/system/dialog/internal/file-picker.ts");
     const path = await pickPath({
       title: "Insert File",
       mode: "file",
@@ -810,7 +825,7 @@ export function create() {
         import("./sample-catalog.ts"),
         import("./new-project-view.ts"),
         import("./new-project.ts"),
-        import("../../document-window.ts"),
+        import("../../../sdk/system/documents.ts"),
       ]);
     // Only recents that still exist: opening a moved or deleted path would
     // write a blank project there.
@@ -872,7 +887,7 @@ export function create() {
       if (!response.ok) throw new Error(`${choice.file}: HTTP ${response.status}`);
       body = await response.text();
     }
-    const { createDraft } = await import("../../document-window.ts");
+    const { createDraft } = await import("../../../sdk/system/documents.ts");
     const target = await createDraft({
       ...wrenchDocumentCfg,
       draftBody: { ...WRENCH_RECORD, body },
@@ -916,7 +931,7 @@ export function create() {
   }
 
   async function pickPicture(current: string, parent: WinHandle | null): Promise<string | null> {
-    const { pickPath } = await import("../../file-picker.ts");
+    const { pickPath } = await import("../../../sdk/system/dialog/internal/file-picker.ts");
     const folder = current.includes("/") ? current.slice(0, current.lastIndexOf("/")) : "";
     return pickPath({
       title: "Choose Picture",
@@ -1656,7 +1671,7 @@ export function create() {
 
   async function newProject(): Promise<string> {
     bindLifecycleListeners();
-    const { createDraft } = await import("../../document-window.ts");
+    const { createDraft } = await import("../../../sdk/system/documents.ts");
     const target = await createDraft(wrenchDocumentCfg);
     await show(target);
     return target;

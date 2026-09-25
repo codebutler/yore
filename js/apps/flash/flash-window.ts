@@ -2,11 +2,11 @@
 // native catalog and Ruffle player; this file owns VFS loading, recents,
 // dialogs, and menu actions.
 
-import { dialogsFor } from "../../dialog.ts";
+import { dialogsFor } from "../../../sdk/system/dialog.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
-import { entryFilename } from "../../file-handlers.ts";
-import { pickPath } from "../../file-picker.ts";
-import { readBlob, stat } from "../../vfs/index.ts";
+import { entryFilename } from "../../../sdk/system/files/internal/file-handlers.ts";
+import { pickPath } from "../../../sdk/system/dialog/internal/file-picker.ts";
+import { readBlob, stat } from "../../../sdk/system/files.ts";
 import type { FlashConsole, FlashConsoleState } from "../../../sdk/gui/toolkit.ts";
 import { readLocalStorage, writeLocalStorage } from "../../../sdk/platform/storage.ts";
 

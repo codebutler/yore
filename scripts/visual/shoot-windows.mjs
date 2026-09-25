@@ -133,7 +133,7 @@ const ready = () =>
   page.waitForFunction(
     async () => {
       try {
-        const r = await import("/js/app-registry.ts");
+        const r = await import("/sdk/system/apps.ts");
         const taskbar = document.querySelector("#yore-taskbar, yore-taskbar");
         const clock = document.querySelector("#yore-clock, yore-clock");
         const showDesktop = document.querySelector("#yore-show-desktop, yore-show-desktop");
@@ -188,7 +188,7 @@ await page.evaluate(async (screenName) => {
       import("/js/net-fs/identity.ts"),
       // A baseline revision from before the Weave → Spin rename only has the old path.
       import("/js/apps/spin/store.ts").catch(() => import("/js/apps/weave/store.ts")),
-      import("/js/vfs/index.ts"),
+      import("/sdk/system/files.ts"),
     ]);
   const nostrPrivKey = new Uint8Array(32).fill(1);
   await setIdentity({
@@ -428,7 +428,7 @@ async function shootEl(handle, name, { solo = false, preserveFocus = false } = {
     await handle
       .evaluate(async (el) => {
         if (el.tagName === "CB-WINDOW" && !el.classList.contains("active")) {
-          const wm = await import("/js/window-manager/index.ts");
+          const wm = await import("/sdk/system/windows/internal/index.ts");
           wm.bringToFront(el);
         }
       })
@@ -642,7 +642,7 @@ async function shootDesktop(name) {
 
 // ── Phase 1: every windowed app ──────────────────────────────────────
 const apps = await page.evaluate(async () => {
-  const r = await import("/js/app-registry.ts");
+  const r = await import("/sdk/system/apps.ts");
   const seen = new Set();
   const out = [];
   for (const kind of ["app", "game"])
@@ -702,7 +702,7 @@ for (const { id } of apps) {
   currentLabel = id;
   try {
     await page.evaluate(async (i) => {
-      const r = await import("/js/app-registry.ts");
+      const r = await import("/sdk/system/apps.ts");
       await r.openApp(i);
     }, id);
     // 12s: a fresh worktree server means cold module/wasm fetches — tic80's
@@ -739,7 +739,7 @@ for (const { id } of apps) {
     currentLabel = `${id}:kill`;
     await page
       .evaluate(async (i) => {
-        const r = await import("/js/app-registry.ts");
+        const r = await import("/sdk/system/apps.ts");
         try {
           r.killApp(i);
         } catch {}
@@ -752,7 +752,7 @@ for (const { id } of apps) {
     // in an isolated state instead of inheriting the previous app's chrome.
     await page
       .evaluate(async (i) => {
-        const [r, tray] = await Promise.all([import("/js/app-registry.ts"), import("/js/tray.ts")]);
+        const [r, tray] = await Promise.all([import("/sdk/system/apps.ts"), import("/js/tray.ts")]);
         tray.remove(i);
         try {
           r.killApp(i);
@@ -767,7 +767,7 @@ for (const { id } of apps) {
 // `win:true` → screenshot the newest yore-window (tag-and-diff). `shoot` →
 // screenshot that floater selector. `open` runs in the page with mock args.
 const openTaskbarWithCalc = async () => {
-  (await import("/js/app-registry.ts")).openApp("calc");
+  (await import("/sdk/system/apps.ts")).openApp("calc");
   await new Promise((resolve, reject) => {
     const started = performance.now();
     const poll = () => {
@@ -796,7 +796,7 @@ const SCENES = [
     name: "sys-executor-image",
     shoot: "#visual-executor-image",
     open: async () => {
-      const registry = await import("/js/app-registry.ts");
+      const registry = await import("/sdk/system/apps.ts");
       await registry.openApp("executor");
       let target;
       for (let attempt = 0; attempt < 100 && !target; attempt++) {
@@ -821,7 +821,7 @@ const SCENES = [
     name: "sys-properties",
     win: true,
     open: async () => {
-      const v = await import("/js/vfs/index.ts");
+      const v = await import("/sdk/system/files.ts");
       const p = await import("/js/properties-window.ts");
       await p.showProperties(await v.stat("/Home/Documents"));
     },
@@ -861,14 +861,17 @@ const SCENES = [
     name: "sys-file-picker",
     shoot: ".yore-window.yore-file-picker-dialog",
     open: async () => {
-      (await import("/js/file-picker.ts")).pickPath({ title: "Choose a file", startPath: "/Home" });
+      (await import("/sdk/system/dialog/internal/file-picker.ts")).pickPath({
+        title: "Choose a file",
+        startPath: "/Home",
+      });
     },
   },
   {
     name: "sys-quick-look",
     shoot: ".yore-surface#yore-quick-look",
     open: async () => {
-      const v = await import("/js/vfs/index.ts");
+      const v = await import("/sdk/system/files.ts");
       const q = await import("/js/quick-look.ts");
       await q.openQuickLook(await v.stat("/Home/Documents"));
     },
@@ -877,7 +880,7 @@ const SCENES = [
     name: "sys-quick-look-image",
     shoot: ".yore-surface#yore-quick-look",
     open: async () => {
-      const v = await import("/js/vfs/index.ts");
+      const v = await import("/sdk/system/files.ts");
       const q = await import("/js/quick-look.ts");
       const path = "/Home/Documents/Visual Baseline.svg";
       await v.write(path, {
@@ -896,7 +899,7 @@ const SCENES = [
     name: "sys-version-history-image",
     shoot: ".yore-window.yore-dialog",
     open: async () => {
-      const v = await import("/js/vfs/index.ts");
+      const v = await import("/sdk/system/files.ts");
       const history = await import("/js/version-history.ts");
       const path = "/Home/Documents/Versioned Visual.svg";
       const image = (fill) =>
@@ -945,7 +948,7 @@ const SCENES = [
     name: "sys-dialog-alert",
     shoot: ".yore-window.yore-dialog",
     open: async () => {
-      (await import("/js/dialog.ts")).alertDialog("Your changes have been saved.", {
+      (await import("/sdk/system/dialog.ts")).alertDialog("Your changes have been saved.", {
         title: "Saved",
       });
     },
@@ -954,7 +957,7 @@ const SCENES = [
     name: "sys-dialog-confirm",
     shoot: ".yore-window.yore-dialog",
     open: async () => {
-      (await import("/js/dialog.ts")).confirmDialog("Move this item to the Trash?", {
+      (await import("/sdk/system/dialog.ts")).confirmDialog("Move this item to the Trash?", {
         title: "Confirm",
       });
     },
@@ -963,7 +966,7 @@ const SCENES = [
     name: "sys-dialog-prompt",
     shoot: ".yore-window.yore-dialog",
     open: async () => {
-      (await import("/js/dialog.ts")).promptDialog("New name:", {
+      (await import("/sdk/system/dialog.ts")).promptDialog("New name:", {
         title: "Rename",
         defaultValue: "untitled.txt",
       });
@@ -1101,7 +1104,7 @@ const SCENES = [
     name: "mail-compose",
     win: true,
     open: async () => {
-      const r = await import("/js/app-registry.ts");
+      const r = await import("/sdk/system/apps.ts");
       const mail = await r.loadAppModule("mail");
       await mail.openCompose({
         to: "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2",
@@ -1117,7 +1120,7 @@ const SCENES = [
     open: async () => {
       const [{ mountToolkitWindow }, { createEditorDriver }, { buildCalendarEditorView }] =
         await Promise.all([
-          import("/js/gui-app.ts"),
+          import("/sdk/system/windows/toolkit-app.ts"),
           import("/js/apps/calendar/calendar-editor-window.ts"),
           import("/js/apps/calendar/editor-view.ts"),
         ]);
@@ -1174,7 +1177,7 @@ const SCENES = [
           });
         },
       );
-      (await import("/js/window-actions.ts")).showWindowGroup(mounted.win);
+      (await import("/sdk/system/windows.ts")).showWindowGroup(mounted.win);
     },
   },
   // The IM app is `buzz` (formerly buddies — same view modules). There is
@@ -1187,7 +1190,7 @@ const SCENES = [
     win: true,
     open: async () => {
       const [{ mountToolkitWindow }, { buildGetinfoView }, { identiconSvg }] = await Promise.all([
-        import("/js/gui-app.ts"),
+        import("/sdk/system/windows/toolkit-app.ts"),
         import("/js/apps/buzz/dialogs.ts"),
         import("/sdk/std/identicon.ts"),
       ]);
@@ -1208,7 +1211,7 @@ const SCENES = [
             warningLevel: Promise.resolve(0),
           }),
       );
-      (await import("/js/window-actions.ts")).showWindowGroup(mounted.win);
+      (await import("/sdk/system/windows.ts")).showWindowGroup(mounted.win);
     },
   },
   {
@@ -1216,7 +1219,7 @@ const SCENES = [
     win: true,
     open: async () => {
       const [{ mountToolkitWindow }, { buildPrefsView }] = await Promise.all([
-        import("/js/gui-app.ts"),
+        import("/sdk/system/windows/toolkit-app.ts"),
         import("/js/apps/buzz/dialogs.ts"),
       ]);
       const mounted = await mountToolkitWindow(
@@ -1244,7 +1247,7 @@ const SCENES = [
             onClose: () => {},
           }),
       );
-      (await import("/js/window-actions.ts")).showWindowGroup(mounted.win);
+      (await import("/sdk/system/windows.ts")).showWindowGroup(mounted.win);
     },
   },
   {
@@ -1252,7 +1255,7 @@ const SCENES = [
     win: true,
     open: async () => {
       const [{ mountToolkitWindow }, { buildAwayView }] = await Promise.all([
-        import("/js/gui-app.ts"),
+        import("/sdk/system/windows/toolkit-app.ts"),
         import("/js/apps/buzz/dialogs.ts"),
       ]);
       const mounted = await mountToolkitWindow(
@@ -1271,7 +1274,7 @@ const SCENES = [
             onClose: () => {},
           }),
       );
-      (await import("/js/window-actions.ts")).showWindowGroup(mounted.win);
+      (await import("/sdk/system/windows.ts")).showWindowGroup(mounted.win);
     },
   },
   {
@@ -1279,7 +1282,7 @@ const SCENES = [
     win: true,
     open: async () => {
       const [{ mountToolkitWindow }, { buildInviteView }] = await Promise.all([
-        import("/js/gui-app.ts"),
+        import("/sdk/system/windows/toolkit-app.ts"),
         import("/js/apps/buzz/dialogs.ts"),
       ]);
       const mounted = await mountToolkitWindow(
@@ -1300,7 +1303,7 @@ const SCENES = [
             onClose: () => {},
           }),
       );
-      (await import("/js/window-actions.ts")).showWindowGroup(mounted.win);
+      (await import("/sdk/system/windows.ts")).showWindowGroup(mounted.win);
     },
   },
   {
@@ -1442,7 +1445,7 @@ for (const sc of SCENES) {
           .forEach((e) => e.remove());
         const sceneWindows = [...document.querySelectorAll(".yore-window:not([data-pre-scene])")];
         try {
-          const { closeWindow } = await import("/js/window-actions.ts");
+          const { closeWindow } = await import("/sdk/system/windows.ts");
           sceneWindows.forEach((windowElement) => closeWindow(windowElement));
         } catch {
           sceneWindows.forEach((windowElement) => windowElement.remove());

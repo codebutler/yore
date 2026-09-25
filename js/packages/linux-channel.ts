@@ -107,7 +107,7 @@ interface VfsFileWrite {
   versioning?: boolean;
 }
 
-// The subset of js/vfs/index.js this module drives directly (plus what it
+// The subset of sdk/system/files.js this module drives directly (plus what it
 // hands to installCore's InstallDeps — stat/write feed installCore directly,
 // so they carry the fuller DiscRecord shape rather than OfflineDiscStat's
 // narrower one).
@@ -290,7 +290,8 @@ export async function ensureLinuxImage(
   // deps.stat === undefined and offline boot can never recover.
   // The module satisfies LinuxVfs at runtime; the cast bridges the vfs
   // module's optional-field VfsEntry to the narrower DiscRecord shape.
-  const vfs: LinuxVfs = deps.vfs || ((await import("../vfs/index.ts")) as unknown as LinuxVfs);
+  const vfs: LinuxVfs =
+    deps.vfs || ((await import("../../sdk/system/files.ts")) as unknown as LinuxVfs);
   const resolve = deps._resolve || resolveLinuxChannel;
   const fetchImpl = deps.fetchImpl || fetch;
   const mode = deps.mode ?? "mmu";
@@ -339,7 +340,9 @@ export async function ensureLinuxImage(
   // Load iso-mount unless BOTH are injected (tests pass both/neither) — guarding
   // on only mountIso would null `isoMount` yet still deref it for ejectBySourceId.
   const isoMount =
-    deps.mountIso && deps.ejectBySourceId ? null : await import("../vfs/iso-mount.ts");
+    deps.mountIso && deps.ejectBySourceId
+      ? null
+      : await import("../../sdk/system/files/internal/iso-mount.ts");
   // Always defined by construction: either deps.mountIso was passed, or
   // isoMount was just loaded (the ternary above only skips loading it when
   // deps.mountIso already is set) — TS can't see that cross-branch invariant.
@@ -354,7 +357,7 @@ export async function ensureLinuxImage(
   // mount the .iso as a real volume so we can read its three members.
   const installer: LinuxInstaller =
     deps.installer ||
-    ((await import("../app-registry.ts").then((m) =>
+    ((await import("../../sdk/system/apps.ts").then((m) =>
       m.loadAppModule("installer"),
     )) as unknown as LinuxInstaller); // installer's published instance surface
   const mkdirp = async (dir: string) => {

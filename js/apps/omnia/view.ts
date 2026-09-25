@@ -40,7 +40,7 @@ import {
 import { computed, signal } from "../../../sdk/std/signal.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { isMobile } from "../../mobile.ts";
+import { isMobile } from "../../../sdk/system/environment/internal/mobile.ts";
 import {
   LETTERS,
   buildSections,
@@ -489,7 +489,7 @@ function omniaView(cx: ViewCx): { root: Window; onShown(): void } {
   // the Escape-dismisses-popover branch needs the live "is a popover open?"
   // check the keymap's chord table can't express, so the actual key routing
   // stays a single raw window.onKey handler — `win.onKey` is a
-  // one-slot seam (js/window-manager/index.js), so a separate `cx.bindKeys`
+  // one-slot seam (sdk/system/windows/internal/index.js), so a separate `cx.bindKeys`
   // call here would silently steal it back from this handler (or vice
   // versa) rather than composing with it.
   cx.action("nav-back", () => void go(-1));

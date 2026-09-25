@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // YoreNet's always-on chrome: the tray icon (state glyph, click/context menu)
 // and the toasts that narrate a dial (progress while connecting, a Retry toast
 // when one fails). Split out of the fabric in issue #843 — this file knows

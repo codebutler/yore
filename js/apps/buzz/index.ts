@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../ui-environment.ts";
+import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
 // index.ts — Buzz's DOM-free orchestrator (toolkit). Owns the app lifecycle:
 // the sign-on flow, the singleton buddy-list window, the per-peer IM windows
 // and per-channel chat-room windows (instance-keyed), the secondary dialogs,
@@ -9,18 +9,22 @@ import { desktopEnvironment } from "../../ui-environment.ts";
 // files. No module-level mutable state — create() builds a fresh instance per
 // launch (the factory-closure rule).
 
-import { mountToolkitInstanceWindow, mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
-import { installAuxiliaryTitleMenu } from "../../document-window.ts";
+import {
+  mountToolkitInstanceWindow,
+  mountToolkitWindow,
+  onWindowClose,
+} from "../../../sdk/system/windows/toolkit-app.ts";
+import { installAuxiliaryTitleMenu } from "../../../sdk/system/documents.ts";
 import {
   closeWindow,
   showWindowGroup,
   hideWindowGroup,
   requestAttention,
-} from "../../window-actions.ts";
+} from "../../../sdk/system/windows.ts";
 import { onBrowserOffline, onVisibilityChange } from "../../../sdk/platform/lifecycle.ts";
-import { toggleAppVisibility, quitApp } from "../../app-registry.ts";
+import { toggleAppVisibility, quitApp } from "../../../sdk/system/apps.ts";
 import { on as busOn, emit as busEmit } from "../../bus.ts";
-import { dialogsFor } from "../../dialog.ts";
+import { dialogsFor } from "../../../sdk/system/dialog.ts";
 import { add as addTray, remove as removeTray, update as updateTray } from "../../tray.ts";
 import { openContextMenu } from "../../../sdk/gui/menu.ts";
 import { activityProp } from "../../activity.ts";
@@ -346,7 +350,7 @@ export function create() {
     const card =
       existing ||
       (await ab.upsert({ title: name || "(unnamed)", buddiesPubkey: pubkey, body: "" }));
-    const { loadAppModule } = await import("../../app-registry.ts");
+    const { loadAppModule } = await import("../../../sdk/system/apps.ts");
     // "cards" isn't statically typed on the app-registry seam (loadAppModule
     // resolves any app id), so this stays implicit-any at the dynamic-import
     // boundary — same posture as currentIdentity()'s untyped-JS calls below.

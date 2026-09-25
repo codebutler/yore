@@ -2,19 +2,19 @@
 // dependency injected into the shared host-command registry
 // (js/host-commands.js). `open` / `quit` go through the app registry (never a
 // cross-app import); the `mount` / `umount` verbs go through the mounter
-// catalog (js/vfs/mounters.js) — the same dispatch the icon menu's Eject
+// catalog (sdk/system/files/internal/mounters.js) — the same dispatch the icon menu's Eject
 // uses, so the shell discovers volume types instead of hard-coding them.
 // v1 `open` handles app ids; path-opening is a follow-up.
 
-import { openApp, quitApp, APPS } from "../app-registry.ts";
-import { listMounts, isEjectable, stat } from "../vfs/index.ts";
+import { openApp, quitApp, APPS } from "../../sdk/system/apps.ts";
+import { listMounts, isEjectable, stat } from "../../sdk/system/files.ts";
 import {
   listMounters,
   mountByType,
   mountEntry,
   ejectVolume,
   type VfsFileLike,
-} from "../vfs/mounters.ts";
+} from "../../sdk/system/files/internal/mounters.ts";
 
 export const desktop = {
   async open(target: string | number) {

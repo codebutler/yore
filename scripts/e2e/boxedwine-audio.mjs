@@ -17,7 +17,7 @@ await page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, { 
 await page.evaluate(async () => {
   localStorage.setItem("yore.wine.engine", "boxed");
   localStorage.setItem("yore.wine.bwAudioDebug", "1");
-  const { openApp } = await import("/js/app-registry.ts");
+  const { openApp } = await import("/sdk/system/apps.ts");
   await openApp("wine");
 });
 

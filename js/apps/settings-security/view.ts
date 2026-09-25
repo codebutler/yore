@@ -22,7 +22,7 @@ import {
   foregroundColor as fg,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { APPS } from "../../app-registry.ts";
+import { APPS } from "../../../sdk/system/apps.ts";
 import { loadPermissions, setPermission as storeSetPermission, type PermValue } from "./store.ts";
 
 // Registry entries are inferred-typed .js modules keyed by dynamic ids —

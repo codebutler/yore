@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // The taskbar's drawing of the system tray. The icons themselves are the
 // tray model's (js/tray.ts — add/update/remove); this file renders that list,
 // animates icons in and out, and pulses a glyph on activity. Rebuilding the
@@ -6,7 +6,7 @@ import { desktopEnvironment } from "../ui-environment.ts";
 //
 // Tree reorganization: this file becomes shell/taskbar/tray.ts (plan § 4.1 (4)).
 
-import { isMobile } from "../mobile.ts";
+import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
 import { isVertical, taskbarEdge } from "./edge.ts";
 import { trayIcons, type TrayIcon, type TrayIconSpec } from "../tray.ts";
 import {

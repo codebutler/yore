@@ -1,10 +1,10 @@
 // Persisted Wire settings — share roots, hot list, wishlist. Stored via
-// app-state.ts's storage wrapper (routed through js/app-state.ts's loose seam —
+// app-state.ts's storage wrapper (routed through sdk/system/prefs/app-state.ts's loose seam —
 // this file is nodom-checked, and `localStorage` isn't declared under the
 // webworker lib); the IDB-backed partial-download state lives separately in
 // partials-db.js.
 
-import { storage } from "../../app-state.ts";
+import { storage } from "../../../sdk/system/prefs/app-state.ts";
 
 const KEY_ROOTS = "cb:wire:shareRoots";
 const KEY_HOT = "cb:wire:hotlist";

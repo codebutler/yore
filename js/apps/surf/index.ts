@@ -4,7 +4,7 @@
 // (toolkitApp without `singleton` mounts a new yore-window per show()).
 // Scripting verbs act on the frontmost window via `active()`.
 
-import { toolkitApp } from "../../gui-app.ts";
+import { toolkitApp } from "../../../sdk/system/windows/toolkit-app.ts";
 import { YoreError } from "../../../sdk/std/errors.ts";
 import { ensureNetworkForBrowse } from "../../net-web/index.ts";
 import { buildSurfView, type SurfView } from "./view.ts";

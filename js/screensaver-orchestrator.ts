@@ -3,7 +3,7 @@
 // full-screen takeover (backdrop, input capture, dismiss) lives in
 // screensaver-runner.js; this just drives it via runSaver()/stopSaver().
 
-import { eligibleSaverIds } from "./app-registry.ts";
+import { eligibleSaverIds } from "../sdk/system/apps.ts";
 import {
   runSaver,
   isSaverActive,
@@ -11,7 +11,10 @@ import {
   screensaverActive,
   TOPIC_SCREENSAVER_ACTIVE,
 } from "./screensaver-runner.ts";
-import { saverIdleSuppressed, saverOptedOut } from "./boot-flags.ts";
+import {
+  saverIdleSuppressed,
+  saverOptedOut,
+} from "../sdk/system/environment/internal/boot-flags.ts";
 import { onIdleResetActivity } from "../sdk/platform/input.ts";
 import { isPageHidden, onVisibilityChange } from "../sdk/platform/lifecycle.ts";
 import { readLocalStorage, writeLocalStorage } from "../sdk/platform/storage.ts";
@@ -25,7 +28,7 @@ const DEFAULT_TIMEOUT_SEC = 120;
 const STORAGE_KEY = "yore.saver";
 // ─────────────────────────────────────────────────────────────────────
 
-// Policy lives in js/boot-flags.ts (bun-tested leaf). Two layers:
+// Policy lives in sdk/system/environment/internal/boot-flags.ts (bun-tested leaf). Two layers:
 //
 //  1. `?saver=0` / yore.saver.disabled — HARD block. startSaver no-ops, so
 //     idle-fire, Lock, Preview, and a double-clicked saver all refuse. This

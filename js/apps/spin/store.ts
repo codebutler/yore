@@ -23,7 +23,7 @@ import {
   remove as vfsRemove,
   appFolderIcon,
   type VfsIcon,
-} from "../../vfs/index.ts";
+} from "../../../sdk/system/files.ts";
 import { getIdentity } from "../../net-fs/identity.ts";
 import { SITE_ROOT, PUBLIC_ROOT } from "../../net-web/config.ts";
 import { renderPage } from "../../net-web/render.ts";

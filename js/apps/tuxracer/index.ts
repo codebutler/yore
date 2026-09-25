@@ -7,7 +7,7 @@
 // The engine isn't a classic SDL/emscripten glue app, so it doesn't take the
 // shared emulator slot.
 
-import { toolkitApp } from "../../gui-app.ts";
+import { toolkitApp } from "../../../sdk/system/windows/toolkit-app.ts";
 import { buildTuxRacerView } from "./view.ts";
 import { createTuxRacerDriver, type TuxRacerDriver } from "./tuxracer-window.ts";
 

@@ -8,7 +8,7 @@
 // Self-installs only when isTouch() (phones and tablets). On desktop the
 // import is a no-op.
 
-import { isTouch } from "./mobile.ts";
+import { isTouch } from "../sdk/system/environment/internal/mobile.ts";
 import { installLongPressContextMenu } from "../sdk/platform/input.ts";
 
 if (isTouch()) installLongPressContextMenu();

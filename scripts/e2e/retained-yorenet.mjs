@@ -19,7 +19,7 @@ try {
   });
   await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
   await page.evaluate(async () => {
-    const vfs = await import("/js/vfs/index.ts");
+    const vfs = await import("/sdk/system/files.ts");
     const mkdirp = async (path) => {
       let current = "";
       for (const part of path.split("/").filter(Boolean)) {
@@ -38,7 +38,7 @@ try {
       name: "site.css",
       body: "body { color: navy; }",
     });
-    const registry = await import("/js/app-registry.ts");
+    const registry = await import("/sdk/system/apps.ts");
     await registry.openApp("settings-yorenet");
   });
 
@@ -88,7 +88,7 @@ try {
   await win.screenshot({ path: `${out}/pc-950-yorenet-shell.png` });
 
   await page.evaluate(async () => {
-    const registry = await import("/js/app-registry.ts");
+    const registry = await import("/sdk/system/apps.ts");
     await registry.quitApp("settings-yorenet");
   });
   await win.waitFor({ state: "detached" });

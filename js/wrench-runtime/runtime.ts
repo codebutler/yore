@@ -100,17 +100,17 @@
 import type { KeyStrokeSample, Window } from "../../sdk/gui/toolkit.ts";
 import { Label } from "../../sdk/gui/toolkit.ts";
 import { viewport } from "../../sdk/platform/viewport.ts";
-import { getProc } from "../app-registry.ts";
-import { mountToolkitWindow } from "../gui-app.ts";
-import { loadGeom, saveGeom } from "../window-geom-store.ts";
-import { installAuxiliaryTitleMenu } from "../document-window.ts";
+import { getProc } from "../../sdk/system/apps.ts";
+import { mountToolkitWindow } from "../../sdk/system/windows/toolkit-app.ts";
+import { loadGeom, saveGeom } from "../../sdk/system/windows/internal/window-geom-store.ts";
+import { installAuxiliaryTitleMenu } from "../../sdk/system/documents.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
 import { createRunMenus, menuHosts, menuMethod, type RunMenu } from "./run-menus.ts";
 import { beep } from "../audio.ts";
-import { storage } from "../app-state.ts";
+import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { formFrameFlags } from "./form-chrome.ts";
-import { destroyWindowGroup, showWindowGroup } from "../window-actions.ts";
-import { customDialog } from "../dialog.ts";
+import { destroyWindowGroup, showWindowGroup } from "../../sdk/system/windows.ts";
+import { customDialog } from "../../sdk/system/dialog.ts";
 import { buildInterpretSource } from "../wren/repl.ts";
 import type {
   WrenDebugAction,

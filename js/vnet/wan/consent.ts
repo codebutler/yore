@@ -13,7 +13,7 @@
 // Shown at most once per profile: the decision is remembered (decline sets a
 // flag; consent leaves the pref enabled, which the guard also treats as decided).
 // The panel can still enable/disable/change the relay afterwards.
-import { customDialog } from "../../dialog.ts";
+import { customDialog } from "../../../sdk/system/dialog.ts";
 import { Box, Para, Select, Span, signal } from "../../../sdk/gui/toolkit.ts";
 import { loadWanPrefs, saveWanPrefs } from "./config.ts";
 import { WAN_PROVIDERS, DEFAULT_PROVIDER_ID } from "./providers.ts";

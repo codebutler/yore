@@ -36,7 +36,7 @@ import {
   type ReadSignal,
   type Window,
 } from "../../../sdk/gui/toolkit.ts";
-import { customDialog } from "../../dialog.ts";
+import { customDialog } from "../../../sdk/system/dialog.ts";
 import type { MenuItem } from "../../../sdk/gui/menu.ts";
 import {
   DECLARATIONS,

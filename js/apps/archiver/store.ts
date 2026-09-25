@@ -16,9 +16,9 @@ import {
   mkdir,
   write as vfsWrite,
   uniqueName,
-} from "../../vfs/index.ts";
-import { pickPath } from "../../file-picker.ts";
-import { dialogsFor } from "../../dialog.ts";
+} from "../../../sdk/system/files.ts";
+import { pickPath } from "../../../sdk/system/dialog/internal/file-picker.ts";
+import { dialogsFor } from "../../../sdk/system/dialog.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { openArchive } from "./engine.ts";
 import {
@@ -223,7 +223,7 @@ export function createArchiverStore(win: Window | null): ArchiverStore {
       const forkBytes = await handle.extractResourceFork(entry);
       if (forkBytes && forkBytes.length) rsrc = new Blob([forkBytes]);
     }
-    const { detectBytes } = await import("../../type-detect.ts");
+    const { detectBytes } = await import("../../../sdk/system/files/internal/type-detect.ts");
     const det = await detectBytes({
       name: entry.name,
       size: entry.size || 0,
@@ -250,7 +250,7 @@ export function createArchiverStore(win: Window | null): ArchiverStore {
   // no change to Archiver, and non-claimed entries keep their instant glyph.
   async function resolveEntryIcons(list: ArchiveEntry[]): Promise<void> {
     const gen = ++iconGen;
-    const { pluginsClaiming } = await import("../../vfs/plugins.js");
+    const { pluginsClaiming } = await import("../../../sdk/system/files/internal/plugins.js");
     for (const e of list) {
       if (entryIcons.has(e.path)) continue;
       // The cheap claims gate (name/extension + macType) decides whether any

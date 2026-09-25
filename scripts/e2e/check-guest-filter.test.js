@@ -28,7 +28,7 @@ describe("guest paths-filter", () => {
     for (const p of [
       "blog/2026-08-12-blue-was-a-constant-not-a-choice.md",
       "css/tokens.css",
-      "js/accent-prefs.ts",
+      "sdk/system/appearance/internal/accent-prefs.ts",
       "js/network/tray.ts",
       "js/network/status-window.ts",
       "js/net-fs/peer-names.ts",

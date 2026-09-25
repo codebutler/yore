@@ -40,7 +40,7 @@
 
 (() => {
   // Apply the persisted accent before CSS paints so a non-blue choice
-  // doesn't flash the default. Key MUST stay in sync with js/accent-prefs.ts.
+  // doesn't flash the default. Key MUST stay in sync with sdk/system/appearance/internal/accent-prefs.ts.
   try {
     const accent = localStorage.getItem("yore.accent");
     if (accent) document.documentElement.setAttribute("data-accent", accent);

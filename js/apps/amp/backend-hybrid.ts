@@ -27,7 +27,7 @@ import {
   audioSampleRate,
   workletLatencySec,
 } from "../../../sdk/platform/audio.ts";
-import { storage } from "../../app-state.ts";
+import { storage } from "../../../sdk/system/prefs/app-state.ts";
 import type { AmpMidi } from "./backend.ts";
 
 // Structural view of the vendored js-synthesizer surface this backend uses

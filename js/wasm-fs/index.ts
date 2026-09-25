@@ -43,7 +43,7 @@ import {
   remove,
   watch as vfsWatch,
   type VfsWatch,
-} from "../vfs/index.ts";
+} from "../../sdk/system/files.ts";
 import {
   toRel,
   isUserPath,

@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../ui-environment.ts";
+import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
 // Settings → YoreNet — Web Site tab (folded in from the retired Server app).
 // A service-header band (globe icon tile, name, one-line description, LED,
 // labeled "Serving" checkbox — the ONE switch, collapsing Sharing's old Web
@@ -38,10 +38,10 @@ import {
   type TreeNode,
 } from "../../../sdk/gui/toolkit.ts";
 import { onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
-import { openApp } from "../../app-registry.ts";
-import { dialogsFor } from "../../dialog.ts";
+import { openApp } from "../../../sdk/system/apps.ts";
+import { dialogsFor } from "../../../sdk/system/dialog.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
-import { stat as vfsStat } from "../../vfs/index.ts";
+import { stat as vfsStat } from "../../../sdk/system/files.ts";
 import { on as busOn } from "../../bus.ts";
 import {
   PUBLIC_ROOT,

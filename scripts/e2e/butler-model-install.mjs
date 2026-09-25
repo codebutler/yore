@@ -102,7 +102,7 @@ console.log(`offline re-ensure: OK (${ms}ms)`);
 
 // ---- Butler launch → wizard for its (uninstalled) default model; cancel ----
 await page.evaluate(async () => {
-  const { openApp } = await import("/js/app-registry.ts");
+  const { openApp } = await import("/sdk/system/apps.ts");
   await openApp("butler");
 });
 await page.waitForSelector(`${WIN} [aria-label="Installer welcome"]:not([hidden])`, {

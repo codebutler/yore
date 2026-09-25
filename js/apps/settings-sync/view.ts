@@ -15,8 +15,8 @@ import {
   foregroundColor as fg,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { pickPath } from "../../file-picker.ts";
-import { dialogsFor } from "../../dialog.ts";
+import { pickPath } from "../../../sdk/system/dialog/internal/file-picker.ts";
+import { dialogsFor } from "../../../sdk/system/dialog.ts";
 import {
   loadShares,
   addShare,

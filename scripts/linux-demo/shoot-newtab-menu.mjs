@@ -30,7 +30,7 @@ await page.goto(`http://localhost:${port}/?user=tux`, { waitUntil: "domcontentlo
 await page.waitForSelector("#yore-taskbar", { timeout: 20000 });
 
 await page.evaluate(async () => {
-  const r = await import("/js/app-registry.ts");
+  const r = await import("/sdk/system/apps.ts");
   await r.openApp("terminal");
 });
 await page.waitForSelector('.yore-window[app="terminal"]', { timeout: 15000 });

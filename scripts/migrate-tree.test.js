@@ -155,7 +155,7 @@ describe("paths outside the module graph", () => {
     const t = fixture({
       "js/app-registry.ts": "export const openApp = () => {};\n",
       "scripts/e2e/probe.mjs":
-        'await page.evaluate(async () => (await import("/js/app-registry.ts")).openApp("calc"));\n',
+        'await page.evaluate(async () => (await import("/sdk/system/apps.ts")).openApp("calc"));\n',
       "tsconfig.json": '{ "files": ["js/app-registry.ts"], "include": ["js/**/*.ts"] }\n',
       "js/other.ts": "// see js/app-registry.ts (and ../js/app-registry.ts, left alone)\n",
     });
@@ -194,7 +194,8 @@ describe("Wren modules follow their TypeScript path", () => {
       "docs/wren/guide.md":
         '```wren\nimport "time" for Time\nSystem.print(Runtime.hasModule("time"))\n```\n',
       "js/apps/x/sample.wrench": 'code: |\n  import "time" for Time\n',
-      "js/wren/vm.test.ts": 'const src = "import \\"time\\" for Time";\n',
+      "js/wren/vm.test.ts":
+        'const src = "import \\"time\\" for Time";\nconst two = \'import "a" for A\\nimport "time" for T\';\n',
     });
     // No bun scripts/build-wren-bindings.mjs in the fixture: regeneration is
     // attempted and fails softly; everything below is the codemod's own work.
@@ -206,6 +207,8 @@ describe("Wren modules follow their TypeScript path", () => {
     );
     expect(t.read("js/apps/x/sample.wrench")).toContain('import "std/time" for Time');
     expect(t.read("js/wren/vm.test.ts")).toContain('import \\"std/time\\" for Time');
+    // After a JS escape: "\\nimport" has no word boundary before "import".
+    expect(t.read("js/wren/vm.test.ts")).toContain('\\nimport "std/time" for T');
     expect(t.read("js/wren/generated/std/time/index.ts")).toContain(
       'from "../../../../../sdk/std/time.ts"',
     );

@@ -43,7 +43,7 @@ forms:
           text: Say Hello
     menus: []
     code: |
-      import "dialog" for Dialog
+      import "system/dialog" for Dialog
 
       class Form1 is Form {
         helloButton_Click() {

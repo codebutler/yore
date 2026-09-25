@@ -2,7 +2,7 @@
 // restore them to the exact authored frame on the next click.
 
 import { Box, Icon, accentColor as accent, foregroundColor as fg } from "../../sdk/gui/toolkit.ts";
-import { workingArea, listSemanticWindows } from "../window-manager/index.ts";
+import { workingArea, listSemanticWindows } from "../../sdk/system/windows/internal/index.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 
 const FLOAT_MS = 300;

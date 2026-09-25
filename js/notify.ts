@@ -15,7 +15,7 @@
  *
  * @wren-service Notify
  */
-import { desktopEnvironment } from "./ui-environment.ts";
+import { desktopEnvironment } from "../sdk/system/environment/internal/ui-environment.ts";
 // Shared transient desktop notifications. The complete surface is ordinary
 // YoreUI composition; the renderer owns the final screen-level mount.
 

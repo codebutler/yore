@@ -1,6 +1,6 @@
 // The shell's app table — every app that ships with Yore, keyed by id.
 // Boot hands it to the registry with `installAppTable()`; the registry
-// (js/app-registry.ts) is the service and imports nothing from js/apps/.
+// (sdk/system/apps.ts) is the service and imports nothing from js/apps/.
 // Adding or removing an app means touching its manifest and this table.
 //
 // Target path after the tree reorganization: shell/app-table.ts
@@ -14,7 +14,7 @@
 // Key order is meaningful: the registry keeps it, and first-match lookups
 // (file-opener's type → app) walk it in this order.
 
-import { registerApps, registerAppProvider, type AppManifest } from "./app-registry.ts";
+import { registerApps, registerAppProvider, type AppManifest } from "../sdk/system/apps.ts";
 import { manifest as surfManifest } from "./apps/surf/manifest.ts";
 import { manifest as spinManifest } from "./apps/spin/manifest.ts";
 import { manifest as buzzManifest } from "./apps/buzz/manifest.ts";

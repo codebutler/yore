@@ -22,11 +22,11 @@
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { startRun, type RunCallbacks, type RunHandle, type RunInfo } from "./runtime.ts";
 import { parseProject, type ProjectDoc } from "./project-model.ts";
-import { pathFor, readById } from "../vfs/index.ts";
+import { pathFor, readById } from "../../sdk/system/files.ts";
 import { dropletStem } from "../scripting/droplet-manifest.ts";
-import { quitApp } from "../app-registry.ts";
-import { hideWindowGroup, showWindowGroup } from "../window-actions.ts";
-import { alertDialog } from "../dialog.ts";
+import { quitApp } from "../../sdk/system/apps.ts";
+import { hideWindowGroup, showWindowGroup } from "../../sdk/system/windows.ts";
+import { alertDialog } from "../../sdk/system/dialog.ts";
 
 export interface MadeAppProgram {
   readonly project: ProjectDoc;

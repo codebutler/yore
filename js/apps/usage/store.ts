@@ -23,7 +23,7 @@ export const scanning = signal(false);
 export const scannedFolders = signal(0);
 export const scanError = signal<string | null>(null);
 
-// Minimal structural view of a VFS directory entry (js/vfs/index.js list()).
+// Minimal structural view of a VFS directory entry (sdk/system/files.js list()).
 interface VfsEntry {
   path: string;
   name: string;
@@ -64,7 +64,7 @@ export async function scan(rootPath: string): Promise<void> {
   scannedFolders.set(0);
   scanError.set(null);
   try {
-    const vfs = await import("../../vfs/index.ts");
+    const vfs = await import("../../../sdk/system/files.ts");
     let folders = 0;
     let blobResolves = 0;
     const resolveSize = async (e: VfsEntry): Promise<number> => {

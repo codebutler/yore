@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // js/gecko/chrome.ts — map Gecko embedder chrome syscalls onto Yore OS widgets.
 //
 // Pure half (this file, bun-tested): context-menu builder, URL reverse-map
@@ -487,7 +487,7 @@ export async function handlePrompt(
 ): Promise<GeckoPromptReply> {
   dbg("prompt", req.kind, req.title, req.message);
   const [{ alertDialog, confirmDialog, promptDialog, customDialog }, tk] = await Promise.all([
-    import("../dialog.ts"),
+    import("../../sdk/system/dialog.ts"),
     import("../../sdk/gui/toolkit.ts"),
   ]);
   const title = req.title || undefined;

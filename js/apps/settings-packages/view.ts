@@ -33,7 +33,7 @@ import {
   installPackage,
   performUninstall,
 } from "./store.ts";
-import { dialogsFor } from "../../dialog.ts";
+import { dialogsFor } from "../../../sdk/system/dialog.ts";
 
 function fmtSize(bytes?: number): string {
   if (!bytes) return "";

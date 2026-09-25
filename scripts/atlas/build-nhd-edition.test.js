@@ -17,7 +17,7 @@ test("hydro disc pack is deterministic", async () => {
 });
 
 test("packs a valid, parseable hydro disc", async () => {
-  const { parseIso } = await import("../../js/vfs/iso9660.ts");
+  const { parseIso } = await import("../../sdk/system/files/internal/iso9660.ts");
   const iso = packHydroIso(FAKE_PMTILES, BBOX, "unit-test");
   const parsed = await parseIso(iso);
   expect(parsed.volumeLabel).toBe(VOLUME_LABEL);

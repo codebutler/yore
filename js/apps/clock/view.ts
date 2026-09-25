@@ -28,7 +28,7 @@ import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { buildMonthGrid } from "./month-grid.ts";
 import { now } from "../../../sdk/std/time.ts";
-import { isMobile } from "../../mobile.ts";
+import { isMobile } from "../../../sdk/system/environment/internal/mobile.ts";
 
 const MONTHS = [
   "January",

@@ -30,7 +30,7 @@ import { createModuleWorker } from "../make-worker.ts";
 import { LineDiscipline } from "../tty/line-discipline.ts";
 import { createReadline } from "../shell/readline.ts";
 import { tryParse, initParser } from "../shell/parser.ts";
-import * as vfs from "../vfs/index.ts";
+import * as vfs from "../../sdk/system/files.ts";
 import { desktop } from "./desktop.ts";
 import { createVfsAdapter } from "./vfs-adapter.ts";
 

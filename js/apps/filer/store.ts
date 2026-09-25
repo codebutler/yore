@@ -4,7 +4,7 @@
 // bits that must touch real elements (the adopted path-bar/folder-view
 // modules, followById, geometry).
 
-import { list as vfsList, stat as vfsStat, pathFor, statById } from "../../vfs/index.ts";
+import { list as vfsList, stat as vfsStat, pathFor, statById } from "../../../sdk/system/files.ts";
 
 export function normalizePath(p: string | null | undefined): string {
   if (!p) return "/";

@@ -614,7 +614,7 @@ export function createBoxedWineDriver(
 
     // Phase 2 SyncVfs SABs — Z: → /Home, overlay → per-instance Library path.
     // Guest Wine maps these once wineyore FS / yorevfs lands; host servicers are live.
-    const vfs = await import("../../../../vfs/index.ts");
+    const vfs = await import("../../../../../sdk/system/files.ts");
     const hostSab = createSab();
     hostFsServicer = createServicer(hostSab, vfsSyncBacking(vfs, drives.zDriveHost));
     const overlaySab = createSab();
@@ -757,7 +757,7 @@ export function createBoxedWineDriver(
           // Fallback path only — a fatal with no onFailed handler means the
           // emulator died before any guest window existed, so this is a
           // centered screen modal by necessity.
-          void import("../../../../dialog.ts").then(({ alertDialog }) =>
+          void import("../../../../../sdk/system/dialog.ts").then(({ alertDialog }) =>
             alertDialog(message, { title: "BoxedWine" }),
           );
         }

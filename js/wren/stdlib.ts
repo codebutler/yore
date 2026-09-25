@@ -7,7 +7,7 @@
 //   - the MODULES a program imports by name. Every class generated from the
 //     TypeScript source (js/wren/generated/, scripts/build-wren-bindings.mjs)
 //     lives in the Wren module that mirrors its TypeScript module's path —
-//     `import "vfs" for VFS`, `import "dialog" for Dialog` — and compiles the
+//     `import "system/files" for VFS`, `import "system/dialog" for Dialog` — and compiles the
 //     first time a program imports it. Nothing generated is in scope without
 //     an import. Two modules have no TypeScript module to mirror:
 //     "wren/stdlib/folder-action" (hand Wren over the script bus, named by
@@ -19,7 +19,7 @@
 // its own classes or answer a descriptor itself (stdlibBindings).
 
 import { hostSource } from "./host-source.ts";
-import * as registry from "../app-registry.ts";
+import * as registry from "../../sdk/system/apps.ts";
 import { synthesizeAppClasses } from "../scripting/dictionary.ts";
 import { STDLIB_FILES, STDLIB_MODULE_FILES } from "./stdlib-files.ts";
 import { readLocalStorage } from "../../sdk/platform/storage.ts";

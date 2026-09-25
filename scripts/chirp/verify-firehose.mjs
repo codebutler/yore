@@ -30,7 +30,7 @@ async function checkBsod() {
 
 await page.goto(`http://localhost:${PORT}/?user=Poster&mocknet=1`);
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   await reg.openApp("chirp");
 });
 
@@ -102,7 +102,7 @@ console.log("firehose verify: PASS");
 // Reload + re-open and assert the post is still there (hydrated from getSeen)
 await page.reload();
 pageErrors.length = 0; // pre-reload errors must not fail the post-reload checks
-await page.evaluate(async () => (await import("/js/app-registry.ts")).openApp("chirp"));
+await page.evaluate(async () => (await import("/sdk/system/apps.ts")).openApp("chirp"));
 const win2 = page.locator('.yore-window[app="chirp"]');
 await win2.waitFor({ timeout: 5000 });
 

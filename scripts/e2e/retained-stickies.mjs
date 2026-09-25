@@ -21,8 +21,8 @@ try {
   const sticky = await page.evaluate(async () => {
     const [{ createStickyRecord }, registry, vfs] = await Promise.all([
       import("/js/apps/stickies/index.ts"),
-      import("/js/app-registry.ts"),
-      import("/js/vfs/index.ts"),
+      import("/sdk/system/apps.ts"),
+      import("/sdk/system/files.ts"),
     ]);
     const stickyPath = await createStickyRecord({ x: 400, y: 320 });
     const entry = await vfs.stat(stickyPath);
@@ -42,7 +42,7 @@ try {
   await area.fill("Remember the milk\nCall Alice at 3");
   await area.press("Tab");
   await page.waitForFunction(async (stickyPath) => {
-    const vfs = await import("/js/vfs/index.ts");
+    const vfs = await import("/sdk/system/files.ts");
     const entry = await vfs.stat(stickyPath);
     const record = await vfs.readById(entry.id);
     return record.body === "Remember the milk\nCall Alice at 3";
@@ -50,7 +50,7 @@ try {
   await win.screenshot({ path: `${out}/pc-950-retained-stickies.png` });
 
   await page.evaluate(async () => {
-    const registry = await import("/js/app-registry.ts");
+    const registry = await import("/sdk/system/apps.ts");
     registry.quitApp("stickies");
   });
   await win.waitFor({ state: "hidden" });

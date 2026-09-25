@@ -48,7 +48,7 @@ await page.waitForTimeout(1500);
 
 // ── Phase 1: pinned identity, fake guest attached BEFORE enable, RA burst ──
 const phase1 = await page.evaluate(async (TEST_KEY) => {
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   for (const id of ["tips", "stickies"]) {
     try {
       await reg.killApp(id);

@@ -23,7 +23,7 @@ try {
   });
 
   await page.evaluate(async () => {
-    const vfs = await import("/js/vfs/index.ts");
+    const vfs = await import("/sdk/system/files.ts");
     const entry = await vfs.write("/Home/DropletProof.wren", {
       type: "wren",
       creator: "scribe",

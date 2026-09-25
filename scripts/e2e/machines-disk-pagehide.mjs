@@ -34,7 +34,7 @@ const vmId = await page.evaluate(async () => {
     backendId: "mock",
     profileId: "mock-os",
   });
-  await (await import("/js/app-registry.ts")).openApp("machines");
+  await (await import("/sdk/system/apps.ts")).openApp("machines");
   return vm.id;
 });
 console.log("vm", vmId);
@@ -101,7 +101,7 @@ if (!(afterReload.disk > 0) || !afterReload.vmStillListed) {
 
 // Start again — boot() must receive the overlay.
 await page.evaluate(async () => {
-  await (await import("/js/app-registry.ts")).openApp("machines");
+  await (await import("/sdk/system/apps.ts")).openApp("machines");
 });
 const manager2 = page.locator('.yore-window[app="machines"][name="Machines"]');
 await manager2.getByText("Persist Smoke").first().click({ timeout: 15_000 });

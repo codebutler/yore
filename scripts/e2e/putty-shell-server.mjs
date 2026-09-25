@@ -73,7 +73,7 @@ const exeBytes = await readFile(EXE);
 const b64 = exeBytes.toString("base64");
 await page.evaluate(
   async ({ b64 }) => {
-    const vfs = await import("/js/vfs/index.ts");
+    const vfs = await import("/sdk/system/files.ts");
     const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
     for (const d of ["/Home/Programs", "/Home/Programs/PuTTY"]) {
       try {
@@ -93,7 +93,7 @@ await page.evaluate(
 
 console.log("Launch PuTTY -telnet", HOST);
 await page.evaluate(async (host) => {
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   const wine = await reg.loadAppModule("wine");
   await wine.openExe("/Home/Programs/PuTTY/putty.exe", { args: `-telnet ${host}` });
 }, HOST);

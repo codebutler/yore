@@ -20,14 +20,14 @@ try {
   });
   await page.waitForSelector("yore-taskbar, #yore-taskbar", { timeout: 20_000 });
   await page.evaluate(async () => {
-    const vfs = await import("/js/vfs/index.ts");
+    const vfs = await import("/sdk/system/files.ts");
     if (!(await vfs.stat("/Home"))) await vfs.mkdir("/Home");
     await vfs.write("/Home/retained-table-proof.txt", {
       type: "text",
       name: "retained-table-proof.txt",
       body: "retained table proof",
     });
-    await (await import("/js/app-registry.ts")).openApp("calc");
+    await (await import("/sdk/system/apps.ts")).openApp("calc");
     await (await import("/js/apps/filer/filer-window.ts")).openFiler("/Home");
   });
 
@@ -121,7 +121,7 @@ try {
   }
 
   await page.evaluate(async () => {
-    await (await import("/js/app-registry.ts")).openApp("internals");
+    await (await import("/sdk/system/apps.ts")).openApp("internals");
   });
   const internals = page.locator('.yore-window[app="internals"]');
   await internals.waitFor({ state: "visible" });
@@ -155,7 +155,7 @@ try {
   }
 
   await page.evaluate(async () => {
-    const registry = await import("/js/app-registry.ts");
+    const registry = await import("/sdk/system/apps.ts");
     await registry.quitApp("internals");
     await registry.quitApp("filer");
     await registry.quitApp("calc");

@@ -16,7 +16,7 @@ import {
   isWritablePath,
   stat as vfsStat,
   uniqueName,
-} from "./vfs/index.ts";
+} from "../sdk/system/files.ts";
 import { notify } from "./notify.ts";
 
 function basename(path: string) {

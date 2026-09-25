@@ -6,7 +6,7 @@
 // no-signal overlay moved into view.ts (pure toolkit chrome — see
 // `CamCallbacks.onOverlay`); this file only ever reports a message.
 
-import { write as vfsWrite, stat as vfsStat } from "../../vfs/index.ts";
+import { write as vfsWrite, stat as vfsStat } from "../../../sdk/system/files.ts";
 import { FILTERS, applyNoBg } from "./filters.ts";
 import * as mediapipe from "../../../sdk/platform/vendors/mediapipe.ts";
 import type { CameraSource, Canvas } from "../../../sdk/gui/toolkit.ts";

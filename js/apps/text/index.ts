@@ -17,22 +17,30 @@ import {
   mkdir as vfsMkdir,
   readBlob as vfsReadBlob,
   isWritablePath,
-} from "../../vfs/index.ts";
-import { followById } from "../../follow-by-id.ts";
+} from "../../../sdk/system/files.ts";
+import { followById } from "../../../sdk/system/files/follow.ts";
 import { YoreError } from "../../../sdk/std/errors.ts";
-import { showWindowGroup, hideWindowGroup, destroyWindowGroup } from "../../window-actions.ts";
+import {
+  showWindowGroup,
+  hideWindowGroup,
+  destroyWindowGroup,
+} from "../../../sdk/system/windows.ts";
 import { on as busOn } from "../../bus.ts";
-import { getAllInstanceWindows } from "../../app-mount.ts";
+import { getAllInstanceWindows } from "../../../sdk/system/windows/mount.ts";
 import {
   frontmostAppWindow,
   mountToolkitInstanceWindow,
   mountToolkitWindow,
   onAppWindowClose,
-} from "../../gui-app.ts";
+} from "../../../sdk/system/windows/toolkit-app.ts";
 import type { MenuItem } from "../../../sdk/gui/menu.ts";
-import { markDocumentEdited, type DocWin, type DocumentCfg } from "../../document-window.ts";
+import {
+  markDocumentEdited,
+  type DocWin,
+  type DocumentCfg,
+} from "../../../sdk/system/documents.ts";
 import { clearDocumentContext, setDocumentContext } from "../../awareness-state.ts";
-import { TOPIC_WINDOWS_CHANGED } from "../../window-manager/index.ts";
+import { TOPIC_WINDOWS_CHANGED } from "../../../sdk/system/windows/internal/index.ts";
 import * as share from "./share.ts";
 import {
   createVoice,
@@ -49,14 +57,14 @@ import {
   createWindowInstanceKey,
   getWindowInstance,
   setWindowInstance,
-} from "../../window-manager/window-instance.ts";
+} from "../../../sdk/system/windows/internal/window-instance.ts";
 import {
   isWindowDocumentEdited,
   setWindowHistory,
   setWindowRevert,
-} from "../../window-manager/window-policy-state.ts";
+} from "../../../sdk/system/windows/internal/window-policy-state.ts";
 import { editorHistory } from "../../undo-history.ts";
-import { storage } from "../../app-state.ts";
+import { storage } from "../../../sdk/system/prefs/app-state.ts";
 import { buildTextView, type TextViewHandle, type TextViewOpts } from "./view.ts";
 import {
   SAVE_DEBOUNCE_MS,
@@ -279,7 +287,7 @@ export function create() {
     let target = path;
     if (!target) {
       // Cold launch: restore every persisted draft as its own window.
-      const { restoreDrafts, createDraft } = await import("../../document-window.ts");
+      const { restoreDrafts, createDraft } = await import("../../../sdk/system/documents.ts");
       if (getAllInstanceWindows("text").length === 0) {
         const opened = await restoreDrafts(textDocumentCfg);
         if (opened > 0) return;
@@ -780,7 +788,7 @@ export function create() {
 
   async function newDoc(args: { text?: string } = {}): Promise<string> {
     bindLifecycleListeners();
-    const { createDraft } = await import("../../document-window.ts");
+    const { createDraft } = await import("../../../sdk/system/documents.ts");
     const target = await createDraft(textDocumentCfg);
     await show(target);
     const text = typeof args.text === "string" ? args.text : "";

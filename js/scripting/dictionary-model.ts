@@ -4,7 +4,7 @@
 import { listDictionaries, verbSnippet, eventSnippet } from "./dictionary.ts";
 
 // ── App registry shapes this module reads (the scripting-dictionary field of
-// js/app-registry.js's APPS map — see js/scripting/dictionary.js's own header
+// sdk/system/apps.js's APPS map — see js/scripting/dictionary.js's own header
 // comment for the full contract) ────────────────────────────────────────
 
 interface TypeSpec {

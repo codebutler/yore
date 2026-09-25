@@ -6,7 +6,7 @@
 // Document text is intentionally allowed: Butler's model is on-device.
 
 import { on as busOn } from "./bus.ts";
-import { TOPIC_WINDOWS_CHANGED, activeWindowHandle } from "./window-manager/index.ts";
+import { TOPIC_WINDOWS_CHANGED, activeWindowHandle } from "../sdk/system/windows/internal/index.ts";
 import { dialogPolicyState } from "../sdk/platform/renderer/dialog-host.ts";
 import { activityProp } from "./activity.ts";
 import { networkState } from "./network/index.ts";

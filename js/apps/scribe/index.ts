@@ -25,21 +25,21 @@ import {
   write as vfsWrite,
   mkdir as vfsMkdir,
   isWritablePath,
-} from "../../vfs/index.ts";
-import { followById } from "../../follow-by-id.ts";
-import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
-import { getAllInstanceWindows } from "../../app-mount.ts";
+} from "../../../sdk/system/files.ts";
+import { followById } from "../../../sdk/system/files/follow.ts";
+import { showWindowGroup, hideWindowGroup } from "../../../sdk/system/windows.ts";
+import { getAllInstanceWindows } from "../../../sdk/system/windows/mount.ts";
 import {
   markDocumentEdited,
   restoreDrafts,
   createDraft,
   type DocumentCfg,
   type DocWin,
-} from "../../document-window.ts";
+} from "../../../sdk/system/documents.ts";
 import { createWrenChecker } from "../../wren/compile-check.ts";
 import { loadStdlibSource } from "../../wren/stdlib.ts";
 import { notRespondingSheet } from "../../wren/not-responding.ts";
-import { mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
+import { mountToolkitWindow, onWindowClose } from "../../../sdk/system/windows/toolkit-app.ts";
 import { findMenuItems } from "../../../sdk/gui/code-editor-commands.ts";
 import { buildScribeView, type ScribeView } from "./view.ts";
 import {
@@ -62,10 +62,10 @@ import {
   createWindowInstanceKey,
   getWindowInstance,
   setWindowInstance,
-} from "../../window-manager/window-instance.ts";
-import { setWindowHistory } from "../../window-manager/window-policy-state.ts";
+} from "../../../sdk/system/windows/internal/window-instance.ts";
+import { setWindowHistory } from "../../../sdk/system/windows/internal/window-policy-state.ts";
 import { editorHistory } from "../../undo-history.ts";
-import { storage } from "../../app-state.ts";
+import { storage } from "../../../sdk/system/prefs/app-state.ts";
 import { signal } from "../../../sdk/gui/toolkit.ts";
 
 const SAVE_DEBOUNCE_MS = 400;

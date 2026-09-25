@@ -67,7 +67,7 @@ export const image = control(Image, {
         picture.source(null);
         return;
       }
-      void import("../../vfs/index.ts")
+      void import("../../../sdk/system/files.ts")
         .then((vfs) => vfs.readURL(path))
         .then((url) => {
           if (at === generation) picture.source(url ?? null);

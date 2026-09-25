@@ -16,7 +16,7 @@
 // in exactly zero places here.
 
 import { ensureAudio, getAudioCtx } from "../../../sdk/platform/audio.ts";
-import { storage } from "../../app-state.ts";
+import { storage } from "../../../sdk/system/prefs/app-state.ts";
 
 const STORAGE_KEY = "yore.chopper.mute";
 

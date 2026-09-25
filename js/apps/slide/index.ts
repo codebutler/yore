@@ -14,15 +14,25 @@ import {
   write as vfsWrite,
   mkdir as vfsMkdir,
   isWritablePath,
-} from "../../vfs/index.ts";
-import { followById } from "../../follow-by-id.ts";
+} from "../../../sdk/system/files.ts";
+import { followById } from "../../../sdk/system/files/follow.ts";
 import { YoreError } from "../../../sdk/std/errors.ts";
-import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
-import { onAppWindowClose, mountToolkitInstanceWindow, mountToolkitWindow } from "../../gui-app.ts";
-import { getAllInstanceWindows } from "../../app-mount.ts";
+import { showWindowGroup, hideWindowGroup } from "../../../sdk/system/windows.ts";
+import {
+  onAppWindowClose,
+  mountToolkitInstanceWindow,
+  mountToolkitWindow,
+} from "../../../sdk/system/windows/toolkit-app.ts";
+import { getAllInstanceWindows } from "../../../sdk/system/windows/mount.ts";
 import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
-import { getWindowInstance, setWindowInstance } from "../../window-manager/window-instance.ts";
-import { setWindowHistory, setWindowRevert } from "../../window-manager/window-policy-state.ts";
+import {
+  getWindowInstance,
+  setWindowInstance,
+} from "../../../sdk/system/windows/internal/window-instance.ts";
+import {
+  setWindowHistory,
+  setWindowRevert,
+} from "../../../sdk/system/windows/internal/window-policy-state.ts";
 import { makeShareInfo } from "../../yorelink/share-dialogs.ts";
 import { buildJoinUrl } from "../../yorelink/invite.ts";
 import { serializeStack } from "./model.ts";
@@ -38,7 +48,7 @@ import { pathLabel } from "./slide-model.ts";
 import { peerReadOnlyBanner, peerSessionEditable } from "../../yorelink/collab-gate.ts";
 import type { SlideShareEntry } from "./share.ts";
 import type * as ShareModule from "./share.ts";
-import { type DocumentCfg } from "../../document-window.ts";
+import { type DocumentCfg } from "../../../sdk/system/documents.ts";
 
 // The full status payload from share.ts's hooks.onStatus, forwarded
 // verbatim to the statusbar chip + share-info dialog (never destructure-
@@ -357,7 +367,7 @@ export function create() {
     bindLifecycleListeners();
     let target = path;
     if (!target) {
-      const { restoreDrafts, createDraft } = await import("../../document-window.ts");
+      const { restoreDrafts, createDraft } = await import("../../../sdk/system/documents.ts");
       if (liveSlides().length === 0) {
         const opened = await restoreDrafts(slideDocumentCfg);
         if (opened > 0) return;
@@ -416,7 +426,7 @@ export function create() {
         await entry.driver?.flushSave();
       },
       apply: async () => {
-        const { readById } = await import("../../vfs/index.ts");
+        const { readById } = await import("../../../sdk/system/files.ts");
         const { parseStack } = await import("./model.ts");
         entry.driver?.abandonTextEdit();
         const rec = await readById(entry.id!).catch(() => null);

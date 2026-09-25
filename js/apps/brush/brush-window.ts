@@ -21,10 +21,10 @@ import type {
   CanvasPixels,
 } from "../../../sdk/platform/renderer/canvas-values-contract.ts";
 import { createHistory, historyKeydown, type HistoryLabel } from "../../undo-history.ts";
-import { markDocumentEdited, type DocWin } from "../../document-window.ts";
-import { readById, writeById, isWritablePath } from "../../vfs/index.ts";
-import { activateWindow } from "../../window-manager/index.ts";
-import { createWindowInstanceKey } from "../../window-manager/window-instance.ts";
+import { markDocumentEdited, type DocWin } from "../../../sdk/system/documents.ts";
+import { readById, writeById, isWritablePath } from "../../../sdk/system/files.ts";
+import { activateWindow } from "../../../sdk/system/windows/internal/index.ts";
+import { createWindowInstanceKey } from "../../../sdk/system/windows/internal/window-instance.ts";
 import { newStrokeId } from "./strokes.ts";
 import type { BrushViewHandle } from "./view.ts";
 import type { BrushShareState } from "./share.ts";
@@ -41,7 +41,7 @@ import {
 } from "./brush-model.ts";
 
 // The yore-window handle as Brush uses it — the shared document-window shape
-// (js/document-window.ts's DocWin carries document policy state externally; no local
+// (sdk/system/documents.ts's DocWin carries document policy state externally; no local
 // redeclaration) plus the members Brush drives that DocWin leaves optional or
 // doesn't model Brush's per-window application record; that record lives in
 // the handle-keyed window instance registry.
@@ -487,7 +487,9 @@ export function createBrushDriver(wrap: Artboard, entry: BrushEntry): BrushDrive
       try {
         entry.win.setVisibility(false);
       } catch {}
-      import("../../window-actions.ts").then(({ hideWindowGroup }) => hideWindowGroup(entry.win));
+      import("../../../sdk/system/windows.ts").then(({ hideWindowGroup }) =>
+        hideWindowGroup(entry.win),
+      );
     } else {
       scheduleSave();
     }

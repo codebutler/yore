@@ -1,6 +1,6 @@
 // scripts/build-sample-iso-package.test.js
 import { test, expect } from "bun:test";
-import { buildIso } from "../js/vfs/iso-builder.ts";
+import { buildIso } from "../sdk/system/files/internal/iso-builder.ts";
 import { sha256Hex } from "../js/packages/verify.ts";
 
 const FILES = {

@@ -16,7 +16,7 @@
 // its backing-store resolution, and the result displays here scaled to the
 // canvas's CSS box — "external" sizing.
 
-import { alertDialog } from "../../dialog.ts";
+import { alertDialog } from "../../../sdk/system/dialog.ts";
 import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.ts";
 import { isBootCancelled } from "../../engine-boot-gate.ts";
 import { bootEngine, shutdownEngine } from "./engine.ts";

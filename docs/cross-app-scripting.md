@@ -830,7 +830,7 @@ static callJSON(name, arg) {
 `Fiber.try` catches it. Scripts can wrap calls:
 
 ```wren
-import "dialog" for Dialog
+import "system/dialog" for Dialog
 
 var f = Fiber.new { Mail.send({"draftId": "xxx"}) }
 var err = f.try

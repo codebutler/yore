@@ -866,7 +866,11 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
       if (
         !decl ||
         !isInternal(decl) ||
-        !(ts.isClassDeclaration(decl) || ts.isInterfaceDeclaration(decl))
+        !(
+          ts.isClassDeclaration(decl) ||
+          ts.isInterfaceDeclaration(decl) ||
+          ts.isTypeAliasDeclaration(decl)
+        )
       )
         continue;
       const had = homes.get(decl);

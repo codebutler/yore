@@ -514,12 +514,12 @@ export async function initDesktop() {
   // safe — once the user dials (via Buzz / the tray icon / the
   // Neighbors desktop icon below), the yore-netfs lobby joins and peers
   // populate /Neighbors.
-  import("../net-fs/bootstrap.ts")
+  import("../../sdk/system/neighbors/internal/bootstrap.ts")
     .then((m) => m.start())
     .catch((e) => console.warn("[desktop] net-fs bootstrap failed:", e));
   // Same deal for the in-world web (net-web): joins its room once online so
   // Surf can discover peers' servers, and serves our own site if configured.
-  import("../net-web/bootstrap.ts")
+  import("../../sdk/system/web/internal/bootstrap.ts")
     .then((m) => m.start())
     .catch((e) => console.warn("[desktop] net-web bootstrap failed:", e));
   // Shell server (vnet telnet → pc ash; later P2P/SSH). Starts listening only
@@ -527,7 +527,7 @@ export async function initDesktop() {
   import("../../sdk/system/shell-server/internal/bootstrap.ts")
     .then((m) => m.start())
     .catch((e) => console.warn("[desktop] shell-server bootstrap failed:", e));
-  import("../folder-sync/bootstrap.ts")
+  import("../../sdk/system/sync/internal/bootstrap.ts")
     .then((m) => m.start())
     .catch((e) => console.warn("[desktop] folder-sync bootstrap failed:", e));
   await rerender();

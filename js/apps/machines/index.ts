@@ -64,15 +64,15 @@ import {
   type ImageAsset,
   type InstalledImageRow,
 } from "./image-store.ts";
-import { getPortAddrs } from "../../vnet/index.ts";
+import { getPortAddrs } from "../../../sdk/system/vnet.ts";
 import {
   getReachPolicy,
   setReachPolicy,
   parsePortList,
   TOPIC_REACH_CHANGED,
-} from "../../vnet/reach-policy.ts";
-import { listProxyDnsZones } from "../../vnet/proxy/index.ts";
-import { getIdentity } from "../../net-fs/identity.ts";
+} from "../../../sdk/system/vnet/internal/reach-policy.ts";
+import { listProxyDnsZones } from "../../../sdk/system/vnet/internal/proxy/index.ts";
+import { getIdentity } from "../../../sdk/system/neighbors/identity.ts";
 import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
 import { vmGuestUrl, pickGuestIp6, type VmNetInfo } from "./net-info.ts";
 import { findManagerWindow, bootGuestScreen } from "./screen-host.ts";

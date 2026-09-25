@@ -844,7 +844,7 @@ export function installFocusGuard(el: HTMLElement, opts?: { isLive?(): boolean }
 
 /** Fires on the browser's own `offline` event — the raw connectivity signal
  *  (distinct from an app's higher-level reachability/relay state, e.g.
- *  `js/network/index.ts`'s `networkState`) a session needs to react to
+ *  `sdk/system/yorenet.ts`'s `networkState`) a session needs to react to
  *  immediately (Buzz force-signs-off the instant the OS reports no link). */
 export function onBrowserOffline(fn: () => void): Dispose {
   window.addEventListener("offline", fn);

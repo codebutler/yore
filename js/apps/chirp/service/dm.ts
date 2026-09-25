@@ -1,8 +1,8 @@
-// js/apps/chirp/service/dm.ts — NIP-17 DM façade over js/nostr ensureNostr().messenger.
+// js/apps/chirp/service/dm.ts — NIP-17 DM façade over sdk/system/nostr/internal ensureNostr().messenger.
 // Under ?mocknostr=1, stores plaintext-ish mock wraps in memory.
 
-import { ensureNostr } from "../../../nostr/ensure.ts";
-import { isMockNostrEnabled, mockInject } from "../../../nostr/mock.ts";
+import { ensureNostr } from "../../../../sdk/system/nostr/internal/ensure.ts";
+import { isMockNostrEnabled, mockInject } from "../../../../sdk/system/nostr/internal/mock.ts";
 import { loadOrCreate, requireCurrent, signBytes } from "../../../../sdk/system/identity.ts";
 import { bytesToHex, hexToBytes } from "../../../../sdk/std/hex.ts";
 

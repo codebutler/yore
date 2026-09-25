@@ -18,7 +18,7 @@ export interface TinyEmuConfig {
   ramMB: number;
   /** kernel command line */
   cmdline: string;
-  /** enable the virtio NIC, bridged onto pc's js/vnet LAN (the guest gets a
+  /** enable the virtio NIC, bridged onto pc's sdk/system/vnet/internal LAN (the guest gets a
    *  DHCP lease from the gateway — see the rootfs init) */
   net?: boolean;
   /** enable the native virtio-9p pc-VFS device (#658): mount tag "yorevfs",

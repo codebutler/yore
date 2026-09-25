@@ -58,8 +58,8 @@ import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { dialogsFor } from "../../../sdk/system/dialog.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
 import { openApp } from "../../../sdk/system/apps.ts";
-import { getIdentity } from "../../net-fs/identity.ts";
-import { SITE_ROOT } from "../../net-web/config.ts";
+import { getIdentity } from "../../../sdk/system/neighbors/identity.ts";
+import { SITE_ROOT } from "../../../sdk/system/web/config.ts";
 import { wrapPageDoc, isHtmlPath } from "../../markdown.ts";
 import {
   EventMap,

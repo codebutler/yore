@@ -17,7 +17,7 @@
 // gateway the browser CAN reach over ws://127.0.0.1; it routes the guest's HTTP
 // by the request's Host header (so a MacTCP app needs no DNR). The ONLY
 // substitution in the whole chain is the relay endpoint — the seam
-// js/vnet/wan/providers.ts abstracts; on a deploy with open egress you point at
+// sdk/system/vnet/internal/wan/providers.ts abstracts; on a deploy with open egress you point at
 // a public relay and delete the override.
 //
 // Run: node scripts/e2e/executor-wan.mjs [--base http://localhost:8822] [--shots dir]
@@ -121,7 +121,7 @@ await page.waitForFunction(() => navigator.serviceWorker?.controller != null, nu
 
 console.log("[e2e] enable vnet (relay uplink) + wait for connection…");
 await page.evaluate(async () => {
-  const vnet = await import("/js/vnet/index.ts");
+  const vnet = await import("/sdk/system/vnet.ts");
   await vnet.enable();
   for (let i = 0; i < 60; i++) {
     if (vnet.getStatus()?.wan?.connected) return;

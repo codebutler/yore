@@ -29,9 +29,9 @@ import {
   ICMPV6_ROUTER_ADVERT,
   ICMPV6_NEIGHBOR_SOLICIT,
   ICMPV6_NEIGHBOR_ADVERT,
-} from "../../../js/vnet/wan/codecs.ts";
+} from "../../../sdk/system/vnet/internal/wan/codecs.ts";
 
-const GW_MAC = "52:54:00:cb:00:01"; // the lwIP bridge/gateway MAC (js/vnet/index.ts)
+const GW_MAC = "52:54:00:cb:00:01"; // the lwIP bridge/gateway MAC (sdk/system/vnet.ts)
 
 const hexMac = (m) => Uint8Array.from(m.split(":").map((b) => parseInt(b, 16)));
 

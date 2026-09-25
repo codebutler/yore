@@ -36,7 +36,7 @@ import { emit as busEmit, on as busOn } from "../../sdk/system/bus.ts";
 import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
 import { getEdge } from "./edge.ts";
 import { workingArea } from "../../sdk/system/windows/internal/index.ts";
-import { getIdentity } from "../net-fs/identity.ts";
+import { getIdentity } from "../../sdk/system/neighbors/identity.ts";
 import {
   isPinned as isQlPinned,
   pinToQuickLaunch,

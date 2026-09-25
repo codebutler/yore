@@ -87,7 +87,7 @@ await page.evaluate(async () => {
   const chirp = await reg.loadAppModule("chirp");
   const id = await import("/sdk/system/identity.ts");
   const me = id.current() || (await id.loadOrCreate());
-  const { encodeNpub } = await import("/js/nostr/ensure.ts");
+  const { encodeNpub } = await import("/sdk/system/nostr/internal/ensure.ts");
   await chirp.openUrl("nostr:" + encodeNpub(me.signingPubkey));
 });
 console.log("PASS: nostr: npub openUrl");

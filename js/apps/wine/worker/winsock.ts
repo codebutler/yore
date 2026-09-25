@@ -25,7 +25,7 @@
 // Atomics, TextEncoder) so it compiles under the wine no-DOM gate and is
 // headless bun-testable: the servicer takes an injected `NetBackend`, so tests
 // drive it with a fake network and the real SAB codecs (winsock.test.ts). The
-// only live network (a WebSocket via js/vnet/wan/wisp-client.ts) is adapted
+// only live network (a WebSocket via sdk/system/vnet/internal/wan/wisp-client.ts) is adapted
 // into a NetBackend on the main thread, never imported here.
 import { armTurnPump } from "../sab-pump.ts";
 
@@ -84,7 +84,7 @@ const READY_SLOTS = 1024;
 
 /** Synthetic address block handed out by gethostbyname (10.255.0.0/16). These
  *  never leave the guest — connect() maps them back to the original hostname,
- *  which the Yore host-socket seam (js/vnet hostConnect) then routes: a name in
+ *  which the Yore host-socket seam (sdk/system/vnet/internal hostConnect) then routes: a name in
  *  Yore's local DNS records resolves on-LAN, any other name is resolved by the
  *  Wisp relay. s_addr is little-endian as the guest reads sin_addr (== the value
  *  inet_addr would return). */

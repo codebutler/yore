@@ -12,7 +12,7 @@
 //
 // Action names must fit Trystero's 12-byte limit: evt, hello, freq, fresp.
 
-import { ensureOnline, getTrystero, noteActivity } from "../../../network/index.ts";
+import { ensureOnline, getTrystero, noteActivity } from "../../../../sdk/system/yorenet.ts";
 import { loadOrCreate, current } from "../../../../sdk/system/identity.ts";
 import { makeEvent, verifyEvent, ROOM, APP_ID, EVENT_KINDS } from "./protocol.ts";
 import { now } from "../../../../sdk/std/time.ts";

@@ -2,7 +2,7 @@
 // retired Sharing app). Each tab is a service-header band (icon tile, name,
 // one-line description, LED, labeled "Enabled" checkbox) over the service's
 // own content, which dims (opacity + no pointer events) while the service is
-// off. Writes flow through js/net-fs/identity.ts (sharing) and
+// off. Writes flow through sdk/system/neighbors/identity.ts (sharing) and
 // sdk/system/shell-server/config.ts (remote shell); a folder add/remove re-
 // broadcasts hello + invalidates /Neighbors exactly like the retired app.
 // Model ops live in ./sharing-store.ts; this file is widgets + signals only.
@@ -31,7 +31,7 @@ import {
   setSharingEnabled,
   sharingEnabledProp,
   getSharedPaths,
-} from "../../net-fs/identity.ts";
+} from "../../../sdk/system/neighbors/identity.ts";
 import {
   getServingEnabledSync as getShellServingSync,
   setServingEnabled as setShellServing,

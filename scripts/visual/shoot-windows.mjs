@@ -185,7 +185,7 @@ await page.evaluate(async (screenName) => {
       import("/sdk/system/identity/internal/identity-storage.ts"),
       import("/vendor/noble-secp/noble-secp.mjs"),
       import("/sdk/system/identity.ts"),
-      import("/js/net-fs/identity.ts"),
+      import("/sdk/system/neighbors/identity.ts"),
       // A baseline revision from before the Weave → Spin rename only has the old path.
       import("/js/apps/spin/store.ts").catch(() => import("/js/apps/weave/store.ts")),
       import("/sdk/system/files.ts"),
@@ -1094,7 +1094,9 @@ const SCENES = [
       // split out of the fabric (#843). run.sh serves an OLD worktree while
       // running the CURRENT script, so fall back to the pre-split home or every
       // cross-ref baseline of this window silently goes missing.
-      const n = await import("/js/network/tray.ts").catch(() => import("/js/network/index.ts"));
+      const n = await import("/shell/tray/yorenet.ts").catch(
+        () => import("/sdk/system/yorenet.ts"),
+      );
       await n.openNetworkStatus();
       const w = /** @type {any} */ (document.querySelector('.yore-window[app="network"]'));
       if (w) {

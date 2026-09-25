@@ -1,7 +1,7 @@
 // Real SSH (OpenSSH-compatible) on vnet :22 via vendored Go WASM
 // (vendor/ssh-server/). Lazy-loads the engine on first enable.
 
-import { registerService, type TcpConn } from "../../../../js/vnet/services.ts";
+import { registerService, type TcpConn } from "../../vnet/internal/services.ts";
 import { acceptConnection } from "./sessions.ts";
 import { getServingEnabledSync } from "../config.ts";
 import {

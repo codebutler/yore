@@ -257,7 +257,7 @@ export function create() {
         // The Status window's window lives in network/tray.ts, which holds the
         // lazy handle to network/status-window.ts. network/index.ts is the
         // fabric only and exposes no window opener.
-        const net = await import("../../network/tray.ts");
+        const net = await import("../../../shell/tray/yorenet.ts");
         await net.openNetworkStatus();
       } catch (e) {
         console.error("[butler] tip open_network_status failed", e);

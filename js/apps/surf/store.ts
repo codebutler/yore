@@ -23,7 +23,7 @@ import {
   ensureNetworkForBrowse,
   isReady,
   getServers,
-} from "../../net-web/index.ts";
+} from "../../../sdk/system/web.ts";
 export {
   GECKO_FLAG_KEY,
   isGeckoEnabled,

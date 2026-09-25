@@ -20,11 +20,11 @@ import {
   mkdir,
   appFolderIcon,
 } from "../sdk/system/files.ts";
-import { getIdentity, getSharedPaths, setSharedPaths } from "./net-fs/identity.ts";
-import { DEFAULT_SHARED } from "./net-fs/protocol.ts";
-import { SITE_ROOT } from "./net-web/config.ts";
+import { getIdentity, getSharedPaths, setSharedPaths } from "../sdk/system/neighbors/identity.ts";
+import { DEFAULT_SHARED } from "../sdk/system/neighbors/internal/protocol.ts";
+import { SITE_ROOT } from "../sdk/system/web/config.ts";
 import { APPS } from "../sdk/system/apps.ts";
-import { ensurePublicIndex } from "./net-web/ensure-public.ts";
+import { ensurePublicIndex } from "../sdk/system/web/internal/ensure-public.ts";
 import { formerAppPathRewrites } from "../sdk/system/files/internal/entries.ts";
 import { readLocalStorage, writeLocalStorage } from "../sdk/platform/storage.ts";
 

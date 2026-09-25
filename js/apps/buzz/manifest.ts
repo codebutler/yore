@@ -29,7 +29,7 @@ export const manifest = {
       { port: 5190, protocol: "oscar" },
     ],
     dns: { zone: "buzz.internal" },
-    module: () => import("../../buzz/proxy/index.ts"),
+    module: () => import("../../../sdk/system/chat-proxy/internal/index.ts"),
   },
 
   // Scriptable surface — see docs/cross-app-scripting.md §7.

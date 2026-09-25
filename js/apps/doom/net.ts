@@ -28,8 +28,8 @@
 // who the packet's from and what it contains. UID 1 = the chocolate-
 // doom server. UID 0 = broadcast.
 
-import { ensureOnline, getTrystero } from "../../network/index.ts";
-import { installPresenceProtocol } from "../../network/presence.ts";
+import { ensureOnline, getTrystero } from "../../../sdk/system/yorenet.ts";
+import { installPresenceProtocol } from "../../../sdk/system/presence/internal/protocol.ts";
 import { current as currentIdentity } from "../../../sdk/system/identity.ts";
 import { syncBuzzRoom } from "./buzz-bridge.ts";
 
@@ -49,7 +49,7 @@ const DOOM_WSS_URL = "ws://router/";
 // Loose structural shape of the Trystero room + its action pairs — this
 // module only ever calls these members, so a narrow local interface (rather
 // than importing Trystero's full types) is the right level of typing here
-// (same convention as js/apps/beacon/service/net.ts, js/apps/chirp/service/net.ts, js/mail/net.ts).
+// (same convention as js/apps/beacon/service/net.ts, js/apps/chirp/service/net.ts, sdk/system/mail/internal/net.ts).
 type DoomAction<T = unknown> = [
   (data: T, peerId?: string) => void,
   (fn: (data: T, peerId: string) => void) => void,

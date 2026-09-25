@@ -63,7 +63,7 @@ import {
   type NetBackend,
 } from "./worker/winsock.ts";
 import { copyText, getClipboardText } from "../../../sdk/system/clipboard.ts";
-import { getIdentitySync } from "../../net-fs/identity.ts";
+import { getIdentitySync } from "../../../sdk/system/neighbors/identity.ts";
 import { buildGuestFrame } from "./view.ts";
 import { wineCursorDebug, wineFocusDebug, type WineDecorations } from "./settings.ts";
 import {
@@ -1287,7 +1287,7 @@ export function createWineWorkerDriver(
     return true;
   }
 
-  /** A NetBackend backed by Yore's shared vnet host-socket seam (js/vnet's
+  /** A NetBackend backed by Yore's shared vnet host-socket seam (sdk/system/vnet/internal's
    *  hostConnect). Wine apps are treated as Yore apps: their sockets originate
    *  from Yore's network identity (the gateway) and route centrally — LAN-local
    *  destinations reach other guests over the bridge, everything else egresses
@@ -1314,7 +1314,7 @@ export function createWineWorkerDriver(
     disarmWatchdog();
     unsubFocus();
     // closeAll() closes this guest's own HostSockets (each closes just its Wisp
-    // stream); the shared vnet uplink itself is owned by js/vnet and must NOT
+    // stream); the shared vnet uplink itself is owned by sdk/system/vnet/internal and must NOT
     // be torn down here — other guests multiplex over it.
     netServicer?.closeAll();
     netServicer = null;

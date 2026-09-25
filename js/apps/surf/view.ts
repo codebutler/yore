@@ -1,7 +1,7 @@
 // Surf view (sdk/gui toolkit, DOM-free) — a browser for the in-world web.
 // Closed-loop: there is no real internet here. The URL bar accepts:
 //   - yore://<host>/<path>   → a page served by a peer's web server
-//                              (js/net-web). The host runs any `<?wren ?>`
+//                              (sdk/system/web/internal). The host runs any `<?wren ?>`
 //                              blocks before sending, so we only ever receive
 //                              rendered output — markdown, or raw HTML for
 //                              .html pages — never script source.
@@ -54,8 +54,8 @@ import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
 import { createGeckoController } from "../../gecko/controller.ts";
 import { isMobile } from "../../../sdk/system/environment/internal/mobile.ts";
 import { escapeHtml, wrapPageDoc } from "../../markdown.ts";
-import { getServers, onServersChanged, onReady } from "../../net-web/index.ts";
-import { networkState } from "../../network/index.ts";
+import { getServers, onServersChanged, onReady } from "../../../sdk/system/web.ts";
+import { networkState } from "../../../sdk/system/yorenet.ts";
 import type { ReverseUrl } from "../../gecko/url.ts";
 import type { LocationChangeKind } from "../../gecko/poller.ts";
 import {

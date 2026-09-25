@@ -7,7 +7,7 @@
 // gone in saver mode anyway.
 
 import { registerLayer } from "../../../sdk/system/wallpaper/internal/canvas-grid.ts";
-import { getIdentity } from "../../net-fs/identity.ts";
+import { getIdentity } from "../../../sdk/system/neighbors/identity.ts";
 import type { GridDrawState } from "../../../sdk/system/wallpaper/internal/canvas-grid.ts";
 import { rgbColor } from "../../../sdk/gui/toolkit.ts";
 

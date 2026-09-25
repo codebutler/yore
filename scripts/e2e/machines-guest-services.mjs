@@ -1,5 +1,5 @@
 // machines-guest-services.mjs — end-to-end proof of Machines guest/host
-// integration over the virtual LAN (js/guest-services.js).
+// integration over the virtual LAN (sdk/system/vnet/internal/guest-services.js).
 //
 // Boots the REAL Buildroot Linux profile in the v86 backend (image streams
 // from i.copy.sh), then types commands into the guest console to exercise the
@@ -85,7 +85,7 @@ await page.waitForTimeout(1500);
 // Same race as qemu-vnet.mjs: the 9P + /Ctl listeners register asynchronously
 // after boot, so poll instead of reading getStatus() once.
 const status = await page.evaluate(async () => {
-  const vnet = await import("/js/vnet/index.ts");
+  const vnet = await import("/sdk/system/vnet.ts");
   await vnet.enable({ persist: false });
   const listening = (s) => Object.fromEntries((s.services || []).map((x) => [x.port, x.listening]));
   let s = vnet.getStatus();

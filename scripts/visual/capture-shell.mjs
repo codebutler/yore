@@ -637,7 +637,7 @@ async function main() {
     waitForReady();
     runner.run(["wait", "500"]);
     evalPage(
-      `(async()=>{const identity=await import("/js/net-fs/identity.ts");await identity.setHostname("VISUAL-PC");return true})()`,
+      `(async()=>{const identity=await import("/sdk/system/neighbors/identity.ts");await identity.setHostname("VISUAL-PC");return true})()`,
     );
   };
   const waitForStartupTransients = () =>

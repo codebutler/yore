@@ -30,8 +30,8 @@
 // as v86.ts; native realization stays renderer-private.
 
 import { createV86NetworkStream } from "../../../../vendor/tcpip/tcpip.mjs";
-import * as vnet from "../../../vnet/index.ts";
-import { registerVmName } from "../../../vnet/vm-names.ts";
+import * as vnet from "../../../../sdk/system/vnet.ts";
+import { registerVmName } from "../../../../sdk/system/vnet/internal/vm-names.ts";
 import { getInstalledImage } from "../image-store.ts";
 import { MONITOR_CHR_SLOT, QEMU_PROFILES } from "./qemu-catalog.ts";
 import { audioDebugOn, mouseDbg } from "./mouse-debug.ts";
@@ -320,7 +320,7 @@ export const qemuBackend: Backend = {
       // this resolves.
       void Promise.all([
         import("../../../guest-ctl/vsock.ts"),
-        import("../../../guest-services.ts"),
+        import("../../../../sdk/system/vnet/internal/guest-services.ts"),
       ]).then(([{ serveCtlVsock }, { buildGuestCtlSeams }]) => {
         stopCtlVsock = serveCtlVsock(vsockMux, buildGuestCtlSeams());
       });

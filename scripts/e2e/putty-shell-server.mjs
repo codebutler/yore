@@ -40,8 +40,8 @@ await page.waitForTimeout(2000);
 
 const prep = await page.evaluate(async () => {
   const { setServingEnabled, getStatus } = await import("/sdk/system/shell-server.ts");
-  const { saveWanPrefs } = await import("/js/vnet/wan/config.ts");
-  const vnet = await import("/js/vnet/index.ts");
+  const { saveWanPrefs } = await import("/sdk/system/vnet/wan/config.ts");
+  const vnet = await import("/sdk/system/vnet.ts");
   const sockets = await import("/js/socket.ts");
   saveWanPrefs({ enabled: true, provider: "wisp-cloudflare" });
   setServingEnabled(true);

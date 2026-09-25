@@ -70,7 +70,7 @@ await page.waitForFunction(() => navigator.serviceWorker?.controller != null, nu
 
 // A known hostname so the gethostname assertion is deterministic.
 await page.evaluate(async () => {
-  const id = await import("/js/net-fs/identity.ts");
+  const id = await import("/sdk/system/neighbors/identity.ts");
   await id.getIdentity();
   await id.setHostname("BUTTERCUP");
 });

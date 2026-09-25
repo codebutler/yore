@@ -1,6 +1,6 @@
 // Renderer for `kind: 'calendar-invite'` Mail previews. Mail hands us the
 // envelope and the body container element (via
-// js/mail/preview-renderers.js's registry — see js/apps/calendar/index.ts's
+// sdk/system/mail/previews.js's registry — see js/apps/calendar/index.ts's
 // `registerPreviewRenderer` call); we fill it with an invite card (title,
 // date, organizer, category color, Accept/Decline buttons). Buttons call
 // back into invites.respondToInvite to handle the RSVP + local
@@ -48,7 +48,7 @@ interface InvitePayload {
 }
 
 // The slice of a mail envelope this renderer reads (the full protocol shape
-// lives in js/mail/protocol.js).
+// lives in sdk/system/mail/internal/protocol.js).
 interface EnvelopeSlice {
   body?: string;
   from?: string;

@@ -140,19 +140,19 @@ const identity = await page.evaluate(async () => {
   } catch {
     /* ignore */
   }
-  const { ensurePublicIndex } = await import("/js/net-web/ensure-public.ts");
+  const { ensurePublicIndex } = await import("/sdk/system/web/internal/ensure-public.ts");
   await ensurePublicIndex().catch(() => {});
-  const { getIdentitySync } = await import("/js/net-fs/identity.ts");
+  const { getIdentitySync } = await import("/sdk/system/neighbors/identity.ts");
   const id = getIdentitySync();
   // Bring vnet + gateway :80 up (mocknet short-circuits probes).
   try {
-    const { ensureGuestServices } = await import("/js/guest-services.ts");
+    const { ensureGuestServices } = await import("/sdk/system/vnet/internal/guest-services.ts");
     await ensureGuestServices();
   } catch (e) {
     console.warn("ensureGuestServices", e);
   }
   try {
-    const vnet = await import("/js/vnet/index.ts");
+    const vnet = await import("/sdk/system/vnet.ts");
     if (!vnet.isEnabled?.()) await vnet.enable?.();
   } catch (e) {
     console.warn("vnet.enable", e);

@@ -2,7 +2,7 @@
 // (a label + a recipient-picker button that opens a context menu), the Subject
 // input, the body textarea, and the actions row (status text + Discard/Send).
 // All send/draft/autosave/recipient logic lives in index.ts (it reads/writes the
-// shared js/mail/ services); this file is UI only. Zero app CSS.
+// shared sdk/system/mail/internal/ services); this file is UI only. Zero app CSS.
 
 import {
   Box,

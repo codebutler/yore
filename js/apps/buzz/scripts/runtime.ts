@@ -12,7 +12,7 @@ import { current as currentIdentity } from "../../../../sdk/system/identity.ts";
 import { beep } from "../../../../sdk/system/audio.ts";
 import { now } from "../../../../sdk/std/time.ts";
 import { sendChatMessage, localEcho, roomTopic, setTopic } from "../rooms.ts";
-import { getRoster } from "../../../buzz/presence.ts";
+import { getRoster } from "../../../../sdk/system/presence.ts";
 import { readLocalStorage, writeLocalStorage } from "../../../../sdk/platform/storage.ts";
 import { PRELUDE } from "./prelude.ts";
 import { append as consoleAppend } from "./console.ts";

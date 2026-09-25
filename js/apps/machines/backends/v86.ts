@@ -37,8 +37,8 @@ import { createAudioBridge } from "./v86-audio-bridge.ts";
 import { createActivityEmitter } from "./device-activity.ts";
 import { VsockMux } from "./vsock-mux.ts";
 import { createV86NetworkStream } from "../../../../vendor/tcpip/tcpip.mjs";
-import * as vnet from "../../../vnet/index.ts";
-import { registerVmName } from "../../../vnet/vm-names.ts";
+import * as vnet from "../../../../sdk/system/vnet.ts";
+import { registerVmName } from "../../../../sdk/system/vnet/internal/vm-names.ts";
 import { createAsyncOperationQueue } from "../media-ops.ts";
 import {
   onGlobalKeys,
@@ -333,7 +333,7 @@ export const v86Backend: Backend = {
       // every guest connection answered with RST and nothing in the console.
       void Promise.all([
         import("../../../guest-ctl/vsock.ts"),
-        import("../../../guest-services.ts"),
+        import("../../../../sdk/system/vnet/internal/guest-services.ts"),
       ])
         .then(([{ serveCtlVsock }, { buildGuestCtlSeams }]) => {
           stopCtlVsock = serveCtlVsock(vsockMux, buildGuestCtlSeams());
@@ -464,7 +464,8 @@ export const v86Backend: Backend = {
     // boot shouldn't load), placed AFTER worker.onmessage is assigned so the
     // await can't open a gap where early worker messages are dropped.
     if (config.pc_vfs_9p || config.pc_vfs_9p_extra) {
-      const { getNinePServer, allocCid } = await import("../../../guest-services.ts");
+      const { getNinePServer, allocCid } =
+        await import("../../../../sdk/system/vnet/internal/guest-services.ts");
       const server = getNinePServer();
       const makeBridge = (dev: number) =>
         ninepBridges.set(

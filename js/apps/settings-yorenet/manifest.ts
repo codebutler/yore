@@ -45,12 +45,12 @@ export const manifest = {
   help: "js/apps/settings-yorenet/help.md",
   module: () => import("./index.ts"),
 
-  // Guest IPv6 bridge — data eager, handlers lazy (js/vnet/proxy/). Moved
+  // Guest IPv6 bridge — data eager, handlers lazy (sdk/system/vnet/internal/proxy/). Moved
   // verbatim from the retired Server app's manifest.
   proxy: {
     identity: "yore",
     listen: [{ port: 80, protocol: "http" }],
     dns: { zone: "yore.internal" },
-    module: () => import("../../net-web/proxy.ts"),
+    module: () => import("../../../sdk/system/web/internal/proxy.ts"),
   },
 };

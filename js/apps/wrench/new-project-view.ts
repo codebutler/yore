@@ -25,7 +25,7 @@ import {
   type KeyStrokeSample,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
-import { getSyncStatus, subscribeSyncStatus } from "../../folder-sync/index.ts";
+import { getSyncStatus, subscribeSyncStatus } from "../../../sdk/system/sync.ts";
 import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "../../../sdk/system/icons.ts";
 import type { SampleEntry, TemplateEntry } from "./sample-catalog.ts";
 import {

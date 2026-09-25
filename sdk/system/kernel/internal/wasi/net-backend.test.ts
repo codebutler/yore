@@ -1,9 +1,9 @@
 // net-backend.test.ts — the terminal's NetBackend is a thin adapter over the
-// vnet stack (js/vnet hostConnect/hostResolve). It must: bring the stack up on
+// vnet stack (sdk/system/vnet/internal hostConnect/hostResolve). It must: bring the stack up on
 // first use, delegate connect/resolve to vnet, and open NO socket of its own
 // (the wan0 terminator owns the single uplink). Driven with an injected fake
 // vnet so it's headless — the real routing is proven in
-// js/vnet/wan/integration.test.ts.
+// sdk/system/vnet/internal/wan/integration.test.ts.
 
 import { describe, test, expect } from "bun:test";
 import { createVnetNetProvider, type VnetSeam } from "./net-backend.ts";

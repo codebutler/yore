@@ -10,16 +10,16 @@ import { addMessage, messagesFor, getRoomMeta, setRoomMeta } from "./storage.ts"
 import { passwordKey, encryptWithKey, decryptWithKey } from "../../buzz/protocol.ts";
 import type { InvitePayload } from "../../buzz/protocol.ts";
 import { isCurated, curatedOwner } from "./curated-rooms.ts";
-import { setRoomList } from "../../buzz/presence.ts";
+import { setRoomList } from "../../../sdk/system/presence.ts";
 import { messageDing } from "../../buzz/sounds.ts";
-import { installPresenceProtocol } from "../../network/presence.ts";
+import { installPresenceProtocol } from "../../../sdk/system/presence/internal/protocol.ts";
 import { emit as busEmit, on as busOn } from "../../../sdk/system/bus.ts";
-import { proxyPeerIdFor } from "../../buzz/presence.ts";
+import { proxyPeerIdFor } from "../../../sdk/system/presence.ts";
 import {
   TOPIC_PROXY_ROOM_CHAT,
   TOPIC_PROXY_ROOM_PRESENCE,
   listGuestIdentitiesInRoom,
-} from "../../buzz/proxy/chat-bridge.ts";
+} from "../../../sdk/system/chat-proxy/internal/chat-bridge.ts";
 import { slugifyRoomName } from "./room-name.ts";
 
 type RoomMeta = {

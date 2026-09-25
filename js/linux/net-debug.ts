@@ -14,7 +14,7 @@
 // symptom that could NOT be reproduced against the vnet stack in isolation (the
 // vnet DNS server demonstrably delivers a correct, txn-id-matched reply to a tap
 // client, on a clean stack AND across a re-cycle — see
-// js/vnet/wan/dns-delivery.test.ts + js/vnet/recycle-delivery.test.ts). That
+// sdk/system/vnet/internal/wan/dns-delivery.test.ts + sdk/system/vnet/internal/recycle-delivery.test.ts). That
 // isolates the remaining suspect to the guest RX path (the engine's virtio-net
 // device or the guest kernel), which those headless stream tests can't exercise.
 // This tap makes ONE real run decisive:

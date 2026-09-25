@@ -23,7 +23,7 @@ import {
   getMessageLog,
   clearMessageLog,
   TOPIC_NETWORK_MESSAGE,
-} from "../../network/index.ts";
+} from "../../../sdk/system/yorenet.ts";
 import { on } from "../../../sdk/system/bus.ts";
 import {
   formatBytes,

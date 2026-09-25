@@ -25,8 +25,8 @@ try {
   await page.evaluate(() => {
     localStorage.removeItem("yore.vnet.uplinkOffered");
     localStorage.removeItem("yore.vnet.wan");
-    globalThis.__retainedWanConsent = import("/js/vnet/wan/consent.ts").then((module) =>
-      module.promptUplinkConsent("example.com"),
+    globalThis.__retainedWanConsent = import("/sdk/system/vnet/internal/wan/consent.ts").then(
+      (module) => module.promptUplinkConsent("example.com"),
     );
   });
 

@@ -26,7 +26,7 @@ import {
   linkFor,
   type ShareRecord,
 } from "./store.ts";
-import { parseJoinParams } from "../../folder-sync/invite.ts";
+import { parseJoinParams } from "../../../sdk/system/sync/invite.ts";
 
 export interface SyncView {
   refresh(): Promise<void>;

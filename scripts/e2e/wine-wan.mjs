@@ -13,7 +13,7 @@
 // Wisp relay (the upgrade is reset). The local relay is a real Wisp v1 gateway
 // that the browser CAN reach over ws://127.0.0.1, and it does the real internet
 // I/O through the proxy. The ONLY substitution in the whole chain is the relay
-// endpoint — the exact seam js/vnet/wan/providers.ts abstracts; on a deploy with
+// endpoint — the exact seam sdk/system/vnet/internal/wan/providers.ts abstracts; on a deploy with
 // open egress you would point at a public relay instead and delete the override.
 //
 // Run:  node scripts/e2e/wine-wan.mjs [--base http://localhost:8822] [--shots dir] [--exe prebuilt.exe]
@@ -121,7 +121,7 @@ await page.waitForFunction(() => navigator.serviceWorker?.controller != null, nu
 
 console.log("[e2e] enable vnet + wait for uplink…");
 const up = await page.evaluate(async () => {
-  const vnet = await import("/js/vnet/index.ts");
+  const vnet = await import("/sdk/system/vnet.ts");
   await vnet.enable();
   for (let i = 0; i < 60; i++) {
     const st = vnet.getStatus();

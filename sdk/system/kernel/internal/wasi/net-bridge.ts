@@ -2,7 +2,7 @@
 // (#91 network utils: curl / wget / nslookup). A wasm32-wasi net program calls
 // BSD sockets through its yore_net.c shim; those marshal into the futex SOCK_* /
 // RESOLVE ops (sdk/system/kernel/futex.ts), and THIS module turns each op into an
-// action on the ONE virtual network — the vnet lwIP stack (js/vnet/), which
+// action on the ONE virtual network — the vnet lwIP stack (sdk/system/vnet/internal/), which
 // routes a LAN destination across the bridge to a Machines guest and an off-LAN
 // one out the wan0 TUN to the Wisp uplink. Same stack, same uplink, same
 // consent the rest of the desktop uses.

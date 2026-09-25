@@ -6,7 +6,7 @@
 
 import { toolkitApp } from "../../../sdk/system/windows/toolkit-app.ts";
 import { YoreError } from "../../../sdk/std/errors.ts";
-import { ensureNetworkForBrowse } from "../../net-web/index.ts";
+import { ensureNetworkForBrowse } from "../../../sdk/system/web.ts";
 import { buildSurfView, type SurfView } from "./view.ts";
 
 export function create() {

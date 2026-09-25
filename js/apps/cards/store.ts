@@ -92,7 +92,7 @@ export function isOnline(pubkey: string | undefined | null): boolean {
 
 export async function refreshOnlineRoster(): Promise<void> {
   try {
-    const presence = await import("../../buzz/presence.ts");
+    const presence = await import("../../../sdk/system/presence.ts");
     const next = new Set<string>();
     for (const p of presence.getRoster()) {
       if (!p.pubkey) continue;

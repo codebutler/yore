@@ -1,4 +1,4 @@
-// Chirp — Nostr microblog (NDK via js/nostr/). DOM-free lifecycle over the
+// Chirp — Nostr microblog (NDK via sdk/system/nostr/internal/). DOM-free lifecycle over the
 // sdk/gui toolkit: view.ts builds the widgets, store.ts owns the reactive
 // domain model, chirp-window.ts is the small DOM driver for the media
 // <input> + @mention popover.
@@ -14,7 +14,7 @@ import {
   TOPIC_LISTS_CHANGED,
   TOPIC_MUTES_CHANGED,
 } from "./service/lists.ts";
-import { decodeNpubOrHex, parseNostrUri } from "../../nostr/ensure.ts";
+import { decodeNpubOrHex, parseNostrUri } from "../../../sdk/system/nostr/internal/ensure.ts";
 import { createChirpStore } from "./store.ts";
 import { buildChirpView, type ChirpViewHandle } from "./view.ts";
 

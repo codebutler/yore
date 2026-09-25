@@ -5,7 +5,7 @@
 // a statusbar showing the local Mail address. The preview is retained end to
 // end: mail-window.ts swaps either plain text or a registered custom-kind
 // widget subtree (calendar invites) into its body slot. All folder/list/send/net logic
-// lives in index.ts (it reads/writes the shared js/mail/ services). Zero app CSS.
+// lives in index.ts (it reads/writes the shared sdk/system/mail/internal/ services). Zero app CSS.
 
 import {
   Box,
@@ -35,7 +35,7 @@ import {
   shortPub,
   type MailItem,
   type MailEnvelope,
-} from "../../mail/mail-model.ts";
+} from "../../../sdk/system/mail/internal/mail-model.ts";
 
 export interface MailViewOpts {
   onCompose: () => void;

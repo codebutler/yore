@@ -1,6 +1,6 @@
 // mactcp-servicer.ts — the browser-main half of Executor's MacTCP `.IPP`
 // networking veneer (issue #711). It is the SECOND consumer of the shared
-// "Yore host-socket" seam (js/vnet, `hostConnect`/`HostSocket`) — Wine's
+// "Yore host-socket" seam (sdk/system/vnet/internal, `hostConnect`/`HostSocket`) — Wine's
 // winsock was the first (#703). Executor apps are treated as Yore apps:
 // their sockets originate from Yore's own network identity (the gateway,
 // 10.0.2.1) and route through the ONE lwIP stack — no per-runtime DHCP

@@ -24,7 +24,7 @@ import {
 } from "../../sdk/platform/vendors/wayland/compositor.ts";
 import { waylandWindowHost } from "./wayland-window-host.ts";
 import * as vfs from "../../sdk/system/files.ts";
-import * as vnet from "../vnet/index.ts";
+import * as vnet from "../../sdk/system/vnet.ts";
 import { wrapNetForDebug } from "./net-debug.ts";
 import { ensureLinuxImage } from "../../sdk/system/packages/internal/linux-channel.ts";
 import { readLocalStorage } from "../../sdk/platform/storage.ts";
@@ -586,7 +586,7 @@ export function createKernelService(
         // Reaching the internet (nix substituting from nix-wasm.cachix.org over
         // its own TCP/IP, nix-wasm#82) is handled by the network stack itself:
         // the first off-LAN name lookup pops a one-time "Connect to the Internet?"
-        // consent prompt and brings wan0 up (js/vnet — on-demand dial, shared by
+        // consent prompt and brings wan0 up (sdk/system/vnet/internal — on-demand dial, shared by
         // every guest). Nothing Linux-specific to do here.
       }
       startDiskAutosave();

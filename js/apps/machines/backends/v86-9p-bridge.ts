@@ -4,7 +4,7 @@
 // into the vendored libv86 bundle) forwards each raw 9P T-message frame to the
 // host as a "9p-request" message. This bridge feeds the frame to pc's SHARED
 // 9P server — the same cid-isolated instance behind the TCP :564 export
-// (js/guest-services.js) — under one cid per VM boot, and posts the R-message
+// (sdk/system/vnet/internal/guest-services.js) — under one cid per VM boot, and posts the R-message
 // back as "9p-reply". The worker-side device matches replies to guest buffers
 // by 9P tag, so out-of-order async replies are fine; the request `id` only
 // routes each reply to its callback.

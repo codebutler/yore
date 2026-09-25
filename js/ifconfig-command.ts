@@ -4,7 +4,7 @@
 // live state at the moment it runs:
 //
 //   lo0    lwIP loopback — 127.0.0.1 / ::1.
-//   lan0   the vnet gateway (js/vnet lwIP stack): IPv4 gateway + netmask from
+//   lan0   the vnet gateway (sdk/system/vnet/internal lwIP stack): IPv4 gateway + netmask from
 //          the configured CIDR, IPv6 gateway under the LAN /64, attached tap
 //          ports + DHCP leases. DOWN when the virtual network is off.
 //   wan0   the opt-in Wisp uplink TUN: its ULA (<prefix>::2) and the endpoint
@@ -18,7 +18,7 @@
 // (bun-tested in ifconfig-command.test.ts); runIfconfig dynamic-imports the
 // vnet / net-fs state and hands the renderer a snapshot.
 
-import { IDENTITY_YORE, toIpv6, hostLanAddress } from "./vnet/yore6-addr.ts";
+import { IDENTITY_YORE, toIpv6, hostLanAddress } from "../sdk/system/vnet/internal/yore6-addr.ts";
 
 const enc = new TextEncoder();
 
@@ -201,7 +201,7 @@ export interface IfconfigCtx {
 
 /** Gather the live snapshot (dynamic imports keep this module a headless leaf). */
 async function gatherSnapshot(): Promise<IfconfigSnapshot> {
-  const vnet = await import("./vnet/index.ts");
+  const vnet = await import("../sdk/system/vnet.ts");
   const st = vnet.getStatus();
   const snap: IfconfigSnapshot = {
     vnet: {
@@ -226,12 +226,12 @@ async function gatherSnapshot(): Promise<IfconfigSnapshot> {
     p2p: { started: false, peers: 0 },
   };
   try {
-    const identity = await import("./net-fs/identity.ts");
+    const identity = await import("../sdk/system/neighbors/identity.ts");
     // Sync read first; fall back to the (local, IDB-backed) load so ifconfig
     // shows the machine's addresses even before anything else touched net-fs.
     const me = identity.getIdentitySync() ?? (await identity.getIdentity());
     if (me) snap.identity = { pubkey: me.pubkey, hostname: me.hostname };
-    const lobby = await import("./net-fs/lobby.ts");
+    const lobby = await import("../sdk/system/neighbors/internal/lobby.ts");
     if (lobby.isStarted()) {
       snap.p2p = { started: true, peers: lobby.getRoster().length };
     }

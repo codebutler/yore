@@ -48,7 +48,7 @@ import {
   runBootSession,
   revealDesktop,
 } from "./boot-session.ts";
-import { initNetwork } from "./network/tray.ts";
+import { initNetwork } from "../shell/tray/yorenet.ts";
 import { init as initVFS } from "../sdk/system/files/internal/boot.ts";
 import { seedSystemDefaults } from "./system-defaults.ts";
 import { finishBootstrap as finishTrayBootstrap } from "./taskbar/tray.ts";
@@ -136,9 +136,9 @@ async function startSession() {
   // Virtual network (vnet): enabled by default, unless the user explicitly
   // turned it off in the TCP/IP control panel. Gate on the persisted flag here
   // so a boot where the user turned it off doesn't pull in the tcpip stack at
-  // all. (Key mirrors ENABLED_KEY in js/vnet/index.js.) Fire-and-forget.
+  // all. (Key mirrors ENABLED_KEY in sdk/system/vnet.js.) Fire-and-forget.
   if (readLocalStorage("yore.vnet.enabled") !== "0") {
-    import("./vnet/index.ts").then((vnet) => vnet.restore());
+    import("../sdk/system/vnet.ts").then((vnet) => vnet.restore());
   }
 
   // Host-folder mounts (File System Access API): re-mount every

@@ -1,0 +1,391 @@
+.github/workflows/regenerate-wren-bindings.yml
+  s_4870583864100c::t_17341c80859bc7 3,85
+docs/superpowers/plans/2026-09-24-ts-tree-map.json
+  s_4870583864100c::t_3d420102e4e948 275
+js/apps/butler/tools.ts
+  s_4870583864100c::t_9729c0d0c7bef7 49,163
+js/apps/buzz/scripts/prelude.ts
+  s_4870583864100c::t_4c91fc8feee9d3 7
+js/apps/buzz/scripts/runtime.ts
+  s_4870583864100c::t_53455df811659c 10
+js/apps/help/wren-examples.test.ts
+  s_4870583864100c::t_dfd49e80787d8a 26-41
+js/apps/help/wren-ref.test.ts
+  s_4870583864100c::t_bd4ebd2931bea2 8-11,27
+js/apps/help/wren-store.ts
+  s_4870583864100c::t_619972fc9fafe1 6,10,13-16,30
+js/apps/scribe/errors-vm.test.ts
+  s_4870583864100c::t_8e9b2576f1dac2 6-9,14
+js/apps/scribe/index.ts
+  s_4870583864100c::t_9eb7fea5fff47c 39-41
+js/apps/scribe/store.test.ts
+  s_4870583864100c::t_611c9e5dc416b6 11,25
+js/apps/scribe/store.ts
+  s_4870583864100c::t_0f1435b142491d 9-13,33,44,269,402
+js/apps/scribe/view.ts
+  s_4870583864100c::t_fc983a6c1d0d4e 54,63,70-73,75-77,83-84
+js/apps/slide/script-language.test.ts
+  s_4870583864100c::t_620846d0e14acf 11-12
+js/apps/slide/script-language.ts
+  s_4870583864100c::t_5253a191a21174 12,18
+js/apps/slide/script.ts
+  s_4870583864100c::t_cd9f94cea8c785 2,35
+js/apps/slide/slide-window.ts
+  s_4870583864100c::t_22824338a8a91c 33-41
+js/apps/wrench/bill-splitter.test.ts
+  s_4870583864100c::t_f1cd9a746b47a8 8-10
+js/apps/wrench/clipboard.test.ts
+  s_4870583864100c::t_f70370a34e22ff 8
+js/apps/wrench/clipboard.ts
+  s_4870583864100c::t_e083c8ad4a7b5c 10,21
+js/apps/wrench/code-nav.test.ts
+  s_4870583864100c::t_88b01cc89d0a68 2
+js/apps/wrench/code-nav.ts
+  s_4870583864100c::t_4a7531bd479735 3,5,10
+js/apps/wrench/code-view.ts
+  s_4870583864100c::t_a37581b01d0ace 53,55-56,63
+js/apps/wrench/collab-model.ts
+  s_4870583864100c::t_ecb84bf4dd481f 48-50,61,69
+js/apps/wrench/collab-sync.test.ts
+  s_4870583864100c::t_ac0aff16d378ce 8,11
+js/apps/wrench/collab-sync.ts
+  s_4870583864100c::t_c5946982181239 36
+js/apps/wrench/debug-model.test.ts
+  s_4870583864100c::t_c3d814b5410ecc 12
+js/apps/wrench/debug-model.ts
+  s_4870583864100c::t_67f6bb6f5fcc72 14-15
+js/apps/wrench/debug-view.ts
+  s_4870583864100c::t_1915d1501c79e1 26,28
+js/apps/wrench/draft-recovery.test.ts
+  s_4870583864100c::t_5d8e637fc22b94 2
+js/apps/wrench/draft-recovery.ts
+  s_4870583864100c::t_a44256bfbd4ee5 4
+js/apps/wrench/format.test.ts
+  s_4870583864100c::t_9efb0788433f79 8
+js/apps/wrench/format.ts
+  s_4870583864100c::t_02179a5360fdfb 37,45
+js/apps/wrench/index.ts
+  s_4870583864100c::t_c41d4a56710914 62-63,65-66,68,75,95,104,107,292,297-299
+js/apps/wrench/language-provider.test.ts
+  s_4870583864100c::t_c43d07c4c4cec1 11,15,17
+js/apps/wrench/language-provider.ts
+  s_4870583864100c::t_746e450848f705 1,22-35
+js/apps/wrench/manifest.ts
+  s_4870583864100c::t_c7d47472f3b94e 25-26
+js/apps/wrench/menu-editor.ts
+  s_4870583864100c::t_3e591b54dabb37 35
+js/apps/wrench/options-view.ts
+  s_4870583864100c::t_7114d16c5a9045 17
+js/apps/wrench/print-dialog.ts
+  s_4870583864100c::t_ce60693479d977 23
+js/apps/wrench/problems.test.ts
+  s_4870583864100c::t_5a9cf0727f4675 5,10-12,14-24
+js/apps/wrench/project-properties-view.ts
+  s_4870583864100c::t_ed08bed6fe1d07 21
+js/apps/wrench/project-store.test.ts
+  s_4870583864100c::t_76c7d606d40787 2,8
+js/apps/wrench/project-store.ts
+  s_4870583864100c::t_de9571718f67d3 25-29,47
+js/apps/wrench/props.test.ts
+  s_4870583864100c::t_4d2242be352e64 9-10
+js/apps/wrench/props.ts
+  s_4870583864100c::t_9c09d89fa2ccad 19,25-27,44,53-54
+js/apps/wrench/refactor.test.ts
+  s_4870583864100c::t_059975cf03c098 12-13,16-20
+js/apps/wrench/refactor.ts
+  s_4870583864100c::t_3fdff674349e03 4,32-35
+js/apps/wrench/references.test.ts
+  s_4870583864100c::t_4e7229d429048d 10,14-15,17
+js/apps/wrench/samples.test.ts
+  s_4870583864100c::t_a886c859ea7dc8 13-16
+js/apps/wrench/settings.ts
+  s_4870583864100c::t_c54251d65bf022 13
+js/apps/wrench/store.test.ts
+  s_4870583864100c::t_d548bf24852641 2-7
+js/apps/wrench/store.ts
+  s_4870583864100c::t_3e4c65efdc1434 65-67,119,132-133,142
+js/apps/wrench/view.test.ts
+  s_4870583864100c::t_5a9150e5b744c3 3,10
+js/apps/wrench/view.ts
+  s_4870583864100c::t_f5d7845123dbba 82,88,94-103,118-119,124-127,133,135,137,143,147-150,1543
+scripts/bench-wren.mjs
+  s_4870583864100c::t_cb383d42ab435e 3
+scripts/build-help-index.mjs
+  s_4870583864100c::t_7296b01a3135cf 58-59
+scripts/build-wren-bindings.mjs
+  s_4870583864100c::t_0a09aaf0b9e8ab 4-5,32-33,153
+scripts/check-app-canvas-facade.mjs
+  s_4870583864100c::t_eb12891a58f5e6 23
+scripts/check-app-nodom.mjs
+  s_4870583864100c::t_37a8d52f81eb1d 4,12
+scripts/check-app-platform-dom.mjs
+  s_4870583864100c::t_2ffdd7f747ec3d 31
+scripts/check-public-imports.mjs
+  s_4870583864100c::t_cae953fed9577b 29
+scripts/check-sharedjs-dom.mjs
+  s_4870583864100c::t_1063f06229eb30 5,54
+scripts/check-toolkit-purity.mjs
+  s_4870583864100c::t_3d17ac98eb94bf 27
+scripts/e2e/wrench-samples-smoke.mjs
+  s_4870583864100c::t_28ce1ccb5185ba 166-167
+scripts/poc/wren-gen.poc.ts
+  s_4870583864100c::t_a733084dc5b46c 40-45
+scripts/poc/wrench-scene-bench.poc.mjs
+  s_4870583864100c::t_565f3dcc60c9db 16
+scripts/report-wren-binding-coverage.mjs
+  s_4870583864100c::t_8f00f35db511e1 19-20,24
+sdk/std/font.ts
+  s_4870583864100c::t_1738f8cd819226 4
+sdk/std/json-value.ts
+  s_4870583864100c::t_b58b2bd339fa7f 5
+sdk/std/timers.ts
+  s_4870583864100c::t_9b4380f6061420 4
+sdk/system/scripting/apps.ts
+  s_4870583864100c::t_d40050d5106a86 33
+sdk/system/scripting/dictionary.ts
+  s_4870583864100c::t_e4f2c513e2e926 47,342,462
+sdk/system/scripting/internal/permissions.ts
+  s_4870583864100c::t_73e9572ea7a366 11
+sdk/system/web/render.ts
+  s_4870583864100c::t_a39b0ede842567 2,37
+sdk/wren/app-dispatch.test.ts
+  s_4870583864100c::t_cb6874e69e93f9 4
+sdk/wren/app-dispatch.ts
+  s_4870583864100c::t_0a723d1edbf09e 31,257,441,674
+sdk/wren/bindings/bindings.test.ts
+  s_4870583864100c::t_6fb2891e00f957 12
+sdk/wren/bindings/define.ts
+  s_4870583864100c::t_eec04c5f6c8679 16,31,293,327,366
+sdk/wren/bindings/dispatch.ts
+  s_4870583864100c::t_7cc2075f33c3c4 12
+sdk/wren/bindings/emit-wren.ts
+  s_4870583864100c::t_50dc0d9db1fb6a 61
+sdk/wren/bindings/marshal.ts
+  s_4870583864100c::t_3f553cb344e330 1
+sdk/wren/bindings/model.ts
+  s_4870583864100c::t_a9ac1c3ef02f10 4,13,17
+sdk/wren/bindings/types.ts
+  s_4870583864100c::t_e660bdc4929e05 11-12
+sdk/wren/code-outline-view.ts
+  s_4870583864100c::t_8504f9f9bdbd12 2,7
+sdk/wren/compile-check.ts
+  s_4870583864100c::t_a43abd6a2de19f 3
+sdk/wren/corpus.test.ts
+  s_4870583864100c::t_1be9f9ad90e82f 9-10,76
+sdk/wren/diagnostics.ts
+  s_4870583864100c::t_ea4fa33d6fa361 5,8,19
+sdk/wren/droplets.ts
+  s_4870583864100c::t_4e7b8bdc30b785 10,55-56,304
+sdk/wren/gen/emit-ts.ts
+  s_4870583864100c::t_0c7b2cf4a90087 1,38,141-142,217-218,498,502,537
+sdk/wren/gen/gen.test.ts
+  s_4870583864100c::t_26a51ad6779ce8 273,284
+sdk/wren/gen/ir.ts
+  s_4870583864100c::t_d93f64927a7b7c 6,26
+sdk/wren/generated/std/font/host.ts
+  s_4870583864100c::t_c5ebc224b48e00 6
+sdk/wren/generated/std/time/host.ts
+  s_4870583864100c::t_c188242ac29b61 5
+sdk/wren/generated/std/timers/host.ts
+  s_4870583864100c::t_164a3c04678777 6
+sdk/wren/generated/system/clipboard/host.ts
+  s_4870583864100c::t_b9ca277c701fd1 6
+sdk/wren/generated/system/dialog/host.ts
+  s_4870583864100c::t_5d5e6f7ae48f99 6,8
+sdk/wren/generated/system/files/host.ts
+  s_4870583864100c::t_19c74f3939bc32 6
+sdk/wren/generated/system/identity/host.ts
+  s_4870583864100c::t_7990e28b5337eb 5
+sdk/wren/generated/system/notify/host.ts
+  s_4870583864100c::t_e3813fc35a88a6 6
+sdk/wren/generated/system/prefs/host.ts
+  s_4870583864100c::t_dd4ceb1880feb1 5
+sdk/wren/generated/system/scripting/apps/host.ts
+  s_4870583864100c::t_d53f02beae549e 6
+sdk/wren/generated/system/scripting/bus/host.ts
+  s_4870583864100c::t_1de82696a9d125 6
+sdk/wren/language/actions.test.ts
+  s_4870583864100c::t_60e630b9845372 9-10
+sdk/wren/language/declaration-view.ts
+  s_4870583864100c::t_5784ee21c19e06 19
+sdk/wren/language/declaration-window.ts
+  s_4870583864100c::t_73dd48bb4a0aea 8-10
+sdk/wren/language/desktop.ts
+  s_4870583864100c::t_d1d4ca3c3ffe70 6-8
+sdk/wren/language/diagnostics.test.ts
+  s_4870583864100c::t_d1628dda34fde8 10-12,15
+sdk/wren/language/editor.ts
+  s_4870583864100c::t_ed2ec5fcb37f58 30-31,42-43,46
+sdk/wren/language/edits.ts
+  s_4870583864100c::t_7fc1d7d55b0ae8 4
+sdk/wren/language/imports.ts
+  s_4870583864100c::t_fad150f99b82f2 3
+sdk/wren/language/library.ts
+  s_4870583864100c::t_cbf72bd0a7f2f6 5,29,33,51
+sdk/wren/language/problems-view.ts
+  s_4870583864100c::t_648c67e3476b23 17
+sdk/wren/language/refactor-view.ts
+  s_4870583864100c::t_ffa1cdd5d63ed6 31-33
+sdk/wren/language/service.test.ts
+  s_4870583864100c::t_3c42e7f9aa7439 11
+sdk/wren/language/service.ts
+  s_4870583864100c::t_7b9c31063a0b6a 27,33
+sdk/wren/language/signature-highlight.test.ts
+  s_4870583864100c::t_386e0645e5e9aa 8-9
+sdk/wren/members.test.ts
+  s_4870583864100c::t_7d031c12187b26 2
+sdk/wren/not-responding.ts
+  s_4870583864100c::t_f9d7e76d7aea69 9
+sdk/wren/outline.ts
+  s_4870583864100c::t_afff87f7b22dfe 10-11,16
+sdk/wren/reference.ts
+  s_4870583864100c::t_d3b8c9fc736ac7 2,11,13,28,659,676,680-683
+sdk/wren/repl.ts
+  s_4870583864100c::t_b79d236924b008 18
+sdk/wren/runtime/code-model.ts
+  s_4870583864100c::t_3761be4264891e 5,14,19,33,168,172
+sdk/wren/runtime/control-host.ts
+  s_4870583864100c::t_608ce67a10bc98 27
+sdk/wren/runtime/controls/appearance.ts
+  s_4870583864100c::t_193e80c614ca7f 11
+sdk/wren/runtime/controls/button.ts
+  s_4870583864100c::t_e4a5a040d35ff0 5-7
+sdk/wren/runtime/controls/checkbox.ts
+  s_4870583864100c::t_db695a6a65bc69 3-4
+sdk/wren/runtime/controls/combobox.ts
+  s_4870583864100c::t_28aa26ee331d05 5-6
+sdk/wren/runtime/controls/dblclick.test.ts
+  s_4870583864100c::t_893e8d992f3911 2
+sdk/wren/runtime/controls/descriptors.test.ts
+  s_4870583864100c::t_0186ad4c07d6ec 9-10
+sdk/wren/runtime/controls/drawing.ts
+  s_4870583864100c::t_4a498719b7834b 15,17-18
+sdk/wren/runtime/controls/filelists.ts
+  s_4870583864100c::t_3ae35a1d00a3f5 13,16-17,32
+sdk/wren/runtime/controls/flowboxes.ts
+  s_4870583864100c::t_4ffe9ec89e964e 9,11
+sdk/wren/runtime/controls/groupbox.ts
+  s_4870583864100c::t_fbd96a8099ec36 5-6
+sdk/wren/runtime/controls/hslider.ts
+  s_4870583864100c::t_3eba9d048010df 4-5
+sdk/wren/runtime/controls/image.ts
+  s_4870583864100c::t_c896a9381b4f83 11-12,70
+sdk/wren/runtime/controls/instance.test.ts
+  s_4870583864100c::t_2e7baf2c02511f 2
+sdk/wren/runtime/controls/instance.ts
+  s_4870583864100c::t_e941459f641a6a 12-13
+sdk/wren/runtime/controls/label.ts
+  s_4870583864100c::t_d926e84ceab2e7 3-4
+sdk/wren/runtime/controls/list-ops.ts
+  s_4870583864100c::t_2c11cde4a29f4b 7
+sdk/wren/runtime/controls/listbox.ts
+  s_4870583864100c::t_fb02cbf583de32 9-10
+sdk/wren/runtime/controls/mnemonic.ts
+  s_4870583864100c::t_c8aef421ff61fb 7
+sdk/wren/runtime/controls/picturebox.ts
+  s_4870583864100c::t_acd2b21e6fdbd7 19-21,140
+sdk/wren/runtime/controls/progressbar.ts
+  s_4870583864100c::t_e7c91db2684827 4-5
+sdk/wren/runtime/controls/radio.ts
+  s_4870583864100c::t_94378ff816115e 7-9
+sdk/wren/runtime/controls/shape-geom.test.ts
+  s_4870583864100c::t_78a54a578dd888 2
+sdk/wren/runtime/controls/shape-geom.ts
+  s_4870583864100c::t_8c304c42b8742d 5
+sdk/wren/runtime/controls/shapes.ts
+  s_4870583864100c::t_b5bb06c75c32bf 12,16
+sdk/wren/runtime/controls/slider-events.test.ts
+  s_4870583864100c::t_ad06f4258fab6b 2
+sdk/wren/runtime/controls/textbox.ts
+  s_4870583864100c::t_3063fbefc44a92 19-20
+sdk/wren/runtime/controls/types.ts
+  s_4870583864100c::t_13020557efb992 9,18-19
+sdk/wren/runtime/controls/vslider.ts
+  s_4870583864100c::t_3afc03c6ec7ed6 6-7
+sdk/wren/runtime/edit-continue.test.ts
+  s_4870583864100c::t_f666272895c52f 2
+sdk/wren/runtime/edit-continue.ts
+  s_4870583864100c::t_e67007aee3ed65 7
+sdk/wren/runtime/flow-host.ts
+  s_4870583864100c::t_d69e12a31e3720 6
+sdk/wren/runtime/form-chrome.ts
+  s_4870583864100c::t_fba66b8d8016ca 10
+sdk/wren/runtime/layout.ts
+  s_4870583864100c::t_32ddf053dcd422 18
+sdk/wren/runtime/made-app.test.ts
+  s_4870583864100c::t_efce62ebd10f68 4
+sdk/wren/runtime/made-app.ts
+  s_4870583864100c::t_73a31f865b5c4f 22,25-29
+sdk/wren/runtime/model/control.ts
+  s_4870583864100c::t_ea9f1356759bd4 28-30
+sdk/wren/runtime/model/events.ts
+  s_4870583864100c::t_b169ea7ae49997 11-12
+sdk/wren/runtime/model/form.ts
+  s_4870583864100c::t_6359ca9b0cb9f6 13-14
+sdk/wren/runtime/model/library.ts
+  s_4870583864100c::t_4398314973a11c 7-8
+sdk/wren/runtime/model/menu.ts
+  s_4870583864100c::t_4f389807849e89 7-8
+sdk/wren/runtime/model/printer.ts
+  s_4870583864100c::t_f952a1e95a5eba 10-12
+sdk/wren/runtime/object-model.ts
+  s_4870583864100c::t_274eabf51a38a0 13-14,18
+sdk/wren/runtime/prelude-boot.test.ts
+  s_4870583864100c::t_5ac946555095cd 10-11,26-29
+sdk/wren/runtime/prelude.test.ts
+  s_4870583864100c::t_e5fca935f24180 2,297
+sdk/wren/runtime/prelude.ts
+  s_4870583864100c::t_7ffb431f550ed8 20,80-81
+sdk/wren/runtime/print-model.test.ts
+  s_4870583864100c::t_f9c983b8e0e684 7
+sdk/wren/runtime/print-model.ts
+  s_4870583864100c::t_587c2d563d39e0 15
+sdk/wren/runtime/print-view.test.ts
+  s_4870583864100c::t_ae15860eabb58a 2
+sdk/wren/runtime/print-view.ts
+  s_4870583864100c::t_fafb560e2d50bb 30
+sdk/wren/runtime/project-yaml.ts
+  s_4870583864100c::t_8a1e6ee83a3501 23
+sdk/wren/runtime/run-bridge.ts
+  s_4870583864100c::t_b31965a72c85eb 12-13
+sdk/wren/runtime/run-menus.ts
+  s_4870583864100c::t_c515a013d2b5e1 13,18
+sdk/wren/runtime/run-view.test.ts
+  s_4870583864100c::t_a844ed530b67bf 5
+sdk/wren/runtime/run-view.ts
+  s_4870583864100c::t_ea02d4ea9a3594 34
+sdk/wren/runtime/runtime.ts
+  s_4870583864100c::t_d822e2102565a9 100-107,109-110,112-114,124-127,163,168,2391
+sdk/wren/runtime/step-into.test.ts
+  s_4870583864100c::t_8b996a92ba26d4 8,43-46
+sdk/wren/runtime/test-run.ts
+  s_4870583864100c::t_cda04118797602 1,12-23
+sdk/wren/signatures-document.ts
+  s_4870583864100c::t_eeab95988a09d3 2,8
+sdk/wren/stdlib-files.ts
+  s_4870583864100c::t_2254b1f7a401c3 9-11,16,19
+sdk/wren/stdlib.test.ts
+  s_4870583864100c::t_fedd31fe45e9b9 1
+sdk/wren/stdlib.ts
+  s_4870583864100c::t_06240eff3ecc99 8,22-23,25,91
+sdk/wren/worker-client.ts
+  s_4870583864100c::t_f78525575fda47 1
+tsconfig.nodom.json
+  s_4870583864100c::t_21ee9a0ad11174 2,19-20,25-26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "90e94342f0702fc4734bf1e5ba400b048933cf23",
+  "prompts": {},
+  "sessions": {
+    "s_4870583864100c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2f292d62-06bb-4c10-b9b6-56a69ecf1e83",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

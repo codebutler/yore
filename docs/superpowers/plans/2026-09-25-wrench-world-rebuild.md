@@ -3,7 +3,8 @@
 **Status:** proposal, awaiting Eric's review. Nothing here is built; the
 engine recommendation in § 3 is conditional on the P0 spike in § 10.
 **Date:** 2026-09-25
-**Branch of record:** `wrench-integration` at `c0a0be1c2`.
+**Branch of record:** `wrench-integration` at `d2dcccf80` (after the tree
+reorg: programs live under `apps/`, the Wren runtime under `sdk/wren/`).
 **Source of the concept:** Eric's `world` ("Live Wren Platform",
 `https://github.com/codebutler/world`, local checkout `/Users/eric/Code/world`,
 622 commits to 2026-09-19). Section numbers written `HANDOFF § n` refer to
@@ -94,7 +95,7 @@ model and the specs, not the process.
         ┌───────────────────────────┐
         │  app   (writable)         │  /Home/Documents/Wrench/Bills.world
         ├───────────────────────────┤
-        │  ide   (read-only)        │  js/apps/wrench/worlds/ide/   (Wren, committed)
+        │  ide   (read-only)        │  apps/wrench/worlds/ide/   (Wren, committed)
         ├───────────────────────────┤
         │  ui    (read-only)        │  generated from sdk/gui (@wren-control)
         ├───────────────────────────┤
@@ -113,7 +114,7 @@ model and the specs, not the process.
   `Signal` (bindings plan § 9, option C) and the non-visual classes the tray
   shows (`Timer`, `Record`, `Room`).
 - **`ide`** is Wrench's tools as Wren classes and instances, committed as
-  YAML under `js/apps/wrench/worlds/ide/` (§ 6). Read-only in a user's
+  YAML under `apps/wrench/worlds/ide/` (§ 6). Read-only in a user's
   stack; writable when Wrench itself is being developed (HANDOFF § 7.10).
 - **`app`** is the user's project: one bundle file in the VFS (§ 2.5).
 
@@ -297,7 +298,7 @@ Each reversal is listed so it can be vetoed alone.
    *regex*, not text. `world` stores one method per entry and renders the
    class. This proposal does the same: the **Full Module** view is a
    projection of the class's methods into one text, editable, parsed back
-   into methods by the existing tokenizer/outline (`code-model.ts` already
+   into methods by the existing tokenizer/outline (`sdk/wren/runtime/code-model.ts` already
    splits a class into members). The projection must be bidirectional
    (edit anywhere in the text, land in the right method), keep line
    attribution for errors and breakpoints, and be what the language
@@ -306,7 +307,7 @@ Each reversal is listed so it can be vetoed alone.
    the moment its world loads. The status bar's one control flips
    `DesignState.active`; design mode is an interceptor in front of the
    form's own event dispatch (HANDOFF § 2.4). Edit and Continue, the
-   "Apply Code Changes" button, the swap plan (`edit-continue.ts`) and
+   "Apply Code Changes" button, the swap plan (`sdk/wren/runtime/edit-continue.ts`) and
    draft recovery are subsumed. The debugger's status line reads
    *Designing* / *Running* / *Paused at …*.
 3. **`show()` / `load()` / `close()` → a `visible` slot on a persistent
@@ -314,7 +315,7 @@ Each reversal is listed so it can be vetoed alone.
    (§ 2.6). `showDialog` stays.
 4. **A project file of records → a world bundle.** Still one file, still
    YAML, still sparse and canonical; the schema is `world`'s (§ 2.5).
-   `project-yaml.ts` is rewritten, not extended. No migration (no
+   `sdk/wren/runtime/project-yaml.ts` is rewritten, not extended. No migration (no
    back-compat).
 5. **The IDE is TypeScript → the IDE is Wren in the `ide` layer**, over
    TypeScript widgets (§ 6).
@@ -354,7 +355,7 @@ a **source**: `you`, a peer's name, `binding`, `butler`, `system`
   a checkpoint; older history is the VFS's versions. `world`'s
   `worlds/ide/audit/` hit 445 MB with no bound; the bound is not optional.
 
-The window-level `History` panel (`js/document-history.ts`) already renders
+The window-level `History` panel (`sdk/system/documents/internal/document-history.ts`) already renders
 a labelled timeline; the audit log is its new engine, the way F19 swapped a
 Y-backed one in.
 
@@ -484,7 +485,7 @@ P0 is the only phase that can fail, and it is first.
 
 | Keeps as is | Retargets | Deletes |
 |---|---|---|
-| `DesignSurface`, `PropertyGrid`, `DockLayout`, `DocumentTabs`, `CodeEditor`, `Tree`, `Console`, `HistoryPanel`, `ToolPalette` | the language service (units = methods and the projection), `code-model.ts` (projection, not store), F19's binding (re-keyed), Make App (bundle), `document-history` (audit engine), the debugger client, samples, Help | `project-yaml.ts` (rewritten), `edit-continue.ts`, draft recovery, Start/End/Restart and the run-state machine, `show()`/`load()`/`close()` lifecycle, the Project and Outline panels (folded into the World tree) |
+| `DesignSurface`, `PropertyGrid`, `DockLayout`, `DocumentTabs`, `CodeEditor`, `Tree`, `Console`, `HistoryPanel`, `ToolPalette` | the language service (units = methods and the projection), `code-model.ts` (projection, not store), F19's binding (re-keyed), Make App (bundle), `document-history` (audit engine), the debugger client, samples, Help | `sdk/wren/runtime/project-yaml.ts` (rewritten), `edit-continue.ts`, draft recovery, Start/End/Restart and the run-state machine, `show()`/`load()`/`close()` lifecycle, the Project and Outline panels (folded into the World tree) |
 
 ## Mockups
 

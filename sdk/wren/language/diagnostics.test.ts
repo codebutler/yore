@@ -185,7 +185,7 @@ System.print("%(A.new())")
 
 describe("wrong number of arguments", () => {
   test("a library method, a user method, a property called, a method read", () => {
-    const src = `import "std/timers" for Timer
+    const src = `import "std/timers" for Timers
 class Counter {
   construct new() {}
   add(n) { n }
@@ -194,7 +194,7 @@ class Counter {
 var c = Counter.new()
 c.add(1, 2)
 c.count()
-Timer.every(1000)
+Timers.every(1000)
 var list = [1]
 list.clear
 "abc".count()
@@ -202,7 +202,7 @@ list.clear
     expect(brief(script(src))).toEqual([
       "8:3-6 wrong-arity Counter.add takes 1 argument, not 2.",
       "9:3-8 wrong-arity Counter.count is a property: read it without parentheses.",
-      "10:7-12 wrong-arity Timer.every takes 2 arguments, not 1.",
+      "10:8-13 wrong-arity Timers.every takes 2 arguments, not 1.",
       "12:6-11 wrong-arity List.clear is a method: call it with clear().",
       "13:7-12 wrong-arity String.count is a property: read it without parentheses.",
     ]);

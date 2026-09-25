@@ -55,7 +55,7 @@ describe("Step Into from design", () => {
       // Into Contacts.load(), then over its first statement.
       expect(stops[1]).toEqual({ reason: "step", function: "load()", text: "__all = []" });
       expect(stops[2]?.function).toBe("load()");
-      expect(stops[2]?.text).toBe("if (VFS.exists(path)) {");
+      expect(stops[2]?.text).toBe("if (Files.exists(path)) {");
       expect(stops).toHaveLength(3);
       expect(run.shown()).toEqual(["Book"]);
     } finally {

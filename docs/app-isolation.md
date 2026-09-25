@@ -46,7 +46,7 @@ There are two cross-app mechanisms today; this spec collapses them to one.
 
 | Mechanism | Where | Used by | Gating | Validation | Serialized |
 |---|---|---|---|---|---|
-| `dispatch.tell(id, verb, args)` | `sdk/wren/app-dispatch.ts` | Wren (`App.tell`), Butler | yes (opt-in) | yes | yes |
+| `dispatch.tell(id, verb, args)` | `sdk/wren/app-dispatch.ts` | Wren (`Apps.tell`), Butler | yes (opt-in) | yes | yes |
 | `loadAppModule(id).method(args)` | app code | ~12 sites (see §6) | no | no | no |
 
 The direct path is a parallel API that bypasses everything the bus provides and

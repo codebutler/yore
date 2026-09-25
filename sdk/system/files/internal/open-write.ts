@@ -34,7 +34,7 @@ export interface OpenWriteOpts {
 }
 
 /**
- * A file being written piece by piece: VFS.openWrite made it.
+ * A file being written piece by piece: Files.openWrite made it.
  *
  * Each write appends and persists. Close it when done; abort leaves the
  * partial file for a later `openWrite(path, {"append": true})`.

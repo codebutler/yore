@@ -24,7 +24,7 @@
  * System.print(me.pubkey.count) //> 64
  * ```
  *
- * @wren-service Identity
+ * @wren-service
  */
 
 import { bytesToHex, hexToBytes } from "../std/hex.ts";

@@ -4,12 +4,12 @@
 import { defineClass, method, prop } from "../../../../bindings/define.ts";
 import { t } from "../../../../bindings/types.ts";
 
-export const Win = defineClass("Win", {
+export const AppWindow = defineClass("AppWindow", {
   module: "system/scripting/apps",
-  wire: "system/scripting/apps.Win",
+  wire: "system/scripting/apps.AppWindow",
   description:
-    "One window of an app, as App.windows hands it over: read where it is, move it, close it.",
-  docs: 'Its properties are as of when it was handed over (or last refreshed):\n`refresh()` reads them again. A window closed since aborts the next\naction with `UNKNOWN_WINDOW`.\n\n```wren\nimport "system/scripting/apps" for App\nvar w = App.windows("calc")[0]\nw.setBounds([40, 40, 300, 400])\nSystem.print(w.bounds) //> [40, 40, 300, 400]\n```',
+    "One window of an app, as Apps.windows hands it over: read where it is, move it, close it.",
+  docs: 'Its properties are as of when it was handed over (or last refreshed):\n`refresh()` reads them again. A window closed since aborts the next\naction with `UNKNOWN_WINDOW`.\n\n```wren\nimport "system/scripting/apps" for Apps\nvar w = Apps.windows("calc")[0]\nw.setBounds([40, 40, 300, 400])\nSystem.print(w.bounds) //> [40, 40, 300, 400]\n```',
   props: {
     app: prop(t.string, "The id of the app it belongs to.", { readOnly: true }),
     id: prop(t.string, "Its id, stable while it is open.", { readOnly: true }),

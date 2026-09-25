@@ -25,15 +25,15 @@
  *
  * @example
  * ```wren
- * import "system/files" for VFS
+ * import "system/files" for Files
  * var path = "/Home/Documents/hello.txt"
- * if (VFS.exists(path)) System.print(VFS.readText(path)) //> Hello from the VFS
- * var fiber = Fiber.new { VFS.readText("/Home/Documents/missing.txt") }
+ * if (Files.exists(path)) System.print(Files.readText(path)) //> Hello from the VFS
+ * var fiber = Fiber.new { Files.readText("/Home/Documents/missing.txt") }
  * fiber.try()
  * System.print(fiber.error) //> ENOENT: /Home/Documents/missing.txt
  * ```
  *
- * @wren-service VFS
+ * @wren-service
  */
 
 import { appsByCategory } from "./apps.ts";
@@ -118,7 +118,7 @@ type BackendFs = {
 
 type Mount = { path: string; fs: BackendFs; xattrs?: Record<string, Xattrs>; removable?: boolean };
 
-/** One change under a watched folder, as `VFS.watch` reports it. */
+/** One change under a watched folder, as `Files.watch` reports it. */
 export interface VfsChange {
   /** The path that changed. */
   readonly path: string;
@@ -295,8 +295,8 @@ export function unmount(path: string) {
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * System.print(VFS.isEjectable("/Home")) //> false
+ * import "system/files" for Files
+ * System.print(Files.isEjectable("/Home")) //> false
  * ```
  */
 export function isEjectable(path: string) {
@@ -339,8 +339,8 @@ export interface MountInfo {
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * for (m in VFS.listMounts()) if (m.path == "/Home") System.print(m.writable) //> yes
+ * import "system/files" for Files
+ * for (m in Files.listMounts()) if (m.path == "/Home") System.print(m.writable) //> yes
  * ```
  */
 export function listMounts(): MountInfo[] {
@@ -362,7 +362,7 @@ export function listMounts(): MountInfo[] {
 /** Makes a VfsWatch: assigned by its static block (the constructor is private). */
 let vfsWatch: (stop: () => void, signal?: AbortSignal) => VfsWatch;
 
-/** A watch `VFS.watch` started: cancel it to stop hearing changes. */
+/** A watch `Files.watch` started: cancel it to stop hearing changes. */
 export class VfsWatch {
   #stop: (() => void) | null;
 
@@ -403,9 +403,9 @@ export interface WatchOptions {
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * var w = VFS.watch("/Home/Documents") {|c| System.print("changed " + c.path) }
- * VFS.writeText("/Home/Documents/w.txt", "hi")
+ * import "system/files" for Files
+ * var w = Files.watch("/Home/Documents") {|c| System.print("changed " + c.path) }
+ * Files.writeText("/Home/Documents/w.txt", "hi")
  * w.cancel()
  * System.print(w.active) //> false
  * ```
@@ -602,8 +602,8 @@ function subPathFor(backend: Mount, path: string) {
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * for (e in VFS.list("/Home/Documents")) System.print(e.name)
+ * import "system/files" for Files
+ * for (e in Files.list("/Home/Documents")) System.print(e.name)
  * //> hello.txt
  * //> todo.txt
  * ```
@@ -626,10 +626,10 @@ export async function list(path: string): Promise<VfsEntry[]> {
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * var e = VFS.stat("/Home/Documents/hello.txt")
+ * import "system/files" for Files
+ * var e = Files.stat("/Home/Documents/hello.txt")
  * System.print(e.type) //> note
- * System.print(VFS.stat("/Home/nowhere")) //> null
+ * System.print(Files.stat("/Home/nowhere")) //> null
  * ```
  */
 export async function stat(path: string): Promise<VfsEntry | null> {
@@ -676,8 +676,8 @@ export async function stat(path: string): Promise<VfsEntry | null> {
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * System.print(VFS.isUserReadOnly("/Home/Documents/a.txt")) //> false
+ * import "system/files" for Files
+ * System.print(Files.isUserReadOnly("/Home/Documents/a.txt")) //> false
  * ```
  */
 export function isUserReadOnly(path: string): boolean {
@@ -689,8 +689,8 @@ export function isUserReadOnly(path: string): boolean {
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * System.print(VFS.exists("/Home/Documents")) //> true
+ * import "system/files" for Files
+ * System.print(Files.exists("/Home/Documents")) //> true
  * ```
  */
 export async function exists(path: string): Promise<boolean> {
@@ -710,9 +710,9 @@ export async function exists(path: string): Promise<boolean> {
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * System.print(VFS.isWritablePath("/Home/Documents/a.txt")) //> true
- * System.print(VFS.isWritablePath("/System/a.txt")) //> false
+ * import "system/files" for Files
+ * System.print(Files.isWritablePath("/Home/Documents/a.txt")) //> true
+ * System.print(Files.isWritablePath("/System/a.txt")) //> false
  * ```
  */
 export function isWritablePath(path: string) {
@@ -735,8 +735,8 @@ export function isWritablePath(path: string) {
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * System.print(VFS.isSharedPath("/Home/Documents")) //> false
+ * import "system/files" for Files
+ * System.print(Files.isSharedPath("/Home/Documents")) //> false
  * ```
  */
 export function isSharedPath(path: string) {
@@ -756,8 +756,8 @@ export function isSharedPath(path: string) {
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * System.print(VFS.read("/Home/Documents/hello.txt").name) //> hello.txt
+ * import "system/files" for Files
+ * System.print(Files.read("/Home/Documents/hello.txt").name) //> hello.txt
  * ```
  */
 export async function read(path: string): Promise<VfsEntry> {
@@ -802,8 +802,8 @@ function normalizeWriteRecord(record: object): object {
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * var e = VFS.write("/Home/Documents/n.txt", {"type": "note", "body": "hi"})
+ * import "system/files" for Files
+ * var e = Files.write("/Home/Documents/n.txt", {"type": "note", "body": "hi"})
  * System.print(e.path) //> /Home/Documents/n.txt
  * ```
  */
@@ -834,12 +834,12 @@ export async function write<R extends VfsRecord>(path: string, record: R): Promi
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * var w = VFS.openWrite("/Home/Documents/log.txt")
+ * import "system/files" for Files
+ * var w = Files.openWrite("/Home/Documents/log.txt")
  * w.write("one\n")
  * w.write("two\n")
  * w.close()
- * System.print(VFS.readText("/Home/Documents/log.txt").trimEnd()) //> one
+ * System.print(Files.readText("/Home/Documents/log.txt").trimEnd()) //> one
  * //> two
  * ```
  */
@@ -888,8 +888,8 @@ const QUOTA_HEADROOM = 256 * 1024 * 1024;
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * System.print(VFS.storageQuotaShortfall(10)) //> null
+ * import "system/files" for Files
+ * System.print(Files.storageQuotaShortfall(10)) //> null
  * ```
  */
 export async function storageQuotaShortfall(bytesNeeded: number): Promise<string | null> {
@@ -908,13 +908,13 @@ export async function storageQuotaShortfall(bytesNeeded: number): Promise<string
   }
 }
 
-/** What `VFS.mkdir` may set on a new folder. */
+/** What `Files.mkdir` may set on a new folder. */
 export interface MkdirOptions {
   /** The folder's own icon. */
   icon?: VfsIcon;
 }
 
-/** How `VFS.patch` records a change. */
+/** How `Files.patch` records a change. */
 export interface PatchOptions {
   /** True when the change only stamps bookkeeping (Trash's originalPath),
    *  not new content: watchers see it as `bookkeeping`, and it is not a
@@ -935,9 +935,9 @@ export interface PatchOptions {
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * System.print(VFS.mkdir("/Home/Documents/Letters").type) //> folder
- * var f = VFS.mkdir("/Home/Documents/Recipes", {"icon": VFS.appFolderIcon("px-book-open")})
+ * import "system/files" for Files
+ * System.print(Files.mkdir("/Home/Documents/Letters").type) //> folder
+ * var f = Files.mkdir("/Home/Documents/Recipes", {"icon": Files.appFolderIcon("px-book-open")})
  * System.print(f.icon.inside) //> px-book-open
  * ```
  */
@@ -966,9 +966,9 @@ export async function mkdir(path: string, opts?: MkdirOptions): Promise<VfsEntry
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * var e = VFS.patch("/Home/Documents/hello.txt", {"body": "Hello again"})
- * System.print(VFS.readText(e.path)) //> Hello again
+ * import "system/files" for Files
+ * var e = Files.patch("/Home/Documents/hello.txt", {"body": "Hello again"})
+ * System.print(Files.readText(e.path)) //> Hello again
  * ```
  */
 export async function patch<R extends VfsRecord>(
@@ -1022,9 +1022,9 @@ export async function rename(srcPath: string, dstPath: string): Promise<VfsEntry
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * VFS.copy("/Home/Documents/hello.txt", "/Home/Documents/hello copy.txt")
- * System.print(VFS.readText("/Home/Documents/hello copy.txt")) //> Hello from the VFS
+ * import "system/files" for Files
+ * Files.copy("/Home/Documents/hello.txt", "/Home/Documents/hello copy.txt")
+ * System.print(Files.readText("/Home/Documents/hello copy.txt")) //> Hello from the VFS
  * ```
  */
 export async function copy(srcPath: string, dstPath: string): Promise<VfsEntry> {
@@ -1149,8 +1149,8 @@ function bodyToBlob(record: VfsEntry) {
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * var png = VFS.readBlob("/Home/Pictures/dot.png")
+ * import "system/files" for Files
+ * var png = Files.readBlob("/Home/Pictures/dot.png")
  * System.print(png.bytes[1]) //> 80
  * ```
  */
@@ -1181,8 +1181,8 @@ export async function readBlob(path: string): Promise<Blob> {
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * var todo = VFS.readText("/Home/Documents/todo.txt")
+ * import "system/files" for Files
+ * var todo = Files.readText("/Home/Documents/todo.txt")
  * for (line in todo.split("\n")) System.print("- " + line)
  * //> - water the plants
  * //> - feed the cat
@@ -1200,8 +1200,8 @@ export async function readText(path: string): Promise<string> {
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * var saved = VFS.writeText("/Home/Documents/log.txt", "ran")
+ * import "system/files" for Files
+ * var saved = Files.writeText("/Home/Documents/log.txt", "ran")
  * System.print(saved.path) //> /Home/Documents/log.txt
  * ```
  */
@@ -1214,8 +1214,8 @@ export async function writeText(path: string, text: string): Promise<VfsEntry> {
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * var e = VFS.writeBlob("/Home/Documents/b.bin", "\x00\x01")
+ * import "system/files" for Files
+ * var e = Files.writeBlob("/Home/Documents/b.bin", "\x00\x01")
  * System.print(e.size) //> 2
  * ```
  */
@@ -1386,9 +1386,9 @@ function backendForId(id: string) {
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * var e = VFS.stat("/Home/Documents/hello.txt")
- * System.print(VFS.statById(e.id).path) //> /Home/Documents/hello.txt
+ * import "system/files" for Files
+ * var e = Files.stat("/Home/Documents/hello.txt")
+ * System.print(Files.statById(e.id).path) //> /Home/Documents/hello.txt
  * ```
  */
 export async function statById(id: string): Promise<VfsEntry | null> {
@@ -1468,9 +1468,9 @@ export async function removeById(id: string) {
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * var e = VFS.stat("/Home/Documents/hello.txt")
- * System.print(VFS.renameById(e.id, {"name": "hi.txt"}).path) //> /Home/Documents/hi.txt
+ * import "system/files" for Files
+ * var e = Files.stat("/Home/Documents/hello.txt")
+ * System.print(Files.renameById(e.id, {"name": "hi.txt"}).path) //> /Home/Documents/hi.txt
  * ```
  */
 export async function renameById(
@@ -1521,10 +1521,10 @@ export async function listVersionsById(id: string): Promise<VersionListRow[]> {
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * VFS.writeText("/Home/Documents/v.txt", "one")
- * VFS.writeText("/Home/Documents/v.txt", "two")
- * System.print(VFS.listVersions("/Home/Documents/v.txt").count) //> 1
+ * import "system/files" for Files
+ * Files.writeText("/Home/Documents/v.txt", "one")
+ * Files.writeText("/Home/Documents/v.txt", "two")
+ * System.print(Files.listVersions("/Home/Documents/v.txt").count) //> 1
  * ```
  */
 export async function listVersions(path: string): Promise<VersionListRow[]> {
@@ -1588,13 +1588,13 @@ export async function pathFor(id: string): Promise<string | null> {
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * VFS.mkAlias("/Home/Desktop/Notes", "/Home/Documents")
- * System.print(VFS.resolveAlias("/Home/Desktop/Notes").path) //> /Home/Documents
+ * import "system/files" for Files
+ * Files.mkAlias("/Home/Desktop/Notes", "/Home/Documents")
+ * System.print(Files.resolveAlias("/Home/Desktop/Notes").path) //> /Home/Documents
  * ```
  *
  * `extra` adds fields to the alias's record, such as its own icon:
- * `VFS.mkAlias(path, target, {"icon": {"base": "px-star"}})`.
+ * `Files.mkAlias(path, target, {"icon": {"base": "px-star"}})`.
  */
 export async function mkAlias<R extends VfsRecord>(
   path: string,
@@ -1634,8 +1634,8 @@ export const TRASH = "/Home/Trash";
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * System.print(VFS.uniqueName("/Home/Documents", "hello.txt")) //> hello (2).txt
+ * import "system/files" for Files
+ * System.print(Files.uniqueName("/Home/Documents", "hello.txt")) //> hello (2).txt
  * ```
  */
 export async function uniqueName(parent: string, base: string): Promise<string> {
@@ -1655,8 +1655,8 @@ export async function uniqueName(parent: string, base: string): Promise<string> 
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * var t = VFS.moveToTrash("/Home/Documents/todo.txt")
+ * import "system/files" for Files
+ * var t = Files.moveToTrash("/Home/Documents/todo.txt")
  * System.print(t) //> /Home/Trash/todo.txt
  * ```
  */
@@ -1726,8 +1726,8 @@ export async function emptyTrash(): Promise<void> {
  *
  * @example
  * ```wren
- * import "system/files" for VFS
- * var icon = VFS.appFolderIcon("px-mail")
+ * import "system/files" for Files
+ * var icon = Files.appFolderIcon("px-mail")
  * System.print([icon.base, icon.inside]) //> [px-folder, px-mail]
  * ```
  */

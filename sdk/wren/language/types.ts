@@ -88,7 +88,7 @@ export interface LangClass {
   readonly definition?: Definition;
   /** The line a declaration tab's header names: "Wren core library". */
   readonly library?: string;
-  /** The module a program imports it from (`import "system/files" for VFS`): it is
+  /** The module a program imports it from (`import "system/files" for Files`): it is
    *  in scope only where the program imports it. Absent: always in scope. */
   readonly module?: string;
 }
@@ -316,7 +316,7 @@ export type RenamePlan =
 
 // ── Signature help and document highlight ──────────────────────────────────
 
-/** One way to call a member: its label (`Timer.every(ms: num, fn: Fn) →
+/** One way to call a member: its label (`Timers.every(ms: num, fn: Fn) →
  *  TimerHandle`) and where each parameter is written in it. */
 export interface SignatureInfo {
   readonly label: string;

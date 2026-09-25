@@ -408,7 +408,7 @@ class Form1 is Form {
   it is called, the `//` comment lines above it and where it is declared;
   a control, `this`, a Wrench class or a library call shows its description,
   with **Open in Help**, which opens that class's page — a Wrench class, a
-  Desktop Library class like `VFS` or `Clipboard`, or an app's class like
+  Desktop Library class like `Files` or `Clipboard`, or an app's class like
   `Calc` (the App Classes page). While the program is
   stopped, a hover shows the value instead (see Debugging).
 - **Go to Definition** (F12, or right-click a name) jumps to one of your own
@@ -422,7 +422,7 @@ class Form1 is Form {
   arguments so far match at full strength, and the argument you are typing
   underlined. Your own methods show their parameter names; Desktop Library
   and Wrench calls show their types and what they return
-  (`Timer.every(ms: num, fn: Fn()) → TimerHandle`). It follows the caret,
+  (`Timers.every(ms: num, fn: Fn()) → TimerHandle`). It follows the caret,
   and goes away when you type `)`, leave the call, or press `Escape`.
 - **Highlights**: rest the caret on a name and every other place it is
   used in the file is tinted — a variable, a field, a method, a control,
@@ -459,7 +459,7 @@ class Form1 is Form {
   the preview — when another class answers it too.
 - The **References** panel keeps up: edit, undo or redo and its rows move
   with the lines they name; if what it listed is gone (renamed, undone), it
-  says so. In a Wren or Desktop Library class's page (F12 on `Timer`),
+  says so. In a Wren or Desktop Library class's page (F12 on `Timers`),
   `Shift+F12` on a member's line lists where your code uses it, and `F2`
   says why it can't be renamed.
 - If an undo of a rename can't restore a file because you have edited that
@@ -474,7 +474,7 @@ class Form1 is Form {
     `Dialog.opnFile`), with **Did you mean** the nearest name (`text`);
   - a name inside the form's code that nothing declares — a misspelt control,
     or one renamed since (`nameTxt.text`);
-  - a call with the wrong number of arguments (`Timer.every(1000)`), a
+  - a call with the wrong number of arguments (`Timers.every(1000)`), a
     property called like a method (`"abc".count()`), a method used without
     its parentheses (`list.clear`), and a read-only property assigned;
   - a `var` nothing uses;
@@ -542,8 +542,8 @@ class Form1 is Form {
   and `selected` its text — both **`null`** when nothing is selected.
 - **The desktop library is imported.** Each desktop class comes from the
   module named after its TypeScript source, and a file that uses one says
-  so at its top: `import "system/dialog" for Dialog`, `import "std/timers" for Timer`,
-  `import "system/files" for VFS`,
+  so at its top: `import "system/dialog" for Dialog`, `import "std/timers" for Timers`,
+  `import "system/files" for Files`,
   `import "std/time" for Date`, `import "std/font" for Font`. Code that names a
   class nothing imports is marked, with **Add import** as its fix; picking
   such a class from the completion list adds the import for you.
@@ -554,8 +554,8 @@ class Form1 is Form {
   "icon": "question"})` (the label of the button picked), `Dialog.pickColor()`
   and `Dialog.pickFont(font)`; `Dialog.openFile()` and
   `Dialog.saveFile({"name": "Bill.json"})` choose files. The handler waits for the answer.
-- **Timers** are code, not controls: `Timer.every(1000) { tick() }` runs a
-  block every second, `Timer.after(500) { … }` once. Each returns a
+- **Timers** are code, not controls: `Timers.every(1000) { tick() }` runs a
+  block every second, `Timers.after(500) { … }` once. Each returns a
   [TimerHandle](help://wren:desktop:TimerHandle) — keep it to pause
   (`enabled = false`), change `interval` or `cancel()`. A tick runs like an
   event, one at a time with the others; a tick that comes while the last one
@@ -971,7 +971,7 @@ control's drag.
 ```wren
 Form_Drop(e) {
   if (e.paths != null) {
-    for (path in e.paths) Files.items.add(path)
+    for (path in e.paths) Dropped.items.add(path)
   }
 }
 ```
@@ -1066,7 +1066,7 @@ A PictureBox draws what code tells it to, VB6-style:
   pen is **ForeColor**. **DrawWidth** is the pen's width.
 - What you draw stays until `cls()`. The **Paint** event runs when the box
   first appears, when it is resized, and when code calls `refresh()` — the
-  place to redraw from scratch. `Timer.every(50) { picture1.refresh() }`
+  place to redraw from scratch. `Timers.every(50) { picture1.refresh() }`
   animates it.
 - What one handler draws appears together when the handler finishes (or
   pauses in `Time.sleep`), so a repaint never flickers.
@@ -1125,14 +1125,14 @@ window.
 The **Examples** tab opens a sample as a new project:
 **Hello** (a greeting and a Dialog), **Bill Splitter** (people, line items
 and shared items, tax and tip, split to the cent; saved and opened with
-`Dialog.saveFile`/`openFile`), **Stopwatch** (`Timer.every`; Enter and
+`Dialog.saveFile`/`openFile`), **Stopwatch** (`Timers.every`; Enter and
 Escape are its Default and Cancel buttons), **Reaction Test** (key and mouse
-events), **Countdown** (`Dialog.prompt`, `Timer.every`, and `Dialog.show`
+events), **Countdown** (`Dialog.prompt`, `Timers.every`, and `Dialog.show`
 with buttons of its own), **Print Demo** (`this.printForm()` and a two-page
 `PrintDocument`) and **Address Book** (two forms and a module: a list, a
 card shown with `showDialog` to add or edit a contact, and the contacts
 saved in Documents so they are there next run), **Analog Clock** (a
-PictureBox's Paint draws the face, `Timer.every` refreshes it), **Tic-Tac-Toe** (Lines draw the grid inside a PictureBox board,
+PictureBox's Paint draws the face, `Timers.every` refreshes it), **Tic-Tac-Toe** (Lines draw the grid inside a PictureBox board,
 nine Labels are the cells, a Shape frames the result) and **Resizable
 Notes** (resize the window: a Row toolbar stretches, the Fill notes
 grow, a Column keeps to the right edge, and Form_Resize reports the size),

@@ -2,13 +2,13 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 import type { AnyDesc } from "../../../bindings/define.ts";
-import { Timer } from "./Timer.ts";
+import { Timers } from "./Timers.ts";
 import { TimerHandle } from "./TimerHandle.ts";
-export { Timer, TimerHandle };
+export { Timers, TimerHandle };
 
-/** `import "std/timers" for Timer, TimerHandle` */
+/** `import "std/timers" for Timers, TimerHandle` */
 export const MODULE = {
   path: "std/timers",
   file: "sdk/std/timers.ts",
-  descriptors: [Timer, TimerHandle] as readonly AnyDesc[],
+  descriptors: [Timers, TimerHandle] as readonly AnyDesc[],
 } as const;

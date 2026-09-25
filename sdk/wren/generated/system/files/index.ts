@@ -2,7 +2,7 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 import type { AnyDesc } from "../../../bindings/define.ts";
-import { VFS } from "./VFS.ts";
+import { Files } from "./Files.ts";
 import { MountInfo } from "./MountInfo.ts";
 import { VfsChange } from "./VfsChange.ts";
 import { VfsWatch } from "./VfsWatch.ts";
@@ -13,7 +13,7 @@ import { FileVersionRecord } from "./FileVersionRecord.ts";
 import { VfsIcon } from "./VfsIcon.ts";
 import { StoredRecord } from "./StoredRecord.ts";
 export {
-  VFS,
+  Files,
   MountInfo,
   VfsChange,
   VfsWatch,
@@ -25,12 +25,12 @@ export {
   StoredRecord,
 };
 
-/** `import "system/files" for VFS, MountInfo, VfsChange, VfsWatch, VfsEntry, VfsWriter, FileVersion, FileVersionRecord, VfsIcon, StoredRecord` */
+/** `import "system/files" for Files, MountInfo, VfsChange, VfsWatch, VfsEntry, VfsWriter, FileVersion, FileVersionRecord, VfsIcon, StoredRecord` */
 export const MODULE = {
   path: "system/files",
   file: "sdk/system/files.ts",
   descriptors: [
-    VFS,
+    Files,
     MountInfo,
     VfsChange,
     VfsWatch,

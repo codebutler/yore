@@ -52,8 +52,8 @@ var counts = {"a": Contact.new("x", "y")}
 for (i in 0...3) System.print(i)
 Contacts.all.each {|c| c.call() }
 (0...4).map {|n| n.sqrt }
-var timer = Timer.every(1000) { System.print("tick") }
-var text = VFS.readText("/Home/a.txt")
+var timer = Timers.every(1000) { System.print("tick") }
+var text = Files.readText("/Home/a.txt")
 first.call(2)
 var count = 1
 count = count + 1
@@ -136,9 +136,9 @@ describe("chains through subscripts, loops, blocks and constructed results", () 
     expect(hoverOf("var counts = {", "counts")).toBe("(variable) counts: Map<Contact>");
   });
 
-  test("descriptor returns type a chain: Timer.every → TimerHandle", () => {
-    expect(hoverOf("var timer = Timer.every", "timer")).toBe("(variable) timer: TimerHandle");
-    expect(hoverOf("var text = VFS.readText", "text")).toBe("(variable) text: String");
+  test("descriptor returns type a chain: Timers.every → TimerHandle", () => {
+    expect(hoverOf("var timer = Timers.every", "timer")).toBe("(variable) timer: TimerHandle");
+    expect(hoverOf("var text = Files.readText", "text")).toBe("(variable) text: String");
   });
 
   test("completion walks a subscript to the element's members", () => {
@@ -160,7 +160,7 @@ describe("signature help", () => {
     src = `${CONTACTS}
 var c = Contact.new("Ada", "555")
 c.call(3)
-Timer.every(1000) { System.print("tick") }
+Timers.every(1000) { System.print("tick") }
 Dialog.openFile({"title": "Open"})
 var list = [1, 2]
 list.insert(0, [3, 4])
@@ -193,8 +193,8 @@ System.print(c.call())
   });
 
   test("a stdlib method: typed parameters and the descriptor's documentation", () => {
-    const every = help('Timer.every(1000) { System.print("tick") }', "(");
-    expect(shown(every)).toBe("Timer.every([ms: num], fn: Fn()) → TimerHandle");
+    const every = help('Timers.every(1000) { System.print("tick") }', "(");
+    expect(shown(every)).toBe("Timers.every([ms: num], fn: Fn()) → TimerHandle");
     expect(every?.signatures[every.active]?.documentation).toContain("every ms milliseconds");
     const open = help('Dialog.openFile({"title": "Open"})', "(");
     expect(open?.signatures.length).toBeGreaterThan(0);
@@ -305,13 +305,13 @@ describe("Find All References and Rename from a generated declaration", () => {
       library: () => library,
       provider: provider(() => units),
     });
-    const decl = svc.declaration("Timer")!;
+    const decl = svc.declaration("Timers")!;
     const every = { line: decl.lineOf("every", true)!, col: 3 };
     const refs = svc.references(decl.unit, every);
     expect(refs?.symbol.name).toBe("every");
     expect(refs?.references.map((r) => `${r.unit}:${r.line}`)).toEqual(["main:11"]);
     const classLine = decl.source.split("\n").findIndex((l) => l.startsWith("class ")) + 1;
-    expect(svc.symbolAt(decl.unit, { line: classLine, col: 7 })?.name).toBe("Timer");
+    expect(svc.symbolAt(decl.unit, { line: classLine, col: 7 })?.name).toBe("Timers");
     // The library's: F2 says why not.
     const rename = svc.prepareRename(decl.unit, every);
     expect("error" in rename && rename.error).toMatch(/can't be renamed/);

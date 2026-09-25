@@ -34,17 +34,17 @@ export interface VfsIcon {
  * A file or folder on the desktop's filesystem, as VFS reports it.
  *
  * Every field may be absent (a read-only listing has no id to write back).
- * The bytes are not here: read them with VFS.readBlob or VFS.readText.
+ * The bytes are not here: read them with Files.readBlob or Files.readText.
  */
 export type VfsEntry = VfsRecord & { [key: string]: unknown };
 
 /**
- * The fields of a file or folder: what VFS.write and VFS.patch take.
+ * The fields of a file or folder: what Files.write and Files.patch take.
  *
  * @wren-name VfsRecord
  */
 export interface VfsRecord {
-  /** Its id: it survives renames and moves (VFS.statById). */
+  /** Its id: it survives renames and moves (Files.statById). */
   id?: string;
   /** Its folder's id. */
   parentId?: string | null;
@@ -69,10 +69,10 @@ export interface VfsRecord {
   /** A note's text, or an image inline as a data URL. */
   body?: string;
   /** OS-dragged bytes (single-payload files).
-   *  @wren-hidden bytes: VFS.readBlob */
+   *  @wren-hidden bytes: Files.readBlob */
   blob?: Blob;
   /** Append-built multi-part payload from vfs.openWrite — prefer over `blob`.
-   *  @wren-hidden bytes: VFS.readBlob */
+   *  @wren-hidden bytes: Files.readBlob */
   blobs?: Blob[];
   /** A seeded file's static asset URL. */
   file?: string;

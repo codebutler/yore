@@ -289,7 +289,7 @@ export interface ServiceDesc<
 > {
   readonly kind: "service";
   readonly name: string;
-  /** The Wren module the class is imported from (`import "system/files" for VFS`):
+  /** The Wren module the class is imported from (`import "system/files" for Files`):
    *  a generated class's TypeScript module path (sdk/wren/gen/module-path.ts).
    *  "main" for a class compiled into the program's own module (the
    *  bootstrap: Wrench's object model). */
@@ -323,7 +323,7 @@ export interface ClassDesc<
 > {
   readonly kind: "class";
   readonly name: string;
-  /** The Wren module the class is imported from (`import "system/files" for VFS`):
+  /** The Wren module the class is imported from (`import "system/files" for Files`):
    *  a generated class's TypeScript module path (sdk/wren/gen/module-path.ts).
    *  "main" for a class compiled into the program's own module (the
    *  bootstrap: Wrench's object model). */
@@ -362,7 +362,7 @@ export interface ValueDesc<
 > {
   readonly kind: "value";
   readonly name: string;
-  /** The Wren module the class is imported from (`import "system/files" for VFS`):
+  /** The Wren module the class is imported from (`import "system/files" for Files`):
    *  a generated class's TypeScript module path (sdk/wren/gen/module-path.ts).
    *  "main" for a class compiled into the program's own module (the
    *  bootstrap: Wrench's object model). */

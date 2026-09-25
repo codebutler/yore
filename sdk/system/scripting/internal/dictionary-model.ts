@@ -117,11 +117,11 @@ function standardSuiteGroup(): DictGroup {
     ...STANDARD_VERBS_DOC.map(
       ({ verb, description }): DictItem => ({
         kind: "row",
-        sig: `App.${verb}(id)`,
+        sig: `Apps.${verb}(id)`,
         desc: description,
-        snippet: withImport('import "system/scripting/apps" for App', {
-          text: `App.${verb}("")`,
-          cursorOffset: `App.${verb}("`.length,
+        snippet: withImport('import "system/scripting/apps" for Apps', {
+          text: `Apps.${verb}("")`,
+          cursorOffset: `Apps.${verb}("`.length,
         }),
       }),
     ),

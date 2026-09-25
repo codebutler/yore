@@ -132,10 +132,10 @@ lookup, and never hand-builds a completion list.
   `LangParam.blockParams`, from a descriptor's `t.fn({…})` or an event's
   args; core Sequence methods use `ELEMENT_BLOCKS`); a user METHOD is typed
   only when it plainly constructs its result (`constructedReturn`: `return
-  Foo.new(…)`, a lone `Foo.new(…)` body, or a local made that way). `Timer.every`'s
+  Foo.new(…)`, a lone `Foo.new(…)` body, or a local made that way). `Timers.every`'s
   block gets no argument (`t.fn({})`), so `{|t| … }` is untyped by design.
 - **Known gaps:** a method's other results, a record's fields by string
-  (`VFS.list(p)[0]["name"]`), a parameter the runtime does not describe,
+  (`Files.list(p)[0]["name"]`), a parameter the runtime does not describe,
   and generics beyond one element level are untyped; chains through them
   stop. Completion offers the members of a typed chain, never of an
   untyped one.
@@ -405,9 +405,9 @@ reached with `import`, in Scribe, droplets, Slide and Wrench alike (Wrench's
 old implicit prelude of desktop classes is gone):
 
 ```wren
-import "system/files" for VFS
+import "system/files" for Files
 import "system/dialog" for Dialog
-import "system/scripting/apps" for App, Win
+import "system/scripting/apps" for Apps, AppWindow
 ```
 
 The VM loads a module lazily on its first `import` (`wren_host.c`'s
@@ -431,7 +431,7 @@ generated from, a leading `sdk/` and a trailing `/index` dropped:
 | TypeScript | Wren |
 |---|---|
 | `sdk/std/time.ts` | `import "std/time" for Time, Date` |
-| `sdk/system/files.ts` | `import "system/files" for VFS` (becomes `Files` in the basename-rename PR) |
+| `sdk/system/files.ts` | `import "system/files" for Files` |
 | `sdk/system/prefs.ts` | `import "system/prefs" for Prefs` |
 | `sdk/system/scripting/bus.ts` | `import "system/scripting/bus" for Bus, Subscription` |
 | `sdk/std/json.wren` (hand-written) | `import "std/json" for JSON` |
@@ -439,8 +439,9 @@ generated from, a leading `sdk/` and a trailing `/index` dropped:
 There is no module table and no module tag: `wrenModulePath` in
 `sdk/wren/gen/module-path.ts` is the whole rule, and `wrenServiceName` beside
 it names a module's service class after the file's basename in PascalCase
-(`file-picker.ts` → `FilePicker`). `@wren-service <Name>` only overrides the
-class name when the basename is not it (`sdk/system/files.ts` → `VFS`). Both are
+(`file-picker.ts` → `FilePicker`). A class is named by the basename and nothing
+else (`files.ts` → `Files`, `timers.ts` → `Timers`); `@wren-service <Name>`
+exists for a brand the basename cannot spell, and no module uses it. Both are
 table-tested in `sdk/wren/gen/gen.test.ts`, so moving TypeScript files (the
 #1123 reorg) is a data change: the classes follow their files. The
 hand-written library modules follow the same rule by their own path
@@ -473,7 +474,7 @@ app and a Wren script see exactly the same public API. Everything a
 `@wren-service` module exports is generated; what Wren must not see is made
 non-public in TypeScript itself:
 
-- **System-made handles** (a Win, a bus Subscription, a TimerHandle, a
+- **System-made handles** (an AppWindow, a bus Subscription, a TimerHandle, a
   Notification) get a `private constructor`. The owning module creates them
   through a maker assigned in the class's `static {}` block — the only code
   that may call a private constructor:

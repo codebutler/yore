@@ -35,7 +35,7 @@ export const StoredRecord = defineValue("StoredRecord", {
     creator: t.optional(t.string),
   },
   fieldDocs: {
-    id: "Its id: it survives renames and moves (VFS.statById).",
+    id: "Its id: it survives renames and moves (Files.statById).",
     parentId: "Its folder's id.",
     name: "Its name, with any extension.",
     type: 'Its kind: "folder", "note", "image", "music", "movie", "file", "alias", "app"…',

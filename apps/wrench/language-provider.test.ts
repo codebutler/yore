@@ -185,17 +185,17 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
       isStatic: false,
     });
     expect(add.hover?.help).toEqual({ wrenClass: "List" });
-    const read = cell(svc, p, "m_contacts", "VFS.readText(path)", "VFS.readText");
+    const read = cell(svc, p, "m_contacts", "Files.readText(path)", "Files.readText");
     expect(read.definition).toEqual({
       kind: "declaration",
-      className: "VFS",
+      className: "Files",
       member: "readText",
       isStatic: true,
     });
-    expect(read.hover?.text).toBe("static VFS.readText(path: string) → string");
-    // VFS.readText returns a String: `VFS.readText(path).` completes String's members.
+    expect(read.hover?.text).toBe("static Files.readText(path: string) → string");
+    // Files.readText returns a String: `Files.readText(path).` completes String's members.
     expect(read.members).toEqual(expect.arrayContaining(["trim", "split", "count"]));
-    const json = cell(svc, p, "m_contacts", "JSON.parse(VFS", "JSON.parse");
+    const json = cell(svc, p, "m_contacts", "JSON.parse(Files", "JSON.parse");
     expect(json.definition).toMatchObject({
       kind: "declaration",
       className: "JSON",
@@ -223,7 +223,7 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
       ["Button", { wrenClass: "Button", objectModel: "wrench" }],
       ["Event", { wrenClass: "Event", objectModel: "wrench" }],
       ["KeyEvent", { wrenClass: "KeyEvent", objectModel: "wrench" }],
-      ["VFS", { wrenClass: "VFS" }],
+      ["Files", { wrenClass: "Files" }],
       ["Clipboard", { wrenClass: "Clipboard" }],
       ["List", { wrenClass: "List" }],
       ["String", { wrenClass: "String" }],
@@ -236,7 +236,7 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
     }
     for (const [expr, cls] of [
       ["Dialog.openFile", "Dialog"],
-      ["Timer.every", "Timer"],
+      ["Timers.every", "Timers"],
       ["Date.now", "Date"],
       ["Fiber.new", "Fiber"],
       ["String.fromCodePoint", "String"],
@@ -252,13 +252,13 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
   });
 
   test("a declaration names each member on its own line, and F12 works inside it", () => {
-    const decl = svc.declaration("VFS")!;
+    const decl = svc.declaration("Files")!;
     const line = decl.lineOf("read", true)!;
     expect(decl.source.split("\n")[line - 1]).toBe("  static read(path)");
     // Inside the declaration, a bare member is the class's own.
     expect(svc.definition(decl.unit, "write", { line, col: 10 })).toMatchObject({
       kind: "declaration",
-      className: "VFS",
+      className: "Files",
       member: "write",
     });
     const list = svc.declaration("List")!;
@@ -279,7 +279,7 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
   test("completion: the file's scope has locals, this, handlers and the library", () => {
     const scope = svc.completionScope("f_book");
     const names = new Set(scope.symbols.map((s) => s.name));
-    for (const name of ["this", "Forms", "names", "status", "Contacts", "List", "VFS", "Calc"])
+    for (const name of ["this", "Forms", "names", "status", "Contacts", "List", "Files", "Calc"])
       expect(names).toContain(name);
     // Completion is per form: Card's controls are not Book's bare words, and
     // a module has no controls at all (they are Forms.<Name>.<control>).
@@ -429,10 +429,10 @@ describe("signature help, highlights and inferred chains over the samples", () =
     ).toBe("BillSplitter.say_([text])");
   });
 
-  test("a stdlib method: Timer.every with its typed parameters and returned handle", () => {
+  test("a stdlib method: Timers.every with its typed parameters and returned handle", () => {
     const svc = serviceFor(clock);
-    expect(signatureAt(svc, clock, "f_1", "Timer.every(1000)", "Timer.every(")).toBe(
-      "Timer.every([ms: num], fn: Fn()) → TimerHandle",
+    expect(signatureAt(svc, clock, "f_1", "Timers.every(1000)", "Timers.every(")).toBe(
+      "Timers.every([ms: num], fn: Fn()) → TimerHandle",
     );
   });
 

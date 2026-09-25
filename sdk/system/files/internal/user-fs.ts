@@ -101,7 +101,7 @@ export type UserRecord = VfsEntry & {
  * @wren-name FileVersionRecord
  */
 export type VersionRow = {
-  /** The version's number (VFS.restoreVersionById takes it). */
+  /** The version's number (Files.restoreVersionById takes it). */
   vid: number;
   /** The id of the file it is a version of. */
   recordId: string;
@@ -121,7 +121,7 @@ export type VersionRow = {
  * @wren-name FileVersion
  */
 export type VersionListRow = {
-  /** The version's number (VFS.restoreVersionById takes it). */
+  /** The version's number (Files.restoreVersionById takes it). */
   vid: number;
   /** When it was saved, in milliseconds since 1970. */
   ts: number;

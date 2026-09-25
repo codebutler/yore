@@ -19,7 +19,7 @@
 //   a handler name            the provider's, before the user has written it
 // and each `.name` after it is a member of the previous step's class
 // (inherited ones included). A value's class comes from its declaration —
-// `var bill = Bill.new()`, `_x = VFS.read(p)` — or a member's known return.
+// `var bill = Bill.new()`, `_x = Files.read(p)` — or a member's known return.
 //
 // `localStorage["yore.wren.langDebug"]="1"` traces every query as
 // `[wren-lang]` lines.

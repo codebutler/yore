@@ -37,7 +37,7 @@ export const wrapVfsWriter = handleWrapper(D.VfsWriter, (o: M.VfsWriter) => ({
 
 /** This module's bindings (its service, its values' host members). */
 export const bindings: readonly ServiceBinding[] = [
-  implement(D.VFS, {
+  implement(D.Files, {
     unmount: (a, _c) => {
       M.unmount(a.path);
     },

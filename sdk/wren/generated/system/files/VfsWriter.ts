@@ -7,7 +7,7 @@ import { t } from "../../../bindings/types.ts";
 export const VfsWriter = defineClass("VfsWriter", {
   module: "system/files",
   wire: "system/files.VfsWriter",
-  description: "A file being written piece by piece: VFS.openWrite made it.",
+  description: "A file being written piece by piece: Files.openWrite made it.",
   docs: 'Each write appends and persists. Close it when done; abort leaves the\npartial file for a later `openWrite(path, {"append": true})`.',
   props: {
     path: prop(t.string, "The file's path.", { readOnly: true }),

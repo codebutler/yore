@@ -12,11 +12,11 @@ import { VfsIcon } from "./VfsIcon.ts";
 import { VfsWatch } from "./VfsWatch.ts";
 import { VfsWriter } from "./VfsWriter.ts";
 
-export const VFS = defineService("VFS", {
+export const Files = defineService("Files", {
   module: "system/files",
-  wire: "system/files.VFS",
+  wire: "system/files.Files",
   description: "Reads and writes files on the desktop's filesystem, the same one Filer shows.",
-  docs: 'Paths are absolute and start with `/`, like `/Home/Documents/notes.txt`.\nYou can read anywhere, but you can only change files under `/Home` (and\none level into a neighbor\'s shared folder, `/Neighbors/<peer>/<shared>/…`);\neverything else is read-only. Every call waits for the filesystem, so the\nscript pauses until the file is read or written. A call that fails aborts\nthe fiber with a message such as `ENOENT: /Home/Documents/missing.txt`;\nrun it in its own fiber to catch it.\n\n```wren\nimport "system/files" for VFS\nvar path = "/Home/Documents/hello.txt"\nif (VFS.exists(path)) System.print(VFS.readText(path)) //> Hello from the VFS\nvar fiber = Fiber.new { VFS.readText("/Home/Documents/missing.txt") }\nfiber.try()\nSystem.print(fiber.error) //> ENOENT: /Home/Documents/missing.txt\n```',
+  docs: 'Paths are absolute and start with `/`, like `/Home/Documents/notes.txt`.\nYou can read anywhere, but you can only change files under `/Home` (and\none level into a neighbor\'s shared folder, `/Neighbors/<peer>/<shared>/…`);\neverything else is read-only. Every call waits for the filesystem, so the\nscript pauses until the file is read or written. A call that fails aborts\nthe fiber with a message such as `ENOENT: /Home/Documents/missing.txt`;\nrun it in its own fiber to catch it.\n\n```wren\nimport "system/files" for Files\nvar path = "/Home/Documents/hello.txt"\nif (Files.exists(path)) System.print(Files.readText(path)) //> Hello from the VFS\nvar fiber = Fiber.new { Files.readText("/Home/Documents/missing.txt") }\nfiber.try()\nSystem.print(fiber.error) //> ENOENT: /Home/Documents/missing.txt\n```',
   constants: { TRASH: constant("/Home/Trash", "The Trash folder's path.") },
   methods: {
     unmount: method(
@@ -30,7 +30,7 @@ export const VFS = defineService("VFS", {
       t.bool,
       "Whether path is a removable volume Eject would unmount (a mounted disc).",
       {
-        docs: '```wren\nimport "system/files" for VFS\nSystem.print(VFS.isEjectable("/Home")) //> false\n```',
+        docs: '```wren\nimport "system/files" for Files\nSystem.print(Files.isEjectable("/Home")) //> false\n```',
       },
     ),
     listMounts: method(
@@ -38,7 +38,7 @@ export const VFS = defineService("VFS", {
       t.list(t.value(MountInfo)),
       "Every mounted volume: where it is, what stores it, and whether it can be written.",
       {
-        docs: '```wren\nimport "system/files" for VFS\nfor (m in VFS.listMounts()) if (m.path == "/Home") System.print(m.writable) //> yes\n```',
+        docs: '```wren\nimport "system/files" for Files\nfor (m in Files.listMounts()) if (m.path == "/Home") System.print(m.writable) //> yes\n```',
       },
     ),
     watch: method(
@@ -46,7 +46,7 @@ export const VFS = defineService("VFS", {
       t.handle(VfsWatch),
       "Calls fn with each change to anything under prefix, until the watch is cancelled.",
       {
-        docs: 'A change is reported after it is stored, including changes made in the\ndesktop\'s other tabs. The watch ends by itself when the script does.\n\n```wren\nimport "system/files" for VFS\nvar w = VFS.watch("/Home/Documents") {|c| System.print("changed " + c.path) }\nVFS.writeText("/Home/Documents/w.txt", "hi")\nw.cancel()\nSystem.print(w.active) //> false\n```',
+        docs: 'A change is reported after it is stored, including changes made in the\ndesktop\'s other tabs. The watch ends by itself when the script does.\n\n```wren\nimport "system/files" for Files\nvar w = Files.watch("/Home/Documents") {|c| System.print("changed " + c.path) }\nFiles.writeText("/Home/Documents/w.txt", "hi")\nw.cancel()\nSystem.print(w.active) //> false\n```',
       },
     ),
     list: method(
@@ -54,7 +54,7 @@ export const VFS = defineService("VFS", {
       t.list(t.value(VfsEntry)),
       "The files and folders in the folder at path, as VfsEntry values.",
       {
-        docs: '```wren\nimport "system/files" for VFS\nfor (e in VFS.list("/Home/Documents")) System.print(e.name)\n//> hello.txt\n//> todo.txt\n```',
+        docs: '```wren\nimport "system/files" for Files\nfor (e in Files.list("/Home/Documents")) System.print(e.name)\n//> hello.txt\n//> todo.txt\n```',
       },
     ),
     stat: method(
@@ -62,7 +62,7 @@ export const VFS = defineService("VFS", {
       t.optional(t.value(VfsEntry)),
       "The entry at path, or null if nothing is there.",
       {
-        docs: '```wren\nimport "system/files" for VFS\nvar e = VFS.stat("/Home/Documents/hello.txt")\nSystem.print(e.type) //> note\nSystem.print(VFS.stat("/Home/nowhere")) //> null\n```',
+        docs: '```wren\nimport "system/files" for Files\nvar e = Files.stat("/Home/Documents/hello.txt")\nSystem.print(e.type) //> note\nSystem.print(Files.stat("/Home/nowhere")) //> null\n```',
       },
     ),
     isUserReadOnly: method(
@@ -70,18 +70,18 @@ export const VFS = defineService("VFS", {
       t.bool,
       "Whether Filer treats path as read-only for the user (system folders under /Home such as the Trash itself).",
       {
-        docs: '```wren\nimport "system/files" for VFS\nSystem.print(VFS.isUserReadOnly("/Home/Documents/a.txt")) //> false\n```',
+        docs: '```wren\nimport "system/files" for Files\nSystem.print(Files.isUserReadOnly("/Home/Documents/a.txt")) //> false\n```',
       },
     ),
     exists: method({ path: t.string }, t.bool, "Whether a file or folder is at path.", {
-      docs: '```wren\nimport "system/files" for VFS\nSystem.print(VFS.exists("/Home/Documents")) //> true\n```',
+      docs: '```wren\nimport "system/files" for Files\nSystem.print(Files.exists("/Home/Documents")) //> true\n```',
     }),
     isWritablePath: method(
       { path: t.string },
       t.bool,
       "Whether path can be written: it lies under a mount that accepts changes there.",
       {
-        docs: '```wren\nimport "system/files" for VFS\nSystem.print(VFS.isWritablePath("/Home/Documents/a.txt")) //> true\nSystem.print(VFS.isWritablePath("/System/a.txt")) //> false\n```',
+        docs: '```wren\nimport "system/files" for Files\nSystem.print(Files.isWritablePath("/Home/Documents/a.txt")) //> true\nSystem.print(Files.isWritablePath("/System/a.txt")) //> false\n```',
       },
     ),
     isSharedPath: method(
@@ -89,7 +89,7 @@ export const VFS = defineService("VFS", {
       t.bool,
       "Whether path is a folder this desktop shares with its neighbors on YoreNet.",
       {
-        docs: '```wren\nimport "system/files" for VFS\nSystem.print(VFS.isSharedPath("/Home/Documents")) //> false\n```',
+        docs: '```wren\nimport "system/files" for Files\nSystem.print(Files.isSharedPath("/Home/Documents")) //> false\n```',
       },
     ),
     read: method(
@@ -97,7 +97,7 @@ export const VFS = defineService("VFS", {
       t.value(VfsEntry),
       "The entry at path; aborts with `ENOENT: <path>` if nothing is there.",
       {
-        docs: 'Its fields describe the file; the bytes are `readBlob`\'s and the text\n`readText`\'s.\n\n```wren\nimport "system/files" for VFS\nSystem.print(VFS.read("/Home/Documents/hello.txt").name) //> hello.txt\n```',
+        docs: 'Its fields describe the file; the bytes are `readBlob`\'s and the text\n`readText`\'s.\n\n```wren\nimport "system/files" for Files\nSystem.print(Files.read("/Home/Documents/hello.txt").name) //> hello.txt\n```',
       },
     ),
     write: method(
@@ -131,7 +131,7 @@ export const VFS = defineService("VFS", {
       t.value(VfsEntry),
       "Writes an entry to path and returns it as stored.",
       {
-        docs: '`record` gives the file\'s fields: its `type` ("note", "file", "folder",\n"alias"…) and its payload (`body` for text, `target` for an alias, `mime`).\nA file that already exists is replaced in place: it keeps its id, and the\nold contents go into its version history. The folder must already exist.\nMost scripts want `writeText` or `writeBlob`.\n\n```wren\nimport "system/files" for VFS\nvar e = VFS.write("/Home/Documents/n.txt", {"type": "note", "body": "hi"})\nSystem.print(e.path) //> /Home/Documents/n.txt\n```',
+        docs: '`record` gives the file\'s fields: its `type` ("note", "file", "folder",\n"alias"…) and its payload (`body` for text, `target` for an alias, `mime`).\nA file that already exists is replaced in place: it keeps its id, and the\nold contents go into its version history. The folder must already exist.\nMost scripts want `writeText` or `writeBlob`.\n\n```wren\nimport "system/files" for Files\nvar e = Files.write("/Home/Documents/n.txt", {"type": "note", "body": "hi"})\nSystem.print(e.path) //> /Home/Documents/n.txt\n```',
       },
     ),
     openWrite: method(
@@ -149,7 +149,7 @@ export const VFS = defineService("VFS", {
       t.handle(VfsWriter),
       "Opens a file for writing piece by piece (created or emptied, or appended to), as a VfsWriter.",
       {
-        docs: 'Each `write(bytes)` appends and persists: one file that grows, like a\nreal filesystem. `{"append": true}` resumes an existing file. Progressive\nwrites keep no version history unless `{"versioning": true}`.\n\n```wren\nimport "system/files" for VFS\nvar w = VFS.openWrite("/Home/Documents/log.txt")\nw.write("one\\n")\nw.write("two\\n")\nw.close()\nSystem.print(VFS.readText("/Home/Documents/log.txt").trimEnd()) //> one\n//> two\n```',
+        docs: 'Each `write(bytes)` appends and persists: one file that grows, like a\nreal filesystem. `{"append": true}` resumes an existing file. Progressive\nwrites keep no version history unless `{"versioning": true}`.\n\n```wren\nimport "system/files" for Files\nvar w = Files.openWrite("/Home/Documents/log.txt")\nw.write("one\\n")\nw.write("two\\n")\nw.close()\nSystem.print(Files.readText("/Home/Documents/log.txt").trimEnd()) //> one\n//> two\n```',
       },
     ),
     storageQuotaShortfall: method(
@@ -157,7 +157,7 @@ export const VFS = defineService("VFS", {
       t.optional(t.string),
       "null when bytesNeeded more bytes fit in the browser's storage, else why they do not.",
       {
-        docs: '```wren\nimport "system/files" for VFS\nSystem.print(VFS.storageQuotaShortfall(10)) //> null\n```',
+        docs: '```wren\nimport "system/files" for Files\nSystem.print(Files.storageQuotaShortfall(10)) //> null\n```',
       },
     ),
     mkdir: method(
@@ -172,7 +172,7 @@ export const VFS = defineService("VFS", {
       t.value(VfsEntry),
       "Creates the folder at path (its parent must exist) and returns it; a folder already there is kept.",
       {
-        docs: 'An icon in the options is the folder\'s own (an app\'s data folder wears\none); a folder that already has an icon keeps it.\n\n```wren\nimport "system/files" for VFS\nSystem.print(VFS.mkdir("/Home/Documents/Letters").type) //> folder\nvar f = VFS.mkdir("/Home/Documents/Recipes", {"icon": VFS.appFolderIcon("px-book-open")})\nSystem.print(f.icon.inside) //> px-book-open\n```',
+        docs: 'An icon in the options is the folder\'s own (an app\'s data folder wears\none); a folder that already has an icon keeps it.\n\n```wren\nimport "system/files" for Files\nSystem.print(Files.mkdir("/Home/Documents/Letters").type) //> folder\nvar f = Files.mkdir("/Home/Documents/Recipes", {"icon": Files.appFolderIcon("px-book-open")})\nSystem.print(f.icon.inside) //> px-book-open\n```',
       },
     ),
     patch: method(
@@ -207,7 +207,7 @@ export const VFS = defineService("VFS", {
       t.value(VfsEntry),
       "Changes some of the fields of the entry at path and returns it.",
       {
-        docs: 'Fields left out keep their values. A content change (`body`) goes into\nthe file\'s version history like a write.\n\n```wren\nimport "system/files" for VFS\nvar e = VFS.patch("/Home/Documents/hello.txt", {"body": "Hello again"})\nSystem.print(VFS.readText(e.path)) //> Hello again\n```',
+        docs: 'Fields left out keep their values. A content change (`body`) goes into\nthe file\'s version history like a write.\n\n```wren\nimport "system/files" for Files\nvar e = Files.patch("/Home/Documents/hello.txt", {"body": "Hello again"})\nSystem.print(Files.readText(e.path)) //> Hello again\n```',
       },
     ),
     rename: method(
@@ -223,7 +223,7 @@ export const VFS = defineService("VFS", {
       t.value(VfsEntry),
       "Copies the file at srcPath to dstPath (across volumes too) and returns the copy.",
       {
-        docs: 'Folders cannot be copied yet (`EISDIR`).\n\n```wren\nimport "system/files" for VFS\nVFS.copy("/Home/Documents/hello.txt", "/Home/Documents/hello copy.txt")\nSystem.print(VFS.readText("/Home/Documents/hello copy.txt")) //> Hello from the VFS\n```',
+        docs: 'Folders cannot be copied yet (`EISDIR`).\n\n```wren\nimport "system/files" for Files\nFiles.copy("/Home/Documents/hello.txt", "/Home/Documents/hello copy.txt")\nSystem.print(Files.readText("/Home/Documents/hello copy.txt")) //> Hello from the VFS\n```',
       },
     ),
     move: method(
@@ -237,7 +237,7 @@ export const VFS = defineService("VFS", {
       t.bytes,
       "The raw bytes of the file at path, as a String of bytes, however the file stores them.",
       {
-        docs: 'A Wren string is a sequence of bytes, so this works for any file: a\npicture, a song, a PDF. `bytes` walks them.\n\n```wren\nimport "system/files" for VFS\nvar png = VFS.readBlob("/Home/Pictures/dot.png")\nSystem.print(png.bytes[1]) //> 80\n```',
+        docs: 'A Wren string is a sequence of bytes, so this works for any file: a\npicture, a song, a PDF. `bytes` walks them.\n\n```wren\nimport "system/files" for Files\nvar png = Files.readBlob("/Home/Pictures/dot.png")\nSystem.print(png.bytes[1]) //> 80\n```',
       },
     ),
     readText: method(
@@ -245,7 +245,7 @@ export const VFS = defineService("VFS", {
       t.string,
       "The text of the file at path (a note, a `.txt`, a `.wren` script), decoded as UTF-8.",
       {
-        docs: 'For pictures, music and other binary files use `readBlob`.\n\n```wren\nimport "system/files" for VFS\nvar todo = VFS.readText("/Home/Documents/todo.txt")\nfor (line in todo.split("\\n")) System.print("- " + line)\n//> - water the plants\n//> - feed the cat\n```',
+        docs: 'For pictures, music and other binary files use `readBlob`.\n\n```wren\nimport "system/files" for Files\nvar todo = Files.readText("/Home/Documents/todo.txt")\nfor (line in todo.split("\\n")) System.print("- " + line)\n//> - water the plants\n//> - feed the cat\n```',
       },
     ),
     writeText: method(
@@ -253,7 +253,7 @@ export const VFS = defineService("VFS", {
       t.value(VfsEntry),
       "Writes text to path as a text file and returns the file's entry.",
       {
-        docs: 'A file already there is replaced in place: it keeps its id, and the old\ntext goes into its version history. The folder must already exist.\n\n```wren\nimport "system/files" for VFS\nvar saved = VFS.writeText("/Home/Documents/log.txt", "ran")\nSystem.print(saved.path) //> /Home/Documents/log.txt\n```',
+        docs: 'A file already there is replaced in place: it keeps its id, and the old\ntext goes into its version history. The folder must already exist.\n\n```wren\nimport "system/files" for Files\nvar saved = Files.writeText("/Home/Documents/log.txt", "ran")\nSystem.print(saved.path) //> /Home/Documents/log.txt\n```',
       },
     ),
     writeBlob: method(
@@ -261,7 +261,7 @@ export const VFS = defineService("VFS", {
       t.value(VfsEntry),
       "Writes raw bytes to path as a file and returns its entry; the kind is guessed from the extension.",
       {
-        docs: '```wren\nimport "system/files" for VFS\nvar e = VFS.writeBlob("/Home/Documents/b.bin", "\\x00\\x01")\nSystem.print(e.size) //> 2\n```',
+        docs: '```wren\nimport "system/files" for Files\nvar e = Files.writeBlob("/Home/Documents/b.bin", "\\x00\\x01")\nSystem.print(e.size) //> 2\n```',
       },
     ),
     readFork: method(
@@ -285,7 +285,7 @@ export const VFS = defineService("VFS", {
       t.optional(t.value(VfsEntry)),
       "The entry with id (it survives renames and moves), or null if it is gone.",
       {
-        docs: '```wren\nimport "system/files" for VFS\nvar e = VFS.stat("/Home/Documents/hello.txt")\nSystem.print(VFS.statById(e.id).path) //> /Home/Documents/hello.txt\n```',
+        docs: '```wren\nimport "system/files" for Files\nvar e = Files.stat("/Home/Documents/hello.txt")\nSystem.print(Files.statById(e.id).path) //> /Home/Documents/hello.txt\n```',
       },
     ),
     readById: method(
@@ -370,7 +370,7 @@ export const VFS = defineService("VFS", {
       t.value(VfsEntry),
       "Renames the entry with id, or moves it into the folder with parentId; returns it.",
       {
-        docs: '```wren\nimport "system/files" for VFS\nvar e = VFS.stat("/Home/Documents/hello.txt")\nSystem.print(VFS.renameById(e.id, {"name": "hi.txt"}).path) //> /Home/Documents/hi.txt\n```',
+        docs: '```wren\nimport "system/files" for Files\nvar e = Files.stat("/Home/Documents/hello.txt")\nSystem.print(Files.renameById(e.id, {"name": "hi.txt"}).path) //> /Home/Documents/hi.txt\n```',
       },
     ),
     listVersionsById: method(
@@ -383,7 +383,7 @@ export const VFS = defineService("VFS", {
       t.list(t.value(FileVersion)),
       "The saved versions of the file at path, oldest first: each overwrite keeps the old contents.",
       {
-        docs: 'Recent versions are all kept; older ones thin out to one an hour, then\none a day.\n\n```wren\nimport "system/files" for VFS\nVFS.writeText("/Home/Documents/v.txt", "one")\nVFS.writeText("/Home/Documents/v.txt", "two")\nSystem.print(VFS.listVersions("/Home/Documents/v.txt").count) //> 1\n```',
+        docs: 'Recent versions are all kept; older ones thin out to one an hour, then\none a day.\n\n```wren\nimport "system/files" for Files\nFiles.writeText("/Home/Documents/v.txt", "one")\nFiles.writeText("/Home/Documents/v.txt", "two")\nSystem.print(Files.listVersions("/Home/Documents/v.txt").count) //> 1\n```',
       },
     ),
     readVersionById: method(
@@ -443,7 +443,7 @@ export const VFS = defineService("VFS", {
       t.value(VfsEntry),
       "Creates an alias at path that opens target; returns it.",
       {
-        docs: '```wren\nimport "system/files" for VFS\nVFS.mkAlias("/Home/Desktop/Notes", "/Home/Documents")\nSystem.print(VFS.resolveAlias("/Home/Desktop/Notes").path) //> /Home/Documents\n```\n\n`extra` adds fields to the alias\'s record, such as its own icon:\n`VFS.mkAlias(path, target, {"icon": {"base": "px-star"}})`.',
+        docs: '```wren\nimport "system/files" for Files\nFiles.mkAlias("/Home/Desktop/Notes", "/Home/Documents")\nSystem.print(Files.resolveAlias("/Home/Desktop/Notes").path) //> /Home/Documents\n```\n\n`extra` adds fields to the alias\'s record, such as its own icon:\n`Files.mkAlias(path, target, {"icon": {"base": "px-star"}})`.',
       },
     ),
     resolveAlias: method(
@@ -456,7 +456,7 @@ export const VFS = defineService("VFS", {
       t.string,
       'base, or base with " (2)", " (3)"… before its extension: the first name not taken in the folder parent.',
       {
-        docs: '```wren\nimport "system/files" for VFS\nSystem.print(VFS.uniqueName("/Home/Documents", "hello.txt")) //> hello (2).txt\n```',
+        docs: '```wren\nimport "system/files" for Files\nSystem.print(Files.uniqueName("/Home/Documents", "hello.txt")) //> hello (2).txt\n```',
       },
     ),
     moveToTrash: method(
@@ -464,7 +464,7 @@ export const VFS = defineService("VFS", {
       t.string,
       "Moves the item at path to the Trash and returns its path there.",
       {
-        docs: '`restoreFromTrash` puts it back where it was.\n\n```wren\nimport "system/files" for VFS\nvar t = VFS.moveToTrash("/Home/Documents/todo.txt")\nSystem.print(t) //> /Home/Trash/todo.txt\n```',
+        docs: '`restoreFromTrash` puts it back where it was.\n\n```wren\nimport "system/files" for Files\nvar t = Files.moveToTrash("/Home/Documents/todo.txt")\nSystem.print(t) //> /Home/Trash/todo.txt\n```',
       },
     ),
     restoreFromTrash: method(
@@ -478,7 +478,7 @@ export const VFS = defineService("VFS", {
       t.value(VfsIcon),
       "A folder icon with glyph inside it: how an app marks the folder it keeps its files in.",
       {
-        docs: '```wren\nimport "system/files" for VFS\nvar icon = VFS.appFolderIcon("px-mail")\nSystem.print([icon.base, icon.inside]) //> [px-folder, px-mail]\n```',
+        docs: '```wren\nimport "system/files" for Files\nvar icon = Files.appFolderIcon("px-mail")\nSystem.print([icon.base, icon.inside]) //> [px-folder, px-mail]\n```',
       },
     ),
   },

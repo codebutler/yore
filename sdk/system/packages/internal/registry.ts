@@ -163,7 +163,7 @@ const PACKAGES: Record<string, PackageEntry> = {
   },
   // Optional detail disc for the Atlas app: a sharded, higher-resolution US
   // map (states/territories, counties, primary + secondary roads, more places)
-  // that upgrades the tiny vendored base map (js/apps/atlas/us.json). Built by
+  // that upgrades the tiny vendored base map (apps/atlas/us.json). Built by
   // scripts/build-atlas-data-iso.mjs; the seed below is the --from-base
   // bootstrap fixture (test-fixtures/atlas-data.iso). Channel package — the
   // live version + digest come from packages/atlas-data/latest.json on R2; keep
@@ -275,7 +275,7 @@ const PACKAGES: Record<string, PackageEntry> = {
   // from packages/<id>/latest.json on R2 — bytes/sha256 zeroed here until the
   // first publish (the "not yet published" state, same as the atlas overlays).
   // The Machines app offers them from the running VM's "Insert CD" indicator
-  // (js/apps/machines/tools-discs.ts): fetched on first insert via
+  // (apps/machines/tools-discs.ts): fetched on first insert via
   // ensurePackageBlob, then hot-inserted into the guest's optical drive.
   //   - virtio-win: Red Hat's signed VirtIO Windows drivers (qxl / virtio-net /
   //     virtio-blk). The older ARCHIVE line (0.1.173) is mirrored — it still

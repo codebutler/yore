@@ -62,7 +62,7 @@ const onConsole = (m) => {
     console.log(`[page:${m.type()}] ${t}`);
 };
 page.on("console", onConsole);
-// Trace the powered-off VM's flush + teardown stages (js/apps/machines/index.ts).
+// Trace the powered-off VM's flush + teardown stages (apps/machines/index.ts).
 await page.addInitScript(() => localStorage.setItem("yore.machines.teardownDebug", "1"));
 await page.goto(`${BASE}/?user=E2E`, { waitUntil: "domcontentloaded" });
 // Machines is a .ts app — the page must be SW-controlled before openApp fires
@@ -104,7 +104,7 @@ if (!svc[564]) fail("9P service not listening on 564");
 // Keep the handle Machines' Start creates, so the test can talk to the guest
 // through its qemu-guest-agent (below) rather than the keyboard.
 await page.evaluate(async () => {
-  const { qemuBackend } = await import("/js/apps/machines/backends/qemu.ts");
+  const { qemuBackend } = await import("/apps/machines/backends/qemu.ts");
   const boot = qemuBackend.boot.bind(qemuBackend);
   qemuBackend.boot = async (...args) => {
     const handle = await boot(...args);
@@ -113,7 +113,7 @@ await page.evaluate(async () => {
   };
 });
 await page.evaluate(async () => {
-  const store = await import("/js/apps/machines/store.ts");
+  const store = await import("/apps/machines/store.ts");
   await store.createVm({ name: "E2E QemuNet", backendId: "qemu", profileId: "qemu-linux-x86_64" });
   const reg = await import("/sdk/system/apps.ts");
   await reg.openApp("machines");
@@ -142,7 +142,7 @@ await page.waitForFunction(() => !!window.__qemuHandle?.serial(1), undefined, {
   timeout: 60_000,
 });
 await page.evaluate(async () => {
-  const { createQgaClient } = await import("/js/apps/machines/guest-agent/qga.ts");
+  const { createQgaClient } = await import("/apps/machines/guest-agent/qga.ts");
   window.__qga = createQgaClient(window.__qemuHandle.serial(1));
 });
 let ready = false;
@@ -302,7 +302,7 @@ const CLIP_TOKEN = `clip-${Math.random().toString(36).slice(2, 8)}`;
 const clipOwns = await watched(
   "the clipboard-probe boot",
   page.evaluate(async (token) => {
-    const { qemuBackend } = await import("/js/apps/machines/backends/qemu.ts");
+    const { qemuBackend } = await import("/apps/machines/backends/qemu.ts");
     const { Box, Surface } = await import("/sdk/gui/toolkit.ts");
     const { desktopEnvironment } =
       await import("/sdk/system/environment/internal/ui-environment.ts");

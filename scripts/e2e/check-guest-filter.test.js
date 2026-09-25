@@ -43,7 +43,7 @@ describe("guest paths-filter", () => {
 
   test("still matches machines / vnet / fabric / keyed seams", () => {
     for (const p of [
-      "js/apps/machines/store.ts",
+      "apps/machines/store.ts",
       "sdk/system/yorenet.ts",
       "sdk/system/vnet/internal/yorenet-tun.ts",
       "sdk/system/neighbors/identity.ts",

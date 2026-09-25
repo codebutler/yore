@@ -61,7 +61,7 @@ page.on("console", (m) => {
     console.log(`[page:${m.type()}] ${t}`);
 });
 await page.goto(`${BASE}/?user=E2E`, { waitUntil: "domcontentloaded" });
-// This e2e loads .ts modules (js/apps/machines/store.ts + index.ts) below, which
+// This e2e loads .ts modules (apps/machines/store.ts + index.ts) below, which
 // the sw.js transpiler only serves once it CONTROLS the page. The app registers
 // sw.js at boot, but it doesn't always claim the page before we get here in
 // headless CI (the .js imports above don't need the SW, so boot "works" while
@@ -121,7 +121,7 @@ if (!localImage)
 // backend's catalog so the buildroot6 profile boots the local image, create a
 // VM record, then drive the manager UI (select row → Start) like a user would.
 await page.evaluate(async (imageUrl) => {
-  const { v86Backend } = await import("/js/apps/machines/backends/v86.ts");
+  const { v86Backend } = await import("/apps/machines/backends/v86.ts");
   if (!v86Backend.catalog().some((p) => p.id === "buildroot6"))
     throw new Error("buildroot6 profile missing");
   if (imageUrl) {
@@ -133,7 +133,7 @@ await page.evaluate(async (imageUrl) => {
           : p,
       );
   }
-  const store = await import("/js/apps/machines/store.ts");
+  const store = await import("/apps/machines/store.ts");
   await store.createVm({ name: "E2E Buildroot", backendId: "v86", profileId: "buildroot6" });
   const reg = await import("/sdk/system/apps.ts");
   await reg.openApp("machines");

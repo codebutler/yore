@@ -1,7 +1,7 @@
 {
   "extends": "./tsconfig.gui.nodom.json",
   "include": [
-    "js/apps/calc/view.ts",
+    "apps/calc/view.ts",
     "sdk/platform/renderer/widget-defaults.ts",
     "sdk/platform/renderer/yoga-layout.ts",
     "sdk/platform/renderer/skia-text.ts",

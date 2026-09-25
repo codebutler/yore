@@ -1,0 +1,396 @@
+import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
+// apps/linux/index.js — the Linux app (ticket #74, V2, docs/linux.md §13.1).
+//
+// The app IS the kernel service: launching it (or first use of the Terminal
+// app's "Linux" shell) boots a real linux-wasm kernel ONCE and keeps it
+// resident — a tray icon survives every window closing (booting is expensive)
+// and is what keeps the registry record alive. "Shut Down" stops the kernel.
+//
+// It owns NO windows. Terminal windows are the Terminal app's (app:"terminal");
+// its "Linux" session provider reaches this app's published openConsole()
+// intent via loadAppModule — the network-service pattern (ensureOnline-style
+// auto-connect): first use boots the kernel on demand, later uses share it.
+// Kernel boot + console multiplexing live in sdk/lib/linux.js.
+
+import { loadAppModule, registerService, quitApp, openApp, APPS } from "../../sdk/system/apps.ts";
+import { openMenu } from "../../sdk/gui/menu.ts";
+import { Icon } from "../../sdk/gui/toolkit.ts";
+import { onPageHide } from "../../sdk/platform/lifecycle.ts";
+import * as tray from "../../sdk/system/tray.ts";
+import * as vfs from "../../sdk/system/files.ts";
+import { openEntry } from "../../sdk/system/files/internal/file-opener.ts";
+import { copyText, getClipboardText } from "../../sdk/system/clipboard.ts";
+import { notify, notifyProgress } from "../../sdk/system/notify.ts";
+import { createKernelService } from "../../sdk/lib/linux.ts";
+import { presentLinuxBootProgress } from "../../sdk/lib/linux/internal/boot-progress.ts";
+import {
+  collectApplications,
+  groupApplications,
+} from "../../sdk/lib/linux/internal/desktop-entries.ts";
+import { GUEST_FS_MOUNT } from "../../sdk/lib/linux/internal/guest-fs.ts";
+import { HVC_CONSOLES } from "../../vendor/linux-wasm/runtime/index.js";
+import { confirmDialog } from "../../sdk/system/dialog.ts";
+import {
+  linuxModeLabel,
+  loadLinuxMode,
+  saveLinuxMode,
+  type LinuxMode,
+} from "../../sdk/lib/linux/internal/mode.ts";
+
+const TRAY_ID = "linux";
+
+// Minimal shape consumed from vfs.list() when walking the guest's live
+// share/applications/ mount — only the fields applicationItems() reads.
+interface DesktopFileEntry {
+  name?: string;
+  path: string;
+}
+
+export function create() {
+  let selectedMode = loadLinuxMode();
+  let bootToast: ReturnType<typeof notifyProgress> | null = null;
+
+  function onBootProgress(progress: Parameters<typeof presentLinuxBootProgress>[0]) {
+    const presentation = presentLinuxBootProgress(progress);
+    if (!bootToast && !presentation.finished) {
+      bootToast = notifyProgress(presentation.text, { title: presentation.title });
+    }
+    if (presentation.finished) {
+      const toast = bootToast;
+      bootToast = null;
+      if (tray.has(TRAY_ID)) tray.update(TRAY_ID, { label: "Linux", attention: false });
+      if (toast) toast.done(presentation.text);
+      else if (presentation.failed) notify(presentation.text, { title: presentation.title });
+      return;
+    }
+    bootToast?.update({
+      text: presentation.text,
+      value: presentation.value,
+      max: presentation.max,
+    });
+    if (tray.has(TRAY_ID)) {
+      tray.update(TRAY_ID, { label: presentation.text, attention: true });
+    }
+  }
+
+  // /Ctl desktop-control seams (ticket #74 §10): read generates, write acts.
+  // The guest drives these over AF_VSOCK via the `pcctl` agent: `pcctl open calc`
+  // launches an app, `pcctl clipget` reads pc's clipboard, `pcctl notify hi`
+  // posts a toast (see sdk/lib/emulator/internal/guest-ctl).
+  const ctl = {
+    openApp: (id: string) => openApp(id),
+    openPath: async (p: string) => {
+      // Inside Linux the file lives at /mnt/yore/…; map it back to the pc VFS path.
+      const path = p.startsWith("/mnt/yore/")
+        ? p.slice("/mnt/yore".length)
+        : p === "/mnt/yore"
+          ? "/"
+          : p;
+      const entry = await vfs.stat(path);
+      if (entry) await openEntry(entry);
+      else notify(`Can't open "${p}" — not found`, { title: "Linux" });
+    },
+    isAppId: (s: PropertyKey) => Object.hasOwn(APPS, s),
+    getClipboard: () => getClipboardText(),
+    setClipboard: (s: string) => copyText(s),
+    notify: (s: string) => notify(s, { title: "Linux" }),
+  };
+  const kernel = createKernelService({
+    ctl,
+    mode: () => selectedMode,
+    onBootProgress,
+  });
+
+  let unbindPageHide: (() => void) | null = onPageHide(() => {
+    kernel.flushCachedDiskOnPageHide();
+  });
+
+  // Linux has no window of its own — it lives in the tray, and these confirms
+  // are raised from the tray menu, so they stay centered screen modals.
+  async function selectMode(mode: LinuxMode) {
+    if (mode === selectedMode) return;
+    if (kernel.isStarting()) {
+      notify("Linux is still starting. Switch modes after startup completes.", { title: "Linux" });
+      return;
+    }
+    if (kernel.isBooted()) {
+      const ok = await confirmDialog(
+        `Switching to ${linuxModeLabel(mode)} will shut down Linux and end all guest processes.`,
+        { title: "Switch Linux Mode", okLabel: "Shut Down & Switch", cancelLabel: "Cancel" },
+      );
+      if (!ok) return;
+      await kernel.shutdown();
+    }
+    selectedMode = mode;
+    saveLinuxMode(mode);
+    notify(`Linux will use ${linuxModeLabel(mode)} on the next boot.`, { title: "Linux" });
+  }
+
+  function modeItems() {
+    const item = (mode: LinuxMode, label: string) => ({
+      label,
+      indicator: "radio" as const,
+      current: selectedMode === mode,
+      radioGroup: "linux-mode",
+      action: () => void selectMode(mode),
+    });
+    return [item("mmu", "MMU (virtual memory + fork)"), item("nommu", "NOMMU")];
+  }
+
+  // Tool-loading indicator (#141): the first exec of a big tool (nix.wasm ~16MB,
+  // clang.wasm ~57MB) downloads + compiles it (tens of seconds); after that it's
+  // cached and instant. Surface that one-time wait on the tray icon (live label +
+  // attention pulse) plus a start/ready toast, so it doesn't look frozen. Cached
+  // execs produce no activity, so the indicator only shows on a genuine load.
+  const fmtMB = (n: number) => (n / 1048576).toFixed(1) + " MB";
+  /** @type {{ tool: string, handle: ReturnType<typeof notifyProgress> } | null} */
+  let load: { tool: string; handle: ReturnType<typeof notifyProgress> } | null = null;
+  kernel.onActivity(
+    (
+      a: {
+        total: number;
+        phase: "download" | "preparing";
+        tool: string;
+        loaded: number;
+      } | null,
+    ) => {
+      if (!a) {
+        if (tray.has(TRAY_ID)) tray.update(TRAY_ID, { label: "Linux", attention: false });
+        if (load) {
+          load.handle.done(`${load.tool} ready`);
+          load = null;
+        }
+        return;
+      }
+      // Only surface sizable loads (a few hundred KB of cc-sysroot isn't worth it);
+      // unknown size (no content-length) still shows as an indeterminate bar.
+      if (a.total && a.total < 2 * 1048576) return;
+      const text =
+        a.phase === "preparing"
+          ? `Preparing ${a.tool}…`
+          : a.total
+            ? `Loading ${a.tool}…  ${fmtMB(a.loaded)} / ${fmtMB(a.total)}`
+            : `Loading ${a.tool}…`;
+      if (tray.has(TRAY_ID)) tray.update(TRAY_ID, { label: text, attention: true });
+      if (!load || load.tool !== a.tool) {
+        if (load) load.handle.dismiss();
+        load = { tool: a.tool, handle: notifyProgress(text, { title: "Linux" }) };
+      }
+      // Download → a real bar; preparing/unknown-size → indeterminate (omit value).
+      load.handle.update({
+        text,
+        value: a.phase === "download" && a.total ? a.loaded : undefined,
+        max: a.total || undefined,
+      });
+    },
+  );
+
+  // The tray icon's presence is what keeps this app — and the resident kernel —
+  // alive (registry keepsRunning()); there are no windows to keep it. Idempotent.
+  function ensureTray() {
+    tray.add({
+      id: TRAY_ID,
+      label: "Linux",
+      icon: "px-linux",
+      onClick: openTrayMenu,
+      onContextMenu: openTrayMenu,
+    });
+    registerService(TRAY_ID, { isActive: kernel.isBooted });
+  }
+
+  // ── Guest app launcher (issue #472) ────────────────────────────────────
+  // The running guest's filesystem is mounted LIVE at /Linux (reverse 9P —
+  // sdk/lib/linux/internal/guest-fs.js), so the Applications submenu reads the guest system
+  // profile's .desktop entries off that mount on every open: a `nix-env -iA`
+  // install in the guest appears the next time the menu opens, no reboot, no
+  // image republish. Entries group into classic GNOME/KDE category subfolders.
+  const APPLICATIONS_DIR = GUEST_FS_MOUNT + "/run/current-system/sw/share/applications";
+  /** Category folder → px- glyph (menu items must never fall back to text). */
+  const CATEGORY_ICONS: Record<string, string> = {
+    Games: "px-gamepad",
+    Accessories: "px-toolcase",
+    Graphics: "px-image",
+    "Sound & Video": "px-music",
+    Internet: "px-globe",
+    Office: "px-briefcase",
+    Programming: "px-notebook",
+    Education: "px-book",
+    Science: "px-book",
+    Settings: "px-settings-cog",
+    "System Tools": "px-cpu",
+    Other: "px-blocks",
+  };
+
+  async function applicationItems() {
+    let entries: DesktopFileEntry[];
+    try {
+      // The live mount is the source of truth — consult it first, and use the
+      // kernel state only to word the placeholder when it isn't there.
+      entries = (await vfs.list(APPLICATIONS_DIR)) as DesktopFileEntry[];
+    } catch {
+      return [
+        kernel.isBooted()
+          ? // Booted but /Linux (or the profile dir) isn't there — the image
+            // predates the guest's ninepd file server, or it hasn't dialed in.
+            { label: "Guest filesystem not available in this image", disabled: true }
+          : { label: "Start Linux to load applications", disabled: true },
+      ];
+    }
+    const files = [];
+    for (const e of entries) {
+      if (!e?.name?.endsWith(".desktop")) continue;
+      try {
+        files.push({ file: e.name, text: await (await vfs.readBlob(e.path)).text() });
+      } catch {
+        /* entry vanished between list and read — skip */
+      }
+    }
+    const groups = groupApplications(collectApplications(files));
+    if (!groups.length) return [{ label: "No applications installed", disabled: true }];
+    return groups.map((g) => ({
+      label: g.category,
+      icon: new Icon((CATEGORY_ICONS[g.category] || "px-blocks").slice(3)),
+      items: g.apps.map((a) => ({
+        label: a.name,
+        action: () => launchGuestApp(a.cmd),
+      })),
+    }));
+  }
+
+  /** Tray-icon click handler; also a published intent (scripting/tests can
+   *  open the real menu with a synthetic position). Idempotently ensures the
+   *  tray icon exists, mirroring a real tray interaction.
+   */
+  function openTrayMenu(e: { x: number; y: number }) {
+    ensureTray();
+    openMenu(
+      {
+        x: e.x,
+        y: e.y,
+        items: [
+          { label: "New Terminal", action: openTerminal },
+          // Lazy submenu — rebuilt from the live /Linux mount on every open.
+          { label: "Applications", icon: new Icon("linux"), items: applicationItems },
+          { label: `Memory Mode: ${linuxModeLabel(selectedMode)}`, items: modeItems },
+          { separator: true },
+          { label: "Roll Back Linux…", action: () => void rollbackLinux() },
+          { label: "Reset Linux…", action: () => void resetLinux() },
+          { label: "Shut Down Linux", action: () => void shutDownLinux() },
+        ],
+      },
+      desktopEnvironment(),
+    );
+  }
+
+  async function shutDownLinux() {
+    try {
+      await kernel.shutdown();
+    } catch (error) {
+      console.error("[linux] shut down failed", error);
+    }
+    unbindPageHide?.();
+    unbindPageHide = null;
+    tray.remove(TRAY_ID);
+    await quitApp(TRAY_ID);
+  }
+
+  async function resetLinux() {
+    const ok = await confirmDialog(
+      "Reset both MMU and NOMMU Linux installations? Installed packages, Nix stores, and boot generations will be erased. Your shared offline home under Library/Linux/home is kept.",
+      { title: "Reset Linux", okLabel: "Reset", cancelLabel: "Cancel" },
+    );
+    if (!ok) return;
+    try {
+      await kernel.resetLinux({ keepHome: true });
+      notify("Linux reset — next start installs from the selected image.", { title: "Linux" });
+    } catch (error) {
+      console.error("[linux] reset failed", error);
+      const message = error instanceof Error ? error.message : String(error);
+      notify(`Couldn't reset Linux — ${message}`, { title: "Linux" });
+    }
+  }
+
+  async function rollbackLinux() {
+    const ok = await confirmDialog(
+      "Shut down Linux and select the previous installed system generation? Files in your home directory are not changed.",
+      { title: "Roll Back Linux", okLabel: "Shut Down & Roll Back", cancelLabel: "Cancel" },
+    );
+    if (!ok) return;
+    try {
+      const selected = await kernel.rollbackLinux();
+      notify(`Linux generation ${selected.generation} will start on the next boot.`, {
+        title: "Linux",
+      });
+    } catch (error) {
+      console.error("[linux] rollback failed", error);
+      const message = error instanceof Error ? error.message : String(error);
+      notify(`Couldn't roll back Linux — ${message}`, { title: "Linux" });
+    }
+  }
+
+  // Published intent: bind the next free hvc console as a TerminalSession,
+  // booting the kernel on first use. The Terminal app's "Linux" shell provider
+  // calls this via loadAppModule("linux") — never a cross-app import. Throws
+  // when every console is in use (the tab renders the error).
+  function openConsole() {
+    ensureTray();
+    if (kernel.isBooted() && !kernel.hasFreeConsole()) {
+      throw new Error(`all ${HVC_CONSOLES} Linux consoles are in use — close one first`);
+    }
+    return kernel.openConsole();
+  }
+
+  // Open a Terminal window whose first tab runs the Linux shell. Terminal owns
+  // the window (app:"terminal") — launcher/tray entry points are just this.
+  function openTerminal() {
+    return loadAppModule("terminal").then((terminal) => terminal.openWith?.({ shell: "linux" }));
+  }
+
+  // Published intent (Phase 4a): launch a guest GUI app. Boots the kernel on
+  // demand, loads Greenfield, then runs the client in the guest — its toplevels
+  // surface as yore-windows that the host compositor maps. Guest Sommelier and
+  // login-shell env are image-owned (do not type them onto an hvc —
+  // `.claude/rules/linux.md`). Tray Applications entries route here; toast on
+  // failure (boot/compositor errors).
+  async function launchGuestApp(cmd: string) {
+    ensureTray();
+    try {
+      await kernel.launchGuestApp(cmd);
+    } catch (e) {
+      console.error("[linux] launchGuestApp failed", e);
+      const msg = e instanceof Error ? e.message : String(e);
+      notify(`Couldn't launch "${cmd}" — ${msg}`, { title: "Linux" });
+    }
+  }
+
+  // No windows of our own: every launch opens a fresh Linux-shell terminal
+  // (matching Terminal's own new-window-per-launch behavior).
+  const isVisible = () => false;
+  async function show() {
+    await openTerminal();
+  }
+  function hide() {}
+
+  // Shut Down: quitApp → this onQuit → registry sweeps the tray icon record.
+  // kernel.shutdown() hangs up any tabs still attached (they're Terminal's
+  // windows — they stay open showing "[Linux has shut down]").
+  function onQuit() {
+    unbindPageHide?.();
+    unbindPageHide = null;
+    void kernel.shutdown();
+    tray.remove(TRAY_ID);
+  }
+
+  return {
+    show,
+    hide,
+    isVisible,
+    onQuit,
+    openConsole,
+    launchGuestApp,
+    openTrayMenu,
+    shutDownLinux,
+    resetLinux,
+    rollbackLinux,
+  };
+}

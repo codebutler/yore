@@ -22,7 +22,7 @@
 // pinnable URL (the GitHub commits API isn't reachable from every dev
 // env), so key === url there and the sha256 check is the integrity guard.
 //
-// Run after bumping a model in js/apps/butler/models.js or re-vendoring
+// Run after bumping a model in apps/butler/models.js or re-vendoring
 // web-llm (the model_lib version is baked into the bundle):
 //   node scripts/build-butler-model-manifests.mjs
 // Then bump `version` on the matching registry rows if content changed.
@@ -36,7 +36,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const OUT_DIR = join(ROOT, "sdk", "system", "packages", "internal", "manifests");
 const HF = "https://huggingface.co";
 
-// pkgId ↔ MLC model id. Keep in sync with js/apps/butler/models.js.
+// pkgId ↔ MLC model id. Keep in sync with apps/butler/models.js.
 const MODELS = [
   { pkgId: "butler-qwen3-0.6b", modelId: "Qwen3-0.6B-q4f16_1-MLC" },
   { pkgId: "butler-llama-3.2-1b", modelId: "Llama-3.2-1B-Instruct-q4f16_1-MLC" },

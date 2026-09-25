@@ -12,7 +12,7 @@ import { join, relative } from "node:path";
 
 const root = process.cwd();
 const guiRoot = join(root, "sdk", "gui");
-// Program code (js/apps, shell, sdk/{std,system,net,lib,wren}): scripts/program-roots.mjs.
+// Program code (apps, shell, sdk/{std,system,net,lib,wren}): scripts/program-roots.mjs.
 const programRoots = PROGRAM_ROOTS.map((r) => join(root, r)).filter((p) => existsSync(p));
 const contractPath = join(root, "sdk", "platform", "renderer", "types.ts");
 

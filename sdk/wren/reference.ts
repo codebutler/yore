@@ -14,7 +14,7 @@
 //   - Wrench's object model from its registry data (the manifest's
 //     `objectModel` thunk), rendered by `modelClassMarkdown`.
 // DESCRIPTIONS are authored markdown under docs/wren/, keyed by signature
-// (`### atan(x)` documents the canonical `atan(_)`). js/apps/help/
+// (`### atan(x)` documents the canonical `atan(_)`). apps/help/
 // wren-ref.test.ts fails when a member has no description, or a description
 // names a member that no longer exists.
 
@@ -496,7 +496,7 @@ export function parseClassDoc(markdown: string): ClassDoc {
 }
 
 /** Members with no authored description, and descriptions that name no
- *  member — both are failures (js/apps/help/wren-ref.test.ts). */
+ *  member — both are failures (apps/help/wren-ref.test.ts). */
 export function docCoverage(
   cls: WrenClass,
   doc: ClassDoc,

@@ -9,7 +9,7 @@
 // categories (Games, Accessories, …) from each entry's Categories= field.
 //
 // Pure browser-free leaf module (bun-tested): text in, objects out. The VFS
-// walk + menu live in the Linux app (js/apps/linux/index.js).
+// walk + menu live in the Linux app (apps/linux/index.js).
 
 /**
  * Parse one .desktop file's text. Only the [Desktop Entry] group is read;

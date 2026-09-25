@@ -35,7 +35,7 @@ function chirpBodyText() {
 
 // Compose + publish a note under mocknostr
 const composed = await page.evaluate(async () => {
-  const net = await import("/js/apps/chirp/service/net.ts");
+  const net = await import("/apps/chirp/service/net.ts");
   const ev = await net.post("smoke note from chirp-smoke #" + Date.now());
   return { id: ev.id, kind: ev.kind, text: ev.text };
 });
@@ -46,7 +46,7 @@ console.log("PASS: compose/publish via mocknostr");
 
 // Like + reaction
 const liked = await page.evaluate(async (id) => {
-  const net = await import("/js/apps/chirp/service/net.ts");
+  const net = await import("/apps/chirp/service/net.ts");
   const me = (await import("/sdk/system/identity.ts")).current();
   const like = await net.like(id, me.signingPubkey);
   const react = await net.react(id, me.signingPubkey, "🔥");
@@ -58,7 +58,7 @@ if (liked.likeKind !== "like" || liked.reactKind !== "reaction") {
 console.log("PASS: like + emoji reaction");
 
 await page.evaluate(async (id) => {
-  const net = await import("/js/apps/chirp/service/net.ts");
+  const net = await import("/apps/chirp/service/net.ts");
   await net.deleteNote([id], "smoke delete");
 }, composed.id);
 console.log("PASS: delete note request");
@@ -74,7 +74,7 @@ if (!/Following/i.test(body) || !/Network/i.test(body)) {
 console.log("PASS: Following + Network tabs present");
 
 const cardsHelp = await page.evaluate(async () => {
-  const res = await fetch(new URL("js/apps/cards/help.md", location.href).href);
+  const res = await fetch(new URL("apps/cards/help.md", location.href).href);
   return await res.text();
 });
 if (!/Chat \(live\)/.test(cardsHelp) || !/\*\*Message\*\*/.test(cardsHelp)) {

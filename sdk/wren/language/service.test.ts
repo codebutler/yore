@@ -1,7 +1,7 @@
 // The Wren language service, app-agnostic: a plain script editor's provider
 // (only files — Scribe's shape) and a scripted-object provider (a receiver,
 // message handlers and object-model classes — Slide's shape) resolve through
-// the same rules. The Wrench matrix is js/apps/wrench/language-provider.test.ts.
+// the same rules. The Wrench matrix is apps/wrench/language-provider.test.ts.
 
 import { beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";

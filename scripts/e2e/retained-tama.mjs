@@ -49,7 +49,7 @@ try {
     });
   });
   await page.evaluate(async () => {
-    const { TamaStore } = await import("/js/apps/tama/store.ts");
+    const { TamaStore } = await import("/apps/tama/store.ts");
     const button = TamaStore.prototype.button;
     const tap = TamaStore.prototype.tap;
     const dispose = TamaStore.prototype.dispose;
@@ -67,7 +67,7 @@ try {
     };
   });
   const moduleError = await page.evaluate(() =>
-    import("/js/apps/tama/view.ts").then(
+    import("/apps/tama/view.ts").then(
       () => null,
       (error) => String(error?.stack || error?.message || error),
     ),

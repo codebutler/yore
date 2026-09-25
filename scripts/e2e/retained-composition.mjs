@@ -93,9 +93,9 @@ try {
   await page.evaluate(async () => {
     const { mountToolkitWindow } = await import("/sdk/system/windows/toolkit-app.ts");
     const { showWindowGroup, closeWindow } = await import("/sdk/system/windows.ts");
-    const { buildSheetView } = await import("/js/apps/sheet/view.ts");
-    const { buildSlideView } = await import("/js/apps/slide/view.ts");
-    const { buildViewerView } = await import("/js/apps/viewer/view.ts");
+    const { buildSheetView } = await import("/apps/sheet/view.ts");
+    const { buildSlideView } = await import("/apps/slide/view.ts");
+    const { buildViewerView } = await import("/apps/viewer/view.ts");
     const toolkit = await import("/sdk/gui/toolkit.ts");
     const { Window, Toolbar, MenuButton } = toolkit;
 

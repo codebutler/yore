@@ -1,0 +1,22 @@
+export const manifest = {
+  label: "Chirp",
+  kind: "app",
+  category: "internet",
+  icon: "px-twitter",
+  description: "Nostr microblog — notes, follows, DMs, media via relays.",
+  keywords: [
+    "twitter",
+    "microblog",
+    "feed",
+    "social",
+    "posts",
+    "follow",
+    "tweet",
+    "chirp",
+    "nostr",
+    "npub",
+  ],
+  help: "apps/chirp/help.md",
+  schemes: ["nostr"],
+  module: () => import("./index.ts"),
+};

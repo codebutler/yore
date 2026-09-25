@@ -24,7 +24,7 @@ const ASSERT_BOOT_TIME = !process.env.CI;
 function library(): string {
   const project = parseProject(
     readFileSync(
-      new URL("../../../js/apps/wrench/samples/bill-splitter.wrench", import.meta.url),
+      new URL("../../../apps/wrench/samples/bill-splitter.wrench", import.meta.url),
       "utf8",
     ),
   );

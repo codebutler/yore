@@ -65,7 +65,7 @@ function runtimeImports(source: string): string[] {
 test("no classic worker contains a runtime import declaration", async () => {
   const offenders: string[] = [];
   let classicWorkers = 0;
-  for (const dir of ["js", "sdk"]) {
+  for (const dir of ["apps", "sdk", "shell"]) {
     for await (const file of new Glob("**/*.{ts,tsx}").scan({ cwd: resolve(ROOT, dir) })) {
       if (file.endsWith(".test.ts")) continue;
       const path = resolve(ROOT, dir, file);

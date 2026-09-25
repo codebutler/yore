@@ -3,7 +3,7 @@
 // The app owns only a retained EngineSurface registration. This adapter owns
 // the native canvas, the seven id-addressed HUD nodes, shadow-root stylesheet
 // adoption, and the engine-host wiring the vendor requires. No native node or
-// DOM type crosses back into js/apps/tuxracer.
+// DOM type crosses back into apps/tuxracer.
 
 import { adoptElementWhenRooted } from "../dom.ts";
 import { createEngineHostOnCanvas } from "../engine-host.ts";

@@ -7,7 +7,7 @@ page.on("console", (m) => console.log("[page]", m.text()));
 await page.goto(`http://localhost:${PORT}/?user=NetTester&mocknet=1`);
 
 const ok = await page.evaluate(async () => {
-  const net = await import("/js/apps/chirp/service/net.ts");
+  const net = await import("/apps/chirp/service/net.ts");
   const received = [];
   await net.start({ onEvent: (e) => received.push(e), onRoster: () => {} });
   const ev = await net.post("hello from net");

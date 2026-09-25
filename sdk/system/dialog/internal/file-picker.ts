@@ -37,7 +37,7 @@ import type { Window } from "../../../gui/toolkit.ts";
 // - The browse view — Locations rail, path bar, view toggle and the shared
 //   folder view — is the file manager's, which the shell installs through
 //   sdk/system/dialog/internal/file-picker-browse.ts (the picker never imports the file manager; see
-//   that file and js/file-browse-view.ts). Below it, in `save` mode, sits the
+//   that file and shell/file-manager/file-browse-view.ts). Below it, in `save` mode, sits the
 //   picker's own Save As field.
 // - In `directory` mode only folders are selectable; in `file` mode
 //   only non-folders are; in `any` mode everything is.

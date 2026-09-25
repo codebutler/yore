@@ -14,7 +14,7 @@ import {
   snapToRest,
   stepModel,
   type Rect,
-} from "../../sdk/platform/renderer/window-effects-wobbly-model.ts";
+} from "./window-effects-wobbly-model.ts";
 
 const RECT: Rect = { left: 100, top: 80, width: 300, height: 200 };
 

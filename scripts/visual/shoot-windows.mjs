@@ -84,7 +84,7 @@ page.on("pageerror", (e) =>
 
 // ── Boot + skip the login ────────────────────────────────────────────
 // `?user=<name>` skips the first-run Log On panel on app versions that
-// support it (js/boot-session.ts). For older revs (e.g. the "before" side
+// support it (shell/boot-session.ts). For older revs (e.g. the "before" side
 // of a regression diff, predating that param) we fall back to seeding the
 // screen name via the identity module + reloading.
 await page.addInitScript(
@@ -222,7 +222,7 @@ await ready();
 await page.evaluate(() => import("/sdk/system/keyboard.ts"));
 if (TASKBAR_EDGE) {
   await page.evaluate(async (edge) => {
-    const taskbar = await import("/js/taskbar/edge.ts");
+    const taskbar = await import("/shell/taskbar/edge.ts");
     taskbar.applyEdge(edge, { persist: false });
   }, TASKBAR_EDGE);
 }
@@ -825,7 +825,7 @@ const SCENES = [
     win: true,
     open: async () => {
       const v = await import("/sdk/system/files.ts");
-      const p = await import("/js/properties-window.ts");
+      const p = await import("/shell/file-manager/properties-window.ts");
       await p.showProperties(await v.stat("/Home/Documents"));
     },
   },
@@ -837,7 +837,7 @@ const SCENES = [
     preserveFocus: true,
     reloadBeforeOpen: true,
     open: async () => {
-      (await import("/js/run-dialog.ts")).openRunDialog("https://example.com");
+      (await import("/shell/run-dialog.ts")).openRunDialog("https://example.com");
     },
   },
   {
@@ -854,7 +854,7 @@ const SCENES = [
       count: 1,
     },
     open: async () => {
-      (await import("/js/run-dialog.ts")).openRunDialog();
+      (await import("/shell/run-dialog.ts")).openRunDialog();
     },
   },
   // The picker is customDialog content — shoot its host yore-window (the inner
@@ -875,7 +875,7 @@ const SCENES = [
     shoot: ".yore-surface#yore-quick-look",
     open: async () => {
       const v = await import("/sdk/system/files.ts");
-      const q = await import("/js/quick-look.ts");
+      const q = await import("/shell/file-manager/quick-look.ts");
       await q.openQuickLook(await v.stat("/Home/Documents"));
     },
   },
@@ -884,7 +884,7 @@ const SCENES = [
     shoot: ".yore-surface#yore-quick-look",
     open: async () => {
       const v = await import("/sdk/system/files.ts");
-      const q = await import("/js/quick-look.ts");
+      const q = await import("/shell/file-manager/quick-look.ts");
       const path = "/Home/Documents/Visual Baseline.svg";
       await v.write(path, {
         type: "image",
@@ -903,7 +903,7 @@ const SCENES = [
     shoot: ".yore-window.yore-dialog",
     open: async () => {
       const v = await import("/sdk/system/files.ts");
-      const history = await import("/js/version-history.ts");
+      const history = await import("/shell/file-manager/version-history.ts");
       const path = "/Home/Documents/Versioned Visual.svg";
       const image = (fill) =>
         "data:image/svg+xml," +
@@ -1337,7 +1337,7 @@ for (const sc of SCENES) {
       await page.evaluate(() => import("/sdk/system/keyboard.ts"));
       if (TASKBAR_EDGE) {
         await page.evaluate(async (edge) => {
-          const taskbar = await import("/js/taskbar/edge.ts");
+          const taskbar = await import("/shell/taskbar/edge.ts");
           taskbar.applyEdge(edge, { persist: false });
         }, TASKBAR_EDGE);
       }
@@ -1439,7 +1439,7 @@ for (const sc of SCENES) {
         // surface behind its controller leaves subsequent open calls pointing
         // at a disconnected zero-height node. Close it through its public
         // lifecycle instead; only ephemeral floaters are safe to remove here.
-        await import("/js/taskbar/start-menu.ts")
+        await import("/shell/taskbar/start-menu.ts")
           .then((menu) => menu.closeStartMenu())
           .catch(() => {});
         document.querySelectorAll("dialog.yore-dialog").forEach((d) => d.remove());

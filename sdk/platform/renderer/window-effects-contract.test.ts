@@ -39,7 +39,7 @@ describe("window-effects platform seam", () => {
       "registerDomWindowEffectIdentity(windowHandle(attachment.element), String(snapshot.id))",
     );
     const identity = readFileSync(
-      new URL("../../../js/taskbar/window-identity.ts", import.meta.url),
+      new URL("../../../shell/taskbar/window-identity.ts", import.meta.url),
       "utf8",
     );
     expect(identity).toContain("`yore-task-button-${win.frameId()}`");

@@ -9,7 +9,7 @@
 // index.js calls streamText(getModel(), …) when it wants to chat.
 
 import { webLLM, prebuiltAppConfig } from "../../../vendor/web-llm/web-llm.mjs";
-import { createModuleWorker } from "../../make-worker.ts";
+import { createModuleWorker } from "../../../sdk/platform/make-worker.ts";
 import type { InitProgressReport, MLCEngineConfig, MLCEngineInterface } from "@mlc-ai/web-llm";
 
 // Build an appConfig whose target model record carries a larger

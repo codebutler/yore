@@ -27,7 +27,7 @@ import { followById } from "../../files/follow.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
 import { floatDockPanel } from "../../windows/toolkit-app.ts";
 import { listVersionsById } from "../../files.ts";
-import { buildVersionPreview, formatSize } from "../../../../js/version-history.ts";
+import { buildVersionPreview, formatSize } from "../../../../shell/file-manager/version-history.ts";
 import { restoreDocumentVersion } from "../../documents.ts";
 import { activateWindow, workingArea } from "../../windows/internal/index.ts";
 import { historyFloatRect } from "./history-float-placement.ts";

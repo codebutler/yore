@@ -442,7 +442,7 @@ html.yore-window-dragging * {
 /* ── Dialog frame chrome (relocated verbatim from the deleted css/yore-dialog.css,
  * epic #420 dialogs PR4) ────────────────────────────────────────────────
  * Dialogs (sdk/system/dialog.js's alert/confirm/prompt/custom) and the Run launcher
- * (js/run-dialog.js) are mountWindow windows tagged .yore-dialog / .yore-run-
+ * (shell/run-dialog.js) are mountWindow windows tagged .yore-dialog / .yore-run-
  * dialog on the light-DOM .yore-window frame — the body content (message,
  * buttons) is built as sdk/gui toolkit widgets with every visual property a
  * fluent call (see sdk/system/dialog.js's header), so only the FRAME rules below —

@@ -110,7 +110,7 @@ const categories = [
     files: [...guiFiles, ...programFiles],
     hit: (node) => isCallNamed(node, new Set(["attachPlatform"])),
     ceilings: {
-      "js/taskbar/quick-launch.ts": 0,
+      "shell/taskbar/quick-launch.ts": 0,
     },
   },
   {

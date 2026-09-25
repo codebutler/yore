@@ -486,7 +486,7 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
       const chromeless = view.chromeless;
       // No `group`: a group makes every guest window a subordinate of one
       // cluster lead, and the taskbar only builds a button for a lead (see
-      // js/taskbar/window-identity.ts isTaskbarLead) — so a whole app's worth of guest
+      // shell/taskbar/window-identity.ts isTaskbarLead) — so a whole app's worth of guest
       // windows collapsed into a single button. Guest top-levels aren't docked
       // panels; each one is its own window, with its own task button.
       const { win: el } = await mountToolkitWindow(

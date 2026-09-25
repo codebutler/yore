@@ -1,7 +1,7 @@
 // Startup folder — /Home/Library/Startup. Every entry the user puts
 // here is opened at boot via the standard file-opener, so dropping in
 // an alias to an app, a folder, or a document makes it auto-launch on
-// next login. Default seed populated by js/system-defaults.ts.
+// next login. Default seed populated by shell/system-defaults.ts.
 //
 // Replaces the old `eager: true` manifest flag — apps no longer carry
 // a boot-time hook; the OS just opens whatever the user has placed in

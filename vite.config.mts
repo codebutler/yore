@@ -27,7 +27,7 @@ function appDirOf(file: string): { dir: string; appRoot: string } | null {
  * server restart.
  */
 function appEntries(): Map<string, string> {
-  const table = fs.readFileSync(path.join(root, "js", "shell-app-table.ts"), "utf8");
+  const table = fs.readFileSync(path.join(root, "shell", "app-table.ts"), "utf8");
   // import { a as b, c } from "./apps/<dir>/manifest.ts"
   const bindings = new Map<string, { dir: string; exportName: string }>();
   for (const m of table.matchAll(
@@ -218,7 +218,7 @@ function yoreHmr(): Plugin {
           },
           {
             tag: "script",
-            attrs: { type: "module", src: "/js/dev-hmr-client.ts" },
+            attrs: { type: "module", src: "/shell/dev-hmr-client.ts" },
             injectTo: "head",
           },
         ],

@@ -4,7 +4,7 @@ import { isTranspileTarget, transpileSource } from "./transpile.ts";
 test("recognizes .ts and .tsx, ignores .js", () => {
   expect(isTranspileTarget("/js/test-apps/hello/index.tsx")).toBe(true);
   expect(isTranspileTarget("/js/ui/index.ts")).toBe(true);
-  expect(isTranspileTarget("/js/system/transpile.ts?v=1")).toBe(true);
+  expect(isTranspileTarget("/sdk/platform/transpile.ts?v=1")).toBe(true);
   expect(isTranspileTarget("/js/foo.js")).toBe(false);
 });
 

@@ -2,9 +2,9 @@
 // and the file picker. The host owns history; this widget owns presentation,
 // path validation, and folder-completion interaction.
 
-import { stat as vfsStat, list as vfsList } from "../sdk/system/files.ts";
-import type { VfsEntry } from "../sdk/system/files/internal/entries.ts";
-import { pushHandler } from "../sdk/system/keyboard.ts";
+import { stat as vfsStat, list as vfsList } from "../../sdk/system/files.ts";
+import type { VfsEntry } from "../../sdk/system/files/internal/entries.ts";
+import { pushHandler } from "../../sdk/system/keyboard.ts";
 import {
   Box,
   GhostButton,
@@ -18,7 +18,7 @@ import {
   inputColor as input,
   transparentColor as transparent,
   type Widget,
-} from "../sdk/gui/toolkit.ts";
+} from "../../sdk/gui/toolkit.ts";
 
 const MAX_COMPLETIONS = 8;
 

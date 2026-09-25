@@ -1,5 +1,5 @@
 // Regenerates documents/sample-disc.iso — the disc image seeded into
-// /Home/Documents (see seedDocuments in js/system-defaults.js) so users
+// /Home/Documents (see seedDocuments in shell/system-defaults.js) so users
 // have something to double-click-mount out of the box. Deterministic:
 // re-running on a clean tree produces an identical file.
 //

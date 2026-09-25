@@ -660,7 +660,7 @@ try {
   await step("Quick Look, shortcut help, and Gecko popup hosts", async () => {
     await page.evaluate(async () => {
       const vfs = await import("/sdk/system/files.ts");
-      const quickLook = await import("/js/quick-look.ts");
+      const quickLook = await import("/shell/file-manager/quick-look.ts");
       await quickLook.openQuickLook(await vfs.stat("/Home/Documents"));
     });
     await page.waitForFunction(() =>
@@ -679,7 +679,7 @@ try {
     await page.keyboard.press("Escape");
     await quickLook.waitFor({ state: "detached" });
 
-    await page.evaluate(async () => (await import("/js/window-shortcuts.ts")).toggleHelp());
+    await page.evaluate(async () => (await import("/shell/window-shortcuts.ts")).toggleHelp());
     await page.waitForFunction(() =>
       [...document.querySelectorAll(".yore-surface")].some((host) =>
         host.shadowRoot?.textContent?.includes("KEYBOARD SHORTCUTS"),
@@ -742,7 +742,7 @@ try {
   });
 
   await step("Run, Properties, Network, Filer path, and parented sheet flows", async () => {
-    await page.evaluate(async () => (await import("/js/run-dialog.ts")).openRunDialog("te"));
+    await page.evaluate(async () => (await import("/shell/run-dialog.ts")).openRunDialog("te"));
     const run = page.locator('.yore-window[app="run"]');
     await run.waitFor({ state: "visible" });
     await run.locator("input").fill("te");
@@ -762,7 +762,7 @@ try {
 
     await page.evaluate(async () => {
       window.__yoreLogOffDone = false;
-      (await import("/js/boot-session.ts"))
+      (await import("/shell/boot-session.ts"))
         .showLogOffDialog()
         .then(() => (window.__yoreLogOffDone = true));
     });
@@ -775,7 +775,7 @@ try {
     await page.evaluate(async () => {
       const vfs = await import("/sdk/system/files.ts");
       await (
-        await import("/js/properties-window.ts")
+        await import("/shell/file-manager/properties-window.ts")
       ).showProperties(await vfs.stat("/Home/Documents"));
       await (await import("/shell/tray/yorenet.ts")).openNetworkStatus();
       await (await import("/sdk/system/apps.ts")).openApp("filer");

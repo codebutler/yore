@@ -2,7 +2,7 @@ import { desktopEnvironment } from "../sdk/system/environment/internal/ui-enviro
 // Global window-level keyboard shortcuts. Owns Cmd/Ctrl-modifier combos
 // that should work regardless of which app is focused — close, minimize,
 // cycle windows. Also home of the `?` cheat-sheet overlay, but the `?` KEY
-// belongs to the DESKTOP's key handler (js/desktop/index.js imports
+// belongs to the DESKTOP's key handler (shell/desktop/index.js imports
 // toggleHelp) — a keystroke inside a window/dialog/terminal is that
 // surface's to consume, so the overlay only opens from the bare desktop.
 //
@@ -93,7 +93,7 @@ export function initWindowShortcuts() {
 //
 // ── The help surface + shadow cascade ──
 // The DOM renderer adopts its universal layered base into the isolated Surface.
-// This mirrors js/quick-look.js's buildShell(): a host stamped
+// This mirrors shell/file-manager/quick-look.js's buildShell(): a host stamped
 // `yore-popup` (the hit-test contract — a click on the panel must not read as
 // "clicked outside" and deactivate the window underneath), with its OWN
 // shadow root. The Surface doubles as the
@@ -178,7 +178,7 @@ function closeHelp() {
 
 function teardownShell(s: HelpShell) {
   // panel.dispose() rides surface.own()'s registered disposer (wired in
-  // buildShell) — mirrors js/quick-look.js's teardownShell.
+  // buildShell) — mirrors shell/file-manager/quick-look.js's teardownShell.
   s.surface.dispose();
 }
 

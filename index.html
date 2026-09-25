@@ -18,7 +18,7 @@
      on-the-fly TypeScript transpiler, which ALSO stamps the COOP/COEP
      isolation headers GitHub Pages can't send (subsuming the old
      coi-serviceworker bootstrap) — waits until the page is controlled, then
-     dynamically imports js/main.ts. The whole js/ tree is TypeScript, so no
+     dynamically imports shell/main.ts. The whole js/ tree is TypeScript, so no
      module may load before sw.js controls the page; this classic script is
      the one piece of app code that stays .js. -->
 <script src="boot.js"></script>
@@ -46,11 +46,11 @@
        #content at the same z-layer) render above desktop icons. -->
   <div class="yore-desktop"></div>
   <div id="content">
-    <!-- Every yore-window is mounted from JS now (see js/main.js → mountApp).
+    <!-- Every yore-window is mounted from JS now (see shell/main.js → mountApp).
          Apps own their markup top-to-bottom; nothing app-specific lives here. -->
   </div>
 </div>
-<!-- js/main.ts is imported by boot.js once the page is SW-controlled — a
+<!-- shell/main.ts is imported by boot.js once the page is SW-controlled — a
      static module tag here would fetch raw TypeScript on the first visit. -->
 </body>
 </html>

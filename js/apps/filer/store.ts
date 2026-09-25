@@ -138,7 +138,7 @@ export async function recoverPath(
 
 // ── Places sidebar tree ──────────────────────────────────────────────────
 // The tree/forest model (PC + Neighbors + volumes + Host) is shared with the
-// file picker, so it lives in js/places-tree.ts. Re-exported here so Filer's
+// file picker, so it lives in shell/file-manager/places-tree.ts. Re-exported here so Filer's
 // view/window keep importing it from the store.
 export {
   createTreeStore,
@@ -146,7 +146,7 @@ export {
   isHostSlotId,
   type TreeNodeData,
   type TreeStoreController,
-} from "../../places-tree.ts";
+} from "../../../shell/file-manager/places-tree.ts";
 
 // ── Find (recursive name search) ─────────────────────────────────────────
 

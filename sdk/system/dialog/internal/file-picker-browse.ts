@@ -3,7 +3,7 @@
 // Save As field and OK button. The picker is a system dialog; the browse view
 // is the file manager's (Filer and the desktop share the same folder view),
 // and the file manager is desktop-shell chrome. So the picker does not import
-// it: the shell provides it at boot (js/main.ts → js/file-browse-view.ts), the
+// it: the shell provides it at boot (shell/main.ts → shell/file-manager/file-browse-view.ts), the
 // same inversion the app registry uses for the app table.
 //
 // Tree reorganization: this file becomes

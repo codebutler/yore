@@ -19,7 +19,7 @@
 //   W3  sdk/system/windows/internal/index.ts, sdk/system/windows/internal/cluster.ts,
 //       sdk/system/windows/internal/{stacking,dock-layout,snap-geom}.ts
 //   W4  js/window-effects/{prefs,wobbly-model}.ts
-//   W5  sdk/system/windows.ts, js/window-shortcuts.ts, sdk/system/desktops.ts
+//   W5  sdk/system/windows.ts, shell/window-shortcuts.ts, sdk/system/desktops.ts
 //   W6  sdk/system/windows/mount.ts, sdk/system/windows/toolkit-app.ts, sdk/system/windows/internal/{sheet,sheet-geom,
 //       window-state}.ts
 //
@@ -35,7 +35,11 @@ import { join, relative } from "node:path";
 const ROOT = new URL("..", import.meta.url).pathname;
 
 /** Policy files proven DOM-free. Append as each wave lands; never remove. */
-const POLICY_FILES = ["sdk/system/desktops.ts", "js/window-shortcuts.ts", "sdk/system/windows.ts"];
+const POLICY_FILES = [
+  "sdk/system/desktops.ts",
+  "shell/window-shortcuts.ts",
+  "sdk/system/windows.ts",
+];
 
 const DOM_GLOBALS = new Set([
   "document",

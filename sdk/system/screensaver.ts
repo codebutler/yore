@@ -10,7 +10,7 @@ import {
   isInputShielded,
   screensaverActive,
   TOPIC_SCREENSAVER_ACTIVE,
-} from "../../js/screensaver-runner.ts";
+} from "../../shell/screensaver-runner.ts";
 import { saverIdleSuppressed, saverOptedOut } from "./environment/internal/boot-flags.ts";
 import { onIdleResetActivity } from "../platform/input.ts";
 import { isPageHidden, onVisibilityChange } from "../platform/lifecycle.ts";

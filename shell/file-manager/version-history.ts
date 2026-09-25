@@ -21,23 +21,23 @@
 //
 // The toolkit is memoized and loaded when Version History is opened.
 
-import { dialogsFor, type DialogParent } from "../sdk/system/dialog.ts";
+import { dialogsFor, type DialogParent } from "../../sdk/system/dialog.ts";
 import {
   listVersionsById,
   readVersionById,
   restoreVersionById,
   deleteVersionById,
   readById,
-} from "../sdk/system/files.ts";
-import { diffLines, collapseContext } from "../sdk/std/diff.ts";
-import type * as ToolkitModule from "../sdk/gui/toolkit.ts";
+} from "../../sdk/system/files.ts";
+import { diffLines, collapseContext } from "../../sdk/std/diff.ts";
+import type * as ToolkitModule from "../../sdk/gui/toolkit.ts";
 
 type Toolkit = typeof ToolkitModule;
 type BoxWidget = InstanceType<Toolkit["Box"]>;
 
 let toolkitPromise: Promise<Toolkit> | null = null;
 function loadToolkit() {
-  return (toolkitPromise ??= import("../sdk/gui/toolkit.ts"));
+  return (toolkitPromise ??= import("../../sdk/gui/toolkit.ts"));
 }
 
 export function formatSize(bytes: number | undefined) {

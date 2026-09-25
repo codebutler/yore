@@ -1,0 +1,927 @@
+.claude/rules/wren.md
+  s_4870583864100c::t_96b58537731782 410,436
+.github/workflows/atlas-data-disc.yml
+  s_4870583864100c::t_17ce2c0d575f8a 14,16
+.github/workflows/atlas-hydro-disc.yml
+  s_4870583864100c::t_04dbf15d30c300 10
+.github/workflows/atlas-terrain-disc.yml
+  s_4870583864100c::t_7ebe64b60d3922 14,16
+.github/workflows/busybox-rebuild.yml
+  s_4870583864100c::t_d6de17fb8b2d16 15
+.github/workflows/e2e.yml
+  s_4870583864100c::t_11c689465656f9 104-105
+.github/workflows/gecko-disc.yml
+  s_4870583864100c::t_8eab1c187936b5 12
+.github/workflows/linux-persistence-e2e.yml
+  s_4870583864100c::t_81898641e25ab6 25
+.github/workflows/machines-tools-discs.yml
+  s_4870583864100c::t_96e046096166af 8,10
+.github/workflows/omnia-disc.yml
+  s_4870583864100c::t_266b3ded93b986 13,15
+docs/cross-app-scripting.md
+  s_4870583864100c::t_4937c5f7afee3c 239,274,297,936,972,993
+docs/superpowers/plans/2026-09-24-ts-tree-map.json
+  s_4870583864100c::t_afca05537688bc 134
+docs/wren/SIGNATURES.md
+  s_4870583864100c::t_3dcc4721d2e7b6 72-80,295-335,345-411
+js/apps/amp/backend.ts
+  s_4870583864100c::t_d5015401318d07 17,41
+js/apps/amp/index.ts
+  s_4870583864100c::t_f104f6d665022a 32,44-48,52-53
+js/apps/arkanoid/game.ts
+  s_4870583864100c::t_6a14499cbe5cf5 7,268
+js/apps/arkanoid/manifest.ts
+  s_4870583864100c::t_6c27033b4db74e 5
+js/apps/asteroids/manifest.ts
+  s_4870583864100c::t_678ce6a2bddf88 3
+js/apps/atlas/data-source.ts
+  s_4870583864100c::t_d5b48387f50e89 21-22,32
+js/apps/beacon/service/net.ts
+  s_4870583864100c::t_15804497f32fb2 16
+js/apps/beacon/service/protocol.test.ts
+  s_4870583864100c::t_f39b69b103b740 3
+js/apps/beacon/service/protocol.ts
+  s_4870583864100c::t_a611784bd7bd71 11
+js/apps/beacon/service/subs.ts
+  s_4870583864100c::t_f6908b73d7ef14 10
+js/apps/beacon/view.ts
+  s_4870583864100c::t_627d8d444c782a 97-98,101-102
+js/apps/bouncing-logo/index.ts
+  s_4870583864100c::t_77ea6b906c7e10 9,11
+js/apps/brush/share.ts
+  s_4870583864100c::t_a15d85cecb29bd 25
+js/apps/burst/share.ts
+  s_4870583864100c::t_66c832fa1a4bf2 12-15
+js/apps/butler/butler-window.ts
+  s_4870583864100c::t_33cc4d151af016 6
+js/apps/butler/index.ts
+  s_4870583864100c::t_4c8fbf411d9b6b 22,33,46-49,590,701,712
+js/apps/butler/manifest.ts
+  s_4870583864100c::t_8f2e0c6dbe94d8 12
+js/apps/butler/models.ts
+  s_4870583864100c::t_025c8e71ac0c19 8
+js/apps/butler/proactive-context.ts
+  s_4870583864100c::t_58d5b2c1d2d579 3-6
+js/apps/butler/proactive-tips.test.ts
+  s_4870583864100c::t_7f9e5009a5fc4f 2
+js/apps/butler/proactive-tips.ts
+  s_4870583864100c::t_901d9a68e210c8 4-7
+js/apps/butler/proactive.ts
+  s_4870583864100c::t_63bcd7e4f86693 8-11
+js/apps/butler/tools.ts
+  s_4870583864100c::t_babefc137396ec 94,164-166
+js/apps/buzz/buddy-list-view.ts
+  s_4870583864100c::t_1d14f6bdf71f6c 93
+js/apps/buzz/chat-room-view.ts
+  s_4870583864100c::t_ad0fd07f16c1e0 29
+js/apps/buzz/index.ts
+  s_4870583864100c::t_a9e7637f88e5b8 26,28-32,34,41,44-45,351
+js/apps/buzz/rooms.ts
+  s_4870583864100c::t_bd9614d6b363f1 8,16
+js/apps/buzz/scripts/console.ts
+  s_4870583864100c::t_2a6b19a2e9b622 6
+js/apps/buzz/scripts/prelude.ts
+  s_4870583864100c::t_46a5e60bbe435b 22
+js/apps/buzz/scripts/runtime.ts
+  s_4870583864100c::t_6dcb3e429461d4 11-12
+js/apps/buzz/storage.ts
+  s_4870583864100c::t_ab049d3d4fc529 4
+js/apps/buzz/store.ts
+  s_4870583864100c::t_011882fa8d6245 11
+js/apps/buzz/warnings.ts
+  s_4870583864100c::t_af0a02a4815314 9
+js/apps/calendar/invite-card.ts
+  s_4870583864100c::t_aeb0513770235a 31
+js/apps/calendar/invites.ts
+  s_4870583864100c::t_817ef2045326f5 14,27
+js/apps/calendar/store.ts
+  s_4870583864100c::t_6f748dd79b43c0 23
+js/apps/calendar/tray.ts
+  s_4870583864100c::t_3ae0d4aa88dd9d 12-16,21
+js/apps/cards/index.ts
+  s_4870583864100c::t_0c6607f864e9e3 1
+js/apps/cards/store.ts
+  s_4870583864100c::t_b996ca51938828 1,11-12
+js/apps/chirp/chirp-window.ts
+  s_4870583864100c::t_389807f19ff9a8 12
+js/apps/chirp/index.ts
+  s_4870583864100c::t_8bcffa63aa6a5e 7-8
+js/apps/chirp/service/dm.ts
+  s_4870583864100c::t_7e48e03ebfad65 6
+js/apps/chirp/service/lists.ts
+  s_4870583864100c::t_5551bbcb8e0ce6 13
+js/apps/chirp/service/media.ts
+  s_4870583864100c::t_3d129ec3414b98 10,15
+js/apps/chirp/service/net.ts
+  s_4870583864100c::t_da5824fb863e3e 4,23
+js/apps/chirp/service/protocol.test.ts
+  s_4870583864100c::t_7f0c2b0e2e7a03 15
+js/apps/chirp/service/protocol.ts
+  s_4870583864100c::t_a005bab435af3f 15
+js/apps/chirp/store.ts
+  s_4870583864100c::t_8fe6f853ef8da3 12
+js/apps/chirp/view.ts
+  s_4870583864100c::t_41ebcfa0e2d667 42
+js/apps/chomp/manifest.ts
+  s_4870583864100c::t_c96f8b31bf7b39 5
+js/apps/chopper/net.ts
+  s_4870583864100c::t_ef573d398c9a60 20
+js/apps/conway/index.ts
+  s_4870583864100c::t_4e010e342a0545 7-12
+js/apps/crosshair/index.ts
+  s_4870583864100c::t_b5b2ffffea5af3 13-17,19
+js/apps/doom/net.ts
+  s_4870583864100c::t_e7199690ce0446 33
+js/apps/dosbox/dosbox-worker.ts
+  s_4870583864100c::t_db01d2a3bce368 99
+js/apps/dosbox/engine.ts
+  s_4870583864100c::t_525f105d0b1a3b 25
+js/apps/egg/alerts.ts
+  s_4870583864100c::t_bcd8c0a495775e 16
+js/apps/egg/index.ts
+  s_4870583864100c::t_0a1504c2a961cb 13
+js/apps/egg/sounds.ts
+  s_4870583864100c::t_8009a271742c8c 8
+js/apps/executor/executor-window.ts
+  s_4870583864100c::t_d5b0e0a8945fe3 54-56
+js/apps/executor/executor-worker.ts
+  s_4870583864100c::t_49d6483bb78ec1 105
+js/apps/executor/mac-volume-backing.test.ts
+  s_4870583864100c::t_02e5650c8b1968 18
+js/apps/executor/mac-volume-backing.ts
+  s_4870583864100c::t_9900f2a52cb669 29
+js/apps/executor/mac-volume-servicer.ts
+  s_4870583864100c::t_5f9d28d9ee71b3 17,34-35
+js/apps/executor/mactcp-servicer.test.ts
+  s_4870583864100c::t_ab19eb9c609076 12-15,17
+js/apps/executor/mactcp-servicer.ts
+  s_4870583864100c::t_c72894deba1a1a 12-14,30-35
+js/apps/filer/filer-window.ts
+  s_4870583864100c::t_a845f82321bcef 30
+js/apps/flying-toasters/index.ts
+  s_4870583864100c::t_c055be7d4781f0 11-14
+js/apps/help/api-doc.test.ts
+  s_4870583864100c::t_7485ad6a7df440 81-85,87,104,114,122,138,143
+js/apps/help/api-doc.ts
+  s_4870583864100c::t_dd292ed31d51ab 244
+js/apps/help/wren-examples.test.ts
+  s_4870583864100c::t_94c70d52b2e9eb 30,33-38
+js/apps/help/wren-store.ts
+  s_4870583864100c::t_b34a626af101f9 12,17
+js/apps/hud-grid/index.ts
+  s_4870583864100c::t_f3464a172e777a 4-8,11
+js/apps/installer/index.ts
+  s_4870583864100c::t_99fcec800c9358 2
+js/apps/installer/view.ts
+  s_4870583864100c::t_f0c2e13789c948 4
+js/apps/internals/catalog.ts
+  s_4870583864100c::t_3a5475b3340718 4,9
+js/apps/internals/store.ts
+  s_4870583864100c::t_00f8815f1aa2d4 4
+js/apps/internals/view-bus.ts
+  s_4870583864100c::t_4aef5abea0cb96 27
+js/apps/internals/view-network.ts
+  s_4870583864100c::t_5f2077e9739d8d 27
+js/apps/internals/view-processes.ts
+  s_4870583864100c::t_979560d96a2866 22
+js/apps/invaders/manifest.ts
+  s_4870583864100c::t_03aba3f57d52c2 5
+js/apps/linux/index.ts
+  s_4870583864100c::t_43abb7878a6d58 25,28-29
+js/apps/linux/manifest.ts
+  s_4870583864100c::t_4943762dfe8b4b 9
+js/apps/machines/backends/basiliskii.ts
+  s_4870583864100c::t_ad89adf089ea5a 33-36
+js/apps/machines/backends/qemu.ts
+  s_4870583864100c::t_a3111cf2e81641 54
+js/apps/machines/index.ts
+  s_4870583864100c::t_9a9a2ede719805 24,26,900,903
+js/apps/machines/tools-discs.test.ts
+  s_4870583864100c::t_a009df95baf2fd 3
+js/apps/machines/tools-discs.ts
+  s_4870583864100c::t_1891f0e0502970 3,16
+js/apps/mail/index.ts
+  s_4870583864100c::t_d75e26618dc76e 18,21,49-52,253,416,471
+js/apps/mail/tray.ts
+  s_4870583864100c::t_492d8e62ab7b09 5-10
+js/apps/mandelbrot/index.ts
+  s_4870583864100c::t_63a319b144105e 24-25
+js/apps/matrix/index.ts
+  s_4870583864100c::t_72f407ed7de049 8-12
+js/apps/mines/manifest.ts
+  s_4870583864100c::t_ec408a3ad54cca 5
+js/apps/omnia/reader-host.ts
+  s_4870583864100c::t_0bb3716ff328a6 7
+js/apps/omnia/sections.ts
+  s_4870583864100c::t_f91e6f9b37a9b0 7-8
+js/apps/omnia/view.ts
+  s_4870583864100c::t_924e7350521461 52
+js/apps/page/driver.ts
+  s_4870583864100c::t_bd10b4f85ead42 19,21-26,28-29
+js/apps/page/index.ts
+  s_4870583864100c::t_263bcae0397a8b 43
+js/apps/pipes/index.ts
+  s_4870583864100c::t_2ef0c3a6e43202 11-14
+js/apps/scribe/errors-vm.test.ts
+  s_4870583864100c::t_cb6b8eb3d89692 54,120
+js/apps/scribe/index.ts
+  s_4870583864100c::t_363ffb5a4cdd16 148
+js/apps/scribe/store.ts
+  s_4870583864100c::t_b1881c63c8c13f 2
+js/apps/scribe/view.ts
+  s_4870583864100c::t_8797b644794fc3 4,60
+js/apps/scummvm/engine.ts
+  s_4870583864100c::t_4d2f24e5b81f2e 40
+js/apps/scummvm/scummvm-worker.ts
+  s_4870583864100c::t_00b15cfcfd5411 100
+js/apps/settings-network/view.ts
+  s_4870583864100c::t_45992b7a714724 45
+js/apps/settings-packages/store.ts
+  s_4870583864100c::t_9650de5d2db596 3,8-11
+js/apps/settings-packages/view.ts
+  s_4870583864100c::t_a6684430161b8d 7,28-33
+js/apps/settings-screensaver/view.ts
+  s_4870583864100c::t_ffe5069bbd0f9b 25-26
+js/apps/settings-security/store.ts
+  s_4870583864100c::t_4522cdae2adfeb 6-7
+js/apps/settings-speech/view.ts
+  s_4870583864100c::t_d7c44d23552544 32-41
+js/apps/settings-yorenet/server-view.ts
+  s_4870583864100c::t_77781af979bd93 45
+js/apps/settings-yorenet/sharing-view.ts
+  s_4870583864100c::t_970abddfaaeb04 6,39
+js/apps/sheet/sheet-window.ts
+  s_4870583864100c::t_7e74be7d7d7885 16
+js/apps/slide/link.ts
+  s_4870583864100c::t_ca4f6a1bad96bd 42
+js/apps/slide/script.ts
+  s_4870583864100c::t_b59454dc04030b 36,82
+js/apps/snake/manifest.ts
+  s_4870583864100c::t_2f1825d29e8139 5
+js/apps/snow/index.ts
+  s_4870583864100c::t_986110d444865a 18-21,23-24
+js/apps/solitaire/index.ts
+  s_4870583864100c::t_a6e1060b3490f3 10
+js/apps/sonar/index.ts
+  s_4870583864100c::t_c375022032f1f1 10-15
+js/apps/starfield/index.ts
+  s_4870583864100c::t_4a65578b4a0ffe 8-11
+js/apps/stickies/index.ts
+  s_4870583864100c::t_bc2a52a34da938 39
+js/apps/stickies/stickies-window.ts
+  s_4870583864100c::t_ecae5dd7f39d5c 18
+js/apps/surf/index.ts
+  s_4870583864100c::t_560362e2bd9eec 46
+js/apps/tasks/store.ts
+  s_4870583864100c::t_83706f65a00213 26
+js/apps/tasks/tray.ts
+  s_4870583864100c::t_022915c494dca7 12-16,20
+js/apps/terminal/remote-picker.ts
+  s_4870583864100c::t_1f9d986257af95 21,77-78,84
+js/apps/terminal/session.ts
+  s_4870583864100c::t_429fad4639370f 8,17-18,20
+js/apps/terminal/terminal-window.ts
+  s_4870583864100c::t_37ca17940e2a32 6-8,55-56
+js/apps/tetris/audio.ts
+  s_4870583864100c::t_432a49c6cd9aa3 33-34,40
+js/apps/tetris/manifest.ts
+  s_4870583864100c::t_6aa007c919d3de 2
+js/apps/text/index.ts
+  s_4870583864100c::t_98a97494a358fc 28,42-45,53-58,137
+js/apps/text/share.ts
+  s_4870583864100c::t_8e8c1f6680c8d1 22-25
+js/apps/tic80/engine.ts
+  s_4870583864100c::t_fa53dfff79772b 38
+js/apps/tic80/tic80-worker.ts
+  s_4870583864100c::t_e5008c2d86c196 91
+js/apps/tips/index.ts
+  s_4870583864100c::t_87110190328e32 6
+js/apps/tips/view.ts
+  s_4870583864100c::t_9e45b84cd083c5 11
+js/apps/walls/manifest.ts
+  s_4870583864100c::t_25465cfe849638 5
+js/apps/wine/engines/boxed/boxed-driver.ts
+  s_4870583864100c::t_f783a945efc0e7 38
+js/apps/wine/engines/boxed/mounts.ts
+  s_4870583864100c::t_065b641e6848b8 83
+js/apps/wine/live-fs.ts
+  s_4870583864100c::t_4f4abe219c62d7 4
+js/apps/wine/rootless-host.ts
+  s_4870583864100c::t_e845721b1df2bb 824
+js/apps/wine/wine-common.ts
+  s_4870583864100c::t_b40f7873ee8c65 179
+js/apps/wine/wine-worker-shell.ts
+  s_4870583864100c::t_818397e5937ce1 57,65,80
+js/apps/wine/worker/guest-main.ts
+  s_4870583864100c::t_b4b73842d5f772 47,328
+js/apps/wine/worker/protocol.ts
+  s_4870583864100c::t_d1b1dbd713f8d5 433
+js/apps/wine/worker/winsock.ts
+  s_4870583864100c::t_bd335d1c36a4f6 6
+js/apps/wire/index.ts
+  s_4870583864100c::t_1b9dc60c244b1b 14
+js/apps/wire/net.ts
+  s_4870583864100c::t_7eb2e050243d6f 8-11
+js/apps/wire/store.ts
+  s_4870583864100c::t_fceebc372c2125 14
+js/apps/wrench/index.ts
+  s_4870583864100c::t_33bce50edba42b 61,64,1044-1045
+js/apps/wrench/language-provider.test.ts
+  s_4870583864100c::t_f9849c28863209 16
+js/apps/wrench/make-app-view.ts
+  s_4870583864100c::t_bf14b3f93e1684 3
+js/apps/wrench/new-project-view.ts
+  s_4870583864100c::t_57735ff6148018 29
+js/apps/wrench/problems.test.ts
+  s_4870583864100c::t_e6439558a2f793 13
+js/apps/wrench/refactor.test.ts
+  s_4870583864100c::t_3c30fe3465e479 14
+js/apps/wrench/references.test.ts
+  s_4870583864100c::t_2fee18add98d6c 16
+js/apps/wrench/samples/bill-splitter.wrench
+  s_4870583864100c::t_ca1db66bd9d0b0 496
+js/apps/wrench/view.ts
+  s_4870583864100c::t_3217e60e562023 81
+js/ash/desktop.ts
+  s_4870583864100c::t_96a04f4d4bdd4b 3
+js/ash/sh-session.ts
+  s_4870583864100c::t_962768b35c56ea 22-25,30,245,1415
+js/ash/sh-worker.ts
+  s_4870583864100c::t_aa9a7cae95f36d 12-18
+js/ash/vfs-adapter.ts
+  s_4870583864100c::t_b13071900af816 5
+js/boot-session.ts
+  s_4870583864100c::t_6f3df81b696f31 18-19,21,23,25
+js/buzz/net.ts
+  s_4870583864100c::t_21286f1a1efd03 6
+js/buzz/presence.ts
+  s_4870583864100c::t_a8f61c0d500849 9,12-13
+js/buzz/protocol.test.ts
+  s_4870583864100c::t_fdae6e33104968 2
+js/buzz/protocol.ts
+  s_4870583864100c::t_11b0a25269af16 14,17,177
+js/buzz/proxy/chat-bridge.ts
+  s_4870583864100c::t_4be3882701ae5f 24,27
+js/buzz/proxy/guest-identity.test.ts
+  s_4870583864100c::t_dd58deaff2a1c3 7
+js/buzz/proxy/guest-identity.ts
+  s_4870583864100c::t_b74a0d82399c38 5
+js/buzz/proxy/irc/session.ts
+  s_4870583864100c::t_b1a93115c39f9d 6
+js/buzz/proxy/oscar/session.ts
+  s_4870583864100c::t_dc2b55b247a024 7
+js/buzz/sounds.ts
+  s_4870583864100c::t_2b5f7a6943c000 6
+js/cyber-fx/sounds.ts
+  s_4870583864100c::t_3806d2c931fd84 4
+js/desktop/index.ts
+  s_4870583864100c::t_d9ea4ee7fff842 43-47,52,59,74,76,527
+js/drop-action.ts
+  s_4870583864100c::t_de968bd41cd1be 20
+js/folder-sync/engine.ts
+  s_4870583864100c::t_3fc3d58d49235a 13
+js/folder-sync/index.ts
+  s_4870583864100c::t_f3ac2d47c8a077 3
+js/folder-sync/lobby.ts
+  s_4870583864100c::t_03c9c2e3ab0c29 28
+js/folder-sync/sign.ts
+  s_4870583864100c::t_e013d81f04a002 3
+js/folder-sync/status.ts
+  s_4870583864100c::t_22e3293f5aed18 3
+js/folder-sync/tray.ts
+  s_4870583864100c::t_7f1b653d491820 9
+js/folder-view.ts
+  s_4870583864100c::t_035a7d0ffb7665 41,51,593
+js/gecko/controller.ts
+  s_4870583864100c::t_acb2d6d75c6ef8 5,11
+js/guest-services.ts
+  s_4870583864100c::t_4cff5e9d82b15d 25-26
+js/icon-menu.ts
+  s_4870583864100c::t_cd859e3a520e58 24,27,280,287
+js/lib/toy-shell-types.ts
+  s_4870583864100c::t_f11fcb3362a2fe 54
+js/lib/toy-shell.ts
+  s_4870583864100c::t_7db7fc946c6d71 78,84
+js/linux/kernel-service.ts
+  s_4870583864100c::t_a401eea4e547c4 29,35
+js/mail/api.ts
+  s_4870583864100c::t_7b392ccd168f80 18-22
+js/mail/net.ts
+  s_4870583864100c::t_cf965a9313a1f9 3-7
+js/mail/protocol.ts
+  s_4870583864100c::t_250db0a305089b 2
+js/main.ts
+  s_4870583864100c::t_f2cce5034aa806 25-26,41-44,55
+js/meta-tracker.ts
+  s_4870583864100c::t_ae72040ee6072c 5,26
+js/net-fs/bootstrap.ts
+  s_4870583864100c::t_8a73b8af391fdb 20
+js/net-fs/hello.test.ts
+  s_4870583864100c::t_86686ca34a7676 2
+js/net-fs/hello.ts
+  s_4870583864100c::t_05fc7f4c1a77b6 6
+js/net-fs/identity.ts
+  s_4870583864100c::t_30e7f645d6b5e2 4,18-19,81
+js/net-fs/lobby.ts
+  s_4870583864100c::t_ceca021e6e27f6 14,17
+js/net-web/bootstrap.ts
+  s_4870583864100c::t_8fd6e7453abb31 10
+js/net-web/config.ts
+  s_4870583864100c::t_9cb4db5bb2ce58 14
+js/net-web/index.ts
+  s_4870583864100c::t_1f73fd32061b28 16
+js/net-web/lobby.ts
+  s_4870583864100c::t_fd925731863a2b 17
+js/net-web/storage.ts
+  s_4870583864100c::t_2b724e64fb5201 28
+js/network/index.ts
+  s_4870583864100c::t_169f5511ffa224 28
+js/network/status-window.ts
+  s_4870583864100c::t_d3b1d991b1b782 19
+js/network/tray.ts
+  s_4870583864100c::t_fbf55fcdb00e32 18-20
+js/nostr/blossom.ts
+  s_4870583864100c::t_c49d9493ba613b 5
+js/nostr/ensure.test.ts
+  s_4870583864100c::t_8cb731c37da38d 5,25
+js/nostr/ensure.ts
+  s_4870583864100c::t_aef0914bb4e940 3
+js/path-bar.ts
+  s_4870583864100c::t_8ec0ac6b49207b 7
+js/places-tree.ts
+  s_4870583864100c::t_a62ef6bc5de1b8 28
+js/properties-window.ts
+  s_4870583864100c::t_4cb9b5dc0af433 19
+js/quick-look.ts
+  s_4870583864100c::t_bdf5310308eabd 34,39
+js/run-dialog.ts
+  s_4870583864100c::t_955915f5e43f9b 15,18-22,28-29
+js/screensaver-runner.ts
+  s_4870583864100c::t_39ef291aecac94 18-19
+js/shell-app-table.ts
+  s_4870583864100c::t_46731e4063a107 250
+js/shell/exec.test.ts
+  s_4870583864100c::t_e4ddde098dde9e 5-6
+js/shell/intrinsics.ts
+  s_4870583864100c::t_3582c71cc54cae 6
+js/shell/readline.ts
+  s_4870583864100c::t_c4146006695c86 4
+js/shell/shell.test.ts
+  s_4870583864100c::t_63a23af189a536 4-6
+js/sync-fs/emscripten-vfs-fs.test.ts
+  s_4870583864100c::t_37cd807194f996 9
+js/sync-fs/emscripten-vfs-fs.ts
+  s_4870583864100c::t_50320da930004f 21
+js/sync-fs/route-backing.test.ts
+  s_4870583864100c::t_b4b760b193429a 7
+js/sync-fs/route-backing.ts
+  s_4870583864100c::t_fab737d5f89ff8 11
+js/sync-fs/vfs-backing.test.ts
+  s_4870583864100c::t_41604d6a070233 7
+js/sync-fs/vfs-backing.ts
+  s_4870583864100c::t_6d3aed9e6e1deb 3,40
+js/taskbar/context-menu.ts
+  s_4870583864100c::t_8fb040f7c05f8a 9
+js/taskbar/edge.ts
+  s_4870583864100c::t_6313de2ad60cb2 15
+js/taskbar/quick-launch.ts
+  s_4870583864100c::t_36de3d0afdf657 22-23
+js/taskbar/start-menu.ts
+  s_4870583864100c::t_d9a53631061f67 27-28,30,35,47,115
+js/taskbar/task-buttons.ts
+  s_4870583864100c::t_6c97ef9b08b8cc 27,40-41
+js/taskbar/tray.test.ts
+  s_4870583864100c::t_69e91793eb20c0 7
+js/taskbar/tray.ts
+  s_4870583864100c::t_25ae25b5caaa9b 3,11
+js/taskbar/volume.ts
+  s_4870583864100c::t_6f2a04e02a9d5f 5,11-19
+js/vnet/index.ts
+  s_4870583864100c::t_a242a9163f019b 37
+js/vnet/reach-policy.ts
+  s_4870583864100c::t_1dcdf8fa486feb 16
+js/vnet/yore6-addr.ts
+  s_4870583864100c::t_bcbb2131f6d11b 24
+js/wasm-worker/basilisk-host.ts
+  s_4870583864100c::t_2cdf06a8018b49 18
+js/window-shortcuts.ts
+  s_4870583864100c::t_d406befdad5ac5 12
+js/wren/app-dispatch.ts
+  s_4870583864100c::t_edae8864a1dc48 24,215
+js/wren/bindings/bindings.test.ts
+  s_4870583864100c::t_0623b0e6932d60 11,169
+js/wren/bindings/dispatch.ts
+  s_4870583864100c::t_cfd759baaf4dd8 12
+js/wren/bindings/model.ts
+  s_4870583864100c::t_520899d79a974c 7,17-20
+js/wren/bindings/types.ts
+  s_4870583864100c::t_dc2c254951c730 11
+js/wren/compile-check.test.ts
+  s_4870583864100c::t_f899a65c7993fc 104
+js/wren/generated/host.ts
+  s_4870583864100c::t_7a477fd50f6d0a 10,13-14,16-17,23,26-27,29-30
+js/wren/generated/index.ts
+  s_4870583864100c::t_cf5c20b8ff2708 8,11-12,14-15,21,24-25,27-28
+js/wren/generated/system/clipboard/Clipboard.ts
+  s_4870583864100c::t_391a460fe32043 1,4-5,8-9,12,20,28,40
+js/wren/generated/system/clipboard/host.ts
+  s_4870583864100c::t_949102ec9e0cb9 1,4-6
+js/wren/generated/system/clipboard/index.ts
+  s_4870583864100c::t_2b602a6c369bce 1,4,8,10-11
+js/wren/generated/system/identity/Identity.ts
+  s_4870583864100c::t_c3985a52c60ec9 1,4-5,9-10,13,17
+js/wren/generated/system/identity/IdentityCard.ts
+  s_4870583864100c::t_dc677b20583bd0 1,4-5,8-9
+js/wren/generated/system/identity/host.ts
+  s_4870583864100c::t_99648ae6e19a46 1,4-5
+js/wren/generated/system/identity/index.ts
+  s_4870583864100c::t_1a5797d32039e6 1,4,9,11-12
+js/wren/generated/system/notify/Notification.ts
+  s_4870583864100c::t_5c3faf6860e2f0 1,4-5,8-9
+js/wren/generated/system/notify/Notify.ts
+  s_4870583864100c::t_da5f6a93992414 1,4-5,10-11,13,24,32
+js/wren/generated/system/notify/ProgressNotification.ts
+  s_4870583864100c::t_8faef1d880beb6 1,4-5,8-9
+js/wren/generated/system/notify/host.ts
+  s_4870583864100c::t_afb9074dc742c3 1,4-6
+js/wren/generated/system/notify/index.ts
+  s_4870583864100c::t_91ed6677697f0c 1,4,10,12-13
+js/wren/generated/system/scripting/apps/App.ts
+  s_4870583864100c::t_4425c9feff6f1a 1,4-5,10-11,14,22,67,81
+js/wren/generated/system/scripting/apps/AppInfo.ts
+  s_4870583864100c::t_39706cc9b2c31d 1,4-5,8-9
+js/wren/generated/system/scripting/apps/Win.ts
+  s_4870583864100c::t_bba8c7821f6966 1,4-5,8-9,12
+js/wren/generated/system/scripting/apps/host.ts
+  s_4870583864100c::t_2a63a13cea197f 1,4-6
+js/wren/generated/system/scripting/apps/index.ts
+  s_4870583864100c::t_d9e9098b3084a0 1,4,10,12-13
+js/wren/generated/system/scripting/bus/Bus.ts
+  s_4870583864100c::t_c04b6f9b4dc4f6 1,4-5,9-10,13,21,29,37,45
+js/wren/generated/system/scripting/bus/Subscription.ts
+  s_4870583864100c::t_4cddc0727c2e24 1,4-5,8-9
+js/wren/generated/system/scripting/bus/host.ts
+  s_4870583864100c::t_5a4b3711bec8fa 1,4-6
+js/wren/generated/system/scripting/bus/index.ts
+  s_4870583864100c::t_f50fe1dd43b15e 1,4,9,11-12
+js/wren/language/actions.test.ts
+  s_4870583864100c::t_bf401d7ffc4305 10
+js/wren/language/desktop.ts
+  s_4870583864100c::t_8b15cf905cd923 8
+js/wren/language/diagnostics.test.ts
+  s_4870583864100c::t_0f01730e13b886 12
+js/wren/language/editor.ts
+  s_4870583864100c::t_104d809dd59f57 46
+js/wren/language/library.ts
+  s_4870583864100c::t_27020e92ea7a7b 29
+js/wren/language/refactor-view.ts
+  s_4870583864100c::t_6fa622e7f779d6 33
+js/wren/reference.ts
+  s_4870583864100c::t_056a5ef2aa9182 25-28
+js/wren/stdlib.test.ts
+  s_4870583864100c::t_8770b2a9fb007b 10,228
+js/wren/stdlib.ts
+  s_4870583864100c::t_89fdefefe86cd0 23,78,81-82
+js/wrench-runtime/made-app.ts
+  s_4870583864100c::t_4f70620ee5eb60 3,26
+js/wrench-runtime/object-model.ts
+  s_4870583864100c::t_c252a0fabbf1f2 15-18
+js/wrench-runtime/runtime.ts
+  s_4870583864100c::t_f7a46e8b5eac1d 109
+js/wrench-runtime/test-run.ts
+  s_4870583864100c::t_03ede7bcebb539 25
+js/yorelink/invite.test.ts
+  s_4870583864100c::t_a96bb88e5667d2 40
+js/yorelink/invite.ts
+  s_4870583864100c::t_f26e7c3f672773 14
+js/yorelink/share-dialogs.ts
+  s_4870583864100c::t_3e6a2beb6d4b78 22
+js/yorelink/y-session.ts
+  s_4870583864100c::t_1b331f27fb1793 28-31
+js/yorelink/yorelink-doc.ts
+  s_4870583864100c::t_2d22493c0204aa 33-36
+scripts/atlas/build-ct-pmtiles-fixture.mjs
+  s_4870583864100c::t_f8a3a6446f7c75 25
+scripts/atlas/build-nhd-edition.mjs
+  s_4870583864100c::t_49422c3bcd0073 49
+scripts/atlas/build-nhd-edition.test.js
+  s_4870583864100c::t_9344ba1b439cf7 4
+scripts/atlas/build-terrain-disc.mjs
+  s_4870583864100c::t_c08be061eb5cb5 36
+scripts/atlas/build-terrain-disc.test.js
+  s_4870583864100c::t_fe6ebe04238f27 4
+scripts/atlas/build-tiger-edition.mjs
+  s_4870583864100c::t_1c72f949e86eed 46
+scripts/build-atlas-data-iso.mjs
+  s_4870583864100c::t_9617608552aad3 34
+scripts/build-atlas-data-iso.test.js
+  s_4870583864100c::t_727ce1a246c097 4
+scripts/build-butler-model-manifests.mjs
+  s_4870583864100c::t_eeb2e7094caeb6 1,17,36,139
+scripts/build-gecko-iso-package.mjs
+  s_4870583864100c::t_382d5a161ab2c6 17,21
+scripts/build-help-index.mjs
+  s_4870583864100c::t_6769275c588839 43
+scripts/build-omnia-images-iso-package.mjs
+  s_4870583864100c::t_707f89409036ae 10,24
+scripts/build-omnia-iso-package.mjs
+  s_4870583864100c::t_59d4c7f68645cf 6,18
+scripts/build-sample-iso-package.mjs
+  s_4870583864100c::t_120d225bbb1add 5,14
+scripts/build-sample-iso-package.test.js
+  s_4870583864100c::t_f1df09ea94470a 4
+scripts/buzz-irc-e2e.mjs
+  s_4870583864100c::t_dc47dd2dc85b45 107
+scripts/chirp-smoke.mjs
+  s_4870583864100c::t_dfae221fa07a9f 50,88
+scripts/chirp/verify-blocking.mjs
+  s_4870583864100c::t_d752e130baf98f 26
+scripts/chirp/verify-notifications.mjs
+  s_4870583864100c::t_9264483407f997 31
+scripts/chirp/verify-scheme.mjs
+  s_4870583864100c::t_a64ef5dc4a29e8 46
+scripts/chirp/verify-tray.mjs
+  s_4870583864100c::t_ce55c1e33c853f 26
+scripts/e2e/atlas-detail-shot.mjs
+  s_4870583864100c::t_2e2aab8f42ce0d 46-47
+scripts/e2e/atlas-editions-shot.mjs
+  s_4870583864100c::t_f2b59e0d853a79 35-36
+scripts/e2e/atlas-vintage-shot.mjs
+  s_4870583864100c::t_f743542dcc33eb 45-46
+scripts/e2e/boxedwine-tcp.mjs
+  s_4870583864100c::t_e57ad41aa74e92 60,131
+scripts/e2e/butler-model-install.mjs
+  s_4870583864100c::t_6411825d4d5bde 51,66,75-77,97,122-125
+scripts/e2e/disc-install.mjs
+  s_4870583864100c::t_053089c0bbcb2a 17-18
+scripts/e2e/machines-guest-services.mjs
+  s_4870583864100c::t_0493aa0abe2a32 249
+scripts/e2e/putty-shell-server.mjs
+  s_4870583864100c::t_95700cef9b0307 42,113
+scripts/e2e/putty-telnet-crash.mjs
+  s_4870583864100c::t_ca626487d1b292 44,84
+scripts/e2e/retained-buzz-signon.mjs
+  s_4870583864100c::t_3be2c88f19d7df 23
+scripts/e2e/retained-dom-renderer.mjs
+  s_4870583864100c::t_c89965b463e4bd 2403
+scripts/e2e/retained-droplet.mjs
+  s_4870583864100c::t_80d4e753ac7624 37
+scripts/e2e/retained-screensaver.mjs
+  s_4870583864100c::t_f607e1424d8c07 25,46,85
+scripts/e2e/retained-script-permission.mjs
+  s_4870583864100c::t_29f13c89b739c7 39-48,114-122
+scripts/e2e/retained-speech.mjs
+  s_4870583864100c::t_28ee7ec7ca850a 58,80
+scripts/e2e/tinyemu-ctl.mjs
+  s_4870583864100c::t_830cbc6ec771ae 118,120
+scripts/e2e/v86-clipboard.mjs
+  s_4870583864100c::t_a2c73907a2f4c5 169,171
+scripts/e2e/v86-mouse-abs.mjs
+  s_4870583864100c::t_bb633b9814f787 232-234
+scripts/e2e/v86-vsock.mjs
+  s_4870583864100c::t_fad1e6630a760f 173
+scripts/e2e/vnet-shell-probe.mjs
+  s_4870583864100c::t_0214642c91c4ef 103
+scripts/e2e/wine-telnet-shell.mjs
+  s_4870583864100c::t_67c219b270fbef 54
+scripts/e2e/xp-tools-repro.mjs
+  s_4870583864100c::t_64d62caec8cd32 202-203
+scripts/linux-demo/disc-boot-cc.mjs
+  s_4870583864100c::t_3f316ea5ab730a 90
+scripts/visual/shoot-windows.mjs
+  s_4870583864100c::t_7c34bcf24e2567 185,187,222,755-758,1335
+sdk/gui/internal/floating-layer.ts
+  s_4870583864100c::t_c2212319d4eb63 13
+sdk/platform/audio.ts
+  s_4870583864100c::t_af862ab597d099 12,17,26,31,43,95
+sdk/platform/dom.ts
+  s_4870583864100c::t_3c8efd51167e4e 165
+sdk/platform/renderer/base-styles.ts
+  s_4870583864100c::t_0055158be79f31 719
+sdk/system/apps-lifecycle.test.ts
+  s_4870583864100c::t_743f6c8944af9a 16,29
+sdk/system/apps.ts
+  s_4870583864100c::t_02dd9befb3094e 36,94,122,132,260,282,359,535
+sdk/system/audio.ts
+  s_4870583864100c::t_a7c7dd60f746ae 17,19-20
+sdk/system/audio/internal/system-sounds.ts
+  s_4870583864100c::t_de99876ae1210c 24
+sdk/system/awareness-structural.test.ts
+  s_4870583864100c::t_94d30935bb23fb 4,6
+sdk/system/awareness.test.ts
+  s_4870583864100c::t_de79a02e41660b 2-6,16
+sdk/system/awareness.ts
+  s_4870583864100c::t_9cba1e6699dcd2 9-14,28-30,51
+sdk/system/awareness/internal/activity.ts
+  s_4870583864100c::t_78efddf5ff7078 8-10
+sdk/system/awareness/internal/awareness-state.ts
+  s_4870583864100c::t_c874ba6d20eaac 4-5
+sdk/system/bus.ts
+  s_4870583864100c::t_44787ffedfcac7 20
+sdk/system/clipboard.ts
+  s_4870583864100c::t_65b1da761cf8e3 18,26-28,38,63,100
+sdk/system/clipboard/internal/clipboard.ts
+  s_4870583864100c::t_47265d58f5beea 2,7-8
+sdk/system/commands.test.ts
+  s_4870583864100c::t_1e877a497c021a 3
+sdk/system/commands.ts
+  s_4870583864100c::t_0c09ef6c3d7d59 1
+sdk/system/contacts.ts
+  s_4870583864100c::t_b911de37a9060d 13,16
+sdk/system/desktops.ts
+  s_4870583864100c::t_bc2051fdbd5d98 22-23
+sdk/system/dialog.ts
+  s_4870583864100c::t_2776e0a4893d5b 34,503
+sdk/system/dialog/internal/file-picker.ts
+  s_4870583864100c::t_ac90b28ba44b8c 66
+sdk/system/files/internal/file-opener.ts
+  s_4870583864100c::t_7ff602c58ae0c2 255,269
+sdk/system/files/internal/magic-core.test.ts
+  s_4870583864100c::t_90e63051437d58 4,8
+sdk/system/files/internal/magic-core.ts
+  s_4870583864100c::t_01c4a461ca84d1 14-15
+sdk/system/files/internal/magic-worker.ts
+  s_4870583864100c::t_ea8fb260849ae2 10
+sdk/system/icons.ts
+  s_4870583864100c::t_92954972fe780f 45-47,49,203
+sdk/system/identity.test.ts
+  s_4870583864100c::t_2d999a5a5fbc4c 3
+sdk/system/identity.ts
+  s_4870583864100c::t_bf997ca8f72604 22,30-40,58
+sdk/system/images.ts
+  s_4870583864100c::t_eac091bcbefd07 5
+sdk/system/kernel.ts
+  s_4870583864100c::t_2ec4381c35c3f9 12-14
+sdk/system/kernel/futex.test.ts
+  s_4870583864100c::t_eea59b03a27498 24,198,319-324
+sdk/system/kernel/futex.ts
+  s_4870583864100c::t_7589391b249816 32,125
+sdk/system/kernel/internal/bootstrap.ts
+  s_4870583864100c::t_bb9d9a26245375 15-16
+sdk/system/kernel/internal/kernel.test.ts
+  s_4870583864100c::t_2a31275d4831b2 3
+sdk/system/kernel/internal/tty/index.ts
+  s_4870583864100c::t_21c3ecc1fb6476 1
+sdk/system/kernel/internal/tty/pty.ts
+  s_4870583864100c::t_5f02cb76824c30 19
+sdk/system/kernel/internal/wasi/coreutils.ts
+  s_4870583864100c::t_2ccd981a921575 1,19,21,25-35
+sdk/system/kernel/internal/wasi/host.test.ts
+  s_4870583864100c::t_0f06176e2d6a69 8
+sdk/system/kernel/internal/wasi/host.ts
+  s_4870583864100c::t_4a66b6dd1b34ba 1,10,15
+sdk/system/kernel/internal/wasi/net-backend.ts
+  s_4870583864100c::t_2480fa2841cda3 45
+sdk/system/kernel/internal/wasi/net-bridge.test.ts
+  s_4870583864100c::t_8cc61b1c654800 9
+sdk/system/kernel/internal/wasi/net-bridge.ts
+  s_4870583864100c::t_4316ebc2012d23 4,23-24
+sdk/system/kernel/internal/wasi/sh-boot-smoke.test.ts
+  s_4870583864100c::t_e7b1fd814c63e0 43,69,86,103,123
+sdk/system/kernel/internal/wasi/spawn-pipeline.worker.fixture.ts
+  s_4870583864100c::t_df59b6877b6b65 4
+sdk/system/kernel/internal/wasi/spawn.worker.fixture.ts
+  s_4870583864100c::t_4d1a8f1da37bc6 4
+sdk/system/kernel/internal/wasi/sync-vfs.ts
+  s_4870583864100c::t_5fd91bd7e9e56b 20
+sdk/system/kernel/internal/wasi/wasi-worker.ts
+  s_4870583864100c::t_655ba3d964bf85 2,14
+sdk/system/kernel/internal/wasi/worker.test.ts
+  s_4870583864100c::t_0e33a4688f1f86 8
+sdk/system/keyboard.ts
+  s_4870583864100c::t_65b52a35870d23 37-41
+sdk/system/locks.test.ts
+  s_4870583864100c::t_47a1340bb61f8c 2
+sdk/system/midi.ts
+  s_4870583864100c::t_fb8206425002cb 19-20,22
+sdk/system/notify.ts
+  s_4870583864100c::t_84d92a0b18b62b 9,18,33-34,228,249
+sdk/system/packages.test.ts
+  s_4870583864100c::t_97b3396b8e21f9 9-10,59,235
+sdk/system/packages.ts
+  s_4870583864100c::t_f623ad7d3f1dde 8-9,389,417,422-425,441-444,476-477,534-535
+sdk/system/packages/internal/channel.ts
+  s_4870583864100c::t_cec9120b2ed3ce 5,16,38
+sdk/system/packages/internal/files-install.test.ts
+  s_4870583864100c::t_0ef69264d7310f 13
+sdk/system/packages/internal/files-install.ts
+  s_4870583864100c::t_a187fe6c0feb78 31
+sdk/system/packages/internal/linux-channel.test.ts
+  s_4870583864100c::t_2e91145731ca13 10
+sdk/system/packages/internal/linux-channel.ts
+  s_4870583864100c::t_511e62f0854b2b 10-11,13,18,293,344,359
+sdk/system/packages/internal/manifests/butler-llama-3.2-1b.ts
+  s_4870583864100c::t_73fd3af1a3aabd 3
+sdk/system/packages/internal/manifests/butler-llama-3.2-3b.ts
+  s_4870583864100c::t_eb95d65a0a242c 3
+sdk/system/packages/internal/manifests/butler-qwen2.5-3b.ts
+  s_4870583864100c::t_53e6f5bded5920 3
+sdk/system/packages/internal/manifests/butler-qwen3-0.6b.ts
+  s_4870583864100c::t_ce07326369becb 3
+sdk/system/packages/internal/manifests/butler-qwen3.5-4b.ts
+  s_4870583864100c::t_67e2f24e02f1e4 3
+sdk/system/packages/internal/manifests/butler-qwen3.5-9b.ts
+  s_4870583864100c::t_71381ce1d6675c 3
+sdk/system/packages/internal/registry.ts
+  s_4870583864100c::t_7196609ab8bc32 10,34,39,76,129,274
+sdk/system/packages/internal/status.ts
+  s_4870583864100c::t_9a179a016c6de1 12
+sdk/system/packages/internal/verify.ts
+  s_4870583864100c::t_36bdbafea1ab2d 5
+sdk/system/screensaver.ts
+  s_4870583864100c::t_96d4b2310adacc 6,13-17
+sdk/system/scripting/apps.ts
+  s_4870583864100c::t_9f74ab9227e00d 24,32-35,80-83,125,183,210,247
+sdk/system/scripting/bus.ts
+  s_4870583864100c::t_bd6f2040327fe8 16,27-30,79,104,131,149
+sdk/system/scripting/dictionary.test.ts
+  s_4870583864100c::t_f58da374e54284 329
+sdk/system/scripting/dictionary.ts
+  s_4870583864100c::t_3e809f991c4b7b 378,502,512
+sdk/system/scripting/internal/dictionary-model.ts
+  s_4870583864100c::t_411a0bc2b97132 4,7,122
+sdk/system/scripting/internal/droplet-manifest.ts
+  s_4870583864100c::t_f524415b1919f3 10,93
+sdk/system/scripting/internal/permissions.ts
+  s_4870583864100c::t_c179720e33a2ac 20,100,107,116-117
+sdk/system/scripting/internal/safe-jsonable.ts
+  s_4870583864100c::t_812cc08e80af94 6
+sdk/system/scripting/internal/system-events.ts
+  s_4870583864100c::t_33503d23437fe4 16-20,22-23
+sdk/system/shell-server.ts
+  s_4870583864100c::t_595ea56db1a9c7 14-17
+sdk/system/shell-server/config.ts
+  s_4870583864100c::t_e4f362ff4bb9e1 6
+sdk/system/shell-server/internal/bootstrap.ts
+  s_4870583864100c::t_52e301862735c8 5-7
+sdk/system/shell-server/internal/debug.ts
+  s_4870583864100c::t_e4945eeffddc46 16
+sdk/system/shell-server/internal/lobby.ts
+  s_4870583864100c::t_f78ebe1ca4bd83 4-9
+sdk/system/shell-server/internal/p2p-client.ts
+  s_4870583864100c::t_4912130b6a02ab 4-5
+sdk/system/shell-server/internal/p2p-host.ts
+  s_4870583864100c::t_5a864c0b987330 3-4,7
+sdk/system/shell-server/internal/p2p-wire.ts
+  s_4870583864100c::t_2de7c76a0d1f22 4
+sdk/system/shell-server/internal/sessions.ts
+  s_4870583864100c::t_1a4993cf79a67f 5,28
+sdk/system/shell-server/internal/ssh.ts
+  s_4870583864100c::t_6cb054781c9162 4,6,11,16
+sdk/system/shell-server/internal/tcp.ts
+  s_4870583864100c::t_cefec8d6e19d95 8-13,16-17
+sdk/system/speech.test.ts
+  s_4870583864100c::t_8b0cd9164d4ae0 2
+sdk/system/speech.ts
+  s_4870583864100c::t_9a9e5b31d28ead 15-17
+sdk/system/speech/internal/alerts.ts
+  s_4870583864100c::t_6497b66f5ee859 12-13
+sdk/system/speech/internal/voices/dectalk.ts
+  s_4870583864100c::t_546c7fcc628214 30-32
+sdk/system/speech/internal/voices/espeak.ts
+  s_4870583864100c::t_af82d128d26851 26
+sdk/system/speech/internal/voices/flite.ts
+  s_4870583864100c::t_8fd95e7450c38b 11,22,26
+sdk/system/speech/internal/voices/index.ts
+  s_4870583864100c::t_77145a35de1046 7
+sdk/system/speech/internal/voices/macintalk-worker.ts
+  s_4870583864100c::t_7f368fcc5af337 11,13
+sdk/system/speech/internal/voices/pico.ts
+  s_4870583864100c::t_37482b837242b5 54,63-64
+sdk/system/speech/internal/voices/sam.ts
+  s_4870583864100c::t_1d6b3a32a8532c 11
+sdk/system/tray.ts
+  s_4870583864100c::t_48aabf5647f239 12-15
+sdk/system/urls.ts
+  s_4870583864100c::t_e880d583559875 35-37
+sdk/system/wallpaper/internal/canvas-grid.ts
+  s_4870583864100c::t_a403e6754b4160 9-11,16-17,24-26
+sdk/system/wallpaper/internal/desktop-obstacles.ts
+  s_4870583864100c::t_138c0ae565a232 6
+sdk/system/windows.test.ts
+  s_4870583864100c::t_3318f5252f8831 2
+sdk/system/windows.ts
+  s_4870583864100c::t_79a3fd59593d21 17
+sdk/system/windows/internal/index.ts
+  s_4870583864100c::t_8da9ff23dcd7fb 5
+sdk/system/windows/toolkit-app.ts
+  s_4870583864100c::t_91245a3023742e 19
+sdk/wren/droplets.ts
+  s_4870583864100c::t_219d94aa343a94 41-42,51-56,69,304-307,589
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "dfa5b313f7c11201d5d221ee1e24578c418f0cd0",
+  "prompts": {},
+  "sessions": {
+    "s_4870583864100c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2f292d62-06bb-4c10-b9b6-56a69ecf1e83",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

@@ -230,6 +230,8 @@ forms:
           text: "&New Game"
     menus: []
     code: |
+      import "std/color" for Color
+
       class Game is Form {
         Form_Load() {
           newGame_()

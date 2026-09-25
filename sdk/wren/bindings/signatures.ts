@@ -199,6 +199,9 @@ export function bindingSignatures(desc: AnyDesc): BindingSignature[] {
         ...Object.entries(desc.statics).flatMap(([name, m]) =>
           methodSignatures(name, m, `${desc.wire}.${name}`, true),
         ),
+        ...Object.entries(desc.staticProps).flatMap(([name, p]) =>
+          propSignatures(name, p, `${desc.wire}.${name}`, true),
+        ),
         ...fieldSignatures(desc),
         ...Object.entries(desc.props).flatMap(([name, p]) =>
           propSignatures(name, p, `${desc.wire}.${name}`, false),

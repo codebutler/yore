@@ -1081,6 +1081,18 @@ export class Widget extends WidgetNode {
     return this.paint({ opacity: value });
   }
 
+  /** Paint this subtree as the desktop would in light or dark mode — theme
+   *  colours and light/dark pairs resolve for that mode, in the user's
+   *  current accent — whatever mode the desktop is in; null follows the
+   *  desktop. For previews (Wrench's designer), not for app chrome. */
+  colorScheme(mode: "light" | "dark" | null): this {
+    return this.paint({ colorScheme: mode ?? undefined });
+  }
+
+  bindColorScheme(mode: ReadSignal<"light" | "dark" | null>): this {
+    return this.own(effect(() => this.colorScheme(mode.get())));
+  }
+
   visibility(value: "visible" | "hidden"): this {
     return this.paint({ visibility: value });
   }

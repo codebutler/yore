@@ -706,7 +706,10 @@ export function generatedDocs(): { readonly name: string; readonly markdown: str
         for (const [name, entry] of Object.entries(d.constructors))
           for (const c of Array.isArray(entry) ? entry : [entry])
             if (c.docs) out.push({ name: `${prefix}.${name}`, markdown: c.docs });
-        if (d.kind === "value") members(prefix, d.statics);
+        if (d.kind === "value") {
+          members(prefix, d.statics);
+          members(prefix, d.staticProps);
+        }
       }
     }
   return out;

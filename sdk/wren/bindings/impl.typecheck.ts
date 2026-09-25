@@ -14,7 +14,7 @@ const Button = defineClass("Button", {
     name: prop(t.string, "The identifier code uses for this control.", { readOnly: true }),
     caption: prop(t.string, "The text on the button."),
     enabled: prop(t.bool, "Whether the control responds to the user."),
-    backColor: prop(t.optional(t.color), "Background colour; null follows the theme."),
+    backColor: prop(t.optional(t.string), "Background colour; null follows the theme."),
   },
   methods: {
     setFocus: method({}, t.void, "Gives the control the keyboard focus."),

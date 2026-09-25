@@ -33,13 +33,7 @@
 // separable.
 
 import { computed, effect, signal } from "../../../std/signal.ts";
-import {
-  COLOR_TOKENS,
-  Color,
-  normalizeHex,
-  type ColorMode,
-  type ColorToken,
-} from "../../../std/color.ts";
+import { Color, normalizeHex, type ColorMode, type ColorToken } from "../../../std/color.ts";
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import type { ThemeColor } from "../../../platform/renderer/types.ts";
 import {
@@ -140,9 +134,9 @@ const THEME_LABELS: Readonly<Record<ColorToken, string>> = {
 };
 
 /** Every palette token a document colour could sensibly mean. */
-export const COLOR_PICKER_THEME_TOKENS: readonly ColorPickerThemeEntry[] = COLOR_TOKENS.map(
-  (token) => ({ token, label: THEME_LABELS[token], color: colorPaint(Color.theme(token)) }),
-);
+export const COLOR_PICKER_THEME_TOKENS: readonly ColorPickerThemeEntry[] = (
+  Color.tokens as readonly ColorToken[]
+).map((token) => ({ token, label: THEME_LABELS[token], color: colorPaint(Color.theme(token)) }));
 
 const PALETTE_COLUMNS = 8;
 const THEME_COLUMNS = 5;

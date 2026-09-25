@@ -165,7 +165,7 @@ function classFileCode(m: ModuleIR, c: ClassIR, classes: Map<string, ClassIR>): 
     const statics = c.statics.map((f) => f);
     if (statics.length) definers.add("method");
     if (c.methods.length) definers.add("method");
-    if (c.props.length) definers.add("prop");
+    if (c.props.length || c.staticProps.length) definers.add("prop");
     if (c.constructor) definers.add("ctor");
     lines.push(
       `export const ${c.name} = defineValue(${str(c.name)}, {`,
@@ -176,6 +176,9 @@ function classFileCode(m: ModuleIR, c: ClassIR, classes: Map<string, ClassIR>): 
       `fields: ${fields},`,
       `fieldDocs: ${fieldDocs(c.fields)},`,
       statics.length ? `statics: ${members(statics, (f) => methodCode(f, refs))},` : "",
+      c.staticProps.length
+        ? `staticProps: ${members(c.staticProps, (p) => propCode({ ...p, readOnly: true }, refs))},`
+        : "",
       c.constructor
         ? `constructors: { new: ctor(${paramsCode(c.constructor.params, refs)}, ${str(c.constructor.description)}${docsOpt(c.constructor.docs, ["host: true"])}) },`
         : "",
@@ -446,8 +449,19 @@ function hostFile(m: ModuleIR, classes: Map<string, ClassIR>): [string, string] 
     if (c.kind === "value" && c.declaration === "class") {
       const groups: string[] = [];
       groups.push(
-        `statics: { ${c.statics.map((f) => `${str(f.name)}: ${implFn(f, `M.${c.tsName}.${f.tsName}`, cx)}`).join(",\n")} }`,
+        `statics: { ${c.statics.map((f) => `${str(f.name)}: ${implFn(f, f.moduleFunction ? `M.${f.tsName}` : `M.${c.tsName}.${f.tsName}`, cx)}`).join(",\n")} }`,
       );
+      if (c.staticProps.length) {
+        groups.push(
+          `staticProps: { ${c.staticProps
+            .map((p) => {
+              const got = `M.${c.tsName}.${p.tsName}`;
+              const converted = toHost("r", p.type, cx);
+              return `${str(p.name)}: () => ${converted === "r" ? got : `{ const r = ${got}; return ${converted}; }`}`;
+            })
+            .join(",\n")} }`,
+        );
+      }
       if (c.constructor) {
         const ctor = c.constructor;
         groups.push(
@@ -472,7 +486,13 @@ function hostFile(m: ModuleIR, classes: Map<string, ClassIR>): [string, string] 
           `props: { ${hostProps.map((p) => `${str(p.name)}: (self) => revive(M.${c.tsName}, self).${p.tsName}()`).join(",\n")} }`,
         );
       }
-      if (c.statics.length || c.constructor || c.methods.length || hostProps.length)
+      if (
+        c.statics.length ||
+        c.staticProps.length ||
+        c.constructor ||
+        c.methods.length ||
+        hostProps.length
+      )
         bindings.push(`implement(D.${c.name}, { ${groups.join(",\n")} })`);
     }
     if (c.kind === "handle") {
@@ -583,7 +603,11 @@ function hasHost(m: ModuleIR): boolean {
       (c) =>
         c.kind === "handle" ||
         (c.declaration === "class" &&
-          (c.statics.length || c.constructor || c.methods.length || c.props.length)),
+          (c.statics.length ||
+            c.staticProps.length ||
+            c.constructor ||
+            c.methods.length ||
+            c.props.length)),
     )
   );
 }

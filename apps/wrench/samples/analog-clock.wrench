@@ -39,6 +39,7 @@ forms:
           alignment: center
     menus: []
     code: |
+      import "std/color" for Color
       import "std/timers" for Timers
       import "std/time" for Date
 

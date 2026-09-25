@@ -566,9 +566,13 @@ class Form1 is Form {
   agree.
 - `Program.title` and `Program.path` name the project; `Program.end()` ends
   the program at once; `Program.beep()` beeps. `Screen.width` and
-  `Screen.height` are the desktop's size. `Color.red`, `Color.rgb(255, 128,
-  0)` and `Color.theme` are values for colour properties; `Align.center` for
+  `Screen.height` are the desktop's size. `Align.center` is a value for
   Alignment.
+- **Colours** are `Color` values: `import "std/color" for Color`, then
+  `Color.accent` (a theme colour — it follows the desktop's accent and light
+  or dark mode), `Color.red`, `Color.rgb(255, 128, 0)`, `Color.hex("#336699")`
+  or `Color.adaptive("#336699", "#88aadd")` (a different colour in dark
+  mode). `null` is the control's own default.
 - **Calling your own handler** from code is an ordinary call:
   `startButton_Click()` (or `this.startButton_Click()`). The form's own
   handlers start with a capital (`Form_Load`), and a capitalised bare name
@@ -1062,7 +1066,7 @@ A PictureBox draws what code tells it to, VB6-style:
   color)` and `fillCircle(x, y, radius, color)`; `pset(x, y)` sets a pixel;
   `print(text)` writes at **CurrentX**, **CurrentY** and moves down a line.
 - Coordinates are pixels from the PictureBox's top-left. Colours are
-  `Color` values (`Color.red`, `Color.rgb(0, 128, 255)`); without one, the
+  `Color` values (`Color.red`, `Color.accent`, `Color.rgb(0, 128, 255)`); without one, the
   pen is **ForeColor**. **DrawWidth** is the pen's width.
 - What you draw stays until `cls()`. The **Paint** event runs when the box
   first appears, when it is resized, and when code calls `refresh()` — the

@@ -97,6 +97,7 @@
 // asked; a timer belongs to the form that made it, stops when it unloads,
 // and ticks through the dispatch queue (or a dialog's loop) like an event.
 
+import { colorFields, colorText } from "./controls/appearance.ts";
 import type { KeyStrokeSample, Window } from "../../gui/toolkit.ts";
 import { Label } from "../../gui/toolkit.ts";
 import { viewport } from "../../platform/viewport.ts";
@@ -1032,9 +1033,9 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           },
         },
         backColor: {
-          get: () => f.form.backColor,
+          get: () => colorFields(f.form.backColor),
           set: (color) => {
-            f.form.backColor = color === "" ? null : color;
+            f.form.backColor = colorText(color);
             f.view?.setFormBackColor(f.form.backColor);
           },
         },

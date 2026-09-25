@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { createTestVM } from "../test-vm.ts";
 import { CONTROL_TYPES } from "./controls/registry.ts";
 import {
   bootClassSource,
@@ -313,24 +312,24 @@ System.print(list1.tag["row"])`),
     );
     run.vm.reset();
     expect(await run.vm.interpret(`Forms.Form1.label1.foreColor = "red"`)).toBe(2);
-    expect(run.vm.errors().at(0)?.message).toBe(
-      'label1.foreColor must be a theme colour ("accent"), "#336699" or "#336699/#88aadd".',
-    );
+    // A colour is a Color value, never a string.
+    expect(run.vm.errors().at(0)?.message).toBe("Expected 'Color' argument for 'foreColor'");
     // Any value is a text property's text; a colour may be the theme's.
     run.vm.reset();
     expect(
-      await run.vm.interpret(`var label1 = Forms.Form1.label1
+      await run.vm.interpret(`import "std/color" for Color
+var label1 = Forms.Form1.label1
 label1.text = 42
-label1.foreColor = "#AABBCC"
+label1.foreColor = Color.hex("#AABBCC")
 label1.backColor = null
 System.print([label1.text, label1.foreColor, label1.backColor])
 label1.foreColor = Color.accent
 label1.backColor = Color.adaptive("#336699", "#88AADD")
-System.print([label1.foreColor, label1.backColor])`),
+System.print([label1.foreColor, label1.backColor, label1.foreColor.isTheme])`),
     ).toBe(0);
-    // A theme colour stays its name and a pair its text: both are painted
+    // A theme colour stays its name and a pair its halves: both are painted
     // live, following the desktop's accent and light/dark mode.
-    expect(run.vm.output()).toBe("[42, #aabbcc, null]\n[accent, #336699/#88aadd]\n");
+    expect(run.vm.output()).toBe("[42, #aabbcc, null]\n[accent, #336699/#88aadd, true]\n");
     run.vm.dispose();
   });
 });
@@ -369,15 +368,14 @@ describe("events and library classes (real VM)", () => {
     run.vm.dispose();
   });
 
-  test("library classes: Color.rgb, Align", async () => {
-    const vm = await createTestVM({ stdlib: true, library: preludeSource(FORMS) });
+  test("library classes: Align, and the generated Color by import", async () => {
+    const run = await startTestRun(project(`class Form1 is Form {}`));
     expect(
-      await vm.interpret(
-        `System.print([Color.red, Color.rgb(255, 128.4, -3), Color.theme, Align.center].join(","))`,
-      ),
+      await run.vm.interpret(`import "std/color" for Color
+System.print([Color.red, Color.rgb(255, 128.4, -3), Color.accent, Align.center].join(","))`),
     ).toBe(0);
-    expect(vm.output()).toBe("#ff0000,#ff8000,null,center\n");
-    vm.dispose();
+    expect(run.vm.output()).toBe("#ff0000,#ff8000,accent,center\n");
+    run.vm.dispose();
   });
 });
 

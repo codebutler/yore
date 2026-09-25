@@ -117,6 +117,8 @@ forms:
           text: ""
     menus: []
     code: |
+      import "std/color" for Color
+
       class Form1 is Form {
         // Fruit and Basket are Draggable and AllowDrop: a drag carries the item
         // picked in one to the other. The helpers serve both lists through
@@ -140,12 +142,12 @@ forms:
           if (e.data is String && list != _from) {
             e.accept()
             if (e.state == "enter") {
-              list.backColor = "#fff3b0"
+              list.backColor = Color.hex("#fff3b0")
               status.text = "Drop %(e.data) in %(list.name)"
             }
           }
           if (e.state == "leave") {
-            list.backColor = Color.theme
+            list.backColor = null
             status.text = ""
           }
         }
@@ -155,7 +157,7 @@ forms:
 
         take_(e) {
           var list = e.sender
-          list.backColor = Color.theme
+          list.backColor = null
           // Files from Filer go to the file list wherever they land.
           if (e.paths != null) return addFiles_(e.paths)
           list.items.add(e.data)

@@ -587,7 +587,10 @@ parks the fiber until it settles. A class with only public readonly data (or
 `@wren-value`) is a VALUE: it crosses as its fields, and its methods,
 getters and constructor run on the host against a revived copy (`Font`); an
 interface a member returns is a value too, and one it takes is a record (a
-Map literal). Any other class is a HANDLE: it crosses as an id and its
+Map literal). A value class's `static get x()` is a read-only static property
+(`Color.accent`, no parentheses): a well-known value. The module functions
+of a module whose `@wren-service` names its class merge into it as statics
+(`Color.normalizeHex`). Any other class is a HANDLE: it crosses as an id and its
 accessors and methods run on the live host object (`TimerHandle`,
 `Notification`). A union of string literals is an enum; `T | undefined` is
 optional (trailing optional parameters become shorter overloads); a function
@@ -634,7 +637,7 @@ in `sdk/wren/bindings/`; Wrench's object model (`sdk/wren/runtime/model/`)
 still authors descriptors in it by hand until G1 generates the widgets.
 
 **The vocabulary** (`t.*`, `sdk/wren/bindings/types.ts`): `string int num bool
-any void bytes color path`, `text` (any value, the host gets its text: a
+any void bytes path`, `text` (any value, the host gets its text: a
 Wrench control's `text = 42` shows 42), `enum([...])`, `list(of)`,
 `record({fields}?)`, `handle(ClassDesc)` (an instance proxy; identity
 survives), `value(ValueDesc)` (plain data, a class on the Wren side),

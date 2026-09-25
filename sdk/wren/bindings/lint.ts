@@ -207,6 +207,12 @@ export function lintDescriptor(desc: AnyDesc): string[] {
         out.push(`${at(member)}: a static shares a field's name.`);
       checkMethod(member, m);
     }
+    for (const [member, p] of Object.entries(desc.staticProps)) {
+      if (Object.hasOwn(desc.fields, member))
+        out.push(`${at(member)}: a static property shares a field's name.`);
+      if (!p.readOnly) out.push(`${at(member)}: a static property of a value is read-only.`);
+      checkProp(member, p);
+    }
     for (const [member, p] of Object.entries(desc.props)) {
       if (Object.hasOwn(desc.fields, member))
         out.push(`${at(member)}: a property shares a field's name.`);

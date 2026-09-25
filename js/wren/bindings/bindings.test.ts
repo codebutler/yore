@@ -67,7 +67,7 @@ describe("compile gate", () => {
   // Wall-clock is only asserted on a developer machine. CI's xs runner (2 vCPUs
   // under `bun test --parallel=4`) measured this boot at 153 ms and then 430 ms
   // for a ~35 ms local boot, so no fixed CI budget is honest; the line budget
-  // above is the deterministic regression guard there, and the timings print.
+  // test is the deterministic regression guard there, and the timings print.
   const BOOT_BUDGET_MS = 100;
   const ASSERT_BOOT_TIME = !process.env.CI;
   const LINE_BUDGET = 6000;
@@ -85,39 +85,52 @@ describe("compile gate", () => {
     vm.dispose();
   });
 
-  test(`bootstrap within ${LINE_BUDGET} lines; worker boot within ${BOOT_BUDGET_MS} ms`, async () => {
+  test(`bootstrap within ${LINE_BUDGET} lines`, async () => {
     const source = await loadStdlibSource();
     const modules = await loadStdlibModules();
     // The budget holds even for a program that imports everything.
     const moduleLines = Object.values(modules).reduce((n, m) => n + lineCount(m), 0);
+    console.log(
+      `[wren-bindings] bootstrap ${lineCount(source)} lines + ${moduleLines} in ${Object.keys(modules).length} modules`,
+    );
     expect(lineCount(source) + moduleLines).toBeLessThan(LINE_BUDGET);
+  });
 
+  // Eighteen VM boots (a warm-up and five samples of three kinds, twelve of
+  // them in workers) take ~1 s here but went past bun's 5 s default on the xs
+  // runner, where a worker boot is ~430 ms. Where nothing is asserted there
+  // is nothing for a median to protect, so CI takes one sample of each (six
+  // boots, four workers: 1.1 s measured under a 2-CPU `--parallel=4` replica
+  // where the old test hit 5 s) and the timeout leaves room for a slower host.
+  const SAMPLES = ASSERT_BOOT_TIME ? 5 : 1;
+  test(`worker boot within ${BOOT_BUDGET_MS} ms`, async () => {
+    const emitRuns = ASSERT_BOOT_TIME ? 100 : 10;
     const started = performance.now();
-    for (let i = 0; i < 100; i++)
+    for (let i = 0; i < emitRuns; i++)
       for (const m of GENERATED_MODULES) emitWrenModule(m.descriptors, m.path);
-    const emitMs = (performance.now() - started) / 100;
+    const emitMs = (performance.now() - started) / emitRuns;
 
-    /** Median of five boots: a VM, and (`all`) a first interpret that
+    /** Median of the samples: a VM, and (`all`) a first interpret that
      *  imports every generated module. */
     const boot = async (thread: "main" | "worker", all: boolean) => {
       const times: number[] = [];
       // One warm-up: the first VM in the process pays wasm instantiation.
       (await createVM({ stdlib: true, thread })).dispose();
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < SAMPLES; i++) {
         const t0 = performance.now();
         const vm = await createVM({ stdlib: true, thread });
         if (all) expect(await vm.interpret(IMPORT_ALL)).toBe(0);
         times.push(performance.now() - t0);
         vm.dispose();
       }
-      return times.sort((a, b) => a - b)[2]!;
+      return times.sort((a, b) => a - b)[Math.floor(SAMPLES / 2)]!;
     };
     const main = await boot("main", false);
     const worker = await boot("worker", false);
     const workerAll = await boot("worker", true);
     console.log(
-      `[wren-bindings] bootstrap ${lineCount(source)} lines + ${moduleLines} in ${Object.keys(modules).length} modules; ` +
-        `emit ${emitMs.toFixed(3)} ms; boot median main ${main.toFixed(1)} ms, worker ${worker.toFixed(1)} ms, ` +
+      `[wren-bindings] emit ${emitMs.toFixed(3)} ms; boot ${SAMPLES > 1 ? "median" : "one sample"} ` +
+        `main ${main.toFixed(1)} ms, worker ${worker.toFixed(1)} ms, ` +
         `worker importing every module ${workerAll.toFixed(1)} ms`,
     );
     if (ASSERT_BOOT_TIME) {
@@ -125,7 +138,7 @@ describe("compile gate", () => {
       expect(main).toBeLessThan(BOOT_BUDGET_MS);
       expect(workerAll).toBeLessThan(BOOT_BUDGET_MS);
     }
-  });
+  }, 10_000);
 });
 
 describe("readers", () => {

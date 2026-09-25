@@ -114,22 +114,35 @@ System.print([b.tipCents, b.total])`);
       const tip = { percent: int(0, 30), afterTax: rand() < 0.5 };
       return { people, items, tax, tip };
     });
-    const out = await run(`var all = JSON.parse(${wrenLiteral(JSON.stringify(bills))})
-for (data in all) {
-  var b = Bill.fromJson(JSON.stringify(data))
-  System.print(JSON.stringify([b.subtotal, b.taxCents, b.tipCents, b.total, b.split()]))
-}`);
+    // Each bill is built through Bill's own API rather than handed over as
+    // JSON: the stdlib's JSON is pure Wren, and parsing 200 KB of it cost
+    // four times what the splitting does (7.3 s on CI's xs runner, #1098).
+    // Shares print as Wren lists of whole numbers, which read back as JSON.
+    const build = (bill: (typeof bills)[number]) =>
+      [
+        "b = Bill.new()",
+        ...bill.people.map((p) => `b.addPerson("${p}")`),
+        ...bill.items.map(
+          (i) => `b.addItem("${i.name}", ${i.cents}, "${i.split}", [${i.parts.join(", ")}])`,
+        ),
+        `b.setTax("${bill.tax.mode}", ${bill.tax.value})`,
+        `b.setTip(${bill.tip.percent}, ${bill.tip.afterTax})`,
+        'System.print([b.subtotal, b.taxCents, b.tipCents, b.total, b.split().map {|s| [s["items"], s["tax"], s["tip"], s["total"]] }.toList])',
+      ].join("\n");
+    const out = await run(`var b = null\n${bills.map(build).join("\n")}`);
     const lines = out.trim().split("\n");
     expect(lines).toHaveLength(500);
     lines.forEach((line, n) => {
-      const [subtotal, tax, tip, total, shares] = JSON.parse(line) as [
+      const [subtotal, tax, tip, total, rows] = JSON.parse(line) as [
         number,
         number,
         number,
         number,
-        Share[],
+        number[][],
       ];
-      const sum = (key: keyof Share) => shares.reduce((acc, s) => acc + (s[key] as number), 0);
+      const shares = rows.map(([items, tax, tip, total]) => ({ items, tax, tip, total }));
+      const sum = (key: keyof (typeof shares)[number]) =>
+        shares.reduce((acc, s) => acc + s[key]!, 0);
       const bill = bills[n]!;
       const at = `bill ${n}`;
       expect([at, sum("items"), sum("tax"), sum("tip"), sum("total")]).toEqual([

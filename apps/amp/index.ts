@@ -38,7 +38,6 @@ import {
 } from "../../sdk/platform/audio.ts";
 import { createAudioMedia, type AudioMedia } from "../../sdk/platform/media.ts";
 import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
-import { pickPath } from "../../sdk/system/dialog/internal/file-picker.ts";
 import { list as vfsList, stat as vfsStat } from "../../sdk/system/files.ts";
 import type { VfsEntry } from "../../sdk/system/files/internal/entries.ts";
 import {
@@ -65,6 +64,7 @@ import { createAmpStore } from "./store.ts";
 import { createAmpDriver } from "./amp-window.ts";
 import { buildControlsView, buildPlaylistView, buildSequencerView, buildVizView } from "./view.ts";
 import type { PanelId } from "./store.ts";
+import { openFileDialog } from "../../sdk/system/dialog.ts";
 
 // Default cluster geometry (multiples of the 10px cell grid).
 const PLAYER_W = 360;
@@ -892,10 +892,9 @@ export function create() {
   }
 
   async function openFilePicker(): Promise<void> {
-    const path = await pickPath({
+    const path = await openFileDialog({
       title: "Open Music",
-      mode: "file",
-      startPath: "/Home/Music",
+      folder: "/Home/Music",
       okLabel: "Open",
     });
     if (!path) return;

@@ -16,7 +16,7 @@
 // peer that finishes joining a second after the dialog opens appears in the
 // list without a re-open, and one that goes stale drops out of it.
 
-import { dialogsFor } from "../../sdk/system/dialog.ts";
+import { customDialog } from "../../sdk/system/dialog/custom.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
 import { signal, computed, effect } from "../../sdk/std/signal.ts";
@@ -145,7 +145,8 @@ export async function pickRemoteServer(parent: Window | null = null): Promise<st
     .child(notice);
 
   // Opened from a terminal window's "+" menu, so it sheets onto that window.
-  const dlg = dialogsFor(parent).custom({
+  const dlg = customDialog({
+    parent,
     title: "Remote shell",
     body,
     okLabel: "Connect",

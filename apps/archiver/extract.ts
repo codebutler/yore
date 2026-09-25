@@ -3,7 +3,7 @@
 // (manifest `fileActions` → runFileAction; see sdk/system/files/internal/file-actions.js).
 //
 // DOM-free (same posture as store.ts): the engine touches only Worker/
-// Blob, and pickPath/alertDialog/promptDialog are UI-primitive services,
+// Blob, and the file pickers/alertDialog/promptDialog are UI-primitive services,
 // not element construction. The pure top-level heuristic lives in tree.ts
 // (topLevelNames) so it stays bun-testable; everything here needs the
 // Worker-backed engine, so it can't run headless.
@@ -19,7 +19,7 @@ import {
   stat as vfsStat,
   uniqueName,
 } from "../../sdk/system/files.ts";
-import { dialogsFor, progressDialog } from "../../sdk/system/dialog.ts";
+import { progressDialog, alertDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { recordForFile } from "../../shell/file-manager/external-drop.ts";
 import { openArchive } from "./engine.ts";
@@ -127,9 +127,9 @@ export async function promptForPassword(
   handle: ArchiveHandle,
   parent: Window | null,
 ): Promise<boolean> {
-  const dlg = dialogsFor(parent);
   for (;;) {
-    const pw = await dlg.prompt("This archive is password-protected. Enter password:", {
+    const pw = await promptDialog("This archive is password-protected. Enter password:", {
+      parent,
       title: "Encrypted archive",
       okLabel: "Unlock",
     });
@@ -139,7 +139,10 @@ export async function promptForPassword(
       await handle.list();
       return true;
     } catch {
-      await dlg.alert("Wrong password — try again.", { title: "Encrypted archive" });
+      await alertDialog("Wrong password — try again.", {
+        parent,
+        title: "Encrypted archive",
+      });
     }
   }
 }
@@ -196,10 +199,9 @@ export interface ExtractResult {
 // Filer's "Extract Here" file action: no Archiver window is involved, so every
 // dialog below is deliberately a centered screen modal (`dialogsFor(null)`).
 export async function extractArchiveInPlace(path: string): Promise<ExtractResult | null> {
-  const dlg = dialogsFor(null);
   const entry = await vfsStat(path).catch(() => null);
   if (!entry) {
-    await dlg.alert(`Can't find "${path}".`, { title: "Extract" });
+    await alertDialog(`Can't find "${path}".`, { title: "Extract" });
     return null;
   }
   const name = entry.name || "archive";
@@ -209,7 +211,7 @@ export async function extractArchiveInPlace(path: string): Promise<ExtractResult
   try {
     blob = await readBlob(path);
   } catch (err) {
-    await dlg.alert(`Can't read "${name}" — ${(err as Error)?.message || "read failed"}.`, {
+    await alertDialog(`Can't read "${name}" — ${(err as Error)?.message || "read failed"}.`, {
       title: "Extract",
     });
     return null;
@@ -221,7 +223,7 @@ export async function extractArchiveInPlace(path: string): Promise<ExtractResult
     handle = (await openArchive(blob)) as unknown as ArchiveHandle;
   } catch (err) {
     console.warn("[archiver] extract: open failed", err);
-    await dlg.alert(`Can't open "${name}" — it may be corrupt or an unsupported format.`, {
+    await alertDialog(`Can't open "${name}" — it may be corrupt or an unsupported format.`, {
       title: "Extract",
     });
     return null;
@@ -232,11 +234,11 @@ export async function extractArchiveInPlace(path: string): Promise<ExtractResult
       entries = await listWithPassword(handle, null);
     } catch (err) {
       console.warn("[archiver] extract: list failed", err);
-      await dlg.alert(`Can't read the contents of "${name}".`, { title: "Extract" });
+      await alertDialog(`Can't read the contents of "${name}".`, { title: "Extract" });
       return null;
     }
     if (!entries.length) {
-      await dlg.alert(`"${name}" is empty — nothing to extract.`, { title: "Extract" });
+      await alertDialog(`"${name}" is empty — nothing to extract.`, { title: "Extract" });
       return null;
     }
 
@@ -251,7 +253,7 @@ export async function extractArchiveInPlace(path: string): Promise<ExtractResult
       try {
         await mkdir(root);
       } catch (err) {
-        await dlg.alert(
+        await alertDialog(
           `Can't create "${folderName}" — ${(err as Error)?.message || "write failed"}.`,
           { title: "Extract" },
         );
@@ -300,7 +302,7 @@ export async function extractArchiveInPlace(path: string): Promise<ExtractResult
     }
 
     if (!cancelled && failed && !done) {
-      await dlg.alert(`Couldn't extract "${name}".`, { title: "Extract" });
+      await alertDialog(`Couldn't extract "${name}".`, { title: "Extract" });
     }
     return { destPath: root, wrapped, extracted: done, failed, cancelled };
   } finally {

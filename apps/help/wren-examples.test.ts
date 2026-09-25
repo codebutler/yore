@@ -315,6 +315,7 @@ function fakeDesktop() {
     openFile: ({ opts }) =>
       opts?.kinds?.includes("image") ? "/Home/Pictures/cat.png" : "/Home/Documents/hello.txt",
     saveFile: ({ opts }) => `${opts?.folder ?? "/Home/Documents"}/${opts?.name ?? "untitled.txt"}`,
+    openFolder: ({ opts }) => opts?.folder ?? "/Home/Documents",
   });
 
   const stored = new Map<string, Map<string, unknown>>();

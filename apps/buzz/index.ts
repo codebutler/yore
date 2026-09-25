@@ -24,7 +24,7 @@ import {
 import { onBrowserOffline, onVisibilityChange } from "../../sdk/platform/lifecycle.ts";
 import { toggleAppVisibility, quitApp } from "../../sdk/system/apps.ts";
 import { on as busOn, emit as busEmit } from "../../sdk/system/bus.ts";
-import { dialogsFor } from "../../sdk/system/dialog.ts";
+import { alertDialog, confirmDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import {
   add as addTray,
   remove as removeTray,
@@ -369,27 +369,27 @@ export function create() {
   // `from` is the window the action was invoked from (the buddy list, or the
   // IM window whose menu raised it) so the confirm is a sheet on THAT window.
   async function warnAction(pubkey: string, from: WinHandle | null): Promise<void> {
-    const dlg = dialogsFor(from);
     const rec = getByPubkey(pubkey);
     const name = rec?.screenName || "this user";
     if (
-      !(await dlg.confirm(`Warn ${name}? This will publicly raise their warning level by 10%.`, {
+      !(await confirmDialog(`Warn ${name}? This will publicly raise their warning level by 10%.`, {
+        parent: from,
         title: "Warn",
         okLabel: "Warn",
       }))
     )
       return;
     const ok = await issueWarn(pubkey);
-    if (!ok) await dlg.alert("You've already warned this user recently.");
+    if (!ok) await alertDialog("You've already warned this user recently.", { parent: from });
     else store.refreshRoster();
   }
 
   async function blockAction(pubkey: string, from: WinHandle | null): Promise<void> {
     const rec = getByPubkey(pubkey);
     if (
-      !(await dialogsFor(from).confirm(
+      !(await confirmDialog(
         `Block ${rec?.screenName || "this user"}? Their messages will be hidden from your view.`,
-        { title: "Block", okLabel: "Block" },
+        { parent: from, title: "Block", okLabel: "Block" },
       ))
     )
       return;
@@ -495,8 +495,8 @@ export function create() {
   }
 
   async function sendInvite(recipientPubkey: string, from: WinHandle | null): Promise<void> {
-    const dlg = dialogsFor(from);
-    const slug = await dlg.prompt("Invite to which room? (e.g. cool-lounge)", {
+    const slug = await promptDialog("Invite to which room? (e.g. cool-lounge)", {
+      parent: from,
       title: "Send invite",
       okLabel: "Next",
     });
@@ -504,19 +504,20 @@ export function create() {
     let password: string | null = null;
     if (!isInRoom(slug)) {
       password =
-        (await dlg.prompt("Room password (if any):", {
+        (await promptDialog("Room password (if any):", {
+          parent: from,
           title: "Send invite",
           okLabel: "Send",
         })) || null;
     }
     const peerId = findPeerByPubkey(recipientPubkey);
     if (!peerId) {
-      await dlg.alert("Can't reach that user.");
+      await alertDialog("Can't reach that user.", { parent: from });
       return;
     }
     const rec = getByPubkey(recipientPubkey) || getRecord(peerId);
     if (!rec?.ecdhPubkey) {
-      await dlg.alert("That user is missing encryption key.");
+      await alertDialog("That user is missing encryption key.", { parent: from });
       return;
     }
     const id = currentIdentity()!;

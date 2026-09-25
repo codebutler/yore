@@ -13,7 +13,7 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 import { mountToolkitWindow, onWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
 import { showWindowGroup, hideWindowGroup, closeWindow } from "../../sdk/system/windows.ts";
 import { appWindows } from "../../sdk/system/apps.ts";
-import { dialogsFor } from "../../sdk/system/dialog.ts";
+import { confirmDialog } from "../../sdk/system/dialog.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
 import { PROVIDER_META, type TabDefaults } from "./terminal-model.ts";
 import { createTerminalStore, type TerminalStore } from "./store.ts";
@@ -145,7 +145,8 @@ export function create() {
       const n = inst.store.count();
       if (n <= 1) return true;
       return Boolean(
-        await dialogsFor(win).confirm(`Close this terminal? ${n} tabs will be closed.`, {
+        await confirmDialog(`Close this terminal? ${n} tabs will be closed.`, {
+          parent: win,
           title: "Close Terminal",
           okLabel: "Close",
         }),

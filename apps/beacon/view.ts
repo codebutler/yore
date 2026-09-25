@@ -91,7 +91,7 @@ import {
   isPeerFeedId,
 } from "./service/feed-store.ts";
 import { fetchRssFeed, looksLikeFeedUrl } from "./service/rss.ts";
-import { dialogsFor } from "../../sdk/system/dialog.ts";
+import { alertDialog, confirmDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import { openContextMenu, type MenuItem } from "../../sdk/gui/menu.ts";
 import { mdToHtml, wrapMarkdownHtml, ARTICLE_CSS } from "../../sdk/lib/markdown.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
@@ -141,7 +141,6 @@ function beaconView(
 ): { root: Window; openUrl(url: string): Promise<void>; refreshTray(): void; cleanup(): void } {
   // Every dialog Beacon raises is about this window's own feed/post — sheets,
   // not desktop-wide modals.
-  const dlg = dialogsFor(cx.window);
   const knownEvents = new Map<string, BeaconEvent>();
   const backfilled = new Set<string>();
 
@@ -279,9 +278,13 @@ function beaconView(
     const nav = globalThis.navigator as { clipboard?: { writeText(s: string): Promise<void> } };
     try {
       await nav.clipboard!.writeText(link);
-      dlg.alert("A link to this post has been copied to the clipboard.", { title: "Copy Link" });
+      alertDialog("A link to this post has been copied to the clipboard.", {
+        parent: cx.window,
+        title: "Copy Link",
+      });
     } catch {
-      await dlg.prompt("Copy this link to share the post:", {
+      await promptDialog("Copy this link to share the post:", {
+        parent: cx.window,
         title: "Copy Link",
         defaultValue: link,
       });
@@ -289,9 +292,9 @@ function beaconView(
   }
 
   async function deletePost(ev: BeaconEvent): Promise<void> {
-    const ok = await dlg.confirm(
+    const ok = await confirmDialog(
       "Delete this post? It's removed from your device, but peers who already received it keep their copy.",
-      { title: "Delete Post", okLabel: "Delete" },
+      { parent: cx.window, title: "Delete Post", okLabel: "Delete" },
     );
     if (!ok) return;
     await deleteMyEvent(ev.id);
@@ -425,7 +428,8 @@ function beaconView(
   }
 
   async function promptFollow(): Promise<void> {
-    const raw = await dlg.prompt("Paste a feed's pubkey, a Beacon follow link, or an RSS URL:", {
+    const raw = await promptDialog("Paste a feed's pubkey, a Beacon follow link, or an RSS URL:", {
+      parent: cx.window,
       title: "Follow Feed",
       okLabel: "Follow",
     });
@@ -438,13 +442,14 @@ function beaconView(
     }
     const pubkey = parseFollowTarget(raw);
     if (!pubkey) {
-      dlg.alert("That doesn't look like a feed pubkey, follow link, or RSS URL.", {
+      alertDialog("That doesn't look like a feed pubkey, follow link, or RSS URL.", {
+        parent: cx.window,
         title: "Follow Feed",
       });
       return;
     }
     if (pubkey === myPubkey()) {
-      dlg.alert("That's your own feed.", { title: "Follow Feed" });
+      alertDialog("That's your own feed.", { parent: cx.window, title: "Follow Feed" });
       return;
     }
     await subscribeTo(pubkey);
@@ -457,9 +462,13 @@ function beaconView(
     const nav = globalThis.navigator as { clipboard?: { writeText(s: string): Promise<void> } };
     try {
       await nav.clipboard!.writeText(link);
-      dlg.alert("A link to your feed has been copied to the clipboard.", { title: "Share Feed" });
+      alertDialog("A link to your feed has been copied to the clipboard.", {
+        parent: cx.window,
+        title: "Share Feed",
+      });
     } catch {
-      await dlg.prompt("Copy this link to share your feed:", {
+      await promptDialog("Copy this link to share your feed:", {
+        parent: cx.window,
         title: "Share Feed",
         defaultValue: link,
       });
@@ -539,7 +548,8 @@ function beaconView(
         items.push({
           label: "Unsubscribe",
           action: async () => {
-            const ok = await dlg.confirm(`Unsubscribe from “${nameForAuthor(value)}”?`, {
+            const ok = await confirmDialog(`Unsubscribe from “${nameForAuthor(value)}”?`, {
+              parent: cx.window,
               title: "Unsubscribe",
             });
             if (!ok) return;

@@ -9,7 +9,7 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 // Edits auto-save. A live preview runs the page through the same renderer
 // the host uses, so scripts (e.g. the hit counter) execute as a visitor
 // sees. The editor is the toolkit's `CodeEditor` widget (CodeMirror,
-// lazily mounted); the New Page dialog is `textFieldDialog` (sdk/system/dialog.js);
+// lazily mounted); the New Page dialog is a `customDialog` (sdk/system/dialog/custom.ts);
 // the preview iframe's form/link interception is owned by the retained
 // WebView capability, so this app receives only typed navigation values. The
 // pages/preview splitters and the
@@ -55,7 +55,8 @@ import {
 import { signal, computed, effect } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
-import { dialogsFor } from "../../sdk/system/dialog.ts";
+import { alertDialog, confirmDialog, promptDialog } from "../../sdk/system/dialog.ts";
+import { customDialog } from "../../sdk/system/dialog/custom.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
 import { openApp } from "../../sdk/system/apps.ts";
 import { getIdentity } from "../../sdk/system/neighbors/identity.ts";
@@ -97,7 +98,6 @@ export interface SpinView {
 
 function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(): void } {
   // Spin edits the site in THIS window — every prompt/confirm is a sheet.
-  const dlg = dialogsFor(cx.window);
   let pages: PageRef[] = [];
   let currentPath: string | null = null;
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -204,7 +204,11 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
         .child(storeBtn("Refresh", "reload", () => storeTick.set(storeTick.get() + 1)))
         .child(
           storeBtn("Clear all", "trash", async () => {
-            if (await dlg.confirm("Clear the preview store? (The live store is untouched.)")) {
+            if (
+              await confirmDialog("Clear the preview store? (The live store is untouched.)", {
+                parent: cx.window,
+              })
+            ) {
               previewStore.clear();
               schedulePreview();
             }
@@ -241,7 +245,8 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
             .text(String(snap[k]))
             .tooltip("Click to edit")
             .onClick(async () => {
-              const next = await dlg.prompt(`Value for "${k}"`, {
+              const next = await promptDialog(`Value for "${k}"`, {
+                parent: cx.window,
                 defaultValue: String(snap[k]),
               });
               if (next == null) return;
@@ -587,23 +592,23 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
   }
 
   async function newPage(dir = SITE_ROOT): Promise<void> {
-    const res = await dlg.textField({
-      title: "New Page",
-      label: "Page title",
-      okLabel: "Create",
-      extraField: {
-        label: "Format",
-        defaultValue: "md",
-        options: [
-          { value: "md", label: "Markdown" },
-          { value: "html", label: "HTML" },
-        ],
-      },
-    });
-    if (!res) return;
-    const ext: ".md" | ".html" = res.extra === "html" ? ".html" : ".md";
+    // Page title, and its format beside it.
+    const titleField = new Input({ bare: true }).flat().w("100%").boxBorder();
+    const format = new Select([
+      { value: "md", label: "Markdown" },
+      { value: "html", label: "HTML" },
+    ]).value("md");
+    const body = new Box()
+      .child(new Label().text("Page title"))
+      .child(titleField)
+      .child(new Box().flexRow().gap(8).mT(10).child(new Span("Format")).child(format));
+    if (!(await customDialog({ parent: cx.window, title: "New Page", body, okLabel: "Create" }))) {
+      return;
+    }
+    const ext: ".md" | ".html" = format.getValue() === "html" ? ".html" : ".md";
+    const title = titleField.getValue().trim();
     await doSave();
-    const created = await createPage(dir, res.value, ext);
+    const created = await createPage(dir, title, ext);
     if (!created) return;
     if (dir !== SITE_ROOT) expanded.add(dir);
     await renderPageList();
@@ -623,7 +628,8 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
   }
 
   async function newFolder(dir = SITE_ROOT): Promise<void> {
-    const name = await dlg.prompt("Folder name", {
+    const name = await promptDialog("Folder name", {
+      parent: cx.window,
       title: "New Folder",
       okLabel: "Create",
       trim: true,
@@ -644,7 +650,8 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     if (!path) return;
     const slash = path.lastIndexOf("/");
     const oldName = path.slice(slash + 1);
-    const next = await dlg.prompt("New name", {
+    const next = await promptDialog("New name", {
+      parent: cx.window,
       title: "Rename",
       defaultValue: oldName,
       okLabel: "Rename",
@@ -654,7 +661,9 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     const result = await renamePath(path, next, doSave);
     if (result.kind === "no-op" || result.kind === "error") return;
     if (result.kind === "conflict") {
-      await dlg.alert(`"${result.to.split("/").pop()}" already exists here.`);
+      await alertDialog(`"${result.to.split("/").pop()}" already exists here.`, {
+        parent: cx.window,
+      });
       return;
     }
     // Keep the open page / expansion pointed at the new path.
@@ -678,10 +687,11 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
   async function deleteItem(path: string, isFolder: boolean): Promise<void> {
     if (!path) return;
     const name = path.slice(path.lastIndexOf("/") + 1);
-    const ok = await dlg.confirm(
+    const ok = await confirmDialog(
       isFolder
         ? `Move folder "${name}" and everything in it to the Trash?`
         : `Move "${name}" to the Trash?`,
+      { parent: cx.window },
     );
     if (!ok) return;
     if (!(await deletePath(path))) return;
@@ -710,7 +720,9 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     const result = await movePath(sourceId, targetId, doSave);
     if (result.kind === "no-op" || result.kind === "error") return;
     if (result.kind === "conflict") {
-      await dlg.alert(`"${result.to.split("/").pop()}" already exists there.`);
+      await alertDialog(`"${result.to.split("/").pop()}" already exists there.`, {
+        parent: cx.window,
+      });
       return;
     }
     currentPath = reparentPath(currentPath, sourceId, result.to);

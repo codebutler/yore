@@ -110,7 +110,7 @@ import { beep } from "../../system/audio.ts";
 import { storage } from "../../system/prefs/app-state.ts";
 import { formFrameFlags } from "./form-chrome.ts";
 import { destroyWindowGroup, showWindowGroup } from "../../system/windows.ts";
-import { customDialog } from "../../system/dialog.ts";
+import { customDialog } from "../../system/dialog/custom.ts";
 import { buildInterpretSource } from "../repl.ts";
 import type {
   WrenDebugAction,

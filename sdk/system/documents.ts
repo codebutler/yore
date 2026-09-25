@@ -51,7 +51,7 @@ import {
   semanticWindowForHandle,
   semanticWindowHandle,
 } from "./windows/internal/semantic-window.ts";
-import { dialogsFor } from "./dialog.ts";
+import { alertDialog, confirmDialog, promptDialog } from "./dialog.ts";
 import { pickPath } from "./dialog/internal/file-picker.ts";
 import { destroyWindowGroup, setWindowDirty } from "./windows.ts";
 import { followById } from "./files/follow.ts";
@@ -511,15 +511,14 @@ async function doOpen(documentCfg: DocumentCfg) {
 
 async function doSave(win: DocWin, documentCfg: DocumentCfg) {
   // Save As / bad-name are questions about THIS document's window — sheets.
-  const dlg = dialogsFor(win);
   const path = await currentPath(win);
   if (!path || !isDraftPath(documentCfg, path)) return;
-  const next = await dlg.prompt("Save as:", { title: "Save", okLabel: "Save" });
+  const next = await promptDialog("Save as:", { parent: win, title: "Save", okLabel: "Save" });
   if (next == null) return;
   const trimmed = next.trim();
   if (!trimmed) return;
   if (trimmed.includes("/")) {
-    await dlg.alert('Name cannot contain "/".', { title: "Save" });
+    await alertDialog('Name cannot contain "/".', { parent: win, title: "Save" });
     return;
   }
   try {
@@ -668,7 +667,8 @@ export function installDocumentClose(win: WindowHandle, documentCfg: DocumentCfg
     // anything; nothing to lose.
     if (!isWindowDocumentEdited(win)) return true;
     // The close prompt belongs to the window being closed — a sheet on it.
-    const ok = await dialogsFor(win).confirm("Delete this draft?", {
+    const ok = await confirmDialog("Delete this draft?", {
+      parent: win,
       title: "Close Draft",
       okLabel: "Delete",
       cancelLabel: "Cancel",

@@ -45,7 +45,13 @@ import {
   type DocWin,
   type DocumentCfg,
 } from "../../sdk/system/documents.ts";
-import { alertDialog, confirmDialog, customDialog, promptDialog } from "../../sdk/system/dialog.ts";
+import {
+  alertDialog,
+  confirmDialog,
+  promptDialog,
+  openFileDialog,
+} from "../../sdk/system/dialog.ts";
+import { customDialog } from "../../sdk/system/dialog/custom.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { computed, effect, signal, type Signal } from "../../sdk/std/signal.ts";
 import { Label } from "../../sdk/gui/toolkit.ts";
@@ -799,11 +805,9 @@ export function create() {
 
   /** Insert File: a text file's contents, or null when cancelled/unreadable. */
   async function pickTextFile(parent: WinHandle | null): Promise<string | null> {
-    const { pickPath } = await import("../../sdk/system/dialog/internal/file-picker.ts");
-    const path = await pickPath({
+    const path = await openFileDialog({
       title: "Insert File",
-      mode: "file",
-      startPath: "/Home/Documents",
+      folder: "/Home/Documents",
       okLabel: "Insert",
       parent,
     });
@@ -940,13 +944,11 @@ export function create() {
   }
 
   async function pickPicture(current: string, parent: WinHandle | null): Promise<string | null> {
-    const { pickPath } = await import("../../sdk/system/dialog/internal/file-picker.ts");
     const folder = current.includes("/") ? current.slice(0, current.lastIndexOf("/")) : "";
-    return pickPath({
+    return openFileDialog({
       title: "Choose Picture",
-      mode: "file",
-      accept: ["image"],
-      startPath: folder || "/Home/Pictures",
+      kinds: ["image"],
+      folder: folder || "/Home/Pictures",
       okLabel: "Choose",
       parent,
     });

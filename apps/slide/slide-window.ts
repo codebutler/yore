@@ -28,9 +28,9 @@ import { openMenu, type MenuItem } from "../../sdk/gui/menu.ts";
 import { createHistory, type HistoryLabel } from "../../sdk/lib/history.ts";
 import { markDocumentEdited, type DocWin } from "../../sdk/system/documents.ts";
 import { isWritablePath, readBlob, readById, writeById } from "../../sdk/system/files.ts";
-import { pickPath } from "../../sdk/system/dialog/internal/file-picker.ts";
 import { openClipartPicker } from "../../sdk/lib/clipart.ts";
-import { dialogsFor } from "../../sdk/system/dialog.ts";
+import { confirmDialog, openFileDialog } from "../../sdk/system/dialog.ts";
+import { customDialog } from "../../sdk/system/dialog/custom.ts";
 import { executeLink } from "./link.ts";
 import { foldRegions, outline, separatorLines } from "../../sdk/wren/outline.ts";
 import { createWrenLanguageService } from "../../sdk/wren/language/service.ts";
@@ -257,7 +257,6 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
   const itemsOf = createSlideItemsOf();
   // Card delete / shape / button editors are all about the deck in THIS
   // window, so they open as sheets on it.
-  const dlg = dialogsFor(entry.win);
   let tool = "pointer";
   // Peers start read-only. y-session's connecting / disconnected states have
   // no verified host; authoring turns on only from setAuthorEditable(true).
@@ -638,7 +637,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
 
   async function insertImage(layer: SlideLayer, x: number, y: number): Promise<void> {
     if (!authorEditable) return;
-    const path = await pickPath({ mode: "open", accept: ["image"] });
+    const path = await openFileDialog({ kinds: ["image"], folder: "/" });
     if (!authorEditable || !path) {
       setTool("pointer");
       return;
@@ -800,13 +799,15 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
   function deleteCard(): void {
     if (!entry.stack || !authorEditable) return;
     if (entry.stack.cards.length <= 1) return;
-    void dlg.confirm(`Delete card ${entry.stack.current + 1}?`).then((ok) => {
-      if (!ok || !authorEditable) return;
-      commitBeforeCardChange();
-      modelDeleteCard(entry.stack!, entry.stack!.current);
-      labelNext("Delete Card");
-      gotoCard(entry.stack!.current);
-    });
+    void confirmDialog(`Delete card ${entry.stack.current + 1}?`, { parent: entry.win }).then(
+      (ok) => {
+        if (!ok || !authorEditable) return;
+        commitBeforeCardChange();
+        modelDeleteCard(entry.stack!, entry.stack!.current);
+        labelNext("Delete Card");
+        gotoCard(entry.stack!.current);
+      },
+    );
   }
   function toggleLayer(): void {
     if (entry.playState) return;
@@ -868,7 +869,16 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     fillSelect.onChange(syncFill);
     syncFill();
 
-    if (!(await dlg.custom({ title: "Shape", body, okLabel: "OK", cancelLabel: "Cancel" }))) return;
+    if (
+      !(await customDialog({
+        parent: entry.win,
+        title: "Shape",
+        body,
+        okLabel: "OK",
+        cancelLabel: "Cancel",
+      }))
+    )
+      return;
     if (!authorEditable) return;
     object.shape = typeSelect.getValue();
     object.stroke = resolveColorHex(strokeColor.getValue(), strokeColor.requireEnvironment());
@@ -909,7 +919,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       if (result.action === "cancel") return;
       if (result.action === "pickFile") {
         draft = result.draft;
-        const path = await pickPath({ mode: "open" });
+        const path = await openFileDialog({ folder: "/" });
         if (path) draft.path = path;
         continue;
       }
@@ -1103,7 +1113,8 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
     linkSelect.onChange(syncRows);
     syncRows();
 
-    const dialog = dlg.custom({
+    const dialog = customDialog({
+      parent: entry.win,
       title: "Button",
       body,
       okLabel: "OK",

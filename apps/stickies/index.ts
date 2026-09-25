@@ -38,7 +38,7 @@ import { showWindowGroup, hideWindowGroup } from "../../sdk/system/windows.ts";
 import { mountToolkitInstanceWindow } from "../../sdk/system/windows/toolkit-app.ts";
 import * as tray from "../../sdk/system/tray.ts";
 import { openMenu, type MenuItem } from "../../sdk/gui/menu.ts";
-import { dialogsFor } from "../../sdk/system/dialog.ts";
+import { confirmDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import { buildStickyBody } from "./view.ts";
 import {
   STICKIES_DIR,
@@ -317,7 +317,8 @@ export function create() {
   async function renameSticky(entry: StickyEntry): Promise<void> {
     const current = pathLabel(entry.path);
     // Renaming/deleting a sticky is a question about THAT note's window.
-    const result = await dialogsFor(entry.win).prompt("", {
+    const result = await promptDialog("", {
+      parent: entry.win,
       title: "Rename sticky",
       defaultValue: current,
       okLabel: "Rename",
@@ -503,7 +504,8 @@ export function create() {
       }
       return;
     }
-    const ok = await dialogsFor(win).confirm(`Move "${name}" to the Trash?`, {
+    const ok = await confirmDialog(`Move "${name}" to the Trash?`, {
+      parent: win,
       title: "Delete Sticky",
       okLabel: "Move to Trash",
       cancelLabel: "Cancel",

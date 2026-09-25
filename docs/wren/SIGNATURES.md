@@ -102,9 +102,11 @@ Asks the user something in a dialog box and returns the answer.
 - `static promptDate()` → `system/dialog.Dialog.promptDate` — `promptDate() → string?`. Asks for a date; returns it as "YYYY-MM-DD" ("" if the field was cleared), or null on Cancel.
 - `static promptDate(_)` → `system/dialog.Dialog.promptDate` — `promptDate(opts: {title: string?, defaultValue: string?, okLabel: string?, cancelLabel: string?}?) → string?`. Asks for a date; returns it as "YYYY-MM-DD" ("" if the field was cleared), or null on Cancel.
 - `static openFile()` → `system/dialog.Dialog.openFile` — `openFile() → string?`. The desktop's file picker; returns the chosen file's path, or null.
-- `static openFile(_)` → `system/dialog.Dialog.openFile` — `openFile(opts: {title: string?, folder: string?, kinds: List<"note" | "image" | "music" | "movie" | "file">?}?) → string?`. The desktop's file picker; returns the chosen file's path, or null.
+- `static openFile(_)` → `system/dialog.Dialog.openFile` — `openFile(opts: {title: string?, folder: string?, kinds: List<"note" | "image" | "music" | "movie" | "file">?, okLabel: string?}?) → string?`. The desktop's file picker; returns the chosen file's path, or null.
+- `static openFolder()` → `system/dialog.Dialog.openFolder` — `openFolder() → string?`. The desktop's folder picker; returns the chosen folder's path, or null.
+- `static openFolder(_)` → `system/dialog.Dialog.openFolder` — `openFolder(opts: {title: string?, folder: string?, okLabel: string?}?) → string?`. The desktop's folder picker; returns the chosen folder's path, or null.
 - `static saveFile()` → `system/dialog.Dialog.saveFile` — `saveFile() → string?`. The desktop's Save As picker; returns the path to write to, or null.
-- `static saveFile(_)` → `system/dialog.Dialog.saveFile` — `saveFile(opts: {title: string?, folder: string?, name: string?}?) → string?`. The desktop's Save As picker; returns the path to write to, or null.
+- `static saveFile(_)` → `system/dialog.Dialog.saveFile` — `saveFile(opts: {title: string?, folder: string?, name: string?, okLabel: string?}?) → string?`. The desktop's Save As picker; returns the path to write to, or null.
 
 ## ProgressDialog (class, import "system/dialog")
 

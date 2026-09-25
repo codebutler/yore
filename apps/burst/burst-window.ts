@@ -73,8 +73,7 @@ import { decodeImage } from "../../sdk/platform/canvas.ts";
 import { createHistory, historyKeydown, type HistoryLabel } from "../../sdk/lib/history.ts";
 import { markDocumentEdited, type DocWin } from "../../sdk/system/documents.ts";
 import { readById, readBlob, writeById, isWritablePath } from "../../sdk/system/files.ts";
-import { pickPath } from "../../sdk/system/dialog/internal/file-picker.ts";
-import { dialogsFor } from "../../sdk/system/dialog.ts";
+import { promptDialog, openFileDialog, saveFileDialog } from "../../sdk/system/dialog.ts";
 import type { BurstViewHandle } from "./view.ts";
 import { createWindowInstanceKey } from "../../sdk/system/windows/internal/window-instance.ts";
 import { setWindowHistory } from "../../sdk/system/windows/internal/window-policy-state.ts";
@@ -438,23 +437,24 @@ function saveStyleFromSelection(entry: BurstEntry): void {
   const obj = selectedObj(entry);
   if (!obj) return;
   // The style-name prompt is about the drawing in THIS window — a sheet.
-  dialogsFor(entry.win)
-    .prompt("Style name:", { title: "Save Style", defaultValue: obj.styleRef || "" })
-    .then((name: string | null) => {
-      if (!name) return;
-      entry.history?.record(`Save Style “${name}”`);
-      addStyle(entry.doc, styleFromObject(name, obj));
-      obj.styleRef = name;
-      renderAll(entry);
-      scheduleSave(entry);
-    });
+  promptDialog("Style name:", {
+    parent: entry.win,
+    title: "Save Style",
+    defaultValue: obj.styleRef || "",
+  }).then((name: string | null) => {
+    if (!name) return;
+    entry.history?.record(`Save Style “${name}”`);
+    addStyle(entry.doc, styleFromObject(name, obj));
+    obj.styleRef = name;
+    renderAll(entry);
+    scheduleSave(entry);
+  });
 }
 
 async function exportSlice(entry: BurstEntry, slice: BurstSlice): Promise<void> {
-  const target = await pickPath({
-    mode: "save",
-    defaultName: `${slice.name}.png`,
-    startPath: "/Home/Documents",
+  const target = await saveFileDialog({
+    name: `${slice.name}.png`,
+    folder: "/Home/Documents",
     title: `Export ${slice.name}`,
     okLabel: "Export",
   });
@@ -923,7 +923,7 @@ function commitText(entry: BurstEntry, text: string): void {
 
 // ── Image placement ───────────────────────────────────────────────────
 async function placeImage(entry: BurstEntry): Promise<void> {
-  const path = await pickPath({ title: "Place Image", mode: "file", startPath: "/Home" });
+  const path = await openFileDialog({ title: "Place Image", folder: "/Home" });
   if (!path) return;
   let dataUrl;
   try {

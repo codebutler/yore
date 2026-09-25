@@ -20,6 +20,7 @@
 
 export const PRELUDE = `
 import "system/scripting/bus" for Bus as ChatBus_
+import "std/json" for JSON
 
 class Chat {
   static msg(chan, text) { Host.callJSON("chat.msg", {"chan": chan, "text": text}) }

@@ -1,0 +1,19 @@
+blog/2026-09-25-styled-text-runs.md
+  s_7ce456a9b9bfdf::t_b1257c8d8dd88f 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "52a852a0d52d3a429b25ae1de104075e702b174c",
+  "prompts": {},
+  "sessions": {
+    "s_7ce456a9b9bfdf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0b20f76e-8418-4846-a110-0040e1ed15c3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

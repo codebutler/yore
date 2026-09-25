@@ -670,8 +670,20 @@ export function createWrenLanguageService(opts: LanguageServiceOptions): WrenLan
   }
   function contextAt(unit: SourceUnit, offset: number, inferring = new Set<string>()): Context {
     const scopes = analyze(unit.source);
-    const cls = around(scopes.outline.classes, offset, (c) => c.open, (c) => c.close ?? c.end);
-    const member = cls ? around(cls.members, offset, (m) => m.start, (m) => m.end) : null;
+    const cls = around(
+      scopes.outline.classes,
+      offset,
+      (c) => c.open,
+      (c) => c.close ?? c.end,
+    );
+    const member = cls
+      ? around(
+          cls.members,
+          offset,
+          (m) => m.start,
+          (m) => m.end,
+        )
+      : null;
     return { unit, scopes, offset, cls, member, inferring };
   }
   function isStaticContext(ctx: Context): boolean {

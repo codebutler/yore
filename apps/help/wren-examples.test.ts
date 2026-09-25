@@ -37,8 +37,8 @@ import { ProgressNotification } from "../../sdk/wren/generated/system/notify/Pro
 import { Apps } from "../../sdk/wren/generated/system/scripting/apps/Apps.ts";
 import { AppWindow } from "../../sdk/wren/generated/system/scripting/apps/AppWindow.ts";
 import { Files } from "../../sdk/wren/generated/system/files/Files.ts";
-import { VfsWriter } from "../../sdk/wren/generated/system/files/VfsWriter.ts";
-import { VfsWatch } from "../../sdk/wren/generated/system/files/VfsWatch.ts";
+import { FileWriter } from "../../sdk/wren/generated/system/files/FileWriter.ts";
+import { FileWatch } from "../../sdk/wren/generated/system/files/FileWatch.ts";
 
 const ROOT = join(import.meta.dir, "../..");
 const DOCS = join(ROOT, "docs/wren");
@@ -207,7 +207,7 @@ function fakeDesktop() {
       erofs(path);
       let body = "";
       let size = 0;
-      return implement(VfsWriter, {
+      return implement(FileWriter, {
         props: { path: { get: () => path }, size: { get: () => size } },
         methods: {
           write: ({ data }) => {
@@ -226,7 +226,7 @@ function fakeDesktop() {
     // A watch that reports nothing: the fake's writes notify no one.
     watch: () => {
       let active = true;
-      return implement(VfsWatch, {
+      return implement(FileWatch, {
         props: { active: { get: () => active } },
         methods: { cancel: () => void (active = false) },
       });

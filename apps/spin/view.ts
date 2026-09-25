@@ -82,7 +82,7 @@ import {
   renderPreviewSource,
   type PageRef,
   type ConsoleEntry,
-  type VfsEntry,
+  type FileEntry,
 } from "./store.ts";
 
 const PREVIEW_DEBOUNCE_MS = 250;
@@ -411,7 +411,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     if (key === "Delete" || key === "Backspace") {
       preventDefault();
       loadPageRecord(sel)
-        .then((rec: VfsEntry | null) => deleteItem(sel, rec?.type === "folder"))
+        .then((rec: FileEntry | null) => deleteItem(sel, rec?.type === "folder"))
         .catch(() => {});
     } else if (key === "F2") {
       preventDefault();
@@ -419,7 +419,7 @@ function spinView(cx: ViewCx): { root: Window; onShown(): Promise<void>; onQuit(
     } else if (key === "Enter") {
       preventDefault();
       loadPageRecord(sel)
-        .then((rec: VfsEntry | null) => {
+        .then((rec: FileEntry | null) => {
           if (rec && rec.type === "folder") {
             expanded.add(sel);
             void renderPageList();

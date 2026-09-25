@@ -58,7 +58,7 @@ import { controlBounds } from "../../sdk/platform/display.ts";
 import { scheduleFrame } from "../../sdk/platform/scheduling.ts";
 import { onStartMenuCloseRequest } from "../../sdk/platform/shell-state.ts";
 
-interface VfsEntry {
+interface FileEntry {
   type?: string;
   name?: string;
   label?: string;
@@ -75,7 +75,7 @@ interface StartMenuItem {
   submenuItems?: () => StartMenuItem[] | Promise<StartMenuItem[]>;
   openOnClick?: boolean;
   activate?: () => void;
-  vfsEntry?: VfsEntry;
+  vfsEntry?: FileEntry;
 }
 interface AppInfo {
   label?: string;
@@ -310,7 +310,7 @@ export function positionQuickLaunchRoot(root: Box): Dispose {
   };
 }
 
-function glyphWidget(spec: GlyphSpec | null | undefined, entry?: VfsEntry): Glyph {
+function glyphWidget(spec: GlyphSpec | null | undefined, entry?: FileEntry): Glyph {
   const size = isMobile() ? 22 : 16;
   const resolved = spec || "px-file";
   const glyph = new Glyph(resolved, {
@@ -326,7 +326,7 @@ function glyphWidget(spec: GlyphSpec | null | undefined, entry?: VfsEntry): Glyp
   return glyph;
 }
 
-function pinTargetForEntry(e: VfsEntry | undefined) {
+function pinTargetForEntry(e: FileEntry | undefined) {
   if (
     !e?.type ||
     !new Set(["folder", "alias", "shortcut", "app", "game", "wallpaper", "saver", "webpage"]).has(
@@ -337,7 +337,7 @@ function pinTargetForEntry(e: VfsEntry | undefined) {
   return e.type === "alias" ? e.target || e.path : e.path;
 }
 
-function hasSubItems(entry: VfsEntry) {
+function hasSubItems(entry: FileEntry) {
   const app = entry.appId ? appsById[entry.appId] : undefined;
   return !!app && typeof app.subItems === "function";
 }
@@ -347,7 +347,7 @@ function hasStartMenuDroplets() {
 }
 
 async function folderShortcut(path: string, label: string): Promise<StartMenuItem> {
-  const entry = (await vfsStat(path).catch(() => null)) as VfsEntry | null;
+  const entry = (await vfsStat(path).catch(() => null)) as FileEntry | null;
   return {
     label,
     icon: entry?.icon || "px-folder",
@@ -361,7 +361,7 @@ async function buildItems(
   path: string,
   opts: { openOnClick?: boolean } = {},
 ): Promise<StartMenuItem[]> {
-  const entries = (await vfsList(path)) as VfsEntry[];
+  const entries = (await vfsList(path)) as FileEntry[];
   entries.sort((a, b) => {
     const af = a.type === "folder" || hasSubItems(a);
     const bf = b.type === "folder" || hasSubItems(b);

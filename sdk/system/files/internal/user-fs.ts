@@ -77,16 +77,16 @@
 // (id: ROOT_ID, parentId: null, name: '') is always inserted first.
 
 import { contentChanged, payloadSize, pruneVersions } from "./versions-policy.ts";
-import type { VfsEntry } from "./entries.ts";
+import type { FileEntry } from "./entries.ts";
 
-// A stored files-store row: any VfsEntry payload plus the invariants
+// A stored files-store row: any FileEntry payload plus the invariants
 // every persisted record carries (see "Record shape" above).
 /**
  * A stored file's record as a version saved it: its fields, id and name included.
  *
  * @wren-name StoredRecord
  */
-export type UserRecord = VfsEntry & {
+export type UserRecord = FileEntry & {
   id: string;
   parentId: string | null;
   name: string;
@@ -378,7 +378,7 @@ async function withPath<T extends { id: string; parentId: string | null; name: s
 async function maybeCaptureVersion(
   t: IDBTransaction,
   prior: UserRecord | null | undefined,
-  next: VfsEntry,
+  next: FileEntry,
 ) {
   if (!prior || prior.type === "folder") return;
   if (prior.versioning === false || next?.versioning === false) return;

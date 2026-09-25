@@ -3,11 +3,11 @@
 
 import { defineValue } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
-import { VfsIcon } from "./VfsIcon.ts";
+import { FileIcon } from "./FileIcon.ts";
 
-export const VfsEntry = defineValue("VfsEntry", {
+export const FileEntry = defineValue("FileEntry", {
   module: "system/files",
-  wire: "system/files.VfsEntry",
+  wire: "system/files.FileEntry",
   description: "A file or folder on the desktop's filesystem, as VFS reports it.",
   docs: "Every field may be absent (a read-only listing has no id to write back).\nThe bytes are not here: read them with Files.readBlob or Files.readText.",
   fields: {
@@ -20,7 +20,7 @@ export const VfsEntry = defineValue("VfsEntry", {
     modifiedAt: t.optional(t.num),
     writable: t.optional(t.bool),
     versioning: t.optional(t.bool),
-    icon: t.optional(t.value(VfsIcon)),
+    icon: t.optional(t.value(FileIcon)),
     target: t.optional(t.string),
     body: t.optional(t.string),
     file: t.optional(t.string),

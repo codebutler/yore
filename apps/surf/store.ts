@@ -170,7 +170,7 @@ function isSelfPubkey(pubkey: string): boolean {
 
 // ── Local (file://) page loading ────────────────────────────────────────
 
-export interface VfsEntry {
+export interface FileEntry {
   type?: string;
   title?: string;
   name?: string;
@@ -193,9 +193,9 @@ export async function loadLocalPage(
   onLabel?: (label: string | null) => void,
 ): Promise<LocalLoadResult> {
   let vfsPath = vfsPathIn;
-  let entry: VfsEntry | null = null;
+  let entry: FileEntry | null = null;
   try {
-    entry = ((await resolveAlias(vfsPath)) ?? (await vfsStat(vfsPath))) as VfsEntry | null;
+    entry = ((await resolveAlias(vfsPath)) ?? (await vfsStat(vfsPath))) as FileEntry | null;
   } catch {
     /* fall through */
   }
@@ -232,10 +232,10 @@ export async function loadLocalPage(
   return { kind: "not-found" };
 }
 
-async function resolveLocalHome(folderPath: string): Promise<VfsEntry | null> {
-  let entries: VfsEntry[] = [];
+async function resolveLocalHome(folderPath: string): Promise<FileEntry | null> {
+  let entries: FileEntry[] = [];
   try {
-    entries = (await vfsList(folderPath)) as VfsEntry[];
+    entries = (await vfsList(folderPath)) as FileEntry[];
   } catch {
     return null;
   }
@@ -244,7 +244,7 @@ async function resolveLocalHome(folderPath: string): Promise<VfsEntry | null> {
   const pick = idx || pages[0];
   if (!pick || !pick.path) return null;
   try {
-    return (await vfsStat(pick.path)) as VfsEntry;
+    return (await vfsStat(pick.path)) as FileEntry;
   } catch {
     return null;
   }

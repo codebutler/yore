@@ -4,41 +4,41 @@
 import type { AnyDesc } from "../../../bindings/define.ts";
 import { Files } from "./Files.ts";
 import { MountInfo } from "./MountInfo.ts";
-import { VfsChange } from "./VfsChange.ts";
-import { VfsWatch } from "./VfsWatch.ts";
-import { VfsEntry } from "./VfsEntry.ts";
-import { VfsWriter } from "./VfsWriter.ts";
+import { FileChange } from "./FileChange.ts";
+import { FileWatch } from "./FileWatch.ts";
+import { FileEntry } from "./FileEntry.ts";
+import { FileWriter } from "./FileWriter.ts";
 import { FileVersion } from "./FileVersion.ts";
 import { FileVersionRecord } from "./FileVersionRecord.ts";
-import { VfsIcon } from "./VfsIcon.ts";
+import { FileIcon } from "./FileIcon.ts";
 import { StoredRecord } from "./StoredRecord.ts";
 export {
   Files,
   MountInfo,
-  VfsChange,
-  VfsWatch,
-  VfsEntry,
-  VfsWriter,
+  FileChange,
+  FileWatch,
+  FileEntry,
+  FileWriter,
   FileVersion,
   FileVersionRecord,
-  VfsIcon,
+  FileIcon,
   StoredRecord,
 };
 
-/** `import "system/files" for Files, MountInfo, VfsChange, VfsWatch, VfsEntry, VfsWriter, FileVersion, FileVersionRecord, VfsIcon, StoredRecord` */
+/** `import "system/files" for Files, MountInfo, FileChange, FileWatch, FileEntry, FileWriter, FileVersion, FileVersionRecord, FileIcon, StoredRecord` */
 export const MODULE = {
   path: "system/files",
   file: "sdk/system/files.ts",
   descriptors: [
     Files,
     MountInfo,
-    VfsChange,
-    VfsWatch,
-    VfsEntry,
-    VfsWriter,
+    FileChange,
+    FileWatch,
+    FileEntry,
+    FileWriter,
     FileVersion,
     FileVersionRecord,
-    VfsIcon,
+    FileIcon,
     StoredRecord,
   ] as readonly AnyDesc[],
 } as const;

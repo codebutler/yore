@@ -3,14 +3,14 @@
 
 import { constant, defineService, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { FileChange } from "./FileChange.ts";
+import { FileEntry } from "./FileEntry.ts";
+import { FileIcon } from "./FileIcon.ts";
 import { FileVersion } from "./FileVersion.ts";
 import { FileVersionRecord } from "./FileVersionRecord.ts";
+import { FileWatch } from "./FileWatch.ts";
+import { FileWriter } from "./FileWriter.ts";
 import { MountInfo } from "./MountInfo.ts";
-import { VfsChange } from "./VfsChange.ts";
-import { VfsEntry } from "./VfsEntry.ts";
-import { VfsIcon } from "./VfsIcon.ts";
-import { VfsWatch } from "./VfsWatch.ts";
-import { VfsWriter } from "./VfsWriter.ts";
 
 export const Files = defineService("Files", {
   module: "system/files",
@@ -42,8 +42,8 @@ export const Files = defineService("Files", {
       },
     ),
     watch: method(
-      { prefix: t.string, fn: t.fn({ change: t.value(VfsChange) }) },
-      t.handle(VfsWatch),
+      { prefix: t.string, fn: t.fn({ change: t.value(FileChange) }) },
+      t.handle(FileWatch),
       "Calls fn with each change to anything under prefix, until the watch is cancelled.",
       {
         docs: 'A change is reported after it is stored, including changes made in the\ndesktop\'s other tabs. The watch ends by itself when the script does.\n\n```wren\nimport "system/files" for Files\nvar w = Files.watch("/Home/Documents") {|c| System.print("changed " + c.path) }\nFiles.writeText("/Home/Documents/w.txt", "hi")\nw.cancel()\nSystem.print(w.active) //> false\n```',
@@ -51,15 +51,15 @@ export const Files = defineService("Files", {
     ),
     list: method(
       { path: t.string },
-      t.list(t.value(VfsEntry)),
-      "The files and folders in the folder at path, as VfsEntry values.",
+      t.list(t.value(FileEntry)),
+      "The files and folders in the folder at path, as FileEntry values.",
       {
         docs: '```wren\nimport "system/files" for Files\nfor (e in Files.list("/Home/Documents")) System.print(e.name)\n//> hello.txt\n//> todo.txt\n```',
       },
     ),
     stat: method(
       { path: t.string },
-      t.optional(t.value(VfsEntry)),
+      t.optional(t.value(FileEntry)),
       "The entry at path, or null if nothing is there.",
       {
         docs: '```wren\nimport "system/files" for Files\nvar e = Files.stat("/Home/Documents/hello.txt")\nSystem.print(e.type) //> note\nSystem.print(Files.stat("/Home/nowhere")) //> null\n```',
@@ -94,7 +94,7 @@ export const Files = defineService("Files", {
     ),
     read: method(
       { path: t.string },
-      t.value(VfsEntry),
+      t.value(FileEntry),
       "The entry at path; aborts with `ENOENT: <path>` if nothing is there.",
       {
         docs: 'Its fields describe the file; the bytes are `readBlob`\'s and the text\n`readText`\'s.\n\n```wren\nimport "system/files" for Files\nSystem.print(Files.read("/Home/Documents/hello.txt").name) //> hello.txt\n```',
@@ -128,7 +128,7 @@ export const Files = defineService("Files", {
           creator: t.optional(t.string),
         }),
       },
-      t.value(VfsEntry),
+      t.value(FileEntry),
       "Writes an entry to path and returns it as stored.",
       {
         docs: '`record` gives the file\'s fields: its `type` ("note", "file", "folder",\n"alias"…) and its payload (`body` for text, `target` for an alias, `mime`).\nA file that already exists is replaced in place: it keeps its id, and the\nold contents go into its version history. The folder must already exist.\nMost scripts want `writeText` or `writeBlob`.\n\n```wren\nimport "system/files" for Files\nvar e = Files.write("/Home/Documents/n.txt", {"type": "note", "body": "hi"})\nSystem.print(e.path) //> /Home/Documents/n.txt\n```',
@@ -146,8 +146,8 @@ export const Files = defineService("Files", {
           }),
         ),
       },
-      t.handle(VfsWriter),
-      "Opens a file for writing piece by piece (created or emptied, or appended to), as a VfsWriter.",
+      t.handle(FileWriter),
+      "Opens a file for writing piece by piece (created or emptied, or appended to), as a FileWriter.",
       {
         docs: 'Each `write(bytes)` appends and persists: one file that grows, like a\nreal filesystem. `{"append": true}` resumes an existing file. Progressive\nwrites keep no version history unless `{"versioning": true}`.\n\n```wren\nimport "system/files" for Files\nvar w = Files.openWrite("/Home/Documents/log.txt")\nw.write("one\\n")\nw.write("two\\n")\nw.close()\nSystem.print(Files.readText("/Home/Documents/log.txt").trimEnd()) //> one\n//> two\n```',
       },
@@ -169,7 +169,7 @@ export const Files = defineService("Files", {
           }),
         ),
       },
-      t.value(VfsEntry),
+      t.value(FileEntry),
       "Creates the folder at path (its parent must exist) and returns it; a folder already there is kept.",
       {
         docs: 'An icon in the options is the folder\'s own (an app\'s data folder wears\none); a folder that already has an icon keeps it.\n\n```wren\nimport "system/files" for Files\nSystem.print(Files.mkdir("/Home/Documents/Letters").type) //> folder\nvar f = Files.mkdir("/Home/Documents/Recipes", {"icon": Files.appFolderIcon("px-book-open")})\nSystem.print(f.icon.inside) //> px-book-open\n```',
@@ -204,7 +204,7 @@ export const Files = defineService("Files", {
         }),
         opts: t.optional(t.record({ bookkeeping: t.optional(t.bool) })),
       },
-      t.value(VfsEntry),
+      t.value(FileEntry),
       "Changes some of the fields of the entry at path and returns it.",
       {
         docs: 'Fields left out keep their values. A content change (`body`) goes into\nthe file\'s version history like a write.\n\n```wren\nimport "system/files" for Files\nvar e = Files.patch("/Home/Documents/hello.txt", {"body": "Hello again"})\nSystem.print(Files.readText(e.path)) //> Hello again\n```',
@@ -212,7 +212,7 @@ export const Files = defineService("Files", {
     ),
     rename: method(
       { srcPath: t.string, dstPath: t.string },
-      t.value(VfsEntry),
+      t.value(FileEntry),
       "Renames (or moves, within one volume) the item at srcPath to dstPath; returns it.",
       {
         docs: "It keeps its id, so editors holding it follow. Aborts with `EXDEV`\nacross volumes (copy, then remove).",
@@ -220,7 +220,7 @@ export const Files = defineService("Files", {
     ),
     copy: method(
       { srcPath: t.string, dstPath: t.string },
-      t.value(VfsEntry),
+      t.value(FileEntry),
       "Copies the file at srcPath to dstPath (across volumes too) and returns the copy.",
       {
         docs: 'Folders cannot be copied yet (`EISDIR`).\n\n```wren\nimport "system/files" for Files\nFiles.copy("/Home/Documents/hello.txt", "/Home/Documents/hello copy.txt")\nSystem.print(Files.readText("/Home/Documents/hello copy.txt")) //> Hello from the VFS\n```',
@@ -228,7 +228,7 @@ export const Files = defineService("Files", {
     ),
     move: method(
       { srcPath: t.string, dstPath: t.string },
-      t.value(VfsEntry),
+      t.value(FileEntry),
       "Moves the item at srcPath to dstPath within one volume; returns it.",
       { docs: "Same as rename. It keeps its id and its version history." },
     ),
@@ -250,7 +250,7 @@ export const Files = defineService("Files", {
     ),
     writeText: method(
       { path: t.string, text: t.string },
-      t.value(VfsEntry),
+      t.value(FileEntry),
       "Writes text to path as a text file and returns the file's entry.",
       {
         docs: 'A file already there is replaced in place: it keeps its id, and the old\ntext goes into its version history. The folder must already exist.\n\n```wren\nimport "system/files" for Files\nvar saved = Files.writeText("/Home/Documents/log.txt", "ran")\nSystem.print(saved.path) //> /Home/Documents/log.txt\n```',
@@ -258,7 +258,7 @@ export const Files = defineService("Files", {
     ),
     writeBlob: method(
       { path: t.string, bytes: t.bytes },
-      t.value(VfsEntry),
+      t.value(FileEntry),
       "Writes raw bytes to path as a file and returns its entry; the kind is guessed from the extension.",
       {
         docs: '```wren\nimport "system/files" for Files\nvar e = Files.writeBlob("/Home/Documents/b.bin", "\\x00\\x01")\nSystem.print(e.size) //> 2\n```',
@@ -282,7 +282,7 @@ export const Files = defineService("Files", {
     ),
     statById: method(
       { id: t.string },
-      t.optional(t.value(VfsEntry)),
+      t.optional(t.value(FileEntry)),
       "The entry with id (it survives renames and moves), or null if it is gone.",
       {
         docs: '```wren\nimport "system/files" for Files\nvar e = Files.stat("/Home/Documents/hello.txt")\nSystem.print(Files.statById(e.id).path) //> /Home/Documents/hello.txt\n```',
@@ -290,7 +290,7 @@ export const Files = defineService("Files", {
     ),
     readById: method(
       { id: t.string },
-      t.value(VfsEntry),
+      t.value(FileEntry),
       "The entry with id; aborts with `ENOENT` if it is gone.",
     ),
     writeById: method(
@@ -321,7 +321,7 @@ export const Files = defineService("Files", {
           creator: t.optional(t.string),
         }),
       },
-      t.value(VfsEntry),
+      t.value(FileEntry),
       "Replaces the entry with id (wherever it now is) with record; returns it.",
     ),
     patchById: method(
@@ -352,7 +352,7 @@ export const Files = defineService("Files", {
           creator: t.optional(t.string),
         }),
       },
-      t.value(VfsEntry),
+      t.value(FileEntry),
       "Changes some fields of the entry with id; returns it.",
     ),
     removeById: method(
@@ -367,7 +367,7 @@ export const Files = defineService("Files", {
           t.record({ name: t.optional(t.string), parentId: t.optional(t.string) }),
         ),
       },
-      t.value(VfsEntry),
+      t.value(FileEntry),
       "Renames the entry with id, or moves it into the folder with parentId; returns it.",
       {
         docs: '```wren\nimport "system/files" for Files\nvar e = Files.stat("/Home/Documents/hello.txt")\nSystem.print(Files.renameById(e.id, {"name": "hi.txt"}).path) //> /Home/Documents/hi.txt\n```',
@@ -393,7 +393,7 @@ export const Files = defineService("Files", {
     ),
     restoreVersionById: method(
       { id: t.string, vid: t.num },
-      t.value(VfsEntry),
+      t.value(FileEntry),
       "Puts a saved version back as the file's contents; returns the file.",
       {
         docs: "The contents it replaces are saved as a version first, so a restore can\nbe undone.",
@@ -440,7 +440,7 @@ export const Files = defineService("Files", {
           }),
         ),
       },
-      t.value(VfsEntry),
+      t.value(FileEntry),
       "Creates an alias at path that opens target; returns it.",
       {
         docs: '```wren\nimport "system/files" for Files\nFiles.mkAlias("/Home/Desktop/Notes", "/Home/Documents")\nSystem.print(Files.resolveAlias("/Home/Desktop/Notes").path) //> /Home/Documents\n```\n\n`extra` adds fields to the alias\'s record, such as its own icon:\n`Files.mkAlias(path, target, {"icon": {"base": "px-star"}})`.',
@@ -448,7 +448,7 @@ export const Files = defineService("Files", {
     ),
     resolveAlias: method(
       { path: t.string, limit: t.optional(t.int) },
-      t.optional(t.value(VfsEntry)),
+      t.optional(t.value(FileEntry)),
       "The entry an alias at path finally leads to (path's own entry if it is no alias), or null if a link is missing.",
     ),
     uniqueName: method(
@@ -475,7 +475,7 @@ export const Files = defineService("Files", {
     emptyTrash: method({}, t.void, "Deletes everything in the Trash for good."),
     appFolderIcon: method(
       { inside: t.string },
-      t.value(VfsIcon),
+      t.value(FileIcon),
       "A folder icon with glyph inside it: how an app marks the folder it keeps its files in.",
       {
         docs: '```wren\nimport "system/files" for Files\nvar icon = Files.appFolderIcon("px-mail")\nSystem.print([icon.base, icon.inside]) //> [px-folder, px-mail]\n```',

@@ -4,9 +4,9 @@
 import { defineClass, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 
-export const VfsWatch = defineClass("VfsWatch", {
+export const FileWatch = defineClass("FileWatch", {
   module: "system/files",
-  wire: "system/files.VfsWatch",
+  wire: "system/files.FileWatch",
   description: "A watch `Files.watch` started: cancel it to stop hearing changes.",
   docs: "",
   props: { active: prop(t.bool, "Whether it still reports changes.", { readOnly: true }) },

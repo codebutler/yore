@@ -30,6 +30,12 @@ export const Button = defineClass("Button", {
       'Sets what the button does in a form: "button" (nothing more), "submit" or "reset".',
       { fluent: true },
     ),
+    bindDisabled: method(
+      { signal: t.any },
+      t.void,
+      "Follows a signal with whether the button is greyed out.",
+      { wren: "Signal.bind_(this, signal) {|v| this.disabled(v) }\nreturn this", fluent: true },
+    ),
     disabled: method(
       { value: t.optional(t.bool) },
       t.void,
@@ -53,4 +59,5 @@ export const Button = defineClass("Button", {
       { fluent: true },
     ),
   },
+  wrenImports: { "std/signal": ["Signal"] },
 });

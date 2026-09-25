@@ -355,6 +355,9 @@ export interface ClassDesc<
   readonly idGetter: boolean;
   /** A name-only reference (`classRef`), for a class that names itself. */
   readonly ref?: true;
+  /** Wren library classes its VM members use, by module (`std/signal`'s
+   *  Signal for a widget's bind and each): the module imports them. */
+  readonly wrenImports?: Readonly<Record<string, readonly string[]>>;
 }
 
 export interface ValueDesc<
@@ -464,6 +467,7 @@ export function defineClass<
     readonly idGetter?: boolean;
     readonly module?: string;
     readonly docs?: string;
+    readonly wrenImports?: Readonly<Record<string, readonly string[]>>;
   },
 ): Omit<ClassDesc<P, M, E, L>, "extends" | "constructors"> & {
   readonly extends: X;
@@ -485,6 +489,7 @@ export function defineClass<
     wren: spec.wren ?? "",
     construct: spec.construct ?? spec.extends?.construct ?? true,
     idGetter: spec.idGetter ?? true,
+    ...(spec.wrenImports ? { wrenImports: spec.wrenImports } : {}),
   };
 }
 

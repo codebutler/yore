@@ -84,6 +84,12 @@ export interface MethodIR extends FunctionIR {
   /** Returns `this` in TypeScript: the Wren method returns its receiver
    *  (nothing crosses back), so a chain reads the same in both. */
   readonly fluent?: boolean;
+  /** Answered in the VM: `bind<Stem>(signal)` follows a std/signal value
+   *  through the fluent `setter` it calls in TypeScript; `each` keeps a
+   *  container's children one per item of a list. */
+  readonly vm?:
+    | { readonly kind: "bind"; readonly setter: string; readonly negate?: boolean }
+    | { readonly kind: "each" };
 }
 
 export interface PropIR extends DocIR {
@@ -96,8 +102,13 @@ export interface PropIR extends DocIR {
   /** Sugar over the class's own methods, answered in the VM: the getter
    *  calls `get` (a reader: `text()`, `isDisabled()`), the setter calls the
    *  one-parameter fluent method `set` (`text(value)`). Nothing extra
-   *  crosses the wire. */
-  readonly sugar?: { readonly get: string; readonly set: string | null };
+   *  crosses the wire. `live` names the event that reports the value
+   *  changing (a slider's Input): a computed that reads it follows it. */
+  readonly sugar?: {
+    readonly get: string;
+    readonly set: string | null;
+    readonly live?: string;
+  };
 }
 
 /** An `on<Stem>(handler)` hook: the event `Stem`, delivering one `e`. */

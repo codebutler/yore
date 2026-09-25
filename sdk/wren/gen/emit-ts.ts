@@ -60,6 +60,8 @@ const classFile = (module: string, name: string) => `${dirOf(module)}/${name}.ts
 interface Refs {
   /** Class names this file refers to (imports). */
   readonly used: Set<string>;
+  /** A VM body uses std/signal's Signal. */
+  signal?: boolean;
   /** The class being defined: a self reference uses its shape. */
   readonly self: string | null;
 }
@@ -103,17 +105,38 @@ function docsOpt(docs: string, extra: string[] = []): string {
   return parts.length ? `, { ${parts.join(", ")} }` : "";
 }
 
+/** A VM member's Wren body (std/signal's machinery, no host call). */
+function vmBody(fn: MethodIR): string | null {
+  if (fn.vm?.kind === "bind") {
+    const v = fn.vm.negate ? "!v" : "v";
+    return `Signal.bind_(this, signal) {|v| this.${fn.vm.setter}(${v}) }\nreturn this`;
+  }
+  if (fn.vm?.kind === "each") return "return Signal.each_(this, items, render)";
+  return null;
+}
+
 function methodCode(fn: MethodIR, refs: Refs): string {
-  return `method(${paramsCode(fn.params, refs)}, ${typeCode(fn.returns, refs)}, ${str(fn.description)}${docsOpt(fn.docs, fn.fluent ? ["fluent: true"] : [])})`;
+  const body = vmBody(fn);
+  if (body) refs.signal = true;
+  const opts = [...(body ? [`wren: ${str(body)}`] : []), ...(fn.fluent ? ["fluent: true"] : [])];
+  return `method(${paramsCode(fn.params, refs)}, ${typeCode(fn.returns, refs)}, ${str(fn.description)}${docsOpt(fn.docs, opts)})`;
 }
 
 function propCode(p: PropIR, refs: Refs): string {
   const extra = p.readOnly ? ["readOnly: true"] : [];
   // Sugar over the class's own methods: answered in the VM.
-  if (p.sugar)
+  if (p.sugar) {
+    // A live property registers the read with std/signal first, so a
+    // computed that reads it runs again when its event reports a change.
+    const live = p.sugar.live;
+    if (live) refs.signal = true;
+    const get = live
+      ? `Signal.live_(this, ${str(p.name)}) {|fn| this.on${live}(fn) }\nreturn this.${p.sugar.get}()`
+      : `return this.${p.sugar.get}()`;
     extra.push(
-      `wren: { get: ${str(`return this.${p.sugar.get}()`)}${p.sugar.set ? `, set: ${str(`this.${p.sugar.set}(value)`)}` : ""} }`,
+      `wren: { get: ${str(get)}${p.sugar.set ? `, set: ${str(`this.${p.sugar.set}(value)`)}` : ""} }`,
     );
+  }
   return `prop(${typeCode(p.type, refs)}, ${str(p.description)}${docsOpt(p.docs, extra)})`;
 }
 
@@ -245,6 +268,11 @@ function classFileCode(m: ModuleIR, c: ClassIR, classes: Map<string, ClassIR>): 
       c.events.length ? `events: ${members(c.events, (e) => eventCode(e, refs))},` : "",
       `});`,
     );
+    if (refs.signal) {
+      // Its VM members use std/signal: the module imports it.
+      const i = lines.indexOf(`});`, lines.length - 1);
+      lines.splice(i, 0, `wrenImports: { "std/signal": ["Signal"] },`);
+    }
   }
   const body = lines.filter(Boolean).join("\n");
   const usesSelf = body.includes("(self)");
@@ -631,7 +659,10 @@ function hostFile(m: ModuleIR, classes: Map<string, ClassIR>): [string, string] 
               : `${str(p.name)}: { get: () => ${toHost(`o.${p.tsName}`, p.type, cx)}, set: (v) => { o.${p.tsName} = ${toTs("v", p.type, cx)}; } }`,
           ),
       ];
-      const methods = c.methods.map((f) => `${str(f.name)}: ${implFn(f, `o.${f.tsName}`, cx)}`);
+      // VM members (a bind, each) have no host side.
+      const methods = c.methods
+        .filter((f) => !f.vm)
+        .map((f) => `${str(f.name)}: ${implFn(f, `o.${f.tsName}`, cx)}`);
       const events = c.events.map((e) => `${str(e.name)}: (fire) => { ${eventWire(e, cx)} }`);
       const parent = c.extends ? `members${c.extends}(o)` : null;
       if (c.extends) {

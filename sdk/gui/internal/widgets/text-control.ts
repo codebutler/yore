@@ -102,12 +102,14 @@ export class TextControl extends Widget {
     return this.control({ inputMode: value });
   }
 
+  /** Follows a signal with the text in the field. */
   bindValue(value: ReadSignal<string>): this {
-    return this.own(effect(() => this.control({ value: value.get() })));
+    return this.own(effect(() => this.value(value.get())));
   }
 
+  /** Follows a signal with whether the field is greyed out. */
   bindDisabled(value: ReadSignal<boolean>): this {
-    return this.own(effect(() => this.control({ enabled: !value.get() })));
+    return this.own(effect(() => this.disabled(value.get())));
   }
 
   /** Greys the field out so the user cannot use it (or, given false, enables it again). */
@@ -115,8 +117,9 @@ export class TextControl extends Widget {
     return this.control({ enabled: !value });
   }
 
+  /** Follows a signal with whether the text is read-only. */
   bindReadOnly(value: ReadSignal<boolean>): this {
-    return this.own(effect(() => this.control({ readOnly: value.get() })));
+    return this.own(effect(() => this.readOnly(value.get())));
   }
 
   /** The text changed (as the user types): the new text. */

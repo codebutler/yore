@@ -2,12 +2,44 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 import { type ClassImpl, type ServiceBinding } from "../../../bindings/define.ts";
-import { handleClass } from "../../../bindings/marshal.ts";
+import { handleClass, opt } from "../../../bindings/marshal.ts";
 import * as M from "../../../../gui/widget-kernel.ts";
 import * as D from "./index.ts";
 
-export const membersWidgetNode = (_o: M.WidgetNode): ClassImpl<typeof D.WidgetNode> => {
-  return { props: {}, methods: {}, events: {} };
+export const membersWidgetNode = (o: M.WidgetNode): ClassImpl<typeof D.WidgetNode> => {
+  return {
+    props: {},
+    methods: {
+      append: (a, _c) => {
+        o.append(wrapWidgetNode.unwrap(a.child));
+      },
+      insert: (a, _c) => {
+        o.insert(wrapWidgetNode.unwrap(a.child), a.index);
+      },
+      replaceChildren: (a, _c) => {
+        o.replaceChildren(a.children.map((x) => wrapWidgetNode.unwrap(x)));
+      },
+      remove: (a, _c) => o.remove(wrapWidgetNode.unwrap(a.child)),
+      clearChildren: (_a, _c) => {
+        o.clearChildren();
+      },
+      contains: (a, _c) => o.contains(wrapWidgetNode.unwrap(a.candidate)),
+      focus: (a, _c) => {
+        o.focus(opt(a.preventScroll));
+      },
+      blur: (_a, _c) => {
+        o.blur();
+      },
+      measure: (_a, _c) => o.measure(),
+      scrollIntoView: (a, _c) => {
+        o.scrollIntoView(opt(a.block));
+      },
+      dispose: (_a, _c) => {
+        o.dispose();
+      },
+    },
+    events: {},
+  };
 };
 export const wrapWidgetNode = handleClass(D.WidgetNode, M.WidgetNode, membersWidgetNode);
 

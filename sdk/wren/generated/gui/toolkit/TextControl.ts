@@ -22,7 +22,10 @@ export const TextControl = defineClass("TextControl", {
   extends: Widget,
   props: {
     value: prop(t.string, "Sets the text in the field.", {
-      wren: { get: "return this.getValue()", set: "this.value(value)" },
+      wren: {
+        get: 'Signal.live_(this, "value") {|fn| this.onValue(fn) }\nreturn this.getValue()',
+        set: "this.value(value)",
+      },
     }),
   },
   methods: {
@@ -70,11 +73,27 @@ export const TextControl = defineClass("TextControl", {
       'Sets the on-screen keyboard to use ("numeric").',
       { fluent: true },
     ),
+    bindValue: method({ signal: t.any }, t.void, "Follows a signal with the text in the field.", {
+      wren: "Signal.bind_(this, signal) {|v| this.value(v) }\nreturn this",
+      fluent: true,
+    }),
+    bindDisabled: method(
+      { signal: t.any },
+      t.void,
+      "Follows a signal with whether the field is greyed out.",
+      { wren: "Signal.bind_(this, signal) {|v| this.disabled(v) }\nreturn this", fluent: true },
+    ),
     disabled: method(
       { value: t.optional(t.bool) },
       t.void,
       "Greys the field out so the user cannot use it (or, given false, enables it again).",
       { fluent: true },
+    ),
+    bindReadOnly: method(
+      { signal: t.any },
+      t.void,
+      "Follows a signal with whether the text is read-only.",
+      { wren: "Signal.bind_(this, signal) {|v| this.readOnly(v) }\nreturn this", fluent: true },
     ),
     getSelection: method(
       {},
@@ -124,4 +143,5 @@ export const TextControl = defineClass("TextControl", {
     Blur: event({ e: t.value(TextControlBlurEvent) }, "The field lost the focus: its text."),
     Focus: event({ e: t.value(TextControlFocusEvent) }, "The field got the focus."),
   },
+  wrenImports: { "std/signal": ["Signal"] },
 });

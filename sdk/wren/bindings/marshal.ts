@@ -92,8 +92,9 @@ export function blobOf(bytes: Uint8Array): Blob {
 export interface HandleWrapper<C extends ClassDesc, O extends object> {
   /** The one handle instance for a host object (identity survives). */
   wrap(object: O): Instance<C>;
-  /** The host object a handle instance stands for. */
-  unwrap(instance: Instance<C>): O;
+  /** The host object a handle instance stands for (checked at run time: a
+   *  class that names itself types its instances by name only). */
+  unwrap(instance: Instance<ClassDesc>): O;
   /** Run `fn` once, after `member` is next called on `object`'s handle (a
    *  block's reference released when its timer is cancelled). */
   after(object: O, member: string, fn: () => void): void;

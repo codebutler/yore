@@ -16,5 +16,6 @@ export const STDLIB_FILES = [
  *  (sdk/wren/gen/module-path.ts): `sdk/std/json.wren` is "std/json". */
 export const STDLIB_MODULE_FILES: Readonly<Record<string, string>> = {
   "std/json": "sdk/std/json.wren",
+  "std/signal": "sdk/std/signal.wren",
   "wren/stdlib/folder-action": "sdk/wren/stdlib/folder-action.wren",
 };

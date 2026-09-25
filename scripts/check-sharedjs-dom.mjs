@@ -59,7 +59,10 @@ const walk = (p) => {
     }
   }
 };
-for (const r of PROGRAM_ROOTS) if (existsSync(join(root, r))) walk(join(root, r));
+// Gated by check-app-nodom (a real no-DOM compile), like the apps it serves.
+const APP_CODE = ["apps", "sdk/wren/runtime"];
+for (const r of PROGRAM_ROOTS)
+  if (!APP_CODE.includes(r) && existsSync(join(root, r))) walk(join(root, r));
 
 const newDomFindings = []; // hits in files NOT on the list → new DOM, rejected
 const nowClean = []; // listed files with zero hits → ratchet: delete the entry

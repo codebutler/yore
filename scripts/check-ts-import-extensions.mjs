@@ -27,7 +27,7 @@ import { readdirSync, readFileSync, existsSync, statSync } from "node:fs";
 import { dirname, resolve, join } from "node:path";
 import { transform } from "../vendor/sucrase/sucrase.mjs";
 
-const ROOTS = ["js", "sdk", "shell", "apps"];
+const ROOTS = ["sdk", "shell", "apps"];
 const repoRoot = new URL("..", import.meta.url).pathname;
 
 /** @param {string} dir @param {string[]} out */

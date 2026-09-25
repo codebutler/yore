@@ -5,7 +5,6 @@
 // and sdk/platform (the browser realization) have gates of their own.
 
 export const PROGRAM_ROOTS = [
-  "js",
   "apps",
   "shell",
   "sdk/std",

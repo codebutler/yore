@@ -13,7 +13,7 @@ let lastRevision = 0;
 /** `apps/<dir>` root when `file` lives under an app directory, else null. */
 function appDirOf(file: string): { dir: string; appRoot: string } | null {
   const relative = path.relative(root, file).split(path.sep).join("/");
-  const match = relative.match(/^js\/apps\/([^/]+)\/(.+)$/);
+  const match = relative.match(/^apps\/([^/]+)\/(.+)$/);
   if (!match) return null;
   return { dir: match[1], appRoot: path.join(root, "apps", match[1]) };
 }
@@ -31,7 +31,7 @@ function appEntries(): Map<string, string> {
   // import { a as b, c } from "./apps/<dir>/manifest.ts"
   const bindings = new Map<string, { dir: string; exportName: string }>();
   for (const m of table.matchAll(
-    /import\s*\{([^}]*)\}\s*from\s*["']\.\.\/js\/apps\/([^/"']+)\/manifest\.(?:ts|js)["']/g,
+    /import\s*\{([^}]*)\}\s*from\s*["']\.\.\/apps\/([^/"']+)\/manifest\.(?:ts|js)["']/g,
   )) {
     for (const spec of m[1].split(",")) {
       const [exportName, local = exportName] = spec.trim().split(/\s+as\s+/);

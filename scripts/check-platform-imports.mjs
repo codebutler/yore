@@ -71,7 +71,10 @@ export function runPlatformImportsGate(root, { log = console.log, error = consol
       if (spec.startsWith(".")) resolved = resolve(dirname(file), spec);
       else if (spec.startsWith("/")) resolved = join(root, spec);
       else return;
-      const inJs = resolved === join(root, "js") || resolved.startsWith(join(root, "js") + "/");
+      // Program code above the platform: the apps and the shell.
+      const inJs = ["js", "apps", "shell"].some(
+        (d) => resolved === join(root, d) || resolved.startsWith(join(root, d) + "/"),
+      );
       const inGui =
         resolved === join(root, "sdk/gui") || resolved.startsWith(join(root, "sdk/gui") + "/");
       if (inJs || (inGui && !rel.endsWith(".test.ts") && kind === "runtime")) {

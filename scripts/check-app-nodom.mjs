@@ -104,7 +104,7 @@ if (failure) {
 
 const appErrors = output
   .split("\n")
-  .filter((line) => /^js\/(apps|wrench-runtime)\/.*error TS/.test(line));
+  .filter((line) => /^(apps|sdk\/wren\/runtime)\/.*error TS/.test(line));
 
 if (appErrors.length) {
   console.error("✗ no-DOM gate: app source failed the no-DOM compile.\n");

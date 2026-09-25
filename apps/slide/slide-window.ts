@@ -29,7 +29,7 @@ import { markDocumentEdited, type DocWin } from "../../sdk/system/documents.ts";
 import { isWritablePath, readBlob, readById, writeById } from "../../sdk/system/files.ts";
 import { openClipartPicker } from "../../sdk/lib/clipart.ts";
 import { confirmDialog, openFileDialog } from "../../sdk/system/dialog.ts";
-import { customDialog } from "../../sdk/system/dialog/custom.ts";
+import { customDialog } from "../../sdk/system/dialog.ts";
 import { executeLink } from "./link.ts";
 import { foldRegions, outline, separatorLines } from "../../sdk/wren/outline.ts";
 import { createWrenLanguageService } from "../../sdk/wren/language/service.ts";
@@ -877,7 +877,7 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
         body,
         okLabel: "OK",
         cancelLabel: "Cancel",
-      }))
+      }).result())
     )
       return;
     if (!authorEditable) return;
@@ -1119,8 +1119,8 @@ export function createSlideDriver(host: Slide, entry: SlideEntry): SlideDriver {
       okLabel: "OK",
       cancelLabel: "Cancel",
     });
-    acceptDialog = dialog.primary.accept;
-    const ok = await dialog;
+    acceptDialog = () => dialog.accept();
+    const ok = await dialog.result();
     const snapshot = {
       label: labelInput.getValue(),
       linkKey: linkSelect.getValue(),

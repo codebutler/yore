@@ -19,7 +19,7 @@ import { markDocumentEdited, type DocWin } from "../../sdk/system/documents.ts";
 import { setDocumentContext } from "../../sdk/system/awareness.ts";
 import { readById, writeById, isWritablePath } from "../../sdk/system/files.ts";
 import { parseSchemeUrl, hasScheme, dispatchUrl, fromExternalLink } from "../../sdk/system/urls.ts";
-import { customDialog } from "../../sdk/system/dialog/custom.ts";
+import { customDialog } from "../../sdk/system/dialog.ts";
 import { notify } from "../../sdk/system/notify.ts";
 import { readSystemClipboard } from "../../sdk/system/clipboard.ts";
 import { openContextMenu, type MenuItem } from "../../sdk/gui/menu.ts";
@@ -309,12 +309,12 @@ export function createPageDriver(entry: PageEntry): PageDriver {
           .minW(0)
           .onClick(() => {
             removeRequested = true;
-            pending.primary.accept();
+            pending.accept();
           }),
       );
     }
 
-    const ok = await pending;
+    const ok = await pending.result();
     if (!ok) {
       surface.focus();
       return;

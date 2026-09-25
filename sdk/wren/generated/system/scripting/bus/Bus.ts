@@ -11,7 +11,6 @@ export const Bus = defineService("Bus", {
   description:
     "Listens for desktop events (a window opened, a file added) and sends events of your own to other scripts.",
   docs: 'A script may listen to the public topics — `window.opened`,\n`window.closed`, `window.minimized`, `app.changed`, `vfs.itemAdded`,\n`vfs.itemChanged`, `vfs.itemRemoved`, the events apps declare — and to any\ntopic that does not start with `yore.`, which is where scripts talk to\neach other. It may emit only topics no app or the desktop owns.\n\nA handler never runs in the middle of other code: it runs once the\nscript is free, so an `emit` is answered after the current code\nfinishes. Every subscription ends when the script does.\n\n```wren\nimport "system/scripting/bus" for Bus\nBus.on("script.hi") {|p| System.print("got " + p) }\nBus.emit("script.hi", "yo")\nSystem.print("after") //> after\n//> got yo\n```',
-
   methods: {
     on: method(
       { topic: t.string, handler: t.fn({ payload: t.any }) },

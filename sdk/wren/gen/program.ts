@@ -45,6 +45,7 @@ import type {
   ConstantIR,
   ContextIR,
   DocIR,
+  EventIR,
   FieldIR,
   FunctionIR,
   MethodIR,
@@ -100,8 +101,21 @@ interface Ctx {
   readonly typeExpr?: string;
 }
 
+export interface ReadOptions {
+  /** Exports and members not generated yet (sdk/wren/gen/g1-deferred.ts):
+   *  `Name` (an export of a tagged module), `Class.member` (a member TS
+   *  declares on class `Class`, or a field of a value interface), with `*`
+   *  matching any run of characters. An entry that matches nothing is a
+   *  generation error, so the list cannot outlive its reasons. */
+  readonly deferred?: readonly string[];
+}
+
 /** Read `files` (repo-relative) into the IR. Throws GenerationError. */
-export function readProgram(root: string, files: readonly string[]): ProgramIR {
+export function readProgram(
+  root: string,
+  files: readonly string[],
+  options: ReadOptions = {},
+): ProgramIR {
   const config = ts.readConfigFile(join(root, "tsconfig.json"), ts.sys.readFile);
   const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root);
   const program = ts.createProgram(
@@ -110,10 +124,44 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
   );
   const checker = program.getTypeChecker();
   const problems: string[] = [];
+  const deferred = (options.deferred ?? []).map((entry) => ({
+    entry,
+    re: new RegExp(`^${entry.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`),
+    used: false,
+  }));
+  /** Is `key` (`Name` or `Class.member`) deferred? Marks the entry used. */
+  function isDeferred(key: string): boolean {
+    let hit = false;
+    for (const d of deferred)
+      if (d.re.test(key)) {
+        d.used = true;
+        hit = true;
+      }
+    return hit;
+  }
+  /** Is `name` deferred? (No bookkeeping: a check, not a use.) */
+  const deferredName = (name: string) => deferred.some((d) => d.re.test(name));
+  /** Classes a tagged module exports (declared there, or re-exported). */
+  const exportedClasses = new Set<ts.ClassDeclaration>();
+  const wrenParams = (params: readonly ParamIR[]) => params.filter((p) => !p.context && !p.hidden);
+  /** A class's `extends` target, when it is a class. */
+  function baseClassOf(c: ts.ClassDeclaration): ts.ClassDeclaration | null {
+    const clause = c.heritageClauses?.find((h) => h.token === ts.SyntaxKind.ExtendsKeyword);
+    const expr = clause?.types[0]?.expression;
+    if (!expr) return null;
+    let sym = checker.getSymbolAtLocation(expr);
+    if (sym && sym.flags & ts.SymbolFlags.Alias) sym = checker.getAliasedSymbol(sym);
+    return sym?.declarations?.find(ts.isClassDeclaration) ?? null;
+  }
   const rel = (sf: ts.SourceFile) => relative(root, sf.fileName).replaceAll("\\", "/");
   /** A declaration in a file under an `internal/` directory. */
-  const isInternal = (decl: ts.Declaration) =>
-    rel(decl.getSourceFile()).split("/").slice(0, -1).includes("internal");
+  // Private: under an `internal/` directory, or anywhere in sdk/platform/
+  // (the browser realization no program imports). A public module that
+  // re-exports a private declaration owns it (`gui/toolkit`'s Length).
+  const isInternal = (decl: ts.Declaration) => {
+    const path = rel(decl.getSourceFile());
+    return path.startsWith("sdk/platform/") || path.split("/").slice(0, -1).includes("internal");
+  };
   /** A class re-exported from internal/ → the public file that re-exports it. */
   const homes = new Map<ts.Declaration, string>();
   /** A class → the file whose Wren module it is in. */
@@ -281,8 +329,12 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
       return fail(
         `type ${checker.typeToString(type)} is not a wire type: tighten the TypeScript signature (last resort: @wren-type).`,
       );
+    if (type.isStringLiteral() && ctx.position === "param")
+      return { k: "string", literals: [type.value] };
     if (flags & (ts.TypeFlags.String | ts.TypeFlags.StringLiteral | ts.TypeFlags.TemplateLiteral))
       return { k: ctx.text ? "text" : "string" };
+    if (type.isNumberLiteral() && ctx.position === "param")
+      return { k: Number.isInteger(type.value) ? "int" : "num", literals: [type.value] };
     if (flags & (ts.TypeFlags.Number | ts.TypeFlags.NumberLiteral))
       return { k: ctx.int ? "int" : "num" };
     if (flags & (ts.TypeFlags.Boolean | ts.TypeFlags.BooleanLiteral)) return { k: "bool" };
@@ -309,19 +361,7 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
         return rest.length === type.types.length ? bytes : { ...bytes, optional: true };
       }
       const nullish = rest.length !== type.types.length;
-      let inner: TypeIR | null;
-      if (rest.length && rest.every((t) => t.isStringLiteral())) {
-        const options = rest.map((t) => (t as ts.StringLiteralType).value);
-        inner = options.length >= 2 ? { k: "enum", options } : { k: "string" };
-      } else if (rest.length && rest.every((t) => t.flags & ts.TypeFlags.BooleanLiteral)) {
-        inner = { k: "bool" };
-      } else if (rest.length === 1) {
-        inner = mapType(rest[0]!, ctx, depth + 1);
-      } else {
-        return fail(
-          `the union ${checker.typeToString(type)} has no single wire type: split the member or use @wren-type.`,
-        );
-      }
+      const inner = mapUnion(type, rest, ctx, depth);
       if (!inner) return null;
       if (!nullish) return inner;
       if (inner.k === "void") return inner;
@@ -329,6 +369,14 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
         type.types.some((t) => t.flags & ts.TypeFlags.Null) &&
         !type.types.some((t) => t.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Void));
       return { ...inner, optional: true, ...(nullOnly ? { nullable: true } : {}) };
+    }
+    // A branded primitive (`number & { __widgetId: … }`) crosses as the
+    // primitive it is.
+    if (type.isIntersection()) {
+      const primitive = type.types.find(
+        (t) => t.flags & (ts.TypeFlags.Number | ts.TypeFlags.String | ts.TypeFlags.Boolean),
+      );
+      if (primitive) return mapType(primitive, ctx, depth + 1);
     }
     if (checker.isArrayType(type) || checker.isTupleType(type)) {
       const args = checker.getTypeArguments(type as ts.TypeReference);
@@ -399,6 +447,166 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
     return { k: "record", fields: rec.fields };
   }
 
+  /** The named type alias whose union covers every one of `objects`: the
+   *  alias a flattened union's object members came from (`number | Length`
+   *  flattens to `number | {unit:"px",…} | …`; they are Length's). */
+  function owningAlias(
+    whole: ts.Type,
+    objects: readonly ts.Type[],
+  ): ts.TypeAliasDeclaration | null {
+    const candidates: ts.TypeAliasDeclaration[] = [];
+    const add = (d: ts.Declaration | undefined) => {
+      if (d && ts.isTypeAliasDeclaration(d) && !candidates.includes(d)) candidates.push(d);
+    };
+    add(whole.aliasSymbol?.declarations?.[0]);
+    for (const o of objects) {
+      add(o.aliasSymbol?.declarations?.[0]);
+      // An intersection variant (`{ mode: "hug" } & AxisBounds`) is found
+      // through its first part's declaration.
+      const part = o.isIntersection() ? o.types[0] : o;
+      let n: ts.Node | undefined = (part?.getSymbol()?.declarations?.[0] as ts.Node | undefined)
+        ?.parent;
+      while (
+        n &&
+        (ts.isUnionTypeNode(n) || ts.isParenthesizedTypeNode(n) || ts.isIntersectionTypeNode(n))
+      )
+        n = n.parent;
+      if (n && ts.isTypeAliasDeclaration(n)) add(n);
+    }
+    for (const alias of candidates) {
+      const declared = checker.getDeclaredTypeOfSymbol(checker.getSymbolAtLocation(alias.name)!);
+      const members = declared.isUnion() ? declared.types : [declared];
+      if (objects.every((o) => members.includes(o))) {
+        // The alias itself may mix in scalars (LengthValue = number | Length):
+        // then the class is the object part's own alias, found above.
+        if (members.every((m) => m.flags & (ts.TypeFlags.Object | ts.TypeFlags.Intersection)))
+          return alias;
+      }
+    }
+    return null;
+  }
+
+  /** A union's non-null members as one wire type: literals of one kind an
+   *  enum/num/bool, a named union of object types its value class, and
+   *  scalars mixed with those a `oneOf` (Wren tells them apart by class). */
+  function mapUnion(
+    whole: ts.Type,
+    rest: readonly ts.Type[],
+    ctx: Ctx,
+    depth: number,
+  ): TypeIR | null {
+    const fail = (why: string): null => {
+      problems.push(`${ctx.where}: ${why}`);
+      return null;
+    };
+    if (rest.length === 1) return mapType(rest[0]!, ctx, depth + 1);
+    const strings = rest.filter(
+      (t) => t.flags & (ts.TypeFlags.String | ts.TypeFlags.TemplateLiteral),
+    );
+    const literals = rest.filter((t) => t.isStringLiteral()) as ts.StringLiteralType[];
+    const numbers = rest.filter(
+      (t) => t.flags & (ts.TypeFlags.Number | ts.TypeFlags.NumberLiteral),
+    );
+    const bools = rest.filter(
+      (t) => t.flags & (ts.TypeFlags.Boolean | ts.TypeFlags.BooleanLiteral),
+    );
+    const objects = rest.filter(
+      (t) =>
+        !strings.includes(t) &&
+        !literals.includes(t as ts.StringLiteralType) &&
+        !numbers.includes(t) &&
+        !bools.includes(t),
+    );
+    const parts: TypeIR[] = [];
+    if (strings.length) parts.push({ k: ctx.text ? "text" : "string" });
+    else if (literals.length)
+      parts.push(
+        literals.length >= 2
+          ? { k: "enum", options: literals.map((l) => l.value) }
+          : {
+              k: "string",
+              ...(ctx.position === "param" ? { literals: [literals[0]!.value] } : {}),
+            },
+      );
+    if (numbers.length) {
+      const allLiteral = numbers.every((n) => n.isNumberLiteral());
+      const values = allLiteral ? numbers.map((n) => (n as ts.NumberLiteralType).value) : [];
+      const ints = !!ctx.int || (allLiteral && values.every(Number.isInteger));
+      parts.push({
+        k: ints ? "int" : "num",
+        ...(allLiteral && ctx.position === "param" ? { literals: values } : {}),
+      });
+    }
+    if (bools.length) parts.push({ k: "bool" });
+    if (objects.length === 1) {
+      const one = mapType(objects[0]!, ctx, depth + 1);
+      if (!one) return null;
+      parts.push(one);
+    } else if (objects.length > 1) {
+      if (objects.every(isBytes)) parts.push({ k: "bytes", native: "Uint8Array" });
+      else {
+        const alias = owningAlias(whole, objects);
+        if (!alias)
+          return fail(
+            `the union ${checker.typeToString(whole)} mixes object types that no one type alias names: name the union.`,
+          );
+        const cls = classFor(alias);
+        if (!cls) return null;
+        parts.push({ k: "value", cls: cls.name });
+      }
+    }
+    if (parts.length === 1) return parts[0]!;
+    const kinds = parts.map((p) =>
+      p.k === "enum" || p.k === "text" ? "string" : p.k === "int" ? "num" : p.k,
+    );
+    if (new Set(kinds).size !== kinds.length)
+      return fail(
+        `the union ${checker.typeToString(whole)} has two alternatives of one Wren class.`,
+      );
+    // A value crosses back as bare fields: Wren could not tell which
+    // alternative came back.
+    if (ctx.position !== "param" && parts.some((p) => p.k === "value" || p.k === "record"))
+      return fail(
+        `the union ${checker.typeToString(whole)} mixes a value with scalars: only a parameter may.`,
+      );
+    return { k: "oneOf", of: parts };
+  }
+
+  /** One wire type for a field two union variants both declare. */
+  function mergeTypes(a: TypeIR, b: TypeIR): TypeIR | null {
+    const optional = !!(a.optional || b.optional);
+    const opt = (t: TypeIR): TypeIR => (optional ? { ...t, optional: true } : t);
+    const base = (t: TypeIR) => JSON.stringify({ ...t, optional: false, nullable: false });
+    if (base(a) === base(b)) return opt(a);
+    const lit = (t: TypeIR) => (t.k === "enum" ? t.options : t.k === "string" ? null : undefined);
+    const la = lit(a);
+    const lb = lit(b);
+    if (la !== undefined && lb !== undefined) {
+      if (la === null || lb === null) return opt({ k: "string" });
+      return opt({ k: "enum", options: [...new Set([...la, ...lb])] });
+    }
+    if ((a.k === "int" || a.k === "num") && (b.k === "int" || b.k === "num"))
+      return opt({ k: a.k === "int" && b.k === "int" ? "int" : "num" });
+    return null;
+  }
+
+  /** The named type that declares a property: its interface or class, or
+   *  the type alias a literal sits in (`type PressSample = ClickInfo & { … }`). */
+  function holderOf(decl: ts.Declaration): string | undefined {
+    const holder = decl.parent;
+    if (ts.isInterfaceDeclaration(holder) || ts.isClassDeclaration(holder))
+      return holder.name?.getText();
+    if (!ts.isTypeLiteralNode(holder)) return undefined;
+    let up: ts.Node = holder.parent;
+    while (
+      ts.isIntersectionTypeNode(up) ||
+      ts.isUnionTypeNode(up) ||
+      ts.isParenthesizedTypeNode(up)
+    )
+      up = up.parent;
+    return ts.isTypeAliasDeclaration(up) ? up.name.getText() : undefined;
+  }
+
   function mapRecord(
     type: ts.Type,
     ctx: Ctx,
@@ -412,6 +620,8 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
       const where = `${ctx.where} field ${prop.name}`;
       const tags = decl ? tagsOf(decl, "field", where) : undefined;
       if (tags?.hidden || prop.name.startsWith("_")) continue;
+      const holderName = decl ? holderOf(decl) : undefined;
+      if (holderName && isDeferred(`${holderName}.${prop.name}`)) continue;
       const pt = checker.getTypeOfSymbol(prop);
       const cx = contextOf(pt);
       if (cx) {
@@ -506,6 +716,12 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
       );
       return null;
     }
+    if (isDeferred(tsName)) {
+      problems.push(
+        `${where}: a member's type reaches this deferred class (g1-deferred.ts); defer the member too.`,
+      );
+      return null;
+    }
     const isClass = ts.isClassDeclaration(decl);
     const members = isClass ? decl.members : ts.isInterfaceDeclaration(decl) ? decl.members : [];
     const dataOnly = isClass
@@ -519,11 +735,14 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
             ts.getCombinedModifierFlags(m) & ts.ModifierFlags.Static,
         )
       : members.every((m) => !ts.isMethodSignature(m));
+    // A class that extends another is a handle (a widget with only a
+    // constructor is still a widget).
+    const derived = isClass && !!baseClassOf(decl);
     const kind: "value" | "handle" = tags.value
       ? "value"
       : tags.handle
         ? "handle"
-        : dataOnly
+        : dataOnly && !derived
           ? "value"
           : "handle";
     const ir: ClassBuilder = {
@@ -540,6 +759,8 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
       statics: [],
       staticProps: [],
       constructor: null,
+      extends: null,
+      events: [],
     };
     claimName(ir.name, file);
     classes.set(decl, ir);
@@ -559,8 +780,43 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
     const type = checker.getTypeAtLocation(decl);
     if (!ts.isClassDeclaration(decl)) {
       if (ir.kind === "value") {
+        const where = `${ir.file}: ${ir.tsName}`;
+        // A union of object types (`Length`, `ThemeColor`): one value whose
+        // fields are every variant's, each optional unless all have it.
+        if (type.isUnion()) {
+          const variants = type.types.filter((t) => !isNullish(t));
+          const byName = new Map<string, { field: FieldIR; count: number }>();
+          for (const v of variants) {
+            const rec = mapRecord(v, { where, position: "return" }, 0);
+            if (!rec) return;
+            for (const f of rec.fields) {
+              const had = byName.get(f.name);
+              if (!had) byName.set(f.name, { field: f, count: 1 });
+              else {
+                const merged = mergeTypes(had.field.type, f.type);
+                if (!merged) {
+                  problems.push(`${where}: field ${f.name} has unrelated types across the union.`);
+                  return;
+                }
+                had.field = {
+                  ...had.field,
+                  type: merged,
+                  description: had.field.description || f.description,
+                };
+                had.count++;
+              }
+            }
+          }
+          ir.union = true;
+          ir.fields = [...byName.values()].map(({ field, count }) =>
+            count === variants.length
+              ? field
+              : { ...field, type: { ...field.type, optional: true } },
+          );
+          return;
+        }
         // An interface or type alias: its properties are the value's fields.
-        const rec = mapRecord(type, { where: `${ir.file}: ${ir.tsName}`, position: "return" }, 0);
+        const rec = mapRecord(type, { where, position: "return" }, 0);
         if (rec) ir.fields = rec.fields;
         return;
       }
@@ -604,27 +860,90 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
       string,
       { get?: ts.GetAccessorDeclaration; set?: ts.SetAccessorDeclaration; isStatic?: boolean }
     >();
-    for (const m of members as ts.NodeArray<ts.ClassElement>) {
+    // The class's own members, then each ungenerated ancestor's (folded in:
+    // Wren sees them on this class); the nearest generated ancestor is the
+    // Wren superclass and declares its own. A name the class already has
+    // hides an ancestor's (an override).
+    const sources: { owner: string; file: string; member: ts.ClassElement }[] = [];
+    const seen = new Set<string>();
+    const nameOf = (m: ts.ClassElement) =>
+      ts.isConstructorDeclaration(m) ? "constructor" : (m.name?.getText() ?? "");
+    const take = (c: ts.ClassDeclaration, own: boolean) => {
+      const owner = c.name?.getText() ?? "";
+      const file = rel(c.getSourceFile());
+      const names = new Set<string>();
+      for (const m of c.members) {
+        const n = nameOf(m);
+        // Only the class's own constructor is a script's.
+        if (!own && n === "constructor") continue;
+        if (seen.has(n)) continue;
+        // Overloads: the implementation (the declaration with a body) is
+        // the one generated; its optional parameters are the arities.
+        const hasBody = (x: ts.ClassElement) =>
+          (ts.isMethodDeclaration(x) || ts.isConstructorDeclaration(x)) && !!x.body;
+        const prior = sources.findIndex(
+          (e) => e.owner === owner && nameOf(e.member) === n && !ts.isAccessor(e.member),
+        );
+        if (prior >= 0) {
+          if (hasBody(m) && !hasBody(sources[prior]!.member))
+            sources[prior] = { owner, file, member: m };
+          continue;
+        }
+        names.add(n);
+        sources.push({ owner, file, member: m });
+      }
+      for (const n of names) seen.add(n);
+    };
+    const classDecl = decl as ts.ClassDeclaration;
+    take(classDecl, true);
+    for (let base = baseClassOf(classDecl); base; base = baseClassOf(base)) {
+      // Generated: exported by a tagged module, or declared in a public
+      // file (the kernel's WidgetNode); a private one (internal/, platform)
+      // folds into its subclass.
+      const basePublic = !isInternal(base);
+      if ((exportedClasses.has(base) || basePublic) && !deferredName(base.name?.getText() ?? "")) {
+        const parent = classFor(base);
+        if (parent) ir.extends = parent.name;
+        // Members an ancestor declares are the superclass's to generate.
+        const inherited = new Set<string>();
+        for (let b: ts.ClassDeclaration | null = base; b; b = baseClassOf(b))
+          for (const m of b.members) inherited.add(nameOf(m));
+        for (let i = sources.length - 1; i >= 0; i--) {
+          const m = sources[i]!.member;
+          const n = nameOf(m);
+          if (
+            n !== "constructor" &&
+            inherited.has(n) &&
+            ts.getCombinedModifierFlags(m) & ts.ModifierFlags.Override
+          )
+            sources.splice(i, 1);
+        }
+        break;
+      }
+      take(base, false);
+    }
+    /** One-parameter fluent methods and zero-parameter readers, by name:
+     *  paired into properties once every member is read. */
+    const fluentOne = new Map<string, { fn: MethodIR; type: TypeIR }>();
+    const readers = new Map<string, MethodIR>();
+    const isThisReturn = (m: ts.MethodDeclaration) => m.type?.kind === ts.SyntaxKind.ThisType;
+    for (const { owner: declOwner, file: declFile, member: m } of sources) {
       const isStatic = (ts.getCombinedModifierFlags(m) & ts.ModifierFlags.Static) !== 0;
       if (ts.isConstructorDeclaration(m)) {
         const flags = ts.getCombinedModifierFlags(m);
         if (flags & (ts.ModifierFlags.Private | ts.ModifierFlags.Protected)) continue;
+        if (ts.getCombinedModifierFlags(decl) & ts.ModifierFlags.Abstract) continue;
         const where = `${ir.file}: ${owner} constructor`;
         const tags = tagsOf(m, "member", where);
-        if (tags.hidden) continue;
-        if (ir.kind === "handle") {
-          problems.push(
-            `${where}: a handle is made by the host, not by a script: make the constructor private or make the class a value.`,
-          );
-          continue;
-        }
+        if (tags.hidden || isDeferred(`${declOwner}.constructor`)) continue;
         const fn = readFunction(m, "new", where, tags);
         if (fn) ir.constructor = fn;
         continue;
       }
       if (!isPublic(m)) continue;
       const tsName = m.name!.getText();
-      const where = `${ir.file}: ${owner}.${tsName}`;
+      const where = `${declFile}: ${declOwner}.${tsName}`;
+      if (isDeferred(`${declOwner}.${tsName}`)) continue;
       if (ts.isGetAccessorDeclaration(m) || ts.isSetAccessorDeclaration(m)) {
         const a = accessors.get(`${isStatic ? "static " : ""}${tsName}`) ?? { isStatic };
         if (ts.isGetAccessorDeclaration(m)) a.get = m;
@@ -663,7 +982,15 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
         continue;
       }
       if (ts.isMethodDeclaration(m)) {
-        const fn = readFunction(m, tags.name ?? tsName, where, tags);
+        if (!isStatic && ir.kind === "handle" && /^on[A-Z]/.test(tsName)) {
+          const ev = readEvent(ir, m, tsName, where, tags);
+          if (ev !== undefined) {
+            if (ev) ir.events.push(ev);
+            continue;
+          }
+        }
+        const fluent = !isStatic && ir.kind === "handle" && isThisReturn(m);
+        const fn = readFunction(m, tags.name ?? tsName, where, tags, fluent);
         if (!fn) continue;
         if (isStatic) ir.statics.push(fn);
         else if (tsName === "toString" && fn.params.length === 0)
@@ -676,10 +1003,36 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
             description: fn.description,
             docs: fn.docs,
           });
-        else ir.methods.push(fn as MethodIR);
+        else {
+          const method: MethodIR = fluent ? { ...fn, fluent: true } : fn;
+          ir.methods.push(method);
+          const crossing = wrenParams(fn.params);
+          if (fluent && crossing.length === 1 && fn.params.length === 1)
+            fluentOne.set(fn.name, { fn: method, type: { ...crossing[0]!.type, optional: false } });
+          if (!fluent && crossing.length === 0 && fn.returns.k !== "void" && !fn.async)
+            readers.set(fn.name, method);
+        }
         continue;
       }
       problems.push(`${where}: this kind of class member cannot be generated; hide it.`);
+    }
+    // A one-parameter fluent method with a reader (`text()`, `isText()`,
+    // `getText()`) is also a property: `w.text = "OK"` and `w.text` are
+    // sugar over the two methods, so Wrench's assignments and a chain are
+    // the same member.
+    for (const [name, { fn, type }] of fluentOne) {
+      const cap = name[0]!.toUpperCase() + name.slice(1);
+      const reader = [name, `is${cap}`, `get${cap}`].map((n) => readers.get(n)).find(Boolean);
+      if (!reader) continue;
+      ir.props.push({
+        name,
+        tsName: name,
+        type: type.k === "bool" || type.k === reader.returns.k ? type : reader.returns,
+        readOnly: false,
+        sugar: { get: reader.name, set: fn.name },
+        description: fn.description,
+        docs: fn.docs,
+      });
     }
     for (const [key, { get, set, isStatic }] of accessors) {
       const tsName = key.replace(/^static /, "");
@@ -737,6 +1090,7 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
     name: string,
     where: string,
     tags: Tags,
+    fluent = false,
   ): FunctionIR | null {
     const sig = checker.getSignatureFromDeclaration(decl);
     if (!sig) {
@@ -788,6 +1142,7 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
         nonNull[0]!.flags & ts.TypeFlags.Object &&
         !nonNull[0]!.getCallSignatures().length &&
         !checker.isArrayType(nonNull[0]!) &&
+        !checker.isTupleType(nonNull[0]!) &&
         !(
           nonNull[0]!.getSymbol()?.declarations?.[0] &&
           ts.isClassDeclaration(nonNull[0]!.getSymbol()!.declarations![0]!)
@@ -848,7 +1203,8 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
     const isAsync = rt.getSymbol()?.name === "Promise";
     let returns: TypeIR | null = { k: "void" };
     if (!ts.isConstructorDeclaration(decl)) {
-      if (tags.nowait) returns = { k: "void" };
+      // A fluent method's `this` does not cross: Wren returns its receiver.
+      if (tags.nowait || fluent) returns = { k: "void" };
       else
         returns = mapType(rt, {
           where: `${where} returns`,
@@ -869,6 +1225,85 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
     };
   }
 
+  // ── Events ─────────────────────────────────────────────────────────────
+
+  const synthetic: ClassBuilder[] = [];
+
+  /** An `on<Stem>(handler, …)` hook as an event, or undefined when the
+   *  method is not a hook (its first parameter is not a function, or a
+   *  later one is required): then it is an ordinary method. null: an
+   *  error was reported. */
+  function readEvent(
+    ir: ClassBuilder,
+    m: ts.MethodDeclaration,
+    tsName: string,
+    where: string,
+    tags: Tags,
+  ): EventIR | null | undefined {
+    const [first, ...rest] = m.parameters;
+    if (!first || rest.some((p) => !p.questionToken && !p.initializer)) return undefined;
+    const ft = checker.getNonNullableType(checker.getTypeAtLocation(first));
+    const sig = ft.getCallSignatures()[0];
+    if (!sig) return undefined;
+    const name = tags.event ?? tsName.slice(2);
+    const doc = documented(docOf(jsDocs(m)), where);
+    const params: { name: string; type: TypeIR }[] = [];
+    for (const p of sig.parameters) {
+      const pt = checker.getTypeOfSymbol(p);
+      const mapped = mapType(pt, { where: `${where} (${p.name})`, position: "return" });
+      if (!mapped) return null;
+      params.push({ name: p.name, type: mapped });
+    }
+    // One object parameter is the sample itself; scalars (or none) become
+    // the fields of a value class made for the event.
+    const only = params.length === 1 ? params[0]! : null;
+    if (only && only.type.k === "value")
+      return { name, tsName, sample: only.type.cls, params, spread: false, ...doc };
+    const sample = `${ir.name}${name}Event`;
+    const fields: FieldIR[] =
+      only && only.type.k === "record"
+        ? [...only.type.fields]
+        : params.map((p) => ({
+            name: p.name,
+            tsName: p.name,
+            type: p.type,
+            // The hook says what its parameters are (`The user moved the
+            // thumb: the new value.`).
+            description: doc.description,
+          }));
+    const home = classHome.get(ir) ?? ir.file;
+    const cls: ClassBuilder = {
+      name: sample,
+      tsName: sample,
+      kind: "value",
+      declaration: "interface",
+      file: ir.file,
+      module: wrenModulePath(home),
+      description: `What a ${ir.name}'s ${name} event carries.`,
+      docs: "",
+      fields,
+      props: [],
+      methods: [],
+      statics: [],
+      staticProps: [],
+      constructor: null,
+      extends: null,
+      events: [],
+      synthesized: true,
+    };
+    claimName(sample, `${ir.file} (${ir.name}.${tsName})`);
+    synthetic.push(cls);
+    classHome.set(cls, home);
+    return {
+      name,
+      tsName,
+      sample,
+      params,
+      spread: !(only && only.type.k === "record"),
+      ...doc,
+    };
+  }
+
   // ── Modules ────────────────────────────────────────────────────────────
 
   const modules = new Map<string, { file: string; service: ServiceIR | null; sf: ts.SourceFile }>();
@@ -879,6 +1314,9 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
     const sf = program.getSourceFile(join(root, file));
     const moduleSym = sf && checker.getSymbolAtLocation(sf);
     for (const exp of moduleSym ? checker.getExportsOfModule(moduleSym) : []) {
+      const target = exp.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(exp) : exp;
+      const cls = target.declarations?.find(ts.isClassDeclaration);
+      if (cls && (cls.getSourceFile() === sf || isInternal(cls))) exportedClasses.add(cls);
       if (!(exp.flags & ts.SymbolFlags.Alias)) continue;
       const decl = checker.getAliasedSymbol(exp).declarations?.[0];
       if (
@@ -934,6 +1372,8 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
       const tagNode = ts.isVariableDeclaration(decl) ? decl.parent.parent : decl;
       const tags = tagsOf(tagNode, site, where);
       if (tags.hidden || exp.name.startsWith("_")) continue;
+      const declName = (decl as ts.NamedDeclaration).name?.getText();
+      if (isDeferred(exp.name) || (declName && isDeferred(declName))) continue;
       if (ts.isClassDeclaration(decl)) {
         classFor(decl);
         continue;
@@ -1021,7 +1461,8 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
     return m;
   };
   for (const { file, service } of modules.values()) moduleFor(file).service = service;
-  for (const cls of classes.values()) moduleFor(classHome.get(cls) ?? cls.file).classes.push(cls);
+  for (const cls of [...classes.values(), ...synthetic])
+    moduleFor(classHome.get(cls) ?? cls.file).classes.push(cls);
   for (const m of out.values()) {
     const cls = m.service && m.classes.find((c) => c.name === m.service!.name);
     if (cls && m.service) {
@@ -1033,6 +1474,9 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
       m.service = null;
     }
   }
+  for (const d of deferred)
+    if (!d.used)
+      problems.push(`g1-deferred.ts: "${d.entry}" matches nothing any more; delete the entry.`);
   if (problems.length) throw new GenerationError([...new Set(problems)]);
   return {
     modules: [...out.values()].sort((a, b) => a.module.localeCompare(b.module)),

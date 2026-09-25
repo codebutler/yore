@@ -12,7 +12,6 @@ export const Apps = defineService("Apps", {
   description:
     "Launches, arranges and controls other apps: the Standard Suite every app answers, and each app's own verbs.",
   docs: 'Apps are named by their id, a short lowercase name such as `calc`,\n`text` or `mail`; `Apps.list()` shows every one. The Standard Suite —\n`launch`, `activate`, `quit`, `kill`, `show`, `hide`, `isVisible`,\n`isRunning`, `windows`, `windowCount` — works on every app. An app\'s own\nverbs (Calc\'s `press`, Mail\'s `compose`) are called with `Apps.tell`; the\nScripting Reference lists them. Each call waits for the app.\n\n**Permission.** The first time a script tries to control an app (launch\nit, quit it, call a verb, move or close one of its windows) the user is\nasked "Allow scripts to control Calc?" with Always, Once and Never.\nAlways and Never are remembered; Once lasts until the script ends.\nQuestions that only look never ask. A refusal aborts with\n`PERMISSION_DENIED`.\n\n**Errors.** A failed call aborts the fiber with a message that starts\nwith a code: `UNKNOWN_APP`, `UNKNOWN_VERB`, `BAD_ARGS`, `KIND_MISMATCH`,\n`TIMEOUT`, `UNKNOWN_WINDOW`, `PERMISSION_DENIED`.\n\n```wren\nimport "system/scripting/apps" for Apps\nif (!Apps.isRunning("calc")) Apps.launch("calc")\nSystem.print(Apps.windowCount("calc")) //> 1\n```',
-
   methods: {
     list: method(
       {},

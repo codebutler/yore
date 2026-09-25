@@ -87,6 +87,10 @@ type ErasedInstance = {
   readonly props: Record<string, { get(): unknown; set?(value: unknown): unknown }>;
   readonly methods: Record<string, ErasedMethod>;
   readonly wire?: (fire: Record<string, (args: Record<string, unknown>) => void>) => unknown;
+  readonly events?: Record<
+    string,
+    ((fire: (args: Record<string, unknown>) => void) => void) | undefined
+  >;
 };
 
 /** Whether a value passes a type's wire check. */
@@ -354,6 +358,21 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   }
 
   function bindService(b: ServiceBinding): void {
+    if (b.desc.kind === "class") {
+      // A class's host constructors: the new instance is the script's handle.
+      const c = b.desc;
+      const made = (b.impl as { constructors?: Record<string, ErasedMethod | undefined> })
+        .constructors;
+      for (const [name, entry] of Object.entries(c.constructors)) {
+        const fn = made?.[name];
+        if (!fn || !ctorList(entry).some((x) => x.where === "host")) continue;
+        const params = ctorList(entry).find((x) => x.where === "host")!.params;
+        register(`${c.wire}.${name}`, params, { type: "handle", cls: c }, (_raw, a) =>
+          fn(a, caller()),
+        );
+      }
+      return;
+    }
     const impl = b.impl as Record<string, ErasedMethod | undefined> & {
       props?: ErasedInstance["props"];
       statics?: Record<string, ErasedMethod | undefined>;
@@ -456,6 +475,15 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         const list = entry.subs.get(name) ?? [];
         list.push(a.fn as number);
         entry.subs.set(name, list);
+        // A lazily wired event subscribes its hook on the first block.
+        const lazy = entry.instance.events?.[name];
+        if (lazy && list.length === 1) {
+          const e = allEvents(entry.cls).get(name)!;
+          lazy((args) => {
+            const blockList = blockArgs(e.args, args ?? {}, `${entry.cls.name}.${name}`);
+            for (const cb of entry.subs.get(name) ?? []) fireCallback(cb, blockList);
+          });
+        }
       });
     }
   }

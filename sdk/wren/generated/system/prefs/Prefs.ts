@@ -10,7 +10,6 @@ export const Prefs = defineService("Prefs", {
   description:
     "Keeps a script's own values between runs: small settings, a high score, recent files.",
   docs: 'Values are any JSON value (a String, Num, Bool, null, List or Map of\nthem), stored per app name so two programs never clash. They live in this\nbrowser: they survive a reload, not a new browser.\n\n```wren\nimport "system/prefs" for Prefs\nvar runs = Prefs.get("counter", "runs")\nif (runs == null) runs = 0\nPrefs.set("counter", "runs", runs + 1)\nSystem.print(Prefs.keys("counter")) //> [runs]\n```',
-
   methods: {
     get: method(
       { app: t.string, key: t.string },

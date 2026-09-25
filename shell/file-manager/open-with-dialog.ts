@@ -8,7 +8,7 @@
 
 import { APPS, type AppManifest } from "../../sdk/system/apps.ts";
 import { type DialogParent } from "../../sdk/system/dialog.ts";
-import { customDialog } from "../../sdk/system/dialog/custom.ts";
+import { customDialog } from "../../sdk/system/dialog.ts";
 import {
   openEntryWith,
   candidateAppsFor,
@@ -146,8 +146,8 @@ export async function openWithDialog(
     // Sheets onto the folder window the file was opened from; a desktop or URL
     // open passes no parent and this stays a centered screen modal.
   });
-  acceptDialog = dialog.primary.accept;
-  const result = await dialog;
+  acceptDialog = () => dialog.accept();
+  const result = await dialog.result();
 
   if (result === "__save") return saveToDisk(withPath);
   const selected = selectedId.get();

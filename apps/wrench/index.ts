@@ -51,7 +51,7 @@ import {
   promptDialog,
   openFileDialog,
 } from "../../sdk/system/dialog.ts";
-import { customDialog } from "../../sdk/system/dialog/custom.ts";
+import { customDialog } from "../../sdk/system/dialog.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { computed, effect, signal, type Signal } from "../../sdk/std/signal.ts";
 import { Label } from "../../sdk/gui/toolkit.ts";
@@ -858,8 +858,8 @@ export function create() {
               ]
             : [],
         ),
-      onOpen: () => dialog?.primary.accept(),
-      onChoiceChange: (choice) => dialog?.primary.setEnabled(choice !== null),
+      onOpen: () => dialog?.accept(),
+      onChoiceChange: (choice) => dialog?.setPrimaryEnabled(choice !== null),
     });
     dialog = customDialog({
       title: "New Project",
@@ -878,7 +878,7 @@ export function create() {
     // after the await runs — the view goes with the process instead.
     const disposeView = () => view.dispose();
     proc.signal.addEventListener("abort", disposeView, { once: true });
-    const answer = await dialog;
+    const answer = await dialog.result();
     proc.signal.removeEventListener("abort", disposeView);
     const choice = view.choice();
     view.dispose();
@@ -967,7 +967,7 @@ export function create() {
       okLabel: "OK",
       cancelLabel: "Cancel",
       parent: win,
-    });
+    }).result();
     if (!ok) return;
     saveSettings(dialog.value());
   }
@@ -986,7 +986,7 @@ export function create() {
       okLabel: "Print",
       cancelLabel: "Cancel",
       parent: win,
-    });
+    }).result();
     if (ok !== true) return;
     printWhat = dialog.value();
     if (!printsSomething(printWhat)) {
@@ -1011,7 +1011,7 @@ export function create() {
       okLabel: "OK",
       cancelLabel: "Cancel",
       parent: win,
-    });
+    }).result();
     if (ok !== true) return;
     saveSettings({ ...settings.get(), page: dialog.value() });
   }
@@ -1040,7 +1040,7 @@ export function create() {
       okLabel: "OK",
       cancelLabel: "Cancel",
       parent: entry.win,
-    });
+    }).result();
     if (ok === true) entry.store.setInfo(dialog.value());
   }
 
@@ -1079,8 +1079,8 @@ export function create() {
       extraButtons: made ? [{ label: "Uninstall", value: "uninstall" }] : [],
       parent: entry.win,
     });
-    const gate = effect(() => pending.primary.setEnabled(dialog.problem.get() === null));
-    const choice = await pending;
+    const gate = effect(() => pending.setPrimaryEnabled(dialog.problem.get() === null));
+    const choice = await pending.result();
     gate();
     try {
       if (choice === "uninstall") {
@@ -1587,7 +1587,7 @@ export function create() {
           okLabel: "Restart",
           cancelLabel: "Keep Editing",
           parent: entry.win,
-        });
+        }).result();
         if (choice === true && entry.run === run) await restart(entry);
         return;
       }

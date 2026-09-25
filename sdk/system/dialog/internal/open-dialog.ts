@@ -1,7 +1,7 @@
 // The system dialog machinery: one window per dialog (a centered screen
 // modal, or a sheet on its parent), buttons, Enter/Escape, the per-target
 // concurrency slots, and withdrawal when the owner's signal aborts. The public
-// dialogs (sdk/system/dialog.ts) and customDialog (sdk/system/dialog/custom.ts)
+// dialogs (sdk/system/dialog.ts) and customDialog (re-exported by sdk/system/dialog.ts)
 // are built on it.
 
 import { pushHandler } from "../../keyboard.ts";
@@ -11,6 +11,7 @@ import type { Window } from "../../../gui/toolkit.ts";
 import { frameStateFor, nativeWindowHandle } from "../../windows/internal/semantic-window.ts";
 import { isMobile } from "../../environment/internal/mobile.ts";
 import type { WidgetNode } from "../../../gui/widget-kernel.ts";
+import type { JsonValue } from "../../../std/json-value.ts";
 
 /**
  * A user-resizable dialog: the frame's resize grip, opening at `width` ×
@@ -20,10 +21,15 @@ import type { WidgetNode } from "../../../gui/widget-kernel.ts";
  * whatever the dialog's CSS asked for (shrink-to-fit only skips that
  * fallback for `noResize` windows).
  */
+/** A resizable dialog's starting size and its floors, in pixels. */
 export type DialogResize = {
+  /** The starting width. */
   width: number;
+  /** The starting height. */
   height: number;
+  /** The narrowest the user may make it. */
   minWidth: number;
+  /** The shortest the user may make it. */
   minHeight: number;
 };
 
@@ -94,8 +100,10 @@ export type DialogParent = Window | WindowHandle | null;
 
 /** A button beside Cancel/OK that resolves the dialog with `value`. */
 export interface DialogExtraButton {
+  /** The button's label. */
   readonly label: string;
-  readonly value: unknown;
+  /** What the dialog answers when it is pressed. */
+  readonly value: JsonValue;
   /** Sit at the start of the button row (Help) rather than beside OK. */
   readonly leading?: boolean;
 }
@@ -449,43 +457,74 @@ export function openDialog({
   return dialogPromise;
 }
 
-// customDialog — like confirmDialog but accepts a toolkit Widget as the body
-// instead of plain text. Returns true on OK, false on
-// Cancel/Escape/backdrop. Use for pickers, forms, anything that needs richer
-// markup than a text message. Pass `cancel: false` for a single-button
-// dialog (e.g. an auto-apply form: one "Done" button, no Cancel) — set
-// okLabel to taste.
-// `body` is a `Widget` from sdk/gui/toolkit.ts; its whole tree is disposed when
-// the dialog settles, same as a toolkit view's own teardown.
-// `windowClass` adds a class to the yore-window itself (light DOM) for sizing /
-// making it resizable — the file picker uses it to be a 600×460 resizable
-// window instead of a shrink-to-fit dialog.
-// `extraButtons` adds buttons between Cancel and OK; each `{ label, value }`
-// resolves the dialog with its value (e.g. the script-permission prompt's
-// three-way Always / Once / Never). `leading: true` puts one at the START of
-// the row instead (Help), apart from the decision buttons.
-// `growBody: true` flexes the body box to fill the (resizable) dialog window
-// instead of shrink-to-fit — pair with a `windowClass` that gives the window
-// real height (the file picker).
-// `primaryEnabled` (default `true`) seeds the OK button's initial enabled
-// state. The RETURNED PROMISE also carries a `.primary` handle —
-// `{ setEnabled(enabled), accept() }` — live from the moment `customDialog`
-// returns (see `openDialog`'s comment): a caller that gates OK on a
-// selection (the file picker) drives it directly instead of reaching for
-// `document.querySelector(".yore-dialog .yore-dialog-btn.primary")`, which
-// breaks once the body is a widget tree and matches the WRONG dialog when
-// one is stacked over another.
-//   const dlg = customDialog({ body, primaryEnabled: false });
-//   onSelectionChange(() => dlg.primary.setEnabled(hasSelection()));
-//   onDoubleClick(() => dlg.primary.accept()); // no-ops while disabled
-//   const ok = await dlg;
-//
-// `parent` defaults to a CENTERED MODAL (null). Silently sheeting a dialog
-// onto whatever window happens to be focused is a footgun — callers that
-// want a sheet attached to a specific window opt in explicitly with
-// `parent: someWin`. (This is now the rule for ALL dialogs, alert/confirm/
-// prompt included — see `openDialog`'s parent resolution.)
-/** A dialog around a toolkit body. */
+let makeCustomDialog: (opened: ReturnType<typeof openDialog>) => CustomDialog;
+
+/**
+ * An open dialog around a widget tree: wait for its answer, gate or press
+ * its OK button, or close it.
+ *
+ * `customDialog` returns one the moment the dialog opens, so a caller that
+ * gates OK on a choice (the file picker) wires it up straight away.
+ */
+export class CustomDialog {
+  static {
+    makeCustomDialog = (opened) => new CustomDialog(opened);
+  }
+  readonly #opened: ReturnType<typeof openDialog>;
+
+  private constructor(opened: ReturnType<typeof openDialog>) {
+    this.#opened = opened;
+  }
+
+  /** Waits until the user answers: true for OK, false for Cancel (or Escape), or the value of the extra button pressed. */
+  result(): Promise<JsonValue> {
+    return this.#opened as Promise<JsonValue>;
+  }
+
+  /** Enables or disables the OK button (and Enter, which presses it). */
+  setPrimaryEnabled(enabled: boolean): void {
+    this.#opened.primary.setEnabled(enabled);
+  }
+
+  /** Presses OK, as the user would; nothing while it is disabled. */
+  accept(): void {
+    this.#opened.primary.accept();
+  }
+
+  /** Closes the dialog as if cancelled (an answer that came some other way). */
+  dismiss(): void {
+    this.#opened.dismiss();
+  }
+}
+
+/**
+ * Shows a dialog around a widget tree, and returns it open.
+ *
+ * Wait for the answer with `result()`: true on OK, false on Cancel, Escape
+ * or a click outside. `cancel: false` leaves one button (an auto-apply
+ * form's Done); `extraButtons` adds more between Cancel and OK, each
+ * answering with its value (`leading: true` puts one at the start of the
+ * row). `primaryEnabled: false` starts OK disabled until
+ * `setPrimaryEnabled(true)`. `growBody` flexes the body to fill a resizable
+ * dialog (`resize` gives the size floors); `initialFocus` is the widget the
+ * keys drive first. The body's whole tree is disposed when the dialog
+ * settles. `windowClass` names a window class for sizing (the file picker's
+ * 600×460).
+ *
+ * @example
+ * ```wren
+ * import "system/dialog" for Dialog
+ * import "gui/toolkit" for Column, Label, Input
+ * var name = Input.new().value("Ada")
+ * var dialog = Dialog.custom({
+ *   "title": "Hello",
+ *   "body": Column.new().gap(6).children([Label.new("Who are you?"), name])
+ * })
+ * if (dialog.result() == true) System.print("Hello, %(name.value)!") //> Hello, Ada!
+ * ```
+ *
+ * @wren-name custom
+ */
 export function customDialog({
   title,
   body,
@@ -501,15 +540,25 @@ export function customDialog({
   initialFocus,
   signal,
 }: {
+  /** The dialog's title. */
   title?: string;
+  /** The widget tree inside it. */
   body?: WidgetNode;
+  /** The OK button's label. */
   okLabel?: string;
+  /** The Cancel button's label. */
   cancelLabel?: string;
+  /** More buttons, each answering with its value. */
   extraButtons?: DialogExtraButton[];
+  /** The window the dialog is a sheet on; none: a centered screen modal. */
   parent?: DialogParent;
+  /** Whether there is a Cancel button (default true). */
   cancel?: boolean;
+  /** A window class for sizing (the file picker's). */
   windowClass?: string;
+  /** Whether the body fills a resizable dialog. */
   growBody?: boolean;
+  /** Whether OK starts enabled (default true). */
   primaryEnabled?: boolean;
   /** Opt into the frame's resize grip with these px floors (default: fixed size). */
   resize?: DialogResize | null;
@@ -520,21 +569,23 @@ export function customDialog({
    *  never settles. A parentless dialog opened by an app passes its
    *  `getProc(id).signal`, so killing or quitting the app takes the dialog. */
   signal?: AbortSignal | null;
-} = {}) {
-  return openDialog({
-    title,
-    body,
-    okLabel,
-    cancelLabel,
-    extraButtons,
-    parent,
-    cancel,
-    windowClass,
-    growBody,
-    primaryEnabled,
-    resize,
-    initialFocus,
-    signal,
-    mode: "custom",
-  });
+} = {}): CustomDialog {
+  return makeCustomDialog(
+    openDialog({
+      title,
+      body,
+      okLabel,
+      cancelLabel,
+      extraButtons,
+      parent,
+      cancel,
+      windowClass,
+      growBody,
+      primaryEnabled,
+      resize,
+      initialFocus,
+      signal,
+      mode: "custom",
+    }),
+  );
 }

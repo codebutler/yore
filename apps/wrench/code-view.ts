@@ -36,7 +36,7 @@ import {
   type ReadSignal,
   type Window,
 } from "../../sdk/gui/toolkit.ts";
-import { customDialog } from "../../sdk/system/dialog/custom.ts";
+import { customDialog } from "../../sdk/system/dialog.ts";
 import type { MenuItem } from "../../sdk/gui/menu.ts";
 import {
   DECLARATIONS,
@@ -547,7 +547,7 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
       okLabel: "OK",
       cancelLabel: "Cancel",
       parent: opts.window,
-    });
+    }).result();
     if (ok !== true) return;
     const text = name.getValue().trim();
     // A control's name is a getter of the form's run class: a member named
@@ -564,7 +564,7 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
         okLabel: "OK",
         cancel: false,
         parent: opts.window,
-      });
+      }).result();
       return;
     }
     const k = kind.get();

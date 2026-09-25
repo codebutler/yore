@@ -22,7 +22,7 @@
 // The toolkit is memoized and loaded when Version History is opened.
 
 import { type DialogParent } from "../../sdk/system/dialog.ts";
-import { customDialog } from "../../sdk/system/dialog/custom.ts";
+import { customDialog } from "../../sdk/system/dialog.ts";
 import {
   listVersionsById,
   readVersionById,
@@ -265,5 +265,5 @@ export async function openVersionHistory(
     body,
     okLabel: "Close",
     cancel: false,
-  });
+  }).result();
 }

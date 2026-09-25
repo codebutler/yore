@@ -31,6 +31,7 @@ import { Prefs } from "../../sdk/wren/generated/system/prefs/Prefs.ts";
 import { Clipboard } from "../../sdk/wren/generated/system/clipboard/Clipboard.ts";
 import { Dialog } from "../../sdk/wren/generated/system/dialog/Dialog.ts";
 import { ProgressDialog } from "../../sdk/wren/generated/system/dialog/ProgressDialog.ts";
+import { CustomDialog } from "../../sdk/wren/generated/system/dialog/CustomDialog.ts";
 import { Identity } from "../../sdk/wren/generated/system/identity/Identity.ts";
 import { Notify } from "../../sdk/wren/generated/system/notify/Notify.ts";
 import { Notification } from "../../sdk/wren/generated/system/notify/Notification.ts";
@@ -317,6 +318,15 @@ function fakeDesktop() {
       opts?.kinds?.includes("image") ? "/Home/Pictures/cat.png" : "/Home/Documents/hello.txt",
     saveFile: ({ opts }) => `${opts?.folder ?? "/Home/Documents"}/${opts?.name ?? "untitled.txt"}`,
     openFolder: ({ opts }) => opts?.folder ?? "/Home/Documents",
+    custom: () =>
+      implement(CustomDialog, {
+        methods: {
+          result: () => true,
+          setPrimaryEnabled: () => {},
+          accept: () => {},
+          dismiss: () => {},
+        },
+      }),
   });
 
   const stored = new Map<string, Map<string, unknown>>();

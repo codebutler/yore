@@ -11,7 +11,10 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { APP_TABLE } from "../../../shell/app-table.ts";
-import { wrenchLanguageProvider } from "../../../apps/wrench/language-provider.ts";
+import {
+  wrenchLanguageProvider,
+  wrenchLangClasses,
+} from "../../../apps/wrench/language-provider.ts";
 import type { AppsRegistry } from "../../system/scripting/internal/dictionary-model.ts";
 import {
   buzzSeeds,
@@ -44,7 +47,11 @@ beforeAll(async () => {
 function importProblems(text: CorpusText, context: readonly LangUnit[] = []): string[] {
   const svc = createWrenLanguageService({
     library: () => library,
-    provider: { units: () => [{ id: "text", source: text.source }, ...context] },
+    provider: {
+      units: () => [{ id: "text", source: text.source }, ...context],
+      // Wrench's Help snippets are form code: its object model is in scope.
+      ...(text.name.startsWith("apps/wrench/") ? { classes: () => wrenchLangClasses() } : {}),
+    },
   });
   return svc
     .diagnostics("text")

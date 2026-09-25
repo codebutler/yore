@@ -148,6 +148,49 @@ export interface CodeEditorHighlight {
   readonly kind: "declaration" | "write" | "read";
 }
 
+/** What a classified name is (semantic colouring). */
+export type CodeEditorSemanticType =
+  | "class"
+  | "method"
+  | "property"
+  | "field"
+  | "parameter"
+  | "variable"
+  | "object"
+  | "module";
+
+/** How a classified name is drawn beyond its type: its declaration, the
+ *  class side, the library's, the host's (a generated binding, a `foreign`
+ *  member), imported, deprecated. */
+export type CodeEditorSemanticModifier =
+  | "declaration"
+  | "static"
+  | "library"
+  | "binding"
+  | "imported"
+  | "deprecated";
+
+/** One classified name: 1-based line and columns, the end exclusive. The
+ *  renderer draws it over the syntax colouring; the app decides what it is. */
+export interface CodeEditorSemanticToken {
+  readonly line: number;
+  readonly col: number;
+  readonly endCol: number;
+  readonly type: CodeEditorSemanticType;
+  readonly modifiers: readonly CodeEditorSemanticModifier[];
+}
+
+/** A label drawn in the text that is not part of it, at a 1-based place:
+ *  a parameter's name before an argument (`parameter`, `path:`), a
+ *  variable's class after its name (`type`, `: Date`). It never becomes
+ *  text: copying, the caret and the document skip it. */
+export interface CodeEditorInlayHint {
+  readonly line: number;
+  readonly col: number;
+  readonly kind: "parameter" | "type";
+  readonly label: string;
+}
+
 /** A replacement of one span of the document, 1-BASED lines and columns
  *  (the end is exclusive). A rename's edits are a list of these. */
 export interface CodeEditorTextEdit {
@@ -238,6 +281,14 @@ export interface CodeEditorState {
    *  draws nothing. Marks follow the text until the next list replaces
    *  them; offsets clamp to the live document. */
   readonly highlights: readonly CodeEditorHighlight[];
+  /** Classified names, drawn over the syntax colouring. Empty (the
+   *  default) draws nothing, so an editor without a language service stays
+   *  pixel-identical. Like highlights, they follow edits until the next
+   *  list replaces them; offsets clamp to the live document. */
+  readonly semanticTokens: readonly CodeEditorSemanticToken[];
+  /** Inlay hints. Empty (the default) draws nothing; they follow edits
+   *  until the next list replaces them. */
+  readonly inlayHints: readonly CodeEditorInlayHint[];
   /** 1-based lines with a lightbulb (code actions are offered there), or
    *  null for no lightbulb gutter at all (the default: an editor without
    *  code actions stays pixel-identical). An empty list keeps the gutter

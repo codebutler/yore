@@ -19,7 +19,7 @@
 
 import type { Token } from "../outline.ts";
 import { importSpans } from "./imports.ts";
-import { positionOf, type UnitScopes } from "./scopes.ts";
+import { positionOf, trailingBlock, type UnitScopes } from "./scopes.ts";
 import { WREN_KEYWORDS, type IndexOccurrence } from "./symbols.ts";
 import type {
   DiagnosticCode,
@@ -252,10 +252,11 @@ function useAt(tokens: readonly Token[], k: number, blockCall: boolean): Use | n
         else if (x.text === "," && depth === 0) args++;
       }
     }
-    if (tokens[close + 1]?.text === "{") args++;
+    if (trailingBlock(tokens, close)) args++;
     return { kind: "call", args, parens: true, open: k + 1, close };
   }
-  if (next?.text === "{" && blockCall) return { kind: "call", args: 1, parens: false };
+  if (next?.text === "{" && next.line === tokens[k]!.line && blockCall)
+    return { kind: "call", args: 1, parens: false };
   return { kind: "read" };
 }
 
@@ -367,7 +368,7 @@ function memberRules(
             [],
             // Short of arguments, and no trailing block that would count as
             // the last one: the missing parameters go before the `)`.
-            more.length && use.close !== undefined && tokens[use.close + 1]?.text !== "{"
+            more.length && use.close !== undefined && !trailingBlock(tokens, use.close)
               ? {
                   kind: "add-args",
                   at: tokens[use.close]!.start,

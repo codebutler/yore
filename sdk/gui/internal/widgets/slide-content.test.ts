@@ -32,7 +32,7 @@ test("SlidePaintLayer exposes layer-free immutable changes", () => {
     height: 400,
     active: true,
     tool: "eraser",
-    color: "#000000",
+    color: { rgb: [0, 0, 0], opacity: 1 },
     size: 4,
   });
   const seen: string[] = [];

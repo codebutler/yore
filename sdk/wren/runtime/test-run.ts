@@ -9,6 +9,7 @@
 // What a test asserts is the Wren the user would run. Not imported by app
 // code.
 
+import { colorFields } from "./controls/appearance.ts";
 import type { MenuItem } from "../../gui/menu.ts";
 import { createTestVM, type TestVM } from "../test-vm.ts";
 import type { WrenDebugPause, WrenDebugger } from "../types.ts";
@@ -332,7 +333,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
         text: { get: () => titles.get(formId)!, set: (text) => void titles.set(formId, text) },
         width: { get: () => f.doc.form.width, set: () => {} },
         height: { get: () => f.doc.form.height, set: () => {} },
-        backColor: { get: () => f.doc.form.backColor, set: () => {} },
+        backColor: { get: () => colorFields(f.doc.form.backColor), set: () => {} },
         allowDrop: { get: () => f.doc.form.allowDrop, set: () => {} },
         controls: { get: () => controlsOn(formId, null).map(hostOf) },
       },
@@ -501,7 +502,7 @@ export async function startTestRun(p: ProjectDoc, opts: TestRunOptions = {}): Pr
             messages.push(message);
             return nextAnswer<string | null>(opts?.buttons?.[0] ?? "OK");
           },
-          pickColor: () => nextAnswer<string | null>(null),
+          pickColor: () => nextAnswer(null),
           pickFont: () => nextAnswer(null),
           openFile: () => nextAnswer<string | null>(null),
           saveFile: () => nextAnswer<string | null>(null),

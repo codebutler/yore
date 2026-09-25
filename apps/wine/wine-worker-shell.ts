@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // wine-worker-shell.ts — the MAIN-THREAD side of Wine's worker runner (issue
 // #594). The whole vendored wine-assembly interpreter stack — wasm run loop,
 // renderer, managed compositor, guest-coordinate input mapping, guest VFS —
@@ -55,7 +55,7 @@ import type { CanvasWorkerTransfer } from "../../sdk/platform/renderer/canvas-va
 import { readBlob, write as vfsWrite } from "../../sdk/system/files.ts";
 import * as vfs from "../../sdk/system/files.ts";
 import { createSab, createServicer } from "../../sdk/system/kernel/futex.ts";
-import { vfsSyncBacking } from "../../sdk/lib/wasm-fs/internal/vfs-backing.ts";
+import { vfsSyncBacking } from "../../sdk/lib/wasm-fs.ts";
 import {
   createSockServicer,
   createSockSab,

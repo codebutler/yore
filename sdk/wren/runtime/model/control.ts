@@ -28,6 +28,7 @@ import {
 } from "../../bindings/define.ts";
 import { t, type Params } from "../../bindings/types.ts";
 import { Font } from "../../generated/std/font/Font.ts";
+import { OPTIONAL_COLOR } from "./color.ts";
 import { DragEvent, Event, KeyEvent, MouseEvent } from "./events.ts";
 
 type EventClass = typeof Event | typeof KeyEvent | typeof MouseEvent | typeof DragEvent;
@@ -101,7 +102,7 @@ export const enumProp = <
 
 /** A colour row; null (the default) follows the theme. */
 export const colorProp = (label: string, description: string) =>
-  prop(t.optional(t.color), description, { design: { label, default: null } });
+  prop(OPTIONAL_COLOR, description, { design: { label, default: null } });
 
 /** A VFS path row (typed, or browsed for). */
 export const pathProp = (
@@ -190,7 +191,7 @@ export const BOX_PROPS = {
     design: { label: "Enabled", default: true },
   }),
   backColor: prop(
-    t.optional(t.color),
+    OPTIONAL_COLOR,
     "Background colour. Theme follows the desktop's light/dark palette.",
     { design: { label: "BackColor", default: null } },
   ),
@@ -214,11 +215,9 @@ const VISUAL_PROPS = {
   toolTip: prop(t.text, "Text shown when the pointer rests on the control at run time.", {
     design: { label: "ToolTipText", default: "" },
   }),
-  foreColor: prop(
-    t.optional(t.color),
-    "Text colour. Theme follows the desktop's light/dark palette.",
-    { design: { label: "ForeColor", default: null } },
-  ),
+  foreColor: prop(OPTIONAL_COLOR, "Text colour. Theme follows the desktop's light/dark palette.", {
+    design: { label: "ForeColor", default: null },
+  }),
   font: prop(
     t.value(Font),
     "The text's Font: face, size and styles, as one value. Change it with the Font's with… methods: title.font = title.font.withSize(24).withBold(true).",

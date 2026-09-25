@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // view.ts — Chirp's toolkit UI. The window window (7-tab strip + statusbar) and
 // the whole multi-view body (composer, feeds, profile, thread, hashtag, lists,
 // search, relay, notifications) are toolkit widgets driven by the reactive

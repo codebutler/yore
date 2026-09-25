@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 
-const awarenessSource = await Bun.file(new URL("./awareness.ts", import.meta.url)).text();
+// The shell wires awareness to its signals (shell/awareness.ts).
+const awarenessSource = await Bun.file(new URL("../../shell/awareness.ts", import.meta.url)).text();
 const inputSource = await Bun.file(new URL("../platform/input.ts", import.meta.url)).text();
 const dialogHostSource = await Bun.file(
   new URL("../platform/renderer/dialog-host.ts", import.meta.url),

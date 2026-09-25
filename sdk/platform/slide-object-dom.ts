@@ -6,6 +6,19 @@ import type {
   SlideTextEdit,
 } from "./renderer/slide-contract.ts";
 import { attachDomTooltip } from "./renderer/dom-tooltips.ts";
+import { Color } from "../std/color.ts";
+import { colorThemeValue, cssColor } from "./renderer/css-color.ts";
+
+/** Set a shape colour from its `Color` text. A theme colour or a light/dark
+ *  pair goes in the style (a presentation attribute cannot hold `var()` or
+ *  `light-dark()`), so it follows the accent and mode; anything else — a hex,
+ *  `none` — stays the attribute it always was. */
+function setShapeColor(shape: SVGElement, name: "stroke" | "fill", value: string): void {
+  const color = Color.parse(value);
+  if (color && (color.isTheme || color.isAdaptive))
+    shape.style.setProperty(name, cssColor(colorThemeValue(color)));
+  else shape.setAttribute(name, value);
+}
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -98,9 +111,9 @@ function shapeSvg(object: Extract<SlideObject, { kind: "shape" }>): SVGElement {
     shape.setAttribute("width", String(Math.max(0, width - strokeWidth)));
     shape.setAttribute("height", String(Math.max(0, height - strokeWidth)));
   }
-  shape.setAttribute("stroke", object.stroke);
+  setShapeColor(shape, "stroke", object.stroke);
   shape.setAttribute("stroke-width", String(strokeWidth));
-  shape.setAttribute("fill", object.shape === "line" ? "none" : object.fill);
+  setShapeColor(shape, "fill", object.shape === "line" ? "none" : object.fill);
   shape.setAttribute("stroke-linecap", "round");
   svg.append(shape);
   return svg;

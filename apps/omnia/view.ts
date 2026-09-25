@@ -40,7 +40,7 @@ import {
 import { computed, signal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
-import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
+import { isMobile } from "../../sdk/system/environment.ts";
 import {
   LETTERS,
   buildSections,

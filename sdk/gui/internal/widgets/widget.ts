@@ -23,6 +23,7 @@ import type {
 } from "../../../platform/renderer/pointer-stream-contract.ts";
 import { effect, type ReadSignal } from "../../../std/signal.ts";
 import type { Color } from "../../../std/color.ts";
+import { colorThemeValue } from "../../../platform/renderer/css-color.ts";
 import { WidgetNode } from "../../widget-kernel.ts";
 import type { ReorderableOpts } from "../../drag-reorder.ts";
 import { Sizing, type AxisSizing } from "../../sizing.ts";
@@ -175,30 +176,8 @@ export const transparentColor = (): ThemeColor => ({ rgb: [0, 0, 0], opacity: 0 
  * or a dark-mode switch repaints it without the caller doing anything.
  * `opacity` scales every half.
  */
-export const colorPaint = (color: Color, opacity = 1): ThemeColor => {
-  switch (color.token) {
-    case "":
-      return color.light === color.dark
-        ? hexColor(color.light, opacity)
-        : { light: hexColor(color.light, opacity), dark: hexColor(color.dark, opacity) };
-    case "window":
-    case "button":
-    case "input": {
-      const surface: ThemeColor = { token: color.token };
-      return opacity >= 1 ? surface : mixColor(surface, opacity, transparentColor());
-    }
-    case "accent":
-    case "foreground":
-    case "background":
-    case "warning":
-    case "success":
-    case "danger":
-    case "share":
-      return { token: color.token, opacity };
-    default:
-      throw new Error(`colorPaint: unknown theme colour ${color.token}`);
-  }
-};
+export const colorPaint = (color: Color, opacity = 1): ThemeColor =>
+  colorThemeValue(color, opacity);
 export const px = (value: number): Length => ({ unit: "px", value });
 export const em = (value: number): Length => ({ unit: "em", value });
 export const ch = (value: number): Length => ({ unit: "character", value });
@@ -1100,6 +1079,18 @@ export class Widget extends WidgetNode {
 
   opacity(value: number): this {
     return this.paint({ opacity: value });
+  }
+
+  /** Paint this subtree as the desktop would in light or dark mode — theme
+   *  colours and light/dark pairs resolve for that mode, in the user's
+   *  current accent — whatever mode the desktop is in; null follows the
+   *  desktop. For previews (Wrench's designer), not for app chrome. */
+  colorScheme(mode: "light" | "dark" | null): this {
+    return this.paint({ colorScheme: mode ?? undefined });
+  }
+
+  bindColorScheme(mode: ReadSignal<"light" | "dark" | null>): this {
+    return this.own(effect(() => this.colorScheme(mode.get())));
   }
 
   visibility(value: "visible" | "hidden"): this {

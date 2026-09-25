@@ -306,6 +306,30 @@ test("the color row forwards the picker's preview, commit and cancel phases", as
   expect(color.getValue().toString()).toBe("#ff0000");
 });
 
+test("the color row carries a theme pick as its token, never a frozen hex", async () => {
+  const { environment, renderer } = recordingEnvironment();
+  const edits: PropertyEdit[] = [];
+  const grid = new PropertyGrid()
+    .sections([fillSection()])
+    .values({ "fill.color": "accent" })
+    .onEdit((edit) => edits.push(edit));
+  environment.mount(grid);
+  const color = editor(grid, "Color") as ColorPicker;
+  expect(color.getValue().isTheme).toBe(true);
+
+  renderer.commandResults.push({
+    type: "rect",
+    rect: { left: 0, top: 0, right: 160, bottom: 180, width: 160, height: 180 },
+  });
+  await color.open({ left: 0, top: 0, right: 44, bottom: 22 });
+  // Seed the cursor, walk the four palette rows, step into the theme row
+  // (Accent) and one right (Foreground), then commit.
+  for (let i = 0; i < 6; i++) environment.services.keyboard.dispatch(keyDown("ArrowDown"));
+  environment.services.keyboard.dispatch(keyDown("ArrowRight"));
+  environment.services.keyboard.dispatch(keyDown("Enter"));
+  expect(edits.at(-1)).toEqual({ key: "fill.color", value: "foreground", phase: "commit" });
+});
+
 test("a values-only push updates editors in place, without rebuilding rows", () => {
   const values = signal<Record<string, string | number>>({ "fill.angle": 10 });
   const grid = new PropertyGrid().sections([fillSection()]).bindValues(values);

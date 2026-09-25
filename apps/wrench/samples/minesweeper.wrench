@@ -98,6 +98,7 @@ forms:
           text: ""
     menus: []
     code: |
+      import "std/color" for Color
       import "std/timers" for Timer
       import "std/time" for Date
 
@@ -148,7 +149,7 @@ forms:
             cell.move(10 + (i % _cols) * 26, 80 + (i / _cols).floor * 26, 26, 26)
             cell.text = ""
             cell.enabled = true
-            cell.backColor = Color.theme
+            cell.backColor = null
           }
           this.width = 20 + _cols * 26
           this.height = 110 + _cols * 26

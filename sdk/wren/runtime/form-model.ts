@@ -28,6 +28,7 @@
 // every control the operation did not touch is the SAME object as before, so a
 // store can hand identity-retained rows to `each()` / `DesignSurface`.
 
+import { Color, normalizeHex } from "../../std/color.ts";
 import { controlType, CONTROL_TYPES } from "./controls/registry.ts";
 import { FORM_MEMBER_NAMES, PRELUDE_CLASS_NAMES } from "./prelude.ts";
 import { WREN_KEYWORDS, findClass, outline } from "./code-model.ts";
@@ -1005,7 +1006,42 @@ export function formSpecRecord(form: FormSpec): YamlRecord {
   out.width = form.width;
   out.height = form.height;
   for (const key of FORM_SWITCHES) if (form[key] !== blank[key]) out[key] = form[key];
+  if (form.backColor) out.backColor = colorYaml(form.backColor);
   return out;
+}
+
+// ── Colours in the file ────────────────────────────────────────────────────
+// A colour is written as a theme colour's name (`backColor: accent`), a hex
+// (`backColor: "#336699"`), or — when it differs in dark mode — a mapping
+// (`backColor: { light: "#336699", dark: "#88aadd" }`). In memory it is the
+// Color's text (`#336699/#88aadd`); the slash form never reaches a file.
+
+/** A stored colour as the file writes it. */
+function colorYaml(value: PropValue): YamlValue {
+  const color = typeof value === "string" ? Color.parse(value) : null;
+  return color?.isAdaptive ? { light: color.light, dark: color.dark } : value;
+}
+
+/** A colour read from the file, as its stored text. Anything that is not a
+ *  colour in the file's form is the default (null), so paint never sees a
+ *  bad string and a hand-edited file still opens. */
+function colorFromYaml(value: unknown): string | null {
+  if (isRecord(value)) {
+    const light = typeof value.light === "string" ? normalizeHex(value.light) : null;
+    const dark = typeof value.dark === "string" ? normalizeHex(value.dark) : null;
+    return light && dark ? Color.adaptive(light, dark).toString() : null;
+  }
+  if (typeof value !== "string" || value.includes("/")) return null;
+  return Color.parse(value)?.toString() ?? null;
+}
+
+/** The keys of a control type's colour props. */
+function colorKeys(type: string): ReadonlySet<string> {
+  return new Set(
+    controlType(type)
+      .props.filter((p) => p.kind === "color")
+      .map((p) => p.key),
+  );
 }
 
 /** The form's properties that have a blank-form default, in file order. */
@@ -1053,8 +1089,19 @@ export function controlRecord(c: ControlSpec): YamlRecord {
     ...(c.handlers && Object.keys(c.handlers).length
       ? { handlers: Object.fromEntries(Object.entries(c.handlers).sort()) }
       : {}),
-    props: changedProps(c),
+    props: yamlProps(c),
   };
+}
+
+/** A control's changed props, colours in their file form. */
+function yamlProps(c: ControlSpec): YamlRecord {
+  const colors = colorKeys(c.type);
+  return Object.fromEntries(
+    Object.entries(changedProps(c)).map(([key, value]) => [
+      key,
+      colors.has(key) ? colorYaml(value) : value,
+    ]),
+  );
 }
 
 /** The form as a plain object in stable key order (so version-history diffs
@@ -1106,13 +1153,9 @@ function num(value: unknown, what: string): number {
   return value;
 }
 
-const HEX_COLOR = /^#[0-9a-f]{6}$/i;
-
-/** A missing or non-hex colour is the theme, so paint never sees a bad string. */
+/** The form's BackColor from the file (see "Colours in the file"). */
 function formBackColor(value: unknown): string | null {
-  if (value == null) return null;
-  const text = str(value, "form.backColor");
-  return HEX_COLOR.test(text) ? text : null;
+  return colorFromYaml(value);
 }
 
 function str(value: unknown, what: string): string {
@@ -1150,8 +1193,9 @@ function parseControl(raw: unknown, index: number): ControlSpec {
   const props: Record<string, PropValue> = {};
   const rawProps = raw.props ?? {};
   if (!isRecord(rawProps)) throw new FormParseError(`${at}.props must be an object.`);
+  const colors = colorKeys(type);
   for (const [key, value] of Object.entries(rawProps))
-    props[key] = propValue(value, `${at}.props.${key}`);
+    props[key] = colors.has(key) ? colorFromYaml(value) : propValue(value, `${at}.props.${key}`);
   const name = str(raw.name, `${at}.name`);
   const shape = controlNameShape(name);
   if (shape) throw new FormParseError(`${at}.name "${name}": ${shape}`);

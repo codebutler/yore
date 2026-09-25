@@ -3,7 +3,7 @@
 // while native nodes, ranges, selectors, classes, CSS, and events remain
 // renderer-private.
 
-import type { Rect } from "./types.ts";
+import type { Rect, ThemeColor } from "./types.ts";
 
 export type RichTextProfile = "word-processor";
 
@@ -111,6 +111,9 @@ export interface RichTextFormatState {
 
 export type RichTextAction =
   | { readonly type: "read-html" }
+  /** The markup with every theme colour written as the colour it paints now —
+   *  for a file that leaves the desktop. */
+  | { readonly type: "read-standalone-html" }
   | { readonly type: "set-html"; readonly html: string }
   | { readonly type: "read-offset-text" }
   | { readonly type: "read-plain-text" }
@@ -124,6 +127,8 @@ export type RichTextAction =
       readonly command: RichTextFormatCommand;
       readonly value?: string;
     }
+  /** Colour the selection; a theme colour or a light/dark pair stays live. */
+  | { readonly type: "text-color"; readonly color: ThemeColor }
   | {
       readonly type: "read-format-state";
       readonly commands: readonly RichTextFormatCommand[];

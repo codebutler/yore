@@ -25,14 +25,13 @@ import {
   PrintHost,
   accentColor,
   foregroundColor as fg,
-  hexColor,
   transparentColor,
   windowColor as bgWindow,
   type KeyStrokeSample,
   type PrintOptions,
   type Window,
 } from "../../gui/toolkit.ts";
-import { HEX_COLOR } from "./controls/appearance.ts";
+import { colorPaintOf } from "./controls/appearance.ts";
 import { controlType, type AnyControlInstance, type PropValue } from "./controls/registry.ts";
 import {
   controlById,
@@ -202,7 +201,7 @@ function liveFlowProps(control: RunControl): Record<string, PropValue> {
 }
 
 function formPaint(color: string | null) {
-  return color && HEX_COLOR.test(color) ? hexColor(color) : bgWindow();
+  return colorPaintOf(color) ?? bgWindow();
 }
 
 export function buildRunView(doc: FormDoc): RunView {

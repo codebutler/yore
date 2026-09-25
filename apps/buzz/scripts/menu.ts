@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "../../../sdk/system/environment.ts";
 // Scripts menu — opens from the Scripts button in the buddy-list
 // footer. Built dynamically each open from listScripts() so the per-
 // script enable toggles reflect current state. Show Console / Reload

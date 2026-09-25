@@ -229,7 +229,6 @@ function bindingReturn(type: WrenType | undefined): TypeRef | undefined {
     case "string":
     case "text":
     case "path":
-    case "color":
     case "enum":
       return { className: "String" };
     case "int":
@@ -262,6 +261,7 @@ function methodDesc(desc: ClassyDesc, name: string, isStatic: boolean): MethodDe
 
 function bindingPropType(desc: ClassyDesc, name: string): WrenType | undefined {
   if (desc.kind === "value" && desc.fields[name]) return desc.fields[name];
+  if (desc.kind === "value" && desc.staticProps[name]) return desc.staticProps[name].type;
   return desc.props[name]?.type;
 }
 
@@ -345,6 +345,7 @@ export function bindingLangClass(
     help: { wrenClass: desc.name },
     definition: { kind: "declaration", className: desc.name },
     library: "Desktop library",
+    binding: true,
   };
 }
 
@@ -379,6 +380,7 @@ export function appLangClasses(apps: Record<string, LibraryApp>): LangClass[] {
         help: { wrenClass: className },
         definition: { kind: "declaration", className },
         library: `${d.label} app`,
+        binding: true,
       };
     });
 }

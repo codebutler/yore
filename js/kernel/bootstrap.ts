@@ -12,7 +12,7 @@
 // intentionally outlives any window), the documented exception to the
 // no-module-state app rule.
 
-import { registerService, notifyServicesChanged } from "../app-registry.ts";
+import { registerService, notifyServicesChanged } from "../../sdk/system/apps.ts";
 import { createKernel } from "./index.ts";
 
 // The real shape createKernel() returns (spawn/register/pipe/openDev/…, all

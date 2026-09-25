@@ -51,7 +51,7 @@ await page.waitForFunction(() => !!navigator.serviceWorker.controller, { timeout
 await page.waitForTimeout(1500);
 
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   for (const id of ["tips", "stickies"]) {
     try {
       await reg.killApp(id);
@@ -67,7 +67,7 @@ await page.evaluate(async () => {
     backendId: "tinyemu",
     profileId: "tinyemu-linux-riscv64",
   });
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   await reg.openApp("machines");
 });
 // Boot-seeded windows (Tip of the Day) re-seed on a timer and composite above
@@ -108,7 +108,7 @@ async function guestRun(cmd, settleMs = 900) {
 }
 async function readHostFile(path) {
   return page.evaluate(async (p) => {
-    const vfs = await import("/js/vfs/index.ts");
+    const vfs = await import("/sdk/system/files.ts");
     const entry = await vfs.stat(p);
     if (!entry) return null;
     return (await vfs.readBlob(p)).text();
@@ -201,7 +201,7 @@ if (got.trim() !== T2) {
 console.log(`OK: browser→guest clipboard over TCP /Ctl → guest read back ${JSON.stringify(T2)}`);
 
 await page.evaluate(async () => {
-  const vfs = await import("/js/vfs/index.ts");
+  const vfs = await import("/sdk/system/files.ts");
   for (const f of ["tc-ping.txt", "tc-net.txt", "tc-got.txt"])
     await vfs.remove(`/Home/${f}`).catch(() => {});
 });

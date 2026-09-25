@@ -30,7 +30,7 @@ await page.evaluate(() => {
 
 // 1. Base map.
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   await reg.openApp("atlas");
 });
 const win = page.locator('.yore-window[app="atlas"]');
@@ -45,8 +45,8 @@ await win.screenshot({ path: `${OUT}/atlas-base.png` });
 const installed = await page.evaluate(async (base) => {
   const { installCore } = await import("/js/packages/install.ts");
   const { verifyBytes, sha256Hex } = await import("/js/packages/verify.ts");
-  const vfs = await import("/js/vfs/index.ts");
-  const { mountIso } = await import("/js/vfs/iso-mount.ts");
+  const vfs = await import("/sdk/system/files.ts");
+  const { mountIso } = await import("/sdk/system/files/internal/iso-mount.ts");
   const buf = new Uint8Array(
     await (await fetch(base + "/test-fixtures/atlas-data.iso")).arrayBuffer(),
   );
@@ -86,7 +86,7 @@ const installed = await page.evaluate(async (base) => {
   const deps = { stat: vfs.stat, mkdirp, write: vfs.write, mountIso, verify: verifyBytes, ui };
   const mountPath = await installCore(entry, deps);
   // Eject the session mount so the app's own ensureDisc re-mounts it (the real path).
-  const { ejectIso } = await import("/js/vfs/iso-mount.ts");
+  const { ejectIso } = await import("/sdk/system/files/internal/iso-mount.ts");
   ejectIso(mountPath);
   return { mountPath };
 }, BASE);

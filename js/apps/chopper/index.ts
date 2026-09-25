@@ -8,7 +8,7 @@
 // fresh instance per launch. The window stays in DOM across hide/show, so a
 // paused match resumes instead of restarting. Mirrors the Pinball toolkit port.
 
-import { toolkitApp } from "../../gui-app.ts";
+import { toolkitApp } from "../../../sdk/system/windows/toolkit-app.ts";
 import { buildChopperView, type ChopperView } from "./view.ts";
 import { createChopperDriver, type ChopperDriver } from "./chopper-window.ts";
 

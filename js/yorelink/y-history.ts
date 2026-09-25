@@ -5,7 +5,7 @@
 // transactions (its tracked origins), leaving everyone else's edits in place.
 //
 // The surface matches js/undo-history.ts's labeled history, which the History
-// panel (js/document-history.ts) reads through setWindowHistory:
+// panel (sdk/system/documents/internal/document-history.ts) reads through setWindowHistory:
 // record(label) names the step the next tracked transaction creates, the
 // label travels with the step across undo and redo (on the stack item's
 // `meta`), and timeline() / jumpTo(n) / subscribe() / clear(reason) behave

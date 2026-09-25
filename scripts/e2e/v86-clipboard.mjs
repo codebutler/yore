@@ -86,7 +86,7 @@ await nukeTips();
 // automount — NIC-independent). BINARY payloads use `blob:` (#730).
 await page.evaluate(
   async ({ b64, t1 }) => {
-    const vfs = await import("/js/vfs/index.ts");
+    const vfs = await import("/sdk/system/files.ts");
     const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
     await vfs.write("/Home/pcctl", { blob: new Blob([bytes]) });
     // Phase 1 (guest→browser): set the host clipboard to t1.
@@ -120,7 +120,7 @@ await page.evaluate(async (imageUrl) => {
     );
   const store = await import("/js/apps/machines/store.ts");
   await store.createVm({ name: "E2E Clipboard", backendId: "v86", profileId: "buildroot6" });
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   await reg.openApp("machines");
 }, localImage);
 await nukeTips();
@@ -200,7 +200,7 @@ if (relayed !== want) {
 console.log(`OK: browser→guest clipboard over vsock → guest read back ${JSON.stringify(T2)}`);
 
 await page.evaluate(async () => {
-  const vfs = await import("/js/vfs/index.ts");
+  const vfs = await import("/sdk/system/files.ts");
   for (const f of [
     "/Home/pcctl",
     "/Home/clip1.sh",

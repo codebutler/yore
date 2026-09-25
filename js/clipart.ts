@@ -8,7 +8,7 @@
 // the openclipart.org curation flow. The picker doesn't care where
 // the SVGs come from; it just reads manifest.json.
 
-import { dialogsFor, type DialogParent } from "./dialog.ts";
+import { dialogsFor, type DialogParent } from "../sdk/system/dialog.ts";
 import {
   Box,
   Button,

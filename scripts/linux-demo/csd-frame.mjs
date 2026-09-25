@@ -45,7 +45,7 @@ await page.waitForSelector("#yore-taskbar", { timeout: 20000 });
 console.log("[csd] desktop up");
 
 const out = await page.evaluate(async () => {
-  const { mountWindow } = await import("/js/app-mount.ts");
+  const { mountWindow } = await import("/sdk/system/windows/mount.ts");
   async function mk(title, left, top, csd) {
     const win = await mountWindow({
       app: "linux",

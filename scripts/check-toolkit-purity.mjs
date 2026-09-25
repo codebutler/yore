@@ -3,7 +3,7 @@
 // js/apps/**/*.ts — every element an app renders must come from a named
 // sdk/gui/toolkit.ts component (Span, Sidebar, Table, ContentFrame, …). If a
 // primitive is missing, ADD IT TO THE TOOLKIT — that's the whole point.
-// Only the toolkit itself (sdk/gui/) and the DOM boundary (js/gui-app.ts)
+// Only the toolkit itself (sdk/gui/) and the DOM boundary (sdk/system/windows/toolkit-app.ts)
 // may pass tag names. Wired into `bun run typecheck` next to the no-DOM gate.
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";

@@ -17,8 +17,8 @@
 // button and Escape hide it — same as toggling the chip — so it can be
 // reopened from the statusbar; only the session ending tears it down.
 
-import { destroyWindowGroup, showWindowGroup, hideWindowGroup } from "../window-actions.ts";
-import { mountToolkitWindow, onAppWindowClose } from "../gui-app.ts";
+import { destroyWindowGroup, showWindowGroup, hideWindowGroup } from "../../sdk/system/windows.ts";
+import { mountToolkitWindow, onAppWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
 import { copyText } from "../clipboard.ts";
 import {
   Box,

@@ -34,7 +34,7 @@ import {
   type LinuxStateBaseSource,
   type LinuxStateBaseline,
 } from "./state-baseline.ts";
-import { liveWriteSizes } from "../vfs/open-write.ts";
+import { liveWriteSizes } from "../../sdk/system/files/internal/open-write.ts";
 
 export const LINUX_ROOT = "/Home/Library/Linux";
 export const LINUX_LOCK_NAME = "cb.linux.state";
@@ -141,8 +141,8 @@ async function vfsOf(v?: LinuxStoreVfs): Promise<LinuxStoreVfs> {
   if (!cachedDefaultVfs) {
     // The VFS plus the mode-isolated chunk store the production hooks use.
     const [vfs, chunks] = await Promise.all([
-      import("../vfs/index.ts"),
-      import("../vfs/internal/disk-journal-store.ts"),
+      import("../../sdk/system/files.ts"),
+      import("../../sdk/system/files/internal/disk-journal-store.ts"),
     ]);
     cachedDefaultVfs = { ...vfs, ...chunks } as unknown as LinuxStoreVfs;
   }

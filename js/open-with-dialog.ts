@@ -6,13 +6,13 @@
 // files. This replaces the old silent browser-download fallback in
 // file-opener.js — an unknown double-click now asks instead of downloading.
 
-import { APPS, type AppManifest } from "./app-registry.ts";
-import { dialogsFor, type DialogParent } from "./dialog.ts";
+import { APPS, type AppManifest } from "../sdk/system/apps.ts";
+import { dialogsFor, type DialogParent } from "../sdk/system/dialog.ts";
 import {
   openEntryWith,
   candidateAppsFor,
   type OpenableEntry as FileOpenerEntry,
-} from "./file-opener.ts";
+} from "../sdk/system/files/internal/file-opener.ts";
 import {
   Box,
   Span,
@@ -61,7 +61,7 @@ function entryName(entry: Pick<OpenableEntry, "label" | "origName" | "name">): s
 }
 
 async function saveToDisk(entry: Pick<OpenableEntry, "path" | "origName" | "name">) {
-  const { readURL } = await import("./vfs/index.ts");
+  const { readURL } = await import("../sdk/system/files.ts");
   const url = await readURL(entry.path).catch(() => null);
   if (!url) return;
   downloadUrl(url, entry.origName || entry.name || "file");

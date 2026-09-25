@@ -21,7 +21,7 @@ import { joinSession } from "../../yorelink/y-session.ts";
 import { randomSecret, roomIdForSecret, buildJoinUrl } from "../../yorelink/invite.ts";
 import { current as currentIdentity, loadOrCreate as loadIdentity } from "../../identity.ts";
 import { networkState } from "../../network/index.ts";
-import { cursorColorForPubkey } from "../../cursor-colors.ts";
+import { cursorColorForPubkey } from "../../../sdk/system/appearance/internal/cursor-colors.ts";
 
 const APP_ID = "yore-text";
 

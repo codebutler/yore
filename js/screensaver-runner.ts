@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "./ui-environment.ts";
+import { desktopEnvironment } from "../sdk/system/environment/internal/ui-environment.ts";
 // Screensaver runner — the full-screen takeover RUNTIME for a saver visual.
 //
 // This owns HOW a saver runs full-screen: it takes over the screen (a
@@ -14,7 +14,7 @@ import { desktopEnvironment } from "./ui-environment.ts";
 // modal host: a modal floats a widget above a dimmed background, whereas a
 // saver's full-screen visual IS the content.
 
-import { startApp, stopApp, currentVisualId } from "./app-registry.ts";
+import { startApp, stopApp, currentVisualId } from "../sdk/system/apps.ts";
 import { enterSaverMode, exitSaverMode } from "./canvas-grid.ts";
 import { property as busProperty } from "./bus.ts";
 import { ScreensaverBackdrop } from "../sdk/gui/toolkit.ts";
@@ -213,7 +213,7 @@ export function stopSaver() {
   if (wasPreview) {
     // Reopen the saver config window. Lazy import to avoid a hard dependency
     // before that app exists.
-    import("./app-registry.ts")
+    import("../sdk/system/apps.ts")
       .then((m) => m.openApp("settings-screensaver"))
       .catch(() => {
         /* config app may not be installed yet */

@@ -99,22 +99,22 @@ test("moduleApiMarkdown renders a See also section from cross-references", () =>
     title: "Notifications",
     path: "js/notify.js",
     source: SRC,
-    seeAlso: [{ title: "Dialogs", value: "sysapi:js/dialog.js" }],
+    seeAlso: [{ title: "Dialogs", value: "sysapi:sdk/system/dialog.js" }],
   });
   expect(md).toContain("## See also");
-  expect(md).toContain("[Dialogs](help://sysapi:js/dialog.js)");
+  expect(md).toContain("[Dialogs](help://sysapi:sdk/system/dialog.js)");
 });
 
 test("linkifyInlineCode links known tokens, skips fences and existing links", () => {
   const map = new Map([
     ["bus.js", "sysapi:js/bus.js"],
-    ["mountWindow", "sysapi:js/app-mount.js"],
+    ["mountWindow", "sysapi:sdk/system/windows/mount.js"],
   ]);
   const out = linkifyInlineCode(
     "Use `mountWindow` and `bus.js`.\n```\n`mountWindow` stays raw\n```\n`unknown` too.",
     map,
   );
-  expect(out).toContain("[`mountWindow`](help://sysapi:js/app-mount.js)");
+  expect(out).toContain("[`mountWindow`](help://sysapi:sdk/system/windows/mount.js)");
   expect(out).toContain("[`bus.js`](help://sysapi:js/bus.js)");
   expect(out).toContain("`mountWindow` stays raw"); // inside fence, untouched
   expect(out).toContain("`unknown` too."); // not in map

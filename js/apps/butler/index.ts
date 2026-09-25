@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../ui-environment.ts";
+import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
 // index.ts — Butler's DOM-free orchestrator (toolkit). Owns the app lifecycle
 // (a tray-resident singleton companion window), the persisted-for-context
 // conversation, the LLM turn orchestration (plain streamText + the grammar/
@@ -16,8 +16,8 @@ import { desktopEnvironment } from "../../ui-environment.ts";
 // worker.js are shared DOM-free service modules, imported unchanged. No
 // module-level mutable state — create() builds a fresh instance per launch.
 
-import { toolkitApp, mountToolkitWindow } from "../../gui-app.ts";
-import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
+import { toolkitApp, mountToolkitWindow } from "../../../sdk/system/windows/toolkit-app.ts";
+import { showWindowGroup, hideWindowGroup } from "../../../sdk/system/windows.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
 import * as tray from "../../tray.ts";
 import {
@@ -26,7 +26,7 @@ import {
   openApp,
   appsByKind,
   listRunningProcesses,
-} from "../../app-registry.ts";
+} from "../../../sdk/system/apps.ts";
 import { installProactive, type ProactiveHandle } from "./proactive.ts";
 import type { ProactiveMode, TipChoice, TipPresentation } from "./proactive-tips.ts";
 import type { ButlerProactiveMode } from "./store.ts";
@@ -705,7 +705,7 @@ export function create() {
   // Compact "appId: verb(args), …" catalog inlined into the decision prompt.
   async function appVerbCatalog(): Promise<string> {
     try {
-      const { APPS } = await import("../../app-registry.ts");
+      const { APPS } = await import("../../../sdk/system/apps.ts");
       const { listDictionaries } = await import("../../scripting/dictionary.ts");
       const dicts = listDictionaries(APPS) as unknown as VerbDictEntry[];
       return dicts

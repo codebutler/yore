@@ -22,7 +22,7 @@ import {
   type Window,
 } from "../../../sdk/gui/toolkit.ts";
 import { root as reactiveRoot } from "../../../sdk/std/signal.ts";
-import { customDialog } from "../../dialog.ts";
+import { customDialog } from "../../../sdk/system/dialog.ts";
 import type { WrenDebugVariable, WrenEvaluation, WrenValueRef } from "../../wren/index.ts";
 import { localsNodes, refOfKey, stackRows, valueNode, type StackRow } from "./debug-model.ts";
 import type { RunPause } from "../../wrench-runtime/runtime.ts";

@@ -15,11 +15,11 @@
 // toolkit widgets now (find.ts / float.ts) and carry their own fluent styles.
 
 import { createHistory, type HistoryLabel } from "../../undo-history.ts";
-import { markDocumentEdited, type DocWin } from "../../document-window.ts";
+import { markDocumentEdited, type DocWin } from "../../../sdk/system/documents.ts";
 import { setDocumentContext } from "../../awareness-state.ts";
-import { readById, writeById, isWritablePath } from "../../vfs/index.ts";
+import { readById, writeById, isWritablePath } from "../../../sdk/system/files.ts";
 import { parseSchemeUrl, hasScheme, dispatchUrl, fromExternalLink } from "../../url-schemes.ts";
-import { dialogsFor } from "../../dialog.ts";
+import { dialogsFor } from "../../../sdk/system/dialog.ts";
 import { notify } from "../../notify.ts";
 import { readSystemClipboard } from "../../clipboard.ts";
 import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
@@ -34,8 +34,8 @@ import {
   type RichTextRange,
 } from "../../../sdk/gui/toolkit.ts";
 import type { PageViewHandle } from "./view.ts";
-import { createWindowInstanceKey } from "../../window-manager/window-instance.ts";
-import { isWindowDocumentEdited } from "../../window-manager/window-policy-state.ts";
+import { createWindowInstanceKey } from "../../../sdk/system/windows/internal/window-instance.ts";
+import { isWindowDocumentEdited } from "../../../sdk/system/windows/internal/window-policy-state.ts";
 import {
   SAVE_DEBOUNCE_MS,
   countDoc,

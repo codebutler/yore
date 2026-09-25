@@ -17,7 +17,7 @@ import {
   transparentColor as transparent,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
-import { openApp } from "../../app-registry.ts";
+import { openApp } from "../../../sdk/system/apps.ts";
 import {
   catalogAppRows,
   fileTypeRows,

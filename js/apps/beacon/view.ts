@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../ui-environment.ts";
+import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
 // Beacon view (sdk/gui toolkit, DOM-free) — a feed reader with two backends.
 // P2P feeds: a "feed" is a peer's pubkey; subscribing means following that
 // pubkey, posts are signed events broadcast to online followers and
@@ -91,7 +91,7 @@ import {
   isPeerFeedId,
 } from "./service/feed-store.ts";
 import { fetchRssFeed, looksLikeFeedUrl } from "./service/rss.ts";
-import { dialogsFor } from "../../dialog.ts";
+import { dialogsFor } from "../../../sdk/system/dialog.ts";
 import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import { mdToHtml, wrapMarkdownHtml, ARTICLE_CSS } from "../../markdown.ts";
 import { on as busOn } from "../../bus.ts";

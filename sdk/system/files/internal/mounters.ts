@@ -1,0 +1,110 @@
+// Mounter catalog — the registry of MOUNTABLE VOLUME TYPES, so generic
+// surfaces (the terminal's `mount`/`umount`, the icon menu's Eject)
+// dispatch over whatever types exist instead of hard-coding each one.
+// Adding a new volume kind (zip archives, network block devices, …)
+// means adding ONE entry here; the shell command, usage text, and eject
+// routing pick it up automatically.
+//
+// Same lazy-registration idiom as app-registry.js: entries are data +
+// dynamic-import thunks, so no mount service loads until it's actually
+// used. The module itself is a leaf (no static imports) and bun-safe.
+//
+// Entry shape:
+//   type         stable id; also the pseudo-device argument for picker-
+//                style mounters (`mount host`)
+//   argForm      how the argument reads in usage text ("<file.iso>", "host")
+//   summary      one-line usage description
+//   available()  false hides the type (e.g. no File System Access API)
+//   matchesEntry(entry)?   claims a VFS file entry (`mount <path>` form)
+//   mountEntry(entry)?     mount a claimed entry → volume path
+//   mountDevice()?         picker-style mount → volume path | null (cancel)
+//   eject(path)            eject if this type owns `path` → boolean
+
+import { canPickHostDirectory } from "../../../platform/files.ts";
+
+// A VFS file record — only the fields the mounters below read (matches
+// sdk/system/files/internal/iso-mount.ts's MountableEntry, the shape stat()/list() entries
+// carry throughout js/vfs).
+export interface VfsFileLike {
+  id?: string;
+  type?: string;
+  name?: string;
+  origName?: string;
+  path: string;
+}
+
+interface Mounter {
+  type: string;
+  argForm: string;
+  summary: string;
+  available: () => boolean;
+  matchesEntry?: (entry: VfsFileLike) => boolean;
+  mountEntry?: (entry: VfsFileLike) => Promise<string>;
+  mountDevice?: () => Promise<string | null>;
+  eject: (path: string) => Promise<boolean>;
+}
+
+const MOUNTERS: Mounter[] = [
+  {
+    type: "iso",
+    argForm: "<file.iso>",
+    summary: "mount a disc image as a volume",
+    available: () => true,
+    matchesEntry: (entry: VfsFileLike) =>
+      entry?.type === "file" && /\.iso$/i.test(entry.origName || entry.name || ""),
+    mountEntry: async (entry: VfsFileLike) => (await import("./iso-mount.ts")).mountIso(entry),
+    eject: async (path: string) => (await import("./iso-mount.ts")).ejectIso(path),
+  },
+  {
+    type: "host",
+    argForm: "host",
+    summary: "pick a folder on the host computer to mount",
+    available: canPickHostDirectory,
+    mountDevice: async () => (await import("./host-mount.ts")).mountHostFolder(),
+    eject: async (path: string) => (await import("./host-mount.ts")).ejectHostMount(path),
+  },
+];
+
+// Metadata for the available mounters — drives usage/help text.
+export function listMounters() {
+  return MOUNTERS.filter((m) => m.available()).map(({ type, argForm, summary }) => ({
+    type,
+    argForm,
+    summary,
+    isDevice: !!mounterByType(type)?.mountDevice,
+  }));
+}
+
+function mounterByType(type: string) {
+  return MOUNTERS.find((m) => m.type === type && m.available()) || null;
+}
+
+// Picker-style mount by type name (`mount host`). Returns the volume
+// path, null when the user cancels, or undefined when no available
+// mounter answers to `type` (callers fall through to the path form).
+export async function mountByType(type: string) {
+  const m = mounterByType(type);
+  if (!m || !m.mountDevice) return undefined;
+  return m.mountDevice();
+}
+
+// Mount a VFS file entry with whichever mounter claims it. Throws when
+// nothing does, naming the forms that would work.
+export async function mountEntry(entry: VfsFileLike) {
+  for (const m of MOUNTERS) {
+    if (m.available() && m.matchesEntry?.(entry) && m.mountEntry) return m.mountEntry(entry);
+  }
+  const forms = listMounters()
+    .map((m) => m.argForm)
+    .join(", ");
+  throw new Error(`${entry.path}: not a mountable volume (try ${forms})`);
+}
+
+// Eject `path` from whichever mounter owns it. Each eject() checks its
+// own active-mounts table, so probing every type is safe.
+export async function ejectVolume(path: string) {
+  for (const m of MOUNTERS) {
+    if (m.available() && (await m.eject(path))) return true;
+  }
+  return false;
+}

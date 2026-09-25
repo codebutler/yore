@@ -11,7 +11,7 @@
 // versions the program chose to list; a click (or an arrow key) reports the
 // position to jump to or the version to show, and Restore reports the version
 // id. It never undoes or restores anything itself — the program applies the
-// request and pushes the resulting values back. `js/document-history.ts`
+// request and pushes the resulting values back. `sdk/system/documents/internal/document-history.ts`
 // wires it to a document window; every document app gets it from there.
 
 import {

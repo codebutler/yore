@@ -35,7 +35,7 @@
 // (.finf/.rsrc) Mac metadata synthesizes from records in the backing.
 
 import { ensureVfsDir } from "../../wasm-fs/index.ts";
-import type * as VfsModuleNamespace from "../../vfs/index.ts";
+import type * as VfsModuleNamespace from "../../../sdk/system/files.ts";
 import { createRootlessCompositor, type RootlessCompositor } from "./rootless-window.ts";
 import {
   executorBootArgs,
@@ -55,7 +55,7 @@ import { getSharedNetProvider } from "../../kernel/wasi/net-backend.ts";
 import { DATA_OFFSET } from "../../kernel/wasi/futex.ts";
 import { copyText, getClipboardText } from "../../clipboard.ts";
 import { createPcmPlayer } from "../../../sdk/platform/audio.ts";
-import { workingArea } from "../../window-manager/index.ts";
+import { workingArea } from "../../../sdk/system/windows/internal/index.ts";
 import { onGlobalPointerStream, type PointerSample } from "../../../sdk/platform/input.ts";
 import type { Dispose } from "../../../sdk/platform/lifecycle.ts";
 import { Box, Canvas, hexColor as hex } from "../../../sdk/gui/toolkit.ts";
@@ -86,7 +86,7 @@ const SCREEN_W = 640;
 const SCREEN_H = 480;
 // The Mac's disk (MAC_DIR in settings.ts) lives under Library — an
 // app-managed location like /Home/Library/Discs, shell-writable via the
-// user-writable /Home/Library policy in js/vfs/index.ts so Filer drops
+// user-writable /Home/Library policy in sdk/system/files.ts so Filer drops
 // keep working. Pre-#632 installs used /Home/Mac; migrateLegacyMacDir()
 // moves it on boot.
 const USER_DIR = MAC_DIR;
@@ -463,7 +463,7 @@ export function createExecutorDriver(
   // already exists (fresh install ran first), children move over
   // individually and the emptied legacy folder is removed.
   async function migrateLegacyMacDir(): Promise<void> {
-    const vfs = await import("../../vfs/index.ts");
+    const vfs = await import("../../../sdk/system/files.ts");
     const legacy = await vfs.stat(LEGACY_USER_DIR).catch(() => null);
     if (!legacy || legacy.type !== "folder") return;
     const dest = await vfs.stat(USER_DIR).catch(() => null);
@@ -531,7 +531,7 @@ export function createExecutorDriver(
       // sure the Mac folder + the disk-image drop folder EXIST in the VFS (so
       // the drop folders are discoverable in Filer and the MacVolumes scan
       // finds them through the servicer).
-      const vfsMod: VfsModule = await import("../../vfs/index.ts");
+      const vfsMod: VfsModule = await import("../../../sdk/system/files.ts");
       await ensureVfsDir(USER_DIR).catch(() => {});
       await ensureVfsDir(DISKS_DIR).catch(() => {});
 

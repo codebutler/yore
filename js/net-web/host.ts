@@ -14,7 +14,7 @@
 // the same starter, so "never published" isn't a special case here.
 // Responses carry our hostname so the client can label this pubkey.
 
-import { stat as vfsStat, list as vfsList } from "../vfs/index.ts";
+import { stat as vfsStat, list as vfsList } from "../../sdk/system/files.ts";
 import {
   KIND_INFO,
   KIND_GET,
@@ -52,7 +52,7 @@ function ensurePublicReady(): Promise<void> {
 
 // The minimal shape this module reads off a VFS record / listing entry.
 // vfs/index.js's stat()/list() are untyped JS (return `any`) — this is the
-// real shape a folder/webpage/note record has, per js/vfs/user-fs.js's
+// real shape a folder/webpage/note record has, per sdk/system/files/internal/user-fs.js's
 // documented record shape.
 interface VfsEntry {
   type: string;

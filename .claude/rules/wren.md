@@ -405,8 +405,8 @@ reached with `import`, in Scribe, droplets, Slide and Wrench alike (Wrench's
 old implicit prelude of desktop classes is gone):
 
 ```wren
-import "vfs" for VFS
-import "dialog" for Dialog
+import "system/files" for VFS
+import "system/dialog" for Dialog
 import "scripting/apps" for App, Win
 ```
 
@@ -431,8 +431,8 @@ generated from, a leading `js/` or `sdk/` and a trailing `/index` dropped:
 | TypeScript | Wren |
 |---|---|
 | `js/time.ts` | `import "std/time" for Time, Date` |
-| `js/vfs/index.ts` | `import "vfs" for VFS` |
-| `js/vfs/entries.ts` | `import "vfs/entries" for VfsEntry` |
+| `sdk/system/files.ts` | `import "system/files" for VFS` |
+| `sdk/system/prefs.ts` | `import "system/prefs" for Prefs` |
 | `js/scripting/bus.ts` | `import "scripting/bus" for Bus, Subscription` |
 | `sdk/std/json.ts` (#1123) | `import "std/json" for Json` |
 | `sdk/system/files.ts` (#1123) | `import "system/files" for Files` |
@@ -441,7 +441,7 @@ There is no module table and no module tag: `wrenModulePath` in
 `js/wren/gen/module-path.ts` is the whole rule, and `wrenServiceName` beside
 it names a module's service class after the file's basename in PascalCase
 (`file-picker.ts` → `FilePicker`). `@wren-service <Name>` only overrides the
-class name when the basename is not it (`js/vfs/index.ts` → `VFS`). Both are
+class name when the basename is not it (`sdk/system/files.ts` → `VFS`). Both are
 table-tested in `js/wren/gen/gen.test.ts`, so moving TypeScript files (the
 #1123 reorg) is a data change: the classes follow their files. The
 hand-written library modules follow the same rule by their own path

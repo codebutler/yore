@@ -4,7 +4,7 @@
 
 import { PreviewStamp } from "../sdk/gui/toolkit.ts";
 import { mountWidgetPreviewStamp } from "../sdk/platform/widget-preview-stamp.ts";
-import { desktopEnvironment } from "./ui-environment.ts";
+import { desktopEnvironment } from "../sdk/system/environment/internal/ui-environment.ts";
 
 export async function initPreviewStamp() {
   let stamp;

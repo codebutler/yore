@@ -40,7 +40,7 @@ export function boxedDriveMap(opts: {
  */
 export async function ensureBoxedOverlay(instanceKey: string): Promise<string> {
   const root = boxedOverlayRoot(instanceKey);
-  const vfs = await import("../../../../vfs/index.ts");
+  const vfs = await import("../../../../../sdk/system/files.ts");
   const parts = root.split("/").filter(Boolean);
   let cur = "";
   for (const p of parts) {

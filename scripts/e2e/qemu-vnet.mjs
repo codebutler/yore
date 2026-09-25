@@ -115,7 +115,7 @@ await page.evaluate(async () => {
 await page.evaluate(async () => {
   const store = await import("/js/apps/machines/store.ts");
   await store.createVm({ name: "E2E QemuNet", backendId: "qemu", profileId: "qemu-linux-x86_64" });
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   await reg.openApp("machines");
 });
 const manager = page.locator('.yore-window[app="machines"][name="Machines"]');
@@ -203,7 +203,7 @@ if (wrote.code !== 0) fail(`writing through /mnt/yore failed (exit ${wrote.code}
 let text = null;
 for (const end = Date.now() + 20_000; Date.now() < end; ) {
   text = await page.evaluate(async () => {
-    const vfs = await import("/js/vfs/index.ts");
+    const vfs = await import("/sdk/system/files.ts");
     const entry = await vfs.stat("/Home/from-qemu-net.txt");
     if (!entry) return null;
     const blob = await vfs.readBlob("/Home/from-qemu-net.txt");
@@ -304,7 +304,8 @@ const clipOwns = await watched(
   page.evaluate(async (token) => {
     const { qemuBackend } = await import("/js/apps/machines/backends/qemu.ts");
     const { Box, Surface } = await import("/sdk/gui/toolkit.ts");
-    const { desktopEnvironment } = await import("/js/ui-environment.ts");
+    const { desktopEnvironment } =
+      await import("/sdk/system/environment/internal/ui-environment.ts");
     const profile = qemuBackend.catalog().find((p) => p.id === "qemu-linux-x86_64");
     // Mount through the toolkit: widgets no longer hand out their element
     // (`__deprecated_el` is gone), so a body-level Surface hosts the container.

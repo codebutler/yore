@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "./ui-environment.ts";
+import { desktopEnvironment } from "../sdk/system/environment/internal/ui-environment.ts";
 // Global window-level keyboard shortcuts. Owns Cmd/Ctrl-modifier combos
 // that should work regardless of which app is focused — close, minimize,
 // cycle windows. Also home of the `?` cheat-sheet overlay, but the `?` KEY
@@ -10,9 +10,9 @@ import { desktopEnvironment } from "./ui-environment.ts";
 // menus push above this, so they only see the keys we don't claim.
 
 import { pushHandler, isTextInput } from "./keyboard.ts";
-import { activateWindow, listWindowHandles } from "./window-manager/index.ts";
-import { frameStateFor } from "./window-manager/semantic-window.ts";
-import { minimizeWindow } from "./window-actions.ts";
+import { activateWindow, listWindowHandles } from "../sdk/system/windows/internal/index.ts";
+import { frameStateFor } from "../sdk/system/windows/internal/semantic-window.ts";
+import { minimizeWindow } from "../sdk/system/windows.ts";
 import type { WindowHandle } from "../sdk/platform/window.ts";
 
 function activeWindow() {

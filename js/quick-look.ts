@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "./ui-environment.ts";
+import { desktopEnvironment } from "../sdk/system/environment/internal/ui-environment.ts";
 // Quick Look — a transient HUD that previews a VFS entry's contents
 // without opening its parent app. Triggered by Space on a selected
 // icon (Filer / Desktop) or via the right-click menu.
@@ -30,12 +30,12 @@ import { desktopEnvironment } from "./ui-environment.ts";
 // and backdrop hit testing. Unlike a popover, it doubles as the dimmed,
 // full-viewport backdrop (flex-centering its content).
 
-import { readById, readBlob, readURL, list as vfsList, resolveAlias } from "./vfs/index.ts";
+import { readById, readBlob, readURL, list as vfsList, resolveAlias } from "../sdk/system/files.ts";
 import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "./icon-glyph.ts";
 // Type-only (erased at compile time — no runtime toolkit import, so the
 // lazy-load boot-graph note above still holds): the render widgets are
 // semantic toolkit instances.
-import { detectEntry, type Detection } from "./type-detect.ts";
+import { detectEntry, type Detection } from "../sdk/system/files/internal/type-detect.ts";
 import { pushHandler } from "./keyboard.ts";
 import { SCROLLBAR_CSS } from "../sdk/platform/renderer/base-styles.ts";
 
@@ -55,7 +55,7 @@ type QlEntry = {
   file?: string;
 };
 
-// What libmagic detection hands back (js/type-detect.ts's Detection).
+// What libmagic detection hands back (sdk/system/files/internal/type-detect.ts's Detection).
 type QlDetection = Detection;
 
 // A mounted body widget — every renderer returns one of these (toolkit
@@ -169,7 +169,7 @@ function buildEnginePromise() {
     // (setGlyphProvider → paintGlyph). Without this, a Glyph widget built
     // before any toolkit app window has ever mounted would silently paint
     // nothing — Quick Look can be the very first toolkit surface to open.
-    import("./gui-app.ts"),
+    import("../sdk/system/windows/toolkit-app.ts"),
   ]).then(([tk]) => ({
     Box: tk.Box,
     Img: tk.Img,

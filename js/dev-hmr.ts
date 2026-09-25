@@ -3,7 +3,7 @@
 // module (and its app-local importers) and lands the module here; production
 // never imports this file.
 
-import { replaceAppModuleForDevelopment, type AppModule } from "./app-registry.ts";
+import { replaceAppModuleForDevelopment, type AppModule } from "../sdk/system/apps.ts";
 import { reloadPage } from "../sdk/platform/lifecycle.ts";
 
 const queues = new Map<string, Promise<void>>();

@@ -77,10 +77,10 @@ let depsPromise: Promise<
 function deps() {
   return (depsPromise ??= (async () => {
     const [registry, wmIndex, actions, guiApp, dictionary] = await Promise.all([
-      import("../app-registry.ts"),
-      import("../window-manager/index.ts"),
-      import("../window-actions.ts"),
-      import("../gui-app.ts"),
+      import("../../sdk/system/apps.ts"),
+      import("../../sdk/system/windows/internal/index.ts"),
+      import("../../sdk/system/windows.ts"),
+      import("../../sdk/system/windows/toolkit-app.ts"),
       import("./dictionary.ts"),
     ]);
     return {

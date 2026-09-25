@@ -102,7 +102,8 @@ jobs:
               - 'scripts/e2e/atlas-editions-shot.mjs'
               - 'js/apps/atlas/**'
               - 'js/packages/**'
-              - 'js/vfs/**'
+              - 'sdk/system/files.ts'
+              - 'sdk/system/files/**'
               - 'test-fixtures/**'
             guest:
               - *shared

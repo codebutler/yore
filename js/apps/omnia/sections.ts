@@ -6,7 +6,7 @@
 
 import { ensureDisc } from "../../packages/install.ts";
 import { readMaybeGzText } from "../../packages/gz.ts";
-import { readBlob, stat as vfsStat } from "../../vfs/index.ts";
+import { readBlob, stat as vfsStat } from "../../../sdk/system/files.ts";
 import { queryTerms, shardsForTerms, rankDocs } from "../../../sdk/std/fts.ts";
 
 export const LETTERS = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ", "#"];

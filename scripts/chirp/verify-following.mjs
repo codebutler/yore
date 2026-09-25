@@ -29,7 +29,7 @@ async function checkBsod() {
 }
 
 await page.goto(`http://localhost:${PORT}/?user=Me&mocknet=1`);
-await page.evaluate(async () => (await import("/js/app-registry.ts")).openApp("chirp"));
+await page.evaluate(async () => (await import("/sdk/system/apps.ts")).openApp("chirp"));
 
 const win = page.locator('.yore-window[app="chirp"]');
 await win.waitFor({ timeout: 5000 });
@@ -55,7 +55,7 @@ await page.evaluate(async () => {
 });
 
 // reopen to hydrate + apply follows
-await page.evaluate(async () => (await import("/js/app-registry.ts")).openApp("chirp"));
+await page.evaluate(async () => (await import("/sdk/system/apps.ts")).openApp("chirp"));
 
 if (checkErrors() || (await checkBsod())) {
   await browser.close();

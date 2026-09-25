@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../ui-environment.ts";
+import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
 // Spin view (sdk/gui toolkit, DOM-free) — the authoring side of the
 // in-world web. Edits the pages of your one site (/Home/Site, served by
 // net-web) as Markdown, with `<?wren ?>` script blocks supported. Surf is
@@ -9,7 +9,7 @@ import { desktopEnvironment } from "../../ui-environment.ts";
 // Edits auto-save. A live preview runs the page through the same renderer
 // the host uses, so scripts (e.g. the hit counter) execute as a visitor
 // sees. The editor is the toolkit's `CodeEditor` widget (CodeMirror,
-// lazily mounted); the New Page dialog is `textFieldDialog` (js/dialog.js);
+// lazily mounted); the New Page dialog is `textFieldDialog` (sdk/system/dialog.js);
 // the preview iframe's form/link interception is owned by the retained
 // WebView capability, so this app receives only typed navigation values. The
 // pages/preview splitters and the
@@ -55,9 +55,9 @@ import {
 import { signal, computed, effect } from "../../../sdk/std/signal.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { dialogsFor } from "../../dialog.ts";
+import { dialogsFor } from "../../../sdk/system/dialog.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
-import { openApp } from "../../app-registry.ts";
+import { openApp } from "../../../sdk/system/apps.ts";
 import { getIdentity } from "../../net-fs/identity.ts";
 import { SITE_ROOT } from "../../net-web/config.ts";
 import { wrapPageDoc, isHtmlPath } from "../../markdown.ts";

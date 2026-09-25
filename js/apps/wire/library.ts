@@ -8,9 +8,9 @@
 // code path that touches a peer-supplied path (xfReq handler, lsReq
 // handler, resume on the uploader side).
 
-import { list as vfsList, read as vfsRead, watch as vfsWatch } from "../../vfs/index.ts";
+import { list as vfsList, read as vfsRead, watch as vfsWatch } from "../../../sdk/system/files.ts";
 import * as settings from "./settings.ts";
-import { sniffMagic } from "../../magic.ts";
+import { sniffMagic } from "../../../sdk/system/files/internal/magic.ts";
 import { extractMeta } from "./meta.ts";
 import { MAX_FILE_BYTES } from "./protocol.ts";
 import { scheduleIdle } from "../../../sdk/platform/scheduling.ts";
@@ -23,7 +23,7 @@ const HASH_CONCURRENCY = 2;
 const IGNORE_PREFIXES = ["."];
 const IGNORE_NAMES = new Set([".DS_Store", "Thumbs.db"]);
 
-// Minimal structural view of a VFS directory-listing row (js/vfs/index.js's
+// Minimal structural view of a VFS directory-listing row (sdk/system/files.js's
 // list() is an untyped .js export — see document-window.ts's VfsListEntry
 // for the same convention).
 interface VfsListRow {

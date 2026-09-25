@@ -1,4 +1,4 @@
-import { toolkitApp } from "../../gui-app.ts";
+import { toolkitApp } from "../../../sdk/system/windows/toolkit-app.ts";
 import { buildSyncView, type SyncView } from "./view.ts";
 import { joinFromUrl } from "../../folder-sync/index.ts";
 

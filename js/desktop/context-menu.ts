@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // Desktop right-click menu. Two top-level rows with flyout submenus:
 //   Toys ▸ None, <all wallpaper apps>
 //   New  ▸ <every app's `creates:` entries>
@@ -7,11 +7,11 @@ import { desktopEnvironment } from "../ui-environment.ts";
 // is registry-driven — adding a new createable type means adding a
 // `creates:` entry to the owning app, no changes here.
 
-import { appsByCategory, currentVisualId, creatableFiles } from "../app-registry.ts";
+import { appsByCategory, currentVisualId, creatableFiles } from "../../sdk/system/apps.ts";
 import { setWallpaper, getWallpaper } from "./wallpaper.ts";
-import { createFile } from "../file-creator.ts";
-import { cursorPosition } from "../cursor.ts";
-import { workingArea } from "../window-manager/index.ts";
+import { createFile } from "../../sdk/system/files/internal/file-creator.ts";
+import { cursorPosition } from "../../sdk/system/appearance/internal/cursor.ts";
+import { workingArea } from "../../sdk/system/windows/internal/index.ts";
 import { snapToCell } from "./section-layout.ts";
 import { Icon } from "../../sdk/gui/toolkit.ts";
 import { onDesktopContextRequest } from "../../sdk/platform/input.ts";

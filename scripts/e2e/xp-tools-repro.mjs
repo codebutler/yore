@@ -198,7 +198,7 @@ await page.evaluate(() => {
 
 log("pre-seed Tools ISO…");
 await page.evaluate(async () => {
-  const vfs = await import("/js/vfs/index.ts");
+  const vfs = await import("/sdk/system/files.ts");
   const { sha256Hex, verifyBytes } = await import("/js/packages/verify.ts");
   const { installCore } = await import("/js/packages/install.ts");
   const resp = await fetch("/.cache/vmware-tools.iso");
@@ -257,7 +257,7 @@ const created = await page.evaluate(async () => {
     backendId: "v86",
     profileId: "windowsxp",
   });
-  await (await import("/js/app-registry.ts")).openApp("machines");
+  await (await import("/sdk/system/apps.ts")).openApp("machines");
   return vm.id;
 });
 log("vm", created);

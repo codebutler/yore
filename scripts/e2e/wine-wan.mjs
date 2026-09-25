@@ -169,7 +169,7 @@ console.log("[e2e] host hostConnect probe →", hostProbe.split("\r\n")[0]);
 const exeBytes = await readFile(exePath);
 await page.evaluate(
   async ({ b64 }) => {
-    const vfs = await import("/js/vfs/index.ts");
+    const vfs = await import("/sdk/system/files.ts");
     const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
     try {
       await vfs.mkdir("/Home/Programs");
@@ -191,7 +191,7 @@ await page.evaluate(
 
 console.log("[e2e] wine.openExe httpget.exe…");
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   const wine = await reg.loadAppModule("wine");
   await wine.openExe("/Home/Programs/httpget.exe");
 });
@@ -213,7 +213,7 @@ let transcript = "";
 for (let i = 0; i < 60; i++) {
   transcript = await page.evaluate(async () => {
     try {
-      const vfs = await import("/js/vfs/index.ts");
+      const vfs = await import("/sdk/system/files.ts");
       const blob = await vfs.readBlob("/Home/wine-httpget-result.txt");
       return await blob.text();
     } catch {

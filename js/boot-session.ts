@@ -14,14 +14,14 @@
 // state for the live curtain is intentional (the no-module-state rule is for
 // apps).
 
-import { isMobile } from "./mobile.ts";
+import { isMobile } from "../sdk/system/environment/internal/mobile.ts";
 import { loadOrCreate, setScreenName, current } from "./identity.ts";
 import { pushHandler } from "./keyboard.ts";
 
 import { autogenScreenName } from "./screen-names.ts";
-import { mountWindow } from "./app-mount.ts";
+import { mountWindow } from "../sdk/system/windows/mount.ts";
 import { loginChime, logoutChime } from "./system-sounds.ts";
-import { confirmDialog } from "./dialog.ts";
+import { confirmDialog } from "../sdk/system/dialog.ts";
 import { lockScreen } from "./screensaver-orchestrator.ts";
 import type * as ToolkitModule from "../sdk/gui/toolkit.ts";
 import type { WidgetNode } from "../sdk/gui/widget-kernel.ts";
@@ -34,7 +34,7 @@ import {
   type BootCurtain,
 } from "../sdk/platform/renderer/boot-curtain.ts";
 import { bootFloorRemaining, phaseFraction, phaseLabel, type BootPhaseId } from "./boot-readout.ts";
-import { cyberFx } from "./window-effects/prefs.ts";
+import { cyberFx } from "../sdk/system/appearance/internal/window-effects.ts";
 import { prefersReducedMotion } from "../sdk/platform/preferences.ts";
 import {
   readLocalStorage,
@@ -51,7 +51,7 @@ import { scheduleFrame } from "../sdk/platform/scheduling.ts";
 // widgets (see loadToolkit() below) — every visual property is a fluent
 // call, so this module no longer depends on css/yore-dialog.css's
 // `.yore-dialog-body`/`.yore-dialog-buttons`/`.yore-dialog-btn` rules to render
-// correctly (same discipline as js/dialog.js's PR1 conversion). The curtain
+// correctly (same discipline as sdk/system/dialog.js's PR1 conversion). The curtain
 // itself stays light-DOM, styled globally by boot-session.css; the login
 // panel's own decorative bits are composed inline below. boot-session.css
 // now styles only the light-DOM curtain.
@@ -151,14 +151,14 @@ function mountPanel({
 
 // Reproduces css/yore-dialog.css's `.yore-dialog-body` exactly (16/16/18 padding,
 // 17px, line-height 1.3, pre-wrap) — the shared body-box recipe every panel
-// below starts from, mirroring js/dialog.js's `bodyBox`.
+// below starts from, mirroring sdk/system/dialog.js's `bodyBox`.
 function dialogBodyBox(Box: Toolkit["Box"]) {
   return new Box().padX(16).padT(16).padB(18).size(17).lineHeight(1.3).preWrap();
 }
 
 // Reproduces `.yore-actions.yore-dialog-buttons` exactly (end-aligned flex row,
 // 8px gap, 0/12/12 padding) — the shared button-row recipe, mirroring
-// js/dialog.js's `btnsBox`.
+// sdk/system/dialog.js's `btnsBox`.
 function dialogButtonsBox(Box: Toolkit["Box"]) {
   return new Box().flexRow().justify("end").flexNone().gap(8).padX(12).padB(12);
 }
@@ -637,7 +637,7 @@ async function logOff() {
   makeCurtain();
   logoutChime();
   try {
-    const reg = await import("./app-registry.ts");
+    const reg = await import("../sdk/system/apps.ts");
     for (const proc of reg.listRunningProcesses()) {
       try {
         reg.killApp(proc.id);

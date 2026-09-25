@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../ui-environment.ts";
+import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
 // view.ts — Wire's toolkit UI. The window window (5-tab strip) and every pane
 // (Search, Hot List, Library, Transfer, Lobby) are toolkit widgets driven by
 // the reactive store (store.ts). Search results, the shared-folder roots table,
@@ -33,9 +33,9 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { openMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
-import { dialogsFor } from "../../dialog.ts";
-import { pickPath } from "../../file-picker.ts";
-import { loadAppModule } from "../../app-registry.ts";
+import { dialogsFor } from "../../../sdk/system/dialog.ts";
+import { pickPath } from "../../../sdk/system/dialog/internal/file-picker.ts";
+import { loadAppModule } from "../../../sdk/system/apps.ts";
 import { openBrowse } from "./browse-window.ts";
 import { countLabel, fmtBytes, fmtSpeed, fmtTime, statusLabel } from "./wire-model.ts";
 import type { ContactRow, LobbyLine, SearchRow, TransferRow, WireStore } from "./store.ts";

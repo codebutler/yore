@@ -11,11 +11,11 @@
 // survives lives as a fluent style call below. The toolkit is memoized and
 // loaded only when a Properties window is opened.
 
-import { mountWindow } from "./app-mount.ts";
+import { mountWindow } from "../sdk/system/windows/mount.ts";
 import type * as ToolkitModule from "../sdk/gui/toolkit.ts";
-import { restoreFromTrash, isSharedPath, readBlob } from "./vfs/index.ts";
-import { closeWindow } from "./window-actions.ts";
-import { followById } from "./follow-by-id.ts";
+import { restoreFromTrash, isSharedPath, readBlob } from "../sdk/system/files.ts";
+import { closeWindow } from "../sdk/system/windows.ts";
+import { followById } from "../sdk/system/files/follow.ts";
 import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "./icon-glyph.ts";
 import type { WindowHandle } from "../sdk/platform/window.ts";
 
@@ -169,7 +169,7 @@ async function buildBody(
   let detSection = null;
   if (entry.type === "file") {
     try {
-      const { detectEntry } = await import("./type-detect.ts");
+      const { detectEntry } = await import("../sdk/system/files/internal/type-detect.ts");
       detSection = (await detectEntry(entry))?.section || null;
     } catch {
       detSection = null;

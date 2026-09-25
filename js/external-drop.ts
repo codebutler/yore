@@ -7,7 +7,7 @@
 // snapshotted into userFS (Blobs structured-clone into IDB) with no
 // reference back to the original on disk, so the browser never re-prompts
 // for disk access on a later read. To work against live host files
-// instead, mount the host folder (js/vfs/host-mount.ts).
+// instead, mount the host folder (sdk/system/files/internal/host-mount.ts).
 //
 // Storage backing varies by type — apps don't see it, they go through
 // vfs.readURL/readBlob:
@@ -20,10 +20,10 @@
 // Directories are skipped — only files land. (DirectoryHandle recursion
 // would be a larger feature.)
 
-import { write as vfsWrite, uniqueName } from "./vfs/index.ts";
-import { pluginsFoldClaiming, loadPlugin } from "./vfs/plugins.js";
-import { sniffMagic } from "./magic.ts";
-import { SNIFF_HEAD_BYTES } from "./magic-core.ts";
+import { write as vfsWrite, uniqueName } from "../sdk/system/files.ts";
+import { pluginsFoldClaiming, loadPlugin } from "../sdk/system/files/internal/plugins.js";
+import { sniffMagic } from "../sdk/system/files/internal/magic.ts";
+import { SNIFF_HEAD_BYTES } from "../sdk/system/files/internal/magic-core.ts";
 import type { ExternalDropFile } from "../sdk/gui/toolkit.ts";
 
 // Map a magic-sniffed kind to a pixelarticon glyph class — used as a
@@ -89,7 +89,7 @@ function makeBlob(file: Blob, mime: string) {
 
 // Offer one incoming file to the VFS plugins' ingest fold (a container
 // format — MacBinary etc. — collapsing into one record-with-xattrs; see
-// js/vfs/plugins.js). Cheap name gate first; full bytes only read when a
+// sdk/system/files/internal/plugins.js). Cheap name gate first; full bytes only read when a
 // plugin actually claims the name. Returns the plugin's
 // { nameHint, record } plan or null (→ normal classify path).
 async function tryPluginFold(file: File) {

@@ -3,35 +3,27 @@
 
 // The generated Wren modules, one per tagged TypeScript module. Pure.
 import { MODULE as m_clipboard } from "./clipboard/index.ts";
-import { MODULE as m_dialog } from "./dialog/index.ts";
-import { MODULE as m_file_picker } from "./file-picker/index.ts";
 import { MODULE as m_identity } from "./identity/index.ts";
 import { MODULE as m_notify } from "./notify/index.ts";
-import { MODULE as m_prefs } from "./prefs/index.ts";
 import { MODULE as m_scripting_apps } from "./scripting/apps/index.ts";
 import { MODULE as m_scripting_bus } from "./scripting/bus/index.ts";
 import { MODULE as m_std_font } from "./std/font/index.ts";
 import { MODULE as m_std_time } from "./std/time/index.ts";
 import { MODULE as m_std_timers } from "./std/timers/index.ts";
-import { MODULE as m_vfs } from "./vfs/index.ts";
-import { MODULE as m_vfs_entries } from "./vfs/entries/index.ts";
-import { MODULE as m_vfs_open_write } from "./vfs/open-write/index.ts";
-import { MODULE as m_vfs_user_fs } from "./vfs/user-fs/index.ts";
+import { MODULE as m_system_dialog } from "./system/dialog/index.ts";
+import { MODULE as m_system_files } from "./system/files/index.ts";
+import { MODULE as m_system_prefs } from "./system/prefs/index.ts";
 
 export const GENERATED_MODULES = [
   m_clipboard,
-  m_dialog,
-  m_file_picker,
   m_identity,
   m_notify,
-  m_prefs,
   m_scripting_apps,
   m_scripting_bus,
   m_std_font,
   m_std_time,
   m_std_timers,
-  m_vfs,
-  m_vfs_entries,
-  m_vfs_open_write,
-  m_vfs_user_fs,
+  m_system_dialog,
+  m_system_files,
+  m_system_prefs,
 ] as const;

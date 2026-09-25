@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // Volume control tray icon. Registered at boot alongside the clock so
 // the tray strip has a permanent system entry. Click → small vertical
 // slider flyout above the icon; right-click → Mute / Unmute. State

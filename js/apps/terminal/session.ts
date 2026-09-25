@@ -16,7 +16,7 @@ import {
   makeWorkerBinRunner,
 } from "../../kernel/wasi/coreutils.ts";
 import { getSharedNetProvider } from "../../kernel/wasi/net-backend.ts";
-import * as vfs from "../../vfs/index.ts";
+import * as vfs from "../../../sdk/system/files.ts";
 import { installHostCommands } from "../../host-commands.ts";
 import { runSsh } from "../../ssh-client.ts";
 import { runPing } from "../../ping-command.ts";

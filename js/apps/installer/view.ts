@@ -23,7 +23,7 @@ import {
   em,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { isMobile } from "../../mobile.ts";
+import { isMobile } from "../../../sdk/system/environment/internal/mobile.ts";
 
 class InstallerPage extends Box {
   constructor(kind: "welcome" | "finish" | "progress" | "components") {

@@ -75,7 +75,7 @@ import {
   type Window,
 } from "../../../sdk/gui/toolkit.ts";
 import { commandItems } from "../../../sdk/gui/commands.ts";
-import { windowCommands } from "../../command-palette.ts";
+import { windowCommands } from "../../../sdk/system/command-palette.ts";
 import { onCleanup, root as reactiveRoot } from "../../../sdk/std/signal.ts";
 import { createLinkedSteps, lastStepId } from "../../linked-history.ts";
 import { notify } from "../../notify.ts";
@@ -193,7 +193,7 @@ export interface WrenchViewOpts {
   onMakeApp: () => void;
   /** Remove a form or module (index.ts asks first). */
   onRemove: (unit: string) => void;
-  /** The History dock panel's content (js/document-history.ts builds it). */
+  /** The History dock panel's content (sdk/system/documents/internal/document-history.ts builds it). */
   historyPanel: (window: Window) => Widget;
   /** The window's history changed (a tab switch, a session starting):
    *  index.ts installs it with setWindowHistory. */
@@ -508,7 +508,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   cx.action("command-palette", () => void openSearch(">"));
   // The toolbar's search: the project's symbols (Ctrl+T's list), and after
   // a `>` every command the window offers — its titlebar menu's rows and
-  // the labeled actions below (js/command-palette.ts). Commands are read
+  // the labeled actions below (sdk/system/command-palette.ts). Commands are read
   // on each open, so their enablement and key hints are current.
   let palette: PopoverHandle | null = null;
   let paletteRequest = 0;

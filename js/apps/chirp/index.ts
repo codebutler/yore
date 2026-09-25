@@ -3,7 +3,7 @@
 // domain model, chirp-window.ts is the small DOM driver for the media
 // <input> + @mention popover.
 
-import { toolkitApp } from "../../gui-app.ts";
+import { toolkitApp } from "../../../sdk/system/windows/toolkit-app.ts";
 import { on as busOn } from "../../bus.ts";
 import * as tray from "../../tray.ts";
 import { start as netStart, stop as netStop } from "./service/net.ts";

@@ -241,7 +241,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     await vm.interpret(`
     import "std/json" for JSON
     System.print(Runtime.NAME)
-    System.print(Runtime.hasModule("vfs"))
+    System.print(Runtime.hasModule("system/files"))
     System.print(Runtime.hasModule("sockets"))
     System.print(JSON.parse(JSON.stringify(Runtime.details))["wrenVersion"])
   `);

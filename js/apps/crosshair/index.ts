@@ -9,12 +9,12 @@
 // TOPIC_BEFORE_MINIMIZE so a minimizing window stops being the framed
 // target before its FLIP morph kicks off.
 
-import { CELL, getResizingWindow } from "../../state.ts";
+import { CELL, getResizingWindow } from "../../../sdk/system/windows/internal/state.ts";
 import { registerLayer, type GridDrawState } from "../../canvas-grid.ts";
 import { getObstacleRects } from "../../desktop-obstacles.ts";
-import { workingArea } from "../../window-manager/index.ts";
+import { workingArea } from "../../../sdk/system/windows/internal/index.ts";
 import { on as busOn } from "../../bus.ts";
-import { TOPIC_BEFORE_MINIMIZE } from "../../window-actions.ts";
+import { TOPIC_BEFORE_MINIMIZE } from "../../../sdk/system/windows.ts";
 import {
   onGlobalKeys,
   onGlobalPointerStream,

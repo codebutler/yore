@@ -29,7 +29,7 @@ collide.
 A proper loader is small: add a `WrenLoadModuleFn` that returns one of
 the stdlib `.wren` files (lookup by name), plus a completion callback that
 frees the source. Then `Runtime`/`VFS`/etc. can live in their own modules and
-user scripts can `import "vfs" for VFS`. Worth doing once we have more than
+user scripts can `import "system/files" for VFS`. Worth doing once we have more than
 a handful of stdlib modules — until then, the flat namespace is simpler.
 
 ## Libuv-style I/O (`io`, `os`, `scheduler`, `timer`)

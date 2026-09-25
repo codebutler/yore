@@ -41,7 +41,7 @@ await page.waitForTimeout(2000);
 //    + show(); the app adds its tray icon. We then trigger the tray menu and
 //    click "Wayland Eyes" — the genuine UI path.
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   reg.openApp("linux");
 });
 await page.waitForTimeout(1500);
@@ -76,7 +76,7 @@ console.log("MENU>", menuClicked);
 if (menuClicked !== "clicked-menu-item") {
   console.log("MENU> falling back to published launchGuestApp intent");
   await page.evaluate(async () => {
-    const reg = await import("/js/app-registry.ts");
+    const reg = await import("/sdk/system/apps.ts");
     const linux = await reg.loadAppModule("linux");
     await linux.launchGuestApp("wl-eyes");
   });

@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../ui-environment.ts";
+import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
 // Mail — the mailbox + compose windows on the sdk/gui toolkit. This file is the
 // DOM-free lifecycle (the no-DOM gate): the singleton mailbox window (folder
 // rail + message list + preview) and the per-session compose windows, both built
@@ -9,11 +9,15 @@ import { desktopEnvironment } from "../../ui-environment.ts";
 // too) and stay .js. openCompose is re-exported as the registry-level "compose
 // mail" intent (loadAppModule("mail").openCompose(...)).
 
-import { toolkitApp, mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
+import {
+  toolkitApp,
+  mountToolkitWindow,
+  onWindowClose,
+} from "../../../sdk/system/windows/toolkit-app.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import type { AddressBookCard } from "../../address-book.ts";
-import { showWindowGroup, destroyWindowGroup } from "../../window-actions.ts";
-import { toggleAppVisibility, loadAppModule } from "../../app-registry.ts";
+import { showWindowGroup, destroyWindowGroup } from "../../../sdk/system/windows.ts";
+import { toggleAppVisibility, loadAppModule } from "../../../sdk/system/apps.ts";
 import { on as busOn, emit as busEmit } from "../../bus.ts";
 import {
   moveToTrash,
@@ -21,7 +25,7 @@ import {
   removeById,
   move as vfsMove,
   stat as vfsStat,
-} from "../../vfs/index.ts";
+} from "../../../sdk/system/files.ts";
 import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import {
   listFolder,

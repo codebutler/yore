@@ -4,7 +4,7 @@
 // docs/superpowers/plans/2026-09-24-ts-tree-reorg.md § 4.4).
 //
 // Every path is "virtualized" through the committed map before a rule sees
-// it: today js/dialog.ts is judged as sdk/system/dialog.ts, and after area 3a
+// it: today sdk/system/dialog.ts is judged as sdk/system/dialog.ts, and after area 3a
 // moves it the real path IS that, so it maps to itself. The rules and the
 // ledgers are therefore written once, in the target layout, and keep their
 // meaning through every move.

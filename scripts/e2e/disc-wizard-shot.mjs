@@ -28,7 +28,7 @@ async function snap(name) {
 
 // Start begin() (shows Welcome, waits for Next) — don't await; stash on window.
 await page.evaluate(async () => {
-  const { loadAppModule } = await import("/js/app-registry.ts");
+  const { loadAppModule } = await import("/sdk/system/apps.ts");
   const installer = await loadAppModule("installer");
   window.__ui = installer.installerUI();
   window.__begin = window.__ui.begin({ title: "Sample Disc", totalBytes: 1_000_000 });

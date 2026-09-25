@@ -86,7 +86,7 @@ if (!prep.isolated) {
 
 console.log("Launch BoxedWine PuTTY -telnet", HOST);
 await page.evaluate(async (host) => {
-  const vfs = await import("/js/vfs/index.ts");
+  const vfs = await import("/sdk/system/files.ts");
   for (const d of [
     "/Home/Library",
     "/Home/Library/Wine",
@@ -106,7 +106,7 @@ await page.evaluate(async (host) => {
     size: 1,
     origName: ".boxed",
   });
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   const wine = await reg.loadAppModule("wine");
   await wine.openExe("/Home/Library/Wine/Programs/putty/.boxed", {
     demoId: "putty",

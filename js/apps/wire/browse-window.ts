@@ -21,8 +21,8 @@ import {
   windowColor as bgWindow,
 } from "../../../sdk/gui/toolkit.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
-import { mountToolkitInstanceWindow } from "../../gui-app.ts";
-import { showWindowGroup } from "../../window-actions.ts";
+import { mountToolkitInstanceWindow } from "../../../sdk/system/windows/toolkit-app.ts";
+import { showWindowGroup } from "../../../sdk/system/windows.ts";
 import * as net from "./net.ts";
 import * as peerState from "./peer-state.ts";
 import * as transfer from "./transfer.ts";

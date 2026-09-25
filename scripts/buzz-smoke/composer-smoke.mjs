@@ -25,7 +25,7 @@ await page.waitForTimeout(1500);
 // real peers). The app entry must load first (registry order) so the
 // chat-room-view / index.js import cycle resolves as it does in the app.
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   await reg.loadAppModule("buzz");
   const scripts = await import("/js/apps/buzz/scripts/index.ts");
   await scripts.init();
@@ -50,7 +50,7 @@ console.log("PASS: /slap eric via real composer rendered the action line");
 
 // --- 2. Chat.echo: install a script, reload, run via composer ---
 await page.evaluate(async () => {
-  const vfs = await import("/js/vfs/index.ts");
+  const vfs = await import("/sdk/system/files.ts");
   const src = 'Chat.alias("etest") {\n  Chat.echo(Chat.chan, "echo works locally")\n}\n';
   await vfs.write("/Home/Library/Buzz/Scripts/etest.wren", { type: "note", body: src });
   const scripts = await import("/js/apps/buzz/scripts/index.ts");

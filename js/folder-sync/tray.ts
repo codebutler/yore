@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // Tray icon while any sync share is configured. Click → status window.
 
 import {
@@ -53,7 +53,7 @@ function apply() {
             {
               label: "Sync Settings…",
               action: async () => {
-                const { openApp } = await import("../app-registry.ts");
+                const { openApp } = await import("../../sdk/system/apps.ts");
                 await openApp("settings-sync");
               },
             },

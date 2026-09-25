@@ -10,7 +10,7 @@
 // menu installs on first pick — see data-source.js. Nothing here forces an
 // install on launch.
 
-import { toolkitApp } from "../../gui-app.ts";
+import { toolkitApp } from "../../../sdk/system/windows/toolkit-app.ts";
 import { buildAtlasView, type AtlasViewHandle } from "./view.ts";
 
 export function create() {

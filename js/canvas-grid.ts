@@ -6,7 +6,7 @@
 // label — all live in the Crosshair wallpaper app (js/apps/crosshair/).
 // It's an opt-in toy, not core desktop chrome.
 
-import { CELL } from "./state.ts";
+import { CELL } from "../sdk/system/windows/internal/state.ts";
 import { measureCanvasText, renderCanvasScene } from "../sdk/platform/renderer/dom-renderer.ts";
 import { hexColor } from "../sdk/gui/toolkit.ts";
 import type {

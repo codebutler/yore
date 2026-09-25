@@ -220,8 +220,8 @@ forms:
         name: editClearHistory
         text: Clear History
     code: |
-      import "vfs" for VFS
-      import "file-picker" for FilePicker
+      import "system/files" for VFS
+      import "system/dialog" for Dialog
 
       class Notes is Form {
         Form_Load() {
@@ -275,7 +275,7 @@ forms:
         }
 
         fileOpen_Click() {
-          var path = FilePicker.openFile({"folder": "/Home/Documents", "title": "Open"})
+          var path = Dialog.openFile({"folder": "/Home/Documents", "title": "Open"})
           if (path == null) return
           body.text = VFS.readText(path)
           countWords_()

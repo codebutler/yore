@@ -34,7 +34,7 @@ await page.waitForTimeout(2000);
 
 // Boot the kernel + open a guest console.
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   const linux = await reg.loadAppModule("linux");
   const sess = await linux.openConsole();
   let buf = "";

@@ -14,8 +14,8 @@ const appsDir = resolve(root, "js/apps");
 const forbiddenModules = new Set([
   resolve(root, "sdk/platform/dom.ts"),
   resolve(root, "sdk/platform/window.ts"),
-  resolve(root, "js/window-manager/window-el.ts"),
-  resolve(root, "js/window-manager/semantic-window.ts"),
+  resolve(root, "sdk", "system", "windows", "internal", "window-el.ts"),
+  resolve(root, "sdk", "system", "windows", "internal", "semantic-window.ts"),
 ]);
 const files = [];
 

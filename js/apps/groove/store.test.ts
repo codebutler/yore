@@ -1,6 +1,6 @@
 import { test, expect, beforeEach } from "bun:test";
 
-// storage.getJson/setJson (js/app-state.js) reads/writes the `localStorage`
+// storage.getJson/setJson (sdk/system/prefs/app-state.js) reads/writes the `localStorage`
 // global lazily (inside try/catch, per-call) rather than at module load, so
 // a minimal in-memory stand-in installed here — before importing the store —
 // is enough to exercise real persistence under plain `bun test` (no DOM).

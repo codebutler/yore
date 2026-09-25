@@ -37,7 +37,7 @@ async function evalModelInPage({ modelId, filter }) {
   const { SCENARIOS, simulatedTools } = await import("/js/apps/butler/eval/suite.ts");
   const { TOOLS } = await import("/js/apps/butler/tools.ts");
   const { z } = await import("/vendor/web-llm/web-llm.mjs");
-  const { appsByKind } = await import("/js/app-registry.ts");
+  const { appsByKind } = await import("/sdk/system/apps.ts");
 
   // Rebuild Butler's tool specs (mirror of index.js toolSpecs): zod → JSON
   // schema, strip $schema, constrain any `app` param to real windowed apps.

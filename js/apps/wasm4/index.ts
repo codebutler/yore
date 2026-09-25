@@ -8,7 +8,7 @@
 // wasm4.org and boots it in the vendored <wasm4-app> Lit runtime. "Open from
 // Files" (toolbar + file-opener) loads any .wasm from the VFS instead.
 
-import { toolkitApp } from "../../gui-app.ts";
+import { toolkitApp } from "../../../sdk/system/windows/toolkit-app.ts";
 import { buildWasm4View } from "./view.ts";
 import { createWasm4Driver, type Wasm4Driver } from "./wasm4-window.ts";
 

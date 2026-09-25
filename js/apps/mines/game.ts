@@ -6,7 +6,7 @@
 // Windowed-app host: no obstacles, so the playfield is one solid grid
 // filling the window.
 
-import { CELL } from "../../state.ts";
+import { CELL } from "../../../sdk/system/windows/internal/state.ts";
 import type { ObstacleRect, ToyHost } from "../../lib/toy-shell-types.ts";
 import type { KeySample, PointerSample } from "../../../sdk/platform/input.ts";
 import { rgbColor, type CanvasPrimitive } from "../../../sdk/gui/toolkit.ts";

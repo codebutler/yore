@@ -3,7 +3,7 @@ import { RecordingRenderer } from "../../sdk/gui/widget-kernel.ts";
 import type { Rect, WidgetId } from "../../sdk/platform/renderer/types.ts";
 import type { UiEnvironment } from "../../sdk/platform/ui-environment.ts";
 import { Box } from "../../sdk/gui/toolkit.ts";
-import { installDesktopEnvironment } from "../ui-environment.ts";
+import { installDesktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 import { add, remove } from "../tray.ts";
 import { createTray } from "./tray.ts";
 

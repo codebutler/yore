@@ -10,7 +10,7 @@ import {
   write as vfsWrite,
   mkdir as vfsMkdir,
   appFolderIcon,
-} from "./vfs/index.ts";
+} from "../sdk/system/files.ts";
 import { emit as busEmit } from "./bus.ts";
 
 // bus.emit's payload is optional at runtime; js/bus.ts is mid-conversion —

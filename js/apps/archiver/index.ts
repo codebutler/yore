@@ -9,11 +9,14 @@
 // vfs.stat/on(TOPIC_BEFORE_CLOSE)), so it belongs directly in this file
 // rather than behind a DOM-boundary module.
 
-import { mountToolkitInstanceWindow, onWindowClose } from "../../gui-app.ts";
-import { getAllInstanceWindows } from "../../app-mount.ts";
-import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
-import { activateWindow } from "../../window-manager/index.ts";
-import { stat as vfsStat } from "../../vfs/index.ts";
+import {
+  mountToolkitInstanceWindow,
+  onWindowClose,
+} from "../../../sdk/system/windows/toolkit-app.ts";
+import { getAllInstanceWindows } from "../../../sdk/system/windows/mount.ts";
+import { showWindowGroup, hideWindowGroup } from "../../../sdk/system/windows.ts";
+import { activateWindow } from "../../../sdk/system/windows/internal/index.ts";
+import { stat as vfsStat } from "../../../sdk/system/files.ts";
 import { createArchiverStore } from "./store.ts";
 import { buildArchiverView } from "./view.ts";
 
@@ -89,7 +92,7 @@ export function openFile(entry: { path?: string } | null | undefined): Promise<u
   return openArchiver(entry?.path);
 }
 
-// File-action plugin hook (manifest `fileActions` → js/file-actions.js).
+// File-action plugin hook (manifest `fileActions` → sdk/system/files/internal/file-actions.js).
 // The shell offers these verbs from pure manifest data; this runs only when
 // the user clicks. "extract" does a headless, no-window smart extraction
 // into the archive's own folder — no Archiver window opens.

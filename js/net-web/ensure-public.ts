@@ -22,7 +22,7 @@ async function defaultVfs(): Promise<PublicVfs> {
   // Keep this leaf module safe to import in headless tests. The VFS barrel is
   // browser-owned and eventually reaches keyboard.ts; callers only need it
   // when they actually seed the browser filesystem.
-  return import("../vfs/index.ts");
+  return import("../../sdk/system/files.ts");
 }
 
 const PUBLIC_INDEX = PUBLIC_ROOT + "/index.md";

@@ -8,7 +8,7 @@
 //   {url, vfsPath} data files    → <dir>/<relpath>    (guest: c:\<relpath>)
 // which is exactly the mapping js/apps/wine/index.ts gatherSiblings applies.
 
-import { stat, mkdir, write, moveToTrash } from "../../vfs/index.ts";
+import { stat, mkdir, write, moveToTrash } from "../../../sdk/system/files.ts";
 import type { WineDemo } from "./catalog.ts";
 import { DEMO_COMPANION_REMOTES } from "./companions.ts";
 import { readLocalStorage } from "../../../sdk/platform/storage.ts";

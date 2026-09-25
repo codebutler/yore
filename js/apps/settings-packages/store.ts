@@ -15,9 +15,9 @@ import {
   listRunningProcesses,
   listActiveServices,
   quitApp,
-} from "../../app-registry.ts";
-import { moveToTrash, stat } from "../../vfs/index.ts";
-import { ejectBySourceId } from "../../vfs/iso-mount.ts";
+} from "../../../sdk/system/apps.ts";
+import { moveToTrash, stat } from "../../../sdk/system/files.ts";
+import { ejectBySourceId } from "../../../sdk/system/files/internal/iso-mount.ts";
 
 const DISCS_DIR = "/Home/Library/Discs";
 const APP_LABELS = APPS as Record<string, { label?: string } | undefined>;

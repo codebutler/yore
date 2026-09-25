@@ -10,10 +10,10 @@
 // Mobile (Windows CE layout) is locked to the top edge — docking is a
 // desktop affordance only.
 
-import { reserveStrut } from "../window-manager/index.ts";
-import { storage } from "../app-state.ts";
+import { reserveStrut } from "../../sdk/system/windows/internal/index.ts";
+import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { emit } from "../bus.ts";
-import { isMobile } from "../mobile.ts";
+import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
 import { signal, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { Dispose } from "../../sdk/platform/display.ts";
 import { viewport } from "../../sdk/platform/viewport.ts";

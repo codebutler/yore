@@ -37,7 +37,7 @@ import {
   setServingEnabled as setShellServing,
   servingEnabledProp as shellServingEnabledProp,
 } from "../../shell-server/config.ts";
-import { pickPath } from "../../file-picker.ts";
+import { pickPath } from "../../../sdk/system/dialog/internal/file-picker.ts";
 import { addSharedFolder, removeSharedFolder } from "./sharing-store.ts";
 
 export interface SharingTabsHandle {

@@ -1,6 +1,6 @@
 // Archiver extraction — the shared write path plus the headless
 // "smart Extract" used by the Filer/Desktop context-menu plugin action
-// (manifest `fileActions` → runFileAction; see js/file-actions.js).
+// (manifest `fileActions` → runFileAction; see sdk/system/files/internal/file-actions.js).
 //
 // DOM-free (same posture as store.ts): the engine touches only Worker/
 // Blob, and pickPath/alertDialog/promptDialog are UI-primitive services,
@@ -18,8 +18,8 @@ import {
   readBlob,
   stat as vfsStat,
   uniqueName,
-} from "../../vfs/index.ts";
-import { dialogsFor, progressDialog } from "../../dialog.ts";
+} from "../../../sdk/system/files.ts";
+import { dialogsFor, progressDialog } from "../../../sdk/system/dialog.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { recordForFile } from "../../external-drop.ts";
 import { openArchive } from "./engine.ts";

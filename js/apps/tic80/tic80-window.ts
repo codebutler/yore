@@ -22,9 +22,9 @@
 // into /Home/TIC-80 (Filer deletes then stick). Engine config is diverted to a
 // hidden /Home/Library/TIC-80 by the servicer's path routing.
 
-import { write, readBlob } from "../../vfs/index.ts";
+import { write, readBlob } from "../../../sdk/system/files.ts";
 import { readVfsTree, ensureVfsDir } from "../../wasm-fs/index.ts";
-import { alertDialog } from "../../dialog.ts";
+import { alertDialog } from "../../../sdk/system/dialog.ts";
 import { acquireSlot, releaseSlot, EngineBusyError } from "../../emscripten-slot.ts";
 import { Box, Canvas, Icon, Span, hexColor as hex } from "../../../sdk/gui/toolkit.ts";
 import { bootEngine, shutdownEngine, getInstance, typeCommand } from "./engine.ts";

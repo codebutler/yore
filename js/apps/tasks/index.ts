@@ -5,8 +5,8 @@
 // windowing goes through toolkitApp, the rest through the store (see the
 // no-DOM gate, tsconfig.nodom.json).
 
-import { toolkitApp } from "../../gui-app.ts";
-import { toggleAppVisibility } from "../../app-registry.ts";
+import { toolkitApp } from "../../../sdk/system/windows/toolkit-app.ts";
+import { toggleAppVisibility } from "../../../sdk/system/apps.ts";
 import { loadAll, getAllSync, getTask, createTask, setDone } from "./store.ts";
 import { createTasksTray } from "./tray.ts";
 import { buildTasksView, type TasksView } from "./view.ts";

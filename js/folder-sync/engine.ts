@@ -9,7 +9,7 @@ import {
   readBlob,
   openWrite,
   stat,
-} from "../vfs/index.ts";
+} from "../../sdk/system/files.ts";
 import { loadOrCreate, current } from "../identity.ts";
 import {
   PROTOCOL_VERSION,

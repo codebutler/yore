@@ -1,7 +1,7 @@
 // Tetris windowed entry. The fixed-aspect playfield and side panel are
 // composed from the shared toolkit shell and semantic application Window.
 
-import { toolkitApp } from "../../gui-app.ts";
+import { toolkitApp } from "../../../sdk/system/windows/toolkit-app.ts";
 import { buildToyShell, makeWindowedHost } from "../../lib/toy-shell.ts";
 import type { ToyGameHandle, ToyGameState, ToyHost } from "../../lib/toy-shell-types.ts";
 import { Span, ToolButton, signal } from "../../../sdk/gui/toolkit.ts";

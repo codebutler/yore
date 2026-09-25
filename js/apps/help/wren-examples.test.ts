@@ -26,20 +26,19 @@ import { join, relative } from "node:path";
 import { createTestVM, tick } from "../../wren/test-vm.ts";
 import { implement, stub } from "../../wren/bindings/define.ts";
 import { generatedDocs } from "../../wren/reference.ts";
-import { Prefs } from "../../wren/generated/prefs/Prefs.ts";
+import { Prefs } from "../../wren/generated/system/prefs/Prefs.ts";
 import { Clipboard } from "../../wren/generated/clipboard/Clipboard.ts";
-import { Dialog } from "../../wren/generated/dialog/Dialog.ts";
-import { ProgressDialog } from "../../wren/generated/dialog/ProgressDialog.ts";
-import { FilePicker } from "../../wren/generated/file-picker/FilePicker.ts";
+import { Dialog } from "../../wren/generated/system/dialog/Dialog.ts";
+import { ProgressDialog } from "../../wren/generated/system/dialog/ProgressDialog.ts";
 import { Identity } from "../../wren/generated/identity/Identity.ts";
 import { Notify } from "../../wren/generated/notify/Notify.ts";
 import { Notification } from "../../wren/generated/notify/Notification.ts";
 import { ProgressNotification } from "../../wren/generated/notify/ProgressNotification.ts";
 import { App } from "../../wren/generated/scripting/apps/App.ts";
 import { Win } from "../../wren/generated/scripting/apps/Win.ts";
-import { VFS } from "../../wren/generated/vfs/VFS.ts";
-import { VfsWriter } from "../../wren/generated/vfs/open-write/VfsWriter.ts";
-import { VfsWatch } from "../../wren/generated/vfs/VfsWatch.ts";
+import { VFS } from "../../wren/generated/system/files/VFS.ts";
+import { VfsWriter } from "../../wren/generated/system/files/VfsWriter.ts";
+import { VfsWatch } from "../../wren/generated/system/files/VfsWatch.ts";
 
 const ROOT = join(import.meta.dir, "../../..");
 const DOCS = join(ROOT, "docs/wren");
@@ -313,8 +312,6 @@ function fakeDesktop() {
       }),
     pickFont: ({ font }) =>
       font ?? { name: "serif", size: 18, bold: true, italic: false, underline: false },
-  });
-  const picker = stub(FilePicker, {
     openFile: ({ opts }) =>
       opts?.kinds?.includes("image") ? "/Home/Pictures/cat.png" : "/Home/Documents/hello.txt",
     saveFile: ({ opts }) => `${opts?.folder ?? "/Home/Documents"}/${opts?.name ?? "untitled.txt"}`,
@@ -405,7 +402,7 @@ function fakeDesktop() {
     },
   });
 
-  return { hosts: { bindings: [vfs, board, dialog, picker, prefs, identity, notify, app] } };
+  return { hosts: { bindings: [vfs, board, dialog, prefs, identity, notify, app] } };
 }
 
 // ── The run ─────────────────────────────────────────────────────────────

@@ -28,7 +28,7 @@ await page.waitForTimeout(2000);
 
 // Boot the kernel + open a guest console directly through the app registry.
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   const linux = await reg.loadAppModule("linux");
   // Stash a console session on window for the driver to write to.
   const sess = await linux.openConsole();

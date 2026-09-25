@@ -21,7 +21,7 @@ try {
   });
   await page.getByText("Trash", { exact: true }).first().waitFor({ timeout: 20_000 });
   await page.evaluate(() =>
-    import("/js/app-registry.ts").then((registry) => registry.openApp("doom")),
+    import("/sdk/system/apps.ts").then((registry) => registry.openApp("doom")),
   );
 
   const win = page.locator('.yore-window[app="doom"]');
@@ -60,11 +60,11 @@ try {
   }
 
   await page.evaluate(() =>
-    import("/js/app-registry.ts").then((registry) => registry.killApp("doom")),
+    import("/sdk/system/apps.ts").then((registry) => registry.killApp("doom")),
   );
   await win.waitFor({ state: "hidden", timeout: 20_000 });
   await page.evaluate(() =>
-    import("/js/app-registry.ts").then((registry) => registry.openApp("doom")),
+    import("/sdk/system/apps.ts").then((registry) => registry.openApp("doom")),
   );
   const relaunched = page.locator('.yore-window[app="doom"]');
   await relaunched.getByRole("button", { name: "Single Player", exact: true }).waitFor({

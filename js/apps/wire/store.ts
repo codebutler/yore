@@ -543,10 +543,10 @@ export function createWireStore(opts: WireStoreOpts = {}): WireStore {
   function openSavedFile(path: string): void {
     void (async () => {
       try {
-        const { stat } = await import("../../vfs/index.ts");
+        const { stat } = await import("../../../sdk/system/files.ts");
         const entry = await stat(path);
         if (!entry) return;
-        const { openEntry } = await import("../../file-opener.ts");
+        const { openEntry } = await import("../../../sdk/system/files/internal/file-opener.ts");
         await openEntry(entry);
       } catch (e) {
         console.warn("[wire] openSavedFile failed", e);

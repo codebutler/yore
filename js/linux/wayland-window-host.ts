@@ -1,14 +1,17 @@
-import { mountWindow } from "../app-mount.ts";
+import { mountWindow } from "../../sdk/system/windows/mount.ts";
 import { Canvas } from "../../sdk/gui/toolkit.ts";
 import {
   closeWindow,
   minimizeWindow,
   maximizeWindow,
   unmaximizeWindow,
-} from "../window-actions.ts";
-import { workingArea } from "../window-manager/index.ts";
-import { applyFrameStateFor, frameStateFor } from "../window-manager/semantic-window.ts";
-import { getResizingWindow } from "../state.ts";
+} from "../../sdk/system/windows.ts";
+import { workingArea } from "../../sdk/system/windows/internal/index.ts";
+import {
+  applyFrameStateFor,
+  frameStateFor,
+} from "../../sdk/system/windows/internal/semantic-window.ts";
+import { getResizingWindow } from "../../sdk/system/windows/internal/state.ts";
 import { setWaylandWindowBodySize } from "./wayland-window-body-size.ts";
 import { displayPixelRatio, waylandSurfaceBacking } from "./wayland-surface-backing.ts";
 import type {

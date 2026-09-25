@@ -5,10 +5,14 @@
 // orchestration. The store / recurrence / invites / views / tray are the
 // shared .js services (imported here, unchanged).
 
-import { toolkitApp, mountToolkitWindow, onWindowClose } from "../../gui-app.ts";
-import { showWindowGroup, closeWindow } from "../../window-actions.ts";
-import { toggleAppVisibility } from "../../app-registry.ts";
-import { dialogsFor } from "../../dialog.ts";
+import {
+  toolkitApp,
+  mountToolkitWindow,
+  onWindowClose,
+} from "../../../sdk/system/windows/toolkit-app.ts";
+import { showWindowGroup, closeWindow } from "../../../sdk/system/windows.ts";
+import { toggleAppVisibility } from "../../../sdk/system/apps.ts";
+import { dialogsFor } from "../../../sdk/system/dialog.ts";
 import { now } from "../../../sdk/std/time.ts";
 
 import {

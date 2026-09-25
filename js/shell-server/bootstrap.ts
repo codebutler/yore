@@ -2,7 +2,7 @@
 // P2P lobby when the network is online, and binds vnet telnet (:23) + P2P
 // host accept whenever serving is enabled.
 
-import { registerService, notifyServicesChanged } from "../app-registry.ts";
+import { registerService, notifyServicesChanged } from "../../sdk/system/apps.ts";
 import { getState, networkState } from "../network/index.ts";
 import { getServingEnabledSync, setServingEnabled, servingEnabledProp } from "./config.ts";
 import { kickAll, listSessions, sessionCount } from "./sessions.ts";

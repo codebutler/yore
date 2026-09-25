@@ -1,6 +1,14 @@
 // Persist share configs + per-share clocks/manifests under /Home/Library/Sync.
 
-import { mkdir, write, readBlob, list, remove, moveToTrash, appFolderIcon } from "../vfs/index.ts";
+import {
+  mkdir,
+  write,
+  readBlob,
+  list,
+  remove,
+  moveToTrash,
+  appFolderIcon,
+} from "../../sdk/system/files.ts";
 import { DEFAULT_SYNC_ROOT, LIBRARY_ROOT, type SyncEntry, type VectorClock } from "./protocol.ts";
 import { buildSyncJoinUrl } from "./invite.ts";
 

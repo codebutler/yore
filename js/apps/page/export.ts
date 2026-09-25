@@ -1,5 +1,5 @@
 // Export converters — turn the Write editor body into an HTML-document
-// string or a Markdown string. The shared Export flow (js/doc-export.js)
+// string or a Markdown string. The shared Export flow (sdk/system/documents/internal/doc-export.js)
 // owns format choice + saving the result into the VFS; this module is
 // just the content conversion. No build step, no vendored library — the
 // Markdown writer is a small walker that knows the tag set the Write

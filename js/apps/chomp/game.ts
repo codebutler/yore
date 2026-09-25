@@ -7,7 +7,7 @@
 // so the entire window is one big open arena; pellets fill every cell
 // and ghosts can roam freely.
 
-import { CELL } from "../../state.ts";
+import { CELL } from "../../../sdk/system/windows/internal/state.ts";
 import type {
   ToyHost,
   CreateGameOpts,

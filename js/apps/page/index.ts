@@ -17,21 +17,31 @@ import {
   write as vfsWrite,
   mkdir as vfsMkdir,
   isWritablePath,
-} from "../../vfs/index.ts";
-import { followById } from "../../follow-by-id.ts";
-import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
-import { getAllInstanceWindows } from "../../app-mount.ts";
-import { mountToolkitInstanceWindow, mountToolkitWindow, onAppWindowClose } from "../../gui-app.ts";
+} from "../../../sdk/system/files.ts";
+import { followById } from "../../../sdk/system/files/follow.ts";
+import { showWindowGroup, hideWindowGroup } from "../../../sdk/system/windows.ts";
+import { getAllInstanceWindows } from "../../../sdk/system/windows/mount.ts";
+import {
+  mountToolkitInstanceWindow,
+  mountToolkitWindow,
+  onAppWindowClose,
+} from "../../../sdk/system/windows/toolkit-app.ts";
 import { makeShareInfo } from "../../yorelink/share-dialogs.ts";
 import { buildJoinUrl } from "../../yorelink/invite.ts";
 import { buildPageView, type PageViewHandle, type PageViewOpts } from "./view.ts";
 import { createPageDriver, pageWindowInstanceKey, type PageEntry, type PageWin } from "./driver.ts";
 import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
-import { getWindowInstance, setWindowInstance } from "../../window-manager/window-instance.ts";
-import { setWindowHistory, setWindowRevert } from "../../window-manager/window-policy-state.ts";
+import {
+  getWindowInstance,
+  setWindowInstance,
+} from "../../../sdk/system/windows/internal/window-instance.ts";
+import {
+  setWindowHistory,
+  setWindowRevert,
+} from "../../../sdk/system/windows/internal/window-policy-state.ts";
 import { pathLabel } from "./page-model.ts";
 import { clearDocumentContext } from "../../awareness-state.ts";
-import { type DocumentCfg } from "../../document-window.ts";
+import { type DocumentCfg } from "../../../sdk/system/documents.ts";
 import type * as ShareModule from "./share.ts";
 
 // The subset of yorelink-doc.ts's (unexported) YoreLinkStatus this file reads
@@ -324,7 +334,7 @@ export function create() {
     bindLifecycleListeners();
     let target = path;
     if (!target) {
-      const { restoreDrafts, createDraft } = await import("../../document-window.ts");
+      const { restoreDrafts, createDraft } = await import("../../../sdk/system/documents.ts");
       if (livePages().length === 0) {
         const opened = await restoreDrafts(pageDocumentCfg);
         if (opened > 0) return;

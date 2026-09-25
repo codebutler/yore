@@ -75,6 +75,7 @@
     {
       "id": "3a",
       "title": "sdk/system: files, dialog, documents, windows, apps, desktops, prefs, appearance, environment",
+      "applied": true,
       "review": [
         "Write the public files the plan's \"re-exports\" rows need (the codemod authors none): sdk/system/environment.ts (boot-flags, mobile, ui-environment), sdk/system/appearance.ts; files.ts re-exporting entries/open-write/iso-mount/openFile/detectKind; dialog.ts re-exporting pickPath. Then point app imports at them and delete their public-imports ledger lines.",
         "Wren modules that move under internal/ (file-picker, vfs/entries, vfs/open-write, vfs/user-fs) stop being generated: the generator must learn the plan's re-export rule (§ 0) before this area, or these classes vanish from Wren. The codemod notes them and leaves their imports alone.",

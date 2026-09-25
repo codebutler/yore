@@ -256,7 +256,7 @@ export class Window extends WindowBody {
    * for the outermost generation, an enclosing view's handler for a nested
    * one). The frame — title, geometry, stacking, visibility, close wiring — is
    * untouched, so a new generation can be built into the same live window
-   * (the dev-loop hot rebuild in js/gui-app.ts). */
+   * (the dev-loop hot rebuild in sdk/system/windows/toolkit-app.ts). */
   override _contentGenerationMark(): unknown {
     return this.#keyHandler;
   }

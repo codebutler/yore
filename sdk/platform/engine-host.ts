@@ -33,7 +33,7 @@
 import { type Dispose } from "./dom.ts";
 import { windowHandle } from "./window.ts";
 
-// The window-manager's `.yore-window` selector (js/window-manager/window-el.ts's
+// The window-manager's `.yore-window` selector (sdk/system/windows/internal/window-el.ts's
 // `WINDOW_SEL`) — inlined as a literal rather than imported so
 // `sdk/platform/` doesn't take a dependency on `js/` (platform currently
 // imports only from within itself). Keep in sync if the window frame's class

@@ -5,7 +5,7 @@
 // app wrapper passes a host whose canvas fits its yore-window and reports
 // no obstacles.
 
-import { CELL } from "../../state.ts";
+import { CELL } from "../../../sdk/system/windows/internal/state.ts";
 import type { ToyHost } from "../../lib/toy-shell-types.ts";
 import type { KeySample } from "../../../sdk/platform/input.ts";
 import { rgbColor, type CanvasPrimitive } from "../../../sdk/gui/toolkit.ts";

@@ -11,7 +11,7 @@ import { test, expect, describe } from "bun:test";
 import { createNinePBridge } from "./v86-9p-bridge.ts";
 import { createNinePServer } from "../../../../vendor/linux-wasm/runtime/ninep/server.js";
 import { MemVfs } from "../../../../vendor/linux-wasm/runtime/ninep/mem-vfs.js";
-import { createWriter } from "../../../vfs/open-write.ts";
+import { createWriter } from "../../../../sdk/system/files/internal/open-write.ts";
 import {
   encode,
   decode,

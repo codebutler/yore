@@ -33,7 +33,7 @@ await page.waitForTimeout(2000);
 
 console.log("Step 1: Open Linux console via Terminal's Linux shell provider (openConsole)");
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   const linux = await reg.loadAppModule("linux");
   console.log("[4d-validate] linux module keys:", Object.keys(linux).join(","));
   // This is EXACTLY what Terminal's "Linux" shell provider does:

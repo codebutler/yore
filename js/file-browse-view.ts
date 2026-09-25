@@ -17,14 +17,17 @@
 // - Listing pane is a shared folder-view component (see js/folder-view.ts)
 //   which handles sorting, icons/list toggle, drag, drop, context menus.
 //
-// The picker (js/file-picker.ts) never imports this file: the shell provides
-// it at boot through js/file-picker-browse.ts. Tree reorganization: this file
+// The picker (sdk/system/dialog/internal/file-picker.ts) never imports this file: the shell provides
+// it at boot through sdk/system/dialog/internal/file-picker-browse.ts. Tree reorganization: this file
 // becomes shell/file-manager/file-browse-view.ts (plan § 4.1 (7)).
 
 import { createFolderView, type FolderViewMode } from "./folder-view.ts";
 import { PathBar } from "./path-bar.ts";
 import { createTreeStore } from "./places-tree.ts";
-import type { PickerBrowseOptions, PickerBrowseView } from "./file-picker-browse.ts";
+import type {
+  PickerBrowseOptions,
+  PickerBrowseView,
+} from "../sdk/system/dialog/internal/file-picker-browse.ts";
 import { Box, SplitView, Tree, ViewToggle, signal, accentColor } from "../sdk/gui/toolkit.ts";
 import { readLocalStorage, writeLocalStorage } from "../sdk/platform/storage.ts";
 

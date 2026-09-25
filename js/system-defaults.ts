@@ -19,13 +19,13 @@ import {
   move,
   mkdir,
   appFolderIcon,
-} from "./vfs/index.ts";
+} from "../sdk/system/files.ts";
 import { getIdentity, getSharedPaths, setSharedPaths } from "./net-fs/identity.ts";
 import { DEFAULT_SHARED } from "./net-fs/protocol.ts";
 import { SITE_ROOT } from "./net-web/config.ts";
-import { APPS } from "./app-registry.ts";
+import { APPS } from "../sdk/system/apps.ts";
 import { ensurePublicIndex } from "./net-web/ensure-public.ts";
-import { formerAppPathRewrites } from "./vfs/entries.ts";
+import { formerAppPathRewrites } from "../sdk/system/files/internal/entries.ts";
 import { readLocalStorage, writeLocalStorage } from "../sdk/platform/storage.ts";
 
 // Bump when the default desktop layout changes shape (icons added,
@@ -159,7 +159,7 @@ const STARTUP_ITEMS = [
   { name: "Tips", target: "tips:startup", icon: "px-lightbulb" },
 ];
 // Agents / Playwright skip launching these via `?welcome=0` (see
-// js/boot-flags.ts). The aliases still get seeded so a real user
+// sdk/system/environment/internal/boot-flags.ts). The aliases still get seeded so a real user
 // (and `?welcome=1` under automation) still gets the first-boot chrome.
 
 async function wipeFolder(folder: string) {

@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // Task buttons. The taskbar owns a retained toolkit tree; the window manager
 // remains the source of truth for which windows exist and what they do.
 
@@ -25,13 +25,21 @@ import {
 } from "../../sdk/gui/toolkit.ts";
 import type { Signal, Window } from "../../sdk/gui/toolkit.ts";
 import { on as busOn } from "../bus.ts";
-import { listSemanticWindows, TOPIC_WINDOWS_CHANGED } from "../window-manager/index.ts";
-import { isDesktopSwitching } from "../virtual-desktops.ts";
-import { closeWindow, minimizeWindow, restoreWindow, toggleMaximize } from "../window-actions.ts";
-import { APPS, appPath } from "../app-registry.ts";
+import {
+  listSemanticWindows,
+  TOPIC_WINDOWS_CHANGED,
+} from "../../sdk/system/windows/internal/index.ts";
+import { isDesktopSwitching } from "../../sdk/system/desktops.ts";
+import {
+  closeWindow,
+  minimizeWindow,
+  restoreWindow,
+  toggleMaximize,
+} from "../../sdk/system/windows.ts";
+import { APPS, appPath } from "../../sdk/system/apps.ts";
 import { glyphForApp, glyphFromName } from "../icon-glyph.ts";
 import type { GlyphSpec } from "../icon-glyph.ts";
-import { isMobile } from "../mobile.ts";
+import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
 import {
   isPinned as isQlPinned,
   pinToQuickLaunch,
@@ -39,7 +47,7 @@ import {
   findPinByTarget,
 } from "./quick-launch.ts";
 import { attachPreview } from "./task-preview.ts";
-import { previewCaptureEnabled as canPreview } from "../window-manager/window-preview.ts";
+import { previewCaptureEnabled as canPreview } from "../../sdk/system/windows/internal/window-preview.ts";
 import { isVertical, taskbarEdge } from "./edge.ts";
 import { isTaskbarLead, taskButtonControlId, taskButtonIdentity } from "./window-identity.ts";
 import { toggleShowDesktop } from "./show-desktop.ts";

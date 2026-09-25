@@ -161,24 +161,32 @@ describe("packing", () => {
     expect(await m.pack(v)).toBe(false);
   });
 
-  test("50 small edits to a large text file share almost everything", async () => {
+  // 50 versions of a 128 KB file is ~6 MB through SHA-256 + deflate —
+  // enough to show sharing, cheap enough for a shared CI runner. (The 5 MB
+  // measurement lives in the PR, run in a real browser.) The explicit
+  // timeout covers a loaded runner; nothing here asserts on time.
+  test("50 small edits to a text file share almost everything", async () => {
     const m = memory();
-    let text = prose(1_000_000);
+    let text = prose(128 * 1024);
     const vids: number[] = [];
     for (let i = 0; i < 50; i++) {
-      const at = 1000 + i * 17_000;
+      const at = 1000 + i * 2500;
       text = text.slice(0, at) + `edit ${i}` + text.slice(at);
       vids.push(m.capture("f", { id: "f", type: "txt", body: text }));
     }
-    for (const v of vids) await m.pack(v);
-    const raw = 50 * text.length;
-    // Each edit re-stores about one chunk; everything else is shared.
-    expect(m.storedBytes()).toBeLessThan(raw / 25);
+    await m.pack(vids[0]);
+    const first = m.chunks.size;
+    for (const v of vids.slice(1)) await m.pack(v);
+    // Each edit re-stores about one chunk (at most the two around a moved
+    // boundary); everything else is shared with the versions before it.
+    expect(m.chunks.size - first).toBeLessThanOrEqual(2 * 49);
+    const raw = vids.length * text.length;
+    expect(m.storedBytes()).toBeLessThan(raw / 10);
     for (const v of [vids[0], vids[25], vids[49]]) {
       const back = await m.read(v);
-      expect((back.body as string).length).toBeGreaterThan(1_000_000);
+      expect((back.body as string).length).toBeGreaterThan(128 * 1024);
     }
-  });
+  }, 30_000);
 
   test("a copy of a file shares its chunks", async () => {
     const m = memory();

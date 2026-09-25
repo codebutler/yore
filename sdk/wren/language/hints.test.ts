@@ -156,3 +156,8 @@ test("nothing asked, nothing drawn", () => {
     drawn(`${CLASSES}var r = Rect.new(1, 2, 3, 4)\n`, { parameters: false, types: false }),
   ).toEqual([]);
 });
+
+test("a call still being typed gives no hint and no error", () => {
+  const lines = drawn(`${CLASSES}var r = Rect.new(1, 2`);
+  expect(lines.some((l) => l.startsWith("var r"))).toBe(false);
+});

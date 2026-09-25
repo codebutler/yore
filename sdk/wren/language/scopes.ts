@@ -280,8 +280,9 @@ export function positionOf(scopes: UnitScopes, offset: number): { line: number; 
  *  `{` right after the `)`, on the same line — on the next line it is a
  *  block statement of its own. */
 export function trailingBlock(tokens: readonly Token[], close: number): boolean {
+  const at = tokens[close];
   const next = tokens[close + 1];
-  return next?.text === "{" && next.line === tokens[close]!.line;
+  return at !== undefined && next?.text === "{" && next.line === at.line;
 }
 
 /** The index of the first token starting at or after `offset`

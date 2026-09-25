@@ -57,14 +57,14 @@ they all share the same canvas behind the windows.
 ## How it's organized
 
 ```
-index.html          single entry — mounts <yore-desktop>, loads js/main.js
+index.html          single entry — mounts <yore-desktop>, loads shell/main.ts
 vite.config.mts     development-only native-ESM server and app HMR boundary
 dev-server.py       production-shaped no-cache static server
 js/
   app-registry.js   single source of truth for every launchable thing
   main.js           boot
   apps/<name>/      one folder per app
-  vfs/              virtual filesystem (mount table at js/vfs/index.js)
+  vfs/              virtual filesystem (mount table at sdk/system/files.ts)
   network/          Trystero wrapper + connect toast / Status window
   windows.js        yore-window primitive + layout
   dialog.js         alertDialog / confirmDialog / customDialog
@@ -82,10 +82,10 @@ content/, music/, movies/, notes/, pages/, soundfonts/
 Apps are lazy. Registry entries are `() => import(...)` thunks; an app's
 module is only fetched the first time you launch it. App registration,
 file-type handlers, dock/menu/taskbar listings, and the Apps folder
-listings all read from `js/app-registry.js` — nothing about an app is
+listings all read from `sdk/system/apps.ts` — nothing about an app is
 hard-coded outside its own folder.
 
-The VFS mount table lives in `js/vfs/index.js`. `/Home` is the only
+The VFS mount table lives in `sdk/system/files.ts`. `/Home` is the only
 writable mount (IndexedDB-backed); `/Apps`, `/System`, `/Neighbors` are
 synthesized read-only listings.
 
@@ -93,7 +93,7 @@ synthesized read-only listings.
 
 Peer-to-peer over WebRTC via [Trystero](https://github.com/dmotz/trystero),
 vendored under `vendor/trystero/`. Apps call `await ensureOnline()` then
-`getTrystero().joinRoom(...)` — the central proxy in `js/network/index.js`
+`getTrystero().joinRoom(...)` — the central proxy in `sdk/system/yorenet.ts`
 adds shared TURN config and shows a connect toast when offline. There
 is no central server; rooms are joined via BitTorrent trackers.
 

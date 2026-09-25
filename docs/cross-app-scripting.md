@@ -79,14 +79,14 @@ dictionary layer is missing.
 
 | AppleScript piece | pc analogue (today) | Gap |
 |---|---|---|
-| `osascript` runtime | Wren VM (`js/wren/index.js`) | — |
-| Scribe.app | `js/apps/scribe/` (PR #57) | — |
+| `osascript` runtime | Wren VM (`sdk/wren/index.ts`) | — |
+| Scribe.app | `apps/scribe/` (PR #57) | — |
 | Standard Additions (display dialog, choose file, clipboard, current date) | `Dialog`, `Clipboard`, `Time`, `VFS` (PR #57 stdlib) | — |
 | Application object | `loadAppModule(id)` returns the instance | No `tell` syntax exposed to scripts |
 | `tell application "X" to launch / activate / quit` | `openApp(id)` / `quitApp(id)` / `killApp(id)` | Not exposed to scripts |
-| Application URL/AE addressing | `js/url-schemes.js` (`mail:compose?…`) | Crude; one path string, no typed args |
+| Application URL/AE addressing | `sdk/system/urls.ts` (`mail:compose?…`) | Crude; one path string, no typed args |
 | Application dictionary (sdef) | Ad-hoc intent methods + comment-only contract | **No declared dictionary** |
-| Subscriptions (folder actions, mail rules) | `js/bus.js` + ~20 existing `TOPIC_*` constants | Not exposed to scripts; no app-declared event list |
+| Subscriptions (folder actions, mail rules) | `sdk/system/bus.ts` + ~20 existing `TOPIC_*` constants | Not exposed to scripts; no app-declared event list |
 | AE events to a non-running app | `dispatchUrl` loads the module before calling `openUrl` | Same shape works for verbs |
 
 ### What PR #57 ships that we lean on
@@ -140,7 +140,7 @@ Targeted (one app per call), one-shot, returns a value. AppleScript's
 shape is identical.
 
 **Events use the pub/sub shape** — fire-and-forget, one-to-many, no return.
-Maps onto the existing `js/bus.js` perfectly. AppleScript's folder actions,
+Maps onto the existing `sdk/system/bus.ts` perfectly. AppleScript's folder actions,
 mail rules, calendar alarms are all subscriptions; we already have the
 bus, we just need to expose it to Wren and curate which topics are public.
 
@@ -497,7 +497,7 @@ addressable via Standard Suite verbs (launch/quit/show/windows) and
 nothing else.
 
 ```js
-// js/apps/mail/manifest.js
+// apps/mail/manifest.ts
 export const manifest = {
   label: "Mail",
   kind: "app",
@@ -579,13 +579,13 @@ For verbs that are **only** ever invoked by scripts (e.g. Calc's
 separate module that exports the handlers **and** their Zod arg schemas:
 
 ```js
-// js/apps/calc/manifest.js
+// apps/calc/manifest.ts
 scripting: () => import("./scripting.ts"),
 verbs: { press: { description }, display: { description, returns }, clear: { description } },
 ```
 
 ```ts
-// js/apps/calc/scripting.ts
+// apps/calc/scripting.ts
 import { z } from "../../../vendor/zod/zod.mjs";
 export const schemas = { press: z.object({ key: z.string().min(1) }), display: z.object({}), clear: z.object({}) };
 export async function press(args: z.infer<typeof schemas.press>) { … }
@@ -624,7 +624,7 @@ This catalogs the existing bus traffic into "public API" vs "internal" —
 today there's no distinction and any consumer can subscribe to anything.
 Existing system-level topics (`window.opened`, `window.closed`,
 `app.launched`, `vfs.itemAdded`, …) get a synthetic owner `system` whose
-`events:` lives in a new `js/scripting/system-events.js`.
+`events:` lives in a new `sdk/system/scripting/internal/system-events.ts`.
 
 ## 8. Standard Suite — verbs every app gets free
 
@@ -891,7 +891,7 @@ Mail.app                                          ▾
 Implementation:
 
 - New `js/apps/scribe/dictionary-view.js` rendered into a side panel.
-- Reads `APPS` + `appsByKind` from `js/app-registry.js`.
+- Reads `APPS` + `appsByKind` from `sdk/system/apps.ts`.
 - "Insert" button per verb drops a callable snippet into the editor at
   the caret (`Mail.compose({"to": "█"})` with cursor at █).
 - Re-renders on `TOPIC_PROCESSES_CHANGED` so the running indicator stays
@@ -963,7 +963,7 @@ FolderAction.watch("/Home/Inbox", {
 ```
 
 (`FolderAction.watch` is pure-Wren sugar over `Bus.on("vfs.*")` with a
-path-prefix filter — see `js/wren/stdlib/folder-action.wren`. It returns
+path-prefix filter — see `sdk/wren/stdlib/folder-action.wren`. It returns
 a handle whose `.stop()` unsubscribes every wrapped `Bus.on`.)
 
 ### Quit every game
@@ -1013,12 +1013,12 @@ ad-hoc intent methods like `mail.openCompose`). Standard Suite verbs work.
 Auto-generated per-app classes NOT yet (no dictionary to drive them).
 
 **Files touched:**
-- `js/wren/stdlib.js` — merge `appMethods()` into the stdlib table.
+- `sdk/wren/stdlib.ts` — merge `appMethods()` into the stdlib table.
 - `js/wren/stdlib/app.wren` — new file, `class App`.
-- `js/wren/stdlib.js` `STDLIB_FILES` — add `"app.wren"`.
-- `js/wren/index.js` — pass a `vmRef` (id + dispose hook) so future
+- `sdk/wren/stdlib.ts` `STDLIB_FILES` — add `"app.wren"`.
+- `sdk/wren/index.ts` — pass a `vmRef` (id + dispose hook) so future
   per-VM cleanup can grow on the same handle.
-- `js/wren/FUTURE.md` — strike the "App namespace" entry, add an entry
+- `sdk/wren/FUTURE.md` — strike the "App namespace" entry, add an entry
   pointing at this doc for the dictionary work.
 - co-located `bun test` for verb dispatch + Standard Suite resolution.
 
@@ -1029,17 +1029,17 @@ Auto-generated per-app classes NOT yet (no dictionary to drive them).
 
 **Scope:** `Bus.on`/`off`/`offAll`/`emit`/`onAny`. Per-VM subscription
 tracking + cleanup on `vm.dispose()`. Curated public topic allowlist in
-`js/scripting/system-events.js` (covers the existing system topics
+`sdk/system/scripting/internal/system-events.ts` (covers the existing system topics
 `window.*`, `app.*`, `processes.*`). VFS gains `vfs.itemAdded`,
 `vfs.itemRemoved`, `vfs.itemChanged` events.
 
 **Files touched:**
 - `js/wren/stdlib/bus.wren` — `Bus` + `__BusDispatch`.
-- `js/wren/stdlib.js` — `busMethods()`.
-- `js/scripting/system-events.js` — public topic registry.
+- `sdk/wren/stdlib.ts` — `busMethods()`.
+- `sdk/system/scripting/internal/system-events.ts` — public topic registry.
 - `js/scripting/index.js` — `assertPublicTopic`, `sanitizePayload`,
   `disposeVm`.
-- `js/vfs/index.js` — emit `vfs.*` topics from `write`/`mkdir`/
+- `sdk/system/files.ts` — emit `vfs.*` topics from `write`/`mkdir`/
   `moveToTrash`.
 - co-located `bun test` for topic gating + payload sanitization.
 
@@ -1055,17 +1055,17 @@ Convert ~5 apps (mail, buzz, calc, filer, slide) as the first batch —
 their existing intent methods become declared verbs.
 
 **Files touched:**
-- `js/wren/stdlib.js` `createVM` — after `loadStdlibSource`, synthesize
+- `sdk/wren/stdlib.ts` `createVM` — after `loadStdlibSource`, synthesize
   per-app classes and interpret them.
-- `js/scripting/dictionary.js` — `validateArgs`, `synthesizeAppClasses`.
-- `js/apps/mail/manifest.js` — `verbs:` + `events:`.
-- `js/apps/buzz/manifest.js` — same.
-- `js/apps/calc/manifest.js` — same; plus add `evaluate`/`press`/`display`
+- `sdk/system/scripting/dictionary.ts` — `validateArgs`, `synthesizeAppClasses`.
+- `apps/mail/manifest.ts` — `verbs:` + `events:`.
+- `apps/buzz/manifest.ts` — same.
+- `apps/calc/manifest.ts` — same; plus add `evaluate`/`press`/`display`
   verbs to Calc's instance methods.
-- `js/apps/filer/manifest.js` — same; plus `showDesktop` verb implementation.
-- `js/apps/slide/manifest.js` — same.
+- `apps/filer/manifest.ts` — same; plus `showDesktop` verb implementation.
+- `apps/slide/manifest.ts` — same.
 - `js/apps/scribe/dictionary-view.js` — the panel (§12).
-- `js/apps/scribe/index.js` — wire the panel into the right rail.
+- `apps/scribe/index.ts` — wire the panel into the right rail.
 
 **Demo:** `Mail.compose(...)` reads naturally; the Scribe's
 Dictionary panel lists every app's verbs; clicking "Insert" drops a
@@ -1091,7 +1091,7 @@ Each new module gets a co-located `*.test.js`:
   `UNKNOWN_VERB`, `VERB_NOT_IMPLEMENTED`.
 - `js/wren/stdlib-bus.test.js` — sub/unsub, per-VM cleanup, topic
   gating, payload sanitization.
-- `js/scripting/dictionary.test.js` — arg validation against the type
+- `sdk/system/scripting/dictionary.test.ts` — arg validation against the type
   vocabulary. `synthesizeAppClasses` output snapshots for sample
   manifests.
 
@@ -1145,7 +1145,7 @@ answers. Each chosen for safer-default + cheap-to-revisit.
    *Update (issue #66):* the gate shipped. Control verbs (Standard Suite
    mutations + every `tell` intent + window actions) now go through a
    per-app first-use prompt — "Allow scripts to control <App>?" with
-   Always / Once / Never (`js/scripting/permissions.js`, wired via
+   Always / Once / Never (`sdk/system/scripting/internal/permissions.ts`, wired via
    `createAppDispatcher`'s `checkPermission` hook in the Wren stdlib
    only). Always/Never persist in identity prefs and are manageable in
    Sharing settings; read-only queries, Bus subscriptions, in-realm
@@ -1158,7 +1158,7 @@ answers. Each chosen for safer-default + cheap-to-revisit.
      participate in the close-flow control path. A misbehaving script
      subscriber could wedge close prompts or break auto-quit.
    - **Discoverability** — 20+ topics with no docs is noise; a curated
-     list with payload schemas in `js/scripting/system-events.js` IS
+     list with payload schemas in `sdk/system/scripting/internal/system-events.ts` IS
      the documentation.
 
    Initial public set: `window.opened`, `window.closed`, `window.focused`,
@@ -1231,8 +1231,8 @@ Builds on Layer 1+2; nothing in this plan blocks it.
 `/Home/Library/Scripts/Droplets/*.wren` and registers each as a
 synthetic registry app (id `droplet:<stem>`, category `droplet` →
 `/Apps/Droplets`, live folder watch). Handler detection is a static
-source scan (`js/scripting/droplet-manifest.js`, bun-tested); the runner
-+ per-droplet output console live in `js/scripting/droplets.js`.
+source scan (`sdk/system/scripting/internal/droplet-manifest.ts`, bun-tested); the runner
++ per-droplet output console live in `sdk/wren/droplets.ts`.
 `Main.onIdle()` is polled via `proc.setInterval` so the registry sweep
 tears it down; closing the console quits the droplet (`Main.onQuit()` →
 VM dispose). Filer gets a context-menu **Run** on any `.wren`; Scribe's
@@ -1249,12 +1249,12 @@ A `.wrench` droplet is a *made app*, written by Wrench's **Make App**: its
 record carries `icon`, `startMenu` and `madeFrom` (the project it was made
 from); it registers with category `app` (a top-level Start-menu entry, at
 `/Apps/<Name>.app`) unless Make App was told otherwise, and launches through
-`js/wrench-runtime/made-app.ts` into its startup form with no IDE and no
+`sdk/wren/runtime/made-app.ts` into its startup form with no IDE and no
 debugger. `.wren` droplets are unchanged.
 
 ### Folder actions
 
-**Shipped** (issue #61) as `js/wren/stdlib/folder-action.wren`:
+**Shipped** (issue #61) as `sdk/wren/stdlib/folder-action.wren`:
 
 ```wren
 import "wren/stdlib/folder-action" for FolderAction
@@ -1272,7 +1272,7 @@ handle's `.stop()` unsubscribes every wrapped subscription.
 
 ### Butler `tell_app` auto-tool
 
-`js/apps/butler/tools.js` ships `list_apps` and `open_app` by hand. With
+`apps/butler/tools.ts` ships `list_apps` and `open_app` by hand. With
 the dictionary, generate one tool per declared verb (or one `tell_app`
 tool with a discriminated-union arg schema). The LLM gets every app's
 verbs for free; the dictionary is the single source of truth.
@@ -1313,7 +1313,7 @@ Shipped (issue #64) — see §11 "Timeout". `App.tell(id, verb, args,
 `Host.callBin` shipped (issue #65): binary VFS reads/writes work via
 `VFS.readBlob` / `VFS.writeBin`. Verb args/results are still JSON-only —
 a `Paint.exportPng` verb that returns image bytes would need a binary
-channel through `App.tell` (see `js/wren/FUTURE.md` for the sketch).
+channel through `App.tell` (see `sdk/wren/FUTURE.md` for the sketch).
 
 ### Script signing / capability declarations
 

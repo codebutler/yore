@@ -89,7 +89,7 @@ js/wasm-worker/                    NEW — reusable off-main-thread runtime
   protocol.js        shared SAB layout + opcodes (imported by both; leaf module)
   audio-bridge.js    worklet glue for workerApi.enqueueAudio (main-thread audio)
 
-js/apps/machines/backends/
+apps/machines/backends/
   minivmac.js            Backend impl — thin adapter over worker-host
   minivmac-catalog.js    pure-data profiles (1 to start)
   minivmac-catalog.test.js
@@ -215,7 +215,7 @@ letterboxed by the existing `.vm-screen-host` CSS (`overflow:hidden` + canvas
 ## Audio
 
 Mac Plus audio: the worker's `enqueueAudio` posts PCM to a main-thread
-`AudioWorklet` (`audio-bridge.js`), using the shared `js/audio.js`
+`AudioWorklet` (`audio-bridge.js`), using the shared `sdk/system/audio.ts`
 `ensureAudio`/`getAudioCtx` plumbing. Torn down with the VM. Acceptable to ship
 v1 muted and wire audio second if it adds risk — flagged in the plan.
 

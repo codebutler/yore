@@ -39,7 +39,7 @@ same interface without touching the manager shell.
 1. **Asset sourcing — remote content fetch, following the WASM-4 precedent.**
    OS disk images are fetched on-demand from their upstream host (copy.sh) at
    boot time, while the engine + BIOS + a small catalog stay vendored. This is
-   **not a novel deviation** — it mirrors the established `js/apps/wasm4/`
+   **not a novel deviation** — it mirrors the established `apps/wasm4/`
    pattern (see "The remote-fetch pattern" below). The fetch is **scoped to OS
    images only**.
 2. **Persistent library.** "Add VM" creates a saved record; disk/machine state
@@ -55,7 +55,7 @@ same interface without touching the manager shell.
 ### File layout
 
 ```
-js/apps/machines/
+apps/machines/
   manifest.js          pure-data manifest (label "Machines", icon, etc.)
   index.js             create() factory — owns manager + per-VM window lifecycle, onQuit
   manager.js           library list + gallery UI (manager window body)
@@ -147,7 +147,7 @@ load.
 - **Remove:** context-menu / toolbar Remove → `deleteVm` + `deleteSnapshot`
   (confirm dialog first).
 
-## The remote-fetch pattern (precedent: `js/apps/wasm4/`)
+## The remote-fetch pattern (precedent: `apps/wasm4/`)
 
 pc is otherwise 100% self-contained (no CDN fetches — required for offline,
 privacy, and COEP `require-corp`). `machines` follows the **same exception

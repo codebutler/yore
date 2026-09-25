@@ -150,7 +150,7 @@ No pin needed (no ambient-node step):
 `rebuild-catalogs.yml` runs on `push: main` only (plus manual dispatch). One
 job, concurrency group `rebuild-catalogs` with `cancel-in-progress: true` —
 a burst of merges cancels the in-flight rebuild and starts over from the
-latest main. It regenerates `blog/feed.xml` and `js/apps/help/sdk-index.json`
+latest main. It regenerates `blog/feed.xml` and `apps/help/sdk-index.json`
 and pushes a `chore:` commit if either file changed. No-op if they are
 already current (so a bot commit does not loop).
 
@@ -182,7 +182,7 @@ This job pushes directly to main. The Default Rules ruleset therefore has to:
 ## Wren bindings regeneration
 
 `regenerate-wren-bindings.yml` is the same shape as the catalog rebuild, for
-the committed Wren bindings (`js/wren/generated/`, `docs/wren/SIGNATURES.md`):
+the committed Wren bindings (`sdk/wren/generated/`, `docs/wren/SIGNATURES.md`):
 on `push` to `main` **and** `wrench-integration` (plus manual dispatch), one
 job per branch (concurrency group `regenerate-wren-bindings-<branch>`,
 `cancel-in-progress: true`), `bun run build:wren-bindings`, and a
@@ -234,7 +234,7 @@ add the `setup-node@v4` pin and update this audit list.**
 ## paths-filter `!` negations need `predicate-quantifier: some-with-excludes`
 
 `dorny/paths-filter`'s default predicate is `some`: a file matches a filter if it
-matches **any** rule. A rule like `!js/network/tray.ts` therefore matches
+matches **any** rule. A rule like `!shell/tray/yorenet.ts` therefore matches
 *every file that isn't that path* — blog markdown, CSS, docs, the lot. Combined
 with a real glob (`js/network/**`), the filter still lights up for unrelated
 changes because the negated rule alone is enough.
@@ -244,7 +244,7 @@ added `!tray` / `!status-window` exclusions (meant to skip YoreNet chrome). Fix
 is either:
 
 1. **Prefer explicit positives** when the keep-list is small (what `e2e.yml`'s
-   `guest` filter does now: `js/network/index.ts` + `presence.ts`), or
+   `guest` filter does now: `sdk/system/yorenet.ts` + `presence.ts`), or
 2. Set `predicate-quantifier: some-with-excludes` on the paths-filter step so
    `!` rules actually exclude.
 
@@ -288,7 +288,7 @@ serially once. Two rules came out of building it:
 - **"Passes alone, fails in parallel" is a race, not load.** Contention only
   widens a window that is already there. keyed-prefix-slaac's `Error: rst` was
   `vnet.enable()`/`disable()` overlapping boot's `restore()`, which left the
-  :80 listener on a dead stack (`js/vnet/enable-reentry.test.ts`). To reproduce
+  :80 listener on a dead stack (`sdk/system/vnet/internal/enable-reentry.test.ts`). To reproduce
   CI locally, run the suite in `docker run --platform linux/arm64 --cpus=3`
   on the Playwright noble image. A roomy local machine never hits it.
 - **The e2e runner shares a host, and each job gets 4500 MiB.** `runs-on:
@@ -329,7 +329,7 @@ gets there, so under load it appears AFTER the kill, composites above the app
 window, and swallows every click until a 30s locator timeout. First-class fix:
 `?welcome=0` / `navigator.webdriver` / `localStorage['yore.welcome.disabled']`
 (and the legacy `yore.tips.disabled` several older e2e scripts already set)
-skip the Startup folder entirely — see `js/boot-flags.ts`. The DOM
+skip the Startup folder entirely — see `sdk/system/environment/internal/boot-flags.ts`. The DOM
 sweep in `suppressBootWindows(page)` remains as defense in depth. If you still
 detach a window, **`w.remove()`**, don't press its close button — closing the
 sticky raises an unsaved-changes modal whose backdrop blocks clicks just as well.

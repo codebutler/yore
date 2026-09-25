@@ -101,7 +101,7 @@ Chirp would otherwise rebuild on `nostr-tools`.
 │  vendor/ndk/ + Blossom HTTP + SW /media-proxy        │
 └──────────────────────────────────────────────────────┘
 
-js/identity.ts  →  secp nsec / npub hex → signer for NDK + Blossom 24242
+sdk/system/identity.ts  →  secp nsec / npub hex → signer for NDK + Blossom 24242
 
 Trystero (realtime)  →  Buzz, collab, games, Wire, net-fs/web, dial-up
 ```
@@ -114,7 +114,7 @@ singletons force cross-app imports (forbidden) or duplicate pools. Hoist once.
 audit today, and is the home for future **Trystero** mesh prefs — one P2P
 control panel, not a Nostr-only silo. Audit log must not clutter Chirp’s UI.
 
-- **Chirp:** `js/apps/chirp/` + `js/chirp/` façade that calls `js/nostr/` only.
+- **Chirp:** `apps/chirp/` + `js/chirp/` façade that calls `js/nostr/` only.
 - **Settings:** `js/apps/settings-p2p/` — category `setting`, like
   `settings-network` / `settings-sharing`.
 - **Lazy:** `ensureNostr()` on first consumer (Chirp open or settings open) —
@@ -161,7 +161,7 @@ different UX and transport.
 
 ### 3.4 Mail’s separate `yore-mail` Ed25519 identity
 
-Delete. Mail uses system `js/identity.ts` only.
+Delete. Mail uses system `sdk/system/identity.ts` only.
 
 ### 3.5 Screen name vs kind:0
 
@@ -322,8 +322,8 @@ upload CORS/auth is too painful in practice.**
 Concrete v1 flow:
 
 1. User picks image (reuse resize caps from today’s `media.ts` / Chirp).
-2. `js/nostr/blossom.ts`: sha256 → `PUT /upload` with kind **24242** auth.
-3. **Append audit row** (`js/nostr/audit.ts`): `{ id, sha256, url, server, mime,
+2. `sdk/system/nostr/internal/blossom.ts`: sha256 → `PUT /upload` with kind **24242** auth.
+3. **Append audit row** (`sdk/system/nostr/internal/audit.ts`): `{ id, sha256, url, server, mime,
    size, uploadedAt, sourceApp }` in IndexedDB — never silent.
 4. Publish note/profile with URL + `imeta` / hash; update kind **10063**.
 5. Render via SW proxy (or blob if CORS GET works).
@@ -600,7 +600,7 @@ PR-preview may additionally smoke a real relay.
 ## 13. Implementation phases
 
 ### Phase 0 — Identity secp cutover
-- `js/identity.ts` → Nostr key; wipe old IDB; silent mint (§9.2).
+- `sdk/system/identity.ts` → Nostr key; wipe old IDB; silent mint (§9.2).
 - Update Buzz/Mail/Beacon/Wire/collab sign + Buzz ECDH→NIP-44.
 - Mail drops secondary key store.
 - Trystero apps smoke on new sigs (**Buzz realtime unchanged**).
@@ -652,10 +652,10 @@ PR-preview may additionally smoke a real relay.
 
 ## 15. Docs / help to update
 
-- `js/apps/chirp/help.md` — Nostr client, DMs, delete caveat, vs Buzz; relays =
+- `apps/chirp/help.md` — Nostr client, DMs, delete caveat, vs Buzz; relays =
   standard Nostr.
-- `js/apps/buzz/help.md` — still realtime mesh; points at Chirp for Nostr DMs.
-- `js/apps/cards/help.md` — Chat (live) vs Message (Nostr).
+- `apps/buzz/help.md` — still realtime mesh; points at Chirp for Nostr DMs.
+- `apps/cards/help.md` — Chat (live) vs Message (Nostr).
 - `CLAUDE.md` — secp identity; Chirp/NDK; Buzz=Trystero; COEP media note.
 - `.claude/rules/vendoring.md` — NDK.
 - This doc supersedes mesh/Ed25519 sections of 2026-06-21 Chirp design.
@@ -692,6 +692,6 @@ PR-preview may additionally smoke a real relay.
 - Remote media/avatars render under COEP via SW proxy / blob.
 - Suggested-follows UI present; list may be empty.
 - Delete UI does not claim global erasure; mutes publish by default.
-- No Ed25519 in `js/identity.ts`; no Chirp mesh feed path; no “be a relay.”
+- No Ed25519 in `sdk/system/identity.ts`; no Chirp mesh feed path; no “be a relay.”
 - Help clearly distinguishes Chirp DMs vs Buzz chat.
 - CI green with `mocknostr` (no public relay required for gates).

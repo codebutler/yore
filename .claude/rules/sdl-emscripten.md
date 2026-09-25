@@ -1,7 +1,7 @@
 # SDL/Emscripten apps — everything we've learned the hard way
 
 Applies to any app that runs an emscripten-compiled SDL engine in a
-yore-window (`js/apps/doom/`, `js/apps/scummvm/`, `js/apps/tic80/`;
+yore-window (`apps/doom/`, `apps/scummvm/`, `apps/tic80/`;
 shared engine capability in `sdk/platform/engine-host.ts`, VFS helpers in
 `js/wasm-fs/`). Most of this
 was diagnosed in PR #196/#201 (DOOM shadow-DOM port), PR #209 (ScummVM
@@ -121,7 +121,7 @@ is a window property, shared by ALL emscripten apps. Consequences:
   loaded its glue since, the globals are theirs. Two engines running
   concurrently share `Module`/`Browser`/`ABORT`/`JSEvents` and trample
   each other — so DOOM, ScummVM, and TIC-80 are mutually exclusive at
-  runtime. `js/emscripten-slot.js` enforces this: each app
+  runtime. `sdk/lib/emscripten/internal/emscripten-slot.ts` enforces this: each app
   `acquireSlot(id, label)` synchronously at its boot entry (before any
   await), and a busy slot throws `EngineBusyError` → the app shows a
   "quit X first" dialog instead of booting a second engine on top of the
@@ -198,7 +198,7 @@ is a window property, shared by ALL emscripten apps. Consequences:
 
 Move the engine's game loop OFF the main thread so a busy guest never
 janks the desktop. The reference implementation is **DOOM**
-(`js/apps/doom/`, `vendor/doom/`); **ScummVM gets the identical recipe**.
+(`apps/doom/`, `vendor/doom/`); **ScummVM gets the identical recipe**.
 This is the hard-won contract — read it before porting a second engine.
 
 ### The architecture (and the wall it avoids)

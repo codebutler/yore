@@ -1,8 +1,8 @@
 ---
 paths:
   - "js/yorelink/**"
-  - "js/clipboard.js"
-  - "js/url-schemes.js"
+  - "sdk/system/clipboard.ts"
+  - "sdk/system/urls.ts"
   - "js/components/yore-share-status.js"
   - "js/apps/text/**"
   - "js/apps/brush/**"
@@ -12,8 +12,8 @@ paths:
 
 Real-time multiplayer for document apps (Text, Brush) is a **host/server model** layered on Yjs over Trystero. Lives in `js/yorelink/`.
 
-- **Transport:** `js/yorelink/y-session.js` — `joinSession({ roomId, appId, password, role, expectHostPubkey, docName, ydoc, awareness, hooks })`. Owns the Trystero room, the y-protocols sync + awareness channels, the member-list presence, the `connecting → connected → disconnected` state machine (8s connect timeout, live host-presence → auto-recover), and host verification. App-agnostic: the app builds its own Y.Doc shape (Y.Text / Y.Array<stroke>) + Awareness and the editor↔doc binding in its `share.js`.
-- **An invite IS an internal URL**, not a room name: `brush:join?s=<secret>&k=<hostpubkey>` (scheme = the app's registry id), routed through the existing `js/url-schemes.js` dispatcher to the app's `openUrl`. `js/yorelink/invite.js` mints/parses it + holds the crypto — keep it **dependency-light** (no `identity.js`/IDB import) so it loads headless under `bun test`. `js/clipboard.js` wraps an internal URL into a portable `…/#link=<enc>` web link on copy and unwraps on paste; `consumeLinkOnBoot` routes a `#link=` at startup.
+- **Transport:** `sdk/net/yorelink.ts` — `joinSession({ roomId, appId, password, role, expectHostPubkey, docName, ydoc, awareness, hooks })`. Owns the Trystero room, the y-protocols sync + awareness channels, the member-list presence, the `connecting → connected → disconnected` state machine (8s connect timeout, live host-presence → auto-recover), and host verification. App-agnostic: the app builds its own Y.Doc shape (Y.Text / Y.Array<stroke>) + Awareness and the editor↔doc binding in its `share.js`.
+- **An invite IS an internal URL**, not a room name: `brush:join?s=<secret>&k=<hostpubkey>` (scheme = the app's registry id), routed through the existing `sdk/system/urls.ts` dispatcher to the app's `openUrl`. `sdk/net/yorelink/invite.ts` mints/parses it + holds the crypto — keep it **dependency-light** (no `identity.js`/IDB import) so it loads headless under `bun test`. `sdk/system/clipboard.ts` wraps an internal URL into a portable `…/#link=<enc>` web link on copy and unwraps on paste; `consumeLinkOnBoot` routes a `#link=` at startup.
 - **Trust = whoever holds the link.** The secret is the Trystero room `password` (encrypts signaling → MITM-resistant) and seeds an unguessable `roomId = SHA-256("yore-room|"+secret)`; the host pubkey from the link + a nonce challenge/response (`signRoomNonce`/`verifyRoomNonce`) authenticates the host. Peers are read-only until a *verified* host is present.
 - **UI:** the `<yore-share-status>` statusbar chip (right-aligned, click toggles) + the `makeShareInfo` dialog (`share-dialogs.js`), which is a **lifecycle-child of its document window** (`parentWin` → closes when the doc closes). No separate "connecting" window — the peer's own window chrome (chip + read-only banner) shows the connecting/disconnected state.
 - **Gotcha:** an app's `share.js` must forward the **whole** `onStatusChange` payload to its UI (`hooks.onStatus({ ...s, role })`), never destructure-and-reconstruct — new fields (`participants`, `hostDocName`) get silently dropped, which is how the participant list and peer title went stale.

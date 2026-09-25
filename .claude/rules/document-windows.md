@@ -1,8 +1,8 @@
 ---
 paths:
-  - "js/document-window.ts"
-  - "js/app-mount.ts"
-  - "js/follow-by-id.ts"
+  - "sdk/system/documents.ts"
+  - "sdk/system/windows/mount.ts"
+  - "sdk/system/files/follow.ts"
   - "js/apps/text/**"
   - "js/apps/page/**"
   - "js/apps/sheet/**"
@@ -14,7 +14,7 @@ paths:
 # Document windows — the shared file-backed-editor contract
 
 Text, Page, Sheet, Slide, Brush, and Burst share the semantic document-window
-chrome and lifecycle in `js/document-window.ts`. Do not build another titlebar
+chrome and lifecycle in `sdk/system/documents.ts`. Do not build another titlebar
 menu, draft store, dirty flag, close prompt, or recents list in an app.
 
 ## Mounting

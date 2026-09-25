@@ -52,15 +52,11 @@ import { readBlob, write as vfsWrite } from "../../vfs/index.ts";
 import * as vfs from "../../vfs/index.ts";
 import { createSab, createServicer } from "../../kernel/wasi/futex.ts";
 import { vfsSyncBacking } from "../../sync-fs/vfs-backing.ts";
-import {
-  createSockServicer,
-  createSockSab,
-  type SockServicer,
-  type NetBackend,
-} from "./worker/winsock.ts";
+import type { UplinkRequest } from "./worker/uplink.ts";
 import { copyText, getClipboardText } from "../../clipboard.ts";
 import { getIdentitySync } from "../../net-fs/identity.ts";
 import { buildGuestFrame } from "./view.ts";
+import * as tray from "../../taskbar/tray.ts";
 import { wineCursorDebug, wineFocusDebug, type WineDecorations } from "./settings.ts";
 import {
   CURSOR_TOKENS,
@@ -84,9 +80,14 @@ import {
   type ExitedMessage,
   type InputKind,
   type MainToWorker,
+  type TrayIconState,
   type ViewOpenMessage,
   type WorkerToMain,
 } from "./worker/protocol.ts";
+
+// Each guest's tray ids are "wine:<driver>:<hwnd>:<id>" — the "wine:" prefix
+// makes them the Wine app's icons in the process registry.
+let nextTrayDriver = 1;
 
 // Keys the browser/OS keeps even while the guest has focus (close tab, reload,
 // devtools, zoom, PrintScreen) — trimmed port of upstream's keepForBrowser.
@@ -210,10 +211,51 @@ export function createWineWorkerDriver(
   // edited in another app) — called at teardown so the closures don't leak.
   let unsubExeCache: (() => void) | null = null;
   let unsubHostCache: (() => void) | null = null;
-  // Wine usermode socket egress: the servicer the worker's SyncSockClient blocks
-  // on, driven against Yore's shared vnet host-socket seam. Null unless the
-  // Internet uplink was enabled when this guest launched.
-  let netServicer: SockServicer | null = null;
+  // Streams the guest opened out of its virtual LAN room (worker/uplink.ts),
+  // each one a connection through Yore's shared vnet / Wisp seam.
+  const uplinkStreams = new Map<number, VnetModule.HostSocket | null>();
+  // The guest's Shell_NotifyIcon icons, mirrored into Yore's tray.
+  const trayPrefix = `wine:${nextTrayDriver++}:`;
+  const trayIds = new Set<string>();
+
+  function onTrayIcons(icons: readonly TrayIconState[]): void {
+    const live = new Set<string>();
+    for (const icon of icons) {
+      const id = trayPrefix + icon.key;
+      live.add(id);
+      const sendMouse = (msg: number, x: number, y: number): void =>
+        post({ type: "tray-mouse", key: icon.key, msg, x, y });
+      tray.add({
+        id,
+        label: icon.tip || exeName,
+        pixels: icon.rgba
+          ? { width: icon.width, height: icon.height, data: new Uint8ClampedArray(icon.rgba) }
+          : null,
+        icon: icon.rgba ? null : "px-wine",
+        // Win98's shell reports the button transitions a click is made of;
+        // guests act on the up (mIRC restores on WM_LBUTTONDBLCLK).
+        onClick: (sample) => {
+          if (sample.clickCount >= 2) {
+            sendMouse(0x0203, sample.x, sample.y); // WM_LBUTTONDBLCLK
+            sendMouse(0x0202, sample.x, sample.y);
+            return;
+          }
+          sendMouse(0x0201, sample.x, sample.y); // WM_LBUTTONDOWN
+          sendMouse(0x0202, sample.x, sample.y); // WM_LBUTTONUP
+        },
+        onContextMenu: (sample) => {
+          sendMouse(0x0204, sample.x, sample.y); // WM_RBUTTONDOWN
+          sendMouse(0x0205, sample.x, sample.y); // WM_RBUTTONUP
+        },
+      });
+      trayIds.add(id);
+    }
+    for (const id of Array.from(trayIds)) {
+      if (live.has(id)) continue;
+      tray.remove(id);
+      trayIds.delete(id);
+    }
+  }
   let primaryAssigned = false;
   const views = new Map<number, ShellView>();
   let bootSettle: { resolve: () => void; reject: (err: Error) => void } | null = null;
@@ -340,6 +382,11 @@ export function createWineWorkerDriver(
       group,
       independentStack: true,
       groupLead: primary,
+      // Guest windows are free-floating: the guest owns their position. Left
+      // attached, the window manager docks every group member under the lead
+      // (the Amp cluster layout), so mIRC's About box painted below the main
+      // window while the guest hit-tested it where it really was.
+      detached: !primary,
     });
   }
 
@@ -372,11 +419,13 @@ export function createWineWorkerDriver(
     view.canvas = canvas;
     view.host = host;
     view.window = cb.getPrimaryWin();
-    view.setTitle = native ? () => {} : cb.setTitle;
+    // Native (CSD) mode paints the caption in the guest, but the task button
+    // still reads the Yore window's title — keep it in sync with WM_SETTEXT.
+    view.setTitle = cb.setTitle;
     transferCanvas(view, canvas);
     view.unwire = wireViewInput(view);
     cb.onAdopted();
-    if (!native) view.setTitle(view.title || exeName);
+    view.setTitle(view.title || exeName);
     // Native: strip Yore's own frame (background/border/shadow) so only the
     // guest's Win98 decoration shows.
     view.window?.appearance({ clientDecorated: native });
@@ -409,10 +458,10 @@ export function createWineWorkerDriver(
       },
       (window) => {
         view.window = window;
-        if (!native) {
-          window.title(view.title || exeName);
-          view.setTitle = (t) => window.title(t);
-        }
+        // Native: the guest paints its caption; the title only feeds the
+        // task button. Managed: it is the visible Yore titlebar too.
+        window.title(view.title || exeName);
+        view.setTitle = (t) => window.title(t);
         const frame = buildGuestFrame(window, native);
         {
           const hostBox = frame.host;
@@ -632,9 +681,11 @@ export function createWineWorkerDriver(
 
     // Window-level stream during a button-down drag, exactly like the legacy
     // driver — coords may go negative outside the canvas; the worker copes.
+    // Pointer events, not mouse: once any pointerdown handler on the page
+    // cancels the default, the browser fires no compatibility mouseup, and a
+    // guest button (which acts on WM_LBUTTONUP) never clicked.
     let dragging = false;
     const disposeGlobalPointer = onGlobalPointerStream({
-      family: "mouse",
       onMove: (e) => {
         if (!dragging) return;
         e.preventDefault();
@@ -672,16 +723,17 @@ export function createWineWorkerDriver(
     });
     cv.onKeyEvent((e) => {
       const vk = e.keyCode ?? 0;
+      const mods = { shift: e.modifiers.shift, ctrl: e.modifiers.ctrl, alt: e.modifiers.alt };
       if (e.kind === "up") {
-        post({ type: "input", hwnd, kind: "keyup", vk });
+        post({ type: "input", hwnd, kind: "keyup", vk, mods });
         if (!keepForBrowser(e)) return { type: "prevent-default" };
         return;
       }
-      post({ type: "input", hwnd, kind: "keydown", vk });
+      post({ type: "input", hwnd, kind: "keydown", vk, mods });
       if (keepForBrowser(e)) return;
-      // keypress → worker handleKeyPress delivers WM_CHAR only to WAT EDIT
-      // controls (config dialogs). Non-edit windows (PuTTY terminal) ignore it
-      // so ToAsciiEx-on-KEYDOWN stays single-char.
+      // The typed character travels as its own WM_CHAR; the engine delivers
+      // it only to a thread that translates (TranslateMessage), so a program
+      // that runs ToAsciiEx on WM_KEYDOWN itself (PuTTY) sees each key once.
       const ch =
         !e.modifiers.ctrl && !e.modifiers.alt && !e.modifiers.meta && e.key.length === 1
           ? e.key.charCodeAt(0)
@@ -1060,17 +1112,15 @@ export function createWineWorkerDriver(
         // progress, so reset the watchdog beat so a slow op never looks like a
         // hang. Stays wired after teardown so the shutdown flush drains.
         lastBeat = performance.now();
-        void (
-          m.drive === "z" ? hostServicer : m.drive === "net" ? netServicer : servicer
-        )?.service();
+        void (m.drive === "z" ? hostServicer : servicer)?.service();
         break;
-      case "sock-connect-async":
-        // WSAAsyncSelect connect: worker already returned WSAEWOULDBLOCK.
-        // Open the stream without parking the guest; FD_* arrives via sock-notify.
-        lastBeat = performance.now();
-        void netServicer?.connectAsync(m.fd, m.host, m.port).finally(() => {
-          lastBeat = performance.now();
-        });
+      case "uplink-open":
+      case "uplink-data":
+      case "uplink-close":
+        onUplinkRequest(m);
+        break;
+      case "tray-icons":
+        if (!tornDown) onTrayIcons(m.icons);
         break;
       case "storage-set":
         // Registry/INI write-through — validate the prefix main-side so a
@@ -1185,24 +1235,6 @@ export function createWineWorkerDriver(
         if (e.path) hostBacking.invalidatePath(e.path);
       });
 
-      // Wine usermode socket egress (winsock → Yore's vnet seam). Always wire
-      // netSab: hostConnect routes LAN-local destinations (shell-server on
-      // 10.0.2.1 / 127.0.0.1) over the bridge without needing the Internet
-      // uplink, and WAN destinations use the same Wisp path the control panel
-      // configures. Previously we only created netSab when WAN was enabled, so
-      // PuTTY Open to a loopback host failed with "Unknown network error"
-      // whenever the uplink was off.
-      const netSab = createSockSab();
-      netServicer = createSockServicer(
-        netSab,
-        makeHostBackend(),
-        (fd, event, err) => {
-          // FD_READ / FD_CLOSE from the async stream → guest WSAAsyncSelect.
-          post({ type: "sock-notify", fd, event, err });
-        },
-        { sabWake: true },
-      );
-
       // Native mode: the guest screen == the real Yore desktop, kept in sync
       // across viewport resizes (future maximizes fill the new size).
       const screen = native ? desktopSize() : { w: GUEST_W, h: GUEST_H };
@@ -1226,7 +1258,6 @@ export function createWineWorkerDriver(
         mirror: !!input.mirrorDir,
         sab,
         hostSab,
-        netSab,
         mode,
         // The guest's gethostname() answers with Yore's own machine name (the one
         // net-fs publishes under /Neighbors), not a synthetic one. Sync read: the
@@ -1283,25 +1314,60 @@ export function createWineWorkerDriver(
     return true;
   }
 
-  /** A NetBackend backed by Yore's shared vnet host-socket seam (js/vnet's
-   *  hostConnect). Wine apps are treated as Yore apps: their sockets originate
-   *  from Yore's network identity (the gateway) and route centrally — LAN-local
-   *  destinations reach other guests over the bridge, everything else egresses
-   *  via the SAME Wisp uplink the Internet control panel configures (shared
-   *  with every other guest, not a Wine-private client). The vnet module is
-   *  dynamic-imported on the first connect so launching Wine doesn't eagerly
-   *  pull the whole network stack into its module graph; a resolve/uplink
-   *  failure surfaces as a connect error (the servicer maps it to
-   *  WSAECONNREFUSED), not a boot failure. */
-  function makeHostBackend(): NetBackend {
-    let seam: Promise<typeof VnetModule> | null = null;
-    return {
-      async connect(host, port) {
-        seam ??= import("../../vnet/index.ts");
-        const { hostConnect } = await seam;
-        return hostConnect(host, port);
-      },
+  /** Carry one guest stream out of its virtual LAN room over Yore's shared
+   *  vnet host-socket seam (js/vnet's hostConnect). Wine apps are treated as
+   *  Yore apps: their sockets originate from Yore's network identity (the
+   *  gateway) and route centrally — LAN-local destinations reach other guests
+   *  over the bridge, everything else egresses via the SAME Wisp uplink the
+   *  Internet control panel configures (shared with every other guest, not a
+   *  Wine-private client). The vnet module is dynamic-imported on the first
+   *  connect so launching Wine doesn't eagerly pull the whole network stack
+   *  into its module graph; a resolve/uplink failure refuses the guest's
+   *  connect rather than failing the boot. */
+  let vnetSeam: Promise<typeof VnetModule> | null = null;
+  function onUplinkRequest(m: UplinkRequest): void {
+    const reply = (kind: "open" | "data" | "end" | "error", bytes?: Uint8Array): void => {
+      if (bytes) post({ type: "uplink-event", id: m.id, kind, bytes }, [bytes.buffer]);
+      else post({ type: "uplink-event", id: m.id, kind });
     };
+    switch (m.type) {
+      case "uplink-open": {
+        uplinkStreams.set(m.id, null);
+        vnetSeam ??= import("../../vnet/index.ts");
+        void vnetSeam
+          .then(({ hostConnect }) => hostConnect(m.host, m.port))
+          .then(
+            (stream) => {
+              if (!uplinkStreams.has(m.id) || tornDown) {
+                stream.close(); // the guest gave up while this was connecting
+                return;
+              }
+              uplinkStreams.set(m.id, stream);
+              stream.onData = (bytes) => reply("data", bytes.slice());
+              stream.onClose = (error) => {
+                if (!uplinkStreams.delete(m.id)) return;
+                reply(error ? "error" : "end");
+              };
+              reply("open");
+            },
+            (err: unknown) => {
+              if (!uplinkStreams.delete(m.id)) return;
+              console.warn(`[wine] connect ${m.host}:${m.port} failed:`, err);
+              reply("error");
+            },
+          );
+        break;
+      }
+      case "uplink-data":
+        uplinkStreams.get(m.id)?.send(m.bytes);
+        break;
+      case "uplink-close": {
+        const stream = uplinkStreams.get(m.id);
+        uplinkStreams.delete(m.id);
+        stream?.close();
+        break;
+      }
+    }
   }
 
   function teardown(): void {
@@ -1309,11 +1375,13 @@ export function createWineWorkerDriver(
     tornDown = true;
     disarmWatchdog();
     unsubFocus();
-    // closeAll() closes this guest's own HostSockets (each closes just its Wisp
-    // stream); the shared vnet uplink itself is owned by js/vnet and must NOT
-    // be torn down here — other guests multiplex over it.
-    netServicer?.closeAll();
-    netServicer = null;
+    // Close this guest's own streams (each closes just its Wisp stream); the
+    // shared vnet uplink itself is owned by js/vnet and must NOT be torn down
+    // here — other guests multiplex over it.
+    for (const stream of uplinkStreams.values()) stream?.close();
+    uplinkStreams.clear();
+    for (const id of trayIds) tray.remove(id);
+    trayIds.clear();
     if (clipHostWatch) {
       clearInterval(clipHostWatch);
       clipHostWatch = null;

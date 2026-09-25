@@ -744,6 +744,10 @@ export function unregisterTrayIcon(trayId: string, token: object) {
 
 function trayOwnerFor(trayId: string) {
   if (APPS[trayId]) return trayId;
+  // "<appId>:<anything>" is one of that app's dynamic icons — an emulated
+  // guest's notification-area icons, which exist only while it runs.
+  const colon = trayId.indexOf(":");
+  if (colon > 0 && APPS[trayId.slice(0, colon)]) return trayId.slice(0, colon);
   for (const [appId, entry] of Object.entries(APPS)) {
     if (Array.isArray(entry.trayIds) && entry.trayIds.includes(trayId)) {
       return appId;

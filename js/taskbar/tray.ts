@@ -8,6 +8,7 @@ import { isVertical, taskbarEdge } from "./edge.ts";
 import {
   Icon,
   Box,
+  Canvas,
   Glyph,
   accentColor,
   bindWidget,
@@ -18,6 +19,7 @@ import {
   rgbColor,
   signal,
   untrack,
+  type CanvasPixels,
   type ReadSignal,
   type Signal,
   type ThemeColor,
@@ -70,6 +72,10 @@ export interface TrayIconSpec {
   label?: string;
   /** Pixelarticon class string used as the glyph. */
   icon?: string | null;
+  /** A raster glyph instead of a pixelarticon — a guest program's own
+   * notification icon (Wine's Shell_NotifyIcon). Drawn at the tray's glyph
+   * size; `icon` is ignored while it is set. */
+  pixels?: CanvasPixels | null;
   /** Semantic foreground tint for stateful system icons (e.g. YoreNet). */
   color?: ThemeColor;
   attention?: unknown;
@@ -102,10 +108,22 @@ let trayGeneration = 0;
 
 const snapshot = (record: TrayRecord): TrayIconSpec => untrack(() => record.spec.get());
 
-function glyphWidget(source: ReadSignal<string | null | undefined>): Box {
+function glyphWidget(
+  source: ReadSignal<string | null | undefined>,
+  pixels: ReadSignal<CanvasPixels | null | undefined>,
+): Box {
   const size = isMobile() ? 22 : 16;
   const slot = new Box().inlineFlex().items("center").justify("center").w(size).h(size);
   const content = bindWidget(() => {
+    const image = pixels.get();
+    if (image) {
+      // A retained scene, not a blit: this runs before the canvas mounts.
+      return new Canvas()
+        .backing(image.width, image.height)
+        .w(size)
+        .h(size)
+        .scene([{ type: "pixels", pixels: image, origin: [0, 0] }]);
+    }
     const icon = source.get();
     if (typeof icon === "string") return new Icon(icon).w(size).h(size);
     return new Glyph(null, { box: size, icon: size }).w(size).h(size);
@@ -122,7 +140,10 @@ function makeView(record: TrayRecord): TrayView {
   const size = isMobile() ? 32 : 18;
   const attention = computed(() => !!record.spec.get().attention);
   const playing = computed(() => !!record.spec.get().playing);
-  const glyph = glyphWidget(computed(() => record.spec.get().icon))
+  const glyph = glyphWidget(
+    computed(() => record.spec.get().icon),
+    computed(() => record.spec.get().pixels),
+  )
     .motion(["opacity"], 120, "ease-out")
     .bindOpacity(computed(() => (playing.get() ? 0 : 1)));
   const dot = new Box()

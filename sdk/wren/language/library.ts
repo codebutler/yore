@@ -345,6 +345,7 @@ export function bindingLangClass(
     help: { wrenClass: desc.name },
     definition: { kind: "declaration", className: desc.name },
     library: "Desktop library",
+    binding: true,
   };
 }
 
@@ -379,6 +380,7 @@ export function appLangClasses(apps: Record<string, LibraryApp>): LangClass[] {
         help: { wrenClass: className },
         definition: { kind: "declaration", className },
         library: `${d.label} app`,
+        binding: true,
       };
     });
 }

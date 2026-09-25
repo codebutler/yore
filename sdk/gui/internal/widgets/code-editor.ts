@@ -10,6 +10,8 @@ import type {
   CodeEditorFoldRange,
   CodeEditorHighlight,
   CodeEditorHistory,
+  CodeEditorInlayHint,
+  CodeEditorSemanticToken,
   CodeEditorHover,
   CodeEditorLanguage,
   CodeEditorResult,
@@ -40,6 +42,8 @@ export class CodeEditor extends Widget {
     foldRanges: null,
     signatureHelp: null,
     highlights: [],
+    semanticTokens: [],
+    inlayHints: [],
     codeActions: null,
     commandLine: false,
     placeholder: null,
@@ -197,6 +201,24 @@ export class CodeEditor extends Widget {
   highlights(highlights: readonly CodeEditorHighlight[]): this {
     if (highlights.length === 0 && this.#state.highlights.length === 0) return this;
     return this.#setState({ highlights });
+  }
+
+  /** Classify names (semantic colouring): each token draws over the syntax
+   *  colouring by what it is — a class, a field, a parameter — and how
+   *  (static, the library's, deprecated). The marks follow edits until the
+   *  next list replaces them; an empty list (the default) draws nothing. */
+  semanticTokens(tokens: readonly CodeEditorSemanticToken[]): this {
+    if (tokens.length === 0 && this.#state.semanticTokens.length === 0) return this;
+    return this.#setState({ semanticTokens: tokens });
+  }
+
+  /** Draw inlay hints — a parameter's name before an argument, a variable's
+   *  class after its name — that are never part of the text. They follow
+   *  edits until the next list replaces them; an empty list (the default)
+   *  draws nothing. */
+  inlayHints(hints: readonly CodeEditorInlayHint[]): this {
+    if (hints.length === 0 && this.#state.inlayHints.length === 0) return this;
+    return this.#setState({ inlayHints: hints });
   }
 
   /** Lightbulbs on these 1-based lines (code actions are offered there),

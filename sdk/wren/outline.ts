@@ -219,8 +219,19 @@ export function tokenize(source: string, opts: { trivia?: boolean } = {}): Token
 
 export type MemberKind = "method" | "getter" | "setter" | "static" | "constructor";
 
+/** An attribute written above a class or member: `#deprecated`,
+ *  `#deprecated = "Use load"`, `#!doc(…)` (`runtime` for `#!`). A group's
+ *  entries are not read; `value` is a single value's text, quotes off. */
+export interface OutlineAttribute {
+  readonly name: string;
+  readonly value: string | null;
+  readonly runtime: boolean;
+}
+
 export interface OutlineMember {
   readonly name: string;
+  /** The attributes directly above it. */
+  readonly attributes: readonly OutlineAttribute[];
   readonly kind: MemberKind;
   readonly foreign: boolean;
   /** Declared `static` (its `kind` is then "static" whatever its shape). */
@@ -244,6 +255,8 @@ export interface OutlineMember {
 
 export interface OutlineClass {
   readonly name: string;
+  /** The attributes directly above it. */
+  readonly attributes: readonly OutlineAttribute[];
   readonly superclass: string | null;
   readonly startLine: number;
   readonly endLine: number;
@@ -314,6 +327,30 @@ function lastLine(source: string): number {
   return lines;
 }
 
+/** The attribute starting at token `k` (a `#`), and the index after it —
+ *  or null when `k` starts none. */
+function parseAttribute(
+  tokens: readonly Token[],
+  k: number,
+): { attribute: OutlineAttribute; next: number } | null {
+  if (tokens[k]?.kind !== "punct" || tokens[k]!.text !== "#") return null;
+  let j = k + 1;
+  const runtime = tokens[j]?.text === "!";
+  if (runtime) j++;
+  const name = tokens[j];
+  if (name?.kind !== "ident") return null;
+  j++;
+  let value: string | null = null;
+  if (tokens[j]?.text === "=" && tokens[j + 1]) {
+    const v = tokens[j + 1]!;
+    value = v.kind === "string" ? v.text.replace(/^"|"$/g, "") : v.text;
+    j += 2;
+  } else if (tokens[j]?.text === "(") {
+    j = matching(tokens, j, "(", ")") + 1;
+  }
+  return { attribute: { name: name.text, value, runtime }, next: j };
+}
+
 /** Parse one member starting at token `k` (inside a class body). Returns the
  *  member and the index after it, or null + the next index to try. */
 function parseMember(
@@ -322,6 +359,7 @@ function parseMember(
   bodyClose: number,
   eofLine: number,
   eofOffset: number,
+  attributes: readonly OutlineAttribute[] = [],
 ): { member: OutlineMember | null; next: number } {
   const first = tokens[k]!;
   let foreign = false;
@@ -381,6 +419,7 @@ function parseMember(
         : `${name}(${params.map(() => "_").join(",")})`;
   const base = {
     name,
+    attributes,
     kind,
     foreign,
     isStatic,
@@ -440,19 +479,31 @@ export function outline(source: string): Outline {
   const eofLine = lastLine(source);
   const classes: OutlineClass[] = [];
   let k = 0;
+  // Attributes since the last statement: the next class's.
+  let pending: OutlineAttribute[] = [];
   while (k < tokens.length) {
     const t = tokens[k]!;
+    const attr = parseAttribute(tokens, k);
+    if (attr) {
+      pending.push(attr.attribute);
+      k = attr.next;
+      continue;
+    }
     // Anything outside a class that opens a block (a top-level `if`, a Fn)
     // is skipped whole, so its braces cannot be mistaken for a class body.
     if (t.text === "{") {
+      pending = [];
       k = matching(tokens, k, "{", "}") + 1;
       continue;
     }
     const isForeign = t.text === "foreign" && tokens[k + 1]?.text === "class";
     if (t.text !== "class" && !isForeign) {
+      if (t.kind !== "comment" && t.kind !== "newline") pending = [];
       k++;
       continue;
     }
+    const classAttributes = pending;
+    pending = [];
     const classTok = isForeign ? tokens[k + 1]! : t;
     const nameTok = tokens[isForeign ? k + 2 : k + 1];
     if (!nameTok || nameTok.kind !== "ident") {
@@ -474,14 +525,24 @@ export function outline(source: string): Outline {
     const closed = closeIdx < tokens.length;
     const members: OutlineMember[] = [];
     let m = openIdx + 1;
+    // Attributes are not members: they belong to the member after them.
+    let above: OutlineAttribute[] = [];
     while (m < closeIdx) {
-      const parsed = parseMember(tokens, m, closeIdx, eofLine, source.length);
+      const attr = parseAttribute(tokens, m);
+      if (attr) {
+        above.push(attr.attribute);
+        m = attr.next;
+        continue;
+      }
+      const parsed = parseMember(tokens, m, closeIdx, eofLine, source.length, above);
+      above = [];
       if (parsed.member) members.push(parsed.member);
       m = Math.max(parsed.next, m + 1);
     }
     const closeTok = closed ? tokens[closeIdx]! : null;
     classes.push({
       name: nameTok.text,
+      attributes: classAttributes,
       superclass,
       startLine: (isForeign ? t : classTok).line,
       endLine: closeTok ? closeTok.line : eofLine,
@@ -546,7 +607,10 @@ export function foldRegions(tree: Outline): CodeEditorFoldRange[] {
 export function memberHead(source: string, m: OutlineMember): string {
   // A getter has no parameter list after its name (`static helper { … }`);
   // the setter's name already ends in `=`.
-  const header = source.slice(m.start).split("\n")[0] ?? "";
+  // The header's line only: splitting the rest of the source made an
+  // outline of a long module quadratic.
+  const eol = source.indexOf("\n", m.start);
+  const header = source.slice(m.start, eol < 0 ? undefined : eol);
   const at = header.indexOf(m.name);
   const takesList =
     at >= 0 &&
@@ -574,8 +638,17 @@ export interface CodeOutline {
 export function codeOutline(source: string): CodeOutline {
   const lines = new Map<string, number>();
   const spans: { id: string; from: number; to: number }[] = [];
+  // Ids name a row by what it is, counting namesakes, never by its line: a
+  // line added above keeps every row (and a long module's outline is not
+  // rebuilt on each Enter).
+  const seen = new Map<string, number>();
+  const unique = (key: string): string => {
+    const n = seen.get(key) ?? 0;
+    seen.set(key, n + 1);
+    return n ? `${key}#${n}` : key;
+  };
   const nodes = outline(source).classes.map((cls): TreeNode => {
-    const id = `c:${cls.name}:${cls.startLine}`;
+    const id = unique(`c:${cls.name}`);
     lines.set(id, cls.startLine);
     spans.push({ id, from: cls.startLine, to: cls.endLine });
     return {
@@ -583,7 +656,7 @@ export function codeOutline(source: string): CodeOutline {
       label: cls.name,
       icon: "script",
       children: cls.members.map((m): TreeNode => {
-        const memberId = `m:${cls.name}:${m.signature}:${m.startLine}`;
+        const memberId = unique(`m:${id}:${m.isStatic ? "s" : "i"}:${m.signature}`);
         lines.set(memberId, m.startLine);
         spans.push({ id: memberId, from: m.startLine, to: m.endLine });
         return {

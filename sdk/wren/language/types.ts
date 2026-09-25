@@ -64,6 +64,11 @@ export interface LangMember {
   readonly params?: readonly LangParam[];
   /** Where it is written; a library member's is its declaration. */
   readonly definition?: Definition;
+  /** Declared `foreign`: its body is the host's. */
+  readonly foreign?: boolean;
+  /** Marked `#deprecated` (the attribute's text, or ""): still works, but
+   *  code should move off it. */
+  readonly deprecated?: string;
 }
 
 /** Who defined a class. */
@@ -91,6 +96,11 @@ export interface LangClass {
   /** The module a program imports it from (`import "system/files" for VFS`): it is
    *  in scope only where the program imports it. Absent: always in scope. */
   readonly module?: string;
+  /** Generated from TypeScript (a desktop binding, an app's verbs, an
+   *  object model): its members run on the host. */
+  readonly binding?: boolean;
+  /** Marked `#deprecated` (the attribute's text, or ""). */
+  readonly deprecated?: string;
 }
 
 /** One source file the provider's program is made of. */
@@ -475,4 +485,65 @@ export interface WorkspaceSymbol {
   readonly definition: Definition;
   /** The unit it is in, when it has source. */
   readonly unit?: string;
+}
+
+// ── Semantic tokens and inlay hints (./semantic.ts, ./hints.ts) ────────────
+
+/** What an identifier is, as the service resolved it. */
+export type SemanticTokenType =
+  | "class"
+  | "method"
+  /** A getter, setter or constant. */
+  | "property"
+  /** `_x`; `__x` carries `static`. */
+  | "field"
+  | "parameter"
+  /** A `var`, a loop variable. */
+  | "variable"
+  /** Something the provider defines (Wrench's controls). */
+  | "object"
+  /** An import's module path (`"system/files"`). */
+  | "module";
+
+export type SemanticTokenModifier =
+  /** Where it is declared. */
+  | "declaration"
+  /** On the class side: a static member or field, a constructor. */
+  | "static"
+  /** Not the program's: Wren's core, the desktop library, an app's class. */
+  | "library"
+  /** The host's: generated from TypeScript, or declared `foreign`. */
+  | "binding"
+  /** A class the program imports (`import "…" for VFS`). */
+  | "imported"
+  /** Marked `#deprecated`. */
+  | "deprecated";
+
+/** One classified identifier: a span on one line, 1-based, end exclusive. */
+export interface SemanticToken {
+  readonly start: number;
+  readonly end: number;
+  readonly line: number;
+  readonly col: number;
+  readonly endCol: number;
+  readonly type: SemanticTokenType;
+  readonly modifiers: readonly SemanticTokenModifier[];
+}
+
+/** Which inlay hints a unit shows. */
+export interface InlayHintOptions {
+  /** `name:` before an argument, at a call into a known signature. */
+  readonly parameters: boolean;
+  /** `: Type` after a `var` whose class the service is sure of. */
+  readonly types: boolean;
+}
+
+/** A label drawn in the text that is not in it: before an argument
+ *  (`parameter`, `path:`) or after a variable's name (`type`, `: Date`). */
+export interface InlayHint {
+  readonly offset: number;
+  readonly line: number;
+  readonly col: number;
+  readonly kind: "parameter" | "type";
+  readonly label: string;
 }

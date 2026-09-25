@@ -103,6 +103,9 @@ export interface SymbolIndex {
   /** Every identifier occurrence in one unit, by start offset — only that
    *  unit's index is brought up to date (diagnostics read it per keystroke). */
   occurrencesIn(unit: string): readonly IndexOccurrence[];
+  /** The symbol an occurrence of `unit` names (its `key`), as that unit's
+   *  index recorded it; null for a send nothing resolved. */
+  symbolIn(unit: string, key: string): SymbolInfo | null;
   /** Units re-indexed since the index was made (the perf test's counter). */
   readonly stats: { reindexed: number };
 }
@@ -1112,6 +1115,7 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
   return {
     stats,
     occurrencesIn: (unit) => host.inQuery(() => upToDate(unit).get(unit)?.occurrences ?? []),
+    symbolIn: (unit, key) => indexes.get(unit)?.infos.get(key) ?? null,
     highlights: (unit, at) => host.inQuery(() => highlightsIn(unit, at)),
     symbolFor: (r) => host.inQuery(() => symbolOf(r, null, 0)),
     symbolAt: (unit, at) => host.inQuery(() => targetAt(unit, at)?.symbol ?? null),

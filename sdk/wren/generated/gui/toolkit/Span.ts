@@ -3,6 +3,7 @@
 
 import { ctor, defineClass } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { Run } from "../styled-text/Run.ts";
 import { Widget } from "./Widget.ts";
 
 export const Span = defineClass("Span", {
@@ -13,7 +14,11 @@ export const Span = defineClass("Span", {
   extends: Widget,
   constructors: {
     new: ctor(
-      { parts: t.optional(t.oneOf(t.string, t.list(t.string))) },
+      {
+        parts: t.optional(
+          t.oneOf(t.string, t.handle(Run), t.list(t.oneOf(t.string, t.handle(Run)))),
+        ),
+      },
       "Makes a run of text from strings and runs, in order.",
       { host: true },
     ),

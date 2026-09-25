@@ -14,13 +14,12 @@ import { Color } from "../../std/color.ts";
 import {
   Run,
   icon,
-  resolveRun,
   run,
-  toRun,
   type RunLink,
   type RunFormat,
   type StyledContent,
 } from "../styled-text.ts";
+import { resolveRun, toRun } from "./run-access.ts";
 
 export function rangeFormat(format: RunFormat): TextRangeFormat {
   const out: { -readonly [K in keyof TextRangeFormat]: TextRangeFormat[K] } = {};

@@ -16,6 +16,43 @@ How one axis of a widget is sized: fixed (a size), hug (its content's size) or f
 - `max` — `max: num?`. The largest size, in pixels.
 - `share` — `share: num?`. A Fill child's share of the free space (2 takes twice what 1 takes).
 
+## StyledText (service, import "gui/styled-text")
+
+Styled text: runs of text with their own weight, style, colour and size, inline icons and links — composed like widgets and shown by any text widget (`label.text = [...]`).
+
+- `static ICON_CHARACTER` (Wren) — `ICON_CHARACTER = "￼"`. The character an inline icon occupies in a run's text.
+- `static run()` → `gui/styled-text.StyledText.run` — `run() → Run`. A run of text and nested runs: `run("very ", run("big").bold(), " deal")`, the same as `Run.new(...)`.
+- `static run(_)` → `gui/styled-text.StyledText.run` — `run(parts: (string | Run | List<string | Run>)?) → Run`. A run of text and nested runs: `run("very ", run("big").bold(), " deal")`, the same as `Run.new(...)`.
+- `static icon(_)` → `gui/styled-text.StyledText.icon` — `icon(name: string) → Run`. A pixel icon inline in the text, sized to it and wrapping with it. Names are the desktop's icon names, never emoji.
+- `static plainText(_)` → `gui/styled-text.StyledText.plainText` — `plainText(content: string | Run | List<string | Run>) → string`. The plain text of some content, icons left out.
+- `static markdown(_)` → `gui/styled-text.StyledText.markdown` — `markdown(source: string) → Run`. Markdown's inline formatting as runs: `**bold**`, `*italic*`, `~~strike~~`, `` `code` ``, `[links](url)`. Paragraphs join with a line break; block structure (headings, lists, tables) is a document's, not a run's.
+
+## Run (class, import "gui/styled-text")
+
+A piece of styled text: immutable, composed like a widget.
+
+- `static new()` (Wren) — `new()`. A run of text and nested runs, in order: `Run.new("very ", Run.new("big").bold())`.
+- `static new(_)` (Wren) — `new(parts: (string | Run | List<string | Run>)?)`. A run of text and nested runs, in order: `Run.new("very ", Run.new("big").bold())`.
+- `toString` → `gui/styled-text.Run.toString` — `toString: string (read-only)`. The run's text; icons read as their names in brackets.
+- `text` → `gui/styled-text.Run.text` — `text: string (read-only)`. The run's text, with U+FFFC where an icon sits.
+- `bold()` → `gui/styled-text.Run.bold` — `bold() → Run`. Bold type.
+- `normal()` → `gui/styled-text.Run.normal` — `normal() → Run`. Regular weight, undoing a bold run around it.
+- `italic()` → `gui/styled-text.Run.italic` — `italic() → Run`. Italic type.
+- `underline()` → `gui/styled-text.Run.underline` — `underline() → Run`. A line under the text, solid or dotted.
+- `underline(_)` → `gui/styled-text.Run.underline` — `underline(style: ("solid" | "dotted")?) → Run`. A line under the text, solid or dotted.
+- `strike()` → `gui/styled-text.Run.strike` — `strike() → Run`. A line through the text.
+- `color(_)` → `gui/styled-text.Run.color` — `color(color: Color) → Run`. The text colour; a theme colour follows the desktop's accent and mode.
+- `color(_,_)` → `gui/styled-text.Run.color` — `color(color: Color, opacity: num?) → Run`. The text colour; a theme colour follows the desktop's accent and mode.
+- `background(_)` → `gui/styled-text.Run.background` — `background(color: Color) → Run`. A colour behind the text.
+- `background(_,_)` → `gui/styled-text.Run.background` — `background(color: Color, opacity: num?) → Run`. A colour behind the text.
+- `size(_)` → `gui/styled-text.Run.size` — `size(relative: num) → Run`. Font size relative to the widget's (1 = the same, 2 = twice as large).
+- `code()` → `gui/styled-text.Run.code` — `code() → Run`. Inline code: the program-text face, a little smaller, on a faint accent chip.
+- `mono()` → `gui/styled-text.Run.mono` — `mono() → Run`. The system monospace face.
+- `font(_)` → `gui/styled-text.Run.font` — `font(family: "ui" | "mono" | "code" | "classic-mono" | "serif" | "display" | "workbench" | "technical" | "chat" | "handwriting" | "prose") → Run`. A named typeface family.
+- `opacity(_)` → `gui/styled-text.Run.opacity` — `opacity(value: num) → Run`. How opaque the text is, 0 to 1.
+- `baseline(_)` → `gui/styled-text.Run.baseline` — `baseline(position: "super" | "sub") → Run`. Raise the text above the baseline ("super") or lower it below ("sub").
+- `link(_)` → `gui/styled-text.Run.link` — `link(href: string) → Run`. Make the run a link. Clicking it opens href through the desktop's URL handler, unless the widget showing it has an `onLink` handler.
+
 ## Heading (class is Widget, import "gui/toolkit")
 
 A heading, level 1 (largest) to 6.
@@ -85,15 +122,15 @@ A slider: the user drags its thumb (or uses the arrow keys) to pick a number in 
 
 The base of every widget: its text, children, layout, colours and input events.
 
-- `text` (Wren) — `text: string | List<string>`. The widget's text: a string, or styled runs (`.text(["Saved ", run("report.txt").bold()])`, sdk/gui/styled-text.ts). Paragraph settings — alignment, line spacing, wrapping — stay on the widget.
-- `text=(_)` (Wren) — `text=(value: string | List<string>)`. The widget's text: a string, or styled runs (`.text(["Saved ", run("report.txt").bold()])`, sdk/gui/styled-text.ts). Paragraph settings — alignment, line spacing, wrapping — stay on the widget.
+- `text` (Wren) — `text: string | Run | List<string | Run>`. The widget's text: a string, or styled runs (`.text(["Saved ", run("report.txt").bold()])`, sdk/gui/styled-text.ts). Paragraph settings — alignment, line spacing, wrapping — stay on the widget.
+- `text=(_)` (Wren) — `text=(value: string | Run | List<string | Run>)`. The widget's text: a string, or styled runs (`.text(["Saved ", run("report.txt").bold()])`, sdk/gui/styled-text.ts). Paragraph settings — alignment, line spacing, wrapping — stay on the widget.
 - `hidden` (Wren) — `hidden: bool`. Hides the widget (or shows it again, given false). A hidden widget takes no space.
 - `hidden=(_)` (Wren) — `hidden=(value: bool)`. Hides the widget (or shows it again, given false). A hidden widget takes no space.
 - `rect()` → `gui/toolkit.Widget.rect` — `rect() → Rect`. Where the widget is and how big, in pixels, as it was last laid out.
 - `child(_)` → `gui/toolkit.Widget.child` — `child(child: WidgetNode)`. Puts a widget inside this one, after its other children.
 - `addChildren(_)` → `gui/toolkit.Widget.addChildren` — `addChildren(children: List<WidgetNode>)`. Puts each widget of a list inside this one, after its other children.
 - `children(_)` → `gui/toolkit.Widget.children` — `children(children: List<WidgetNode>)`. Puts each widget of a list inside this one, in order.
-- `text(_)` → `gui/toolkit.Widget.text` — `text(value: string | List<string>)`. The widget's text: a string, or styled runs (`.text(["Saved ", run("report.txt").bold()])`, sdk/gui/styled-text.ts). Paragraph settings — alignment, line spacing, wrapping — stay on the widget.
+- `text(_)` → `gui/toolkit.Widget.text` — `text(value: string | Run | List<string | Run>)`. The widget's text: a string, or styled runs (`.text(["Saved ", run("report.txt").bold()])`, sdk/gui/styled-text.ts). Paragraph settings — alignment, line spacing, wrapping — stay on the widget.
 - `getText()` → `gui/toolkit.Widget.getText` — `getText() → string`. The text the widget shows, without its styling ("" when it has none).
 - `bindText(_)` (Wren) — `bindText(signal: any)`. `text()` that follows a signal: `bindText(computed(() => [run(n).bold(), " left"]))`.
 - `tooltip(_)` → `gui/toolkit.Widget.tooltip` — `tooltip(value: string)`. Sets the text shown when the pointer rests on the widget.
@@ -145,7 +182,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `rounded(_)` → `gui/toolkit.Widget.rounded` — `rounded(value: num)`. Rounds the widget's corners, by a radius in pixels.
 - `border(_)` → `gui/toolkit.Widget.border` — `border(color: ThemeColor)`. Draws a border in a colour, `width` pixels wide (1 by default), "solid", "dashed" or "dotted".
 - `border(_,_)` → `gui/toolkit.Widget.border` — `border(color: ThemeColor, width: num?)`. Draws a border in a colour, `width` pixels wide (1 by default), "solid", "dashed" or "dotted".
-- `border(_,_,_)` → `gui/toolkit.Widget.border` — `border(color: ThemeColor, width: num?, pattern: ("solid" | "dashed" | "dotted")?)`. Draws a border in a colour, `width` pixels wide (1 by default), "solid", "dashed" or "dotted".
+- `border(_,_,_)` → `gui/toolkit.Widget.border` — `border(color: ThemeColor, width: num?, pattern: ("solid" | "dotted" | "dashed")?)`. Draws a border in a colour, `width` pixels wide (1 by default), "solid", "dashed" or "dotted".
 - `noBorder()` → `gui/toolkit.Widget.noBorder` — `noBorder()`. Removes the widget's border.
 - `color(_)` → `gui/toolkit.Widget.color` — `color(value: ThemeColor)`. Sets the colour of the widget's text.
 - `bg(_)` → `gui/toolkit.Widget.bg` — `bg(value: ThemeColor)`. Sets the widget's background colour.
@@ -389,14 +426,14 @@ The semantic application window: the program-facing content root, plus the typed
 Text in a block: a string, or runs composed like widgets — `new Label("Saved ", run("report.txt").bold(), " — ", run("3 warnings").color(Color.warning))`.
 
 - `static new()` (Wren) — `new()`. Makes a label from its text: strings and runs, in order.
-- `static new(_)` (Wren) — `new(parts: (string | List<string>)?)`. Makes a label from its text: strings and runs, in order.
+- `static new(_)` (Wren) — `new(parts: (string | Run | List<string | Run>)?)`. Makes a label from its text: strings and runs, in order.
 
 ## Span (class is Widget, import "gui/toolkit")
 
 A run of text inside a line.
 
 - `static new()` (Wren) — `new()`. Makes a run of text from strings and runs, in order.
-- `static new(_)` (Wren) — `new(parts: (string | List<string>)?)`. Makes a run of text from strings and runs, in order.
+- `static new(_)` (Wren) — `new(parts: (string | Run | List<string | Run>)?)`. Makes a run of text from strings and runs, in order.
 
 ## Input (class is TextControl, import "gui/toolkit")
 

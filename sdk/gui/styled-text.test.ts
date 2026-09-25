@@ -1,15 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Color } from "../std/color.ts";
-import {
-  icon,
-  markdown,
-  plainText,
-  resolveRun,
-  run,
-  toRun,
-  Run,
-  ICON_CHARACTER,
-} from "./styled-text.ts";
+import { icon, markdown, plainText, run, Run, ICON_CHARACTER } from "./styled-text.ts";
+import { resolveRun, toRun } from "./internal/run-access.ts";
 import { lowerStyledText } from "./internal/styled-text-state.ts";
 import { Label } from "./internal/widgets/label.ts";
 import { recordingEnvironment } from "./test-environment.ts";
@@ -129,12 +121,10 @@ describe("Run", () => {
     ]);
   });
 
-  test("new Run is run(); Run.icon and Run.markdown are icon() and markdown()", () => {
+  test("new Run is run()", () => {
     expect(lowerStyledText(new Run("a", run("b").bold()))).toEqual(
       lowerStyledText(run("a", run("b").bold())),
     );
-    expect(lowerStyledText(Run.icon("x"))).toEqual(lowerStyledText(icon("x")));
-    expect(lowerStyledText(Run.markdown("**b**"))).toEqual(lowerStyledText(markdown("**b**")));
   });
 
   test("toRun accepts a string, a run or a list", () => {

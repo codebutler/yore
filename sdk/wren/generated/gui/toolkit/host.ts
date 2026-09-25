@@ -10,6 +10,7 @@ import type { Length as U_Length } from "../../../../platform/renderer/types.ts"
 import type { SelectEntry as U_SelectEntry } from "../../../../gui/internal/widgets/select-types.ts";
 import type { ThemeColor as U_ThemeColor } from "../../../../platform/renderer/types.ts";
 import { membersWidgetNode } from "../widget-kernel/host.ts";
+import { wrapRun } from "../styled-text/host.ts";
 import { wrapWidgetNode } from "../widget-kernel/host.ts";
 
 export const membersHeading = (o: M.Heading): ClassImpl<typeof D.Heading> => {
@@ -111,7 +112,13 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
         o.children(a.children.map((x) => wrapWidgetNode.unwrap(x)));
       },
       text: (a, _c) => {
-        o.text(a.value);
+        o.text(
+          Array.isArray(a.value)
+            ? a.value.map((x) => (typeof x === "object" && x !== null ? wrapRun.unwrap(x) : x))
+            : typeof a.value === "object" && a.value !== null && !Array.isArray(a.value)
+              ? wrapRun.unwrap(a.value)
+              : a.value,
+        );
       },
       getText: (_a, _c) => o.getText(),
       tooltip: (a, _c) => {
@@ -944,7 +951,9 @@ export const bindings: readonly ServiceBinding[] = [
     new: (a, _c) =>
       wrapLabel.wrap(
         new M.Label(
-          ...(a.parts == null ? [] : Array.isArray(a.parts) ? a.parts : [a.parts]).map((x) => x),
+          ...(a.parts == null ? [] : Array.isArray(a.parts) ? a.parts : [a.parts]).map((x) =>
+            typeof x === "object" && x !== null ? wrapRun.unwrap(x) : x,
+          ),
         ),
       ),
   }),
@@ -952,7 +961,9 @@ export const bindings: readonly ServiceBinding[] = [
     new: (a, _c) =>
       wrapSpan.wrap(
         new M.Span(
-          ...(a.parts == null ? [] : Array.isArray(a.parts) ? a.parts : [a.parts]).map((x) => x),
+          ...(a.parts == null ? [] : Array.isArray(a.parts) ? a.parts : [a.parts]).map((x) =>
+            typeof x === "object" && x !== null ? wrapRun.unwrap(x) : x,
+          ),
         ),
       ),
   }),

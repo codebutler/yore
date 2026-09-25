@@ -383,7 +383,10 @@ function methodLines(
         return m.where === "vm" && d !== undefined ? literal(d as ConstDesc["value"]) : "null";
       };
       const full = names.map((n, i) => (i < arity ? n : missing(n))).join(", ");
-      out.push(...block(head, [`return ${name}(${full})`], "  "));
+      // Through the receiver: a bare call would resolve to a parameter
+      // that shares the member's name (`color(color)`).
+      const receiver = isStatic ? owner : "this";
+      out.push(...block(head, [`return ${receiver}.${name}(${full})`], "  "));
     } else if (m.where === "vm") {
       out.push(...block(head, vmBody(m.params, m.wren!), "  "));
     } else if (m.fluent) {

@@ -21,8 +21,30 @@
 //
 // Headless and DOM-free: it imports cleanly under `bun test`.
 
+/**
+ * Styled text: runs of text with their own weight, style, colour and size,
+ * inline icons and links — composed like widgets and shown by any text
+ * widget (`label.text = [...]`).
+ *
+ * A run is immutable: every modifier returns a new one. Runs nest, and an
+ * inner run's setting wins over its parent's. A plain String is an unstyled
+ * run. Colours are `Color` values, so a theme colour follows the desktop's
+ * accent and mode. Markdown is explicit: `StyledText.markdown(src)`.
+ *
+ * @example
+ * ```wren
+ * import "gui/styled-text" for Run
+ * import "std/color" for Color
+ * var status = ["Saved ", Run.new("report.txt").bold().underline(), " — ", Run.new("3 warnings").color(Color.warning)]
+ * System.print(Run.new(status).text) //> Saved report.txt — 3 warnings
+ * ```
+ *
+ * @wren-service
+ */
+
 import { Color } from "../std/color.ts";
-import { marked } from "../../vendor/marked/marked.mjs";
+import { markdownRuns } from "./internal/markdown-runs.ts";
+import { setRunResolver } from "./internal/run-access.ts";
 
 /** The typeface families a run may name. */
 export type RunFont =
@@ -98,12 +120,6 @@ let make: (
 ) => Run;
 let resolveOf: (value: Run) => ResolvedRun;
 
-/** A run's text and every styled piece of it, resolved (the toolkit's view
- *  of a run; its own fields are private). */
-export function resolveRun(value: Run): ResolvedRun {
-  return resolveOf(value);
-}
-
 /** Children's text and styled pieces, each child resolved in turn. */
 function compose(parts: readonly (string | Run)[]): {
   text: string;
@@ -159,8 +175,9 @@ function sameFormat(a: RunFormat, b: RunFormat): boolean {
  * ```wren
  * import "gui/styled-text" for Run
  * import "std/color" for Color
- * var saved = Run.new("Saved ", Run.new("report.txt").bold().underline(), " — ", Run.new("3 warnings").color(Color.warning))
+ * var saved = Run.new(["Saved ", Run.new("report.txt").bold().underline(), " — ", Run.new("3 warnings").color(Color.warning)])
  * System.print(saved) //> Saved report.txt — 3 warnings
+ * System.print(saved.text.count) //> 29
  * ```
  */
 export class Run {
@@ -181,6 +198,7 @@ export class Run {
       return value;
     };
     resolveOf = (value) => value.#resolve();
+    setRunResolver(resolveOf);
   }
 
   /** A run of text and nested runs, in order: `Run.new("very ", Run.new("big").bold())`. */
@@ -188,18 +206,6 @@ export class Run {
     const { text, segments } = compose(parts);
     this.#text = text;
     this.#segments = segments;
-  }
-
-  /** A pixel icon inline in the text, sized to it (`Run.icon("warning-diamond")`); the desktop's icon names, never emoji. */
-  static icon(name: string): Run {
-    if (!/^[a-z0-9][a-z0-9-]*$/.test(name))
-      throw new Error(`icon: "${name}" is not an icon name.`);
-    return make(ICON_CHARACTER, [{ start: 0, end: 1, format: {}, icon: name }], {}, null);
-  }
-
-  /** Markdown's inline formatting as runs: **bold**, *italic*, ~~strike~~, `code`, [links](url). Explicit: a plain string is never parsed. */
-  static markdown(source: string): Run {
-    return markdownRun(source);
   }
 
   /** The run's text, with U+FFFC where an icon sits. */
@@ -345,126 +351,61 @@ export class Run {
   }
 }
 
-/** A run of text and nested runs: `run("very ", run("big").bold(), " deal")`
- *  (the same as `new Run(...)`). */
+/**
+ * A run of text and nested runs: `run("very ", run("big").bold(), " deal")`,
+ * the same as `Run.new(...)`.
+ *
+ * @example
+ * ```wren
+ * import "gui/styled-text" for StyledText, Run
+ * System.print(StyledText.run(["very ", Run.new("big").bold()])) //> very big
+ * ```
+ */
 export function run(...parts: readonly (string | Run)[]): Run {
   return new Run(...parts);
 }
 
-/** A pixel icon inline in the text (`Run.icon`). */
+/**
+ * A pixel icon inline in the text, sized to it and wrapping with it. Names
+ * are the desktop's icon names, never emoji.
+ *
+ * @example
+ * ```wren
+ * import "gui/styled-text" for StyledText
+ * System.print(StyledText.icon("warning-diamond")) //> [warning-diamond]
+ * ```
+ */
 export function icon(name: string): Run {
-  return Run.icon(name);
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) throw new Error(`icon: "${name}" is not an icon name.`);
+  return make(ICON_CHARACTER, [{ start: 0, end: 1, format: {}, icon: name }], {}, null);
 }
 
-/** Content as one run: a string, a run, or a list of either. */
-export function toRun(content: StyledContent): Run {
-  if (typeof content === "string") return run(content);
-  if (content instanceof Run) return content;
-  return run(...(content as readonly (string | Run)[]));
-}
-
-/** The plain text of some content, icons left out. */
+/**
+ * The plain text of some content, icons left out.
+ *
+ * @example
+ * ```wren
+ * import "gui/styled-text" for StyledText, Run
+ * System.print(StyledText.plainText(["Saved ", Run.new("x").bold()])) //> Saved x
+ * ```
+ */
 export function plainText(content: StyledContent): string {
   if (typeof content === "string") return content;
-  return toRun(content).text.replaceAll(ICON_CHARACTER, "");
-}
-
-// ── Markdown ──────────────────────────────────────────────────────────────
-
-/** The subset of marked's inline token shape this module reads. */
-interface InlineToken {
-  readonly type: string;
-  readonly raw: string;
-  readonly text?: string;
-  readonly href?: string;
-  readonly tokens?: readonly InlineToken[];
-}
-
-const MARKDOWN_ENTITIES: Record<string, string> = {
-  "&amp;": "&",
-  "&lt;": "<",
-  "&gt;": ">",
-  "&quot;": '"',
-  "&#39;": "'",
-};
-
-/** marked escapes `&<>"'` in the text it keeps; runs hold the characters. */
-function unescape(text: string): string {
-  return text.replace(/&(?:amp|lt|gt|quot|#39);/g, (entity) => MARKDOWN_ENTITIES[entity]);
-}
-
-/** Runs for a list of marked inline tokens. Exported for the block-level
- *  document builder. */
-export function inlineRuns(tokens: readonly InlineToken[]): Run[] {
-  const out: Run[] = [];
-  for (const token of tokens) {
-    const children = () => inlineRuns(token.tokens ?? []);
-    switch (token.type) {
-      case "strong":
-        // Strong text stands out of dimmed text around it (a quote).
-        out.push(
-          run(...children())
-            .bold()
-            .color(Color.foreground),
-        );
-        break;
-      case "em":
-        out.push(run(...children()).italic());
-        break;
-      case "del":
-        out.push(run(...children()).strike());
-        break;
-      case "codespan":
-        out.push(run(unescape(token.text ?? "")).code());
-        break;
-      case "link":
-        // Markdown links read as links: the accent colour, underlined.
-        out.push(
-          run(...children())
-            .color(Color.accent)
-            .underline()
-            .link(token.href ?? ""),
-        );
-        break;
-      case "br":
-        out.push(run("\n"));
-        break;
-      case "image":
-        out.push(run(unescape(token.text ?? "")));
-        break;
-      case "text":
-        out.push(token.tokens ? run(...children()) : run(unescape(token.text ?? "")));
-        break;
-      case "escape":
-        out.push(run(token.text ?? ""));
-        break;
-      default:
-        // Raw HTML and anything unknown stay the text that was written.
-        out.push(run(token.raw));
-    }
-  }
-  return out;
+  if (content instanceof Run) return content.text.replaceAll(ICON_CHARACTER, "");
+  return new Run(...content).text.replaceAll(ICON_CHARACTER, "");
 }
 
 /**
  * Markdown's inline formatting as runs: `**bold**`, `*italic*`, `~~strike~~`,
  * `` `code` ``, `[links](url)`. Paragraphs join with a line break; block
  * structure (headings, lists, tables) is a document's, not a run's.
+ *
+ * @example
+ * ```wren
+ * import "gui/styled-text" for StyledText
+ * System.print(StyledText.markdown("**Saved** `report.txt`")) //> Saved report.txt
+ * ```
  */
 export function markdown(source: string): Run {
-  return markdownRun(source);
-}
-
-function markdownRun(source: string): Run {
-  const blocks = marked.lexer(String(source ?? ""));
-  const parts: Run[] = [];
-  for (const block of blocks as readonly InlineToken[]) {
-    const inline =
-      block.tokens ??
-      (block.type === "space" ? null : [{ type: "text", raw: block.raw, text: block.raw }]);
-    if (!inline) continue;
-    if (parts.length) parts.push(run("\n"));
-    parts.push(...inlineRuns(inline));
-  }
-  return run(...parts);
+  return markdownRuns(source);
 }

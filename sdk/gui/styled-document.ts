@@ -9,7 +9,8 @@
 // Headless and DOM-free: it imports cleanly under `bun test`.
 
 import { marked } from "../../vendor/marked/marked.mjs";
-import { inlineRuns, run, type Run } from "./styled-text.ts";
+import { run, type Run } from "./styled-text.ts";
+import { inlineRuns } from "./internal/markdown-runs.ts";
 
 /** Horizontal alignment of a table column. */
 export type ColumnAlign = "left" | "center" | "right";

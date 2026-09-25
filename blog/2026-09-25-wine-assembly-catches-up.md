@@ -391,6 +391,127 @@ before; the difference is only in the pictures (before on the left):
 
 ![mIRC's Options dialog before and after: scrollbars outside the list frames, then inside them with halftone tracks](assets/wine-assembly-catches-up/scrollbars-before-after.png)
 
+## The second batch: seven reports, one of them a quit
+
+The first PR merged with mIRC looking right in screenshots, and then someone
+used it. The next list was all about touching it: the Options dialog didn't
+stay above the main window, its tree wouldn't expand, the Sounds page was
+drawn off to one side, the MDI windows' title bars did nothing, the Status
+window came up blank, the input caret sat above the text, and the tray menu
+didn't highlight under the pointer.
+
+Most of these were one missing piece each. Yore's window manager kept an owned
+window above its owner, but not once `bringToFront` reordered an
+independently stacked group; the worker now sends the guest owner along and
+the reorder respects it. The tree expands on `LBN_DBLCLK`, and a browser
+`pointerdown` carries no click count, so the renderer applies USER's own
+double-click rule: 500 ms, a 4-pixel box, the same window, and `CS_DBLCLKS`,
+which every built-in control class reports. The Sounds page was laid out from
+`CB_GETDROPPEDCONTROLRECT`, which answered in the wrong coordinate space. The
+menu highlight had simply never been wired to pointer moves. The caret was
+positioned from the top-level client origin, which misses every intermediate
+frame between the window and an edit inside an MDI child.
+
+### A quit disguised as a keystroke
+
+Fixing the caret uncovered something worse. The first character typed into
+mIRC appeared, and the second made it quit: `WSACleanup`,
+`UnhookWindowsHookEx`, `DdeUninitialize`, all the way down. `GetMessageA` had
+returned `0`, which is `WM_QUIT`.
+
+The obvious suspects were the quit flags: some teardown marking the main
+window gone. None of them fired. What the trace did show was the register
+state at the moment `GetMessage` returned: `EAX=0` and an `ESP` exactly 28
+bytes low. Twenty-eight bytes is seven dwords, the exact size of the frame
+`keyboard_hook_begin` builds to call mIRC's `WH_KEYBOARD` hook.
+
+So the hook frame was on the stack, but the hook never ran. The first key had
+arrived while mIRC was busy; the second arrived while its `GetMessage` was
+parked in a blocking wait. When the host wakes a parked `GetMessage` it calls
+`resume_message_wait()`, and every host followed that with
+`set_eip(returnAddress)`. That was fine until `GetMessage` learned to leave
+through a keyboard hook. Now the host was overwriting the hook's entry point
+with the caller's return address, so control returned straight to mIRC's pump
+over a hook frame nobody would pop, with `EAX` still zero.
+
+The fix was to make the resume behave like any other API dispatch:
+`resume_message_wait` sets `EIP` itself, to the return address unless the
+handler redirected it, and the four host call sites stop overriding it.
+
+### Title bars inside a window
+
+The MDI complaint was the biggest. Clicking a child's caption buttons did
+nothing, and so did dragging its title bar. The renderer only knew about
+non-client areas on top-level windows; a press on a child's caption was sent
+as a plain `WM_LBUTTONDOWN` to the MDI client underneath, in client
+coordinates.
+
+The Win32 answer is that USER hit-tests the child and sends it
+`WM_NCLBUTTONDOWN` with the hit code, and `DefWindowProc` runs a move/size
+loop on the app's own thread. So the renderer now asks the child's own
+`WM_NCHITTEST`. Caption buttons use the same press tracking top-level frames
+already had. A caption or border press starts a track whose pointer positions
+the next `GetMessage` applies through `SetWindowPos`, so the app sees
+`WM_WINDOWPOSCHANGING` and `WM_WINDOWPOSCHANGED` exactly where it would on
+Windows.
+
+Moving the window worked on the first try, and left copies of itself all over
+the MDI client. `SetWindowPos` on a child invalidated nothing: not the part of
+the parent it uncovered, and not the child's new position. With that added,
+the drag is clean:
+
+![Before: mIRC's Status window stuck where it was created. After: dragged down and to the right, painted cleanly with no trails](assets/wine-assembly-catches-up/mdi-drag-before-after.png)
+
+Maximize worked but Restore didn't, because nothing had saved the rectangle to
+restore to. Minimize made the window vanish permanently. It was being handed
+to the host, which only knows how to minimize a top-level window. Implementing
+iconic MDI children (a title bar along the bottom of the client) still left
+mIRC's window missing, because mIRC never minimizes that way. It calls
+`ShowWindow(SW_HIDE)` and then `SetWindowPlacement` with
+`SW_SHOWMINNOACTIVE`, `WPF_SETMINPOSITION` and a minimized position of
+(-100, -100): it parks the icon off-screen and lists the window in its own
+switchbar. Our `SetWindowPlacement` ignored both the show command and the
+position. Teaching it, and `GetWindowPlacement`, about MDI children made the
+switchbar's restore work.
+
+Two more bugs appeared along the way. The icon parked at (-100, -100) painted
+its title bar over the frame's caption, because a child's frame drawing was
+never clipped to its parent. After a restore, mIRC's scrollbar was a flat grey
+bar that still reported every paint; its retained DC was clipping against the
+visible region it had computed while the window was a zero-height icon.
+`SetWindowPos` refreshes those clips when a size changes; the MDI placement
+code didn't.
+
+### The pane that wasn't blank for the reason it looked
+
+The Status window was grey behind the About box, where real Windows 98 shows
+it white. The trace said mIRC's pane got its `WM_PAINT` and declined it. Its
+window procedure returns without painting until an internal "window ready"
+flag is set, and during startup that flag is still clear.
+
+I built a fix for the wrong cause first. The frame invalidation that reached
+the pane came from mIRC itself, and Win32 only carries a parent's
+invalidation into its children when the parent lacks `WS_CLIPCHILDREN`, which
+this one has. That change was Win32-correct. An A/B test showed it made no
+difference, so it went back out. The real cause: the pane is a `STATIC` that
+mIRC subclasses, and the modal `DialogBox` pump paints any native control
+natively, bypassing the subclass. So the `STATIC` drew its button-face
+background over mIRC's pane. The normal `GetMessage` path already delivers
+`WM_PAINT` to the subclass. Now the modal pump does too, and the pane stays
+white behind the About box, as it does on Windows 98.
+
+### The one that didn't get fixed
+
+Looking at the Options dialog one last time turned up another gap. The Mouse
+page shows its labels but none of its edit fields. mIRC finds a page's
+controls by calling `GetDlgItem` over a contiguous ID range, and it stops at
+the first ID that isn't found. Here ID 379 wasn't found, although it had
+been created a moment earlier. The window table has 256 slots, and the Options
+dialog keeps every page's cloned controls alive at once. The later controls
+were handed an HWND with no slot behind it. Widening that table means moving
+a dozen fixed memory regions, so it's written down as a known gap for its own
+change rather than squeezed into this one.
+
 ## What's left
 
 Honest gaps, written into `SOURCE.md`. Notepad's edit loses its initial focus
@@ -399,7 +520,9 @@ Captions draw in regular weight where Win98's are bold. PuTTY's "Basic
 options" header static and the tree's dotted lines are missing. UDP doesn't
 leave the virtual LAN. Created fonts ignore `lfUnderline`.
 `TrackPopupMenu(TPM_RETURNCMD)` still returns no selection, because there is
-no nested menu loop.
+no nested menu loop. A maximized MDI child keeps its own caption instead of
+merging into the frame's menu bar, and the 256-slot window table leaves
+mIRC's Mouse options page without its edit fields.
 
 ## Lessons
 
@@ -427,6 +550,14 @@ no nested menu loop.
   control; the same inverted layout was hand-written in four.
 - **A bug can hide behind another bug.** The tray menu took three fixes to
   reach, and each earlier one looked like the whole problem.
+- **Registers are evidence.** "GetMessage returned 0" pointed at quit
+  flags; `ESP` sitting exactly one hook frame low pointed at the real bug.
+- **When a fix for a plausible cause doesn't move the needle, take it back
+  out.** The `WS_CLIPCHILDREN` rule was right and irrelevant. An A/B test
+  said so in one run.
+- **Read the app's loop, not just its calls.** mIRC's Mouse page was blank
+  because its `GetDlgItem` walk stops at the first gap. That is legitimate
+  code, and it turned one missing window into six missing controls.
 - **Choose seams the upstream design already has.** Rebuilding the old
   socket-import bridge on the new code would have fought the virtual LAN.
   One optional hook in it gave pc real internet access with less code than

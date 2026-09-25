@@ -70,7 +70,11 @@ export type { OpenWriteOpts, VfsWriter } from "./open-write.ts";
 
 type Xattrs = Record<string, unknown>;
 
-export type { VfsIcon, VfsRecord } from "./entries.ts";
+// The value types the Files API hands out. Re-exported here so they stay
+// this module's (and, in Wren, this module's classes) once their files move
+// under internal/ (tree-reorg plan § 0).
+export type { VfsEntry, VfsIcon, VfsRecord } from "./entries.ts";
+export type { UserRecord, VersionListRow, VersionRow } from "./user-fs.ts";
 
 // Structural surface of a mounted backend. Declared with method syntax
 // (bivariant params) so the loosely-typed legacy backends still assign;

@@ -40,6 +40,11 @@ import { isMobile } from "./mobile.ts";
 import type { WidgetNode } from "../sdk/gui/widget-kernel.ts";
 import { Font } from "../sdk/std/font.ts";
 
+// The file pickers are part of the dialog service (tree-reorg plan § 2.3):
+// Dialog.openFile / Dialog.saveFile in Wren once file-picker.ts is internal.
+export { openFileDialog, pickPath, saveFileDialog } from "./file-picker.ts";
+export type { FileKind, OpenFileOptions, PickPathOpts, SaveFileOptions } from "./file-picker.ts";
+
 /**
  * A user-resizable dialog: the frame's resize grip, opening at `width` ×
  * `height` and floored at the min sizes. The initial size is REQUIRED — a

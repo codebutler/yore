@@ -1,0 +1,27 @@
+sdk/wren/generated/system/dialog/host.ts
+  s_f127eaeeebdb83::t_1ab89f0a172c1b 57,59,83,87
+sdk/system/dialog/internal/file-picker.ts
+  s_f127eaeeebdb83::t_c288fdd9ebb0fb 108-109,132,146-147,172,185-186,204,355,373-379,381
+sdk/system/speech/internal/alerts.ts
+  s_f127eaeeebdb83::t_c288fdd9ebb0fb 74,97,99-102
+sdk/system/dialog.ts
+  s_f127eaeeebdb83::t_c288fdd9ebb0fb 523-525,884-886,908,933-934
+apps/wrench/index.ts
+  s_f127eaeeebdb83::t_1ab89f0a172c1b 873-876,878
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "600c330b9cd2bbd2c9cc3eea67b35a6c46b1d4f0",
+  "prompts": {},
+  "sessions": {
+    "s_f127eaeeebdb83": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1b61a50b-0871-4f59-afbf-d34d08c9da42",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

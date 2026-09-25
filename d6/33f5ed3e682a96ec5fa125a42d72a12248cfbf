@@ -1,0 +1,72 @@
+sdk/wren/bindings/marshal.ts
+  s_ca94d9dc215e2f::t_309f1ddcf70d84 46-48
+sdk/wren/bindings/lint.ts
+  s_ca94d9dc215e2f::t_a4101b3000d42e 210-215
+sdk/wren/generated/host.ts
+  s_ca94d9dc215e2f::t_e461215568edff 7,21
+sdk/wren/bindings/define.ts
+  s_ca94d9dc215e2f::t_a4101b3000d42e 362,384-386,517,526,535,550,658,661-664,667
+  s_ca94d9dc215e2f::t_c44f78f44b2fdd 668-673
+sdk/wren/bindings/dispatch.ts
+  s_ca94d9dc215e2f::t_a4101b3000d42e 395,415-418
+  s_ca94d9dc215e2f::t_4f60bc2fec371d 419
+sdk/wren/bindings/signatures.ts
+  s_ca94d9dc215e2f::t_a4101b3000d42e 202-204
+sdk/wren/language/library.ts
+  s_ca94d9dc215e2f::t_a4101b3000d42e 265
+sdk/wren/generated/std/color/index.ts
+  s_ca94d9dc215e2f::t_e461215568edff 1-13
+sdk/wren/reference.ts
+  s_ca94d9dc215e2f::t_a4101b3000d42e 709-712
+sdk/wren/gen/ir.ts
+  s_ca94d9dc215e2f::t_309f1ddcf70d84 70-72
+  s_ca94d9dc215e2f::t_0b90889b6cc067 109-110
+sdk/wren/gen/program.ts
+  s_ca94d9dc215e2f::t_c44f78f44b2fdd 710-716
+  s_ca94d9dc215e2f::t_309f1ddcf70d84 1030
+  s_ca94d9dc215e2f::t_0b90889b6cc067 541,605,629,632,684-685,703-709,717-718
+sdk/wren/bindings/emit-wren.ts
+  s_ca94d9dc215e2f::t_a4101b3000d42e 520-521,631
+sdk/wren/gen/emit-ts.ts
+  s_ca94d9dc215e2f::t_c00c7d4e901a4c 168,179-181,454-464,489-495
+  s_ca94d9dc215e2f::t_309f1ddcf70d84 452
+  s_ca94d9dc215e2f::t_c44f78f44b2fdd 606-610
+sdk/wren/bindings/roundtrip.test.ts
+  s_ca94d9dc215e2f::t_bd20175a51e195 142,150-152
+sdk/std/color.ts
+  s_ca94d9dc215e2f::t_309f1ddcf70d84 133-134
+  s_ca94d9dc215e2f::t_c44f78f44b2fdd 98
+  s_ca94d9dc215e2f::t_50d923f7263742 4-5,15-36,50-53,66-76,86,95-97,104,109,113,115-118,128-132,137,141,145,149,153,157,161,165,169,173,178-251,255,266-279,288-294,315,320
+  s_ca94d9dc215e2f::t_77f471554d6e90 99-100
+sdk/wren/generated/std/color/Color.ts
+  s_ca94d9dc215e2f::t_e461215568edff 1-127
+sdk/std/color.test.ts
+  s_ca94d9dc215e2f::t_c44f78f44b2fdd 2,21
+sdk/gui/toolkit.ts
+  s_ca94d9dc215e2f::t_c44f78f44b2fdd 133
+sdk/wren/generated/index.ts
+  s_ca94d9dc215e2f::t_e461215568edff 5,19
+docs/wren/SIGNATURES.md
+  s_ca94d9dc215e2f::t_e461215568edff 9-54
+sdk/gui/internal/widgets/color-picker-panel.ts
+  s_ca94d9dc215e2f::t_c44f78f44b2fdd 36,137-139
+sdk/wren/generated/std/color/host.ts
+  s_ca94d9dc215e2f::t_309f1ddcf70d84 22
+  s_ca94d9dc215e2f::t_e461215568edff 1-21,23-64
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "d633f5ed3e682a96ec5fa125a42d72a12248cfbf",
+  "prompts": {},
+  "sessions": {
+    "s_ca94d9dc215e2f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "276f8c5b-9bde-4669-86d9-8d8c3755efa4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

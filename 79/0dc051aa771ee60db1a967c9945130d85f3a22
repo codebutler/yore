@@ -1,0 +1,137 @@
+.claude/rules/gui-apps.md
+  s_4870583864100c::t_5f1a35ef7b9536 834-838
+.claude/rules/wren.md
+  s_4870583864100c::t_22650b50cf74f3 590-593,640
+apps/help/wren-examples.test.ts
+  s_4870583864100c::t_c1d8b25c652ec3 27,309
+apps/help/wren-store.test.ts
+  s_4870583864100c::t_9cfba61b69848c 90-91
+apps/wrench/help.md
+  s_4870583864100c::t_7b73af55457648 569,571-575,1069
+apps/wrench/samples/analog-clock.wrench
+  s_4870583864100c::t_1cd3cb9d1cd88a 42
+apps/wrench/samples/drag-and-drop.wrench
+  s_4870583864100c::t_72464c95299705 120-121,145,150,160
+apps/wrench/samples/minesweeper.wrench
+  s_4870583864100c::t_9482353b9c55c3 101,152
+apps/wrench/samples/reaction-test.wrench
+  s_4870583864100c::t_da9ef15c8088c5 65
+apps/wrench/samples/tic-tac-toe.wrench
+  s_4870583864100c::t_6324a6a3b28e45 233-234
+apps/wrench/view.test.ts
+  s_4870583864100c::t_c426d09ff6a2b5 222,239
+apps/wrench/view.ts
+  s_4870583864100c::t_af882e6cde558f 374-377,1135,1232-1233,1237-1252
+blog/2026-09-25-accent-is-a-name.md
+  s_4870583864100c::t_bdddacf5044166 1-265
+docs/wren/SIGNATURES.md
+  s_4870583864100c::t_80119b89edff0e 9-54,137-139,544-545,554-555,578,580,582-583,585,959-962,975-976,987-988,1020-1021,1057-1058
+sdk/gui/internal/widgets/color-picker-panel.ts
+  s_4870583864100c::t_e0320c16e97566 36,137-139
+sdk/gui/internal/widgets/widget.ts
+  s_4870583864100c::t_d76319a9d8ecad 1084-1095
+sdk/gui/toolkit.ts
+  s_4870583864100c::t_1ea20d54998b76 133
+sdk/platform/renderer/canvas-surface.ts
+  s_4870583864100c::t_91c76f1107013e 8,31
+sdk/platform/renderer/color-scheme-preview.ts
+  s_4870583864100c::t_4981fd0492a8a5 1-78
+sdk/platform/renderer/computed-color.ts
+  s_4870583864100c::t_d7de0c2243d94d 6,24-31
+sdk/platform/renderer/dom-renderer.ts
+  s_4870583864100c::t_e122414043c13b 10-11,1351,2353
+sdk/platform/renderer/types.ts
+  s_4870583864100c::t_bcde755bf0d591 1137-1141
+sdk/std/color.test.ts
+  s_4870583864100c::t_46c27404caad04 2,21
+sdk/std/color.ts
+  s_4870583864100c::t_e85eb7273405b9 4-5,15-36,50-53,66-76,86,95-100,104,109,113,115-118,128-134,137,141,145,149,153,157,161,165,169,173,178-251,255,266-279,288-294,315,320
+sdk/system/dialog.ts
+  s_4870583864100c::t_d2fa7851547996 34,627-631,636-638,644,646-651,656,658
+sdk/wren/bindings/define.ts
+  s_4870583864100c::t_7eefe774ecb3da 362,384-386,517,526,535,550,658,661-664,667-673
+sdk/wren/bindings/dispatch.ts
+  s_4870583864100c::t_9f77bd5c079f7a 395,415-419
+sdk/wren/bindings/emit-wren.ts
+  s_4870583864100c::t_7933f6922a750a 519-520,630
+sdk/wren/bindings/impl.typecheck.ts
+  s_4870583864100c::t_0189a087c2d57e 17
+sdk/wren/bindings/lint.ts
+  s_4870583864100c::t_eb145cc02f2498 210-215
+sdk/wren/bindings/marshal.ts
+  s_4870583864100c::t_207315f387a326 46-48
+sdk/wren/bindings/model.ts
+  s_4870583864100c::t_9fd1f5a8c449ae 194
+sdk/wren/bindings/roundtrip.test.ts
+  s_4870583864100c::t_6fd8974b0469ce 142,150-152,265
+sdk/wren/bindings/signatures.ts
+  s_4870583864100c::t_0a3c3f5cbc61e7 202-204
+sdk/wren/gen/emit-ts.ts
+  s_4870583864100c::t_e6bd4b066489e6 168,179-181,452,454-464,489-495,606-610
+sdk/wren/gen/ir.ts
+  s_4870583864100c::t_de123f3afac5e5 13,70-72,109-110
+sdk/wren/gen/program.ts
+  s_4870583864100c::t_fa3e27ede45c23 251,541,605,629,632,684-685,703-718,1030
+sdk/wren/generated/host.ts
+  s_4870583864100c::t_27413febacd17c 7,21
+sdk/wren/generated/index.ts
+  s_4870583864100c::t_cd378cbc23394a 5,19
+sdk/wren/generated/std/color/Color.ts
+  s_4870583864100c::t_386fcc8ee3f9c1 1-127
+sdk/wren/generated/std/color/host.ts
+  s_4870583864100c::t_bba3e002792ad2 1-64
+sdk/wren/generated/std/color/index.ts
+  s_4870583864100c::t_753e2327218b79 1-13
+sdk/wren/generated/system/dialog/Dialog.ts
+  s_4870583864100c::t_cd956c7fb455ca 6,70-76
+sdk/wren/generated/system/dialog/host.ts
+  s_4870583864100c::t_c8e0930cf978c8 5,8,43
+sdk/wren/language/library.ts
+  s_4870583864100c::t_738b4dc6f00e60 264
+sdk/wren/reference.ts
+  s_4870583864100c::t_2df117ec7481a9 709-712
+sdk/wren/runtime/control-host.ts
+  s_4870583864100c::t_93c22a44c62678 28,187-188,190,193
+sdk/wren/runtime/controls/appearance.ts
+  s_4870583864100c::t_2be505dda11aba 22-43
+sdk/wren/runtime/controls/drawing.test.ts
+  s_4870583864100c::t_aaa6691deef6f8 27-29
+sdk/wren/runtime/controls/drawing.ts
+  s_4870583864100c::t_0d5fb74b404722 14,63,80,90,123
+sdk/wren/runtime/form-model.test.ts
+  s_4870583864100c::t_178e3e51dbebf6 155-169,242-247,249-255
+sdk/wren/runtime/form-model.ts
+  s_4870583864100c::t_614345e3569e32 31,1009,1013-1046,1092,1096-1106,1156,1158,1196,1198
+sdk/wren/runtime/model/color.ts
+  s_4870583864100c::t_d796fef25e9b41 1-15
+sdk/wren/runtime/model/control.ts
+  s_4870583864100c::t_0ba528d440556c 31,105,194,218-220
+sdk/wren/runtime/model/form.ts
+  s_4870583864100c::t_1c414de3010671 15,90
+sdk/wren/runtime/model/index.ts
+  s_4870583864100c::t_350791cddc2ee2 9
+sdk/wren/runtime/object-model.ts
+  s_4870583864100c::t_2dbef82e928dd1 25
+sdk/wren/runtime/prelude.test.ts
+  s_4870583864100c::t_785dde7af296d9 315-316,320-321,323,328,330,332,371-372,374-375,377-378
+sdk/wren/runtime/runtime.ts
+  s_4870583864100c::t_eb9ca6d37309ec 100,1036,1038
+sdk/wren/runtime/test-run.ts
+  s_4870583864100c::t_c002ad56c7c0e4 12,336,505
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "790dc051aa771ee60db1a967c9945130d85f3a22",
+  "prompts": {},
+  "sessions": {
+    "s_4870583864100c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2f292d62-06bb-4c10-b9b6-56a69ecf1e83",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

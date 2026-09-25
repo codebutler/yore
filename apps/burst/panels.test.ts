@@ -39,7 +39,7 @@ function callbacks(over: Partial<BurstPanelsCallbacks> = {}): BurstPanelsCallbac
 }
 
 function findPicker(node: { childNodes: readonly object[] }, value: string): ColorPicker | null {
-  if (node instanceof ColorPicker && node.getValue() === value) return node;
+  if (node instanceof ColorPicker && node.getValue().toString() === value) return node;
   for (const child of node.childNodes) {
     const found = findPicker(child as { childNodes: readonly object[] }, value);
     if (found) return found;

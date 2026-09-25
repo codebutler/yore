@@ -815,18 +815,25 @@ platform at boot. The document menu's Undo/Redo rows use them.
   `w`/`h` the native input had and it occupies the same box, opening
   `ColorPickerPanel` in an anchored `openPopover`. `ColorPickerPanel` is the
   BODY on its own — an 8×5 palette grid, a Theme row over the palette tokens,
-  a persisted Recent row, and a hex field — so a docked always-on picker
-  needs no trigger (Wrench's Color Palette was one, until M3 removed it as
-  a second copy of the Properties editor). **The value is always a lowercase
-  `#rrggbb`** (`normalizeColorHex` is the only door; no alpha — no caller had
-  any). One `onChange` reports `{ value, phase: "preview" | "commit" |
-  "cancel" }`: preview = paint it, don't record it; commit = the value, close
-  the undo step; cancel (Escape or dismiss-without-picking) = the value the
-  picker OPENED with, so a caller that previewed can put it back. Arrows rove
-  the grid (previewing as they go), Enter commits, Escape cancels, focus
-  returns to the trigger. Theme swatches are PAINTED from their token (so the
-  grid flips with light/dark) but COMMIT the hex resolved at open time —
-  keeping the token itself is a property-model decision above the widget),
+  a persisted Recent row, a hex field and a "Different in dark mode" checkbox
+  — so a dialog can host it with no trigger (`colorDialog`). **The value is a
+  `Color`** (`sdk/std/color.ts`, re-exported by the toolkit): a theme token
+  (`Color.accent`), a fixed hex (`Color.hex("#336699")`) or an adaptive pair
+  (`Color.adaptive("#336699", "#88aadd")`); `Color.parse`/`toString` are its
+  text form (`accent`, `#336699`, `#336699/#88aadd`). **A theme colour is
+  never frozen**: a Theme swatch reports the TOKEN, and `colorPaint(color)`
+  hands the renderer the token or the `{ light, dark }` pair, so a Settings
+  accent change or a dark-mode switch repaints it with no app code. Store the
+  `Color` (or its text); call `resolveColorHex(color, environment)` only for
+  a format that cannot carry a token (an exported image or HTML file). The
+  checkbox splits a custom colour into Light/Dark halves beside the hex
+  field; the field and the palette edit the active half, which previews, and
+  Enter or Done commits the pair. One `onChange` reports `{ value, phase:
+  "preview" | "commit" | "cancel" }`: preview = paint it, don't record it;
+  commit = the value, close the undo step; cancel (Escape or
+  dismiss-without-picking) = the value the picker OPENED with, so a caller
+  that previewed can put it back. Arrows rove the grid (previewing as they
+  go), Enter commits, Escape cancels, focus returns to the trigger),
   `DataTable` (keeps @tanstack/table-core as a
   private headless state engine and renders the retained view from the Table
   family, Box, and Icon widgets —

@@ -512,7 +512,16 @@ export type ThemeColor =
       /** Fraction contributed by the first color, from 0 through 1. */
       readonly ratio: number;
     }
+  | AdaptiveColor
   | RgbColor;
+
+/** A colour that differs by appearance: `light` paints in light mode, `dark`
+ *  in dark mode. The renderer picks the half when it paints, so a mode switch
+ *  repaints it without the widget being told. Neither half is `inherit`. */
+export interface AdaptiveColor {
+  readonly light: ThemeColor;
+  readonly dark: ThemeColor;
+}
 
 /** Renderer-neutral gradient values. The renderer creates native gradients
  * only while realizing these retained scene values. */

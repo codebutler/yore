@@ -21,9 +21,9 @@ import {
 } from "../wren/bindings/define.ts";
 import type { WrenCallback } from "../wren/bindings/types.ts";
 import { wrenLiteral } from "../wren/bindings/dispatch.ts";
-import { VFS } from "../wren/generated/vfs/VFS.ts";
+import { VFS } from "../wren/generated/system/files/VFS.ts";
 import { Clipboard } from "../wren/generated/clipboard/Clipboard.ts";
-import { Dialog } from "../wren/generated/dialog/Dialog.ts";
+import { Dialog } from "../wren/generated/system/dialog/Dialog.ts";
 import { FilePicker } from "../wren/generated/file-picker/FilePicker.ts";
 import { Date as DateDesc } from "../wren/generated/std/time/Date.ts";
 import { Timer } from "../wren/generated/std/timers/Timer.ts";

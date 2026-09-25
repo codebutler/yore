@@ -22,7 +22,7 @@ import {
   type Widget,
   type Window,
 } from "../../../sdk/gui/toolkit.ts";
-import { dialogsFor } from "../../dialog.ts";
+import { dialogsFor } from "../../../sdk/system/dialog.ts";
 import { readAllKeys, getItem, setItem, removeItem, onStorageChange } from "./sys-driver.ts";
 import {
   buildRegTree,

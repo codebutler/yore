@@ -16,16 +16,26 @@ import {
   mkdir as vfsMkdir,
   write as vfsWrite,
   isWritablePath,
-} from "../../vfs/index.ts";
-import { showWindowGroup, hideWindowGroup } from "../../window-actions.ts";
-import { getAllInstanceWindows } from "../../app-mount.ts";
-import { mountToolkitInstanceWindow, mountToolkitWindow, onAppWindowClose } from "../../gui-app.ts";
+} from "../../../sdk/system/files.ts";
+import { showWindowGroup, hideWindowGroup } from "../../../sdk/system/windows.ts";
+import { getAllInstanceWindows } from "../../../sdk/system/windows/mount.ts";
+import {
+  mountToolkitInstanceWindow,
+  mountToolkitWindow,
+  onAppWindowClose,
+} from "../../../sdk/system/windows/toolkit-app.ts";
 import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
-import { getWindowInstance, setWindowInstance } from "../../window-manager/window-instance.ts";
-import { setWindowHistory, setWindowRevert } from "../../window-manager/window-policy-state.ts";
+import {
+  getWindowInstance,
+  setWindowInstance,
+} from "../../../sdk/system/windows/internal/window-instance.ts";
+import {
+  setWindowHistory,
+  setWindowRevert,
+} from "../../../sdk/system/windows/internal/window-policy-state.ts";
 import { makeShareInfo } from "../../yorelink/share-dialogs.ts";
 import { buildJoinUrl } from "../../yorelink/invite.ts";
-import { followById } from "../../follow-by-id.ts";
+import { followById } from "../../../sdk/system/files/follow.ts";
 import { buildBrushView, type BrushViewHandle, type BrushViewOpts } from "./view.ts";
 import {
   createBrushDriver,
@@ -35,7 +45,7 @@ import {
 } from "./brush-window.ts";
 import { pathLabel } from "./brush-model.ts";
 import type * as ShareModule from "./share.ts";
-import type { DocumentCfg } from "../../document-window.ts";
+import type { DocumentCfg } from "../../../sdk/system/documents.ts";
 
 // Connection descriptor for a joining peer: yorelink/invite.ts's
 // parseJoinParams() result plus the room id derived from its secret.
@@ -297,7 +307,7 @@ export function create() {
     bindLifecycleListeners();
     let target = path;
     if (!target) {
-      const { restoreDrafts, createDraft } = await import("../../document-window.ts");
+      const { restoreDrafts, createDraft } = await import("../../../sdk/system/documents.ts");
       if (getAllInstanceWindows("brush").length === 0) {
         const opened = await restoreDrafts(brushDocumentCfg);
         if (opened > 0) return;

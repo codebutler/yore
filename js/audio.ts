@@ -14,7 +14,7 @@
 // modules (js/midi-fluidsynth.ts + js/apps/amp/backend-*.ts) — neither this
 // module nor the platform one knows anything about them.
 
-import { storage } from "./app-state.ts";
+import { storage } from "../sdk/system/prefs/app-state.ts";
 import { property as busProperty } from "./bus.ts";
 import { readLocalStorage } from "../sdk/platform/storage.ts";
 import { playSystemTone, setMasterGainValue } from "../sdk/platform/audio.ts";

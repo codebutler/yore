@@ -9,7 +9,7 @@ import { listPackages } from "./registry.ts";
 import { resolvePackageEntry } from "./channel.ts";
 import { filesStatus, removeFiles, readReceipt } from "./files-install.ts";
 import { cacheFileStore } from "./file-store.ts";
-import { stat } from "../vfs/index.ts";
+import { stat } from "../../sdk/system/files.ts";
 
 const DISCS_DIR = "/Home/Library/Discs";
 

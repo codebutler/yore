@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "./ui-environment.ts";
+import { desktopEnvironment } from "../environment/internal/ui-environment.ts";
 // mountWindow(manifest) — creates a <yore-window> from JS and inserts it into
 // the desktop. Replaces the per-app <yore-window> blocks that used to live
 // in index.html: apps now own their own markup top-to-bottom.
@@ -170,7 +170,7 @@ import { desktopEnvironment } from "./ui-environment.ts";
 //                   that opens a New/Open/Rename/Move/Duplicate menu).
 //                   Shape:
 //                     { type, appLabel, fileIcon, draftBody, open(path) }
-//                   See js/document-window.js for the contract.
+//                   See sdk/system/documents.js for the contract.
 //                   Setting this sets the `document` + `document-icon`
 //                   attributes on the yore-window (yore-window stamps the
 //                   chrome) and wires the title click to openDocumentMenu.
@@ -233,30 +233,30 @@ import { desktopEnvironment } from "./ui-environment.ts";
 // Returns the mounted semantic WindowHandle. Native frame/body realization stays
 // inside the platform renderer boundary.
 
-import { CELL } from "./state.ts";
-import { isMobile } from "./mobile.ts";
-import { maximizeWindow, bindWindowFrameActions, playRevealEffect } from "./window-actions.ts";
-import { fxEnabled } from "./window-effects/prefs.ts";
-import { bindWindowFrame } from "./window-manager/index.ts";
-import { hostModal, createModalHost, attachSheet } from "../sdk/platform/renderer/dialog-host.ts";
-import { hostsEnabled, wrapWindow } from "../sdk/platform/compositor.ts";
-import { APPS, registerWindow } from "./app-registry.ts";
-import { loadGeom, saveGeom } from "./window-geom-store.ts";
-import { planInitialWindowSize } from "./window-size-plan.ts";
-import type { DocumentCfg } from "./document-window.ts";
-import { desktopRoot, type WindowHandle } from "../sdk/platform/window.ts";
+import { CELL } from "./internal/state.ts";
+import { isMobile } from "../environment/internal/mobile.ts";
+import { maximizeWindow, bindWindowFrameActions, playRevealEffect } from "../windows.ts";
+import { fxEnabled } from "../appearance/internal/window-effects.ts";
+import { bindWindowFrame } from "./internal/index.ts";
+import { hostModal, createModalHost, attachSheet } from "../../platform/renderer/dialog-host.ts";
+import { hostsEnabled, wrapWindow } from "../../platform/compositor.ts";
+import { APPS, registerWindow } from "../apps.ts";
+import { loadGeom, saveGeom } from "./internal/window-geom-store.ts";
+import { planInitialWindowSize } from "./internal/window-size-plan.ts";
+import type { DocumentCfg } from "../documents.ts";
+import { desktopRoot, type WindowHandle } from "../../platform/window.ts";
 
-import type { WidgetNode } from "../sdk/gui/widget-kernel.ts";
-import type { Window as SemanticWindow } from "../sdk/gui/toolkit.ts";
-import { desktopFontsLoaded } from "../sdk/platform/renderer/desktop-bootstrap.ts";
-import { viewport } from "../sdk/platform/viewport.ts";
+import type { WidgetNode } from "../../gui/widget-kernel.ts";
+import type { Window as SemanticWindow } from "../../gui/toolkit.ts";
+import { desktopFontsLoaded } from "../../platform/renderer/desktop-bootstrap.ts";
+import { viewport } from "../../platform/viewport.ts";
 import {
   frameStateFor,
   registerSemanticWindow,
   semanticWindowForHandle,
   semanticWindowHandle,
-} from "./window-manager/semantic-window.ts";
-import { drainPendingWindowReveals } from "./window-manager/deferred-window-reveals.ts";
+} from "./internal/semantic-window.ts";
+import { drainPendingWindowReveals } from "./internal/deferred-window-reveals.ts";
 
 const fontReadyWindows = new Map<
   SemanticWindow,
@@ -484,8 +484,8 @@ export async function mountWindow(manifest: WindowManifest) {
 
 async function doMountWindow(manifest: WindowManifest) {
   const [windowModule, rendererModule] = await Promise.all([
-    import("../sdk/gui/toolkit.ts"),
-    import("../sdk/platform/renderer/dom-renderer.ts"),
+    import("../../gui/toolkit.ts"),
+    import("../../platform/renderer/dom-renderer.ts"),
   ]);
   const appWindow = new windowModule.Window({
     frame: {
@@ -528,7 +528,7 @@ async function doMountWindow(manifest: WindowManifest) {
       aspectBody: manifest.aspectBody,
       // Document-window chrome (file icon + chevron in titlebar, click → menu).
       // The frame renderer stamps the titlebar shape; the click listener below
-      // bridges into js/document-window.js so the menu can resolve the
+      // bridges into sdk/system/documents.js so the menu can resolve the
       // current VFS path from win.dataset.instanceKey.
       document: !!manifest.document,
       documentIcon: manifest.document ? manifest.document.fileIcon : undefined,
@@ -612,7 +612,7 @@ async function doMountWindow(manifest: WindowManifest) {
   // and grid-rounding the height would reintroduce letterbox slivers.
   // The resize handler preserves the ratio from then on.
   // contentWidth/contentHeight state the BODY's content box instead; the
-  // window system measures its own chrome (see js/window-size-plan.ts), so a
+  // window system measures its own chrome (see sdk/system/windows/internal/window-size-plan.ts), so a
   // content-sized window is never grid-rounded — the exact content box is the
   // whole point, and the frame around it is whatever the measured chrome makes
   // it.
@@ -779,7 +779,7 @@ async function doMountWindow(manifest: WindowManifest) {
       // A semantic Window resolves through the renderer's frame registry, or
       // — for a window whose frame is not the Window's own node, such as one
       // mounted by mountToolkitWindow — through the handle it was registered
-      // under, as js/dialog.ts resolves a sheet's parent.
+      // under, as sdk/system/dialog.ts resolves a sheet's parent.
       const parent =
         manifest.sheet instanceof windowModule.Window
           ? (rendererModule.applicationWindowHandle(manifest.sheet.id) ??
@@ -839,7 +839,7 @@ async function doMountWindow(manifest: WindowManifest) {
   // drop) owns z/registry/activation/clamp/snap.
   bindWindowFrameActions(appWindow, frame);
   if (manifest.group) {
-    const { bindClusterDrag } = await import("./window-manager/cluster.ts");
+    const { bindClusterDrag } = await import("./internal/cluster.ts");
     bindClusterDrag(appWindow, frame);
   }
   bindWindowFrame(appWindow, frame);
@@ -850,7 +850,7 @@ async function doMountWindow(manifest: WindowManifest) {
     // Capture the narrowed cfg — the awaited import (and the deferred click
     // callback below) would otherwise reset TS's property narrowing.
     const docCfg = manifest.document;
-    const { installDocumentWindow } = await import("./document-window.ts");
+    const { installDocumentWindow } = await import("../documents.ts");
     installDocumentWindow(frame, docCfg);
   }
 

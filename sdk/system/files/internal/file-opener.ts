@@ -28,13 +28,13 @@
 // The opener uses the shared loadAppModule cache so opening a file
 // double-clicks the same module instance the Start menu would.
 
-import { APPS, openApp, loadAppModule } from "./app-registry.ts";
-import { stat as vfsStat, resolveAlias } from "./vfs/index.ts";
-import { dialogsFor, type DialogParent } from "./dialog.ts";
+import { APPS, openApp, loadAppModule } from "../../apps.ts";
+import { stat as vfsStat, resolveAlias } from "../../files.ts";
+import { dialogsFor, type DialogParent } from "../../dialog.ts";
 import { appHandlesAsSecondary } from "./file-handlers.ts";
-import { MountableEntry } from "./vfs/iso-mount.ts";
-import { openExternal } from "../sdk/platform/external-navigation.ts";
-import { YoreError } from "../sdk/std/errors.ts";
+import { MountableEntry } from "./iso-mount.ts";
+import { openExternal } from "../../../platform/external-navigation.ts";
+import { YoreError } from "../../../std/errors.ts";
 
 // The VFS-entry slice the opener reads. Deliberately loose (all optional +
 // index signature) — entries arrive from stat/list, from OS-drag payloads,
@@ -144,7 +144,7 @@ async function mountAndOpenIso(
   entry: OpenableEntry,
   parent: DialogParent = null,
 ): Promise<unknown> {
-  const { mountIso } = await import("./vfs/iso-mount.ts");
+  const { mountIso } = await import("./iso-mount.ts");
   try {
     const volPath = await mountIso(entry as MountableEntry);
     const vol = await vfsStat(volPath);
@@ -245,14 +245,14 @@ export async function openEntry(
   }
   if (entry.type === "wallpaper") {
     if (entry.appId) {
-      const { setWallpaper } = await import("./desktop/wallpaper.ts");
+      const { setWallpaper } = await import("../../../../js/desktop/wallpaper.ts");
       await setWallpaper(entry.appId);
     }
     return;
   }
   if (entry.type === "saver") {
     if (entry.appId) {
-      const { activateSaver } = await import("./screensaver-orchestrator.ts");
+      const { activateSaver } = await import("../../../../js/screensaver-orchestrator.ts");
       activateSaver(entry.appId);
     }
     return;
@@ -266,7 +266,8 @@ export async function openEntry(
       openExternal(entry.target);
       return;
     }
-    const { parseSchemeUrl, hasScheme, dispatchUrl } = await import("./url-schemes.ts");
+    const { parseSchemeUrl, hasScheme, dispatchUrl } =
+      await import("../../../../js/url-schemes.ts");
     const parsed = parseSchemeUrl(entry.target);
     if (parsed && hasScheme(parsed.scheme)) {
       await dispatchUrl(entry.target);
@@ -300,7 +301,7 @@ export async function openEntry(
     if (fileApp) return openViaApp(fileApp, entry, parent);
 
     // Nothing handles it — let the user choose (or save to disk).
-    const { openWithDialog } = await import("./open-with-dialog.ts");
+    const { openWithDialog } = await import("../../../../js/open-with-dialog.ts");
     return openWithDialog(entry, parent);
   }
 

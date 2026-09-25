@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import type { WindowHandle } from "../../sdk/platform/window.ts";
-import { registerSemanticWindow } from "../window-manager/semantic-window.ts";
+import { registerSemanticWindow } from "../../sdk/system/windows/internal/semantic-window.ts";
 import { setWaylandWindowBodySize } from "./wayland-window-body-size.ts";
 
 function handleFixture() {

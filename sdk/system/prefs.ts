@@ -7,7 +7,7 @@
  *
  * @example
  * ```wren
- * import "prefs" for Prefs
+ * import "system/prefs" for Prefs
  * var runs = Prefs.get("counter", "runs")
  * if (runs == null) runs = 0
  * Prefs.set("counter", "runs", runs + 1)
@@ -22,8 +22,8 @@ import {
   readLocalStoragePrefix,
   removeLocalStorage,
   writeLocalStorage,
-} from "../sdk/platform/storage.ts";
-import type { JsonValue } from "../sdk/std/json-value.ts";
+} from "../platform/storage.ts";
+import type { JsonValue } from "../std/json-value.ts";
 
 function safeGet(k: string) {
   try {
@@ -56,7 +56,7 @@ const appKey = (app: string, key: string) => `yore.app.${app}.${key}`;
  *
  * @example
  * ```wren
- * import "prefs" for Prefs
+ * import "system/prefs" for Prefs
  * System.print(Prefs.get("demo", "missing")) //> null
  * ```
  *
@@ -77,7 +77,7 @@ export function getAppValue(app: string, key: string): JsonValue | null {
  *
  * @example
  * ```wren
- * import "prefs" for Prefs
+ * import "system/prefs" for Prefs
  * Prefs.set("demo", "best", {"score": 42, "name": "Ada"})
  * System.print(Prefs.get("demo", "best")["score"]) //> 42
  * ```
@@ -102,7 +102,7 @@ export function removeAppValue(app: string, key: string): void {
  *
  * @example
  * ```wren
- * import "prefs" for Prefs
+ * import "system/prefs" for Prefs
  * Prefs.set("demo2", "b", 1)
  * Prefs.set("demo2", "a", 2)
  * System.print(Prefs.keys("demo2")) //> [a, b]

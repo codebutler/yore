@@ -8,8 +8,8 @@
 //     yoreSnap.get()       // → true
 //     yoreSnap.set(false)  // persists across reloads
 
-import { setDevHook } from "../sdk/platform/dev-hooks.ts";
-import { readLocalStorage, writeLocalStorage } from "../sdk/platform/storage.ts";
+import { setDevHook } from "../../../platform/dev-hooks.ts";
+import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
 
 const KEY = "yore.desktop.snap";
 

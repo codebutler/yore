@@ -14,13 +14,13 @@
 // — not implemented here, but the data shape is forward-compatible.
 
 import { on as busOn, emit as busEmit } from "../bus.ts";
-import { watch as vfsWatch, TRASH } from "../vfs/index.ts";
-import { TOPIC_WINDOW_CLOSED, TOPIC_BEFORE_MINIMIZE } from "../window-actions.ts";
-import { TOPIC_PROCESSES_CHANGED, APPS } from "../app-registry.ts";
+import { watch as vfsWatch, TRASH } from "../../sdk/system/files.ts";
+import { TOPIC_WINDOW_CLOSED, TOPIC_BEFORE_MINIMIZE } from "../../sdk/system/windows.ts";
+import { TOPIC_PROCESSES_CHANGED, APPS } from "../../sdk/system/apps.ts";
 import { listOwnedTopics } from "./dictionary.ts";
 import { vfsScriptEvents } from "./vfs-script-events.ts";
 import { windowAt } from "../../sdk/platform/window.ts";
-import { TOPIC_WINDOW_OPENED } from "../window-manager/index.ts";
+import { TOPIC_WINDOW_OPENED } from "../../sdk/system/windows/internal/index.ts";
 
 // Each entry's `payload` describes the runtime shape scripts see;
 // `description` is what Scribe's Dictionary tab will render (PR C).

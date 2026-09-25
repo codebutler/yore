@@ -17,8 +17,8 @@ import {
   write as vfsWrite,
   mkdir as vfsMkdir,
   patch as vfsPatch,
-} from "./vfs/index.ts";
-import type { AppCreateSpec } from "./app-registry.ts";
+} from "../../files.ts";
+import type { AppCreateSpec } from "../../apps.ts";
 
 // js/vfs's mkdir/patch signatures are mid-conversion (required/over-narrow
 // params) — retype to the intended contracts.

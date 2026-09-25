@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../ui-environment.ts";
+import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
 // Slide's app policy.  The stage is a public Slide widget: this module owns
 // the persisted stack, history, links, dialogs, collaboration and saving, but
 // never reaches through the widget for a DOM node.  The renderer turns the
@@ -24,11 +24,11 @@ import {
 import type { SlideTextEdit, SlideLayer } from "../../../sdk/gui/toolkit.ts";
 import { openMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import { createHistory, type HistoryLabel } from "../../undo-history.ts";
-import { markDocumentEdited, type DocWin } from "../../document-window.ts";
-import { isWritablePath, readBlob, readById, writeById } from "../../vfs/index.ts";
-import { pickPath } from "../../file-picker.ts";
+import { markDocumentEdited, type DocWin } from "../../../sdk/system/documents.ts";
+import { isWritablePath, readBlob, readById, writeById } from "../../../sdk/system/files.ts";
+import { pickPath } from "../../../sdk/system/dialog/internal/file-picker.ts";
 import { openClipartPicker } from "../../clipart.ts";
-import { dialogsFor } from "../../dialog.ts";
+import { dialogsFor } from "../../../sdk/system/dialog.ts";
 import { executeLink } from "./link.ts";
 import { foldRegions, outline, separatorLines } from "../../wren/outline.ts";
 import { createWrenLanguageService } from "../../wren/language/service.ts";
@@ -72,7 +72,7 @@ import {
 } from "./slide-model.ts";
 import type { SlideViewHandle } from "./view.ts";
 import { decodeImage } from "../../../sdk/platform/canvas.ts";
-import { createWindowInstanceKey } from "../../window-manager/window-instance.ts";
+import { createWindowInstanceKey } from "../../../sdk/system/windows/internal/window-instance.ts";
 
 export interface SlideWin extends DocWin {}
 

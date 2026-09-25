@@ -1,8 +1,8 @@
 // Value-only adapters between the VFS and the GUI file-transfer contract.
 // Browser DataTransfer and object-URL details belong to the platform renderer.
 
-import { readBlob, stat } from "./vfs/index.ts";
-import type { FileDragExport } from "../sdk/gui/toolkit.ts";
+import { readBlob, stat } from "../../files.ts";
+import type { FileDragExport } from "../../../gui/toolkit.ts";
 
 const MIME_EXTENSIONS: Readonly<Record<string, string>> = {
   "application/json": "json",

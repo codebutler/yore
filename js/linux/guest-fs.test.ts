@@ -6,7 +6,7 @@
 import { describe, expect, test } from "bun:test";
 import { createNinePServer } from "../../vendor/linux-wasm/runtime/ninep/server.js";
 import { MemVfs } from "../../vendor/linux-wasm/runtime/ninep/mem-vfs.js";
-import type { createGuest9pFs } from "../vfs/backends/guest-9p.ts";
+import type { createGuest9pFs } from "../../sdk/system/files/internal/backends/guest-9p.ts";
 import { serveGuestFs, GUEST_FS_PORT, type GuestFsConn, type GuestFsDevice } from "./guest-fs.ts";
 
 function fakeWorld() {

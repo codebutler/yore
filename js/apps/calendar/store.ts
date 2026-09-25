@@ -19,7 +19,7 @@ import {
   mkdir as vfsMkdir,
   appFolderIcon,
   watch as vfsWatch,
-} from "../../vfs/index.ts";
+} from "../../../sdk/system/files.ts";
 import { emit as busEmit, on as busOn } from "../../bus.ts";
 import type { CalEvent } from "./views/common.ts";
 

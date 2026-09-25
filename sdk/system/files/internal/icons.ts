@@ -6,7 +6,7 @@
 // Under internal/: not public API, and never read by the Wren binding
 // generator (.claude/rules/wren.md § One public API).
 
-import type { VfsIcon } from "../entries.ts";
+import type { VfsIcon } from "./entries.ts";
 
 /** An icon value from any record or xattr, as a VfsIcon (null/absent kept). */
 export function toVfsIcon(icon: unknown): VfsIcon | null | undefined {

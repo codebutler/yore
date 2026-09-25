@@ -43,7 +43,7 @@ async function waitForDesktop() {
   await page.waitForFunction(
     async () => {
       try {
-        const registry = await import("/js/app-registry.ts");
+        const registry = await import("/sdk/system/apps.ts");
         return registry.appsByKind("app").length > 0;
       } catch {
         return false;
@@ -67,8 +67,9 @@ try {
       const { openMenu } = await import("/sdk/gui/menu.ts");
       window.__yoreMenuProbe = { actions: [], closes: 0 };
       window.__yoreMenuKeys = [];
-      const keyboard = (await import("/js/ui-environment.ts")).desktopEnvironment().services
-        .keyboard;
+      const keyboard = (
+        await import("/sdk/system/environment/internal/ui-environment.ts")
+      ).desktopEnvironment().services.keyboard;
       const push = keyboard.push;
       let registration = 0;
       keyboard.push = (name, handler) => {
@@ -125,7 +126,7 @@ try {
             { label: "Zulu", action: () => window.__yoreMenuProbe.actions.push("zulu") },
           ],
         },
-        (await import("/js/ui-environment.ts")).desktopEnvironment(),
+        (await import("/sdk/system/environment/internal/ui-environment.ts")).desktopEnvironment(),
       );
     });
     await menuRows().first().waitFor({ state: "visible" });
@@ -174,7 +175,7 @@ try {
             { label: "Zulu", action: () => window.__yoreMenuProbe.actions.push("zulu") },
           ],
         },
-        (await import("/js/ui-environment.ts")).desktopEnvironment(),
+        (await import("/sdk/system/environment/internal/ui-environment.ts")).desktopEnvironment(),
       );
     });
     await menuRows().first().waitFor({ state: "visible" });
@@ -220,7 +221,7 @@ try {
           content: new Probe().w(180).h(90).text("Popover probe"),
           onDismiss: () => window.__yorePopoverProbe.dismisses++,
         },
-        (await import("/js/ui-environment.ts")).desktopEnvironment(),
+        (await import("/sdk/system/environment/internal/ui-environment.ts")).desktopEnvironment(),
       );
     });
     const popover = page.locator(".yore-popup").filter({ hasText: "Popover probe" });
@@ -243,7 +244,7 @@ try {
           content: new Box().text("Outside probe"),
           onDismiss: () => window.__yorePopoverProbe.dismisses++,
         },
-        (await import("/js/ui-environment.ts")).desktopEnvironment(),
+        (await import("/sdk/system/environment/internal/ui-environment.ts")).desktopEnvironment(),
       );
     });
     const outside = page.locator(".yore-popup").filter({ hasText: "Outside probe" });
@@ -257,9 +258,9 @@ try {
     "semantic window and taskbar centering, drag, resize, minimize/maximize/close",
     async () => {
       await page.evaluate(async () => {
-        const { mountToolkitWindow } = await import("/js/gui-app.ts");
+        const { mountToolkitWindow } = await import("/sdk/system/windows/toolkit-app.ts");
         const { Box } = await import("/sdk/gui/toolkit.ts");
-        const { showWindowGroup } = await import("/js/window-actions.ts");
+        const { showWindowGroup } = await import("/sdk/system/windows.ts");
         const { win } = await mountToolkitWindow(
           { app: "yore-e2e", title: "Semantic Window", width: 420, height: 300 },
           (appWindow) => appWindow.child(new Box().text("Semantic body")),
@@ -380,14 +381,14 @@ try {
       );
 
       await page.evaluate(async () => {
-        const { minimizeWindow } = await import("/js/window-actions.ts");
+        const { minimizeWindow } = await import("/sdk/system/windows.ts");
         minimizeWindow(window.__yoreWindowProbe);
       });
       await page.waitForFunction(() =>
         document.querySelector('.yore-window[app="yore-e2e"]')?.classList.contains("minimized"),
       );
       await page.evaluate(async () => {
-        const { restoreWindow } = await import("/js/window-actions.ts");
+        const { restoreWindow } = await import("/sdk/system/windows.ts");
         restoreWindow(window.__yoreWindowProbe);
       });
       await page.waitForFunction(
@@ -397,7 +398,7 @@ try {
 
       const floating = await win.boundingBox();
       await page.evaluate(async () => {
-        const { maximizeWindow } = await import("/js/window-actions.ts");
+        const { maximizeWindow } = await import("/sdk/system/windows.ts");
         maximizeWindow(window.__yoreWindowProbe);
       });
       await page.waitForFunction(() =>
@@ -406,7 +407,7 @@ try {
       const maximized = await win.boundingBox();
       assert.ok(floating && maximized && maximized.width > floating.width);
       await page.evaluate(async () => {
-        const { unmaximizeWindow } = await import("/js/window-actions.ts");
+        const { unmaximizeWindow } = await import("/sdk/system/windows.ts");
         unmaximizeWindow(window.__yoreWindowProbe);
       });
       await page.waitForFunction(
@@ -421,7 +422,7 @@ try {
       );
 
       const closed = await page.evaluate(async () => {
-        const { closeWindow } = await import("/js/window-actions.ts");
+        const { closeWindow } = await import("/sdk/system/windows.ts");
         return closeWindow(window.__yoreWindowProbe);
       });
       assert.equal(closed, true);
@@ -430,7 +431,7 @@ try {
   );
 
   await step("Butler prompt icon preserves main geometry", async () => {
-    await page.evaluate(async () => (await import("/js/app-registry.ts")).openApp("butler"));
+    await page.evaluate(async () => (await import("/sdk/system/apps.ts")).openApp("butler"));
     const butler = page.locator('.yore-window[app="butler"]');
     await butler.waitFor({ state: "visible" });
     await page.waitForFunction(() => {
@@ -467,14 +468,14 @@ try {
     assert.ok(Math.abs(promptGeometry.promptHeight - 15.25) < 0.1);
     assert.equal(promptGeometry.iconColor, "rgba(40, 60, 120, 0.7)");
     assert.equal(promptGeometry.promptColor, "rgba(40, 60, 120, 0.7)");
-    await page.evaluate(async () => (await import("/js/app-registry.ts")).quitApp("butler"));
+    await page.evaluate(async () => (await import("/sdk/system/apps.ts")).quitApp("butler"));
     await butler.waitFor({ state: "detached" });
   });
 
   await step("dialog widget ownership and Start Menu keyboard parity", async () => {
     await page.evaluate(async () => {
       const { Box } = await import("/sdk/gui/toolkit.ts");
-      const { customDialog } = await import("/js/dialog.ts");
+      const { customDialog } = await import("/sdk/system/dialog.ts");
       window.__yoreDialogProbe = { disposes: 0, result: null };
       class Probe extends Box {
         dispose() {
@@ -637,7 +638,7 @@ try {
           canDismissOutside: ({ x }) => x > 50,
           onDismiss: () => window.__yoreListboxProbe.dismissed++,
         },
-        (await import("/js/ui-environment.ts")).desktopEnvironment(),
+        (await import("/sdk/system/environment/internal/ui-environment.ts")).desktopEnvironment(),
       );
       handle.setItems(["First suggestion", "Second suggestion"]);
       handle.setHighlight(1);
@@ -658,7 +659,7 @@ try {
 
   await step("Quick Look, shortcut help, and Gecko popup hosts", async () => {
     await page.evaluate(async () => {
-      const vfs = await import("/js/vfs/index.ts");
+      const vfs = await import("/sdk/system/files.ts");
       const quickLook = await import("/js/quick-look.ts");
       await quickLook.openQuickLook(await vfs.stat("/Home/Documents"));
     });
@@ -772,12 +773,12 @@ try {
     await page.waitForFunction(() => window.__yoreLogOffDone === true);
 
     await page.evaluate(async () => {
-      const vfs = await import("/js/vfs/index.ts");
+      const vfs = await import("/sdk/system/files.ts");
       await (
         await import("/js/properties-window.ts")
       ).showProperties(await vfs.stat("/Home/Documents"));
       await (await import("/js/network/tray.ts")).openNetworkStatus();
-      await (await import("/js/app-registry.ts")).openApp("filer");
+      await (await import("/sdk/system/apps.ts")).openApp("filer");
     });
     const properties = page.locator('.yore-window[app="properties"]');
     const network = page.locator('.yore-window[app="network"]');
@@ -791,10 +792,10 @@ try {
     }
 
     await page.evaluate(async () => {
-      const { mountToolkitWindow } = await import("/js/gui-app.ts");
+      const { mountToolkitWindow } = await import("/sdk/system/windows/toolkit-app.ts");
       const { Box } = await import("/sdk/gui/toolkit.ts");
-      const { showWindowGroup } = await import("/js/window-actions.ts");
-      const { customDialog } = await import("/js/dialog.ts");
+      const { showWindowGroup } = await import("/sdk/system/windows.ts");
+      const { customDialog } = await import("/sdk/system/dialog.ts");
       const { win } = await mountToolkitWindow(
         { app: "yore-sheet-parent", title: "Sheet Parent", width: 440, height: 300 },
         (appWindow) => appWindow.child(new Box().text("Parent body")),
@@ -817,7 +818,7 @@ try {
     assert.equal(await parent.locator(".yore-window-body").getAttribute("inert"), null);
 
     await page.evaluate(async () => {
-      const { closeWindow } = await import("/js/window-actions.ts");
+      const { closeWindow } = await import("/sdk/system/windows.ts");
       const { windowHandle } = await import("/sdk/platform/window.ts");
       const wins = [
         ...document.querySelectorAll(
@@ -831,9 +832,9 @@ try {
 
   await step("cluster carry and document title/dirty/history semantics", async () => {
     await page.evaluate(async () => {
-      const { mountToolkitWindow } = await import("/js/gui-app.ts");
+      const { mountToolkitWindow } = await import("/sdk/system/windows/toolkit-app.ts");
       const { Box } = await import("/sdk/gui/toolkit.ts");
-      const { showWindowGroup } = await import("/js/window-actions.ts");
+      const { showWindowGroup } = await import("/sdk/system/windows.ts");
       const make = (manifest, text) =>
         mountToolkitWindow(manifest, (appWindow) => appWindow.child(new Box().text(text)));
       const lead = await make(
@@ -886,7 +887,7 @@ try {
     assert.ok(Math.abs(leadAfter.y - leadBefore.y - (childAfter.y - childBefore.y)) < 3);
 
     await page.evaluate(async () => {
-      const registry = await import("/js/app-registry.ts");
+      const registry = await import("/sdk/system/apps.ts");
       const text = await registry.loadAppModule("text");
       await text.newDoc({ text: "browser document probe" });
     });
@@ -896,7 +897,8 @@ try {
     const documentState = await page.evaluate(async () => {
       const { windowHandle } = await import("/sdk/platform/window.ts");
       const handle = windowHandle(document.querySelector('.yore-window[app="text"][document]'));
-      const { getWindowHistory } = await import("/js/window-manager/window-policy-state.ts");
+      const { getWindowHistory } =
+        await import("/sdk/system/windows/internal/window-policy-state.ts");
       const history = getWindowHistory(handle);
       history?.undo();
       history?.redo();
@@ -913,7 +915,7 @@ try {
     assert.equal(documentState.hasRedo, true);
 
     await page.evaluate(async () => {
-      const { closeWindow, setWindowDirty } = await import("/js/window-actions.ts");
+      const { closeWindow, setWindowDirty } = await import("/sdk/system/windows.ts");
       setWindowDirty(window.__yoreClusterLead, false);
       await closeWindow(window.__yoreClusterLead);
     });
@@ -922,9 +924,9 @@ try {
 
   await step("Wayland CSD and Wine native guest-window boundaries", async () => {
     await page.evaluate(async () => {
-      const { mountToolkitWindow } = await import("/js/gui-app.ts");
+      const { mountToolkitWindow } = await import("/sdk/system/windows/toolkit-app.ts");
       const { Box } = await import("/sdk/gui/toolkit.ts");
-      const { showWindowGroup } = await import("/js/window-actions.ts");
+      const { showWindowGroup } = await import("/sdk/system/windows.ts");
       const body = new Box().text("Guest-owned frame").w("100%").h("100%");
       const { win } = await mountToolkitWindow(
         {
@@ -992,7 +994,7 @@ try {
     await native.locator("canvas").waitFor({ state: "visible" });
     await page.evaluate(async () => {
       window.__yoreWineHost.dispose();
-      const { closeWindow } = await import("/js/window-actions.ts");
+      const { closeWindow } = await import("/sdk/system/windows.ts");
       await closeWindow(window.__yoreNativeGuest);
     });
     await native.waitFor({ state: "detached" });

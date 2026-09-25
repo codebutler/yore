@@ -8,7 +8,7 @@
 // Apps with their own geometry storage (Stickies persists into the VFS
 // record) opt out via `rememberGeom: false` in the mount manifest.
 
-import { readLocalStorage, writeLocalStorage } from "../sdk/platform/storage.ts";
+import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
 
 const STORAGE_KEY = "yore.window-geoms";
 

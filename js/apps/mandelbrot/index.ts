@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../ui-environment.ts";
+import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
 // Mandelbrot wallpaper. Click anywhere on the open desktop to zoom in
 // on that complex coordinate; right-click to zoom back out. R resets to
 // the overview, ESC quits. Iteration count drives a translucent

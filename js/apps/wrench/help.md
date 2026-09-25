@@ -350,7 +350,7 @@ its corner opens a menu.
 Each form has one Wren text, shown in the **Form1 [Code]** tab:
 
 ```wren
-import "dialog" for Dialog
+import "system/dialog" for Dialog
 
 class Form1 is Form {
   helloButton_Click() {
@@ -542,8 +542,8 @@ class Form1 is Form {
   and `selected` its text — both **`null`** when nothing is selected.
 - **The desktop library is imported.** Each desktop class comes from the
   module named after its TypeScript source, and a file that uses one says
-  so at its top: `import "dialog" for Dialog`, `import "std/timers" for Timer`,
-  `import "vfs" for VFS`, `import "file-picker" for FilePicker`,
+  so at its top: `import "system/dialog" for Dialog`, `import "std/timers" for Timer`,
+  `import "system/files" for VFS`, `import "file-picker" for FilePicker`,
   `import "std/time" for Date`, `import "std/font" for Font`. Code that names a
   class nothing imports is marked, with **Add import** as its fix; picking
   such a class from the completion list adds the import for you.

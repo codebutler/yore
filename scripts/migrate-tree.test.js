@@ -155,7 +155,7 @@ describe("paths outside the module graph", () => {
     const t = fixture({
       "js/app-registry.ts": "export const openApp = () => {};\n",
       "scripts/e2e/probe.mjs":
-        'await page.evaluate(async () => (await import("/js/app-registry.ts")).openApp("calc"));\n',
+        'await page.evaluate(async () => (await import("/sdk/system/apps.ts")).openApp("calc"));\n',
       "tsconfig.json": '{ "files": ["js/app-registry.ts"], "include": ["js/**/*.ts"] }\n',
       "js/other.ts": "// see js/app-registry.ts (and ../js/app-registry.ts, left alone)\n",
     });

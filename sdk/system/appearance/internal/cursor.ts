@@ -6,7 +6,7 @@
 // preventDefault — see canvas-grid.js's pointermove note) and right
 // up through click handlers.
 
-import { onGlobalPointerPosition } from "../sdk/platform/input.ts";
+import { onGlobalPointerPosition } from "../../../platform/input.ts";
 
 let x = 0,
   y = 0;

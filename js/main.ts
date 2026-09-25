@@ -9,7 +9,7 @@ import "./bsod.ts";
 
 // Mobile gate. Sets html.mobile (touch + phone-sized screen) on import — must
 // run before any consumer reads the class. long-press.ts is gated by its isTouch().
-import "./mobile.ts";
+import "../sdk/system/environment/internal/mobile.ts";
 import "./long-press.ts";
 
 // Meta-tracker must register its window-capture key listeners BEFORE
@@ -21,23 +21,23 @@ import { installCursorPaths } from "../sdk/platform/cursor-paths.ts";
 import { isApplePlatform } from "../sdk/platform/system-info.ts";
 import { setShortcutPlatform } from "../sdk/gui/shortcuts.ts";
 import { installDocumentBaseSheets } from "../sdk/platform/renderer/base-styles.ts";
-import "./accent-prefs.ts";
+import "../sdk/system/appearance/internal/accent-prefs.ts";
 import "./canvas-grid.ts";
 import "./keyboard.ts";
-import "./anim-speed.ts";
+import "../sdk/system/appearance/internal/anim-speed.ts";
 import { installDesktopHost } from "../sdk/platform/compositor.ts";
-import { init as initWindows } from "./window-manager/index.ts";
+import { init as initWindows } from "../sdk/system/windows/internal/index.ts";
 import { initTaskbar } from "./taskbar/index.ts";
 import { armCyberSounds, installCyberFx, releaseBootOpenCues } from "./cyber-fx/index.ts";
 import { initDesktop } from "./desktop/index.ts";
 import { initDesktopContextMenu } from "./desktop/context-menu.ts";
 import { initWindowShortcuts } from "./window-shortcuts.ts";
-import { initVirtualDesktops } from "./virtual-desktops.ts";
+import { initVirtualDesktops } from "../sdk/system/desktops.ts";
 import { initRunDialog } from "./run-dialog.ts";
-import { providePickerBrowseView } from "./file-picker-browse.ts";
+import { providePickerBrowseView } from "../sdk/system/dialog/internal/file-picker-browse.ts";
 import { runStartupItems } from "./startup.ts";
 import { installAppTable } from "./shell-app-table.ts";
-import { startAppProviders } from "./app-registry.ts";
+import { startAppProviders } from "../sdk/system/apps.ts";
 import { initScreensaver } from "./screensaver-orchestrator.ts";
 import { initClipboard } from "./internal/clipboard.ts";
 import { consumeLinkOnBoot } from "./url-schemes.ts";
@@ -49,7 +49,7 @@ import {
   revealDesktop,
 } from "./boot-session.ts";
 import { initNetwork } from "./network/tray.ts";
-import { init as initVFS } from "./vfs/internal/boot.ts";
+import { init as initVFS } from "../sdk/system/files/internal/boot.ts";
 import { seedSystemDefaults } from "./system-defaults.ts";
 import { finishBootstrap as finishTrayBootstrap } from "./taskbar/tray.ts";
 import { installAwareness } from "./awareness.ts";
@@ -147,7 +147,7 @@ async function startSession() {
   // the first double-click into a volume re-authorizes. Chromium-only;
   // the feature gate keeps the module out of other browsers' boot.
   if (canPickHostDirectory()) {
-    import("./vfs/host-mount.ts").then((m) => m.remountRemembered());
+    import("../sdk/system/files/internal/host-mount.ts").then((m) => m.remountRemembered());
   }
 
   // Tray icons are now registered by each app the first time it boots
@@ -200,7 +200,7 @@ async function startSession() {
 // app-mount.js), so this gate has to be in place before runBootSession mounts
 // the login window. The 500ms batch reveal then catches any fade-in windows.
 installFontReadyReveal(() => {
-  void import("./app-mount.ts")
+  void import("../sdk/system/windows/mount.ts")
     .then(({ revealFontReadyWindows }) => revealFontReadyWindows())
     .finally(() => releaseBootOpenCues());
 });

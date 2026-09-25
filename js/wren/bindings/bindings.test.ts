@@ -7,7 +7,7 @@ import { describe, expect, test } from "bun:test";
 import { createVM } from "../index.ts";
 import { loadStdlibModules, loadStdlibSource } from "../stdlib.ts";
 import { GENERATED_MODULES } from "../generated/index.ts";
-import { VFS } from "../generated/vfs/VFS.ts";
+import { VFS } from "../generated/system/files/VFS.ts";
 import { Clipboard } from "../generated/clipboard/Clipboard.ts";
 import { WRENCH_DESCRIPTORS } from "../../wrench-runtime/model/index.ts";
 import { lineCount } from "../source-lines.ts";
@@ -166,7 +166,7 @@ describe("readers", () => {
       methods: bindHost([stub(Clipboard, { read: () => "stubbed" })]).methods,
     });
     await vm.interpret(
-      'import "clipboard" for Clipboard\nimport "vfs" for VFS\nSystem.print(Clipboard.read())\nSystem.print(VFS is Class)',
+      'import "clipboard" for Clipboard\nimport "system/files" for VFS\nSystem.print(Clipboard.read())\nSystem.print(VFS is Class)',
     );
     expect(out.join("")).toBe("stubbed\ntrue\n");
     vm.dispose();

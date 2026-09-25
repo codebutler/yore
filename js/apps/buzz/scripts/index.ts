@@ -16,7 +16,7 @@
 // time, decoupling this module from localStorage/window handles so it can
 // live in tsconfig.nodom.json.
 
-import * as vfs from "../../../vfs/index.ts";
+import * as vfs from "../../../../sdk/system/files.ts";
 import { loadScript } from "./runtime.ts";
 import {
   append as consoleAppend,

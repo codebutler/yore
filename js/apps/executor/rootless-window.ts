@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../ui-environment.ts";
+import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
 // rootless-window.ts — the Yore-side compositor for Executor's rootless
 // (frameless) window mode. The engine's `yorebridge` patch (see
 // vendor/executor SOURCE.md) gives every Mac window a PRIVATE 32bpp
@@ -24,9 +24,9 @@ import { desktopEnvironment } from "../../ui-environment.ts";
 // file never names a DOM type
 // or touches `.raw`.
 
-import { mountToolkitWindow } from "../../gui-app.ts";
-import { closeWindow, showWindowGroup } from "../../window-actions.ts";
-import { activeWindowGroup, workingArea } from "../../window-manager/index.ts";
+import { mountToolkitWindow } from "../../../sdk/system/windows/toolkit-app.ts";
+import { closeWindow, showWindowGroup } from "../../../sdk/system/windows.ts";
+import { activeWindowGroup, workingArea } from "../../../sdk/system/windows/internal/index.ts";
 import { toMacKeyCode } from "../../wasm-worker/keymap.ts";
 import { buildExecutorView } from "./view.ts";
 import { onWindowResize } from "../../../sdk/platform/display.ts";

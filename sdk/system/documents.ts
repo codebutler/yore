@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "./ui-environment.ts";
+import { desktopEnvironment } from "./environment/internal/ui-environment.ts";
 // System-level "Document window" helper. Owns:
 //   - draft path/name allocation under /Home/Library/<AppLabel>/Drafts/
 //   - the click-the-title menu (New / Open / Rename / Move / Duplicate)
@@ -26,7 +26,7 @@ import { desktopEnvironment } from "./ui-environment.ts";
 // the app to push updates here — followById on the app side keeps the
 // label fresh, and pathFor keeps menu actions correct.
 
-import { standardShortcut } from "../sdk/gui/shortcuts.ts";
+import { standardShortcut } from "../gui/shortcuts.ts";
 import {
   stat as vfsStat,
   mkdir as vfsMkdir,
@@ -43,19 +43,22 @@ import {
   isWritablePath,
   listVersionsById,
   restoreVersionById,
-} from "./vfs/index.ts";
-import { closeAllMenus, openMenu, type MenuItem } from "../sdk/gui/menu.ts";
-import { windowHandle, type WindowHandle, type WindowTitleRect } from "../sdk/platform/window.ts";
-import type { Window as SemanticWindow } from "../sdk/gui/toolkit.ts";
-import { semanticWindowForHandle, semanticWindowHandle } from "./window-manager/semantic-window.ts";
+} from "./files.ts";
+import { closeAllMenus, openMenu, type MenuItem } from "../gui/menu.ts";
+import { windowHandle, type WindowHandle, type WindowTitleRect } from "../platform/window.ts";
+import type { Window as SemanticWindow } from "../gui/toolkit.ts";
+import {
+  semanticWindowForHandle,
+  semanticWindowHandle,
+} from "./windows/internal/semantic-window.ts";
 import { dialogsFor } from "./dialog.ts";
-import { pickPath } from "./file-picker.ts";
-import { destroyWindowGroup, setWindowDirty } from "./window-actions.ts";
-import { followById } from "./follow-by-id.ts";
-import { getInstanceWindow } from "./app-mount.ts";
-import { buildExportMenuItem } from "./doc-export.ts";
-import { openEach } from "./document-restore.ts";
-import { readLocalStorage, writeLocalStorage } from "../sdk/platform/storage.ts";
+import { pickPath } from "./dialog/internal/file-picker.ts";
+import { destroyWindowGroup, setWindowDirty } from "./windows.ts";
+import { followById } from "./files/follow.ts";
+import { getInstanceWindow } from "./windows/mount.ts";
+import { buildExportMenuItem } from "./documents/internal/doc-export.ts";
+import { openEach } from "./documents/internal/document-restore.ts";
+import { readLocalStorage, writeLocalStorage } from "../platform/storage.ts";
 import {
   getWindowHistory,
   getWindowRevert,
@@ -64,7 +67,7 @@ import {
   setWindowDocumentDirtyApplier,
   setWindowDocumentEdited,
   setWindowClosePrompt,
-} from "./window-manager/window-policy-state.ts";
+} from "./windows/internal/window-policy-state.ts";
 
 // Shared structural shape of the yore-window/yore-window handle every document
 // app (Page, Sheet, Text, Paint, …) passes through this module. Each app's
@@ -75,7 +78,7 @@ import {
 export type DocWin = SemanticWindow;
 type WindowIdentity = DocWin | WindowHandle;
 
-// Optional export catalogue (see js/doc-export.ts's file header for the
+// Optional export catalogue (see sdk/system/documents/internal/doc-export.ts's file header for the
 // full opt-in contract) — `formats` lists the format ids to offer (or
 // computes them per-window), `build` produces the payload for one of them:
 // a Blob (pdf), a data: URL string (png), or plain text (md/html/csv/…).
@@ -296,7 +299,7 @@ export async function documentMenuItems(
   const exportItem = buildExportMenuItem(win, documentCfg);
   if (exportItem) items.push(exportItem);
   items.push({ label: "Duplicate", disabled: !path, action: () => doDuplicate(win, documentCfg) });
-  // Revert to ▸ — VFS version history (see js/vfs/user-fs.js header). Shown
+  // Revert to ▸ — VFS version history (see sdk/system/files/internal/user-fs.js header). Shown
   // only for apps that installed a version-history policy:
   //   enabled() — live predicate, e.g. off during a collab session (a
   //               whole-doc restore would clobber peers).
@@ -338,7 +341,7 @@ export async function documentMenuItems(
 
 /** The rows a window's titlebar menu would show now — a document window's
  *  document menu, or the rows given to `installAuxiliaryTitleMenu` — for a
- *  command palette (js/command-palette.ts). Empty for a window with none. */
+ *  command palette (sdk/system/command-palette.ts). Empty for a window with none. */
 export async function titleMenuItems(win: DocWin): Promise<MenuItem[]> {
   const handle = semanticWindowHandle(win);
   if (!handle) return [];
@@ -438,7 +441,7 @@ export function installAuxiliaryTitleMenu(win: DocWin, items: () => MenuItem[]):
 const REVERT_MENU_LIMIT = 10;
 
 // Newest-first version metadata row, as returned by vfs's listVersionsById
-// (see js/vfs/backends/user-fs.js's listVersionsById — an untyped .js
+// (see sdk/system/files/internal/backends/user-fs.js's listVersionsById — an untyped .js
 // export, so the shape is restated here).
 interface VersionRow {
   vid: number;
@@ -449,9 +452,9 @@ interface VersionRow {
 
 /** Show the History panel for a document window — the titlebar menu's
  *  "History" item, and what an app's toolbar History button calls. Loads
- *  js/document-history.ts on first use. */
+ *  sdk/system/documents/internal/document-history.ts on first use. */
 export function showDocumentHistory(win: DocWin): void {
-  void import("./document-history.ts").then((m) => m.openDocumentHistory(win));
+  void import("./documents/internal/document-history.ts").then((m) => m.openDocumentHistory(win));
 }
 
 /** The history step a restore records: "Restore 10:42:03 AM". */

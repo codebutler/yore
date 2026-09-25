@@ -1,5 +1,5 @@
-// js/magic-worker.js — the worker half of the libmagic sniffer. Persistent
-// module worker (one per page, spawned lazily by js/magic.js): compiles
+// sdk/system/files/internal/magic-worker.js — the worker half of the libmagic sniffer. Persistent
+// module worker (one per page, spawned lazily by sdk/system/files/internal/magic.js): compiles
 // vendor/file/file.wasm ONCE, then services batched sniff requests. Each
 // request instantiates a fresh wasm instance (that's how the `file` CLI runs —
 // ~10ms warm per batch, off the main thread per .claude/rules/workers.md).
@@ -7,7 +7,7 @@
 // Protocol: { id, buffers: ArrayBuffer[] } → { id, results } or { id, error }.
 // results[i] is { mime, description, kind } or null, 1:1 with buffers.
 
-import { loadFile } from "./kernel/wasi/coreutils.ts";
+import { loadFile } from "../../../../js/kernel/wasi/coreutils.ts";
 import { sniffBatchSync } from "./magic-core.ts";
 
 // Request/response shapes over the worker boundary (see the protocol

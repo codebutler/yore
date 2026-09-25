@@ -3,7 +3,7 @@
 // labels, icons and shortcut hints) and its labeled view actions
 // (`cx.action(name, run, { label })`, for commands no menu carries). Pure and
 // headless (commands.test.ts); `openQuickOpen`'s `>` mode shows the result
-// (`commandItems`), and `js/command-palette.ts` gathers a window's set.
+// (`commandItems`), and `sdk/system/command-palette.ts` gathers a window's set.
 
 import type { MenuItem } from "./menu.ts";
 import type { QuickOpenItem } from "./internal/widgets/quick-open.ts";

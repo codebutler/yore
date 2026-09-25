@@ -198,7 +198,7 @@ export function mountView<H extends { root: ViewRoot }>(
   // widgets, bindings, and key handler this setup produced while the window
   // itself — frame, geometry, visibility — stays mounted. Production callers
   // dispose from onQuit/onClose, where the registry removes the window anyway;
-  // the dev-loop hot rebuild (js/gui-app.ts) builds the next view into the
+  // the dev-loop hot rebuild (sdk/system/windows/toolkit-app.ts) builds the next view into the
   // same live window.
   const disposeGeneration = window.beginContentGeneration();
   let handle!: H;

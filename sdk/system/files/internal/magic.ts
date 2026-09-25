@@ -13,10 +13,10 @@
 // routes through the real library.
 //
 // Used by file-opener's mime fallback, external-drop's import classification,
-// Wire's share indexer, and js/type-detect.js (the VFS-level seam that adds
+// Wire's share indexer, and sdk/system/files/internal/type-detect.js (the VFS-level seam that adds
 // per-entry caching for Filer / Desktop / picker / Quick Look).
 
-import { createModuleWorker } from "./make-worker.ts";
+import { createModuleWorker } from "../../../../js/make-worker.ts";
 import { SNIFF_HEAD_BYTES } from "./magic-core.ts";
 
 const WORKER_URL = new URL("./magic-worker.ts", import.meta.url);

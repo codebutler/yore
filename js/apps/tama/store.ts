@@ -9,8 +9,8 @@
 // persists to /Home/Library/Tama/ and takes precedence over the bundled ROM.
 
 import { signal } from "../../../sdk/std/signal.ts";
-import { readBlob, mkdir, write } from "../../vfs/index.ts";
-import { dialogsFor } from "../../dialog.ts";
+import { readBlob, mkdir, write } from "../../../sdk/system/files.ts";
+import { dialogsFor } from "../../../sdk/system/dialog.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { plausibleRomSize } from "./rom.ts";
 

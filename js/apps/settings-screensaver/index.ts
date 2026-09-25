@@ -2,7 +2,7 @@
 // gate-checked). Singleton, fixed-size. onShow re-reads orchestrator config so
 // reopening reflects changes made elsewhere (e.g. a saver toggled via preview).
 
-import { toolkitApp } from "../../gui-app.ts";
+import { toolkitApp } from "../../../sdk/system/windows/toolkit-app.ts";
 import { buildScreensaverView, type ScreensaverView } from "./view.ts";
 
 export function create() {

@@ -221,7 +221,7 @@ export async function loadScript(
       // Route through the running app instance's openIm verb (the registry
       // seam) rather than reaching into a view module — the toolkit views own
       // no cross-module entry points.
-      const { loadAppModule } = await import("../../../app-registry.ts");
+      const { loadAppModule } = await import("../../../../sdk/system/apps.ts");
       const buzz = await loadAppModule("buzz");
       buzz.openIm?.(match.pubkey);
       return "null";

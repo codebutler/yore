@@ -20,7 +20,7 @@ try {
   });
   await page.getByText("Trash", { exact: true }).first().waitFor({ timeout: 20_000 });
   await page.evaluate(() =>
-    import("/js/app-registry.ts").then((registry) => registry.openApp("classicube")),
+    import("/sdk/system/apps.ts").then((registry) => registry.openApp("classicube")),
   );
 
   const win = page.locator('.yore-window[app="classicube"]');
@@ -48,11 +48,11 @@ try {
   await win.screenshot({ path: shot });
 
   await page.evaluate(() =>
-    import("/js/app-registry.ts").then((registry) => registry.killApp("classicube")),
+    import("/sdk/system/apps.ts").then((registry) => registry.killApp("classicube")),
   );
   await win.waitFor({ state: "hidden", timeout: 20_000 });
   await page.evaluate(() =>
-    import("/js/app-registry.ts").then((registry) => registry.openApp("classicube")),
+    import("/sdk/system/apps.ts").then((registry) => registry.openApp("classicube")),
   );
   const relaunched = page.locator('.yore-window[app="classicube"]');
   await relaunched.getByText("Loading ClassiCube…", { exact: true }).waitFor({

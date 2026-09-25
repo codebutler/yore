@@ -1,4 +1,4 @@
-import type { UiEnvironment } from "../sdk/platform/ui-environment.ts";
+import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 
 // The shell owns one selected environment. Standalone program surfaces receive
 // it explicitly; child widgets use their mounted owner's environment instead.

@@ -21,11 +21,11 @@
 // reached through build(), which the apps dynamic-import, so it stays off
 // the boot path.
 
-import { pickPath } from "./file-picker.ts";
-import { dialogsFor } from "./dialog.ts";
-import { write as vfsWrite, stat as vfsStat, pathFor as vfsPathFor } from "./vfs/index.ts";
-import type { DocWin, DocumentCfg } from "./document-window.ts";
-import type { MenuItem } from "../sdk/gui/menu.ts";
+import { pickPath } from "../../dialog/internal/file-picker.ts";
+import { dialogsFor } from "../../dialog.ts";
+import { write as vfsWrite, stat as vfsStat, pathFor as vfsPathFor } from "../../files.ts";
+import type { DocWin, DocumentCfg } from "../../documents.ts";
+import type { MenuItem } from "../../../gui/menu.ts";
 import { recordFor, type ExportFormatMeta } from "./doc-export-record.ts";
 
 // `record` tells the VFS writer how to store the payload:

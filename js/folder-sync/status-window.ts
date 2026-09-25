@@ -1,9 +1,9 @@
 // Singleton Sync Status window opened from the tray.
 
-import { mountWindow } from "../app-mount.ts";
-import { showWindowGroup, hideWindowGroup } from "../window-actions.ts";
+import { mountWindow } from "../../sdk/system/windows/mount.ts";
+import { showWindowGroup, hideWindowGroup } from "../../sdk/system/windows.ts";
 import { statusProp, type TransferRow, type ShareStatusView, type ConflictRow } from "./status.ts";
-import { openApp } from "../app-registry.ts";
+import { openApp } from "../../sdk/system/apps.ts";
 import { Box, Button, Label, foregroundColor as fg } from "../../sdk/gui/toolkit.ts";
 
 type Win = Awaited<ReturnType<typeof mountWindow>>;

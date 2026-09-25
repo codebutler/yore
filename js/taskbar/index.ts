@@ -1,10 +1,10 @@
-import { desktopEnvironment } from "../ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // Body-owned taskbar composition. Each feature module returns its retained
 // Widget root; this entry point owns their order, docking geometry, and
 // lifecycle without exposing or rediscovering native elements.
 
-import { isMobile } from "../mobile.ts";
-import { createDesktopBuzz } from "../virtual-desktops.ts";
+import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
+import { createDesktopBuzz } from "../../sdk/system/desktops.ts";
 import {
   Box,
   Icon,

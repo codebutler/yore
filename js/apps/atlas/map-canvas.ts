@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../ui-environment.ts";
+import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
 // map-canvas.ts — Atlas's one DOM-owning module: the <canvas>, pan/zoom
 // pointer handling, the road/tile/overlay renderer, pushpin persistence, city
 // search, and the edition/layers menu. This is the "map-rendering machinery"
@@ -15,9 +15,9 @@ import { desktopEnvironment } from "../../ui-environment.ts";
 // Canvas capability, never a named DOM type. The dataset shapes from
 // data-source.js (checkJs:false) are typed structurally at the seam below.
 
-import { dialogsFor } from "../../dialog.ts";
+import { dialogsFor } from "../../../sdk/system/dialog.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
-import * as vfs from "../../vfs/index.ts";
+import * as vfs from "../../../sdk/system/files.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
 import {
   accentColor,

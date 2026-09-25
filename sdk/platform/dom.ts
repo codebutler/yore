@@ -27,7 +27,7 @@ export type {
   PointerStreamOpts,
 } from "./renderer/pointer-stream-contract.ts";
 
-// The window-manager's `.yore-window` selector (js/window-manager/window-el.ts's
+// The window-manager's `.yore-window` selector (sdk/system/windows/internal/window-el.ts's
 // `WINDOW_SEL`) — inlined as a literal (not imported) so `sdk/platform/`
 // doesn't take a dependency on `js/`. Same rationale + duplicate literal as
 // `engine-host.ts`'s private copy; keep both in sync if the window frame's

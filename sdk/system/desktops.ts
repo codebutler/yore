@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "./ui-environment.ts";
+import { desktopEnvironment } from "./environment/internal/ui-environment.ts";
 // Virtual desktops (workspaces) + the Compiz cube transition.
 //
 // A small fixed set of workspaces; every yore-window belongs to one (tracked in
@@ -18,16 +18,16 @@ import {
   listWindowHandles,
   setWindowRevealHook,
   TOPIC_WINDOWS_CHANGED,
-} from "./window-manager/index.ts";
-import { emit as busEmit } from "./bus.ts";
-import { pushHandler, isTextInput } from "./keyboard.ts";
-import { captureDesktopHost, hostsEnabled } from "../sdk/platform/compositor.ts";
-import { windowHandle, type WindowHandle } from "../sdk/platform/window.ts";
-import { scheduleIdle } from "../sdk/platform/dom.ts";
-import type { MenuItem } from "../sdk/gui/menu.ts";
-import { computed, effect, signal, type Signal } from "../sdk/std/signal.ts";
-import { Box, accentColor as accent, foregroundColor as fg } from "../sdk/gui/toolkit.ts";
-import { applyFrameStateFor } from "./window-manager/semantic-window.ts";
+} from "./windows/internal/index.ts";
+import { emit as busEmit } from "../../js/bus.ts";
+import { pushHandler, isTextInput } from "../../js/keyboard.ts";
+import { captureDesktopHost, hostsEnabled } from "../platform/compositor.ts";
+import { windowHandle, type WindowHandle } from "../platform/window.ts";
+import { scheduleIdle } from "../platform/dom.ts";
+import type { MenuItem } from "../gui/menu.ts";
+import { computed, effect, signal, type Signal } from "../std/signal.ts";
+import { Box, accentColor as accent, foregroundColor as fg } from "../gui/toolkit.ts";
+import { applyFrameStateFor } from "./windows/internal/semantic-window.ts";
 
 export const NUM_DESKTOPS = 4;
 
@@ -117,7 +117,7 @@ export async function switchToDesktop(target: number) {
 
   animating = true;
   try {
-    const { primeCube, runCube } = await import("../sdk/platform/renderer/window-effects-cube.ts");
+    const { primeCube, runCube } = await import("../platform/renderer/window-effects-cube.ts");
     const fromFace = await captureDesktopFace();
     if (!fromFace) {
       current = target;
@@ -209,7 +209,7 @@ export function initVirtualDesktops() {
     const warm = () => {
       if (warmed) return;
       warmed = true;
-      import("../sdk/platform/renderer/window-effects-cube.ts")
+      import("../platform/renderer/window-effects-cube.ts")
         .then((m) => m.warmCube?.())
         .catch(() => {});
     };
@@ -265,7 +265,7 @@ export function createDesktopBuzz(): Box {
     .bindTooltip(label)
     .child(grid)
     .onRightClick((event) => {
-      void import("../sdk/gui/menu.ts").then(({ openContextMenu }) => {
+      void import("../gui/menu.ts").then(({ openContextMenu }) => {
         const items: MenuItem[] = [];
         for (let i = 0; i < NUM_DESKTOPS; i++) {
           items.push({

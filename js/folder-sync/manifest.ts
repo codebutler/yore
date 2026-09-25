@@ -1,6 +1,6 @@
 // Walk a local sync root into SyncEntry records.
 
-import { list, readBlob, stat } from "../vfs/index.ts";
+import { list, readBlob, stat } from "../../sdk/system/files.ts";
 import { sha256Blob } from "./hash.ts";
 import { LIBRARY_ROOT, type SyncEntry } from "./protocol.ts";
 import { relFromRoot, sanitizeRelPath } from "./paths.ts";

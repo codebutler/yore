@@ -12,7 +12,7 @@
 // One structural type for the records that flow through the VFS seam:
 // userFS rows, staticFs/read-only listings, and the dispatcher-reshaped
 // entries apps see. The payload vocabulary (folder/alias/note/image/
-// music/movie/file) is documented at the top of js/vfs/user-fs.ts; the
+// music/movie/file) is documented at the top of sdk/system/files/internal/user-fs.ts; the
 // index signature carries per-type payload fields not named here.
 /**
  * A file's or folder's icon: a glyph, with an optional second glyph inside it.
@@ -97,7 +97,7 @@ export interface VfsRecord {
 }
 
 // One registry row as consumed by the entry mappers below (structural
-// subset of js/app-registry.ts's APPS entries).
+// subset of sdk/system/apps.ts's APPS entries).
 type RegistryRow = {
   id: string;
   kind?: string;

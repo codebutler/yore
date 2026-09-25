@@ -6,7 +6,7 @@
 // bridge — is composed in retro-window.ts. The emulation engine is vendored
 // EmulatorJS.
 
-import { toolkitApp } from "../../gui-app.ts";
+import { toolkitApp } from "../../../sdk/system/windows/toolkit-app.ts";
 import { buildRetroView, type RetroView } from "./view.ts";
 import { createRetroDriver, type RetroDriver } from "./retro-window.ts";
 

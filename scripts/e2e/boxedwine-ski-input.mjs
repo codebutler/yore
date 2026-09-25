@@ -135,7 +135,7 @@ await page.waitForTimeout(500);
 await dismissChrome(page);
 
 await page.evaluate(async () => {
-  const vfs = await import("/js/vfs/index.ts");
+  const vfs = await import("/sdk/system/files.ts");
   for (const d of [
     "/Home/Library",
     "/Home/Library/Wine",
@@ -155,7 +155,7 @@ await page.evaluate(async () => {
     size: 1,
     origName: ".boxed",
   });
-  const wine = await (await import("/js/app-registry.ts")).loadAppModule("wine");
+  const wine = await (await import("/sdk/system/apps.ts")).loadAppModule("wine");
   await wine.openExe("/Home/Library/Wine/Programs/ski32/.boxed", { demoId: "ski32" });
 });
 await page.waitForSelector('.yore-window[app="wine"]', { timeout: 30000 });

@@ -8,8 +8,8 @@
 // that the netFS backend can call when /Neighbors is first navigated.
 
 import { getState, ensureOnline, networkState } from "../network/index.ts";
-import { invalidate as vfsInvalidate } from "../vfs/internal/changes.ts";
-import { registerService, notifyServicesChanged } from "../app-registry.ts";
+import { invalidate as vfsInvalidate } from "../../sdk/system/files/internal/changes.ts";
+import { registerService, notifyServicesChanged } from "../../sdk/system/apps.ts";
 import {
   getIdentity,
   getSharingEnabled,

@@ -1,10 +1,10 @@
-// js/type-detect.js — VFS-level file-type detection for entries that carry no
+// sdk/system/files/internal/type-detect.js — VFS-level file-type detection for entries that carry no
 // useful type/creator metadata (extension-less files, terminal-written blobs,
 // files on read-only mounts). A provider CHAIN: VFS plugins
-// (js/vfs/plugins.js — format-specific inspectors like classic-mac) get first
+// (sdk/system/files/internal/plugins.js — format-specific inspectors like classic-mac) get first
 // claim; the terminal fallback reads the head of the file through the normal
 // VFS seam (readBlob — works on every backing: userFS, mounted ISOs, network
-// shares) and identifies it with REAL libmagic (js/magic.js → the vendored
+// shares) and identifies it with REAL libmagic (sdk/system/files/internal/magic.js → the vendored
 // file/libmagic 5.45 wasm, off-main-thread).
 //
 // Results are cached in memory only, keyed by record id + size — never
@@ -16,11 +16,11 @@
 // in folder-view (Filer + file picker) and the Desktop, file-opener's
 // mime/openWith fallback, and the Info window's plugin section.
 
-import { readBlob, readFork } from "./vfs/index.ts";
-import { pluginsClaiming, loadPlugin } from "./vfs/plugins.js";
+import { readBlob, readFork } from "../../files.ts";
+import { pluginsClaiming, loadPlugin } from "./plugins.js";
 import { sniffMagic } from "./magic.ts";
 import { SNIFF_HEAD_BYTES } from "./magic-core.ts";
-import type { GlyphIcon, GlyphSpec } from "../sdk/platform/renderer/glyph-contract.ts";
+import type { GlyphIcon, GlyphSpec } from "../../../platform/renderer/glyph-contract.ts";
 
 // kind → glyph class, same families external-drop assigns at import time
 // (matches vfs/mime.js's iconForMime, plus the archive family).

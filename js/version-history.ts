@@ -21,14 +21,14 @@
 //
 // The toolkit is memoized and loaded when Version History is opened.
 
-import { dialogsFor, type DialogParent } from "./dialog.ts";
+import { dialogsFor, type DialogParent } from "../sdk/system/dialog.ts";
 import {
   listVersionsById,
   readVersionById,
   restoreVersionById,
   deleteVersionById,
   readById,
-} from "./vfs/index.ts";
+} from "../sdk/system/files.ts";
 import { diffLines, collapseContext } from "../sdk/std/diff.ts";
 import type * as ToolkitModule from "../sdk/gui/toolkit.ts";
 

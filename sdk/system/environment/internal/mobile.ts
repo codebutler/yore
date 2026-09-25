@@ -11,7 +11,7 @@
 //      but keep the desktop shell. Viewport width is intentionally not
 //      consulted: a narrow desktop window is still a desktop.
 
-import { coarsePointer, initializeMobileShell } from "../sdk/platform/mobile.ts";
+import { coarsePointer, initializeMobileShell } from "../../../platform/mobile.ts";
 
 const mobile = initializeMobileShell();
 

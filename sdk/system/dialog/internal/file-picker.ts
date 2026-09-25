@@ -14,7 +14,7 @@
  *
  * @wren-service FilePicker
  */
-import type { Window } from "../sdk/gui/toolkit.ts";
+import type { Window } from "../../../gui/toolkit.ts";
 // Reusable file / directory picker dialog. Built on customDialog so it
 // inherits the standard chrome (backdrop, Esc cancels, Enter accepts,
 // only-one-open-at-a-time semantics).
@@ -36,7 +36,7 @@ import type { Window } from "../sdk/gui/toolkit.ts";
 // the PR's plan doc):
 // - The browse view — Locations rail, path bar, view toggle and the shared
 //   folder view — is the file manager's, which the shell installs through
-//   js/file-picker-browse.ts (the picker never imports the file manager; see
+//   sdk/system/dialog/internal/file-picker-browse.ts (the picker never imports the file manager; see
 //   that file and js/file-browse-view.ts). Below it, in `save` mode, sits the
 //   picker's own Save As field.
 // - In `directory` mode only folders are selectable; in `file` mode
@@ -49,7 +49,7 @@ import type { Window } from "../sdk/gui/toolkit.ts";
 // (enable/disable on selection change, programmatic accept on dblclick)
 // through the `.primary` handle `customDialog`'s returned promise carries —
 // `{ setEnabled(bool), accept() }`, live from the moment `customDialog(...)`
-// is called (see js/dialog.js's `openDialog` comment) — NOT a
+// is called (see sdk/system/dialog.js's `openDialog` comment) — NOT a
 // `document.querySelector(".yore-dialog .yore-dialog-btn.primary")` global
 // reach. The old selector broke once the body became a widget tree (the
 // primary button lives inside customDialog's own toolkit construction, so a
@@ -61,12 +61,12 @@ import type { Window } from "../sdk/gui/toolkit.ts";
 // double-check `selectedPaths` after the dialog resolves and return
 // null if there's no selection, so Enter-without-selection cancels.
 
-import { customDialog } from "./dialog.ts";
+import { customDialog } from "../../dialog.ts";
 import { loadPickerBrowseView } from "./file-picker-browse.ts";
-import { pushHandler, isTextInput } from "./keyboard.ts";
-import type { KeySample } from "../sdk/platform/input.ts";
+import { pushHandler, isTextInput } from "../../../../js/keyboard.ts";
+import type { KeySample } from "../../../platform/input.ts";
 // Type-only — erased at runtime, so the lazy-toolkit boot rule below holds.
-import type { Input as InputWidget } from "../sdk/gui/toolkit.ts";
+import type { Input as InputWidget } from "../../../gui/toolkit.ts";
 
 // File Picker is loaded on demand by its callers; it is not part of the
 // pre-service-worker boot graph. Its heavier toolkit dependencies and the
@@ -199,7 +199,7 @@ export async function pickPath({
   // the page and transpiles `.ts`.
   const [createBrowseView, tk] = await Promise.all([
     loadPickerBrowseView(),
-    import("../sdk/gui/toolkit.ts"),
+    import("../../../gui/toolkit.ts"),
   ]);
   const { Box, Input, accentColor, foregroundColor, inputColor, transparentColor } = tk;
 
@@ -208,7 +208,7 @@ export async function pickPath({
   // In 'save' mode, the typed filename — the OK button keys off this
   // instead of a row selection, and the result is the browsed folder + name.
   let nameInput: InputWidget | null = null;
-  // The dialog's primary-button handle (js/dialog.js's `.primary` — see the
+  // The dialog's primary-button handle (sdk/system/dialog.js's `.primary` — see the
   // module comment above). Assigned once `customDialog(...)` is called, at
   // the end of this function; every reference below is inside a closure
   // that only ever RUNS after that point (user interaction post-mount), so
@@ -353,7 +353,7 @@ export async function pickPath({
     primaryEnabled: mode === "save" ? !!defaultName.trim() : false,
   });
   // `.primary` is live the instant `customDialog(...)` returns (see
-  // js/dialog.js) — every closure above that reads `primaryCtl` only runs
+  // sdk/system/dialog.js) — every closure above that reads `primaryCtl` only runs
   // later, on user interaction, so this assignment always lands first.
   // customDialog's returned promise carries the live `.primary` handle
   // (see the module comment above) — recover it structurally.

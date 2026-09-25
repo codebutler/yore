@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "./ui-environment.ts";
+import { desktopEnvironment } from "./environment/internal/ui-environment.ts";
 // Window lifecycle policy. Native frame realization and animation live below
 // this module; this file decides which semantic operation applies to a Window.
 
@@ -10,30 +10,30 @@ import {
   removeFromActiveStack,
   snapRectFor,
   workingArea,
-} from "./window-manager/index.ts";
-import { saveClusterOpenState } from "./window-manager/cluster.ts";
+} from "./windows/internal/index.ts";
+import { saveClusterOpenState } from "./windows/internal/cluster.ts";
 import { confirmDialog } from "./dialog.ts";
-import { isMobile } from "./mobile.ts";
-import { emit as busEmit } from "./bus.ts";
-import { closeEffect, cyberFx, fxEnabled } from "./window-effects/prefs.ts";
-import { readLocalStorage } from "../sdk/platform/storage.ts";
-import { WindowHandle } from "../sdk/platform/window.ts";
+import { isMobile } from "./environment/internal/mobile.ts";
+import { emit as busEmit } from "../../js/bus.ts";
+import { closeEffect, cyberFx, fxEnabled } from "./appearance/internal/window-effects.ts";
+import { readLocalStorage } from "../platform/storage.ts";
+import { WindowHandle } from "../platform/window.ts";
 import {
   applyFrameStateFor,
   captureFrameStateFor,
   frameStateFor,
   nativeWindowHandle,
   semanticWindowForHandle,
-} from "./window-manager/semantic-window.ts";
-import { clearWindowAnimationState, windowAnimationState } from "./window-manager/window-state.ts";
-import { getWindowClosePrompt } from "./window-manager/window-policy-state.ts";
-import { windowEffects } from "../sdk/platform/renderer/window-effects.ts";
-import type {
-  WindowEffectsHost,
-  WindowEffectRect,
-} from "../sdk/platform/renderer/window-effects.ts";
-import type { Window } from "../sdk/gui/toolkit.ts";
-import type { MenuItem } from "../sdk/gui/menu.ts";
+} from "./windows/internal/semantic-window.ts";
+import {
+  clearWindowAnimationState,
+  windowAnimationState,
+} from "./windows/internal/window-state.ts";
+import { getWindowClosePrompt } from "./windows/internal/window-policy-state.ts";
+import { windowEffects } from "../platform/renderer/window-effects.ts";
+import type { WindowEffectsHost, WindowEffectRect } from "../platform/renderer/window-effects.ts";
+import type { Window } from "../gui/toolkit.ts";
+import type { MenuItem } from "../gui/menu.ts";
 
 const FADE_MS = 150;
 export const SHOW_HIDE_MS = 500;
@@ -119,7 +119,7 @@ export function showWindowGroup(
   playRevealEffect(shown);
   if (shouldBringToFront) bringToFront(lead);
   const group = lead.group();
-  if (group) import("./window-manager/cluster.ts").then((module) => module.reflowCluster(group));
+  if (group) import("./windows/internal/cluster.ts").then((module) => module.reflowCluster(group));
 }
 
 /**
@@ -331,7 +331,7 @@ export function showSingleWindow(value: WindowIdentity): void {
   if (group) {
     saveClusterOpenState(group);
     if (win.flag("detached"))
-      import("./window-manager/cluster.ts").then((module) => {
+      import("./windows/internal/cluster.ts").then((module) => {
         if (raised.current() && win.group() === group) module.reflowCluster(group);
       });
   }
@@ -541,7 +541,7 @@ function openWindowSnapMenu(win: WindowHandle, anchor: WindowEffectRect): void {
   if (!win.canMaximize()) return;
   const maximized = frameStateFor(win).maximized;
   const region = win.snapRegion();
-  void Promise.all([import("../sdk/gui/menu.ts"), import("../sdk/gui/toolkit.ts")]).then(
+  void Promise.all([import("../gui/menu.ts"), import("../gui/toolkit.ts")]).then(
     ([menu, { Icon }]) => {
       const snapItems: MenuItem[] = SNAP_MENU.map((item) =>
         "region" in item

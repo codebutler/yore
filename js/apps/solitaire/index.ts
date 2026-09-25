@@ -6,7 +6,7 @@
 // the resume toast. (The old solitaire-window.ts DOM driver is absorbed —
 // the widget owns every element.)
 
-import { toolkitApp } from "../../gui-app.ts";
+import { toolkitApp } from "../../../sdk/system/windows/toolkit-app.ts";
 import { notify, type Notification } from "../../notify.ts";
 import { makeHistory } from "../../card-engine/history.ts";
 import { isMuted, setMuted, play as sfx } from "../../card-engine/sfx.ts";

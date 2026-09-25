@@ -3,7 +3,7 @@
 // the view builds (the old hearts-window.ts DOM driver is absorbed); this
 // file wires the game to the view's overlay window and owns persistence.
 
-import { toolkitApp } from "../../gui-app.ts";
+import { toolkitApp } from "../../../sdk/system/windows/toolkit-app.ts";
 import { makeHistory } from "../../card-engine/history.ts";
 import { play as sfx } from "../../card-engine/sfx.ts";
 import { getState, setState, recordWin, recordLoss } from "../../card-engine/persist.ts";

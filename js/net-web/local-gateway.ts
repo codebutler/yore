@@ -6,8 +6,13 @@
 // run host-side at serve time (via renderPage), matching yore:// — so the
 // engine receives rendered HTML, never script source.
 
-import { resolveAlias, stat as vfsStat, list as vfsList, readBlob } from "../vfs/index.ts";
-import { mimeForName } from "../vfs/mime.ts";
+import {
+  resolveAlias,
+  stat as vfsStat,
+  list as vfsList,
+  readBlob,
+} from "../../sdk/system/files.ts";
+import { mimeForName } from "../../sdk/system/files/internal/mime.ts";
 import { isHtmlPath, wrapPageDoc } from "../markdown.ts";
 import { hasScript, renderPage } from "./render.ts";
 import { isSameLocalOrigin, vfsPathFromRequestPath } from "./local-gateway-host.ts";

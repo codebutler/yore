@@ -18,7 +18,7 @@
 // on every change event (and matches across move endpoints), there's
 // no path-string juggling.
 
-import { watch as vfsWatch, statById } from "./vfs/index.ts";
+import { watch as vfsWatch, statById } from "../files.ts";
 
 // The change-event fields this module dispatches on (vfs/index.js stamps
 // them on every invalidate — see its file header).

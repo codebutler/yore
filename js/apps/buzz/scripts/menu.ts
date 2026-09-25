@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../../ui-environment.ts";
+import { desktopEnvironment } from "../../../../sdk/system/environment/internal/ui-environment.ts";
 // Scripts menu — opens from the Scripts button in the buddy-list
 // footer. Built dynamically each open from listScripts() so the per-
 // script enable toggles reflect current state. Show Console / Reload
@@ -6,7 +6,7 @@ import { desktopEnvironment } from "../../../ui-environment.ts";
 // at the seed dir so the user can drop in / rename / delete files.
 
 import { openMenu, type MenuItem } from "../../../../sdk/gui/menu.ts";
-import { loadAppModule } from "../../../app-registry.ts";
+import { loadAppModule } from "../../../../sdk/system/apps.ts";
 import { showConsole, reload, listScripts, setEnabled, SCRIPTS_DIR } from "./index.ts";
 
 export async function openScriptsMenu(anchor: { left: number; bottom: number }) {

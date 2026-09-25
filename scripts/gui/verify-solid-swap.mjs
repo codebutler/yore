@@ -20,7 +20,7 @@ const ok = (name, cond, extra = "") =>
 
 // ── calc ──
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   await reg.openApp("calc");
 });
 await page.waitForSelector('.yore-window[app="calc"]', { timeout: 5000 });
@@ -79,7 +79,7 @@ await page
   .catch(() => {});
 
 // ── tasks ──
-await page.evaluate(() => import("/js/app-registry.ts").then((m) => m.openApp("tasks")));
+await page.evaluate(() => import("/sdk/system/apps.ts").then((m) => m.openApp("tasks")));
 await page.waitForSelector('.yore-window[app="tasks"]', { timeout: 5000 });
 await page.waitForTimeout(150);
 

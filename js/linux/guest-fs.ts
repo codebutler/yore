@@ -5,7 +5,7 @@
 // read-only 9P file server (`ninepd`, nix-wasm) that connects OUT over
 // AF_VSOCK to GUEST_FS_PORT and holds the stream — no host-initiated vsock
 // needed. We listen on the port; when the guest's server dials in, we run the
-// 9P2000.L client handshake (js/vfs/backends/guest-9p.js) and mount the
+// 9P2000.L client handshake (sdk/system/files/internal/backends/guest-9p.js) and mount the
 // backend at /Linux as a removable volume. The mount lives exactly as long as
 // the connection: guest boot (ninepd from inittab) → /Linux appears; guest
 // shutdown / connection drop → /Linux ejects. Images published before ninepd
@@ -15,7 +15,10 @@
 // accept→handshake→mount→drop→unmount lifecycle runs headless under
 // `bun test` with a fake device looped to the vendored ninep server.
 
-import { createNinePClient, createGuest9pFs } from "../vfs/backends/guest-9p.ts";
+import {
+  createNinePClient,
+  createGuest9pFs,
+} from "../../sdk/system/files/internal/backends/guest-9p.ts";
 
 // The well-known vsock port the guest's ninepd dials (CTL_PORT is 1024; this
 // is the next system port up). Guest side pins the same number.

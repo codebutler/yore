@@ -1,5 +1,5 @@
 // classic-mac VFS plugin — heavy half (the cheap claims/foldClaims
-// matchers live in js/vfs/plugins.js's manifest table). Phase 1 of
+// matchers live in sdk/system/files/internal/plugins.js's manifest table). Phase 1 of
 // docs/classic-mac-vfs-plugin-plan.md:
 //
 //   foldIngest  — a dropped/extracted MacBinary `.bin` becomes ONE record

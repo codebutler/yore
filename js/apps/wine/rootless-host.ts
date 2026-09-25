@@ -20,7 +20,7 @@ import {
   maximizeWindow,
   showWindowGroup,
   unmaximizeWindow,
-} from "../../window-actions.ts";
+} from "../../../sdk/system/windows.ts";
 import {
   encodeChrome,
   encodeClipboard,
@@ -477,7 +477,7 @@ export function createWineRootlessHost(opts: WineRootlessHostOpts): WineRootless
     const hwnd = view.hwnd;
     void (async () => {
       const [{ mountToolkitWindow }, { buildGuestFrame }] = await Promise.all([
-        import("../../gui-app.ts"),
+        import("../../../sdk/system/windows/toolkit-app.ts"),
         import("./view.ts"),
       ]);
       if (disposed || view.dead || !views.has(hwnd)) return;

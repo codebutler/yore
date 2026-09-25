@@ -220,7 +220,7 @@ forms:
         name: editClearHistory
         text: Clear History
     code: |
-      import "vfs" for VFS
+      import "system/files" for VFS
       import "file-picker" for FilePicker
 
       class Notes is Form {

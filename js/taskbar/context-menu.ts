@@ -1,13 +1,13 @@
-import { desktopEnvironment } from "../ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // Right-click menu for the taskbar. Minimal — Win95-ish: Show Desktop
 // (minimize every window) + Lock Screen (kick off the screensaver).
 //
 // Built on sdk/gui/menu.ts's openContextMenu, loaded on demand.
 
-import { listSemanticWindows } from "../window-manager/index.ts";
-import { minimizeWindow } from "../window-actions.ts";
+import { listSemanticWindows } from "../../sdk/system/windows/internal/index.ts";
+import { minimizeWindow } from "../../sdk/system/windows.ts";
 import { lockScreen } from "../screensaver-orchestrator.ts";
-import { openApp } from "../app-registry.ts";
+import { openApp } from "../../sdk/system/apps.ts";
 
 interface ContextMenuTarget {
   onRightClick(handler: (event: { readonly x: number; readonly y: number }) => void): void;

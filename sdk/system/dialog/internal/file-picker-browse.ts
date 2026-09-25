@@ -10,7 +10,7 @@
 // sdk/system/dialog/internal/file-picker-browse.ts, and the view it loads
 // shell/file-manager/file-browse-view.ts (plan § 4.1 (7), decision 6).
 
-import type { IconGridKeyInput, Widget } from "../sdk/gui/toolkit.ts";
+import type { IconGridKeyInput, Widget } from "../../../gui/toolkit.ts";
 
 /** A folder-listing row the picker is told about. */
 export interface PickerEntry {

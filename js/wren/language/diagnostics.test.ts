@@ -109,7 +109,7 @@ describe("the shipped texts are clean", () => {
 
 describe("unknown member", () => {
   test("on a class, a constructed value and a descriptor's return, with did you mean", () => {
-    const src = `import "dialog" for Dialog
+    const src = `import "system/dialog" for Dialog
 import "std/time" for Date
 class Bill {
   construct new() {}

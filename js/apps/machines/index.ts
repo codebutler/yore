@@ -18,11 +18,11 @@ import {
   mountToolkitWindow,
   mountToolkitInstanceWindow,
   onWindowClose,
-} from "../../gui-app.ts";
+} from "../../../sdk/system/windows/toolkit-app.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
-import { showWindowGroup, closeWindow } from "../../window-actions.ts";
+import { showWindowGroup, closeWindow } from "../../../sdk/system/windows.ts";
 import { on as busOn } from "../../bus.ts";
-import { confirmDialog, dialogsFor } from "../../dialog.ts";
+import { confirmDialog, dialogsFor } from "../../../sdk/system/dialog.ts";
 import { acquireResourceLock, type ResourceLock } from "../../resource-lock.ts";
 import { readLocalStorage } from "../../../sdk/platform/storage.ts";
 import {
@@ -865,7 +865,7 @@ export function createMachines() {
     const insertCdImage = async (): Promise<void> => {
       if (!handle?.insertCd) return;
       try {
-        const { pickPath } = await import("../../file-picker.ts");
+        const { pickPath } = await import("../../../sdk/system/dialog/internal/file-picker.ts");
         const path = await pickPath({
           title: "Insert CD Image",
           mode: "file",
@@ -874,7 +874,7 @@ export function createMachines() {
           parent: win,
         });
         if (!path) return;
-        const { readBlob } = await import("../../vfs/index.ts");
+        const { readBlob } = await import("../../../sdk/system/files.ts");
         const blob = await readBlob(path);
         const name = path.split("/").pop();
         await insertCdBuffer(

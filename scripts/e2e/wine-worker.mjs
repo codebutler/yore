@@ -60,7 +60,7 @@ const exeBytes = await readFile(EXE);
 const exeName = path.basename(EXE).toLowerCase();
 await page.evaluate(
   async ({ b64, name }) => {
-    const vfs = await import("/js/vfs/index.ts");
+    const vfs = await import("/sdk/system/files.ts");
     const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
     try {
       await vfs.mkdir("/Home/Programs");
@@ -78,7 +78,7 @@ await page.evaluate(
 
 console.log(`[e2e] launching ${exeName} (mode=${MODE})…`);
 await page.evaluate(async (name) => {
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   const wine = await reg.loadAppModule("wine");
   await wine.openExe("/Home/Programs/" + name);
 }, exeName);

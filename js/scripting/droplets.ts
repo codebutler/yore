@@ -38,8 +38,8 @@ import {
   moveToTrash,
   uniqueName,
   TRASH,
-} from "../vfs/index.ts";
-import { invalidate as invalidateDir } from "../vfs/internal/changes.ts";
+} from "../../sdk/system/files.ts";
+import { invalidate as invalidateDir } from "../../sdk/system/files/internal/changes.ts";
 import {
   APPS,
   registerDynamicApp,
@@ -48,9 +48,9 @@ import {
   openApp,
   loadAppModule,
   getProc,
-} from "../app-registry.ts";
-import { mountToolkitWindow } from "../gui-app.ts";
-import { showWindowGroup, hideWindowGroup } from "../window-actions.ts";
+} from "../../sdk/system/apps.ts";
+import { mountToolkitWindow } from "../../sdk/system/windows/toolkit-app.ts";
+import { showWindowGroup, hideWindowGroup } from "../../sdk/system/windows.ts";
 import { Console, StatusBar, type Window, type ConsoleEntryKind } from "../../sdk/gui/toolkit.ts";
 import { createVM, WATCHDOG_MESSAGE, type WrenVM } from "../wren/index.ts";
 import { notRespondingSheet } from "../wren/not-responding.ts";
@@ -583,7 +583,7 @@ async function openMadeAppSource(id: string): Promise<void> {
   const path = await madeAppSourcePath({ appId: id });
   const source = path ? await vfsStat(path) : null;
   if (!source) return;
-  const { openEntryWith } = await import("../file-opener.ts");
+  const { openEntryWith } = await import("../../sdk/system/files/internal/file-opener.ts");
   await openEntryWith("wrench", source);
 }
 

@@ -23,7 +23,7 @@
  *
  * @example
  * ```wren
- * import "dialog" for Dialog
+ * import "system/dialog" for Dialog
  * var name = Dialog.prompt("What's your name?", {"defaultValue": "Ada"})
  * if (name != null) Dialog.alert("Hello, %(name)!", {"title": "Greetings"})
  * ```
@@ -31,19 +31,24 @@
  * @wren-service Dialog
  */
 
-import { pushHandler } from "./keyboard.ts";
-import type { KeySample } from "../sdk/platform/input.ts";
-import type { WindowHandle } from "../sdk/platform/window.ts";
-import type { Window } from "../sdk/gui/toolkit.ts";
-import { frameStateFor, nativeWindowHandle } from "./window-manager/semantic-window.ts";
-import { isMobile } from "./mobile.ts";
-import type { WidgetNode } from "../sdk/gui/widget-kernel.ts";
-import { Font } from "../sdk/std/font.ts";
+import { pushHandler } from "../../js/keyboard.ts";
+import type { KeySample } from "../platform/input.ts";
+import type { WindowHandle } from "../platform/window.ts";
+import type { Window } from "../gui/toolkit.ts";
+import { frameStateFor, nativeWindowHandle } from "./windows/internal/semantic-window.ts";
+import { isMobile } from "./environment/internal/mobile.ts";
+import type { WidgetNode } from "../gui/widget-kernel.ts";
+import { Font } from "../std/font.ts";
 
 // The file pickers are part of the dialog service (tree-reorg plan § 2.3):
 // Dialog.openFile / Dialog.saveFile in Wren once file-picker.ts is internal.
-export { openFileDialog, pickPath, saveFileDialog } from "./file-picker.ts";
-export type { FileKind, OpenFileOptions, PickPathOpts, SaveFileOptions } from "./file-picker.ts";
+export { openFileDialog, pickPath, saveFileDialog } from "./dialog/internal/file-picker.ts";
+export type {
+  FileKind,
+  OpenFileOptions,
+  PickPathOpts,
+  SaveFileOptions,
+} from "./dialog/internal/file-picker.ts";
 
 /**
  * A user-resizable dialog: the frame's resize grip, opening at `width` ×
@@ -90,7 +95,7 @@ export type DialogResize = {
 // The toolkit import is memoized and resolved only when a dialog is opened.
 let toolkitPromise = null;
 function loadToolkit() {
-  return (toolkitPromise ??= import("../sdk/gui/toolkit.ts"));
+  return (toolkitPromise ??= import("../gui/toolkit.ts"));
 }
 
 function firstSemanticField(root: WidgetNode): WidgetNode | null {
@@ -309,7 +314,7 @@ function openDialog({
     // Dynamic imports break the static cycle dialog → app-mount → window-actions
     // → dialog (mountWindow) and the boot-graph hazard above (toolkit.ts).
     // Both are only needed at call time.
-    Promise.all([import("./app-mount.ts"), loadToolkit()]).then(([{ mountWindow }, tk]) => {
+    Promise.all([import("./windows/mount.ts"), loadToolkit()]).then(([{ mountWindow }, tk]) => {
       const { Box, Button } = tk;
 
       // Content — body + optional action row. The window wraps these in its
@@ -482,7 +487,7 @@ export interface MessageDialogOptions {
  *
  * @example
  * ```wren
- * import "dialog" for Dialog
+ * import "system/dialog" for Dialog
  * Dialog.alert("Saved.")
  * Dialog.alert("Disk full.", {"title": "Error"})
  * ```
@@ -495,7 +500,7 @@ export function alertDialog(message: string, opts: MessageDialogOptions = {}): P
   // system voice. The module reads its own prefs and no-ops when disabled;
   // dynamic import keeps the tts service out of the dialog path until an
   // alert actually fires. Passing `p` cancels the announcement on dismiss.
-  import("./tts/alerts.ts").then((m) => m.announceAlert(message, p)).catch(() => {});
+  import("../../js/tts/alerts.ts").then((m) => m.announceAlert(message, p)).catch(() => {});
   return p.then(() => undefined);
 }
 
@@ -504,7 +509,7 @@ export function alertDialog(message: string, opts: MessageDialogOptions = {}): P
  *
  * @example
  * ```wren
- * import "dialog" for Dialog
+ * import "system/dialog" for Dialog
  * if (Dialog.confirm("Delete the draft?")) System.print("gone")
  * ```
  *
@@ -553,7 +558,7 @@ export interface MessageBoxOptions {
  *
  * @example
  * ```wren
- * import "dialog" for Dialog
+ * import "system/dialog" for Dialog
  * var answer = Dialog.show("Save changes?", {"buttons": ["Save", "Don't Save", "Cancel"], "icon": "question"})
  * if (answer == "Save") System.print("saving")
  * ```
@@ -595,7 +600,7 @@ export interface PickerDialogOptions {
  *
  * @example
  * ```wren
- * import "dialog" for Dialog
+ * import "system/dialog" for Dialog
  * var c = Dialog.pickColor("#4a90d9")
  * if (c != null) System.print(c.count) //> 7
  * ```
@@ -608,7 +613,7 @@ export async function colorDialog(
 ): Promise<string | null> {
   const [{ Box, ColorPickerPanel }, { desktopEnvironment }] = await Promise.all([
     loadToolkit(),
-    import("./ui-environment.ts"),
+    import("./environment/internal/ui-environment.ts"),
   ]);
   const start = color && /^#[0-9a-f]{6}$/i.test(color) ? color.toLowerCase() : "#000000";
   const parent = opts.parent;
@@ -635,7 +640,7 @@ export async function colorDialog(
  *
  * @example
  * ```wren
- * import "dialog" for Dialog
+ * import "system/dialog" for Dialog
  * import "std/font" for Font
  * var f = Dialog.pickFont(Font.new("serif", 18))
  * if (f != null) System.print(f.size > 0) //> true
@@ -649,7 +654,7 @@ export async function fontDialog(
 ): Promise<Font | null> {
   const [{ Box, Checkbox, FormRow, Input, Select }, { FONT_FAMILIES }] = await Promise.all([
     loadToolkit(),
-    import("../sdk/std/font/families.ts"),
+    import("../std/font/families.ts"),
   ]);
   const initial = font ?? Font.default();
   const face = new Select(FONT_FAMILIES.map((f) => ({ value: f.value, label: f.label })))
@@ -854,7 +859,7 @@ export interface ProgressDialogOptions {
  *
  * @example
  * ```wren
- * import "dialog" for Dialog
+ * import "system/dialog" for Dialog
  * var p = Dialog.progress({"title": "Copy", "message": "Copying…"}) { System.print("cancelled") }
  * p.setProgress(0.5)
  * p.close()
@@ -890,7 +895,7 @@ export function progressDialog(
     onCancel?.();
   }
 
-  Promise.all([import("./app-mount.ts"), import("./window-actions.ts"), loadToolkit()]).then(
+  Promise.all([import("./windows/mount.ts"), import("./windows.ts"), loadToolkit()]).then(
     ([{ mountWindow }, { destroyWindowGroup }, tk]) => {
       destroyFn = (frame) => destroyWindowGroup(frame);
       const { Box, Label, Button, Progress } = tk;
@@ -983,7 +988,7 @@ export function progressDialog(
  *
  * @example
  * ```wren
- * import "dialog" for Dialog
+ * import "system/dialog" for Dialog
  * var name = Dialog.prompt("Name the file:", {"defaultValue": "Untitled", "okLabel": "Save"})
  * if (name != null) System.print(name.count > 0) //> true
  * ```
@@ -1038,7 +1043,7 @@ export async function promptDialog(
  *
  * @example
  * ```wren
- * import "dialog" for Dialog
+ * import "system/dialog" for Dialog
  * var due = Dialog.promptDate({"title": "Due Date", "defaultValue": "2003-06-30"})
  * if (due != null && due != "") System.print(due.count) //> 10
  * ```

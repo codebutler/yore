@@ -32,7 +32,7 @@ import {
   DOTL_VERSION,
   encode,
   decode,
-} from "../../../vendor/linux-wasm/runtime/ninep/protocol.js";
+} from "../../../../../vendor/linux-wasm/runtime/ninep/protocol.js";
 import { mimeForName } from "../mime.ts";
 
 const ROOT_FID = 0;
@@ -557,4 +557,4 @@ export function createGuest9pFs({
     },
   };
 }
-import { YoreError } from "../../../sdk/std/errors.ts";
+import { YoreError } from "../../../../std/errors.ts";

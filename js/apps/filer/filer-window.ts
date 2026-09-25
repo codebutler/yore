@@ -16,16 +16,16 @@
 // Folder View and Path Bar are semantic toolkit trees, so this window needs
 // no component-specific adopted stylesheet.
 
-import { mountToolkitInstanceWindow } from "../../gui-app.ts";
-import { getAllInstanceWindows } from "../../app-mount.ts";
+import { mountToolkitInstanceWindow } from "../../../sdk/system/windows/toolkit-app.ts";
+import { getAllInstanceWindows } from "../../../sdk/system/windows/mount.ts";
 import {
   watch as vfsWatch,
   stat as vfsStat,
   moveToTrash as vfsMoveToTrash,
-} from "../../vfs/index.ts";
-import { showWindowGroup, minimizeAllWindows } from "../../window-actions.ts";
-import { openEntry as openFileEntry } from "../../file-opener.ts";
-import { followById } from "../../follow-by-id.ts";
+} from "../../../sdk/system/files.ts";
+import { showWindowGroup, minimizeAllWindows } from "../../../sdk/system/windows.ts";
+import { openEntry as openFileEntry } from "../../../sdk/system/files/internal/file-opener.ts";
+import { followById } from "../../../sdk/system/files/follow.ts";
 import { openQuickLook, closeQuickLook, isQuickLookOpen } from "../../quick-look.ts";
 import { glyphForPath } from "../../icon-glyph.ts";
 import { createFolderView } from "../../folder-view.ts";
@@ -47,7 +47,7 @@ const FIND_DEBOUNCE_MS = 180;
 
 // A recursive-Find/folder-listing row's structural slice (payload typing
 // across Filer/VFS is a separate burn-down). The index signature matches
-// js/file-opener.ts's `OpenableEntry` (entries carry many more loosely-typed
+// sdk/system/files/internal/file-opener.ts's `OpenableEntry` (entries carry many more loosely-typed
 // fields than this driver reads) so `openEntryTile` can hand one straight to
 // `openFileEntry` without a cast.
 interface FilerEntry {

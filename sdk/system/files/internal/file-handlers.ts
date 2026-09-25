@@ -76,7 +76,7 @@ export function appHandlesAsSecondary(
 // menu can offer the action (e.g. Archiver's "Extract") without ever
 // loading the app's code. The owning app's module is loaded lazily only
 // when the user clicks, via its runFileAction(id, ctx) hook (see
-// js/file-actions.ts). This is the manifest-declared sibling of
+// sdk/system/files/internal/file-actions.ts). This is the manifest-declared sibling of
 // `secondaryOpens` (which drives the "Open With ▸" submenu); the shared
 // matcher grammar (type / ext) is identical.
 export interface FileActionSpec {

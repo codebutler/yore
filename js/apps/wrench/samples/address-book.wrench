@@ -65,7 +65,7 @@ forms:
           text: ""
     menus: []
     code: |
-      import "dialog" for Dialog
+      import "system/dialog" for Dialog
 
       class Book is Form {
         Form_Load() {
@@ -212,7 +212,7 @@ forms:
           cancel: true
     menus: []
     code: |
-      import "dialog" for Dialog
+      import "system/dialog" for Dialog
 
       class Card is Form {
         // showDialog(arg) hands the card what to show; close(result) hands the
@@ -245,7 +245,7 @@ modules:
     code: |
       // The address book's contacts: a list of maps, kept as JSON in a file in
       // Documents, so they are still there the next time the program runs.
-      import "vfs" for VFS
+      import "system/files" for VFS
       import "std/json" for JSON
 
       class Contacts {

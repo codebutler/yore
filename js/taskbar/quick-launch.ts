@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // Quick Launch strip — toolkit views over pinned alias entries.
 
 import {
@@ -10,18 +10,18 @@ import {
   mkAlias as vfsMkAlias,
   watch as vfsWatch,
   type VfsRecord,
-} from "../vfs/index.ts";
+} from "../../sdk/system/files.ts";
 
 /** A pinned launcher alias: an alias record with its place in the strip. */
 export interface LauncherRecord extends VfsRecord {
   /** Sort key along the strip (gaps of 100). */
   ordinal?: number;
 }
-import { APPS, loadAppModule, openApp } from "../app-registry.ts";
-import { openEntry, type OpenableEntry } from "../file-opener.ts";
+import { APPS, loadAppModule, openApp } from "../../sdk/system/apps.ts";
+import { openEntry, type OpenableEntry } from "../../sdk/system/files/internal/file-opener.ts";
 import { glyphForEntry, glyphForApp, fileIconForGlyph } from "../icon-glyph.ts";
 import type { GlyphSpec } from "../icon-glyph.ts";
-import { isMobile } from "../mobile.ts";
+import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
 import { isVertical, taskbarEdge } from "./edge.ts";
 import type { MenuItem } from "../../sdk/gui/menu.ts";
 import { mediaConditionMatches, onMediaConditionChange } from "../../sdk/platform/preferences.ts";

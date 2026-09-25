@@ -1,5 +1,5 @@
 // The VFS's change listeners: the plumbing under the public watch()
-// (js/vfs/index.ts). Every mutation calls notifyChange; a backend whose
+// (sdk/system/files.ts). Every mutation calls notifyChange; a backend whose
 // contents change on their own (netFS's peer roster, a host folder
 // mount) calls invalidate. Changes are mirrored to the desktop's other tabs
 // over a BroadcastChannel.
@@ -7,8 +7,8 @@
 // Under internal/: not public API, and never read by the Wren binding
 // generator (.claude/rules/wren.md § One public API).
 
-import { createVfsBroadcast } from "../broadcast.ts";
-import type { VfsChange } from "../index.ts";
+import { createVfsBroadcast } from "./broadcast.ts";
+import type { VfsChange } from "../../files.ts";
 
 // Bivariance hack: listeners annotated with narrower event shapes at their
 // own call sites must stay assignable.

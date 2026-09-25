@@ -7,7 +7,7 @@
 // no surface or host state: callers decide how a returned record is persisted
 // and when the renderer receives the mapped value.
 
-import type { DialogParent } from "../../dialog.ts";
+import type { DialogParent } from "../../../sdk/system/dialog.ts";
 import type { SheetImage as RendererSheetImage, SheetPosition } from "../../../sdk/gui/toolkit.ts";
 import type { SheetAnchor, SheetImage as PersistedSheetImage } from "./sheet-model.ts";
 

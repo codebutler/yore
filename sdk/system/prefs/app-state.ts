@@ -12,11 +12,7 @@
 // flat yore-* keys consistently and changing them would invalidate the
 // user's saved state for no clear win.
 
-import {
-  readLocalStorage,
-  removeLocalStorage,
-  writeLocalStorage,
-} from "../sdk/platform/storage.ts";
+import { readLocalStorage, removeLocalStorage, writeLocalStorage } from "../../platform/storage.ts";
 
 function safeGet(k: string) {
   try {
@@ -40,7 +36,7 @@ function safeRemove(k: string) {
 
 /** The typed localStorage accessors apps use (desktop and app settings
  *  under their own flat keys). Scripts keep their values with Prefs
- *  (js/prefs.ts). */
+ *  (sdk/system/prefs.ts). */
 export const storage = {
   // Raw string accessors — return defaultValue if the key is absent.
   get(key: string, defaultValue = null) {

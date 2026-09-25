@@ -36,7 +36,7 @@ export function isReserved(path: string): boolean {
 async function announceFolderChange(): Promise<void> {
   const [{ broadcastHello, isStarted }, { invalidate }] = await Promise.all([
     import("../../net-fs/lobby.ts"),
-    import("../../vfs/internal/changes.ts"),
+    import("../../../sdk/system/files/internal/changes.ts"),
   ]);
   if (isStarted()) broadcastHello();
   invalidate("/Home");
@@ -82,7 +82,7 @@ export async function saveComputerName(next: string): Promise<SaveComputerNameRe
     await setHostname(trimmed);
     const [{ broadcastHello, isStarted }, { invalidate }] = await Promise.all([
       import("../../net-fs/lobby.ts"),
-      import("../../vfs/internal/changes.ts"),
+      import("../../../sdk/system/files/internal/changes.ts"),
     ]);
     if (isStarted()) broadcastHello();
     invalidate("/Neighbors");

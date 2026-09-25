@@ -14,10 +14,10 @@
 // settled geometry, and lifecycle. No native frame identity crosses into the
 // app layer.
 
-import { getAllInstanceWindows } from "../../app-mount.ts";
+import { getAllInstanceWindows } from "../../../sdk/system/windows/mount.ts";
 import { on as busOn, emit as busEmit } from "../../bus.ts";
-import { TOPIC_WINDOWS_CHANGED } from "../../window-manager/index.ts";
-import { isMobile } from "../../mobile.ts";
+import { TOPIC_WINDOWS_CHANGED } from "../../../sdk/system/windows/internal/index.ts";
+import { isMobile } from "../../../sdk/system/environment/internal/mobile.ts";
 import { viewport } from "../../../sdk/platform/viewport.ts";
 import { prefersDarkMode, onColorSchemeChange } from "../../../sdk/platform/preferences.ts";
 import type { Dispose } from "../../../sdk/platform/lifecycle.ts";

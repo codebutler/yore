@@ -1,5 +1,5 @@
 // Pure core of the libmagic byte sniffer — the batch runner + the mime→kind
-// mapping, shared by js/magic-worker.js (production, off-main-thread) and the
+// mapping, shared by sdk/system/files/internal/magic-worker.js (production, off-main-thread) and the
 // bun tests (which run it directly over the compiled module). Browser-free:
 // only the WASI host + MemVfs, both leaf modules.
 //
@@ -11,8 +11,8 @@
 // order (`-b` strips the `path:` prefix; libmagic escapes unprintables, so a
 // description never contains a newline).
 
-import { runWasi } from "./kernel/wasi/host.ts";
-import { MemVfs } from "./kernel/wasi/sync-vfs.ts";
+import { runWasi } from "../../../../js/kernel/wasi/host.ts";
+import { MemVfs } from "../../../../js/kernel/wasi/sync-vfs.ts";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();

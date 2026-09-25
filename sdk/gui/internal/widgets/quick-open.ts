@@ -6,7 +6,7 @@
 // are the caller's, the palette only chooses.
 //
 // Modes: a query that starts with a mode's prefix searches that mode's list
-// instead — `>` for commands (js/command-palette.ts gathers a window's), as in
+// instead — `>` for commands (sdk/system/command-palette.ts gathers a window's), as in
 // every code editor. The prefix stays in the field; deleting it returns to
 // the default list. `query` opens the palette with text already typed.
 //

@@ -2,9 +2,9 @@
 // policy layer, not to the renderer-owned window element, so key them by the
 // opaque WindowHandle and keep the DOM shape free of app expandos.
 
-import type { WindowHandle } from "../../sdk/platform/window.ts";
-import type { Window } from "../../sdk/gui/toolkit.ts";
-import type { HistoryLabel, HistoryTimeline } from "../../sdk/gui/internal/history-timeline.ts";
+import type { WindowHandle } from "../../../platform/window.ts";
+import type { Window } from "../../../gui/toolkit.ts";
+import type { HistoryLabel, HistoryTimeline } from "../../../gui/internal/history-timeline.ts";
 import { nativeWindowHandle } from "./semantic-window.ts";
 
 type WindowIdentity = WindowHandle | Window;

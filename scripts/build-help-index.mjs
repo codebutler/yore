@@ -30,7 +30,7 @@ const GROUP_LABELS = {
   "js/vfs": "Filesystem (VFS)",
   "js/taskbar": "Taskbar & tray",
   "js/desktop": "Desktop",
-  "js/window-manager": "Window manager",
+  "sdk/system/windows/internal": "Window manager",
   "js/network": "Networking",
   "js/yorelink": "YoreLink",
   "js/scripting": "Scripting",

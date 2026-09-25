@@ -264,4 +264,4 @@ export async function parseIso(source: Blob | Uint8Array) {
     root: { name: "", isDir: true, lba: pRoot.lba, size: pRoot.size, children },
   };
 }
-import { YoreError } from "../../sdk/std/errors.ts";
+import { YoreError } from "../../../std/errors.ts";

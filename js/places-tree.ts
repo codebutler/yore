@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "./ui-environment.ts";
+import { desktopEnvironment } from "../sdk/system/environment/internal/ui-environment.ts";
 // Shared "Locations" tree store — the places sidebar model used by BOTH
 // Filer (js/apps/filer/) and the open/save file picker (js/file-picker →
 // its toolkit port). Folders only, lazily loaded on expand; emitted as plain
@@ -23,12 +23,16 @@ import {
   listMounts,
   isEjectable,
   watch as vfsWatch,
-} from "./vfs/index.ts";
-import type { VfsEntry } from "./vfs/entries.ts";
+} from "../sdk/system/files.ts";
+import type { VfsEntry } from "../sdk/system/files/internal/entries.ts";
 import { glyphForEntry } from "./icon-glyph.ts";
-import { supportsHostMounts, mountHostFolder, isHostMount } from "./vfs/host-mount.ts";
+import {
+  supportsHostMounts,
+  mountHostFolder,
+  isHostMount,
+} from "../sdk/system/files/internal/host-mount.ts";
 import { Icon } from "../sdk/gui/toolkit.ts";
-import type { DialogParent } from "./dialog.ts";
+import type { DialogParent } from "../sdk/system/dialog.ts";
 
 export interface TreeNodeData {
   id: string;

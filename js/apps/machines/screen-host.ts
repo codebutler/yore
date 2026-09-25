@@ -10,7 +10,7 @@
 // (`host.query`); the yore-window is a semantic Window
 // resized through `setGeometry(...)` — neither side of this file names a DOM type.
 
-import { getAllInstanceWindows } from "../../app-mount.ts";
+import { getAllInstanceWindows } from "../../../sdk/system/windows/mount.ts";
 import { viewport } from "../../../sdk/platform/viewport.ts";
 import { effect } from "../../../sdk/std/signal.ts";
 import type { Box, Window } from "../../../sdk/gui/toolkit.ts";

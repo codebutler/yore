@@ -11,10 +11,10 @@
 // WebView. The guest document and EmulatorJS glue live under
 // sdk/platform/vendors, wholly below the application boundary.
 
-import { dialogsFor } from "../../dialog.ts";
-import { pickPath } from "../../file-picker.ts";
-import { readBlob, stat } from "../../vfs/index.ts";
-import { entryFilename } from "../../file-handlers.ts";
+import { dialogsFor } from "../../../sdk/system/dialog.ts";
+import { pickPath } from "../../../sdk/system/dialog/internal/file-picker.ts";
+import { readBlob, stat } from "../../../sdk/system/files.ts";
+import { entryFilename } from "../../../sdk/system/files/internal/file-handlers.ts";
 import { SYSTEMS, systemForFilename } from "./manifest.ts";
 import {
   Box,

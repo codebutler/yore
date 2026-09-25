@@ -1,7 +1,7 @@
 // Walls windowed entry. The game is composed from the shared toolkit shell
 // and hosted by the semantic application Window.
 
-import { toolkitApp } from "../../gui-app.ts";
+import { toolkitApp } from "../../../sdk/system/windows/toolkit-app.ts";
 import { buildToyShell, makeWindowedHost } from "../../lib/toy-shell.ts";
 import type { ToyGameHandle, ToyGameState, ToyHost } from "../../lib/toy-shell-types.ts";
 import { Spacer, Span, ToolButton } from "../../../sdk/gui/toolkit.ts";

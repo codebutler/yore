@@ -6,8 +6,8 @@
 // place the toolkit meets pc's DOM-bound window machinery; toolkit apps
 // themselves stay DOM-free (the no-DOM gate, tsconfig.nodom.json).
 
-import { mountWindow, type WindowManifest } from "./app-mount.ts";
-import type { DocumentCfg } from "./document-window.ts";
+import { mountWindow, type WindowManifest } from "./mount.ts";
+import type { DocumentCfg } from "../documents.ts";
 import {
   showWindowGroup,
   hideWindowGroup,
@@ -15,19 +15,19 @@ import {
   hideSingleWindow,
   showSingleWindow,
   TOPIC_BEFORE_CLOSE,
-} from "./window-actions.ts";
-import { on as busOn, emit as busEmit } from "./bus.ts";
-import { appWindows } from "./app-registry.ts";
-import { activateWindow, frontmostWindow } from "./window-manager/index.ts";
-import { floatOwnerFollow } from "./float-owner-follow.ts";
-import type { DockFloatHost, Window } from "../sdk/gui/toolkit.ts";
-import { effect, untrack } from "../sdk/std/signal.ts";
-import type { Dispose } from "../sdk/gui/widget-kernel.ts";
-import { windowAt, windowHandle, type WindowHandle } from "../sdk/platform/window.ts";
-import { semanticWindowHandle, semanticWindowForHandle } from "./window-manager/semantic-window.ts";
-import { clearWindowInstances } from "./window-manager/window-instance.ts";
-import { browserPersistentValueStore } from "../sdk/platform/renderer/browser-persistent-storage.ts";
-import { setPersistentValueStore } from "../sdk/platform/renderer/persistent-storage.ts";
+} from "../windows.ts";
+import { on as busOn, emit as busEmit } from "../../../js/bus.ts";
+import { appWindows } from "../apps.ts";
+import { activateWindow, frontmostWindow } from "./internal/index.ts";
+import { floatOwnerFollow } from "./internal/float-owner-follow.ts";
+import type { DockFloatHost, Window } from "../../gui/toolkit.ts";
+import { effect, untrack } from "../../std/signal.ts";
+import type { Dispose } from "../../gui/widget-kernel.ts";
+import { windowAt, windowHandle, type WindowHandle } from "../../platform/window.ts";
+import { semanticWindowHandle, semanticWindowForHandle } from "./internal/semantic-window.ts";
+import { clearWindowInstances } from "./internal/window-instance.ts";
+import { browserPersistentValueStore } from "../../platform/renderer/browser-persistent-storage.ts";
+import { setPersistentValueStore } from "../../platform/renderer/persistent-storage.ts";
 // No OS-chrome custom-element registrations remain here: every toolkit widget
 // now renders plain elements with absorbed styling. Sidebar/Tabs/Tree/
 // EmptyState's custom elements are DELETED (Phase 2a), ShareStatus's is DELETED
@@ -73,7 +73,7 @@ export interface ToolkitWindowOpts {
   height?: number;
   /** Initial size stated as the BODY's content box — the window system measures
    *  its own chrome. Both axes required together; mutually exclusive with
-   *  width/height. See the contentWidth note atop js/app-mount.ts. */
+   *  width/height. See the contentWidth note atop sdk/system/windows/mount.ts. */
   contentWidth?: number;
   contentHeight?: number;
   minWidth?: number | "content";
@@ -328,7 +328,7 @@ export async function mountToolkitInstanceWindow<T>(
     // The document chrome (titlebar menu, close policy, rename) was installed
     // by the FIRST mount with the old module's cfg; point it at the new one.
     if (opts.document) {
-      const { installDocumentWindow } = await import("./document-window.ts");
+      const { installDocumentWindow } = await import("../documents.ts");
       installDocumentWindow(win, opts.document);
     }
     const settled = rebuildSettled.get(appWindow);

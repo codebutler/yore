@@ -80,7 +80,7 @@ export function guestConsole(page) {
   /** The trimmed text of a pc VFS file, or null while it does not exist. */
   function hostFile(path) {
     return page.evaluate(async (p) => {
-      const vfs = await import("/js/vfs/index.ts");
+      const vfs = await import("/sdk/system/files.ts");
       if (!(await vfs.stat(p))) return null;
       return (await (await vfs.readBlob(p)).text()).trim();
     }, path);

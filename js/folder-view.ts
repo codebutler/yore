@@ -32,7 +32,12 @@
 // selection back in re-opens the same drill. The entire view is a semantic widget
 // tree; native drag/drop and painting stay behind the renderer contract.
 
-import { list as vfsList, isWritablePath, isSharedPath, isUserReadOnly } from "./vfs/index.ts";
+import {
+  list as vfsList,
+  isWritablePath,
+  isSharedPath,
+  isUserReadOnly,
+} from "../sdk/system/files.ts";
 import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "./icon-glyph.ts";
 // IconGrid owns tile selection, marquee, context projection, and spatial
 // keyboard navigation. Folder View routes finite key values into the current
@@ -40,9 +45,9 @@ import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "./icon-glyph.ts";
 import { getSyncStatus, subscribeSyncStatus } from "./folder-sync/status.ts";
 import { dropOnFolder } from "./drop-action.ts";
 import { importExternalDropFilesInto } from "./external-drop.ts";
-import { prepareFileDragExport } from "./file-transfer.ts";
+import { prepareFileDragExport } from "../sdk/system/files/internal/file-transfer.ts";
 import { openIconMenu, openFolderMenu } from "./icon-menu.ts";
-import type { DialogParent } from "./dialog.ts";
+import type { DialogParent } from "../sdk/system/dialog.ts";
 import { isDropletEntry } from "./scripting/droplet-manifest.ts";
 import {
   Box,

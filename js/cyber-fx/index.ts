@@ -3,7 +3,7 @@
 // the prefs and drives renderer-owned realizations.
 import { setScreenAmbience } from "../../sdk/platform/renderer/screen-ambience.ts";
 import { prefersReducedMotion } from "../../sdk/platform/preferences.ts";
-import { cyberFx } from "../window-effects/prefs.ts";
+import { cyberFx } from "../../sdk/system/appearance/internal/window-effects.ts";
 import { installCyberSounds } from "./sounds.ts";
 
 /** Re-apply the overlay from the current prefs (panel toggles call this). */

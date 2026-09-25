@@ -7,13 +7,13 @@
 // session-scoped — a reload starts with no discs mounted, which keeps
 // eject trivial and avoids stale references to deleted source files.
 
-import { readBlob, stat, mount, unmount, isEjectable } from "./index.ts";
+import { readBlob, stat, mount, unmount, isEjectable } from "../../files.ts";
 import { parseIso } from "./iso9660.ts";
 import { createIsoFs } from "./backends/iso-fs.ts";
 
 // A VFS file record for the .iso being mounted — only the fields this
 // module reads. Matches the shape stat()/list() entries carry throughout
-// js/vfs (see js/vfs/user-fs.js's record-type doc comment).
+// js/vfs (see sdk/system/files/internal/user-fs.js's record-type doc comment).
 export interface MountableEntry {
   id?: string;
   path: string;

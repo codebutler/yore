@@ -2,7 +2,7 @@
 // small records, capped at MAX_PETS so the localStorage entry stays bounded.
 // The LCD graveyard emits semantic pixel rectangles through PixelWriter.
 
-import { storage } from "../../app-state.ts";
+import { storage } from "../../../sdk/system/prefs/app-state.ts";
 import type { EggState } from "./state.ts";
 
 const STORAGE_KEY = "yore-tama-graveyard";

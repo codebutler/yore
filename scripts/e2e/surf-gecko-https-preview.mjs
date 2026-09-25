@@ -30,14 +30,14 @@ await page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, {
 await page.waitForTimeout(2000);
 
 await page.evaluate(async () => {
-  const { loadAppModule } = await import(new URL("js/app-registry.ts", location.href).href);
+  const { loadAppModule } = await import(new URL("sdk/system/apps.ts", location.href).href);
   const surf = await loadAppModule("surf");
   await surf.show();
 });
 await page.waitForSelector('.yore-window[app="surf"]', { timeout: 60_000 });
 
 await page.evaluate(async () => {
-  const { loadAppModule } = await import(new URL("js/app-registry.ts", location.href).href);
+  const { loadAppModule } = await import(new URL("sdk/system/apps.ts", location.href).href);
   const surf = await loadAppModule("surf");
   await surf.open({ url: "about:flags?gecko=1" });
   await new Promise((r) => setTimeout(r, 500));
@@ -60,7 +60,7 @@ async function clickInstallerNext() {
 
 console.log("navigating", TARGET);
 await page.evaluate(async (target) => {
-  const { loadAppModule } = await import(new URL("js/app-registry.ts", location.href).href);
+  const { loadAppModule } = await import(new URL("sdk/system/apps.ts", location.href).href);
   const surf = await loadAppModule("surf");
   void surf.open({ url: target });
 }, TARGET);

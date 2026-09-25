@@ -20,7 +20,7 @@ try {
   });
   await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
   await page.evaluate(async () => {
-    const registry = await import("/js/app-registry.ts");
+    const registry = await import("/sdk/system/apps.ts");
     const saverIds = registry.eligibleSaverIds();
     const orchestrator = await import("/js/screensaver-orchestrator.ts");
     orchestrator.setConfig({

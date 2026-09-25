@@ -75,7 +75,7 @@ export function createScriptSession(api: {
       // Screen modal, deliberately: a script's Slide.answer() usually runs
       // during a presentation, where the deck is a body-mounted full-screen
       // overlay rather than a window a sheet could attach to.
-      const { alertDialog } = await import("../../dialog.ts");
+      const { alertDialog } = await import("../../../sdk/system/dialog.ts");
       await alertDialog(String(message));
     },
     openUrl: async (url: string) => {
@@ -83,8 +83,8 @@ export function createScriptSession(api: {
       dispatchUrl(String(url).trim());
     },
     openFile: async (path: string) => {
-      const { stat } = await import("../../vfs/index.ts");
-      const { openEntry } = await import("../../file-opener.ts");
+      const { stat } = await import("../../../sdk/system/files.ts");
+      const { openEntry } = await import("../../../sdk/system/files/internal/file-opener.ts");
       const entry = await stat(String(path).trim()).catch(() => null);
       if (entry) openEntry(entry);
     },

@@ -28,9 +28,9 @@
 // no stored choice, Cyber FX makes the default wipe. Kept DOM-light
 // so it imports clean under `bun test`.
 
-import { setDevHook } from "../../sdk/platform/dev-hooks.ts";
-import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
-import type { WindowCloseEffect } from "../../sdk/platform/renderer/window-effects-contract.ts";
+import { setDevHook } from "../../../platform/dev-hooks.ts";
+import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
+import type { WindowCloseEffect } from "../../../platform/renderer/window-effects-contract.ts";
 
 export type FxName = "wobbly" | "genie" | "cyber" | "cyberSounds";
 export type CloseEffect = WindowCloseEffect;

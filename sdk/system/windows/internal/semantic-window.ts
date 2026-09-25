@@ -2,9 +2,9 @@
 // window-manager handle. Apps receive the semantic object; only system policy
 // code needs this mapping to reach the DOM-backed frame machinery.
 
-import type { Window } from "../../sdk/gui/toolkit.ts";
-import type { WindowFrameProjectionState } from "../../sdk/platform/renderer/window-frame-contract.ts";
-import { WindowHandle, type WindowHandle as WindowHandleType } from "../../sdk/platform/window.ts";
+import type { Window } from "../../../gui/toolkit.ts";
+import type { WindowFrameProjectionState } from "../../../platform/renderer/window-frame-contract.ts";
+import { WindowHandle, type WindowHandle as WindowHandleType } from "../../../platform/window.ts";
 
 const handles = new WeakMap<object, WindowHandleType>();
 const windows = new WeakMap<WindowHandleType, Window>();

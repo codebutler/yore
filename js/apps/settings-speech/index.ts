@@ -3,7 +3,7 @@
 // the tts prefs so reopening reflects changes made elsewhere (e.g. the voice
 // picked from Text's Voice submenu); onHide stops any test utterance.
 
-import { toolkitApp } from "../../gui-app.ts";
+import { toolkitApp } from "../../../sdk/system/windows/toolkit-app.ts";
 import { buildSpeechView, type SpeechView } from "./view.ts";
 
 export function create() {

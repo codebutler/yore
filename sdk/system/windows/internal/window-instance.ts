@@ -3,8 +3,8 @@
 // identity semantics as the old expando while keeping the record typed at
 // every call site.
 
-import type { WindowHandle } from "../../sdk/platform/window.ts";
-import type { Window } from "../../sdk/gui/toolkit.ts";
+import type { WindowHandle } from "../../../platform/window.ts";
+import type { Window } from "../../../gui/toolkit.ts";
 import { nativeWindowHandle } from "./semantic-window.ts";
 
 declare const instanceType: unique symbol;

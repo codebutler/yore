@@ -405,8 +405,8 @@ reached with `import`, in Scribe, droplets, Slide and Wrench alike (Wrench's
 old implicit prelude of desktop classes is gone):
 
 ```wren
-import "vfs" for VFS
-import "dialog" for Dialog
+import "system/files" for VFS
+import "system/dialog" for Dialog
 import "scripting/apps" for App, Win
 ```
 
@@ -431,7 +431,7 @@ generated from, a leading `js/` or `sdk/` and a trailing `/index` dropped:
 | TypeScript | Wren |
 |---|---|
 | `js/time.ts` | `import "std/time" for Time, Date` |
-| `js/vfs/index.ts` | `import "vfs" for VFS` |
+| `js/vfs/index.ts` | `import "system/files" for VFS` |
 | `js/vfs/entries.ts` | `import "vfs/entries" for VfsEntry` |
 | `js/scripting/bus.ts` | `import "scripting/bus" for Bus, Subscription` |
 | `sdk/std/json.ts` (#1123) | `import "std/json" for Json` |

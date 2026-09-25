@@ -8,9 +8,9 @@ import {
   TOPIC_BEFORE_MINIMIZE,
   TOPIC_WINDOW_RESTORED,
   TOPIC_WINDOW_REVEALED,
-} from "../window-actions.ts";
+} from "../../sdk/system/windows.ts";
 import { TOPIC_START_MENU_OPENED } from "../taskbar/start-menu.ts";
-import { cyberSounds } from "../window-effects/prefs.ts";
+import { cyberSounds } from "../../sdk/system/appearance/internal/window-effects.ts";
 import { CUES, type CueKind } from "./cues.ts";
 import { acceptCue, createThrottle } from "./throttle.ts";
 

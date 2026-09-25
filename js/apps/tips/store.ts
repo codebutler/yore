@@ -2,7 +2,7 @@
 // checkbox. DOM-free (VFS only): headless-importable per the bun-test rule.
 // See .claude/rules/gui-apps.md "Views are UI-only".
 
-import { list, write, remove } from "../../vfs/index.ts";
+import { list, write, remove } from "../../../sdk/system/files.ts";
 
 const STARTUP_DIR = "/Home/Library/Startup";
 const STARTUP_NAME = "Tips";

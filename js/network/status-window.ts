@@ -12,10 +12,10 @@
 // module used to ride is retired, epic #420 Phase 4). The toolkit itself is
 // lazy-loaded inside ensureModal() — same discipline as js/run-dialog.ts.
 
-import { mountWindow } from "../app-mount.ts";
-import { showWindowGroup, hideWindowGroup } from "../window-actions.ts";
-import { frameStateFor } from "../window-manager/semantic-window.ts";
-import { isMobile } from "../mobile.ts";
+import { mountWindow } from "../../sdk/system/windows/mount.ts";
+import { showWindowGroup, hideWindowGroup } from "../../sdk/system/windows.ts";
+import { frameStateFor } from "../../sdk/system/windows/internal/semantic-window.ts";
+import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
 import { on as busOn } from "../bus.ts";
 import type { Widget } from "../../sdk/gui/toolkit.ts";
 import type * as ToolkitModule from "../../sdk/gui/toolkit.ts";

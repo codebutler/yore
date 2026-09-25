@@ -1083,7 +1083,7 @@ html.mobile button {
   line-height: 1;
 }
 
-/* Windows not on the current virtual desktop (js/virtual-desktops.js). Kept
+/* Windows not on the current virtual desktop (sdk/system/desktops.js). Kept
    separate from .minimized so workspace visibility and minimize state are
    independent. */
 .yore-ws-hidden {

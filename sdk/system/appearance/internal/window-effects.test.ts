@@ -19,7 +19,7 @@ const {
   CLOSE_EFFECTS,
   cyberFx,
   cyberSounds,
-} = await import("./prefs.ts");
+} = await import("./window-effects.ts");
 
 describe("window-effects/prefs", () => {
   beforeEach(() => memStore.clear());

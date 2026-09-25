@@ -13,14 +13,14 @@ await page.waitForTimeout(800);
 if (await page.$("#bsod")) throw new Error("BSOD on boot");
 
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   await reg.openApp("chirp");
 });
 await page.waitForSelector("#yore-tray > #chirp", { timeout: 5000 });
 
 // Badge it (simulating an inbound notification while hidden), screenshot.
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   const chirp = await reg.loadAppModule("chirp");
   chirp.hide();
   const tray = await import("/js/tray.ts");
@@ -48,7 +48,7 @@ if (await page.$('#yore-tray > #chirp[aria-pressed="true"]'))
 
 // Quit removes the icon.
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   reg.quitApp("chirp");
 });
 await page.waitForTimeout(800);

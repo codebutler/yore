@@ -71,13 +71,13 @@ import {
 } from "../../../sdk/gui/toolkit.ts";
 import { decodeImage } from "../../../sdk/platform/canvas.ts";
 import { createHistory, historyKeydown, type HistoryLabel } from "../../undo-history.ts";
-import { markDocumentEdited, type DocWin } from "../../document-window.ts";
-import { readById, readBlob, writeById, isWritablePath } from "../../vfs/index.ts";
-import { pickPath } from "../../file-picker.ts";
-import { dialogsFor } from "../../dialog.ts";
+import { markDocumentEdited, type DocWin } from "../../../sdk/system/documents.ts";
+import { readById, readBlob, writeById, isWritablePath } from "../../../sdk/system/files.ts";
+import { pickPath } from "../../../sdk/system/dialog/internal/file-picker.ts";
+import { dialogsFor } from "../../../sdk/system/dialog.ts";
 import type { BurstViewHandle } from "./view.ts";
-import { createWindowInstanceKey } from "../../window-manager/window-instance.ts";
-import { setWindowHistory } from "../../window-manager/window-policy-state.ts";
+import { createWindowInstanceKey } from "../../../sdk/system/windows/internal/window-instance.ts";
+import { setWindowHistory } from "../../../sdk/system/windows/internal/window-policy-state.ts";
 
 export type {
   BurstBox,
@@ -464,7 +464,7 @@ async function exportSlice(entry: BurstEntry, slice: BurstSlice): Promise<void> 
       scale: 2,
       region: { x: slice.x, y: slice.y, width: slice.w, height: slice.h },
     });
-    const { write: vfsWrite } = await import("../../vfs/index.ts");
+    const { write: vfsWrite } = await import("../../../sdk/system/files.ts");
     await vfsWrite(target, { type: "image", creator: "burst", body });
   } catch (err) {
     console.error("[burst] slice export failed:", err);

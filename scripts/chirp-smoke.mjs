@@ -18,7 +18,7 @@ await page.goto(url, { waitUntil: "networkidle" });
 await page.waitForTimeout(2000);
 
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   await reg.openApp("chirp");
   await new Promise((r) => setTimeout(r, 1200));
 });
@@ -83,7 +83,7 @@ if (!/Chat \(live\)/.test(cardsHelp) || !/\*\*Message\*\*/.test(cardsHelp)) {
 console.log("PASS: Cards Chat (live) vs Message documented");
 
 await page.evaluate(async () => {
-  const reg = await import("/js/app-registry.ts");
+  const reg = await import("/sdk/system/apps.ts");
   const chirp = await reg.loadAppModule("chirp");
   const id = await import("/js/identity.ts");
   const me = id.current() || (await id.loadOrCreate());

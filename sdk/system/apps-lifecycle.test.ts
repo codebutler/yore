@@ -12,9 +12,9 @@ import {
   registerApps,
   registerTrayIcon,
   registerWindow,
-} from "./app-registry.ts";
-import { emit } from "./bus.ts";
-import { SHOW_HIDE_MS, TOPIC_WINDOW_CLOSED } from "./window-actions.ts";
+} from "./apps.ts";
+import { emit } from "../../js/bus.ts";
+import { SHOW_HIDE_MS, TOPIC_WINDOW_CLOSED } from "./windows.ts";
 
 interface FakeApp {
   created: number;

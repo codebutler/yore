@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { windowHandle } from "../../sdk/platform/window.ts";
-import { applyWindowFrameOwner } from "../../sdk/platform/renderer/window-frame-renderer.ts";
+import { windowHandle } from "../../../platform/window.ts";
+import { applyWindowFrameOwner } from "../../../platform/renderer/window-frame-renderer.ts";
 import { frameStateFor, registerSemanticWindow } from "./semantic-window.ts";
-import { showSingleWindow } from "../window-actions.ts";
-import type { Window } from "../../sdk/gui/toolkit.ts";
+import { showSingleWindow } from "../../windows.ts";
+import type { Window } from "../../../gui/toolkit.ts";
 
 class FakeMutationObserver {
   readonly #callback: () => void;

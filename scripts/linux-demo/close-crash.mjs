@@ -55,7 +55,7 @@ const panicked = () =>
 
 // Open Linux, let the kernel boot to a prompt.
 await page.evaluate(async () => {
-  const r = await import("/js/app-registry.ts");
+  const r = await import("/sdk/system/apps.ts");
   await r.openApp("linux");
 });
 await new Promise((r) => setTimeout(r, 20000));
@@ -69,7 +69,7 @@ if (await panicked()) {
 // Close the window through the real close path (× → closeWindow): SIGHUPs the
 // session, disposes the renderer, then the kernel respawns the shell.
 await page.evaluate(async () => {
-  const { closeWindow } = await import("/js/window-actions.ts");
+  const { closeWindow } = await import("/sdk/system/windows.ts");
   const win = document.querySelector('.yore-window[app="terminal"]');
   if (!win) throw new Error("no linux window to close");
   await closeWindow(win);

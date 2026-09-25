@@ -25,7 +25,7 @@ import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
 import { ensureAudio, getAudioCtx, getMasterGain } from "../../../sdk/platform/audio.ts";
-import { isMobile } from "../../mobile.ts";
+import { isMobile } from "../../../sdk/system/environment/internal/mobile.ts";
 import { VOICES } from "./drums.ts";
 import { createSequencer } from "./sequencer.ts";
 import { STEP_COUNT, clampBpm, loadState, saveState as persistState } from "./store.ts";

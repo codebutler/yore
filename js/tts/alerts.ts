@@ -2,7 +2,7 @@
 // the classic Mac OS one): when enabled, alert dialogs are announced by
 // speaking a phrase and/or the alert text, after an optional delay.
 //
-// js/dialog.js calls announceAlert(message, until) on every alertDialog;
+// sdk/system/dialog.js calls announceAlert(message, until) on every alertDialog;
 // this module reads its own prefs and no-ops when disabled, so the dialog
 // path stays cheap. One module-level voice — alerts are a system-wide
 // stream, not per-app state (the same service-registry carve-out as

@@ -18,7 +18,7 @@ import {
   isWritablePath,
   watch as vfsWatch,
   type VfsWatch,
-} from "../vfs/index.ts";
+} from "../../sdk/system/files.ts";
 import {
   KIND_LIST,
   KIND_STAT,
@@ -55,7 +55,7 @@ interface ReqPayload {
 
 type HostResp = { ok: true; data: unknown } | { ok: false; error: string };
 
-// A userFS record as returned by vfs stat/list (see js/vfs/user-fs.js's
+// A userFS record as returned by vfs stat/list (see sdk/system/files/internal/user-fs.js's
 // "Record shape" comment) — only the fields this module reads/forwards.
 interface VfsEntry {
   name: string;

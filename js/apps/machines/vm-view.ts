@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../ui-environment.ts";
+import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
 // vm-view.ts — the per-running-VM window: a bare icon toolbar (pause/reset/
 // power off), the guest screen host, and a status bar. The guest's actual
 // display is a retained Canvas or TerminalSurface that the backend composes

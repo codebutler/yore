@@ -21,23 +21,23 @@ import {
   type HistoryPanelVersion,
   type HistoryTimeline,
   type Window,
-} from "../sdk/gui/toolkit.ts";
-import { root, signal } from "../sdk/std/signal.ts";
-import { followById } from "./follow-by-id.ts";
-import { readLocalStorage } from "../sdk/platform/storage.ts";
-import { floatDockPanel } from "./gui-app.ts";
-import { listVersionsById } from "./vfs/index.ts";
-import { buildVersionPreview, formatSize } from "./version-history.ts";
-import { restoreDocumentVersion } from "./document-window.ts";
-import { activateWindow, workingArea } from "./window-manager/index.ts";
+} from "../../../gui/toolkit.ts";
+import { root, signal } from "../../../std/signal.ts";
+import { followById } from "../../files/follow.ts";
+import { readLocalStorage } from "../../../platform/storage.ts";
+import { floatDockPanel } from "../../windows/toolkit-app.ts";
+import { listVersionsById } from "../../files.ts";
+import { buildVersionPreview, formatSize } from "../../../../js/version-history.ts";
+import { restoreDocumentVersion } from "../../documents.ts";
+import { activateWindow, workingArea } from "../../windows/internal/index.ts";
 import { historyFloatRect } from "./history-float-placement.ts";
-import { semanticWindowHandle } from "./window-manager/semantic-window.ts";
+import { semanticWindowHandle } from "../../windows/internal/semantic-window.ts";
 import {
   getWindowHistory,
   getWindowRevert,
   onWindowHistoryChange,
   type WindowHistory,
-} from "./window-manager/window-policy-state.ts";
+} from "../../windows/internal/window-policy-state.ts";
 
 // `localStorage["yore.history.panelDebug"]="1"` traces the panel's wiring:
 // which history it follows, every timeline it reads, jumps, restores, and

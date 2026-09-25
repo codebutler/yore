@@ -5,7 +5,7 @@
 
 import type { HtmlDocumentResource, HtmlView } from "../../../sdk/gui/toolkit.ts";
 import { CancelError } from "../../packages/install.ts";
-import { readURL } from "../../vfs/index.ts";
+import { readURL } from "../../../sdk/system/files.ts";
 import { corpusBase, escapeHtml, imagesBase, imagesInstalled } from "./sections.ts";
 import { prepareReaderDocument, type ReaderDocumentState } from "./reader-document.ts";
 

@@ -36,7 +36,7 @@ const mounted = await page.evaluate(async () => {
   const { createNinePServer } = await import("/vendor/linux-wasm/runtime/ninep/server.js");
   const { MemVfs } = await import("/vendor/linux-wasm/runtime/ninep/mem-vfs.js");
   const { serveGuestFs } = await import("/js/linux/guest-fs.ts");
-  const vfs = await import("/js/vfs/index.ts");
+  const vfs = await import("/sdk/system/files.ts");
 
   const desktop = (name, exec, categories, comment = "") =>
     `[Desktop Entry]\nType=Application\nName=${name}\nExec=${exec} %U\nComment=${comment}\nCategories=${categories}\n`;
@@ -122,7 +122,7 @@ if (mounted.root !== "folder") throw new Error("/Linux did not mount");
 
 // ── Shot 1: Filer browsing the live guest FS ──────────────────────────────
 await page.evaluate(async () => {
-  const { loadAppModule } = await import("/js/app-registry.ts");
+  const { loadAppModule } = await import("/sdk/system/apps.ts");
   const filer = await loadAppModule("filer");
   filer.openFile({ path: "/Linux/run/current-system/sw/share/applications" });
 });
@@ -138,7 +138,7 @@ await page.screenshot({ path: `${outDir}/filer-linux-mount.png` });
 await page.evaluate(async () => {
   const win = document.querySelector('.yore-window[app="filer"]');
   if (win) win.style.display = "none";
-  const { loadAppModule } = await import("/js/app-registry.ts");
+  const { loadAppModule } = await import("/sdk/system/apps.ts");
   const linux = await loadAppModule("linux");
   linux.openTrayMenu({ clientX: 560, clientY: 590 });
 });

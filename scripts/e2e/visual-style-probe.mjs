@@ -24,7 +24,7 @@ if (!(await page.evaluate(() => Boolean(navigator.serviceWorker.controller)))) {
 }
 await page.waitForFunction(async () => {
   try {
-    return (await import("/js/app-registry.ts")).appsByKind("app").length > 0;
+    return (await import("/sdk/system/apps.ts")).appsByKind("app").length > 0;
   } catch {
     return false;
   }
@@ -33,7 +33,7 @@ const freeze =
   "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important;scroll-behavior:auto!important}";
 await page.addStyleTag({ content: freeze });
 await page.evaluate(async (id) => {
-  const registry = await import("/js/app-registry.ts");
+  const registry = await import("/sdk/system/apps.ts");
   await registry.openApp(id);
 }, app);
 const windowLocator = page.locator(`.yore-window[app="${app}"]`).first();

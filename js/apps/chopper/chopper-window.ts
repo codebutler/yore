@@ -2,7 +2,7 @@
 // emission remain here; every visible surface and input mechanic is a
 // semantic retained widget owned by view.ts.
 
-import { getProc } from "../../app-registry.ts";
+import { getProc } from "../../../sdk/system/apps.ts";
 import { createGame, WORLD_H, WORLD_W } from "./game.ts";
 import { createAI } from "./ai.ts";
 import { renderFrame, createTheme, renderRadar, type ChopperTheme } from "./render.ts";

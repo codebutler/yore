@@ -25,7 +25,7 @@
  *
  * @example
  * ```wren
- * import "vfs" for VFS
+ * import "system/files" for VFS
  * var path = "/Home/Documents/hello.txt"
  * if (VFS.exists(path)) System.print(VFS.readText(path)) //> Hello from the VFS
  * var fiber = Fiber.new { VFS.readText("/Home/Documents/missing.txt") }
@@ -36,13 +36,13 @@
  * @wren-service VFS
  */
 
-import { appsByCategory } from "../app-registry.ts";
-import { setDevHook } from "../../sdk/platform/dev-hooks.ts";
-import * as vfsApi from "./index.ts";
-import { YoreError } from "../../sdk/std/errors.ts";
-import { userFS, type VersionListRow, type VersionRow } from "./user-fs.ts";
-import { staticFs } from "./static-fs.ts";
-import { netFS } from "../net-fs/index.ts";
+import { appsByCategory } from "./apps.ts";
+import { setDevHook } from "../platform/dev-hooks.ts";
+import * as vfsApi from "./files.ts";
+import { YoreError } from "../std/errors.ts";
+import { userFS, type VersionListRow, type VersionRow } from "./files/internal/user-fs.ts";
+import { staticFs } from "./files/internal/static-fs.ts";
+import { netFS } from "../../js/net-fs/index.ts";
 import {
   appEntries,
   wpEntry,
@@ -50,11 +50,11 @@ import {
   type VfsEntry,
   type VfsIcon,
   type VfsRecord,
-} from "./entries.ts";
-import { getSharedPathsSync } from "../net-fs/identity.ts";
-import { addChangeListener, notifyChange } from "./internal/changes.ts";
-import { withVfsIcon } from "./internal/icons.ts";
-import { isUserReadOnly as userReadOnly } from "./user-write-policy.ts";
+} from "./files/internal/entries.ts";
+import { getSharedPathsSync } from "../../js/net-fs/identity.ts";
+import { addChangeListener, notifyChange } from "./files/internal/changes.ts";
+import { withVfsIcon } from "./files/internal/icons.ts";
+import { isUserReadOnly as userReadOnly } from "./files/internal/user-write-policy.ts";
 import {
   createWriter,
   liveWriteSize,
@@ -63,8 +63,8 @@ import {
   storedPartsPayload,
   type OpenWriteOpts,
   type VfsWriter,
-} from "./open-write.ts";
-export type { OpenWriteOpts, VfsWriter } from "./open-write.ts";
+} from "./files/internal/open-write.ts";
+export type { OpenWriteOpts, VfsWriter } from "./files/internal/open-write.ts";
 
 // ── Types ────────────────────────────────────────────────────────────
 
@@ -73,8 +73,8 @@ type Xattrs = Record<string, unknown>;
 // The value types the Files API hands out. Re-exported here so they stay
 // this module's (and, in Wren, this module's classes) once their files move
 // under internal/ (tree-reorg plan § 0).
-export type { VfsEntry, VfsIcon, VfsRecord } from "./entries.ts";
-export type { UserRecord, VersionListRow, VersionRow } from "./user-fs.ts";
+export type { VfsEntry, VfsIcon, VfsRecord } from "./files/internal/entries.ts";
+export type { UserRecord, VersionListRow, VersionRow } from "./files/internal/user-fs.ts";
 
 // Structural surface of a mounted backend. Declared with method syntax
 // (bivariant params) so the loosely-typed legacy backends still assign;
@@ -295,7 +295,7 @@ export function unmount(path: string) {
  *
  * @example
  * ```wren
- * import "vfs" for VFS
+ * import "system/files" for VFS
  * System.print(VFS.isEjectable("/Home")) //> false
  * ```
  */
@@ -339,7 +339,7 @@ export interface MountInfo {
  *
  * @example
  * ```wren
- * import "vfs" for VFS
+ * import "system/files" for VFS
  * for (m in VFS.listMounts()) if (m.path == "/Home") System.print(m.writable) //> yes
  * ```
  */
@@ -403,7 +403,7 @@ export interface WatchOptions {
  *
  * @example
  * ```wren
- * import "vfs" for VFS
+ * import "system/files" for VFS
  * var w = VFS.watch("/Home/Documents") {|c| System.print("changed " + c.path) }
  * VFS.writeText("/Home/Documents/w.txt", "hi")
  * w.cancel()
@@ -602,7 +602,7 @@ function subPathFor(backend: Mount, path: string) {
  *
  * @example
  * ```wren
- * import "vfs" for VFS
+ * import "system/files" for VFS
  * for (e in VFS.list("/Home/Documents")) System.print(e.name)
  * //> hello.txt
  * //> todo.txt
@@ -626,7 +626,7 @@ export async function list(path: string): Promise<VfsEntry[]> {
  *
  * @example
  * ```wren
- * import "vfs" for VFS
+ * import "system/files" for VFS
  * var e = VFS.stat("/Home/Documents/hello.txt")
  * System.print(e.type) //> note
  * System.print(VFS.stat("/Home/nowhere")) //> null
@@ -676,7 +676,7 @@ export async function stat(path: string): Promise<VfsEntry | null> {
  *
  * @example
  * ```wren
- * import "vfs" for VFS
+ * import "system/files" for VFS
  * System.print(VFS.isUserReadOnly("/Home/Documents/a.txt")) //> false
  * ```
  */
@@ -689,7 +689,7 @@ export function isUserReadOnly(path: string): boolean {
  *
  * @example
  * ```wren
- * import "vfs" for VFS
+ * import "system/files" for VFS
  * System.print(VFS.exists("/Home/Documents")) //> true
  * ```
  */
@@ -710,7 +710,7 @@ export async function exists(path: string): Promise<boolean> {
  *
  * @example
  * ```wren
- * import "vfs" for VFS
+ * import "system/files" for VFS
  * System.print(VFS.isWritablePath("/Home/Documents/a.txt")) //> true
  * System.print(VFS.isWritablePath("/System/a.txt")) //> false
  * ```
@@ -735,7 +735,7 @@ export function isWritablePath(path: string) {
  *
  * @example
  * ```wren
- * import "vfs" for VFS
+ * import "system/files" for VFS
  * System.print(VFS.isSharedPath("/Home/Documents")) //> false
  * ```
  */
@@ -756,7 +756,7 @@ export function isSharedPath(path: string) {
  *
  * @example
  * ```wren
- * import "vfs" for VFS
+ * import "system/files" for VFS
  * System.print(VFS.read("/Home/Documents/hello.txt").name) //> hello.txt
  * ```
  */
@@ -802,7 +802,7 @@ function normalizeWriteRecord(record: object): object {
  *
  * @example
  * ```wren
- * import "vfs" for VFS
+ * import "system/files" for VFS
  * var e = VFS.write("/Home/Documents/n.txt", {"type": "note", "body": "hi"})
  * System.print(e.path) //> /Home/Documents/n.txt
  * ```
@@ -834,7 +834,7 @@ export async function write<R extends VfsRecord>(path: string, record: R): Promi
  *
  * @example
  * ```wren
- * import "vfs" for VFS
+ * import "system/files" for VFS
  * var w = VFS.openWrite("/Home/Documents/log.txt")
  * w.write("one\n")
  * w.write("two\n")
@@ -888,7 +888,7 @@ const QUOTA_HEADROOM = 256 * 1024 * 1024;
  *
  * @example
  * ```wren
- * import "vfs" for VFS
+ * import "system/files" for VFS
  * System.print(VFS.storageQuotaShortfall(10)) //> null
  * ```
  */
@@ -935,7 +935,7 @@ export interface PatchOptions {
  *
  * @example
  * ```wren
- * import "vfs" for VFS
+ * import "system/files" for VFS
  * System.print(VFS.mkdir("/Home/Documents/Letters").type) //> folder
  * var f = VFS.mkdir("/Home/Documents/Recipes", {"icon": VFS.appFolderIcon("px-book-open")})
  * System.print(f.icon.inside) //> px-book-open
@@ -966,7 +966,7 @@ export async function mkdir(path: string, opts?: MkdirOptions): Promise<VfsEntry
  *
  * @example
  * ```wren
- * import "vfs" for VFS
+ * import "system/files" for VFS
  * var e = VFS.patch("/Home/Documents/hello.txt", {"body": "Hello again"})
  * System.print(VFS.readText(e.path)) //> Hello again
  * ```
@@ -1022,7 +1022,7 @@ export async function rename(srcPath: string, dstPath: string): Promise<VfsEntry
  *
  * @example
  * ```wren
- * import "vfs" for VFS
+ * import "system/files" for VFS
  * VFS.copy("/Home/Documents/hello.txt", "/Home/Documents/hello copy.txt")
  * System.print(VFS.readText("/Home/Documents/hello copy.txt")) //> Hello from the VFS
  * ```
@@ -1149,7 +1149,7 @@ function bodyToBlob(record: VfsEntry) {
  *
  * @example
  * ```wren
- * import "vfs" for VFS
+ * import "system/files" for VFS
  * var png = VFS.readBlob("/Home/Pictures/dot.png")
  * System.print(png.bytes[1]) //> 80
  * ```
@@ -1181,7 +1181,7 @@ export async function readBlob(path: string): Promise<Blob> {
  *
  * @example
  * ```wren
- * import "vfs" for VFS
+ * import "system/files" for VFS
  * var todo = VFS.readText("/Home/Documents/todo.txt")
  * for (line in todo.split("\n")) System.print("- " + line)
  * //> - water the plants
@@ -1200,7 +1200,7 @@ export async function readText(path: string): Promise<string> {
  *
  * @example
  * ```wren
- * import "vfs" for VFS
+ * import "system/files" for VFS
  * var saved = VFS.writeText("/Home/Documents/log.txt", "ran")
  * System.print(saved.path) //> /Home/Documents/log.txt
  * ```
@@ -1214,7 +1214,7 @@ export async function writeText(path: string, text: string): Promise<VfsEntry> {
  *
  * @example
  * ```wren
- * import "vfs" for VFS
+ * import "system/files" for VFS
  * var e = VFS.writeBlob("/Home/Documents/b.bin", "\x00\x01")
  * System.print(e.size) //> 2
  * ```
@@ -1257,7 +1257,7 @@ function mimeForPath(path: string): string {
 // header of user-fs.js — e.g. the classic Mac resource fork at
 // forks.rsrc). Returns the Blob, or null when the record has no such
 // fork. Generic: the VFS knows only "named byte streams"; what a given
-// fork name means is a VFS plugin's business (js/vfs/plugins.js).
+// fork name means is a VFS plugin's business (sdk/system/files/internal/plugins.js).
 /**
  * The named alternate stream of the file at path (a Mac resource fork is "rsrc"), or null.
  */
@@ -1386,7 +1386,7 @@ function backendForId(id: string) {
  *
  * @example
  * ```wren
- * import "vfs" for VFS
+ * import "system/files" for VFS
  * var e = VFS.stat("/Home/Documents/hello.txt")
  * System.print(VFS.statById(e.id).path) //> /Home/Documents/hello.txt
  * ```
@@ -1468,7 +1468,7 @@ export async function removeById(id: string) {
  *
  * @example
  * ```wren
- * import "vfs" for VFS
+ * import "system/files" for VFS
  * var e = VFS.stat("/Home/Documents/hello.txt")
  * System.print(VFS.renameById(e.id, {"name": "hi.txt"}).path) //> /Home/Documents/hi.txt
  * ```
@@ -1499,7 +1499,7 @@ export async function renameById(
 }
 
 // ── Version history ──────────────────────────────────────────────────
-// Backed by the userFS `versions` store (see js/vfs/user-fs.js header).
+// Backed by the userFS `versions` store (see sdk/system/files/internal/user-fs.js header).
 // Backends opt in by implementing listVersionsById / readVersionById /
 // restoreVersionById / deleteVersionById; everything else reports an
 // empty history. Capture is automatic inside the backend's write paths
@@ -1521,7 +1521,7 @@ export async function listVersionsById(id: string): Promise<VersionListRow[]> {
  *
  * @example
  * ```wren
- * import "vfs" for VFS
+ * import "system/files" for VFS
  * VFS.writeText("/Home/Documents/v.txt", "one")
  * VFS.writeText("/Home/Documents/v.txt", "two")
  * System.print(VFS.listVersions("/Home/Documents/v.txt").count) //> 1
@@ -1588,7 +1588,7 @@ export async function pathFor(id: string): Promise<string | null> {
  *
  * @example
  * ```wren
- * import "vfs" for VFS
+ * import "system/files" for VFS
  * VFS.mkAlias("/Home/Desktop/Notes", "/Home/Documents")
  * System.print(VFS.resolveAlias("/Home/Desktop/Notes").path) //> /Home/Documents
  * ```
@@ -1634,7 +1634,7 @@ export const TRASH = "/Home/Trash";
  *
  * @example
  * ```wren
- * import "vfs" for VFS
+ * import "system/files" for VFS
  * System.print(VFS.uniqueName("/Home/Documents", "hello.txt")) //> hello (2).txt
  * ```
  */
@@ -1655,7 +1655,7 @@ export async function uniqueName(parent: string, base: string): Promise<string> 
  *
  * @example
  * ```wren
- * import "vfs" for VFS
+ * import "system/files" for VFS
  * var t = VFS.moveToTrash("/Home/Documents/todo.txt")
  * System.print(t) //> /Home/Trash/todo.txt
  * ```
@@ -1726,7 +1726,7 @@ export async function emptyTrash(): Promise<void> {
  *
  * @example
  * ```wren
- * import "vfs" for VFS
+ * import "system/files" for VFS
  * var icon = VFS.appFolderIcon("px-mail")
  * System.print([icon.base, icon.inside]) //> [px-folder, px-mail]
  * ```

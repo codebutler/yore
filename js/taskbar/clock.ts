@@ -6,8 +6,8 @@
 // the clock toggles the Clock app (open if hidden, hide if visible).
 
 import { now } from "../../sdk/std/time.ts";
-import { toggleAppVisibility } from "../app-registry.ts";
-import { isMobile } from "../mobile.ts";
+import { toggleAppVisibility } from "../../sdk/system/apps.ts";
+import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
 import { computed, signal } from "../../sdk/std/signal.ts";
 import { Box, Span, accentColor as accent, foregroundColor as fg } from "../../sdk/gui/toolkit.ts";
 import { isPageHidden, onVisibilityChange } from "../../sdk/platform/lifecycle.ts";

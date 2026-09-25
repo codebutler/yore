@@ -491,8 +491,8 @@ forms:
       // money; this form shows it and turns what the user does into Bill calls.
       // Everything re-splits after every change, so the totals are always the
       // bill as it stands.
-      import "vfs" for VFS
-      import "dialog" for Dialog
+      import "system/files" for VFS
+      import "system/dialog" for Dialog
       import "file-picker" for FilePicker
       import "clipboard" for Clipboard
 

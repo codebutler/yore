@@ -19,16 +19,16 @@
 //
 // Kept DOM-light so it imports clean under `bun test`.
 
-import { setDevHook } from "../sdk/platform/dev-hooks.ts";
+import { setDevHook } from "../../../platform/dev-hooks.ts";
 import {
   onLocalStorageKeyChange,
   readLocalStorage,
   writeLocalStorage,
-} from "../sdk/platform/storage.ts";
-import { applyShellAccent } from "../sdk/platform/theme.ts";
+} from "../../../platform/storage.ts";
+import { applyShellAccent } from "../../../platform/theme.ts";
 
-import type { AccentId } from "../sdk/platform/theme-palette.ts";
-export type { AccentId } from "../sdk/platform/theme-palette.ts";
+import type { AccentId } from "../../../platform/theme-palette.ts";
+export type { AccentId } from "../../../platform/theme-palette.ts";
 
 export const DEFAULT_ACCENT: AccentId = "blue";
 

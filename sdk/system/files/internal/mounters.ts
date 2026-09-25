@@ -20,10 +20,10 @@
 //   mountDevice()?         picker-style mount → volume path | null (cancel)
 //   eject(path)            eject if this type owns `path` → boolean
 
-import { canPickHostDirectory } from "../../sdk/platform/files.ts";
+import { canPickHostDirectory } from "../../../platform/files.ts";
 
 // A VFS file record — only the fields the mounters below read (matches
-// js/vfs/iso-mount.ts's MountableEntry, the shape stat()/list() entries
+// sdk/system/files/internal/iso-mount.ts's MountableEntry, the shape stat()/list() entries
 // carry throughout js/vfs).
 export interface VfsFileLike {
   id?: string;

@@ -1,6 +1,6 @@
 // isoFS — read-only VFS backend serving the contents of a mounted ISO
 // 9660 image (parsed by vfs/iso9660.js). One instance per mounted disc;
-// created and registered by js/vfs/iso-mount.js via vfs mount()/unmount().
+// created and registered by sdk/system/files/internal/iso-mount.js via vfs mount()/unmount().
 //
 // Bytes are never extracted up front: readBlob() slices the source Blob
 // at the file's extent (files are contiguous in ISO 9660), so mounting
@@ -150,4 +150,4 @@ export function createIsoFs({
     },
   };
 }
-import { YoreError } from "../../../sdk/std/errors.ts";
+import { YoreError } from "../../../../std/errors.ts";

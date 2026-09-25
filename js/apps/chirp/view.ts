@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../ui-environment.ts";
+import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
 // view.ts — Chirp's toolkit UI. The window window (7-tab strip + statusbar) and
 // the whole multi-view body (composer, feeds, profile, thread, hashtag, lists,
 // search, relay, notifications) are toolkit widgets driven by the reactive
@@ -40,8 +40,8 @@ import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView, onCleanup, type ViewCx } from "../../../sdk/gui/view.ts";
 import { openMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import * as tray from "../../tray.ts";
-import { dialogsFor } from "../../dialog.ts";
-import { loadAppModule } from "../../app-registry.ts";
+import { dialogsFor } from "../../../sdk/system/dialog.ts";
+import { loadAppModule } from "../../../sdk/system/apps.ts";
 import { networkState } from "../../network/index.ts";
 import { now } from "../../../sdk/std/time.ts";
 import { setLastReadTs } from "./service/store.ts";
@@ -912,7 +912,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts): ChirpViewInternal {
 
   async function openExternal(url: string): Promise<void> {
     if (!/^https?:\/\//i.test(url)) return;
-    // The registry's return shape varies per app (js/app-registry.js is
+    // The registry's return shape varies per app (sdk/system/apps.js is
     // untyped) — narrow to the "surf" intent methods this call actually uses.
     const surf = (await loadAppModule("surf")) as {
       openUrl?: (url: string) => Promise<void>;

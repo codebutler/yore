@@ -2,8 +2,8 @@
 // permissions, and native handles; this module only turns an opaque grant
 // into a VFS mount and tracks its semantic mount path.
 
-import { stat, mount, unmount } from "./index.ts";
-import { invalidate } from "./internal/changes.ts";
+import { stat, mount, unmount } from "../../files.ts";
+import { invalidate } from "./changes.ts";
 import {
   canPickHostDirectory,
   forgetHostDirectory,
@@ -14,7 +14,7 @@ import {
   sameHostDirectory,
   rememberHostDirectory,
   type HostDirectoryGrant,
-} from "../../sdk/platform/host-directory.ts";
+} from "../../../platform/host-directory.ts";
 import { createHostFs } from "./backends/host-fs.ts";
 
 const VOLUME_ICON = "px-monitor";

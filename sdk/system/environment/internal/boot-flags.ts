@@ -17,8 +17,8 @@
 // An explicit `=0` always wins. Agents pass both on every URL unless they
 // are deliberately testing that chrome — see CLAUDE.md.
 
-import { isAutomatedBrowser, pageSearch } from "../sdk/platform/lifecycle.ts";
-import { readLocalStorage } from "../sdk/platform/storage.ts";
+import { isAutomatedBrowser, pageSearch } from "../../../platform/lifecycle.ts";
+import { readLocalStorage } from "../../../platform/storage.ts";
 
 export type BootFlagEnv = {
   search?: string;

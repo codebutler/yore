@@ -56,7 +56,7 @@ Returns `true` if the [String](help://wren:core:String) `name` is in
 `Runtime.modules`: `import name for …` will find it.
 
 ```wren
-System.print(Runtime.hasModule("dialog")) //> true
+System.print(Runtime.hasModule("system/dialog")) //> true
 System.print(Runtime.hasModule("sockets")) //> false
 ```
 

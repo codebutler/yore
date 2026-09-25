@@ -23,7 +23,7 @@
 // dialog-close algorithm to race against or suppress with preventDefault().
 // This stack IS the entire Escape story. Layers push in the order they open,
 // so LIFO naturally mirrors visual stacking: a menu/popover/listbox pushes at open
-// time; js/dialog.js's alert/confirm/prompt/custom pushes its "yore-dialog"
+// time; sdk/system/dialog.js's alert/confirm/prompt/custom pushes its "yore-dialog"
 // handler once the dialog finishes mounting; the platform renderer's
 // `hostModal` pushes its "modal-host" handler at mount too, but registered
 // AFTER dialog.js's own push so it sits UNDER it on the stack (the modal
@@ -35,7 +35,7 @@
 // contract.
 
 import type { KeySample } from "../sdk/platform/input.ts";
-import { desktopEnvironment } from "./ui-environment.ts";
+import { desktopEnvironment } from "../sdk/system/environment/internal/ui-environment.ts";
 import { registerKeyboardBroker } from "../sdk/platform/keyboard.ts";
 import type { KeyboardRegistrationOptions } from "../sdk/platform/keyboard.ts";
 import { setDevHook } from "../sdk/platform/dev-hooks.ts";

@@ -1,5 +1,5 @@
 // A font as one immutable value: one of the desktop's faces, a pixel size and
-// three styles. The font dialog answers one (js/dialog.ts fontDialog),
+// three styles. The font dialog answers one (sdk/system/dialog.ts fontDialog),
 // Wrench's controls and printer lines carry one; Wren's Font is generated
 // from this class (js/wren/generated/std/font/).
 

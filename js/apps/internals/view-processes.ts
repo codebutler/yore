@@ -25,7 +25,7 @@ import {
   killApp,
   TOPIC_PROCESSES_CHANGED,
   TOPIC_SERVICES_CHANGED,
-} from "../../app-registry.ts";
+} from "../../../sdk/system/apps.ts";
 import { listProcessRows, processSummary, type ProcessRow } from "./catalog.ts";
 
 export function buildProcessesTab(): Box {

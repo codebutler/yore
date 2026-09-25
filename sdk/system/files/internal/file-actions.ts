@@ -5,7 +5,7 @@
 // The contract has two halves:
 //   1. Declaration (pure data, eager): an app lists `fileActions` in its
 //      manifest — `{ id, label, icon?, match }`, where `match` reuses the
-//      `secondaryOpens` type/ext grammar (js/file-handlers.js). Manifests
+//      `secondaryOpens` type/ext grammar (sdk/system/files/internal/file-handlers.js). Manifests
 //      are loaded at boot, so the shell can offer the action before the
 //      app's code is ever loaded.
 //   2. Execution (lazy, on click): when the user picks the action, the
@@ -19,7 +19,7 @@
 // This mirrors the file-opener's candidateAppsFor / openEntryWith split
 // ("Open With ▸"), but for arbitrary verbs rather than open-handlers.
 
-import { APPS, loadAppModule } from "./app-registry.ts";
+import { APPS, loadAppModule } from "../../apps.ts";
 import { appFileActions } from "./file-handlers.ts";
 
 // One offered action, flattened across every contributing app. `appId`

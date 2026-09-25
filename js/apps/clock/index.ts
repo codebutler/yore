@@ -1,7 +1,7 @@
 // Clock — analog face + digital readout + month calendar (sdk/gui toolkit).
 // Lifecycle-only; all UI lives in view.ts.
 
-import { toolkitApp } from "../../gui-app.ts";
+import { toolkitApp } from "../../../sdk/system/windows/toolkit-app.ts";
 import { buildClockView, type ClockView } from "./view.ts";
 import { now } from "../../../sdk/std/time.ts";
 

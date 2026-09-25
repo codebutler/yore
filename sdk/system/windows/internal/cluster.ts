@@ -1,9 +1,9 @@
 // Semantic cluster policy. Dock placement and drag values are expressed in
 // WindowHandle operations; the renderer owns all native frame realization.
 
-import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
-import type { Window } from "../../sdk/gui/toolkit.ts";
-import { WindowHandle } from "../../sdk/platform/window.ts";
+import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
+import type { Window } from "../../../gui/toolkit.ts";
+import { WindowHandle } from "../../../platform/window.ts";
 import { getWindowsInGroup, registerDragCompanions, registerReflowCluster } from "./index.ts";
 import { applyFrameStateFor, frameStateFor } from "./semantic-window.ts";
 

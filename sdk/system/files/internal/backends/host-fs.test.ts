@@ -6,14 +6,14 @@
 // removeEntry(), and FileSystemFileHandle.move().
 
 import { describe, expect, test } from "bun:test";
-import { YoreError } from "../../../sdk/std/errors.ts";
+import { YoreError } from "../../../../std/errors.ts";
 import { createHostFs } from "./host-fs.ts";
 import {
   HostDirectoryError,
   type HostDirectoryGrant,
   type HostDirectoryNode,
   type HostDirectoryOperations,
-} from "../../../sdk/platform/host-directory.ts";
+} from "../../../../platform/host-directory.ts";
 
 // The record shape hostFS's list()/stat() resolve to (mirrors host-fs.js's
 // dirRecord()/fileRecord() — file-only fields are optional since a folder

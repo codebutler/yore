@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../../ui-environment.ts";
+import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-environment.ts";
 // wine-worker-shell.ts — the MAIN-THREAD side of Wine's worker runner (issue
 // #594). The whole vendored wine-assembly interpreter stack — wasm run loop,
 // renderer, managed compositor, guest-coordinate input mapping, guest VFS —
@@ -35,21 +35,25 @@ import {
   removeLocalStorage,
   writeLocalStorage,
 } from "../../../sdk/platform/storage.ts";
-import { mountToolkitWindow } from "../../gui-app.ts";
+import { mountToolkitWindow } from "../../../sdk/system/windows/toolkit-app.ts";
 import {
   closeWindow,
   minimizeWindow,
   restoreWindow,
   showWindowGroup,
-} from "../../window-actions.ts";
-import { activeWindowGroup, bringToFront, workingArea } from "../../window-manager/index.ts";
-import { alertDialog, dialogsFor } from "../../dialog.ts";
-import { pickPath } from "../../file-picker.ts";
+} from "../../../sdk/system/windows.ts";
+import {
+  activeWindowGroup,
+  bringToFront,
+  workingArea,
+} from "../../../sdk/system/windows/internal/index.ts";
+import { alertDialog, dialogsFor } from "../../../sdk/system/dialog.ts";
+import { pickPath } from "../../../sdk/system/dialog/internal/file-picker.ts";
 import { createWineAudioBridge } from "../../../sdk/platform/audio-bridge.ts";
 import { postCanvasBindingsToWorker, postCanvasToWorker } from "../../../sdk/platform/canvas.ts";
 import type { CanvasWorkerTransfer } from "../../../sdk/platform/renderer/canvas-values-contract.ts";
-import { readBlob, write as vfsWrite } from "../../vfs/index.ts";
-import * as vfs from "../../vfs/index.ts";
+import { readBlob, write as vfsWrite } from "../../../sdk/system/files.ts";
+import * as vfs from "../../../sdk/system/files.ts";
 import { createSab, createServicer } from "../../kernel/wasi/futex.ts";
 import { vfsSyncBacking } from "../../sync-fs/vfs-backing.ts";
 import {
@@ -75,7 +79,7 @@ import {
 } from "./wine-common.ts";
 import { on as busOn } from "../../bus.ts";
 import type * as SocketModule from "../../socket.ts";
-import { TOPIC_WINDOWS_CHANGED } from "../../window-manager/index.ts";
+import { TOPIC_WINDOWS_CHANGED } from "../../../sdk/system/windows/internal/index.ts";
 import {
   WATCHDOG_TIMEOUT_MS,
   SHUTDOWN_GRACE_MS,

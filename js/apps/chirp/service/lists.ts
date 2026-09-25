@@ -9,7 +9,7 @@
 //   { type: "file", blob: Blob, mime, size, origName }
 // readBlob(path) returns rec.blob when present, which we then call .text() on.
 
-import { stat, readBlob, write, mkdir } from "../../../vfs/index.ts";
+import { stat, readBlob, write, mkdir } from "../../../../sdk/system/files.ts";
 import { emit as busEmit } from "../../../bus.ts";
 
 // A single follow/block/mute list entry — a pubkey plus the screen name it

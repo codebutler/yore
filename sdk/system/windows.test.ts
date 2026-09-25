@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { on } from "./bus.ts";
-import { windowHandle } from "../sdk/platform/window.ts";
+import { on } from "../../js/bus.ts";
+import { windowHandle } from "../platform/window.ts";
 import {
   hideWindowGroup,
   destroyWindowGroup,
@@ -8,9 +8,9 @@ import {
   showWindowGroup,
   showSingleWindow,
   TOPIC_WINDOW_CLOSED,
-} from "./window-actions.ts";
-import { frameStateFor, registerSemanticWindow } from "./window-manager/semantic-window.ts";
-import type { Window } from "../sdk/gui/toolkit.ts";
+} from "./windows.ts";
+import { frameStateFor, registerSemanticWindow } from "./windows/internal/semantic-window.ts";
+import type { Window } from "../gui/toolkit.ts";
 
 function fakeDirtyWindow() {
   const attributes = new Map<string, string>([

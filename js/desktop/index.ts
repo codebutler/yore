@@ -1,4 +1,4 @@
-import { desktopEnvironment } from "../ui-environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
 // Desktop icon renderer. Reads /Home/Desktop entries from the VFS,
 // stamps a desktop-icon host for each, and re-renders on any change
 // under that prefix (and on viewport resize). Subscribes once at init.
@@ -20,7 +20,7 @@ import { desktopEnvironment } from "../ui-environment.ts";
 // represents the whole computer, "/"); Trash is section-managed (owns the
 // bottom band, can't be dragged or deleted) — both stay hard-coded.
 //
-// Double-click goes through js/file-opener.js — see openEntry there
+// Double-click goes through sdk/system/files/internal/file-opener.js — see openEntry there
 // for the full resolution order (alias → launch types → shortcut →
 // creator → opens lookup).
 
@@ -37,9 +37,9 @@ import {
   isSharedPath,
   isUserReadOnly,
   type VfsIcon,
-} from "../vfs/index.ts";
-import { openEntry as openFileEntry } from "../file-opener.ts";
-import { isGameActive } from "../app-registry.ts";
+} from "../../sdk/system/files.ts";
+import { openEntry as openFileEntry } from "../../sdk/system/files/internal/file-opener.ts";
+import { isGameActive } from "../../sdk/system/apps.ts";
 import { glyphForEntry, glyphForPath, upgradeGlyphSpecWhenDetected } from "../icon-glyph.ts";
 import {
   desktopIconSurface,
@@ -49,9 +49,9 @@ import { pushHandler, isTextInput } from "../keyboard.ts";
 import { toggleHelp } from "../window-shortcuts.ts";
 import { restoreWallpaper } from "./wallpaper.ts";
 import { openIconMenu } from "../icon-menu.ts";
-import { alertDialog } from "../dialog.ts";
-import { listWindowHandles, workingArea } from "../window-manager/index.ts";
-import { frameStateFor } from "../window-manager/semantic-window.ts";
+import { alertDialog } from "../../sdk/system/dialog.ts";
+import { listWindowHandles, workingArea } from "../../sdk/system/windows/internal/index.ts";
+import { frameStateFor } from "../../sdk/system/windows/internal/semantic-window.ts";
 import { on as busOn } from "../bus.ts";
 import { TOPIC_EDGE } from "../taskbar/edge.ts";
 import {

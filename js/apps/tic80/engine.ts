@@ -38,7 +38,7 @@ import { releaseSlot } from "../../emscripten-slot.ts";
 import { createSab, createServicer } from "../../kernel/wasi/futex.ts";
 import { vfsSyncBacking } from "../../sync-fs/vfs-backing.ts";
 import { routeByTopSegment } from "../../sync-fs/route-backing.ts";
-import * as vfs from "../../vfs/index.ts";
+import * as vfs from "../../../sdk/system/files.ts";
 import { createPcmStream } from "../../../sdk/platform/audio.ts";
 import { onGlobalPointerStream, type PointerSample } from "../../../sdk/platform/input.ts";
 import type { Dispose } from "../../../sdk/platform/lifecycle.ts";

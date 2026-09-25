@@ -39,7 +39,7 @@ import { ensureVfsDir } from "../../wasm-fs/index.ts";
 import { releaseSlot } from "../../emscripten-slot.ts";
 import { createSab, createServicer } from "../../kernel/wasi/futex.ts";
 import { vfsSyncBacking } from "../../sync-fs/vfs-backing.ts";
-import * as vfs from "../../vfs/index.ts";
+import * as vfs from "../../../sdk/system/files.ts";
 import { createPcmStream } from "../../../sdk/platform/audio.ts";
 import type { Dispose } from "../../../sdk/platform/lifecycle.ts";
 import type { Canvas } from "../../../sdk/gui/toolkit.ts";
@@ -205,7 +205,7 @@ export async function bootEngine({
         case "exit":
           // ScummVM quit itself (GMM "Quit") — close the yore-window.
           setTimeout(async () => {
-            const { quitApp } = await import("../../app-registry.ts");
+            const { quitApp } = await import("../../../sdk/system/apps.ts");
             quitApp("scummvm");
           }, 0);
           break;

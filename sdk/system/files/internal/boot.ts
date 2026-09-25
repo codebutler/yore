@@ -7,8 +7,8 @@
 // Under internal/: not public API, and never read by the Wren binding
 // generator (.claude/rules/wren.md § One public API).
 
-import { userFS } from "../user-fs.ts";
-import { appFolderIcon, list, mkdir, move, remove, stat, type VfsIcon } from "../index.ts";
+import { userFS } from "./user-fs.ts";
+import { appFolderIcon, list, mkdir, move, remove, stat, type VfsIcon } from "../../files.ts";
 
 // Always go through mkdir (which routes to the backend's idempotent
 // mkdir). Gating on stat() would skip mkdir for synthetic intermediate

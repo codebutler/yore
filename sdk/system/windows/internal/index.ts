@@ -1,32 +1,32 @@
 // DOM-free window policy. Native frames are opaque platform capabilities;
 // browser realization lives in sdk/platform/renderer.
 
-import { CELL } from "../state.ts";
-import { emit as busEmit } from "../bus.ts";
-import { snapEnabled } from "../window-snap-prefs.ts";
-import { isMobile } from "../mobile.ts";
-import { viewport, onViewportResize } from "../../sdk/platform/viewport.ts";
-import { WindowHandle } from "../../sdk/platform/window.ts";
+import { CELL } from "./state.ts";
+import { emit as busEmit } from "../../../../js/bus.ts";
+import { snapEnabled } from "./window-snap-prefs.ts";
+import { isMobile } from "../../environment/internal/mobile.ts";
+import { viewport, onViewportResize } from "../../../platform/viewport.ts";
+import { WindowHandle } from "../../../platform/window.ts";
 import {
   applyFrameStateFor,
   frameStateFor,
   nativeWindowHandle,
   semanticWindowForHandle,
 } from "./semantic-window.ts";
-import type { Window } from "../../sdk/gui/toolkit.ts";
-import type { WindowFrameEvent } from "../../sdk/platform/renderer/window-frame-contract.ts";
+import type { Window } from "../../../gui/toolkit.ts";
+import type { WindowFrameEvent } from "../../../platform/renderer/window-frame-contract.ts";
 import {
   registerDesktopPointerBridge,
   registerWindowFrameOwnerBridge,
   registerWindowFrameDetachBridge,
-} from "../../sdk/platform/renderer/window-frame-renderer.ts";
-import { setDialogWorkingAreaProvider } from "../../sdk/platform/renderer/dialog-host.ts";
+} from "../../../platform/renderer/window-frame-renderer.ts";
+import { setDialogWorkingAreaProvider } from "../../../platform/renderer/dialog-host.ts";
 import {
   windowEffects,
   type WindowWobbleGesture,
-} from "../../sdk/platform/renderer/window-effects.ts";
-import { fxEnabled } from "../window-effects/prefs.ts";
-import { Z_LAYERS } from "../../sdk/platform/z-bands.ts";
+} from "../../../platform/renderer/window-effects.ts";
+import { fxEnabled } from "../../appearance/internal/window-effects.ts";
+import { Z_LAYERS } from "../../../platform/z-bands.ts";
 import { clearWindowPolicyState } from "./window-policy-state.ts";
 
 export const TOPIC_WINDOWS_CHANGED = "yore.windows.changed";

@@ -49,7 +49,7 @@ import {
   jumpToLetter,
   navigateId,
 } from "./store.ts";
-import { loadAppModule } from "../../app-registry.ts";
+import { loadAppModule } from "../../../sdk/system/apps.ts";
 
 export interface CardsView {
   focusTitle(): void;

@@ -1,5 +1,5 @@
 // pe-icons VFS plugin — heavy half (cheap matchers live in
-// js/vfs/plugins.js). A pure-inspect plugin: Windows executables
+// sdk/system/files/internal/plugins.js). A pure-inspect plugin: Windows executables
 // (.exe/.dll/.scr) and standalone .ico files show their REAL embedded
 // icon in Filer/Desktop/Quick Look via the detection chain's raster
 // glyph channel. No foldIngest, no openWith — Wine's manifest already

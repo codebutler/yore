@@ -82,7 +82,7 @@
 //                 context-menu submenu (never auto-routed). Each matcher
 //                 is a type code string ("music"), or an object with a
 //                 `type` and/or `ext` ({ type: 'file', ext: ['zip'] }) —
-//                 see js/file-handlers.js. Distinct from `opens`, which
+//                 see sdk/system/files/internal/file-handlers.js. Distinct from `opens`, which
 //                 drives the default double-click handler.
 //   creates     — list of { label, type, defaultName, defaultRecord }
 //                 entries for the desktop "New" submenu.
@@ -151,7 +151,7 @@ export interface AppInstance {
   openFile?(entry: unknown): unknown;
   openUrl?(url: string | URL, params?: unknown): unknown;
   onQuit?(): void;
-  // Dev-loop hot rebuild seam (js/gui-app.ts toolkitApp): lets
+  // Dev-loop hot rebuild seam (sdk/system/windows/toolkit-app.ts toolkitApp): lets
   // replaceAppModuleForDevelopment rebuild a window's content in place instead
   // of quitting and relaunching the app. Absent on every other instance shape.
   development?: {
@@ -169,7 +169,7 @@ export interface AppInstance {
   openConsole?(...args: unknown[]): unknown;
   openWith?(...args: unknown[]): unknown;
   // File-action plugin hook — runs a context-menu verb the app declared
-  // in its manifest `fileActions` (see js/file-actions.js). `ctx` carries
+  // in its manifest `fileActions` (see sdk/system/files/internal/file-actions.js). `ctx` carries
   // the VFS entry the menu was opened on. Optional; only contributing
   // apps implement it (e.g. Archiver's "Extract").
   runFileAction?(id: string, ctx: { entry: unknown }): unknown;
@@ -218,8 +218,8 @@ export interface AppManifest {
   openExts?: string[];
   secondaryOpens?: (string | { type?: string; ext?: string[] })[];
   // Context-menu verbs this app contributes for matching files — pure
-  // data the shell offers without loading the app (see js/file-actions.js
-  // + FileActionSpec in js/file-handlers.js). Executed lazily via the
+  // data the shell offers without loading the app (see sdk/system/files/internal/file-actions.js
+  // + FileActionSpec in sdk/system/files/internal/file-handlers.js). Executed lazily via the
   // app's runFileAction hook.
   fileActions?: FileActionSpec[];
   creates?: AppCreateSpec[];
@@ -255,9 +255,9 @@ export function appContextItems(id: string | null | undefined): readonly AppCont
   return (id ? APPS[id]?.contextItems?.() : undefined) ?? [];
 }
 
-import type { FileActionSpec } from "./file-handlers.ts";
-import type { ProxyManifest } from "./vnet/proxy/types.ts";
-import type { ObjectModelClass } from "./scripting/object-model-doc.ts";
+import type { FileActionSpec } from "./files/internal/file-handlers.ts";
+import type { ProxyManifest } from "../../js/vnet/proxy/types.ts";
+import type { ObjectModelClass } from "../../js/scripting/object-model-doc.ts";
 
 // ── The roster ───────────────────────────────────────────────────────
 // Every launchable id → its manifest. Empty until boot calls
@@ -356,13 +356,13 @@ const VISUAL_KINDS = new Set(["wallpaper", "saver", "game"]);
 // returned by getProc(id) so the registry can guarantee clean teardown
 // on kill, even if the module's onQuit() is missing, broken, or no-ops.
 
-import { emit as busEmit, on as busOn } from "./bus.ts";
-import { WindowHandle } from "../sdk/platform/window.ts";
-import type { Window } from "../sdk/gui/toolkit.ts";
-import { frameStateFor, semanticWindowForHandle } from "./window-manager/semantic-window.ts";
-import { scheduleFrame } from "../sdk/platform/scheduling.ts";
+import { emit as busEmit, on as busOn } from "../../js/bus.ts";
+import { WindowHandle } from "../platform/window.ts";
+import type { Window } from "../gui/toolkit.ts";
+import { frameStateFor, semanticWindowForHandle } from "./windows/internal/semantic-window.ts";
+import { scheduleFrame } from "../platform/scheduling.ts";
 
-import { TOPIC_WINDOW_CLOSED, closeWindow, SHOW_HIDE_MS } from "./window-actions.ts";
+import { TOPIC_WINDOW_CLOSED, closeWindow, SHOW_HIDE_MS } from "./windows.ts";
 
 export const TOPIC_PROCESSES_CHANGED = "yore.processes.changed";
 export const TOPIC_SERVICES_CHANGED = "yore.services.changed";
@@ -853,17 +853,17 @@ export async function replaceAppModuleForDevelopment(id: string, nextModule: App
   // inode, so the argument that opened it is recoverable. Release each
   // window's content and per-window records, quit the old module, and
   // re-open every file through the NEW module's openFile — its mount hits
-  // the instanceKey cache and rebuilds into the same frame (js/gui-app.ts
+  // the instanceKey cache and rebuilds into the same frame (sdk/system/windows/toolkit-app.ts
   // releaseInstanceWindowForDevelopment). Any other instance-keyed window
   // (folders, notes, IM peers) has no generic open verb: full reload.
   if (windows.length > 0 && windows.every((win) => win.instanceKey() != null)) {
     if (!windows.every((win) => win.isDocument())) return false;
-    const { isInstanceWindow } = await import("./gui-app.ts");
+    const { isInstanceWindow } = await import("./windows/toolkit-app.ts");
     if (!windows.every(isInstanceWindow)) return false;
-    const { currentPath } = await import("./document-window.ts");
-    const { stat } = await import("./vfs/index.ts");
-    const { activeWindow } = await import("./window-manager/index.ts");
-    const { minimizeWindow, showWindowGroup } = await import("./window-actions.ts");
+    const { currentPath } = await import("./documents.ts");
+    const { stat } = await import("./files.ts");
+    const { activeWindow } = await import("./windows/internal/index.ts");
+    const { minimizeWindow, showWindowGroup } = await import("./windows.ts");
     const targets: Array<{ win: Window; entry: unknown; minimized: boolean }> = [];
     for (const win of windows) {
       const path = await currentPath(win);
@@ -875,7 +875,7 @@ export async function replaceAppModuleForDevelopment(id: string, nextModule: App
     const next: AppInstance = nextModule.create();
     if (typeof next.openFile !== "function") return false;
     const { releaseInstanceWindowForDevelopment, instanceWindowRebuilt } =
-      await import("./gui-app.ts");
+      await import("./windows/toolkit-app.ts");
     for (const { win } of targets) releaseInstanceWindowForDevelopment(win);
     try {
       previous.onQuit?.();

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { windowHandle } from "../../sdk/platform/window.ts";
+import { windowHandle } from "../../../platform/window.ts";
 import {
   applyWindowDocumentDirty,
   clearWindowPolicyState,

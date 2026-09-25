@@ -17,7 +17,7 @@
 // Prints the size + sha256 for the js/packages/registry.ts row, and writes
 // disc.json onto the image so the app knows which wasm variant it got without
 // probing.
-import { buildIso } from "../js/vfs/iso-builder.ts";
+import { buildIso } from "../sdk/system/files/internal/iso-builder.ts";
 import { sha256Hex } from "../js/packages/verify.ts";
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";

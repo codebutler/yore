@@ -48,7 +48,7 @@ import {
 import { signal, computed, effect } from "../../../sdk/std/signal.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { APPS as APPS_RAW, loadAppModule } from "../../app-registry.ts";
+import { APPS as APPS_RAW, loadAppModule } from "../../../sdk/system/apps.ts";
 import { mdToHtml } from "../../markdown.ts";
 import { linkifyInlineCode } from "./api-doc.ts";
 import {

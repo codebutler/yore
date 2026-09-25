@@ -137,7 +137,7 @@ export const picturebox = control(PictureBox, {
         picture.source(null);
         return;
       }
-      void import("../../vfs/index.ts")
+      void import("../../../sdk/system/files.ts")
         .then((vfs) => vfs.readURL(path))
         .then((url) => {
           if (shown === path) picture.source(url ?? null);

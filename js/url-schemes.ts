@@ -32,8 +32,8 @@
 // openUrl. The module is loaded before openUrl is called, so an app
 // that isn't running yet still receives the URL on its first launch.
 
-import { APPS, loadAppModule, startApp } from "./app-registry.ts";
-import { alertDialog } from "./dialog.ts";
+import { APPS, loadAppModule, startApp } from "../sdk/system/apps.ts";
+import { alertDialog } from "../sdk/system/dialog.ts";
 import { replacePageUrl } from "../sdk/platform/lifecycle.ts";
 
 const VISUAL_KINDS = new Set(["game", "wallpaper", "saver"]);

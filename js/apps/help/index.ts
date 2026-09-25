@@ -6,8 +6,8 @@
 // spells a Help topic. `objectModel` names the app whose object model the
 // class is read in (Wrench passes "wrench").
 
-import { toolkitApp } from "../../gui-app.ts";
-import { APPS as APPS_RAW } from "../../app-registry.ts";
+import { toolkitApp } from "../../../sdk/system/windows/toolkit-app.ts";
+import { APPS as APPS_RAW } from "../../../sdk/system/apps.ts";
 
 const APPS = APPS_RAW as Record<string, { help?: string }>;
 import { buildHelpView, type HelpView } from "./view.ts";

@@ -1,4 +1,4 @@
-import { semanticWindowForHandle } from "./window-manager/semantic-window.ts";
+import { semanticWindowForHandle } from "../sdk/system/windows/internal/semantic-window.ts";
 // Run dialog — keyboard-driven launcher. Type an app name, VFS path, or
 // URL; Enter dispatches to launchApp / openEntry / Browser. Live
 // autocomplete uses the toolkit's retained typeahead-listbox primitive —
@@ -16,11 +16,11 @@ import { pushHandler, isTextInput } from "./keyboard.ts";
 import type * as ToolkitModule from "../sdk/gui/toolkit.ts";
 import type { ListboxHandle } from "../sdk/gui/toolkit.ts";
 import type { GlyphIcon, GlyphSpec, glyphForEntry as glyphForEntryFn } from "./icon-glyph.ts";
-import type { VfsEntry } from "./vfs/entries.ts";
-import { mountWindow } from "./app-mount.ts";
-import { APPS, openApp, loadAppModule } from "./app-registry.ts";
-import { stat as vfsStat, list as vfsList } from "./vfs/index.ts";
-import { openEntry } from "./file-opener.ts";
+import type { VfsEntry } from "../sdk/system/files/internal/entries.ts";
+import { mountWindow } from "../sdk/system/windows/mount.ts";
+import { APPS, openApp, loadAppModule } from "../sdk/system/apps.ts";
+import { stat as vfsStat, list as vfsList } from "../sdk/system/files.ts";
+import { openEntry } from "../sdk/system/files/internal/file-opener.ts";
 import { glyphForEntry, glyphFromName } from "./icon-glyph.ts";
 import { parseSchemeUrl, hasScheme, dispatchUrl } from "./url-schemes.ts";
 import type { WindowHandle } from "../sdk/platform/window.ts";
@@ -79,7 +79,7 @@ function loadPopupEngine() {
 // visual property is a fluent call, so this module never depended on the
 // deleted css/yore-dialog.css's `.yore-dialog-body`/`.yore-dialog-buttons`/
 // `.yore-dialog-btn` rules to render correctly (same discipline as
-// js/dialog.js's PR1 conversion). The shared frame template owns Run's closed
+// sdk/system/dialog.js's PR1 conversion). The shared frame template owns Run's closed
 // collapse-control option. The force-
 // active rules that keep Run's OWN buttons clickable while unfocused live in
 // sdk/gui/window-surface.ts's FRAME_CSS (`.yore-window.yore-run-dialog`, epic
@@ -110,7 +110,7 @@ function close() {
     // teardown through the shared close lifecycle so renderer effects, frame
     // state, process notification, retained-widget disposal, and focus repair
     // have the same single owner as every other window.
-    void import("./window-actions.ts").then(({ destroyWindowGroup }) => destroyWindowGroup(w));
+    void import("../sdk/system/windows.ts").then(({ destroyWindowGroup }) => destroyWindowGroup(w));
   }
 }
 
@@ -313,7 +313,7 @@ export async function openRunDialog(initialValue = "") {
     event.preventDefault();
     const owner = activeWin;
     if (!owner) return;
-    const { pickPath } = await import("./file-picker.ts");
+    const { pickPath } = await import("../sdk/system/dialog/internal/file-picker.ts");
     if (activeWin !== owner) return;
     const picked = await pickPath({
       title: "Browse",

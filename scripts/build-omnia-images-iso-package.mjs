@@ -20,7 +20,7 @@
 //     --file data/omnia-images/_dist/omnia-images.iso \
 //     --content-type application/x-iso9660-image --remote
 
-import { buildIso } from "../js/vfs/iso-builder.ts";
+import { buildIso } from "../sdk/system/files/internal/iso-builder.ts";
 import { sha256Hex } from "../js/packages/verify.ts";
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";

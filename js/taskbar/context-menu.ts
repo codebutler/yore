@@ -6,7 +6,7 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 
 import { listSemanticWindows } from "../../sdk/system/windows/internal/index.ts";
 import { minimizeWindow } from "../../sdk/system/windows.ts";
-import { lockScreen } from "../screensaver-orchestrator.ts";
+import { lockScreen } from "../../sdk/system/screensaver.ts";
 import { openApp } from "../../sdk/system/apps.ts";
 
 interface ContextMenuTarget {

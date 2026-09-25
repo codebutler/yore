@@ -25,7 +25,7 @@ import {
 } from "./protocol.ts";
 import { signPayload, verifyPayload } from "./sign.ts";
 import type { ShareRecord } from "./store.ts";
-import { loadOrCreate } from "../identity.ts";
+import { loadOrCreate } from "../../sdk/system/identity.ts";
 
 export interface PeerInfo {
   peerId: string;

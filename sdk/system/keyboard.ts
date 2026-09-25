@@ -34,11 +34,11 @@
 // dialog on the second — see sdk/gui/internal/floating-layer.ts for the paired z-band
 // contract.
 
-import type { KeySample } from "../sdk/platform/input.ts";
-import { desktopEnvironment } from "../sdk/system/environment/internal/ui-environment.ts";
-import { registerKeyboardBroker } from "../sdk/platform/keyboard.ts";
-import type { KeyboardRegistrationOptions } from "../sdk/platform/keyboard.ts";
-import { setDevHook } from "../sdk/platform/dev-hooks.ts";
+import type { KeySample } from "../platform/input.ts";
+import { desktopEnvironment } from "./environment/internal/ui-environment.ts";
+import { registerKeyboardBroker } from "../platform/keyboard.ts";
+import type { KeyboardRegistrationOptions } from "../platform/keyboard.ts";
+import { setDevHook } from "../platform/dev-hooks.ts";
 
 type KeyHandler = (e: KeySample) => boolean | void;
 

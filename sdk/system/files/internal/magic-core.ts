@@ -11,8 +11,8 @@
 // order (`-b` strips the `path:` prefix; libmagic escapes unprintables, so a
 // description never contains a newline).
 
-import { runWasi } from "../../../../js/kernel/wasi/host.ts";
-import { MemVfs } from "../../../../js/kernel/wasi/sync-vfs.ts";
+import { runWasi } from "../../kernel/internal/wasi/host.ts";
+import { MemVfs } from "../../kernel/internal/wasi/sync-vfs.ts";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();

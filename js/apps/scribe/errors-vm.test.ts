@@ -51,7 +51,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     const vm = await vmWith();
     expect(
       await vm.interpret(
-        'import "scripting/apps" for App\nSystem.print("start")\nApp.launch(42)\n\n\n',
+        'import "system/scripting/apps" for App\nSystem.print("start")\nApp.launch(42)\n\n\n',
       ),
     ).toBe(2);
     expect(marks(vm)).toEqual([3]);
@@ -117,7 +117,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
     // are not marked.
     expect(
       await vm.interpret(
-        'import "scripting/bus" for Bus\nBus.on("script.ping", Fn.new {|a, b| a })\nBus.emit("script.ping", 1)\n',
+        'import "system/scripting/bus" for Bus\nBus.on("script.ping", Fn.new {|a, b| a })\nBus.emit("script.ping", 1)\n',
       ),
     ).toBe(2);
     const errs = vm.errors();

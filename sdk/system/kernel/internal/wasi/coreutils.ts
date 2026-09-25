@@ -1,4 +1,4 @@
-// js/kernel/wasi/coreutils.js — load the vendored wasm multicall binaries and
+// sdk/system/kernel/internal/wasi/coreutils.js — load the vendored wasm multicall binaries and
 // expose them as the kernel's wasiRunner (§14 of docs/terminal.md). The kernel
 // resolves a command that isn't a shell intrinsic to here.
 //
@@ -16,23 +16,23 @@
 // list + the source for `type`/`which`/completion.
 
 import { runWasi } from "./host.ts";
-import { createSab, createServicer } from "./futex.ts";
+import { createSab, createServicer } from "../../futex.ts";
 import { createNetBridge, type NetBackend } from "./net-bridge.ts";
-import { createModuleWorker } from "../../make-worker.ts";
+import { createModuleWorker } from "../../../../../js/make-worker.ts";
 
 const enc = new TextEncoder();
 const WORKER_URL = new URL("./wasi-worker.ts", import.meta.url);
-const COREUTILS_WASM = new URL("../../../vendor/coreutils/coreutils.wasm", import.meta.url);
-const COREUTILS_APPLETS = new URL("../../../vendor/coreutils/applets.json", import.meta.url);
-const BUSYBOX_WASM = new URL("../../../vendor/busybox/busybox.wasm", import.meta.url);
-const BUSYBOX_APPLETS = new URL("../../../vendor/busybox/applets.json", import.meta.url);
-const FILE_WASM = new URL("../../../vendor/file/file.wasm", import.meta.url);
-const FILE_APPLETS = new URL("../../../vendor/file/applets.json", import.meta.url);
-const CURL_WASM = new URL("../../../vendor/curl-wasi/curl.wasm", import.meta.url);
-const CURL_APPLETS = new URL("../../../vendor/curl-wasi/applets.json", import.meta.url);
-const CURL_CACERT = new URL("../../../vendor/curl-wasi/cacert.pem", import.meta.url);
-const VIM_WASM = new URL("../../../vendor/vim/vim.wasm", import.meta.url);
-const VIM_APPLETS = new URL("../../../vendor/vim/applets.json", import.meta.url);
+const COREUTILS_WASM = new URL("../../../../../vendor/coreutils/coreutils.wasm", import.meta.url);
+const COREUTILS_APPLETS = new URL("../../../../../vendor/coreutils/applets.json", import.meta.url);
+const BUSYBOX_WASM = new URL("../../../../../vendor/busybox/busybox.wasm", import.meta.url);
+const BUSYBOX_APPLETS = new URL("../../../../../vendor/busybox/applets.json", import.meta.url);
+const FILE_WASM = new URL("../../../../../vendor/file/file.wasm", import.meta.url);
+const FILE_APPLETS = new URL("../../../../../vendor/file/applets.json", import.meta.url);
+const CURL_WASM = new URL("../../../../../vendor/curl-wasi/curl.wasm", import.meta.url);
+const CURL_APPLETS = new URL("../../../../../vendor/curl-wasi/applets.json", import.meta.url);
+const CURL_CACERT = new URL("../../../../../vendor/curl-wasi/cacert.pem", import.meta.url);
+const VIM_WASM = new URL("../../../../../vendor/vim/vim.wasm", import.meta.url);
+const VIM_APPLETS = new URL("../../../../../vendor/vim/applets.json", import.meta.url);
 
 /** Read bytes from a URL. Works in the browser (relative asset) and under Bun
  * (whose `fetch` handles the `file:` URL `import.meta.url` resolves to). */

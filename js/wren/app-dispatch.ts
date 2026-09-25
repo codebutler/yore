@@ -21,7 +21,7 @@
 //   serialize(value) → JSON-able             (drops DOM nodes etc.; falls
 //                                             back to null on cycles)
 //   dictionary — optional { getVerbDecl(apps, appId, verb), validateArgs }
-//                (real impl from js/scripting/dictionary.js; tests pass
+//                (real impl from sdk/system/scripting/dictionary.js; tests pass
 //                 stubs or omit to exercise the back-compat path)
 //
 // The dispatcher throws Error instances with a `.code` string so the
@@ -212,7 +212,7 @@ export function isStandardVerb(verb: string) {
  * `checkPermission(appId, verb, label)` — optional first-use permission
  * gate (issue #66): awaited before any control verb (Standard Suite
  * mutations, every `tell` intent, window actions); throws to deny. Only
- * the Wren stdlib wires it (js/scripting/permissions.js) — Butler's
+ * the Wren stdlib wires it (sdk/system/scripting/internal/permissions.js) — Butler's
  * tell_app tool and in-realm direct callers stay ungated.
  */
 export function createAppDispatcher({

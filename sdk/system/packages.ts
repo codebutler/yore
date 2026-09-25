@@ -5,8 +5,8 @@
 // in installCore() with injected deps so it unit-tests headless; ensureDisc
 // wires the real VFS / iso-mount / installer-app deps via dynamic import.
 
-import type * as VfsModule from "../../sdk/system/files.ts";
-import type { PackageEntry } from "./registry.ts";
+import type * as VfsModule from "./files.ts";
+import type { PackageEntry } from "./packages/internal/registry.ts";
 
 export class CancelError extends Error {
   pkgId: string;
@@ -386,7 +386,7 @@ function makeMkdirp(vfs: typeof VfsModule) {
 export function ensureDisc(pkgId: string): Promise<string> {
   if (inflight.has(pkgId)) return inflight.get(pkgId) as Promise<string>;
   const work = (async () => {
-    const { resolvePackageEntry } = await import("./channel.ts");
+    const { resolvePackageEntry } = await import("./packages/internal/channel.ts");
     const { deps } = await wireDeps();
     // Channel packages (omnia) resolve their live version/digest from
     // latest.json on R2; non-channel rows pass through unchanged (#297).
@@ -414,15 +414,15 @@ const inflightFiles: Map<string, Promise<string | void>> = new Map();
 export function ensurePackage(pkgId: string): Promise<string | void> {
   if (inflightFiles.has(pkgId)) return inflightFiles.get(pkgId) as Promise<string | void>;
   const work = (async () => {
-    const { getPackage } = await import("./registry.ts");
+    const { getPackage } = await import("./packages/internal/registry.ts");
     const entry = getPackage(pkgId);
     if (entry.kind !== "files") return ensureDisc(pkgId);
     if (!entry.manifest) throw new Error(`files package without manifest: ${pkgId}`);
     const manifest = (await entry.manifest()).default;
-    const { installFilesCore } = await import("./files-install.ts");
-    const { verifyBlob } = await import("./verify.ts");
-    const { cacheFileStore } = await import("./file-store.ts");
-    const { loadAppModule } = await import("../../sdk/system/apps.ts");
+    const { installFilesCore } = await import("./packages/internal/files-install.ts");
+    const { verifyBlob } = await import("./packages/internal/verify.ts");
+    const { cacheFileStore } = await import("./packages/internal/file-store.ts");
+    const { loadAppModule } = await import("./apps.ts");
     const installer = await loadAppModule("installer");
     await installFilesCore(entry, manifest, {
       store: cacheFileStore(),
@@ -438,11 +438,10 @@ export function ensurePackage(pkgId: string): Promise<string | void> {
 // installAppCore. Kept lazy so install.js stays importable headless — the
 // unit tests inject fakes and never reach this.
 async function wireDeps() {
-  const { verifyBlob } = await import("./verify.ts");
-  const vfs = await import("../../sdk/system/files.ts");
-  const { mountIso, ejectBySourceId } =
-    await import("../../sdk/system/files/internal/iso-mount.ts");
-  const { loadAppModule } = await import("../../sdk/system/apps.ts");
+  const { verifyBlob } = await import("./packages/internal/verify.ts");
+  const vfs = await import("./files.ts");
+  const { mountIso, ejectBySourceId } = await import("./files/internal/iso-mount.ts");
+  const { loadAppModule } = await import("./apps.ts");
   const installer = await loadAppModule("installer");
   const deps: InstallDeps = {
     // The vfs module's stat/write return the optional-field VfsEntry;
@@ -474,8 +473,8 @@ export function ensureApp(appId: string): Promise<Record<string, string>> {
     return inflightApps.get(appId) as Promise<Record<string, string>>;
   }
   const work = (async () => {
-    const { resolvePackageEntry } = await import("./channel.ts");
-    const { appPackages, APPS } = await import("../../sdk/system/apps.ts");
+    const { resolvePackageEntry } = await import("./packages/internal/channel.ts");
+    const { appPackages, APPS } = await import("./apps.ts");
     const specs = appPackages(appId);
     if (!specs.length) return {};
 
@@ -532,8 +531,8 @@ const inflightBlob: Map<string, Promise<Blob>> = new Map();
 export function ensurePackageBlob(pkgId: string): Promise<Blob> {
   if (inflightBlob.has(pkgId)) return inflightBlob.get(pkgId) as Promise<Blob>;
   const work = (async () => {
-    const { resolvePackageEntry } = await import("./channel.ts");
-    const vfs = await import("../../sdk/system/files.ts");
+    const { resolvePackageEntry } = await import("./packages/internal/channel.ts");
+    const vfs = await import("./files.ts");
     const { deps } = await wireDeps();
     const entry = await resolvePackageEntry(pkgId, { stat: deps.stat });
     const path = `${DISCS_DIR}/${entry.isoName}`;

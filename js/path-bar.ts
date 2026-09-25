@@ -4,7 +4,7 @@
 
 import { stat as vfsStat, list as vfsList } from "../sdk/system/files.ts";
 import type { VfsEntry } from "../sdk/system/files/internal/entries.ts";
-import { pushHandler } from "./keyboard.ts";
+import { pushHandler } from "../sdk/system/keyboard.ts";
 import {
   Box,
   GhostButton,

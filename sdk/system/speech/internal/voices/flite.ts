@@ -8,7 +8,7 @@
 
 import { stripMarkup } from "./text.ts";
 import { parseWav } from "./wav.ts";
-import type * as WasiModule from "../../../vendor/wasi/wasi.mjs";
+import type * as WasiModule from "../../../../../vendor/wasi/wasi.mjs";
 
 const VOICE = "slt";
 
@@ -19,11 +19,11 @@ let shimP = null as Promise<WasiShim> | null;
 let moduleP = null as Promise<WebAssembly.Module> | null;
 
 function ensureShim() {
-  return (shimP ||= import("../../../vendor/wasi/wasi.mjs"));
+  return (shimP ||= import("../../../../../vendor/wasi/wasi.mjs"));
 }
 function ensureModule() {
   return (moduleP ||= (async () => {
-    const url = new URL("../../../vendor/flite/flite.wasm", import.meta.url).href;
+    const url = new URL("../../../../../vendor/flite/flite.wasm", import.meta.url).href;
     return WebAssembly.compileStreaming(fetch(url));
   })());
 }

@@ -1,8 +1,8 @@
 // Client side: offer a remote shell to a serving peer; return a ShellSession
 // duplex for the Terminal `remote` provider.
 
-import { ensureOnline } from "../network/index.ts";
-import { loadOrCreate } from "../identity.ts";
+import { ensureOnline } from "../../../../js/network/index.ts";
+import { loadOrCreate } from "../../identity.ts";
 import {
   start as startLobby,
   getActions,

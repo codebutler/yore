@@ -36,7 +36,7 @@ import type { VfsEntry } from "../../../sdk/system/files/internal/entries.ts";
 import { followById } from "../../../sdk/system/files/follow.ts";
 import { showWindowGroup, hideWindowGroup } from "../../../sdk/system/windows.ts";
 import { mountToolkitInstanceWindow } from "../../../sdk/system/windows/toolkit-app.ts";
-import * as tray from "../../tray.ts";
+import * as tray from "../../../sdk/system/tray.ts";
 import { openMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import { dialogsFor } from "../../../sdk/system/dialog.ts";
 import { buildStickyBody } from "./view.ts";

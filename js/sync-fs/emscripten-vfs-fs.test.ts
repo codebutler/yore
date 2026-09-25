@@ -6,7 +6,7 @@
 
 import { test, expect } from "bun:test";
 import { createVfsFs, type SyncFsClient } from "./emscripten-vfs-fs.ts";
-import { MemVfs, VfsError } from "../kernel/wasi/sync-vfs.ts";
+import { MemVfs, VfsError } from "../../sdk/system/kernel/internal/wasi/sync-vfs.ts";
 
 const S_IFDIR = 0o040000;
 const S_IFREG = 0o100000;

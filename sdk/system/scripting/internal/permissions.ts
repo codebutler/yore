@@ -17,7 +17,7 @@
 // factory (createScriptPermissionGate) pulls those in via dynamic import
 // at call time.
 
-import { YoreError } from "../../sdk/std/errors.ts";
+import { YoreError } from "../../../std/errors.ts";
 
 export const PERMISSIONS_PREF_KEY = "scriptAppPermissions";
 
@@ -97,14 +97,14 @@ export function createPermissionGate({
 export function createScriptPermissionGate() {
   return createPermissionGate({
     load: async () => {
-      const identity = await import("../identity.ts");
+      const identity = await import("../../identity.ts");
       // The prefs store's declared value type predates object-valued prefs.
       return (await identity.loadOrCreate()).prefs[PERMISSIONS_PREF_KEY] as unknown as
         | PermissionsMap
         | undefined;
     },
     save: async (map: PermissionsMap) => {
-      const identity = await import("../identity.ts");
+      const identity = await import("../../identity.ts");
       await identity.setPref(
         PERMISSIONS_PREF_KEY,
         // setPref's value type predates object-valued prefs; the pref store
@@ -113,8 +113,8 @@ export function createScriptPermissionGate() {
       );
     },
     ask: async (appId: string, label: string) => {
-      const { customDialog } = await import("../../sdk/system/dialog.ts");
-      const { Box, Bold, Span, Label: TextLabel } = await import("../../sdk/gui/toolkit.ts");
+      const { customDialog } = await import("../../dialog.ts");
+      const { Box, Bold, Span, Label: TextLabel } = await import("../../../gui/toolkit.ts");
       const body = new Box()
         .child(
           new Box().children([

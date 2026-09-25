@@ -91,7 +91,7 @@ export const TOOLS = {
     inputSchema: z.object({}),
     execute: async () => {
       const { APPS } = await import("../../../sdk/system/apps.ts");
-      const { listDictionaries } = await import("../../scripting/dictionary.ts");
+      const { listDictionaries } = await import("../../../sdk/system/scripting/dictionary.ts");
       const dicts = listDictionaries(APPS);
       const standardSuite = [
         "launch",
@@ -161,8 +161,9 @@ export const TOOLS = {
       const { restoreWindow } = await import("../../../sdk/system/windows.ts");
       const { frontmostAppWindow } = await import("../../../sdk/system/windows/toolkit-app.ts");
       const { createAppDispatcher } = await import("../../wren/app-dispatch.ts");
-      const dictionary = await import("../../scripting/dictionary.ts");
-      const { safeJsonable } = await import("../../scripting/safe-jsonable.ts");
+      const dictionary = await import("../../../sdk/system/scripting/dictionary.ts");
+      const { safeJsonable } =
+        await import("../../../sdk/system/scripting/internal/safe-jsonable.ts");
       const dispatch = createAppDispatcher({
         registry,
         wm: { activateWindow, restoreWindow, frontmostWindow: frontmostAppWindow },

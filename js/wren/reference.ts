@@ -22,7 +22,10 @@ import { GENERATED_MODULES } from "./generated/index.ts";
 import type { ClassDesc, ServiceDesc, ValueDesc } from "./bindings/define.ts";
 import { bindingSignatures } from "./bindings/signatures.ts";
 import { inheritedSignatures } from "./bindings/model.ts";
-import type { ObjectModelClass, ObjectModelMember } from "../scripting/object-model-doc.ts";
+import type {
+  ObjectModelClass,
+  ObjectModelMember,
+} from "../../sdk/system/scripting/internal/object-model-doc.ts";
 
 // ── Signatures ───────────────────────────────────────────────────────────
 

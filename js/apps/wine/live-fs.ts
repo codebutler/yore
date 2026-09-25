@@ -1,7 +1,7 @@
 // The Wine⇄YoreFS live-filesystem adapter (#660) — the pure, DOM-free half of
 // the worker runner's guest filesystem. Two drives ride the same
 // SharedArrayBuffer/servicer substrate TIC-80 and ScummVM use (a SyncVfsClient
-// per drive, js/kernel/wasi/futex.ts, over js/sync-fs/vfs-backing.ts):
+// per drive, sdk/system/kernel/futex.ts, over js/sync-fs/vfs-backing.ts):
 //
 //   • C:\  = the exe's Yore folder. WRITE-THROUGH only: every guest mutation
 //     persists straight to YoreFS (replacing the old debounced createVfsMirror

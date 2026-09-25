@@ -5,11 +5,16 @@
 //   telnet <gateway>
 // Wine's telnet.exe against the gateway works the same way.
 
-import { registerService, setServiceHandler, connSurface, type TcpConn } from "../vnet/services.ts";
+import {
+  registerService,
+  setServiceHandler,
+  connSurface,
+  type TcpConn,
+} from "../../../../js/vnet/services.ts";
 import { acceptConnection } from "./sessions.ts";
 import { TELNET_PORT, wrapTelnetSurface } from "./telnet.ts";
-import { getServingEnabledSync } from "./config.ts";
-import { readLocalStorage } from "../../sdk/platform/storage.ts";
+import { getServingEnabledSync } from "../config.ts";
+import { readLocalStorage } from "../../../platform/storage.ts";
 
 let handle: { port: number; unregister: () => void } | null = null;
 /** True while startTelnetTcp has the live accept handler installed. */

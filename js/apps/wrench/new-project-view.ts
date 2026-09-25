@@ -26,7 +26,7 @@ import {
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
 import { getSyncStatus, subscribeSyncStatus } from "../../folder-sync/index.ts";
-import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "../../icon-glyph.ts";
+import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "../../../sdk/system/icons.ts";
 import type { SampleEntry, TemplateEntry } from "./sample-catalog.ts";
 import {
   NEW_PROJECT_TABS,

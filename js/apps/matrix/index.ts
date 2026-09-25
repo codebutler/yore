@@ -5,8 +5,11 @@
 // snapped to the grid. Glyphs retain their glow as semantic text values.
 // Press Escape to stop.
 
-import { registerLayer, type GridDrawState } from "../../canvas-grid.ts";
-import { pushHandler } from "../../keyboard.ts";
+import {
+  registerLayer,
+  type GridDrawState,
+} from "../../../sdk/system/wallpaper/internal/canvas-grid.ts";
+import { pushHandler } from "../../../sdk/system/keyboard.ts";
 import { rgbColor } from "../../../sdk/gui/toolkit.ts";
 
 const TRAIL_MIN = 8;

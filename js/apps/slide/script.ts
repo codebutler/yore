@@ -33,7 +33,7 @@
 // windowed Play, and fullscreen Present without re-rendering the wrong view.
 
 import { createVM } from "../../wren/index.ts";
-import { beep } from "../../audio.ts";
+import { beep } from "../../../sdk/system/audio.ts";
 import { SLIDE_PRELUDE } from "./script-prelude.ts";
 
 /**
@@ -79,7 +79,7 @@ export function createScriptSession(api: {
       await alertDialog(String(message));
     },
     openUrl: async (url: string) => {
-      const { dispatchUrl } = await import("../../url-schemes.ts");
+      const { dispatchUrl } = await import("../../../sdk/system/urls.ts");
       dispatchUrl(String(url).trim());
     },
     openFile: async (path: string) => {

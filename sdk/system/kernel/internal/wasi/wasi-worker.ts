@@ -1,5 +1,5 @@
 // @ts-nocheck
-// js/kernel/wasi/wasi-worker.js — the worker half of route B (§13.2/§15). A
+// sdk/system/kernel/internal/wasi/wasi-worker.js — the worker half of route B (§13.2/§15). A
 // wasm32-wasi program (uutils coreutils) runs HERE, where its syscalls block
 // on Atomics.wait via the futex SyncVfsClient — so a stock binary sees a
 // synchronous, live VFS and blocking stdin while the main thread services them
@@ -11,7 +11,7 @@
 // { t:"out"|"err", b } stdout/stderr bytes; { t:"exit", code }.
 // (main → worker): one start message { module, sab, argv, env, cwd }.
 import { runWasi, BlockingStdin } from "./host.ts";
-import { SyncVfsClient } from "./futex.ts";
+import { SyncVfsClient } from "../../futex.ts";
 import { MemVfs } from "./sync-vfs.ts";
 
 // Surface uncaught worker faults (a COEP-blocked import that fails to *load*

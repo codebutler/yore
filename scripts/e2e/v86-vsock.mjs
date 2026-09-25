@@ -170,7 +170,7 @@ console.log("guest shell ready");
 await guest.line("sh /mnt/Home/v.sh");
 const done = await guest.waitForHostFile("/Home/v.done", 120_000);
 const clip = await page.evaluate(async () => {
-  const { getClipboardText } = await import("/js/clipboard.ts");
+  const { getClipboardText } = await import("/sdk/system/clipboard.ts");
   return getClipboardText();
 });
 if (done === null) fail(`v.sh never finished (no /Home/v.done; clipboard ${JSON.stringify(clip)})`);

@@ -11,9 +11,9 @@
 #   2. upload it to R2 at pc-packages/atlas-terrain/<version>.iso, and
 #   3. publish the channel pointer pc-packages/atlas-terrain/latest.json (version +
 #      digest) to R2 — served no-cache by the Worker. atlas-terrain is a CHANNEL
-#      package (js/packages/channel.js): the app resolves the live version/digest
+#      package (sdk/system/packages/internal/channel.js): the app resolves the live version/digest
 #      from latest.json at runtime, so a republish is PURE R2 writes — no commit
-#      back to js/packages/registry.js, no gh-pages redeploy, no push race (#297).
+#      back to sdk/system/packages/internal/registry.js, no gh-pages redeploy, no push race (#297).
 #      The committed seed (test-fixtures/atlas-terrain-sample.iso) is only the
 #      offline/test fallback (a CONUS clip, not the published worldwide disc).
 #

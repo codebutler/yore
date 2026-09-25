@@ -6,12 +6,12 @@
 // Document text is intentionally allowed: Butler's model is on-device.
 
 import { on as busOn } from "./bus.ts";
-import { TOPIC_WINDOWS_CHANGED, activeWindowHandle } from "../sdk/system/windows/internal/index.ts";
-import { dialogPolicyState } from "../sdk/platform/renderer/dialog-host.ts";
-import { activityProp } from "./activity.ts";
-import { networkState } from "./network/index.ts";
-import { screensaverActive } from "./screensaver-runner.ts";
-import { onAwarenessActivity } from "../sdk/platform/input.ts";
+import { TOPIC_WINDOWS_CHANGED, activeWindowHandle } from "./windows/internal/index.ts";
+import { dialogPolicyState } from "../platform/renderer/dialog-host.ts";
+import { activityProp } from "./awareness/internal/activity.ts";
+import { networkState } from "../../js/network/index.ts";
+import { screensaverActive } from "../../js/screensaver-runner.ts";
+import { onAwarenessActivity } from "../platform/input.ts";
 import {
   TOPIC_AWARENESS,
   awarenessProp,
@@ -25,9 +25,9 @@ import {
   truncateDocText,
   DOC_TEXT_CAP,
   emptySnapshot,
-} from "./awareness-state.ts";
-import { minutesUntil as minutesUntilPure } from "./awareness-model.ts";
-import type { AwarenessSnapshot } from "./awareness-model.ts";
+} from "./awareness/internal/awareness-state.ts";
+import { minutesUntil as minutesUntilPure } from "./awareness/internal/awareness-model.ts";
+import type { AwarenessSnapshot } from "./awareness/internal/awareness-model.ts";
 
 export {
   TOPIC_AWARENESS,
@@ -48,7 +48,7 @@ export type {
   AwarenessDocument,
   AwarenessFocus,
   AwarenessSnapshot,
-} from "./awareness-state.ts";
+} from "./awareness/internal/awareness-state.ts";
 
 /** Minutes from the era-pinned clock to `dtStart` (ms). Negative if past. */
 export function minutesUntil(dtStart: number, fromMs?: number): number {

@@ -3,8 +3,8 @@
 // app). Headless-clean at module load: identity.ts does its IDB work
 // lazily, so this stays importable under bun.
 
-import { loadOrCreate, setPref } from "../../identity.ts";
-import { PERMISSIONS_PREF_KEY } from "../../scripting/permissions.ts";
+import { loadOrCreate, setPref } from "../../../sdk/system/identity.ts";
+import { PERMISSIONS_PREF_KEY } from "../../../sdk/system/scripting/internal/permissions.ts";
 
 export type PermValue = "always" | "never";
 export type PermMap = Record<string, PermValue>;

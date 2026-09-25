@@ -7,7 +7,7 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { APP_TABLE } from "../../shell-app-table.ts";
-import type { AppsRegistry } from "../../scripting/dictionary-model.ts";
+import type { AppsRegistry } from "../../../sdk/system/scripting/internal/dictionary-model.ts";
 import { checkWren } from "../compile-check.ts";
 import { ROOT } from "../corpus.test.ts";
 import { loadWrenLibrary, type WrenLibrary } from "./library.ts";

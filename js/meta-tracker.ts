@@ -2,7 +2,7 @@
 //
 // Why a dedicated module: chord detection only works if our listener
 // sees EVERY keydown — including ones that other app handlers consume.
-// js/keyboard.js's broker listens on window-capture and calls
+// sdk/system/keyboard.js's broker listens on window-capture and calls
 // stopImmediatePropagation() when a handler returns true, which would
 // hide chord keys from us.
 //
@@ -23,7 +23,7 @@
 // frame so a blur (which on macOS arrives ~10ms after the Cmd keyup
 // of a Cmd+Tab) gets a chance to land and cancel the tap.
 
-import { emit as busEmit, property as busProperty } from "./bus.ts";
+import { emit as busEmit, property as busProperty } from "../sdk/system/bus.ts";
 import { isAppInputCaptured, onGlobalKeys, onWindowBlur } from "../sdk/platform/input.ts";
 import { onVisibilityChange } from "../sdk/platform/lifecycle.ts";
 

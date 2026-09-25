@@ -4,7 +4,7 @@
 // wizard via ensurePackage(); Remove ejects the mounted volume and moves the
 // .iso to the Trash (the same effect as deleting it in Filer). The `linux`
 // guest image is an ordinary channel row — no special-casing. "files"-kind
-// packages (Butler's LLM models — js/packages/files-install.js) install into
+// packages (Butler's LLM models — sdk/system/packages/internal/files-install.js) install into
 // the browser Cache API instead of an .iso: status comes from filesStatus()
 // and Remove drops the cached files rather than trashing a disc.
 
@@ -25,7 +25,12 @@ import {
   inputColor as bgInput,
 } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
-import { loadPackageRows, type Pkg, type DiscRec, type Row } from "../../packages/status.ts";
+import {
+  loadPackageRows,
+  type Pkg,
+  type DiscRec,
+  type Row,
+} from "../../../sdk/system/packages/internal/status.ts";
 import {
   ownerLabel,
   runningOwner,

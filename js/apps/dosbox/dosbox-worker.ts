@@ -96,7 +96,7 @@ async function boot(msg: BootMessage): Promise<void> {
   // Live VFSFS client over the shared SAB (classic worker → dynamic import).
   const here = self.location.href;
   const [{ SyncVfsClient }, { createVfsFs }] = await Promise.all([
-    import(new URL("../../kernel/wasi/futex.ts", here).href),
+    import(new URL("../../../sdk/system/kernel/futex.ts", here).href),
     import(new URL("../../sync-fs/emscripten-vfs-fs.ts", here).href),
   ]);
   const client = sab

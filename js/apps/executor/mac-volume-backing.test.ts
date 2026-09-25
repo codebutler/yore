@@ -15,7 +15,7 @@ import {
   createServicer,
   OP,
   DATA_OFFSET,
-} from "../../kernel/wasi/futex.ts";
+} from "../../../sdk/system/kernel/futex.ts";
 import {
   encodeFInfo,
   decodeFInfo,

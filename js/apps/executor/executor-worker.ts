@@ -102,7 +102,7 @@ async function boot(msg) {
   // bridge (strong libc-symbol overrides), whose symbol-level interception is
   // exactly what stdio streams slipped under (#711).
   const [futex, vfsfs, factoryMod] = await Promise.all([
-    import(new URL("../../kernel/wasi/futex.ts", self.location.href).href),
+    import(new URL("../../../sdk/system/kernel/futex.ts", self.location.href).href),
     import(new URL("../../sync-fs/emscripten-vfs-fs.ts", self.location.href).href),
     import(new URL("../../../vendor/executor/executor.mjs", self.location.href).href),
   ]);

@@ -42,7 +42,7 @@ import { openApp } from "../../../sdk/system/apps.ts";
 import { dialogsFor } from "../../../sdk/system/dialog.ts";
 import { openMenu } from "../../../sdk/gui/menu.ts";
 import { stat as vfsStat } from "../../../sdk/system/files.ts";
-import { on as busOn } from "../../bus.ts";
+import { on as busOn } from "../../../sdk/system/bus.ts";
 import {
   PUBLIC_ROOT,
   getWebIdentity,

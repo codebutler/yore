@@ -9,10 +9,10 @@
 //
 // Tree reorganization: this file becomes sdk/system/tray.ts (plan § 4.1 (4)).
 
-import { registerTrayIcon, unregisterTrayIcon } from "../sdk/system/apps.ts";
-import { signal, untrack, type ReadSignal, type Signal } from "../sdk/std/signal.ts";
-import type { ThemeColor } from "../sdk/gui/toolkit.ts";
-import type { WidgetId } from "../sdk/gui/widget-kernel.ts";
+import { registerTrayIcon, unregisterTrayIcon } from "./apps.ts";
+import { signal, untrack, type ReadSignal, type Signal } from "../std/signal.ts";
+import type { ThemeColor } from "../gui/toolkit.ts";
+import type { WidgetId } from "../gui/widget-kernel.ts";
 
 /** Value-only samples delivered to tray owners; native events never cross the
  * taskbar/app boundary. */

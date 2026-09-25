@@ -1,7 +1,7 @@
 // IndexedDB wrapper for the chat app. Stores buddies, messages,
 // roomMeta, and witnessed warnings. The legacy `identity` object store
 // is preserved here for backwards compatibility (existing installs
-// keep their keypair record there until js/identity-storage.js
+// keep their keypair record there until sdk/system/identity/internal/identity-storage.js
 // migrates it on first read into the new yore-identity DB). No external
 // dependency — small inlined helpers around the native API.
 

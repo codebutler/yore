@@ -1,7 +1,7 @@
 // Net-fs machine settings: the hostname peers see as the folder name under
 // /Neighbors, plus which paths this desktop shares.
 //
-// The PUBKEY IS NOT OURS. It is the one system identity from js/identity.ts —
+// The PUBKEY IS NOT OURS. It is the one system identity from sdk/system/identity.ts —
 // the Nostr secp256k1 x-only key (64-hex) created at Log On. This subsystem
 // used to mint its OWN random 16-byte id here, which meant one desktop
 // announced two different keys for itself: Remote Shell advertised the system
@@ -15,8 +15,8 @@
 
 import { randomHostname } from "./hostnames.ts";
 import { DEFAULT_SHARED } from "./protocol.ts";
-import { property as busProperty } from "../bus.ts";
-import { loadOrCreate } from "../identity.ts";
+import { property as busProperty } from "../../sdk/system/bus.ts";
+import { loadOrCreate } from "../../sdk/system/identity.ts";
 
 const DB_NAME = "yore-netfs";
 const DB_VERSION = 1;
@@ -78,7 +78,7 @@ async function writeRecord(rec: NetFsIdentity) {
 
 // The machine's pubkey — the system identity's Nostr x-only key (64-hex).
 // Minting one here is exactly the bug this module used to have; always go
-// through js/identity.ts so every subsystem announces the same key.
+// through sdk/system/identity.ts so every subsystem announces the same key.
 async function machinePubkey(): Promise<string> {
   return (await loadOrCreate()).nostrPubkey;
 }

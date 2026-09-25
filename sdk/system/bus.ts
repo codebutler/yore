@@ -17,7 +17,7 @@
 // Dispatch is synchronous. Each handler is wrapped in try/catch so one
 // throwing subscriber can't break the chain.
 
-import { setDevHook } from "../sdk/platform/dev-hooks.ts";
+import { setDevHook } from "../platform/dev-hooks.ts";
 //
 // Topic naming: yore.<service>.<signal-or-property>, kebab-case for
 // multi-word leaves. e.g.

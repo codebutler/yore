@@ -30,7 +30,10 @@
 import { Y, awarenessProtocol } from "../../vendor/yjs/yjs.mjs";
 import { joinSession } from "./y-session.ts";
 import { randomSecret, roomIdForSecret, buildJoinUrl } from "./invite.ts";
-import { current as currentIdentity, loadOrCreate as loadIdentity } from "../identity.ts";
+import {
+  current as currentIdentity,
+  loadOrCreate as loadIdentity,
+} from "../../sdk/system/identity.ts";
 import { networkState } from "../network/index.ts";
 import { cursorColorForPubkey } from "../../sdk/system/appearance/internal/cursor-colors.ts";
 import type { WindowHandle } from "../../sdk/platform/window.ts";

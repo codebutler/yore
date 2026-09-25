@@ -30,7 +30,10 @@ import {
   mkdir as vfsMkdir,
 } from "../../../../sdk/system/files.ts";
 import { ensureAudio } from "../../../../sdk/platform/audio.ts";
-import { getClipboardText as getPcClipboardText, readSystemClipboard } from "../../../clipboard.ts";
+import {
+  getClipboardText as getPcClipboardText,
+  readSystemClipboard,
+} from "../../../../sdk/system/clipboard.ts";
 import type { Backend, MachineDevice, Profile, VmHandle } from "./backend-types.ts";
 
 const ENGINE_URL = new URL("../../../../vendor/basiliskii/BasiliskII.mjs", import.meta.url).href;

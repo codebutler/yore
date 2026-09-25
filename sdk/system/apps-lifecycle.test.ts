@@ -13,7 +13,7 @@ import {
   registerTrayIcon,
   registerWindow,
 } from "./apps.ts";
-import { emit } from "../../js/bus.ts";
+import { emit } from "./bus.ts";
 import { SHOW_HIDE_MS, TOPIC_WINDOW_CLOSED } from "./windows.ts";
 
 interface FakeApp {
@@ -26,7 +26,7 @@ interface FakeApp {
 }
 
 // A tray-resident app with no windows: show() puts an icon in the tray (as
-// Tasks' onShow does). Like js/tray.ts, the tray is keyed by id, so the
+// Tasks' onShow does). Like sdk/system/tray.ts, the tray is keyed by id, so the
 // instance's onQuit removes whatever icon has that id — an onQuit that ran
 // after the next generation's show() would take the new icon with it.
 function fakeApp(id: string): FakeApp {

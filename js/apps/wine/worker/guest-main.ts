@@ -44,7 +44,7 @@ import {
   type WineExports,
 } from "../wine-common.ts";
 import { wrapLiveFs, type LiveGuestFs, type LiveFsHandle } from "../live-fs.ts";
-import { SyncVfsClient } from "../../../kernel/wasi/futex.ts";
+import { SyncVfsClient } from "../../../../sdk/system/kernel/futex.ts";
 import { watchCanvasCommits } from "../../../../sdk/platform/worker-canvas-commits.ts";
 import {
   SyncSockClient,
@@ -325,7 +325,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   // Ctrl+C/X/V and the Edit menu's WM_COPY/WM_CUT/WM_PASTE — so syncing that
   // buffer, not the stubbed Win32 clipboard API, covers every editor
   // (notepad/wordpad/write/calc/…). A guest copy is posted out
-  // (clipboard-copy → js/clipboard.ts on main); a Yore copy the shell forwarded
+  // (clipboard-copy → sdk/system/clipboard.ts on main); a Yore copy the shell forwarded
   // via clipboard-host is written in. Runs between run slices, so guest memory
   // is never read mid-mutation.
   function syncClipboardOnce(): void {

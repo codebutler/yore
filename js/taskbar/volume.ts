@@ -2,15 +2,21 @@ import { desktopEnvironment } from "../../sdk/system/environment/internal/ui-env
 // Volume control tray icon. Registered at boot alongside the clock so
 // the tray strip has a permanent system entry. Click → small vertical
 // slider flyout above the icon; right-click → Mute / Unmute. State
-// lives in js/audio.ts (already persisted to localStorage).
+// lives in sdk/system/audio.ts (already persisted to localStorage).
 //
 // The slider is a custom widget instead of <input type="range"> so it
 // can pick up the CRT chrome cleanly — accent track, accent fill from
 // the bottom, a small thumb on the current value line.
 
-import { add as addTray, update as updateTray } from "../tray.ts";
-import type { TrayClickSample } from "../tray.ts";
-import { getMasterVolume, setMasterVolume, isMuted, setMuted, audioProp } from "../audio.ts";
+import { add as addTray, update as updateTray } from "../../sdk/system/tray.ts";
+import type { TrayClickSample } from "../../sdk/system/tray.ts";
+import {
+  getMasterVolume,
+  setMasterVolume,
+  isMuted,
+  setMuted,
+  audioProp,
+} from "../../sdk/system/audio.ts";
 
 import { getEdge } from "./edge.ts";
 import type { MenuItem } from "../../sdk/gui/menu.ts";

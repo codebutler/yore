@@ -24,7 +24,7 @@ import {
   signal,
 } from "../../sdk/gui/toolkit.ts";
 import type { Signal, Window } from "../../sdk/gui/toolkit.ts";
-import { on as busOn } from "../bus.ts";
+import { on as busOn } from "../../sdk/system/bus.ts";
 import {
   listSemanticWindows,
   TOPIC_WINDOWS_CHANGED,
@@ -37,8 +37,8 @@ import {
   toggleMaximize,
 } from "../../sdk/system/windows.ts";
 import { APPS, appPath } from "../../sdk/system/apps.ts";
-import { glyphForApp, glyphFromName } from "../icon-glyph.ts";
-import type { GlyphSpec } from "../icon-glyph.ts";
+import { glyphForApp, glyphFromName } from "../../sdk/system/icons.ts";
+import type { GlyphSpec } from "../../sdk/system/icons.ts";
 import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
 import {
   isPinned as isQlPinned,

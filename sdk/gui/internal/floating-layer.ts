@@ -10,7 +10,7 @@
 // Stacking is entirely z-band based: windowBase < alwaysOnTop < dockGuide <
 // modal < taskbar < dialog < menu, numbered by the one desktop table in
 // sdk/platform/z-bands.ts. There is no native <dialog> top layer. Escape is
-// independently arbitrated by js/keyboard.ts's LIFO broker, so a transient
+// independently arbitrated by sdk/system/keyboard.ts's LIFO broker, so a transient
 // floater opened from a dialog consumes the first Escape and the dialog gets
 // the next one.
 

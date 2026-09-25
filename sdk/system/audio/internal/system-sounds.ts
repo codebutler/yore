@@ -21,7 +21,7 @@ let TonePromise: Promise<ToneModule | null> | null = null;
 function getTone() {
   if (TonePromise) return TonePromise;
   // Vendored Tone.js (issue #72) — local bundle, no CDN.
-  const candidates = [new URL("../vendor/tone/tone.mjs", import.meta.url).href];
+  const candidates = [new URL("../../../../vendor/tone/tone.mjs", import.meta.url).href];
   TonePromise = (async () => {
     let lastErr;
     for (const url of candidates) {

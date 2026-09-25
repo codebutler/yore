@@ -42,7 +42,7 @@ export interface NetProvider {
 /** The real vnet, dynamically imported once so load stays DOM-free. */
 let vnetSeam: Promise<VnetSeam> | null = null;
 function loadVnet(): Promise<VnetSeam> {
-  return (vnetSeam ??= import("../../vnet/index.ts") as Promise<VnetSeam>);
+  return (vnetSeam ??= import("../../../../../js/vnet/index.ts") as Promise<VnetSeam>);
 }
 
 /**

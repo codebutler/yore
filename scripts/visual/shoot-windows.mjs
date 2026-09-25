@@ -182,9 +182,9 @@ await ready();
 await page.evaluate(async (screenName) => {
   const [{ setIdentity }, { schnorr }, { bytesToHex }, netIdentity, spinStore, vfs] =
     await Promise.all([
-      import("/js/identity-storage.ts"),
+      import("/sdk/system/identity/internal/identity-storage.ts"),
       import("/vendor/noble-secp/noble-secp.mjs"),
-      import("/js/identity.ts"),
+      import("/sdk/system/identity.ts"),
       import("/js/net-fs/identity.ts"),
       // A baseline revision from before the Weave → Spin rename only has the old path.
       import("/js/apps/spin/store.ts").catch(() => import("/js/apps/weave/store.ts")),
@@ -219,7 +219,7 @@ await ready();
 // Menu keyboard handlers register through a lazily imported broker. Warm it
 // before interaction scenes so the same synthetic key cannot land during the
 // import gap on one revision but after registration on the other.
-await page.evaluate(() => import("/js/keyboard.ts"));
+await page.evaluate(() => import("/sdk/system/keyboard.ts"));
 if (TASKBAR_EDGE) {
   await page.evaluate(async (edge) => {
     const taskbar = await import("/js/taskbar/edge.ts");
@@ -752,7 +752,10 @@ for (const { id } of apps) {
     // in an isolated state instead of inheriting the previous app's chrome.
     await page
       .evaluate(async (i) => {
-        const [r, tray] = await Promise.all([import("/sdk/system/apps.ts"), import("/js/tray.ts")]);
+        const [r, tray] = await Promise.all([
+          import("/sdk/system/apps.ts"),
+          import("/sdk/system/tray.ts"),
+        ]);
         tray.remove(i);
         try {
           r.killApp(i);
@@ -1329,7 +1332,7 @@ for (const sc of SCENES) {
     if (sc.reloadBeforeOpen) {
       await page.reload({ waitUntil: "domcontentloaded" });
       await ready();
-      await page.evaluate(() => import("/js/keyboard.ts"));
+      await page.evaluate(() => import("/sdk/system/keyboard.ts"));
       if (TASKBAR_EDGE) {
         await page.evaluate(async (edge) => {
           const taskbar = await import("/js/taskbar/edge.ts");

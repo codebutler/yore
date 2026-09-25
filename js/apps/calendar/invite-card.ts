@@ -28,7 +28,7 @@ import {
 import {
   requireCurrent as currentMailIdentity,
   loadOrCreate as loadMailIdentity,
-} from "../../identity.ts";
+} from "../../../sdk/system/identity.ts";
 import { respondToInvite } from "./invites.ts";
 import { categoryColor, categoryFor } from "./categories.ts";
 import { formatDateLong, formatTimeRange } from "./util/date.ts";

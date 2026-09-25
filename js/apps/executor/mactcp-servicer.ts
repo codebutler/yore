@@ -9,9 +9,9 @@
 // Shape: this is deliberately the SAME machinery the terminal's curl/wget net
 // bridge uses. The guest-side C driver (codebutler/executor mactcp_bridge.cpp)
 // translates each MacTCP csCode (TCPActiveOpen/TCPSend/TCPRcv/…) into the
-// futex SOCK_* / RESOLVE / LOCAL_ADDR ops (js/kernel/wasi/futex.ts), and here we
-// drain them and drive the net bridge (js/kernel/wasi/net-bridge.ts) over the
-// vnet NetBackend (js/kernel/wasi/net-backend.ts). Nothing MacTCP-specific lives
+// futex SOCK_* / RESOLVE / LOCAL_ADDR ops (sdk/system/kernel/futex.ts), and here we
+// drain them and drive the net bridge (sdk/system/kernel/internal/wasi/net-bridge.ts) over the
+// vnet NetBackend (sdk/system/kernel/internal/wasi/net-backend.ts). Nothing MacTCP-specific lives
 // on the browser side — the csCode → socket-op mapping is all C-side; this side
 // is a generic socket servicer keyed by the driver's StreamPtr (an fd).
 //
@@ -27,8 +27,12 @@
 // DOM-free (SAB + Atomics + the injected NetBackend only): registered in
 // tsconfig.nodom.json.
 
-import { createServicer, I_TURN, TURN_WORKER } from "../../kernel/wasi/futex.ts";
-import { createNetBridge, type NetBackend, type NetBridge } from "../../kernel/wasi/net-bridge.ts";
+import { createServicer, I_TURN, TURN_WORKER } from "../../../sdk/system/kernel/futex.ts";
+import {
+  createNetBridge,
+  type NetBackend,
+  type NetBridge,
+} from "../../../sdk/system/kernel/internal/wasi/net-bridge.ts";
 
 /** Minimal Atomics.waitAsync typing (lib.dom doesn't declare it everywhere).
  *  Returns a synchronous "not-equal" or an async Promise resolving on notify. */

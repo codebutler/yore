@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { test, expect, describe } from "bun:test";
-import { createHostCommands, installHostCommands } from "./host-commands.ts";
+import { createHostCommands, installHostCommands } from "./commands.ts";
 
 const dec = (b) => new TextDecoder().decode(b);
 

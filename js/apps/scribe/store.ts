@@ -1,5 +1,5 @@
 // Scribe's pure layout/path helpers and Wren error presentation.
-// Dictionary groups and completions live in js/scripting/dictionary-model.ts.
+// Dictionary groups and completions live in sdk/system/scripting/internal/dictionary-model.ts.
 
 import type {
   createVM,

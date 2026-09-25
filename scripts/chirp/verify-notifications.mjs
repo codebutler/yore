@@ -28,7 +28,7 @@ const counts = await page.evaluate(async () => {
   const net = await import("/js/apps/chirp/service/net.ts");
   const proto = await import("/js/apps/chirp/service/protocol.ts");
   const store = await import("/js/apps/chirp/service/store.ts");
-  const id = await import("/js/identity.ts");
+  const id = await import("/sdk/system/identity.ts");
   const me = await id.loadOrCreate();
   const mine = await net.post("original post for notifs");
   // throwaway author

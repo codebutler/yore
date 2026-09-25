@@ -5,7 +5,7 @@
 import { test, expect, describe, beforeAll } from "bun:test";
 import { loadCoreutils, makeWorkerCoreutilsRunner } from "./coreutils.ts";
 import { MemVfs, toAsyncVfs } from "./sync-vfs.ts";
-import { createKernel } from "../index.ts";
+import { createKernel } from "../../../kernel.ts";
 
 const enc = (s) => new TextEncoder().encode(s);
 const dec = (b) => new TextDecoder().decode(b);

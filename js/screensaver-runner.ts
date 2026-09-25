@@ -15,8 +15,8 @@ import { desktopEnvironment } from "../sdk/system/environment/internal/ui-enviro
 // saver's full-screen visual IS the content.
 
 import { startApp, stopApp, currentVisualId } from "../sdk/system/apps.ts";
-import { enterSaverMode, exitSaverMode } from "./canvas-grid.ts";
-import { property as busProperty } from "./bus.ts";
+import { enterSaverMode, exitSaverMode } from "../sdk/system/wallpaper/internal/canvas-grid.ts";
+import { property as busProperty } from "../sdk/system/bus.ts";
 import { ScreensaverBackdrop } from "../sdk/gui/toolkit.ts";
 import { pushKeyboardHandler } from "../sdk/platform/keyboard.ts";
 import { onContextMenuShield, onScreensaverPointerActivity } from "../sdk/platform/input.ts";

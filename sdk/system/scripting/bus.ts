@@ -13,7 +13,7 @@
  *
  * @example
  * ```wren
- * import "scripting/bus" for Bus
+ * import "system/scripting/bus" for Bus
  * Bus.on("script.hi") {|p| System.print("got " + p) }
  * Bus.emit("script.hi", "yo")
  * System.print("after") //> after
@@ -24,10 +24,10 @@
  */
 
 import { emit as busEmit, on as busOn } from "../bus.ts";
-import { YoreError } from "../../sdk/std/errors.ts";
-import type { JsonValue } from "../../sdk/std/json-value.ts";
-import { safeJsonable } from "./safe-jsonable.ts";
-import { PUBLIC_TOPICS, isEmittableByScript, isPublicTopic } from "./system-events.ts";
+import { YoreError } from "../../std/errors.ts";
+import type { JsonValue } from "../../std/json-value.ts";
+import { safeJsonable } from "./internal/safe-jsonable.ts";
+import { PUBLIC_TOPICS, isEmittableByScript, isPublicTopic } from "./internal/system-events.ts";
 
 /** How long a subscription lasts. */
 export interface SubscribeOptions {
@@ -76,7 +76,7 @@ const payloadOf = (payload: unknown): JsonValue => (safeJsonable(payload) ?? nul
  *
  * @example
  * ```wren
- * import "scripting/bus" for Bus
+ * import "system/scripting/bus" for Bus
  * var s = Bus.on("vfs.itemAdded") {|e| System.print("added " + e["path"]) }
  * s.cancel()
  * System.print(s.active) //> false
@@ -101,7 +101,7 @@ export function on(
  *
  * @example
  * ```wren
- * import "scripting/bus" for Bus
+ * import "system/scripting/bus" for Bus
  * var s = Bus.onAny {|topic, payload| System.print(topic) }
  * s.cancel()
  * ```
@@ -128,7 +128,7 @@ export function onAny(
  *
  * @example
  * ```wren
- * import "scripting/bus" for Bus
+ * import "system/scripting/bus" for Bus
  * Bus.emit("script.done", {"count": 3})
  * ```
  */
@@ -146,7 +146,7 @@ export function emit(topic: string, payload?: JsonValue): void {
  *
  * @example
  * ```wren
- * import "scripting/bus" for Bus
+ * import "system/scripting/bus" for Bus
  * System.print(Bus.publicTopics().contains("window.opened")) //> true
  * ```
  */

@@ -5,7 +5,7 @@ import { test, expect, describe, beforeAll } from "bun:test";
 import { runWasi } from "./host.ts";
 import { loadCoreutils, makeCoreutilsRunner } from "./coreutils.ts";
 import { MemVfs } from "./sync-vfs.ts";
-import { createKernel } from "../index.ts";
+import { createKernel } from "../../../kernel.ts";
 import { Stream } from "../stream.ts";
 
 const enc = (s) => new TextEncoder().encode(s);

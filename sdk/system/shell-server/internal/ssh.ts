@@ -1,19 +1,19 @@
 // Real SSH (OpenSSH-compatible) on vnet :22 via vendored Go WASM
 // (vendor/ssh-server/). Lazy-loads the engine on first enable.
 
-import { registerService, type TcpConn } from "../vnet/services.ts";
+import { registerService, type TcpConn } from "../../../../js/vnet/services.ts";
 import { acceptConnection } from "./sessions.ts";
-import { getServingEnabledSync } from "./config.ts";
+import { getServingEnabledSync } from "../config.ts";
 import {
   loadSshServer,
   type SshServerEngine,
   type SshServerSession,
-} from "../../sdk/platform/vendors/ssh.ts";
+} from "../../../platform/vendors/ssh.ts";
 import {
   readLocalStorage,
   removeLocalStorage,
   writeLocalStorage,
-} from "../../sdk/platform/storage.ts";
+} from "../../../platform/storage.ts";
 
 export const SSH_PORT = 22;
 const HOST_KEY_LS = "yore.shellServer.sshHostKeyPem";

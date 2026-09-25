@@ -407,7 +407,7 @@ old implicit prelude of desktop classes is gone):
 ```wren
 import "system/files" for VFS
 import "system/dialog" for Dialog
-import "scripting/apps" for App, Win
+import "system/scripting/apps" for App, Win
 ```
 
 The VM loads a module lazily on its first `import` (`wren_host.c`'s
@@ -433,7 +433,7 @@ generated from, a leading `js/` or `sdk/` and a trailing `/index` dropped:
 | `js/time.ts` | `import "std/time" for Time, Date` |
 | `sdk/system/files.ts` | `import "system/files" for VFS` |
 | `sdk/system/prefs.ts` | `import "system/prefs" for Prefs` |
-| `js/scripting/bus.ts` | `import "scripting/bus" for Bus, Subscription` |
+| `js/scripting/bus.ts` | `import "system/scripting/bus" for Bus, Subscription` |
 | `sdk/std/json.ts` (#1123) | `import "std/json" for Json` |
 | `sdk/system/files.ts` (#1123) | `import "system/files" for Files` |
 

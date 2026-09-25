@@ -1,11 +1,11 @@
 // The clipboard's boot hook and its one piece of state: the mirror of the
-// last text the desktop copied, which js/clipboard.ts reads and writes.
+// last text the desktop copied, which sdk/system/clipboard.ts reads and writes.
 //
 // Under internal/: not public API, and never read by the Wren binding
 // generator (.claude/rules/wren.md § One public API).
 
-import { isInternalUrl, toExternalLink, fromExternalLink } from "../url-schemes.ts";
-import { installPortableLinkClipboard } from "../../sdk/platform/clipboard.ts";
+import { isInternalUrl, toExternalLink, fromExternalLink } from "../../urls.ts";
+import { installPortableLinkClipboard } from "../../../platform/clipboard.ts";
 
 // Mirror of the last text pc copied (programmatically via copyText or via a
 // selection copy). The system clipboard can't be read synchronously (it's

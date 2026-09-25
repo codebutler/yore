@@ -1,10 +1,10 @@
 // Host side of P2P remote shell: consent on offer, open ash, stream bytes.
 
-import { SELF } from "../network/index.ts";
-import { confirmDialog } from "../../sdk/system/dialog.ts";
+import { SELF } from "../../../../js/network/index.ts";
+import { confirmDialog } from "../../dialog.ts";
 import { getActions } from "./lobby.ts";
 import { acceptConnection } from "./sessions.ts";
-import { getServingEnabledSync } from "./config.ts";
+import { getServingEnabledSync } from "../config.ts";
 import { hostLive, onOffer } from "./p2p-wire.ts";
 import { PROTOCOL_VERSION, type OfferPayload } from "./protocol.ts";
 import type { ByteSurface } from "./types.ts";

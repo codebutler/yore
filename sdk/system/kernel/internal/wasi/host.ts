@@ -1,4 +1,4 @@
-// js/kernel/wasi/host.js — the WASI host (§13.3 of docs/terminal.md). Runs a
+// sdk/system/kernel/internal/wasi/host.js — the WASI host (§13.3 of docs/terminal.md). Runs a
 // wasm32-wasi program (the real uutils coreutils) on the @bjorn3 shim with a
 // filesystem backed LIVE by a SyncVfs — every path_open / fd_read / fd_readdir
 // calls straight into the SyncVfs (no prefetch, no snapshot). The process's
@@ -7,12 +7,12 @@
 // `runWasi` is SYNCHRONOUS: it codes against the synchronous SyncVfs interface,
 // so it runs as-is on any thread given a synchronous backing (MemVfs in tests).
 // In production it runs inside a Worker where the SyncVfs is the futex client
-// (js/kernel/wasi/futex.js) blocking on Atomics.wait while the main thread
+// (sdk/system/kernel/futex.js) blocking on Atomics.wait while the main thread
 // services the async VFS — same code, different backing (route B). That worker
 // wrapper + blocking-stdin is the next step; this module is the reusable core,
 // fully `bun test`-able by running REAL coreutils over a MemVfs.
 
-import { WASI, Fd, wasi } from "../../../vendor/wasi/wasi.mjs";
+import { WASI, Fd, wasi } from "../../../../../vendor/wasi/wasi.mjs";
 import type { SyncVfs } from "./sync-vfs.ts";
 
 // ── helpers ──────────────────────────────────────────────────────────────

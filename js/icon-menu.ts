@@ -21,10 +21,10 @@ import { isHostEntryId } from "../sdk/system/files/internal/host-mount.ts";
 import { dialogsFor, type DialogParent } from "../sdk/system/dialog.ts";
 import { showProperties } from "./properties-window.ts";
 import { appContextItems, creatableFiles } from "../sdk/system/apps.ts";
-import { dropletIdForEntry } from "./scripting/droplet-manifest.ts";
+import { dropletIdForEntry } from "../sdk/system/scripting/internal/droplet-manifest.ts";
 import { candidateAppsFor, openEntryWith } from "../sdk/system/files/internal/file-opener.ts";
 import { collectFileActions, runFileAction } from "../sdk/system/files/internal/file-actions.ts";
-import { fileIconForGlyph, glyphForEntry } from "./icon-glyph.ts";
+import { fileIconForGlyph, glyphForEntry } from "../sdk/system/icons.ts";
 import { createFile } from "../sdk/system/files/internal/file-creator.ts";
 import { openQuickLook } from "./quick-look.ts";
 import { openVersionHistory } from "./version-history.ts";
@@ -277,14 +277,14 @@ export async function openIconMenu(
     entry.type !== "alias";
 
   // "Run" — Wren scripts route through the droplet runner (a synthetic
-  // app with a console window; see js/scripting/droplets.js), distinct
+  // app with a console window; see sdk/wren/droplets.js), distinct
   // from Open which edits the script in Scribe.
   const runItem =
     entry.type === "wren" && !inTrash
       ? {
           label: "Run",
           action: async () => {
-            const { runWrenEntry } = await import("./scripting/droplets.ts");
+            const { runWrenEntry } = await import("../sdk/wren/droplets.ts");
             runWrenEntry(entry);
           },
         }

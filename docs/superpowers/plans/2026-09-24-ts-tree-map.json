@@ -131,6 +131,7 @@
     {
       "id": "3b",
       "title": "sdk/system: identity … shell-server",
+      "applied": true,
       "review": [
         "Write sdk/system/awareness.ts's re-exports of its internals, sdk/system/wallpaper.ts, sdk/system/scripting.ts (system-events, permissions, droplet-manifest)."
       ],

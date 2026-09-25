@@ -1,7 +1,7 @@
 // net-bridge.ts — the servicer-side socket table for the WASI net bridge
 // (#91 network utils: curl / wget / nslookup). A wasm32-wasi net program calls
 // BSD sockets through its yore_net.c shim; those marshal into the futex SOCK_* /
-// RESOLVE ops (js/kernel/wasi/futex.ts), and THIS module turns each op into an
+// RESOLVE ops (sdk/system/kernel/futex.ts), and THIS module turns each op into an
 // action on the ONE virtual network — the vnet lwIP stack (js/vnet/), which
 // routes a LAN destination across the bridge to a Machines guest and an off-LAN
 // one out the wan0 TUN to the Wisp uplink. Same stack, same uplink, same
@@ -20,8 +20,8 @@
 // whatever fd the guest passes. The whole table is per-worker (one net program
 // per spawn), torn down with the worker.
 
-import { NET_ERR, POLL_READABLE, POLL_CLOSED, type NetHandlers } from "./futex.ts";
-import { readLocalStorage } from "../../../sdk/platform/storage.ts";
+import { NET_ERR, POLL_READABLE, POLL_CLOSED, type NetHandlers } from "../../futex.ts";
+import { readLocalStorage } from "../../../../platform/storage.ts";
 
 /** One live upstream connection, as the bridge drives it. `onData`/`onClose`
  *  are assigned by the bridge; the backend calls them. Structurally identical

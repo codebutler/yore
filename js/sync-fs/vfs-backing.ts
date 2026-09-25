@@ -1,6 +1,6 @@
 // vfsSyncBacking — the servicer's async backing over the real desktop VFS
 // (layer ③ of docs/vfs-sync-api-plan.md). `createServicer` (the futex bridge,
-// js/kernel/wasi/futex.ts) services each guest FS request against an async,
+// sdk/system/kernel/futex.ts) services each guest FS request against an async,
 // promise-returning object shaped like SyncVfs; this is that object, mapping
 // the seven+one ops onto js/vfs. Because writes land through the ordinary
 // `vfs.write`, version history + trash + the EROFS/read-only policy all keep
@@ -9,7 +9,7 @@
 // Dependency-injected: the `vfs` API is passed in (not imported), so this
 // module loads cleanly headless — a caller in the browser passes the real
 // js/vfs, a `bun test` passes a fake — per the leaf-module rule in CLAUDE.md.
-// The SyncVfs interface + VfsError/ERRNO it imports live in js/kernel/wasi/
+// The SyncVfs interface + VfsError/ERRNO it imports live in sdk/system/kernel/internal/wasi/
 // (sync-vfs.ts) and stay there: they're the WASI kernel's synchronous FS
 // contract — `host.ts` codes against `SyncVfs`, `futex.ts` marshals its errno
 // over the wire — imported by 8 kernel-side files vs. this handful of sync-fs
@@ -37,7 +37,7 @@
 //     stamp it) and only falls back to a full `readBlob` for records that don't
 //     carry a size (notes/images/static assets); stat is never cached.
 
-import { VfsError, ERRNO, normPath } from "../kernel/wasi/sync-vfs.ts";
+import { VfsError, ERRNO, normPath } from "../../sdk/system/kernel/internal/wasi/sync-vfs.ts";
 
 /** The async, promise-returning form of SyncVfs the servicer awaits, plus the
  * `move` op (a guest rename — the WASI host predates it; wiring it through the

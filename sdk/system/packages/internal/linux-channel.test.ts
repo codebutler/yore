@@ -7,7 +7,7 @@ import {
   ImageTooOldError,
 } from "./linux-channel.ts";
 import { getPackage } from "./registry.ts";
-import { ENGINE_ABI } from "../../vendor/linux-wasm/runtime/abi.js";
+import { ENGINE_ABI } from "../../../../vendor/linux-wasm/runtime/abi.js";
 
 const LATEST = {
   version: 2,

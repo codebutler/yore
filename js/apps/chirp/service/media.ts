@@ -7,12 +7,12 @@
 //
 // `hashBlob` and `mediaKind` are pure leaves (crypto.subtle + Blob only) →
 // bun-testable, as is `prepareMedia`'s video/audio pass-through branch.
-// `prepareImage` decodes and re-encodes through js/images.ts's `scaleImage`
+// `prepareImage` decodes and re-encodes through sdk/system/images.ts's `scaleImage`
 // (createImageBitmap + OffscreenCanvas), so the image branch runs in the
 // browser and is exercised there, not in bun.
 
 import { bytesToHex } from "../../../../sdk/std/hex.ts";
-import { scaleImage } from "../../../images.ts";
+import { scaleImage } from "../../../../sdk/system/images.ts";
 
 // Cap on a single attachment's transferred bytes. Images are downscaled well
 // under this; video/audio are passed through, so this is the real ceiling on

@@ -16,7 +16,7 @@
 // on Stream (kernel/stream.js) + LineDiscipline (line-discipline.js), both
 // `bun test`-friendly, so the whole pty is testable headless.
 
-import { Stream } from "../kernel/stream.ts";
+import { Stream } from "../stream.ts";
 import { LineDiscipline } from "./line-discipline.ts";
 
 const DEFAULT_COLS = 80;

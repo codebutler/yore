@@ -12,8 +12,8 @@
 // intentionally outlives any window), the documented exception to the
 // no-module-state app rule.
 
-import { registerService, notifyServicesChanged } from "../../sdk/system/apps.ts";
-import { createKernel } from "./index.ts";
+import { registerService, notifyServicesChanged } from "../../apps.ts";
+import { createKernel } from "../../kernel.ts";
 
 // The real shape createKernel() returns (spawn/register/pipe/openDev/…, all
 // non-optional — createKernel always implements the full api). Deriving it

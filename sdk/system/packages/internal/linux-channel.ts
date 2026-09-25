@@ -7,15 +7,15 @@
 // the state journal it underlies. The compiler toolchain remains a lazy cache.
 // nix-wasm/docs/superpowers/specs/2026-06-24-linux-bundle-channel-design.md.
 
-import { ENGINE_ABI } from "../../vendor/linux-wasm/runtime/index.js";
-import { installCore, type InstallDeps, type DiscRecord } from "./install.ts";
+import { ENGINE_ABI } from "../../../../vendor/linux-wasm/runtime/index.js";
+import { installCore, type InstallDeps, type DiscRecord } from "../../packages.ts";
 import type { PackageEntry } from "./registry.ts";
-import type { LinuxMode } from "../linux/mode.ts";
+import type { LinuxMode } from "../../../../js/linux/mode.ts";
 import {
   parseStateBaselineManifest,
   type LinuxStateBaseSource,
   type LinuxStateBaseline,
-} from "../linux/state-baseline.ts";
+} from "../../../../js/linux/state-baseline.ts";
 
 const CHANNEL_URL = "https://pc-previews.eric-c6b.workers.dev/packages/linux/latest.json";
 const DISCS_DIR = "/Home/Library/Discs";
@@ -290,8 +290,7 @@ export async function ensureLinuxImage(
   // deps.stat === undefined and offline boot can never recover.
   // The module satisfies LinuxVfs at runtime; the cast bridges the vfs
   // module's optional-field VfsEntry to the narrower DiscRecord shape.
-  const vfs: LinuxVfs =
-    deps.vfs || ((await import("../../sdk/system/files.ts")) as unknown as LinuxVfs);
+  const vfs: LinuxVfs = deps.vfs || ((await import("../../files.ts")) as unknown as LinuxVfs);
   const resolve = deps._resolve || resolveLinuxChannel;
   const fetchImpl = deps.fetchImpl || fetch;
   const mode = deps.mode ?? "mmu";
@@ -342,7 +341,7 @@ export async function ensureLinuxImage(
   const isoMount =
     deps.mountIso && deps.ejectBySourceId
       ? null
-      : await import("../../sdk/system/files/internal/iso-mount.ts");
+      : await import("../../files/internal/iso-mount.ts");
   // Always defined by construction: either deps.mountIso was passed, or
   // isoMount was just loaded (the ternary above only skips loading it when
   // deps.mountIso already is set) — TS can't see that cross-branch invariant.
@@ -357,7 +356,7 @@ export async function ensureLinuxImage(
   // mount the .iso as a real volume so we can read its three members.
   const installer: LinuxInstaller =
     deps.installer ||
-    ((await import("../../sdk/system/apps.ts").then((m) =>
+    ((await import("../../apps.ts").then((m) =>
       m.loadAppModule("installer"),
     )) as unknown as LinuxInstaller); // installer's published instance surface
   const mkdirp = async (dir: string) => {

@@ -16,10 +16,10 @@
 // index.html. Its shape is local to this integration instead of augmenting
 // every Window in the project.
 
-import { scheduleFrame } from "../sdk/platform/scheduling.ts";
-import { parseMidi, type MidiFile } from "../sdk/platform/vendors/midi-parser.ts";
+import { scheduleFrame } from "../platform/scheduling.ts";
+import { parseMidi, type MidiFile } from "../platform/vendors/midi-parser.ts";
 
-export type { MidiFile, MidiNote, MidiTrack } from "../sdk/platform/vendors/midi-parser.ts";
+export type { MidiFile, MidiNote, MidiTrack } from "../platform/vendors/midi-parser.ts";
 
 export function unwrapRiffMidi(buffer: ArrayBuffer) {
   const view = new DataView(buffer);

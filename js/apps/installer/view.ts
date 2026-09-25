@@ -1,7 +1,7 @@
 // Setup wizard view (sdk/gui toolkit, DOM-free) — the NSIS Modern-UI page
 // deck: banner pages (Welcome / Finish), interior pages (Choose Components /
 // progress), and the footer control strip ([‹ Back] [Next ›] … [Cancel]).
-// This is a PASSIVE view: js/packages/install.js drives it through the
+// This is a PASSIVE view: sdk/system/packages.js drives it through the
 // installerUI() controller in index.ts; the view renders state and resolves
 // footer clicks, nothing more.
 

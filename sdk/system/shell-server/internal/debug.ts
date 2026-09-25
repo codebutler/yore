@@ -13,7 +13,7 @@
 // Headless-safe: localStorage is read lazily inside dbg (guarded), so the pure
 // modules importing this stay importable under `bun test` without a DOM.
 
-import { readLocalStorage } from "../../sdk/platform/storage.ts";
+import { readLocalStorage } from "../../../platform/storage.ts";
 
 export function lobbyDebugEnabled(): boolean {
   try {

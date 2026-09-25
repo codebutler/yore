@@ -1,5 +1,5 @@
 // Setup wizard — an NSIS-style multi-page installer driven by
-// js/packages/install.js. ensureDisc() loads this app via the registry and
+// sdk/system/packages.js. ensureDisc() loads this app via the registry and
 // calls installerUI() to get the controller (begin/progress/fail/finish).
 // The flow is Welcome → install → Finish:
 //   - begin() shows the Welcome page first and WAITS for Next (or Cancel),

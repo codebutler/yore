@@ -12,13 +12,9 @@
 // use, dispose()d in onQuit) — no module-level mutable state here, so
 // several apps can speak independently (hoisted from js/apps/butler/).
 
-import { engineEntry, DEFAULT_ENGINE, VOICE_ENGINES } from "./voices/index.ts";
-import {
-  createSpeechAudio,
-  type SpeechAudio,
-  type SpeechPlayback,
-} from "../../sdk/platform/speech.ts";
-import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
+import { engineEntry, DEFAULT_ENGINE, VOICE_ENGINES } from "./speech/internal/voices/index.ts";
+import { createSpeechAudio, type SpeechAudio, type SpeechPlayback } from "../platform/speech.ts";
+import { readLocalStorage, writeLocalStorage } from "../platform/storage.ts";
 
 export { engineEntry, DEFAULT_ENGINE, VOICE_ENGINES };
 

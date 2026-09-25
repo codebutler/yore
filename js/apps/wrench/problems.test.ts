@@ -10,7 +10,7 @@ import { APP_TABLE } from "../../shell-app-table.ts";
 import { loadWrenLibrary, type WrenLibrary } from "../../wren/language/library.ts";
 import { createWrenLanguageService } from "../../wren/language/service.ts";
 import type { LangDiagnostic } from "../../wren/language/types.ts";
-import type { AppsRegistry } from "../../scripting/dictionary-model.ts";
+import type { AppsRegistry } from "../../../sdk/system/scripting/internal/dictionary-model.ts";
 import { addControl, renameControl, setCode, setHandler } from "../../wrench-runtime/form-model.ts";
 import { blankProject, replaceForm, type ProjectDoc } from "../../wrench-runtime/project-model.ts";
 import { wrenchLanguageProvider } from "./language-provider.ts";

@@ -5,7 +5,7 @@
 
 import { joinChatRoom, leaveChatRoom, sign, verify, newMsgId } from "../../buzz/net.ts";
 import type { Signed } from "../../buzz/protocol.ts";
-import { current as currentIdentity } from "../../identity.ts";
+import { current as currentIdentity } from "../../../sdk/system/identity.ts";
 import { addMessage, messagesFor, getRoomMeta, setRoomMeta } from "./storage.ts";
 import { passwordKey, encryptWithKey, decryptWithKey } from "../../buzz/protocol.ts";
 import type { InvitePayload } from "../../buzz/protocol.ts";
@@ -13,7 +13,7 @@ import { isCurated, curatedOwner } from "./curated-rooms.ts";
 import { setRoomList } from "../../buzz/presence.ts";
 import { messageDing } from "../../buzz/sounds.ts";
 import { installPresenceProtocol } from "../../network/presence.ts";
-import { emit as busEmit, on as busOn } from "../../bus.ts";
+import { emit as busEmit, on as busOn } from "../../../sdk/system/bus.ts";
 import { proxyPeerIdFor } from "../../buzz/presence.ts";
 import {
   TOPIC_PROXY_ROOM_CHAT,

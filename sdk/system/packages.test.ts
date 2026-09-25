@@ -6,8 +6,8 @@ import {
   type DiscRecord,
   type DiscWriteRecord,
   type InstallDeps,
-} from "./install.ts";
-import type { PackageEntry } from "./registry.ts";
+} from "./packages.ts";
+import type { PackageEntry } from "./packages/internal/registry.ts";
 
 /** @param {Uint8Array[]} chunks @param {{ ok?: boolean, status?: number, total?: number }} [opts] */
 function fakeResponse(
@@ -56,7 +56,7 @@ test("CancelError is an Error subclass", () => {
 });
 
 // installCore tests
-import { installCore } from "./install.ts";
+import { installCore } from "./packages.ts";
 
 const ENTRY: PackageEntry = {
   pkgId: "sample",
@@ -232,7 +232,7 @@ test("cancel on the Choose Components page rejects with CancelError, nothing fet
 });
 
 // ── Multi-package component flow ─────────────────────────────────────────
-import { planComponents, installAppCore } from "./install.ts";
+import { planComponents, installAppCore } from "./packages.ts";
 
 const CORE = { ...ENTRY, pkgId: "core", isoName: "core.iso", title: "Core", version: 1 };
 const EXTRA = { ...ENTRY, pkgId: "extra", isoName: "extra.iso", title: "Extra", version: 1 };

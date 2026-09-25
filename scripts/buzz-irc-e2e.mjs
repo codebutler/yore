@@ -104,7 +104,7 @@ async function main() {
       };
     }
 
-    const id = await import("/js/identity.ts");
+    const id = await import("/sdk/system/identity.ts");
     await id.loadOrCreate();
     if (!id.current()?.screenName) await id.setScreenName("XtremeHost");
     const hostPk = id.current().signingPubkey;

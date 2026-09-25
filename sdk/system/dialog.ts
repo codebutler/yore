@@ -31,7 +31,7 @@
  * @wren-service Dialog
  */
 
-import { pushHandler } from "../../js/keyboard.ts";
+import { pushHandler } from "./keyboard.ts";
 import type { KeySample } from "../platform/input.ts";
 import type { WindowHandle } from "../platform/window.ts";
 import type { Window } from "../gui/toolkit.ts";
@@ -500,7 +500,7 @@ export function alertDialog(message: string, opts: MessageDialogOptions = {}): P
   // system voice. The module reads its own prefs and no-ops when disabled;
   // dynamic import keeps the tts service out of the dialog path until an
   // alert actually fires. Passing `p` cancels the announcement on dismiss.
-  import("../../js/tts/alerts.ts").then((m) => m.announceAlert(message, p)).catch(() => {});
+  import("./speech/internal/alerts.ts").then((m) => m.announceAlert(message, p)).catch(() => {});
   return p.then(() => undefined);
 }
 

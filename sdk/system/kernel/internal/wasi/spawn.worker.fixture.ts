@@ -1,7 +1,7 @@
 // @ts-nocheck
 // Test fixture for the OP.SPAWN end-to-end test: the worker half that calls
 // SyncVfsClient.spawn() and sends the result back to the test.
-import { SyncVfsClient } from "./futex.ts";
+import { SyncVfsClient } from "../../futex.ts";
 
 let client = null;
 

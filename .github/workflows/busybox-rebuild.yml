@@ -12,7 +12,7 @@ name: busybox wasm rebuild
 # Byte-identity with the committed binaries is NOT asserted (clang point
 # releases move codegen); buildability + the import surface are the gate.
 # The boot smoke for the COMMITTED binaries runs in ci.yml via bun test
-# (js/kernel/wasi/sh-boot-smoke.test.js).
+# (sdk/system/kernel/internal/wasi/sh-boot-smoke.test.js).
 
 on:
   workflow_dispatch:

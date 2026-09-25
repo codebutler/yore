@@ -25,7 +25,7 @@ import {
   watch as vfsWatch,
 } from "../sdk/system/files.ts";
 import type { VfsEntry } from "../sdk/system/files/internal/entries.ts";
-import { glyphForEntry } from "./icon-glyph.ts";
+import { glyphForEntry } from "../sdk/system/icons.ts";
 import {
   supportsHostMounts,
   mountHostFolder,

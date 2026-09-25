@@ -1,10 +1,10 @@
 // Shared, headless dictionary groups.
 // Callers supply the registry and Wren source; no app or runtime is loaded here.
 
-import { listDictionaries, verbSnippet, eventSnippet } from "./dictionary.ts";
+import { listDictionaries, verbSnippet, eventSnippet } from "../dictionary.ts";
 
 // ── App registry shapes this module reads (the scripting-dictionary field of
-// sdk/system/apps.js's APPS map — see js/scripting/dictionary.js's own header
+// sdk/system/apps.js's APPS map — see sdk/system/scripting/dictionary.js's own header
 // comment for the full contract) ────────────────────────────────────────
 
 interface TypeSpec {
@@ -119,7 +119,7 @@ function standardSuiteGroup(): DictGroup {
         kind: "row",
         sig: `App.${verb}(id)`,
         desc: description,
-        snippet: withImport('import "scripting/apps" for App', {
+        snippet: withImport('import "system/scripting/apps" for App', {
           text: `App.${verb}("")`,
           cursorOffset: `App.${verb}("`.length,
         }),

@@ -2,7 +2,7 @@
 //   wallpaperManifest — kind:'game', full-screen takeover (index.js).
 //   appManifest       — kind:'app',  windowed (app.js). Claims the
 //                       short URL scheme so `snake:` opens the windowed
-//                       app, not the takeover. See js/url-schemes.js.
+//                       app, not the takeover. See sdk/system/urls.js.
 export const wallpaperManifest = {
   label: "Snake",
   kind: "game",

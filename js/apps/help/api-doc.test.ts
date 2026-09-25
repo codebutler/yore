@@ -78,9 +78,13 @@ test("extractExports finds generic functions and type-annotated consts", () => {
 });
 
 test("moduleApiMarkdown renders header + exports", () => {
-  const md = moduleApiMarkdown({ title: "Notifications", path: "js/notify.js", source: SRC });
+  const md = moduleApiMarkdown({
+    title: "Notifications",
+    path: "sdk/system/notify.js",
+    source: SRC,
+  });
   expect(md).toContain("# Notifications");
-  expect(md).toContain("Module: `js/notify.js`");
+  expect(md).toContain("Module: `sdk/system/notify.js`");
   expect(md).toContain("### `notify(text, opts = {})`");
   expect(md).toContain("_(class)_");
 });
@@ -97,7 +101,7 @@ test("formatJsDoc builds a params table + returns line, leaves plain text alone"
 test("moduleApiMarkdown renders a See also section from cross-references", () => {
   const md = moduleApiMarkdown({
     title: "Notifications",
-    path: "js/notify.js",
+    path: "sdk/system/notify.js",
     source: SRC,
     seeAlso: [{ title: "Dialogs", value: "sysapi:sdk/system/dialog.js" }],
   });
@@ -107,7 +111,7 @@ test("moduleApiMarkdown renders a See also section from cross-references", () =>
 
 test("linkifyInlineCode links known tokens, skips fences and existing links", () => {
   const map = new Map([
-    ["bus.js", "sysapi:js/bus.js"],
+    ["bus.js", "sysapi:sdk/system/bus.js"],
     ["mountWindow", "sysapi:sdk/system/windows/mount.js"],
   ]);
   const out = linkifyInlineCode(
@@ -115,7 +119,7 @@ test("linkifyInlineCode links known tokens, skips fences and existing links", ()
     map,
   );
   expect(out).toContain("[`mountWindow`](help://sysapi:sdk/system/windows/mount.js)");
-  expect(out).toContain("[`bus.js`](help://sysapi:js/bus.js)");
+  expect(out).toContain("[`bus.js`](help://sysapi:sdk/system/bus.js)");
   expect(out).toContain("`mountWindow` stays raw"); // inside fence, untouched
   expect(out).toContain("`unknown` too."); // not in map
 });
@@ -131,10 +135,10 @@ test("systemApiIndexMarkdown lists grouped links", () => {
   const md = systemApiIndexMarkdown([
     {
       group: "UI",
-      items: [{ title: "Notifications", value: "sysapi:js/notify.js", blurb: "toasts" }],
+      items: [{ title: "Notifications", value: "sysapi:sdk/system/notify.js", blurb: "toasts" }],
     },
   ]);
   expect(md).toContain("# System APIs");
   expect(md).toContain("## UI");
-  expect(md).toContain("[Notifications](help://sysapi:js/notify.js) — toasts");
+  expect(md).toContain("[Notifications](help://sysapi:sdk/system/notify.js) — toasts");
 });

@@ -24,15 +24,15 @@ import type { Dispose } from "../../sdk/std/signal.ts";
 import type { ReadSignal } from "../../sdk/gui/toolkit.ts";
 import { list as vfsList, stat as vfsStat, isSharedPath } from "../../sdk/system/files.ts";
 import { APPS, appContextItems } from "../../sdk/system/apps.ts";
-import { glyphForEntry, glyphFromName } from "../icon-glyph.ts";
-import type { GlyphSpec } from "../icon-glyph.ts";
+import { glyphForEntry, glyphFromName } from "../../sdk/system/icons.ts";
+import type { GlyphSpec } from "../../sdk/system/icons.ts";
 import { openEntry, type OpenableEntry } from "../../sdk/system/files/internal/file-opener.ts";
-import { lockScreen } from "../screensaver-orchestrator.ts";
+import { lockScreen } from "../../sdk/system/screensaver.ts";
 import { showLogOffDialog } from "../boot-session.ts";
 import { TOPIC_META_TAP } from "../meta-tracker.ts";
 import { isAppInputCaptured, onGlobalKeys } from "../../sdk/platform/input.ts";
 import type { KeySample } from "../../sdk/platform/input.ts";
-import { emit as busEmit, on as busOn } from "../bus.ts";
+import { emit as busEmit, on as busOn } from "../../sdk/system/bus.ts";
 import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
 import { getEdge } from "./edge.ts";
 import { workingArea } from "../../sdk/system/windows/internal/index.ts";
@@ -44,7 +44,7 @@ import {
   findPinByTarget,
 } from "./quick-launch.ts";
 import { openRunDialog } from "../run-dialog.ts";
-import { DROPLETS_DIR } from "../scripting/droplet-manifest.ts";
+import { DROPLETS_DIR } from "../../sdk/system/scripting/internal/droplet-manifest.ts";
 import {
   SafeZone,
   jumpToLetter,
@@ -112,7 +112,7 @@ interface KeyboardModule {
 
 let keyboardPromise: Promise<KeyboardModule> | null = null;
 function loadKeyboard(): Promise<KeyboardModule> {
-  return (keyboardPromise ??= import("../keyboard.ts"));
+  return (keyboardPromise ??= import("../../sdk/system/keyboard.ts"));
 }
 
 function wireStartMenuKeyboard(

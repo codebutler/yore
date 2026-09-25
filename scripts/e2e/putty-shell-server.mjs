@@ -39,7 +39,7 @@ await page.waitForFunction(() => navigator.serviceWorker?.controller != null, nu
 await page.waitForTimeout(2000);
 
 const prep = await page.evaluate(async () => {
-  const { setServingEnabled, getStatus } = await import("/js/shell-server/index.ts");
+  const { setServingEnabled, getStatus } = await import("/sdk/system/shell-server.ts");
   const { saveWanPrefs } = await import("/js/vnet/wan/config.ts");
   const vnet = await import("/js/vnet/index.ts");
   const sockets = await import("/js/socket.ts");
@@ -110,7 +110,7 @@ for (let i = 0; i < 25; i++) {
       w: w.offsetWidth,
       h: w.offsetHeight,
     }));
-    const { getStatus } = await import("/js/shell-server/index.ts");
+    const { getStatus } = await import("/sdk/system/shell-server.ts");
     return { wins, sessions: getStatus().sessions };
   });
   console.log(

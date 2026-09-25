@@ -3,7 +3,7 @@
 
 import { connSurface } from "../../../vnet/services.ts";
 import type { TcpConn } from "../../../vnet/services.ts";
-import { current as hostIdentity } from "../../../identity.ts";
+import { current as hostIdentity } from "../../../../sdk/system/identity.ts";
 import { getRoster } from "../../presence.ts";
 import {
   acquireBridge,

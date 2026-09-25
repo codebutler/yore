@@ -6,7 +6,7 @@
  *
  * @example
  * ```wren
- * import "notify" for Notify
+ * import "system/notify" for Notify
  * Notify.show("Copied 12 characters", {"title": "Clipboard"})
  * var n = Notify.progress("Working…")
  * n.update({"value": 1, "max": 2})
@@ -15,7 +15,7 @@
  *
  * @wren-service Notify
  */
-import { desktopEnvironment } from "../sdk/system/environment/internal/ui-environment.ts";
+import { desktopEnvironment } from "./environment/internal/ui-environment.ts";
 // Shared transient desktop notifications. The complete surface is ordinary
 // YoreUI composition; the renderer owns the final screen-level mount.
 
@@ -30,8 +30,8 @@ import {
   buttonColor as bgButton,
   windowColor as bgWindow,
   rgbColor as rgb,
-} from "../sdk/gui/toolkit.ts";
-import type { Dispose } from "../sdk/gui/widget-kernel.ts";
+} from "../gui/toolkit.ts";
+import type { Dispose } from "../gui/widget-kernel.ts";
 
 /** A button on a notification. */
 export interface NotificationAction {
@@ -225,7 +225,7 @@ function buildToast(opts: { title?: string } = {}): {
  *
  * @example
  * ```wren
- * import "notify" for Notify
+ * import "system/notify" for Notify
  * var n = Notify.show("Saved", {"timeout": 0})
  * n.dismiss()
  * ```
@@ -246,7 +246,7 @@ export function notify(text: string, opts: NotifyOptions = {}): Notification {
  *
  * @example
  * ```wren
- * import "notify" for Notify
+ * import "system/notify" for Notify
  * var n = Notify.progress("Copying…", {"title": "Files"})
  * n.update({"text": "Copying 2 of 3", "value": 2, "max": 3})
  * n.done("Copied")

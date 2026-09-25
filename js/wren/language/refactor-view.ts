@@ -30,7 +30,7 @@ import {
   type TreeNode,
 } from "../../../sdk/gui/toolkit.ts";
 import type { UiEnvironment } from "../../../sdk/platform/ui-environment.ts";
-import { pushHandler } from "../../keyboard.ts";
+import { pushHandler } from "../../../sdk/system/keyboard.ts";
 import type { ReferencesResult, RenamePlan, SymbolInfo, SymbolReference } from "./types.ts";
 
 const KIND_WORD: Readonly<Record<SymbolInfo["kind"], string>> = {

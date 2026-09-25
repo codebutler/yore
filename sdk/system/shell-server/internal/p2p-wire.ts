@@ -1,7 +1,7 @@
 // Single demux for shell-server Trystero actions. Trystero's wrapped recv
 // keeps only one handler per action name — host + client must share it.
 
-import { SELF } from "../network/index.ts";
+import { SELF } from "../../../../js/network/index.ts";
 import { dbg } from "./debug.ts";
 import type { ShellActions } from "./lobby.ts";
 import {

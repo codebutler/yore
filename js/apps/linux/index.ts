@@ -22,11 +22,11 @@ import {
 import { openMenu } from "../../../sdk/gui/menu.ts";
 import { Icon } from "../../../sdk/gui/toolkit.ts";
 import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
-import * as tray from "../../tray.ts";
+import * as tray from "../../../sdk/system/tray.ts";
 import * as vfs from "../../../sdk/system/files.ts";
 import { openEntry } from "../../../sdk/system/files/internal/file-opener.ts";
-import { copyText, getClipboardText } from "../../clipboard.ts";
-import { notify, notifyProgress } from "../../notify.ts";
+import { copyText, getClipboardText } from "../../../sdk/system/clipboard.ts";
+import { notify, notifyProgress } from "../../../sdk/system/notify.ts";
 import { createKernelService } from "../../linux/kernel-service.ts";
 import { presentLinuxBootProgress } from "../../linux/boot-progress.ts";
 import { collectApplications, groupApplications } from "../../linux/desktop-entries.ts";

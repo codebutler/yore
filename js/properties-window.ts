@@ -16,7 +16,7 @@ import type * as ToolkitModule from "../sdk/gui/toolkit.ts";
 import { restoreFromTrash, isSharedPath, readBlob } from "../sdk/system/files.ts";
 import { closeWindow } from "../sdk/system/windows.ts";
 import { followById } from "../sdk/system/files/follow.ts";
-import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "./icon-glyph.ts";
+import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "../sdk/system/icons.ts";
 import type { WindowHandle } from "../sdk/platform/window.ts";
 
 // mountWindow stamps setTitle on the renderer-owned frame; type it locally.

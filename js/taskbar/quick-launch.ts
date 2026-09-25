@@ -19,8 +19,8 @@ export interface LauncherRecord extends VfsRecord {
 }
 import { APPS, loadAppModule, openApp } from "../../sdk/system/apps.ts";
 import { openEntry, type OpenableEntry } from "../../sdk/system/files/internal/file-opener.ts";
-import { glyphForEntry, glyphForApp, fileIconForGlyph } from "../icon-glyph.ts";
-import type { GlyphSpec } from "../icon-glyph.ts";
+import { glyphForEntry, glyphForApp, fileIconForGlyph } from "../../sdk/system/icons.ts";
+import type { GlyphSpec } from "../../sdk/system/icons.ts";
 import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
 import { isVertical, taskbarEdge } from "./edge.ts";
 import type { MenuItem } from "../../sdk/gui/menu.ts";

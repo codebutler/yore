@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { createVoice, DEFAULT_ENGINE } from "./index.ts";
+import { createVoice, DEFAULT_ENGINE } from "./speech.ts";
 
 test("voice playback stays lazy until speech is requested", () => {
   const voice = createVoice();

@@ -7,7 +7,7 @@
 import { describe, test, expect } from "bun:test";
 import { createTestVM as createVMForTest } from "./test-vm.ts";
 import { stub } from "./bindings/define.ts";
-import { Clipboard } from "./generated/clipboard/Clipboard.ts";
+import { Clipboard } from "./generated/system/clipboard/Clipboard.ts";
 import { Time as TimeDesc } from "./generated/std/time/Time.ts";
 
 describe.each(["main", "worker"] as const)("%s backend", (thread) => {
@@ -225,7 +225,7 @@ describe.each(["main", "worker"] as const)("%s backend", (thread) => {
       },
     });
     await vm.interpret(
-      'import "clipboard" for Clipboard\nSystem.print(Clipboard.read())\nClipboard.write("pasted")\n',
+      'import "system/clipboard" for Clipboard\nSystem.print(Clipboard.read())\nClipboard.write("pasted")\n',
     );
     expect(vm.output()).toBe("copied\n");
     expect(board).toBe("pasted");

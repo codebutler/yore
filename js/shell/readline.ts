@@ -1,7 +1,7 @@
 // js/shell/readline.js — the shell's interactive line editor (§10.7 of
 // docs/terminal.md). At the prompt the shell puts the tty in RAW mode and runs
 // this: it's what makes the prompt "interactive" (the cooked line-discipline,
-// js/tty/line-discipline.js, is for *programs* that read lines, not the
+// sdk/system/kernel/internal/tty/line-discipline.js, is for *programs* that read lines, not the
 // prompt). A pure, DOM-free byte→line state machine: feed it raw input bytes,
 // it emits echo/redraw bytes via the injected `write`, and resolves `read()`
 // with the finished command (or null on EOF). Editing logic is unit-testable

@@ -1,4 +1,4 @@
-// js/host-commands.js — the shared desktop host-command registry (#106 item 5,
+// sdk/system/commands.js — the shared desktop host-command registry (#106 item 5,
 // §11–12 of docs/terminal.md). Desktop verbs (`open`, `quit`) are COMMANDS,
 // not shell builtins: each entry matches the kernel/runner command contract —
 //   ({ argv, env, cwd, stdin, stdout, stderr }) => number | Promise<number>

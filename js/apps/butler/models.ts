@@ -5,7 +5,7 @@
 //   https://github.com/mlc-ai/web-llm/blob/main/src/config.ts
 // `sizeMb` is a rough first-download estimate.
 //
-// `pkgId` is the model's "files"-kind package in js/packages/registry.js:
+// `pkgId` is the model's "files"-kind package in sdk/system/packages/internal/registry.js:
 // index.js runs ensurePackage(pkgId) (the Setup wizard on first use)
 // before loadModel, which pre-fills WebLLM's Cache API scopes from the
 // pinned upstream manifest — so the load itself never touches the

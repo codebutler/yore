@@ -21,7 +21,7 @@
  *
  * @example
  * ```wren
- * import "scripting/apps" for App
+ * import "system/scripting/apps" for App
  * if (!App.isRunning("calc")) App.launch("calc")
  * System.print(App.windowCount("calc")) //> 1
  * ```
@@ -29,10 +29,10 @@
  * @wren-service App
  */
 
-import type { JsonValue } from "../../sdk/std/json-value.ts";
-import { createAppDispatcher } from "../wren/app-dispatch.ts";
-import { createScriptPermissionGate } from "./permissions.ts";
-import { safeJsonable } from "./safe-jsonable.ts";
+import type { JsonValue } from "../../std/json-value.ts";
+import { createAppDispatcher } from "../../../js/wren/app-dispatch.ts";
+import { createScriptPermissionGate } from "./internal/permissions.ts";
+import { safeJsonable } from "./internal/safe-jsonable.ts";
 
 /** Who is asking: permission answered "Once" lasts as long as this signal. */
 export interface CallerOptions {
@@ -77,10 +77,10 @@ let depsPromise: Promise<
 function deps() {
   return (depsPromise ??= (async () => {
     const [registry, wmIndex, actions, guiApp, dictionary] = await Promise.all([
-      import("../../sdk/system/apps.ts"),
-      import("../../sdk/system/windows/internal/index.ts"),
-      import("../../sdk/system/windows.ts"),
-      import("../../sdk/system/windows/toolkit-app.ts"),
+      import("../apps.ts"),
+      import("../windows/internal/index.ts"),
+      import("../windows.ts"),
+      import("../windows/toolkit-app.ts"),
       import("./dictionary.ts"),
     ]);
     return {
@@ -122,7 +122,7 @@ const json = (value: unknown): JsonValue => (value ?? null) as JsonValue;
  *
  * @example
  * ```wren
- * import "scripting/apps" for App
+ * import "system/scripting/apps" for App
  * for (a in App.list()) if (a.id == "calc") System.print(a.label) //> Calculator
  * ```
  */
@@ -180,7 +180,7 @@ export async function isVisible(id: string): Promise<boolean> {
  *
  * @example
  * ```wren
- * import "scripting/apps" for App
+ * import "system/scripting/apps" for App
  * for (w in App.windows("calc")) System.print(w.label) //> Calculator
  * ```
  */
@@ -207,7 +207,7 @@ export async function windowCount(id: string): Promise<number> {
  *
  * @example
  * ```wren
- * import "scripting/apps" for App
+ * import "system/scripting/apps" for App
  * var fiber = Fiber.new { App.tell("calc", "press", {"key": "7"}) }
  * fiber.try()
  * if (fiber.error != null) System.print("Couldn't use Calc: %(fiber.error)")
@@ -244,7 +244,7 @@ let windowFor: (snapshot: WindowSnapshot) => AppWindow;
  *
  * @example
  * ```wren
- * import "scripting/apps" for App
+ * import "system/scripting/apps" for App
  * var w = App.windows("calc")[0]
  * w.setBounds([40, 40, 300, 400])
  * System.print(w.bounds) //> [40, 40, 300, 400]

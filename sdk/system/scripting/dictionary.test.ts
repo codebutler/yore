@@ -326,7 +326,7 @@ test("verbSnippet picks the right placeholder for each type", () => {
 test("eventSnippet builds a Bus.on with handler stub", () => {
   const decl = normalizeEvent({ payload: { from: "string", subject: "string" } }, "mail.received");
   const { text, cursorOffset } = eventSnippet("mail.received", decl);
-  expect(text).toContain(`import "scripting/bus" for Bus\nBus.on("mail.received")`);
+  expect(text).toContain(`import "system/scripting/bus" for Bus\nBus.on("mail.received")`);
   expect(text).toContain(`|e|`);
   // First payload key gets sampled into the handler body
   expect(text).toContain(`e["from"]`);

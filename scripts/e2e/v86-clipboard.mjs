@@ -166,9 +166,9 @@ console.log("guest console settled");
 
 const guest = guestConsole(page);
 const readClip = () =>
-  page.evaluate(async () => (await import("/js/clipboard.ts")).getClipboardText());
+  page.evaluate(async () => (await import("/sdk/system/clipboard.ts")).getClipboardText());
 const setClip = (t) =>
-  page.evaluate(async (v) => (await import("/js/clipboard.ts")).copyText(v), t);
+  page.evaluate(async (v) => (await import("/sdk/system/clipboard.ts")).copyText(v), t);
 
 // Readiness: an idempotent command whose result reaches the host over 9p, the
 // only thing typed more than once (lib/guest-console.mjs).

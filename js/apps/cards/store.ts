@@ -1,4 +1,4 @@
-// Cards store — wraps js/address-book.js (the canonical people-directory
+// Cards store — wraps sdk/system/contacts.js (the canonical people-directory
 // data layer, shared with Buzz/Mail for read-only lookups) with in-memory
 // state + change notification the view can drive off signals with. Mirrors
 // tasks/store.ts's shape: plain module state + onChange(fn) subscribers,
@@ -8,8 +8,8 @@ import {
   load as loadAddressBook,
   save as saveAddressBook,
   TOPIC_ADDRESS_BOOK_CHANGED,
-} from "../../address-book.ts";
-import { on as busOn } from "../../bus.ts";
+} from "../../../sdk/system/contacts.ts";
+import { on as busOn } from "../../../sdk/system/bus.ts";
 
 export interface Card {
   id: string;

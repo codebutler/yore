@@ -38,8 +38,8 @@ import {
   moveToTrash,
   uniqueName,
   TRASH,
-} from "../../sdk/system/files.ts";
-import { invalidate as invalidateDir } from "../../sdk/system/files/internal/changes.ts";
+} from "../system/files.ts";
+import { invalidate as invalidateDir } from "../system/files/internal/changes.ts";
 import {
   APPS,
   registerDynamicApp,
@@ -48,12 +48,12 @@ import {
   openApp,
   loadAppModule,
   getProc,
-} from "../../sdk/system/apps.ts";
-import { mountToolkitWindow } from "../../sdk/system/windows/toolkit-app.ts";
-import { showWindowGroup, hideWindowGroup } from "../../sdk/system/windows.ts";
-import { Console, StatusBar, type Window, type ConsoleEntryKind } from "../../sdk/gui/toolkit.ts";
-import { createVM, WATCHDOG_MESSAGE, type WrenVM } from "../wren/index.ts";
-import { notRespondingSheet } from "../wren/not-responding.ts";
+} from "../system/apps.ts";
+import { mountToolkitWindow } from "../system/windows/toolkit-app.ts";
+import { showWindowGroup, hideWindowGroup } from "../system/windows.ts";
+import { Console, StatusBar, type Window, type ConsoleEntryKind } from "../gui/toolkit.ts";
+import { createVM, WATCHDOG_MESSAGE, type WrenVM } from "../../js/wren/index.ts";
+import { notRespondingSheet } from "../../js/wren/not-responding.ts";
 import {
   DROPLETS_DIR,
   dropletStem,
@@ -66,7 +66,7 @@ import {
   findMadeApp,
   madeAppRecord,
   type DropletRecord,
-} from "./droplet-manifest.ts";
+} from "../system/scripting/internal/droplet-manifest.ts";
 
 // The slice of a VFS entry this module reads (list/stat rows and the
 // synthetic {id, name, type} records saveAsDroplet builds).
@@ -301,7 +301,10 @@ function registerAs(id: string, entry: VfsEntryLike, hidden: boolean) {
       kind === "wrench"
         ? // Lazy: the Wrench runtime loads on the made app's first launch,
           // never at boot.
-          () => import("../wrench-runtime/made-app.ts").then((m) => m.madeAppFileModule(id, inode))
+          () =>
+            import("../../js/wrench-runtime/made-app.ts").then((m) =>
+              m.madeAppFileModule(id, inode),
+            )
         : () => Promise.resolve(makeDropletModule(id, stem, inode)),
     // A made app opens the project it was made from in Wrench, wherever it
     // is shown (Start menu, /Apps, Filer, a shortcut).
@@ -583,7 +586,7 @@ async function openMadeAppSource(id: string): Promise<void> {
   const path = await madeAppSourcePath({ appId: id });
   const source = path ? await vfsStat(path) : null;
   if (!source) return;
-  const { openEntryWith } = await import("../../sdk/system/files/internal/file-opener.ts");
+  const { openEntryWith } = await import("../system/files/internal/file-opener.ts");
   await openEntryWith("wrench", source);
 }
 

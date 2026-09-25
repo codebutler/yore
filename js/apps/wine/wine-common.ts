@@ -176,7 +176,7 @@ export interface WineExports {
   // Clipboard bridge (patches/clipboard-exports.patch). The system EDIT control
   // keeps one in-guest plaintext buffer shared by Ctrl+C/X/V and the
   // WM_COPY/WM_CUT/WM_PASTE the Edit menu sends; these read/replace it so Yore can
-  // mirror it to js/clipboard.ts. Optional — a runtime re-vendored without the
+  // mirror it to sdk/system/clipboard.ts. Optional — a runtime re-vendored without the
   // patch simply disables the bridge.
   get_clipboard_ptr?(): number;
   get_clipboard_len?(): number;

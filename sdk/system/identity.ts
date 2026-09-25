@@ -19,7 +19,7 @@
  *
  * @example
  * ```wren
- * import "identity" for Identity
+ * import "system/identity" for Identity
  * var me = Identity.me()
  * System.print(me.pubkey.count) //> 64
  * ```
@@ -27,9 +27,17 @@
  * @wren-service Identity
  */
 
-import { bytesToHex, hexToBytes } from "../sdk/std/hex.ts";
-import { getIdentity, setIdentity, type IdentityRecord } from "./identity-storage.ts";
-import { schnorr, getSharedSecret, utils as secpUtils } from "../vendor/noble-secp/noble-secp.mjs";
+import { bytesToHex, hexToBytes } from "../std/hex.ts";
+import {
+  getIdentity,
+  setIdentity,
+  type IdentityRecord,
+} from "./identity/internal/identity-storage.ts";
+import {
+  schnorr,
+  getSharedSecret,
+  utils as secpUtils,
+} from "../../vendor/noble-secp/noble-secp.mjs";
 
 /** The public half of the identity: what a script may read.
  *  @wren-name IdentityCard */
@@ -47,7 +55,7 @@ export interface PublicIdentity {
  *
  * @example
  * ```wren
- * import "identity" for Identity
+ * import "system/identity" for Identity
  * System.print(Identity.me().profile is String) //> true
  * ```
  *

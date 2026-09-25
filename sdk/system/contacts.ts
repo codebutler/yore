@@ -10,10 +10,10 @@ import {
   write as vfsWrite,
   mkdir as vfsMkdir,
   appFolderIcon,
-} from "../sdk/system/files.ts";
+} from "./files.ts";
 import { emit as busEmit } from "./bus.ts";
 
-// bus.emit's payload is optional at runtime; js/bus.ts is mid-conversion —
+// bus.emit's payload is optional at runtime; sdk/system/bus.ts is mid-conversion —
 // retype locally for this module's payload-less change signal.
 const emitSignal = busEmit as (topic: string, payload?: unknown) => void;
 

@@ -2,7 +2,7 @@
 // (available in the browser and under bun), so this module imports cleanly
 // headless.
 
-import { canUseBackgroundWorker } from "../../sdk/platform/lifecycle.ts";
+import { canUseBackgroundWorker } from "../../../platform/lifecycle.ts";
 
 /** @param {Uint8Array|ArrayBuffer|Blob} bytes */
 export async function sha256Hex(bytes: Uint8Array | ArrayBuffer | Blob) {

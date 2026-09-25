@@ -3,7 +3,7 @@
 // localStorage for a sync read (Task Manager / bootstrap).
 
 import { property as busProperty } from "../bus.ts";
-import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
+import { readLocalStorage, writeLocalStorage } from "../../platform/storage.ts";
 
 const SERVING_KEY = "yore.shellServer.serving";
 export const TOPIC_SERVING_ENABLED = "yore.shellServer.enabled";

@@ -40,7 +40,7 @@ const cbStubs = {
 
 describe("vendor/busybox boot smoke (#181)", () => {
   test("sh.wasm: import surface is exactly the cb bridge ash was built for", async () => {
-    const module = await loadModule("../../../vendor/busybox/sh.wasm");
+    const module = await loadModule("../../../../../vendor/busybox/sh.wasm");
     const cb = WebAssembly.Module.imports(module)
       .filter((i) => i.module === "yore")
       .map((i) => i.name)
@@ -66,7 +66,7 @@ describe("vendor/busybox boot smoke (#181)", () => {
   });
 
   test("sh.wasm: boots and runs a builtin (sh -c 'echo smoke-ok')", async () => {
-    const module = await loadModule("../../../vendor/busybox/sh.wasm");
+    const module = await loadModule("../../../../../vendor/busybox/sh.wasm");
     let out = "";
     const code = runWasi({
       module,
@@ -83,7 +83,7 @@ describe("vendor/busybox boot smoke (#181)", () => {
   });
 
   test("sh.wasm: arithmetic + control flow run in-shell", async () => {
-    const module = await loadModule("../../../vendor/busybox/sh.wasm");
+    const module = await loadModule("../../../../../vendor/busybox/sh.wasm");
     let out = "";
     const code = runWasi({
       module,
@@ -100,7 +100,7 @@ describe("vendor/busybox boot smoke (#181)", () => {
   });
 
   test("busybox.wasm: import surface includes vi + telnet cb bridges", async () => {
-    const module = await loadModule("../../../vendor/busybox/busybox.wasm");
+    const module = await loadModule("../../../../../vendor/busybox/busybox.wasm");
     const cb = WebAssembly.Module.imports(module)
       .filter((i) => i.module === "yore")
       .map((i) => i.name)
@@ -120,7 +120,7 @@ describe("vendor/busybox boot smoke (#181)", () => {
   });
 
   test("busybox.wasm: sed runs over stdin", async () => {
-    const module = await loadModule("../../../vendor/busybox/busybox.wasm");
+    const module = await loadModule("../../../../../vendor/busybox/busybox.wasm");
     let out = "";
     const code = runWasi({
       module,

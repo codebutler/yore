@@ -3,7 +3,7 @@
 // without exploding. Used as a `serialize:` hook on createAppDispatcher
 // and by Butler's tell_app to keep tool results LLM-friendly.
 
-import { isDocumentNode } from "../../sdk/platform/serialization.ts";
+import { isDocumentNode } from "../../../platform/serialization.ts";
 
 function jsonReplacer(_key: string, value: unknown) {
   if (value == null) return value;

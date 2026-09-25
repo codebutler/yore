@@ -7,9 +7,12 @@
 // glowing dots. A conic-gradient wake trails the current ray for the
 // "scope" feel.
 //
-import { registerLayer, type GridDrawState } from "../../canvas-grid.ts";
-import { pushHandler } from "../../keyboard.ts";
-import { getObstacleRects } from "../../desktop-obstacles.ts";
+import {
+  registerLayer,
+  type GridDrawState,
+} from "../../../sdk/system/wallpaper/internal/canvas-grid.ts";
+import { pushHandler } from "../../../sdk/system/keyboard.ts";
+import { getObstacleRects } from "../../../sdk/system/wallpaper/internal/desktop-obstacles.ts";
 import { rgbColor } from "../../../sdk/gui/toolkit.ts";
 import type { CanvasConicGradientValue } from "../../../sdk/gui/toolkit.ts";
 

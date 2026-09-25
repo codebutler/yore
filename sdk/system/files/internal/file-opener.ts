@@ -252,7 +252,7 @@ export async function openEntry(
   }
   if (entry.type === "saver") {
     if (entry.appId) {
-      const { activateSaver } = await import("../../../../js/screensaver-orchestrator.ts");
+      const { activateSaver } = await import("../../screensaver.ts");
       activateSaver(entry.appId);
     }
     return;
@@ -266,8 +266,7 @@ export async function openEntry(
       openExternal(entry.target);
       return;
     }
-    const { parseSchemeUrl, hasScheme, dispatchUrl } =
-      await import("../../../../js/url-schemes.ts");
+    const { parseSchemeUrl, hasScheme, dispatchUrl } = await import("../../urls.ts");
     const parsed = parseSchemeUrl(entry.target);
     if (parsed && hasScheme(parsed.scheme)) {
       await dispatchUrl(entry.target);

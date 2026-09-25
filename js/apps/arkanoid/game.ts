@@ -4,7 +4,7 @@
 // scoring for both synthetic brick grids (app mode) and obstacle rects
 // (wallpaper mode). In wallpaper mode, obstacles are real desktop windows —
 // hitting one collapses it and nudges its cluster via host.punchObstacle
-// (the DOM-owning half, see js/desktop-obstacles.ts). Opt into the synthetic
+// (the DOM-owning half, see sdk/system/wallpaper/internal/desktop-obstacles.ts). Opt into the synthetic
 // grid with { bricks: true }.
 //
 // #627 Phase 3 §2 — DOM-free (#627). The game works purely through the
@@ -265,7 +265,7 @@ export function createGame(host: ToyHost, opts: CreateGameOpts = {}): ToyGameHan
       // ToyHost v2 API provides obstacle rects with stable ids but no element
       // references — the DOM-owning "punch" reaction (collapse + nudge the
       // hit window's cluster) lives behind host.punchObstacle(id, dx, dy),
-      // see js/desktop-obstacles.ts.
+      // see sdk/system/wallpaper/internal/desktop-obstacles.ts.
       const obstacles = host.isWindowed ? [] : host.getObstacleRects();
       let hitObs: ObstacleRect | null = null;
       for (let i = 0; i < obstacles.length; i++) {

@@ -11,10 +11,10 @@
 import { getTrystero, noteActivity, SELF } from "../network/index.ts";
 import type { Room } from "../../vendor/trystero/trystero.mjs";
 import { installPresenceProtocol } from "../network/presence.ts";
-import { loadOrCreate } from "../identity.ts";
+import { loadOrCreate } from "../../sdk/system/identity.ts";
 import { getIdentity, type NetFsIdentity } from "./identity.ts";
 import { signHello, verifyHello } from "./hello.ts";
-import { emit as busEmit } from "../bus.ts";
+import { emit as busEmit } from "../../sdk/system/bus.ts";
 import {
   ROOM,
   APP_ID,

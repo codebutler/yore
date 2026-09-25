@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { test, expect, describe } from "bun:test";
-import { createKernel } from "./index.ts";
+import { createKernel } from "../../kernel.ts";
 import { Stream } from "./stream.ts";
 
 const enc = (s) => new TextEncoder().encode(s);

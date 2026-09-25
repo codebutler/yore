@@ -15,7 +15,7 @@
  *
  * @example
  * ```wren
- * import "clipboard" for Clipboard
+ * import "system/clipboard" for Clipboard
  * Clipboard.write("\"quoted\"")
  * System.print(Clipboard.read()) //> "quoted"
  * ```
@@ -23,9 +23,9 @@
  * @wren-service Clipboard
  */
 
-import { isInternalUrl, toExternalLink } from "./url-schemes.ts";
-import { readClipboardText, writeClipboardText } from "../sdk/platform/clipboard.ts";
-import { lastCopiedText, rememberCopied } from "./internal/clipboard.ts";
+import { isInternalUrl, toExternalLink } from "./urls.ts";
+import { readClipboardText, writeClipboardText } from "../platform/clipboard.ts";
+import { lastCopiedText, rememberCopied } from "./clipboard/internal/clipboard.ts";
 
 /**
  * The text this desktop last copied, whether or not the system clipboard still holds it.
@@ -35,7 +35,7 @@ import { lastCopiedText, rememberCopied } from "./internal/clipboard.ts";
  *
  * @example
  * ```wren
- * import "clipboard" for Clipboard
+ * import "system/clipboard" for Clipboard
  * Clipboard.write("remembered")
  * System.print(Clipboard.lastCopied()) //> remembered
  * ```
@@ -60,7 +60,7 @@ export function getClipboardText(): string {
  *
  * @example
  * ```wren
- * import "clipboard" for Clipboard
+ * import "system/clipboard" for Clipboard
  * var text = Clipboard.read()
  * if (text == null) {
  *   System.print("Nothing to paste.")
@@ -97,7 +97,7 @@ export async function writeSystemClipboardRaw(text: string): Promise<void> {
  *
  * @example
  * ```wren
- * import "clipboard" for Clipboard
+ * import "system/clipboard" for Clipboard
  * Clipboard.write((6 * 7).toString)
  * System.print(Clipboard.read()) //> 42
  * ```

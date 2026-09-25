@@ -35,7 +35,7 @@
 // tic80-worker.ts stays the classic worker that runs the engine + mounts VFSFS.
 
 import { releaseSlot } from "../../emscripten-slot.ts";
-import { createSab, createServicer } from "../../kernel/wasi/futex.ts";
+import { createSab, createServicer } from "../../../sdk/system/kernel/futex.ts";
 import { vfsSyncBacking } from "../../sync-fs/vfs-backing.ts";
 import { routeByTopSegment } from "../../sync-fs/route-backing.ts";
 import * as vfs from "../../../sdk/system/files.ts";

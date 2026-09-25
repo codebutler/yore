@@ -42,19 +42,11 @@
 //
 // paintGlyph(container, spec) stamps the spec into a DOM container.
 
-import { APPS, iconForType } from "../sdk/system/apps.ts";
-import { stat as vfsStat, resolveAlias, type VfsIcon } from "../sdk/system/files.ts";
-import type {
-  GlyphComposite,
-  GlyphIcon,
-  GlyphSpec,
-} from "../sdk/platform/renderer/glyph-contract.ts";
+import { APPS, iconForType } from "./apps.ts";
+import { stat as vfsStat, resolveAlias, type VfsIcon } from "./files.ts";
+import type { GlyphComposite, GlyphIcon, GlyphSpec } from "../platform/renderer/glyph-contract.ts";
 
-export type {
-  GlyphComposite,
-  GlyphIcon,
-  GlyphSpec,
-} from "../sdk/platform/renderer/glyph-contract.ts";
+export type { GlyphComposite, GlyphIcon, GlyphSpec } from "../platform/renderer/glyph-contract.ts";
 
 // A glyph spec: a `px-*` class string, or a composited object — a raster
 // image (`img`/`avatarImg`/`fileImg`) or a class overlay (`base` + optional
@@ -208,7 +200,7 @@ export function upgradeGlyphSpecWhenDetected(
 // default — a raster extracted icon always wins.
 function runDetectionUpgrade(entry: GlyphEntry, apply: (spec: GlyphSpec) => void) {
   const isGeneric = glyphForEntry(entry) === GENERIC_GLYPH;
-  import("../sdk/system/files/internal/type-detect.ts")
+  import("./files/internal/type-detect.ts")
     .then(({ detectEntry }) => detectEntry(entry))
     .then((det) => {
       if (!det?.icon) return;

@@ -21,7 +21,7 @@ import {
   OP,
   DATA_OFFSET,
 } from "./futex.ts";
-import { MemVfs, toAsyncVfs, ERRNO } from "./sync-vfs.ts";
+import { MemVfs, toAsyncVfs, ERRNO } from "./internal/wasi/sync-vfs.ts";
 
 function expectCode(fn, code) {
   let error;
@@ -195,7 +195,7 @@ describe("OP.SPAWN end-to-end (servicer + Worker + SAB)", () => {
       },
     });
 
-    const worker = new Worker(new URL("./spawn.worker.fixture.ts", import.meta.url), {
+    const worker = new Worker(new URL("./internal/wasi/spawn.worker.fixture.ts", import.meta.url), {
       type: "module",
     });
 
@@ -316,9 +316,12 @@ describe("OP.SPAWN_PIPELINE end-to-end (servicer + Worker + SAB)", () => {
       },
     });
 
-    const worker = new Worker(new URL("./spawn-pipeline.worker.fixture.ts", import.meta.url), {
-      type: "module",
-    });
+    const worker = new Worker(
+      new URL("./internal/wasi/spawn-pipeline.worker.fixture.ts", import.meta.url),
+      {
+        type: "module",
+      },
+    );
 
     const result = await new Promise((resolve, reject) => {
       worker.onmessage = (e) => {

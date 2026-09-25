@@ -4,7 +4,7 @@
 import { test, expect } from "bun:test";
 import { routeByTopSegment } from "./route-backing.ts";
 import { type AsyncSyncVfs } from "./vfs-backing.ts";
-import { VfsError } from "../kernel/wasi/sync-vfs.ts";
+import { VfsError } from "../../sdk/system/kernel/internal/wasi/sync-vfs.ts";
 
 // A spy backing that records the (op, path) calls routed to it.
 function spy(tag: string) {

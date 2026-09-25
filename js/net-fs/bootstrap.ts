@@ -17,7 +17,7 @@ import {
   setSharingEnabled,
   sharingEnabledProp,
 } from "./identity.ts";
-import { on as busOn } from "../bus.ts";
+import { on as busOn } from "../../sdk/system/bus.ts";
 import * as lobby from "./lobby.ts";
 import { TOPIC_ROSTER_CHANGED } from "./lobby.ts";
 import * as host from "./host.ts";

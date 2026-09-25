@@ -20,7 +20,7 @@ try {
   await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
   await page.evaluate(async () => {
     const [identity, registry] = await Promise.all([
-      import("/js/identity.ts"),
+      import("/sdk/system/identity.ts"),
       import("/sdk/system/apps.ts"),
     ]);
     await identity.setScreenName("Baseline Buddy");

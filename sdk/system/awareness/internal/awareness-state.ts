@@ -1,8 +1,8 @@
 // Bus-backed awareness snapshot + publishers. DOM-free (bus only) so unit
 // tests and nodom apps can set/get without pulling window-manager.
 
-import { property as busProperty } from "./bus.ts";
-import { now } from "../sdk/std/time.ts";
+import { property as busProperty } from "../../bus.ts";
+import { now } from "../../../std/time.ts";
 import {
   DOC_TEXT_CAP,
   emptySnapshot,

@@ -51,7 +51,7 @@ export interface ToyHost {
   /** Punch the obstacle with this id (collapse + nudge its window cluster by
    *  dx/dy) — the DOM-owning reaction to a game hitting a real desktop
    *  window. No-op on the windowed host (there are no desktop obstacles
-   *  there). See js/desktop-obstacles.ts's `punchObstacle`. */
+   *  there). See sdk/system/wallpaper/internal/desktop-obstacles.ts's `punchObstacle`. */
   punchObstacle(id: string, dx: number, dy: number): void;
   getObstacleCellSet(cell: number, selectors?: string[]): Set<string>;
   fillObstacleMask(

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { on } from "../../js/bus.ts";
+import { on } from "./bus.ts";
 import { windowHandle } from "../platform/window.ts";
 import {
   hideWindowGroup,

@@ -1,7 +1,7 @@
 // scripts/atlas/build-nhd-edition.test.js
 import { test, expect } from "bun:test";
 import { packHydroIso, VOLUME_LABEL } from "./build-nhd-edition.mjs";
-import { sha256Hex } from "../../js/packages/verify.ts";
+import { sha256Hex } from "../../sdk/system/packages/internal/verify.ts";
 
 // The full build shells out to ogr2ogr + tippecanoe over multi-GB NHD state
 // GDBs, so it can't run headless. We test the deterministic ISO packing layer:

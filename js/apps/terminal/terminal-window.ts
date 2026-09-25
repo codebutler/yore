@@ -3,9 +3,9 @@
 
 import { signal } from "../../../sdk/std/signal.ts";
 import { loadAppModule } from "../../../sdk/system/apps.ts";
-import { dispatchUrl, isInternalUrl } from "../../url-schemes.ts";
-import { notify } from "../../notify.ts";
-import { beep } from "../../audio.ts";
+import { dispatchUrl, isInternalUrl } from "../../../sdk/system/urls.ts";
+import { notify } from "../../../sdk/system/notify.ts";
+import { beep } from "../../../sdk/system/audio.ts";
 import {
   Box,
   Button,
@@ -52,7 +52,8 @@ interface OpenerOpts {
 }
 
 async function openRemoteTab(opts: OpenerOpts): Promise<ShellSession> {
-  const { openRemoteSession } = await import("../../shell-server/p2p-client.ts");
+  const { openRemoteSession } =
+    await import("../../../sdk/system/shell-server/internal/p2p-client.ts");
   if (!opts.peer) throw new Error("remote: peer pubkey required");
   return openRemoteSession({ pubkey: opts.peer, winsize: opts.winsize });
 }

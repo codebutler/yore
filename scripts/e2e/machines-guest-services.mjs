@@ -246,7 +246,7 @@ let clip = "";
 const clipDeadline = Date.now() + 30_000;
 while (Date.now() < clipDeadline) {
   clip = await page.evaluate(async () => {
-    const { getClipboardText } = await import("/js/clipboard.ts");
+    const { getClipboardText } = await import("/sdk/system/clipboard.ts");
     return getClipboardText();
   });
   if (clip === CLIP_TOKEN) break;

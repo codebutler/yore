@@ -8,7 +8,7 @@
 // opens at boot). Ticking it writes that alias; unticking removes it. So the
 // box always reflects reality — delete the alias in Filer and the box
 // unticks, drop one in and it ticks. The alias targets `tips:startup` (the
-// app's own URL scheme, see js/url-schemes.js) so a boot-time launch lands in
+// app's own URL scheme, see sdk/system/urls.js) so a boot-time launch lands in
 // openUrl() — same as Stickies. system-defaults.js seeds it on first run.
 
 import { signal, computed } from "../../../sdk/std/signal.ts";

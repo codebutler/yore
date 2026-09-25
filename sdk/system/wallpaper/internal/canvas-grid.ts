@@ -6,24 +6,24 @@
 // label — all live in the Crosshair wallpaper app (js/apps/crosshair/).
 // It's an opt-in toy, not core desktop chrome.
 
-import { CELL } from "../sdk/system/windows/internal/state.ts";
-import { measureCanvasText, renderCanvasScene } from "../sdk/platform/renderer/dom-renderer.ts";
-import { hexColor } from "../sdk/gui/toolkit.ts";
+import { CELL } from "../../windows/internal/state.ts";
+import { measureCanvasText, renderCanvasScene } from "../../../platform/renderer/dom-renderer.ts";
+import { hexColor } from "../../../gui/toolkit.ts";
 import type {
   CanvasPrimitive,
   CanvasSceneState,
   ThemeColor,
-} from "../sdk/platform/renderer/types.ts";
-import { onWindowResize } from "../sdk/platform/display.ts";
+} from "../../../platform/renderer/types.ts";
+import { onWindowResize } from "../../../platform/display.ts";
 import {
   onAccentChange,
   onColorSchemeChange,
   prefersDarkMode,
   themeChannels,
   desktopBackground,
-} from "../sdk/platform/preferences.ts";
-import { scheduleFrame } from "../sdk/platform/scheduling.ts";
-import { verticalScrollOffset, viewport } from "../sdk/platform/viewport.ts";
+} from "../../../platform/preferences.ts";
+import { scheduleFrame } from "../../../platform/scheduling.ts";
+import { verticalScrollOffset, viewport } from "../../../platform/viewport.ts";
 
 let W: number, H: number, cols: number, rows: number;
 let lastDrawTime = 0;

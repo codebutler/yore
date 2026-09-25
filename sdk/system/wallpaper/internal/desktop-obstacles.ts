@@ -3,7 +3,7 @@
 import {
   desktopObstacleRects,
   punchDesktopObstacle,
-} from "../sdk/platform/renderer/desktop-obstacles.ts";
+} from "../../../platform/renderer/desktop-obstacles.ts";
 
 const DEFAULT_SELECTORS = [".yore-window:not(.minimized)", "#yore-taskbar", ".yore-desktop-icon"];
 export function getObstacleRects(selectors = DEFAULT_SELECTORS) {

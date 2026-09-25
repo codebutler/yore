@@ -22,7 +22,7 @@
 
 // @ts-nocheck — build-time / test-only Node script (CLI shell-outs; not browser SDK).
 import { tippecanoeToPmtiles, packPmtilesIso } from "./build-tiger-edition.mjs";
-import { sha256Hex } from "../../js/packages/verify.ts";
+import { sha256Hex } from "../../sdk/system/packages/internal/verify.ts";
 import { mkdtempSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { tmpdir } from "node:os";

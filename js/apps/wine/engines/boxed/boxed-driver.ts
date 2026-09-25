@@ -35,7 +35,7 @@ import {
   ensureBoxedOverlay,
   ensureBoxedwineRootBytes,
 } from "./mounts.ts";
-import { createSab, createServicer } from "../../../../kernel/wasi/futex.ts";
+import { createSab, createServicer } from "../../../../../sdk/system/kernel/futex.ts";
 import { vfsSyncBacking } from "../../../../sync-fs/vfs-backing.ts";
 import type * as VnetModule from "../../../../vnet/index.ts";
 import type * as SocketModule from "../../../../socket.ts";

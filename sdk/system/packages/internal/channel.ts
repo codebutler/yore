@@ -2,7 +2,7 @@
 // `latest.json` pointer instead of a baked-in registry row (issue #297).
 //
 // Standard disc packages historically pinned {version,bytes,sha256,url} in
-// js/packages/registry.js, and the "Rebuild Omnia disc" workflow committed new
+// sdk/system/packages/internal/registry.js, and the "Rebuild Omnia disc" workflow committed new
 // digests back to the repo. That commit-back is racy (it push-contends with
 // every other merge to main during the ~25-min build — issue #297's failure)
 // and couples a republish to a gh-pages redeploy.
@@ -13,7 +13,7 @@
 // served no-cache by the preview Worker. Republishing becomes pure R2 writes
 // (upload the versioned .iso, overwrite latest.json) — no commit, no deploy,
 // no race. This is the generic form of the `linux` channel
-// (js/packages/linux-channel.js) for registry-listed discs.
+// (sdk/system/packages/internal/linux-channel.js) for registry-listed discs.
 //
 // latest.json shape (the `linux` channel shares it — that unification is now done;
 // linux's extra minEngine/nixCacheBaseUrl fields are read at boot by linux-channel.js):
@@ -35,7 +35,7 @@ interface OfflineDiscStat {
   sha256?: string;
 }
 
-// The shape of packages/<id>/latest.json (see js/packages/registry.ts's
+// The shape of packages/<id>/latest.json (see sdk/system/packages/internal/registry.ts's
 // header comment). Fetched as opaque JSON, so it's validated by
 // isLatestPointer before use rather than trusted blindly.
 interface LatestPointer {

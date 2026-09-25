@@ -19,8 +19,8 @@ import {
   setWindowRevealHook,
   TOPIC_WINDOWS_CHANGED,
 } from "./windows/internal/index.ts";
-import { emit as busEmit } from "../../js/bus.ts";
-import { pushHandler, isTextInput } from "../../js/keyboard.ts";
+import { emit as busEmit } from "./bus.ts";
+import { pushHandler, isTextInput } from "./keyboard.ts";
 import { captureDesktopHost, hostsEnabled } from "../platform/compositor.ts";
 import { windowHandle, type WindowHandle } from "../platform/window.ts";
 import { scheduleIdle } from "../platform/dom.ts";

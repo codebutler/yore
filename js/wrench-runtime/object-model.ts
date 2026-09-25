@@ -12,7 +12,10 @@
 
 import type { ClassDesc } from "../wren/bindings/define.ts";
 import { bindingObjectModel } from "../wren/bindings/model.ts";
-import type { ObjectModelClass, ObjectModelMember } from "../scripting/object-model-doc.ts";
+import type {
+  ObjectModelClass,
+  ObjectModelMember,
+} from "../../sdk/system/scripting/internal/object-model-doc.ts";
 import { FORM_OBJECT } from "./code-model.ts";
 import { CONTROL_TYPES, controlType } from "./controls/registry.ts";
 import { eventSpecs } from "./controls/types.ts";

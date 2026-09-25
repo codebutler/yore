@@ -4,7 +4,7 @@ import type { Rect, WidgetId } from "../../sdk/platform/renderer/types.ts";
 import type { UiEnvironment } from "../../sdk/platform/ui-environment.ts";
 import { Box } from "../../sdk/gui/toolkit.ts";
 import { installDesktopEnvironment } from "../../sdk/system/environment/internal/ui-environment.ts";
-import { add, remove } from "../tray.ts";
+import { add, remove } from "../../sdk/system/tray.ts";
 import { createTray } from "./tray.ts";
 
 const modifiers = { shift: false, alt: false, ctrl: false, meta: false };

@@ -40,19 +40,23 @@ import {
 } from "../../sdk/system/files.ts";
 import { openEntry as openFileEntry } from "../../sdk/system/files/internal/file-opener.ts";
 import { isGameActive } from "../../sdk/system/apps.ts";
-import { glyphForEntry, glyphForPath, upgradeGlyphSpecWhenDetected } from "../icon-glyph.ts";
+import {
+  glyphForEntry,
+  glyphForPath,
+  upgradeGlyphSpecWhenDetected,
+} from "../../sdk/system/icons.ts";
 import {
   desktopIconSurface,
   type DesktopIconModel,
 } from "../../sdk/platform/renderer/desktop-icons.ts";
-import { pushHandler, isTextInput } from "../keyboard.ts";
+import { pushHandler, isTextInput } from "../../sdk/system/keyboard.ts";
 import { toggleHelp } from "../window-shortcuts.ts";
 import { restoreWallpaper } from "./wallpaper.ts";
 import { openIconMenu } from "../icon-menu.ts";
 import { alertDialog } from "../../sdk/system/dialog.ts";
 import { listWindowHandles, workingArea } from "../../sdk/system/windows/internal/index.ts";
 import { frameStateFor } from "../../sdk/system/windows/internal/semantic-window.ts";
-import { on as busOn } from "../bus.ts";
+import { on as busOn } from "../../sdk/system/bus.ts";
 import { TOPIC_EDGE } from "../taskbar/edge.ts";
 import {
   trashPosition,
@@ -67,9 +71,9 @@ import {
 import { dropOnFolder } from "../drop-action.ts";
 import { importExternalDropFilesInto } from "../external-drop.ts";
 import { openQuickLook, closeQuickLook, isQuickLookOpen } from "../quick-look.ts";
-import { notify } from "../notify.ts";
+import { notify } from "../../sdk/system/notify.ts";
 import { MenuItem } from "../../sdk/gui/menu.ts";
-import type { GlyphSpec } from "../icon-glyph.ts";
+import type { GlyphSpec } from "../../sdk/system/icons.ts";
 import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
 
 // The slice of a VFS entry the desktop reads (structural — vfsList's
@@ -520,7 +524,7 @@ export async function initDesktop() {
     .catch((e) => console.warn("[desktop] net-web bootstrap failed:", e));
   // Shell server (vnet telnet → pc ash; later P2P/SSH). Starts listening only
   // when Sharing → "Allow remote shell" is on.
-  import("../shell-server/bootstrap.ts")
+  import("../../sdk/system/shell-server/internal/bootstrap.ts")
     .then((m) => m.start())
     .catch((e) => console.warn("[desktop] shell-server bootstrap failed:", e));
   import("../folder-sync/bootstrap.ts")

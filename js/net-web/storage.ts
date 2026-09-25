@@ -25,7 +25,7 @@
 // kvDeleteVersions.
 
 import { idbGet, idbPut, idbEntries, idbDelete, idbClear } from "./db.ts";
-import { emit as busEmit } from "../bus.ts";
+import { emit as busEmit } from "../../sdk/system/bus.ts";
 
 const STORE = "kv";
 const VERSIONS_STORE = "kv-versions";

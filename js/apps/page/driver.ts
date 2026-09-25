@@ -16,12 +16,17 @@
 
 import { createHistory, type HistoryLabel } from "../../undo-history.ts";
 import { markDocumentEdited, type DocWin } from "../../../sdk/system/documents.ts";
-import { setDocumentContext } from "../../awareness-state.ts";
+import { setDocumentContext } from "../../../sdk/system/awareness/internal/awareness-state.ts";
 import { readById, writeById, isWritablePath } from "../../../sdk/system/files.ts";
-import { parseSchemeUrl, hasScheme, dispatchUrl, fromExternalLink } from "../../url-schemes.ts";
+import {
+  parseSchemeUrl,
+  hasScheme,
+  dispatchUrl,
+  fromExternalLink,
+} from "../../../sdk/system/urls.ts";
 import { dialogsFor } from "../../../sdk/system/dialog.ts";
-import { notify } from "../../notify.ts";
-import { readSystemClipboard } from "../../clipboard.ts";
+import { notify } from "../../../sdk/system/notify.ts";
+import { readSystemClipboard } from "../../../sdk/system/clipboard.ts";
 import { openContextMenu, type MenuItem } from "../../../sdk/gui/menu.ts";
 import {
   Box,

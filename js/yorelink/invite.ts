@@ -11,7 +11,7 @@
 // The secret is the capability (also the Trystero room password); the
 // host pubkey anchors host verification (signRoomNonce / verifyRoomNonce).
 
-import { signBytes, verifyBytes } from "../identity.ts";
+import { signBytes, verifyBytes } from "../../sdk/system/identity.ts";
 
 const enc = new TextEncoder();
 

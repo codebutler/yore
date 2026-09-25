@@ -145,7 +145,7 @@ export function create() {
           if (!entry) return;
           flushSave(entry);
           try {
-            const { saveAsDroplet } = await import("../../scripting/droplets.ts");
+            const { saveAsDroplet } = await import("../../../sdk/wren/droplets.ts");
             entry.creator = await saveAsDroplet(entry.id);
           } catch (e) {
             console.error("[scribe] save as droplet failed:", e);

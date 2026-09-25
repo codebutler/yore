@@ -375,7 +375,7 @@ export function synthesizeAppClasses(apps: AppsMap) {
   assertNoClassCollisions(apps);
   const parts = [
     "// Auto-generated per-app classes from each manifest's verbs: block.",
-    "// See js/scripting/dictionary.js#synthesizeAppClasses.",
+    "// See sdk/system/scripting/dictionary.js#synthesizeAppClasses.",
   ];
   for (const [appId, entry] of Object.entries(apps)) {
     if (!entry.verbs) continue;
@@ -499,7 +499,7 @@ function argPlaceholder(spec: TypeSpec) {
 export function eventSnippet(topic: string, decl: { payload?: Record<string, TypeSpec> }) {
   const sample = Object.keys(decl.payload || {})[0] || null;
   const handlerBody = sample ? `  System.print(e["${sample}"])` : `  System.print(e)`;
-  const text = `import "scripting/bus" for Bus\nBus.on("${topic}") {|e|\n${handlerBody}\n}`;
+  const text = `import "system/scripting/bus" for Bus\nBus.on("${topic}") {|e|\n${handlerBody}\n}`;
   // Cursor at the System.print line.
   const lineStart = text.indexOf("System.print");
   return {
@@ -509,4 +509,4 @@ export function eventSnippet(topic: string, decl: { payload?: Record<string, Typ
 }
 
 export { ValidationError };
-import { YoreError } from "../../sdk/std/errors.ts";
+import { YoreError } from "../../std/errors.ts";

@@ -21,7 +21,7 @@ export const YORE6_PREFIX_BYTES = Uint8Array.of(0xfd, 0xcb, 0x00, 0x00, 0x00, 0x
 
 /**
  * The system desktop identity family: the Nostr secp256k1 x-only pubkey from
- * js/identity.ts (64-hex). One key addresses the whole machine — file sharing,
+ * sdk/system/identity.ts (64-hex). One key addresses the whole machine — file sharing,
  * Surf, Remote Shell and presence all announce this one.
  *
  * Code 0x0001 is RETIRED and must never be reassigned: it was `net-fs`, a

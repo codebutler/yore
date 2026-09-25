@@ -1,12 +1,12 @@
 // Shell-server P2P lobby — join `yore-shell`, announce serving presence, keep
 // a roster of peers offering a shell. Mirrors net-web/lobby.ts.
 
-import { getTrystero, noteActivity, SELF } from "../network/index.ts";
-import { installPresenceProtocol } from "../network/presence.ts";
-import { emit as busEmit } from "../bus.ts";
-import { loadOrCreate } from "../identity.ts";
-import { getIdentity as getNetFsIdentity } from "../net-fs/identity.ts";
-import { getServingEnabledSync } from "./config.ts";
+import { getTrystero, noteActivity, SELF } from "../../../../js/network/index.ts";
+import { installPresenceProtocol } from "../../../../js/network/presence.ts";
+import { emit as busEmit } from "../../bus.ts";
+import { loadOrCreate } from "../../identity.ts";
+import { getIdentity as getNetFsIdentity } from "../../../../js/net-fs/identity.ts";
+import { getServingEnabledSync } from "../config.ts";
 import { dbg, describeKey, PUBKEY_RE } from "./debug.ts";
 import {
   ROOM,

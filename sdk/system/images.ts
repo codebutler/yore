@@ -2,7 +2,7 @@
 // encode it again (Chirp's post attachments). The public, typed face of the
 // platform's canvas mechanism, so an app never imports sdk/platform for it.
 
-import { scaleImage as platformScaleImage } from "../sdk/platform/blob.ts";
+import { scaleImage as platformScaleImage } from "../platform/blob.ts";
 
 /** A re-encoded image and its pixel size. */
 export interface ScaledImage {

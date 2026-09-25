@@ -15,14 +15,14 @@
 // apps).
 
 import { isMobile } from "../sdk/system/environment/internal/mobile.ts";
-import { loadOrCreate, setScreenName, current } from "./identity.ts";
-import { pushHandler } from "./keyboard.ts";
+import { loadOrCreate, setScreenName, current } from "../sdk/system/identity.ts";
+import { pushHandler } from "../sdk/system/keyboard.ts";
 
-import { autogenScreenName } from "./screen-names.ts";
+import { autogenScreenName } from "../sdk/system/identity/internal/screen-names.ts";
 import { mountWindow } from "../sdk/system/windows/mount.ts";
-import { loginChime, logoutChime } from "./system-sounds.ts";
+import { loginChime, logoutChime } from "../sdk/system/audio/internal/system-sounds.ts";
 import { confirmDialog } from "../sdk/system/dialog.ts";
-import { lockScreen } from "./screensaver-orchestrator.ts";
+import { lockScreen } from "../sdk/system/screensaver.ts";
 import type * as ToolkitModule from "../sdk/gui/toolkit.ts";
 import type { WidgetNode } from "../sdk/gui/widget-kernel.ts";
 import type { WindowHandle } from "../sdk/platform/window.ts";

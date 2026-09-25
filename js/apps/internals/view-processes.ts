@@ -19,7 +19,7 @@ import {
   foregroundColor as fg,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
-import { on } from "../../bus.ts";
+import { on } from "../../../sdk/system/bus.ts";
 import {
   quitApp,
   killApp,

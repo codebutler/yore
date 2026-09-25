@@ -51,9 +51,9 @@ import {
   type MacMount,
 } from "./mac-volume-servicer.ts";
 import { createMacTcpServicer, type MacTcpServicer } from "./mactcp-servicer.ts";
-import { getSharedNetProvider } from "../../kernel/wasi/net-backend.ts";
-import { DATA_OFFSET } from "../../kernel/wasi/futex.ts";
-import { copyText, getClipboardText } from "../../clipboard.ts";
+import { getSharedNetProvider } from "../../../sdk/system/kernel/internal/wasi/net-backend.ts";
+import { DATA_OFFSET } from "../../../sdk/system/kernel/futex.ts";
+import { copyText, getClipboardText } from "../../../sdk/system/clipboard.ts";
 import { createPcmPlayer } from "../../../sdk/platform/audio.ts";
 import { workingArea } from "../../../sdk/system/windows/internal/index.ts";
 import { onGlobalPointerStream, type PointerSample } from "../../../sdk/platform/input.ts";

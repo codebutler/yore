@@ -2,8 +2,8 @@
 import { test, expect, describe, beforeAll } from "bun:test";
 import { initParser, parseScript } from "./parser.ts";
 import { exec, makeScope } from "./exec.ts";
-import { createKernel } from "../kernel/index.ts";
-import { MemVfs } from "../kernel/wasi/sync-vfs.ts";
+import { createKernel } from "../../sdk/system/kernel.ts";
+import { MemVfs } from "../../sdk/system/kernel/internal/wasi/sync-vfs.ts";
 
 const enc = (s) => new TextEncoder().encode(s);
 const dec = (b) => new TextDecoder().decode(b);

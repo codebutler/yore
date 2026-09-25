@@ -9,7 +9,10 @@
 import { Y, awarenessProtocol } from "../../../vendor/yjs/yjs.mjs";
 import { joinSession } from "../../yorelink/y-session.ts";
 import { randomSecret, roomIdForSecret, buildJoinUrl } from "../../yorelink/invite.ts";
-import { current as currentIdentity, loadOrCreate as loadIdentity } from "../../identity.ts";
+import {
+  current as currentIdentity,
+  loadOrCreate as loadIdentity,
+} from "../../../sdk/system/identity.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 
 const APP_ID = "yore-burst";

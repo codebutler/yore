@@ -27,8 +27,9 @@ let modulePromise: Promise<DectalkModule> | null = null;
 function loadModule(): Promise<DectalkModule> {
   if (!modulePromise) {
     modulePromise = (async (): Promise<DectalkModule> => {
-      const { ModuleFactory } = await import("../../../vendor/dectalk/dectalk.mjs");
-      const wasmUrl = new URL("../../../vendor/dectalk/DECtalkMini.wasm", import.meta.url).href;
+      const { ModuleFactory } = await import("../../../../../vendor/dectalk/dectalk.mjs");
+      const wasmUrl = new URL("../../../../../vendor/dectalk/DECtalkMini.wasm", import.meta.url)
+        .href;
       const m = await new Promise<DectalkModule>((resolve) => {
         ModuleFactory({
           locateFile: (p: string) => (p.endsWith(".wasm") ? wasmUrl : p),

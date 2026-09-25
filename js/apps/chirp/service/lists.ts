@@ -10,7 +10,7 @@
 // readBlob(path) returns rec.blob when present, which we then call .text() on.
 
 import { stat, readBlob, write, mkdir } from "../../../../sdk/system/files.ts";
-import { emit as busEmit } from "../../../bus.ts";
+import { emit as busEmit } from "../../../../sdk/system/bus.ts";
 
 // A single follow/block/mute list entry — a pubkey plus the screen name it
 // was recorded under (so the UI has something to render before a roster

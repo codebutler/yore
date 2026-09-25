@@ -7,7 +7,7 @@
 // like any other channel package, and the Linux app declares it in its manifest
 // `packages`). Its boot-only extras (minEngine ABI guard, nixCacheBaseUrl, the
 // 3-member boot bundle) are still read from the same packages/linux/latest.json
-// by js/packages/linux-channel.js — the registry row drives discovery/install,
+// by sdk/system/packages/internal/linux-channel.js — the registry row drives discovery/install,
 // linux-channel.js drives the boot.
 //
 // `url` points at the CORP-stamped preview Worker's packages/ route:
@@ -31,12 +31,12 @@ import type { FilesManifest } from "./files-install.ts";
  * @property {string} [icon]     px- glyph for the Add/Remove row (default px-cd).
  * @property {boolean} [channel] When true, the live version + digest are
  *   resolved at runtime from `packages/<id>/latest.json` on R2 (see
- *   js/packages/channel.js); the version/bytes/sha256/url here are only the
+ *   sdk/system/packages/internal/channel.js); the version/bytes/sha256/url here are only the
  *   seed/offline fallback. Republishing such a disc is pure R2 writes — no
  *   commit-back to this file, no redeploy (issue #297).
  * @property {"files"} [kind]    Omitted = a normal .iso disc. "files" = a
  *   manifest of individual upstream files (no mirroring) installed into the
- *   browser Cache API — see js/packages/files-install.js. Butler's LLM
+ *   browser Cache API — see sdk/system/packages/internal/files-install.js. Butler's LLM
  *   model packages are this kind.
  * @property {() => Promise<{ default: FilesManifest }>} [manifest]
  *   Lazy thunk to the generated per-file manifest (files kind only) —
@@ -73,7 +73,7 @@ const PACKAGES: Record<string, PackageEntry> = {
   // (`nix build .#linux-image`), not a pc-committed disc. The live version (an
   // image content hash) + digest come from packages/linux/latest.json on R2; the
   // seed below is a placeholder (the channel pointer always exists, so the seed
-  // url is never fetched). js/packages/linux-channel.js reads the SAME latest.json
+  // url is never fetched). sdk/system/packages/internal/linux-channel.js reads the SAME latest.json
   // for the boot-only minEngine ABI guard + nixCacheBaseUrl; this row drives
   // discovery + install in Add/Remove Programs (the Linux app declares it in its
   // manifest `packages`). See .claude/rules/disc-packages.md §"linux".
@@ -126,7 +126,7 @@ const PACKAGES: Record<string, PackageEntry> = {
     title: "Gecko Engine",
     isoName: "gecko.iso",
     // CHANNEL package: the live version + digest come from
-    // packages/gecko/latest.json on R2 (js/packages/channel.js); the fields
+    // packages/gecko/latest.json on R2 (sdk/system/packages/internal/channel.js); the fields
     // below are only the seed / offline fallback. The "Rebuild Gecko engine
     // disc" workflow (.github/workflows/gecko-disc.yml) builds the engine out
     // of codebutler/firefox-wasm, packages it with
@@ -271,7 +271,7 @@ const PACKAGES: Record<string, PackageEntry> = {
   },
   // Windows-guest tools ISOs for the Machines app (issue #641), mirrored from
   // their upstream into R2 by the "Rebuild Machines tools discs" workflow.
-  // Channel packages (js/packages/channel.js): the live version + digest come
+  // Channel packages (sdk/system/packages/internal/channel.js): the live version + digest come
   // from packages/<id>/latest.json on R2 — bytes/sha256 zeroed here until the
   // first publish (the "not yet published" state, same as the atlas overlays).
   // The Machines app offers them from the running VM's "Insert CD" indicator

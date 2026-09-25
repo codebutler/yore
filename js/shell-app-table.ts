@@ -247,6 +247,6 @@ export const APP_TABLE: Readonly<Record<string, AppManifest>> = {
 export function installAppTable(): void {
   registerApps(APP_TABLE);
   registerAppProvider(() =>
-    import("./scripting/droplets.ts").then(({ restoreDroplets }) => restoreDroplets()),
+    import("../sdk/wren/droplets.ts").then(({ restoreDroplets }) => restoreDroplets()),
   );
 }

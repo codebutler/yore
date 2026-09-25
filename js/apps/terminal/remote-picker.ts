@@ -18,7 +18,7 @@
 
 import { dialogsFor } from "../../../sdk/system/dialog.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
-import { on as busOn } from "../../bus.ts";
+import { on as busOn } from "../../../sdk/system/bus.ts";
 import { signal, computed, effect } from "../../../sdk/std/signal.ts";
 import {
   Box,
@@ -74,13 +74,14 @@ export async function pickRemoteServer(parent: Window | null = null): Promise<st
   let refresh = () => {};
   let rosterTopic = "";
   try {
-    const { listRemoteShells } = await import("../../shell-server/p2p-client.ts");
+    const { listRemoteShells } =
+      await import("../../../sdk/system/shell-server/internal/p2p-client.ts");
     const { ensureOnline } = await import("../../network/index.ts");
     const {
       start: startLobby,
       isStarted,
       TOPIC_ROSTER_CHANGED,
-    } = await import("../../shell-server/lobby.ts");
+    } = await import("../../../sdk/system/shell-server/internal/lobby.ts");
     rosterTopic = TOPIC_ROSTER_CHANGED;
     refresh = () => {
       servers.set(

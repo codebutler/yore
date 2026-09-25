@@ -3,21 +3,18 @@
 // full-screen takeover (backdrop, input capture, dismiss) lives in
 // screensaver-runner.js; this just drives it via runSaver()/stopSaver().
 
-import { eligibleSaverIds } from "../sdk/system/apps.ts";
+import { eligibleSaverIds } from "./apps.ts";
 import {
   runSaver,
   isSaverActive,
   isInputShielded,
   screensaverActive,
   TOPIC_SCREENSAVER_ACTIVE,
-} from "./screensaver-runner.ts";
-import {
-  saverIdleSuppressed,
-  saverOptedOut,
-} from "../sdk/system/environment/internal/boot-flags.ts";
-import { onIdleResetActivity } from "../sdk/platform/input.ts";
-import { isPageHidden, onVisibilityChange } from "../sdk/platform/lifecycle.ts";
-import { readLocalStorage, writeLocalStorage } from "../sdk/platform/storage.ts";
+} from "../../js/screensaver-runner.ts";
+import { saverIdleSuppressed, saverOptedOut } from "./environment/internal/boot-flags.ts";
+import { onIdleResetActivity } from "../platform/input.ts";
+import { isPageHidden, onVisibilityChange } from "../platform/lifecycle.ts";
+import { readLocalStorage, writeLocalStorage } from "../platform/storage.ts";
 
 // Re-export the runtime's surface so existing importers of this module keep
 // working (buzz subscribes to screensaverActive; others read the flags).

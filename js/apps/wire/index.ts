@@ -11,7 +11,7 @@ import { desktopEnvironment } from "../../../sdk/system/environment/internal/ui-
 // persist in the background; only quit() tears them down.
 
 import { toolkitApp } from "../../../sdk/system/windows/toolkit-app.ts";
-import * as tray from "../../tray.ts";
+import * as tray from "../../../sdk/system/tray.ts";
 import { quitApp } from "../../../sdk/system/apps.ts";
 import { createWireStore } from "./store.ts";
 import { buildWireView, type WireViewHandle } from "./view.ts";

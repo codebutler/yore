@@ -2,7 +2,7 @@
 // acceptConnection(); control panels and Internals read listSessions().
 
 import { bridgeSession } from "./bridge.ts";
-import { DEFAULT_WINSIZE } from "./config.ts";
+import { DEFAULT_WINSIZE } from "../config.ts";
 import type { ByteSurface, SessionInfo, ShellSession } from "./types.ts";
 
 export type SessionFactory = (opts: {
@@ -25,7 +25,7 @@ async function defaultFactory(opts: {
   winsize: { cols: number; rows: number };
   cwd?: string;
 }): Promise<ShellSession> {
-  const { openShSession } = await import("../ash/sh-session.ts");
+  const { openShSession } = await import("../../../../js/ash/sh-session.ts");
   return openShSession(opts);
 }
 

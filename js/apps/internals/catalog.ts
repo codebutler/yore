@@ -1,12 +1,12 @@
 // catalog.ts — the Internals row builders that read the LIVE app-registry /
 // url-schemes / vfs service modules (Processes, Catalog, File System tabs).
 // Split out from store.ts because these modules pull in DOM-touching
-// transitive deps (js/keyboard.js et al.) that can't load headless — so this
+// transitive deps (sdk/system/keyboard.js et al.) that can't load headless — so this
 // file is exercised via Playwright, not bun test, while store.ts's pure
 // formatting/tree/filter helpers stay leaf-module-light and unit-tested.
 
 import { APPS, listRunningProcesses, listActiveServices } from "../../../sdk/system/apps.ts";
-import { listSchemes, appForScheme } from "../../url-schemes.ts";
+import { listSchemes, appForScheme } from "../../../sdk/system/urls.ts";
 import { listMounts as listVfsMounts } from "../../../sdk/system/files.ts";
 import { explicitSchemes, schemeIsExplicit, type AppManifest } from "./store.ts";
 

@@ -7,7 +7,7 @@
 //
 // LEAF MODULE: no vfs/registry/DOM imports, so it loads headless under
 // `bun test`. The runtime side (registration, VM, console window) lives
-// in js/scripting/droplets.js.
+// in sdk/wren/droplets.js.
 
 export const DROPLETS_DIR = "/Home/Library/Scripts/Droplets";
 
@@ -90,7 +90,7 @@ export function isRegistrableDroplet(entry: { type?: string; name?: string; crea
   return kind === "wrench" && typeof entry.creator === "string" && isDropletId(entry.creator);
 }
 
-import type { VfsIcon } from "../../sdk/system/files/internal/entries.ts";
+import type { VfsIcon } from "../../files/internal/entries.ts";
 
 /** The fields of a Droplets-folder record registration reads. A made app's
  *  record carries its launcher icon and whether it is a Start-menu app. */

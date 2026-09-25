@@ -43,7 +43,7 @@ export function create() {
     await openWindow(url);
   }
 
-  // yore:// scheme entry point (js/url-schemes.js). Opens a fresh window
+  // yore:// scheme entry point (sdk/system/urls.js). Opens a fresh window
   // pointed at the link's target.
   async function openUrl(url: unknown): Promise<void> {
     const raw = typeof url === "string" ? url : (url as { href?: string } | null)?.href || "";

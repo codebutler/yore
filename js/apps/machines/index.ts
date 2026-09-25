@@ -21,9 +21,9 @@ import {
 } from "../../../sdk/system/windows/toolkit-app.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { showWindowGroup, closeWindow } from "../../../sdk/system/windows.ts";
-import { on as busOn } from "../../bus.ts";
+import { on as busOn } from "../../../sdk/system/bus.ts";
 import { confirmDialog, dialogsFor } from "../../../sdk/system/dialog.ts";
-import { acquireResourceLock, type ResourceLock } from "../../resource-lock.ts";
+import { acquireResourceLock, type ResourceLock } from "../../../sdk/system/locks.ts";
 import { readLocalStorage } from "../../../sdk/platform/storage.ts";
 import {
   listVms,
@@ -897,10 +897,10 @@ export function createMachines() {
     const insertToolsDisc = async (pkgId: string): Promise<void> => {
       if (!handle?.insertCd) return;
       try {
-        const { getPackage } = await import("../../packages/registry.ts");
+        const { getPackage } = await import("../../../sdk/system/packages/internal/registry.ts");
         const title = getPackage(pkgId).title;
         vmView.statusText.set(`${vm.name} — fetching ${title}…`);
-        const { ensurePackageBlob } = await import("../../packages/install.ts");
+        const { ensurePackageBlob } = await import("../../../sdk/system/packages.ts");
         const blob = await ensurePackageBlob(pkgId);
         await insertCdBuffer(await blob.arrayBuffer(), title, "guest: run its installer");
       } catch (err) {

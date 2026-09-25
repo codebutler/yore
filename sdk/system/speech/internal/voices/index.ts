@@ -4,7 +4,7 @@
 // object: { id, label, render(text) → {pcm, sampleRate}, load?() }.
 // render is async; load() (optional) warms the engine on selection.
 //
-// js/tts/index.js drives this; voice pickers (Butler Settings, Text's
+// sdk/system/speech.js drives this; voice pickers (Butler Settings, Text's
 // Voice submenu) are populated straight from VOICE_ENGINES, so adding an
 // engine here surfaces it everywhere.
 //

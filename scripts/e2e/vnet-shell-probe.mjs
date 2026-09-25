@@ -100,7 +100,7 @@ await probe("ctl-1024-no-wan", async () => {
 });
 
 await probe("telnet-with-serving", async () => {
-  const shell = await import("/js/shell-server/index.ts");
+  const shell = await import("/sdk/system/shell-server.ts");
   const services = await import("/js/vnet/services.ts");
   const sockets = await import("/js/socket.ts");
   shell.setServingEnabled(true);

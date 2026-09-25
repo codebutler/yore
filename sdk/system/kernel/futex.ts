@@ -29,7 +29,7 @@
 // touch the live transport. Runs headless under `bun test` (JSC has
 // Workers + SharedArrayBuffer + Atomics; no COOP/COEP needed).
 
-import { ERRNO, ERRNO_NAME, VfsError } from "./sync-vfs.ts";
+import { ERRNO, ERRNO_NAME, VfsError } from "./internal/wasi/sync-vfs.ts";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -122,7 +122,7 @@ export const NET_ERR = {
 
 /**
  * The async net backing the servicer drives for the SOCK_* / RESOLVE ops.
- * Implemented by js/kernel/wasi/net-bridge.ts over an injected vnet NetBackend;
+ * Implemented by sdk/system/kernel/internal/wasi/net-bridge.ts over an injected vnet NetBackend;
  * headless-testable with a fake backend. Every method resolves on the main
  * thread while the worker is parked in Atomics.wait.
  */

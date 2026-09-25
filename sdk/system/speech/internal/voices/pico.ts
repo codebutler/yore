@@ -51,7 +51,7 @@ interface PicoModule {
 let ready: Promise<{ m: PicoModule; engine: number }> | null = null;
 
 async function fetchBin(name: string) {
-  const url = new URL(`../../../vendor/pico/${name}`, import.meta.url).href;
+  const url = new URL(`../../../../../vendor/pico/${name}`, import.meta.url).href;
   const res = await fetch(url);
   if (!res.ok) throw new Error(`pico lingware ${name}: HTTP ${res.status}`);
   return new Uint8Array(await res.arrayBuffer());
@@ -60,8 +60,8 @@ async function fetchBin(name: string) {
 function init() {
   if (ready) return ready;
   ready = (async () => {
-    const { ModuleFactory } = await import("../../../vendor/pico/pico.mjs");
-    const wasmUrl = new URL("../../../vendor/pico/svoxpico.wasm", import.meta.url).href;
+    const { ModuleFactory } = await import("../../../../../vendor/pico/pico.mjs");
+    const wasmUrl = new URL("../../../../../vendor/pico/svoxpico.wasm", import.meta.url).href;
     const m = (await ModuleFactory({
       locateFile: (p) => (p.endsWith(".wasm") ? wasmUrl : p),
     })) as PicoModule;

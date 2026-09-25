@@ -16,7 +16,7 @@ import { mountWindow } from "../../sdk/system/windows/mount.ts";
 import { showWindowGroup, hideWindowGroup } from "../../sdk/system/windows.ts";
 import { frameStateFor } from "../../sdk/system/windows/internal/semantic-window.ts";
 import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
-import { on as busOn } from "../bus.ts";
+import { on as busOn } from "../../sdk/system/bus.ts";
 import type { Widget } from "../../sdk/gui/toolkit.ts";
 import type * as ToolkitModule from "../../sdk/gui/toolkit.ts";
 import {

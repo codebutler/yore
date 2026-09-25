@@ -6,123 +6,6 @@ when it is stale. Change the TypeScript, then regenerate — never this file. Ea
 line is the canonical Wren signature, the host method it reaches (`(Wren)`:
 answered in the VM), and its types. See `.claude/rules/wren.md` § Bindings.
 
-## Clipboard (service, import "clipboard")
-
-Reads and replaces the text on the system clipboard, the one Copy and Paste use in every app.
-
-- `static lastCopied()` → `clipboard.Clipboard.lastCopied` — `lastCopied() → string`. The text this desktop last copied, whether or not the system clipboard still holds it.
-- `static read()` → `clipboard.Clipboard.read` — `read() → string?`. The text on the system clipboard, or null when the browser will not give it up.
-- `static writeRaw(_)` → `clipboard.Clipboard.writeRaw` — `writeRaw(text: string)`. Replaces the clipboard's contents with text exactly as given.
-- `static write(_)` → `clipboard.Clipboard.write` — `write(text: string)`. Replaces the clipboard's contents with text.
-
-## Identity (service, import "identity")
-
-Who this desktop's user is: the public key that signs what they send, their screen name and profile.
-
-- `static me()` → `identity.Identity.me` — `me() → IdentityCard`. This user's public key, screen name and profile.
-- `static setScreenName(_)` → `identity.Identity.setScreenName` — `setScreenName(name: string)`. Changes the user's screen name: what Buzz, Mail and the log-on panel show.
-- `static setProfile(_)` → `identity.Identity.setProfile` — `setProfile(text: string)`. Changes the user's profile text (Buzz's Get Info shows it).
-
-## IdentityCard (value, import "identity")
-
-The public half of the identity: what a script may read.
-
-- `pubkey` — `pubkey: string`. The public key, 64 hex digits: the stable id others know this user by.
-- `screenName` — `screenName: string?`. The screen name, or null before the user has chosen one.
-- `profile` — `profile: string`. The profile text ("" when empty).
-
-## Notify (service, import "notify")
-
-Shows a small notice in the corner of the desktop that goes away by itself.
-
-- `static show(_)` → `notify.Notify.show` — `show(text: string) → Notification`. Shows text as a notification in the corner; it goes by itself after a few seconds.
-- `static show(_,_)` → `notify.Notify.show` — `show(text: string, opts: {title: string?, timeout: num?}?) → Notification`. Shows text as a notification in the corner; it goes by itself after a few seconds.
-- `static progress(_)` → `notify.Notify.progress` — `progress(text: string) → ProgressNotification`. Shows text with a progress bar that stays until the job says it is done.
-- `static progress(_,_)` → `notify.Notify.progress` — `progress(text: string, opts: {title: string?}?) → ProgressNotification`. Shows text with a progress bar that stays until the job says it is done.
-
-## Notification (class, import "notify")
-
-A notification on the desktop: dismiss it early.
-
-- `dismiss()` → `notify.Notification.dismiss` — `dismiss()`. Takes it away now (nothing happens if it is already gone).
-
-## ProgressNotification (class, import "notify")
-
-A notification with a progress bar, for a job that takes a while.
-
-- `update()` → `notify.ProgressNotification.update` — `update()`. Changes its text, or moves its bar (value out of max).
-- `update(_)` → `notify.ProgressNotification.update` — `update(progress: {text: string?, value: num?, max: num?}?)`. Changes its text, or moves its bar (value out of max).
-- `done()` → `notify.ProgressNotification.done` — `done()`. The job is over: shows text (if given), drops the bar and goes two seconds later.
-- `done(_)` → `notify.ProgressNotification.done` — `done(text: string?)`. The job is over: shows text (if given), drops the bar and goes two seconds later.
-- `dismiss()` → `notify.ProgressNotification.dismiss` — `dismiss()`. Takes it away now.
-
-## App (service, import "scripting/apps")
-
-Launches, arranges and controls other apps: the Standard Suite every app answers, and each app's own verbs.
-
-- `static list()` → `scripting/apps.App.list` — `list() → List<AppInfo>`. Every app on the desktop: id, label, kind, category, icon, and whether it is running.
-- `static exists(_)` → `scripting/apps.App.exists` — `exists(id: string) → bool`. Whether an app with this id is installed.
-- `static isRunning(_)` → `scripting/apps.App.isRunning` — `isRunning(id: string) → bool`. Whether the app is running now (a window open, a tray icon, a service).
-- `static launch(_)` → `scripting/apps.App.launch` — `launch(id: string)`. Starts the app: a windowed app shows its window; a wallpaper, screensaver or game starts.
-- `static activate(_)` → `scripting/apps.App.activate` — `activate(id: string)`. Launches the app if it is not running and brings a window of it to the front.
-- `static quit(_)` → `scripting/apps.App.quit` — `quit(id: string)`. Asks the app to quit, as its Quit menu would: it may ask to save first.
-- `static kill(_)` → `scripting/apps.App.kill` — `kill(id: string)`. Ends the app at once, without asking it to save.
-- `static show(_)` → `scripting/apps.App.show` — `show(id: string)`. Shows the app's windows (a windowed app only: others abort with KIND_MISMATCH).
-- `static hide(_)` → `scripting/apps.App.hide` — `hide(id: string)`. Hides the app's windows without quitting it (a windowed app only).
-- `static isVisible(_)` → `scripting/apps.App.isVisible` — `isVisible(id: string) → bool`. Whether a window of the app shows (a wallpaper, screensaver or game: whether it runs).
-- `static windows(_)` → `scripting/apps.App.windows` — `windows(id: string) → List<Win>`. The app's open windows, as Win handles (none for a wallpaper, screensaver or game).
-- `static windowCount(_)` → `scripting/apps.App.windowCount` — `windowCount(id: string) → int`. How many windows the app has open.
-- `static tell(_,_)` → `scripting/apps.App.tell` — `tell(id: string, verb: string) → any`. Calls a verb the app declares, with its arguments (a Map), and returns the verb's answer.
-- `static tell(_,_,_)` → `scripting/apps.App.tell` — `tell(id: string, verb: string, args: any?) → any`. Calls a verb the app declares, with its arguments (a Map), and returns the verb's answer.
-- `static tell(_,_,_,_)` → `scripting/apps.App.tell` — `tell(id: string, verb: string, args: any?, options: {timeout: num?, window: string?}?) → any`. Calls a verb the app declares, with its arguments (a Map), and returns the verb's answer.
-
-## AppInfo (value, import "scripting/apps")
-
-One app on the desktop, as `App.list` reports it.
-
-- `id` — `id: string`. Its id (`calc`).
-- `label` — `label: string`. Its name as the Start menu shows it (`Calculator`).
-- `kind` — `kind: string`. "app", "game", "wallpaper" or "saver".
-- `category` — `category: string`. Its Start-menu category.
-- `icon` — `icon: string?`. Its icon's `px-*` class, if it has one.
-- `isRunning` — `isRunning: bool`. Whether it is running now.
-
-## Win (class, import "scripting/apps")
-
-One window of an app, as App.windows hands it over: read where it is, move it, close it.
-
-- `app` → `scripting/apps.Win.app` — `app: string (read-only)`. The id of the app it belongs to.
-- `id` → `scripting/apps.Win.id` — `id: string (read-only)`. Its id, stable while it is open.
-- `label` → `scripting/apps.Win.label` — `label: string (read-only)`. Its title.
-- `group` → `scripting/apps.Win.group` — `group: string? (read-only)`. Its group, shared by the windows of one app cluster; null when it has none.
-- `minimized` → `scripting/apps.Win.minimized` — `minimized: bool (read-only)`. Whether it is minimized.
-- `focused` → `scripting/apps.Win.focused` — `focused: bool (read-only)`. Whether it is the active window.
-- `bounds` → `scripting/apps.Win.bounds` — `bounds: List<num> (read-only)`. Where it is: [left, top, width, height] in pixels.
-- `refresh()` → `scripting/apps.Win.refresh` — `refresh()`. Reads its properties again, now.
-- `setTitle(_)` → `scripting/apps.Win.setTitle` — `setTitle(title: string)`. Changes its title.
-- `setBounds(_)` → `scripting/apps.Win.setBounds` — `setBounds(bounds: List<num>)`. Moves and sizes it: [left, top, width, height] in pixels (kept on screen).
-- `close()` → `scripting/apps.Win.close` — `close()`. Closes it, as its close box would (the app may ask to save).
-- `focus()` → `scripting/apps.Win.focus` — `focus()`. Brings it to the front and makes it the active window.
-- `minimize()` → `scripting/apps.Win.minimize` — `minimize()`. Minimizes it.
-- `restore()` → `scripting/apps.Win.restore` — `restore()`. Restores it from minimized and raises it.
-
-## Bus (service, import "scripting/bus")
-
-Listens for desktop events (a window opened, a file added) and sends events of your own to other scripts.
-
-- `static on(_,_)` → `scripting/bus.Bus.on` — `on(topic: string, handler: Fn(payload)) → Subscription`. Calls handler with each event's payload on topic, until cancelled.
-- `static onAny(_)` → `scripting/bus.Bus.onAny` — `onAny(handler: Fn(topic, payload)) → Subscription`. Calls handler with the topic and payload of every event on the public topics, until cancelled.
-- `static emit(_)` → `scripting/bus.Bus.emit` — `emit(topic: string)`. Sends payload to every listener on topic (other scripts included).
-- `static emit(_,_)` → `scripting/bus.Bus.emit` — `emit(topic: string, payload: any?)`. Sends payload to every listener on topic (other scripts included).
-- `static publicTopics()` → `scripting/bus.Bus.publicTopics` — `publicTopics() → List<string>`. The desktop's public topics, the ones onAny listens to.
-
-## Subscription (class, import "scripting/bus")
-
-A subscription `Bus.on` or `Bus.onAny` made: cancel it to stop listening.
-
-- `active` → `scripting/bus.Subscription.active` — `active: bool (read-only)`. Whether it still delivers events.
-- `cancel()` → `scripting/bus.Subscription.cancel` — `cancel()`. Stops it for good.
-
 ## Font (value, import "std/font")
 
 A font as one immutable value: face, size in pixels, and three styles.
@@ -185,6 +68,15 @@ A timer `Timer.every` or `Timer.after` made: pause it, change its pace, or cance
 - `enabled` → `std/timers.TimerHandle.enabled` — `enabled: bool`. false pauses it; true starts it again from now. A cancelled or finished timer reads false.
 - `enabled=(_)` → `std/timers.TimerHandle.enabled=` — `enabled=(value: bool)`. false pauses it; true starts it again from now. A cancelled or finished timer reads false.
 - `cancel()` → `std/timers.TimerHandle.cancel` — `cancel()`. Stops it for good.
+
+## Clipboard (service, import "system/clipboard")
+
+Reads and replaces the text on the system clipboard, the one Copy and Paste use in every app.
+
+- `static lastCopied()` → `system/clipboard.Clipboard.lastCopied` — `lastCopied() → string`. The text this desktop last copied, whether or not the system clipboard still holds it.
+- `static read()` → `system/clipboard.Clipboard.read` — `read() → string?`. The text on the system clipboard, or null when the browser will not give it up.
+- `static writeRaw(_)` → `system/clipboard.Clipboard.writeRaw` — `writeRaw(text: string)`. Replaces the clipboard's contents with text exactly as given.
+- `static write(_)` → `system/clipboard.Clipboard.write` — `write(text: string)`. Replaces the clipboard's contents with text.
 
 ## Dialog (service, import "system/dialog")
 
@@ -400,6 +292,47 @@ A stored file's record as a version saved it: its fields, id and name included.
 - `hidden` — `hidden: bool?`. Present on former-label aliases: list() omits them, stat() still finds them.
 - `creator` — `creator: string?`. The app that made it ("script" for a script's).
 
+## Identity (service, import "system/identity")
+
+Who this desktop's user is: the public key that signs what they send, their screen name and profile.
+
+- `static me()` → `system/identity.Identity.me` — `me() → IdentityCard`. This user's public key, screen name and profile.
+- `static setScreenName(_)` → `system/identity.Identity.setScreenName` — `setScreenName(name: string)`. Changes the user's screen name: what Buzz, Mail and the log-on panel show.
+- `static setProfile(_)` → `system/identity.Identity.setProfile` — `setProfile(text: string)`. Changes the user's profile text (Buzz's Get Info shows it).
+
+## IdentityCard (value, import "system/identity")
+
+The public half of the identity: what a script may read.
+
+- `pubkey` — `pubkey: string`. The public key, 64 hex digits: the stable id others know this user by.
+- `screenName` — `screenName: string?`. The screen name, or null before the user has chosen one.
+- `profile` — `profile: string`. The profile text ("" when empty).
+
+## Notify (service, import "system/notify")
+
+Shows a small notice in the corner of the desktop that goes away by itself.
+
+- `static show(_)` → `system/notify.Notify.show` — `show(text: string) → Notification`. Shows text as a notification in the corner; it goes by itself after a few seconds.
+- `static show(_,_)` → `system/notify.Notify.show` — `show(text: string, opts: {title: string?, timeout: num?}?) → Notification`. Shows text as a notification in the corner; it goes by itself after a few seconds.
+- `static progress(_)` → `system/notify.Notify.progress` — `progress(text: string) → ProgressNotification`. Shows text with a progress bar that stays until the job says it is done.
+- `static progress(_,_)` → `system/notify.Notify.progress` — `progress(text: string, opts: {title: string?}?) → ProgressNotification`. Shows text with a progress bar that stays until the job says it is done.
+
+## Notification (class, import "system/notify")
+
+A notification on the desktop: dismiss it early.
+
+- `dismiss()` → `system/notify.Notification.dismiss` — `dismiss()`. Takes it away now (nothing happens if it is already gone).
+
+## ProgressNotification (class, import "system/notify")
+
+A notification with a progress bar, for a job that takes a while.
+
+- `update()` → `system/notify.ProgressNotification.update` — `update()`. Changes its text, or moves its bar (value out of max).
+- `update(_)` → `system/notify.ProgressNotification.update` — `update(progress: {text: string?, value: num?, max: num?}?)`. Changes its text, or moves its bar (value out of max).
+- `done()` → `system/notify.ProgressNotification.done` — `done()`. The job is over: shows text (if given), drops the bar and goes two seconds later.
+- `done(_)` → `system/notify.ProgressNotification.done` — `done(text: string?)`. The job is over: shows text (if given), drops the bar and goes two seconds later.
+- `dismiss()` → `system/notify.ProgressNotification.dismiss` — `dismiss()`. Takes it away now.
+
 ## Prefs (service, import "system/prefs")
 
 Keeps a script's own values between runs: small settings, a high score, recent files.
@@ -408,6 +341,73 @@ Keeps a script's own values between runs: small settings, a high score, recent f
 - `static set(_,_,_)` → `system/prefs.Prefs.set` — `set(app: string, key: string, value: any)`. Stores value under key for app, replacing what was there.
 - `static remove(_,_)` → `system/prefs.Prefs.remove` — `remove(app: string, key: string)`. Forgets the value stored under key for app.
 - `static keys(_)` → `system/prefs.Prefs.keys` — `keys(app: string) → List<string>`. The keys app has stored values under, sorted.
+
+## App (service, import "system/scripting/apps")
+
+Launches, arranges and controls other apps: the Standard Suite every app answers, and each app's own verbs.
+
+- `static list()` → `system/scripting/apps.App.list` — `list() → List<AppInfo>`. Every app on the desktop: id, label, kind, category, icon, and whether it is running.
+- `static exists(_)` → `system/scripting/apps.App.exists` — `exists(id: string) → bool`. Whether an app with this id is installed.
+- `static isRunning(_)` → `system/scripting/apps.App.isRunning` — `isRunning(id: string) → bool`. Whether the app is running now (a window open, a tray icon, a service).
+- `static launch(_)` → `system/scripting/apps.App.launch` — `launch(id: string)`. Starts the app: a windowed app shows its window; a wallpaper, screensaver or game starts.
+- `static activate(_)` → `system/scripting/apps.App.activate` — `activate(id: string)`. Launches the app if it is not running and brings a window of it to the front.
+- `static quit(_)` → `system/scripting/apps.App.quit` — `quit(id: string)`. Asks the app to quit, as its Quit menu would: it may ask to save first.
+- `static kill(_)` → `system/scripting/apps.App.kill` — `kill(id: string)`. Ends the app at once, without asking it to save.
+- `static show(_)` → `system/scripting/apps.App.show` — `show(id: string)`. Shows the app's windows (a windowed app only: others abort with KIND_MISMATCH).
+- `static hide(_)` → `system/scripting/apps.App.hide` — `hide(id: string)`. Hides the app's windows without quitting it (a windowed app only).
+- `static isVisible(_)` → `system/scripting/apps.App.isVisible` — `isVisible(id: string) → bool`. Whether a window of the app shows (a wallpaper, screensaver or game: whether it runs).
+- `static windows(_)` → `system/scripting/apps.App.windows` — `windows(id: string) → List<Win>`. The app's open windows, as Win handles (none for a wallpaper, screensaver or game).
+- `static windowCount(_)` → `system/scripting/apps.App.windowCount` — `windowCount(id: string) → int`. How many windows the app has open.
+- `static tell(_,_)` → `system/scripting/apps.App.tell` — `tell(id: string, verb: string) → any`. Calls a verb the app declares, with its arguments (a Map), and returns the verb's answer.
+- `static tell(_,_,_)` → `system/scripting/apps.App.tell` — `tell(id: string, verb: string, args: any?) → any`. Calls a verb the app declares, with its arguments (a Map), and returns the verb's answer.
+- `static tell(_,_,_,_)` → `system/scripting/apps.App.tell` — `tell(id: string, verb: string, args: any?, options: {timeout: num?, window: string?}?) → any`. Calls a verb the app declares, with its arguments (a Map), and returns the verb's answer.
+
+## AppInfo (value, import "system/scripting/apps")
+
+One app on the desktop, as `App.list` reports it.
+
+- `id` — `id: string`. Its id (`calc`).
+- `label` — `label: string`. Its name as the Start menu shows it (`Calculator`).
+- `kind` — `kind: string`. "app", "game", "wallpaper" or "saver".
+- `category` — `category: string`. Its Start-menu category.
+- `icon` — `icon: string?`. Its icon's `px-*` class, if it has one.
+- `isRunning` — `isRunning: bool`. Whether it is running now.
+
+## Win (class, import "system/scripting/apps")
+
+One window of an app, as App.windows hands it over: read where it is, move it, close it.
+
+- `app` → `system/scripting/apps.Win.app` — `app: string (read-only)`. The id of the app it belongs to.
+- `id` → `system/scripting/apps.Win.id` — `id: string (read-only)`. Its id, stable while it is open.
+- `label` → `system/scripting/apps.Win.label` — `label: string (read-only)`. Its title.
+- `group` → `system/scripting/apps.Win.group` — `group: string? (read-only)`. Its group, shared by the windows of one app cluster; null when it has none.
+- `minimized` → `system/scripting/apps.Win.minimized` — `minimized: bool (read-only)`. Whether it is minimized.
+- `focused` → `system/scripting/apps.Win.focused` — `focused: bool (read-only)`. Whether it is the active window.
+- `bounds` → `system/scripting/apps.Win.bounds` — `bounds: List<num> (read-only)`. Where it is: [left, top, width, height] in pixels.
+- `refresh()` → `system/scripting/apps.Win.refresh` — `refresh()`. Reads its properties again, now.
+- `setTitle(_)` → `system/scripting/apps.Win.setTitle` — `setTitle(title: string)`. Changes its title.
+- `setBounds(_)` → `system/scripting/apps.Win.setBounds` — `setBounds(bounds: List<num>)`. Moves and sizes it: [left, top, width, height] in pixels (kept on screen).
+- `close()` → `system/scripting/apps.Win.close` — `close()`. Closes it, as its close box would (the app may ask to save).
+- `focus()` → `system/scripting/apps.Win.focus` — `focus()`. Brings it to the front and makes it the active window.
+- `minimize()` → `system/scripting/apps.Win.minimize` — `minimize()`. Minimizes it.
+- `restore()` → `system/scripting/apps.Win.restore` — `restore()`. Restores it from minimized and raises it.
+
+## Bus (service, import "system/scripting/bus")
+
+Listens for desktop events (a window opened, a file added) and sends events of your own to other scripts.
+
+- `static on(_,_)` → `system/scripting/bus.Bus.on` — `on(topic: string, handler: Fn(payload)) → Subscription`. Calls handler with each event's payload on topic, until cancelled.
+- `static onAny(_)` → `system/scripting/bus.Bus.onAny` — `onAny(handler: Fn(topic, payload)) → Subscription`. Calls handler with the topic and payload of every event on the public topics, until cancelled.
+- `static emit(_)` → `system/scripting/bus.Bus.emit` — `emit(topic: string)`. Sends payload to every listener on topic (other scripts included).
+- `static emit(_,_)` → `system/scripting/bus.Bus.emit` — `emit(topic: string, payload: any?)`. Sends payload to every listener on topic (other scripts included).
+- `static publicTopics()` → `system/scripting/bus.Bus.publicTopics` — `publicTopics() → List<string>`. The desktop's public topics, the ones onAny listens to.
+
+## Subscription (class, import "system/scripting/bus")
+
+A subscription `Bus.on` or `Bus.onAny` made: cancel it to stop listening.
+
+- `active` → `system/scripting/bus.Subscription.active` — `active: bool (read-only)`. Whether it still delivers events.
+- `cancel()` → `system/scripting/bus.Subscription.cancel` — `cancel()`. Stops it for good.
 
 ## Event (value)
 

@@ -9,8 +9,13 @@
 //   { t:"out"|"err", b } — stdout/stderr bytes
 //   { t:"exit", code }   — ash exited
 // (main → worker): one start message { module, sab, argv, env, cwd }.
-import { runWasi, BlockingStdin, BlockingStdout, BytesStdin } from "../kernel/wasi/host.ts";
-import { SyncVfsClient } from "../kernel/wasi/futex.ts";
+import {
+  runWasi,
+  BlockingStdin,
+  BlockingStdout,
+  BytesStdin,
+} from "../../sdk/system/kernel/internal/wasi/host.ts";
+import { SyncVfsClient } from "../../sdk/system/kernel/futex.ts";
 
 // Surface uncaught errors back to the terminal + console. (A failure to *load*
 // this module — e.g. a COEP-blocked import — can't be caught here; it reaches

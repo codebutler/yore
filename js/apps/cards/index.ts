@@ -1,4 +1,4 @@
-// Cards — Windows 1.0 Cardfile-style rolodex. Backed by js/address-book.js
+// Cards — Windows 1.0 Cardfile-style rolodex. Backed by sdk/system/contacts.js
 // via store.ts; the UI is built on the sdk/gui toolkit (view.ts). Single
 // window (singleton). This file is DOM-free — windowing goes through
 // toolkitApp, everything else through store.ts (see the no-DOM gate,

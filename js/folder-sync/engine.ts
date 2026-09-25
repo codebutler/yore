@@ -10,7 +10,7 @@ import {
   openWrite,
   stat,
 } from "../../sdk/system/files.ts";
-import { loadOrCreate, current } from "../identity.ts";
+import { loadOrCreate, current } from "../../sdk/system/identity.ts";
 import {
   PROTOCOL_VERSION,
   LOCAL_DEBOUNCE_MS,

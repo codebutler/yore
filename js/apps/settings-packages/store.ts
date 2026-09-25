@@ -1,14 +1,14 @@
 // settings-packages store — the install/uninstall orchestration behind the
 // Add/Remove Programs panel, kept out of view.ts. No widget/toolkit imports:
-// the row model comes from js/packages/status.ts, and these operations drive
+// the row model comes from sdk/system/packages/internal/status.ts, and these operations drive
 // the shared package seams (ensurePackage / eject / trash / removeFiles) plus
 // the #401 remove-while-running policy. The view owns the confirm dialog and
 // the busy/status signals; this owns everything model-shaped in between.
 
-import { ensurePackage, CancelError } from "../../packages/install.ts";
-import { removeFiles } from "../../packages/files-install.ts";
-import { cacheFileStore } from "../../packages/file-store.ts";
-import type { Pkg, PkgEntry, DiscRec } from "../../packages/status.ts";
+import { ensurePackage, CancelError } from "../../../sdk/system/packages.ts";
+import { removeFiles } from "../../../sdk/system/packages/internal/files-install.ts";
+import { cacheFileStore } from "../../../sdk/system/packages/internal/file-store.ts";
+import type { Pkg, PkgEntry, DiscRec } from "../../../sdk/system/packages/internal/status.ts";
 import {
   ownerOfPackage,
   APPS,

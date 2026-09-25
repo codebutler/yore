@@ -16,7 +16,7 @@ import {
   showSingleWindow,
   TOPIC_BEFORE_CLOSE,
 } from "../windows.ts";
-import { on as busOn, emit as busEmit } from "../../../js/bus.ts";
+import { on as busOn, emit as busEmit } from "../bus.ts";
 import { appWindows } from "../apps.ts";
 import { activateWindow, frontmostWindow } from "./internal/index.ts";
 import { floatOwnerFollow } from "./internal/float-owner-follow.ts";

@@ -12,7 +12,7 @@
 
 import { reserveStrut } from "../../sdk/system/windows/internal/index.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
-import { emit } from "../bus.ts";
+import { emit } from "../../sdk/system/bus.ts";
 import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
 import { signal, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { Dispose } from "../../sdk/platform/display.ts";

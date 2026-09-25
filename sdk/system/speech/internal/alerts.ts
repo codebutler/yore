@@ -9,8 +9,8 @@
 // Mail's preview renderers), and only one alert announcement plays at a
 // time (a new alert supersedes the previous announcement).
 
-import { createVoice, preferredEngine, preferredRate } from "./index.ts";
-import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
+import { createVoice, preferredEngine, preferredRate } from "../../speech.ts";
+import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
 
 const PREFS_KEY = "yore.tts.alerts";
 

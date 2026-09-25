@@ -6,7 +6,7 @@
 
 import { describe, test, expect } from "bun:test";
 import { createNetBridge, type NetBackend, type SockStream } from "./net-bridge.ts";
-import { NET_ERR, POLL_READABLE, POLL_CLOSED } from "./futex.ts";
+import { NET_ERR, POLL_READABLE, POLL_CLOSED } from "../../futex.ts";
 
 const enc = (s: string) => new TextEncoder().encode(s);
 const dec = (b: Uint8Array) => new TextDecoder().decode(b);

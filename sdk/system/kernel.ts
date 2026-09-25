@@ -9,9 +9,9 @@
 // headless under `bun test`. The service registration (registerService,
 // Internals) lives in bootstrap.js, the one DOM-coupled file.
 
-import { Stream } from "./stream.ts";
-import { Process } from "./process.ts";
-import { openDev as openDevImpl } from "./devfs.ts";
+import { Stream } from "./kernel/internal/stream.ts";
+import { Process } from "./kernel/internal/process.ts";
+import { openDev as openDevImpl } from "./kernel/internal/devfs.ts";
 
 const enc = new TextEncoder();
 

@@ -51,8 +51,11 @@ export type PressSample = PressEvent &
   };
 /** A double-clicked word and where the pointer was. */
 export interface WordSample {
+  /** The word: letters, apostrophes and hyphens around the point. */
   readonly word: string;
+  /** Where the pointer was, in pixels from the left of the window. */
   readonly x: number;
+  /** Where the pointer was, in pixels from the top of the window. */
   readonly y: number;
 }
 

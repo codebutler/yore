@@ -10,5 +10,9 @@ export const WordSample = defineValue("WordSample", {
   description: "A double-clicked word and where the pointer was.",
   docs: "",
   fields: { word: t.string, x: t.num, y: t.num },
-  fieldDocs: {},
+  fieldDocs: {
+    word: "The word: letters, apostrophes and hyphens around the point.",
+    x: "Where the pointer was, in pixels from the left of the window.",
+    y: "Where the pointer was, in pixels from the top of the window.",
+  },
 });

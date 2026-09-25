@@ -425,9 +425,9 @@ A rectangle in pixels: its left and top, its width and height.
 
 A double-clicked word and where the pointer was.
 
-- `word` — `word: string`.
-- `x` — `x: num`.
-- `y` — `y: num`.
+- `word` — `word: string`. The word: letters, apostrophes and hyphens around the point.
+- `x` — `x: num`. Where the pointer was, in pixels from the left of the window.
+- `y` — `y: num`. Where the pointer was, in pixels from the top of the window.
 
 ## Length (value, import "gui/toolkit")
 

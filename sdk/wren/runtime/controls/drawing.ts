@@ -7,13 +7,8 @@
 // Coordinates are pixels from the PictureBox's top-left. A colour is a
 // "#rrggbb" string (the `Color` class's values), or null for ForeColor.
 
-import {
-  foregroundColor,
-  hexColor,
-  type CanvasPrimitive,
-  type ThemeColor,
-} from "../../../gui/toolkit.ts";
-import { HEX_COLOR } from "./appearance.ts";
+import { foregroundColor, type CanvasPrimitive, type ThemeColor } from "../../../gui/toolkit.ts";
+import { colorPaintOf, colorText } from "./appearance.ts";
 import { method } from "../../bindings/define.ts";
 import { t } from "../../bindings/types.ts";
 import type { PropValue } from "./types.ts";
@@ -122,7 +117,8 @@ function num(value: unknown, method: string, param: string): number {
 
 function color(value: unknown, method: string): string | null {
   if (value === undefined || value === null) return null;
-  if (typeof value === "string" && HEX_COLOR.test(value)) return value.toLowerCase();
+  const text = colorText(value);
+  if (text !== null) return text;
   throw new Error(`${method}: the colour must be a Color value such as Color.red or "#ff0000".`);
 }
 
@@ -208,8 +204,8 @@ export function drawCall(
   }
 }
 
-function paint(hex: string | null): ThemeColor {
-  return hex && HEX_COLOR.test(hex) ? hexColor(hex) : foregroundColor();
+function paint(color: string | null): ThemeColor {
+  return colorPaintOf(color) ?? foregroundColor();
 }
 
 /** The drawing as the Canvas's closed primitives. */

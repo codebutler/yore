@@ -59,7 +59,6 @@ import {
   untrack,
   accentColor as accent,
   foregroundColor as fg,
-  hexColor,
   inputColor,
   transparentColor,
   windowColor as bgWindow,
@@ -91,7 +90,7 @@ import { openContextMenu, openMenu, type MenuItem } from "../../sdk/gui/menu.ts"
 import { formatShortcut, mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { FORMAT_COMMANDS, FORMAT_GROUP_LABELS, type FormatGroup } from "./format.ts";
 import { snapStep, type WrenchSettings } from "./settings.ts";
-import { HEX_COLOR } from "../../sdk/wren/runtime/controls/appearance.ts";
+import { colorPaintOf } from "../../sdk/wren/runtime/controls/appearance.ts";
 import { CONTROL_TYPES, controlType } from "../../sdk/wren/runtime/controls/registry.ts";
 import {
   FORM_MIN,
@@ -1113,9 +1112,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     // The form paints the window colour (or its own BackColor).
     effect(() => {
       const color = form.doc.get().form.backColor;
-      // A file can carry a colour hexColor refuses. Paint the theme instead of
+      // A file can carry text that is not a colour. Paint the theme instead of
       // throwing out of this effect, which would leave the artboard blank.
-      surface.bg(color && HEX_COLOR.test(color) ? hexColor(color) : bgWindow());
+      surface.bg(colorPaintOf(color) ?? bgWindow());
     });
 
     // The form wears the window frame it will run in — the system's own

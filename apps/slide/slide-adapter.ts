@@ -3,6 +3,7 @@
 // in the app model (button presses carry an id), and unsafe image/color data
 // is rejected before it can reach native DOM/SVG rendering.
 
+import { Color } from "../../sdk/std/color.ts";
 import type {
   DesignItem,
   SlideBackground as RenderBackground,
@@ -62,11 +63,13 @@ export function isAllowedImageSource(value: unknown): value is string {
   );
 }
 
-/** Shape colors are intentionally narrower than arbitrary CSS colors. */
+/** Shape colors are intentionally narrower than arbitrary CSS colors: `none`,
+ *  or `Color` text — a theme token, a hex, or a `light/dark` hex pair. */
 export function isAllowedShapeColor(value: unknown): value is string {
   return (
     value === "none" ||
-    (typeof value === "string" && /^#[0-9a-f]{3,4}(?:[0-9a-f]{2})?$/i.test(value))
+    (typeof value === "string" &&
+      (/^#[0-9a-f]{3,4}(?:[0-9a-f]{2})?$/i.test(value) || Color.parse(value) !== null))
   );
 }
 

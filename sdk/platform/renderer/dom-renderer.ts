@@ -7,6 +7,7 @@ import { domFontFamily } from "./dom-fonts.ts";
 import { MONO_FONT_STACK } from "../font-assets.ts";
 import { prefersDarkMode } from "../preferences.ts";
 import { themeChannelVar } from "./theme-channel.ts";
+import { cssColor as color } from "./css-color.ts";
 import { supportsTextSelection } from "../text-selection.ts";
 // Private DOM realization for the retained UI protocol (#950).
 //
@@ -1325,24 +1326,6 @@ function length(value: Length): string {
 
 function insets(value: Insets): string {
   return `${value.top}px ${value.right}px ${value.bottom}px ${value.left}px`;
-}
-
-function color(value: ThemeColor): string {
-  if ("mix" in value) {
-    return `color-mix(in srgb, ${color(value.mix[0])} ${value.ratio * 100}%, ${color(value.mix[1])})`;
-  }
-  // `:root` declares `color-scheme: light dark`, so the browser picks the half
-  // (and print pins it to light — see print-styles.ts).
-  if ("light" in value) return `light-dark(${color(value.light)}, ${color(value.dark)})`;
-  if ("token" in value && value.token === "inherit") return "inherit";
-  if ("rgb" in value) {
-    const [red, green, blue] = value.rgb;
-    return `rgb(${red} ${green} ${blue} / ${value.opacity})`;
-  }
-  if ("opacity" in value) {
-    return `rgb(var(${themeChannelVar(value.token)}) / ${value.opacity})`;
-  }
-  return `var(--bg-${value.token})`;
 }
 
 function rgbColor(value: RgbColor): string {
@@ -4088,6 +4071,14 @@ function richTextCommand(
         type: "rich-text",
         result: { type: "string", value: surface.getHtml() },
       };
+    case "read-standalone-html":
+      return {
+        type: "rich-text",
+        result: { type: "string", value: surface.getStandaloneHtml() },
+      };
+    case "text-color":
+      surface.textColor(action.color);
+      return { type: "none" };
     case "set-html":
       surface.setHtml(action.html);
       return { type: "none" };

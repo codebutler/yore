@@ -1,0 +1,45 @@
+sdk/system/files/internal/chunk-worker.ts
+  s_b3f84e55ef458b::t_0fab23c40f1de3 1-31
+sdk/system/files/internal/version-pack.ts
+  s_b3f84e55ef458b::t_9259114f6b16e8 176-254,259-280
+  s_b3f84e55ef458b::t_570c1932700c6a 255-258
+  s_b3f84e55ef458b::t_66d3b3a8452c03 1-175
+sdk/system/files/internal/fastcdc.ts
+  s_b3f84e55ef458b::t_df041b388c50fa 1-138
+sdk/system/files/internal/user-fs.ts
+  s_b3f84e55ef458b::t_570c1932700c6a 27,49-50,132,286-287,383-385,551-563,585,599-611,626,766-770,774-775,786,1152-1154,1167-1170,1176
+  s_b3f84e55ef458b::t_b14b63194414a0 721-725,728,731-733,737,749-753
+  s_b3f84e55ef458b::t_1fe59019a9bb9b 12,25-26,47-48,51-56,125-131,133-140,276,284-285,376-382,386-392,564-584,586-588,598,612-613,616,618,625,679,715-720,726-727,729-730,734-736,738-748,754-765,771-773,776-785,787-796,839-841,1147-1149,1151,1155-1166,1171-1174,1177,1183-1188,1195-1213
+  s_b3f84e55ef458b::t_b5a5aab281192c 1189-1194
+CLAUDE.md
+  s_b3f84e55ef458b::t_406e5e8069792b 160
+sdk/system/files/internal/versions-policy.ts
+  s_b3f84e55ef458b::t_bd7aee578f73fe 26,318-323,362-385,394-405
+sdk/system/files/internal/chunk-client.ts
+  s_b3f84e55ef458b::t_0fab23c40f1de3 1-47
+.claude/rules/workers.md
+  s_b3f84e55ef458b::t_58cbf2cfea0bc5 67-68
+sdk/system/files/internal/fastcdc.test.ts
+  s_b3f84e55ef458b::t_df041b388c50fa 1-94
+sdk/system/files/internal/chunk-codec.ts
+  s_b3f84e55ef458b::t_0fab23c40f1de3 1-63
+sdk/system/files/internal/version-pack.test.ts
+  s_b3f84e55ef458b::t_4baddd02003cb3 1-61,66-158,160-254
+  s_b3f84e55ef458b::t_1fe59019a9bb9b 62-65,159
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "51eccedb78f8014eeeb5cf227b4ed63f6089f79c",
+  "prompts": {},
+  "sessions": {
+    "s_b3f84e55ef458b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5022a963-cccc-4af8-8832-7a5783054368",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}

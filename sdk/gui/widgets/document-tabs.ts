@@ -21,7 +21,7 @@
 //     `pane()` factory returns that same widget).
 //   - Keyboard chords (mod+w, ctrl+tab) are the APP's keymap, not baked in.
 
-import { computed, effect, signal, type ReadSignal, type Signal } from "../reactive.ts";
+import { computed, effect, signal, type ReadSignal, type Signal } from "../../std/signal.ts";
 import { bindKeyed } from "../bind-keyed.ts";
 import type { MenuHandle } from "../menu.ts";
 import { Box } from "./box.ts";

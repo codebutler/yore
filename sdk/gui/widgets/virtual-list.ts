@@ -1,6 +1,6 @@
 // Retained VirtualList widget (#950).
 
-import { effect, root as ownerRoot, signal, type ReadSignal } from "../reactive.ts";
+import { effect, root as ownerRoot, signal, type ReadSignal } from "../../std/signal.ts";
 import { KeyedChildren, WidgetNode } from "../widget-kernel.ts";
 import { Box } from "./box.ts";
 import { ScrollView } from "./scroll-view.ts";

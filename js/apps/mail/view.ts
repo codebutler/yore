@@ -26,7 +26,7 @@ import {
   Span as TableCellSpan,
   type SidebarGroup,
 } from "../../../sdk/gui/toolkit.ts";
-import { computed, signal } from "../../../sdk/gui/reactive.ts";
+import { computed, signal } from "../../../sdk/std/signal.ts";
 import { mountView } from "../../../sdk/gui/view.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import {

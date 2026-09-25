@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { signal } from "../../../sdk/gui/reactive.ts";
+import { signal } from "../../../sdk/std/signal.ts";
 import type {
   ArtboardResize,
   DesignChange,

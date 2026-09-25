@@ -1,6 +1,6 @@
 import type { MenuHandle } from "../menu.ts";
 import type { RenderCommand } from "../../platform/renderer/types.ts";
-import { signal } from "../reactive.ts";
+import { signal } from "../../std/signal.ts";
 import type { CodeEditorLanguage } from "../../platform/renderer/types.ts";
 import { Box } from "./box.ts";
 import { CodeEditor } from "./code-editor.ts";

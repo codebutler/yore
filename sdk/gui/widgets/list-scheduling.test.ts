@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { recordingEnvironment } from "../test-environment.ts";
-import { signal } from "../reactive.ts";
+import { signal } from "../../std/signal.ts";
 import { List } from "./list.ts";
 import { Box } from "./box.ts";
 import { SelectionModel } from "./selection-model.ts";

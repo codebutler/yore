@@ -24,7 +24,7 @@ try {
     content: "#grid { visibility: hidden !important; } body { background: #dce8ef !important; }",
   });
   await page.evaluate(async () => {
-    const { signal } = await import("/sdk/gui/reactive.ts");
+    const { signal } = await import("/sdk/std/signal.ts");
     const { mountToolkitWindow, onWindowClose } = await import("/js/gui-app.ts");
     const { closeWindow, showWindowGroup } = await import("/js/window-actions.ts");
     const { buildImView } = await import("/js/apps/buzz/im-window-view.ts");

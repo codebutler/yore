@@ -1,6 +1,6 @@
 // Retained source-compatible Img widget (#950).
 
-import type { ReadSignal } from "../reactive.ts";
+import type { ReadSignal } from "../../std/signal.ts";
 import { Image } from "./image.ts";
 
 /** The legacy Img authoring contract backed entirely by retained image state. */

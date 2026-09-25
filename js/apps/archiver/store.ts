@@ -9,7 +9,7 @@
 // view.ts reads these signals and renders widgets; index.ts wires window
 // lifecycle (title, instance key) on top of `loadArchive`/`openFile`.
 
-import { signal, computed, type ReadSignal } from "../../../sdk/gui/reactive.ts";
+import { signal, computed, type ReadSignal } from "../../../sdk/std/signal.ts";
 import {
   stat as vfsStat,
   readBlob,

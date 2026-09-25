@@ -32,7 +32,7 @@ import {
   readPersistentValue,
   writePersistentValue,
 } from "../../platform/renderer/persistent-storage.ts";
-import { computed, effect, signal, type ReadSignal, type Signal } from "../reactive.ts";
+import { computed, effect, signal, type ReadSignal, type Signal } from "../../std/signal.ts";
 import { Box } from "./box.ts";
 import { Icon } from "./icon.ts";
 import { Label } from "./label.ts";

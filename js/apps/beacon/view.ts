@@ -52,7 +52,7 @@ import {
   transparentColor as transparent,
   type ContextPressSample,
 } from "../../../sdk/gui/toolkit.ts";
-import { signal, computed, effect, untrack } from "../../../sdk/gui/reactive.ts";
+import { signal, computed, effect, untrack } from "../../../sdk/std/signal.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";
 import {
@@ -99,7 +99,7 @@ import { current } from "../../identity.ts";
 import { now } from "../../time.ts";
 import { networkState } from "../../network/index.ts";
 import { toExternalLink } from "../../url-schemes.ts";
-import * as tray from "../../taskbar/tray.ts";
+import * as tray from "../../tray.ts";
 
 const TRAY_ID = "beacon";
 

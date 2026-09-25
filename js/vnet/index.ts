@@ -60,9 +60,6 @@ import { encodeQuery, parseFirstA, parseFirstAAAA, DNS_TYPE_A, DNS_TYPE_AAAA } f
 import { dbg } from "./wan/debug.ts";
 import { attachYoreNetTun, type YoreNetTunHandle } from "./yorenet-tun.ts";
 
-export { registerService, registerUdpService } from "./services.ts";
-export type { HostSocket } from "./host-socket.ts";
-
 /** A paired readable/writable of ethernet frames (a tap) or bytes (a TCP conn). */
 type StreamPair = { readable: ReadableStream; writable: WritableStream };
 

@@ -22,7 +22,7 @@ import {
   type HistoryTimeline,
   type Window,
 } from "../sdk/gui/toolkit.ts";
-import { root, signal } from "../sdk/gui/reactive.ts";
+import { root, signal } from "../sdk/std/signal.ts";
 import { followById } from "./follow-by-id.ts";
 import { readLocalStorage } from "../sdk/platform/storage.ts";
 import { floatDockPanel } from "./gui-app.ts";

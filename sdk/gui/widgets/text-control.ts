@@ -1,7 +1,7 @@
 // Retained TextControl widget infrastructure (#950).
 
 import type { WidgetEvent, WidgetEventResponse } from "../../platform/renderer/types.ts";
-import { effect, type ReadSignal } from "../reactive.ts";
+import { effect, type ReadSignal } from "../../std/signal.ts";
 import { Widget } from "./widget.ts";
 
 type TextKeyEvent = Extract<WidgetEvent, { type: "key" }>;

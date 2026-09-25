@@ -7,7 +7,7 @@
 // from the net recv handlers. No module-level mutable state — createBuzzStore()
 // builds a fresh instance per launch (the factory-closure rule).
 
-import { computed, type ReadSignal, signal, type Signal } from "../../../sdk/gui/reactive.ts";
+import { computed, type ReadSignal, signal, type Signal } from "../../../sdk/std/signal.ts";
 import { current } from "../../identity.ts";
 import { identiconSvg } from "../../identicon.ts";
 import {

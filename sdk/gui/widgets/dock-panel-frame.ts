@@ -1,6 +1,6 @@
 // Retained DockPanelFrame widget (Wrench roadmap I6).
 
-import { signal, type Signal } from "../reactive.ts";
+import { signal, type Signal } from "../../std/signal.ts";
 import type { WidgetId } from "../../platform/renderer/types.ts";
 import { Box } from "./box.ts";
 import { Icon } from "./icon.ts";

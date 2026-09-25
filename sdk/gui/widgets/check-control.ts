@@ -2,7 +2,7 @@ import type { ControlState } from "../../platform/renderer/types.ts";
 import { CHECK_CONTROL_DEFAULTS } from "../../platform/renderer/check-control-defaults.ts";
 // Retained CheckControl widget infrastructure (#950).
 
-import { effect, type ReadSignal } from "../reactive.ts";
+import { effect, type ReadSignal } from "../../std/signal.ts";
 import { Widget } from "./widget.ts";
 
 export class CheckControl extends Widget {

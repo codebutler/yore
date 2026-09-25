@@ -15,7 +15,7 @@ import {
   add as addTray,
   update as updateTray,
   flashActivity as flashTrayActivity,
-} from "../taskbar/tray.ts";
+} from "../tray.ts";
 import { notify, notifyProgress } from "../notify.ts";
 import { on as busOn } from "../bus.ts";
 import type { MenuItem } from "../../sdk/gui/menu.ts";

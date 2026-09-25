@@ -1,5 +1,5 @@
 import type { SlideObject, SlideTextEdit } from "../../platform/renderer/slide-contract.ts";
-import { effect, type ReadSignal } from "../reactive.ts";
+import { effect, type ReadSignal } from "../../std/signal.ts";
 import { Widget } from "./widget.ts";
 
 export type { SlideTextEdit } from "../../platform/renderer/slide-contract.ts";

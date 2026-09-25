@@ -5,7 +5,7 @@
 // + send). One window per peer pubkey (mounted instance-keyed by index.ts).
 
 import { each } from "../../../sdk/gui/each.ts";
-import { computed, effect, signal, type Signal } from "../../../sdk/gui/reactive.ts";
+import { computed, effect, signal, type Signal } from "../../../sdk/std/signal.ts";
 import { mountView } from "../../../sdk/gui/view.ts";
 import {
   Box,

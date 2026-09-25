@@ -16,7 +16,7 @@ import {
   foregroundColor as fg,
 } from "../../../sdk/gui/toolkit.ts";
 import { StatTile } from "../../../sdk/gui/toolkit.ts";
-import { signal, computed, type ReadSignal, type Signal } from "../../../sdk/gui/reactive.ts";
+import { signal, computed, type ReadSignal, type Signal } from "../../../sdk/std/signal.ts";
 import {
   peerStatsProp,
   getConnections,

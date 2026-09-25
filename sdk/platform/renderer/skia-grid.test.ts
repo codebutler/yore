@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
-import { signal } from "../../gui/reactive.ts";
+import { signal } from "../../std/signal.ts";
 import type { LayoutState, Length, RenderPatch } from "./types.ts";
 import { Grid } from "../../gui/widgets/grid.ts";
 import { hexColor, length } from "../../gui/widgets/widget.ts";

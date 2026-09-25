@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
-import { signal } from "../../gui/reactive.ts";
+import { signal } from "../../std/signal.ts";
 import { Box } from "../../gui/widgets/box.ts";
 import { Column } from "../../gui/widgets/column.ts";
 import { TabbedPane } from "../../gui/widgets/tabbed-pane.ts";

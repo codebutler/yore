@@ -7,7 +7,7 @@ import {
   listPageSize,
   listViewportHeight,
 } from "../list-navigation.ts";
-import { effect, type ReadSignal } from "../reactive.ts";
+import { effect, type ReadSignal } from "../../std/signal.ts";
 import { WidgetNode } from "../widget-kernel.ts";
 import { TableGridModel, type TableGridModelHeader } from "../table-grid-model.ts";
 import { Box } from "./box.ts";

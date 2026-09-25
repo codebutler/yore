@@ -1,6 +1,6 @@
 // Retained Button widget (#950).
 
-import { effect, type ReadSignal } from "../reactive.ts";
+import { effect, type ReadSignal } from "../../std/signal.ts";
 import { Icon } from "./icon.ts";
 import { Span } from "./span.ts";
 import { Widget, accentColor, buttonColor, foregroundColor } from "./widget.ts";

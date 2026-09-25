@@ -34,22 +34,11 @@ import type { Window } from "../sdk/gui/toolkit.ts";
 // toolkit Widget tree, passed to customDialog's `body: Widget` seam; the
 // picker STAYS a `customDialog`, not a full standalone toolkit app — see
 // the PR's plan doc):
-// - Left pane: the shared "Locations" tree (js/places-tree.ts, the same
-//   expandable toolkit Tree widget Filer uses) — PC / Neighbors / mounted
-//   volumes / a persistent Host slot. Selecting a folder navigates there;
-//   expanding drills in; the Host slot picks + mounts a host folder;
-//   right-click opens the folder's icon menu (Eject, Info, …). It inherits
-//   the hierarchy + Host behavior from the shared store automatically. The
-//   rail sits in a resizable `SplitView` (persisted width) alongside the
-//   right pane — Eric's standing rule: any sidebar/rail is a real
-//   `SplitView`, never a fixed-width Box.
-// - Top of right pane: the shared hybrid path bar (Back/Forward/Up +
-//   breadcrumb/type-a-path frame — see js/path-bar.js) plus a list/icons/columns
-//   view-mode toggle (the toolkit's `ViewToggle` widget). The view choice
-//   persists in localStorage under VIEW_KEY so the user's last pick
-//   survives across picker invocations.
-// - Listing pane is a shared folder-view component (see js/folder-view.js)
-//   which handles sorting, icons/list toggle, drag, drop, context menus.
+// - The browse view — Locations rail, path bar, view toggle and the shared
+//   folder view — is the file manager's, which the shell installs through
+//   js/file-picker-browse.ts (the picker never imports the file manager; see
+//   that file and js/file-browse-view.ts). Below it, in `save` mode, sits the
+//   picker's own Save As field.
 // - In `directory` mode only folders are selectable; in `file` mode
 //   only non-folders are; in `any` mode everything is.
 // - Double-click on a folder navigates into it in every mode. To
@@ -73,19 +62,15 @@ import type { Window } from "../sdk/gui/toolkit.ts";
 // null if there's no selection, so Enter-without-selection cancels.
 
 import { customDialog } from "./dialog.ts";
-import { createFolderView, type FolderViewMode } from "./folder-view.ts";
-import { PathBar } from "./path-bar.ts";
+import { loadPickerBrowseView } from "./file-picker-browse.ts";
 import { pushHandler, isTextInput } from "./keyboard.ts";
 import type { KeySample } from "../sdk/platform/input.ts";
 // Type-only — erased at runtime, so the lazy-toolkit boot rule below holds.
 import type { Input as InputWidget } from "../sdk/gui/toolkit.ts";
-import { readLocalStorage, writeLocalStorage } from "../sdk/platform/storage.ts";
 
 // File Picker is loaded on demand by its callers; it is not part of the
-// pre-service-worker boot graph. Its heavier toolkit/store dependencies are
-// still loaded inside pickPath(), when the picker is actually opened.
-
-const VIEW_KEY = "yore.file-picker.view";
+// pre-service-worker boot graph. Its heavier toolkit dependencies and the
+// browse view are still loaded inside pickPath(), when the picker is opened.
 
 function defaultTitleFor(mode: string) {
   if (mode === "directory") return "Choose Folder";
@@ -97,7 +82,7 @@ function basename(p: string) {
   return p ? p.slice(p.lastIndexOf("/") + 1) : "";
 }
 
-// Derive a positive-type filter for folder-view from the picker's mode + accept
+// Derive a positive-type filter for the browse view from the picker's mode + accept
 // list. Returns an array of type strings to pass as selectableTypes, or null
 // (meaning "no positive filter"). A separate acceptFolders flag handles the
 // 'file' mode case (exclude folders) because selectableTypes is positive-only.
@@ -105,14 +90,6 @@ function selectableTypesFor(mode: string, accept: string[] | undefined) {
   if (accept && accept.length) return accept;
   if (mode === "directory") return ["folder"];
   return null; // 'file' and 'any' with no accept list have no positive filter
-}
-
-function loadView(): FolderViewMode {
-  const v = readLocalStorage(VIEW_KEY);
-  return v === "list" || v === "columns" ? v : "icons";
-}
-function saveView(v: string) {
-  writeLocalStorage(VIEW_KEY, v);
 }
 
 /** The kinds of file a picker can offer. */
@@ -220,29 +197,16 @@ export async function pickPath({
   // Lazily pull in the `.ts` deps (see the import-section note above) — safe
   // here because pickPath only runs on user action, long after sw.js controls
   // the page and transpiles `.ts`.
-  const [{ createTreeStore }, tk] = await Promise.all([
-    import("./places-tree.ts"),
+  const [createBrowseView, tk] = await Promise.all([
+    loadPickerBrowseView(),
     import("../sdk/gui/toolkit.ts"),
   ]);
-  const {
-    Box,
-    Input,
-    SplitView,
-    Tree,
-    ViewToggle,
-    signal,
-    accentColor,
-    foregroundColor,
-    inputColor,
-    transparentColor,
-  } = tk;
+  const { Box, Input, accentColor, foregroundColor, inputColor, transparentColor } = tk;
 
-  let currentPath = startPath || "/";
-  const viewModeSig = signal(loadView());
   let selectedPaths = new Set<string>();
   let lastSelectedEntry: { path: string | null } | null = null;
   // In 'save' mode, the typed filename — the OK button keys off this
-  // instead of a row selection, and the result is currentPath + name.
+  // instead of a row selection, and the result is the browsed folder + name.
   let nameInput: InputWidget | null = null;
   // The dialog's primary-button handle (js/dialog.js's `.primary` — see the
   // module comment above). Assigned once `customDialog(...)` is called, at
@@ -250,58 +214,6 @@ export async function pickPath({
   // that only ever RUNS after that point (user interaction post-mount), so
   // the temporarily-null value here is never actually read.
   let primaryCtl: { setEnabled: (v: boolean) => void; accept: () => void } | null = null;
-
-  /** @type {string[]} */
-  const history: string[] = [currentPath];
-  let cursor = 0;
-
-  function canGoBack() {
-    return cursor > 0;
-  }
-  function canGoForward() {
-    return cursor < history.length - 1;
-  }
-  function canGoUp() {
-    return currentPath !== "/";
-  }
-
-  function pushHistory(next: string) {
-    // Truncate forward stack, then push.
-    history.length = cursor + 1;
-    history.push(next);
-    cursor = history.length - 1;
-  }
-
-  function goBack() {
-    if (!canGoBack()) return;
-    cursor -= 1;
-    currentPath = history[cursor];
-    applyHistoryNavigation();
-  }
-  function goForward() {
-    if (!canGoForward()) return;
-    cursor += 1;
-    currentPath = history[cursor];
-    applyHistoryNavigation();
-  }
-  function goUp() {
-    if (!canGoUp()) return;
-    const i = currentPath.lastIndexOf("/");
-    const next = i <= 0 ? "/" : currentPath.slice(0, i);
-    navigateTo(next); // navigateTo handles history push + view.navigate
-  }
-
-  function applyHistoryNavigation() {
-    // Same as navigateTo but does NOT push history (we're moving the
-    // cursor within an existing stack).
-    selectedPaths = new Set();
-    lastSelectedEntry = null;
-    void treeStore.setCurrentPath(currentPath);
-    syncTree();
-    pathBar.setPath(currentPath);
-    updatePrimary();
-    view.navigate(currentPath);
-  }
 
   function updatePrimary() {
     const enabled = mode === "save" ? !!nameInput?.getValue().trim() : selectedPaths.size > 0;
@@ -336,90 +248,17 @@ export async function pickPath({
     savebar = new Box().flexRow().items("center").flexNone().gap(8).child(label).child(nameInput);
   }
 
-  // Places rail = the shared "Locations" tree (same store Filer drives).
-  // navigateTo is hoisted; the store's async rebuild fires onChange after
-  // this synchronous setup, so `tree` is always assigned by then.
-  const treeStore = createTreeStore({ onChange: () => syncTree() });
-  const tree = new Tree()
-    .grow()
-    .minH(0)
-    .value(currentPath)
-    .onSelect(async (id) => {
-      // Normal nodes resolve to themselves; the Host slot picks + mounts a
-      // host folder and resolves to the new mount path.
-      const dest = await treeStore.activate(id);
-      if (dest) navigateTo(dest);
-    })
-    .onToggle((id, expanded) => treeStore.toggle(id, expanded))
-    .onContext((d) => {
-      if (d.kind !== "root" && d.id) treeStore.openNodeMenu(d.x, d.y, d.id, (p) => navigateTo(p));
-    });
-
-  function syncTree() {
-    tree.nodes(treeStore.roots()).expanded(treeStore.expanded()).value(currentPath);
-  }
-
-  // The sidebar carries its own default 168px basis (a SplitView with no
-  // persisted width and no defaultPx falls back to whatever the pane
-  // widget itself declares — same recipe as Filer's own places rail).
-  const sidebarBox = new Box()
-    .flexCol()
-    .flex("0 0 168px")
-    .minH(0)
-    .padY(4)
-    .border(accentColor(0.35))
-    .bg(accentColor(0.06))
-    .clip()
-    .child(tree);
-
-  const paneBox = new Box().flexCol().growAuto().minW(0).minH(0).gap(6);
-
-  const topbar = new Box().flexRow().items("stretch").gap(6);
-  paneBox.child(topbar);
-
-  // Nav buttons + breadcrumb/type-a-path hybrid (shared with Filer). The
-  // picker owns history, so we hand the bar our go*/canGo* + navigateTo.
-  const pathBar = new PathBar({
-    path: currentPath,
-    onNavigate: navigateTo,
-    goBack,
-    goForward,
-    goUp,
-    canGoBack,
-    canGoForward,
-    canGoUp,
-  });
-  // PathBar is itself the root widget; the topbar owns its placement and
-  // disposal like every other child.
-  topbar.child(pathBar);
-
-  const viewToggle = new ViewToggle(
-    [
-      { value: "list", icon: "bulletlist", label: "List view" },
-      { value: "icons", icon: "grid-2x2", label: "Icon view" },
-      { value: "columns", icon: "view-columns", label: "Column view" },
-    ],
-    viewModeSig,
-    {
-      onChange: (v) => {
-        saveView(v);
-        view.setViewMode(v);
-      },
-    },
-  );
-  topbar.child(viewToggle);
-
-  const view = createFolderView({
-    path: currentPath,
-    viewMode: viewModeSig.get(),
+  const view = createBrowseView({
+    startPath: startPath || "/",
     multi: !!multi,
     selectableTypes: selectableTypesFor(mode, accept),
     acceptFolders: mode !== "file",
-    onOpen: (entry: { type: string; path: string }) => {
-      if (entry.type === "folder") {
-        navigateTo(entry.path);
-        return;
-      }
+    onNavigate: () => {
+      selectedPaths = new Set();
+      lastSelectedEntry = null;
+      updatePrimary();
+    },
+    onOpenFile: (entry) => {
       if (mode === "save") {
         // Double-click an existing file → adopt its name + confirm (the
         // overwrite prompt is handled by the caller).
@@ -443,15 +282,15 @@ export async function pickPath({
       updatePrimary();
       primaryCtl?.accept();
     },
-    onSelectionChange: (paths: Set<string>) => {
-      selectedPaths = paths;
+    onSelectionChange: (paths) => {
+      selectedPaths = new Set(paths);
       if (mode === "save") {
         // Selecting a file copies its name into the field; the chosen
         // directory is wherever the picker is parked (in column view, the
         // deepest open column). Folders are destinations, not names.
         let last: string | null = null;
         for (const p of paths) last = p;
-        if (last && view.getEntry(last)?.type !== "folder") nameInput?.value(basename(last));
+        if (last && view.entryType(last) !== "folder") nameInput?.value(basename(last));
         updatePrimary();
         return;
       }
@@ -468,21 +307,6 @@ export async function pickPath({
     },
   });
 
-  // Folder View's semantic root already self-sizes as a flex child; this
-  // wrapper just carries the framing border.
-  const viewHost = new Box().flexCol().growAuto().minH(0).border(accentColor(0.35));
-  view.mountInto(viewHost);
-  paneBox.child(viewHost);
-
-  // Places rail | listing pane — a real resizable SplitView (persisted
-  // width, per Eric's standing rule: any sidebar/rail is a SplitView, never
-  // a fixed-width Box), replacing the picker's old plain flex row.
-  const split = new SplitView(sidebarBox, paneBox, {
-    persistKey: "file-picker.sidebar.w",
-    min: 120,
-    max: 320,
-  }).growAuto();
-
   const wrap = new Box()
     .flexCol()
     .growAuto()
@@ -493,27 +317,8 @@ export async function pickPath({
     .size(15)
     .color(foregroundColor(0.95))
     .normalWhitespace()
-    .child(split);
+    .child(view.root);
   if (savebar) wrap.child(savebar);
-
-  function navigateTo(nextPath: string) {
-    const next = nextPath || "/";
-    if (next === currentPath) return;
-    currentPath = next;
-    pushHistory(next);
-    selectedPaths = new Set();
-    lastSelectedEntry = null;
-    void treeStore.setCurrentPath(currentPath);
-    syncTree();
-    pathBar.setPath(currentPath);
-    updatePrimary();
-    view.navigate(currentPath);
-  }
-
-  // Initial paint. (Nav buttons + crumbs paint themselves in PathBar;
-  // the places tree paints from its store's async rebuild via syncTree.)
-  syncTree();
-  void treeStore.setCurrentPath(currentPath);
 
   // Arrow keys navigate tiles in the listing (icon mode). Pushed onto
   // the keyboard broker BEFORE customDialog opens, so the dialog's own
@@ -560,7 +365,6 @@ export async function pickPath({
   // Read before destroy() drops the column stack.
   const saveFolder = view.browsedFolder();
   view.destroy();
-  treeStore.destroy();
 
   // Enter guard: customDialog's Enter handler resolves true even when
   // our primary button is disabled. Treat no-selection as cancel.

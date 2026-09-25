@@ -1,6 +1,6 @@
 import { test, expect } from "bun:test";
 import { RecordingRenderer } from "../widget-kernel.ts";
-import { signal } from "../reactive.ts";
+import { signal } from "../../std/signal.ts";
 import { SlideObjectView } from "./slide-object-view.ts";
 import { SlidePaintLayer } from "./slide-paint-layer.ts";
 

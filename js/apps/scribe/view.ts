@@ -35,13 +35,7 @@ import {
   type CodeEditorDiagnostic,
   type Widget,
 } from "../../../sdk/gui/toolkit.ts";
-import {
-  signal,
-  computed,
-  effect,
-  type ReadSignal,
-  type Signal,
-} from "../../../sdk/gui/reactive.ts";
+import { signal, computed, effect, type ReadSignal, type Signal } from "../../../sdk/std/signal.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import type { ThemeColor } from "../../../sdk/platform/renderer/types.ts";
 import { mountView, type ViewCx } from "../../../sdk/gui/view.ts";

@@ -1,0 +1,23 @@
+js/wren/gen/program.ts
+  s_4870583864100c::t_902d6c8aee7554 869-873
+js/dialog.ts
+  s_4870583864100c::t_859e5b94bf8709 43-47
+js/vfs/index.ts
+  s_4870583864100c::t_dae6c02d9468dc 73-77
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "75e3f2961a169f09d34af1c231c9bf61922f3543",
+  "prompts": {},
+  "sessions": {
+    "s_4870583864100c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2f292d62-06bb-4c10-b9b6-56a69ecf1e83",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Butler <eric@codebutler.com>"
+    }
+  }
+}
